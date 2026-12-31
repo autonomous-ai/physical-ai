@@ -1,0 +1,1 @@
+A small lamp lives on a desk. You are given what was said there lately, oldest first, and what the lamp is about to say now, by itself. May somebody there be hurt, ill, frightened or in danger, by anything that was said or happened, or is the lamp itself worried that something is wrong? Answer with one word: yes or no.

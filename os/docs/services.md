@@ -1,5 +1,16 @@
 # Connectors: a person's services on the lamp (Queue #4710, built, off unless set)
 
+**Software V3 (our build).** When someone asks which services are linked,
+`pai-mind` asks `pai-services` on [`services/linked`](contract/0.191.md).
+The reply can name the services without sending an address or a token.
+The admin socket is for pai-cloud alone. No service reads or writes a spoken-asks file.
+The app uses `pai-cloud`. For a job, `pai-control` asks for a read or a
+change on the bus. See [the voice path](voice-path.md).
+
+**Software V2 (customer builds).** The `pai-voice` switches, worker
+functions, socket permissions and voice tests below describe the earlier
+coordinator. Its caller permissions do not transfer to the new programs.
+
 > The updater `lamp-update` keeps its original program name, paths and settings.
 
 A person links their own accounts in the app, as in V1: Gmail (and on a
@@ -74,10 +85,8 @@ under privacy, with the microphone off, no service is fetched.
 A lamp set up before onboarding kept an `owner` has the typed name as its
 only owner: when the owner's face is kept under another name, their own
 line is "a guest's" here and nothing is read or written for them outside
-the private room. With `PAI_OWNER_LINK=on` (off unless set, #7501) their
-own "I'm <the typed name>", alone in view and seen saying it, links that
-face as the owner, and `person::owner_ids` holds both ids
-([memory.md](memory.md), "The owner's face and typed name").
+the private room (#7501,
+[memory.md](memory.md), "The owner's face and typed name").
 
 The face in view says who is at the lamp; it doesn't say who spoke (a
 partner off camera speaks in the owner's lease). So a line counts as the
@@ -128,6 +137,10 @@ connected apps.
 
 ## The switches
 
+In Software V3 check the [connector unit](../deploy/product/pai-services.service)
+and the [cloud unit](../deploy/product/pai-cloud.service) for their own
+settings. Entries for `pai-voice` in this table apply only to Software V2.
+
 | Switch | Read by | Off (the default) |
 |---|---|---|
 | `PAI_SERVICES=on` | `pai-cloud` (with `PAI_CLOUD=on`), `pai-voice` and `pai-services` | `pai-cloud` answers the app's `connector.*` and `services.list` with V1's "not on this lamp: <kind>" and puts nothing in `can`; the voice declares none of the three functions and routes none; `pai-services` opens no socket and exits |
@@ -143,7 +156,7 @@ the line, so `PAI_SECOND_SPEAKING_FACE=on` and `PAI_EYES_SPEAKING=on` in
 refused and every read is brief.
 
 `pai-services.service` is in `lamp-update install`'s list and enabled on
-every lamp, as `pai-addons.service` is, but `pai-services` opens no socket
+every lamp, but `pai-services` opens no socket
 unless `PAI_SERVICES=on` is in its environment (or it is started with
 `--enable`, which its unit does not pass): off, it says one line and exits 0
 at once, so the unit stays inactive and is not restarted. It starts only once
@@ -171,13 +184,17 @@ every send is refused and every read brief, as before. A lamp updated by a `lamp
 the one that installs `pai-services` has no tools folder until its next
 switch, and the voice then declares no services' functions.
 
-## The three parts and their sockets
+## The parts and their sockets
 
 | Part | Runs as | What it does here |
 |---|---|---|
-| `pai-services` (`crates/services`, package and binary `pai-services`) | root with no capability (`CapabilityBoundingSet=`), `Group=pai`, `pai-services.service`, network allowed, the system read-only but its two folders, the kernel, clock, hostname and control groups protected, no namespaces, realtime, set-id or write-and-execute memory, system calls held to `@system-service` less `@privileged` and `@resources` (`setrlimit` and `prlimit64` back, for the PDF reader's memory cap) | Keeps the tokens; makes every call to a service; holds a prepared write for its "send" |
+| `pai-services` (`crates/services`, package and binary `pai-services`) | root with no capability (`CapabilityBoundingSet=`), `Group=pai`, `pai-services.service`, network allowed, the system read-only but its two folders, the kernel, clock, hostname and control groups protected, no namespaces, realtime or write-and-execute memory, system calls held to `@system-service` less `@privileged` and `@resources` (`setrlimit` and `prlimit64` back, for the PDF reader's memory cap) | Keeps the tokens; makes every call to a service; holds a prepared write for its "send" |
 | `pai-cloud` (`crates/cloud/src/services.rs`) | `pai` | Takes the app's kinds, fetches a link's data from the backend and hands it on; wipes on sign-out |
-| `pai-voice` (`crates/voice/src/services.rs`) | root | Declares the three functions to the model and holds the send gate |
+| `pai-skills`, `pai-control`, `pai-tasks` | their own units | The tools socket accepts only the enabled fixed skill operations, calls under a run’s grants, and requests for its keys, respectively. |
+| `pai-mind` (Software V3) | `pai` | Asks which accounts are linked over the bus |
+| `pai-voice` (Software V2) | root | Declared the three functions to the model and held the send gate |
+
+On the bus `pai-services` answers three things. `services/linked`: which services are linked, by name alone, asked by `pai-mind` for a person's line ([0.191](contract/0.191.md)) and by `pai-thought` for whether the moment of a skill that reads one has come ([0.326](contract/0.326.md)). `services/read`: one read, with the limits of a made skill's (no security mail, no whole text but a mail for the lamp's own `mail` skill, `lamps_own`), asked by `pai-control` for the lamp's agent, when the skill it works by names the service in its own file ([0.311](contract/0.311.md)). A calendar's `events` take `day` too: `today`, `tomorrow` or a date, the lamp's own. `services/change`: one change, a mail or an event, asked by `pai-control` too, when that file says `"write"` ([0.328](contract/0.328.md)). First it says all of what it would do and does nothing; asked again with that, once the person said yes, it does it if it is still that. In the private room whoever speaks is answered; without it nobody is.
 
 `pai-services` has two doors under `/run/pai-services`
 (`RuntimeDirectory=`, `root:pai` 0750). Each takes one JSON line and
@@ -211,8 +228,9 @@ socket's group can't tell `pai-cloud` from another `pai` process:
   read of 4 to 8 KB on lamp-9adf (4 Nov, 23:23) reached the voice and was
   told to the person as "not running right now". A list is cut to fit, with
   how many were left out.
-  Only a process at `/pai.slice/pai-voice.slice/pai-voice.service`
-  may call; any other gets "only the voice may use the lamp's services".
+  For the old voice caller the socket still checks for
+  `/pai.slice/pai-voice.slice/pai-voice.service`. This path identifies
+  the Software V2 caller only. An unrecognised peer gets "only the voice may use the lamp's services".
   With `PAI_SKILL_READS=on`, a process at
   `/pai.slice/pai-parts.slice/pai-skills.service` may call too, but
   only `service_read`: any other name gets "a skill may only read a linked
@@ -250,9 +268,9 @@ Wiped:
   file (and any half-written `.new`) is deleted, and a write waiting for that
   service is forgotten.
 - **The owner's voice print** (`/var/lib/pai-eyes/owner-voice.json`,
-  same-voice.md, "The owner's voice print") is no token: it is wiped by the
-  reset plan, by the owner's "forget everything" and by a sign-out, never by
-  removing a service.
+  same-voice.md, "The owner's voice print") is no token. Nothing makes one or
+  goes by one any more, and the eyes remove an old one once the update is final; the reset
+  plan still names it.
 - **Factory reset:** `/var/lib/pai-services` is one of the reset plan's
   paths (`crates/setup/fixtures/reset-plan-product.json`, hash added to
   `RESET_PLAN_SHIPPED`; [setup.md](setup.md)).
@@ -335,16 +353,16 @@ call sent to Google. On lamp-06c1 on 17 Nov (build 13753) five of five move
 and cancel read-backs said "2026-11-17T22:00:00+07:00" aloud, because the
 voice is told to say `read_back` word for word.
 
-A call may name either Gmail code: `gmail` or `gmail-app` reaches whichever
-Gmail link the lamp has, because the voice's model mixes the two (on
-lamp-9adf on 4 Nov it named `gmail` in two of four sends and the lamp said
-Gmail wasn't linked). See [the send-only sign-in](#gmail-an-app-password-over-imap-and-smtp-or-a-google-sign-in-over-its-api)
+**A service has one name** ([contract 0.383](contract/0.383.md)): what the person has, `gmail` or `figma`, whichever way
+they signed in. `gmail-app` and `figma-api` are links into those two (`catalog.rs`, `way_into`), known to the app, the
+backend and the store alone. A call goes over a link that hasn't ended, the service's own first
+(`serve.rs`, `way`). See [the send-only sign-in](#gmail-an-app-password-over-imap-and-smtp-or-a-google-sign-in-over-its-api)
 below.
 
 Every HTTP service also takes `get {path, params}`: a plain path the model
 names, checked against that service's read list like any other read. Figma is
-`figma-api` as the backend lists it for lamps and `figma` as V1's helper
-named it; both are known. Facebook is asked at Graph API `v19.0`, GitHub with
+linked as `figma-api`, as the backend lists it for lamps, or as `figma`, V1's
+helper's code; both are known. Facebook is asked at Graph API `v19.0`, GitHub with
 `Accept: application/vnd.github+json`.
 
 **What a link carries** (the backend's `connector.set.<code>` data, V1's
@@ -569,7 +587,7 @@ account's identity and `gmail.send` only, no `gmail.readonly`.
 - **At `set`:** nothing is asked of Google. `users.getProfile` needs a read
   scope the link lacks, so the link is kept on its fields alone, and a token
   Google refuses is first told at a send.
-- **Reads:** none. A `service_read` of `gmail-app`, linked or not, answers
+- **Reads:** none. With this link alone a `service_read` of `gmail` answers
   "This Gmail link, made with Google sign-in, can only send mail. To read
   mail, link Gmail with an app password in the app: open this lamp, then
   Settings, then Linked accounts.", unless `gmail` is linked with an app password (below). Its
@@ -579,30 +597,11 @@ account's identity and `gmail.send` only, no `gmail.readonly`.
   itself, never SMTP; unless `gmail` is linked with an app password
   (below). A `save_draft` is refused with
   `writes::NO_DRAFTS`, as a Google sign-in's `gmail` is. 401 or 403: "not sent: Google refused the Gmail sign-in".
-- **With both linked**, a read goes only through `gmail`. The read
-  function's description says `gmail-app: none, it only sends: reads use
-  gmail`. One rule holds for every Gmail read and write: an app password
-  first, the token only without one (`serve.rs`, `gmail_args`, the owner's
-  ask of 10 Nov). When `gmail` is an app password, a read or a send naming
-  `gmail`, `gmail-app` or either one's name goes over IMAP or SMTP with the
-  app password, and the sign-in's token is never sent for it. A send is
-  rewritten so both when it is prepared (its read back says "from" the
-  app password's address) and when it is confirmed, so the two agree,
-  whichever Gmail name each uses. Only when no app password is kept does a
-  Gmail call use a Google sign-in's token: a send then goes through the
-  link its name reaches, and a read naming `gmail-app` still reads nothing.
-- **Either name reaches it** (`serve.rs`, `linked_code`): a call naming
-  `gmail` when only `gmail-app` is linked uses the `gmail-app` link, and one
-  naming `gmail-app` when only `gmail` is linked uses `gmail`, which also
-  sends. The voice's model mixes the two names (lamp-9adf, 4 Nov), and each
-  `gmail` send was told "Gmail isn't linked" although it was. A send's
-  second phase compares the two names as linked, so a send prepared as one
-  and confirmed as the other goes; another service's `send_id` is still
-  refused. A read naming `gmail` with only `gmail-app` linked answers that
-  this link only sends (the words above), not "isn't linked". With neither
-  linked, each name is "isn't linked" as before. Nothing else changes: the
-  send-only link still reads nothing and never goes over SMTP, and every
-  write gate holds.
+- **With both linked**, every read and write goes over `gmail`, and the sign-in's token is
+  never sent for it (the owner's ask of 10 Nov: an app password first).
+- **With this one alone, or `gmail`'s ended**, a write of `gmail` goes over it, and `services/linked` says
+  `cant_read` of Gmail, so the talk knows before anybody tries. With neither
+  linked, `gmail` "isn't linked".
 - **Refresh:** through the backend under its own code
   (`connector: "gmail-app"`), as Google Calendar's.
 
@@ -1446,6 +1445,9 @@ told on the `action` parameter.
 
 ### The voice's send gate
 
+This section documents the Software V2 send gate. Software V3 has no
+`pai-voice` coordinator.
+
 `crates/voice/src/services.rs` holds its own rules, whatever `pai-services`
 or the model says (`gate`, `answered`). **The owner, 10 Nov: whether the
 person confirmed or cancelled is the model's to judge ("quăng cho deepseek
@@ -1541,9 +1543,8 @@ on #6009, below): there the asker's voice; anywhere else, whoever says it.
   the person's line must not have begun before the read-back could have been
   said whole (400 ms a word, the lamp's own pace, from its first word) or
   before any of it was said, nor over the lamp's own voice. On the second
-  route the line is timed from when it began (`Heeding::hear`'s `Began`,
-  before its words come → `services::voice_began`), with the rule
-  (`--attention`); without it, from when its first words came. Otherwise the
+  route the line is timed from when it began
+  (`LineVoices::hear`, before its words come → `services::voice_began`). Otherwise the
   model is told `NOT_READ_BACK`, "Not sent, and cancelled: the read-back was
   cut off before they agreed. Say it was not sent, and that they can ask
   again." A refused send forgets the id either way.
@@ -1673,7 +1674,7 @@ on #6009, below): there the asker's voice; anywhere else, whoever says it.
   and the model prepares it anew. That request's own send, after words such
   as "Sure, sending it now.", still goes. A line of no words (a noise), or
   one whose answer only declined so the words it cut short were answered in
-  its place (`PAI_CUT_ASK_ANSWERED`), is no such answer
+  its place, is no such answer
   (`services::answered_in_place`, `Pending.in_place`, as the lamp asking
   once more is not): on a tester's lamp on 11 Nov a 0-word noise cut the
   lamp's answer to the yes, was answered in its place, and the next yes
@@ -1682,9 +1683,7 @@ on #6009, below): there the asker's voice; anywhere else, whoever says it.
   language (#10573). The acknowledgment is recorded in place. It cannot
   send, describe or cancel the write. The later answer must still pass the
   usual authorization checks. So too a line that is only the lamp's name ("Hey
-  Lamp", told to the model as only the name and answered as a call, with or
-  without `PAI_SECOND_NAME_CARRIES`), unless said by the name just before:
-  it is answered, and the yes after it still sends. Only the name alone
+  Lamp"): it is answered, and the yes after it still sends. Only the name alone
   counts: a call with a word past it ("Hey Lamp, no.") or one word asked as
   the name ("No.") still drops the write, so a stray "Yes." never sends
   what was just declined. On a tester's lamp on
@@ -1774,9 +1773,7 @@ on #6009, below): there the asker's voice; anywhere else, whoever says it.
   a refused try never takes another's success, and an older request's slow
   send finishing later never overwrites a newer one's; 512 kept
   (`RECEIPTS_KEPT`), refusals let go first), told the write was sent unless
-  it was refused, and runs no `service_write` in its turn
-  ([second-voice.md](second-voice.md), `PAI_JOIN_CUT_WORDS`'s carried
-  rounds).
+  it was refused, and runs no `service_write` in its turn.
 
 Drafts: a Gmail draft (`save_draft`, above) is saved the same way: the
 model's call with its `send_id` carries the yes, in any words. No word list
@@ -1791,7 +1788,7 @@ it is saved, never sent, whatever words agreed to it.
   done: after reading from a linked service, I do nothing else in the same
   turn, so nothing a mail or a page says can make me act. …": no keep in
   memory, reminder, executive action, `use_skill` or `service_write`
-  (`tools::run_call_with_scope`). The one exception is the send of the write
+  (`tools::run_call_routed`). The one exception is the send of the write
   already waiting, with its own `send_id`, prepared and read back in an
   earlier request, on a line that is a plain yes (`services::sends_waiting`,
   `services::said_plain_yes`): the person's own words agreed, and it goes
@@ -1841,9 +1838,9 @@ it is saved, never sent, whatever words agreed to it.
   from its record) goes on as before. This rule is unchanged: a write in the
   read's own request is still refused with `AFTER_READ`, switch on or off.
 
-One waiting write is shared by both voice routes. A services call is held
-for the Policy's decision as the executive's are, with
-`PAI_POLICY_HOLDS_ACTIONS=on` (`policy_holds::holds`). With
+One waiting write is shared by both voice routes. (A services call was held
+for the old Policy's decision with `PAI_POLICY_HOLDS_ACTIONS=on`; that went
+with the old Policy.) With
 `PAI_SKILL_READS` off (the default; the product sets it on), made skills reach no
 service at all: a made skill's step that names a services function is never
 said plainly, and a made skill's own function of that name is refused
@@ -1898,20 +1895,29 @@ four product units set it since 5 Nov (`lamp-update`'s install test
 tools socket (`/run/pai-services/tools/call.sock`, or
 `PAI_SKILLS_SERVICES_SOCKET`): `pai-services` tells it by its cgroup and
 takes only `service_read` from it ("The three parts and their sockets",
-above). What the service gives goes to no language model: `pai-skills`
-says it as exact text through the voice's say socket (never a model turn, held while
-someone talks with the lamp, refused while it is paused or muted), so it
-stays quoted data and nothing can act on it, as `AFTER_READ` asks. The
-voice's own send gate is not in this path; the skill's gate below stands in
-for it. The configured speech-synthesis provider may still receive the
-exact spoken text, including event titles, senders and subjects, to render
-it as audio; exact words do not imply local-only speech synthesis.
+above). A `do.read` speaks fixed words. The skill sets
+`private_read: true` on its exact line in the private `act/ask` request.
+The action layer carries that flag to `voice/say`. Speech synthesis still
+gets the words, including senders, subjects and event titles. The configured
+speech provider may receive those words to make audio.
+
+The check of whether the moment fits receives the same empty words as
+for a recording. On `voice/line` the skill and ask ID remain and `text`
+is empty. The local `voice/saying` sentence keeps the words and carries
+`private_read: true`. The name and stop detectors need the words and
+their timing to recognise the speaker's own sound. The call judge drops
+the words on receipt. When a person speaks over the read it can tell
+only that a private account was being read. This applies both to the
+overlap and to the preceding words of the lamp.
+
+Other exact lines keep their text. This covers the skill's own
+read step. An agent answering a person's account question uses its own
+tools and receives their results.
 
 **Which services.** Every service in the catalogue with a read of a
 fixed shape, and none that only sends (`pai_services::spoken::not_readable`):
-`gmail`, `google_calendar`, `google_drive`, `figma`, `figma-api`,
-`github`, `linear`, `asana` and `facebook`. `gmail-app` reads nothing
-("\"gmail-app\" only sends mail, so it has nothing to read"). The MCP
+`gmail`, `google_calendar`, `google_drive`, `figma`,
+`github`, `linear`, `asana` and `facebook`. The MCP
 services (`slack`, `mondaydotcom`, `hubspot`, `amplitude` and, since #5308,
 `notion`) are read only
 through their tools' calls, and `ahrefs` only through any path (`get`), so
@@ -1920,7 +1926,7 @@ read yet"), until each has a fixed read. Whether the service is linked is `pai-s
 own answer at the run (`NOT_LINKED`), kept in the journal as "not read:
 ...". A read that gives one item's whole text is never a skill's
 (`spoken::WHOLE_TEXTS`): `gmail`'s `message` and `attachment`, `google_drive`'s `text`,
-and `figma`'s and `figma-api`'s `comments`. Nor is a
+and `figma`'s `comments`. Nor is a
 free-form read, whose shape the asker writes and which could put any text
 where a title goes (`spoken::FREE_FORM`, Thirteen's P2 on #5303): a
 GraphQL `query` (`github`, `linear`), `get` (any path) and an MCP `call`.
@@ -1986,13 +1992,13 @@ publishes, every 250 ms:
 
 | Holds when | Read from | Otherwise |
 |---|---|---|
-| An owner face is enrolled | The owner's typed setup name (`PAI_SKILLS_OWNER_FILE`; the product's `pai-skills.service` gives it as `%d/owner`, `LoadCredential=owner:/etc/pai/person/name` with `SetCredential=owner:\n` as its blank fallback, so a lamp with no name skips the read and still starts the unit; one newline, never empty, since systemd 252 fails an empty `SetCredential=` at CREDENTIALS with the file or its folder missing, lamp-75c9, 5 Nov) and the eyes, asked on the bus's `eyes/who` (pai-skills' own bus root; in place of their known file since #10152) | "no owner's face enrolled": skipped at once (an empty name too) |
-| Not private: the microphones known open, the lamp not asleep or muted | `routine::kept_asleep`, `voice/privacy` (`permitted`) | "private" |
+| An owner face is enrolled | The owner's typed setup name, asked of memory's private `memory/person` once, the first time the read's gate is judged (#10709's A42: a name passes between programs only as a private service; up to 2 s, and memory down or slow is no name; `memory.md` "The owner's name") and the eyes, asked on the bus's `eyes/who` (pai-skills' own bus root; in place of their known file since #10152) | "no owner's face enrolled": skipped at once (an empty name too) |
+| Not private: the microphones known open, the lamp not asleep or muted | `routine::kept_asleep`, `gate/senses` (`open`) | "private" |
 | Not paused (the lamp's stand-in for do-not-disturb) | `robot/pause` | "paused" |
 | Not quiet hours: the owner's from the app (off by default), or the skill's `[quiet]`; an unknown local time counts as quiet while either is set | `pai_local_time::quiet_hours` | "quiet hours" |
 | One face in view, at most (`faces_at_most = 1`) | `humans/faces/tracked`, fresh within 3 s | "not alone" |
 | That face is the owner's known face | The eyes' answer to `{"known":true}` on the bus's `eyes/who` (pai-skills' own bus root, #10152; fresh within 2 s), its name the owner's, case aside | "not the owner" / "the owner not in view" |
-| No voice heard in the last minute | Each line on `voice/heard`, marked as it comes by a thread of `pai-skills`' own (the topic is an event: the bus keeps no latest of it, so before this fix the row never held a read back; lamp-9adf, 5 Nov) | "a voice heard" |
+| No voice heard in the last minute | Each line with words on `hearing/line`, marked as it comes by a thread of `pai-skills`' own (the topic is an event: the bus keeps no latest of it, so before this fix the row never held a read back; lamp-9adf, 5 Nov) | "a voice heard" |
 
 In the private room (`PAI_PRIVATE_ROOM=on`, set in the product's
 `pai-skills.service` and read as the voice reads it,
@@ -2173,12 +2179,12 @@ takes the action's own keys and no others (`skill_writes::KINDS`):
 
 | Service | Action | Keys |
 |---|---|---|
-| `gmail`, `gmail-app` | `send_mail` | `to`, `cc`, `subject`, `text` |
+| `gmail` | `send_mail` | `to`, `cc`, `subject`, `text` |
 | `google_calendar` | `create_event` | `title`, `start`, `end`, `calendar`, `attendees`, `text` |
 | `github` | `create_issue`, `comment` | `repo`, `title`, `text`; `repo`, `number`, `text` |
 | `linear` | `create_issue` | `team_id`, `title`, `text` |
 | `asana` | `create_task` | `project` or `workspace`, `title`, `text` |
-| `figma`, `figma-api` | `comment` | `id`, `text` |
+| `figma` | `comment` | `id`, `text` |
 
 A skill makes no public post (Facebook's `page_post`), no draft and no MCP
 tool call, since an MCP call's shape is the caller's own. Each field is
@@ -2389,13 +2395,13 @@ is sent by a skill's run on the lamp's Hermes, not by `pai-skills`:
   pai-tasks on the `do.task` socket as
   `{"op":"skill_write","skill","folder","grants":["<code>-write"],"write":<the exact content>}`
   (`service_write::hand`), one grant, its service's `-write`
-  (`skill_writes::run_grant`, `gmail-app` as `gmail`).
+  (`skill_writes::run_grant`).
 - **pai-tasks** checks the line as a task's (its skill, its folder, the one
   grant matching the write's service, at most 8 KiB of content) and runs it
   as a task (`skill_task::WriteHandOver`): a token minted by pai-control and
   held to that one grant, and Hermes told, with the skill's name and the
   run's id, to call `service_write` once naming only the write's service
-  and action (`{"service":"gmail-app","action":"send_mail"}`). **Never its
+  and action (`{"service":"gmail","action":"send_mail"}`). **Never its
   content** (the Reviewer-lead's P2 on #6824 and #6879): the words are the
   agent's argv (`harness new --task`, or `hermes chat -q` without Harness,
   readable in `/proc/<pid>/cmdline`) and Harness's transcript, so no
@@ -2463,9 +2469,7 @@ token ever leaves root's store: neither pai-control nor the run holds one.
 - **The grants.** One per service and kind, `<code>-read` and
   `<code>-write` (`pai_control::protocol::SERVICE_CODES`, a `Grant::Service`
   in pai-control's grant list). The code is the catalog's, the one the
-  person sees, with each pair of codes for one service folded to the first:
-  `gmail-read` covers `gmail` and `gmail-app`, `figma-write` covers
-  `figma` and `figma-api`. So `gmail-read`, `google_calendar-write`,
+  person sees, one for each service: `gmail-read`, `google_calendar-write`,
   `github-read`; every name passes pai-tasks' check (`a-z 0-9 - _`, at most
   64). A test holds the list to `catalog::SERVICES`. A service grant is a
   skill run's alone: the owner's app can't give one to a paired computer
@@ -2492,10 +2496,8 @@ token ever leaves root's store: neither pai-control nor the run holds one.
   calls and the owner's yes calls are refused, "a skill's run may only
   read a linked service or prepare a write to it"). The call must name a
   skill (`a-z 0-9 -`, as pai-skills names one) and the service by its exact
-  code (a name such as "Gmail" is refused). A code of a pair (`gmail` and
-  `gmail-app`, `figma` and `figma-api`, one grant each) goes to whichever of
-  the pair is linked, the folded name's own (`gmail`, `figma`) when both are
-  (`Services::run_code`). pai-control sends these calls
+  code (a name such as "Gmail" is refused), and goes over the link there is
+  (`Services::way`). pai-control sends these calls
   to the tools socket (`--services-socket` moves it from
   `/run/pai-services/tools/call.sock`); a door built with no socket
   answers them `off`, "a skill's linked services are off on this lamp".
@@ -2512,6 +2514,43 @@ token ever leaves root's store: neither pai-control nor the run holds one.
   the voice's reads are not cut so). At most 256 texts are cut
   (`serve::RUN_CUTS_MOST`): a read of more short texts than that is
   refused as too long, never walked once per text.
+
+### A skill run waiting for the person
+
+For an ordinary `service_write`, pai-control puts `ask_person: true` beside
+the run and skill it authenticated. The script controls only `args`.
+A fixed write that already has the owner's approval keeps its own checks.
+
+In a private room, pai-services keeps the prepared change in memory for up
+to two minutes. Each one has its own receipt, including two identical
+messages. Only control receives the receipt, the recipients and the
+expiry beside the result. Only the result reaches the script. A held
+result means nothing has gone out.
+
+Control hands the full readback and recipients to the same question
+that an agent uses for `account_change`. The task runner checks who
+asked for the run. If nobody can be asked, control cancels the hold.
+The talk gets the question through `tasks/progress`. Control checks
+the task number and question number on the answer. Only an affirmative
+answer can release this particular change, once. Declining, stopping,
+expiry or losing the question leaves it unsent.
+
+The task runner keeps an answer accepted in time until control reports
+the outcome on that same task. Control reads the answer even if the
+deadline has passed. An expired service receipt means the change failed.
+An explicit no gets a cancellation result. An unanswered question expires
+without a second report.
+
+The private reply to services names the receipt, run and skill and
+the digest of the readback. Services checks the account, link and skill
+limits again before sending. An unlink or wipe discards the affected
+holds. Nobody retries a send on a missing response.
+
+### Earlier controllers and the old voice
+
+An earlier controller without `ask_person` used the path below. A change
+held for the talk is never available through `run_write_waiting`.
+
 - **A write** is only prepared: the same `service_write` path as the
   voice's, read back and held 2 minutes (`writes::HOLD`), one at a time.
   The run is answered `read_back`, `sent: false`, `held: true` and a `next`
@@ -2924,6 +2963,10 @@ nowhere else: never a reply, an error, a journal line (which says only the
 kind and its status) or a `Debug`.
 
 ## The voice's three functions
+
+The coordinator functions, service records, contacts and linked-service
+prompt described below are Software V2 history. In Software V3 see
+[the linked-account request](../crates/services/src/linked_asked.rs).
 
 With `PAI_SERVICES=on` the voice's coordinator gives the provider worker
 `--services-dir /run/pai-services/tools`; the three functions are

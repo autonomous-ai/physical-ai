@@ -9,8 +9,8 @@ use pai_bus::{Bus, Publisher};
 use pai_local_time::LocalTime;
 use pai_msgs::{
     ClockStamp, ExpressionRestOp as Op, ExpressionRestPhase as Phase,
-    ExpressionRestRequest as Request, ExpressionRestState as Receipt, ExpressionSleepClaim,
-    ExpressionState, Faces, MicrophonePrivacy, MutedBy, Voice, VoiceMute, VoiceState,
+    ExpressionRestRequest as Request, ExpressionRestState as Receipt, ExpressionState, Faces,
+    GateSenses, SlideState, Voice, VoiceMute, VoiceState,
 };
 use serde::Deserialize;
 use std::{
@@ -36,35 +36,9 @@ pub const MOST_RESETTLES: u8 = 3;
 /// A voice state older than this is not known to be resting: the voice
 /// says its state once a second.
 const VOICE_FRESH_US: u64 = 3_000_000;
-/// Why a rest cannot be had while no fresh receipt comes from Expression:
-/// it is down, faulted, on another boot's clock,.
-pub const NOT_CONNECTED: &str = "Expression's rest receipts are not fresh";
 /// A rest ask Expression neither admitted nor refused in time: its loop is
 /// held up, or it drops this publisher's requests (a retired session).
 pub const NOT_ANSWERED: &str = "Expression did not answer the rest in time";
-
-/// Refusals of a rest ask that will meet the next ask too (#940, the first
-/// builder's P2 on #2744), so the rest path is down until an ask is
-/// admitted: Expression's clock and pai-skills' disagree or its loop lags
-/// (Expression's `rest observation is future, stale or expired`), no trusted
-/// local clock, no fresh Expression, no answer in time, or a bound spent.
-/// Every other refusal passes with the moment: the voice in a turn, a hand
-/// or a lean (`rest owner is unavailable ...`, `rest transition is
-/// unavailable ...`), lost input, a window not yet current, a rest already
-/// active.
-const REPEATS: [&str; 6] = [
-    "rest observation is future, stale or expired",
-    "rest transitions require a trusted local clock",
-    "Expression is not fresh and enabled",
-    "rest source history is full",
-    "rest episodes exhausted",
-    NOT_ANSWERED,
-];
-
-/// Whether a rest refused for `why` will be refused again ([`REPEATS`]).
-pub fn refusal_repeats(why: &str) -> bool {
-    REPEATS.contains(&why)
-}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -399,12 +373,6 @@ pub struct Manager {
     generation: Arc<Mutex<Arc<()>>>,
     /// Where the nights are kept ([`RESTED_FILE`]), and what it last held.
     rested_file: Option<(PathBuf, BTreeMap<String, i64>)>,
-    /// A fresh receipt from Expression at the last tick.
-    connected: bool,
-    /// Each skill's last rest ask, if it was refused for a reason that
-    /// repeats ([`refusal_repeats`]). An admitted ask, or one refused for a
-    /// passing reason, clears it.
-    refused: HashMap<String, String>,
 }
 
 impl Manager {
@@ -429,8 +397,6 @@ impl Manager {
                 definitions: HashMap::new(),
                 generation,
                 rested_file: None,
-                connected: false,
-                refused: HashMap::new(),
             },
             client,
         ))
@@ -483,17 +449,6 @@ impl Manager {
         self.enabled = definitions.keys().cloned().collect();
         self.definitions = definitions;
         self.keep_rested();
-    }
-
-    /// Why `skill` cannot rest now, if it cannot (#940, the first
-    /// builder's P2 on #2744): Expression is not connected
-    /// ([`NOT_CONNECTED`]), or its last rest ask was refused for a reason
-    /// that repeats. Night sleep's claim is not said while this is so.
-    pub fn cannot_rest(&self, skill: &str) -> Option<String> {
-        if !self.connected {
-            return Some(NOT_CONNECTED.into());
-        }
-        self.refused.get(skill).cloned()
     }
 
     /// The local day the last night a routine rested began (its rest
@@ -643,7 +598,6 @@ impl Manager {
                     && now - receipt.stamp.at_us < 500_000)
                     .then_some(receipt)
             });
-        self.connected = receipt.is_some();
         let voice = self
             .bus
             .latest(VoiceState::TOPIC)
@@ -653,7 +607,7 @@ impl Manager {
                 message.header.at_us <= now && now - message.header.at_us < VOICE_FRESH_US
             })
             .and_then(|message| message.parse::<VoiceState>().ok())
-            .map(|state| state.state);
+            .map(|state| state.with_what_it_holds());
         let desk = self
             .bus
             .latest(Faces::TOPIC)
@@ -747,13 +701,6 @@ impl Manager {
             // A completion from an old owner/window is no authority for
             // following sound, even if that receipt itself is still fresh.
             if expired {
-                if active
-                    .waiting
-                    .as_ref()
-                    .is_some_and(|ask| now >= ask.expires_us)
-                {
-                    self.refused.insert(name.clone(), NOT_ANSWERED.into());
-                }
                 cancel(&mut self.publisher, source, now);
                 continue;
             }
@@ -770,23 +717,12 @@ impl Manager {
             }
             if accepted {
                 active.admitted = true;
-                self.refused.remove(name);
             }
             if accepted && let Some(asked) = active.waiting.take() {
                 // A caller that already left cannot leave an active routine.
                 if now >= asked.expires_us || asked.answer.try_send(Ok(Woke::Owner)).is_err() {
                     cancel(&mut self.publisher, source, now);
                     continue;
-                }
-            }
-            if let Some(why) = correlated
-                .filter(|receipt| receipt.phase == Phase::Refused)
-                .map(|receipt| receipt.reason.as_deref().unwrap_or("refused"))
-            {
-                if refusal_repeats(why) {
-                    self.refused.insert(name.clone(), why.into());
-                } else {
-                    self.refused.remove(name);
                 }
             }
             if terminal {
@@ -929,13 +865,7 @@ impl Manager {
                 self.early.push(ask);
                 continue;
             }
-            let refused = &mut self.refused;
-            let mut refuse = |why: &str| {
-                if refusal_repeats(why) {
-                    refused.insert(ask.skill.clone(), why.into());
-                } else {
-                    refused.remove(&ask.skill);
-                }
+            let refuse = |why: &str| {
                 let _ = ask.answer.try_send(Err(why.into()));
             };
             let current = self
@@ -1085,45 +1015,15 @@ impl Manager {
     }
 }
 
-/// The core skill that holds when the lamp sleeps at night (#940).
-pub const NIGHT_SLEEP: &str = "night-sleep";
-
-/// What pai-skills says on `expression/sleep_claim` (#940): while the
-/// folder `dir/night-sleep` loads as a skill granted the night's sleep, a
-/// claim naming it, on while it is enabled and not `stopped` (turned off by a
-/// person, or snoozed). Turned off, it still claims the night: a person
-/// chose a lamp that does not sleep, and Expression must not sleep by
-/// itself. With no such folder, or one that does not load, no claim, and
-/// Expression sleeps by its own schedule (its fallback, for one release).
-///
-/// On only while the skill can rest (the first builder's P2 on #2744):
-/// with `cannot_rest` set ([`Manager::cannot_rest`]), no claim either, so
-/// the last one goes stale and Expression's own sleep takes the night,
-/// rather than a lamp nobody sleeps.
-pub fn sleep_claim(
-    dir: &std::path::Path,
-    stopped: bool,
-    cannot_rest: Option<&str>,
-) -> Option<ExpressionSleepClaim> {
-    let skill = crate::load(&dir.join(NIGHT_SLEEP)).ok()?;
-    let on = skill.enabled && !stopped;
-    let granted = skill.permissions.grants("sleep") && !(on && cannot_rest.is_some());
-    granted.then_some(ExpressionSleepClaim {
-        on,
-        skill: skill.name,
-    })
-}
-
 /// Why the lamp must not be moved: put to sleep by hand (the voice's mute,
-/// reason `sleep`), or kept private (the voice's own mute, or the privacy
-/// switch closed on `voice/privacy`), as Expression reads them
+/// reason `sleep`), or kept private (a person's mute, or the privacy slide
+/// closed on `gate/senses`), as Expression reads them
 /// (`crates/expression/src/alive.rs`, `runtime.rs`'s `privacy_muted_in`).
-/// The newest word on each, however old: a muted voice that went quiet is
-/// still muted, and a privacy word that is not a valid open lease counts as
-/// closed. Never said is awake: a lamp without either route.
+/// The newest word on each, however old: a muted lamp whose gate went quiet
+/// is still muted, and a slide not known to be open counts as closed. Never said is awake: a lamp without either route.
 pub fn kept_asleep(bus: &Bus) -> Option<&'static str> {
     let latest = |topic| bus.latest(topic).ok().flatten();
-    if let Some(mute) = latest(VoiceMute::TOPIC)
+    if let Some(mute) = latest(VoiceMute::GATE_TOPIC)
         .and_then(|message| message.parse::<VoiceMute>().ok())
         .filter(|mute| mute.check().is_ok() && mute.muted)
     {
@@ -1133,72 +1033,35 @@ pub fn kept_asleep(bus: &Bus) -> Option<&'static str> {
             "the lamp's microphones are muted for privacy"
         });
     }
-    latest(MicrophonePrivacy::TOPIC)
+    latest(GateSenses::TOPIC)
         .is_some_and(|message| {
             message
-                .parse::<MicrophonePrivacy>()
+                .parse::<GateSenses>()
                 .ok()
-                .filter(|lease| lease.check().is_ok())
-                .is_none_or(|lease| lease.physical_muted != Some(false) && !lease.no_slide)
+                .filter(|senses| senses.check().is_ok())
+                .is_none_or(|senses| senses.slide() != SlideState::Open)
         })
         .then_some("the privacy switch is closed")
 }
 
-/// Why news refused while muted is not held for the lamp to be free
-/// ([`crate::say_held`]), or `None`: the person's privacy, the voice muted
-/// by them (or put to sleep) or the privacy switch read closed on
-/// `voice/privacy`, the newest word on each, however old. Unlike
-/// [`kept_asleep`], a reading not known (none yet, or a voice starting with
-/// the switch unread) is not privacy: a restart's wait holds the news. Nor
-/// is the restart guard's mute after a fault (`muted_by: restart_guard`,
-/// lamp-c0a4 16 Nov): not the person's choice, so its news is held. Every
-/// other mute, `muted_by` absent or unreadable included, stays private.
-pub fn private_for_news(bus: &Bus) -> Option<&'static str> {
-    let latest = |topic| bus.latest(topic).ok().flatten();
-    if latest(VoiceMute::TOPIC)
-        .and_then(|message| message.parse::<VoiceMute>().ok())
-        .is_some_and(|mute| {
-            mute.check().is_ok() && mute.muted && mute.muted_by != Some(MutedBy::RestartGuard)
-        })
-    {
-        return Some("the voice is muted");
-    }
-    latest(MicrophonePrivacy::TOPIC)
-        .and_then(|message| message.parse::<serde_json::Value>().ok())
-        .is_some_and(|privacy| privacy["physical_muted"] == serde_json::json!(true))
-        .then_some("the privacy switch is closed")
-}
-
-/// Why another program's call is not served now (#6128), or `None`: only a
-/// fresh lease that permits capture with the switch read open (or a lamp
-/// with no slide), and the voice neither muted nor put to sleep. Unlike
-/// [`kept_asleep`], a reading that is missing or past its life counts as
-/// private, not open: the voice itself treats it as closed.
+/// Why another program's call is not served now (#6128), or `None`: only
+/// while the gate says the senses are open, and the lamp is neither muted nor
+/// put to sleep. Unlike [`kept_asleep`], a word that is missing or past its
+/// life counts as private, not open.
 pub fn private_for_others(bus: &Bus) -> Option<&'static str> {
     let latest = |topic| bus.latest(topic).ok().flatten();
-    let mute = latest(VoiceMute::TOPIC).and_then(|message| message.parse::<VoiceMute>().ok());
-    let lease = latest(MicrophonePrivacy::TOPIC)
-        .and_then(|message| message.parse::<MicrophonePrivacy>().ok());
-    private_reading(
-        mute.as_ref(),
-        lease.as_ref(),
-        pai_bus::kernel_boot_id(),
-        pai_bus::monotonic_us(),
-    )
+    let mute = latest(VoiceMute::GATE_TOPIC).and_then(|message| message.parse::<VoiceMute>().ok());
+    let senses = latest(GateSenses::TOPIC)
+        .filter(|message| !message.expired)
+        .and_then(|message| message.parse::<GateSenses>().ok());
+    private_reading(mute.as_ref(), senses.as_ref())
 }
 
-/// The privacy reading not known: none, past its life, or from another clock.
+/// The privacy reading not known: none, or past its life.
 pub const PRIVACY_NOT_KNOWN: &str = "the privacy reading is not known";
 
-/// [`private_for_others`] on what it read: `clock` is this boot's
-/// (`None` where there is none to read, and then only the lease's own times
-/// are judged), `now_us` its CLOCK_MONOTONIC.
-pub fn private_reading(
-    mute: Option<&VoiceMute>,
-    lease: Option<&MicrophonePrivacy>,
-    clock: Option<&str>,
-    now_us: u64,
-) -> Option<&'static str> {
+/// [`private_for_others`] on what it read.
+fn private_reading(mute: Option<&VoiceMute>, senses: Option<&GateSenses>) -> Option<&'static str> {
     if let Some(mute) = mute.filter(|mute| mute.check().is_ok() && mute.muted) {
         return Some(if mute.asleep() {
             "the lamp was put to sleep by hand"
@@ -1206,22 +1069,13 @@ pub fn private_reading(
             "the lamp's microphones are muted for privacy"
         });
     }
-    let Some(lease) = lease else {
-        return Some(PRIVACY_NOT_KNOWN);
-    };
-    let fresh = match clock {
-        Some(clock) => lease.fresh_at(clock, now_us),
-        None => {
-            lease.check().is_ok() && lease.stamp.at_us <= now_us && now_us < lease.expires_at_us
+    match senses.filter(|senses| senses.check().is_ok()) {
+        Some(senses) if senses.open => None,
+        Some(senses) if senses.slide() == SlideState::Closed => {
+            Some("the privacy switch is closed")
         }
-    };
-    if !fresh {
-        return Some(PRIVACY_NOT_KNOWN);
+        _ => Some(PRIVACY_NOT_KNOWN),
     }
-    if !lease.permitted || !(lease.physical_muted == Some(false) || lease.no_slide) {
-        return Some("the privacy switch is closed");
-    }
-    None
 }
 
 /// After Expression ended an admitted rest: whether it may settle again,
@@ -1300,55 +1154,34 @@ fn cancel(publisher: &mut Publisher, source: &mut Source, now: u64) {
 mod tests {
     use super::*;
 
-    fn lease(clock: &str, at_us: u64, permitted: bool) -> MicrophonePrivacy {
-        MicrophonePrivacy {
-            stamp: ClockStamp {
-                clock_id: clock.into(),
-                at_us,
-                sequence: 1,
-            },
-            session_id: "0123456789abcdef".into(),
-            controller_boot: "0123456789abcdef0123456789abcdef".into(),
-            microphone_generation: 1,
-            observed_us: at_us,
-            expires_at_us: at_us + pai_msgs::MICROPHONE_PRIVACY_FRESH_US,
-            permitted,
-            physical_muted: Some(!permitted),
-            no_slide: false,
-        }
-    }
-
-    /// #6128, Thirteen's P2: another program's call is served only on a
-    /// fresh lease that permits capture; none, an expired one, one from
-    /// another clock or a closed one is private, and so is a mute.
+    /// #6128, Thirteen's P2: another program's call is served only while the gate says open. None said,
+    /// a slide not known or a closed one is private, and so is a mute.
     #[test]
-    fn another_programs_call_needs_a_fresh_open_privacy_reading() {
-        let now = 10_000_000;
-        let open = lease("boot", now - 1_000, true);
-        assert_eq!(private_reading(None, Some(&open), Some("boot"), now), None);
-        assert_eq!(private_reading(None, Some(&open), None, now), None);
-        assert_eq!(
-            private_reading(None, None, Some("boot"), now),
-            Some(PRIVACY_NOT_KNOWN)
-        );
-        let expired = lease("boot", now - 60_000, true);
-        assert_eq!(
-            private_reading(None, Some(&expired), Some("boot"), now),
-            Some(PRIVACY_NOT_KNOWN)
-        );
-        assert_eq!(
-            private_reading(None, Some(&expired), None, now),
-            Some(PRIVACY_NOT_KNOWN)
-        );
-        assert_eq!(
-            private_reading(None, Some(&open), Some("another-boot"), now),
-            Some(PRIVACY_NOT_KNOWN)
-        );
-        let closed = lease("boot", now - 1_000, false);
-        assert_eq!(
-            private_reading(None, Some(&closed), Some("boot"), now),
-            Some("the privacy switch is closed")
-        );
+    fn another_programs_call_needs_the_gates_open() {
+        let said = |open: bool, why: Option<&str>| GateSenses {
+            open,
+            why: why.map(Into::into),
+            name: false,
+        };
+        for (senses, private) in [
+            (Some(said(true, None)), None),
+            (Some(said(true, Some("no_slide"))), None),
+            (None, Some(PRIVACY_NOT_KNOWN)),
+            (
+                Some(said(false, Some("controls_gone"))),
+                Some(PRIVACY_NOT_KNOWN),
+            ),
+            (
+                Some(said(false, Some("slide"))),
+                Some("the privacy switch is closed"),
+            ),
+        ] {
+            assert_eq!(
+                private_reading(None, senses.as_ref()),
+                private,
+                "{senses:?}"
+            );
+        }
         let muted = VoiceMute {
             muted: true,
             reason: None,
@@ -1357,7 +1190,7 @@ mod tests {
             hears_name: false,
         };
         assert_eq!(
-            private_reading(Some(&muted), Some(&open), Some("boot"), now),
+            private_reading(Some(&muted), Some(&said(false, Some("muted")))),
             Some("the lamp's microphones are muted for privacy")
         );
     }
@@ -1429,6 +1262,7 @@ mod tests {
                 .publish_json(
                     self.now,
                     &ExpressionState {
+                        mood: None,
                         stamp,
                         enabled: true,
                         turn: None,
@@ -2431,61 +2265,6 @@ mod tests {
             assert!(f.manager.sources["routine"].active.is_none());
         }
     }
-    /// What night sleep's claim reads (the first builder's P2 on #2744): no
-    /// fresh receipt, or a last ask refused for a reason that repeats or not
-    /// answered, is a skill that cannot rest. An admission, or a refusal
-    /// that passes with the moment, clears it.
-    #[test]
-    fn a_skill_cannot_rest_with_no_receipt_or_a_refusal_that_repeats() {
-        let mut f = Fixture::new();
-        let say = |f: &mut Fixture, phase: Phase, reason: Option<&str>| {
-            let request = f
-                .manager
-                .sources
-                .get("routine")
-                .and_then(|source| source.active.as_ref().map(|active| active.request.clone()));
-            let receipt = Receipt {
-                stamp: ClockStamp {
-                    clock_id: CLOCK.into(),
-                    at_us: f.now,
-                    sequence: f.receipt.totals().published + 1,
-                },
-                expression_session_id: f.state.boot().into(),
-                enabled: true,
-                request: request.filter(|_| phase != Phase::Idle),
-                phase,
-                reason: reason.map(str::to_owned),
-            };
-            f.receipt.publish_json(f.now, &receipt).unwrap();
-            f.tick(NIGHT);
-        };
-        f.tick(NIGHT);
-        assert_eq!(
-            f.manager.cannot_rest("routine").as_deref(),
-            Some(NOT_CONNECTED)
-        );
-        say(&mut f, Phase::Idle, None);
-        assert_eq!(f.manager.cannot_rest("routine"), None);
-        let stale = "rest observation is future, stale or expired";
-        let passing = "rest owner is unavailable or another routine owns it";
-        for (reason, cannot) in [(stale, Some(stale)), (passing, None), (stale, Some(stale))] {
-            let _rest = f.ask(Op::Rest);
-            f.tick(NIGHT);
-            say(&mut f, Phase::Refused, Some(reason));
-            assert_eq!(f.manager.cannot_rest("routine").as_deref(), cannot);
-        }
-        let _rest = f.ask(Op::Rest);
-        f.tick(NIGHT);
-        f.now += ADMISSION_US;
-        say(&mut f, Phase::Idle, None);
-        assert_eq!(
-            f.manager.cannot_rest("routine").as_deref(),
-            Some(NOT_ANSWERED)
-        );
-        f.resting();
-        assert_eq!(f.manager.cannot_rest("routine"), None);
-    }
-
     #[test]
     fn wake_uses_the_admitted_episode_and_cancellation_stops_renewal() {
         let mut f = Fixture::new();
@@ -2891,12 +2670,7 @@ mod tests {
     /// listens: a night sound or the start of a turn.
     fn woken(f: &mut Fixture, voice: &mut Publisher) {
         voice
-            .publish_json(
-                f.now,
-                &VoiceState {
-                    state: Voice::Resting,
-                },
-            )
+            .publish_json(f.now, &VoiceState::of(Voice::Resting))
             .unwrap();
         let rest = resettling(f);
         f.tick(NIGHT);
@@ -2904,12 +2678,7 @@ mod tests {
         assert_eq!(rest.try_recv().unwrap(), Ok(Woke::Owner));
         f.now += 100_000;
         voice
-            .publish_json(
-                f.now,
-                &VoiceState {
-                    state: Voice::Listening,
-                },
-            )
+            .publish_json(f.now, &VoiceState::of(Voice::Listening))
             .unwrap();
         f.admitted(Phase::Cancelled);
         assert_eq!(episode(f), None);
@@ -2935,7 +2704,7 @@ mod tests {
     ) {
         for _ in 0..seconds {
             f.now += 1_000_000;
-            voice.publish_json(f.now, &VoiceState { state }).unwrap();
+            voice.publish_json(f.now, &VoiceState::of(state)).unwrap();
             look(f, eyes, someone);
             f.tick(NIGHT);
         }
@@ -2959,7 +2728,7 @@ mod tests {
             .publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), "voice")
             .unwrap();
         let mut say = |f: &mut Fixture, state: Voice| {
-            voice.publish_json(f.now, &VoiceState { state }).unwrap();
+            voice.publish_json(f.now, &VoiceState::of(state)).unwrap();
         };
         let mut eyes = eyes(&f);
         say(&mut f, Voice::Resting);
@@ -3016,12 +2785,7 @@ mod tests {
             .publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), "voice")
             .unwrap();
         voice
-            .publish_json(
-                f.now,
-                &VoiceState {
-                    state: Voice::Resting,
-                },
-            )
+            .publish_json(f.now, &VoiceState::of(Voice::Resting))
             .unwrap();
         let rest = resettling(&mut f);
         f.tick(NIGHT);
@@ -3029,12 +2793,7 @@ mod tests {
         assert_eq!(rest.try_recv().unwrap(), Ok(Woke::Owner));
         f.now += 100_000;
         voice
-            .publish_json(
-                f.now,
-                &VoiceState {
-                    state: Voice::Listening,
-                },
-            )
+            .publish_json(f.now, &VoiceState::of(Voice::Listening))
             .unwrap();
         f.admitted(Phase::Cancelled);
         assert!(f.manager.sources["routine"].stirred.is_some());
@@ -3043,12 +2802,7 @@ mod tests {
         for _ in 0..=31 {
             f.now += 1_000_000;
             voice
-                .publish_json(
-                    f.now,
-                    &VoiceState {
-                        state: Voice::Resting,
-                    },
-                )
+                .publish_json(f.now, &VoiceState::of(Voice::Resting))
                 .unwrap();
             f.tick(morning);
         }
@@ -3065,12 +2819,7 @@ mod tests {
             .publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), "voice")
             .unwrap();
         voice
-            .publish_json(
-                f.now,
-                &VoiceState {
-                    state: Voice::Resting,
-                },
-            )
+            .publish_json(f.now, &VoiceState::of(Voice::Resting))
             .unwrap();
         let rest = resettling(&mut f);
         f.tick(NIGHT);
@@ -3079,12 +2828,7 @@ mod tests {
         // A hand or the privacy switch: the voice still rests.
         f.now += 100_000;
         voice
-            .publish_json(
-                f.now,
-                &VoiceState {
-                    state: Voice::Resting,
-                },
-            )
+            .publish_json(f.now, &VoiceState::of(Voice::Resting))
             .unwrap();
         f.admitted(Phase::Cancelled);
         assert!(f.manager.sources["routine"].stirred.is_none());
@@ -3113,12 +2857,7 @@ mod tests {
         let mut f = Fixture::new();
         let mut voice = voice_of(&f);
         voice
-            .publish_json(
-                f.now,
-                &VoiceState {
-                    state: Voice::Resting,
-                },
-            )
+            .publish_json(f.now, &VoiceState::of(Voice::Resting))
             .unwrap();
         let rest = resettling(&mut f);
         f.tick(NIGHT);
@@ -3126,12 +2865,7 @@ mod tests {
         assert_eq!(rest.try_recv().unwrap(), Ok(Woke::Owner));
         f.now += 100_000;
         voice
-            .publish_json(
-                f.now,
-                &VoiceState {
-                    state: Voice::Speaking,
-                },
-            )
+            .publish_json(f.now, &VoiceState::of(Voice::Speaking))
             .unwrap();
         f.admitted(Phase::Cancelled);
         assert!(f.manager.sources["routine"].stirred.is_none());
@@ -3179,12 +2913,7 @@ mod tests {
         for _ in 0..40 {
             f.now += 1_000_000;
             voice
-                .publish_json(
-                    f.now,
-                    &VoiceState {
-                        state: Voice::Resting,
-                    },
-                )
+                .publish_json(f.now, &VoiceState::of(Voice::Resting))
                 .unwrap();
             f.tick(NIGHT);
         }
@@ -3192,12 +2921,7 @@ mod tests {
         look(&f, &mut eyes, false);
         f.now += 3_000_000;
         voice
-            .publish_json(
-                f.now,
-                &VoiceState {
-                    state: Voice::Resting,
-                },
-            )
+            .publish_json(f.now, &VoiceState::of(Voice::Resting))
             .unwrap();
         f.tick(NIGHT);
         assert_eq!(episode(&f), None);
@@ -3300,23 +3024,19 @@ mod tests {
 
     #[test]
     fn a_lamp_asleep_by_hand_or_private_is_not_stretched_the_morning_after() {
-        let closed = serde_json::json!({ "physical_muted": true });
+        let closed = serde_json::json!({ "open": false, "why": "slide" });
         for kept in ["by hand", "muted", "switch"] {
             let mut f = Fixture::new();
             rested_then_stirred(&mut f);
             let mut mute = f
                 .manager
                 .bus
-                .publisher_declared(VoiceMute::TOPIC, &VoiceMute::declaration(), "voice")
+                .publisher_declared(VoiceMute::GATE_TOPIC, &VoiceMute::declaration(), "gate")
                 .unwrap();
             let mut privacy = f
                 .manager
                 .bus
-                .publisher_declared(
-                    MicrophonePrivacy::TOPIC,
-                    &MicrophonePrivacy::declaration(),
-                    "voice",
-                )
+                .publisher_declared(GateSenses::TOPIC, &GateSenses::declaration(), "voice")
                 .unwrap();
             f.now += 3_600_000_000 + 40 * 60_000_000;
             match kept {

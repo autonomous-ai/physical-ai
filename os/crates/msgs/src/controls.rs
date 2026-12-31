@@ -257,6 +257,12 @@ impl ControlsState {
     pub const TYPE: &str = "pai_msgs/ControlsState";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "controls/state";
+    /// Who runs `pai-controls`, as the kernel names it: its own service, and on a Reachy Mini, which
+    /// has no slide and no button, that robot's.
+    pub const WRITERS: &[pai_bus::Writer] = &[
+        pai_bus::Writer::new("pai-controls.service", "pai"),
+        pai_bus::Writer::new("pai-reachy-privacy.service", "pai"),
+    ];
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
@@ -365,6 +371,9 @@ pub const TOUCH_EVENT_TTL_US: u64 = 500_000;
 pub const TOUCH_STATE_TTL_US: u64 = 300_000;
 pub const TOUCH_INPUT_TTL_US: u64 = 100_000;
 pub const TOUCH_MAX_LATEST: usize = 6;
+/// A hand kept on the head this long puts the lamp to sleep (`pai-controls`), and the breath it falls
+/// asleep with is out by then (`pai-expression`).
+pub const HEAD_SLEEP_US: u64 = 3_000_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -431,7 +440,7 @@ pub struct TouchEvent {
     pub contact_id: u64,
     /// Gesture recognized during the contact.
     pub gesture: TouchGesture,
-    /// Action requested if the robot is speaking when it handles the gesture.
+    /// Action requested if the robot is speaking when it handles the gesture, or does an act it was told to do.
     pub when_speaking: TouchIntent,
     /// Action requested if the robot is awake and quiet when it handles the gesture.
     pub when_quiet: TouchIntent,

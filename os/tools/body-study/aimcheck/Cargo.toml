@@ -1,0 +1,13 @@
+[package]
+name = "body-study-aimcheck"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# A host-only study tool, independent of the product workspace and binaries.
+[workspace]
+
+[dependencies]
+pai-lean = { path = "../../../crates/lean" }
+pai-body = { path = "../../../crates/body" }
+serde_json = "1"

@@ -1,0 +1,97 @@
+{
+ "v2 stand": {
+  "min_gap_mm": 1.81,
+  "pairs": [
+   "upper_arm-neck 1.81"
+  ]
+ },
+ "v1 centre": {
+  "min_gap_mm": null,
+  "pairs": []
+ },
+ "v1 desk": {
+  "min_gap_mm": null,
+  "pairs": []
+ },
+ "v1 wall": {
+  "min_gap_mm": 1.87,
+  "pairs": [
+   "upper_arm-neck 1.87"
+  ]
+ },
+ "v1 left": {
+  "min_gap_mm": 1.5,
+  "pairs": [
+   "swivel-lower_arm 1.50"
+  ]
+ },
+ "v1 right": {
+  "min_gap_mm": 1.5,
+  "pairs": [
+   "swivel-lower_arm 1.50"
+  ]
+ },
+ "v1 up": {
+  "min_gap_mm": null,
+  "pairs": []
+ },
+ "v1 down": {
+  "min_gap_mm": 1.75,
+  "pairs": [
+   "upper_arm-neck 1.75"
+  ]
+ },
+ "v1 user": {
+  "min_gap_mm": null,
+  "pairs": []
+ },
+ "answer: straight down": {
+  "min_gap_mm": null,
+  "pairs": []
+ },
+ "answer: straight up": {
+  "min_gap_mm": null,
+  "pairs": []
+ },
+ "answer: behind, 25 up": {
+  "min_gap_mm": null,
+  "pairs": []
+ },
+ "answer: left, level": {
+  "min_gap_mm": -0.63,
+  "pairs": [
+   "desk-head -0.63",
+   "base-head 0.01",
+   "lower_arm-head 0.01"
+  ]
+ },
+ "answer: right, level": {
+  "min_gap_mm": 0.01,
+  "pairs": [
+   "base-head 0.01",
+   "swivel-head 0.02",
+   "lower_arm-head 0.02"
+  ]
+ },
+ "stretched forward": {
+  "min_gap_mm": -19.33,
+  "pairs": [
+   "desk-head -19.33",
+   "lower_arm-head 0.02",
+   "base-head 0.02"
+  ]
+ },
+ "stretched back": {
+  "min_gap_mm": 0.52,
+  "pairs": [
+   "swivel-lower_arm 0.52"
+  ]
+ },
+ "worst tipping in clamp": {
+  "min_gap_mm": 0.52,
+  "pairs": [
+   "swivel-lower_arm 0.52",
+   "upper_arm-neck 1.99"
+  ]
+ }
+}

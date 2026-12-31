@@ -82,12 +82,6 @@ fn default_speaker_boost_dropin() -> PathBuf {
 fn default_quiet_hours() -> PathBuf {
     pai_local_time::QUIET_HOURS_FILE.into()
 }
-fn default_monitor_dropin() -> PathBuf {
-    crate::change::MONITOR_DROPIN.into()
-}
-fn default_monitor_kept() -> PathBuf {
-    crate::change::MONITOR_KEPT.into()
-}
 fn default_consent() -> PathBuf {
     pai_msgs::consent::FOLDER.into()
 }
@@ -184,17 +178,6 @@ pub struct Config {
     pub agent_group_file: PathBuf,
     #[serde(default = "default_agent_folder")]
     pub agent_folder: PathBuf,
-    /// pai-peek's drop-in, the owner's dev monitor from the app
-    /// (`monitor.set`, `crate::change`, #5883): `PAI_PEEK=monitor` while it
-    /// is there, root's, 0644. The reset's plan removes it.
-    #[serde(default = "default_monitor_dropin")]
-    pub monitor_dropin: PathBuf,
-    /// pai-peek's kept turns, monitor mode's words (`crate::change`,
-    /// #9211): removed at the owner's Off once pai-peek stopped, with the
-    /// `.new` beside it. pai-peek's, 0600 in its 0700 state folder. The
-    /// reset's plan wipes the folder.
-    #[serde(default = "default_monitor_kept")]
-    pub monitor_kept: PathBuf,
     /// The owner's Auto update turned off (`update.auto`, #8769,
     /// `pai_msgs::AUTO_UPDATE_OFF`): there while off, root's, 0644, which
     /// lamp-update reads each round. The reset's plan removes it.
@@ -206,8 +189,8 @@ pub struct Config {
     #[serde(default = "default_speaker_boost_dropin")]
     pub speaker_boost_dropin: PathBuf,
     /// The owner's quiet hours from the app (`quiet.set`,
-    /// `pai_local_time::QUIET_HOURS_FILE`): one line, `HH:MM-HH:MM`, there
-    /// while on, root's, 0644, which every part reads at each check. The
+    /// `pai_local_time::QUIET_HOURS_FILE`): one line, `HH:MM-HH:MM` or `off`,
+    /// root's, 0644, which every part reads at each check. The
     /// reset's plan removes it, so quiet hours are off again.
     #[serde(default = "default_quiet_hours")]
     pub quiet_hours: PathBuf,
@@ -243,7 +226,7 @@ pub struct Config {
 }
 
 /// The configuration's fields, as [`read`] knows them.
-pub const FIELDS: [&str; 33] = [
+pub const FIELDS: [&str; 31] = [
     "listen",
     "marker",
     "credential",
@@ -266,8 +249,6 @@ pub const FIELDS: [&str; 33] = [
     "agent_dropin",
     "agent_group_file",
     "agent_folder",
-    "monitor_dropin",
-    "monitor_kept",
     "auto_update_off",
     "speaker_boost_dropin",
     "quiet_hours",
@@ -313,8 +294,6 @@ impl Config {
             &self.agent_dropin,
             &self.agent_group_file,
             &self.agent_folder,
-            &self.monitor_dropin,
-            &self.monitor_kept,
             &self.auto_update_off,
             &self.speaker_boost_dropin,
             &self.quiet_hours,
@@ -761,8 +740,8 @@ pub fn zone_known(zone: &str, zoneinfo: &Path) -> bool {
         && &magic == b"TZif"
 }
 
-/// The languages the lamp speaks (#4473, fr #8381, da #9703, es #10520), as the voice reads them
-/// (`crates/voice/src/language.rs`).
+/// The languages the lamp speaks (#4473, fr #8381, da #9703, es #10520), as pai-control
+/// reads them (`crates/control/src/language.rs`).
 pub const LANGUAGES: [&str; 8] = ["en", "vi", "ja", "zh", "ko", "fr", "da", "es"];
 
 /// Why a language is refused: the app shows it.
@@ -807,6 +786,10 @@ pub trait Save {
     /// just before the marker: best effort, it never fails setup. Nothing
     /// by default: only [`Files`] writes it, and [`NetworkOnly`] never does.
     fn first_update(&mut self) {}
+    /// What the new lamp has met, nothing yet ([`crate::meeting`]), just before the marker: best
+    /// effort, it never fails setup. Nothing by default: only [`Files`] writes it, and
+    /// [`NetworkOnly`] never does.
+    fn first_meeting(&mut self) {}
     /// Just after the marker: the parts `pai.target` wants and does not
     /// run, started ([`crate::parts`]), so a part skipped at boot before the
     /// marker was there does not wait for the next reboot. Best effort, it
@@ -904,12 +887,16 @@ pub fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
     put_in_place(&temporary, path)
 }
 
+/// The end of `zone.env`'s line that says a person gave the zone: install writes the image's without
+/// it. A lamp set up before the programs were renamed has setup's old name before it.
+pub const ZONE_BY_A_PERSON: &str = "from the zone the person's phone gave.";
+
 /// `zone.env` for `zone`, `offset_minutes` east of UTC now: the two lines
 /// install writes (`crates/update`), which schedule and skills read.
 pub fn zone_env(zone: &str, offset_minutes: i32) -> String {
     format!(
         "# The lamp's zone, for schedule and skills (docs/install.md).\n\
-         # Written by pai-setup from the zone the person's phone gave.\n\
+         # Written by pai-setup {ZONE_BY_A_PERSON}\n\
          PAI_ZONE={zone}\nPAI_UTC_OFFSET_MINUTES={offset_minutes}\n"
     )
 }
@@ -1058,12 +1045,6 @@ impl Files<'_> {
         put_in_place(&temporary, &self.0.agent_dropin)
     }
 
-    /// pai-peek's drop-in (`monitor.set`, #5883), as pai-control's.
-    pub fn monitor_dropin(&mut self, bytes: &[u8]) -> io::Result<()> {
-        let temporary = stage(&self.0.monitor_dropin, bytes, 0o644)?;
-        put_in_place(&temporary, &self.0.monitor_dropin)
-    }
-
     /// The Loudness boost's drop-in, `bytes` exactly, 644 root, its folder
     /// made, written beside and renamed into place.
     pub fn speaker_boost_dropin(&mut self, bytes: &[u8]) -> io::Result<()> {
@@ -1175,6 +1156,16 @@ impl Save for Files<'_> {
                     "pai-setup: the first update's file was not written ({error}): the lamp starts without it"
                 ),
             }
+        }
+    }
+    fn first_meeting(&mut self) {
+        use crate::meeting;
+        let path = meeting::beside(&self.0.marker);
+        if let Err(error) = meeting::write(&path, &pai_msgs::SetupMeeting::default()) {
+            eprintln!(
+                "pai-setup: {} was not written ({error}): the lamp isn't told that it is new",
+                path.display()
+            );
         }
     }
     fn start_parts(&mut self) {
@@ -1383,6 +1374,7 @@ pub fn run(
             // first line is already at it (#5551).
             .map(|()| save.first_volume())
             .map(|()| save.first_update())
+            .map(|()| save.first_meeting())
             .and_then(|()| save.marker())
             // Just after the marker: what pai.target wants and does not
             // run, started, since the path's start of a target already
@@ -1420,8 +1412,8 @@ pub fn run(
             status.set_up_completed = true;
             // V1's page shows "Preparing your robot's voice…" while this is
             // `preparing`, and reloads into its own settings at `ready`, which
-            // need V1's server. So it stays `preparing`: the lamp's greeting,
-            // as in V1, is how the person learns it is done.
+            // need V1's server. Leave it at `preparing`. The setup page gets
+            // current hearing separately from world/state on each status read.
             status.runtime_phase = "preparing".into();
         }
         Some(error) => {

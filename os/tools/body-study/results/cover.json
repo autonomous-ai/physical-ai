@@ -1,0 +1,146 @@
+[
+ {
+  "range": "v1 clamp (SAFETY.md)",
+  "poses": 4375,
+  "axis_el": [
+   -84,
+   84
+  ],
+  "axis_az": [
+   -180,
+   180
+  ],
+  "seen_el": [
+   -89,
+   89
+  ],
+  "seen_az_share_deg": 360,
+  "sphere_share": 100.0,
+  "behind": true,
+  "straight_down": true,
+  "straight_up": true,
+  "most_down": {
+   "el": -84,
+   "pose": {
+    "base_yaw": -112.0,
+    "base_pitch": 58.5,
+    "elbow_pitch": -19.8,
+    "wrist_pitch": -11.3,
+    "wrist_roll": 0.0
+   },
+   "head_mm": [
+    -33,
+    83,
+    139
+   ]
+  }
+ },
+ {
+  "range": "v1 used (29 recordings)",
+  "poses": 4375,
+  "axis_el": [
+   -87,
+   87
+  ],
+  "axis_az": [
+   -180,
+   180
+  ],
+  "seen_el": [
+   -89,
+   89
+  ],
+  "seen_az_share_deg": 360,
+  "sphere_share": 100.0,
+  "behind": true,
+  "straight_down": true,
+  "straight_up": true,
+  "most_down": {
+   "el": -87,
+   "pose": {
+    "base_yaw": -45.9,
+    "base_pitch": 87.7,
+    "elbow_pitch": 24.3,
+    "wrist_pitch": 1.6,
+    "wrist_roll": 12.1
+   },
+   "head_mm": [
+    118,
+    122,
+    164
+   ]
+  }
+ },
+ {
+  "range": "v2 today (REACH_CAP)",
+  "poses": 175,
+  "axis_el": [
+   13,
+   31
+  ],
+  "axis_az": [
+   -29,
+   30
+  ],
+  "seen_el": [
+   -19,
+   62
+  ],
+  "seen_az_share_deg": 170,
+  "sphere_share": 23.5,
+  "behind": false,
+  "straight_down": false,
+  "straight_up": false,
+  "most_down": {
+   "el": 13,
+   "pose": {
+    "base_yaw": -24.3,
+    "base_pitch": 53.6,
+    "elbow_pitch": 48.7,
+    "wrist_pitch": -41.4,
+    "wrist_roll": 6.1
+   },
+   "head_mm": [
+    49,
+    22,
+    340
+   ]
+  }
+ },
+ {
+  "range": "v2 gaze reach",
+  "poses": 35,
+  "axis_el": [
+   5,
+   26
+  ],
+  "axis_az": [
+   -42,
+   43
+  ],
+  "seen_el": [
+   -27,
+   57
+  ],
+  "seen_az_share_deg": 190,
+  "sphere_share": 29.3,
+  "behind": false,
+  "straight_down": false,
+  "straight_up": false,
+  "most_down": {
+   "el": 5,
+   "pose": {
+    "base_yaw": -44.6,
+    "base_pitch": 53.6,
+    "elbow_pitch": 48.7,
+    "wrist_pitch": -33.0,
+    "wrist_roll": 10.5
+   },
+   "head_mm": [
+    43,
+    42,
+    335
+   ]
+  }
+ }
+]

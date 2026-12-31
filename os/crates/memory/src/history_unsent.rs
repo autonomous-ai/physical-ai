@@ -38,7 +38,7 @@ pub(crate) fn keep(
     tx: &Transaction<'_>,
     asked: bool,
     epoch: &str,
-    gone: &[(String, u64)],
+    gone: &[crate::days::Gone],
     whole: Option<&str>,
 ) -> Result<Option<(u64, u64)>> {
     if !asked {
@@ -62,7 +62,7 @@ pub(crate) fn keep(
         )?;
         took(tx.last_insert_rowid());
     }
-    for (scope, id) in gone {
+    for (scope, id, _) in gone {
         if Some(scope.as_str()) == whole || !(scope == ROOM || pai_msgs::known::is_person_id(scope))
         {
             continue;
@@ -272,8 +272,8 @@ mod tests {
         let mut store = open(&dir);
         let epoch = store.history_epoch().to_owned();
         let tx = store.db.transaction().unwrap();
-        let gone: Vec<(String, u64)> = (1..=2 * super::MOST_UNSENT_PAGE + 5)
-            .map(|id| (MINH.to_owned(), id))
+        let gone: Vec<crate::days::Gone> = (1..=2 * super::MOST_UNSENT_PAGE + 5)
+            .map(|id| (MINH.to_owned(), id, id))
             .collect();
         let range = super::keep(&tx, true, &epoch, &gone, None)
             .unwrap()

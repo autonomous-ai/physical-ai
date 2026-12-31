@@ -6,10 +6,7 @@
 //! times. This is that, for the second route: one message a request the
 //! model answered or failed on, once the turn ends. On the bus it never
 //! carries words ([`VoiceExchange::without_words`]): the tools' names, the
-//! request's number and the stages' times only. Its words (what was sent,
-//! the reply, a call's arguments and result) go only to pai-peek's own
-//! words socket, only while it is in monitor mode, and only for a turn
-//! the lamp answered (`pai_ipc::monitor`).
+//! request's number and the stages' times only.
 use crate::{DECISION_MOST_TOOL_BYTES, Invalid, cut_whole_chars};
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
@@ -58,8 +55,7 @@ pub struct ExchangeCall {
 /// A request's exchange with the second voice's model (`voice/exchange`,
 /// #9211), once its turn ends: the tools it called and the stages' times
 /// (the session's `answer_stages`). The words sent, the reply and each
-/// call's arguments and result are filled only in the copy handed to
-/// pai-peek's words socket (`pai_ipc::monitor`), never on the bus. Only a
+/// call's arguments and result are never on the bus. Only a
 /// turn the lamp answered or that failed on its way has one; a line held
 /// back has none, so its words never go anywhere.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

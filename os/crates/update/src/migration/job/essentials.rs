@@ -286,7 +286,7 @@ mod tests {
                     "pai-body.service",
                     "pai-expression.service",
                     "pai-health.service",
-                    "pai-voice.service",
+                    "pai-speak.service",
                     "pai.target"
                 ]
             );

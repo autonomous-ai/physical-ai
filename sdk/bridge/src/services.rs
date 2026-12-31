@@ -15,6 +15,7 @@
 //! `skills/check`, `skills/push`, `skills/list` and `skills/remove` put a
 //! skill folder on the lamp through the skills' manage helper, in developer
 //! mode: [`crate::skills`]'s.
+use pai_ipc::act_ask::{self, NotDone};
 use serde_json::{Map, Value, json};
 use std::{
     io,
@@ -34,17 +35,23 @@ pub const MEMORY_CLOSED: &str = "memory isn't open to the kit yet";
 
 /// The skill name a say goes under unless the caller gives another.
 const SAY_SKILL: &str = "bridge";
-/// How long a say may wait to be begun unless the caller says: the voice
-/// refuses a say without it, and 30 s is pai-control's (`SAY_EXPIRES_MS`).
+/// How long a say may wait to be begun unless the caller says.
 const SAY_EXPIRES_MS: u64 = 30_000;
-/// The voice's own longest (`say::LONGEST_EXPIRY_MS`).
+/// The longest it may be told to wait.
 const SAY_LONGEST_EXPIRY_MS: u64 = 3_600_000;
-/// The fields with which the voice refuses `exact` (`say::parse_from`):
-/// with any of them, or with no `text`, a say gets no `exact` it was not
-/// given.
-const NOT_WITH_EXACT: [&str; 7] = [
-    "exact", "cache", "made", "turn", "listen", "stream", "task_yes",
+/// What a say could be in place of words, as the old voice took it.
+const NOT_WORDS: [&str; 8] = [
+    "stream",
+    "note",
+    "from",
+    "sound",
+    "clip",
+    "recording",
+    "turn",
+    "listen",
 ];
+/// The most bytes of a program's own name, with `program:` before it a claim's source.
+const SAY_NAME_MOST: usize = 48;
 /// How long past its expiry a say may take to be played out.
 const SAY_PLAYS_WITHIN: Duration = Duration::from_secs(300);
 /// How long a socket may take to accept a connection.
@@ -54,7 +61,7 @@ const CONNECT_WITHIN: Duration = Duration::from_secs(2);
 const DATAGRAM_WITHIN: Duration = Duration::from_secs(1);
 /// How long a one-line call may take to answer: an eyes' remember takes up
 /// to about 6 s, a tool's call about 1.5 s.
-const LINE_WITHIN: Duration = Duration::from_secs(30);
+pub(crate) const LINE_WITHIN: Duration = Duration::from_secs(30);
 /// How long `think/fast` may take: the model answers in about a second.
 const THINK_FAST_WITHIN: Duration = Duration::from_secs(30);
 /// `robot/socket`'s wait for reply lines unless the caller says, and its most.
@@ -68,7 +75,8 @@ const MOST_TOOLS_BYTES: u64 = 1024 * 1024;
 /// Where the lamp's sockets are.
 #[derive(Clone, Debug)]
 pub struct Sockets {
-    /// The voice's say socket.
+    /// The name a program may still give `robot/socket` for a line to say. Nothing is asked there: it
+    /// goes the way of `voice/say`.
     pub say: PathBuf,
     /// The body's datagram sockets.
     pub mood: PathBuf,
@@ -258,17 +266,25 @@ pub(crate) async fn call(
 ) -> Result<Value, String> {
     let sockets = &shared.config.sockets;
     let skills = &shared.config.skills;
+    if crate::light::called(&request) {
+        shared.lasting.asked().await;
+    }
     match service {
-        Service::VoiceSay => say(&sockets.say, request).await,
-        Service::BodyMood => datagram(&sockets.mood, &Value::Object(request)).await,
+        Service::VoiceSay => say(shared.config.bus.root(), request).await,
+        // A gesture or an own move is `pai-act`'s to ask of the body; a mood is the body's.
+        Service::BodyMood => match crate::gestures::call(shared, &request).await? {
+            Some(reply) => Ok(reply),
+            None => datagram(&sockets.mood, &Value::Object(request)).await,
+        },
         Service::BodyGaze => datagram(&sockets.gaze, &Value::Object(request)).await,
-        Service::ActionsCall => tool_call(&sockets.actions, request).await,
-        Service::ActionsTools => tools(&sockets.actions).await,
-        Service::SkillsCall => tool_call(&sockets.skills, request).await,
-        Service::SkillsTools => tools(&sockets.skills).await,
-        Service::ScheduleCall => {
-            one_line(&sockets.schedule, &Value::Object(request), LINE_WITHIN).await
-        }
+        Service::ActionsCall => actions_call(shared.config.bus.root(), sockets, request).await,
+        Service::ActionsTools => actions_tools(shared.config.bus.root(), sockets).await,
+        Service::SkillsCall => skills_call(shared, sockets, request).await,
+        Service::SkillsTools => tools(&sockets.skills)
+            .await
+            .map(crate::dance::listed)
+            .map(crate::moves::listed),
+        Service::ScheduleCall => schedule_call(shared.config.bus.root(), sockets, request).await,
         // Not for this cut: pai-memory's socket is its own user's alone
         // (0600), and a developer-mode way in comes later.
         Service::MemoryCall => Err(MEMORY_CLOSED.to_owned()),
@@ -293,7 +309,7 @@ pub(crate) async fn call(
         // Admission returns task_id and store; progress and final words are
         // correlated on the separate think/slow/events channel.
         Service::ThinkSlow => crate::slow::service(shared, Value::Object(request)).await,
-        Service::LampSocket => any_socket(sockets, &request).await,
+        Service::LampSocket => any_socket(shared.config.bus.root(), sockets, &request).await,
         // A skill folder put on the lamp, while the kit is on.
         Service::SkillsCheck => crate::skills::check(skills, &request).await,
         Service::SkillsPush => crate::skills::push(skills, &sockets.skills_manage, &request).await,
@@ -426,48 +442,103 @@ async fn eyes_who(
 /// The bridge's name as it asks the eyes on the bus.
 const EYES_WHO_SOURCE: &str = "bridge";
 
-/// `voice/say`: the caller's fields over `{"skill":"bridge"}`, with the
-/// voice's required `expires_in_ms` when none is given, and `text` said
-/// exactly as written (`"exact": true`, pai-control's default for a
-/// computer) unless the caller says `exact` itself: an exact line is
-/// rendered straight to speech, no model, and waits only while the lamp
-/// speaks, someone talks with it, an answer or a reminder is owed. The
-/// voice's `begun` line is passed over and its outcome line returned, a
-/// refusal included.
-async fn say(path: &Path, request: Map<String, Value>) -> Result<Value, String> {
-    let mut line = Map::new();
-    line.insert("skill".into(), json!(SAY_SKILL));
-    line.extend(request);
-    line.entry("expires_in_ms")
-        .or_insert_with(|| json!(SAY_EXPIRES_MS));
-    if line.contains_key("text") && !NOT_WITH_EXACT.iter().any(|field| line.contains_key(*field)) {
-        line.insert("exact".into(), json!(true));
+/// Set once whoever waits for a line is gone.
+struct Left(std::sync::Arc<std::sync::atomic::AtomicBool>);
+
+impl Drop for Left {
+    fn drop(&mut self) {
+        self.0.store(true, std::sync::atomic::Ordering::Release);
     }
-    let expires = line
-        .get("expires_in_ms")
-        .and_then(Value::as_u64)
-        .unwrap_or(SAY_EXPIRES_MS)
-        .min(SAY_LONGEST_EXPIRY_MS);
-    let within = Duration::from_millis(expires) + SAY_PLAYS_WITHIN;
-    let line = Value::Object(line).to_string().into_bytes();
-    let asked = async {
-        let mut reader = send_line(path, &line).await?;
-        loop {
-            match next_line(&mut reader).await {
-                Ok(Some(text)) => {
-                    let answer: Value = serde_json::from_str(&text).map_err(|_| not_json(&text))?;
-                    if answer.get("outcome").is_some() {
-                        return Ok(answer);
-                    }
-                }
-                Ok(None) => return Err("the voice closed the connection with no outcome".into()),
-                Err(fault) => return Err(format!("reading the voice's answer: {fault}")),
-            }
-        }
+}
+
+/// Why a program's line isn't said while the lamp holds what nobody asked for, as while it sleeps: in
+/// words which say nothing of what holds it.
+const SAY_HELD: &str = "held: the lamp is not taking lines nobody asked for just now";
+/// What `robot/socket` answers to anything but one line to say.
+const SAY_ONE: &str = "one line to say is one JSON object with its text, as voice/say takes it";
+
+/// `voice/say` through `pai-act`, the one door to the lamp's voice: the words as they are written, whatever `exact`
+/// says, and by when they begin. When it is the line's turn is the lamp's to say, so `priority` and `quiet` change
+/// nothing. What isn't words is refused, with why. A program that leaves has its line taken back.
+async fn say(root: &Path, request: Map<String, Value>) -> Result<Value, String> {
+    use pai_ipc::speak::{Ended, ProgramsLine, ask_for_a_program};
+    let refused = |why: &str| Ok(json!({"outcome": "refused", "why": why}));
+    if request.contains_key("cue") {
+        return refused("this lamp has no hum");
+    }
+    if NOT_WORDS.iter().any(|field| request.contains_key(*field)) {
+        return refused("this lamp says a program's text, and nothing else of it");
+    }
+    let words = request.get("text").and_then(Value::as_str).unwrap_or("");
+    let most = pai_msgs::TalkPiece::MOST_BYTES;
+    if words.trim().is_empty() || words.len() > most || words.chars().any(char::is_control) {
+        return refused("text is 1 to 900 bytes, with no control characters");
+    }
+    let waits = match request.get("expires_in_ms") {
+        None => SAY_EXPIRES_MS,
+        Some(asked) => match asked.as_u64() {
+            Some(ms @ 1..=SAY_LONGEST_EXPIRY_MS) => ms,
+            _ => return refused("expires_in_ms is 1 to 3600000"),
+        },
     };
-    tokio::time::timeout(within, asked)
-        .await
-        .unwrap_or_else(|_| Err(format!("no outcome within {} s", within.as_secs())))
+    let named = |name: &&str| {
+        (1..=SAY_NAME_MOST).contains(&name.len())
+            && !name.contains(|c: char| c == ':' || c.is_control())
+    };
+    let program = (request.get("skill").and_then(Value::as_str)).filter(named);
+    let (program, words) = (program.unwrap_or(SAY_SKILL).to_owned(), words.to_owned());
+    let left = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let (gone, root) = (std::sync::Arc::clone(&left), root.to_owned());
+    let _left = Left(left);
+    let waits = Duration::from_millis(waits);
+    let within = waits + SAY_PLAYS_WITHIN;
+    let ended = tokio::task::spawn_blocking(move || {
+        let line = ProgramsLine {
+            program: &program,
+            words: &words,
+            waits,
+        };
+        let until = std::time::Instant::now() + within;
+        let gone = || gone.load(std::sync::atomic::Ordering::Acquire);
+        ask_for_a_program(&pai_bus::Bus::new(root)?, "bridge", &line, until, &gone)
+    })
+    .await
+    .map_err(|_| "the ask of the voice was lost".to_owned())?
+    .map_err(|fault| match fault.kind() {
+        io::ErrorKind::NotConnected
+        | io::ErrorKind::NotFound
+        | io::ErrorKind::ConnectionRefused => "the voice is not on the bus".to_owned(),
+        _ => format!("asking for the voice on the bus: {fault}"),
+    })?;
+    // Another of the voices (`voice`) asked for: the line is said in the usual one, and the answer says so.
+    let other = request.get("voice").filter(|voice| {
+        !voice.is_null() && voice.as_str().is_none_or(|name| !name.trim().is_empty())
+    });
+    let why = ended.why.as_deref();
+    let mut said = match ended.outcome {
+        Ended::SPOKEN => json!({"outcome": "spoken"}),
+        "expired" => json!({"outcome": "expired"}),
+        Ended::NOT_YET => return Err(format!("no outcome within {} s", within.as_secs())),
+        _ if why == Some("shut") => json!({"outcome": "refused", "why": "the lamp is muted"}),
+        _ if !ended.begun && matches!(why, Some("held" | "world_holds")) => {
+            json!({"outcome": "refused", "why": SAY_HELD})
+        }
+        // The speech wasn't made: `pai.say` tries again on these words.
+        _ if !ended.begun && why == Some("unavailable") => {
+            json!({"outcome": "refused", "why": "not rendered: unavailable"})
+        }
+        "refused" => json!({"outcome": "refused", "why": why}),
+        _ if ended.begun => json!({"outcome": "dropped", "why": why}),
+        _ => json!({"outcome": "unsaid", "why": why}),
+    };
+    // Said, whole or in part, and not in the voice asked for: the answer says so.
+    if let Some(asked) = other
+        && matches!(said["outcome"].as_str(), Some("spoken" | "dropped"))
+    {
+        said["voice"] = json!("usual");
+        said["asked"] = asked.clone();
+    }
+    Ok(said)
 }
 
 /// `body/mood`, `body/gaze`: the request as one datagram.
@@ -493,6 +564,258 @@ async fn tool_call(folder: &Path, request: Map<String, Value>) -> Result<Value, 
     line.extend(request);
     line.entry("args").or_insert_with(|| json!({}));
     one_line(&folder.join("call.sock"), &Value::Object(line), LINE_WITHIN).await
+}
+
+/// `skills/call`: `dance` and `move_lamp` are the lamp's own only where no skill of that name is
+/// listed.
+async fn skills_call(
+    shared: &std::sync::Arc<crate::Shared>,
+    sockets: &Sockets,
+    request: Map<String, Value>,
+) -> Result<Value, String> {
+    use crate::{dance, moves};
+    let named = request.get("name").and_then(Value::as_str);
+    if let Some(name) = named.filter(|name| [dance::NAME, moves::NAME].contains(name))
+        && dance::is_the_lamps(&tools(&sockets.skills).await, name)
+    {
+        return if name == dance::NAME {
+            dance::call(shared, &request).await
+        } else {
+            moves::call(shared, &request).await
+        };
+    }
+    tool_call(&sockets.skills, request).await
+}
+
+/// The bridge's name as it asks on the bus for the speaker's volume.
+const VOLUME_SOURCE: &str = "bridge";
+
+/// `actions/call`: the speaker's volume is the voice's where the lamp has it so ([`volume`]),
+/// timers and reminders the schedule's ([`timers`]), the light's seven the light's one tool
+/// ([`crate::light`]); any other, and every one on an older lamp, is `pai-actions`'.
+async fn actions_call(
+    root: &Path,
+    sockets: &Sockets,
+    request: Map<String, Value>,
+) -> Result<Value, String> {
+    if let Some(name) = request.get("name").and_then(Value::as_str) {
+        let args = request.get("args").cloned().unwrap_or_else(|| json!({}));
+        if let Some(reply) = moved(root, sockets, name, args).await? {
+            return Ok(reply);
+        }
+    }
+    tool_call(&sockets.actions, request).await
+}
+
+/// The answer to a function `pai-actions` no longer does, from whoever does it now, and on a
+/// lamp without it the refusal of any other; `None` for one it still does.
+async fn moved(
+    root: &Path,
+    sockets: &Sockets,
+    name: &str,
+    args: Value,
+) -> Result<Option<Value>, String> {
+    if let Some(reply) = volume(root, name, args.clone()).await? {
+        return Ok(Some(reply));
+    }
+    if let Some(reply) = crate::light::call(root, sockets, name, &args).await? {
+        return Ok(Some(reply));
+    }
+    if let Some(reply) = timers(root, sockets, name, args).await? {
+        return Ok(Some(reply));
+    }
+    // Where `pai-actions` is gone, what nobody else does is answered as it answered it.
+    let gone = matches!(sockets.actions.join("call.sock").try_exists(), Ok(false));
+    Ok(gone.then(|| json!({"ok": false, "error": "I can't do that."})))
+}
+
+/// What a line of the schedule's can ask without changing anything.
+const SCHEDULE_READS: [&str; 5] = ["status", "list", "list_set", "get", "unscheduled_skills"];
+
+/// The one name under which a program's own line of a change is asked of `act/ask`.
+#[cfg(test)]
+const SCHEDULE_CHANGE: &str = pai_msgs::Actor::SCHEDULE_CHANGE;
+
+/// `schedule/call`: a line that only reads goes to the schedule's socket, and so does every line
+/// on an older lamp. Any other is a change, asked of `act/ask` whole, so that the schedule checks
+/// its guard and answers it as it would on its socket.
+async fn schedule_call(
+    root: &Path,
+    sockets: &Sockets,
+    line: Map<String, Value>,
+) -> Result<Value, String> {
+    use pai_schedule::tools as schedule;
+    let op = line.get("op").and_then(Value::as_str).unwrap_or_default();
+    let reads = SCHEDULE_READS.contains(&op)
+        || (op == "call" && line.get("name").and_then(Value::as_str) == Some(schedule::LIST));
+    if reads || actions_has(&sockets.actions, "set_timer").await {
+        return one_line(&sockets.schedule, &Value::Object(line), LINE_WITHIN).await;
+    }
+    let root = root.to_path_buf();
+    tokio::task::spawn_blocking(move || change_of_the_schedule(&root, Value::Object(line)))
+        .await
+        .map_err(|_| "the ask for the schedule was lost".to_owned())?
+}
+
+/// `line` asked of `act/ask` as a person's own app asks: the schedule's own reply, whole, or the
+/// action layer's refusal with its code.
+fn change_of_the_schedule(root: &Path, line: Value) -> Result<Value, String> {
+    let why = match act_ask::schedule_change(root, VOLUME_SOURCE, &line, pai_schedule::door::WITHIN)
+    {
+        Ok(said) => return Ok(said),
+        Err(NotDone::NotAsked(why)) => why,
+        Err(_) => return Err("no answer came: the change may have been made".to_owned()),
+    };
+    let error = if why == "bad_request" {
+        "that line is too long for the lamp to take"
+    } else {
+        "the lamp didn't change its timers"
+    };
+    Ok(json!({"ok": false, "code": why, "error": error}))
+}
+
+/// Whether `pai-actions` lists `name` among its functions: on a lamp from before the timers and
+/// reminders became `pai-schedule`'s own (contract 0.173) it does.
+pub(crate) async fn actions_has(folder: &Path, name: &str) -> bool {
+    tools(folder).await.is_ok_and(|listed| {
+        listed["tools"]
+            .as_array()
+            .is_some_and(|list| list.iter().any(|tool| tool["name"] == name))
+    })
+}
+
+/// A timer's or reminder's function where `pai-schedule` does them; `None` for any other name,
+/// and on an older lamp, where `pai-actions` still does. The list is read from the schedule's
+/// socket; a change is asked of `act/ask` as a person's own app asks, for nobody by name, so what
+/// is set is the room's, as it was.
+async fn timers(
+    root: &Path,
+    sockets: &Sockets,
+    name: &str,
+    args: Value,
+) -> Result<Option<Value>, String> {
+    use pai_schedule::{door, tools as schedule};
+    if !schedule::is_tool(name) || actions_has(&sockets.actions, name).await {
+        return Ok(None);
+    }
+    if !schedule::changes(name) {
+        let line = json!({"op": "call", "name": name, "args": args});
+        return one_line(&sockets.schedule, &line, LINE_WITHIN)
+            .await
+            .map(Some);
+    }
+    let (root, name) = (root.to_path_buf(), name.to_owned());
+    tokio::task::spawn_blocking(move || {
+        let door = door::Door::new(root, VOLUME_SOURCE, pai_msgs::ActFrom::App);
+        door.call(&name, &args, door::For::default(), door::WITHIN)
+            .unwrap_or_else(|lost| lost.told())
+    })
+    .await
+    .map(Some)
+    .map_err(|_| "the ask for the timer was lost".to_owned())
+}
+
+/// `actions/tools`: `pai-actions`' functions, the volume's where the voice has it, and the
+/// light's where there is one, so a program that looks for `volume_up` still finds it.
+async fn actions_tools(root: &Path, sockets: &Sockets) -> Result<Value, String> {
+    // A lamp without `pai-actions` has no list of its own: what the bridge serves is still told.
+    let without = matches!(sockets.actions.join("tools.json").try_exists(), Ok(false));
+    let mut listed = if without {
+        json!({"tools": []})
+    } else {
+        tools(&sockets.actions).await?
+    };
+    let level = volume(root, pai_ipc::volume_call::LEVEL, json!({})).await;
+    let none = || json!({"type": "object", "properties": {}});
+    let listing = |name: &str, description: &str, parameters: Option<Value>| {
+        let parameters = parameters.unwrap_or_else(none);
+        json!({"name": name, "description": description, "parameters": parameters})
+    };
+    let mut moved = Vec::new();
+    if level.is_ok_and(|level| level.is_some_and(|level| level["ok"] == true)) {
+        let volume = pai_volume::catalog().into_iter();
+        moved.extend(volume.map(|f| listing(f.name, f.description, f.parameters)));
+    }
+    if sockets.schedule.exists() {
+        let schedule = pai_schedule::tools::catalog().into_iter();
+        moved.extend(schedule.map(|f| listing(f.name, f.description, f.parameters)));
+    }
+    moved.extend(crate::light::listed(root));
+    if let Some(list) = listed["tools"].as_array_mut() {
+        for function in moved {
+            if list.iter().all(|tool| tool["name"] != function["name"]) {
+                list.push(function);
+            }
+        }
+    }
+    Ok(listed)
+}
+
+/// One of the speaker's volume functions, on a lamp whose voice has the volume (contract 0.174);
+/// `None` for any other name, and on a lamp where nobody serves `volume/call`, which is how an
+/// older one is told: there `pai-actions` still does them. The level is read from the voice; a
+/// change is asked of `act/ask` as a person's own app asks, and the answer keeps the shape
+/// `pai-actions` gave it.
+async fn volume(root: &Path, name: &str, args: Value) -> Result<Option<Value>, String> {
+    use pai_ipc::volume_call::{LEVEL, SERVER, TYPE, VOLUME_CALL};
+    if name != LEVEL && !pai_msgs::Actor::VOLUME_CALLS.contains(&name) {
+        return Ok(None);
+    }
+    let (root, name) = (root.to_path_buf(), name.to_owned());
+    tokio::task::spawn_blocking(move || {
+        let read = json!({"op": "call", "name": LEVEL, "args": {}});
+        let level = match pai_ipc::private_call::ask(
+            &root,
+            VOLUME_CALL,
+            TYPE,
+            SERVER,
+            VOLUME_SOURCE,
+            &read,
+            LINE_WITHIN,
+        ) {
+            Ok(level) => level,
+            Err(error) => {
+                return match error.kind() {
+                    io::ErrorKind::NotConnected
+                    | io::ErrorKind::NotFound
+                    | io::ErrorKind::ConnectionRefused => Ok(None),
+                    _ => Err(format!("asking the voice for the volume: {error}")),
+                };
+            }
+        };
+        if name == LEVEL {
+            return Ok(Some(as_actions_said(level["ok"] == true, level)));
+        }
+        match act_ask::call(
+            &root,
+            VOLUME_SOURCE,
+            pai_msgs::ActFrom::App,
+            None,
+            (&name, &args),
+            LINE_WITHIN,
+        ) {
+            Ok(result) => Ok(Some(as_actions_said(true, json!({"result": result})))),
+            Err(NotDone::Said(why)) => Ok(Some(json!({"ok": false, "error": why}))),
+            Err(NotDone::NotAsked(why)) => Ok(Some(json!({
+                "ok": false, "code": why, "error": "the lamp can't change its volume now"
+            }))),
+            Err(NotDone::Unknown) => Err("the lamp did not say whether its volume changed".into()),
+        }
+    })
+    .await
+    .map_err(|_| "the ask for the volume was lost".to_owned())?
+}
+
+/// The voice's answer as `pai-actions` answered: a level in numbers beside `ok`, words under
+/// `result`, a refusal as it came.
+fn as_actions_said(ok: bool, mut reply: Value) -> Value {
+    match reply["result"].take() {
+        result if ok && result.get("level").is_some() => {
+            json!({"ok": true, "level": result["level"]})
+        }
+        result if ok => json!({"ok": true, "result": result}),
+        _ => reply,
+    }
 }
 
 /// `actions/tools`, `skills/tools`: the folder's `tools.json`.
@@ -545,7 +868,11 @@ fn matches_stream(requested: &Path, configured: &Path) -> bool {
 /// is not JSON. A wait that runs out with no line fails the call; one that
 /// runs out after some says `"timed_out": true` with them. A reply over
 /// 1 MiB in all fails it.
-async fn any_socket(sockets: &Sockets, request: &Map<String, Value>) -> Result<Value, String> {
+async fn any_socket(
+    root: &Path,
+    sockets: &Sockets,
+    request: &Map<String, Value>,
+) -> Result<Value, String> {
     let Some(path) = request.get("path").and_then(Value::as_str) else {
         return Err("path is the socket's absolute path".into());
     };
@@ -572,6 +899,32 @@ async fn any_socket(sockets: &Sockets, request: &Map<String, Value>) -> Result<V
         Some(value) => value.to_string().into_bytes(),
         None => return Err("line is what to send: JSON, or a string sent as it is".into()),
     };
+    // A change of the schedule's asked of its socket itself goes where `schedule/call`'s does.
+    // A line with no `op` is no line of the schedule's: its socket refuses it, as before.
+    if path == &sockets.schedule
+        && let Ok(Value::Object(asked)) = serde_json::from_slice(&line)
+        && asked.get("op").is_some_and(Value::is_string)
+    {
+        let reply = schedule_call(root, sockets, asked).await?;
+        return Ok(json!({"lines": [reply]}));
+    }
+    // A line for the voice asked of its socket itself: as `voice/say`'s, whatever is at that path.
+    if *path == sockets.say {
+        let reply = match serde_json::from_slice(&line) {
+            Ok(Value::Object(asked)) => say(root, asked).await?,
+            _ => json!({"outcome": "refused", "why": SAY_ONE}),
+        };
+        return Ok(json!({"lines": [reply]}));
+    }
+    // The same asked of `pai-actions`' socket itself goes where `actions/call`'s does.
+    if *path == sockets.actions.join("call.sock")
+        && let Ok(asked) = serde_json::from_slice::<Value>(&line)
+        && asked["op"] == "call"
+        && let Some(name) = asked["name"].as_str()
+        && let Some(reply) = moved(root, sockets, name, asked["args"].clone()).await?
+    {
+        return Ok(json!({"lines": [reply]}));
+    }
     let within = Duration::from_millis(
         request
             .get("timeout_ms")
@@ -705,6 +1058,237 @@ mod tests {
             Err("the eyes are not on the bus".to_owned())
         );
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// On a lamp whose voice has the volume, a change goes to `act/ask` as an app's and comes
+    /// back in the shape `pai-actions` gave; with nobody on `volume/call`, an older lamp, the
+    /// call is left to `pai-actions`.
+    #[test]
+    fn the_volume_is_asked_of_the_lamp_it_is() {
+        use pai_ipc::{private_call::fake_server, volume_call};
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let root = pai_ipc::eyes_who::test_root();
+        std::fs::create_dir(&root).unwrap();
+        pai_bus::Bus::new(&root).unwrap();
+        assert_eq!(
+            runtime.block_on(volume(&root, "volume_up", json!({}))),
+            Ok(None)
+        );
+        assert_eq!(
+            runtime.block_on(volume(&root, "set_timer", json!({}))),
+            Ok(None)
+        );
+        let level = json!({"volume": 70, "raw": 70, "max_volume": 100});
+        let read = json!({"ok": true, "result": {"level": level}});
+        let voice = fake_server(
+            &root,
+            (volume_call::VOLUME_CALL, volume_call::TYPE),
+            "pai-voice.service",
+            3,
+            move |_| Some(read.clone()),
+        );
+        let mut answers = [
+            json!({"turn": "given", "result": {"result": "Louder."}}),
+            json!({"turn": "refused", "why": "refused", "result": {"error": "No."}}),
+        ]
+        .into_iter();
+        let act = fake_server(
+            &root,
+            (pai_msgs::ActAskReply::SERVICE, pai_msgs::ActAskReply::STEM),
+            "pai-act.service",
+            2,
+            move |_| answers.next(),
+        );
+        let ask = |name| runtime.block_on(volume(&root, name, json!({}))).unwrap();
+        assert_eq!(
+            ask("volume_level"),
+            Some(json!({"ok": true, "level": level}))
+        );
+        assert_eq!(
+            ask("volume_up"),
+            Some(json!({"ok": true, "result": {"result": "Louder."}}))
+        );
+        assert_eq!(ask("volume_up"), Some(json!({"ok": false, "error": "No."})));
+        let asked = act.join().unwrap();
+        assert_eq!(asked[0]["from"], "app");
+        assert_eq!(asked[0]["action"]["what"], "volume_up");
+        assert_eq!(voice.join().unwrap().len(), 3);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// A timer's change goes to `act/ask` for nobody by name; on a lamp whose `pai-actions` still
+    /// lists it, it is left there.
+    #[test]
+    fn a_timer_is_asked_of_the_lamp_it_is() {
+        use pai_ipc::private_call::fake_server;
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let root = pai_ipc::eyes_who::test_root();
+        std::fs::create_dir(&root).unwrap();
+        pai_bus::Bus::new(&root).unwrap();
+        let sockets = Sockets::under(&root.join("run"));
+        std::fs::create_dir_all(&sockets.actions).unwrap();
+        let list = sockets.actions.join("tools.json");
+        std::fs::write(&list, r#"{"tools":[{"name":"set_timer"}]}"#).unwrap();
+        let args = json!({"text": "tea", "seconds": 60});
+        let ask = || runtime.block_on(timers(&root, &sockets, "set_timer", args.clone()));
+        assert_eq!(ask(), Ok(None));
+        std::fs::write(&list, r#"{"tools":[]}"#).unwrap();
+        let act = fake_server(
+            &root,
+            (pai_msgs::ActAskReply::SERVICE, pai_msgs::ActAskReply::STEM),
+            "pai-act.service",
+            1,
+            |_| Some(json!({"turn": "given", "result": {"id": 1}})),
+        );
+        assert_eq!(ask(), Ok(Some(json!({"ok": true, "result": {"id": 1}}))));
+        let asked = act.join().unwrap();
+        assert_eq!(asked[0]["from"], "app");
+        assert_eq!(asked[0]["action"]["what"], "set_timer");
+        assert!(asked[0].get("caller").is_none());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// A change on the schedule's line is asked whole under one name and the schedule's reply
+    /// handed back; a read goes to its socket, which isn't there here.
+    #[test]
+    fn a_schedules_own_change_is_asked_whole() {
+        use pai_ipc::private_call::fake_server;
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let root = pai_ipc::eyes_who::test_root();
+        std::fs::create_dir(&root).unwrap();
+        pai_bus::Bus::new(&root).unwrap();
+        let sockets = Sockets::under(&root.join("run"));
+        let ask = |line: Value| {
+            let Value::Object(line) = line else {
+                unreachable!()
+            };
+            runtime.block_on(schedule_call(&root, &sockets, line))
+        };
+        assert!(ask(json!({"op": "status"})).is_err());
+        assert!(ask(json!({"op": "unscheduled_skills"})).is_err());
+        let said = json!({"ok": false, "code": "conflict", "error": "read again"});
+        let answer = json!({"turn": "given", "result": said});
+        let act = fake_server(
+            &root,
+            (pai_msgs::ActAskReply::SERVICE, pai_msgs::ActAskReply::STEM),
+            "pai-act.service",
+            1,
+            move |_| Some(answer.clone()),
+        );
+        let line = json!({"op": "cancel", "id": 3,
+            "guard": {"store_id": "s", "revision": 1, "request_id": "r"}});
+        assert_eq!(ask(line.clone()), Ok(said));
+        let asked = act.join().unwrap();
+        assert_eq!(asked[0]["action"]["what"], SCHEDULE_CHANGE);
+        assert_eq!(asked[0]["action"]["args"], line);
+        assert_eq!(asked[0]["from"], "app");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// The largest change the schedule itself takes, and its reply: whether `act/ask` carries them.
+    #[test]
+    fn the_schedules_largest_change_and_reply_are_measured() {
+        use pai_schedule::engine::{Engine, Persistence};
+        use pai_schedule::protocol::{Guard, Request};
+        use pai_schedule::time::{ClockSample, When};
+        #[derive(Default)]
+        struct Memory(Option<Vec<u8>>);
+        impl Persistence for Memory {
+            fn load(&self) -> std::io::Result<Option<Vec<u8>>> {
+                Ok(self.0.clone())
+            }
+            fn commit(&mut self, bytes: &[u8]) -> std::io::Result<()> {
+                self.0 = Some(bytes.to_vec());
+                Ok(())
+            }
+        }
+        let now = ClockSample {
+            unix_ms: 1_798_000_000_000,
+            boot_ms: 1,
+            boot_id: "measure".into(),
+            wall_trusted: true,
+        };
+        let store = "0123456789abcdef0123456789abcdef";
+        let mut engine = Engine::open(Memory::default(), "Etc/UTC", &now, store).unwrap();
+        // Quotes are the longest a byte of text grows to; Vietnamese goes as it is.
+        for text in ["\"".repeat(300), "Nhắc".repeat(50)] {
+            let guard = Guard {
+                store_id: engine.store_id().into(),
+                revision: engine.revision(),
+                request_id: format!("{:r>64}", engine.revision()),
+            };
+            let request = Request::Set {
+                wake: false,
+                guard,
+                text,
+                person: Some(format!("p-{}", "0".repeat(16))),
+                when: When::At {
+                    time: "23:59".into(),
+                    day: Some("tomorrow".into()),
+                    zone: Some("America/Argentina/ComodRivadavia".into()),
+                    fold: None,
+                },
+            };
+            let line = serde_json::to_vec(&request).unwrap();
+            assert_eq!(Request::parse(&line), Ok(request.clone()));
+            let reply = engine.answer(request, &now);
+            let reply = match reply {
+                Ok(reply) => reply,
+                Err(fault) => panic!("the schedule refused it: {} {}", fault.code, fault.message),
+            };
+            let args: Value = serde_json::from_slice(&line).unwrap();
+            let asked = json!({"id": "bridge-1", "at_us": 1, "asked_by": "bridge-1", "from": "app",
+                "action": {"kind": "call", "what": SCHEDULE_CHANGE, "args": args}});
+            let asked: pai_msgs::ActRequest = serde_json::from_value(asked).unwrap();
+            println!(
+                "line {} bytes, reply {} bytes, act takes it: {}",
+                line.len(),
+                reply.to_string().len(),
+                asked.check().is_ok()
+            );
+        }
+        // The other shape, `op` `call`, with every field it may carry, each at a plain length.
+        let id = "i".repeat(pai_msgs::BRAIN_ID_MOST);
+        let person = format!("p-{}", "0".repeat(16));
+        let line = json!({"op": "call", "name": "set_reminder", "id": id, "cause": id,
+            "args": {"text": "\"".repeat(300), "time": "23:59", "day": "tomorrow",
+                "zone": "America/Argentina/ComodRivadavia", "fold": "earlier"},
+            "caller": {"asker": {"person": person, "owner": true}, "setter": person, "everyone": true}});
+        assert!(pai_schedule::tools::Ask::of(&line).is_some());
+        let size = line.to_string().len();
+        let asked = json!({"id": "bridge-1", "at_us": 1, "asked_by": "bridge-1", "from": "app",
+            "action": {"kind": "call", "what": SCHEDULE_CHANGE, "args": line}});
+        let asked: pai_msgs::ActRequest = serde_json::from_value(asked).unwrap();
+        println!(
+            "call line {size} bytes, act takes it: {}, id most {}",
+            asked.check().is_ok(),
+            id.len()
+        );
+        // `claim` is let by too, whatever it holds: the line's own limit is the only one.
+        let mut line = asked.action.args.clone().into_iter().collect::<Map<_, _>>();
+        line.insert(
+            "claim".into(),
+            json!({"source": "s".repeat(64), "priority": "person",
+                "clock_id": "0".repeat(36), "until_us": u64::MAX}),
+        );
+        let line = Value::Object(line);
+        assert!(pai_schedule::tools::Ask::of(&line).is_some());
+        let mut claimed = asked.clone();
+        claimed.action.args = line.as_object().unwrap().clone().into_iter().collect();
+        let size = line.to_string().len();
+        println!(
+            "call line with claim {size} bytes, act takes it: {}",
+            claimed.check().is_ok()
+        );
     }
 
     #[test]

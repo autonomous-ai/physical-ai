@@ -1,0 +1,10 @@
+# Ten minutes at the desk (Brain v3, the rig's part 1): someone comes, sits,
+# calls the lamp once, thanks it, works, stands and goes. `pai-sim scene` plays
+# it as the eyes, the voice and the name would publish it, on a clock it moves.
+0:10  arrive
+0:15  sit
+0:30  say Hey Lamp, what's on today?
+0:45  say Thanks.
+9:00  stand
+9:02  leave
+10:00 end

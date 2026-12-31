@@ -1,6 +1,6 @@
-//! Nightly summaries (#9395, behind the voice's
-//! `PAI_MEMORY_NIGHTLY_SUMMARY`, on in the product, #9674): one short "who this person is" summary
-//! per known person, rewritten by the voice's night thread after that
+//! Nightly summaries (#9395), written by nobody since contract 0.295 and read by the old voice
+//! alone: one short "who this person is" summary
+//! per known person, rewritten after that
 //! person's day was applied, from the previous summary and the person's
 //! current nightly items (what pass B already checked and kept), never from
 //! an exchange.
@@ -89,8 +89,8 @@ pub const SUMMARY_ITEMS: usize = 64;
 pub const SUMMARY_INPUT_BYTES: usize = 32 * 1024;
 /// A summary's cites at most.
 pub const SUMMARY_CITES: usize = 32;
-/// The kinds a summary is made from; feelings only when the voice sends
-/// `feelings:true` (its `PAI_MEMORY_NIGHTLY_FEELINGS`).
+/// The kinds a summary is made from; feelings only with
+/// `feelings:true`.
 const FROM: &str = "('episode','fact','profile','ahead')";
 const FROM_FEELINGS: &str = "('episode','fact','profile','ahead','feeling')";
 
@@ -649,6 +649,30 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    /// #10672: a summary is checked as a chapter is: it may name money
+    /// from an episode over the person's own agent task, not from one over
+    /// a task whose news they answered with money words, nor a plain one.
+    #[test]
+    fn a_summary_names_money_only_from_an_agent_task_episode() {
+        let mut s = Scratch::new("agent-task");
+        let [thanked, owed, plain] =
+            crate::chapters::tests::task_episodes(&mut s.1, MAI, NOW - DAY_MS, NOW);
+        for (text, cites) in [
+            ("Claude Code settled the library fine; Mai owes tax.", owed),
+            ("Mai still has to settle her tax bills.", plain),
+        ] {
+            let got = s.summed(MAI, true, text, &[cites]);
+            assert_eq!(got["reasons"], json!({"private_kind":1}), "{text}: {got}");
+        }
+        let got = s.summed(
+            MAI,
+            true,
+            "Claude Code sorted the tax receipts.",
+            &[thanked],
+        );
+        assert_eq!(got["accepted"], 1, "{got}");
     }
 
     #[test]

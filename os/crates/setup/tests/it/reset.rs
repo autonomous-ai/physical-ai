@@ -418,37 +418,42 @@ fn a_reset_line_not_said_still_resets() {
     );
 }
 
-/// #5929, Reviewer-two's P2 on #5941: with the real say helper, a voice
-/// that never takes its connections (its queue full) holds no part of the
-/// reset past `reset::SAY_WITHIN`: the line is not said and the reset runs.
+/// #5929, Reviewer-two's P2 on #5941: with the real say helper, a voice that takes the ask and never answers holds no
+/// part of the reset past `reset::SAY_WITHIN`: the line is not said and the reset runs.
 #[test]
 fn a_voice_that_never_answers_does_not_hold_the_reset() {
-    use rustix::net::{AddressFamily, SocketAddrUnix, SocketType};
     let root = Root::new();
     let plan = lamp(&root);
-    let socket = root.0.join("say.sock");
-    let address = SocketAddrUnix::new(&socket).unwrap();
-    let listener = rustix::net::socket(AddressFamily::UNIX, SocketType::STREAM, None).unwrap();
-    rustix::net::bind(&listener, &address).unwrap();
-    rustix::net::listen(&listener, 0).unwrap();
-    // Fill the queue, never accepted: a blocking connect now waits on Linux.
-    let mut queued = Vec::new();
-    for _ in 0..8 {
-        let one = std::os::unix::net::UnixStream::from(
-            rustix::net::socket(AddressFamily::UNIX, SocketType::STREAM, None).unwrap(),
-        );
-        one.set_nonblocking(true).unwrap();
-        if rustix::net::connect(&one, &address).is_err() {
-            break;
-        }
-        queued.push(one);
-    }
+    let bus = pai_bus::Bus::new(root.0.join("bus")).unwrap();
+    let caller = pai_bus::service::Caller {
+        pid: 1,
+        uid: 0,
+        unit: Some("pai-setup-wipe.service".into()),
+    };
+    // Its asks are never read.
+    let _stuck = pai_bus::service::Server::bind_private_for_test(
+        &bus,
+        pai_msgs::ActAskReply::SERVICE,
+        pai_msgs::ActAskReply::STEM,
+        "act",
+        &[pai_bus::service::Writer::new(
+            "pai-setup-wipe.service",
+            "root",
+        )],
+        caller,
+    )
+    .unwrap();
+    let voice = pai_setup::wifi_change::SayService {
+        bus: Some(bus),
+        recordings: "/opt/pai/speak/notices".into(),
+        language: String::new(),
+    };
     let mut lines = Vec::new();
     let started = Instant::now();
     let steps = reset::said_then_reset(
         &plan,
         &mut Fake::default(),
-        |line, within| pai_setup::shutdown::say_through(&socket, line, within),
+        |line, within| voice.say_through(line, within),
         |line| lines.push(line.to_owned()),
     )
     .unwrap();
@@ -1030,7 +1035,7 @@ fn a_plan_never_wipes_software_system_or_shallow_paths() {
 /// Every store of the person's that a part keeps, as lamp-4ace's units set
 /// it or as the part's own default has it. A part that adds a store adds it
 /// here and to the plan.
-const PERSON_STORES: [&str; 57] = [
+const PERSON_STORES: [&str; 59] = [
     // lamp-4ace's units.
     "/var/lib/pai-memory",
     "/var/lib/pai-eyes/people.json",
@@ -1089,6 +1094,8 @@ const PERSON_STORES: [&str; 57] = [
     // sees the picture, kept beside them (piece B, Reviewer-three's P2 on
     // #4514): the next owner's lamp has neither.
     "/var/lib/pai/skills-dev",
+    // The acts added on the lamp (contract 0.197): a person's own, as those skills are.
+    "/var/lib/pai-acts",
     "/var/lib/pai-output-caps",
     "/var/lib/pai-policy",
     // The person's linked services' tokens (Queue #4710), pai-services'
@@ -1107,18 +1114,18 @@ const PERSON_STORES: [&str; 57] = [
     // from a clock far ahead would refuse every app yes after the reset.
     "/var/lib/pai/consent/seen-activity-mark.json",
     "/var/lib/pai/voice/schedule-delivery",
-    // Each reminder's offline clip, its words as sound (`PAI_OFFLINE_RINGS`,
-    // #8708): `ring_clips::DIR` in crates/voice/src/ring_clips.rs, inside
-    // the delivery folder above, which the plan wipes (#7771).
+    // Each reminder's words rendered ahead, as sound (#8708), inside the
+    // folder above, which the plan wipes (#7771).
     "/var/lib/pai/voice/schedule-delivery/ring-clips",
+    // What each act says, as sound, inside it too.
+    "/var/lib/pai/voice/schedule-delivery/act-sounds",
     "/var/lib/pai/voice/first-output",
     "/run/pai-voice/thread.json",
-    // The voice's default for the task news it has told (reviewer, #817):
-    // `DEFAULT_TOLD` in crates/voice/src/task_news.rs.
+    // The voice's default for the task news it has told (reviewer, #817).
     "/var/lib/pai/voice/tasks-told",
     // Skills made by voice, kept unconfirmed (`PAI_MAKE_SKILL`, #2011): their
     // names and words come from the person's requests (the reviewer's P2-2
-    // on #2011), `made_skill::DIRECTORY` in crates/voice/src/made_skill.rs.
+    // on #2011).
     "/var/lib/pai/voice/made-skills",
     // The person's light the ring keeps with `PAI_LIGHT_KEEP=on` (#1468):
     // the folder, so a `person.json.new` a power cut left goes too.
@@ -1284,8 +1291,7 @@ fn a_product_reset_removes_the_photo_faces_staging_copy() {
 /// #8708, the first builder's add 1: the offline ring clips are the
 /// person's reminders as sound, so a product reset takes them all through
 /// their `schedule-delivery` parent (#7771: no plan slot of their own), and
-/// leaves the speech cache's own lines beside
-/// them (the lamp's fixed lines, nobody's words).
+/// clears the old speech cache, language marker and tally as well.
 #[test]
 fn a_product_reset_leaves_no_ring_clips() {
     let plan: Plan =
@@ -1307,6 +1313,11 @@ fn a_product_reset_leaves_no_ring_clips() {
     let cache = voice.join("tts-cache");
     fs::create_dir_all(&cache).unwrap();
     fs::write(cache.join("line.wav"), b"RIFF the lamp's own line").unwrap();
+    let tally = voice.join("day-tally");
+    fs::create_dir_all(&tally).unwrap();
+    fs::write(tally.join("count"), b"1").unwrap();
+    fs::write(voice.join("language-said"), b"en").unwrap();
+    fs::write(voice.join("unrelated"), b"keep").unwrap();
     for path in &plan.wipe {
         reset::wipe(&root.0.join(path.strip_prefix("/").unwrap())).unwrap();
     }
@@ -1314,10 +1325,10 @@ fn a_product_reset_leaves_no_ring_clips() {
         .map(|entries| entries.flatten().map(|entry| entry.file_name()).collect())
         .unwrap_or_default();
     assert!(left.is_empty(), "{left:?}");
-    assert!(
-        cache.join("line.wav").is_file(),
-        "the speech cache is the lamp's"
-    );
+    assert!(!cache.join("line.wav").exists());
+    assert!(!tally.join("count").exists());
+    assert!(!voice.join("language-said").exists());
+    assert_eq!(fs::read(voice.join("unrelated")).unwrap(), b"keep");
 }
 
 /// Harness's real layout under the tasks part's home (Nine on #1016, from
@@ -1555,7 +1566,7 @@ fn every_product_data_folder_is_wiped_by_the_reset_or_kept_for_a_reason() {
     assert!(
         named_in_code
             .iter()
-            .any(|path| path == "/var/lib/pai/voice/marked"),
+            .any(|path| path == "/var/lib/pai-body/peaks"),
         "the crates' constants were read: {named_in_code:?}"
     );
     for (kept, why) in KEPT_IN_CODE.iter().chain(FORGOTTEN_IN_CODE.iter()) {
@@ -1586,6 +1597,42 @@ fn every_product_data_folder_is_wiped_by_the_reset_or_kept_for_a_reason() {
         unnamed.is_empty(),
         "named in a crate's code, neither wiped by the product's reset plan nor forgotten by a code step nor kept for a reason: {unnamed:?}"
     );
+}
+
+/// What `pai-voice` kept of people, and no program names any more since it went (December 2026): a lamp that once ran it
+/// has it still, so the plan goes on wiping it. Leave the pending account request in history-forget.json.
+const OF_THE_OLD_VOICE: [&str; 18] = [
+    "/var/lib/pai/voice/language-said",
+    "/var/lib/pai/voice/day-tally",
+    "/var/lib/pai/voice/tts-cache",
+    "/var/lib/pai/voice/sessions",
+    "/var/lib/pai/voice/onboarding",
+    "/var/lib/pai/voice/schedule-delivery",
+    "/var/lib/pai/voice/first-output",
+    "/var/lib/pai/voice/tasks-told",
+    "/var/lib/pai/voice/near-call.json",
+    "/var/lib/pai/voice/made-skills",
+    "/var/lib/pai/voice/marked",
+    // The sound of reminders, from before #8671: its own start used to remove them.
+    "/var/lib/pai/voice/ring-clips",
+    "/var/lib/pai/voice/history-marks.json",
+    "/var/lib/pai/voice/mute",
+    "/run/pai-voice/thread.json",
+    "/etc/pai/voice/credential",
+    "/etc/pai/voice/own",
+    "/etc/pai/voice/agents",
+];
+
+#[test]
+fn the_reset_still_wipes_what_the_old_voice_kept_of_people() {
+    let plan: Plan =
+        serde_json::from_str(include_str!("../../fixtures/reset-plan-product.json")).unwrap();
+    for kept in OF_THE_OLD_VOICE {
+        assert!(
+            plan.wipe.iter().any(|path| path == Path::new(kept)),
+            "{kept}"
+        );
+    }
 }
 
 /// Paths named as data, not paths a systemd unit hides from its process.
@@ -1641,36 +1688,7 @@ ExecStart=/bin/tool InaccessiblePaths=/var/lib/argument-store
 
 /// What a crate's code keeps under `/var/lib` and the reset leaves, each
 /// for a reason (#7771).
-const KEPT_IN_CODE: [(&str, &str); 16] = [
-    // PARKED (#8906, #8671): the ring clips' folder before #8671, no plan
-    // path. The voice's start removes it
-    // (`ring_clips::OLD_DIR`), so a reset run before that start leaves it
-    // only until the next.
-    (
-        "/var/lib/pai/voice/ring-clips",
-        "removed at the voice's start",
-    ),
-    // The voice's own counts and system lines, no one's words.
-    ("/var/lib/pai/voice/day-tally", "numbers only"),
-    (
-        "/var/lib/pai/voice/language-said",
-        "which language line was said",
-    ),
-    // #10737: when the language or the voice was last changed out loud,
-    // unix seconds only, so the 3-in-10-minutes bound holds across a reset.
-    (
-        "/var/lib/pai/voice/language-asked",
-        "the out-loud changes' send times, numbers only",
-    ),
-    ("/var/lib/pai/voice/tts-cache", "the system's own lines"),
-    ("/var/lib/pai/voice/update-cue", "the update's ring cue"),
-    // #8125's fallback (Friday, 19:00 on #7771): its epoch is how the voice
-    // notices a reset and sends the account's delete a failed reset left
-    // owed; it holds hashes and turn ids, never words, and empties itself.
-    (
-        "/var/lib/pai/voice/history-forget.json",
-        "#8125's account delete fallback",
-    ),
+const KEPT_IN_CODE: [(&str, &str); 9] = [
     // The failure lines a moved lamp's voice says (#2943), software.
     (
         "/var/lib/pai/voice/notices",
@@ -2938,12 +2956,13 @@ fn a_refused_shutdown_leaves_the_next_hold_acted_on() {
 
 /// The parts whose code reads `PAI_SHUTDOWN`, each with the product units
 /// that run it: setup's reader is `watch-reset` only, not `serve` or the
-/// change helper (the app's request is pai-cloud's to refuse).
+/// change helper (the app's request is pai-cloud's to refuse). The ring's
+/// loop is a library, which `pai-light` runs.
 const SHUTDOWN_READERS: &[(&str, &[&str])] = &[
     ("cloud", &["pai-cloud.service"]),
     ("controls", &["pai-controls.service"]),
+    ("ring-loop", &["pai-light.service"]),
     ("setup", &["pai-setup-reset.service"]),
-    ("voice", &["pai-voice.service"]),
 ];
 
 /// The switch census for `PAI_SHUTDOWN` (the first builder, 22:1x on 30
@@ -3029,6 +3048,7 @@ fn the_product_sets_the_shutdown_switch_in_every_unit_whose_part_reads_it_or_in_
         .flat_map(|(_, units)| units.iter().copied())
         .collect();
     units.sort();
+    units.dedup();
     assert!(
         on.is_empty() || on == units,
         "PAI_SHUTDOWN is set in {on:?}: set it in all of {units:?} or in none"
@@ -3233,6 +3253,12 @@ fn what_starting_in_place_empties_is_every_folder_kept_in_run_past_a_stop() {
             }
         }
     }
+    // The old services preserved these directories. A reset in the same
+    // boot must also cover a machine where the unit files are already gone.
+    kept.extend([
+        "/run/pai-records".to_owned(),
+        "/run/lamp-records".to_owned(),
+    ]);
     kept.sort();
     kept.dedup();
     let mut named: Vec<String> = reset::VOLATILE
@@ -3244,6 +3270,35 @@ fn what_starting_in_place_empties_is_every_folder_kept_in_run_past_a_stop() {
 }
 
 #[test]
+fn an_in_place_reset_stops_the_old_timer_and_writer_without_restarting_them() {
+    for name in ["pai-records", "lamp-records"] {
+        let root = Root::new();
+        let plan = lamp(&root);
+        let mut fake = product_lamp();
+        fake.starters
+            .push_str(&format!("{name}.timer loaded active waiting Old\n"));
+        fake.writers = format!(
+            "pai-setup.service loaded inactive dead Setup\n{name}.service loaded active running Old\n"
+        );
+        let steps = reset::reset(&plan, &mut fake).unwrap();
+        assert_eq!(steps.last(), Some(&Step::Started));
+        let calls = fake.argvs.borrow();
+        let stop = |kind| {
+            calls
+                .iter()
+                .position(|args| args[1] == "stop" && args.contains(&format!("{name}.{kind}")))
+                .unwrap()
+        };
+        assert!(stop("timer") < stop("service"));
+        assert!(
+            !calls
+                .iter()
+                .any(|args| args[1] == "start" && args.iter().any(|arg| arg.starts_with(name)))
+        );
+    }
+}
+
+#[test]
 fn reset_clears_the_bus_without_removing_its_product_alias() {
     let root = Root::new();
     let bus = root.path("run/lampos-bus");
@@ -3251,6 +3306,12 @@ fn reset_clears_the_bus_without_removing_its_product_alias() {
     fs::create_dir_all(&bus).unwrap();
     symlink("lampos-bus", &alias).unwrap();
     fs::write(alias.join("latest"), b"private").unwrap();
+    let reports =
+        ["pai-records", "lamp-records"].map(|name| root.path(&format!("run/{name}/last.json")));
+    for report in &reports {
+        fs::create_dir_all(report.parent().unwrap()).unwrap();
+        fs::write(report, b"old").unwrap();
+    }
     for folder in reset::VOLATILE {
         reset::wipe(&root.path(folder.trim_start_matches('/'))).unwrap();
     }
@@ -3259,6 +3320,7 @@ fn reset_clears_the_bus_without_removing_its_product_alias() {
         fs::canonicalize(bus).unwrap()
     );
     assert!(!root.path("run/lampos-bus/latest").exists());
+    assert!(reports.iter().all(|path| !path.exists()));
 }
 
 /// The old network and the journal are forgotten best effort: a lamp
@@ -3308,9 +3370,8 @@ fn a_forget_that_hangs_is_killed_at_its_bound_and_never_holds_the_start() {
 /// does not run, are left: the waking face, which every voice start shows
 /// too, and the servo port's oneshot (#8594), run only when the port's
 /// device comes, whose condition keeps it still while setup runs and which a
-/// reset must not start (it would start pai-body). On an office lamp
-/// `pai-peek` was such a unit and kept port 80 from setup (`peek.md`); a
-/// product unit like it fails this until it is named.
+/// reset must not start (it would start pai-body). A
+/// product unit like that fails this until it is named.
 #[test]
 fn every_product_unit_outside_the_target_that_waits_for_setup_is_the_resets() {
     const BOOT_ONLY: [&str; 2] = ["pai-body-port.service", "pai-waking.service"];
@@ -3359,39 +3420,6 @@ fn every_product_unit_outside_the_target_that_waits_for_setup_is_the_resets() {
     assert!(
         unnamed.is_empty(),
         "outside pai.target, waiting for setup, and neither stopped nor started by a reset in place: {unnamed:?}"
-    );
-}
-
-/// An office lamp's `pai-peek` on port 80 (#4536): a reset in place stops
-/// it with the lamp, as a writer, and never starts it again, so setup's page
-/// has the port; the lamp's next boot starts it once setup is done.
-#[test]
-fn a_reset_in_place_stops_lamp_peek_and_leaves_it_off_for_setup() {
-    let root = Root::new();
-    let plan = lamp(&root);
-    let mut fake = product_lamp();
-    fake.writers
-        .push_str("pai-peek.service loaded active running Peek\n");
-    let steps = reset::reset(&plan, &mut fake).unwrap();
-    wiped(&root);
-    assert_eq!(steps.last(), Some(&Step::Started));
-    let argvs = fake.argvs.borrow();
-    let stop = argvs
-        .iter()
-        .find(|argv| argv[1] == "stop" && argv.iter().any(|word| word == "pai.target"))
-        .unwrap();
-    assert!(
-        stop.iter().any(|unit| unit == "pai-peek.service"),
-        "{stop:?}"
-    );
-    let start = argvs.iter().rfind(|argv| argv[1] == "start").unwrap();
-    assert!(
-        !start.iter().any(|unit| unit == "pai-peek.service"),
-        "{start:?}"
-    );
-    assert!(
-        start.iter().any(|unit| unit == "pai-setup.service"),
-        "{start:?}"
     );
 }
 
@@ -3615,7 +3643,7 @@ fn the_apps_removal_leaves_no_app_code_data_mark_or_staged_package_and_nothing_e
 
 /// The package install and reset removal together: Desk tutor put on from
 /// its package, as the Store and a made skill are, is removed, and
-/// Onboarding, which comes with the lamp as a folder, stays and still loads.
+/// `faq`, which comes with the lamp as a folder, stays and still loads.
 #[test]
 fn a_skill_the_skills_install_put_on_from_a_package_goes_and_the_lamps_own_stays() {
     fn copy(from: &Path, to: &Path) {
@@ -3634,7 +3662,7 @@ fn a_skill_the_skills_install_put_on_from_a_package_goes_and_the_lamps_own_stays
     let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
     let skills = root.path("skills");
     fs::create_dir_all(&skills).unwrap();
-    copy(&repository.join("onboarding"), &skills.join("onboarding"));
+    copy(&repository.join("faq"), &skills.join("faq"));
     copy(
         &repository.join("desk-tutor"),
         &root.path("tutor/desk-tutor"),
@@ -3647,7 +3675,7 @@ fn a_skill_the_skills_install_put_on_from_a_package_goes_and_the_lamps_own_stays
     let removed = reset::remove_installed_skills(&skills).unwrap();
     assert_eq!(removed, [skills.join("desk-tutor")]);
     assert!(!skills.join("desk-tutor").exists());
-    assert!(pai_skills::load(&skills.join("onboarding")).is_ok());
+    assert!(pai_skills::load(&skills.join("faq")).is_ok());
 }
 
 /// Hermes's and OpenClaw's real layouts on lamp-c0a4 (Hermes 0.22.2,

@@ -3701,6 +3701,39 @@ fn both_pipe_caps_and_exit_deadline_are_enforced_after_new() {
 }
 
 #[test]
+fn a_slow_pipe_from_ps_blocks_show_only_while_it_is_still_open() {
+    let rig = Rig::new();
+    let release = fs::File::create(rig.root.path().join("pipe.release")).unwrap();
+    release.lock().unwrap();
+    rig.plan(json!({"ps":{"held_descendant":true,"outside_group":true,"default":true},"show":step(shown())}));
+    let cli = rig.cli();
+    assert_eq!(cli.status(MACHINE).unwrap_err(), "cleanup_incomplete");
+    assert_eq!(
+        cli.observe(MACHINE, AGENT).unwrap_err(),
+        "cleanup_incomplete"
+    );
+    assert_eq!(rig.calls().len(), 1);
+    drop(release);
+    let lock = fs::File::open(rig.root.path().join("descendant.lock")).unwrap();
+    lock.lock().unwrap();
+    // The other command leaves. Neither its pid nor the time elapsed
+    // proves that the adapter has now seen both ends of the pipes.
+    let until = Instant::now() + Duration::from_secs(2);
+    loop {
+        match cli.observe(MACHINE, AGENT) {
+            Err(why) if why == "cleanup_incomplete" && Instant::now() < until => {
+                std::thread::yield_now();
+            }
+            result => {
+                assert_eq!(result.unwrap().agent_id, AGENT);
+                break;
+            }
+        }
+    }
+    assert_eq!(rig.calls().len(), 2);
+}
+
+#[test]
 fn a_descendant_holding_pipes_is_killed_without_an_unbounded_drain() {
     let rig = Rig::new();
     rig.new_step(json!({"held_descendant":true,"default":true}));
@@ -8116,6 +8149,15 @@ struct Claimed {
     answer: String,
 }
 
+/// There as long as a run's start is still to be said ([`launch_start`]).
+struct Launching(PathBuf);
+
+impl Drop for Launching {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
+    }
+}
+
 /// The launcher for run `task-1`: once it is live, claims it on pai-tasks'
 /// launcher side (a socket pair, as the launcher's connection), then says
 /// `then` (`started`, or nothing, as a fence that failed). With `claim`
@@ -8129,7 +8171,14 @@ fn launch_start(
     use std::io::{Read as _, Write as _};
     let folder = rig.root.path().join("project/skill-task-1");
     let starts = starts.clone();
+    // An agent is idle only once its script has run: the fixture's `wait` answers when this is gone.
+    let launching = then.map(|_| {
+        let launching = rig.root.path().join("launching");
+        fs::write(&launching, "").unwrap();
+        Launching(launching)
+    });
     thread::spawn(move || {
+        let _launching = launching;
         let until = Instant::now() + Duration::from_secs(20);
         while Instant::now() < until {
             if starts.is_live("task-1") {

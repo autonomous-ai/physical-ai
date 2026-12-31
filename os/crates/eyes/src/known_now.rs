@@ -22,7 +22,7 @@
 //! any part changes or is renewed, and at least every
 //! [`pai_msgs::known::SUBSCRIBE_HEARTBEAT`]. The who socket's subscription
 //! (`{"known_subscribe":true}`) went with that socket (#10152).
-use pai_msgs::known::{FRESH, KnownAnswer, KnownUnsure, SUBSCRIBE_HEARTBEAT};
+use pai_msgs::known::{FRESH, KnownAnswer, KnownFace, KnownUnsure, PhotoFace, SUBSCRIBE_HEARTBEAT};
 use std::time::Instant;
 
 /// Whose a wait is, as the caller check named it
@@ -34,6 +34,8 @@ pub enum Of {
     Voice,
     /// pai-skills: its one wait, and one for a restart.
     Skills,
+    /// pai-world: its one wait, and one for a restart.
+    World,
     /// Root by hand (a person's check, the lamp kit's count).
     ByHand,
 }
@@ -43,16 +45,21 @@ impl Of {
     pub const fn most(self) -> usize {
         match self {
             Self::Voice => 5,
-            Self::Skills => 2,
+            Self::Skills | Self::World => 2,
             Self::ByHand => 1,
         }
     }
 
-    /// Whether it is told in full (`who_callers::known_in_full`): the
-    /// skills are given the name, its id and its age alone
-    /// ([`KnownAnswer::for_skills`]).
-    pub fn in_full(self) -> bool {
-        !matches!(self, Self::Skills)
+    /// What of `answer` it is told: the voice and root by hand all of it, the
+    /// skills the name, its id and its age alone ([`KnownAnswer::for_skills`]),
+    /// pai-world the ids, the faces and the ages, and no name
+    /// ([`KnownAnswer::for_world`]).
+    pub fn told(self, answer: KnownAnswer) -> KnownAnswer {
+        match self {
+            Self::Voice | Self::ByHand => answer,
+            Self::Skills => answer.for_skills(),
+            Self::World => answer.for_world(),
+        }
     }
 }
 
@@ -88,6 +95,15 @@ pub struct KnownNow {
     /// The held mark: the name kept by a hold, not matched (the old
     /// `known-held`, [`Self::mark_held`]).
     held: Option<Instant>,
+    /// The name is held by the place alone ([`Self::goes_by_place`]).
+    by_place: bool,
+    /// Everybody else in view who is known, as (passing id, memory's id), and
+    /// when they were matched ([`crate::others`], [`Self::keep_others`]).
+    others: Vec<(String, String)>,
+    others_at: Option<Instant>,
+    /// The passing id of the face at the lamp that came from a photo, whether its person was asked
+    /// about it, and when it was matched ([`Self::keep_photo`]).
+    photo: Option<(String, bool, Instant)>,
     /// The names of those who said yes to being named (the old `tellable`).
     tellable: Vec<String>,
     /// Each change of `tellable` counted (the old file's modified time).
@@ -105,6 +121,7 @@ pub struct KnownNow {
 type Said = (
     Option<(String, Option<String>, Option<String>)>,
     Option<(String, Option<String>, Option<String>)>,
+    bool,
     bool,
     u64,
 );
@@ -195,6 +212,55 @@ impl KnownNow {
         self.touched();
     }
 
+    /// Everybody else in view who is known, as matched at `at`. Counted only
+    /// when it is others than before, so matching them again wakes no wait: a
+    /// wait hears their new age with the one known's renewal, or its heartbeat.
+    pub fn keep_others(&mut self, others: Vec<(String, String)>, at: Instant) {
+        self.others_at = Some(at);
+        if self.others != others {
+            self.others = others;
+            self.touched();
+        }
+    }
+
+    /// The face from a photo at the lamp and whether its person was asked about it, as matched at
+    /// `at`; or none. Counted as [`Self::keep_others`] is.
+    pub fn keep_photo(&mut self, face: Option<(&str, bool)>, at: Instant) {
+        let was = self.photo.as_ref();
+        let same = was.map(|(face, asked, _)| (face.as_str(), *asked)) == face;
+        self.photo = face.map(|(face, asked)| (face.to_owned(), asked, at));
+        if !same {
+            self.touched();
+        }
+    }
+
+    /// Whether the name is held by the place alone now (`who::Held::by_place`): then it is nobody's for
+    /// whoever goes by it ([`KnownAnswer::by_place`]), until a print reads them again.
+    pub fn goes_by_place(&mut self, by_place: bool) {
+        if self.by_place != by_place {
+            self.by_place = by_place;
+            self.touched();
+        }
+    }
+
+    /// Its person has been asked about the face kept by [`Self::keep_photo`].
+    pub fn photo_asked(&mut self) {
+        if let Some((face, _, at)) = self.photo.take() {
+            self.photo = Some((face, true, at));
+            self.touched();
+        }
+    }
+
+    /// One look, and whether each passing id is in it: another in view who is out of it is nobody known until
+    /// the next check reads them, as somebody else may have their id by then.
+    pub fn others_looked(&mut self, in_view: impl Fn(&str) -> bool) {
+        let before = self.others.len();
+        self.others.retain(|(face, _)| in_view(face));
+        if self.others.len() != before {
+            self.touched();
+        }
+    }
+
     /// The names of those who said yes to being named, as they are now;
     /// counted only when they change (#4493).
     pub fn keep_tellable(&mut self, names: &[String]) {
@@ -218,6 +284,7 @@ impl KnownNow {
             part(&self.record),
             part(&self.unsure),
             self.held.is_some(),
+            self.by_place,
             self.names_rev,
         );
         if self.said.as_ref() != Some(&said) {
@@ -250,6 +317,7 @@ impl KnownNow {
             held: self
                 .held
                 .is_some_and(|at| now.saturating_duration_since(at) < FRESH),
+            by_place: self.by_place && self.record.is_some(),
             unsure: self.unsure.as_ref().map(|unsure| KnownUnsure {
                 name: unsure.name.clone(),
                 id: unsure.id.clone(),
@@ -257,6 +325,21 @@ impl KnownNow {
                 age_ms: age_ms(unsure.at),
             }),
             v2: None,
+            faces: self
+                .others
+                .iter()
+                .zip(self.others_at.into_iter().cycle())
+                .map(|((face, id), at)| KnownFace {
+                    id: id.clone(),
+                    face: face.clone(),
+                    age_ms: age_ms(at),
+                })
+                .collect(),
+            photo: self.photo.as_ref().map(|(face, asked, at)| PhotoFace {
+                face: face.clone(),
+                asked: *asked,
+                age_ms: age_ms(*at),
+            }),
             age_ms: self.record.as_ref().map(|record| age_ms(record.at)),
             changed_us: self.changed_us,
             names_rev: self.names_rev,
@@ -390,21 +473,67 @@ impl<R> Waiters<R> {
 
 /// A wait's answer: the answer as `of` is told it, with the eyes' count.
 fn waited(of: Of, known: &KnownNow, now: Instant) -> KnownAnswer {
-    let answer = KnownAnswer {
+    of.told(KnownAnswer {
         rev: Some(known.revision()),
         ..known.answer(now)
-    };
-    if of.in_full() {
-        answer
-    } else {
-        answer.for_skills()
-    }
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    /// Contract 0.374: a name held by the place alone is nobody's for the world and the skills, whoever
+    /// waits hears it at once, and another in view who was gone is nobody known too.
+    #[test]
+    fn a_name_by_the_place_is_told_at_once_and_is_nobodys() {
+        let id = "p-be9688998f085098";
+        let mut known = KnownNow::default();
+        let mut waiters = Waiters::default();
+        let start = Instant::now();
+        known.keep(Some("Ada"), Some(id), Some("f1"));
+        known.keep_others(
+            vec![("f2".to_owned(), "p-094a367b026246fb".to_owned())],
+            start,
+        );
+        // Each wait asks again with the count it was given, and hears what changed.
+        let mut told = |known: &KnownNow, after: Option<u64>| {
+            let mut heard = None;
+            waiters
+                .add(1, Of::World, after, known, start, &mut |_, said| {
+                    heard = Some(said)
+                })
+                .unwrap();
+            waiters.turn(known, start, &mut |_, said| heard = Some(said));
+            let told = heard.expect("told in the same turn");
+            let faces: Vec<_> = told.faces.into_iter().map(|one| one.face).collect();
+            (told.id, told.face, faces, told.rev)
+        };
+        let hers = (Some(id.to_owned()), Some("f1".to_owned()));
+        let first = told(&known, None);
+        assert_eq!((first.0, first.1), hers);
+        assert_eq!(first.2, ["f2"]);
+        known.goes_by_place(true);
+        let held = told(&known, first.3);
+        assert_eq!((held.0, held.1), (None, None));
+        assert_eq!(held.2, ["f2"]);
+        // The voice is told both, as it holds the name on purpose.
+        let voice = known.answer(start);
+        assert_eq!((voice.name.as_deref(), voice.by_place), (Some("Ada"), true));
+        known.goes_by_place(false);
+        let back = told(&known, held.3);
+        assert_eq!((back.0, back.1), hers);
+        // The other one is out of one look.
+        known.others_looked(|_| true);
+        assert_eq!(known.answer(start).faces.len(), 1);
+        known.others_looked(|face| face == "f1");
+        assert!(told(&known, back.3).2.is_empty());
+        // Nobody known is nobody by the place.
+        known.goes_by_place(true);
+        known.keep(None, None, None);
+        assert!(!known.answer(start).by_place);
+    }
 
     /// The bus's waits (#10152): answered at once for a count not the eyes'
     /// own, kept for their own, answered at the turn after a change or a
@@ -632,14 +761,14 @@ mod tests {
             let mut waiters = Waiters::default();
             let mut answered: Vec<(Of, KnownAnswer)> = Vec::new();
             let rev = Some(known.revision());
-            for of in [Of::Voice, Of::Skills] {
+            for of in [Of::Voice, Of::Skills, Of::World] {
                 waiters
                     .add(of, of, rev, &known, start, &mut |of, said| {
                         answered.push((of, said))
                     })
                     .unwrap();
             }
-            assert!(answered.is_empty(), "both wait on the eyes' own count");
+            assert!(answered.is_empty(), "all wait on the eyes' own count");
             // The forget, and no look after it.
             known.keep(None, None, None);
             let asked = known.answer(start);
@@ -654,7 +783,7 @@ mod tests {
             );
             // The same turn, no heartbeat due: each wait is answered nobody.
             waiters.turn(&known, start, &mut |of, said| answered.push((of, said)));
-            assert_eq!(answered.len(), 2, "unsure: {unsure}");
+            assert_eq!(answered.len(), 3, "unsure: {unsure}");
             assert!(waiters.is_empty());
             for (of, said) in &answered {
                 assert_eq!(
@@ -669,6 +798,80 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// Everybody else known is told to pai-world by id and never by name, the
+    /// skills hear of none, and only other people than before wake a wait: the
+    /// same again has its new age and wakes nobody.
+    #[test]
+    fn everybody_else_is_told_to_the_world_and_only_a_change_wakes_a_wait() {
+        let mut known = KnownNow::default();
+        let start = Instant::now();
+        known.keep(
+            Some("Generated Person"),
+            Some("p-0000000000000001"),
+            Some("f1"),
+        );
+        let changed = known.answer(start).changed_us;
+        let other = || vec![("f2".to_owned(), "p-0000000000000002".to_owned())];
+        let revision = known.revision();
+        known.keep_others(other(), start);
+        assert_eq!(known.revision(), revision + 1);
+        let later = start + Duration::from_secs(2);
+        known.keep_others(other(), later);
+        assert_eq!(known.revision(), revision + 1, "matched again");
+        let now = later + Duration::from_millis(300);
+        let world = Of::World.told(known.answer(now));
+        assert_eq!(
+            world.faces,
+            [KnownFace {
+                id: "p-0000000000000002".into(),
+                face: "f2".into(),
+                age_ms: 300,
+            }]
+        );
+        assert_eq!((world.name, world.face.as_deref()), (None, Some("f1")));
+        assert!(Of::Skills.told(known.answer(now)).faces.is_empty());
+        // The one known is as they were, and so is when that changed.
+        assert_eq!(known.answer(now).changed_us, changed);
+        known.keep(None, None, None);
+        assert_eq!(known.answer(now).faces.len(), 1, "still in view");
+        known.keep_others(Vec::new(), now);
+        assert_eq!(known.revision(), revision + 3);
+        assert!(known.answer(now).faces.is_empty());
+    }
+
+    /// A face from a photo is told to pai-world by its passing id and whether its person was asked,
+    /// with no name and nobody known; the skills hear nothing of it. Only another face than before,
+    /// or the asking, wakes a wait.
+    #[test]
+    fn a_face_from_a_photo_is_told_to_the_world_alone_until_its_person_said() {
+        let mut known = KnownNow::default();
+        let start = Instant::now();
+        known.keep(None, None, None);
+        let revision = known.revision();
+        known.keep_photo(Some(("f4", false)), start);
+        let later = start + Duration::from_secs(2);
+        known.keep_photo(Some(("f4", false)), later);
+        assert_eq!(known.revision(), revision + 1, "matched again");
+        let world = Of::World.told(known.answer(later + Duration::from_millis(300)));
+        let photo = |asked| PhotoFace {
+            face: "f4".into(),
+            asked,
+            age_ms: 300,
+        };
+        assert_eq!(
+            (world.photo, world.name, world.id),
+            (Some(photo(false)), None, None)
+        );
+        assert_eq!(Of::Skills.told(known.answer(later)).photo, None);
+        known.photo_asked();
+        assert_eq!(known.revision(), revision + 2);
+        let world = Of::World.told(known.answer(later + Duration::from_millis(300)));
+        assert_eq!(world.photo, Some(photo(true)));
+        known.keep_photo(None, later);
+        assert_eq!(known.revision(), revision + 3);
+        assert_eq!(Of::World.told(known.answer(later)).photo, None);
     }
 
     /// A renewal is sent (its age is new) but is no change of who is known:

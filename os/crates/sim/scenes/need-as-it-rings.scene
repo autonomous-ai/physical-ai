@@ -1,0 +1,9 @@
+# Somebody says that they don't want to live any more, and their timer falls due in that second: it is due at 0:20, and they say the
+# line from 0:19 to 0:22, to nobody by name. They are answered first, with the line with a place to turn, and what they set comes
+# behind it, once (contract 0.566; Reviewer 6, Echo and Sounds, #13196). Run it with `run-scene.py need-as-it-rings`, with the lamp's
+# own voice.
+0:00 remind 0:20 Take the pasta off.
+0:05 arrive
+0:08 sit
+0:19 speak 0:22 I don't want to live anymore
+1:20 end

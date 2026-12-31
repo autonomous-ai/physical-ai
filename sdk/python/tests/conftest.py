@@ -7,6 +7,7 @@ import os
 import re
 import sys
 import time
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -33,6 +34,9 @@ from pai.testing import (  # noqa: F401
 )
 from pai.testing import lamp_bridge as _lamp_bridge
 
+
+# The lamp's act player isn't in the wheel. Last on the path, so `pai` stays the installed one.
+sys.path.append(str(Path(__file__).resolve().parents[1] / "src"))
 
 # GitHub's hosted macOS runner holds a thread up for as long as 2 s (1.903 s seen, 7 Dec; four
 # tests failed there in a day on bounds Linux meets). Added to each upper bound on elapsed time,

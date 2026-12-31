@@ -1,0 +1,9 @@
+# The lamp settles into another way of standing after a feeling, and keeps it (Quiet 2's c8031991616 on #12872). As `idle-sitting`,
+# with one knock at five minutes: the stream's step on it feels curious and asks for no move. Before it the lamp stands one way,
+# after it another, and nothing else changes it. At real time, since the real `pai-body` moves on the computer's clock. Run it with
+# `pai-sim run DIR --kit --full --brain --thought-script idle-feeling.thought.json`.
+0:05 arrive
+0:08 sit
+0:09 look away
+5:00 knock
+10:00 end

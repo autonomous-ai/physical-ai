@@ -22,21 +22,8 @@ use std::{
 use unicode_normalization::UnicodeNormalization;
 
 pub const DATABASE: &str = "memory-days.sqlite3";
-/// A follow-up's observation is at least this old: not the same conversation.
-pub const FOLLOW_UP_AFTER_MS: u64 = 6 * 3_600_000;
-/// And at most this old: a wedding three weeks ago isn't asked about.
-pub const FOLLOW_UP_WITHIN_MS: u64 = 14 * 86_400_000;
-/// At most one follow-up a day for a person, so open threads never nag.
-pub const FOLLOW_UP_EVERY_MS: u64 = 86_400_000;
-/// An observation with an event day is asked about at most this many local
-/// days after it, instead of [`FOLLOW_UP_WITHIN_MS`] from when it was said.
+/// An observation with an event day is kept, used or not, until this many local days after it.
 pub const FOLLOW_UP_WITHIN_DAYS: u32 = 14;
-/// With `until_asked` (#1693, the first builder on #2602, 22 Oct 09:4x), a
-/// follow-up, dated or not (13:1x), the lamp has not been heard asking about is offered in at most
-/// this many sessions, each on its own day ([`FOLLOW_UP_EVERY_MS`]): the
-/// first and at most two more, so it never nags. The last offer is recorded
-/// as given, as without `until_asked`.
-pub const FOLLOW_UP_OFFERS: u32 = 3;
 pub const NOTE_BYTES: usize = 1200;
 /// With `profile` (`Days::session_open_with`), the note's first pass of
 /// preferences and kept facts fills at most this much of the note and at
@@ -91,7 +78,6 @@ const _: () = assert!(ROOM_NOTE_MOST_FACTS + RICH_FACTS + RECALL_SOURCES <= 64);
 /// ([`rich_weight`]).
 const RICH_DAYS: f64 = 30.0;
 pub const UNUSED_DAYS: u64 = 30;
-pub const MAX_RECORDS: u64 = 50_000;
 pub const MAX_OBSERVATIONS: u64 = 2048;
 pub const MAX_SESSIONS: u64 = 32;
 pub const MAX_PENDING: u64 = 8;
@@ -192,6 +178,7 @@ impl Record {
                 at_unix_ms: self.at_unix_ms,
                 heard: self.heard.clone(),
                 said: self.said.clone(),
+                found: self.text.clone(),
             })),
             "kept" => Some(Entry::Kept(Kept {
                 id: self.id,
@@ -201,6 +188,16 @@ impl Record {
             _ => None,
         }
     }
+}
+
+/// A line of [`Days::recall_with_room`].
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Numbered {
+    pub number: u64,
+    pub scope: Person,
+    pub entry: Entry,
+    /// Of the days asked for, but put right since: its words are today's.
+    pub changed: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -312,7 +309,15 @@ pub struct Wider<'a> {
     /// caller ([`Days::alias_names`]) that also answers them; None: read
     /// here.
     pub aliases: Option<&'a [String]>,
+    /// `told_first`, the mind's on every line: by words, what was told
+    /// comes before what was asked (a line ending in "?"). A question asked
+    /// again finds its own earlier askings best, and six of them took every
+    /// place, so the lamp forgot what it had been told.
+    pub told_first: bool,
 }
+
+/// [`Wider::told_first`]'s order, before the index's own.
+const TOLD_FIRST: &str = "ORDER BY (e.kind='exchange' AND rtrim(e.heard) LIKE '%?'),search.rank";
 
 #[cfg(test)]
 thread_local! {
@@ -360,24 +365,13 @@ pub struct Days {
     /// `PAI_MEMORY_ABOUT_ME_THREADS`: `about_me` also answers the person's
     /// fact and thread lines. Off unless [`Self::enable_about_me_threads`].
     pub(crate) about_me_threads: bool,
-    /// Each forget about a thing of a person's service records
-    /// ([`crate::service_records`]): whose, its subjects and when, so a
-    /// record asked before it that matches it is refused. Never on disk,
-    /// since it names what was forgotten; the voice drops its waiting
-    /// changes before it sends the forget, so only one already in flight
-    /// can come after it. The oldest goes past
-    /// [`crate::service_records::FORGOT_ABOUT_HELD`].
-    pub(crate) records_forgot_about: std::collections::VecDeque<(String, Vec<Vec<String>>, u64)>,
-    /// Each forget about a mail contact
-    /// ([`crate::service_contacts`]): whose, the addresses it removed and
-    /// when, so a record asked before it that was sent to one of them is
-    /// refused. Never on disk, held as [`Self::records_forgot_about`] is.
-    pub(crate) records_forgot_addresses: std::collections::VecDeque<(String, Vec<String>, u64)>,
     /// The exchanges the last forget removed, each by its scope, id and
     /// turn id on the account (#7771): the voice asks the account's history
     /// to delete the same turns. Never on disk; taken by the request's
     /// answer ([`Self::take_forgot`]).
     forgot: Vec<Forgot>,
+    /// The oldest of them, by its number in [`Self::said_after`] ([`Self::take_forgot_from`]).
+    forgot_from: Option<u64>,
     /// What each recent forget's answer had no room for, under the token
     /// its answer gave, paged by `forgot_exchanges` with that token
     /// ([`Self::forgot_page`]): a forget between never replaces another's
@@ -464,11 +458,14 @@ impl Days {
             private_file(&path)?;
         }
         // SQLite inherits the database's private mode for its rollback journal.
-        let mut db = Connection::open(&path)?;
+        let db = Connection::open(&path)?;
         db.busy_timeout(std::time::Duration::from_millis(50))?;
         // EXTRA also syncs the rollback-journal unlink's directory entry;
         // FULL alone can lose the most recent commit on power failure here.
         db.execute_batch("PRAGMA foreign_keys=ON; PRAGMA journal_mode=DELETE; PRAGMA synchronous=EXTRA; PRAGMA fullfsync=ON; PRAGMA secure_delete=ON; PRAGMA temp_store=MEMORY;")?;
+        // Read where it lies, as far as SQLite allows: a question compares every
+        // line's vector, and copied page by page that was most of its time.
+        db.pragma_update(None, "mmap_size", i64::MAX)?;
         db.execute_batch(include_str!("days.sql"))?;
         // An `agent_asks` made before it kept how each task ended (#10672)
         // or which agent did it and how to ask it again (#10738).
@@ -482,7 +479,6 @@ impl Days {
                 ))?;
             }
         }
-        crate::service_records::migrate(&mut db)?;
         let set_aside = kept_aside(&options.dir)?;
         let mut this = Self {
             db,
@@ -492,9 +488,8 @@ impl Days {
             now,
             set_aside,
             said_pending: std::collections::VecDeque::new(),
-            records_forgot_about: std::collections::VecDeque::new(),
-            records_forgot_addresses: std::collections::VecDeque::new(),
             forgot: Vec::new(),
+            forgot_from: None,
             forgot_rests: std::collections::VecDeque::new(),
             forgot_rest_base: None,
             forgot_rests_made: 0,
@@ -569,8 +564,8 @@ impl Days {
                                 person: person.as_str().into(),
                                 kind: "exchange".into(),
                                 at_unix_ms: e.at_unix_ms,
-                                heard: store::tidy(&e.heard, store::HEARD_BYTES),
-                                said: store::tidy(&e.said, store::SAID_BYTES),
+                                heard: store::whole(&e.heard),
+                                said: store::whole(&e.said),
                                 text: String::new(),
                                 category: None,
                                 source_ids: vec![],
@@ -584,17 +579,6 @@ impl Days {
                                 && record.id < i64::MAX as u64
                                 && Day::at(record.at_unix_ms, &self.local).is_some() =>
                         {
-                            let count: u64 = tx.query_row(
-                                "SELECT count(*) FROM entries WHERE person=?",
-                                [person.as_str()],
-                                |r| r.get(0),
-                            )?;
-                            if count >= MAX_RECORDS {
-                                return Err(Error::new(
-                                    "full",
-                                    "the import exceeds the per-person record limit",
-                                ));
-                            }
                             insert_record(&tx, &record, &self.local, record.at_unix_ms)?;
                             tx.execute(
                                 "UPDATE people SET next_id=max(next_id,?2) WHERE person=?1",
@@ -693,11 +677,12 @@ impl Days {
         let tx = self.db.transaction()?;
         keep_origins(&tx)?;
         tx.execute("DELETE FROM doomed", [])?;
-        tx.execute("INSERT INTO doomed SELECT rid FROM entries WHERE (kind='exchange' AND day<?1) OR (kind='observation' AND coalesce(category,'') NOT IN ('talk','episode','fact','profile','pattern','ahead','feeling','chapter') AND max(used_unix_ms,coalesce((SELECT at FROM temp.used_now u WHERE u.rid=entries.rid),0))<?2 AND NOT EXISTS (SELECT 1 FROM event_days d WHERE d.rid=entries.rid AND d.day>=?3))",params![day,unused,event])?;
-        // A guest's kept fact (#8639, the memory owner's call of 27 Nov
-        // 17:58) expires as the exchanges do, by the same `keep_days`.
+        tx.execute("INSERT INTO doomed SELECT rid FROM entries WHERE kind='observation' AND coalesce(category,'') NOT IN ('talk','episode','fact','profile','pattern','ahead','feeling','chapter') AND max(used_unix_ms,coalesce((SELECT at FROM temp.used_now u WHERE u.rid=entries.rid),0))<?1 AND NOT EXISTS (SELECT 1 FROM event_days d WHERE d.rid=entries.rid AND d.day>=?2)",params![unused,event])?;
+        // What a guest said (#8639, the memory owner's call of 27 Nov 17:58),
+        // an exchange or a kept fact, goes after `keep_days`. Everybody
+        // else's talk stays until it is forgotten.
         tx.execute(
-            "INSERT OR IGNORE INTO doomed SELECT e.rid FROM entries e JOIN speakers s ON s.rid=e.rid WHERE e.kind='kept' AND e.day<?1 AND e.person=?2 AND s.speaker=?3",
+            "INSERT OR IGNORE INTO doomed SELECT e.rid FROM entries e JOIN speakers s ON s.rid=e.rid WHERE e.kind IN ('kept','exchange') AND e.day<?1 AND e.person=?2 AND s.speaker=?3",
             params![day, Person::EVERYONE, pai_msgs::known::GUEST_SPEAKER],
         )?;
         tx.execute(
@@ -707,7 +692,7 @@ impl Days {
         // Nightly pass B's items close on their own end days, and an
         // episode, feeling or pattern after 90 unused days, never with
         // their source exchanges (`nightly::expire`).
-        crate::nightly::expire(&tx, &today, &day, self.now)?;
+        crate::nightly::expire(&tx, &today, self.now)?;
         crate::chapters::expire(&tx, self.now)?;
         crate::summaries::expire(&tx, self.now)?;
         descendants(&tx, Some(&event))?;
@@ -814,8 +799,8 @@ impl Days {
     ) -> Result<u64> {
         let speaker = speaker_of(person, speaker)?;
         let keeper = keeper_of(person, keeper)?;
-        let heard = store::tidy(heard, store::HEARD_BYTES);
-        let said = store::tidy(said, store::SAID_BYTES);
+        let heard = store::whole(heard);
+        let said = store::whole(said);
         if heard.is_empty() && said.is_empty() {
             return Err(Error::new("empty", "there is no exchange to remember"));
         }
@@ -833,11 +818,13 @@ impl Days {
                 agent_task: agent_task.map(|asks| {
                     asks.iter()
                         .map(|ask| AgentAsk {
-                            asked: store::tidy(&ask.asked, store::HEARD_BYTES),
+                            // The separate agent task label keeps its own contract.
+                            asked: store::tidy(&ask.asked, 600),
                             ..ask.clone()
                         })
                         .collect()
                 }),
+                takes: None,
             },
         )
     }
@@ -923,13 +910,7 @@ impl Days {
         let speaker = speaker_of(person, speaker)?;
         let on = on.and_then(|on| kept_day(on, at, &self.local));
         let text = self.kept_text(person, text, from)?;
-        if once
-            && let Some(id) = self.kept_already(
-                person,
-                &text,
-                speaker == Some(pai_msgs::known::GUEST_SPEAKER),
-            )?
-        {
+        if once && let Some(id) = self.kept_already(person, &text, speaker)? {
             let tx = self.db.transaction()?;
             link_sources(&tx, person, id, from)?;
             let rid: i64 = tx.query_row(
@@ -965,7 +946,6 @@ impl Days {
             }
             return Ok((id, true));
         }
-        self.kept_room(person)?;
         self.add(
             person,
             at,
@@ -978,10 +958,53 @@ impl Days {
         .map(|id| (id, false))
     }
 
+    /// What somebody asked of the lamp from then on (`crate::asked`), `text` in their list `person`:
+    /// one there in these words already is that one ([`Self::remember_once_from`]), its id and `true`.
+    /// The one whose place it `takes`, in whosever list it stands, goes in the same write as this one
+    /// comes: failed, neither has changed. When it says that one again it stays. One that isn't there
+    /// any more was changed since they were told of it, and then nothing is
+    /// ([`pai_msgs::memory_asked::CHANGED_SINCE`]).
+    pub(crate) fn asked(
+        &mut self,
+        person: &Person,
+        at: u64,
+        text: &str,
+        takes: Option<(&Person, u64)>,
+    ) -> Result<(u64, bool)> {
+        // As before any forget, and before this one's write: it may fail too.
+        if takes.is_some() {
+            self.forget_set_aside()?;
+        }
+        let text = self.kept_text(person, text, &[])?;
+        if let Some(id) = self.kept_already(person, &text, None)? {
+            // It is there: only the other one's going is still to be written.
+            let kept = self.remember_on_by(person, at, &text, &[], true, None, None)?;
+            if let Some((whose, old)) = takes.filter(|old| *old != (person, id)) {
+                self.forget_linked(whose, old, false)?;
+            }
+            return Ok(kept);
+        }
+        if let Some((whose, old)) = takes
+            && self.record(whose, old)?.is_none()
+        {
+            return Err(Error::new(
+                pai_msgs::memory_asked::CHANGED_SINCE,
+                "what it takes the place of isn't there any more",
+            ));
+        }
+        let said = Said {
+            takes,
+            ..on_said(None, None)
+        };
+        let id = self.add(person, at, ("", "", &text), &[], &[], None, said)?;
+        Ok((id, false))
+    }
+
     /// A correction (#2510, the voice's `PAI_MEMORY_REPLACES`): `text`
     /// kept as [`Self::remember_from`] keeps it, replacing this person's
-    /// kept thing `old`, which `shown` (what the asking session was shown)
-    /// must hold, and which must be kept, active and not newer than `at`.
+    /// kept thing or exchange `old` ([`replaceable`]), which `shown` (what
+    /// the asking session was shown) must hold, and which must be active and
+    /// not newer than `at`.
     /// The new one, the link `replacements(newer, older)` and the old one
     /// made inactive commit together; refused, nothing is written. Never
     /// `once`: a correction is always its new version. Forgetting either
@@ -1047,17 +1070,14 @@ impl Days {
                 "the replaced ID is not this person's",
             ));
         };
-        if record.kind != "kept" {
+        if !replaceable(&record.kind) {
             return Err(Error::refused(
                 "not_kept",
-                "only a kept thing can be replaced",
+                "only a kept thing or a line that was said can be replaced",
             ));
         }
         if !record.active {
-            return Err(Error::refused(
-                "inactive",
-                "the kept thing was already replaced",
-            ));
+            return Err(Error::refused("inactive", "it was already replaced"));
         }
         if record.at_unix_ms > at {
             return Err(Error::refused(
@@ -1067,7 +1087,6 @@ impl Days {
         }
         let on = on.and_then(|on| kept_day(on, at, &self.local));
         let text = self.kept_text(person, text, from)?;
-        self.kept_room(person)?;
         // A guest's correction (#8639, the Reviewer-lead's P2 on #8903)
         // retires only a guest's fact: one the household kept stays active,
         // and the guest's words are kept beside it as the guest's, so a
@@ -1139,22 +1158,36 @@ impl Days {
         Ok(text)
     }
 
-    /// Whether this person's kept list has room for one more. Only active
-    /// kept things count: a replaced version (#2510) is history, not a slot;
-    /// nor is an app's fact (#7415), held to its source's own bounds.
-    fn kept_room(&self, person: &Person) -> Result<()> {
-        let count: u64 = self.db.query_row(
-            "SELECT count(*) FROM entries WHERE person=? AND kind='kept' AND active=1 AND rid NOT IN (SELECT rid FROM app_facts)",
-            [person.as_str()],
-            |r| r.get(0),
-        )?;
-        if count >= store::KEPT_ENTRIES as u64 {
-            return Err(Error::new(
-                "full",
-                "the kept list is full; nothing was removed",
-            ));
+    /// What `speaker` told the lamp, kept in `person`'s scope, or, when they
+    /// said the same words before, the newer version of that kept thing
+    /// ([`Self::remember_replacing`]). So there is one, of the last time it was
+    /// said: "the dentist is on Friday", said again, is another Friday. A guest's
+    /// words that the household keeps stay the household's.
+    pub fn keep(
+        &mut self,
+        person: &Person,
+        at: u64,
+        text: &str,
+        speaker: Option<&str>,
+    ) -> Result<u64> {
+        let guests = speaker == Some(pai_msgs::known::GUEST_SPEAKER);
+        let text = self.kept_text(person, text, &[])?;
+        match self.kept_already(person, &text, speaker_of(person, speaker)?)? {
+            None => self
+                .remember_on_by(person, at, &text, &[], false, None, speaker)
+                .map(|(id, _)| id),
+            Some(old) if guests && !self.guest_ids(person)?.contains(&old) => Ok(old),
+            Some(old)
+                if self
+                    .record(person, old)?
+                    .is_some_and(|record| record.at_unix_ms > at) =>
+            {
+                Ok(old)
+            }
+            Some(old) => {
+                self.remember_replacing_on_by(person, at, &text, &[], old, &[old], None, speaker)
+            }
         }
-        Ok(())
     }
 
     /// The id of this person's active kept thing with `text`, the same by
@@ -1164,15 +1197,24 @@ impl Days {
     /// on #8903): the household's keep of a guest's words is its own, kept
     /// unmarked beside the guest's, and never expires with it at 30 days. A
     /// guest's keep of the household's words finds the household's, as before.
-    fn kept_already(&self, person: &Person, text: &str, guest: bool) -> Result<Option<u64>> {
+    /// What somebody says of themselves is found only where they said it: the
+    /// same words of somebody else, or of nobody known, are another thing.
+    fn kept_already(
+        &self,
+        person: &Person,
+        text: &str,
+        speaker: Option<&str>,
+    ) -> Result<Option<u64>> {
         let wanted = once_text(person, text);
+        let guest = speaker == Some(pai_msgs::known::GUEST_SPEAKER);
         let mut statement = self.db.prepare(
-            "SELECT id,text FROM entries WHERE person=?1 AND kind='kept' AND active=1 AND rid NOT IN (SELECT rid FROM app_facts) AND (?2 OR rid NOT IN (SELECT rid FROM speakers WHERE speaker=?3)) ORDER BY id",
+            "SELECT id,text FROM entries WHERE person=?1 AND kind='kept' AND active=1 AND rid NOT IN (SELECT rid FROM app_facts) AND (?2 OR rid NOT IN (SELECT rid FROM speakers WHERE speaker=?3)) AND (?2 OR (SELECT speaker FROM speakers WHERE speakers.rid=entries.rid) IS ?4) ORDER BY id",
         )?;
         let mut rows = statement.query(params![
             person.as_str(),
             guest,
-            pai_msgs::known::GUEST_SPEAKER
+            pai_msgs::known::GUEST_SPEAKER,
+            speaker
         ])?;
         while let Some(row) = rows.next()? {
             let kept: String = row.get(1)?;
@@ -1200,6 +1242,7 @@ impl Days {
             speaker,
             keeper,
             agent_task,
+            takes,
         }: Said<'_>,
     ) -> Result<u64> {
         if Day::at(at, &self.local).is_none() {
@@ -1358,7 +1401,17 @@ impl Days {
         // exchange's own words too, when the backend takes exchanges.
         let meaning = if text.is_empty() { heard } else { text };
         crate::semantic::index(&mut self.semantic, &tx, person, id, meaning);
+        let went = match takes {
+            Some((whose, old)) => {
+                forget_in(&tx, whose, old, false, self.unsent_asked, &self.epoch, None)?
+            }
+            None => None,
+        };
         tx.commit()?;
+        if let Some((_, gone, unsent)) = went {
+            self.told(gone);
+            self.unsent = crate::history_unsent::joined(self.unsent, unsent);
+        }
         self.said_pending.retain(|(rid, _)| !said.contains(rid));
         Ok(id)
     }
@@ -1400,6 +1453,15 @@ impl Days {
         }
         entries.reverse();
         Ok(entries)
+    }
+
+    /// Every kept line with `mark` in it of what people asked of the lamp ([`Person::rules`]), whoever's it is.
+    pub fn asked_with(&self, mark: &str) -> Result<Vec<(u64, String)>> {
+        let mut statement = self.db.prepare(
+            "SELECT id,text FROM entries WHERE person>='r-' AND person<'r.' AND kind='kept' AND active=1 AND instr(text,?1)>0",
+        )?;
+        let rows = statement.query_map([mark], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
     /// `person`'s own app facts (#7415), each with its source
@@ -1470,6 +1532,268 @@ impl Days {
         let mut entries: Vec<Entry> = records.into_iter().filter_map(|r| r.legacy()).collect();
         entries.sort_by_key(|r| (r.at_unix_ms(), r.id()));
         Ok((entries, more))
+    }
+
+    /// `person`'s own lines and the room's in one list (contract 0.239), or
+    /// the room's alone when `person` is the room; never another person's own.
+    /// Best first, each with whose scope it is in and its number: a row's own
+    /// in the whole store, as each scope counts its ids by itself. With a
+    /// question, words, names and, with `fused`, meaning rank them together;
+    /// with none, the newest first. What was kept on the days asked for is found
+    /// beside what the question finds ([`Self::kept_on`]), and after both what else
+    /// was said on them: the days say which lines, the question which come first
+    /// when they don't all fit. With `words_first`,
+    /// words and names alone, and the question's meaning is begun for the next.
+    /// Whether there was more, and the numbers of those the question's words, names or meaning
+    /// found: not what was kept on the days asked, nor their other lines.
+    pub(crate) fn recall_with_room(
+        &mut self,
+        person: &Person,
+        ask: &Ask<'_>,
+        wider: Wider,
+        words_first: bool,
+        vector_wait: &mut Option<std::time::Duration>,
+    ) -> Result<(Vec<Numbered>, bool, BTreeSet<u64>)> {
+        let room = Person::everyone();
+        let mut scopes = vec![person];
+        if person != &room {
+            scopes.push(&room);
+        }
+        let query = ask.query.filter(|query| !query.trim().is_empty());
+        let meant = match query {
+            Some(query) if wider.fused && words_first => {
+                self.meaning_begins(query);
+                vec![Vec::new(); scopes.len()]
+            }
+            Some(query) if wider.fused => {
+                let first = ask.day.map(|day| day.to_string());
+                let last = wider.last_day.or(ask.day).map(|day| day.to_string());
+                let days = first.as_deref().zip(last.as_deref());
+                self.meant_in(&scopes, query, days, ask.limit, vector_wait)
+            }
+            _ => vec![Vec::new(); scopes.len()],
+        };
+        // The same days with no question, which a guest's own lines aren't asked for with.
+        let days_alone = (query.is_some() && ask.day.is_some() && !wider.guest).then_some(Ask {
+            query: None,
+            ..*ask
+        });
+        let mut any_more = false;
+        let mut ranked = Vec::new();
+        let mut all = BTreeMap::new();
+        let mut besides = Vec::new();
+        let mut by_question = BTreeSet::new();
+        for (scope, meant) in scopes.into_iter().zip(&meant) {
+            let meant = wider.fused.then_some(meant.as_slice());
+            let (found, more, _) =
+                self.find_more_fused(scope, ask, &[], false, false, wider, meant)?;
+            any_more |= more;
+            let lines = self.numbered_lines(scope, found)?;
+            if query.is_some() {
+                by_question.extend(lines.iter().map(|line| line.number));
+            }
+            for list in [lines, self.kept_on(scope, ask, wider)?] {
+                ranked.push(list.iter().map(|line| line.number).collect::<Vec<_>>());
+                all.extend(list.into_iter().map(|line| (line.number, line)));
+            }
+            if let Some(days) = &days_alone {
+                let (said, more, _) =
+                    self.find_more_fused(scope, days, &[], false, false, wider, None)?;
+                any_more |= more;
+                besides.extend(self.numbered_lines(scope, said)?);
+            }
+        }
+        let order = if query.is_some() {
+            let lists: Vec<&[u64]> = ranked.iter().map(Vec::as_slice).collect();
+            search::fused(&lists)
+        } else {
+            let mut newest: Vec<u64> = all.keys().copied().collect();
+            newest
+                .sort_by_key(|number| std::cmp::Reverse((all[number].entry.at_unix_ms(), *number)));
+            newest
+        };
+        let mut found: Vec<Numbered> = order
+            .iter()
+            .filter_map(|number| all.remove(number))
+            .collect();
+        besides.retain(|line| !order.contains(&line.number));
+        besides.sort_by_key(|line| std::cmp::Reverse((line.entry.at_unix_ms(), line.number)));
+        found.append(&mut besides);
+        Ok((found, any_more, by_question))
+    }
+
+    /// `found` of `scope`, each with its number. Corrections can have changed
+    /// their order or added records: the final ids are resolved in one read
+    /// within this scope, in their given order.
+    fn numbered_lines(&self, scope: &Person, found: Vec<Record>) -> Result<Vec<Numbered>> {
+        let ids: Vec<_> = found.iter().map(|r| r.id).collect();
+        let numbers = self.ranked_rows(scope, &ids, "e.rid", |r| r.get::<_, u64>(0))?;
+        let mut lines = Vec::with_capacity(found.len());
+        for (record, number) in found.into_iter().zip(numbers) {
+            if let Some(entry) = record.legacy() {
+                lines.push(Numbered {
+                    number,
+                    scope: scope.clone(),
+                    entry,
+                    changed: false,
+                });
+            }
+        }
+        Ok(lines)
+    }
+
+    /// What was kept in `person`'s scope on the days asked for, the newest first;
+    /// none when no day is asked, or as [`Wider::second`] has it. "What did I tell
+    /// you to remember yesterday?" shares no word with what it asks for: the day
+    /// finds it. By the same rules as the read of a day with no question.
+    ///
+    /// A thing said again or put right later was kept on that day as well: it is
+    /// found by the day of any version of it, told as of that day in the words it
+    /// has now ([`Numbered::changed`]).
+    fn kept_on(&self, person: &Person, ask: &Ask<'_>, wider: Wider) -> Result<Vec<Numbered>> {
+        let Some(first) = ask.day.filter(|_| wider.second) else {
+            return Ok(Vec::new());
+        };
+        let last = wider.last_day.unwrap_or(first);
+        let guest = wider.guest && person.as_str() == Person::EVERYONE;
+        let not_ids = serde_json::to_string(wider.not_ids).expect("ids are JSON");
+        // With `max`, SQLite gives the version's other columns from its row.
+        let mut kept = self.db.prepare_cached(
+            "WITH RECURSIVE versions(newest,rid) AS (SELECT e.rid,e.rid FROM entries e WHERE e.person=?1 AND e.kind='kept' AND e.active=1 AND coalesce(e.category,'')!='talk' AND (NOT ?4 OR EXISTS (SELECT 1 FROM speakers s WHERE s.rid=e.rid AND s.speaker=?5)) AND e.id NOT IN (SELECT value FROM json_each(?6)) UNION SELECT v.newest,r.older FROM replacements r JOIN versions v ON r.newer=v.rid) \
+             SELECT n.rid,n.id,n.text,max(o.at_unix_ms),o.text FROM versions v JOIN entries n ON n.rid=v.newest JOIN entries o ON o.rid=v.rid WHERE o.person=?1 AND o.day BETWEEN ?2 AND ?3 GROUP BY n.rid ORDER BY max(o.at_unix_ms) DESC,n.id DESC LIMIT ?7",
+        )?;
+        let kept = kept.query_map(
+            params![
+                person.as_str(),
+                first.to_string(),
+                last.to_string(),
+                guest,
+                pai_msgs::known::GUEST_SPEAKER,
+                not_ids,
+                ask.limit
+            ],
+            |r| {
+                let (text, then): (String, String) = (r.get(2)?, r.get(4)?);
+                Ok(Numbered {
+                    number: r.get(0)?,
+                    scope: person.clone(),
+                    changed: once_text(person, &text) != once_text(person, &then),
+                    entry: Entry::Kept(Kept {
+                        id: r.get(1)?,
+                        at_unix_ms: r.get(3)?,
+                        text,
+                    }),
+                })
+            },
+        )?;
+        Ok(kept.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// How many things were kept in `person`'s scope on each of `days`, as [`Self::kept_on`] finds
+    /// them: what a question finds of a day can be a part of it, and this says of how many.
+    pub(crate) fn how_many_kept(
+        &self,
+        person: &Person,
+        days: &BTreeSet<String>,
+    ) -> Result<BTreeMap<String, u64>> {
+        let mut counted = self.db.prepare_cached(
+            "WITH RECURSIVE versions(newest,rid) AS (SELECT e.rid,e.rid FROM entries e WHERE e.person=?1 AND e.kind='kept' AND e.active=1 AND coalesce(e.category,'')!='talk' UNION SELECT v.newest,r.older FROM replacements r JOIN versions v ON r.newer=v.rid) \
+             SELECT o.day,count(DISTINCT v.newest) FROM versions v JOIN entries o ON o.rid=v.rid WHERE o.person=?1 AND o.day IN (SELECT value FROM json_each(?2)) GROUP BY o.day",
+        )?;
+        let days = serde_json::to_string(days).expect("days are JSON");
+        let counted = counted.query_map(params![person.as_str(), days], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })?;
+        Ok(counted.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// How many exchanges `person`'s scope has on the days `ask` names, whatever its words: by the same
+    /// rules as the read of those days with no question. None when it names no day.
+    pub(crate) fn how_many_said(
+        &self,
+        person: &Person,
+        ask: &Ask<'_>,
+        wider: Wider,
+    ) -> Result<Option<u64>> {
+        let Some(first) = ask.day else {
+            return Ok(None);
+        };
+        let last = wider.last_day.unwrap_or(first);
+        let mut counted = self.db.prepare_cached(
+            "SELECT count(*) FROM entries WHERE person=?1 AND kind='exchange' AND active=1 AND coalesce(category,'')!='talk' AND day BETWEEN ?2 AND ?3",
+        )?;
+        let days = params![person.as_str(), first.to_string(), last.to_string()];
+        Ok(Some(counted.query_row(days, |r| r.get(0))?))
+    }
+
+    /// Look up one scope's matching rows in one statement. Drive the indexed
+    /// lookup by the supplied ids, preserving rank and any repeated ids. The
+    /// column list is fixed by the caller; the values are bound parameters.
+    fn ranked_rows<T>(
+        &self,
+        person: &Person,
+        ids: &[u64],
+        columns: &'static str,
+        read: impl FnMut(&rusqlite::Row<'_>) -> rusqlite::Result<T>,
+    ) -> Result<Vec<T>> {
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut stmt = self.db.prepare_cached(&format!(
+            "SELECT {columns} FROM json_each(?2) i CROSS JOIN entries e
+             WHERE e.person=?1 AND e.id=i.value ORDER BY i.key"
+        ))?;
+        let rows = stmt
+            .query_map(
+                params![
+                    person.as_str(),
+                    serde_json::to_string(ids).expect("ids are JSON")
+                ],
+                read,
+            )?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        if rows.len() != ids.len() {
+            return Err(bad("a search record is missing"));
+        }
+        Ok(rows)
+    }
+
+    /// Room speakers by global row number. A guest is nobody and a missing
+    /// row stays unassigned. Only fetch the lines in this recall.
+    pub(crate) fn speakers_of_lines(&self, found: &[Numbered]) -> Result<BTreeMap<u64, String>> {
+        let ids: Vec<_> = found
+            .iter()
+            .filter(|line| line.scope.as_str() == Person::EVERYONE)
+            .map(|line| line.number)
+            .collect();
+        if ids.is_empty() {
+            return Ok(BTreeMap::new());
+        }
+        let mut stmt = self.db.prepare_cached(
+            "SELECT rid,speaker FROM speakers WHERE rid IN (SELECT value FROM json_each(?1)) AND speaker!=?2",
+        )?;
+        let rows = stmt.query_map(
+            params![
+                serde_json::to_string(&ids).expect("ids are JSON"),
+                pai_msgs::known::GUEST_SPEAKER
+            ],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Whose scope the line `number` ([`Self::recall_with_room`]) is in, and
+    /// its id there.
+    pub(crate) fn numbered(&self, number: u64) -> Result<Option<(Person, u64)>> {
+        let row: Option<(String, u64)> = self
+            .db
+            .query_row(
+                "SELECT person,id FROM entries WHERE rid=?1",
+                [number],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        Ok(row.and_then(|(person, id)| Some((Person::new(&person)?, id))))
     }
 
     /// Ranked data, never an answer. No overlap means no memory. A caller must
@@ -1896,7 +2220,8 @@ impl Days {
                 "SELECT e.id,e.day FROM entries e WHERE ?1 IS NULL AND e.person=?2 AND e.kind IN ('exchange','kept') AND (?3 IS NULL OR e.day BETWEEN ?3 AND ?7) AND (?5 OR e.active=1) AND ?4 IN (0,1) AND ?8 IN (0,1) AND EXISTS (SELECT 1 FROM speakers s WHERE s.rid=e.rid AND s.speaker='guest') AND e.id NOT IN (SELECT value FROM json_each(?9)) ORDER BY e.at_unix_ms DESC,e.id DESC LIMIT ?6"
             }
         };
-        let limit = ask.limit.min(50);
+        // Each door has its own most ([`crate::days_protocol`]).
+        let limit = ask.limit;
         let fused = meant.filter(|_| expression.is_some());
         // How many hits one query reads: fused, more to rank against the
         // others; else one past the limit (#10529: no match-count pool).
@@ -1904,7 +2229,7 @@ impl Days {
             if fused.is_some() {
                 // Fused, more keyword hits to rank against the others, and one
                 // past the most a search gives, so `more` still says so.
-                51
+                limit.max(50) + 1
             } else {
                 limit + 1
             }
@@ -1912,9 +2237,13 @@ impl Days {
         let not_ids = serde_json::to_string(wider.not_ids).expect("ids are JSON");
         let find = |expression: &Option<String>| -> Result<Vec<(u64, String)>> {
             let asked = asked();
+            let mut sql = pick(expression.is_some()).to_owned();
+            if wider.told_first {
+                sql = sql.replace("ORDER BY search.rank", TOLD_FIRST);
+            }
             Ok(self
                 .db
-                .prepare(pick(expression.is_some()))?
+                .prepare(&sql)?
                 .query_map(
                     params![
                         expression,
@@ -2037,40 +2366,67 @@ impl Days {
         let names = search::names(query.unwrap_or_default());
         let mut meant_only = vec![];
         if let Some(meant) = fused.filter(|meant| !meant.is_empty() || !names.is_empty()) {
-            // The keyword search's own filter, without its words. ponytail:
-            // reads every such line of the person's to match names, a few
-            // ms for thousands; an index of names if a store grows past it.
-            let mut lines = self.db.prepare(
-                "SELECT e.id,e.heard||' '||e.said||' '||e.text FROM entries e WHERE e.person=?1 AND (?2 IS NULL OR ((e.kind='exchange' OR (?6 AND e.kind='kept')) AND e.day BETWEEN ?2 AND ?5)) AND (?3 OR e.kind!='observation') AND coalesce(e.category,'')!='talk' AND (?4 OR e.active=1) AND e.id NOT IN (SELECT value FROM json_each(?7)) ORDER BY e.at_unix_ms DESC,e.id DESC",
-            )?;
-            let mut eligible = std::collections::HashSet::new();
-            let mut named = Vec::new();
-            for line in lines.query_map(
-                params![
-                    person.as_str(),
-                    day,
-                    observations,
-                    history,
-                    last,
-                    wider.second,
-                    not_ids
-                ],
-                |r| Ok((r.get::<_, u64>(0)?, r.get::<_, String>(1)?)),
-            )? {
-                let (id, text) = line?;
-                eligible.insert(id);
-                let count = search::names_in(&names, &text);
-                if count > 0 {
-                    named.push((id, count));
-                }
-            }
-            named.sort_by_key(|&(_, count)| std::cmp::Reverse(count));
+            // The keyword search's own filter, without its words. Only what is
+            // looked for is read, never every line: a person waits for this.
+            let lines = |of: &str| {
+                format!(
+                    "SELECT e.id,e.heard||' '||e.said||' '||e.text FROM {of} AND e.person=?1 AND (?2 IS NULL OR ((e.kind='exchange' OR (?6 AND e.kind='kept')) AND e.day BETWEEN ?2 AND ?5)) AND (?3 OR e.kind!='observation') AND coalesce(e.category,'')!='talk' AND (?4 OR e.active=1) AND e.id NOT IN (SELECT value FROM json_each(?7)) ORDER BY e.at_unix_ms DESC,e.id DESC"
+                )
+            };
+            let read = |of: &str, which: &str| -> Result<Vec<(u64, String)>> {
+                Ok(self
+                    .db
+                    .prepare_cached(&lines(of))?
+                    .query_map(
+                        params![
+                            person.as_str(),
+                            day,
+                            observations,
+                            history,
+                            last,
+                            wider.second,
+                            not_ids,
+                            which
+                        ],
+                        |r| Ok((r.get(0)?, r.get(1)?)),
+                    )?
+                    .collect::<rusqlite::Result<_>>()?)
+            };
+            let which = serde_json::to_string(meant).expect("ids are JSON");
+            let eligible: std::collections::HashSet<u64> = read(
+                "entries e WHERE e.id IN (SELECT value FROM json_each(?8))",
+                &which,
+            )?
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect();
+            // The word index has the lines with a name in any spelling of it;
+            // which have it as it was asked is read from those.
+            let mut named: Vec<u64> = match search::query_with(&names.join(" "), false) {
+                Some(any) => read(
+                    "search JOIN entries e ON e.rid=search.rowid WHERE search MATCH ?8",
+                    &any,
+                )?
+                .into_iter()
+                .filter(|(_, line)| search::names_in(&names, line) > 0)
+                .map(|(id, _)| id)
+                .collect(),
+                None => Vec::new(),
+            };
+            // #10672: the keyword hits' order, then the other naming lines
+            // newest first. By name count (newest first at a tie), today's
+            // lines naming only the agent ("Hermes") outranked an older
+            // line the keyword search put first.
+            named.sort_by_cached_key(|&id| {
+                ids.iter()
+                    .position(|kept| *kept == id)
+                    .unwrap_or(usize::MAX)
+            });
             let meant: Vec<u64> = meant
                 .iter()
                 .copied()
                 .filter(|id| eligible.contains(id))
                 .collect();
-            let named: Vec<u64> = named.into_iter().map(|(id, _)| id).collect();
             let fused_ids = search::fused(&[&ids, &meant, &named]);
             let keyword = std::mem::replace(&mut ids, fused_ids);
             meant_only = ids
@@ -2086,38 +2442,35 @@ impl Days {
             // A spread day had more than it gives, whatever is left of it.
             more = ids.len() > limit || spreading;
         }
-        let records: Vec<Record> = ids
-            .into_iter()
-            .take(limit)
-            .map(|id| {
-                self.record(person, id)?
-                    .ok_or_else(|| bad("a search record is missing"))
-            })
-            .collect::<Result<Vec<_>>>()?;
+        ids.truncate(limit);
+        let records = if observations {
+            // Search returns the full records, including sources and supersessions.
+            ids.into_iter()
+                .map(|id| {
+                    self.record(person, id)?
+                        .ok_or_else(|| bad("a search record is missing"))
+                })
+                .collect::<Result<Vec<_>>>()?
+        } else {
+            // Recall uses only the line itself. Its source links and previous
+            // versions are not part of the answer.
+            self.ranked_rows(person, &ids, RECORD_FIELDS, |r| record_fields(r, person))?
+        };
         let mut result = vec![];
-        let mut room = ask.max_bytes.min(16384);
+        let mut room = ask.max_bytes;
         for entry in records.into_iter().take(limit) {
             if entry.bytes() > room {
                 more = true;
-                // A spread day's older lines still fit after a long one
-                // (#9959): the day is not cut to its newest.
-                if spreading {
-                    continue;
-                }
-                break;
+                // A long story leaves the same room for shorter matches behind it.
+                continue;
             }
             room -= entry.bytes();
             result.push(entry);
         }
         // A known person's own lines only, as `newer_first` below.
         if self.correction_pull && person.as_str() != Person::EVERYONE {
-            more |= self.pull_corrections(
-                person,
-                &mut result,
-                limit,
-                ask.max_bytes.min(16384),
-                wider.not_ids,
-            )?;
+            more |=
+                self.pull_corrections(person, &mut result, limit, ask.max_bytes, wider.not_ids)?;
         }
         // Never the room's set: its lines are many speakers', and one's
         // line must not mark another's `earlier` (the HOLD on #5049).
@@ -2167,6 +2520,14 @@ impl Days {
             later.len(),
             started.elapsed().as_millis()
         );
+        // Compare the same pairs in scan order without parsing each
+        // later sentence once per hit. Keep the original scan bound.
+        let later: Vec<_> = later
+            .into_iter()
+            .filter_map(|(id, at, heard)| {
+                search::Correction::read(&heard).map(|change| (id, at, change))
+            })
+            .collect();
         if later.is_empty() {
             return Ok(false);
         }
@@ -2184,12 +2545,13 @@ impl Days {
             .into_iter()
             .enumerate()
             .map(|(rank, (at, line, words))| {
+                let topics = search::topic_words(words);
                 let ids = later
                     .iter()
-                    .filter(|(id, later_at, heard)| {
+                    .filter(|(id, later_at, change)| {
                         *later_at > at
                             && *later_at <= at.saturating_add(PULL_WITHIN_MS)
-                            && search::follows_up(words, heard)
+                            && change.follows(&topics)
                             && match found.get(id) {
                                 Some(&below) => below > rank && moved.insert(*id),
                                 None => taken.insert(*id),
@@ -2373,24 +2735,135 @@ impl Days {
 
     /// A known person's own exchanges (what they said and the lamp said,
     /// never kept) with every key word of any of `about` (a forget about a
-    /// thing's subjects, as `service_records_forget` matches them: lower
+    /// thing's subjects, by their words: lower
     /// case, without accents, a plural its singular), each forgotten as
     /// `forget {id}` of an exchange forgets it: what derives from it goes
-    /// too (its talk notes), never a kept thing (#3113). A forget about a
+    /// too (its talk notes), and a kept thing made only from what goes
+    /// (#13092), never one with another live source (#3113). A forget about a
     /// thing matched kept things and observations only, so recall still
     /// found the talk about it (lamp-06c1, 11 Nov: "forget the recheck
     /// party", then "what happened with the recheck party?"). The room's
     /// exchanges are everyone's in the house: never reached here. Marked
     /// for the night first, found or not ([`Self::forget_mark`]). How many
-    /// exchanges went.
-    pub fn exchanges_forget(&mut self, person: &Person, about: &[Vec<String>]) -> Result<u64> {
-        crate::service_records::owner_only(person)?;
-        let subjects = crate::service_records::subjects_of(about);
+    /// exchanges went whole, how many lost only the lamp's reply and kept
+    /// their own line, and the lines left for them to be asked about
+    /// ([`Self::forget_each`]).
+    pub fn exchanges_forget(&mut self, person: &Person, about: &[Vec<String>]) -> Result<ByWords> {
+        crate::subjects::known_only(person)?;
+        let subjects = crate::subjects::subjects_of(about);
         if subjects.is_empty() {
-            return Ok(0);
+            return Ok((0, 0, Vec::new()));
         }
         self.forget_mark(person)?;
         let matching = self.exchanges_about(person, &subjects)?;
+        self.forget_each(person, matching, &subjects)
+    }
+
+    /// The room's own forget by subject (contract 0.105): every exchange,
+    /// kept thing and observation of the room's (`everyone`) with every key
+    /// word of any of `about`, matched as [`Self::exchanges_forget`] matches
+    /// them, and forgotten as `forget {id}` forgets each. In Brain v3 the
+    /// mind keeps what it hears and is asked to keep as the room's, so
+    /// this is what "forget about the recheck party" reaches (hear-m2 on
+    /// #12756). Of a known person's own scope only what the night wrote from
+    /// the room's lines goes ([`Self::pages_forget`]). Marked for the night,
+    /// found or not ([`Self::forget_mark`]). A subject so
+    /// common that it would take most of what the room has
+    /// ([`ROOM_FORGET_FREELY`]) is refused `too_much`, and nothing goes. How
+    /// many of the matching records went whole (with the pages' items), how
+    /// many exchanges kept their own line, and the lines of those left for the
+    /// person to be asked about ([`Self::forget_each`]).
+    ///
+    /// The night passes over the unread lines of whoever asked it, `asker`,
+    /// for they may say the same in other words; over everybody's when the
+    /// lamp doesn't know who did ([`Self::forget_mark`]).
+    pub fn room_forget_about(
+        &mut self,
+        about: &[Vec<String>],
+        asker: Option<&Person>,
+    ) -> Result<ByWords> {
+        let subjects = crate::subjects::subjects_of(about);
+        if subjects.is_empty() {
+            return Err(bad("a forget about a thing names its key words"));
+        }
+        let person = Person::everyone();
+        let (matching, all) = {
+            let mut statement = self.db.prepare(
+                "SELECT id,heard,said,text FROM entries WHERE person=?1 AND kind IN ('exchange','kept','observation') ORDER BY kind='exchange',id",
+            )?;
+            let rows = statement
+                .query_map([person.as_str()], |r| {
+                    let text = |at| {
+                        r.get::<_, Option<String>>(at)
+                            .map(Option::unwrap_or_default)
+                    };
+                    Ok((
+                        r.get::<_, u64>(0)?,
+                        format!("{} {} {}", text(1)?, text(2)?, text(3)?),
+                    ))
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            let all = rows.len();
+            let matching: Vec<u64> = rows
+                .into_iter()
+                .filter(|(_, text)| crate::subjects::about_any(&subjects, text))
+                .map(|(id, _)| id)
+                .collect();
+            (matching, all)
+        };
+        if matching.len() > ROOM_FORGET_FREELY && matching.len() * 2 > all {
+            return Err(Error::new(
+                "too_much",
+                "the words match most of what the room has kept",
+            ));
+        }
+        let known = asker.filter(|who| pai_msgs::known::is_person_id(who.as_str()));
+        self.forget_mark(known.unwrap_or(&person))?;
+        let (removed, kept_lines, unsure) = self.forget_each(&person, matching, &subjects)?;
+        Ok((removed + self.pages_forget(&subjects)?, kept_lines, unsure))
+    }
+
+    /// What the night wrote on anybody's pages from the room's lines, with
+    /// every key word of any of `subjects`: the same thing in other words
+    /// than the line's, so it doesn't always go with the line. Only the
+    /// writing goes, with what rests on it; its lines were looked through
+    /// themselves. How many matched.
+    fn pages_forget(&mut self, subjects: &[Vec<String>]) -> Result<u64> {
+        let tx = self.db.transaction()?;
+        let matching: Vec<i64> = tx
+            .prepare("WITH RECURSIVE made(rid) AS (SELECT s.child FROM sources s JOIN nightly_items n ON n.rid=s.child JOIN entries p ON p.rid=s.parent WHERE p.person=?1 UNION SELECT s.child FROM sources s JOIN nightly_items n ON n.rid=s.child JOIN made m ON s.parent=m.rid) SELECT rowid,body FROM search WHERE rowid IN (SELECT rid FROM made)")?
+            .query_map([Person::EVERYONE], |r| {
+                Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?
+            .into_iter()
+            .filter(|(_, text)| crate::subjects::about_any(subjects, text))
+            .map(|(rid, _)| rid)
+            .collect();
+        if matching.is_empty() {
+            return Ok(0);
+        }
+        tx.execute("DELETE FROM doomed", [])?;
+        for rid in &matching {
+            tx.execute("INSERT OR IGNORE INTO doomed VALUES (?1)", [rid])?;
+        }
+        crate::nightly::with_doomed(&tx)?;
+        erase(&tx)?;
+        tx.commit()?;
+        self.forget_set_aside()?;
+        Ok(matching.len() as u64)
+    }
+
+    /// Each of `person`'s records in `matching` forgotten, all in one
+    /// transaction, by the words of `subjects` ([`forget_in`]'s `by_words`).
+    /// How many went whole, how many kept their own line, and the lines of
+    /// those left as they were for the person to be asked ([`line_of`]).
+    fn forget_each(
+        &mut self,
+        person: &Person,
+        matching: Vec<u64>,
+        subjects: &[Vec<String>],
+    ) -> Result<ByWords> {
         // Each is forgotten as `forget {id}` forgets it, in turn, but all in
         // one transaction: one commit for the lot, not one a turn. lamp-06c1,
         // 21 Nov: ~101 matching turns took ~15 s at one commit each, far past
@@ -2399,32 +2872,93 @@ impl Days {
         // The sources kept as `origins` once for the lot, not once a turn:
         // a forget only removes links, so a second time adds none.
         keep_origins(&tx)?;
-        let (mut removed, mut gone, mut unsent) = (0, Vec::new(), None);
+        let (mut removed, mut kept_lines, mut gone, mut unsent) = (0, 0, Vec::new(), None);
+        // Replies that went beside a line left for them to be asked about: not counted in
+        // `kept_lines`, which says something they meant was forgotten, as they haven't said yet.
+        let (mut unsure, mut unsure_replies, mut unsure_from) = (Vec::new(), 0, None);
         for id in matching {
-            if let Some((count, took, kept)) =
-                forget_in(&tx, person, id, false, self.unsent_asked, &self.epoch, true)?
-            {
-                if count > 0 {
-                    removed += 1;
+            let line = match line_of(&tx, person, id, subjects)? {
+                // Their line stays until they say, with all that was made from it: only the lamp's
+                // reply goes, in place, as it would after their no. Their yes takes it whole.
+                Their::Unsure(rid, heard) => {
+                    tx.execute("UPDATE entries SET said='',text='' WHERE rid=?1", [rid])?;
+                    tx.execute(
+                        "UPDATE search SET body=?2 WHERE rowid=?1",
+                        params![rid, crate::search::text(&format!("{heard}  "))],
+                    )?;
+                    crate::semantic::index(&mut self.semantic, &tx, person, id, &heard);
+                    unsure.push(heard);
+                    unsure_replies += 1;
+                    unsure_from = unsure_from.into_iter().chain([rid]).min();
+                    continue;
                 }
+                Their::Goes => None,
+                Their::Stays(at, heard, speaker) => Some((at, heard, speaker)),
+            };
+            if let Some((count, took, kept)) = forget_in(
+                &tx,
+                person,
+                id,
+                true,
+                self.unsent_asked,
+                &self.epoch,
+                Some(subjects),
+            )? {
                 gone.extend(took);
                 unsent = crate::history_unsent::joined(unsent, kept);
+                if count == 0 {
+                    continue;
+                }
+                // Only the lamp's reply named it (it went over something else they said, Jade 30 Dec:
+                // "my husband drives a red Fiat" / "So there's a blue Volvo and a red Fiat"): the reply
+                // went, and their own line stays, by itself, under its own id and time. It is not
+                // counted as removed: the lamp would say two things were forgotten.
+                let Some((at, heard, speaker)) = line else {
+                    removed += 1;
+                    continue;
+                };
+                kept_lines += 1;
+                let record = Record {
+                    id,
+                    person: person.as_str().into(),
+                    kind: "exchange".into(),
+                    at_unix_ms: at,
+                    heard: heard.clone(),
+                    said: String::new(),
+                    text: String::new(),
+                    category: None,
+                    source_ids: vec![],
+                    supersedes: None,
+                    active: true,
+                };
+                insert_record(&tx, &record, &self.local, self.now)?;
+                if let Some(speaker) = speaker {
+                    tx.execute(
+                        "INSERT INTO speakers(rid,speaker) SELECT rid,?3 FROM entries WHERE person=?1 AND id=?2",
+                        params![person.as_str(), id, speaker],
+                    )?;
+                }
+                crate::semantic::index(&mut self.semantic, &tx, person, id, &heard);
             }
         }
         tx.commit()?;
         self.told(gone);
+        // A reply that went in place is no exchange gone, but what was learned from it may be.
+        self.forgot_from = self.forgot_from.into_iter().chain(unsure_from).min();
         self.unsent = crate::history_unsent::joined(self.unsent, unsent);
-        if removed > 0 {
+        if removed + kept_lines + unsure_replies > 0 {
             self.forget_set_aside()?;
         }
-        Ok(removed)
+        Ok((removed, kept_lines, unsure))
     }
 
     /// `person`'s own exchanges with every key word of any of `subjects`,
-    /// oldest first ([`Self::exchanges_forget`]).
+    /// oldest first ([`Self::exchanges_forget`]). The lamp's reply is looked
+    /// through too: what it said back of the thing goes with it, but a line
+    /// of theirs that doesn't name it stays ([`line_of`]).
     fn exchanges_about(&self, person: &Person, subjects: &[Vec<String>]) -> Result<Vec<u64>> {
         let mut statement = self.db.prepare(
-            "SELECT id,heard,said FROM entries WHERE person=?1 AND kind='exchange' ORDER BY id",
+            "SELECT id,heard,said||' '||text FROM entries WHERE person=?1 AND kind='exchange' ORDER BY id",
         )?;
         Ok(statement
             .query_map([person.as_str()], |r| {
@@ -2437,7 +2971,7 @@ impl Days {
             .collect::<rusqlite::Result<Vec<_>>>()?
             .into_iter()
             .filter(|(_, heard, said)| {
-                crate::service_records::about_any(subjects, &format!("{heard} {said}"))
+                crate::subjects::about_any(subjects, &format!("{heard} {said}"))
             })
             .map(|(id, _, _)| id)
             .collect())
@@ -2452,7 +2986,7 @@ impl Days {
             selective,
             self.unsent_asked,
             &self.epoch,
-            false,
+            None,
         )?
         else {
             return Ok(0);
@@ -2474,7 +3008,8 @@ impl Days {
     /// spoke in, said by someone unseen, stays. One also made from anyone
     /// else's line stays, and so does that line: the walk never climbs from
     /// what goes to its other sources, and takes no sibling (the #3127
-    /// shape). Nothing of any person's own scope is reached. How many went.
+    /// shape). Of a person's own scope only what the night made of those
+    /// lines goes. How many went.
     pub fn forget_said(&mut self, speaker: &str) -> Result<u64> {
         if !pai_msgs::known::is_person_id(speaker) {
             return Err(bad("a speaker is the id of one person the eyes know"));
@@ -2504,6 +3039,8 @@ impl Days {
             tx.execute("INSERT OR IGNORE INTO doomed VALUES (?1)", [rid])?;
         }
         talk_with_doomed(&tx)?;
+        // What the night made of those lines, on the person's own pages.
+        crate::nightly::with_doomed(&tx)?;
         said_again_with_doomed(&tx)?;
         let gone = doomed_exchanges(&tx)?;
         let unsent = crate::history_unsent::keep(&tx, self.unsent_asked, &self.epoch, &gone, None)?;
@@ -2513,6 +3050,15 @@ impl Days {
         self.unsent = crate::history_unsent::joined(self.unsent, unsent);
         self.forget_set_aside()?;
         Ok(count)
+    }
+    /// Whether the room has words with nobody beside them: said while the lamp saw nobody it knew, so
+    /// they stay when somebody has theirs forgotten ([`Self::forget_said`]).
+    pub fn said_unseen(&self) -> Result<bool> {
+        Ok(self.db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM entries e WHERE e.person=?1 AND (e.kind='kept' OR e.heard!='') AND NOT EXISTS (SELECT 1 FROM speakers s WHERE s.rid=e.rid))",
+            [Person::EVERYONE],
+            |r| r.get(0),
+        )?)
     }
     pub fn forget_last(&mut self, person: &Person, only: Option<Kind>) -> Result<Option<Removed>> {
         self.forget_mark(person)?;
@@ -2543,7 +3089,10 @@ impl Days {
         let tx = self.db.transaction()?;
         let mut gone = Vec::new();
         let count = empty(&tx, person, &mut gone)?;
-        crate::service_records::mark_forgot(&tx, person, self.now)?;
+        if let Some(person) = person {
+            crate::nightly::mark_said(&tx, person, self.now)?;
+        }
+        crate::app_facts::mark_forgot(&tx, person, self.now)?;
         // Everyone's forget everything reaches nothing on the account: none
         // kept for it. A known person's is kept as their whole history.
         let unsent = match person {
@@ -2574,12 +3123,14 @@ impl Days {
         Ok(count)
     }
 
-    /// `gone` (scope and id) taken for the answer, each with its turn id
-    /// under this store's epoch now.
-    fn told(&mut self, gone: Vec<(String, u64)>) {
+    /// `gone` taken for the answer, each with its turn id under this
+    /// store's epoch now.
+    fn told(&mut self, gone: Vec<Gone>) {
+        let oldest = gone.iter().map(|(_, _, rid)| *rid).min();
+        self.forgot_from = self.forgot_from.into_iter().chain(oldest).min();
         let epoch = &self.epoch;
         self.forgot
-            .extend(gone.into_iter().map(|(scope, id)| Forgot {
+            .extend(gone.into_iter().map(|(scope, id, _)| Forgot {
                 turn: pai_msgs::history_turn_id(epoch, &scope, id),
                 scope,
                 id,
@@ -2595,6 +3146,40 @@ impl Days {
     /// id, and none kept after (#7771).
     pub fn take_forgot(&mut self) -> Vec<Forgot> {
         std::mem::take(&mut self.forgot)
+    }
+
+    /// The oldest exchange that the forgets since the last call removed, by
+    /// its number in [`Self::said_after`]; none kept after.
+    pub fn take_forgot_from(&mut self) -> Option<u64> {
+        self.forgot_from.take()
+    }
+
+    /// Every record that went since the last call, kept thing and night's item among them, for the pages
+    /// ([`crate::pages::Pages::forget_records`]); none kept after. None when the list can't be read: nobody can tell
+    /// what went.
+    pub fn take_erased(&mut self) -> Option<Vec<crate::pages::Gone>> {
+        let records = self
+            .db
+            .prepare("SELECT person,at_unix_ms,words FROM erased")
+            .and_then(|mut statement| {
+                statement
+                    .query_map([], |r| {
+                        Ok(crate::pages::Gone {
+                            person: r.get(0)?,
+                            at_unix_ms: r.get(1)?,
+                            words: r
+                                .get::<_, String>(2)?
+                                .split_whitespace()
+                                .map(str::to_owned)
+                                .collect(),
+                        })
+                    })?
+                    .collect::<rusqlite::Result<Vec<_>>>()
+            })
+            .ok();
+        // Not cleared, a later forget looks through the pages for these again: more, never less.
+        let _ = self.db.execute("DELETE FROM erased", []);
+        records
     }
 
     /// The range of the rows this request's forgets kept for the account's
@@ -2663,7 +3248,7 @@ impl Days {
         let removed = empty(&tx, Some(person), &mut Vec::new())?;
         let ruled = empty(&tx, Some(&rules), &mut Vec::new())?;
         tx.execute("DELETE FROM speakers WHERE speaker=?1", [person.as_str()])?;
-        crate::service_records::mark_forgot(&tx, Some(person), self.now)?;
+        crate::app_facts::mark_forgot(&tx, Some(person), self.now)?;
         tx.commit()?;
         self.forget_set_aside()?;
         Ok((removed, ruled))
@@ -3179,206 +3764,6 @@ impl Days {
                 },
             )
             .transpose()
-    }
-    /// At most one open `thread` or `promise` observation of a known
-    /// person's to ask about once, unprompted, at a new conversation's start
-    /// (#1693 (3)): at least [`FOLLOW_UP_AFTER_MS`] old, so not the same
-    /// conversation, and at most [`FOLLOW_UP_WITHIN_MS`], newest first, never
-    /// one given before, and none when one was given to them within
-    /// [`FOLLOW_UP_EVERY_MS`]. The one given is recorded as given in the
-    /// same transaction: once, even if the moment never comes. The room's
-    /// scope and a rules scope have none: a lamp that can't tell who is
-    /// there never asks one person about another's week. Event days only
-    /// hold one back until its day is over ([`Self::follow_up_with`]
-    /// without `events`): never asked about before the event.
-    pub fn follow_up(&mut self, person: &Person) -> Result<Option<serde_json::Value>> {
-        self.follow_up_with(person, false)
-    }
-
-    /// [`Self::follow_up`], and with `events` (the voice's
-    /// `PAI_MEMORY_EVENTS`) an observation with an event day (`event_days`)
-    /// is asked about after it: from the local day after its event day to
-    /// [`FOLLOW_UP_WITHIN_DAYS`] after it, never on the day itself or
-    /// before, whenever it was said. An undated one keeps its rules. A
-    /// dated one comes first, then the newest; once, and one a day, as
-    /// ever. The answer carries a dated one's `on`. A kept thing with a
-    /// day ([`Self::remember_on`]) is one of these too, with the category
-    /// `"kept"`; a kept thing without one is never given, as without
-    /// `events`.
-    pub fn follow_up_with(
-        &mut self,
-        person: &Person,
-        events: bool,
-    ) -> Result<Option<serde_json::Value>> {
-        self.follow_up_until_asked(person, events, false)
-    }
-
-    /// [`Self::follow_up_with`], and with `until_asked` (the voice's
-    /// `PAI_MEMORY_THREADS`; the first builder on #2602, 22 Oct 09:4x for
-    /// a dated one, 13:1x for an undated thread or promise, with `events`
-    /// or without) the one given is marked asked when the lamp asks, not
-    /// when it is given: given, it is counted as offered (`follow_up_offers`) and
-    /// its answer carries `"until_asked":true`, and it stays eligible
-    /// until the voice says the lamp asked ([`Self::follow_up_asked`]) or
-    /// it has been offered [`FOLLOW_UP_OFFERS`] times, the last of which is
-    /// recorded as given in its transaction as ever. An offer counts as a
-    /// give for the one a day, so it is offered again on a later day at the
-    /// earliest.
-    pub fn follow_up_until_asked(
-        &mut self,
-        person: &Person,
-        events: bool,
-        until_asked: bool,
-    ) -> Result<Option<serde_json::Value>> {
-        if person.as_str() == Person::EVERYONE || person.as_str().starts_with("r-") {
-            return Err(Error::new(
-                "bad_person",
-                "a follow-up is for someone known, never the room's",
-            ));
-        }
-        let now = self.now;
-        let tx = self.db.transaction()?;
-        // An offer not yet asked about counts as a give (#1693): one a day.
-        // Without offers, the newest of `follow_ups` as before.
-        let lately: Option<u64> = tx.query_row(
-            "SELECT max(at) FROM (SELECT asked_unix_ms AS at FROM follow_ups WHERE person=?1 UNION ALL SELECT offered_unix_ms FROM follow_up_offers WHERE person=?1)",
-            [person.as_str()],
-            |r| r.get(0),
-        )?;
-        if lately.is_some_and(|at| now.saturating_sub(at) < FOLLOW_UP_EVERY_MS) {
-            return Ok(None);
-        }
-        let found: Option<(i64, u64, String, String, Option<String>)> = if events {
-            let today = Day::at(now, &self.local).ok_or_else(|| {
-                Error::new("bad_time", "the timestamp is outside 1970 through 9999")
-            })?;
-            // Days are `YYYY-MM-DD`, so text order is day order.
-            let earliest = today
-                .before(FOLLOW_UP_WITHIN_DAYS)
-                .map(|day| day.to_string())
-                .unwrap_or_default();
-            tx.query_row(
-                "SELECT e.rid,e.id,e.text,coalesce(e.category,'kept'),d.day FROM entries e LEFT JOIN event_days d ON d.rid=e.rid WHERE e.person=?1 AND e.active=1 AND ((e.kind='observation' AND e.category IN ('thread','promise')) OR (e.kind='kept' AND d.day IS NOT NULL)) AND NOT EXISTS (SELECT 1 FROM follow_ups f WHERE f.rid=e.rid) AND ((d.day IS NULL AND e.at_unix_ms<=?2 AND e.at_unix_ms>=?3) OR (d.day<?4 AND d.day>=?5)) ORDER BY d.day IS NULL,e.at_unix_ms DESC,e.id DESC LIMIT 1",
-                params![
-                    person.as_str(),
-                    now.saturating_sub(FOLLOW_UP_AFTER_MS),
-                    now.saturating_sub(FOLLOW_UP_WITHIN_MS),
-                    today.to_string(),
-                    earliest
-                ],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
-            )
-            .optional()?
-        } else {
-            // A dated one is never asked about before its day is over, even
-            // with the switch since turned off; after it, as any other.
-            // Without dated rows this is the query from before event days.
-            let today = Day::at(now, &self.local)
-                .map(|day| day.to_string())
-                .unwrap_or_default();
-            tx.query_row(
-                "SELECT e.rid,e.id,e.text,e.category FROM entries e WHERE e.person=?1 AND e.kind='observation' AND e.active=1 AND e.category IN ('thread','promise') AND e.at_unix_ms<=?2 AND e.at_unix_ms>=?3 AND NOT EXISTS (SELECT 1 FROM follow_ups f WHERE f.rid=e.rid) AND NOT EXISTS (SELECT 1 FROM event_days d WHERE d.rid=e.rid AND d.day>=?4) ORDER BY e.at_unix_ms DESC,e.id DESC LIMIT 1",
-                params![
-                    person.as_str(),
-                    now.saturating_sub(FOLLOW_UP_AFTER_MS),
-                    now.saturating_sub(FOLLOW_UP_WITHIN_MS),
-                    today
-                ],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, None)),
-            )
-            .optional()?
-        };
-        let Some((rid, id, text, category, on)) = found else {
-            return Ok(None);
-        };
-        // With `until_asked`, whatever is given is offered, and recorded as
-        // given only on its last offer: a dated one, and an undated thread
-        // or promise too (the first builder on #2602, 22 Oct 13:1x, after
-        // lamp-06c1 told one at "good morning" and never asked). Without
-        // it, recorded now, as ever.
-        let held = if until_asked {
-            let offers: u32 = tx.query_row(
-                "INSERT INTO follow_up_offers(rid,person,offers,offered_unix_ms) VALUES(?1,?2,1,?3) ON CONFLICT(rid) DO UPDATE SET offers=offers+1,offered_unix_ms=excluded.offered_unix_ms RETURNING offers",
-                params![rid, person.as_str(), now],
-                |r| r.get(0),
-            )?;
-            offers < FOLLOW_UP_OFFERS
-        } else {
-            false
-        };
-        if !held {
-            tx.execute(
-                "INSERT INTO follow_ups(rid,person,asked_unix_ms) VALUES(?1,?2,?3)",
-                params![rid, person.as_str(), now],
-            )?;
-        }
-        tx.commit()?;
-        let mut given = serde_json::json!({"id":id,"category":category,"text":text});
-        if let Some(on) = on {
-            given["on"] = on.into();
-        }
-        if held {
-            given["until_asked"] = true.into();
-        }
-        Ok(Some(given))
-    }
-
-    /// The lamp asked about follow-up `id`, given with `until_asked` (#1693,
-    /// the first builder on #2602, 22 Oct 09:4x): recorded as given now, so
-    /// never given again. Only one of this person's that was offered and
-    /// not yet recorded; anything else (another's, unknown, forgotten,
-    /// never offered, already recorded) changes nothing and is `false`.
-    pub fn follow_up_asked(&mut self, person: &Person, id: u64) -> Result<bool> {
-        let now = self.now;
-        let marked = self.db.execute(
-            "INSERT OR IGNORE INTO follow_ups(rid,person,asked_unix_ms) SELECT e.rid,?1,?3 FROM entries e JOIN follow_up_offers o ON o.rid=e.rid WHERE e.person=?1 AND e.id=?2 AND o.person=?1",
-            params![person.as_str(), id, now],
-        )?;
-        Ok(marked > 0)
-    }
-
-    /// The session follow-up `id` was offered in had no greeting to ask it
-    /// at: the person's first line asked for something (the voice's
-    /// `PAI_MEMORY_EVENTS`, the first builder on #2602, 22 Oct 22:17), so
-    /// it was never put to the model to ask and waits for a later session.
-    /// That offer is taken back: one fewer counted (`follow_up_offers`),
-    /// and when it was its last, recorded as given in its transaction
-    /// (`follow_ups` at the offer's own time), that record goes, so it is
-    /// offered again. The time of the offer stays: one a day as ever, so the
-    /// next offer is on a later day. Only one of this person's, offered and
-    /// not taken back past none; anything else (another's, unknown, never
-    /// offered, already asked) changes nothing and is `false`.
-    pub fn follow_up_unoffered(&mut self, person: &Person, id: u64) -> Result<bool> {
-        let tx = self.db.transaction()?;
-        let offer: Option<(i64, u64)> = tx
-            .query_row(
-                "SELECT o.rid,o.offered_unix_ms FROM follow_up_offers o JOIN entries e ON e.rid=o.rid WHERE e.person=?1 AND e.id=?2 AND o.person=?1 AND o.offers>0",
-                params![person.as_str(), id],
-                |r| Ok((r.get(0)?, r.get(1)?)),
-            )
-            .optional()?;
-        let Some((rid, offered)) = offer else {
-            return Ok(false);
-        };
-        // Asked about since (`follow_up_asked`, a later time): kept.
-        let asked: bool = tx.query_row(
-            "SELECT EXISTS(SELECT 1 FROM follow_ups WHERE rid=?1 AND asked_unix_ms<>?2)",
-            params![rid, offered],
-            |r| r.get(0),
-        )?;
-        if asked {
-            return Ok(false);
-        }
-        tx.execute(
-            "DELETE FROM follow_ups WHERE rid=?1 AND asked_unix_ms=?2",
-            params![rid, offered],
-        )?;
-        tx.execute(
-            "UPDATE follow_up_offers SET offers=offers-1 WHERE rid=?1",
-            [rid],
-        )?;
-        tx.commit()?;
-        Ok(true)
     }
 
     pub fn session_close(&mut self, person: &Person, session: &str) -> Result<()> {
@@ -4090,21 +4475,16 @@ impl Days {
         erase(&tx)?;
         tx.execute("DELETE FROM doomed", [])?;
         ensure_person(&tx, to)?;
-        for (kind, most) in [
-            ("kept", store::KEPT_ENTRIES as u64),
-            ("observation", MAX_OBSERVATIONS),
-        ] {
-            let after: u64 = tx.query_row(
-                "SELECT count(*) FROM entries WHERE kind=?2 AND (kind!='kept' OR active=1) AND coalesce(category,'')!='talk' AND rid NOT IN (SELECT rid FROM app_facts) AND (person=?1 OR rid IN (SELECT rid FROM adopting))",
-                params![to.as_str(), kind],
-                |r| r.get(0),
-            )?;
-            if after > most {
-                return Err(Error::new(
-                    "full",
-                    "the person's memory has no room for them",
-                ));
-            }
+        let noticed: u64 = tx.query_row(
+            "SELECT count(*) FROM entries WHERE kind='observation' AND coalesce(category,'')!='talk' AND (person=?1 OR rid IN (SELECT rid FROM adopting))",
+            [to.as_str()],
+            |r| r.get(0),
+        )?;
+        if noticed > MAX_OBSERVATIONS {
+            return Err(Error::new(
+                "full",
+                "the person's memory has no room for them",
+            ));
         }
         let moving: Vec<(i64, u64)> = tx
             .prepare(
@@ -4114,7 +4494,20 @@ impl Days {
             .collect::<rusqlite::Result<_>>()?;
         let mut moved = Vec::with_capacity(moving.len());
         for (rid, old) in moving {
-            let new = next_id(&tx, to)?;
+            // A line the night has read as theirs keeps its number, so it
+            // stays read.
+            let numbered: Option<u64> = tx
+                .query_row(
+                    "SELECT id FROM nightly_lines WHERE rid=?1 AND person=?2",
+                    params![rid, to.as_str()],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            let new = match numbered {
+                Some(id) => id,
+                None => next_id(&tx, to)?,
+            };
+            tx.execute("DELETE FROM nightly_lines WHERE rid=?1", [rid])?;
             tx.execute(
                 "UPDATE entries SET person=?2,id=?3 WHERE rid=?1",
                 params![rid, to.as_str(), new],
@@ -4196,12 +4589,14 @@ impl Days {
 /// it is about (`event_days`), who said it (`speakers`, #2849), and, for a
 /// room line, the kept things of the one known person whose keep it was
 /// that it cites (`keeper`, [`Days::append_keeper`]), and, for an agent's
-/// task news, what the person asked for (`agent_task`, #10672).
+/// task news, what the person asked for (`agent_task`, #10672). And the kept
+/// thing whose place it `takes`, forgotten with it ([`Days::asked`]).
 struct Said<'a> {
     on: Option<Day>,
     speaker: Option<&'a str>,
     keeper: Option<(&'a Person, &'a [u64])>,
     agent_task: Option<Vec<AgentAsk>>,
+    takes: Option<(&'a Person, u64)>,
 }
 
 /// One task an agent's news tells (#10672, `append_linked`'s `asks`): the
@@ -4239,6 +4634,7 @@ fn on_said(on: Option<Day>, speaker: Option<&str>) -> Said<'_> {
         speaker,
         keeper: None,
         agent_task: None,
+        takes: None,
     }
 }
 
@@ -4545,14 +4941,6 @@ pub(crate) fn ensure_person(db: &Connection, person: &Person) -> Result<()> {
     Ok(())
 }
 pub(crate) fn next_id(db: &Connection, person: &Person) -> Result<u64> {
-    let count: u64 = db.query_row(
-        "SELECT count(*) FROM entries WHERE person=?",
-        [person.as_str()],
-        |r| r.get(0),
-    )?;
-    if count >= MAX_RECORDS {
-        return Err(Error::new("full", "the per-person record limit is reached"));
-    }
     let id: u64 = db.query_row(
         "SELECT next_id FROM people WHERE person=?",
         [person.as_str()],
@@ -4634,6 +5022,15 @@ fn validate_sources(db: &Connection, person: &Person, ids: &[u64], required: boo
     }
     Ok(())
 }
+/// Whether a correction can take the place of a record of this kind: a kept
+/// thing, or an exchange, what was said. In Brain v3 most of what a person tells
+/// the lamp is only said, never kept, so a correction that could replace only a
+/// kept thing left the told line current beside it, and recall found the old
+/// fact as well as the new one (M4, kit-nova-1229, 29-30 Dec). An observation
+/// is the night's, corrected by the night (`supersedes`).
+pub(crate) fn replaceable(kind: &str) -> bool {
+    kind == "kept" || kind == "exchange"
+}
 pub(crate) fn insert_record(
     db: &Connection,
     r: &Record,
@@ -4681,17 +5078,36 @@ fn event_day(proposal: &tidy::Proposal, at: u64, local: &LocalTime) -> Option<Da
     kept_day(proposal.on.as_deref()?, at, local)
 }
 
+/// What a forget by words came to ([`Days::forget_each`]): how many records went whole, how many
+/// exchanges lost only the lamp's reply and kept their own line, and the lines of those it left for the
+/// person to be asked, which the words can't tell are about the thing ([`Their::Unsure`]): the reply
+/// of each went, in place.
+pub type ByWords = (u64, u64, Vec<String>);
+
+/// A room's forget by subject takes this many records whatever share of the
+/// room's they are; more only when they are at most half of them
+/// ([`Days::room_forget_about`]).
+pub const ROOM_FORGET_FREELY: usize = 20;
+
 /// What one forget in a transaction took ([`forget_in`]): how many rows
 /// went, the exchanges among them (scope and id), and the range of the rows
 /// kept for the account's history.
-type Forgotten = (u64, Vec<(String, u64)>, Option<(u64, u64)>);
+type Forgotten = (u64, Vec<Gone>, Option<(u64, u64)>);
+
+/// An exchange that goes: its scope, its id there, and its number among
+/// everybody's (`rid`).
+pub(crate) type Gone = (String, u64, u64);
 
 /// One forget of `person`'s record `id` in `tx` ([`Days::forget_here`]),
 /// uncommitted: how many rows went, the exchanges among them (scope and id)
 /// and the rows kept for the account's history (`asked`, under `epoch`).
 /// `None` for a record not there (never, or already gone in `tx`).
-/// `origins_kept`: [`keep_origins`] already ran in `tx` (one of
-/// [`Days::exchanges_forget`]'s turns).
+/// `by_words`: one of the many that a forget by words takes ([`Days::exchanges_forget`]'s turns, the room's
+/// kept things): [`keep_origins`] already ran in `tx`, and each version is looked through by itself, so it goes
+/// to what it replaced and never to what replaced it (a kept thing; an observation the walk reaches still goes
+/// in every version, [`walk_versions`]). Named by itself it goes in every version. Its words (the forget's
+/// subjects) are what a kept thing made only from what goes must carry to go with it ([`forget_walk`]): one
+/// without them is what is right now (#13109: the list the struck-off line made stays).
 fn forget_in(
     tx: &Transaction<'_>,
     person: &Person,
@@ -4699,7 +5115,7 @@ fn forget_in(
     selective: bool,
     asked: bool,
     epoch: &str,
-    origins_kept: bool,
+    by_words: Option<&[Vec<String>]>,
 ) -> Result<Option<Forgotten>> {
     let Some(record) = read_record(tx, person, id)? else {
         return Ok(None);
@@ -4709,7 +5125,10 @@ fn forget_in(
         "INSERT INTO doomed SELECT rid FROM entries WHERE person=? AND id=?",
         params![person.as_str(), id],
     )?;
-    versions(tx)?;
+    match by_words {
+        Some(_) => older_versions(tx)?,
+        None => versions(tx)?,
+    }
     // A kept thing or an observation with no distinctive word ("Stop.")
     // takes no walk (#8031): it, its literal copies and the exchanges it
     // came from go, with every version it replaced back to the first
@@ -4730,7 +5149,7 @@ fn forget_in(
     // kept thing goes with the conversation it came up in (#1693,
     // `remember_from`). This can remove an entire exchange containing
     // more than one subject. One step back, the person's own exchanges
-    // only: an exchange's own sources are what its session was shown,
+    // only, with the room's they were seen saying (the night's sources): an exchange's own sources are what its session was shown,
     // not where the fact came from, so climbing them removed kept things
     // that were only shown (#2003). A rule the exchange followed, in the
     // scope beside theirs, is not evidence either.
@@ -4745,7 +5164,7 @@ fn forget_in(
     // after it; a link from something kept to a removed exchange goes by
     // the foreign key, as on expiry.
     let evidence: Vec<i64> = if record.kind == "observation" || record.kind == "kept" {
-        tx.prepare("SELECT DISTINCT s.parent FROM sources s JOIN doomed d ON s.child=d.rid JOIN entries e ON e.rid=s.parent WHERE e.person=?1 AND e.kind='exchange'")?
+        tx.prepare("SELECT DISTINCT s.parent FROM sources s JOIN doomed d ON s.child=d.rid JOIN entries e ON e.rid=s.parent WHERE e.kind='exchange' AND (e.person=?1 OR EXISTS (SELECT 1 FROM speakers p WHERE p.rid=e.rid AND p.speaker=?1))")?
             .query_map([person.as_str()], |r| r.get(0))?
             .collect::<rusqlite::Result<_>>()?
     } else {
@@ -4757,7 +5176,7 @@ fn forget_in(
     if selective && (record.kind == "observation" || record.kind == "kept") {
         selective_descendants(tx, person)?;
     } else {
-        descendants(tx, None)?;
+        forget_walk(tx, by_words)?;
     }
     for rid in evidence {
         tx.execute("INSERT OR IGNORE INTO doomed VALUES (?1)", [rid])?;
@@ -4769,7 +5188,7 @@ fn forget_in(
         "INSERT OR IGNORE INTO doomed SELECT rid FROM agent_asks WHERE handoff IN (SELECT rid FROM doomed)",
         [],
     )?;
-    if !origins_kept {
+    if by_words.is_none() {
         keep_origins(tx)?;
     }
     talk_from_doomed(tx)?;
@@ -4860,8 +5279,88 @@ fn person_lines(records: &[Record]) -> Vec<(u64, u64, &str)> {
 /// and the room's search a median 1.8 s on Kai (35 searches), past a
 /// recall's 1500 ms bound (#11525).
 const RECORD_SOURCE_IDS_SQL: &str = "SELECT p.id FROM entries c CROSS JOIN sources s ON s.child=c.rid CROSS JOIN entries p ON p.rid=s.parent WHERE c.person=?1 AND c.id=?2 AND p.person=c.person ORDER BY p.id";
+
+const RECORD_FIELDS: &str = "e.id,e.kind,e.at_unix_ms,e.heard,e.said,e.text,e.category,e.active";
+
+fn record_fields(row: &rusqlite::Row<'_>, person: &Person) -> rusqlite::Result<Record> {
+    let category: Option<String> = row.get(6)?;
+    Ok(Record {
+        id: row.get(0)?,
+        person: person.as_str().into(),
+        kind: row.get(1)?,
+        at_unix_ms: row.get(2)?,
+        heard: row.get(3)?,
+        said: row.get(4)?,
+        text: row.get(5)?,
+        category: category.and_then(|c| category_from(&c)),
+        source_ids: vec![],
+        supersedes: None,
+        active: row.get(7)?,
+    })
+}
+
+/// What a forget by words does with their own line of an exchange it found ([`line_of`]).
+enum Their {
+    /// It goes with the exchange: it names the thing, or has a word of it beside a reply that names
+    /// it; or it is no exchange.
+    Goes,
+    /// Only the lamp's reply named the thing: the reply goes, and the line stays, at its time `0`, said by
+    /// `2` when somebody was seen saying it.
+    Stays(u64, String, Option<String>),
+    /// The words can't tell whether it is about the thing ([`crate::subjects::unsure`]): their line
+    /// (`1`), in record `0`, stays with all made from it, and is told back, for the person to be asked.
+    /// The lamp's reply goes, as a no to the ask leaves it: it always has a word of the thing, the one
+    /// their line lacks, so there is no reply without one to keep.
+    Unsure(u64, String),
+}
+
+/// A forget by words finds what the person named, and a forget takes what was told of it: their own
+/// line when it names the thing, or has any word of it beside a reply that names it; the lamp's reply
+/// whenever it has the thing's words. A reply goes over more than its line (Jade, 30 Dec: "my husband
+/// drives a red Fiat" was answered "So there's a blue Volvo and a red Fiat on the drive"), so one
+/// forget of "my car" took the husband's too: a line with no word of the thing stays. A subject put
+/// together from the line and the reply is no answer either way (Nova, 30 Dec: "my pottery class is on
+/// Monday evenings", answered "... and yoga on Thursday", went whole with a forget of [yoga, class];
+/// "I'm off to yoga tonight." answered "Enjoy the class!" is the same words the other way about), so
+/// their line stays until the person says, and the lamp's reply goes ([`Their::Unsure`]). Of `person`'s record `id`.
+fn line_of(db: &Connection, person: &Person, id: u64, subjects: &[Vec<String>]) -> Result<Their> {
+    let line = db
+        .query_row(
+            "SELECT e.at_unix_ms,e.heard,(SELECT s.speaker FROM speakers s WHERE s.rid=e.rid),e.said||' '||e.text,e.rid FROM entries e WHERE e.person=?1 AND e.id=?2 AND e.kind='exchange'",
+            params![person.as_str(), id],
+            |r| {
+                Ok((
+                    r.get::<_, u64>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, Option<String>>(2)?,
+                    r.get::<_, String>(3)?,
+                    r.get::<_, u64>(4)?,
+                ))
+            },
+        )
+        .optional()?;
+    let Some((at, heard, speaker, reply, rid)) =
+        line.filter(|(_, heard, ..)| !heard.trim().is_empty())
+    else {
+        return Ok(Their::Goes);
+    };
+    Ok(if crate::subjects::line_goes(subjects, &heard, &reply) {
+        Their::Goes
+    } else if crate::subjects::unsure(subjects, &heard, &reply) {
+        Their::Unsure(rid, heard)
+    } else {
+        Their::Stays(at, heard, speaker)
+    })
+}
+
 fn read_record(db: &Connection, person: &Person, id: u64) -> Result<Option<Record>> {
-    let mut record=db.query_row("SELECT id,kind,at_unix_ms,heard,said,text,category,active FROM entries WHERE person=? AND id=?",params![person.as_str(),id],|r|{let category:Option<String>=r.get(6)?; Ok(Record{id:r.get(0)?,person:person.as_str().into(),kind:r.get(1)?,at_unix_ms:r.get(2)?,heard:r.get(3)?,said:r.get(4)?,text:r.get(5)?,category:category.and_then(|c|category_from(&c)),source_ids:vec![],supersedes:None,active:r.get(7)?})}).optional()?;
+    let mut record = db
+        .query_row(
+            &format!("SELECT {RECORD_FIELDS} FROM entries e WHERE e.person=? AND e.id=?"),
+            params![person.as_str(), id],
+            |row| record_fields(row, person),
+        )
+        .optional()?;
     if let Some(record) = &mut record {
         record.source_ids = db
             .prepare(RECORD_SOURCE_IDS_SQL)?
@@ -4873,6 +5372,13 @@ fn read_record(db: &Connection, person: &Person, id: u64) -> Result<Option<Recor
 }
 fn versions(db: &Connection) -> Result<()> {
     db.execute("WITH RECURSIVE chain(rid) AS (SELECT rid FROM doomed UNION SELECT r.newer FROM replacements r JOIN chain c ON r.older=c.rid UNION SELECT r.older FROM replacements r JOIN chain c ON r.newer=c.rid) INSERT OR IGNORE INTO doomed SELECT rid FROM chain",[])?;
+    Ok(())
+}
+
+/// What the doomed rows replaced, back to the first. What replaced them stays: forgotten by words, each
+/// version is looked through for them itself, and one without them is what is right now.
+fn older_versions(db: &Connection) -> Result<()> {
+    db.execute("WITH RECURSIVE chain(rid) AS (SELECT rid FROM doomed UNION SELECT r.older FROM replacements r JOIN chain c ON r.newer=c.rid) INSERT OR IGNORE INTO doomed SELECT rid FROM chain",[])?;
     Ok(())
 }
 
@@ -5139,9 +5645,10 @@ fn literal(text: &str) -> String {
 }
 
 /// What goes with the doomed rows: for a forget (`expiry` None), all that
-/// derives from them and every version, except a kept thing that isn't
-/// itself doomed already (#3113); for expiry, from the first day whose
-/// events no longer hold (`expiry`), what derives from them only.
+/// derives from them and every version, and a kept thing only when every
+/// source it has left goes (#13092; one with another live source stays,
+/// #3113); for expiry, from the first day whose events no longer hold
+/// (`expiry`), what derives from them only.
 pub(crate) fn descendants(db: &Connection, expiry: Option<&str>) -> Result<()> {
     if let Some(event) = expiry {
         // Expiry: a kept thing never expires, even one remembered with its
@@ -5157,15 +5664,47 @@ pub(crate) fn descendants(db: &Connection, expiry: Option<&str>) -> Result<()> {
         // follows those links.
         db.execute("WITH RECURSIVE chain(rid) AS (SELECT rid FROM doomed UNION SELECT s.child FROM sources s JOIN chain c ON s.parent=c.rid JOIN entries e ON e.rid=s.child WHERE e.kind NOT IN ('kept','exchange') AND coalesce(e.category,'') NOT IN ('talk','episode','fact','profile','pattern','ahead','feeling','chapter') AND NOT EXISTS (SELECT 1 FROM event_days d WHERE d.rid=s.child AND d.day>=?1)) INSERT OR IGNORE INTO doomed SELECT rid FROM chain",[event])?;
     } else {
-        // A forget: a kept thing goes only when it is named (the doomed rows
-        // this walk starts from, with their versions), never because it
-        // derives from a doomed row (#3113). With forget-all a
-        // kept thing's sources are its conversation's exchanges, so a named
-        // exchange would take every kept thing said in its conversation. Its
-        // link to the exchange goes by the foreign key, as on expiry. Nor
-        // as a version of a row the walk reached (#8031): a named kept
-        // thing's versions are doomed before the walk ([`Days::forget_here`]).
+        forget_walk(db, None)?;
+    }
+    Ok(())
+}
+/// [`descendants`] for a forget: what derives from the doomed rows and every
+/// version, and a kept thing made only from what goes. `words`, a forget by
+/// words' subjects: such a kept thing goes only when it carries them.
+fn forget_walk(db: &Connection, words: Option<&[Vec<String>]>) -> Result<()> {
+    // A forget: a kept thing goes when it is named (the doomed rows this
+    // walk starts from, with their versions), or when it was made only
+    // from what goes: every `sources` row it has left points at a doomed
+    // row (#13092, "nothing of it is left"). One with any other live
+    // source stays, its link to what goes dropped by the foreign key, as
+    // on expiry (#3113: with forget-all a kept thing's sources are its
+    // conversation's exchanges, so one exchange must not take every kept
+    // thing said in its conversation). Nor does one a live line cites:
+    // its own request line, written after it with it as a source, or a
+    // line it was said again in (#4753), while that line stays. A kept
+    // thing with no source left is reached by
+    // no walk, and a correction (one that replaced another) stays: it is
+    // what is right now, the line that changed it going by its own words
+    // (#13109); so, in a forget by words, does one without them (the list
+    // "Take the milk off the shopping list" made). Never as a version of a row the walk reached (#8031): a
+    // named kept thing's versions are doomed before the walk
+    // ([`Days::forget_here`]). Repeated until nothing more goes: a kept
+    // thing's last source may be one only the walk reaches.
+    loop {
         db.execute("WITH RECURSIVE chain(rid) AS (SELECT rid FROM doomed UNION SELECT s.child FROM sources s JOIN chain c ON s.parent=c.rid JOIN entries e ON e.rid=s.child WHERE e.kind!='kept' UNION SELECT r.newer FROM replacements r JOIN chain c ON r.older=c.rid JOIN entries e ON e.rid=r.newer WHERE e.kind!='kept' UNION SELECT r.older FROM replacements r JOIN chain c ON r.newer=c.rid JOIN entries e ON e.rid=r.older WHERE e.kind!='kept') INSERT OR IGNORE INTO doomed SELECT rid FROM chain",[])?;
+        let made_only_from_doomed: Vec<(i64, String)> = db
+            .prepare("SELECT DISTINCT s.child,e.text FROM doomed d CROSS JOIN sources s ON s.parent=d.rid CROSS JOIN entries e ON e.rid=s.child WHERE e.kind='kept' AND s.child NOT IN (SELECT rid FROM doomed) AND NOT EXISTS (SELECT 1 FROM replacements r WHERE r.newer=s.child) AND NOT EXISTS (SELECT 1 FROM sources u CROSS JOIN entries x ON x.rid=u.child WHERE u.parent=s.child AND x.kind='exchange' AND u.child NOT IN (SELECT rid FROM doomed)) AND NOT EXISTS (SELECT 1 FROM sources o WHERE o.child=s.child AND o.parent NOT IN (SELECT rid FROM doomed))")?
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        let mut added = 0;
+        for (rid, text) in made_only_from_doomed {
+            if words.is_none_or(|subjects| crate::subjects::about_any(subjects, &text)) {
+                added += db.execute("INSERT OR IGNORE INTO doomed VALUES (?1)", [rid])?;
+            }
+        }
+        if added == 0 {
+            break;
+        }
     }
     Ok(())
 }
@@ -5188,11 +5727,7 @@ fn role_session(tx: &Transaction<'_>, person: &Person, session: &str, expected: 
 /// Every entry of `person`, or of every person for `None`, erased in the
 /// caller's transaction, with their session notes, jobs and skipped count.
 /// `gone` takes the exchanges it removes, by scope and id (#7771).
-fn empty(
-    tx: &Transaction<'_>,
-    person: Option<&Person>,
-    gone: &mut Vec<(String, u64)>,
-) -> Result<u64> {
+fn empty(tx: &Transaction<'_>, person: Option<&Person>, gone: &mut Vec<Gone>) -> Result<u64> {
     tx.execute("DELETE FROM doomed", [])?;
     tx.execute(
         "INSERT INTO doomed SELECT rid FROM entries WHERE ?1 IS NULL OR person=?1",
@@ -5211,6 +5746,9 @@ fn empty(
         room_from_citing(tx, person)?;
         talk_with_doomed(tx)?;
     }
+    // What the night made of a line going, on whosever pages: the room's
+    // forget everything takes the lines a person's pages rest on.
+    crate::nightly::with_doomed(tx)?;
     // erase advances people with doomed entries. Advance empty people too:
     // closing/reopening the same session name cannot revive a pre-forget token.
     tx.execute(
@@ -5237,18 +5775,32 @@ fn empty(
         "DELETE FROM roles WHERE ?1 IS NULL OR person=?1",
         [person.map(Person::as_str)],
     )?;
-    // Their service records too (the voice's `PAI_SERVICE_RECORDS`),
-    // counted, so a forget of someone who kept only records still says it
-    // removed something.
-    let count = count + crate::service_records::empty(tx, person)?;
-    // And their mail contacts (the voice's `PAI_SERVICE_CONTACTS`).
-    let count = count + crate::service_contacts::empty(tx, person)?;
+    let count = count + empty_copies(tx, person)?;
     tx.execute(
         "UPDATE people SET skipped=0 WHERE ?1 IS NULL OR person=?1",
         [person.map(Person::as_str)],
     )?;
     Ok(count)
 }
+
+/// What the voice before Brain v3 copied of somebody's mail and calendar, and whom they wrote to: only on a
+/// lamp it ran on. Nothing writes or reads it any more, and it goes with a forget of everything, as before.
+fn empty_copies(tx: &Transaction<'_>, person: Option<&Person>) -> Result<u64> {
+    let mut count = 0;
+    for table in ["service_records", "service_contacts"] {
+        if tx
+            .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?1")?
+            .exists([table])?
+        {
+            count += tx.execute(
+                &format!("DELETE FROM {table} WHERE ?1 IS NULL OR person=?1"),
+                [person.map(Person::as_str)],
+            )? as u64;
+        }
+    }
+    Ok(count)
+}
+
 /// With [`empty`]'s forget everything of `person`, after the room's lines
 /// citing their kept things are doomed (Thirteen's P2 on #5291): what was
 /// made from those lines, reached parent to child through `sources` (a
@@ -5507,14 +6059,27 @@ fn mint_history_epoch(tx: &Transaction<'_>) -> Result<String> {
 
 /// The exchanges among what is doomed, each by its scope and id, read
 /// before [`erase`] (#7771).
-fn doomed_exchanges(tx: &Transaction<'_>) -> Result<Vec<(String, u64)>> {
+fn doomed_exchanges(tx: &Transaction<'_>) -> Result<Vec<Gone>> {
     Ok(tx
-        .prepare("SELECT e.person,e.id FROM entries e JOIN doomed d ON d.rid=e.rid WHERE e.kind='exchange' ORDER BY e.person,e.id")?
-        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .prepare("SELECT e.person,e.id,e.rid FROM entries e JOIN doomed d ON d.rid=e.rid WHERE e.kind='exchange' ORDER BY e.person,e.id")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
         .collect::<rusqlite::Result<_>>()?)
 }
 
 pub(crate) fn erase(tx: &Transaction<'_>) -> Result<u64> {
+    // The pages' notes have no ids: they go by the record's words ([`Days::take_erased`]).
+    // A room's line is noted on the page of who was seen saying it.
+    let records: Vec<(String, i64, String)> = tx
+        .prepare("SELECT CASE WHEN e.person=?1 THEN coalesce(s.speaker,e.person) ELSE e.person END,e.at_unix_ms,e.heard||' '||e.said||' '||e.text FROM entries e LEFT JOIN speakers s ON s.rid=e.rid WHERE e.rid IN (SELECT rid FROM doomed)")?
+        .query_map([Person::EVERYONE], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    for (person, at, text) in records {
+        let words: Vec<String> = walk_words(&[text]).into_iter().collect();
+        tx.execute(
+            "INSERT INTO erased(person,at_unix_ms,words) VALUES(?1,?2,?3)",
+            params![person, at, words.join(" ")],
+        )?;
+    }
     let people: Vec<String> = tx
         .prepare("SELECT DISTINCT person FROM entries WHERE rid IN (SELECT rid FROM doomed)")?
         .query_map([], |r| r.get(0))?
@@ -5913,7 +6478,10 @@ mod tests {
             };
             let everyone = Person::everyone();
             let mut store = Days::open(options(), at).unwrap();
-            store.append(&everyone, at, "here", "yes", &[]).unwrap();
+            let guest = Some(pai_msgs::known::GUEST_SPEAKER);
+            store
+                .append_ruled_by(&everyone, at, "here", "yes", &[], &[], guest)
+                .unwrap();
             store.maintain(now).unwrap();
             let exchanges = |store: &Days| store.status(Some(&everyone)).unwrap()[0].exchanges;
             assert_eq!(exchanges(&store), kept, "{name}");
@@ -6381,6 +6949,28 @@ mod tests {
         (dir, store, Person::new("p-0123456789abcdef").unwrap(), now)
     }
 
+    #[test]
+    fn ranked_rows_keep_order_scope_and_repeated_ids() {
+        let (dir, mut store, person, now) = scratch("ranked-rows");
+        let room = Person::everyone();
+        let first = store.remember(&person, now, "one").unwrap();
+        let second = store.remember(&person, now + 1, "two").unwrap();
+        assert_eq!(store.remember(&room, now, "other scope").unwrap(), first);
+        let ids = [second, first, second];
+        let read = |ids: &[u64]| {
+            store.ranked_rows(&person, ids, RECORD_FIELDS, |r| record_fields(r, &person))
+        };
+        let expected: Vec<_> = ids
+            .iter()
+            .map(|&id| store.record(&person, id).unwrap().unwrap())
+            .collect();
+        assert_eq!(read(&ids).unwrap(), expected);
+        assert!(read(&[]).unwrap().is_empty());
+        assert!(read(&[first, second + 1]).is_err());
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
     /// A record's source ids are read from its own `sources` rows, never by
     /// walking every line of its scope ([`RECORD_SOURCE_IDS_SQL`]); and
     /// still only its own scope's parents, in id order.
@@ -6715,6 +7305,78 @@ mod tests {
         }
         drop(store);
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// A list that is corrected is another thing each time: "Shopping list: milk, eggs" and then "Shopping list:
+    /// eggs". A forget by words takes what has them and what that replaced, and never what is right now without
+    /// them. Named by what is in it still, all of it goes, back to the first.
+    #[test]
+    fn a_forget_by_words_leaves_what_is_right_now_without_them() {
+        for (words, left) in [
+            (&["milk"][..], &["Shopping list: eggs, bread"][..]),
+            (&["milk", "shopping"], &["Shopping list: eggs, bread"]),
+            (&["eggs"], &[]),
+            (&["shopping"], &[]),
+        ] {
+            let (dir, mut store, _, now) = scratch("words-and-versions");
+            let room = Person::everyone();
+            let mut last = store
+                .remember(&room, now, "Shopping list: milk, eggs")
+                .unwrap();
+            for (n, text) in [
+                "Shopping list: milk, eggs, bread",
+                "Shopping list: eggs, bread",
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                // The last correction comes of a line that names what it struck off: that line goes by its own
+                // word, and the list that came of it stays.
+                let from = match n {
+                    1 => vec![
+                        store
+                            .append(
+                                &room,
+                                now + 1,
+                                "Take the milk off the shopping list.",
+                                "Done.",
+                                &[],
+                            )
+                            .unwrap(),
+                    ],
+                    _ => vec![],
+                };
+                last = store
+                    .remember_replacing(&room, now + 2 + n as u64, text, &from, last, &[last])
+                    .unwrap();
+            }
+            let about = [words.iter().map(|word| (*word).to_owned()).collect()];
+            store.room_forget_about(&about, None).unwrap();
+            let kept = store.kept(&room, 16384).unwrap();
+            let kept: Vec<&str> = kept.iter().map(|kept| kept.text.as_str()).collect();
+            assert_eq!(kept, left, "{words:?}");
+            let has_milk: u64 = store
+                .db
+                .query_row(
+                    "SELECT count(*) FROM entries WHERE text LIKE '%milk%'",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert_eq!(has_milk, 0, "{words:?}: no older version has it still");
+            let line: u64 = store
+                .db
+                .query_row(
+                    "SELECT count(*) FROM entries WHERE heard LIKE 'Take the milk%'",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            // With its words the line goes by them; without, it goes with the kept thing that came of it.
+            assert_eq!(line, 0, "{words:?}: the line that struck the milk off");
+            drop(store);
+            fs::remove_dir_all(dir).unwrap();
+        }
     }
 
     /// The first builder's HOLD on #8033: a version is the same kept thing
@@ -7428,6 +8090,51 @@ mod tests {
         }
     }
 
+    /// What an older lamp copied of somebody's mail stays as the store opens, and goes with a forget of
+    /// everything of theirs, nobody else's with it.
+    #[test]
+    fn a_forget_of_everything_takes_the_copies_of_their_mail() {
+        const ANA: &str = "p-0123456789abcdef";
+        const BEN: &str = "p-fedcba9876543210";
+        let dir = std::env::temp_dir().join(format!("lamp-days-mail-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let open = || {
+            let options = Options {
+                dir: dir.clone(),
+                keep_days: 30,
+                local: LocalTime::Offset(0),
+            };
+            Days::open(options, 1_791_892_800_000).unwrap()
+        };
+        let store = open();
+        store
+            .db
+            .execute_batch(&format!(
+                "CREATE TABLE service_records(person TEXT, detail TEXT);
+                 INSERT INTO service_records VALUES('{ANA}', 'a letter'),('{BEN}', 'a letter');
+                 CREATE TABLE service_contacts(person TEXT, address TEXT);
+                 INSERT INTO service_contacts VALUES('{ANA}', 'ana@example.com'),('{BEN}', 'ben@example.com');"
+            ))
+            .unwrap();
+        drop(store);
+        let mut store = open();
+        let left = |store: &Days| -> Vec<String> {
+            let mut of = store
+                .db
+                .prepare("SELECT person FROM service_records UNION ALL SELECT person FROM service_contacts")
+                .unwrap();
+            let rows = of.query_map([], |r| r.get(0)).unwrap();
+            rows.collect::<rusqlite::Result<_>>().unwrap()
+        };
+        assert_eq!(left(&store).len(), 4);
+        let (removed, _) = store.forget_person(&Person::new(ANA).unwrap()).unwrap();
+        assert_eq!((removed, left(&store)), (2, vec![BEN.to_owned(); 2]));
+        assert_eq!(store.forget_all(None).unwrap(), 2);
+        assert!(left(&store).is_empty());
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
     #[test]
     fn the_live_connection_requests_durable_commits_and_private_deletion() {
         let dir = std::env::temp_dir().join(format!("lamp-days-pragmas-{}", std::process::id()));
@@ -7559,10 +8266,10 @@ mod tests {
                 .iter()
                 .all(|kept| kept.id != note)
         );
-        // The exchanges age out; the note stays.
+        // A month later both are there.
         let later = now + 40 * DAY_MS;
         store.maintain(later).unwrap();
-        assert!(store.record(&person, first).unwrap().is_none());
+        assert!(store.record(&person, first).unwrap().is_some());
         assert!(store.record(&person, note).unwrap().is_some());
         drop(store);
         fs::remove_dir_all(dir).unwrap();
@@ -7755,10 +8462,10 @@ mod tests {
     }
 
     /// Reviewer-three's P1 on #4479: a talk note never expires, so the
-    /// forget of a kept thing from its conversation takes it after the
-    /// exchanges themselves expired (day 40) as before it (day 5).
+    /// forget of a kept thing from its conversation takes it on day 40 as on
+    /// day 5.
     #[test]
-    fn a_forget_past_the_exchanges_expiry_still_takes_the_talk_note() {
+    fn a_forget_weeks_later_still_takes_the_talk_note() {
         for days in [5, 40] {
             let (dir, mut store, person, now) = scratch(&format!("talk-expired-{days}"));
             let budget = store
@@ -7777,11 +8484,7 @@ mod tests {
                 .unwrap();
             let later = now + days * DAY_MS;
             store.maintain(later).unwrap();
-            assert_eq!(
-                store.record(&person, budget).unwrap().is_some(),
-                days < 30,
-                "{days}: the exchange's expiry"
-            );
+            assert!(store.record(&person, budget).unwrap().is_some(), "{days}");
             assert!(store.record(&person, note).unwrap().is_some(), "{days}");
             store.forget(&person, kept).unwrap();
             assert!(store.record(&person, note).unwrap().is_none(), "{days}");
@@ -7794,7 +8497,7 @@ mod tests {
         }
     }
 
-    /// An exchange is kept `keep_days` (30) from its own day. The voice
+    /// What a guest said is kept `keep_days` (30) from its own day. The voice
     /// links each exchange to every source its session was shown
     /// (a voice without the used-sources link), an older exchange a recall gave
     /// among them. When that older exchange ages out, the exchange linked
@@ -7803,7 +8506,8 @@ mod tests {
     /// link is read in `sources` first, so a pass is "linked and kept".
     #[test]
     fn a_recent_exchange_linked_to_an_expiring_exchange_is_kept() {
-        let (dir, mut store, person, now) = scratch("recent-linked-exchange");
+        let (dir, mut store, _, now) = scratch("recent-linked-exchange");
+        let person = Person::everyone();
         let who = person.as_str().to_owned();
         let ask = |store: &mut Days, request: serde_json::Value, at: u64| -> serde_json::Value {
             let line = crate::days_protocol::answer(store, request.to_string().as_bytes(), at).line;
@@ -7812,8 +8516,12 @@ mod tests {
             answer
         };
         let append = |store: &mut Days, at: u64, heard: &str, sources: &[u64]| -> u64 {
-            let request = serde_json::json!({"op":"append_linked","person":who,"at_unix_ms":at,
+            let mut request = serde_json::json!({"op":"append_linked","person":who,"at_unix_ms":at,
                 "heard":heard,"said":"Noted.","source_ids":sources});
+            // A is what a guest said.
+            if at == now {
+                request["speaker"] = serde_json::json!(pai_msgs::known::GUEST_SPEAKER);
+            }
             ask(store, request, at)["id"].as_u64().unwrap()
         };
         // A at T0. 28 days on: B with A as its source, and C with none.
@@ -7874,7 +8582,8 @@ mod tests {
     /// and `append_linked` with the note's own `source_ids`.
     #[test]
     fn a_recent_exchange_linked_to_a_noticed_thing_whose_source_ages_out_is_kept() {
-        let (dir, mut store, person, now) = scratch("recent-linked-noticed");
+        let (dir, mut store, _, now) = scratch("recent-linked-noticed");
+        let person = Person::everyone();
         let who = person.as_str().to_owned();
         let ask = |store: &mut Days, request: serde_json::Value, at: u64| -> serde_json::Value {
             let line = crate::days_protocol::answer(store, request.to_string().as_bytes(), at).line;
@@ -7883,8 +8592,12 @@ mod tests {
             answer
         };
         let append = |store: &mut Days, at: u64, heard: &str, sources: &serde_json::Value| {
-            let request = serde_json::json!({"op":"append_linked","person":who,"at_unix_ms":at,
+            let mut request = serde_json::json!({"op":"append_linked","person":who,"at_unix_ms":at,
                 "heard":heard,"said":"Noted.","source_ids":sources});
+            // A is what a guest said.
+            if at == now {
+                request["speaker"] = serde_json::json!(pai_msgs::known::GUEST_SPEAKER);
+            }
             ask(store, request, at)["id"].as_u64().unwrap()
         };
         let none = serde_json::json!([]);
@@ -8300,13 +9013,14 @@ mod origin_walk {
 
     /// One exchange's forget as [`forget_in`] did it before
     /// [`origin_sharers`] (a8ae82eece), with its statements as they were:
-    /// the oracle.
+    /// the oracle. Its walk is today's ([`forget_walk`], by the words).
     fn forget_turn_before(
         tx: &Transaction<'_>,
         person: &Person,
         id: u64,
         asked: bool,
         epoch: &str,
+        subjects: &[Vec<String>],
     ) -> Result<Option<Forgotten>> {
         if read_record(tx, person, id)?.is_none() {
             return Ok(None);
@@ -8317,7 +9031,7 @@ mod origin_walk {
             params![person.as_str(), id],
         )?;
         versions(tx)?;
-        descendants(tx, None)?;
+        forget_walk(tx, Some(subjects))?;
         keep_origins(tx)?;
         tx.execute("INSERT OR IGNORE INTO doomed SELECT DISTINCT s.child FROM sources s JOIN entries e ON e.rid=s.child WHERE s.parent IN (SELECT rid FROM doomed) AND e.kind='observation' AND e.category='talk'", [])?;
         tx.execute("INSERT OR IGNORE INTO doomed SELECT DISTINCT t.rid FROM entries t JOIN origins o ON o.rid=t.rid WHERE t.kind='observation' AND t.category='talk' AND EXISTS (SELECT 1 FROM entries d WHERE d.rid IN (SELECT rid FROM doomed) AND d.person=t.person AND coalesce(d.category,'')!='talk' AND (d.id=o.origin OR EXISTS (SELECT 1 FROM origins od WHERE od.rid=d.rid AND od.origin=o.origin)))", [])?;
@@ -8340,14 +9054,14 @@ mod origin_walk {
     /// [`Days::exchanges_forget`] as it was before (a8ae82eece): a turn at
     /// a time by [`forget_turn_before`], `origins` kept each turn.
     fn per_turn(store: &mut Days, person: &Person, about: &[Vec<String>]) -> Result<u64> {
-        let subjects = crate::service_records::subjects_of(about);
+        let subjects = crate::subjects::subjects_of(about);
         store.forget_mark(person)?;
         let matching = store.exchanges_about(person, &subjects)?;
         let tx = store.db.transaction()?;
         let (mut removed, mut gone, mut unsent) = (0, Vec::new(), None);
         for id in matching {
             if let Some((count, took, kept)) =
-                forget_turn_before(&tx, person, id, store.unsent_asked, &store.epoch)?
+                forget_turn_before(&tx, person, id, store.unsent_asked, &store.epoch, &subjects)?
             {
                 if count > 0 {
                     removed += 1;
@@ -8447,7 +9161,8 @@ mod origin_walk {
             };
             let said_before = count(&a.db, "SELECT count(*) FROM said_again");
             let oracle = per_turn(&mut a, &person, &about).unwrap();
-            let walked = b.exchanges_forget(&person, &about).unwrap();
+            let (walked, kept_lines, _) = b.exchanges_forget(&person, &about).unwrap();
+            assert_eq!(kept_lines, 0, "seed {seed}: every coffee line names it");
             assert_eq!(walked, oracle, "seed {seed}: removed");
             assert_eq!(b.take_forgot(), a.take_forgot(), "seed {seed}: told");
             assert_eq!(
@@ -8672,7 +9387,10 @@ mod origin_walk {
                 }
             }
             let started = std::time::Instant::now();
-            assert_eq!(store.exchanges_forget(&person, &about).unwrap(), 100);
+            assert_eq!(
+                store.exchanges_forget(&person, &about).unwrap(),
+                (100, 0, Vec::new())
+            );
             started.elapsed()
         };
         let first = round(&mut store, 100);

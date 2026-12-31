@@ -1,7 +1,6 @@
 //! `faces` (#8964) with a stand-in NPU: the call's contract on the bus's
-//! `npu/look`, `npu/asd`, `npu/expression` and `npu/activity` (#10152: the
-//! ask's line and its frame attached in, the twelve raw tensors attached
-//! out), who may ask, the model's pin, its own heat budget, one frame at a
+//! `npu/look`, `npu/asd` and `npu/activity` (#10152: the ask's line and its
+//! frame attached in, the twelve raw tensors attached out), who may ask, the model's pin, its own heat budget, one frame at a
 //! time, and nothing answered while the lamp is private. With the switch
 //! off and no model by path, nothing of it runs; from the Store, only the
 //! pinned models are fetched and kept.
@@ -10,7 +9,7 @@ use pai_bus::{
     service::{Caller, Calls, Server, Writer},
 };
 use pai_msgs::HeatLevel;
-use pai_msgs::{NpuActivity, NpuApp, NpuAsd, NpuBody, NpuExpression, NpuLook};
+use pai_msgs::{NpuActivity, NpuApp, NpuAsd, NpuBody, NpuLook};
 use pai_npu::{
     engine::{Backend, Fake, Format, Input, LoadError, Net, Quant, Tensor},
     faces::{self, Config, FRAME_BYTES, Faces, Origin, SWITCH, Settings, Wanted},
@@ -102,8 +101,8 @@ fn unit(name: &str) -> Caller {
     }
 }
 
-/// `npu/look`, and beside it `npu/asd`, `npu/expression` and `npu/activity`
-/// when their models are served, on a bus of their own, each on its own
+/// `npu/look`, and beside it `npu/asd` and `npu/activity` when their models
+/// are served, on a bus of their own, each on its own
 /// thread; the calls to them, as the eyes ask.
 #[derive(Clone)]
 struct Served {
@@ -111,7 +110,6 @@ struct Served {
     faces: Calls,
     asd: Calls,
     body: Calls,
-    expression: Calls,
     activity: Calls,
 }
 
@@ -157,12 +155,6 @@ fn served_posing(
             faces.serves_asd(),
         ),
         (
-            NpuExpression::NAME,
-            NpuExpression::STEM,
-            faces::Call::Expression,
-            faces.serves_expression(),
-        ),
-        (
             NpuActivity::NAME,
             NpuActivity::STEM,
             faces::Call::Activity,
@@ -199,7 +191,6 @@ fn served_posing(
         faces: calls(&bus, NpuLook::NAME, NpuLook::STEM),
         asd: calls(&bus, NpuAsd::NAME, NpuAsd::STEM),
         body: calls(&bus, NpuBody::NAME, NpuBody::STEM),
-        expression: calls(&bus, NpuExpression::NAME, NpuExpression::STEM),
         activity: calls(&bus, NpuActivity::NAME, NpuActivity::STEM),
         _root: Arc::new(root),
     }
@@ -211,9 +202,8 @@ fn anyone() -> &'static str {
 }
 
 /// Asks on `served`'s call for the line's op (`npu/look`; Light-ASD's on
-/// `npu/asd`, the body's on `npu/body`, the expression read's on
-/// `npu/expression`, the activity read's on `npu/activity`), its frame
-/// attached, within `wait`: the answer's line and the bytes attached to it,
+/// `npu/asd`, the body's on `npu/body`, the activity read's on
+/// `npu/activity`), its frame attached, within `wait`: the answer's line and the bytes attached to it,
 /// or `None` for no answer.
 fn ask_waiting(
     served: &Served,
@@ -229,7 +219,6 @@ fn ask_waiting(
         match faces::Call::of(line) {
             faces::Call::Look => &served.faces,
             faces::Call::Asd => &served.asd,
-            faces::Call::Expression => &served.expression,
             faces::Call::Activity => &served.activity,
         }
     };
@@ -256,7 +245,6 @@ const ON: Wanted = Wanted {
     print: false,
     asd: false,
     gaze: false,
-    expression: false,
     activity: false,
 };
 const ON_MESH: Wanted = Wanted {
@@ -265,7 +253,6 @@ const ON_MESH: Wanted = Wanted {
     print: false,
     asd: false,
     gaze: false,
-    expression: false,
     activity: false,
 };
 const ON_PRINT: Wanted = Wanted {
@@ -274,7 +261,6 @@ const ON_PRINT: Wanted = Wanted {
     print: true,
     asd: false,
     gaze: false,
-    expression: false,
     activity: false,
 };
 const ALL: Wanted = Wanted {
@@ -283,7 +269,6 @@ const ALL: Wanted = Wanted {
     print: true,
     asd: false,
     gaze: false,
-    expression: false,
     activity: false,
 };
 
@@ -308,7 +293,6 @@ fn with_the_switch_off_and_no_model_by_path_nothing_of_faces_runs() {
             asd_models: None,
             gaze_model: None,
             hands_models: Some((Origin::Store, Origin::Store)),
-            expression_model: None,
             activity_model: None,
         }))
     );
@@ -321,7 +305,6 @@ fn with_the_switch_off_and_no_model_by_path_nothing_of_faces_runs() {
             asd_models: None,
             gaze_model: None,
             hands_models: Some((Origin::Store, Origin::Store)),
-            expression_model: None,
             activity_model: None,
         }))
     );
@@ -336,7 +319,6 @@ fn with_the_switch_off_and_no_model_by_path_nothing_of_faces_runs() {
                 asd_models: None,
                 gaze_model: None,
                 hands_models: None,
-                expression_model: None,
                 activity_model: None,
             }))
         );
@@ -349,7 +331,6 @@ fn with_the_switch_off_and_no_model_by_path_nothing_of_faces_runs() {
                 asd_models: None,
                 gaze_model: None,
                 hands_models: None,
-                expression_model: None,
                 activity_model: None,
             }))
         );
@@ -389,46 +370,149 @@ fn the_print_model_comes_by_path_or_from_the_store_with_print_in_the_switch() {
     assert!(Settings::from_flags(None, None, Some("/opt/print.nb"), Wanted::OFF).is_err());
 }
 
-/// `,expression` asks for the expression read's model from the Store; by
-/// path, for development, only beside the detector's own (#1671).
+/// `,expression`, in units from before the eyes stopped reading how a face
+/// seems (#12464): the switch reads as without it, nothing of it is fetched
+/// or served, it is said once at start, and where it was refused it still is.
 #[test]
-fn the_expression_model_comes_by_path_or_from_the_store_with_expression_in_the_switch() {
-    let wanted = Wanted::parse(Some("on,mesh,print,asd,expression")).unwrap();
-    assert!(wanted.expression && wanted.mesh && wanted.print && wanted.asd);
-    let store = Settings::from_flags(None, None, None, wanted)
-        .unwrap()
-        .unwrap();
-    assert_eq!(store.expression_model, Some(Origin::Store));
-    assert!(store.from_store());
-    let without = Settings::from_flags(None, None, None, ALL)
-        .unwrap()
-        .unwrap();
-    assert_eq!(without.expression_model, None);
-    let by_path = Settings::with_expression_path(
-        Settings::from_flags(Some("/opt/m.nb"), None, None, Wanted::OFF).unwrap(),
-        Some("/opt/expression.nb"),
-    )
-    .unwrap()
-    .unwrap();
-    assert_eq!(
-        by_path.expression_model,
-        Some(Origin::Path("/opt/expression.nb".into()))
-    );
-    assert!(!by_path.from_store());
-    // Without the detector's model by path: refused.
-    assert!(Settings::with_expression_path(Some(store), Some("/opt/expression.nb")).is_err());
-    assert!(Settings::with_expression_path(None, Some("/opt/expression.nb")).is_err());
-    for value in ["on,expression,expression", "expression", "off,expression"] {
-        assert!(Wanted::parse(Some(value)).is_err(), "{value}");
+fn an_older_switch_s_expression_is_taken_and_changes_nothing() {
+    for (older, without) in [
+        (
+            "on,mesh,print,asd,gaze,expression,activity",
+            "on,mesh,print,asd,gaze,activity",
+        ),
+        ("shadow,expression,mesh", "shadow,mesh"),
+        ("on,expression", "on"),
+    ] {
+        let wanted = Wanted::parse(Some(older));
+        assert!(wanted.is_ok(), "{older}");
+        assert_eq!(wanted, Wanted::parse(Some(without)), "{older}");
+        assert_eq!(
+            faces::expression_note(Some(older)).unwrap(),
+            "PAI_EYES_NPU's ,expression is no longer used: pai-npu serves no expression model (#12464)"
+        );
+        assert_eq!(faces::expression_note(Some(without)), None);
     }
+    for refused in ["expression", "off,expression", "on,expression,expression"] {
+        assert!(Wanted::parse(Some(refused)).is_err(), "{refused}");
+        assert_eq!(faces::expression_note(Some(refused)), None, "{refused}");
+    }
+    assert_eq!(faces::expression_note(None), None);
+}
+
+/// A program this test started, stopped with it.
+struct Started(std::process::Child);
+
+impl Drop for Started {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+/// `--faces-expression-model PATH` and `,expression`, as units from before
+/// #12464 give them: pai-npu starts, says each once, names no expression
+/// model and serves its other calls. The option twice is refused, as any.
+#[test]
+fn an_older_unit_s_expression_model_still_starts_lamp_npu_and_is_ignored() {
+    use std::io::BufRead;
+    let dir = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir_in("/tmp").unwrap();
+    let at = |name: &str| dir.path().join(name).to_str().unwrap().to_owned();
+    let serve = |older: &[&str]| {
+        let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_pai-npu"));
+        command
+            .arg("serve")
+            .args(["--bus-root", root.path().to_str().unwrap()])
+            .args(["--state", &at("state"), "--skills", &at("skills")])
+            .args(["--apps", &at("apps"), "--store-key", &at("store.pub")])
+            .args(["--library", &at("none.so"), "--device", &at("none")])
+            .args(["--faces-model", &at("faces.nb")])
+            .args(older)
+            .env("PAI_NPU", "on")
+            .env(SWITCH, "on,mesh,print,asd,gaze,expression,activity")
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::piped());
+        command
+    };
+    let mut child = Started(
+        serve(&["--faces-expression-model", "/opt/expression.nb"])
+            .spawn()
+            .unwrap(),
+    );
+    let (send, said) = std::sync::mpsc::channel();
+    let journal = std::io::BufReader::new(child.0.stderr.take().unwrap());
+    std::thread::spawn(move || {
+        for line in journal.lines().map_while(Result::ok) {
+            if send.send(line).is_err() {
+                break;
+            }
+        }
+    });
+    let mut lines: Vec<String> = Vec::new();
+    while !lines.iter().any(|line| line.contains("faces on the bus's")) {
+        lines.push(
+            said.recv_timeout(Duration::from_secs(60))
+                .unwrap_or_else(|why| panic!("{why}: {lines:?}")),
+        );
+    }
+    for note in [
+        "[pai-npu] --faces-expression-model is no longer used: pai-npu serves no expression model (#12464)",
+        "[pai-npu] PAI_EYES_NPU's ,expression is no longer used: pai-npu serves no expression model (#12464)",
+    ] {
+        let times = lines.iter().filter(|line| *line == note).count();
+        assert_eq!(times, 1, "{note}: {lines:?}");
+    }
+    assert!(
+        !lines.iter().any(|line| line.contains("/opt/expression.nb")),
+        "{lines:?}"
+    );
+    let bus = Bus::new(root.path()).unwrap();
+    let began = Instant::now();
+    while !reached(&bus, NpuLook::NAME, NpuLook::STEM, true) {
+        assert!(began.elapsed() < Duration::from_secs(60), "{lines:?}");
+        assert!(child.0.try_wait().unwrap().is_none(), "{lines:?}");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let twice = serve(&[
+        "--faces-expression-model",
+        "/opt/a.nb",
+        "--faces-expression-model",
+        "/opt/b.nb",
+    ])
+    .output()
+    .unwrap();
+    assert_eq!(twice.status.code(), Some(2));
+    let why = String::from_utf8_lossy(&twice.stderr);
+    assert!(why.contains("--faces-expression-model twice"), "{why}");
+}
+
+/// `expression`, an op until #12464, is any unknown op now: no call of its
+/// own, refused on `npu/look` unread and unrun.
+#[test]
+fn an_older_build_s_expression_ask_is_refused_unrun() {
+    assert_eq!(pai_npu::services::call_for("expression"), None);
+    let dir = tempfile::tempdir().unwrap();
+    let (path, config) = model(dir.path());
+    let fake = fake();
+    let faces = Faces::new(config, path, Box::new(fake.clone()));
+    let npu = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
+    let line = json!({"op": "expression", "width": 224, "height": 224, "layout": "rgb_interleaved", "bytes": 150_528});
+    let (answer, bytes) = ask(&npu, &line, &[0; 150_528]).unwrap();
+    assert_eq!(answer["code"], "bad_request", "{answer}");
+    let why = answer["why"].as_str().unwrap();
+    assert!(why.starts_with("op: faces, mesh"), "{answer}");
+    assert!(!why.contains("expression"), "{answer}");
+    assert!(bytes.is_empty());
+    assert_eq!(fake.runs.load(Ordering::SeqCst), 0);
 }
 
 /// `,activity` asks for the activity read's model from the Store; by path,
 /// for development, only beside the detector's own (#10529).
 #[test]
 fn the_activity_model_comes_by_path_or_from_the_store_with_activity_in_the_switch() {
-    let wanted = Wanted::parse(Some("on,mesh,print,asd,expression,activity")).unwrap();
-    assert!(wanted.activity && wanted.expression && wanted.asd);
+    let wanted = Wanted::parse(Some("on,mesh,print,asd,activity")).unwrap();
+    assert!(wanted.activity && wanted.asd);
     let store = Settings::from_flags(None, None, None, wanted)
         .unwrap()
         .unwrap();
@@ -436,7 +520,7 @@ fn the_activity_model_comes_by_path_or_from_the_store_with_activity_in_the_switc
     assert!(store.from_store());
     // In any order, and alone after `on`.
     let alone = Wanted::parse(Some("on,activity")).unwrap();
-    assert!(alone.activity && !alone.expression && !alone.mesh);
+    assert!(alone.activity && !alone.mesh);
     let without = Settings::from_flags(None, None, None, ALL)
         .unwrap()
         .unwrap();
@@ -560,13 +644,12 @@ fn the_product_units_turn_the_faces_on_in_both_with_every_model_from_the_store()
     // in both units, so pai-npu serves exactly what the eyes ask of it.
     assert_eq!(
         environment(&npu, SWITCH).as_deref(),
-        Some("on,mesh,print,asd,gaze,expression,activity")
+        Some("on,mesh,print,asd,gaze,activity")
     );
     assert_eq!(environment(&npu, SWITCH), environment(&eyes, SWITCH));
     let wanted = Wanted::parse(environment(&npu, SWITCH).as_deref()).unwrap();
-    // The faces, the mesh, the print, Light-ASD's encoders, the expression
-    // read's model (#1671) and the activity read's (#10529), each from the
-    // Store.
+    // The faces, the mesh, the print, Light-ASD's encoders, the gaze model
+    // and the activity read's (#10529), each from the Store.
     assert_eq!(
         Settings::from_flags(None, None, None, wanted),
         Ok(Some(Settings {
@@ -576,7 +659,6 @@ fn the_product_units_turn_the_faces_on_in_both_with_every_model_from_the_store()
             asd_models: Some((Origin::Store, Origin::Store)),
             gaze_model: Some(Origin::Store),
             hands_models: Some((Origin::Store, Origin::Store)),
-            expression_model: Some(Origin::Store),
             activity_model: Some(Origin::Store),
         }))
     );
@@ -972,20 +1054,13 @@ fn every_op_lamp_npu_answers_is_reachable_on_the_bus() {
             faces::POSE_OP => faces::pose_ask_line(),
             faces::PALM_OP => faces::palm_ask_line(),
             faces::HAND_OP => faces::hand_ask_line(),
-            faces::EXPRESSION_OP => faces::expression_ask_line(),
             faces::ACTIVITY_OP => faces::activity_ask_line(),
             other => panic!("{other}: no ask line in this test; give it its own"),
         }
     };
-    // The expression and activity reads are served on calls of their own
-    // only with their models: each by path here, on a bus of its own.
-    let (expression, activity) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-    let expression = served(
-        expression.path(),
-        expression_served(expression.path()).0,
-        Arc::new(|| OPEN),
-        anyone(),
-    );
+    // The activity read is served on a call of its own only with its model:
+    // by path here, on a bus of its own.
+    let activity = tempfile::tempdir().unwrap();
     let activity = served(
         activity.path(),
         activity_served(activity.path()).0,
@@ -996,7 +1071,6 @@ fn every_op_lamp_npu_answers_is_reachable_on_the_bus() {
         (NpuLook::NAME, &npu.faces),
         (NpuAsd::NAME, &npu.asd),
         (NpuBody::NAME, &npu.body),
-        (NpuExpression::NAME, &expression.expression),
         (NpuActivity::NAME, &activity.activity),
     ];
     for op in faces::OPS {
@@ -1017,38 +1091,6 @@ fn every_op_lamp_npu_answers_is_reachable_on_the_bus() {
             "{op} on {call}: {answer}"
         );
     }
-}
-
-/// `faces` and the expression read's model, both by path, a stand-in net
-/// for each: the faces, the detector's net and the expression's.
-fn expression_served(dir: &Path) -> (Arc<Faces>, Fake, Fake) {
-    let (path, config) = model(dir);
-    let expression_path = dir.join("expression.nb");
-    let bytes = b"a stand-in for the converted expression model".to_vec();
-    std::fs::write(&expression_path, &bytes).unwrap();
-    let config = Config {
-        expression_bytes: bytes.len() as u64,
-        expression_sha256: sha256(&bytes),
-        ..config
-    };
-    let input = Input {
-        width: 224,
-        height: 224,
-        planar: false,
-        half: false,
-        raw: None,
-    };
-    let (detector, expression) = (fake(), Fake::new(input, expression_outputs()));
-    let faces = Faces::with_expression(
-        config,
-        path.clone(),
-        Some(expression_path.clone()),
-        Box::new(ByPath(vec![
-            (path, detector.clone()),
-            (expression_path, expression.clone()),
-        ])),
-    );
-    (faces, detector, expression)
 }
 
 /// `faces` and the activity read's model, both by path, a stand-in net for
@@ -1117,21 +1159,19 @@ fn reached(bus: &Bus, name: &str, stem: &str, private: bool) -> bool {
     }
 }
 
-/// Every call this build serves with Light-ASD, the body and the
-/// expression and activity reads.
-const EVERY_CALL: [(&str, &str); 6] = [
+/// Every call this build serves with Light-ASD, the body and the activity
+/// read.
+const EVERY_CALL: [(&str, &str); 5] = [
     (NpuApp::NAME, NpuApp::STEM),
     (NpuLook::NAME, NpuLook::STEM),
     (NpuAsd::NAME, NpuAsd::STEM),
     (NpuBody::NAME, NpuBody::STEM),
-    (NpuExpression::NAME, NpuExpression::STEM),
     (NpuActivity::NAME, NpuActivity::STEM),
 ];
 
 /// `faces` with every model it serves on a call of its own by path, as
 /// development gives them (`--faces-model`, `--faces-asd-*-model`,
-/// `--faces-expression-model`, `--faces-activity-model`), each pinned, a
-/// stand-in net for each.
+/// `--faces-activity-model`), each pinned, a stand-in net for each.
 fn every_model(dir: &Path) -> Arc<Faces> {
     let (path, config) = model(dir);
     let file = |name: &str| {
@@ -1142,15 +1182,12 @@ fn every_model(dir: &Path) -> Arc<Faces> {
     };
     let (visual, visual_bytes, visual_sha256) = file("asd_visual.nb");
     let (audio, audio_bytes, audio_sha256) = file("asd_audio.nb");
-    let (expression, expression_bytes, expression_sha256) = file("expression.nb");
     let (activity, activity_bytes, activity_sha256) = file("activity.nb");
     let config = Config {
         asd_visual_bytes: visual_bytes,
         asd_visual_sha256: visual_sha256,
         asd_audio_bytes: audio_bytes,
         asd_audio_sha256: audio_sha256,
-        expression_bytes,
-        expression_sha256,
         activity_bytes,
         activity_sha256,
         ..config
@@ -1165,7 +1202,6 @@ fn every_model(dir: &Path) -> Arc<Faces> {
         Some(&path_of(&audio)),
     )
     .unwrap();
-    let settings = Settings::with_expression_path(settings, Some(&path_of(&expression))).unwrap();
     let settings = Settings::with_activity_path(settings, Some(&path_of(&activity)))
         .unwrap()
         .unwrap();
@@ -1183,7 +1219,6 @@ fn every_model(dir: &Path) -> Arc<Faces> {
             (path, fake()),
             (visual, Fake::new(ASD_VISUAL_INPUT, asd_visual_outputs())),
             (audio, Fake::new(ASD_AUDIO_INPUT, asd_audio_outputs())),
-            (expression, Fake::new(square(224), expression_outputs())),
             (activity, Fake::new(square(256), activity_outputs())),
         ])),
         None,
@@ -1214,8 +1249,8 @@ fn released(bus: &Bus) -> (Server, Server) {
 }
 
 /// This build's calls started on `bus` as pai-npu starts them
-/// (`services::start`): the looks, Light-ASD, the body and the expression
-/// and activity reads beside `npu/app`.
+/// (`services::start`): the looks, Light-ASD, the body and the activity
+/// read beside `npu/app`.
 fn started(dir: &Path, bus: &Bus) -> pai_npu::services::Waiting {
     started_with(dir, bus, every_model(dir))
 }
@@ -1233,30 +1268,30 @@ fn started_with(dir: &Path, bus: &Bus, faces: Arc<Faces>) -> pai_npu::services::
     .unwrap()
 }
 
-/// The expression and activity reads' calls as `services::start` declares
-/// them: each reached while its model is served, answering its op there;
-/// neither declared without its model (the eyes' ask finds nobody), while
-/// `npu/look` and the body serve on; and one held by another server waits
-/// for its retry while every other call serves, declared once it goes.
+/// The activity read's call as `services::start` declares it: reached while
+/// its model is served, answering its op there; not declared without its
+/// model (the eyes' ask finds nobody), while `npu/look` and the body serve
+/// on; and held by another server it waits for its retry while every other
+/// call serves, declared once that goes.
 #[test]
-fn the_expression_and_activity_calls_are_declared_only_with_their_models_and_retried() {
+fn the_activity_call_is_declared_only_with_its_model_and_retried() {
     let dir = tempfile::tempdir().unwrap();
     let root = tempfile::tempdir_in("/tmp").unwrap();
     let bus = Bus::new(root.path()).unwrap();
     let faces = every_model(dir.path());
-    assert!(faces.serves_asd() && faces.serves_expression() && faces.serves_activity());
+    assert!(faces.serves_asd() && faces.serves_activity());
     let waiting = started_with(dir.path(), &bus, faces);
     assert!(waiting.names().is_empty(), "{:?}", waiting.names());
     for (name, stem) in EVERY_CALL {
         assert!(reached(&bus, name, stem, true), "{name}");
     }
-    // Without their models: neither declared, the others served.
+    // Without its model: not declared, the others served.
     let bare = tempfile::tempdir().unwrap();
     let root = tempfile::tempdir_in("/tmp").unwrap();
     let bus = Bus::new(root.path()).unwrap();
     let (path, config) = model(bare.path());
     let faces = Faces::new(config, path, Box::new(fake()));
-    assert!(!faces.serves_expression() && !faces.serves_activity());
+    assert!(!faces.serves_activity());
     let waiting = started_with(bare.path(), &bus, faces);
     assert!(waiting.names().is_empty(), "{:?}", waiting.names());
     for (name, stem) in [
@@ -1268,7 +1303,6 @@ fn the_expression_and_activity_calls_are_declared_only_with_their_models_and_ret
     }
     for (name, stem) in [
         (NpuAsd::NAME, NpuAsd::STEM),
-        (NpuExpression::NAME, NpuExpression::STEM),
         (NpuActivity::NAME, NpuActivity::STEM),
     ] {
         assert!(
@@ -1407,15 +1441,10 @@ fn only_the_eyes_may_ask_another_unit_is_refused_unrun() {
     assert_eq!(fake.runs.load(Ordering::SeqCst), 0);
     assert_eq!(faces.counts.answered.load(Ordering::SeqCst), 0);
     // The product's callers: the eyes' unit run as pai, on every call of
-    // theirs: the look's ops, Light-ASD's, the body's and the expression and
-    // activity reads'.
+    // theirs: the look's ops, Light-ASD's, the body's and the activity
+    // read's.
     assert_eq!(NpuLook::CALLERS, &[Writer::new("pai-eyes.service", "pai")]);
-    for callers in [
-        NpuAsd::CALLERS,
-        NpuBody::CALLERS,
-        NpuExpression::CALLERS,
-        NpuActivity::CALLERS,
-    ] {
+    for callers in [NpuAsd::CALLERS, NpuBody::CALLERS, NpuActivity::CALLERS] {
         assert_eq!(callers, NpuLook::CALLERS);
     }
 }
@@ -1734,108 +1763,6 @@ fn a_mesh_crop_in_gives_its_landmarks_out_on_the_same_call() {
     );
 }
 
-/// The expression read's one output as the int16 model gives it: `[1, 8]`,
-/// fixed point at fl 10.
-fn expression_outputs() -> Vec<Tensor> {
-    vec![Tensor {
-        dims: vec![1, 8],
-        format: Format::I16,
-        quant: Quant::Dfp { pos: 10 },
-        data: (0..8i16)
-            .flat_map(|value| (value * 100).to_le_bytes())
-            .collect(),
-    }]
-}
-
-/// A face in, its eight scores out, on `npu/expression`, a call and thread
-/// of its own; without its model no call is served, and asked on `npu/look`
-/// it is refused unrun (#1671).
-#[test]
-fn an_expression_face_in_gives_its_eight_scores_out_on_npu_expression() {
-    let dir = tempfile::tempdir().unwrap();
-    let (path, config) = model(dir.path());
-    let expression_path = dir.path().join("expression.nb");
-    let bytes = b"a stand-in for the converted expression model".to_vec();
-    std::fs::write(&expression_path, &bytes).unwrap();
-    let config = Config {
-        expression_bytes: bytes.len() as u64,
-        expression_sha256: Sha256::digest(&bytes)
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect(),
-        ..config
-    };
-    let input = Input {
-        width: 224,
-        height: 224,
-        planar: false,
-        half: false,
-        raw: None,
-    };
-    let (detector, expression) = (fake(), Fake::new(input, expression_outputs()));
-    let faces = Faces::with_expression(
-        config,
-        path.clone(),
-        Some(expression_path.clone()),
-        Box::new(ByPath(vec![
-            (path, detector.clone()),
-            (expression_path, expression.clone()),
-        ])),
-    );
-    // A look's preload leaves the expression model to its own thread: its
-    // load never holds a look.
-    assert!(faces.preload(Instant::now()).is_ok());
-    assert_eq!(detector.loads.load(Ordering::SeqCst), 1);
-    assert_eq!(expression.loads.load(Ordering::SeqCst), 0);
-    assert!(faces.serves_expression());
-    let socket = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
-    assert_eq!(
-        faces::expression_ask_line(),
-        json!({"op": "expression", "width": 224, "height": 224, "layout": "rgb_interleaved", "bytes": 150_528})
-    );
-    let face: Vec<u8> = (0..faces::EXPRESSION_BYTES)
-        .map(|index| (index % 251) as u8)
-        .collect();
-    let (line, answer) = ask(&socket, &faces::expression_ask_line(), &face).unwrap();
-    assert_eq!(line["ok"], true, "{line}");
-    assert_eq!(line["op"], "expression");
-    assert_eq!(
-        line["tensors"],
-        json!([{"dims": [1, 8], "format": "i16", "quant": {"dfp": 10}}])
-    );
-    assert_eq!(answer, expression_outputs()[0].data);
-    assert_eq!(expression.runs.load(Ordering::SeqCst), 1);
-    assert_eq!(expression.loads.load(Ordering::SeqCst), 1);
-    // Where it is not served, pai-npu serves no `npu/expression`: the ask finds
-    // nobody, at once, and nothing runs. Asked on `npu/look` instead, it is
-    // refused there, unread and unrun.
-    let other = tempfile::tempdir().unwrap();
-    let (path, config) = model(other.path());
-    let lone = fake();
-    let faces = Faces::new(config, path, Box::new(lone.clone()));
-    let npu = served(other.path(), faces, Arc::new(|| OPEN), anyone());
-    let began = Instant::now();
-    assert!(ask(&npu, &faces::expression_ask_line(), &[]).is_none());
-    assert!(began.elapsed() < Duration::from_secs(1));
-    let (answer, bytes) = npu
-        .faces
-        .call_attached(
-            "expression",
-            &faces::expression_ask_line(),
-            Some(&[]),
-            1 << 24,
-            Duration::from_secs(5),
-        )
-        .unwrap();
-    assert_eq!(answer["code"], "bad_request", "{answer}");
-    assert!(
-        answer["why"].as_str().unwrap().contains("npu/expression"),
-        "{answer}"
-    );
-    assert!(bytes.is_none());
-    assert_eq!(lone.runs.load(Ordering::SeqCst), 0);
-}
-
 /// The activity read's one output as the int16 model gives it: `[1, 768]`,
 /// fixed point at fl 12.
 fn activity_outputs() -> Vec<Tensor> {
@@ -1901,7 +1828,7 @@ fn an_activity_picture_in_gives_its_embedding_out_on_npu_activity() {
     assert!(faces.preload(Instant::now()).is_ok());
     assert_eq!(detector.loads.load(Ordering::SeqCst), 1);
     assert_eq!(activity.loads.load(Ordering::SeqCst), 0);
-    assert!(faces.serves_activity() && !faces.serves_expression());
+    assert!(faces.serves_activity());
     let socket = served(dir.path(), faces, Arc::new(|| OPEN), anyone());
     assert_eq!(
         faces::activity_ask_line(),
@@ -3956,7 +3883,7 @@ fn a_manifest_the_visual_encoders_size_is_taken_for_asd_visual_alone_packed_and_
     // The activity read's, alone, may keep its larger model (#10529).
     assert_eq!(model::most_model_bytes("activity"), 155 * 1024 * 1024);
     assert!(model::most_model_bytes("activity") >= faces::ACTIVITY_MODEL_BYTES);
-    assert_eq!(model::most_model_bytes("expression"), 20 * 1024 * 1024);
+    assert_eq!(model::most_model_bytes("print"), 20 * 1024 * 1024);
     assert_eq!(
         model::most_model_bytes("asd_audio"),
         model::MOST_MODEL_BYTES

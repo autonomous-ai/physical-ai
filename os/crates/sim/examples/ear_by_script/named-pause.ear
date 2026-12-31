@@ -1,0 +1,10 @@
+# Called by its name, and they stop: whether they have finished is asked at once.
+model lamp what time is it
+line a
+wait 300
+pause Hey Lamp, what time is it?
+wait 1500
+over Hey Lamp, what time is it?
+wait 2500
+expect answered yes
+expect finished 650

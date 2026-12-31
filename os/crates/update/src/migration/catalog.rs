@@ -18,7 +18,57 @@ const BAD: &str = "unverified product unit inventory";
 /// ([`super::graph::Graph::adding_unit`]): its file and its link into the
 /// target, both withdrawn by a return. 21233's camera socket and template
 /// have no new unit: the move retires them ([`RETIRED`]).
-pub(super) const ADDED: &[&str] = &["lamp-eyes-camera-helper.service"];
+/// Brain v3's new parts on `first/brain-v3` (`pai-posture`, `pai-gate`,
+/// `pai-attention`, `pai-learn`, `pai-act`, `pai-light`, `pai-mind`, `pai-thought`,
+/// `pai-search`) are added the same way: no lamp has any of them
+/// (`BRAIN_V3_ADDED`), and so is setup's one-shot that publishes the owner's language on the bus
+/// (`pai-setup-language`, #10709's A41) and its record of what a new lamp has met
+/// (`pai-setup-meeting`, contract 0.212) and its settings program (`pai-setup-settings`). A new part's unit in `deploy/product` takes a line
+/// here and its pair in `original-units.txt`.
+pub(super) const ADDED: &[&str] = &[
+    "lamp-eyes-camera-helper.service",
+    "lamp-posture.service",
+    "lamp-gate.service",
+    "lamp-attention.service",
+    "lamp-learn.service",
+    "lamp-act.service",
+    "lamp-act-run.socket",
+    "lamp-act-run@.service",
+    "lamp-light.service",
+    "lamp-mind.service",
+    "lamp-thought.service",
+    "lamp-search.service",
+    "lamp-sound.service",
+    "lamp-hear.service",
+    "lamp-stop.service",
+    "lamp-same-voice.service",
+    "lamp-setup-language.service",
+    "lamp-setup-meeting.service",
+    "lamp-setup-settings.service",
+];
+/// Of [`ADDED`], Brain v3's parts: the old names of units no build before
+/// the brain branch has, which the 21233 image's inventory never held.
+#[cfg(test)]
+pub(super) const BRAIN_V3_ADDED: &[&str] = &[
+    "lamp-posture.service",
+    "lamp-gate.service",
+    "lamp-attention.service",
+    "lamp-learn.service",
+    "lamp-act.service",
+    "lamp-act-run.socket",
+    "lamp-act-run@.service",
+    "lamp-light.service",
+    "lamp-mind.service",
+    "lamp-thought.service",
+    "lamp-search.service",
+    "lamp-sound.service",
+    "lamp-hear.service",
+    "lamp-stop.service",
+    "lamp-same-voice.service",
+    "lamp-setup-language.service",
+    "lamp-setup-meeting.service",
+    "lamp-setup-settings.service",
+];
 /// 21233's units no build carries now (#10152: the eyes' camera socket and
 /// its template, whose helper answers the bus). Left as found they would
 /// fail at every boot after the move, because the socket's
@@ -28,13 +78,32 @@ pub(super) const ADDED: &[&str] = &["lamp-eyes-camera-helper.service"];
 /// ([`super::graph::Graph::retiring`]); its old drop-ins are parked as found
 /// with the rest. A return puts them back as found. Never started as a part:
 /// it has no new name.
-pub(super) const RETIRED: &[&str] = &["lamp-eyes-camera.socket", "lamp-eyes-camera@.service"];
+/// The add-ons' judge, `lamp-addons.service`, has no new unit either: it was
+/// removed on `first/brain-v3` (it decided nothing, 20 Dec 2026), so a move
+/// retires it as it retires the old camera's. So is the old decision model,
+/// `lamp-policy.service` (the owner's split, 20 Dec 2026). So is
+/// `lamp-mood.service` (23 Dec 2026): `pai-thought` sleeps and feels now. So is
+/// `lamp-actions.service` (25 Dec 2026): each setting is its own program's.
+/// So is `lamp-peek.service`, the page of what was heard and said (26 Dec 2026). What it kept moves
+/// with the other stores, so that a return finds it.
+pub(super) const RETIRED: &[&str] = &[
+    "lamp-records.timer",
+    "lamp-records.service",
+    "lamp-eyes-camera.socket",
+    "lamp-eyes-camera@.service",
+    "lamp-addons.service",
+    "lamp-policy.service",
+    "lamp-mood.service",
+    "lamp-actions.service",
+    "lamp-peek.service",
+];
 
 /// Whether an activation link names a [`RETIRED`] unit.
 pub(super) fn retired_link(link: &str) -> bool {
     link.rsplit_once('/')
         .is_some_and(|(_, name)| RETIRED.contains(&name))
 }
+
 type Triple = (&'static str, &'static str, &'static str);
 
 pub(super) fn rows() -> Result<Vec<Triple>, String> {

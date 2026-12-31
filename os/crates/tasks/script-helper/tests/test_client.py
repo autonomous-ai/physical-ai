@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 from lampos import Keyring, Lamp, LampError, NotPaired, Subscription, WrongLamp, errors, poses_to_frames, schema
-from lampos.testing import FakeLamp
+from lampos.testing import CLIP_LOUDEST_DBFS, CLIP_PEAK_DBFS, FakeLamp
 
 REPO_SCHEMA = Path(__file__).resolve().parents[4] / "docs" / "control.schema.json"
 REPO_MODEL = REPO_SCHEMA.with_name("lamp.model.json")
@@ -77,6 +77,8 @@ def test_proofs_name_what_they_are_for():
 
 def test_every_op_has_a_call_and_every_error_code_a_class():
     calls = {"lease.take", "lease.renew", "lease.release", "pair", "hello", "subscribe", "unsubscribe", "get"}
+    # The robot's own tools, for its agent: `pai.agent_tools` calls them, not this helper.
+    calls.add("tool.call")
     # A dotted op that is a program's own action is a call named for what it
     # does, as a Python name can't hold a dot (the JS SDK's test has the same).
     named = {
@@ -2846,6 +2848,9 @@ def test_a_clip_is_uploaded_in_parts_played_listed_and_removed(tmp_path):
                 assert [p["part"] for p in parts] == [0, 1, 2] and {p["parts"] for p in parts} == {3}
                 assert all(len(p["data"]) <= 49_152 for p in parts)
                 assert await lamp.sounds() == [kept]
+                # The lamp says how loud a clip may be, and holds it to that.
+                said = lamp.limits["sounds"]
+                assert (said["loudest_dbfs"], said["peak_dbfs"]) == (CLIP_LOUDEST_DBFS, CLIP_PEAK_DBFS)
                 await lamp.sound("chime")
                 await lamp.sound("hum")
                 assert fake.asked("sound") == [{"name": "chime"}, {"name": "hum"}]
@@ -2858,8 +2863,8 @@ def test_a_clip_is_uploaded_in_parts_played_listed_and_removed(tmp_path):
                 # The lamp's loudness cap, in its words (sounds.rs `check_clip`;
                 # lamp-75c9 refused a louder clip so, 9 Nov).
                 with pytest.raises(errors.BY_CODE["bad_request"]) as raised:
-                    await lamp.upload_sound("loud", _wav(0.5, level=1_100))
-                assert raised.value.why == "clip: louder than -30 dBFS RMS over 10 ms"
+                    await lamp.upload_sound("loud", _wav(0.5, level=3_500))
+                assert raised.value.why == "clip: louder than -20 dBFS RMS over 10 ms"
                 click = bytearray(_wav(0.5, level=0))
                 click[44:46] = (9_000).to_bytes(2, "little", signed=True)
                 with pytest.raises(errors.BY_CODE["bad_request"]) as raised:

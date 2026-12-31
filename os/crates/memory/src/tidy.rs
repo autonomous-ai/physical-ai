@@ -38,8 +38,6 @@ pub const DEFAULT_TIMEOUT_MS: u64 = 30_000;
 pub const MAX_TIMEOUT_MS: u64 = 30_000;
 
 const MAX_JOB_BYTES: usize = 128;
-const MAX_HEARD_BYTES: usize = 600;
-const MAX_SAID_BYTES: usize = 800;
 const LAST_UNIX_MS: u64 = 253_402_300_799_999;
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -191,11 +189,14 @@ pub fn validate_input(input: &Input) -> Result<(), ModelError> {
         if record.at_unix_ms > LAST_UNIX_MS {
             return Err(bad("evidence time is outside 1970 through 9999"));
         }
+        if record.heard.len().saturating_add(record.said.len()) > MAX_INPUT_BYTES {
+            return Err(bad(INPUT_TOO_LARGE));
+        }
         let valid = match record.kind.as_str() {
             "exchange" => {
                 record.text.is_empty()
-                    && (record.heard.is_empty() || text_is_valid(&record.heard, MAX_HEARD_BYTES))
-                    && (record.said.is_empty() || text_is_valid(&record.said, MAX_SAID_BYTES))
+                    && (record.heard.is_empty() || text_is_valid(&record.heard, MAX_INPUT_BYTES))
+                    && (record.said.is_empty() || text_is_valid(&record.said, MAX_INPUT_BYTES))
                     && (!record.heard.is_empty() || !record.said.is_empty())
             }
             "kept" => {
@@ -1274,11 +1275,11 @@ mod tests {
                 ..good.records[0].clone()
             },
             Evidence {
-                heard: "h".repeat(MAX_HEARD_BYTES + 1),
+                heard: "h".repeat(MAX_INPUT_BYTES + 1),
                 ..input().records[0].clone()
             },
             Evidence {
-                said: "s".repeat(MAX_SAID_BYTES + 1),
+                said: "s".repeat(MAX_INPUT_BYTES + 1),
                 ..input().records[0].clone()
             },
             Evidence {
@@ -1290,6 +1291,19 @@ mod tests {
             good.records[0] = record;
             assert!(validate_input(&good).is_err());
         }
+    }
+
+    #[test]
+    fn whole_exchanges_share_the_same_encoded_input_budget() {
+        let mut long = input();
+        long.records[0].heard = "é".repeat(1000);
+        long.records[0].said = "à".repeat(2000);
+        assert_eq!(validate_input(&long), Ok(()));
+        long.records[0].said = "a".repeat(MAX_INPUT_BYTES);
+        assert_eq!(
+            validate_input(&long),
+            Err(ModelError::InvalidInput(INPUT_TOO_LARGE))
+        );
     }
 
     #[test]

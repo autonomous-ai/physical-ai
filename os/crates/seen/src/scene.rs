@@ -3,25 +3,15 @@
 //! tests.
 use crate::gate::{Closed, may_request};
 use crate::watch::Readings;
-use pai_msgs::{ClockStamp, ExpressionState, Face, Faces, MicrophonePrivacy, RoomPresence, SeenBy};
+use pai_msgs::{ClockStamp, ExpressionState, Face, Faces, GateSenses, RoomPresence, SeenBy};
 
 pub(crate) const S: u64 = 1_000_000;
 
-fn lease(permitted: bool) -> MicrophonePrivacy {
-    MicrophonePrivacy {
-        stamp: ClockStamp {
-            clock_id: "test-boot".into(),
-            at_us: 1_000,
-            sequence: 1,
-        },
-        session_id: "0123456789abcdef".into(),
-        controller_boot: "0123456789abcdef0123456789abcdef".into(),
-        microphone_generation: 1,
-        observed_us: 990,
-        expires_at_us: 1_040,
-        permitted,
-        physical_muted: Some(!permitted),
-        no_slide: false,
+fn senses(open: bool) -> GateSenses {
+    GateSenses {
+        open,
+        why: (!open).then(|| "slide".into()),
+        name: false,
     }
 }
 
@@ -41,11 +31,12 @@ fn state(asleep: bool) -> ExpressionState {
         body: false,
         light: false,
         asleep: Some(asleep),
+        mood: None,
     }
 }
 
 /// A face `id` whose box is 0.2 across, its left edge at `x`.
-fn face(id: &str, x: f32) -> Face {
+pub(crate) fn face(id: &str, x: f32) -> Face {
     Face {
         pitch: None,
         looking: None,
@@ -92,15 +83,35 @@ impl Scene {
         self.readings.faces(&faces, at);
     }
 
+    /// Whose each face is, by the world.
+    pub fn numbers(&mut self, whose: &[(&str, &str)], at: u64) {
+        let people = (whose.iter())
+            .map(|(id, track)| serde_json::json!({ "track": track, "ids": [id], "person": "p-1" }));
+        let world = serde_json::json!({ "people": people.collect::<Vec<_>>() });
+        self.readings
+            .numbers(serde_json::from_value(world).unwrap(), at);
+    }
+
+    /// The same, and who of them is within reach.
+    pub fn people(&mut self, people: &[(&str, &str, bool)], at: u64) {
+        let people = (people.iter()).map(
+            |(id, track, near)| serde_json::json!({ "track": track, "ids": [id], "near": near }),
+        );
+        let world = serde_json::json!({ "people": people.collect::<Vec<_>>() });
+        self.readings
+            .numbers(serde_json::from_value(world).unwrap(), at);
+    }
+
     /// The leases, presence and sleep renewed at `at`, as `serve` hears
     /// them each step.
     pub fn renew(&mut self, at: u64) {
-        self.readings.privacy(&lease(self.privacy), at);
+        self.readings.privacy(&senses(self.privacy), at);
         self.readings.presence(
             &RoomPresence {
                 someone: true,
                 someone_now: None,
                 nobody_s: 0,
+                seen_empty: false,
                 by: Some(SeenBy::Face),
             },
             at,

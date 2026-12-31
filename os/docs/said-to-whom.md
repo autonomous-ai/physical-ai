@@ -361,8 +361,8 @@ machine timings. The local signs cannot establish the semantic answer to
 every question; the initial weights are explicitly unfitted priors. They
 are not a calibrated probability of intended address.
 
-The comparison in
-[`policy/baseline.rs`](../crates/policy/src/policy/baseline.rs) mirrors the
+The comparison in `crates/policy/src/policy/baseline.rs` (removed with
+`pai-policy`, 20 Dec 2026) mirrored the
 binary result of Voice's `first_output_busy`, `called` and
 `decide_busy(strict = true)`, audited at `e07449e13` after rebasing onto
 `e93b96849`. It has no dependency on the Voice crate. In a busy room it
@@ -441,7 +441,8 @@ Here those names mean **counterfactual permission errors**, not audible
 events or false answers per hour. The fitter compares held-out test rows;
 session groups must remain separate from training and calibration.
 
-The [comparison tests](../crates/policy/tests/it/baseline.rs) contain authored
+The comparison tests (`crates/policy/tests/it/baseline.rs`, removed with
+`pai-policy`, 20 Dec 2026) contained authored
 truth tables, all exact name aliases and nonmatches, a late name appearing
 only in the completed transcript, a small facing face, a 30-second-old
 exchange, and independent counting examples. These test cases are neither

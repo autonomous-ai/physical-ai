@@ -47,7 +47,6 @@
 #                      for send and sendfile, socat)
 #   TRIALS_ETC         where the lamp's settings are read (/etc)
 #   PAI_BUS_BIN        pai-bus (on PATH, else /usr/local/bin/pai-bus; LAMP_BUS_BIN still read)
-#   TRIALS_MOOD_BIN    pai-mood, for the mood row (/opt/pai/mood/current/pai-mood)
 #   TRIALS_RUN_PARKED  runs a parked row anyway: for trials-test.sh only
 set -euo pipefail
 
@@ -68,7 +67,6 @@ else
 fi
 BUS=${PAI_BUS_BIN:-${LAMP_BUS_BIN:-$(command -v pai-bus || echo /usr/local/bin/pai-bus)}}
 DROPIN=zz-trial.conf
-MOOD_BIN=${TRIALS_MOOD_BIN:-/opt/pai/mood/current/pai-mood}
 
 # ---------------------------------------------------------------------------
 # The rows. Each sets:
@@ -141,13 +139,12 @@ MOOD_BIN=${TRIALS_MOOD_BIN:-/opt/pai/mood/current/pai-mood}
 # (units a trial installs go there too, gone at a reboot), @ETC@ is
 # TRIALS_ETC, @EXPRESSION_ARGV@, @EXPRESSION_USER@, @EXPRESSION_GROUP@ and
 # @BUS_ROOT@ are pai-expression's command line, user, group and --bus-root,
-# @MOOD_BIN@ is TRIALS_MOOD_BIN, and @BUS@ is pai-bus. CAUSE's keepfile
+# @BUS@ is pai-bus. CAUSE's keepfile
 # takes them too.
 # ---------------------------------------------------------------------------
-ROWS="light-out scenes who-was-here activity forget thread reports nudges smoky dusty light-show settings look point sip-of-water stand-up wind-down mood guard"
+ROWS="light-out scenes who-was-here activity forget thread reports nudges smoky settings point sip-of-water stand-up wind-down guard"
 # Rows not here, and why: printed by `list`.
 NOT_HERE="bedtime    Bedtime and Morning (#1732): a draft, not merged; three switches, --zone and its daily state, and it moves the body
-mood       Mood's minute with the body moving: os/tools/mood-minute.sh --clap (#1956); the mood row here moves nothing
 updates    the update stack (#1680: #1788 to #1945, open): updates.md's rehearsal, a file channel and a test key, not a switch"
 
 define() {
@@ -162,13 +159,14 @@ define() {
       # there and says Done only when its trigger ends (the first builder,
       # #1722, 20 Oct 00:28): Triggered, the fade watched, someone back,
       # then Done with the light asked of the ring.
+      PARKED="0.324: whether anybody is there comes to pai-skills in world/state, where this row's stand-in on room/presence says nothing"
       ABOUT="light out when nobody's there: light-out puts the ring's light out (#1721, #1747)"
       NOTE="a build with #1721 and #1747, the voice resting, and the eyes' presence off or the room empty: the trial says nobody_s 600 itself. The light fades to the ring's ember over 30 s, and comes back when the trial ends"
       SETASIDE="copy @SKILLS_DIR@/light-out"
       SETUP="rm -rf @SKILLS_DIR@/light-out && cp -a @SRC@/light-out @SKILLS_DIR@/light-out
 sed '/^\[quiet\]/,/^to = /d' @SRC@/light-out/skill.toml >@SKILLS_DIR@/light-out/skill.toml
 chown -R @SKILLS_USER@:@SKILLS_GROUP@ @SKILLS_DIR@/light-out"
-      SWITCHES="pai-skills.service|PAI_LIGHT_REQUESTS=on
+      SWITCHES="pai-skills.service|PAI_TRIAL=light-out
 pai-skills.service|+--zone system"
       CAUSE='keep room/presence latest {"someone":false,"nobody_s":600} pai_msgs/RoomPresence'
       FIRST='light-out Triggered'
@@ -318,7 +316,7 @@ chown -R @SKILLS_USER@:@SKILLS_GROUP@ @SKILLS_DIR@/rest-your-eyes"
 sed -e 's/^cooldown = \"30m\"/cooldown = \"1m\"/' @SRC@/smoky-air/skill.toml >@SKILLS_DIR@/smoky-air/skill.toml
 chown -R @SKILLS_USER@:@SKILLS_GROUP@ @SKILLS_DIR@/smoky-air"
       PAUSE="pai-air.service"
-      SWITCHES="pai-skills.service|PAI_LIGHT_REQUESTS=on"
+      SWITCHES="pai-skills.service|PAI_TRIAL=smoky"
       CAUSE='wait 5
 pub air/state latest {"pm1_0":30.0,"pm2_5":40.0,"pm4_0":42.0,"pm10":45.0,"humidity":45.0,"temperature":30.0,"co2_ppm":700,"feel":"fresh"} pai_msgs/AirState
 keep air/state latest {"pm1_0":280.0,"pm2_5":300.0,"pm4_0":310.0,"pm10":320.0,"humidity":45.0,"temperature":30.0,"co2_ppm":700,"feel":"fresh"} pai_msgs/AirState'
@@ -329,60 +327,6 @@ keep air/state latest {"pm1_0":280.0,"pm2_5":300.0,"pm4_0":310.0,"pm10":320.0,"h
       EXAMPLE='pai-skills: smoky-air Done: …'
       IN="pai-skills.service"
       WAIT=150 ;;
-    dusty)
-      # #1836 (on pai-voice, held out of the product): dusty-air's trigger
-      # is pm2_5 at 125 or more for an hour, while the voice rests and a
-      # face is in view. The trial's copy holds 30 s in place of an hour,
-      # has no [quiet] hours and a 1 m cooldown in place of a day, so it can
-      # be tried now and again; pai-air is paused, and the trial says the
-      # dust and a face near the lamp itself. Its line: the skill's Done.
-      ABOUT="dusty air: dusty-air says its line after the air stays very dusty (#1836)"
-      NOTE="a build with #1836, the voice resting, nobody at the lamp (the trial says a face itself), and pai-air paused by the trial (started again after). The lamp says \"The air here has been very dusty for about an hour. I can't tell where it's coming from.\" once"
-      SETASIDE="copy @SKILLS_DIR@/dusty-air"
-      SETUP="rm -rf @SKILLS_DIR@/dusty-air && cp -a @SRC@/dusty-air @SKILLS_DIR@/dusty-air
-sed -e 's/^for = \"60m\"/for = \"30s\"/' -e 's/^cooldown = \"24h\"/cooldown = \"1m\"/' -e '/^\[quiet\]/,/^to = /d' @SRC@/dusty-air/skill.toml >@SKILLS_DIR@/dusty-air/skill.toml
-chown -R @SKILLS_USER@:@SKILLS_GROUP@ @SKILLS_DIR@/dusty-air"
-      PAUSE="pai-air.service"
-      # No switch of its own: the marker restarts pai-skills, which loads
-      # skills as it starts, and shows the trial's process is the one running.
-      SWITCHES="pai-skills.service|PAI_TRIAL=dusty"
-      CAUSE='keep humans/faces/tracked latest {"faces":[{"id":"trial","xmin":0.35,"ymin":0.2,"xmax":0.65,"ymax":0.6,"confidence":0.9}]} pai_msgs/Faces
-keep air/state latest {"pm1_0":120.0,"pm2_5":140.0,"pm4_0":150.0,"pm10":200.0,"humidity":45.0,"temperature":30.0,"co2_ppm":700,"feel":"fresh"} pai_msgs/AirState'
-      AFTER='pub air/state latest {"pm1_0":30.0,"pm2_5":40.0,"pm4_0":42.0,"pm10":45.0,"humidity":45.0,"temperature":30.0,"co2_ppm":700,"feel":"fresh"} pai_msgs/AirState
-pub humans/faces/tracked latest {"faces":[]} pai_msgs/Faces'
-      PROOF='dusty-air Done'
-      EXAMPLE='pai-skills: dusty-air Done: …'
-      IN="pai-skills.service"
-      WAIT=120 ;;
-    light-show)
-      # #1730 (on pai-voice): light_show called as the voice calls it. The
-      # run waits up to 5 s for the model's line after a call (pai-skills
-      # main.rs, SPEAK_BEGIN), which a call from here never brings, then
-      # plays the show. Party first, stopped by someone speaking: a show
-      # looks every 200 ms (SHOW_LOOKS) whether voice/state says listening,
-      # kept up here. Then calm, played to its end (five frames of 10 s).
-      # Each run's line is the skill's Done, which says how its show went
-      # and that the light was given back.
-      ABOUT="light show: light_show's party stops when someone speaks, then calm plays through (#1730)"
-      NOTE="a build with #1730, socat or nc -U on the lamp for the calls, the voice resting and nobody speaking to it. Nothing moves: the ring plays a party show, stops within a fifth of a second of the trial saying the voice listens (voice/state; Expression takes it only as a warning), then plays calm for about 50 s, and gives the person's light back after each"
-      SETASIDE="copy @SKILLS_DIR@/light-show"
-      SETUP="rm -rf @SKILLS_DIR@/light-show && cp -a @SRC@/light-show @SKILLS_DIR@/light-show
-chown -R @SKILLS_USER@:@SKILLS_GROUP@ @SKILLS_DIR@/light-show"
-      SWITCHES="pai-skills.service|PAI_LIGHT_REQUESTS=on"
-      CAUSE='call light_show {"show":"party"}
-wait 9
-keep voice/state latest {"state":"listening"} pai_msgs/VoiceState'
-      FIRST='light-show Done: .*show party: stopped in frame [0-9]+ of [0-9]+, the voice is listening to someone'
-      # The why is the run's steps' reports joined by "; " (main.rs
-      # perform): the show's own is certain, the rest left out.
-      FIRSTEX='pai-skills: light-show Done: …; show party: stopped in frame 2 of 10, the voice is listening to someone; …'
-      THEN='pub voice/state latest {"state":"resting"} pai_msgs/VoiceState
-call light_show {"show":"calm"}'
-      AFTER='pub voice/state latest {"state":"resting"} pai_msgs/VoiceState'
-      PROOF='light-show Done: .*show calm: 5 frames shown'
-      EXAMPLE='pai-skills: light-show Done: …; show calm: 5 frames shown; …'
-      IN="pai-skills.service"
-      WAIT=90 ;;
     settings)
       # #1982 (on pai-voice): root's helper for changes after setup, as
       # pai-cloud asks it with PAI_SETTINGS_CHANGE=on (the first builder's
@@ -418,28 +362,6 @@ run systemctl stop pai-setup-change.socket 'pai-setup-change@*.service'; rm -f @
       EXAMPLE='pai-setup: change: the time zone is now Asia/Bangkok'
       IN='pai-setup-change@*'
       WAIT=30 ;;
-    look)
-      # #1871 (on pai-voice, installable): "Look for my keys", asked out
-      # loud, for the arm hour's row 3. The model calls look_for with the
-      # desk first, then left, right, far left, far right, five looks at
-      # most, each with the head down over the desk (the reading pose) and
-      # the base turned toward the place; someone speaking ("stop") ends the
-      # search within a fifth of a second (pai-skills main.rs, wait_out),
-      # and the head is up about 2 s later. Its line: the skill's Done, when
-      # the search ends (spoken over, or two minutes after the last look).
-      ABOUT="look for my keys: look_for searches the desk, then a few places either side, until it's found or told to stop (#1871)"
-      NOTE="a build with #1871, the voice's full look (PAI_LOOK_FULL=on, pai-eyes --full-look; lamp-4ace has both) and the second route giving every function. It MOVES: the head comes down over the desk and the base turns, so a hand near the arm. Put keys on the desk to one side first. Say the line; say \"stop\" to end it, or wait two minutes after it finds them"
-      SETASIDE="copy @SKILLS_DIR@/look-for-things"
-      SETUP="rm -rf @SKILLS_DIR@/look-for-things && cp -a @SRC@/look-for-things @SKILLS_DIR@/look-for-things
-chown -R @SKILLS_USER@:@SKILLS_GROUP@ @SKILLS_DIR@/look-for-things"
-      SWITCHES="pai-skills.service|PAI_LIGHT_REQUESTS=on"
-      CAUSE="play Hey Lamp, look for my keys."
-      PROOF='look-for-things Done'
-      # The why is the run's steps' reports joined by "; " (main.rs
-      # perform): left out here rather than guessed.
-      EXAMPLE='pai-skills: look-for-things Done: …'
-      IN="pai-skills.service"
-      WAIT=240 ;;
     point)
       # #1730 (on pai-voice, held out of the product): "light my book", for
       # the arm hour's row 4. The model calls point_light: the head down over
@@ -452,7 +374,7 @@ chown -R @SKILLS_USER@:@SKILLS_GROUP@ @SKILLS_DIR@/look-for-things"
       SETASIDE="copy @SKILLS_DIR@/point-light"
       SETUP="rm -rf @SKILLS_DIR@/point-light && cp -a @SRC@/point-light @SKILLS_DIR@/point-light
 chown -R @SKILLS_USER@:@SKILLS_GROUP@ @SKILLS_DIR@/point-light"
-      SWITCHES="pai-skills.service|PAI_LIGHT_REQUESTS=on"
+      SWITCHES="pai-skills.service|PAI_TRIAL=point"
       CAUSE="play Hey Lamp, light my book."
       PROOF='point-light Done'
       EXAMPLE='pai-skills: point-light Done: …'
@@ -525,64 +447,6 @@ wait 15'
       EXAMPLE='pai-skills: wind-down Done: …'
       IN="pai-skills.service"
       WAIT=90 ;;
-    mood)
-      # #1670's Mood with its readers: #1728 (the ring's breath, pai-voice
-      # ring_mood.rs), #1749 (Expression's liveliness, runtime.rs) and #1772
-      # (the familiar level, mood input.rs). Mood runs as a transient unit as
-      # mood-minute.sh starts it (lamp-4ace has no pai-mood unit), as
-      # Expression's user. Expression runs in shadow, its own command line
-      # without --enable in a drop-in of its own, as speaking-ab.sh
-      # --levels-only does: it plans and names each move on expression/state
-      # and asks the body for nothing. Mood's pace is exactly 1 from 07:00 to
-      # 22:00 with nothing happening (mood engine.rs), and leaves it at night
-      # or when a sudden sound lifts its energy: a clap from the Mac, since
-      # Mood takes ears/sudden only from the ears.
-      ABOUT="Mood on, nothing moving: Mood says its state and breath, Expression takes it in shadow, nobody known (#1728, #1749, #1772)"
-      NOTE="a build with #1728, #1749 and #1772; pai-mood at TRIALS_MOOD_BIN (/opt/pai/mood/current/pai-mood); pai-voice, pai-ears and pai-expression running; nobody the eyes know at the lamp. Nothing moves: Expression is in shadow until the end. By day, clap once near the lamp when asked, 40 s in: Mood's pace is 1 with nothing happening from 07:00 to 22:00. The light is read before and after, and must be as it was"
-      # The light's value alone: pai-bus latest prints the bus's header,
-      # which changes with every send, before it (bus main.rs line()).
-      # A Mood already running (its unit, or a trial's left behind) is
-      # refused before anything changes, as mood-minute.sh refuses it: two
-      # would both say mood/state (Jarvis on #2042).
-      SETUP='for u in pai-mood.service pai-trial-mood.service; do [ "$(systemctl is-active "$u" 2>/dev/null)" != active ] || { echo "Mood already runs ($u): nothing done"; exit 1; }; done
-@BUS@ latest light/state 2>/dev/null | grep "^{" | cut -d" " -f2- >@ASIDE@/light || true
-mkdir -p @UNIT_DIR@/pai-expression.service.d && printf "[Service]\nExecStart=\nExecStart=%s\n" "$(printf "%s" "@EXPRESSION_ARGV@" | sed -E -e "s/ --enable( |$)/\1/g" -e "s/%/%%/g")" >@UNIT_DIR@/pai-expression.service.d/zz-trial-shadow.conf'
-      # No switch of its own: the marker restarts Expression into its shadow
-      # drop-in, and shows the trial's process is the one running.
-      SWITCHES="pai-expression.service|PAI_TRIAL=mood"
-      # Mood starts after the trial's mark, so the ring's and Expression's
-      # first lines are seen. By day they say 1.00 and 0.00, and a change is
-      # said only a minute after (MoodTaken); one clap lifts the pace about
-      # 25 s and the liveliness about 40 s, and only one counts in 120 s
-      # (mood SUDDEN_COOLDOWN_US), so it's asked for 40 s in, to be still
-      # there at the minute (the reviewer on #2042, P2-1).
-      CAUSE='run systemd-run --unit=pai-trial-mood --uid=@EXPRESSION_USER@ --gid=@EXPRESSION_GROUP@ -p NoNewPrivileges=yes -p ProtectSystem=strict -p ReadWritePaths=@BUS_ROOT@ @MOOD_BIN@ serve --zone system --bus-root @BUS_ROOT@ && sleep 1 && systemctl is-active --quiet pai-trial-mood
-wait 40
-play one clap, close to the lamp, now (by day: Mood breathes at the plain pace until it; at night it need not)'
-      AFTER='run systemctl stop pai-trial-mood 2>/dev/null; systemctl reset-failed pai-trial-mood 2>/dev/null; true
-run rm -f @UNIT_DIR@/pai-expression.service.d/zz-trial-shadow.conf
-run now=$(@BUS@ latest light/state 2>/dev/null | grep "^{" | cut -d" " -f2- || true); was=$(cat @ASIDE@/light 2>/dev/null); if [ "$now" = "$was" ]; then echo "  the light as it was: $was"; else echo "  the light changed: was $was, now $now"; exit 1; fi'
-      # Mood's breath away from the plain one's pace (1): mood.rs MoodBreath.
-      # The ring and Expression each say what they took from it (msgs
-      # MoodTaken: first, then a change of 0.05 at most once a minute):
-      # voice ring_mood.rs taken_line, expression runtime.rs liveliness_line.
-      # Expression in shadow, a drift asked for: alive.rs names "drifting".
-      # Nobody known: mood.rs leaves familiar out with no humans/familiar.
-      # pai-bus latest prints a message's keys sorted ("pace" before
-      # "phase"), so the breath is matched in either order (#1670, 21 Oct).
-      PROOFS='pai-voice.service|the ring breathes with Mood: pace (0\.[0-9]{2}|1\.(0[1-9]|[1-9][0-9]))|pai-voice ring: the ring breathes with Mood: pace 0.81
-pai-expression.service|Mood.s liveliness -?0\.(0[1-9]|[1-9][0-9])|pai-expression: Mood'"'"'s liveliness -0.31
-bus:mood/state|"breath": ?\{("phase": ?[0-9.e-]+, ?"pace": ?(0\.[0-9]+|1\.0*[1-9][0-9]*|1\.[1-9][0-9]*)|"pace": ?(0\.[0-9]+|1\.0*[1-9][0-9]*|1\.[1-9][0-9]*), ?"phase": ?[0-9.e-]+)\}|{"asleep":false,"awake":0.15,"breath":{"pace":0.81,"phase":0.42},"energy":0.3,"familiarity":"unknown","session_id":"s","stamp":{"at_us":1,"clock_id":"c","sequence":1},"warmth":0.5}
-bus:expression/state|"enabled": ?false|{"behaviours":["breathing","drifting"],"body":false,"enabled":false,"light":false,"missing":[],"stamp":{"at_us":1,"clock_id":"c","sequence":1},"warnings":[]}
-bus:expression/state|"behaviours": ?\[[^]]*"drifting"|{"behaviours":["breathing","drifting"],"body":false,"enabled":false,"light":false,"missing":[],"stamp":{"at_us":1,"clock_id":"c","sequence":1},"warnings":[]}'
-      # The drift is a body move: on a lamp with no body (75c9, its poses not
-      # yet measured) Expression plans none and says the joints are missing,
-      # so it is said not checked there, never passed (#1670, 21 Oct).
-      UNCHECKED='5|bus:expression/state|the drift, a body move: Expression has no fresh measured joints|"missing": ?\[[^]]*"fresh measured joints"'
-      ABSENT='bus:mood/state|"familiar": ?"|{"asleep":false,"awake":0.15,"breath":{"pace":0.81,"phase":0.42},"energy":0.3,"familiar":"regular","familiarity":"unknown","session_id":"s","stamp":{"at_us":1,"clock_id":"c","sequence":1},"warmth":0.5}'
-      # By day the first lines say 1.00 and 0.00 at once; a clap's change
-      # is said a minute after them.
-      WAIT=120 ;;
     guard)
       # #1907 (on pai-voice, installable, not in the product): guard mode
       # turned on as the voice turns it on, with nothing moving. keep_watch
@@ -595,12 +459,13 @@ bus:expression/state|"behaviours": ?\[[^]]*"drifting"|{"behaviours":["breathing"
       # which this row never needs), and keep_watch is turned off after a
       # line heard: PROOF is its mark given back, which only a shown mark
       # can be. Lines: main.rs `watched`, the skill's Done.
+      PARKED="0.324: whether anybody is there comes to pai-skills in world/state, where this row's stand-in on room/presence says nothing"
       ABOUT="guard mode: on by voice with its mark, nothing texted from an empty room, off by voice and the mark gone (#1907)"
       NOTE="a build with #1907, socat or nc -U for the calls, nobody at the lamp, and the eyes' presence off or the room empty (the trial says the room is empty itself). Nothing moves: the ring shows guard mode's faint blue mark for about a minute, then the person's light again. No text is sent: the row checks that none is asked for. The \"a visit is texted\" half needs a person and the phone, on the arm hour"
       SETASIDE="copy @SKILLS_DIR@/guard-mode"
       SETUP="rm -rf @SKILLS_DIR@/guard-mode && cp -a @SRC@/guard-mode @SKILLS_DIR@/guard-mode
 chown -R @SKILLS_USER@:@SKILLS_GROUP@ @SKILLS_DIR@/guard-mode"
-      SWITCHES="pai-skills.service|PAI_LIGHT_REQUESTS=on"
+      SWITCHES="pai-skills.service|PAI_TRIAL=guard"
       CAUSE='pub voice/heard event {"text":"Keep an eye on things while I am out.","finished":true} pai_msgs/Speech
 call keep_watch {"turn":"on"}
 keep room/presence latest {"someone":false,"nobody_s":5} pai_msgs/RoomPresence'
@@ -676,7 +541,6 @@ placeholders() { # TEXT: with the @...@ names filled from the running units
     value=$(systemctl show pai-expression.service -p Group --value 2>/dev/null)
     text=${text//@EXPRESSION_GROUP@/${value:-root}}
   fi
-  text=${text//@MOOD_BIN@/$MOOD_BIN}
   text=${text//@BUS@/$BUS}
   printf '%s\n' "${text//@SRC@/$SKILLS_SRC}"
 }

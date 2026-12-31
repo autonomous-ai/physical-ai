@@ -1,7 +1,7 @@
 //! Weekly chapters (the memory owner's extraction plan, B2, after nightly
 //! pass B): one short summary of a known person's local week, Monday to
-//! Sunday, written by the voice's night thread
-//! (`PAI_MEMORY_WEEKLY_CHAPTERS`) from what pass B already checked and
+//! Sunday, asked by `pai-learn`'s night
+//! (`docs/learn.md`, "The night") from what pass B already checked and
 //! kept of that week: the person's current episodes, facts, ahead items,
 //! patterns and feelings whose day is in it. A chapter never reads an
 //! exchange; it cites the items it rests on and is a child of every item the
@@ -9,7 +9,7 @@
 //! takes it (`nightly::with_doomed`), while a source's expiry does not.
 //!
 //! Split as the nightly pass is: `weekly_prepare` gives a bounded input
-//! and a job that keeps only ids, the voice asks the lamp's model, and
+//! and a job that keeps only ids, `pai-learn` asks the lamp's model, and
 //! `weekly_apply` checks the one chapter it proposes and keeps it or counts
 //! why not. At most one chapter a person a week. Only a known person's own
 //! scope: the room, a rules scope and an unknown speaker are `bad_person`.
@@ -21,7 +21,7 @@
 //! chapters".
 use crate::{
     days::{Days, Error, Result, ensure_person, next_id},
-    nightly::{DAY_MS, MAX_ITEMS, bad, known, private},
+    nightly::{DAY_MS, MAX_ITEMS, bad, known, own_task, private, task_columns},
     search,
     store::{Day, Person},
 };
@@ -154,7 +154,9 @@ fn has_chapter(db: &rusqlite::Connection, person: &Person, monday: &str) -> Resu
 /// items of the kinds `from`: its shape (text of at most `most_bytes`, 1 to
 /// `most_cites` distinct cites), cites of the job's items only, every given
 /// item still there, [`grounded`] in what it cites, and no private matter
-/// unless every cited item rests on a kept thing. `Err("none")` when nothing
+/// unless every cited item rests on a kept thing, or is an episode resting
+/// only on kept things and the person's own agent tasks ([`own_task`],
+/// #10672). `Err("none")` when nothing
 /// is proposed.
 pub(crate) fn check(
     tx: &rusqlite::Connection,
@@ -200,17 +202,38 @@ pub(crate) fn check(
     let mut sources = vec![];
     let mut words = String::new();
     let mut explicit = true;
+    let query = format!(
+        "SELECT e.rid,e.at_unix_ms,e.text,n.detail,EXISTS (SELECT 1 FROM sources s JOIN entries p ON p.rid=s.parent WHERE s.child=e.rid AND (p.kind='kept' OR EXISTS (SELECT 1 FROM sources s2 JOIN entries q ON q.rid=s2.parent WHERE s2.child=p.rid AND q.kind='kept'))),n.kind='episode' FROM entries e JOIN nightly_items n ON n.rid=e.rid WHERE e.person=?1 AND e.id=?2 AND e.active=1 AND n.kind IN {from}"
+    );
+    // An episode's sources, each a kept thing or the person's own agent
+    // task (#10672, [`own_task`]).
+    let under = format!(
+        "SELECT p.kind='kept',{} FROM sources s JOIN entries p ON p.rid=s.parent WHERE s.child=?1",
+        task_columns("p")
+    );
     for id in &cites {
-        let found: Option<(i64, u64, String, String, bool)> = tx
-            .query_row(
-                &format!("SELECT e.rid,e.at_unix_ms,e.text,n.detail,EXISTS (SELECT 1 FROM sources s JOIN entries p ON p.rid=s.parent WHERE s.child=e.rid AND (p.kind='kept' OR EXISTS (SELECT 1 FROM sources s2 JOIN entries q ON q.rid=s2.parent WHERE s2.child=p.rid AND q.kind='kept'))) FROM entries e JOIN nightly_items n ON n.rid=e.rid WHERE e.person=?1 AND e.id=?2 AND e.active=1 AND n.kind IN {from}"),
-                params![person.as_str(), id],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
-            )
+        let found: Option<(i64, u64, String, String, bool, bool)> = tx
+            .query_row(&query, params![person.as_str(), id], |r| {
+                Ok((
+                    r.get(0)?,
+                    r.get(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                    r.get(4)?,
+                    r.get(5)?,
+                ))
+            })
             .optional()?;
-        let Some((rid, at, text, detail, kept)) = found else {
+        let Some((rid, at, text, detail, mut kept, episode)) = found else {
             return Ok(Err("forgotten"));
         };
+        if !kept && episode {
+            let under: Vec<bool> = tx
+                .prepare(&under)?
+                .query_map([rid], |r| Ok(r.get::<_, bool>(0)? || own_task(r, 1)?))?
+                .collect::<rusqlite::Result<_>>()?;
+            kept = !under.is_empty() && under.iter().all(|ok| *ok);
+        }
         words.push_str(&text);
         words.push(' ');
         if let Ok(detail) = serde_json::from_str::<Value>(&detail)
@@ -321,6 +344,41 @@ impl Days {
         input["job"] = json!(format!("w{job}"));
         input["items"] = Value::Array(items);
         Ok(Some(input))
+    }
+
+    /// Who has enough kept of the week just over for a chapter, and none yet, with that week's Monday.
+    /// Whoever still has an unread day in it waits: a chapter is written once, and would never learn of that
+    /// day. Asked of the store each time, so that a restart in the week loses no chapter.
+    pub(crate) fn weeks_owed(
+        &self,
+        unread: &[(String, String, u64)],
+    ) -> Result<Vec<(String, String)>> {
+        let Some(sunday) = Day::at(self.now, &self.local).and_then(|today| {
+            (1..=7)
+                .filter_map(|back| today.before(back))
+                .find(|day| day.after(1).is_some_and(Day::is_monday))
+        }) else {
+            return Ok(vec![]);
+        };
+        let Some(monday) = sunday.before(6).map(|day| day.to_string()) else {
+            return Ok(vec![]);
+        };
+        let sunday = sunday.to_string();
+        let waits = |person: &str| {
+            (unread.iter()).any(|(who, day, _)| who == person && (&monday..=&sunday).contains(&day))
+        };
+        let people = self
+            .db
+            .prepare(&format!("SELECT e.person FROM entries e JOIN nightly_items n ON n.rid=e.rid WHERE e.active=1 AND n.kind IN {FROM} AND e.day BETWEEN ?1 AND ?2 AND NOT EXISTS (SELECT 1 FROM nightly_items c WHERE c.person=e.person AND c.kind='chapter' AND c.night=?1) GROUP BY e.person HAVING count(*)>=?3 ORDER BY e.person"))?
+            .query_map(params![monday, sunday, LEAST_ITEMS as u64], |r| {
+                r.get::<_, String>(0)
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(people
+            .into_iter()
+            .filter(|person| pai_msgs::known::is_person_id(person) && !waits(person))
+            .map(|person| (person, monday.clone()))
+            .collect())
     }
 
     /// `weekly_apply`: the one chapter of `proposal` (`{"chapter":{"text",
@@ -458,6 +516,69 @@ impl Days {
         self.mark_used(person, &used)?;
         Ok(found)
     }
+
+    /// The newest chapter of `person`'s, for their own topic (`crate::told`). Not a recall, so it
+    /// isn't marked as used: said each time something changes, it would never fade.
+    pub fn newest_chapter(&self, person: &Person) -> Result<Option<pai_msgs::Chapter>> {
+        known(person)?;
+        Ok(self
+            .db
+            .query_row(
+                "SELECT json_extract(n.detail,'$.from'),json_extract(n.detail,'$.to'),e.text FROM entries e JOIN nightly_items n ON n.rid=e.rid WHERE e.person=?1 AND e.active=1 AND n.kind='chapter' ORDER BY e.day DESC,e.id DESC LIMIT 1",
+                [person.as_str()],
+                |r| {
+                    Ok(pai_msgs::Chapter {
+                        from: r.get(0)?,
+                        to: r.get(1)?,
+                        text: r.get(2)?,
+                    })
+                },
+            )
+            .optional()?)
+    }
+
+    /// What the store has of `id` for their topic (`crate::told`): the newest chapter and their last lines.
+    pub fn written_of(&mut self, id: &str) -> Result<crate::told::Written> {
+        let person = Person::new(id).ok_or_else(|| bad("not a person"))?;
+        Ok(crate::told::Written {
+            week: self.newest_chapter(&person)?,
+            last: self.last_lines(&person)?,
+        })
+    }
+
+    /// The ids of everybody seen saying a line of the room's that is still kept.
+    pub fn heard_people(&self) -> Result<Vec<String>> {
+        let mut people = self.db.prepare("SELECT DISTINCT speaker FROM speakers")?;
+        let people = people.query_map([], |row| row.get(0))?;
+        Ok(people.collect::<std::result::Result<_, _>>()?)
+    }
+
+    /// The newest lines `person` said to the lamp and what it answered, oldest first, for their own
+    /// topic (`crate::told`): their own, and the room's they were seen saying (`speakers`). Not a
+    /// recall, so none is marked as used, as [`Self::newest_chapter`].
+    fn last_lines(&self, person: &Person) -> Result<Vec<pai_msgs::LastLine>> {
+        let mut newest = self.db.prepare(
+            "SELECT e.at_unix_ms,e.heard,e.said,EXISTS (SELECT 1 FROM left_there l WHERE l.rid=e.rid) FROM entries e WHERE e.kind='exchange' AND e.active=1 AND (e.person=?1 OR (e.person=?2 AND EXISTS (SELECT 1 FROM speakers s WHERE s.rid=e.rid AND s.speaker=?1))) ORDER BY e.at_unix_ms DESC,e.rid DESC LIMIT ?3",
+        )?;
+        let most = pai_msgs::memory_told::LAST_LINES as u64;
+        let rows = newest.query_map(params![person.as_str(), Person::EVERYONE, most], |r| {
+            Ok(pai_msgs::LastLine {
+                at_unix_ms: r.get(0)?,
+                heard: within(r.get(1)?),
+                said: within(r.get(2)?),
+                left: r.get(3)?,
+            })
+        })?;
+        let mut last = rows.collect::<std::result::Result<Vec<_>, _>>()?;
+        last.reverse();
+        Ok(last)
+    }
+}
+
+/// `text`, or as much of its beginning as a line of [`pai_msgs::MemoryOfPerson::last`] holds.
+fn within(mut text: String) -> String {
+    text.truncate(text.floor_char_boundary(pai_msgs::memory_told::LAST_BYTES));
+    text
 }
 
 /// Expiry: weekly jobs past a day go (their chapters stay).
@@ -480,7 +601,7 @@ pub(crate) fn empty(tx: &rusqlite::Transaction<'_>, person: Option<&Person>) -> 
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::{days_protocol::answer, store::Options};
     use std::{fs, path::PathBuf};
@@ -625,6 +746,205 @@ mod tests {
         );
         assert_eq!(got["accepted"], 1, "{got}");
         (got["id"].as_u64().unwrap(), items, lines)
+    }
+
+    /// Whose week is owed is the store's to say: who has two things kept of the week just over, until its
+    /// chapter is there, again once a forget took it, and no more when the next week is over.
+    #[test]
+    fn a_week_is_owed_until_it_has_its_chapter() {
+        let owed = |s: &mut Scratch, now: u64| {
+            s.ask(json!({"op":"nightly_pending"}), now)["weeks"].clone()
+        };
+        let mut s = Scratch::new("owed");
+        assert_eq!(owed(&mut s, NOW), json!([]));
+        s.night(
+            LAN,
+            NOW - 6 * DAY_MS,
+            &["I play the cello."],
+            |ids| json!({"facts":[{"kind":"other","claim":"Plays the cello.","cites":[ids[0]]}]}),
+        );
+        let (_, _, lines) = chaptered(&mut s);
+        assert_eq!(
+            owed(&mut s, NOW + 30),
+            json!([]),
+            "one has too little, one has it"
+        );
+        let gone = json!({"op":"forget","person":MAI,"id":lines[2]});
+        assert_eq!(s.ask(gone, NOW + 40)["ok"], true);
+        let mais = json!([{"person":MAI,"week":WEEK}]);
+        // To the end of the Sunday after it: Tuesday is day 0.
+        for day in 0..=5 {
+            assert_eq!(owed(&mut s, NOW + 50 + day * DAY_MS), mais, "{day}");
+        }
+        assert_eq!(owed(&mut s, NOW + 6 * DAY_MS), json!([]));
+    }
+
+    /// A Sunday nobody could read holds the week's chapter up, for whoever said something on it and for nobody
+    /// else; once it is read, the chapter is owed.
+    #[test]
+    fn a_week_waits_for_its_unread_day() {
+        let mut s = Scratch::new("waits");
+        s.week();
+        let mai = Person::new(MAI).unwrap();
+        let sunday = NOW - 2 * DAY_MS;
+        s.1.append(&mai, sunday, "I planted beans.", "Nice.", &[])
+            .unwrap();
+        s.1.append(
+            &Person::new(LAN).unwrap(),
+            NOW - DAY_MS,
+            "It is raining.",
+            "Yes.",
+            &[],
+        )
+        .unwrap();
+        let owed = |s: &mut Scratch| s.ask(json!({"op":"nightly_pending"}), NOW)["weeks"].clone();
+        assert_eq!(owed(&mut s), json!([]));
+        let day = Day::at(sunday, &crate::store::LocalTime::Offset(0))
+            .unwrap()
+            .to_string();
+        let input = s.ask(json!({"op":"nightly_prepare","person":MAI,"day":day}), NOW);
+        assert_eq!(owed(&mut s), json!([]), "given, and not answered");
+        let job = &input["input"]["job"];
+        s.ask(
+            json!({"op":"nightly_apply","person":MAI,"job":job,"proposal":{}}),
+            NOW,
+        );
+        assert_eq!(owed(&mut s), json!([{"person":MAI,"week":WEEK}]));
+    }
+
+    /// `who`'s night of `day_ms` (#10672): a task handed to their agent
+    /// whose news they answer "Thanks.", one whose news they answer with
+    /// money words, and a plain line, each made an episode naming no
+    /// health or money: the episodes' ids, in that order.
+    pub(crate) fn task_episodes(days: &mut Days, who: &str, day_ms: u64, now: u64) -> [u64; 3] {
+        let person = Person::new(who).unwrap();
+        let ask = |days: &mut Days, request: Value| -> Value {
+            serde_json::from_str(&answer(days, request.to_string().as_bytes(), now).line).unwrap()
+        };
+        let task = |days: &mut Days, at: u64, aloud: &str, asked: &str, thanks: &str| {
+            let handoff = days
+                .append(&person, at, aloud, "Handing it to Claude Code.", &[])
+                .unwrap();
+            let news = ask(
+                days,
+                json!({"op":"append_linked","person":who,"at_unix_ms":at + 1,"heard":thanks,
+                    "said":"Claude Code finished.","source_ids":[],
+                    "category":pai_msgs::known::AGENT_TASK,
+                    "asks":[{"asked":asked,"handoff_id":handoff,"state":"idle"}]}),
+            )["id"]
+                .as_u64()
+                .unwrap();
+            (handoff, news)
+        };
+        let at = day_ms + 3_600_000;
+        let thanked = task(
+            days,
+            at,
+            "Ask Claude Code to sort my tax receipts.",
+            "Claude Code: sort my tax receipts",
+            "Thanks.",
+        );
+        let owed = task(
+            days,
+            at + 10,
+            "Ask Claude Code to settle my library fine.",
+            "Claude Code: settle my library fine",
+            "Thanks. I owe Lan 200 dollars.",
+        );
+        let plain = days
+            .append(
+                &person,
+                at + 20,
+                "I still have to settle my bills.",
+                "Okay.",
+                &[],
+            )
+            .unwrap();
+        let day = Day::at(day_ms, &crate::store::LocalTime::Offset(0))
+            .unwrap()
+            .to_string();
+        let input = ask(days, json!({"op":"nightly_prepare","person":who,"day":day}));
+        let got = ask(
+            days,
+            json!({"op":"nightly_apply","person":who,"job":input["input"]["job"],"proposal":{"episodes":[
+                {"first":thanked.0,"last":thanked.1,"topic":"receipts",
+                    "gist":"Asked Claude Code to sort the receipts; it finished.","importance":0.5},
+                {"first":owed.0,"last":owed.1,"topic":"library fine",
+                    "gist":"Asked Claude Code to settle the library fine; it finished.","importance":0.5},
+                {"first":plain,"last":plain,"topic":"bills",
+                    "gist":"Mai still has to settle her bills.","importance":0.5}
+            ]}}),
+        );
+        assert_eq!(got["accepted"]["episode"], 3, "{got}");
+        let ids: Vec<u64> = got["ids"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|id| id.as_u64().unwrap())
+            .collect();
+        [ids[0], ids[1], ids[2]]
+    }
+
+    /// #10672: a chapter may name money only from an episode over the
+    /// person's own agent task ([`own_task`]): one over a task whose news
+    /// they answered with money words, a plain episode, one beside a task
+    /// episode, and a task episode with no sources left are `private_kind`.
+    #[test]
+    fn a_chapter_names_money_only_from_an_agent_task_episode() {
+        for gone in [false, true] {
+            let mut s = Scratch::new(if gone { "task-gone" } else { "task" });
+            let [thanked, owed, plain] = task_episodes(&mut s.1, MAI, NOW - 7 * DAY_MS, NOW);
+            let job = |s: &mut Scratch| {
+                s.1.db.execute("DELETE FROM nightly_weeks", []).unwrap();
+                s.prepare(MAI, WEEK, NOW + 10)["input"]["job"].clone()
+            };
+            const SORTED: &str = "Claude Code sorted the tax receipts.";
+            if gone {
+                s.1.db
+                    .execute(
+                        "DELETE FROM sources WHERE child=(SELECT rid FROM entries WHERE person=?1 AND id=?2)",
+                        params![MAI, thanked],
+                    )
+                    .unwrap();
+                let job = job(&mut s);
+                let got = s.apply(
+                    MAI,
+                    &job,
+                    json!({"chapter":{"text":SORTED,"cites":[thanked]}}),
+                    NOW + 20,
+                );
+                assert_eq!(got["reasons"], json!({"private_kind":1}), "{got}");
+                continue;
+            }
+            for (text, cites) in [
+                (
+                    "Claude Code settled the library fine; Mai owes tax.",
+                    vec![owed],
+                ),
+                ("Mai still has to settle her tax bills.", vec![plain]),
+                (
+                    "Claude Code sorted the tax receipts; Mai still has bills to settle.",
+                    vec![thanked, plain],
+                ),
+            ] {
+                let job = job(&mut s);
+                let got = s.apply(
+                    MAI,
+                    &job,
+                    json!({"chapter":{"text":text,"cites":cites}}),
+                    NOW + 20,
+                );
+                assert_eq!(got["reasons"], json!({"private_kind":1}), "{text}: {got}");
+            }
+            let job = job(&mut s);
+            let got = s.apply(
+                MAI,
+                &job,
+                json!({"chapter":{"text":SORTED,"cites":[thanked]}}),
+                NOW + 20,
+            );
+            assert_eq!(got["accepted"], 1, "{got}");
+        }
     }
 
     #[test]

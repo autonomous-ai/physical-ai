@@ -25,29 +25,21 @@
 //!   restarts and a clear holds from the next question. `pai-cloud` sends
 //!   it only with `PAI_OWNER_PLACE=on`;
 //! - the owner's language (`/etc/pai/setup/language`, #4473): one code,
-//!   root's, 0644, as setup writes it. The voice reads it at start, so once
-//!   it changed the voice is restarted when it rests between turns (5 s, at
-//!   most [`REST_MOST`]), as the app's restart waits ([`when_rested`]);
+//!   root's, 0644, as setup writes it. The voice takes it at its next line:
+//!   nothing restarts;
 //! - the owner's developer setting (`control.set`, `docs/control.md`):
 //!   with the kit installed, apply its shared switch and reader restarts
 //!   under the updater lock before replying. Older installations keep their
 //!   existing Control-only path. Control is restarted so
 //!   its local product sockets remain available with the network door shut;
-//! - the owner's dev monitor (`monitor.set`, #5883, `docs/peek.md`):
-//!   pai-peek's drop-in ([`MONITOR_DROPIN`], `PAI_PEEK=monitor`), as
-//!   developer access: on is written, answered, then [`PEEK_UNIT`] is
-//!   restarted once no update is at work ([`restart_peek_when_unlocked`]);
-//!   off stops it before the answer ([`close_before_answer`]), so no page is
-//!   left open once the app says off. `pai-cloud` sends it only with
-//!   the monitor's ask;
 //! - the owner's chosen voice and character words (`voice` and `character`
 //!   beside the language, #5394, `docs/chosen-voice.md`): one line each,
 //!   root's, 0644, checked by [`pai_msgs::chosen_voice`]'s rules; an empty
-//!   one removes the file. The voice reads them at start, so it restarts as
-//!   for a new language. The reset's plan wipes both. `pai-cloud` sends
+//!   one removes the file. The voice takes a voice at its next line, as a
+//!   language, and the lamp's minds the words from the bus. The reset's plan wipes both. `pai-cloud` sends
 //!   them only with `PAI_CHOSEN_VOICE=on`;
 //! - the owner's two yeses from the app (`consent`, #5500,
-//!   `docs/onboarding.md`): face expressions for pai-eyes and room sounds
+//!   `docs/onboarding.md`): face expressions for pai-skills and room sounds
 //!   for pai-ears, each a file in [`Config::consent`] as the voice's
 //!   onboarding keeps it, with `"by":"app"` ([`pai_msgs::consent`]),
 //!   `root:lampos` 0640 (the folder's group; 0600 with none). Off removes
@@ -99,7 +91,7 @@
 //! - the owner's Loudness boost (`speaker_boost`,
 //!   `docs/setup.md`): [`pai_msgs::speaker_boost::DROPIN`] on the image's
 //!   speaker unit, root's, 0644, exactly its text, written or removed as
-//!   pai-peek's drop-in is; once answered, lamp-update's lock, then
+//!   a drop-in is; once answered, lamp-update's lock, then
 //!   `daemon-reload` and a `start` of the unit, so the card takes its level
 //!   at once ([`follow_speaker_boost_when_unlocked`]). The pins run at each
 //!   boot and each return of the card. The reset's plan removes it.
@@ -134,21 +126,6 @@ pub const CONTROL_UNIT: &str = "pai-control.service";
 pub const CONTROL_DROPIN: &str = "/etc/systemd/system/pai-control.service.d/developer.conf";
 /// One authoritative setting for Connect SDK and the kit.
 pub const CONTROL_DROPIN_TEXT: &str = pai_msgs::kit::ON;
-/// The unit started and stopped with the owner's dev monitor (#5883).
-pub const PEEK_UNIT: &str = "pai-peek.service";
-/// pai-peek's drop-in while the dev monitor is on.
-pub const MONITOR_DROPIN: &str = "/etc/systemd/system/pai-peek.service.d/monitor.conf";
-/// What it holds, exactly.
-pub const MONITOR_DROPIN_TEXT: &str = "[Service]\nEnvironment=PAI_PEEK=monitor\n";
-/// pai-peek's kept turns, with the words heard and said, kept only in
-/// monitor mode (#9211, docs/peek.md): removed at the owner's Off, once
-/// pai-peek has stopped, with the `.new` a rewrite may leave beside it.
-pub const MONITOR_KEPT: &str = "/var/lib/pai-peek/turns.jsonl";
-/// Said when pai-peek stopped but its kept turns could not be removed:
-/// pai-peek removes them at its next start without the drop-in.
-pub const MONITOR_KEPT_STAYS: &str =
-    "the dev monitor is off, but its kept turns stay until pai-peek next starts";
-
 /// pai-control's second drop-in, while the owner's local agent switch is on:
 /// the one user the lamp's coding agents run as, and the group and folder its
 /// socket needs. Its text is [`pai_msgs::local_agent::DROPIN_TEXT`], fixed:
@@ -173,8 +150,6 @@ pub enum Change {
     /// The owner's switch for the local agent (`docs/control.md`, "The local
     /// agent"): pai-control's socket for the one fixed user, on or off.
     LocalAgent(bool),
-    /// The owner's dev monitor: pai-peek in monitor mode or off (#5883).
-    Monitor(bool),
     /// The owner's Auto update (#8769): on removes the off mark, off writes
     /// it. Nothing restarts: lamp-update reads it at its next round.
     AutoUpdate(bool),
@@ -307,8 +282,7 @@ pub fn beside_language(config: &Config, name: &str) -> std::path::PathBuf {
 }
 
 /// A control character, a line or paragraph separator, or a mark that turns
-/// the text's direction: none belongs in a name (the voice's own rule,
-/// `crates/voice/src/person.rs`).
+/// the text's direction: none belongs in a name.
 fn breaks_or_turns(c: char) -> bool {
     c.is_control()
         || matches!(c, '\u{2028}' | '\u{2029}' | '\u{200e}' | '\u{200f}')
@@ -330,7 +304,7 @@ pub fn fit_name(name: &str) -> Result<String, &'static str> {
 /// `{"language": s}`, `{"voice": s}`, `{"character": s}` (`""` clears
 /// either; or `{"character": {"text": s, "energy"?: 1..5}}`, #6893, or
 /// `{"character": {"energy": 1..5}}` alone, the words kept, #7566), or `{"owner_place": {"name", "lat", "lon", "set_at"}}`
-/// (`null` clears it), or `{"control": bool}`, `{"local_agent": bool}`, `{"monitor": bool}`,
+/// (`null` clears it), or `{"control": bool}`, `{"local_agent": bool}`,
 /// `{"auto_update": bool}` (#8769), `{"speaker_boost": bool}`, or `{"consent": {KEY: bool}, "if": REV}`
 /// with exactly one key of [`pai_msgs::consent::FILES`] and the revision
 /// the app saw (`if` goes with `consent` alone), or
@@ -425,9 +399,6 @@ pub fn parse(line: &str, config: &Config) -> Result<Change, String> {
             }
             Ok(Change::LocalAgent(on))
         }
-        "monitor" => Ok(Change::Monitor(
-            given.as_bool().ok_or("monitor must be true or false")?,
-        )),
         "auto_update" => Ok(Change::AutoUpdate(
             given.as_bool().ok_or("auto_update must be true or false")?,
         )),
@@ -500,15 +471,16 @@ pub struct Done {
     pub data: Value,
     /// `pai-schedule` must take the new zone: `zone.env` changed.
     pub restart_schedule: bool,
-    /// The voice must take the new language: the language file changed.
-    pub restart_voice: bool,
     /// pai-control must follow its drop-in: it was written or removed.
     pub restart_control: bool,
-    /// pai-peek must follow its drop-in: the dev monitor was turned on.
-    pub restart_peek: bool,
     /// The speaker's pin must be run again: the Loudness boost's drop-in
     /// was written or removed.
     pub restart_speaker: bool,
+    /// What setup keeps on the bus must be published again: a language
+    /// (`setup/language`, #10709's A41), a voice (`setup/voice`) or a time zone
+    /// (`setup/zone`) was set, or the area it stands in (`setup/place`) or the character
+    /// (`setup/character`) set or cleared.
+    pub publish: bool,
     /// The journal's line: what changed, never a name.
     pub said: String,
 }
@@ -544,10 +516,9 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
             Ok(Done {
                 data: json!({"name": name}),
                 restart_schedule: false,
-                restart_voice: false,
                 restart_control: false,
-                restart_peek: false,
                 restart_speaker: false,
+                publish: false,
                 said: format!(
                     "the person's name was changed ({} characters)",
                     name.chars().count()
@@ -559,10 +530,9 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
             Ok(Done {
                 data: json!({"name": ""}),
                 restart_schedule: false,
-                restart_voice: false,
                 restart_control: false,
-                restart_peek: false,
                 restart_speaker: false,
+                publish: false,
                 said: "the person's name was removed".into(),
             })
         }
@@ -571,10 +541,9 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
             Ok(Done {
                 data: json!({"name": name}),
                 restart_schedule: false,
-                restart_voice: false,
                 restart_control: false,
-                restart_peek: false,
                 restart_speaker: false,
+                publish: false,
                 said: format!(
                     "the lamp's name in the app was changed ({} characters)",
                     name.chars().count()
@@ -588,10 +557,9 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
             Ok(Done {
                 data: json!({"timezone": zone}),
                 restart_schedule: before != after,
-                restart_voice: false,
                 restart_control: false,
-                restart_peek: false,
                 restart_speaker: false,
+                publish: true,
                 // A zone is no one's name: said, as setup's own line says it.
                 said: format!("the time zone is now {zone}"),
             })
@@ -605,24 +573,20 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
             Ok(Done {
                 data: json!(place),
                 restart_schedule: false,
-                restart_voice: false,
                 restart_control: false,
-                restart_peek: false,
                 restart_speaker: false,
+                publish: true,
                 said: "the owner's place was set".into(),
             })
         }
         Change::Language(code) => {
-            let before = fs::read(&config.language).ok();
             files.language(code)?;
-            let after = fs::read(&config.language).ok();
             Ok(Done {
                 data: json!({"language": code}),
                 restart_schedule: false,
-                restart_voice: before != after,
                 restart_control: false,
-                restart_peek: false,
                 restart_speaker: false,
+                publish: true,
                 said: format!("the language is now {code}"),
             })
         }
@@ -636,10 +600,9 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
             Ok(Done {
                 data: json!({"on": on}),
                 restart_schedule: false,
-                restart_voice: false,
                 restart_control: changed,
-                restart_peek: false,
                 restart_speaker: false,
+                publish: false,
                 said: format!(
                     "developer access is {}{}",
                     if *on { "on" } else { "off" },
@@ -669,33 +632,11 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
             Ok(Done {
                 data: json!({"on": on}),
                 restart_schedule: false,
-                restart_voice: false,
                 restart_control: changed,
-                restart_peek: false,
                 restart_speaker: false,
+                publish: false,
                 said: format!(
                     "the local agent is {}{}",
-                    if *on { "on" } else { "off" },
-                    if changed { "" } else { " already" }
-                ),
-            })
-        }
-        // Off reaches here only with no drop-in there (or the helper off):
-        // [`close_before_answer`] takes an off that has one to remove.
-        Change::Monitor(on) => {
-            let changed =
-                follow_dropin(&config.monitor_dropin, *on, MONITOR_DROPIN_TEXT, |text| {
-                    files.monitor_dropin(text)
-                })?;
-            Ok(Done {
-                data: json!({"on": on}),
-                restart_schedule: false,
-                restart_voice: false,
-                restart_control: false,
-                restart_peek: *on && changed,
-                restart_speaker: false,
-                said: format!(
-                    "the dev monitor is {}{}",
                     if *on { "on" } else { "off" },
                     if changed { "" } else { " already" }
                 ),
@@ -706,10 +647,9 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
             Ok(Done {
                 data: json!({"on": on}),
                 restart_schedule: false,
-                restart_voice: false,
                 restart_control: false,
-                restart_peek: false,
                 restart_speaker: false,
+                publish: false,
                 said: format!(
                     "Auto update is {}{}",
                     if *on { "on" } else { "off" },
@@ -729,10 +669,9 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
             Ok(Done {
                 data: json!({"on": on}),
                 restart_schedule: false,
-                restart_voice: false,
                 restart_control: false,
-                restart_peek: false,
                 restart_speaker: changed,
+                publish: false,
                 said: format!(
                     "Loudness boost is {}{}",
                     if *on { "on" } else { "off" },
@@ -741,15 +680,15 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
             })
         }
         Change::QuietHours(window) => {
-            let setting = window.map(|window| window.setting());
-            let changed = keep_line(&config.quiet_hours, setting.as_deref())?;
+            // Off is kept too: with no line they never set it, and the lamp has a night of its own then.
+            let setting = window.map_or_else(|| "off".to_owned(), |window| window.setting());
+            let changed = keep_line(&config.quiet_hours, Some(&setting))?;
             Ok(Done {
                 data: quiet_hours_data(*window),
                 restart_schedule: false,
-                restart_voice: false,
                 restart_control: false,
-                restart_peek: false,
                 restart_speaker: false,
+                publish: false,
                 said: format!(
                     "quiet hours are {}{}",
                     window.map_or_else(|| "off".to_owned(), |window| format!("{window} local")),
@@ -759,14 +698,13 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
         }
         Change::Voice(voice) => {
             let path = beside_language(config, "voice");
-            let changed = keep_line(&path, voice.as_deref())?;
+            keep_line(&path, voice.as_deref())?;
             Ok(Done {
                 data: json!({"provider": "elevenlabs", "voice": voice.as_deref().unwrap_or(""), "speed": 1.0}),
                 restart_schedule: false,
-                restart_voice: changed,
                 restart_control: false,
-                restart_peek: false,
                 restart_speaker: false,
+                publish: true,
                 // A voice's name is no one's: said, as the language is.
                 said: format!(
                     "the chosen voice is now {}",
@@ -794,27 +732,25 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
             // choice must never expose new words under the previous derived level.
             // Clear in reverse order so old chosen words stay protected.
             let energy = beside_language(config, "energy");
-            let changed = if let Some((level, chosen)) = level {
+            if let Some((level, chosen)) = level {
                 keep_line(
                     &energy,
                     Some(&pai_msgs::chosen_voice::energy_line(level, chosen)),
                 )?;
-                keep_line(&path, text.as_deref())?
+                keep_line(&path, text.as_deref())?;
             } else {
-                let changed = keep_line(&path, None)?;
+                keep_line(&path, None)?;
                 keep_line(&energy, None)?;
-                changed
-            };
+            }
             Ok(Done {
                 data: json!({
                     "text": text.as_deref().unwrap_or(""),
-                    "energy": level.map_or(1, |(level, _)| level),
+                    "energy": level.map_or(pai_msgs::Energy::DEFAULT_LEVEL, |(level, _)| level),
                 }),
                 restart_schedule: false,
-                restart_voice: changed,
                 restart_control: false,
-                restart_peek: false,
                 restart_speaker: false,
+                publish: true,
                 said: match text {
                     Some(text) => format!(
                         "the character's words were set ({} characters)",
@@ -842,10 +778,9 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
                     "energy": level,
                 }),
                 restart_schedule: false,
-                restart_voice: false,
                 restart_control: false,
-                restart_peek: false,
                 restart_speaker: false,
+                publish: false,
                 said: format!("the character's movement level was set to {level}"),
             })
         }
@@ -870,10 +805,9 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
             let unchanged = |data: Value, said: String| Done {
                 data,
                 restart_schedule: false,
-                restart_voice: false,
                 restart_control: false,
-                restart_peek: false,
                 restart_speaker: false,
+                publish: false,
                 said,
             };
             // A tap made against another revision (a retry of one already
@@ -917,10 +851,9 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
             Ok(Done {
                 data: json!({"done": { key.to_string(): *yes }, "rev": { key.to_string(): rev }}),
                 restart_schedule: false,
-                restart_voice: false,
                 restart_control: false,
-                restart_peek: false,
                 restart_speaker: false,
+                publish: false,
                 said: format!(
                     "the {words} yes is {} from the app{}",
                     if *yes { "on" } else { "off" },
@@ -972,10 +905,9 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
             Ok(Done {
                 data: json!({ key: *yes }),
                 restart_schedule: false,
-                restart_voice: false,
                 restart_control: false,
-                restart_peek: false,
                 restart_speaker: false,
+                publish: false,
                 said: format!(
                     "the seen activity yes is {} from the app's desk noticing{}",
                     if *yes { "on" } else { "off" },
@@ -1003,20 +935,18 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
             Ok(Done {
                 data: json!({"look": kept.name()}),
                 restart_schedule: false,
-                restart_voice: false,
                 restart_control: false,
-                restart_peek: false,
                 restart_speaker: false,
+                publish: false,
                 said: format!("the privacy light is now {}", kept.name()),
             })
         }
         Change::PrivacyLightGet => Ok(Done {
             data: json!({"look": pai_msgs::privacy_light::read(&config.privacy_light).name()}),
             restart_schedule: false,
-            restart_voice: false,
             restart_control: false,
-            restart_peek: false,
             restart_speaker: false,
+            publish: false,
             said: "the privacy light was read".into(),
         }),
         Change::OwnerPlace(None) => {
@@ -1024,10 +954,9 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
             Ok(Done {
                 data: json!({"cleared": true}),
                 restart_schedule: false,
-                restart_voice: false,
                 restart_control: false,
-                restart_peek: false,
                 restart_speaker: false,
+                publish: true,
                 said: "the owner's place was cleared".into(),
             })
         }
@@ -1066,7 +995,7 @@ fn follow_dropin(
 
 /// `line` kept at `path` as one line, root's, 0644 (the voice reads it as
 /// `lampos`), or the file removed for `None`; whether its bytes changed.
-fn keep_line(path: &Path, line: Option<&str>) -> io::Result<bool> {
+pub(crate) fn keep_line(path: &Path, line: Option<&str>) -> io::Result<bool> {
     let before = fs::read(path).ok();
     match line {
         Some(line) => {
@@ -1128,53 +1057,22 @@ pub fn answer(line: &str, config: &Config, enabled: bool) -> (Value, Option<Done
     }
 }
 
-/// [`answer`], with lamp-update's lock in `records` for a new language
-/// (#4473, Fourth's P2 on #4485): the voice restarts after it, and a round
-/// puts its build back when a unit it watches restarts within its watch.
-/// So the lock is taken before anything is written, waited for as turning
-/// developer access off waits for it ([`CLOSE_LOCK_MOST`], under
-/// pai-cloud's wait for the reply): the change before it holds it until
-/// the voice has restarted (#5394), so one made meanwhile waits and then
-/// applies. Still held then, the change is refused with [`STILL_APPLYING`]
-/// and nothing is written. Otherwise the lock is given back with the
-/// reply, to hold through the voice's restart, or let go at once when
-/// there is none (the same language).
+/// [`answer`], with lamp-update's lock in `records` held while the local agent is turned on. Every
+/// other change restarts nothing that an update watches, and waits for no lock.
 pub fn answer_holding(
     line: &str,
     config: &Config,
     enabled: bool,
     records: &pai_update::records::Records,
     ears: &mut impl Ears,
-) -> (Value, Option<Done>, Option<pai_update::records::Lock>) {
+) -> (Value, Option<Done>) {
     // This branch releases the lock before the separately scheduled
     // Control restart. Account creation and publication share one wait.
     if let Some((reply, done)) = answer_agent_on(line, config, enabled, records, ears, &mut System)
     {
-        return (reply, done, None);
+        return (reply, done);
     }
-    // The chosen voice and character restart the voice too (#5394).
-    let language = enabled
-        && matches!(
-            parse(line.trim_end_matches(['\n', '\r']), config),
-            Ok(Change::Language(_) | Change::Voice(_) | Change::Character(..))
-        );
-    if !language {
-        let (reply, done) = answer(line, config, enabled);
-        return (reply, done, None);
-    }
-    let lock = match unlocked(ears, records, CLOSE_LOCK_EVERY, CLOSE_LOCK_MOST) {
-        Ok(lock) => lock,
-        Err(why) if why == STILL_HELD => {
-            return (json!({ "refused": STILL_APPLYING }), None, None);
-        }
-        Err(why) => return (json!({ "refused": why }), None, None),
-    };
-    let (reply, done) = answer(line, config, enabled);
-    let held = done
-        .as_ref()
-        .filter(|done| done.restart_voice)
-        .map(|_| lock);
-    (reply, done, held)
+    answer(line, config, enabled)
 }
 
 /// The app's restart and shutdown (`system.reboot`, `system.shutdown`;
@@ -1200,20 +1098,19 @@ pub fn reply_sent(out: &mut impl io::Write, reply: &Value) -> bool {
     writeln!(out, "{reply}").is_ok() && out.flush().is_ok()
 }
 
-/// What the voice (`keys::VOICE_UNIT`) may ask the helper: the language or
-/// the voice, one of them, `{"language": string}` or `{"voice": string}`,
-/// as the app's `language.set` and `voice.set` send them, and nothing else.
-/// The value is checked again as any change is.
-pub fn voice_asker_may(line: &str) -> bool {
-    serde_json::from_str::<Value>(line.trim_end_matches(['\n', '\r']))
-        .ok()
-        .and_then(|value| value.as_object().cloned())
-        .is_some_and(|object| {
-            object.len() == 1
-                && object.iter().all(|(key, value)| {
-                    matches!(key.as_str(), "language" | "voice") && value.is_string()
-                })
-        })
+/// What the mind (`keys::MIND_UNIT`) may ask the helper: the person's town gone, exactly as the
+/// app sends it for none, and the kept logs gone. It can't set a town.
+pub fn mind_asker_may(line: &str) -> bool {
+    crate::kept_logs::asked(line)
+        || serde_json::from_str::<Value>(line.trim_end_matches(['\n', '\r']))
+            .is_ok_and(|value| value == json!({"owner_place": null}))
+}
+
+/// The kept logs gone ([`crate::kept_logs`]), by this program in a unit of its own, as [`System`]'s
+/// steps are: this helper's may not write where they are.
+pub fn forget_journal() -> Result<(), String> {
+    let this = std::env::current_exe().map_err(|error| error.to_string())?;
+    System::run(&this.to_string_lossy(), &["forget-journal"])
 }
 
 /// The reply to a restart or shutdown that `line` asks, read against
@@ -1242,16 +1139,6 @@ pub fn restart_when_rested(
     ears: &mut impl Ears,
     restart: impl FnOnce() -> Result<(), String>,
 ) -> String {
-    when_rested(ears, "pai.target", restart)
-}
-
-/// [`restart_when_rested`] for any `unit`, named in what it says: the
-/// voice after a new language too (#4473).
-pub fn when_rested(
-    ears: &mut impl Ears,
-    unit: &str,
-    restart: impl FnOnce() -> Result<(), String>,
-) -> String {
     let waited = match wait_for_rest(ears, pai_update::quiet::BETWEEN_TURNS, REST_MOST) {
         Ok(()) => "the voice rested".to_owned(),
         Err(why) => format!(
@@ -1260,8 +1147,8 @@ pub fn when_rested(
         ),
     };
     match restart() {
-        Ok(()) => format!("{waited}; {unit} restarted"),
-        Err(why) => format!("{waited}; {unit} could not be restarted: {why}"),
+        Ok(()) => format!("{waited}; pai.target restarted"),
+        Err(why) => format!("{waited}; pai.target could not be restarted: {why}"),
     }
 }
 
@@ -1359,11 +1246,6 @@ pub const STILL_HELD: &str = "an update was installing all along";
 pub const CLOSE_LOCK_MOST: Duration = Duration::from_secs(8);
 /// How often it looks for the lock meanwhile.
 pub const CLOSE_LOCK_EVERY: Duration = Duration::from_secs(1);
-/// The refusal of a change that restarts the voice while the lock is held
-/// past [`CLOSE_LOCK_MOST`]: by the change before it, still waiting for the
-/// voice to rest (at most [`REST_MOST`]), or by an update; which one is not
-/// told, so the words fit both.
-pub const STILL_APPLYING: &str = "the lamp is still applying a change; try again in a moment";
 /// The refusal while an update holds the lock past [`CLOSE_LOCK_MOST`].
 pub const CLOSE_INSTALLING: &str = "an update is installing: try again in a few minutes";
 /// Said when the drop-in is gone but pai-control did not stop (or, for the
@@ -1529,10 +1411,6 @@ pub fn answer_agent_on(
     })
 }
 
-/// Said when pai-peek's drop-in is gone but it did not stop (#5883).
-pub const MONITOR_MAY_STAY_OPEN: &str =
-    "the dev monitor is off, but its page may stay open until the lamp next restarts";
-
 /// systemd, as the change helper drives it for pai-control. Injected for tests.
 pub trait Systemd {
     /// `systemctl` with `args`; why not, when it failed.
@@ -1540,6 +1418,12 @@ pub trait Systemd {
     /// Whether a reader needs restoration if this transition stops it.
     fn active(&mut self, _unit: &str) -> Result<bool, String> {
         Err("service state query is unavailable".into())
+    }
+    /// Whether systemd has given up on `unit`: it failed and won't be
+    /// started again by itself. One that was stopped has not given up. A
+    /// systemd that can't be asked says nothing, and nobody is started.
+    fn gave_up(&mut self, _unit: &str) -> bool {
+        false
     }
     /// Whether `unit` is on this lamp at all, asked after its restart
     /// failed: false only when systemd has no such unit or it is masked, so
@@ -1578,6 +1462,15 @@ impl Systemd for Systemctl {
             "inactive" | "failed" | "deactivating" => Ok(false),
             _ => Err(format!("unknown active state for {unit}")),
         }
+    }
+    fn gave_up(&mut self, unit: &str) -> bool {
+        std::process::Command::new("/usr/bin/systemctl")
+            .args(["show", "--property=ActiveState", "--value", unit])
+            .output()
+            .is_ok_and(|output| {
+                output.status.success()
+                    && String::from_utf8_lossy(&output.stdout).trim() == "failed"
+            })
     }
     fn here(&mut self, unit: &str) -> Result<bool, String> {
         let output = std::process::Command::new("/usr/bin/systemctl")
@@ -1621,21 +1514,17 @@ impl Ears for Clock {
 }
 
 /// Developer access changed (installed-versus-legacy chosen under the updater
-/// lock), or developer access turned off while pai-control's drop-in is there, the
-/// local agent turned off while its drop-in is there, or the dev monitor
-/// (#5883) turned off while pai-peek's drop-in is there: the door is closed
+/// lock), or developer access turned off while pai-control's drop-in is there, or the
+/// local agent turned off while its drop-in is there: the door is closed
 /// before the app is told. lamp-update's lock first, at most
 /// [`CLOSE_LOCK_MOST`], else refused with nothing changed; then, holding it,
 /// the drop-in removed (developer off also the agent's), `daemon-reload` and
 /// `restart` of its unit (pai-control: with the drop-in gone it starts with
 /// the door shut and serves only the owner's side, so no computer can reach
-/// the lamp and the voice's yes records, skill runs and apps keep working;
-/// pai-peek, for the dev monitor, is stopped, and only once it stopped its
-/// kept turns removed, [`MONITOR_KEPT`], #9211: never before, since its stop
-/// writes the turns over since its last look), and only then the reply,
+/// the lamp and the voice's yes records, skill runs and apps keep working),
+/// and only then the reply,
 /// which this returns for the caller to write. A restart or stop that failed
-/// is said, never claimed closed; kept turns that could not be removed are
-/// said too ([`MONITOR_KEPT_STAYS`]). `None` when `line` is not such
+/// is said, never claimed closed. `None` when `line` is not such
 /// a request: it is answered by [`answer`] as any other.
 pub fn close_before_answer(
     line: &str,
@@ -1738,24 +1627,8 @@ pub fn close_before_answer(
                 // product needs of pai-control goes on without the door.
                 true,
             ),
-            Ok(Change::Monitor(false)) if there(&config.monitor_dropin) => (
-                vec![config.monitor_dropin.as_path()],
-                "the dev monitor",
-                PEEK_UNIT,
-                "pai-peek",
-                MONITOR_MAY_STAY_OPEN,
-                false,
-            ),
             _ => return None,
         };
-    // The dev monitor's kept turns (#9211): removed only once pai-peek
-    // stopped.
-    let kept_new = config.monitor_kept.with_extension("jsonl.new");
-    let after: Vec<&Path> = if unit == PEEK_UNIT {
-        vec![config.monitor_kept.as_path(), kept_new.as_path()]
-    } else {
-        Vec::new()
-    };
     let _held = match control_lock {
         Some(lock) => lock,
         None => match unlocked(ears, records, CLOSE_LOCK_EVERY, CLOSE_LOCK_MOST) {
@@ -1801,28 +1674,12 @@ pub fn close_before_answer(
             None,
         ));
     }
-    // Never before the stop: pai-peek writes the turns over since its last
-    // look as it stops. A stop that failed leaves them to its next start.
-    let mut kept_failed = None;
-    if stopped.is_ok() {
-        for file in after {
-            if there(file)
-                && let Err(error) = remove(file)
-            {
-                kept_failed.get_or_insert(error.kind());
-            }
-        }
-    }
-    let (data, said) = match (stopped, kept_failed) {
-        (Ok(()), Some(kind)) => (
-            json!({"on": false, "closed": true, "note": MONITOR_KEPT_STAYS}),
-            format!("{what} is off; {part} {did}; its kept turns could not be removed: {kind}"),
-        ),
-        (Ok(()), None) => (
+    let (data, said) = match stopped {
+        Ok(()) => (
             json!({"on": false, "closed": true}),
             format!("{what} is off; {part} {did}"),
         ),
-        (Err(why), _) => (
+        Err(why) => (
             json!({"on": false, "closed": false, "note": note}),
             format!("{what} is off; {part} did not {verb} ({why})"),
         ),
@@ -1830,10 +1687,9 @@ pub fn close_before_answer(
     let done = Done {
         data: data.clone(),
         restart_schedule: false,
-        restart_voice: false,
         restart_control: false,
-        restart_peek: false,
         restart_speaker: false,
+        publish: false,
         said,
     };
     Some((json!({ "done": data }), Some(done)))
@@ -1863,32 +1719,6 @@ pub fn restart_control_when_unlocked(
     {
         Ok(()) => "pai-control restarted on the developer setting".into(),
         Err(why) => format!("pai-control's restart failed: {why}"),
-    }
-}
-
-/// After the dev monitor was turned on and answered (#5883): as
-/// [`restart_control_when_unlocked`], for [`PEEK_UNIT`]. What happened, for
-/// the journal.
-pub fn restart_peek_when_unlocked(
-    ears: &mut impl Ears,
-    records: &pai_update::records::Records,
-    systemd: &mut impl Systemd,
-) -> String {
-    let _held = match unlocked(ears, records, UPDATE_LOOK_EVERY, QUIET_MOST) {
-        Ok(lock) => lock,
-        Err(why) => {
-            return format!(
-                "no lock within {} min ({why}); pai-peek follows the dev monitor when it next starts",
-                QUIET_MOST.as_secs() / 60
-            );
-        }
-    };
-    match systemd
-        .systemctl(&["daemon-reload"])
-        .and_then(|()| systemd.systemctl(&["restart", PEEK_UNIT]))
-    {
-        Ok(()) => "pai-peek restarted on the dev monitor".into(),
-        Err(why) => format!("pai-peek's restart failed: {why}"),
     }
 }
 
@@ -1948,7 +1778,7 @@ pub fn wait_for_rest(ears: &mut impl Ears, long: Duration, most: Duration) -> Re
 /// (`[a-z][a-z0-9_]{0,31}`), and refused, quiet can never be judged.
 pub const SUBSCRIBER: &str = "setup_change";
 
-/// The real bus: `voice/state`, `voice/heard` and `voice/said`.
+/// The real bus: `voice/state`, and where it is told that somebody talks ([`pai_update::quiet::SPEECH`]).
 pub struct BusEars {
     state: Option<pai_bus::Subscriber>,
     speech: Vec<pai_bus::Subscriber>,
@@ -1959,7 +1789,7 @@ impl BusEars {
     /// Subscribes under [`SUBSCRIBER`]; a topic that can't be subscribed to
     /// is said and left out, and quiet then cannot be judged.
     pub fn new(bus: &pai_bus::Bus, say: &mut dyn FnMut(&str)) -> Self {
-        use pai_msgs::{Speech, VoiceState};
+        use pai_msgs::VoiceState;
         let mut subscribe = |topic: &str, type_name: &str| match bus
             .subscribe_typed(topic, SUBSCRIBER, type_name)
         {
@@ -1970,9 +1800,9 @@ impl BusEars {
             }
         };
         let state = subscribe(VoiceState::TOPIC, VoiceState::TYPE);
-        let speech = Speech::TOPICS
+        let speech = pai_update::quiet::SPEECH
             .iter()
-            .filter_map(|topic| subscribe(topic, Speech::TYPE))
+            .filter_map(|(topic, type_name)| subscribe(topic, type_name))
             .collect();
         Self {
             state,
@@ -1999,15 +1829,17 @@ impl Ears for BusEars {
                             <= pai_update::quiet::STATE_LASTS.as_millis() as u64
                             && let Ok(said) = message.parse::<pai_msgs::VoiceState>()
                         {
-                            heard.push(Heard::State(said.state));
+                            heard.push(Heard::State(said.with_what_it_holds()));
                         }
                     }
                 }
                 None => std::thread::sleep(left.min(Duration::from_millis(250))),
             }
             for speech in &mut self.speech {
-                while let Ok(Some(_)) = speech.recv(Duration::ZERO) {
-                    heard.push(Heard::Speech);
+                while let Ok(Some(message)) = speech.recv(Duration::ZERO) {
+                    if pai_update::quiet::is_speech(&message) {
+                        heard.push(Heard::Speech);
+                    }
                 }
             }
             if std::time::Instant::now() >= until {

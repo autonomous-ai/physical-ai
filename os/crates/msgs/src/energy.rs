@@ -1,12 +1,13 @@
 //! How lively the owner's lamp moves (`character/energy`, #6893,
 //! `docs/chosen-voice.md`, "Energy"): one level kept with the character
 //! words, said by `pai-cloud` for the body. Level 1 is the lamp as it
-//! always moved.
+//! always moved; with no level kept it is level 3, a lamp that perks up
+//! and leans in as it listens (ruling 5, 23 Dec).
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
-/// The level kept now. None said, or none kept, is level 1.
+/// The level kept now. None kept is [`Energy::DEFAULT_LEVEL`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Energy {
     /// 1 (calm, as today) to 5 (lively).
@@ -18,7 +19,7 @@ pub struct Energy {
 impl Default for Energy {
     fn default() -> Self {
         Self {
-            level: 1,
+            level: Self::DEFAULT_LEVEL,
             chosen: false,
         }
     }
@@ -28,6 +29,11 @@ impl Energy {
     pub const TYPE: &str = "pai_msgs/Energy";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "character/energy";
+    /// The level of a lamp whose owner kept no words and chose none: 3,
+    /// the middle, where a standing head tilts as it listens and the arm
+    /// leans in (`pai_body::energy`). Level 1 sat still while it listened
+    /// (the night test of 23 Dec, `docs/chosen-voice.md`, "Energy").
+    pub const DEFAULT_LEVEL: u8 = 3;
 
     /// The newest replaces the last, at once on a change and at least every
     /// five seconds (`pai-cloud`'s `tell_energy`, #7438). A setting, not a
@@ -50,7 +56,7 @@ mod tests {
     fn the_level_is_declared_and_found() {
         assert_eq!(
             serde_json::to_string(&Energy::default()).unwrap(),
-            r#"{"level":1,"chosen":false}"#
+            r#"{"level":3,"chosen":false}"#
         );
         assert!(crate::declaration_of(Energy::TOPIC).is_some());
     }

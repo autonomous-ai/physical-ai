@@ -1,0 +1,13 @@
+{
+  "model": "lamp-talk",
+  "turns": [
+    {"when": "what is due:", "again": true, "first_ms": 200, "say": "no"},
+    {"when": "i'm winifred", "first_ms": 400, "calls": [{"name": "remember_face", "arguments": {"name": "Winifred", "said": "I'm Winifred."}}]},
+    {"role": "tool", "first_ms": 300, "every_ms": 20, "say": "Nice to meet you."},
+    {"when": "i'm cornelius", "first_ms": 400, "calls": [{"name": "remember_face", "arguments": {"name": "Cornelius", "said": "I'm Cornelius."}}]},
+    {"role": "tool", "first_ms": 300, "every_ms": 20, "say": "Nice to meet you."},
+    {"when": "morning", "first": "You saw who said this line: Winifred.", "again": true, "first_ms": 400, "every_ms": 20, "say": "Good morning, Winifred!"},
+    {"when": "morning", "first": "You saw who said this line: Cornelius.", "again": true, "first_ms": 400, "every_ms": 20, "say": "Good morning, Cornelius!"},
+    {"again": true, "first_ms": 400, "every_ms": 20, "say": "Good morning."}
+  ]
+}

@@ -10,8 +10,10 @@
 //! limit (Backend on #7347, live in production since 17 Nov).
 //!
 //! - **The reading** ([`Reading`]): the forwarder keeps the last value it
-//!   saw in [`FILE`] in its state folder ([`DIRECTORY`], `lampos`'s, the
-//!   user pai-skills runs as too), with the UTC day it was read on (the
+//!   saw in [`FILE`] in its own state folder ([`DIRECTORY`]), and pai-cloud
+//!   answers it on the bus's private [`SERVICE`], which pai-skills asks
+//!   ([`read_here`], #10709 A43); pai-skills never opens the file. The
+//!   reading holds the UTC day it was read on (the
 //!   day the allowance is counted in) and, for measuring a run, the day's
 //!   count of the agent's chat answers and their tokens, as the relay's
 //!   `usage` gives them. Numbers only: no word of a chat.
@@ -24,7 +26,8 @@
 //!   itself, and the forwarder only reads the header; it forwards every
 //!   request as before, the owner's own agent tasks included.
 //! - **Not known is let through:** no reading, one of another UTC day, a
-//!   2xx answer with no header (not limited), or a file that can't be read.
+//!   2xx answer with no header (not limited), or no answer on the bus
+//!   (pai-cloud down, or not on this lamp).
 //!   The relay's own limit still holds, and a broken reading must not stop
 //!   every skill for good.
 //! - **How fresh:** the reading is the forwarder's last answer's. The voice's
@@ -37,7 +40,7 @@ use std::{
     fs,
     io::{self, Read, Write},
     os::unix::fs::OpenOptionsExt,
-    path::{Path, PathBuf},
+    path::Path,
 };
 
 /// The voice's share: half the day. The lead's plan
@@ -52,12 +55,90 @@ pub const FILE: &str = "day-used.json";
 pub const HEADER: &str = "x-usage-day-used";
 /// The most bytes of [`FILE`] read.
 const MOST_BYTES: u64 = 4096;
+/// The reading on the bus (#10709 A43): pai-cloud's private service, one
+/// empty call, the [`Reading`] it keeps as the reply (`{}` when it has none).
+pub const SERVICE: &str = "cloud/day_used";
+/// The calls' type on the bus.
+pub const TYPE: &str = "pai_msgs/RelayDayUsed";
+/// pai-cloud's unit, as `pai`: the only server whose reply pai-skills takes.
+pub const SERVER: &[pai_bus::service::Writer] =
+    &[pai_bus::service::Writer::new("pai-cloud.service", "pai")];
+/// Who pai-cloud answers: pai-skills, as `pai` (off Linux, the developer's
+/// own processes too, as every private service there).
+#[cfg(target_os = "linux")]
+pub const CALLERS: &[pai_bus::service::Writer] =
+    &[pai_bus::service::Writer::new("pai-skills.service", "pai")];
+#[cfg(not(target_os = "linux"))]
+pub const CALLERS: &[pai_bus::service::Writer] = &[
+    pai_bus::service::Writer::new("pai-skills.service", "pai"),
+    pai_bus::service::Writer::same_user(),
+];
+/// How long pai-skills waits for the reading before a run: a local call,
+/// well under a run's own start. Past it, not known, so let through.
+pub const ASK_WITHIN: std::time::Duration = std::time::Duration::from_millis(500);
+
+/// pai-skills' calls to [`SERVICE`], set once at its start ([`ask_on`]).
+static CALLS: std::sync::OnceLock<pai_bus::service::Calls> = std::sync::OnceLock::new();
+
+/// pai-skills asks the reading on `bus` from now on ([`read_here`]).
+pub fn ask_on(bus: &pai_bus::Bus) {
+    let _ = CALLS.set(pai_bus::service::Calls::new_private_from(
+        bus, SERVICE, TYPE, "skills", SERVER,
+    ));
+}
+
+/// The reading `calls` gets from pai-cloud within `within`: `None` when
+/// nothing answers, the answer isn't a reading, or it holds none (`{}`).
+pub fn asked(calls: &pai_bus::service::Calls, within: std::time::Duration) -> Option<Reading> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static ASKED: AtomicU64 = AtomicU64::new(0);
+    let id = format!(
+        "{}.day-used.{}",
+        std::process::id(),
+        ASKED.fetch_add(1, Ordering::Relaxed)
+    );
+    let (reply, _) = calls
+        .call_attached(&id, &serde_json::json!({}), None, 0, within)
+        .ok()?;
+    if reply.as_object().is_some_and(serde_json::Map::is_empty) {
+        return None;
+    }
+    serde_json::from_value(reply).ok()
+}
+
+/// What pai-cloud answers a call with: the reading in its state folder
+/// `dir`, or `{}` with none.
+pub fn answer(dir: &Path) -> Value {
+    read(dir)
+        .and_then(|reading| serde_json::to_value(reading).ok())
+        .unwrap_or_else(|| serde_json::json!({}))
+}
+
+/// pai-cloud's side of [`SERVICE`]: each call answered with the reading in
+/// `dir` ([`answer`]), read fresh, until `stop`. A failed exchange (a caller
+/// gone) never stops it.
+pub fn serve(
+    mut server: pai_bus::service::Server,
+    dir: &Path,
+    stop: &std::sync::atomic::AtomicBool,
+) {
+    const TICK: std::time::Duration = std::time::Duration::from_millis(200);
+    while !stop.load(std::sync::atomic::Ordering::Acquire) {
+        match server.recv(TICK) {
+            Ok(Some(call)) => {
+                let _ = server.reply(call, Ok(answer(dir)));
+            }
+            Ok(None) => {}
+            Err(_) => std::thread::sleep(TICK),
+        }
+    }
+}
 const DAY_MS: u64 = 86_400_000;
 
 #[cfg(any(test, feature = "share-fixture"))]
 thread_local! {
     /// The folder [`FILE`] is read from in a test of this thread.
-    static DIRECTORY_HERE: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
+    static DIRECTORY_HERE: std::cell::RefCell<Option<std::path::PathBuf>> = const { std::cell::RefCell::new(None) };
 }
 
 /// The reading's folder for this test's thread alone: in
@@ -68,12 +149,11 @@ pub fn set_here(directory: Option<&Path>) {
     DIRECTORY_HERE.with(|here| *here.borrow_mut() = directory.map(Path::to_path_buf));
 }
 
-fn directory() -> PathBuf {
-    #[cfg(any(test, feature = "share-fixture"))]
-    if let Some(directory) = DIRECTORY_HERE.with(|here| here.borrow().clone()) {
-        return directory;
-    }
-    PathBuf::from(DIRECTORY)
+#[cfg(any(test, feature = "share-fixture"))]
+fn directory() -> std::path::PathBuf {
+    DIRECTORY_HERE
+        .with(|here| here.borrow().clone())
+        .unwrap_or_else(|| std::path::PathBuf::from(DIRECTORY))
 }
 
 /// The header's value as a share of the day used: a number from 0 to 1.
@@ -182,9 +262,15 @@ pub fn read(dir: &Path) -> Option<Reading> {
     serde_json::from_slice(&bytes).ok()
 }
 
-/// The reading in this process's folder ([`DIRECTORY`]).
+/// The reading as pai-skills knows it: asked of pai-cloud on the bus
+/// ([`ask_on`]), within [`ASK_WITHIN`]; `None` with no bus or no answer.
+/// In a test, the file in the thread's folder ([`set_here`]).
 pub fn read_here() -> Option<Reading> {
-    read(&directory())
+    #[cfg(any(test, feature = "share-fixture"))]
+    if DIRECTORY_HERE.with(|here| here.borrow().is_some()) {
+        return read(&directory());
+    }
+    asked(CALLS.get()?, ASK_WITHIN)
 }
 
 /// `reading` kept whole in `dir`'s [`FILE`], 0600: written beside it and
@@ -283,6 +369,85 @@ pub fn run_line(before: Option<&Reading>, after: Option<&Reading>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// pai-cloud answers pai-skills alone, as `pai`, and pai-skills takes
+    /// pai-cloud's replies alone, as `pai` (#10709 A43).
+    #[test]
+    fn the_day_used_is_pai_skills_asking_pai_cloud() {
+        assert!(
+            CALLERS
+                .iter()
+                .any(|writer| writer.unit == "pai-skills.service" && writer.user == "pai")
+        );
+        assert_eq!(
+            SERVER
+                .iter()
+                .map(|writer| (writer.unit, writer.user))
+                .collect::<Vec<_>>(),
+            [("pai-cloud.service", "pai")]
+        );
+    }
+
+    /// #10709 A43: pai-skills asks the reading of pai-cloud on the bus's
+    /// private `cloud/day_used`, and refuses a run by it as by the file.
+    /// Nothing kept is `{}`, not known; a caller pai-cloud doesn't name is
+    /// refused; with pai-cloud gone, not known, so the run is let through.
+    /// The callers and the server are [`CALLERS`]' and [`SERVER`]'s units as
+    /// root here: a test host has no `pai` user, and a writer whose user is
+    /// unknown matches nobody.
+    #[test]
+    fn the_reading_is_asked_of_pai_cloud_on_the_bus() {
+        use pai_bus::service::{Caller, Calls, Server, Writer};
+        const AS_ROOT: &[Writer] = &[Writer::new("pai-skills.service", "root")];
+        const SERVER_AS_ROOT: &[Writer] = &[Writer::new("pai-cloud.service", "root")];
+        use std::sync::{Arc, atomic::AtomicBool};
+        fn named(unit: &str) -> Caller {
+            Caller {
+                pid: std::process::id(),
+                uid: 0,
+                unit: Some(unit.into()),
+            }
+        }
+        // A short root: a Unix socket's address holds about 100 bytes.
+        let root = tempfile::tempdir_in(std::fs::canonicalize("/tmp").unwrap()).unwrap();
+        let state = tempfile::tempdir().unwrap();
+        let bus = pai_bus::Bus::new(root.path().join("bus")).unwrap();
+        let stop = Arc::new(AtomicBool::new(false));
+        let start = |caller: Caller| {
+            let server =
+                Server::bind_private_for_test(&bus, SERVICE, TYPE, "cloud", AS_ROOT, caller)
+                    .unwrap();
+            let (dir, stop) = (state.path().to_path_buf(), stop.clone());
+            std::thread::spawn(move || serve(server, &dir, &stop))
+        };
+        let asking = Calls::new_private_from_naming(
+            &bus,
+            SERVICE,
+            TYPE,
+            "skills",
+            SERVER_AS_ROOT,
+            Arc::new(|| Box::new(|_| Some(named("pai-cloud.service")))),
+        );
+        let wait = std::time::Duration::from_secs(3);
+        let serving = start(named("pai-skills.service"));
+        // Nothing kept yet: not known.
+        assert_eq!(asked(&asking, wait), None);
+        // The forwarder's reading, past the voice's share: refused.
+        keep(state.path(), &reading(Some(0.6))).unwrap();
+        let got = asked(&asking, wait).unwrap();
+        assert_eq!(got.used, Some(0.6));
+        assert!(refuses(Some(&got), DEFAULT_SHARE, NOW).is_some());
+        stop.store(true, std::sync::atomic::Ordering::Release);
+        serving.join().unwrap();
+        // pai-cloud gone: not known, let through.
+        assert_eq!(asked(&asking, std::time::Duration::from_millis(300)), None);
+        // A caller pai-cloud doesn't list is refused before it reads.
+        stop.store(false, std::sync::atomic::Ordering::Release);
+        let serving = start(named("pai-voice.service"));
+        assert_eq!(asked(&asking, wait), None);
+        stop.store(true, std::sync::atomic::Ordering::Release);
+        serving.join().unwrap();
+    }
 
     const NOW: u64 = 20_774 * DAY_MS + 3_600_000;
 

@@ -1,0 +1,16 @@
+# Somebody calls a sleeping lamp beside a television that never draws breath: the line isn't over for 9 s. It is awake once its name is read, and
+# not first at the line's end (3 of 37 wakings took 9 s and more, #13165, 30 Dec).
+asleep
+model lamp what time is it
+wait 500
+sounds 0.7
+wait 200
+line a
+wait 600
+words Hey Lamp,
+grows 250 Hey Lamp, what time is it and now the weather for Tuesday with rain in the north and some sun behind it later on in the day
+wait 2000
+over Hey Lamp, what time is it and now the weather for Tuesday with rain in the north and some sun behind it later on in the day
+wait 2500
+expect awake yes
+expect awake-in 800

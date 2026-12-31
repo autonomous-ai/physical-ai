@@ -45,6 +45,7 @@ use crate::{
     unit::{self, Program},
     world::{Clock, Disk, Ears, Systemd},
 };
+use pai_msgs::ActStatus;
 use ring::digest;
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -59,6 +60,8 @@ use std::{
 pub const OWN_UNIT: &str = "lamp-update.service";
 /// The voice: its restart boundary must still be quiet.
 pub const VOICE_UNIT: &str = "lamp-voice.service";
+/// The unit that says on `voice/state` whether the lamp is in a talk, without the old voice.
+const SPEAKS: &str = "pai-speak.service";
 /// Recovery: enabled by a round that adds it, never watched, started once
 /// after a round's watch passed.
 pub const RECOVER_UNIT: &str = "lamp-setup-recover.service";
@@ -507,7 +510,9 @@ pub(crate) fn observed_round(
         model_backs: Vec::new(),
         exit_notes: Vec::new(),
         aside: Vec::new(),
+        retiring: Vec::new(),
         stand_in_owed: false,
+        retired_owed: Vec::new(),
         stand_in_back: None,
         envelope: Vec::new(),
         setting_writes: Vec::new(),
@@ -540,6 +545,7 @@ pub(crate) fn observed_round(
                 if changes.is_empty()
                     && run.placings.is_empty()
                     && run.setting_writes.is_empty()
+                    && run.retiring.is_empty()
                     && !placing.as_ref().is_some_and(Placing::writes) =>
             {
                 Outcome::UpToDate(manifest.sequence)
@@ -557,6 +563,9 @@ pub(crate) fn observed_round(
                         .iter()
                         .map(|path| format!("{path}: the build's, by lamp-update-apply")),
                 );
+                lines.extend(run.retiring.iter().map(|aside| {
+                    format!("{}: retired, as install retires it (#13093)", aside.path)
+                }));
                 Outcome::Would(lines)
             }
             Err(outcome) => outcome,
@@ -754,9 +763,15 @@ struct Run<'r, 'w> {
     /// stand-in ([`Self::hatv2_aside`], #9865): journaled, and put back
     /// where they were with a build put back.
     aside: Vec<crate::records::SetAside>,
+    /// The units the product no longer carries that the build takes off this
+    /// lamp ([`retiring`], #13093): set aside with [`Self::aside`].
+    retiring: Vec<crate::records::SetAside>,
     /// The HAT v2 kit's reset stand-in, written back by a put-back, still to
     /// be started once the units are back (#9865).
     stand_in_owed: bool,
+    /// The retired units a put-back wrote back, enabled, still to be started
+    /// once the old units are back (#13093).
+    retired_owed: Vec<String>,
     /// The HAT v2 kit's reset stand-in's unit, written back from the records'
     /// `aside/` folder by this switch, whose Controls cannot read
     /// `button_chip` ([`Self::hatv2_back`], #9865): started once that
@@ -1189,6 +1204,7 @@ impl Run<'_, '_> {
             && !writes
             && self.placings.is_empty()
             && self.setting_writes.is_empty()
+            && self.retiring.is_empty()
         {
             // Nothing of this build is this lamp's to change: it runs it.
             if let Some(placing) = &placing {
@@ -1253,7 +1269,11 @@ impl Run<'_, '_> {
             return outcome;
         }
         self.phase("switching");
-        if changes.is_empty() && self.placings.is_empty() && self.setting_writes.is_empty() {
+        if changes.is_empty()
+            && self.placings.is_empty()
+            && self.setting_writes.is_empty()
+            && self.retiring.is_empty()
+        {
             if crate::rollout::ordinary_grant(&manifest)
                 && let Err(why) = crate::rollout::authorize(
                     self.config,
@@ -1281,11 +1301,16 @@ impl Run<'_, '_> {
     /// once it is written, never before (the reviewer on #2585).
     fn say_put_back(&mut self, steps: &[product_skills::Step]) {
         for step in steps {
-            if let product_skills::Act::PutBack(why) = step.act {
-                self.say(&format!(
+            match step.act {
+                product_skills::Act::PutBack(why) => self.say(&format!(
                     "put back {}: {why}; a core skill's files are the build's",
                     step.path
-                ));
+                )),
+                product_skills::Act::Remove => self.say(&format!(
+                    "took away {}: this build no longer brings its skill",
+                    step.path
+                )),
+                _ => {}
             }
         }
     }
@@ -1590,9 +1615,23 @@ impl Run<'_, '_> {
                 }) {
                     self.parts_owed(state, &manifest, &envelope)?;
                 }
-                if changes.is_empty() && self.setting_writes.is_empty() {
+                // A retired unit the round that took this build could not
+                // retire (its stop refused, or that round's updater older
+                // than this one): retired now, at the same build (#13093).
+                // Only a managed updater retires, so the units are read only
+                // then: a root of no units (the publisher's verify-only
+                // check) stays up to date without examining them.
+                if self.managed_updater() {
+                    let installed = installed_units(self.config).map_err(|error| {
+                        Outcome::Failed(format!("the units cannot be read: {error}"))
+                    })?;
+                    self.retiring = self.retiring_here(&manifest, &installed);
+                }
+                if changes.is_empty() && self.setting_writes.is_empty() && self.retiring.is_empty()
+                {
                     return Err(Outcome::UpToDate(manifest.sequence));
                 }
+                self.envelope = envelope.to_vec();
                 return Ok((manifest, changes, None));
             }
             if manifest.sequence < installed.sequence {
@@ -1735,10 +1774,23 @@ impl Run<'_, '_> {
             .filter_map(|path| self.image_restart(path))
             .map(str::to_owned)
             .collect();
+        // The units the product no longer carries, which `install` retires
+        // (#13093): never switched, so a build that still ships the old
+        // binary does not start it under the lamp's old unit. The switch sets
+        // each aside instead ([`Self::move_aside`]).
+        self.retiring = self.retiring_here(&manifest, &installed);
+        let kept: Vec<Installed> = installed
+            .iter()
+            .filter(|part| {
+                let path = format!("{}{}", self.config.units, part.unit);
+                !self.retiring.iter().any(|aside| aside.path == path)
+            })
+            .cloned()
+            .collect();
         let (changes, rollback_order) = plan(
             self.config,
             &manifest,
-            &installed,
+            &kept,
             &companions,
             &carried,
             &adding,
@@ -2057,6 +2109,21 @@ impl Run<'_, '_> {
             .ok()
             .and_then(|text| unit::linked_program(&text, &self.config.root))
             .is_some_and(|program| program.builds == own::FOLDER && program.binary == "lamp-update")
+    }
+
+    /// The units this round retires ([`retiring`], #13093): only on a lamp
+    /// installed as the product, as a round adds units
+    /// ([`Self::adding_units`]); a lamp of its own units keeps them.
+    fn retiring_here(
+        &self,
+        manifest: &Manifest,
+        installed: &[Installed],
+    ) -> Vec<crate::records::SetAside> {
+        if self.managed_updater() && installed.iter().all(|part| part.program.linked) {
+            retiring(self.config, manifest)
+        } else {
+            Vec::new()
+        }
     }
 
     /// The product's units this lamp lacks, which the build asks a round to
@@ -2456,7 +2523,16 @@ impl Run<'_, '_> {
 
     fn image_restart(&self, path: &str) -> Option<&'static str> {
         match image::restarts(path) {
-            Some("pai-voice.service") => Some(self.installed_name(VOICE_UNIT, "pai-voice.service")),
+            // Of the old voice, on a lamp that still has it.
+            Some("pai-sound.service")
+                if !self
+                    .config
+                    .on(&self.config.units)
+                    .join("pai-sound.service")
+                    .is_file() =>
+            {
+                Some(self.installed_name(VOICE_UNIT, "pai-voice.service"))
+            }
             other => other,
         }
     }
@@ -3065,11 +3141,15 @@ impl Run<'_, '_> {
         }
     }
 
-    /// An Update now's moment for the voice (#7517), once a round: up to
-    /// [`crate::update_now::GIVE_WAY_MOST`] for
-    /// [`crate::update_now::GIVE_WAY_QUIET`] of quiet, watched afresh, so a
-    /// voice talking with someone can say it is updating and end its turn.
-    /// A lamp asleep or muted is quiet at once. Past it, the switch goes on
+    /// The lamp's moment before the switch (#7517), once a round, up to
+    /// [`crate::update_now::GIVE_WAY_MOST`]. For a person's Update now the
+    /// lamp is asked to say that it is being updated, as any program asks it:
+    /// a line at `pai-act`, which tells how it goes. Said, the switch goes on
+    /// at once. Words once begun have the moment anew, to be said to their end, and
+    /// a lamp that isn't quiet as the moment ends gets it once more.
+    /// Not said (muted, the slide closed), or for Auto update, it goes on after
+    /// [`crate::update_now::GIVE_WAY_QUIET`] of quiet, watched afresh; a lamp
+    /// asleep or muted is quiet at once. Past the moment, the switch goes on
     /// anyway.
     fn give_way(&mut self) {
         if self.gave_way {
@@ -3084,12 +3164,77 @@ impl Run<'_, '_> {
         self.tell_waiting(Some(pai_msgs::UpdateRound::WAITING_GIVE_WAY));
         let start = self.world.clock.now_ms();
         self.quiet = Quiet::new(start);
-        let until = start + crate::update_now::GIVE_WAY_MOST.as_millis() as u64;
+        let most = crate::update_now::GIVE_WAY_MOST.as_millis() as u64;
+        let mut until = start + most;
+        // A lamp without the action layer has nobody to ask.
+        let mut telling = self.asked_now
+            && self.one_runs(&["pai-act.service"]) == Some(true)
+            && self.world.ears.ask_to_tell();
+        let (mut begun, mut longer) = (false, false);
         loop {
+            let now = self.world.clock.now_ms();
+            if telling {
+                // In the middle of an answer, its own turn comes as that one ends, and between the two the
+                // voice rests while the words are made: one moment more, by the quiet the switch asks anyway.
+                // A single one, as a broken voice may say for good that it speaks.
+                let quiet = self
+                    .quiet
+                    .for_at_least(crate::update_now::GIVE_WAY_QUIET, now);
+                if now >= until
+                    && self.quiet.seen(now)
+                    && quiet.is_err()
+                    && !std::mem::replace(&mut longer, true)
+                {
+                    until += most;
+                }
+                match self.world.ears.told() {
+                    Some(ActStatus::Done) => {
+                        self.say(&format!("{asked}: the lamp said so; switching"));
+                        break;
+                    }
+                    Some(ActStatus::Failed | ActStatus::Stopped) => telling = false,
+                    Some(ActStatus::Started) => {
+                        // The moment anew, to say it whole. Its last: a voice that broke in the middle tells no
+                        // end and is never quiet, and this update may be what mends it.
+                        if !std::mem::replace(&mut begun, true) {
+                            self.quiet = Quiet::new(now);
+                            until = now + most;
+                            longer = true;
+                        }
+                        // Silent though nobody told its end: there is no sentence left to cut.
+                        let quiet = crate::update_now::GIVE_WAY_QUIET;
+                        if self.quiet.for_at_least(quiet, now).is_ok() {
+                            self.say(&format!("{asked}: the lamp is silent; switching"));
+                            break;
+                        }
+                        if now >= until {
+                            self.world.ears.tell_no_more();
+                            self.say(&format!(
+                                "{asked}: begun, and no end of it in {} s; switching anyway",
+                                most / 1000
+                            ));
+                            break;
+                        }
+                        self.listen(LOOK_EVERY);
+                        continue;
+                    }
+                    Some(ActStatus::Waits) | None if now >= until => {
+                        self.world.ears.tell_no_more();
+                        self.say(&format!(
+                            "{asked}: not said in {} s; switching anyway",
+                            (until - start) / 1000
+                        ));
+                        break;
+                    }
+                    Some(ActStatus::Waits) | None => {
+                        self.listen(LOOK_EVERY);
+                        continue;
+                    }
+                }
+            }
             if !self.voice_running() {
                 break;
             }
-            let now = self.world.clock.now_ms();
             match self
                 .quiet
                 .for_at_least(crate::update_now::GIVE_WAY_QUIET, now)
@@ -3101,7 +3246,7 @@ impl Run<'_, '_> {
                 Err(why) if now >= until => {
                     self.say(&format!(
                         "{asked}: no quiet in {} s ({why}); switching anyway",
-                        crate::update_now::GIVE_WAY_MOST.as_secs()
+                        (until - start) / 1000
                     ));
                     break;
                 }
@@ -3128,16 +3273,24 @@ impl Run<'_, '_> {
     /// known counts as running.
     fn voice_running(&mut self) -> bool {
         let voice = self.installed_name(VOICE_UNIT, "pai-voice.service");
-        self.world
-            .systemd
-            .states(&[voice.to_owned()])
-            .map(|states| {
-                states.iter().any(|state| {
-                    state.unit == voice
-                        && !matches!(state.active.as_str(), "inactive" | "failed" | "")
-                })
-            })
-            .unwrap_or(true)
+        self.one_runs(&[voice, SPEAKS]).unwrap_or(true)
+    }
+
+    /// Whether a talk goes through several programs, as it does without the old voice. Not known
+    /// counts as yes.
+    fn talk_in_parts(&mut self) -> bool {
+        let voice = self.installed_name(VOICE_UNIT, "pai-voice.service");
+        !self.one_runs(&[voice]).unwrap_or(false)
+    }
+
+    /// Whether any of `units` runs; None when systemd doesn't say.
+    fn one_runs(&mut self, units: &[&str]) -> Option<bool> {
+        let units: Vec<String> = units.iter().map(|unit| (*unit).to_owned()).collect();
+        let states = self.world.systemd.states(&units).ok()?;
+        Some(states.iter().any(|state| {
+            units.contains(&state.unit)
+                && !matches!(state.active.as_str(), "inactive" | "failed" | "")
+        }))
     }
 
     /// Waits for `long` of quiet, at most `within`. Ok, or why not. With
@@ -3198,13 +3351,15 @@ impl Run<'_, '_> {
     /// `install::SECOND` at `install::SECOND_PATH`, as `install` writes its
     /// private settings (`install::settings_with_mode`, 0600, the same
     /// records): written when missing or still install's own and not the
-    /// build's, and a lamp's own kept. Only when the build's voice unit
+    /// build's, and a lamp's own kept. Only when a unit of the build
     /// names that file.
     fn place_second(&mut self, state: &mut State, changes: &[Change]) -> Result<(), String> {
         let named = changes.iter().any(|change| {
-            matches!(change.unit.as_str(), VOICE_UNIT | "pai-voice.service")
-                && unit::environment(&change.after, crate::install::SECOND_CONFIG_ENV).as_deref()
-                    == Some(crate::install::SECOND_PATH)
+            unit::environment(&change.after, crate::install::SECOND_CONFIG_ENV).as_deref()
+                == Some(crate::install::SECOND_PATH)
+                || change.after.lines().any(|line| {
+                    line.strip_prefix("LoadCredential=second:") == Some(crate::install::SECOND_PATH)
+                })
         });
         if !named {
             return Ok(());
@@ -3323,12 +3478,23 @@ impl Run<'_, '_> {
             .contains(&aside.path.as_str())
             {
                 "#9865"
+            } else if retired_unit(self.config, &aside.path).is_some() {
+                "#13093"
             } else {
                 "#7946"
             };
             match put {
                 Ok(()) => {
                     stand_in |= aside.path == crate::hatv2_buttons::STAND_IN_PATH;
+                    // A retired unit that ran when it was set aside is
+                    // started again: the build before needs it (#13093). One
+                    // that did not (stopped by a split voice's Conflicts=) is
+                    // left so, or it would stop the units it conflicts with.
+                    if let Some(unit) = retired_unit(self.config, &aside.path)
+                        && aside.active
+                    {
+                        self.retired_owed.push(unit.to_owned());
+                    }
                     self.say(&format!(
                         "{} is put back where it was ({issue})",
                         aside.path
@@ -3511,6 +3677,7 @@ impl Run<'_, '_> {
                     .then(|| crate::records::SetAside {
                         path: format!("{folder}/{name}"),
                         text,
+                        active: false,
                     })
             })
             .collect();
@@ -3520,21 +3687,32 @@ impl Run<'_, '_> {
 
     /// The HAT v2 kit's reset stand-in written back by a put-back, started
     /// again once the units are back (#9865): its start count reset first,
-    /// so a start that waited on Controls' line can't have ended it. What
-    /// fails is said, as the rest of a put-back's troubles.
+    /// so a start that waited on Controls' line can't have ended it. So is
+    /// each retired unit a put-back wrote back (#13093). What fails is said,
+    /// as the rest of a put-back's troubles.
     fn start_owed_stand_in(&mut self) -> Option<String> {
-        if !std::mem::take(&mut self.stand_in_owed) {
-            return None;
-        }
-        let unit = crate::hatv2_buttons::STAND_IN;
-        let _ = self.world.systemd.reset_failed(unit);
-        match self.world.systemd.start_unit(unit) {
-            Ok(()) => {
-                self.say(&format!("{unit} is started again (#9865)"));
-                None
+        let mut troubles = Vec::new();
+        let stand_in = std::mem::take(&mut self.stand_in_owed)
+            .then_some(crate::hatv2_buttons::STAND_IN.to_owned());
+        let owed: Vec<String> = std::mem::take(&mut self.retired_owed)
+            .into_iter()
+            .chain(stand_in)
+            .collect();
+        for unit in owed {
+            let _ = self.world.systemd.reset_failed(&unit);
+            match self.world.systemd.start_unit(&unit) {
+                Ok(()) => self.say(&format!(
+                    "{unit} is started again ({})",
+                    if unit == crate::hatv2_buttons::STAND_IN {
+                        "#9865"
+                    } else {
+                        "#13093"
+                    }
+                )),
+                Err(why) => troubles.push(format!("{unit} cannot be started again: {why}")),
             }
-            Err(why) => Some(format!("{unit} cannot be started again: {why}")),
         }
+        (!troubles.is_empty()).then(|| troubles.join("; "))
     }
 
     /// Whether the Controls this switch restarts reads `button_chip`, so BT_3
@@ -3751,6 +3929,7 @@ impl Run<'_, '_> {
                     aside.push(crate::records::SetAside {
                         path: v2::KIT_PINS.to_owned(),
                         text: kit,
+                        active: false,
                     });
                     Some(given)
                 }
@@ -3773,6 +3952,7 @@ impl Run<'_, '_> {
             aside.push(crate::records::SetAside {
                 path: v2::STAND_IN_PATH.to_owned(),
                 text,
+                active: false,
             });
         }
         aside
@@ -3780,8 +3960,8 @@ impl Run<'_, '_> {
 
     /// Each of [`Self::aside`] copied into the records' `aside/` folder, then
     /// taken from its place: never deleted. One journal line each, no values.
-    /// The kit's reset stand-in is stopped first; the kit's pins are not
-    /// taken but given HAT v2's buttons in their place.
+    /// The kit's reset stand-in, and a retired unit, are stopped first; the
+    /// kit's pins are not taken but given HAT v2's buttons in their place.
     fn move_aside(&mut self) -> Result<(), String> {
         let kept = self.records.folder().join("aside");
         for aside in self.aside.clone() {
@@ -3789,6 +3969,19 @@ impl Run<'_, '_> {
             let given = (aside.path == crate::hatv2_buttons::KIT_PINS)
                 .then(|| crate::hatv2_buttons::given_text(&aside.text, true))
                 .flatten();
+            let retired = retired_unit(self.config, &aside.path);
+            if let Some(unit) = retired
+                && let Err(why) = self.world.systemd.stop(unit)
+            {
+                // As `install`: an old part not stopped never holds up the
+                // build. It is left as it is, and the next round tries again.
+                self.say(&format!(
+                    "{unit} is not stopped ({why}); it is left as it is, and retired by a later round"
+                ));
+                self.aside.retain(|kept| kept.path != aside.path);
+                self.retiring.retain(|kept| kept.path != aside.path);
+                continue;
+            }
             if stand_in {
                 self.world
                     .systemd
@@ -3819,6 +4012,8 @@ impl Run<'_, '_> {
             }
             let why = if stand_in {
                 "the build's Controls reading BT_3, the reset, itself (#9865)"
+            } else if retired.is_some() {
+                "stopped: the build no longer carries it, and install retires it (#13093)"
             } else {
                 "the build's pai-body taking the servo's own acceleration cap (#7946)"
             };
@@ -3829,6 +4024,73 @@ impl Run<'_, '_> {
             ));
         }
         Ok(())
+    }
+
+    /// What `install` takes away with a retired unit, once this kept build
+    /// retired it ([`Self::retiring`]) and no put-back can need it (#13093):
+    /// its enabling links and the aliases that name it, as `systemctl
+    /// disable` would, then its drop-ins and its program's folders
+    /// ([`crate::install::RETIRED`]). What cannot go is said; a `.wants`
+    /// folder left empty goes too.
+    // ponytail: a cut between the journal's clearing and this leaves these
+    // behind, naming no unit file; `install` keys on the file and skips them.
+    fn finish_retired(&mut self) {
+        let units = self.config.on(&self.config.units);
+        for aside in std::mem::take(&mut self.retiring) {
+            let Some((unit, folders)) = crate::install::RETIRED
+                .iter()
+                .find(|(name, _)| Some(*name) == retired_unit(self.config, &aside.path))
+            else {
+                continue;
+            };
+            let aliases = fs::read_dir(&units)
+                .into_iter()
+                .flatten()
+                .flatten()
+                .filter(|entry| {
+                    fs::read_link(entry.path())
+                        .is_ok_and(|to| to.file_name().is_some_and(|name| name == *unit))
+                });
+            let links: Vec<PathBuf> = added::wants(unit, &aside.text)
+                .unwrap_or_default()
+                .iter()
+                .map(|link| self.config.on(link))
+                .chain(aliases.map(|entry| entry.path()))
+                .collect();
+            let mut troubles = Vec::new();
+            for path in links {
+                if !fs::symlink_metadata(&path).is_ok_and(|meta| meta.file_type().is_symlink()) {
+                    continue;
+                }
+                match fs::remove_file(&path) {
+                    Ok(()) => {
+                        if let Some(folder) = path.parent()
+                            && folder != units
+                        {
+                            let _ = fs::remove_dir(folder);
+                        }
+                    }
+                    Err(error) => troubles.push(format!("{}: {error}", path.display())),
+                }
+            }
+            let drop_ins = format!("{}{unit}.d", self.config.units);
+            for gone in std::iter::once(drop_ins.as_str()).chain(folders.iter().copied()) {
+                match fs::remove_dir_all(self.config.on(gone)) {
+                    Err(error) if error.kind() != io::ErrorKind::NotFound => {
+                        troubles.push(format!("{gone}: {error}"));
+                    }
+                    _ => {}
+                }
+            }
+            self.say(&if troubles.is_empty() {
+                format!(
+                    "{unit} retired: stopped, and removed with its links, its drop-ins and {} (#13093)",
+                    if folders.is_empty() { "no folder".to_owned() } else { folders.join(" and ") }
+                )
+            } else {
+                format!("{unit} retired, but not all of it went: {}", troubles.join("; "))
+            });
+        }
     }
 
     /// The exit notes a switch owes, as lamp paths: install's
@@ -4117,6 +4379,40 @@ impl Run<'_, '_> {
         }
         self.aside = self.acceleration_drop_ins(&changes);
         self.aside.extend(self.hatv2_aside(&changes));
+        // Each retired unit as it runs now: a put-back starts only those.
+        let retired: Vec<String> = self
+            .retiring
+            .iter()
+            .filter_map(|aside| retired_unit(self.config, &aside.path))
+            .map(str::to_owned)
+            .collect();
+        if !retired.is_empty() {
+            let states = match self.world.systemd.states(&retired) {
+                Ok(states) => states,
+                Err(why) => return Outcome::Failed(format!("systemd cannot be asked: {why}")),
+            };
+            for aside in &mut self.retiring {
+                let unit = retired_unit(self.config, &aside.path);
+                // Wanted: running, starting, or in its `Restart=` backoff, or
+                // enabled and failed. One a `Conflicts=` stopped (inactive,
+                // its run a success) is not, and stays stopped.
+                let enabled = unit.is_some_and(|unit| {
+                    added::wants(unit, &aside.text).is_ok_and(|links| {
+                        links
+                            .iter()
+                            .any(|link| fs::symlink_metadata(self.config.on(link)).is_ok())
+                    })
+                });
+                aside.active = states.iter().any(|state| {
+                    Some(state.unit.as_str()) == unit
+                        && (state.running()
+                            || state.active == "activating"
+                            || state.sub == "auto-restart"
+                            || (enabled && state.failed_start()))
+                });
+            }
+        }
+        self.aside.extend(self.retiring.clone());
         self.stand_in_back = self.hatv2_back(&changes);
         // Only now have fetch, compatibility, quiet and reset checks passed.
         // Spend before the journal: even a cut between the two writes cannot
@@ -4177,7 +4473,9 @@ impl Run<'_, '_> {
             stand_in_back: self.stand_in_back.is_some(),
             refusing: None,
         };
-        let keep = if handover {
+        // A switch that only retires (#13093) changes no unit's build: the
+        // units kept from before stay the way back.
+        let keep = if handover || backs.is_empty() {
             Ok(())
         } else {
             self.records.keep_previous(&previous)
@@ -4316,6 +4614,18 @@ impl Run<'_, '_> {
             }
             _ => false,
         };
+        // Without the old voice a talk goes through several parts, and one more can be added. So the
+        // quiet moment is judged once, before the first part restarts, whichever it is, and they all
+        // restart in it.
+        let restarts = |back: &Back| back.was_active && !unrestarted.contains(&back.unit);
+        if voice_at.is_none() && backs.iter().any(restarts) && self.talk_in_parts() {
+            self.listen(Duration::ZERO);
+            if let Err(why) =
+                self.wait_quiet(self.quiet_needed(), self.config.quiet_wait, false, false)
+            {
+                return self.put_back(state, &build, &backs, None, why, String::new());
+            }
+        }
         let mut watches = Vec::new();
         for at in 0..backs.len() {
             if !backs[at].was_active || unrestarted.contains(&backs[at].unit) {
@@ -4436,6 +4746,7 @@ impl Run<'_, '_> {
         }
         self.start_recover_if_enabled();
         self.start_added(&backs, build.sequence);
+        self.finish_retired();
         self.prune(state);
         match held {
             Some(why) => {
@@ -4932,7 +5243,9 @@ impl Run<'_, '_> {
 
     /// The units written back, then those restarted on the new build
     /// restarted again in the saved old units' startup dependency order.
-    /// Voice waits for two turns' gap unless it is what failed. Every unit
+    /// Voice waits for two turns' gap unless it is what failed. Without the old
+    /// voice what failed comes first and at once, and the others together in
+    /// such a gap. Every unit
     /// is tried, whatever happens to one, and parts are restarted even when
     /// a file could not be put back. An invalid ordering is refused before
     /// any restoration write, retaining the journal and its recovery prefix.
@@ -4944,7 +5257,7 @@ impl Run<'_, '_> {
         failed: Option<&str>,
         pins: &BTreeMap<String, String>,
     ) -> (Result<(), String>, String, bool) {
-        let again = match self.restore_order(backs) {
+        let mut again = match self.restore_order(backs) {
             Ok(again) => again,
             Err(why) => return (Err(why), String::new(), false),
         };
@@ -4962,6 +5275,11 @@ impl Run<'_, '_> {
         };
         troubles.extend(skills.err());
         let mut watches = Vec::new();
+        let mut talk_judged = !self.talk_in_parts();
+        if !talk_judged {
+            // A part that is broken never waits behind one that is well: it is put back first, by itself.
+            again.sort_by_key(|back| failed != Some(back.unit.as_str()));
+        }
         for back in again {
             // Recovery's journal truthfully retains was_active, even when
             // Setup completed while fetching. Recheck its restored product
@@ -4973,9 +5291,12 @@ impl Run<'_, '_> {
                 self.say("setup is complete; restoring its files needs no restart");
                 continue;
             }
-            if matches!(back.unit.as_str(), VOICE_UNIT | "pai-voice.service")
-                && failed != Some(back.unit.as_str())
-            {
+            let voice = matches!(back.unit.as_str(), VOICE_UNIT | "pai-voice.service")
+                && failed != Some(back.unit.as_str());
+            // Without the old voice the parts that are well are put back together, in one quiet moment.
+            let first =
+                failed != Some(back.unit.as_str()) && !std::mem::replace(&mut talk_judged, true);
+            if voice || first {
                 // A voice that is well is not cut off mid-sentence.
                 self.listen(Duration::ZERO);
                 let within = self.config.quiet_wait;
@@ -5547,6 +5868,9 @@ fn describe(
                 lines.push(format!("product skills: put back {} ({why})", step.path));
             }
             product_skills::Act::Record => {}
+            product_skills::Act::Remove => {
+                lines.push(format!("product skills: take away {}", step.path));
+            }
         }
     }
     for placing in placings {
@@ -5568,9 +5892,14 @@ fn describe(
 }
 
 /// Each product skill's file written or found already the build's, as
-/// install records its own: the build's before at the next round.
+/// install records its own: the build's before at the next round. One taken
+/// away has no record left.
 fn record_skills(state: &mut State, steps: &[product_skills::Step]) {
     for step in steps {
+        if step.act == product_skills::Act::Remove {
+            product_skills::forget(&mut state.settings, &step.path);
+            continue;
+        }
         state
             .settings
             .insert(step.path.clone(), step.sha256.clone());
@@ -5612,6 +5941,51 @@ fn installed_units(config: &Config) -> io::Result<Vec<Installed>> {
     }
     found.sort_by(|a, b| a.unit.cmp(&b.unit));
     Ok(found)
+}
+
+/// The units of [`crate::install::RETIRED`] still on this lamp, each as it is,
+/// when `manifest` is a product build that does not carry it (#13093): a round
+/// retires them as `install` does, so a lamp that only takes rounds ends with
+/// the units a fresh install has. A linked unit file is not this program's.
+fn retiring(config: &Config, manifest: &Manifest) -> Vec<crate::records::SetAside> {
+    if !manifest
+        .units
+        .iter()
+        .any(|unit| unit.lamp == manifest::PRODUCT_LAMP)
+    {
+        return Vec::new();
+    }
+    crate::install::RETIRED
+        .iter()
+        .filter(|(name, _)| {
+            !manifest
+                .units
+                .iter()
+                .any(|unit| unit.unit == manifest::manifest_name(name))
+        })
+        .filter_map(|(name, _)| {
+            let path = format!("{}{name}", config.units);
+            let file = config.on(&path);
+            if !fs::symlink_metadata(&file).ok()?.file_type().is_file() {
+                return None;
+            }
+            let text = fs::read_to_string(file).ok()?;
+            Some(crate::records::SetAside {
+                path,
+                text,
+                active: false,
+            })
+        })
+        .collect()
+}
+
+/// The retired unit ([`crate::install::RETIRED`]) a set-aside file is, if it
+/// is one: stopped before it goes, started again when it is put back.
+fn retired_unit(config: &Config, path: &str) -> Option<&'static str> {
+    crate::install::RETIRED
+        .iter()
+        .map(|(name, _)| *name)
+        .find(|name| path == format!("{}{name}", config.units))
 }
 
 /// A part's templates, sockets and timers on this lamp (crate::companion):
@@ -6496,28 +6870,20 @@ mod tests {
         }
     }
 
-    /// A lamp whose voice folder was made before the voice's same-voice
-    /// check shipped took every round after it with only what was already
-    /// beside the voice, so the check never arrived (lamp-06c1 on build
-    /// 11091, 10 Nov): a round puts a tool the build carries beside its part,
-    /// as install does.
+    /// A lamp whose folder of a part was made before a tool of it shipped took
+    /// every round after it with only what was already beside the part, so the
+    /// tool never arrived (the same-voice check on lamp-06c1, build 11091, 10
+    /// Nov): a round puts a tool the build carries beside its part, as install
+    /// does.
     #[test]
     fn a_round_puts_a_carried_tool_beside_its_part() {
         check_carried_tools(
-            "/opt/lampOS/voice/",
-            "lamp-voice",
-            "lamp-turn-end",
-            "lamp-same-voice",
-            "lamp-body-measure",
-            "pai-same-voice",
-        );
-        check_carried_tools(
-            "/opt/pai/voice/",
-            "pai-voice",
-            "pai-turn-end",
-            "pai-same-voice",
+            "/opt/pai/body/",
+            "pai-body",
+            "pai-body-mood",
             "pai-body-measure",
-            "lamp-same-voice",
+            "pai-turn-end",
+            "lamp-body-measure",
         );
     }
 
@@ -6557,7 +6923,9 @@ mod tests {
         };
         let wants = wants_of(&config(folder.path()), &files, &BTreeMap::new(), &program).unwrap();
         let names: Vec<&str> = wants.iter().map(|want| want.name.as_str()).collect();
-        assert_eq!(names, [same, turn, voice]);
+        let mut beside = [same, turn, voice];
+        beside.sort_unstable();
+        assert_eq!(names, beside);
         assert!(
             wants
                 .iter()
@@ -6572,6 +6940,8 @@ mod tests {
             .collect();
         let wants = wants_of(&config(folder.path()), &older, &BTreeMap::new(), &program).unwrap();
         let names: Vec<&str> = wants.iter().map(|want| want.name.as_str()).collect();
-        assert_eq!(names, [turn, voice]);
+        let mut beside = [turn, voice];
+        beside.sort_unstable();
+        assert_eq!(names, beside);
     }
 }

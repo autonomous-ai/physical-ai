@@ -4,6 +4,8 @@ name: V2 image builder
 # temporary files, without building an OS image, attaching a disk or publishing.
 on:
   pull_request:
+    # Not on Brain v3's pull requests (23 Dec, the CI jam: 473 runs queued); main's trains run it.
+    branches: ['lamp-voice', 'main']
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
       - 'robots/lamp/imager/**'

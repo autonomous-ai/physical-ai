@@ -18,7 +18,13 @@ use ring::{
     signature::{ED25519, Ed25519KeyPair, KeyPair, UnparsedPublicKey},
 };
 use serde::Deserialize;
-use std::{fs, path::Path, process::Command};
+use std::{
+    fs, io,
+    path::Path,
+    process::Command,
+    thread,
+    time::{Duration, Instant},
+};
 
 /// 7071's `FORMAT`, `UPDATER`, `ENVELOPE`, `MOST_ENVELOPE_BYTES` and
 /// `MOST_FILE_BYTES`.
@@ -122,6 +128,23 @@ fn a_build_published_as_ci_does_is_climbed_by_7071s_updater() {
         fs::write(stage.join(name), format!("{name}, built for this test\n")).unwrap();
     }
     published_and_climbed(dir.path(), &stage, FILES_URL, &[]);
+}
+
+/// `climbed` is written by this process: a program another test starts meanwhile holds that
+/// descriptor until its own exec, and starting the copy then fails with "Text file busy".
+/// Starting again is the answer; bounded, so a real failure still shows.
+fn busy_retried<T>(mut start: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+    let until = Instant::now() + Duration::from_secs(10);
+    loop {
+        match start() {
+            Err(error)
+                if error.kind() == io::ErrorKind::ExecutableFileBusy && Instant::now() < until =>
+            {
+                thread::sleep(Duration::from_millis(10));
+            }
+            result => return result,
+        }
+    }
 }
 
 /// Publishes the binaries in `stage` as CI does, with `more` options to
@@ -307,7 +330,8 @@ fn the_updater_7071_climbs_to_for_a_build_writing_store_env_is_not_held_for_the_
     fs::create_dir(&channel).unwrap();
     fs::copy(stage.join(ENVELOPE), channel.join(ENVELOPE)).unwrap();
 
-    let out = Command::new(&climbed)
+    let mut check = Command::new(&climbed);
+    check
         .args([
             "check",
             "--channel-url",
@@ -318,9 +342,8 @@ fn the_updater_7071_climbs_to_for_a_build_writing_store_env_is_not_held_for_the_
             root.to_str().unwrap(),
         ])
         .env("LAMP_UPDATE_SELF", "on")
-        .env("LAMP_UPDATE_APPLY", "on")
-        .output()
-        .unwrap();
+        .env("LAMP_UPDATE_APPLY", "on");
+    let out = busy_retried(|| check.output()).unwrap();
     let said = format!(
         "{}{}",
         String::from_utf8_lossy(&out.stdout),

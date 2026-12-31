@@ -9,11 +9,12 @@ import time
 
 ROOT = Path("/smoke")
 PRODUCT = ROOT / "product"
-DAEMONS = """actions control expression health memory mood npu
-policy schedule seen skills tasks update world""".split()
+DAEMONS = """act control expression health light memory npu
+schedule seen skills tasks update world
+attention gate learn posture""".split()
 ONESHOTS = "apps-folders apps-start region".split()
-# addons and peek are disabled without owner drop-ins. play is a compatibility stub.
-CLEAN_EXIT = {"addons", "peek", "play"}
+# play is a compatibility stub.
+CLEAN_EXIT = {"play"}
 RECOVERY = {"update", "update-apply", "update-back"}
 UPDATE_ROOT = Path("/opt/lampOS/update")
 UPDATE_KEY = Path("/etc/lampOS/update/key.pub")
@@ -27,17 +28,26 @@ EXCLUDED = {
     "eyes": "USB camera and vision models",
     "eyes-camera-helper": "USB camera (the eyes' camera helper, #11729)",
     "name": "mic2 and wake models",
-    "voice": "ALSA capture, playback and provisioned voice",
+    "sound": "ALSA capture and playback",
+    "hear": "provisioned speech to text, and pai-sound's microphone",
+    "speak": "provisioned voice, and pai-sound's speaker",
+    "stop": "the stop word's model, and pai-sound's microphone",
+    "same-voice": "the voices' model, which comes by itself",
+    "mind": "provisioned voice settings and key (second.json)",
+    "thought": "provisioned voice settings and key (second.json)",
     "waking": "boot LED ring",
     "bridge": "developer kit only, no developer drop-in",
     "cloud": "paired backend, voice credential and installed build state",
     "services": "paired backend and voice credential",
     "phonon": "owner-provided phonon.voice",
     "setup": "unpaired boot only, requires setup and reset plans",
+    "setup-language": "setup's own settings (serve.json)",
+    "setup-meeting": "a new lamp's own file (meeting.json), beside setup's settings",
     "setup-recover": "provisioned Wi-Fi hotspot",
     "setup-reset": "device-specific reset plan",
+    "setup-settings": "set-up lamps only, with setup's own settings (serve.json)",
     "setup-wifi-restore": "saved WLAN configuration",
-    "records": "requires a real voice service invocation ID even when inactive",
+    "search": "the search token pai-cloud makes",
     "selftest": "first-boot board diagnostic waits for voice and reads /dev/kmsg",
     "update-apply": "requires a staged update transaction",
     "update-back": "requires a rollback transaction",
@@ -120,12 +130,10 @@ def install():
     run("install", "-d", "-o", account, "-g", account, "-m", "0700", setup)
     (setup / "done").touch()
     etc = Path("/etc/pai" if layout == "pai" else "/etc/lampOS")
-    for name in ("expression", "controls", "controls-pins", "records"):
-        folder = etc if name == "records" else etc / name.split("-")[0]
+    for name in ("expression", "controls", "controls-pins"):
+        folder = etc / name.split("-")[0]
         put(PRODUCT / "settings" / f"{name}.json", folder / f"{name}.json")
     (etc / "zone.env").write_text(f"{setting}_ZONE=UTC\n{setting}_UTC_OFFSET_MINUTES=0\n")
-    (etc / "policy").mkdir()
-    (etc / "policy/jev.key").write_text("offline-smoke\n")
     put(PRODUCT / "settings/var/lib/lampOS/skills/store-key.pub", etc / "skills/store-key.pub")
     # Offline fixture only. No production key or network is available to the updater.
     UPDATE_KEY.parent.mkdir(parents=True)
@@ -197,6 +205,17 @@ def completed(row):
             and int(row.get("ExecMainStartTimestampMonotonic", "0")) > 0)
 
 
+def count(names):
+    """Leaves for report.py how many units systemd really started, and how many the build has."""
+    rows = snapshot(names)
+    started = sum(row.get("ActiveState") == "active"
+                  or int(row.get("ExecMainStartTimestampMonotonic") or "0") > 0
+                  for row in rows.values())
+    built = sum(path.suffix in (".service", ".socket") for path in PRODUCT.iterdir())
+    (ROOT / "count").write_text(f"{started} {built}\n")
+    print("STARTED", started, "of", built, "service and socket units", flush=True)
+
+
 def main():
     services, once, sockets, skip = inventory(PRODUCT)
     for name, reason in sorted(skip.items()):
@@ -218,7 +237,10 @@ def main():
         else:
             print("PASS", unit, "expected clean exit" if clean_exit else "oneshot")
     names = sockets + services
-    start = subprocess.run(["systemctl", "start", *services], timeout=60)
+    try:
+        start = subprocess.run(["systemctl", "start", *services], timeout=60)
+    finally:
+        count(names + once)
     failed.update(monitor(names))
     for name in sorted(failed):
         subprocess.run(["journalctl", "-b", "-u", name, "-n", "100", "--no-pager"], timeout=10)

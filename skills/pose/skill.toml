@@ -9,20 +9,17 @@ kind = "core"
 version = "1.0.0"
 tool = "set_pose"
 
-# What it may use, and nothing more: the model's line and the body's stand.
-# It reads no topic.
+# What it may use, and nothing more: the body's stand. It reads no topic,
+# and says nothing of its own: the talker has already answered the person,
+# so a move never waits on a spoken line (the PM's 18:23 and 18:56 on #12464;
+# its "okay" held a run 75 s on the main test lamp at 18:25).
 [permissions]
-speak = true
 body = true
 
 [choice]
 name = "pose"
 about = "How tall to stand: lower or sit when asked to get lower or sit down, normal when asked to stand up tall or go back to normal. Always give one."
 one_of = ["normal", "lower", "sit"]
-
-# Every call: the note for the model's one short line.
-[[do]]
-say = "Say one short line that you are changing your height as asked, and stop. For lower: \"Okay, I'll sit lower.\" For sit: \"Okay, sitting down low.\" For normal: \"Back to my usual height.\""
 
 # The stand for each choice, a percent of the lamp's own.
 [[do]]

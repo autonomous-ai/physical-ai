@@ -11,6 +11,8 @@ on:
       - 'os/crates/selftest/**'
       - '.github/workflows/lampos-robot-cts.yml'
   pull_request:
+    # Not on Brain v3's pull requests (23 Dec, the CI jam: 473 runs queued); main's trains run it.
+    branches: ['lamp-voice', 'main']
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
       - 'robots/**'

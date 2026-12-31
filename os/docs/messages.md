@@ -1,13 +1,19 @@
 # Texting the lamp from the Autonomous app (#1673)
 
-A person can text the lamp from the Autonomous app and get an answer in
-text, and the news of a task it handed over when nobody is at the lamp.
-**Off unless `PAI_MESSAGES=on`**, with `PAI_CLOUD=on`. Skills' lines
-alone (guard mode's) also go up with `PAI_SKILL_MESSAGES=on`, which opens
-nothing else (7 Nov, #1685).
+**Software V3.** The app protocol and a local typed conversation have
+different entry points. `pai-cloud` can publish `chat/in`, but the former
+`pai-voice` text worker is absent in V3. Enabling `PAI_MESSAGES` alone
+does not give the app an answering service. In particular, `pai-mind` does
+not read `chat/in`.
 
-The design was agreed on #1673 (the first builder, 19 October 07:3x and
-08:05).
+A line typed **on the lamp** through [`pai-mind type`](../crates/mind/src/typed.rs)
+enters `hearing/line` and can receive a spoken answer. It does not return
+an app chat reply. See [the voice path](voice-path.md).
+
+**Software V2 (customer lamps).** The following describes the app's chat
+wire, its second-route worker and that worker's task news. The original
+design is recorded in #1673. Unasked messages use a separate topic,
+[`messages/out`](#unasked-texts-messagesout).
 
 ## The wire: V1's own
 
@@ -64,11 +70,11 @@ never be joined.
 
 ## Who answers: the voice, in text
 
-With `PAI_MESSAGES=on`, the coordinator passes `--messages` to its provider
-workers, after `--misheard-hum` and `--holding-answer`, and the second route's worker answers
+**Software V2 only.** With `PAI_MESSAGES=on`, the coordinator passes `--messages` to its provider
+workers, after `--holding-answer`, and the second route's worker answers
 texts (`crate::messages`). That worker runs only with the second route's
-config (`PAI_VOICE_SECOND_CONFIG`), standing by beside Gemini's or as the
-only voice. Without that config, nothing takes `chat/in`, and `pai-cloud`
+config (`PAI_VOICE_SECOND_CONFIG`). Without that config the voice does not start,
+so nothing takes `chat/in`, and `pai-cloud`
 refuses each text at once. The coordinator's journal says so once: `PAI_MESSAGES=on, but texts need the second route
 (PAI_VOICE_SECOND_CONFIG), which is not set: each text is refused`.
 
@@ -122,7 +128,7 @@ owner. The requested-audio switch does not change this boundary.
     so are the yes and no to being named (#1997): "Faces
     are kept and forgotten only when the person asks at the lamp, in
     person." This is so for every request not heard at the lamp, a request
-    the lamp wrote itself too, as marks are (`tools::run_call`).
+    the lamp wrote itself too, as marks are (`tools::run_call_routed`).
   - **The room's things:** the light, the volume, timers and skills that
     don't move the lamp run as a spoken line's do, the owner's to ask for
     from the app.

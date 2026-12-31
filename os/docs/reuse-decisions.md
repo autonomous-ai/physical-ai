@@ -1180,12 +1180,12 @@ across recognized closed voice invocations; retain the active writer's files.
 
 **Reuse filesystem and ownership primitives:** rustix is already used by
 [pai-ipc](../crates/ipc/Cargo.toml); the new
-[store](../crates/records/src/store.rs) reuses it for descriptor-relative,
+[store](https://github.com/autonomous-ai/physical-ai/blob/8564cf9a9630d4e0c784040fa2010322a0a3e9bc/os/crates/records/src/store.rs) reuses it for descriptor-relative,
 no-follow operations and recoverable quarantine. Reuse the existing bus and
 diagnostic type. The
 [systemd invocation contract](https://raw.githubusercontent.com/systemd/systemd/v255/man/systemd.exec.xml)
 identifies a runtime cycle, but an invocation alone cannot exclude older
-surviving or manual writers. The [guard](../crates/records/src/guard.rs)
+surviving or manual writers. The [guard](https://github.com/autonomous-ai/physical-ai/blob/8564cf9a9630d4e0c784040fa2010322a0a3e9bc/os/crates/records/src/guard.rs)
 combines manager observations with bounded host-procfs inspection, after a
 fixed inventory. Its safety also depends on the voice producer exclusively
 creating new output directories. Unknown ownership refuses cleanup; no age,
@@ -2026,7 +2026,7 @@ physical privacy/Stop latency, actual ALSA/acoustic end, Orange Pi flash stall
 cost or power-cut survival. The completion-before-Ack design also cannot close
 the interval after sound finishes but before completion persistence: it keeps
 that occurrence uncertain. The exact boundaries and First's lamp cases are in
-[Schedule](schedule.md#optional-voice-consumer) and [Actions](actions.md).
+[Schedule](schedule.md#how-a-due-one-is-said) and [Actions](actions.md).
 
 ## Second voice route (task 11, #754, 2026-10-15)
 
@@ -2093,8 +2093,7 @@ network lookup on startup, global umask changes, a privileged reader daemon,
 recursive historical widening or per-turn permission work. A named explicit
 group applies only to new service event files, and Records retains its
 role-specific ownership, layout, ACL and deletion checks. Private defaults,
-health and quarantine remain private. See [Records](records.md#optional-session-reader-group-2789)
-and [Peek](peek.md#session-reader-access) for the rollout contract.
+health and quarantine remain private. See [Records](records.md#optional-session-reader-group-2789) for the rollout contract.
 
 The group lookup and fixed permission setup run once before service workers;
 the host target is under 50 ms from preparation entry to grant or private
@@ -2576,7 +2575,7 @@ Keep the existing V1 off-switch serialization, stop, privacy and calibration
 paths. Do not port the optional face/name-only exit: the owner's required-face
 rule remains. Do not copy per-reply-piece filesystem reads or the optional
 face-save acknowledgement cache; bounded owner snapshots and required-face
-playback already supply stronger boundaries. See the [item-by-item record](setup-benchmark-carryover.md).
+playback already supply stronger boundaries.
 
 ## Observe direct calls without changing them (#9145, 2026-11-30)
 

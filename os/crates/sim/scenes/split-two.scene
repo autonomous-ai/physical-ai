@@ -1,0 +1,11 @@
+# The speech split (the PM's 15:26 on #12464, the owner's condition: "Deepgram handles all of the speech correctly when
+# it's needed, and the rest is Parakeet"). Row 7: two people talking, one turns to the lamp: Deepgram only for that line, Parakeet for the rest.
+# Needs, from Builder 2b's split: `hearing/line` `heard_by` and `reread`, `voice/stt`, and the scene words named below.
+0:05 arrive
+0:06 arrive right stays
+0:08 sit
+0:10 look away
+0:12 talk 0:24
+0:25 look back
+0:26 say can you remind me what time the meeting is?
+0:45 end

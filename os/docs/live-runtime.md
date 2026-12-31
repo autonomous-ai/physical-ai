@@ -1,5 +1,11 @@
 # Directed voice integration
 
+**Historical integration notes for Software V2 (customer builds).**
+The Gemini Live route was retired on 23 December 2026. The directed
+runs, provider workers, build commands and session records below describe
+that earlier implementation. For Software V3 (our build), follow the
+[voice path](voice-path.md) and [try a conversation](brain-v3-start.md#2-have-a-conversation).
+
 This is the first integrated Rust audio slice, not the complete lampOS release.
 It runs a finite, explicitly directed conversation after exclusive hardware
 ownership is established. It is not an always-listening desk mode: speech
@@ -447,14 +453,13 @@ Without it the end is sent when the wait ends, as always. See
 Played on lamp-4ace once without the note (worse, and switched off); with
 the note, not yet.
 
-See [matched-model configuration](gemini-comparison-config.md). Use the actual provider endpoint; a proxy base URL alone is not
-the complete WebSocket route. The provider-check command opens no microphone and
-sends no speech. It establishes only that setup was accepted, not that a complete
-answer or account quota will succeed.
+A `directed` run takes the second route, so it needs
+`PAI_VOICE_ROUTE=second`, `PAI_VOICE_SECOND_CONFIG` and
+`PAI_VOICE_DIRECTED_SECOND=on` in its environment.
 
 ```sh
+# Historical command from the Software V2 checkout only
 cargo build --locked --release -p pai-voice
-target/release/pai-voice provider-check /absolute/private/provider.json
 target/release/pai-voice directed /absolute/private/provider.json 60 /new/private/run-directory
 target/release/pai-voice directed /absolute/private/provider.json 45 /new/private/diagnostic-run --diagnostics
 target/release/pai-voice directed /absolute/private/provider.json 45 /new/private/aec-only-run --diagnostics --noise-suppression off

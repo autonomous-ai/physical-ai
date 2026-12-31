@@ -1,0 +1,7 @@
+# The Dec 22 build, piece 16: a laugh in the room reaches the stream. He arrives and sits, quiet; at 0:15 he laughs for
+# 2 s. `pai-world` tells it once on `world/events` (`laughed`) and keeps it in `world/state` for a minute
+# (`heard{laughed_ms_ago}`); `pai-thought` steps at once on the change, and the steps after it see it in the picture.
+0:05 arrive
+0:08 sit
+0:15 laugh 0:17
+0:30 end

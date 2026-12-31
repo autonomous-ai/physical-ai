@@ -1,11 +1,14 @@
-//! The ring's stand-in: the light the lamp draws, from the claims on
-//! `light/request`, and the camera's and microphone's marks it must show
+//! The ring's stand-in: the light the lamp draws, as the real `pai-light`
+//! settles it on `light/show`, or without one from the claims on
+//! `light/request` itself, and the camera's and microphone's marks it must show
 //! (`light/mark`) and say it showed (`light/mark_drawn`). The 32 pixels are
 //! kept for a viewer. No SPI, no timing of a real WS2812 chain.
 use pai_bus::{Bus, Publisher, Subscriber};
 use pai_msgs::{
-    Light, LightPattern, LightRequest, MarkKind, PatternKind, Priority, RingMark, RingMarkDrawn,
+    GateSenses, Light, LightPattern, LightReached, LightRequest, LightShow, MarkKind, PatternKind,
+    Priority, RingMark, RingMarkDrawn, SignMoves, SignWhat, Voice, VoiceState,
 };
+use pai_ring_loop::ring_sign::{Sign, Signs};
 use serde_json::{Value, json};
 use std::{io, time::Duration};
 
@@ -14,7 +17,7 @@ pub const PIXELS: usize = 32;
 /// The ring's own name on the bus.
 const SOURCE: &str = "ring";
 
-/// What the lamp shows when nothing asks: on, warm, at its lowest, as a new lamp's ring starts (pai-voice `ring_light::first`,
+/// What the lamp shows when nothing asks: on, warm, at its lowest, as a new lamp's ring starts (pai-light,
 /// the app's "default") and as `pai robot start`'s rests. Off is something a person asks for (`light/command`).
 fn rest() -> Light {
     Light {
@@ -24,10 +27,20 @@ fn rest() -> Light {
     }
 }
 
-/// At most this many askers are kept at once (pai-voice `ring_requests.rs` `MOST_SOURCES`).
+/// A request's light shown this long running is said shown, on `light/reached` (as pai-light says it).
+const REACHED_AFTER_US: u64 = 350_000;
+
+/// The request being shown, until and after its light is said shown.
+struct Reaching {
+    request: LightRequest,
+    since_us: u64,
+    said: bool,
+}
+
+/// At most this many askers are kept at once (pai-light `requests.rs` `MOST_SOURCES`).
 const MOST_SOURCES: usize = 16;
 
-/// One asker's claim: each asker (`claim.source`) has one, its newest, as pai-voice's ring keeps them (`ring_requests.rs`).
+/// One asker's claim: each asker (`claim.source`) has one, its newest, as pai-light keeps them (`requests.rs`).
 struct Held {
     request: LightRequest,
     /// The order the claim was taken in: the newest of equal priority is shown, and a renewal keeps its place.
@@ -39,13 +52,13 @@ struct Held {
 }
 
 /// A claim below a person's own gives way to the person's light asked after the claim began (or read in the same look, sent before it); its
-/// asker's renewals do not bring it back, its next claim after it lapsed does (pai-voice `ring_requests.rs` `given_way`).
+/// asker's renewals do not bring it back, its next claim after it lapsed does (pai-light `requests.rs` `given_way`).
 fn given_way(held: &Held, person_at_us: Option<u64>) -> bool {
     held.request.claim.priority < Priority::Person
         && (held.before_person || person_at_us.is_some_and(|at| held.began_us < at))
 }
 
-/// The pattern's light as last shown: its cycles count from `since_us`, and a renewal keeps that (`pai-voice`'s ring does the same,
+/// The pattern's light as last shown: its cycles count from `since_us`, and a renewal keeps that (`pai-light`'s ring does the same,
 /// ring_light.rs); another asker, light or pattern starts afresh.
 struct Moving {
     source: String,
@@ -58,6 +71,9 @@ pub struct Ring {
     requests: Subscriber,
     /// The person's own light (`light/command`, the executive's: "make the light blue"): lasting, the ring rests in it when no claim holds.
     commands: Subscriber,
+    /// What the real pai-light settled, and when it was read: drawn while it is not stale, as the lamp's ring does.
+    show: Subscriber,
+    showed: Option<(LightShow, u64)>,
     person: Option<Light>,
     /// When the person last asked for their own light, on the monotonic clock.
     person_at_us: Option<u64>,
@@ -65,10 +81,21 @@ pub struct Ring {
     drawn: Publisher,
     state: Publisher,
     mark_drawn: Publisher,
+    reached: Publisher,
+    /// Tells what shows over the light, as the lamp's ring does.
+    signs: Signs,
+    senses: Subscriber,
+    voice: Subscriber,
+    /// Why its senses are shut, and whether its words sound: each until when that holds.
+    shut: Option<(Option<String>, u64)>,
+    speaks_until_us: u64,
+    reaching: Option<Reaching>,
     held: Vec<Held>,
     taken: u64,
     moving: Option<Moving>,
     shown: Option<Light>,
+    /// The person's own light as last said.
+    own_said: Option<Light>,
     last_said_us: u64,
     last_mark_said: std::collections::HashMap<String, u64>,
     /// Each held mark's asker and when its claim lapses.
@@ -76,10 +103,39 @@ pub struct Ring {
     pub pixels: [[u8; 3]; PIXELS],
     /// The pattern the shown light moves in, if any.
     pattern: Option<LightPattern>,
+    /// What the ring is given to draw since the last look (`ring_film.rs`).
+    pub given: Given,
     /// When a camera mark and a microphone mark were last asked, on the monotonic clock.
     pub camera_marked_us: u64,
     pub microphone_marked_us: u64,
     pub speaker_marked_us: u64,
+}
+
+/// A look's settled light, as the lamp's face takes it: the light, the pattern
+/// and since when it moves in it, how long it eases in, and a computer's own pixels.
+#[derive(Clone, Debug)]
+pub struct Given {
+    pub light: Light,
+    pub pattern: Option<(LightPattern, u64)>,
+    pub fade_ms: Option<u32>,
+    pub pixels: Option<Vec<[u8; 3]>>,
+    /// Whether it is what the lamp feels (`RingLight::feeling`).
+    pub feeling: bool,
+    /// The level the lamp chose for it, while what it feels breathes in it.
+    pub chosen: Option<u8>,
+}
+
+impl Default for Given {
+    fn default() -> Self {
+        Given {
+            light: rest(),
+            pattern: None,
+            fade_ms: None,
+            pixels: None,
+            feeling: false,
+            chosen: None,
+        }
+    }
 }
 
 impl Ring {
@@ -87,6 +143,8 @@ impl Ring {
         Ok(Ring {
             requests: bus.subscribe_typed(LightRequest::TOPIC, SOURCE, LightRequest::TYPE)?,
             commands: bus.subscribe_typed(Light::TOPICS[0], SOURCE, Light::TYPE)?,
+            show: bus.subscribe_typed(LightShow::TOPIC, SOURCE, LightShow::TYPE)?,
+            showed: None,
             person: None,
             person_at_us: None,
             marks: bus.subscribe_typed(RingMark::TOPIC, SOURCE, RingMark::TYPE)?,
@@ -97,22 +155,35 @@ impl Ring {
                 &RingMarkDrawn::declaration(),
                 RingMarkDrawn::SOURCE,
             )?,
+            reached: bus.publisher_declared(
+                LightReached::TOPIC,
+                &LightReached::declaration(),
+                SOURCE,
+            )?,
+            signs: Signs::on_bus(bus)?,
+            senses: bus.subscribe_typed(GateSenses::TOPIC, SOURCE, GateSenses::TYPE)?,
+            voice: bus.subscribe_typed(VoiceState::TOPIC, SOURCE, VoiceState::TYPE)?,
+            shut: None,
+            speaks_until_us: 0,
+            reaching: None,
             held: Vec::new(),
             taken: 0,
             moving: None,
             shown: None,
+            own_said: None,
             last_said_us: 0,
             last_mark_said: Default::default(),
             marks_held: Default::default(),
             pixels: [[0; 3]; PIXELS],
             pattern: None,
+            given: Given::default(),
             camera_marked_us: 0,
             microphone_marked_us: 0,
             speaker_marked_us: 0,
         })
     }
 
-    /// Take a request read at `now` (pai-voice `ring_requests.rs` `take`): it replaces its asker's earlier one; renewed while that one
+    /// Take a request read at `now` (pai-light `requests.rs` `take`): it replaces its asker's earlier one; renewed while that one
     /// still holds it is the same claim, from when it began; with a time already passed it gives the light back.
     fn take(&mut self, request: LightRequest, clock_id: &str, now: u64, before_person: bool) {
         if request.check().is_err() || request.claim.clock_id != clock_id {
@@ -169,14 +240,77 @@ impl Ring {
         }
         self.held
             .retain(|held| held.request.claim.holds_at(clock_id, now));
+        while let Some(message) = self.show.recv(Duration::ZERO)? {
+            if let Ok(show) = message.parse::<LightShow>()
+                && !message.expired
+                && show.check().is_ok()
+            {
+                self.showed = Some((show, now));
+            }
+        }
+        let lasts = |long: Duration| now + long.as_micros() as u64;
+        while let Some(message) = self.senses.recv(Duration::ZERO)? {
+            if let Ok(senses) = message.parse::<GateSenses>() {
+                let why = senses.why.filter(|_| !senses.open);
+                self.shut = Some((why, lasts(GateSenses::LASTS)));
+            }
+        }
+        while let Some(message) = self.voice.recv(Duration::ZERO)? {
+            if let Ok(voice) = message.parse::<VoiceState>() {
+                let speaks = voice.on_its_face() == Voice::Speaking;
+                self.speaks_until_us = if speaks { lasts(VoiceState::LASTS) } else { 0 };
+            }
+        }
         // The claim shown: the highest priority, the newest of equal ones, of those that have not given way to the person's light.
         let person_at_us = self.person_at_us;
-        let shown = self
-            .held
-            .iter()
-            .filter(|held| !given_way(held, person_at_us))
-            .max_by_key(|held| (held.request.claim.priority, held.order))
-            .map(|held| &held.request);
+        let settled = self
+            .showed
+            .as_ref()
+            .filter(|(_, at)| now.saturating_sub(*at) < LightShow::LASTS_MS * 1_000);
+        let shown = match settled {
+            Some((show, _)) => show
+                .request
+                .as_ref()
+                .filter(|request| request.claim.holds_at(clock_id, now)),
+            None => self
+                .held
+                .iter()
+                .filter(|held| !given_way(held, person_at_us))
+                .max_by_key(|held| (held.request.claim.priority, held.order))
+                .map(|held| &held.request),
+        };
+        // As the real ring: said once the light has been shown long enough, and again after each renewal while it is.
+        self.reaching = shown.map(|request| match self.reaching.take() {
+            Some(was)
+                if was.request.claim.source == request.claim.source
+                    && was.request.light == request.light
+                    && was.request.id == request.id =>
+            {
+                Reaching {
+                    said: was.said && was.request.claim.until_us == request.claim.until_us,
+                    since_us: was.since_us,
+                    request: request.clone(),
+                }
+            }
+            _ => Reaching {
+                request: request.clone(),
+                since_us: now,
+                said: false,
+            },
+        });
+        if let Some(reaching) = self.reaching.as_mut()
+            && !reaching.said
+            && now.saturating_sub(reaching.since_us) >= REACHED_AFTER_US
+        {
+            reaching.said = true;
+            self.reached.publish_json(
+                now,
+                &LightReached {
+                    source: reaching.request.claim.source.clone(),
+                    light: reaching.request.light.clone(),
+                },
+            )?;
+        }
         let light = shown
             .map(|request| request.light.clone())
             .or_else(|| self.person.clone())
@@ -196,7 +330,7 @@ impl Ring {
                     {
                         was.since_us
                     }
-                    _ => now,
+                    _ => pattern.in_the_beat_since(now).unwrap_or(now),
                 };
                 Some(Moving {
                     source,
@@ -206,6 +340,32 @@ impl Ring {
                 })
             });
         self.pattern = moving.as_ref().map(|moving| moving.pattern);
+        // What the lamp's ring would show over it: the slide and its like first, then its speaking face.
+        let why = (self.shut.as_ref()).filter(|(_, until_us)| now < *until_us);
+        let sign = match why.and_then(|(why, _)| why.as_deref()) {
+            Some(why) => Sign::shut(why),
+            None if now < self.speaks_until_us => {
+                Some(Sign::of(SignWhat::Speaks, None, SignMoves::WithVoice))
+            }
+            None => {
+                let under = self.person.clone().unwrap_or_else(rest);
+                shown.and_then(|request| Sign::asked(request, &request.light, &under))
+            }
+        };
+        let chosen = (shown.zip(settled))
+            .and_then(|(_, (show, _))| show.chosen.as_ref())
+            .map(|light| light.level);
+        self.given = Given {
+            light: light.clone(),
+            pattern: moving.as_ref().map(|m| (m.pattern, m.since_us)),
+            fade_ms: shown.and_then(|request| request.fade_ms),
+            pixels: shown.and_then(|request| request.pixels.clone()),
+            // The feeling's own light, or one the lamp chose with that breathing in it, as `RingLight::feeling`.
+            feeling: shown.is_some_and(|request| {
+                chosen.is_some() || request.claim.source == LightRequest::FEELING
+            }),
+            chosen,
+        };
         self.pixels = match (&moving, shown.and_then(|request| request.pixels.as_ref())) {
             (Some(m), _) => self::moving(&light, m.pattern, now.saturating_sub(m.since_us)),
             (None, Some(pixels)) => {
@@ -218,13 +378,18 @@ impl Ring {
             (None, None) => [colour_of(&light); PIXELS],
         };
         self.moving = moving;
-        let changed = self.shown.as_ref() != Some(&light);
+        self.signs.drew(now, sign);
+        // As the real ring: the person's own light, whatever is shown over it, and said at once when
+        // it changes, though what is drawn stays as it was.
+        let own = self.person.clone().unwrap_or_else(rest);
+        let changed = self.shown.as_ref() != Some(&light) || self.own_said.as_ref() != Some(&own);
         if changed || now.saturating_sub(self.last_said_us) >= 1_000_000 {
             self.last_said_us = now;
             self.shown = Some(light.clone());
             let said = json!({"on": light.on, "colour": light.colour, "level": light.level});
             self.drawn.publish_json(now, &said)?;
-            self.state.publish_json(now, &said)?;
+            self.state.publish_json(now, &own)?;
+            self.own_said = Some(own);
         }
         // The marks: each held mark stays drawn until its claim lapses, and
         // the ring says so every 250 ms, as long as it draws it.
@@ -294,6 +459,7 @@ fn kind_name(kind: PatternKind) -> &'static str {
         PatternKind::Breathe => "breathe",
         PatternKind::Candle => "candle",
         PatternKind::Pulse => "pulse",
+        PatternKind::Circle => "circle",
     }
 }
 
@@ -317,8 +483,8 @@ const CANDLE_DIP: f32 = 0.2;
 const PULSE_RISE: f32 = 1.35;
 
 /// The 32 pixels of a light moving in `pattern`, `age_us` after it was first
-/// drawn. The shapes, periods and bounds are pai-voice's own:
-/// `crates/voice/src/ring_face.rs` `moving` (the sine of a breath from `low`
+/// drawn. The shapes, periods and bounds are pai-light's own:
+/// `crates/ring-loop/src/ring_face.rs` `moving` (the sine of a breath from `low`
 /// to the level, a candle's two waves of two and three lobes up to a fifth
 /// under the level, a pulse's arc a sixth of the ring wide, up to 1.35 times
 /// the level, once around over the period and then the steady light); the
@@ -356,6 +522,10 @@ fn moving(light: &Light, pattern: LightPattern, age_us: u64) -> [[u8; 3]; PIXELS
                 top + ((top * PULSE_RISE).min(1.0) - top) * near
             }
             PatternKind::Pulse => top,
+            PatternKind::Circle => {
+                let behind = (TAU * cycles - angle).rem_euclid(TAU);
+                top * (0.15 + 0.85 * (-behind / 0.75).exp())
+            }
         };
         *slot = drawn(light, share);
     }
@@ -380,6 +550,8 @@ mod tests {
             kind,
             period_ms,
             low,
+            beat_ms: None,
+            high_us: None,
         }
     }
 
@@ -498,6 +670,10 @@ mod tests {
             pattern,
             fade_ms: None,
             pixels: None,
+            drawn: None,
+            id: None,
+            cause: None,
+            gone: None,
         }
     }
 
@@ -553,6 +729,36 @@ mod tests {
             let declared = bus.declaration(topic).unwrap();
             assert_eq!(declared.map(|d| d.type_name).as_deref(), Some(Light::TYPE));
         }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// `light/state` is the person's own light, also while another's is shown.
+    #[test]
+    fn the_persons_light_is_said_as_theirs_under_anothers() {
+        let (mut ring, mut asker, clock, root) = asked("own-under");
+        let now_us = pai_bus::monotonic_us();
+        let request = json!({"claim": {"source": "skill:calm", "priority": "skill",
+            "clock_id": clock, "until_us": now_us + 5_000_000},
+            "light": {"on": true, "colour": "blue", "level": 4}});
+        asker.publish_json(now_us, &request).unwrap();
+        ring.step(&clock).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let said = |topic: &str| {
+            let message = bus.latest(topic).unwrap().unwrap();
+            message.parse::<Light>().unwrap()
+        };
+        assert_eq!(said("light/drawn").colour, "blue");
+        assert_eq!(said(Light::TOPICS[1]), rest());
+        // The person's changes under one that stays over it: said in the next look, not a second on.
+        ring.held[0].request.claim.priority = pai_msgs::Priority::Person;
+        let mut own = bus
+            .publisher_declared(Light::TOPICS[0], &Light::declaration(), "test")
+            .unwrap();
+        let pink = Light::new(true, "pink", 2).unwrap();
+        own.publish_json(now_us, &pink).unwrap();
+        ring.step(&clock).unwrap();
+        assert_eq!(said("light/drawn").colour, "blue");
+        assert_eq!(said(Light::TOPICS[1]), pink);
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -808,6 +1014,59 @@ mod tests {
         let _ = std::fs::remove_dir_all(root);
     }
 
+    /// As the lamp's ring: a call's light is a sign with its ask, a skill's is none, and its voice and a shut slide lie over
+    /// both.
+    #[test]
+    fn what_shows_over_the_light_is_told_with_its_reason() {
+        let (mut ring, mut asker, _person, clock, root) = with_person("signs");
+        let bus = Bus::new(&root).unwrap();
+        let mut told = bus
+            .subscribe_typed(
+                pai_msgs::LightSign::TOPIC,
+                "test",
+                pai_msgs::LightSign::TYPE,
+            )
+            .unwrap();
+        let mut voice = bus
+            .publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), "test")
+            .unwrap();
+        let mut gate = bus
+            .publisher_declared(GateSenses::TOPIC, &GateSenses::declaration(), "test")
+            .unwrap();
+        let mut shows = |ring: &mut Ring| {
+            ring.step(&clock).unwrap();
+            let mut last = None;
+            while let Some(message) = told.recv(Duration::from_millis(20)).unwrap() {
+                let sign: pai_msgs::LightSign = message.parse().unwrap();
+                sign.check().unwrap();
+                last = Some((sign.what, sign.of));
+            }
+            last
+        };
+        asker
+            .publish_json(1, &claim_of("skill:tea", "blue", 9_000, &clock))
+            .unwrap();
+        assert_eq!(shows(&mut ring), Some((None, None)));
+        let mut called = claim_of("expression-called", "warm", 9_000, &clock);
+        called.claim.priority = Priority::Conversation;
+        (called.id, called.cause) = (Some("ask-1".into()), Some("called".into()));
+        asker.publish_json(2, &called).unwrap();
+        let sign = (Some(SignWhat::Called), Some("ask-1".into()));
+        assert_eq!(shows(&mut ring), Some(sign));
+        voice
+            .publish_json(3, &VoiceState::of(Voice::Speaking))
+            .unwrap();
+        assert_eq!(shows(&mut ring), Some((Some(SignWhat::Speaks), None)));
+        let shut = GateSenses {
+            open: false,
+            why: Some("slide".into()),
+            name: false,
+        };
+        gate.publish_json(4, &shut).unwrap();
+        assert_eq!(shows(&mut ring), Some((Some(SignWhat::Slide), None)));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
     #[test]
     fn a_claim_given_way_stays_so_after_another_asker_held_the_ring() {
         for same_step in [false, true] {
@@ -836,5 +1095,76 @@ mod tests {
             assert_eq!(colour_shown(&ring), "blue", "same step: {same_step}");
             let _ = std::fs::remove_dir_all(root);
         }
+    }
+
+    /// The real pai-light settles the light: what `light/show` says is drawn, whatever the ring itself was asked, until it is
+    /// stale; then the ring settles its own again.
+    #[test]
+    fn what_pai_light_settled_is_drawn_until_it_is_stale() {
+        let (mut ring, mut asks, clock, root) = asked("show");
+        asks.publish_json(1, &claim_of("skill:a", "red", 20_000, &clock))
+            .unwrap();
+        let mut show = Bus::new(&root)
+            .unwrap()
+            .publisher_declared(LightShow::TOPIC, &LightShow::declaration(), "light")
+            .unwrap();
+        show.publish_json(
+            1,
+            &LightShow {
+                person: None,
+                person_at_ms: None,
+                request: Some(claim_of("skill:b", "blue", 20_000, &clock)),
+                taken_at_us: Some(1),
+                chosen: None,
+                more_at_ms: None,
+            },
+        )
+        .unwrap();
+        ring.step(&clock).unwrap();
+        assert_eq!(colour_shown(&ring), "blue");
+        ring.showed.as_mut().unwrap().1 = 0;
+        ring.step(&clock).unwrap();
+        assert_eq!(colour_shown(&ring), "red");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// A light asked for is said shown on `light/reached` once it has been for long enough, again after a renewal, and never for
+    /// one that lapsed first: `pai-light` tells its asker how it went from that word.
+    #[test]
+    fn a_light_shown_long_enough_is_said_reached_as_the_real_ring_does() {
+        let (mut ring, mut asks, clock, root) = asked("reached");
+        let mut heard = Bus::new(&root)
+            .unwrap()
+            .subscribe(LightReached::TOPIC, "test")
+            .unwrap();
+        let mut said = |ring: &mut Ring| -> Vec<String> {
+            ring.step(&clock).unwrap();
+            std::iter::from_fn(|| heard.recv(Duration::ZERO).unwrap())
+                .map(|message| {
+                    let reached = message.parse::<LightReached>().unwrap();
+                    format!("{} {}", reached.source, reached.light.colour)
+                })
+                .collect()
+        };
+        let shown_since = |ring: &mut Ring, ago_us: u64| {
+            ring.reaching.as_mut().unwrap().since_us = pai_ipc::monotonic_us() - ago_us;
+        };
+        assert!(said(&mut ring).is_empty(), "nobody asked");
+        asks.publish_json(1, &claim_of("skill:a", "red", 20_000, &clock))
+            .unwrap();
+        assert!(said(&mut ring).is_empty(), "just taken");
+        shown_since(&mut ring, REACHED_AFTER_US);
+        assert_eq!(said(&mut ring), ["skill:a red"]);
+        assert!(said(&mut ring).is_empty(), "once");
+        asks.publish_json(2, &claim_of("skill:a", "red", 25_000, &clock))
+            .unwrap();
+        assert_eq!(said(&mut ring), ["skill:a red"], "renewed");
+        asks.publish_json(3, &claim_of("skill:a", "blue", 100, &clock))
+            .unwrap();
+        assert!(said(&mut ring).is_empty(), "another light begins again");
+        std::thread::sleep(Duration::from_millis(120));
+        assert!(said(&mut ring).is_empty(), "lapsed first");
+        assert!(ring.reaching.is_none());
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

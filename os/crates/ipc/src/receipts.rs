@@ -2,10 +2,9 @@
 //! tries a bounded queue ([`QUEUE`], `try_send`) once it answered, and one
 //! worker thread owns the topic's publisher and does every write. A full
 //! queue, a slow bus or a gone worker drops the receipt, counted, and never
-//! waits; the worker says the counts in the journal when they change. The
-//! `brain/turn` mirrors' shape (`pai_tasks::brain_bus`), for the parts that
-//! publish one topic: pai-cloud's forwarder (`cloud/model_calls`) and
-//! pai-skills' call socket (`brain/calls`).
+//! waits; the worker says the counts in the journal when they change. For those
+//! who say a step of an agent's job (`agent/step`): pai-tasks, pai-cloud's
+//! forwarder and pai-skills' call socket.
 use pai_bus::Publisher;
 use serde::Serialize;
 use std::io;

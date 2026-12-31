@@ -8,6 +8,8 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "snake_case")]
 pub enum ActionServer {
     Actions,
+    /// The lamp's own light, by its one tool (`light/call`).
+    Light,
     BodyMood,
     BodyGaze,
     Tasks,
@@ -20,9 +22,18 @@ pub enum ActionServer {
 }
 
 impl ActionServer {
+    /// The part that serves the setting `name`, as `pai-act` asks it and as its
+    /// end is told on `act/progress`. None for a name no part serves.
+    pub fn of_setting(name: &str) -> Option<Self> {
+        [Self::Light, Self::Actions]
+            .into_iter()
+            .find(|part| name != "unknown" && part.operation(name).is_some())
+    }
+
     pub fn source(self) -> &'static str {
         match self {
             Self::Actions => "actions",
+            Self::Light => "light",
             Self::BodyMood => "body_mood",
             Self::BodyGaze => "body_gaze",
             Self::Tasks => "tasks",
@@ -46,13 +57,6 @@ impl ActionServer {
                 "volume_to",
                 "volume_step",
                 "volume_muted",
-                "light_on",
-                "light_off",
-                "light_brighter",
-                "light_dimmer",
-                "light_warmer",
-                "light_cooler",
-                "light_colour",
                 "set_timer",
                 "set_reminder",
                 "repeat_reminder",
@@ -60,11 +64,14 @@ impl ActionServer {
                 "cancel_reminder",
                 "snooze_reminder",
                 "move_reminder",
+                "change_timer",
+                "skip_reminder",
                 "schedule_forget",
                 "caps_get",
                 "caps_put",
                 "caps_remove",
             ],
+            Self::Light => &["light"],
             Self::BodyMood => &["mood", "quiet", "gesture", "move"],
             Self::BodyGaze => &["gaze"],
             Self::Tasks => &[
@@ -79,6 +86,7 @@ impl ActionServer {
                 "work_list",
                 "prepare",
                 "confirm",
+                "start",
                 "session",
                 "forget_sessions",
                 "cancel",
@@ -87,11 +95,17 @@ impl ActionServer {
                 "claim_speech",
                 "ack_speech",
                 "told",
+                "work_told",
+                "ask_person",
+                "asked",
+                "answer_ask",
+                "read",
                 "sign_in_start",
                 "sign_in_state",
                 "sign_in_take_code",
                 "sign_in_asked",
                 "sign_in_answer",
+                "sign_in_confirm",
                 "app_sign_in_start",
                 "app_sign_in_state",
                 "app_sign_in_answer",
@@ -164,6 +178,7 @@ impl ActionServer {
                 "service.write",
                 "speaker.stream",
                 "agent.task",
+                "tool.call",
             ],
             Self::Controls | Self::Voice => &[],
         };

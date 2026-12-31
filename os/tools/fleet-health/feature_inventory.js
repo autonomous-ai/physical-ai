@@ -16,7 +16,7 @@ window.LampFeatures = {
       "id": "action.cancel_reminder",
       "kind": "action",
       "title": "Cancel reminder",
-      "source": "crates/actions/src/schedule.rs",
+      "source": "crates/schedule/src/tools.rs",
       "line": 149,
       "availability": "PAI_SCHEDULE_TOOLS (product: on); registry conditions and runtime readiness also apply. Schedule socket must answer.",
       "trigger": "on_demand"
@@ -277,7 +277,7 @@ window.LampFeatures = {
       "id": "action.list_reminders",
       "kind": "action",
       "title": "List reminders",
-      "source": "crates/actions/src/schedule.rs",
+      "source": "crates/schedule/src/tools.rs",
       "line": 148,
       "availability": "PAI_SCHEDULE_TOOLS (product: on); registry conditions and runtime readiness also apply. Schedule socket must answer.",
       "trigger": "on_demand"
@@ -448,7 +448,7 @@ window.LampFeatures = {
       "id": "action.repeat_reminder",
       "kind": "action",
       "title": "Repeat reminder",
-      "source": "crates/actions/src/schedule.rs",
+      "source": "crates/schedule/src/tools.rs",
       "line": 147,
       "availability": "PAI_SCHEDULE_TOOLS (product: on); registry conditions and runtime readiness also apply. Schedule socket must answer.",
       "trigger": "on_demand"
@@ -520,7 +520,7 @@ window.LampFeatures = {
       "id": "action.set_reminder",
       "kind": "action",
       "title": "Set reminder",
-      "source": "crates/actions/src/schedule.rs",
+      "source": "crates/schedule/src/tools.rs",
       "line": 146,
       "availability": "PAI_SCHEDULE_TOOLS (product: on); registry conditions and runtime readiness also apply. Schedule socket must answer.",
       "trigger": "on_demand"
@@ -538,7 +538,7 @@ window.LampFeatures = {
       "id": "action.set_timer",
       "kind": "action",
       "title": "Set timer",
-      "source": "crates/actions/src/schedule.rs",
+      "source": "crates/schedule/src/tools.rs",
       "line": 145,
       "availability": "PAI_SCHEDULE_TOOLS (product: on); registry conditions and runtime readiness also apply. Schedule socket must answer.",
       "trigger": "on_demand"
@@ -567,7 +567,7 @@ window.LampFeatures = {
       "title": "Sign in answer",
       "source": "crates/voice/src/sign_in.rs",
       "line": 306,
-      "availability": "PAI_TASKS_DIR (product: configured); PAI_TASKS_SIGN_IN (product: on); registry conditions and runtime readiness also apply.",
+      "availability": "PAI_TASKS_DIR (product: configured); PAI_TASKS_SIGN_IN (product: off); registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {
@@ -576,14 +576,14 @@ window.LampFeatures = {
       "title": "Sign in computer",
       "source": "crates/voice/src/sign_in.rs",
       "line": 290,
-      "availability": "PAI_TASKS_DIR (product: configured); PAI_TASKS_SIGN_IN (product: on); registry conditions and runtime readiness also apply.",
+      "availability": "PAI_TASKS_DIR (product: configured); PAI_TASKS_SIGN_IN (product: off); registry conditions and runtime readiness also apply.",
       "trigger": "on_demand"
     },
     {
       "id": "action.snooze_reminder",
       "kind": "action",
       "title": "Snooze reminder",
-      "source": "crates/actions/src/schedule.rs",
+      "source": "crates/schedule/src/tools.rs",
       "line": 150,
       "availability": "PAI_SCHEDULE_TOOLS (product: on); registry conditions and runtime readiness also apply. Schedule socket must answer.",
       "trigger": "on_demand"
@@ -3091,15 +3091,6 @@ window.LampFeatures = {
       "trigger": "on_demand"
     },
     {
-      "id": "skill.dusty-air",
-      "kind": "skill",
-      "title": "Dusty air",
-      "source": "skills/dusty-air/skill.toml",
-      "line": 10,
-      "availability": "Included in product; forced off by PRODUCT_SKILLS_OFF until explicitly enabled.",
-      "trigger": "event_driven"
-    },
-    {
       "id": "skill.faq",
       "kind": "skill",
       "title": "Faq",
@@ -3763,7 +3754,7 @@ window.LampFeatures = {
       "sha256": "824a1ddf8b084ef7b9c46d364d545896adbe4f5f2b994d9eb8e99bdf0ce84790"
     },
     {
-      "path": "crates/actions/src/schedule.rs",
+      "path": "crates/schedule/src/tools.rs",
       "sha256": "f9ae5c144f242c00a1432deedd695253d63b293d58e762767a6b87d6dc546845"
     },
     {
@@ -4765,10 +4756,6 @@ window.LampFeatures = {
     {
       "path": "skills/desk-tutor/skill.toml",
       "sha256": "a72cb9ac27a359f2300f6b7dab6a43a3ef25c3381aaff97d21953d18a5e4ac4b"
-    },
-    {
-      "path": "skills/dusty-air/skill.toml",
-      "sha256": "bef1da4de5e3580f86c1903c85fa63852f5dfaa4375f267f6f99001574fb3c83"
     },
     {
       "path": "skills/faq/knowledge.md",

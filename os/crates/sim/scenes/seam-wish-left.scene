@@ -1,0 +1,7 @@
+# A wish left to the talk: they ask the lamp something, the talk answers, and the thinking wants to answer that very line too. Its talk is
+# left out, as the talk has it, and the next step is told so with why; told nothing, it wished it again.
+# Run it with `pai-sim run DIR --kit --full --brain --mind-script seam-wish-left.model.json --thought-script seam-wish-left.thought.json`.
+0:05 arrive
+0:08 sit
+0:25 say Hey Lamp, what day is it?
+0:45 end

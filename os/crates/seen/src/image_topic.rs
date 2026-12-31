@@ -44,7 +44,7 @@ pub const FOLDER: &str = "/run/pai-eyes-image";
 const NAME: &str = "seen";
 
 /// The two clocks a frame is placed with: this part's (the boot's monotonic
-/// microseconds, as the ring's mark) and the wall clock's milliseconds, which
+/// microseconds) and the wall clock's milliseconds, which
 /// the message's capture stamp is on.
 pub type Clock = Box<dyn Fn() -> (u64, u64) + Send>;
 

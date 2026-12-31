@@ -1,8 +1,11 @@
 use super::*;
 use std::{
+    io,
     os::unix::fs::{MetadataExt, symlink},
     path::{Path, PathBuf},
     process::{Command, Output},
+    thread,
+    time::{Duration, Instant},
 };
 
 const SHOWN: [Shown; 4] = [
@@ -38,6 +41,23 @@ fn sh_n(text: &str) {
         .output()
         .unwrap();
     assert!(out.status.success(), "sh -n: {out:?}\n{text}");
+}
+
+/// The wrapper is written by this process: a program another test starts meanwhile holds that
+/// descriptor until its own exec, and starting the wrapper then fails with "Text file busy".
+/// Starting again is the answer; bounded, so a real failure still shows.
+fn busy_retried<T>(mut start: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+    let until = Instant::now() + Duration::from_secs(10);
+    loop {
+        match start() {
+            Err(error)
+                if error.kind() == io::ErrorKind::ExecutableFileBusy && Instant::now() < until =>
+            {
+                thread::sleep(Duration::from_millis(10));
+            }
+            result => return result,
+        }
+    }
 }
 
 #[test]
@@ -226,28 +246,26 @@ impl Lamp {
     fn run_args(&self, cwd: &Path, args: &[&str], path: &str) -> Output {
         let _ = fs::remove_file(self.top.join("out/argv"));
         let _ = fs::remove_file(self.top.join("out/env"));
-        Command::new(&self.wrapper)
-            .args(args)
+        let mut run = Command::new(&self.wrapper);
+        run.args(args)
             .current_dir(cwd)
             .env_clear()
             .env("PATH", path)
-            .env("OUT", self.top.join("out"))
-            .output()
-            .unwrap()
+            .env("OUT", self.top.join("out"));
+        busy_retried(|| run.output()).unwrap()
     }
 
     fn run_in(&self, cwd: &Path, env: &[(&str, &str)], path: &str) -> Output {
         let _ = fs::remove_file(self.top.join("out/argv"));
         let _ = fs::remove_file(self.top.join("out/env"));
-        Command::new(&self.wrapper)
-            .args(["chat", "-q", "hi"])
+        let mut run = Command::new(&self.wrapper);
+        run.args(["chat", "-q", "hi"])
             .current_dir(cwd)
             .env_clear()
             .env("PATH", path)
             .env("OUT", self.top.join("out"))
-            .envs(env.iter().copied())
-            .output()
-            .unwrap()
+            .envs(env.iter().copied());
+        busy_retried(|| run.output()).unwrap()
     }
 
     fn path(&self) -> String {

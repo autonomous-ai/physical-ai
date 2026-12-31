@@ -9,9 +9,9 @@
 # Or {"off": NAME} / {"on": NAME}, the app's off and on (#2815): kept in pai-skills' state
 # folder, its `off` and `on`. That folder is lampos's, 0700 (the daily journal requires it), so
 # the helper keeps one capability, CAP_DAC_OVERRIDE, and nothing else: root without it is held to
-# the folder's mode. ProtectSystem=strict still limits its writes to the two paths below.
-# It answers one line and exits. Only the skills folder and that state folder are writable; /etc
-# is read-only, the key with it.
+# the folder's mode. ProtectSystem=strict still limits its writes to the paths below.
+# It answers one line and exits. Only the skills folders, that state folder, the voice's made
+# skills and the bus (skills/folder, #10709) are writable; /etc is read-only, the key with it.
 # Install writes store.conf, which reads the same default-off store.env as pai-cloud and
 # prepares network access for a later install. Off, or with no valid Store key, the helper
 # creates no HTTPS client and refuses installs; remove/on/off still work. Network permissions
@@ -49,6 +49,10 @@ Environment=PAI_MADE_SKILL_SAID=on
 Environment=PAI_UPLOAD_TO_AGENT=on
 User=root
 Group=root
+# In the bus's group (skills/folder, #10709): a folder it makes on the bus keeps the parent's set-group-ID
+# bit (chmod clears it for a caller outside the folder's group without CAP_FSETID), so its kept value is
+# root:pai and pai-skills reads it. With CAP_DAC_OVERRIDE it reads nothing more than before.
+SupplementaryGroups=pai
 ExecStart=/opt/pai/skills/current/pai-skills asked --dir /var/lib/pai/skills --key-file /etc/pai/skills/store-key.pub
 StandardInput=socket
 StandardOutput=socket
@@ -57,7 +61,8 @@ SyslogIdentifier=pai-skills
 RuntimeMaxSec=60
 NoNewPrivileges=yes
 ProtectSystem=strict
-ReadWritePaths=/var/lib/pai/skills -/var/lib/pai/skills-dev -/var/lib/pai-skills-state -/var/lib/pai/voice/made-skills
+# The bus, to say the skills folder after each request (skills/folder, #10709; docs/skills.md).
+ReadWritePaths=/var/lib/pai/skills -/var/lib/pai/skills-dev -/var/lib/pai-skills-state -/var/lib/pai/voice/made-skills -/run/pai-bus
 ProtectHome=yes
 PrivateTmp=yes
 PrivateNetwork=yes

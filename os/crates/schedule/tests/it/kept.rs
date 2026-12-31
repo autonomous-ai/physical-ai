@@ -49,6 +49,7 @@ fn guard<P: Persistence>(engine: &Engine<P>) -> Guard {
 
 fn set<P: Persistence>(engine: &mut Engine<P>, text: &str, when: When, at: u64) -> Value {
     let request = Request::Set {
+        wake: false,
         person: None,
         guard: guard(engine),
         text: text.into(),

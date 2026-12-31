@@ -8,7 +8,7 @@
 #
 # The running side is `/proc/<pid>/environ` of pai-voice's MainPID (through
 # `sudo -n`), its PAI_* and LAMP_* names only. The product side is the `Environment=`
-# and `UnsetEnvironment=` lines of deploy/product/pai-voice.service at the
+# and `UnsetEnvironment=` lines of crates/voice/pai-voice.service at the
 # lamp's own build: the `installed.commit` of the updater's
 # /var/lib/lampos-update/state.json, read from this Git repository; when
 # that build is unknown or not here, the working tree's unit, with a note.
@@ -158,13 +158,13 @@ if [[ -n $AGAINST_FILE ]]; then
 elif [[ $AGAINST == product ]]; then
   UNIT=''
   if [[ -n $BUILD ]]; then
-    UNIT=$(git -C "$HERE" show "$BUILD:./deploy/product/pai-voice.service" 2>/dev/null ||
+    UNIT=$(git -C "$HERE" show "$BUILD:./crates/voice/pai-voice.service" 2>/dev/null ||
            git -C "$HERE" show "$BUILD:./deploy/product/lamp-voice.service" 2>/dev/null)
   fi
   if [[ -n $UNIT ]]; then
     REF_LABEL="the product unit at ${BUILD:0:9}"
   else
-    UNIT=$(cat "$HERE/deploy/product/pai-voice.service") || die "no product unit"
+    UNIT=$(cat "$HERE/crates/voice/pai-voice.service") || die "no product unit"
     REF_LABEL="the product unit in the working tree"
     if [[ -n $BUILD ]]; then NOTE="note: build ${BUILD:0:9} is not in this repository (git fetch?); the working tree's unit is used"
     else NOTE="note: the lamp's build is unknown; the working tree's unit is used"; fi

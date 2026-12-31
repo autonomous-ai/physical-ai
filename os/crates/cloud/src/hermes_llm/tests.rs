@@ -1955,18 +1955,18 @@ async fn gemini_count_tokens_is_answered_here_and_wrong_asks_are_refused() {
     );
 }
 
-/// #10724 step 5: each request the forwarder answers is said on
-/// `cloud/model_calls` by its route and status, never its token, body or
+/// Each request the forwarder answers is said on
+/// `agent/step` by its route and status, never its token, body or
 /// query; a search's path (which holds its token) is named `search` only.
 #[tokio::test]
-async fn each_answered_request_is_said_on_model_calls_without_its_words() {
+async fn each_answered_request_is_a_step_without_its_words() {
     let root = std::env::temp_dir().join(format!("model-calls-{}", std::process::id()));
     let bus = pai_bus::Bus::new(&root).unwrap();
     let mut seen = bus
         .subscribe_typed(
-            pai_msgs::ModelCall::TOPIC,
+            pai_msgs::AgentStep::TOPIC,
             "check",
-            pai_msgs::ModelCall::TYPE,
+            pai_msgs::AgentStep::TYPE,
         )
         .unwrap();
     receipts_on(&bus).unwrap();
@@ -1988,9 +1988,9 @@ async fn each_answered_request_is_said_on_model_calls_without_its_words() {
     let mut told = Vec::new();
     let until = Instant::now() + Duration::from_secs(5);
     while Instant::now() < until
-        && !(told.iter().any(|(r, s)| r == "models" && *s == 200)
-            && told.iter().any(|(r, s)| r == "chat" && *s == 401)
-            && told.iter().any(|(r, s)| r == "gemini" && *s == 200))
+        && !(told.iter().any(|(r, s)| r == "models" && s == "ok")
+            && told.iter().any(|(r, s)| r == "chat" && s == "http_401")
+            && told.iter().any(|(r, s)| r == "gemini" && s == "ok"))
     {
         // The test's one runtime thread is the forwarder's too: never
         // block it, so the refusal's task can end and say its receipt.
@@ -1998,20 +1998,21 @@ async fn each_answered_request_is_said_on_model_calls_without_its_words() {
         if let Some(message) = seen.recv(Duration::ZERO).unwrap() {
             let text = String::from_utf8_lossy(&message.payload).into_owned();
             assert!(!text.contains(TOKEN) && !text.contains("secret"), "{text}");
-            let call: pai_msgs::ModelCall = message.parse().unwrap();
-            told.push((call.route, call.status));
+            let call: pai_msgs::AgentStep = message.parse().unwrap();
+            assert!(call.what == pai_msgs::AgentStepKind::ModelCall && call.check().is_ok());
+            told.push((call.name, call.outcome));
         }
     }
     assert!(
-        told.iter().any(|(r, s)| r == "models" && *s == 200),
+        told.iter().any(|(r, s)| r == "models" && s == "ok"),
         "{told:?}"
     );
     assert!(
-        told.iter().any(|(r, s)| r == "chat" && *s == 401),
+        told.iter().any(|(r, s)| r == "chat" && s == "http_401"),
         "{told:?}"
     );
     assert!(
-        told.iter().any(|(r, s)| r == "gemini" && *s == 200),
+        told.iter().any(|(r, s)| r == "gemini" && s == "ok"),
         "{told:?}"
     );
     assert_eq!(

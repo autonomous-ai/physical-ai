@@ -2,14 +2,13 @@
 
 > The updater `lamp-update` keeps its original program name, paths and settings.
 
-Issue #5394. The owner picks the lamp's voice and writes a few words about
-its character in the app; the app sends them down to the lamp, and the lamp
-speaks in that voice and takes those words into its character. Off unless
-`PAI_CHOSEN_VOICE=on` on both `pai-cloud` (beside `PAI_CLOUD=on` and
-`PAI_SETTINGS_CHANGE=on`) and `pai-voice`. With it off, neither kind is in
-`system.info`'s `can`, both are answered "not on this lamp", and the voice
-reads neither file: it speaks and answers exactly as before. The product's
-units set it in both since 12 November (#6590).
+In Software V3, the app sends the owner's choice to `pai-cloud`. The app
+settings route uses `PAI_CLOUD=on`, `PAI_SETTINGS_CHANGE=on` and
+`PAI_CHOSEN_VOICE=on`. Check the advertised capabilities in `system.info`.
+
+`pai-speak` selects the voice for speech. Character instructions go to
+`pai-mind` and `pai-thought` through `setup/character`. See the
+[voice path](voice-path.md) for where the answer becomes sound.
 
 ## The messages
 
@@ -38,8 +37,16 @@ words first" path.
 
 Issue #6893. One level, 1 to 5, kept with the character words, for the
 body's movement only: the voice and what it says do not change with it.
-**Level 1 is how the lamp always moved, and the default**: no level kept,
-one that does not read, or no `pai-cloud` is level 1.
+Level 1 is how the lamp always moved. **Level 3 is the default**
+(`pai_msgs::Energy::DEFAULT_LEVEL`): no level kept, or one that does not
+read, is level 3; only a body with no `pai-cloud` to tell it stays at level 1.
+Level 1 was the default until 23 Dec, when the night test found a lamp that
+sat still while it was spoken to: at level 1 a standing head does not tilt as
+it listens and the arm does not lean in, and the head's own listening lift
+was under what its servo shows. Level 3 tilts the standing head about 16
+degrees side to side as it listens and leans the arm in (`docs/body.md`, "How
+lively it moves"). An owner who wants it calm picks 1, or words such as
+"calm and quiet" give 1.
 
 The owner may pick it (`"energy"` in `character.set`, kept as `chosen`), and a
 pick always wins. **A picked level stays until the owner picks another or clears
@@ -104,47 +111,36 @@ The words are refused, never rewritten, when they hold a line break or any
 control character, a line or paragraph separator, a mark that turns the
 text's direction, or any of `<` `>` `[` `]` `{` `}` `` ` ``,
 or are longer than 200 characters (`pai_msgs::chosen_voice::fit_character`,
-checked by `pai-cloud`, again by root's helper, and again by the voice when
-it reads the file). So the words stay one plain sentence and cannot open a
-new section, a role or a tag in the prompt. The voice tells them after the
-lamp's own character (and after the language's rule), in quotes, as a wish
-about its manner that never changes the rules above it
-(`pai_msgs::chosen_voice::told`).
+checked by `pai-cloud` and the settings helper). The character is a
+preference about how the lamp speaks. `pai_msgs::SetupCharacter::told`
+presents it as quoted text to the two programs that use it.
 
 ## Asked out loud at the lamp
 
 The person at the lamp can also change the voice by asking for it: "Lamp,
-use Brian's voice". The voice's function `change_voice`
-(`crates/voice/src/language_asked.rs`, beside `change_language`) takes a
-name in `ELEVENLABS_VOICES`, matched without case or accents (NFD), and sends
-the app's own `{"voice": name}` line to root's helper, which takes it from
-`pai-voice.service` ([setup.md](setup.md), "The helper"). A kind of voice
-("a man's voice") or an unknown name changes nothing: the model is told the
-names to offer. Louder, softer or a whisper is not a change of voice. Only
-for a line heard at the lamp, not during onboarding, and at most 3 changes
-of the language and the voice together in 10 minutes. Declared only with
-`PAI_CHOSEN_VOICE=on`, as the app's `voice.set` (without it the voice never
-reads the file). The voice in use again changes nothing. The journal names a
-voice from the list or `other`, never what was said.
+use Brian's voice". `pai-act` does it, with `set_setting {name: voice}`
+([contract 0.167](contract/0.167.md)): it asks setup's settings program
+on `voice/set`, which keeps it by the same steps as the app's own change
+([setup.md](setup.md), "The settings program"). The voice in use
+again changes nothing.
 
 ## Where they are kept, and when they take
 
 Root's helper (`pai-setup change`) keeps them beside the language, one line
 each, 644 root: `/etc/pai/setup/voice` and `/etc/pai/setup/character`
 ([setup.md](setup.md), "Changed after setup"). Updates leave `/etc/pai`
-alone, so both are kept across updates. The voice reads them at start, so
-after a change that altered a file the helper restarts `pai-voice` once it
-rests between turns (5 s, at most 45 s), under lamp-update's lock, as for a
-new language: the next line is in the new voice and the next answer has the
-words. The same value again restarts nothing. A change made while the one
-before it still holds the lock (until its voice has restarted) waits up to
-8 s for it and then applies, so the app hears `success`; past that it is
-refused, "the lamp is still applying a change; try again in a moment", and
-nothing is written.
+alone, so both are kept across updates.
 
-The chosen voice wins over the language's voice (`second_config.rs`): a
-Vietnamese lamp told "Rachel" speaks Vietnamese in Rachel's voice, with the
-language's model. It applies only to ElevenLabs, the product's voice.
+**Voice.** `pai-speak` [reads the settings](../crates/speak/src/setting.rs)
+on each speech request. A change applies to the next request without a
+restart. For the lamp's ElevenLabs service, a valid chosen voice overrides
+the language's default voice. The language still selects the model.
+If the owner configured a personal voice service, `pai-speak` tries that
+service first.
+
+**Character.** `pai-setup` publishes the saved wording on `setup/character`
+([contract 0.375](contract/0.375.md)). `pai-mind` sees it on its next line
+and `pai-thought` on its next step.
 
 ## The reset
 
@@ -154,17 +150,10 @@ default voice, no words, and level 1. The language is kept, as before.
 
 ## A bad value
 
-A file holding a voice this build lacks, or words that break the rules (a
-file written by hand, or a voice taken out of the table by a later build),
-is said once in the journal ("the chosen voice is not used …: the default
-voice", never the value) and left out: the default voice, or no words.
-Nothing is spoken about it and the voice starts as usual.
-
-Each start says the voice it speaks with, once, after the language's and the
-chosen voice are applied: `pai-voice: the voice speaks as Rachel` (the
-chosen voice, the language's, or the default). A voice set in `second.json`
-by id is said as "a voice id from the configuration", never the id. This is
-how a tester tells the chosen voice from the default.
+If the voice file names a voice that the build cannot use,
+`pai-speak` falls back to the configured or language-specific voice.
+Check the persisted setting with `voice.get`. Software V2's `pai-voice`
+startup log does not describe Software V3's choice for a request.
 
 ## The voice preview
 
@@ -176,10 +165,9 @@ V1's `tts.preview` over the same data path, and the same switch on
 |---|---|---|
 | `tts.preview` | `{"text", "provider"?, "voice"?, "language"?, "speed"?}`. `text` is required: one line, at most 200 characters. `voice` is one of the lamp's names, as `voice.set` takes; absent, `null` or `""` is the voice in use. `provider` absent or `"elevenlabs"`. `speed` is checked as V1 does (0.25 to 4.0) and the line is said at the voice's own; `language` is taken and left alone | none |
 
-`pai-cloud` answers `starting` at once and asks the line as a goal on the
-voice's say action on the bus (`voice/say`, private, which takes
-`pai-cloud.service` as `pai`), as an exact `text` with `voice`, skill
-`voice-preview`. The voice renders that line alone in that voice,
+`pai-cloud` answers `starting` at once and asks the line of `pai-act`, as
+every line of a part's is (`from: part`, `part:app`, with `args.voice`,
+contract 0.325). The voice renders that line alone in that voice,
 through the speech service it speaks with, never kept in the speech cache,
 and plays it as any exact line: it waits while someone is talking with the
 lamp and is refused while the lamp is muted or paused. The voice in use,
@@ -190,10 +178,10 @@ The result is `success` once the line has played whole. Otherwise it is
 - `the lamp is busy; try again in a moment`, when it couldn't begin within
   15 s, when the voice's queue is full, or when a second preview comes
   while one plays;
-- `not played: …`, with why, when the action refuses the goal before
-  taking it;
+- `the lamp is muted`, when it is, or its slide is closed, before the line is heard;
+- `not played: …`, with why, when it isn't taken;
 - `not played` or `not played whole`, when the voice took it and then
-  refused it (muted or paused, say) or cut it short. The action's result
+  could not say it, or cut it short. The action's result
   holds a fixed outcome name only, never the voice's reason, as its topics
   are public;
 - `the lamp's voice is not running`, with no bus or no say action.
@@ -207,9 +195,8 @@ A preset list (`character.list`) is not in this piece (the lead's scope,
 
 ## Lamp check
 
-Not run yet. With the switch on in both units: `voice.set {"voice": "Adam"}`
-from the app, then a spoken question is answered in Adam's voice (the
-journal's `the chosen voice is now Adam`, then `pai-voice.service
-restarted`, then `pai-voice: the voice speaks as Adam`); `character.set
-{"text": "very short and dry, like a tired butler"}`, then the next answer reads that way; a 5 s reset, then the
-default voice and no words.
+This is a proposed check. On a lamp using its ElevenLabs service, set
+`voice.set {"voice": "Adam"}` from the app. Read the setting back with
+`voice.get` and listen to the next answer. Set `character.set {"text":
+"very short and dry, like a tired butler"}` and check the next answer's
+wording. Restore the previous settings after the check.

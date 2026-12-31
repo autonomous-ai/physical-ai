@@ -118,8 +118,6 @@ fn a_tool_call_is_answered_while_the_program_listens_on_three_topics() {
         root.join("bus").as_os_str(),
         "--actions-socket".as_ref(),
         root.join("actions.sock").as_os_str(),
-        "--mood-socket".as_ref(),
-        root.join("mood.sock").as_os_str(),
         "--tools-dir".as_ref(),
         tools.as_os_str(),
     ]);

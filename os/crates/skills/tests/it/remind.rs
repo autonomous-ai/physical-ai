@@ -1,19 +1,19 @@
 //! A skill's reminder (#6066, item 2): `remind = { at | in, words }` sets one
-//! timer or reminder through the actions part's own `set_reminder` or
+//! timer or reminder through the schedule's own `set_reminder` or
 //! `set_timer`, held to `[permissions] actions`, at most
 //! `remind::MOST_A_DAY` a day, never stacked on the same words, and its
-//! words fixed plain text checked when it loads. The actions part is stood
-//! in for by a socket that keeps a list as the schedule does.
+//! words fixed plain text checked when it loads. The schedule is stood
+//! in for by one that keeps a list as it does.
+use pai_msgs::ActFrom;
+use pai_schedule::door::Door;
 use pai_skills::Permissions;
 use pai_skills::remind::{self, MOST_A_DAY, Remind, RemindFile, Tally};
 use serde_json::{Value, json};
 use std::fs;
-use std::io::{BufRead, BufReader, Write};
-use std::os::unix::net::UnixListener;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-/// The stand-in actions part: every call it took, in order, and what it
+/// The stand-in schedule: every call it took, in order, and what it
 /// keeps set (`id`, `text`, `clock`).
 #[derive(Default)]
 struct Schedule {
@@ -21,55 +21,50 @@ struct Schedule {
     set: Vec<(u64, String, String)>,
 }
 
-/// The actions part on `dir/actions.sock`, answering as the real one's
-/// schedule adapter does: `list_reminders` one page of what is set, and a
-/// set `committed` with the local `clock` it is due.
-fn actions(dir: &Path) -> (PathBuf, Arc<Mutex<Schedule>>) {
-    let socket = dir.join("actions.sock");
-    let listener = UnixListener::bind(&socket).unwrap();
+/// The door to it, each call answered as the real schedule does ([`answer`]).
+fn door() -> (Door, Arc<Mutex<Schedule>>) {
     let schedule = Arc::new(Mutex::new(Schedule::default()));
     let kept = Arc::clone(&schedule);
-    std::thread::spawn(move || {
-        for stream in listener.incoming().flatten() {
-            let mut line = String::new();
-            BufReader::new(&stream).read_line(&mut line).unwrap();
-            let asked: Value = serde_json::from_str(&line).unwrap();
-            assert_eq!(asked["op"], "call");
-            let name = asked["name"].as_str().unwrap().to_owned();
-            let args = asked["args"].clone();
-            // A skill's call is the room's: it names no caller.
-            assert!(asked.get("caller").is_none());
-            let mut schedule = kept.lock().unwrap();
-            schedule.calls.push((name.clone(), args.clone()));
-            let answer = match name.as_str() {
-                "list_reminders" => {
-                    let items: Vec<Value> = schedule
-                        .set
-                        .iter()
-                        .map(|(id, text, clock)| {
-                            json!({"id": id, "kind": "reminder", "text": text,
-                                "state": "scheduled", "clock": clock})
-                        })
-                        .collect();
-                    json!({"ok": true, "result": {"items": items, "next_after_id": null,
-                        "pending_only": false, "complete": true}})
-                }
-                "set_reminder" | "set_timer" => {
-                    let id = schedule.set.len() as u64 + 1;
-                    let clock = args["time"].as_str().unwrap_or("10:20").to_owned();
-                    let text = args["text"].as_str().unwrap().to_owned();
-                    schedule.set.push((id, text, clock.clone()));
-                    json!({"ok": true, "result": {"status": "committed", "id": id,
-                        "delivery": 1, "clock": clock}})
-                }
-                _ => json!({"ok": false, "error": "I can't do that."}),
-            };
-            (&stream)
-                .write_all(format!("{answer}\n").as_bytes())
-                .unwrap();
-        }
+    let door = Door::to_a_stand_in("skills", ActFrom::Skill, move |asked, _| {
+        Ok(answer(&kept, asked))
     });
-    (socket, schedule)
+    (door, schedule)
+}
+
+/// The real one's answer to `asked`: `list_reminders`
+/// one page of what is set, and a set `committed` with the local `clock`
+/// it is due.
+fn answer(schedule: &Mutex<Schedule>, asked: &Value) -> Value {
+    assert_eq!(asked["op"], "call");
+    let name = asked["name"].as_str().unwrap().to_owned();
+    let args = asked["args"].clone();
+    // A skill's call is the room's: it names no caller.
+    assert!(asked.get("caller").is_none());
+    let mut schedule = schedule.lock().unwrap();
+    schedule.calls.push((name.clone(), args.clone()));
+    match name.as_str() {
+        "list_reminders" => {
+            let items: Vec<Value> = schedule
+                .set
+                .iter()
+                .map(|(id, text, clock)| {
+                    json!({"id": id, "kind": "reminder", "text": text,
+                        "state": "scheduled", "clock": clock})
+                })
+                .collect();
+            json!({"ok": true, "result": {"items": items, "next_after_id": null,
+                "pending_only": false, "complete": true}})
+        }
+        "set_reminder" | "set_timer" => {
+            let id = schedule.set.len() as u64 + 1;
+            let clock = args["time"].as_str().unwrap_or("10:20").to_owned();
+            let text = args["text"].as_str().unwrap().to_owned();
+            schedule.set.push((id, text, clock.clone()));
+            json!({"ok": true, "result": {"status": "committed", "id": id,
+                "delivery": 1, "clock": clock}})
+        }
+        _ => json!({"ok": false, "error": "I can't do that."}),
+    }
 }
 
 fn step(toml: &str) -> Result<Remind, String> {
@@ -83,14 +78,6 @@ fn may(actions: &[&str]) -> Permissions {
         actions: actions.iter().map(|name| (*name).to_owned()).collect(),
         ..Permissions::default()
     }
-}
-
-fn socket_dir() -> tempfile::TempDir {
-    // Short: a socket's whole path has to fit in 103 bytes.
-    tempfile::Builder::new()
-        .prefix("rm")
-        .tempdir_in("/tmp")
-        .unwrap()
 }
 
 /// A skill folder `name` with this `skill.toml`, loaded.
@@ -123,9 +110,8 @@ actions = ["set_reminder"]
 "#;
 
 #[test]
-fn a_reminder_is_set_once_through_the_actions_part() {
-    let dir = socket_dir();
-    let (socket, schedule) = actions(dir.path());
+fn a_reminder_is_set_once() {
+    let (door, schedule) = door();
     let remind = step(
         r#"at = "22:00"
 words = "Time to drink some water.""#,
@@ -134,13 +120,14 @@ words = "Time to drink some water.""#,
     assert_eq!(remind.action(), "set_reminder");
     let mut tally = Tally::default();
     let said = remind::set(
-        &socket,
+        &door,
         "water",
         &may(&["set_reminder"]),
         &remind,
         &mut tally,
         1_000_000,
-    );
+    )
+    .0;
     assert_eq!(said, "remind at 22:00: set, due 22:00");
     let schedule = schedule.lock().unwrap();
     let names: Vec<&str> = schedule
@@ -160,8 +147,7 @@ words = "Time to drink some water.""#,
 
 #[test]
 fn a_timer_from_now_is_set_with_set_timer() {
-    let dir = socket_dir();
-    let (socket, schedule) = actions(dir.path());
+    let (door, schedule) = door();
     let remind = step(
         r#"in = "1h"
 words = "Time to stand up and stretch.""#,
@@ -169,13 +155,14 @@ words = "Time to stand up and stretch.""#,
     .unwrap();
     assert_eq!(remind.action(), "set_timer");
     let said = remind::set(
-        &socket,
+        &door,
         "stretch",
         &may(&["set_timer"]),
         &remind,
         &mut Tally::default(),
         0,
-    );
+    )
+    .0;
     assert!(said.starts_with("remind in 3600 s: set, due "), "{said}");
     assert_eq!(
         schedule.lock().unwrap().calls[1],
@@ -188,8 +175,7 @@ words = "Time to stand up and stretch.""#,
 
 #[test]
 fn the_same_words_already_set_are_not_stacked() {
-    let dir = socket_dir();
-    let (socket, schedule) = actions(dir.path());
+    let (door, schedule) = door();
     let remind = step(
         r#"at = "22:00"
 words = "Time to drink some water.""#,
@@ -204,13 +190,14 @@ words = "Time to drink some water.""#,
     let mut tally = Tally::default();
     for at in [0, 3_600_000_000] {
         let said = remind::set(
-            &socket,
+            &door,
             "water",
             &may(&["set_reminder"]),
             &remind,
             &mut tally,
             at,
-        );
+        )
+        .0;
         assert_eq!(
             said,
             "remind at 22:00: not set, the same words are set already, due 22:00"
@@ -230,32 +217,33 @@ words = "Time to drink some water.""#,
 
 #[test]
 fn at_most_a_few_a_day_are_set() {
-    let dir = socket_dir();
-    let (socket, schedule) = actions(dir.path());
+    let (door, schedule) = door();
     let permissions = may(&["set_timer"]);
     let mut tally = Tally::default();
     let hour = 3_600_000_000;
     for n in 0..MOST_A_DAY as u64 {
         let remind = step(&format!("in = \"20m\"\nwords = \"Stretch number {n}.\"")).unwrap();
         let said = remind::set(
-            &socket,
+            &door,
             "stretch",
             &permissions,
             &remind,
             &mut tally,
             n * hour,
-        );
+        )
+        .0;
         assert!(said.contains(": set, due "), "{said}");
     }
     let more = step("in = \"20m\"\nwords = \"One stretch too many.\"").unwrap();
     let said = remind::set(
-        &socket,
+        &door,
         "stretch",
         &permissions,
         &more,
         &mut tally,
         MOST_A_DAY as u64 * hour,
-    );
+    )
+    .0;
     assert_eq!(
         said,
         format!("remind in 1200 s: not set, {MOST_A_DAY} set within a day already")
@@ -263,35 +251,36 @@ fn at_most_a_few_a_day_are_set() {
     let calls = schedule.lock().unwrap().calls.len();
     // The bound is the skill's own: another skill still sets one.
     let other = remind::set(
-        &socket,
+        &door,
         "water",
         &permissions,
         &more,
         &mut tally,
         MOST_A_DAY as u64 * hour,
-    );
+    )
+    .0;
     assert!(other.contains(": set, due "), "{other}");
     // A day after the first, one more is allowed.
     let later = step("in = \"20m\"\nwords = \"Stretch again.\"").unwrap();
     let said = remind::set(
-        &socket,
+        &door,
         "stretch",
         &permissions,
         &later,
         &mut tally,
         24 * hour,
-    );
+    )
+    .0;
     assert!(said.contains(": set, due "), "{said}");
     let schedule = schedule.lock().unwrap();
-    // The refused one asked nothing of the actions part.
+    // The refused one asked nothing of the schedule.
     assert_eq!(schedule.calls.len(), calls + 4);
     assert_eq!(schedule.set.len(), MOST_A_DAY + 2);
 }
 
 #[test]
 fn without_the_permission_it_is_refused() {
-    let dir = socket_dir();
-    let (socket, schedule) = actions(dir.path());
+    let (door, schedule) = door();
     let remind = step(
         r#"at = "22:00"
 words = "Time to drink some water.""#,
@@ -307,13 +296,14 @@ words = "Time to drink some water.""#,
         },
     ] {
         let said = remind::set(
-            &socket,
+            &door,
             "water",
             &permissions,
             &remind,
             &mut Tally::default(),
             0,
-        );
+        )
+        .0;
         assert!(
             said.contains(
                 "refused, the actions part's set_reminder is not in [permissions] actions"
@@ -429,10 +419,11 @@ actions = ["set_reminder"]
 
 #[test]
 fn a_list_that_cannot_be_read_sets_nothing() {
-    let dir = socket_dir();
-    // Nothing listens: the actions part is not reached, so nothing is set
-    // and nothing counted.
-    let socket = dir.path().join("actions.sock");
+    // Nothing listens: the schedule is not reached, so nothing is set and
+    // nothing counted.
+    let door = Door::to_a_stand_in("skills", ActFrom::Skill, |_, _| {
+        Err(std::io::ErrorKind::NotConnected.into())
+    });
     let remind = step(
         r#"at = "22:00"
 words = "Time to drink some water.""#,
@@ -440,13 +431,14 @@ words = "Time to drink some water.""#,
     .unwrap();
     let mut tally = Tally::default();
     let said = remind::set(
-        &socket,
+        &door,
         "water",
         &may(&["set_reminder"]),
         &remind,
         &mut tally,
         0,
-    );
+    )
+    .0;
     assert!(
         said.starts_with("remind at 22:00: not set, what is set could not be read"),
         "{said}"

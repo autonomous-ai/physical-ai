@@ -1,11 +1,20 @@
 # Keeping the thread across a new session
 
-`crates/voice/src/thread.rs`. Status on 2026-10-13: host tests, and two
-renewals on lamp-4ace with the first wording of the note, which the lamp
-spoke about (below). The present wording has not been through a renewal on a
-lamp yet.
+In Software V3, start with [the voice path](voice-path.md).
+`pai-mind` builds the context for a reply from recent exchanges and
+what the lamp knows now. See [the recent conversation](../crates/mind/src/lately.rs)
+and [the talker's request](../crates/mind/src/lib.rs).
+
+The rest of this page records the earlier `pai-voice` implementation,
+including its session files, settings and tests. These instructions belong
+to that implementation. Software V3 does not run those workers.
 
 ## Why
+
+The original `crates/voice/src/thread.rs` carried a conversation across
+Gemini Live sessions. The team tried two renewals on lamp-4ace in October
+2026. The second route later passed the thread to its text model.
+Gemini Live was removed on 23 December 2026.
 
 A session with the provider does not last. Gemini Live announces its own
 close and a lost connection is replaced by a new one. On lamp-4ace the close
@@ -30,10 +39,9 @@ each, with whitespace collapsed. Talk around the lamp that it did not answer
 is not kept: it is dropped when the next thing is heard, or when an answer
 begins more than 20 seconds later.
 
-The memory's journal (`Thread::finished`) is handed each side up to the
-memory's own bounds, not the excerpts a new session is told: what the person
-said up to 600 bytes (`heard`, `pai_memory::store::HEARD_BYTES`), and what
-the lamp said up to 800 (`said`, `SAID_BYTES`). These copies are kept beside
+The journal (`Thread::finished`) receives the whole exchange that fits in
+the memory request, both the person's words (`heard`) and the lamp's reply
+(`said`). Only the session reads the shorter excerpts. These copies are kept beside
 the excerpts in RAM only, never in the file. A cut answer hands on only what
 was played; an answer given up puts the person's whole line back for the next
 answer; a forget drops them with the rest. Until 15 December 2026 the journal

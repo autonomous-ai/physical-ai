@@ -394,10 +394,14 @@ mod tests {
         let scratch = Scratch::new();
         let room = Person::everyone();
         let mut store = Days::open(scratch.options(1), NOW).unwrap();
-        store
-            .append(&room, NOW - 2 * DAY, "old", "said", &[])
-            .unwrap();
-        let current = store.append(&room, NOW, "current", "said", &[]).unwrap();
+        let mut guest_said = |at: u64, heard: &str| {
+            let guest = Some(pai_msgs::known::GUEST_SPEAKER);
+            store
+                .append_ruled_by(&room, at, heard, "said", &[], &[], guest)
+                .unwrap()
+        };
+        guest_said(NOW - 2 * DAY, "old");
+        let current = guest_said(NOW, "current");
         store.remember(&room, NOW, "kept").unwrap();
         store.enable_health_counts().unwrap();
         assert_eq!(

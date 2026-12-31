@@ -41,6 +41,10 @@ pub struct OutputCap {
 }
 
 impl OutputCap {
+    /// The source of the lamp's own night: its owner's quiet hours, or nine to six before they set any. A skill's is
+    /// `skill-<name>`.
+    pub const NIGHT: &str = "quiet-at-night";
+
     pub fn check(&self) -> Result<(), Invalid> {
         if !name(&self.source)
             || !name(&self.token)
@@ -81,7 +85,7 @@ impl OutputCaps {
     pub const TYPE: &str = "pai_msgs/OutputCaps";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "output/caps";
-    pub const SOURCE: &str = "actions";
+    pub const SOURCE: &str = "volume";
 
     /// Freshness controls admission of a snapshot, not the lifetime of its
     /// restrictions. Consumers retain admitted caps after a missing heartbeat.

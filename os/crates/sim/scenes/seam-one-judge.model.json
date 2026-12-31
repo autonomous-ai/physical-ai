@@ -1,0 +1,10 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {"when": "stop the timer", "first_ms": 300, "every_ms": 10, "say": "No timer is running."},
+    {"when": "history of lamps", "first_ms": 300, "every_ms": 10, "say": "Lamps began as shells and stones filled with oil, then clay, then bronze, then glass with wicks and chimneys, then gas mantles in the streets, then the bulb, then the tube, and now the small bright chips that sit inside lamps like me, which last for years and stay cool to the touch."},
+    {"when": "history of lamps", "first_ms": 300, "every_ms": 10, "say": "Lamps began as shells and stones filled with oil, then clay, then bronze, then glass with wicks and chimneys, then gas mantles in the streets, then the bulb, then the tube, and now the small bright chips that sit inside lamps like me, which last for years and stay cool to the touch."},
+    {"when": "what time is it", "first_ms": 300, "every_ms": 10, "say": "It's just past ten."},
+    {"again": true, "first_ms": 300, "every_ms": 10, "say": "[quiet]"}
+  ]
+}

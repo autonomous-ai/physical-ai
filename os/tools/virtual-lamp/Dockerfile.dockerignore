@@ -3,7 +3,6 @@
 !os/
 !skills/
 !sdk/
-!models/policy/local-weights.json
 sdk/**/node_modules
 sdk/**/__pycache__
 sdk/**/.venv

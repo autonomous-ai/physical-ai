@@ -14,18 +14,19 @@
 //! while the person's yes to room sounds holds on `consent/state`
 //! (`pai_msgs::ConsentState`, from the voice's service alone; [`Start::OnYes`]):
 //! with none, capture's blocks are refused before anything is copied
-//! ([`Intake::admit`]) and no model is loaded; a no drops the window within
+//! ([`Intake::admit`]); a no drops the window within
 //! [`YES_EVERY_US`] and says `privacy`, and a later yes starts it again.
 //!
 //! The frontend and patch bounds are the offline probe's (Sixth, 19 October),
 //! checked there against an independent NumPy specification.
 use crate::{
-    BLOCK, RATE,
+    BLOCK, RATE, named,
     pcm::CaptureStamp,
     privacy::{Permit, PublicationGate},
 };
 use pai_msgs::{
-    OwnVoiceEvidence, SOUND_RAW_AGE_US, SoundClasses, SoundScores, SoundUnavailable, SoundWindow,
+    MusicStyle, OwnVoiceEvidence, SOUND_RAW_AGE_US, SoundClasses, SoundKind, SoundScores,
+    SoundUnavailable, SoundWindow,
 };
 use rustfft::{Fft, FftPlanner, num_complex::Complex};
 use sha2::{Digest, Sha256};
@@ -50,7 +51,7 @@ pub enum Start {
     NotOnThisRoute,
     /// On a lamp with no slide it runs only while the person's yes to room
     /// sounds holds on `consent/state` (the lead's decision, First on #1722
-    /// at 07:33): without one it loads no model and holds no sound, and a
+    /// at 07:33): without one it holds no sound, and a
     /// yes given later starts it with no restart.
     OnYes,
     /// It starts.
@@ -109,7 +110,26 @@ const FOOTSTEPS: usize = 48;
 /// AudioSet's Knock, not Door. Tap (354) is left out: desk taps and typing
 /// raise it all day.
 const DOOR_GROUP: [usize; 4] = [348, 351, 352, 353];
+/// The classes that are somebody speaking: Speech, Child speech, Conversation, Narration and
+/// Whispering.
+const VOICES: [usize; 5] = [0, 1, 2, 3, 12];
 const CLASSES: usize = 521;
+/// The styles told, and AudioSet's classes for each: Classical music and
+/// Opera; Hip hop music; Jazz and Swing music; Rock music with its six kinds
+/// (Heavy metal to Psychedelic rock). The model has none for a waltz.
+const STYLES: [(MusicStyle, &[usize]); 4] = [
+    (MusicStyle::Classical, &[232, 233]),
+    (MusicStyle::HipHop, &[212]),
+    (MusicStyle::Jazz, &[230, 225]),
+    (MusicStyle::Rock, &[214, 215, 216, 217, 218, 219, 220]),
+];
+/// Patches the order is made from: 20 s of music at most, 5 s at least.
+const STYLES_OVER: usize = 40;
+const STYLES_FROM: usize = 10;
+/// A patch with music in it, the bar an app's `sound.heard` has.
+const MUSIC_HEARD: f32 = 0.5;
+/// Music back after longer than this is other music.
+const MUSIC_GAP_US: u64 = 5_000_000;
 
 pub const FFT: usize = 512;
 const WINDOW: usize = 400;
@@ -125,22 +145,6 @@ const BLOCK_US: u64 = 20_000;
 const SILENT_US: u64 = 100_000;
 /// The contract's retention bound, in samples: two seconds.
 const RETAIN: usize = 2 * RATE as usize;
-/// A patch none of whose 20 ms blocks rose this far over the room's quiet is
-/// not run through the model: silence costs the classifier nothing (#5770,
-/// lamp-52e6 at rest: 14.8 % of a core with classes on, 6.5 % off).
-// ponytail: a fixed margin over the 30 s floor; a steady, heavily compressed
-// track can pull that floor to within it after 30 s. Tune from a lamp run.
-const NEAR_FLOOR_DB: f32 = 6.0;
-/// What a patch near the quiet says: nothing heard, as YAMNet scores silence
-/// (speech 8.63e-8, music 7.07e-15, docs/sound-events.md).
-const QUIET: SoundScores = SoundScores {
-    speech: 0.0,
-    music: 0.0,
-    laughter: 0.0,
-    door: 0.0,
-    footsteps: 0.0,
-};
-
 /// One admitted block, owned. Neither Clone nor Debug; zeroed on drop with the
 /// same best-effort limits as [`crate::pcm::Pcm`].
 pub struct Block {
@@ -149,8 +153,6 @@ pub struct Block {
     /// The voice said, freshly, that the lamp was speaking as this block
     /// was captured: its own sound may be in it.
     own: bool,
-    /// The room's quiet as capture knew it then ([`crate::Listener::floor_db`]).
-    floor_db: Option<f32>,
 }
 
 impl Drop for Block {
@@ -210,14 +212,12 @@ impl Handoff {
     /// Only a block whose own permit and fence still hold is copied. A full
     /// queue drops it and marks the worker's window overloaded. `own`: the
     /// voice said, freshly, that the lamp was speaking as it was captured.
-    /// `floor_db`: the room's quiet then, if known.
     pub fn offer(
         &self,
         samples: &[i16; BLOCK],
         gate: &PublicationGate,
         stamp: CaptureStamp,
         own: bool,
-        floor_db: Option<f32>,
         now_us: u64,
     ) -> bool {
         if !self.admitting.load(Ordering::Acquire)
@@ -230,7 +230,6 @@ impl Handoff {
             samples: *samples,
             stamp,
             own,
-            floor_db,
         }) {
             Ok(()) => true,
             Err(TrySendError::Full(_)) => {
@@ -458,7 +457,8 @@ impl Model {
         Ok(Self { plan })
     }
 
-    pub fn score(&self, features: &[f32]) -> Result<SoundScores, String> {
+    /// The 521 classes' logits for one patch's features.
+    fn logits(&self, features: &[f32]) -> Result<Vec<f32>, String> {
         let input = Tensor::from_shape(&[1, 1, FRAMES, MELS], features)
             .map_err(|error| error.to_string())?;
         let output = self
@@ -471,10 +471,23 @@ impl Model {
         if view.shape() != [1, CLASSES] || !view.iter().all(|x| x.is_finite()) {
             return Err("invalid classifier output".into());
         }
-        let logits = view
-            .as_slice()
-            .ok_or("classifier output is not contiguous")?;
-        Ok(SoundScores {
+        view.as_slice()
+            .map(<[f32]>::to_vec)
+            .ok_or_else(|| "classifier output is not contiguous".into())
+    }
+
+    /// How sure it is that somebody speaks in one patch: the surest of [`VOICES`].
+    pub fn somebody(&self, features: &[f32]) -> Result<f32, String> {
+        let logits = self.logits(features)?;
+        Ok(VOICES
+            .iter()
+            .map(|&index| sigmoid(logits[index]))
+            .fold(0.0, f32::max))
+    }
+
+    pub fn score(&self, features: &[f32]) -> Result<Heard, String> {
+        let logits = &self.logits(features)?[..];
+        let scores = SoundScores {
             speech: sigmoid(logits[SPEECH]),
             music: sigmoid(logits[MUSIC]),
             // PARKED (#1669): no skill reads it since the laugh glance was
@@ -484,6 +497,15 @@ impl Model {
             // pai-skills' guard mode.
             door: door(logits),
             footsteps: sigmoid(logits[FOOTSTEPS]),
+        };
+        let styles = STYLES.map(|(_, classes)| {
+            let scores = classes.iter().map(|&index| sigmoid(logits[index]));
+            scores.fold(0.0, f32::max)
+        });
+        Ok(Heard {
+            scores,
+            styles,
+            kinds: named::likeliest(logits),
         })
     }
 }
@@ -505,8 +527,6 @@ pub struct Patch {
     pub fence: u64,
     /// A block of it was captured while the lamp was speaking (#1757's read).
     pub own: bool,
-    /// No block of it rose [`NEAR_FLOOR_DB`] over the room's quiet.
-    pub quiet: bool,
 }
 
 /// The samples of one uninterrupted capture era, from the next patch's start.
@@ -517,10 +537,6 @@ pub struct Window {
     times: VecDeque<u64>,
     /// Beside each block's time, whether the lamp was speaking as it came.
     own: VecDeque<bool>,
-    /// And its level, dBFS.
-    levels: VecDeque<f32>,
-    /// The room's quiet as of the newest block.
-    floor_db: Option<f32>,
     base: usize,
     first_frame: usize,
     era: Option<Era>,
@@ -551,7 +567,6 @@ impl Window {
         self.samples.clear();
         self.times.clear();
         self.own.clear();
-        self.levels.clear();
         self.base = 0;
         self.first_frame = 0;
         self.era.take().is_some()
@@ -607,9 +622,6 @@ impl Window {
             .extend(block.samples.iter().map(|&x| f32::from(x) / 32768.0));
         self.times.push_back(stamp.captured_at_us);
         self.own.push_back(block.own);
-        self.levels
-            .push_back(crate::decibels(crate::energy(&block.samples)));
-        self.floor_db = block.floor_db;
         if self.samples.len() > RETAIN {
             self.purge();
             return purged.or(Some(SoundUnavailable::Overloaded));
@@ -649,11 +661,6 @@ impl Window {
             capture_epoch: era.epoch,
             fence: era.fence,
             own: self.own.range(first..=last).any(|&own| own),
-            quiet: self.floor_db.is_some_and(|floor| {
-                self.levels
-                    .range(first..=last)
-                    .all(|&db| db < floor + NEAR_FLOOR_DB)
-            }),
         })
     }
 
@@ -670,8 +677,65 @@ impl Window {
         self.samples.drain(..blocks * BLOCK);
         self.times.drain(..blocks);
         self.own.drain(..blocks);
-        self.levels.drain(..blocks);
         self.base += blocks * BLOCK;
+    }
+}
+
+/// What the model says of one patch: the scores told, and how much of each
+/// of [`STYLES`] it hears, for [`Styles`] alone.
+#[derive(Clone, Debug)]
+pub struct Heard {
+    pub scores: SoundScores,
+    pub styles: [f32; STYLES.len()],
+    /// The likeliest kinds of sound in it, surest first ([`named`]).
+    pub kinds: Vec<SoundKind>,
+}
+
+impl From<SoundScores> for Heard {
+    fn from(scores: SoundScores) -> Self {
+        Self {
+            scores,
+            styles: [0.0; STYLES.len()],
+            kinds: Vec::new(),
+        }
+    }
+}
+
+/// The music's likeliest styles, from its last [`STYLES_OVER`] patches. One
+/// second says little and the scores are small (the top one under 0.1 on 122
+/// of 160 songs), so what is told is their order over many, never a score.
+#[derive(Debug, Default)]
+pub struct Styles {
+    heard: VecDeque<[f32; STYLES.len()]>,
+    /// The last patch with music: its capture epoch and end.
+    last: Option<(u64, u64)>,
+}
+
+impl Styles {
+    /// The order as of `patch`: empty for one without music or with the
+    /// lamp's own voice in it, and until [`STYLES_FROM`] had some.
+    pub fn told(&mut self, heard: &Heard, patch: &Patch) -> Vec<MusicStyle> {
+        if patch.own || heard.scores.music < MUSIC_HEARD {
+            return Vec::new();
+        }
+        let goes_on = self.last.is_some_and(|(epoch, end_us)| {
+            epoch == patch.capture_epoch && patch.start_us <= end_us + MUSIC_GAP_US
+        });
+        if !goes_on {
+            self.heard.clear();
+        }
+        self.last = Some((patch.capture_epoch, patch.end_us));
+        self.heard.push_back(heard.styles);
+        if self.heard.len() > STYLES_OVER {
+            self.heard.pop_front();
+        }
+        if self.heard.len() < STYLES_FROM {
+            return Vec::new();
+        }
+        let sum = |style: usize| self.heard.iter().map(|heard| heard[style]).sum::<f32>();
+        let mut order: Vec<usize> = (0..STYLES.len()).collect();
+        order.sort_by(|&a, &b| sum(b).total_cmp(&sum(a)));
+        order.into_iter().map(|style| STYLES[style].0).collect()
     }
 }
 
@@ -744,17 +808,18 @@ impl Status {
 /// Ends on `stop`, when capture drops its [`Handoff`], or when `yes`, asked
 /// every [`YES_EVERY_US`], no longer holds: then the window is dropped and
 /// the topic says `privacy` before it returns, saying why ([`Ended`]).
-pub fn serve(
+pub fn serve<S: Into<Heard>>(
     intake: &Intake,
     gate: &PublicationGate,
     stop: &AtomicBool,
     mut now: impl FnMut() -> u64,
-    mut score: Option<impl FnMut(&[f32]) -> Result<SoundScores, String>>,
+    mut score: Option<impl FnMut(&[f32]) -> Result<S, String>>,
     mut send: impl FnMut(Classified),
     mut yes: impl FnMut() -> bool,
 ) -> Ended {
     let frontend = Frontend::new();
     let mut window = Window::default();
+    let mut styles = Styles::default();
     let mut status = Status {
         reason: if score.is_some() {
             SoundUnavailable::WarmingUp
@@ -812,21 +877,18 @@ pub fn serve(
             status.purged(reason, at, &mut send);
         }
         if let (Some(score), Some(patch)) = (score.as_mut(), window.ready()) {
-            let scores = if patch.quiet {
-                Ok(QUIET)
-            } else {
-                window.features(&frontend, &patch).and_then(|mut features| {
-                    // A log-mel patch is about a second of the room, roughly
-                    // invertible: zeroed once scored (the reviewer on #1923).
-                    let scored = score(&features);
-                    features.fill(0.0);
-                    scored
-                })
-            };
+            let scores = window.features(&frontend, &patch).and_then(|mut features| {
+                // A log-mel patch is about a second of the room, roughly
+                // invertible: zeroed once scored (the reviewer on #1923).
+                let scored = score(&features);
+                features.fill(0.0);
+                scored.map(Into::into)
+            });
             window.advance();
             let completed_us = now();
             match scores {
-                Ok(scores) => {
+                Ok(heard) => {
+                    let styles = styles.told(&heard, &patch);
                     status.sent_us = Some(completed_us);
                     status.scored = true;
                     send(Classified {
@@ -838,7 +900,7 @@ pub fn serve(
                                 completed_us,
                                 capture_epoch: patch.capture_epoch,
                             },
-                            scores,
+                            scores: heard.scores,
                             // A patch the lamp spoke into is its own sound
                             // (Laugh glance's guard, docs/skills.md). One it
                             // didn't is still no evidence of a quiet lamp:
@@ -849,6 +911,8 @@ pub fn serve(
                             } else {
                                 OwnVoiceEvidence::Unknown
                             },
+                            styles,
+                            kinds: heard.kinds,
                         },
                         fence: patch.fence,
                     });

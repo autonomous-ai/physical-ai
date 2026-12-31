@@ -48,6 +48,46 @@ macro_rules! embedded {
     };
 }
 
+/// Units the product no longer carries, each with its program's folders: an
+/// install takes them off a lamp that has them, stopped and disabled, then
+/// the unit, its drop-ins and the folders removed. `pai-addons`, the add-ons'
+/// judge, decided nothing and is gone (Brain v3, 20 Dec 2026); no lamp ever
+/// turned add-ons on. `pai-policy`, the old decision model, is gone with it
+/// (the owner's split, 20 Dec 2026), and its state folder (the decisions it
+/// logged) goes with its program. `pai-choice`, which took its choice, is
+/// gone too (the owner's ruling, 23 Dec 2026: the brain decides, and each
+/// part takes its own action from the stream's step). `pai-mood` is gone
+/// too (the PM's 09:08 and 09:40, 23 Dec 2026): the feeling is
+/// `pai-expression`'s. It kept nothing on disk.
+/// `pai-call`, the judge of whether a line was for the lamp, runs inside
+/// `pai-mind` (24 Dec 2026); it kept nothing on disk either.
+/// `pai-voice` is three programs now, `pai-sound`, `pai-hear` and `pai-speak`
+/// (docs/hear-and-speak.md). Its settings in `/etc/pai/voice` are theirs, and
+/// what it kept in `/var/lib/pai/voice` stays.
+/// `pai-actions` has nothing left to do (25 Dec 2026): the volume is `pai-sound`'s, the light
+/// `pai-light`'s, timers and reminders `pai-schedule`'s. The kept level and the night's limits, which
+/// were its, stay where they are: `pai-sound` and `pai-light` keep them.
+/// `pai-peek`, the page of what was heard and said, is gone (the PM, 26 Dec 2026, #12964): only a
+/// developer opened it. The turns it kept, with their words, stay for the seven days it promised:
+/// `pai-mind` drops each at that age, and all of them with a "forget everything".
+pub const RETIRED: &[(&str, &[&str])] = &[
+    ("pai-addons.service", &["/opt/pai/addons"]),
+    (
+        "pai-policy.service",
+        &["/opt/pai/policy", "/var/lib/pai-policy"],
+    ),
+    ("pai-choice.service", &["/opt/pai/choice"]),
+    ("pai-mood.service", &["/opt/pai/mood"]),
+    ("pai-call.service", &["/opt/pai/call"]),
+    // Stop the persistent hourly timer before either worker. Retire executables
+    // only. The owner's sessions under /var/lib/pai/voice stay untouched.
+    ("pai-records.timer", &[]),
+    ("pai-records.service", &["/opt/pai/records"]),
+    ("pai-voice.service", &["/opt/pai/voice"]),
+    ("pai-actions.service", &["/opt/pai/actions"]),
+    ("pai-peek.service", &["/opt/pai/peek"]),
+];
+
 /// Every unit of the product, by name, as `deploy/product/` has it at the
 /// commit this program was built from.
 pub const PRODUCT: &[(&str, &str)] = &[
@@ -56,15 +96,20 @@ pub const PRODUCT: &[(&str, &str)] = &[
     embedded!("pai.slice"),
     embedded!("pai-voice.slice"),
     embedded!("pai-parts.slice"),
-    embedded!("pai-voice.service"),
+    // The microphone and the speaker, words out of sound, words into sound, and the stop word
+    // (docs/hear-and-speak.md, docs/stop-word.md).
+    embedded!("pai-sound.service"),
+    embedded!("pai-hear.service"),
+    embedded!("pai-speak.service"),
+    embedded!("pai-stop.service"),
+    // Whose voice said a line, for pai-hear (docs/same-voice.md).
+    embedded!("pai-same-voice.service"),
     embedded!("pai-body.service"),
     embedded!("pai-body-port.service"),
     embedded!("pai-eyes.service"),
     embedded!("pai-name.service"),
     embedded!("pai-expression.service"),
-    embedded!("pai-actions.service"),
     embedded!("pai-memory.service"),
-    embedded!("pai-policy.service"),
     // The lamp on the company broker, for the Autonomous app (#1396); off
     // unless set.
     embedded!("pai-cloud.service"),
@@ -77,14 +122,34 @@ pub const PRODUCT: &[(&str, &str)] = &[
     // start; the same binary as the air's.
     embedded!("pai-air-clock.service"),
     embedded!("pai-tasks.service"),
-    // The add-ons' judge (#2530); off unless set.
-    embedded!("pai-addons.service"),
     // The person's linked services (Queue #4710): root's, off unless set.
     embedded!("pai-services.service"),
-    // The lamp's inner state (#1670); off unless set.
-    embedded!("pai-mood.service"),
     // One snapshot of the moment for the other parts (#9154, docs/world.md).
     embedded!("pai-world.service"),
+    // Who the lamp attends to, for the world view (Brain v3, docs/attention-focus.md).
+    embedded!("pai-attention.service"),
+    // Where the lamp's own body is, for the world view (Brain v3, docs/brain-v3.md).
+    embedded!("pai-posture.service"),
+    // The hard stops: the privacy slide and sleep, said as gate/senses and gate/hold (Brain v3,
+    // docs/brain-v3.md). Nothing obeys them yet.
+    embedded!("pai-gate.service"),
+    // Which light the ring shows at rest, which the voice draws (Brain v3, docs/light.md).
+    embedded!("pai-light.service"),
+    // What a person did after each act, for the choice and the mood (Brain v3, docs/learn.md).
+    embedded!("pai-learn.service"),
+    // Brain v3's shared action layer: one turn for each device, by rank (docs/act.md), in pai-choice's place.
+    embedded!("pai-act.service"),
+    // One act of the library's, started by its socket for each (contract 0.197): the socket is enabled, the
+    // template never.
+    embedded!("pai-act-run.socket"),
+    embedded!("pai-act-run@.service"),
+    // Brain v3's mind: the talker, which answers every line said to the lamp
+    // (docs/mind.md). In the product since ruling 1 of 23 Dec 2026, from its crate's folder.
+    embedded!("pai-mind.service"),
+    // The Dec 22 design's stream, which thinks all the time (docs/thought.md).
+    embedded!("pai-thought.service"),
+    // Quick web look-ups for the mind and the voice (docs/mind.md, "Quick web searches").
+    embedded!("pai-search.service"),
     // Phonon, the voice that runs on the lamp (docs/phonon.md): idle until a
     // person chooses it in the app, which writes /etc/lampOS/voice/own/phonon.voice.
     embedded!("pai-phonon.service"),
@@ -95,9 +160,6 @@ pub const PRODUCT: &[(&str, &str)] = &[
     embedded!("pai-npu.service"),
     // Control's network listener follows the shared SDK choice after setup.
     embedded!("pai-control.service"),
-    // The owner's dev monitor (#5883, docs/peek.md): outside the target,
-    // off unless the owner's switch writes LAMP_PEEK=monitor.
-    embedded!("pai-peek.service"),
     // Retain the inert service for compatibility with installed units.
     embedded!("pai-play.service"),
     embedded!("pai-skills.service"),
@@ -112,8 +174,6 @@ pub const PRODUCT: &[(&str, &str)] = &[
     // socket and the template it started are gone), enabled as a part of
     // the target. pai-eyes asks it after a camera stops opening.
     embedded!("pai-eyes-camera-helper.service"),
-    embedded!("pai-records.service"),
-    embedded!("pai-records.timer"),
     embedded!("lamp-update.service"),
     // lamp-update's fallback, from its fixed path: started by lamp-update's
     // failure and by its timer (#1680, crate::own).
@@ -130,6 +190,13 @@ pub const PRODUCT: &[(&str, &str)] = &[
     // set up (#806, #811).
     embedded!("pai-setup.service"),
     embedded!("pai-setup-reset.service"),
+    // The owner's language on the bus at each start of the lamp (#10709's
+    // A41): a one-shot in the target, setup/language kept for pai-skills.
+    embedded!("pai-setup-language.service"),
+    // What a new lamp has met, until it has met all of it (contract 0.212).
+    embedded!("pai-setup-meeting.service"),
+    // The lamp's yeses on the bus, and the settings asked for out loud.
+    embedded!("pai-setup-settings.service"),
     embedded!("pai-setup-done.path"),
     // Root's helpers for what the app changes after setup, without a reset
     // (#1959, #2853): the names' and zone's, and the Wi-Fi's with its boot
@@ -175,13 +242,14 @@ pub const PRODUCT: &[(&str, &str)] = &[
 /// holds this list equal to `pai_cloud::reports::UNITS`, including the
 /// helpers installed by setup. No prefix drop-in reaches unlisted units.
 pub const EXIT_NOTE_UNITS: &[&str] = &[
-    "pai-actions.service",
-    "pai-addons.service",
+    "pai-act-run@.service",
+    "pai-act.service",
     "pai-air-clock.service",
     "pai-air.service",
     "pai-apps-folders.service",
     "pai-apps-manage@.service",
     "pai-apps-start.service",
+    "pai-attention.service",
     "pai-body-port.service",
     "pai-body.service",
     "pai-bridge.service",
@@ -192,36 +260,46 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
     "pai-expression.service",
     "pai-eyes-camera-helper.service",
     "pai-eyes.service",
+    "pai-gate.service",
     "pai-health.service",
+    "pai-hear.service",
     "pai-keeper-restart@.service",
+    "pai-learn.service",
+    "pai-light.service",
     "pai-memory.service",
-    "pai-mood.service",
+    "pai-mind.service",
     "pai-name.service",
     "pai-npu.service",
-    "pai-peek.service",
     "pai-phonon.service",
     "pai-play.service",
-    "pai-policy.service",
-    "pai-records.service",
+    "pai-posture.service",
     "pai-region.service",
+    "pai-same-voice.service",
     "pai-schedule.service",
+    "pai-search.service",
     "pai-seen.service",
     "pai-selftest.service",
     "pai-services.service",
     "pai-setup-change@.service",
     "pai-setup-keys@.service",
+    "pai-setup-language.service",
+    "pai-setup-meeting.service",
     "pai-setup-recover.service",
     "pai-setup-reset.service",
+    "pai-setup-settings.service",
     "pai-setup-wifi-restore.service",
     "pai-setup-wifi@.service",
     "pai-setup.service",
     "pai-skills-manage@.service",
     "pai-skills.service",
+    "pai-sound.service",
+    "pai-speak.service",
+    "pai-stop.service",
     "pai-tasks.service",
+    "pai-thought.service",
     "lamp-update-apply.service",
     "lamp-update-back.service",
     "lamp-update.service",
-    "pai-voice.service",
     "pai-waking.service",
     "pai-world.service",
 ];
@@ -233,44 +311,20 @@ pub const EXIT_NOTE: &str = include_str!("../../../deploy/product/exit-note.conf
 /// Each ships enabled, with its own defaults. Trial skills and optional
 /// nudges stay outside both install and the signed bundle.
 /// Every behaviour that has a skill runs as the skill (the owner, 19 Oct):
-/// the voice's own hello is off in `lamp-voice.service`, and its reminders
-/// and task news wait for the skill's ask (`LAMP_SCHEDULE_SPEAK=skill`,
-/// `LAMP_TASK_NEWS=skill`). Prepare-to-unplug is installed but hidden and
-/// inactive unless `LAMP_UNPLUG=on`, which the product's units set (#5747).
+/// the voice's own hello is off in `lamp-voice.service`. The guarded fold is
+/// built into the lamp and no longer needs files here.
 pub const PRODUCT_SKILLS: &[&str] = &[
-    "welcome-back",
-    "reminders",
-    "task-news",
-    "onboarding",
-    "dance",
-    "bedtime-morning",
-    // When the lamp sleeps at night (#940): Expression's built-in trigger,
-    // moved into a skill. On, as the built-in sleep was.
-    "night-sleep",
+    // Done by the agent, by its page alone, with the robot's own tools (#12831).
+    "act-it-out",
+    "calendar",
+    "mail",
     // A failed part shown as a creature a little unwell (#1681): row 8 on
     // lamp-52e6 with the lead, 20 Oct 11:35, read it as unwell, not broken.
     "not-feeling-well",
-    "prepare-unplug",
-    // The startle (#2822): Expression's glance at a sudden sound, its move
-    // read from this skill's file when Expression starts.
-    "startle",
-    // Watch you leave (#2834): a core skill on in the product, reading the
-    // eyes' activity (`LAMP_ACTIVITY=place` in lamp-eyes).
-    "watch-you-leave",
-    // Music sway (#2834): on in the product, reading the ears' sound
-    // classes (scored in lamp-ears since #5748, with the
-    // pinned YAMNet install places, #6232).
-    "music-sway",
-    // Sit back (#3694, #5208): V1's posture reminder brought back, a core
-    // skill since its played check with a person on lamp-9adf (4 Nov). It
-    // shares the wellbeing nudges' function, in no budget.
-    "sit-back",
-    // A pet on the head (#3997, Part of #4133): Head pat's line, now and
-    // then, and its wiggle at every pet, on `controls/pet`, which the
-    // product's lamp-controls says; the design owner's
-    // yes after the lamp check on lamp-06c1 (29 Oct).
-    "head-pat",
-    "head-pat-wiggle",
+    // Posture (#3694, #5208, #6543), with Sit back as the one of its kinds
+    // that needs no picture: a core skill since its played check with a person
+    // on lamp-9adf (4 Nov). It shares the wellbeing nudges' function, in no budget.
+    "posture",
     // How to use the lamp (#5790): asked "how do I...", "what can you do",
     // it answers from its own product knowledge (`knowledge.md`), reached
     // through `use_skill`; it only tells, and changes nothing.
@@ -280,13 +334,13 @@ pub const PRODUCT_SKILLS: &[&str] = &[
     // Move by voice (#10552): Move's `move_lamp`, a small turn, look, nod
     // or shake when asked, made of the body's moves, clips and look at a face.
     "move",
-    // A light show a person asks for (#1679): on in the product since
-    // #5745, its played row on lamp-52e6 with it (trials.sh's light-show).
-    "light-show",
     // Light scenes and Point the light (#1679, #5744): asked for by a
     // person, never on their own, reached through `use_skill`.
     "light-scenes",
     "point-light",
+    // Stuffy air (#1021): back in the product's install, alone of the optional nudges
+    // (the PM, 30 Dec, #13165 c8205931251).
+    "stuffy-air",
 ];
 
 /// Prefix in older signed bundles. Keep recognizing it when preserving
@@ -299,26 +353,6 @@ pub const OFF_LINE: &str = "# Installed off until its lamp check (lamp-update's 
 /// put the last of them past it, left out without a word.
 pub const NOT_PRODUCT_SKILLS: &[(&str, &str)] = &[
     (
-        "posture",
-        "The product stopped publishing humans/posture. Sit back uses local activity.",
-    ),
-    (
-        "seen-celebrate",
-        "The product stopped publishing humans/doing_more.",
-    ),
-    (
-        "seen-drink",
-        "The product stopped publishing humans/doing_more.",
-    ),
-    (
-        "seen-eat",
-        "The product stopped publishing humans/doing_more.",
-    ),
-    (
-        "seen-tired",
-        "The product stopped publishing humans/doing_more.",
-    ),
-    (
         "light-out",
         "A reader looking down could lose the light (#1677).",
     ),
@@ -326,23 +360,6 @@ pub const NOT_PRODUCT_SKILLS: &[(&str, &str)] = &[
         "smoky-air",
         "Uncalibrated against steam, toast, candles and matches (#1684).",
     ),
-    (
-        "feelings",
-        "Movement and light still need an observer trial (#3691).",
-    ),
-    (
-        "room-temperature",
-        "The sensor reads base heat at 33–44 °C (#9608).",
-    ),
-    (
-        "room-humidity",
-        "Base heating depresses relative humidity (#9608).",
-    ),
-    (
-        "comfort-break",
-        "optional nudge, installed by choice (#10573)",
-    ),
-    ("dusty-air", "optional nudge, installed by choice (#10573)"),
     (
         "rest-your-eyes",
         "optional nudge, installed by choice (#10573)",
@@ -352,23 +369,13 @@ pub const NOT_PRODUCT_SKILLS: &[(&str, &str)] = &[
         "optional nudge, installed by choice (#10573)",
     ),
     ("stand-up", "optional nudge, installed by choice (#10573)"),
-    (
-        "stretch-break",
-        "optional nudge, installed by choice (#10573)",
-    ),
-    ("stuffy-air", "optional nudge, installed by choice (#10573)"),
     ("wind-down", "optional nudge, installed by choice (#10573)"),
     // An installable skill (#3504): its owner chooses it; not in the
     // product's install until it has been tried on a lamp.
     (
         "desk-tutor",
-        "with its marks its two functions would be 33 of a Live session's 32; the full look it \
-         reads handwriting from (the voice's with `lamp-eyes --full-look`) is in the \
-         product since #2791's product half",
-    ),
-    (
-        "desk-tutor-marks",
-        "it is called only after Desk tutor's look, and Desk tutor isn't in the product",
+        "an installable skill, not yet tried on a lamp: it says what is right on somebody's page, \
+         and what it says must be true",
     ),
     (
         "guard-mode",
@@ -376,18 +383,12 @@ pub const NOT_PRODUCT_SKILLS: &[(&str, &str)] = &[
          has what it needs, `room/presence` (`LAMP_PRESENCE=on`) and its texts carried up as \
          unasked news with `LAMP_SKILL_MESSAGES=on` in `lamp-cloud` (#5752)",
     ),
-    (
-        "laugh-glance",
-        "PARKED (#1669): dropped, the owner never asked to listen for other people laughing \
-         (the lead, #1711, 21 Oct); kept, and off by being listed here",
-    ),
     // An installable skill (#1685): its owner puts it on; not in the
     // product's install until it has been tried on a lamp.
     (
         "look-for-things",
-        "an installable skill, not yet tried on a lamp (#1685): its turns need a lamp-body with \
-         `toward` and the lamp's `--gaze`, and its function would put a product session past its \
-         32 without `LAMP_USE_SKILL=on`",
+        "an installable skill, not yet tried on a lamp (#1685): the agent does it by its page, with \
+         the camera, which waits for its owner's yes",
     ),
     (
         "meal-check",
@@ -476,68 +477,36 @@ pub const SETTINGS: &[(&str, &str)] = &[
         "/etc/pai/controls/controls-pins.json",
         include_str!("../../../deploy/product/settings/controls-pins.json"),
     ),
-    // Records' bound on the voice's sessions, without which its timer runs
-    // nothing and they grow without end (Twelve on lamp-cb94, the first
-    // builder on #705, 17 Oct): 2.0 GB, as on lamp-4ace, and two weeks.
+    // Retain the old settings file for the 21233 migration and rollback.
+    // Nothing on this build runs the cleaner.
     (
         "/etc/pai/records.json",
         include_str!("../../../deploy/product/settings/records.json"),
     ),
     // The product skills ([`PRODUCT_SKILLS`]), every file but their tests,
     // which stay in the repository; `lamp-skills` reloads the folder by
-    // itself. Welcome back, the hello on arrival, came first (#811).
-    skill_file!("welcome-back", "skill.toml"),
-    skill_file!("welcome-back", "SKILL.md"),
-    skill_file!("welcome-back", "lights/warm_glow.toml"),
-    skill_file!("reminders", "skill.toml"),
-    skill_file!("reminders", "SKILL.md"),
-    skill_file!("task-news", "skill.toml"),
-    skill_file!("task-news", "SKILL.md"),
-    skill_file!("onboarding", "skill.toml"),
-    skill_file!("onboarding", "SKILL.md"),
-    skill_file!("dance", "skill.toml"),
-    skill_file!("dance", "SKILL.md"),
-    skill_file!("bedtime-morning", "skill.toml"),
-    skill_file!("bedtime-morning", "SKILL.md"),
-    skill_file!("night-sleep", "skill.toml"),
-    skill_file!("night-sleep", "SKILL.md"),
+    // itself.
+    skill_file!("act-it-out", "SKILL.md"),
+    skill_file!("act-it-out", "skill.toml"),
+    skill_file!("calendar", "SKILL.md"),
+    skill_file!("calendar", "skill.toml"),
+    skill_file!("mail", "SKILL.md"),
+    skill_file!("mail", "skill.toml"),
     skill_file!("not-feeling-well", "skill.toml"),
     skill_file!("not-feeling-well", "SKILL.md"),
     // Core skill #1674 is installed but not advertised until LAMP_UNPLUG=on (set in the product, #5747).
-    skill_file!("prepare-unplug", "skill.toml"),
-    skill_file!("prepare-unplug", "SKILL.md"),
-    skill_file!("startle", "skill.toml"),
-    skill_file!("startle", "SKILL.md"),
-    skill_file!("watch-you-leave", "skill.toml"),
-    skill_file!("watch-you-leave", "SKILL.md"),
-    skill_file!("watch-you-leave", "moves/watch-left.json"),
-    skill_file!("watch-you-leave", "moves/watch-right.json"),
-    skill_file!("sit-back", "skill.toml"),
-    skill_file!("sit-back", "SKILL.md"),
-    skill_file!("sit-back", "agent.toml"),
-    core_brief!("sit-back"),
-    skill_file!("head-pat", "skill.toml"),
-    skill_file!("head-pat", "SKILL.md"),
-    skill_file!("head-pat", "README.md"),
-    skill_file!("head-pat-wiggle", "skill.toml"),
-    skill_file!("head-pat-wiggle", "SKILL.md"),
-    skill_file!("head-pat-wiggle", "README.md"),
-    skill_file!("head-pat-wiggle", "moves/pat-wiggle.json"),
-    skill_file!("music-sway", "skill.toml"),
-    skill_file!("music-sway", "SKILL.md"),
-    skill_file!("music-sway", "moves/sway.json"),
+    skill_file!("posture", "skill.toml"),
+    skill_file!("posture", "SKILL.md"),
+    skill_file!("posture", "agent.toml"),
+    core_brief!("posture"),
     skill_file!("light-scenes", "skill.toml"),
     skill_file!("light-scenes", "SKILL.md"),
     skill_file!("point-light", "skill.toml"),
     skill_file!("point-light", "SKILL.md"),
+    skill_file!("point-light", "look.md"),
     skill_file!("faq", "skill.toml"),
     skill_file!("faq", "SKILL.md"),
     skill_file!("faq", "knowledge.md"),
-    skill_file!("light-show", "skill.toml"),
-    skill_file!("light-show", "SKILL.md"),
-    skill_file!("light-show", "shows/calm.toml"),
-    skill_file!("light-show", "shows/music.toml"),
-    skill_file!("light-show", "shows/party.toml"),
     skill_file!("pose", "skill.toml"),
     skill_file!("pose", "SKILL.md"),
     skill_file!("move", "skill.toml"),
@@ -546,6 +515,10 @@ pub const SETTINGS: &[(&str, &str)] = &[
     skill_file!("move", "moves/turn-right.json"),
     skill_file!("move", "moves/head-up.json"),
     skill_file!("move", "moves/head-down.json"),
+    skill_file!("stuffy-air", "skill.toml"),
+    skill_file!("stuffy-air", "SKILL.md"),
+    skill_file!("stuffy-air", "agent.toml"),
+    core_brief!("stuffy-air"),
 ];
 
 /// Setup's own page (docs/setup.md, "On a lamp"), written only with
@@ -570,6 +543,14 @@ pub const RESET_PLAN: &str = include_str!("../../setup/fixtures/reset-plan-produ
 /// build's is written over it. Add the new one first whenever the fixture
 /// changes; never remove one.
 pub const RESET_PLAN_SHIPPED: &[&str] = &[
+    "e2055bda06070408f236af100e9547d81270b3b7d97ef14c567746a41ce89ecf", // earlier language marker, daily counts and speech cache
+    "cc57585839005f2b2e7ed2cc39ab5aeda6014ef98880b2d61dcd06adf3bd9e0c", // reminder recordings from earlier releases
+    "05af0197c31944941232f48c8274d19baaa0df4f0861292095d453d80c7c819d", // the chosen speech speed
+    "23cda5df48d7db3128446b86919031977b6aa0570db7c08fada333b5ef4157a2", // the lamp's own few lines as sound, /var/lib/pai-speak
+    "c562c7d18c8d3ac5732fa08300eb33802a7a5a74029d9fff87e0758b7d939c18", // what a new lamp has met, /var/lib/pai-setup/meeting.json
+    "cb95e6617bc64500dba654315f43bb94f657a216b36e2cf7c48dfae1dda03cac", // the acts somebody added on the lamp
+    "7fae6c3c99fd97f3fd365b7a42cd0c16aab1066a03c14f1f16289f4452dcca5b", // the stream's descriptions of what it saw today, /var/lib/pai-thought
+    "7791b1ec131bbfc1a34dec3b047fb3d004a5fb6c4d5e5ed72063cbefadabd643", // contract 0.19: a person's mute kept by the gate, /var/lib/pai-gate, wiped as the voice's
     "e58b9d1e819132883b31b43cd2c7a2ed4c28ae0882972de1122b577bdf3f8b78", // #10758: the reasoning agents' own model key, /etc/pai/voice/agents
     "709ce2c6200ed65c16f4d76355aa00d2a6be81991de0a0535c095d7a40b9c578",
     "c601cfee399fdb338d145cea3d296cb2cbdfa56c367fee6ca74dcf951e72e333", // #10966 renamed product
@@ -1302,23 +1283,19 @@ const TASKS_UNIT: &str = "pai-tasks.service";
 /// when a later step fails (the reviewer on #934), so they prove nothing.
 const HARNESS_DONE: &str = "harness-at-boot";
 
-/// Binaries a build carries that live in another part's folder: the voice
+/// Binaries a build carries that live in another part's folder: `pai-hear`
 /// starts its turn-end worker from its own (docs/endpoint-detection.md). A
 /// build without one is refused whole.
-pub const BESIDE: &[(&str, &[&str])] = &[("pai-voice", &["pai-turn-end"])];
+pub const BESIDE: &[(&str, &[&str])] = &[("pai-hear", &["pai-turn-end"])];
 
 /// Tools put beside a part when the build carries them, and left out, said
 /// once, when it does not: the factory's steps run the body's from the
 /// body's folder (`deploy/factory/steps.sh`, #2189), and a build from before
 /// they were made (19 Oct) must still install, as a lamp put back on one
-/// does (the reviewer on #2249). The voice starts its same-voice check
-/// from its own folder, and only when `LAMP_SAME_VOICE_MODEL` is set
-/// (docs/same-voice.md); a build from before it shipped must still install.
+/// does (the reviewer on #2249).
 /// A round puts them beside too when the build carries them (crate::round).
-pub const BESIDE_IF_CARRIED: &[(&str, &[&str])] = &[
-    ("pai-body", &["pai-body-measure", "pai-body-mood"]),
-    ("pai-voice", &["pai-same-voice"]),
-];
+pub const BESIDE_IF_CARRIED: &[(&str, &[&str])] =
+    &[("pai-body", &["pai-body-measure", "pai-body-mood"])];
 
 /// Whether a list of units holds the Wi-Fi helper only with its boot half
 /// listed and enabled (the first builder's P3 4 on #2617).
@@ -1333,11 +1310,7 @@ fn wifi_helper_whole(listed: &[&str], enabled: &[String]) -> bool {
 
 /// Services started by a timer of their own, and never enabled themselves.
 /// A template (`NAME@.service`) is started by its socket, never enabled.
-const TIMED: &[&str] = &[
-    "pai-records.service",
-    "pai-selftest.service",
-    "lamp-update-back.service",
-];
+const TIMED: &[&str] = &["pai-selftest.service", "lamp-update-back.service"];
 
 /// Services a round starts, or another unit requires (the apps' folders), and never enabled.
 const STARTED_BY_A_ROUND: &[&str] = &[crate::apply::UNIT, "pai-apps-folders.service"];
@@ -1374,11 +1347,11 @@ pub(crate) fn enabled() -> Vec<String> {
         .filter(|name| enabled_service(name))
         .chain([
             "pai.target",
-            "pai-records.timer",
             "pai-selftest.timer",
             "lamp-update-back.timer",
             "pai-setup-done.path",
             "pai-region.path",
+            "pai-act-run.socket",
             "pai-skills-manage.socket",
             "pai-apps-manage.socket",
             "pai-setup-change.socket",
@@ -1453,6 +1426,9 @@ pub trait Host {
     fn harness_version(&mut self, user: &str, home: &str) -> Result<String, String>;
     /// `systemctl restart` of one unit.
     fn restart(&mut self, unit: &str) -> Result<(), String>;
+    /// `systemctl disable --now` of a unit the product no longer carries
+    /// ([`RETIRED`]), before its file goes.
+    fn retire(&mut self, unit: &str) -> Result<(), String>;
     /// `argv` run to its end: what install asks after changing a system
     /// file that is not the product's (`resolvconf -u`, #6256).
     fn refresh(&mut self, argv: &[&str]) -> Result<(), String>;
@@ -1536,6 +1512,10 @@ impl Host for System {
 
     fn restart(&mut self, unit: &str) -> Result<(), String> {
         run(Command::new("systemctl").args(["restart", unit]))
+    }
+
+    fn retire(&mut self, unit: &str) -> Result<(), String> {
+        run(Command::new("systemctl").args(["disable", "--now", unit]))
     }
 
     fn refresh(&mut self, argv: &[&str]) -> Result<(), String> {
@@ -2120,6 +2100,47 @@ pub fn install_with_robot(
     profile
         .place(config, &mut changed)
         .map_err(|why| format!("{UNITS_NOT_WRITTEN}: {why}"))?;
+
+    // The units the product no longer carries ([`RETIRED`]): on a lamp that
+    // has one, systemd is owed a reload first, as for a unit written; it is
+    // stopped and disabled, and its drop-ins, its program's folders and last
+    // its file go. A disable that fails is said and the rest goes on: a
+    // stopped-or-not old part never holds up an install. A folder or file
+    // that can't be removed fails the install as a unit that can't be written
+    // does (the same folder). The unit's file is the mark that a retirement
+    // is owed, so it goes last: a run cut short anywhere before (a power cut,
+    // a folder in the way) leaves it, and the next install retires the unit
+    // again and finishes (Core Loop on #11999).
+    for (unit, folders) in RETIRED {
+        let file = config.on(&format!("{UNITS}{unit}"));
+        if !file.exists() {
+            continue;
+        }
+        if !state.systemd_owed {
+            state.systemd_owed = true;
+            save(&records, &state).map_err(|why| format!("{UNITS_NOT_WRITTEN}: {why}"))?;
+        }
+        if let Err(why) = host.retire(unit) {
+            say(&format!(
+                "{unit}: not stopped and disabled ({why}); its files go anyway"
+            ));
+        }
+        let drop_ins = format!("{UNITS}{unit}.d");
+        for gone in std::iter::once(drop_ins.as_str()).chain(folders.iter().copied()) {
+            match fs::remove_dir_all(config.on(gone)) {
+                Err(why) if why.kind() != std::io::ErrorKind::NotFound => {
+                    return Err(format!("{UNITS_NOT_WRITTEN}: {gone}: {why}"));
+                }
+                _ => {}
+            }
+        }
+        fs::remove_file(&file).map_err(|why| format!("{UNITS_NOT_WRITTEN}: {unit}: {why}"))?;
+        changed.push(format!("{UNITS}{unit}"));
+        say(&format!(
+            "{unit} retired: stopped, disabled, and removed with {}",
+            folders.join(" and ")
+        ));
+    }
 
     // The units, their exit-note drop-ins and the tmpfiles. systemd must be
     // told of any of them written, so that is recorded before the first is:
@@ -3506,7 +3527,7 @@ fn place_models(
 /// Where [`MODELS`] places the voice's recorded failure lines on a product
 /// lamp: the folder the product voice unit's `--failure-notice-dir` names
 /// (docs/failure-notices.md, #1844).
-pub const NOTICES_PRODUCT: &str = "/opt/pai/voice/notices";
+pub const NOTICES_PRODUCT: &str = "/opt/pai/speak/notices";
 /// Where `lamp-keeper prepare` places the same lines on a lamp moved from V1,
 /// the folder the generic voice unit names (#2943): a moved lamp gets no
 /// install, its package carries no notices, and the package's packager
@@ -4008,7 +4029,7 @@ mod tests {
         );
         assert!(product["pai-tasks.service"].contains(&format!("Environment=HOME={HARNESS_HOME}")));
         assert!(
-            product["pai-voice.service"].contains("ExecStart=/opt/pai/voice/current/pai-voice ")
+            product["pai-speak.service"].contains("ExecStart=/opt/pai/speak/current/pai-speak ")
         );
         for name in enabled() {
             assert!(product.contains_key(name.as_str()), "{name}");
@@ -4173,16 +4194,18 @@ mod tests {
             assert!(part(text).is_some(), "{name} starts through a current link");
         }
         // Setup, its reset, the waking face, its recovery (#3020) and
-        // setup's four helpers (the names', the Wi-Fi's and its boot
-        // restore, and the own keys', #8367) share one binary, and so do the air and its bus clock,
+        // setup's seven helpers (the names', the Wi-Fi's and its boot
+        // restore, the own keys', #8367, the owner's language at boot,
+        // #10709's A41, what a new lamp has met, contract 0.212, and the
+        // settings asked for at the lamp) share one binary, and so do the air and its bus clock,
         // the skills and their manage helper, the eyes and their camera
-        // helper (#2892), the apps' manage helper with its boot start, its folders and its two app templates, and lamp-update
+        // helper (#2892), pai-act and the unit of one act under way (contract 0.197), the apps' manage helper with its boot start, its folders and its two app templates, and lamp-update
         // and its region one-shot (#6256) and the body's port one-shot (#8594);
         // every other service is a part.
         let services = PRODUCT.iter().filter(|(name, _)| linked(name)).count();
         assert_eq!(
             parts.len(),
-            services - 16,
+            services - 20,
             "every product service is a part"
         );
         for part in &parts {
@@ -4296,8 +4319,8 @@ mod tests {
         assert!(control.contains("\nReadWritePaths=-/var/lib/pai-apps-staging\n"));
     }
 
-    /// #8367: `PAI_OWN_KEYS` is on in the product on its three units, the
-    /// voice with the keys' folder as its credential; and the test lamps'
+    /// #8367: `PAI_OWN_KEYS` is on in the product on its two units that have it, and
+    /// `pai-speak` has the keys' folder as its credential; and the test lamps'
     /// `PAI_OWN_ELEVENLABS_URL`, which sends a person's key to another
     /// address, is in no product unit.
     #[test]
@@ -4309,11 +4332,7 @@ mod tests {
                 .map(|(_, text)| *text)
                 .unwrap()
         };
-        for name in [
-            "pai-setup.service",
-            "pai-cloud.service",
-            "pai-voice.service",
-        ] {
+        for name in ["pai-setup.service", "pai-cloud.service"] {
             assert!(
                 unit(name)
                     .lines()
@@ -4321,7 +4340,7 @@ mod tests {
                 "{name}"
             );
         }
-        let voice = unit("pai-voice.service");
+        let voice = unit("pai-speak.service");
         for line in [
             "ConfigurationDirectory=pai/voice/own",
             "ConfigurationDirectoryMode=0700",
@@ -4528,7 +4547,7 @@ mod tests {
     /// (#10152) and pai-npu's `npu/app` (#11189).
     #[test]
     fn the_private_calls_writers_are_the_product_units_as_their_users() {
-        let calls: [(&str, &[pai_bus::Writer]); 4] = [
+        let calls: [(&str, &[pai_bus::Writer]); 8] = [
             (
                 "camera/reauthorize callers",
                 pai_msgs::CameraReauthorize::CALLERS,
@@ -4539,6 +4558,13 @@ mod tests {
             ),
             ("npu/app callers", pai_msgs::NpuApp::CALLERS),
             ("npu/app server", pai_msgs::NPU_SERVER),
+            ("ears/somebody server", pai_msgs::Somebody::SERVER),
+            ("hearing/open callers", pai_msgs::HearingOpen::CALLERS),
+            (
+                "hearing/its_name callers",
+                pai_msgs::HearingItsName::CALLERS,
+            ),
+            ("hearing/its_name server", pai_msgs::HearingItsName::SERVER),
         ];
         for (what, writers) in calls {
             assert!(!writers.is_empty(), "{what}");
@@ -4875,10 +4901,10 @@ mod tests {
 
     /// docs/skills.md's "Core and installable skills" has a row for every
     /// skill the product installs ([`PRODUCT_SKILLS`]), by its title (its
-    /// folder's name in words, "watch-you-leave" as "Watch you leave") or
+    /// folder's name in words, "bedtime-morning" as "Bedtime morning") or
     /// its folder's name in backticks, so a skill added there is said where
-    /// a reader of the skills looks: Onboarding, Startle, Watch you leave
-    /// and Music sway had no row.
+    /// a reader of the skills looks: Startle, Watch you leave and
+    /// Music sway had no row.
     #[test]
     fn skills_md_has_a_row_for_every_product_skill() {
         let doc = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/skills.md");

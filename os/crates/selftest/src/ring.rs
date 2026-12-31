@@ -1,5 +1,5 @@
 //! The ring. At the factory and when asked, each of the ten colours is
-//! asked for on `light/test`, which the ring's owner (`pai-voice`) shows
+//! asked for on `light/test`, which the ring's owner (`pai-light`) shows
 //! for two seconds at most and never lets touch the person's light, and is
 //! seen on `light/drawn`, which the owner says only from its own write
 //! receipts. The self-test never writes `light/command`: a request the
@@ -38,8 +38,8 @@ fn shown(bus: &Bus) -> Result<Option<(Light, Duration)>, String> {
     }
 }
 
-/// Who says `voice/mute`: only the voice's own word counts.
-pub const MUTE_PUBLISHER: &str = "voice";
+/// Who says `gate/muted`: only the gate's own word counts.
+pub const MUTE_PUBLISHER: &str = "gate";
 
 /// Whether the voice says now that the lamp is asleep, put to sleep by a
 /// hand on its head: then the asleep face draws the ring and nothing says
@@ -47,7 +47,7 @@ pub const MUTE_PUBLISHER: &str = "voice";
 /// its 21:43 self-test failed the ring, and the app said "not working
 /// right").
 fn asleep(bus: &Bus) -> bool {
-    bus.latest(VoiceMute::TOPIC)
+    bus.latest(VoiceMute::GATE_TOPIC)
         .ok()
         .flatten()
         .is_some_and(|message| {
@@ -59,9 +59,9 @@ fn asleep(bus: &Bus) -> bool {
         })
 }
 
-/// The voice's `voice/mute` says asleep: still within its life (renewed
-/// every second, kept 3 s), from the voice itself, muted for sleep. A
-/// lapsed one, kept on the bus after the voice stopped, or one another part
+/// The gate's `gate/muted` says asleep: still within its life (renewed
+/// every second, kept 3 s), from the gate itself, muted for sleep. A
+/// lapsed one, kept on the bus after the gate stopped, or one another part
 /// wrote, says nothing (the Reviewer-lead's P2 on #4881), as the body's
 /// `sleep_in` reads it.
 pub fn said_asleep(expired: bool, source: &str, mute: Option<VoiceMute>) -> bool {
@@ -84,7 +84,7 @@ pub fn ring(heard: &Result<Option<(Light, Duration)>, String>, asleep: bool) -> 
             part,
             Verdict::NotChecked,
             &format!(
-                "nothing was ever said on {}: is pai-voice running?",
+                "nothing was ever said on {}: is pai-light running?",
                 Light::TOPICS[1]
             ),
         ),
@@ -407,7 +407,7 @@ mod tests {
         std::fs::remove_dir_all(root).unwrap();
     }
 
-    /// A ring owner as pai-voice's: shows a test colour unless it is
+    /// A ring owner as pai-light's: shows a test colour unless it is
     /// `refuses` or it refuses all (the privacy switch), says what it drew,
     /// and says the person's light on `light/state`. `handled` is the last
     /// colour asked that it has drawn or refused.

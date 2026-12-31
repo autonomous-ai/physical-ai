@@ -13,25 +13,19 @@
 //! suppressor did the work, and took a person with the echo.
 //!
 //! [`SteadyReference`] stands between the reference and the canceller. It
-//! follows where the echo is from the signals alone, with an
-//! [`EchoObserver`] of its own given the reference as it comes and the
-//! microphone before cancellation, so it needs nothing from the speaker or
-//! the microphone's driver and works whatever moves the echo. Once it has
+//! knows where the echo is from the signals alone ([`crate::place`]), so it
+//! needs nothing from the speaker or the microphone's driver. Once it has
 //! found the echo it delays the reference so that the canceller finds the
-//! echo [`HOLD_FRAMES`] after it, and keeps it there as the echo moves. A
-//! move of one analysis sample (a quarter of a millisecond, a clock's slow
-//! drift) is followed at once; a larger one only once it has held for
-//! [`SETTLE_BLOCKS`] blocks, so that a passing match at a voice's pitch
-//! period moves nothing. Where it holds the echo depends only on where the
-//! echo is found now, so a first match that was wrong costs time and
-//! nothing after it is found right.
+//! echo [`HOLD_FRAMES`] after it, and keeps it there as the echo moves.
 //!
-//! The delay changes smoothly, by at most [`SLEW_FRAMES`] a block, through
-//! the windowed-sinc interpolator of [`crate::drift`]: for a block or two
-//! after a step the reference is stretched or squeezed by up to a fifth,
-//! and no sample is dropped, repeated or made up. Only the canceller and the
-//! echo evidence see the delayed reference; the speaker plays what it is
-//! given.
+//! A microphone jumps between one sample and the next, so the reference does
+//! too, at the sample whose echo is the first after the jump. What the
+//! canceller is given now it finds in the microphone [`HOLD_FRAMES`] later:
+//! so the delay is the one the echo will have then, which the beats tell
+//! beforehand. A move that came later, or was spread over some blocks, let
+//! the lamp's voice through for as long. Between two samples the windowed-sinc
+//! interpolator of [`crate::drift`] reads. Only the canceller sees the delayed
+//! reference; the speaker plays what it is given.
 //!
 //! An echo that comes sooner than [`HOLD_FRAMES`] after the reference is
 //! left where it is, with [`MIN_FRAMES`] of delay; one later than
@@ -41,11 +35,11 @@
 use crate::{
     CaptureBlock, RENDER_SAMPLES, RenderBlock,
     drift::{CENTRE, PHASES, TAPS, kernel},
-    evidence::{ANALYSIS_RATE, EchoObserver},
+    place::EchoPlace,
 };
 
-/// Render frames per analysis sample of the echo evidence (24 kHz / 4 kHz).
-const FRAMES_PER_ANALYSIS: i64 = (crate::RENDER_RATE / ANALYSIS_RATE) as i64;
+/// Render frames in one capture sample (24 kHz / 16 kHz).
+const FRAMES_PER_SAMPLE: f64 = crate::RENDER_RATE as f64 / crate::CAPTURE_RATE as f64;
 /// Frames of reference kept: 680 ms, more than [`MAX_FRAMES`] and the
 /// interpolator's reach. A power of two.
 const RING: usize = 16_384;
@@ -60,20 +54,13 @@ pub const HOLD_FRAMES: f64 = 480.0;
 /// The most the reference is ever delayed: 400 ms, the longest delay the
 /// echo evidence searches.
 pub const MAX_FRAMES: f64 = 9_600.0;
-/// The most the delay changes in one 10 ms block: 2 ms, so a step of 5.4 ms
-/// is followed within three blocks.
-pub const SLEW_FRAMES: f64 = 48.0;
-/// Blocks a move of more than one analysis sample must hold before it is
-/// followed: 50 ms.
-pub const SETTLE_BLOCKS: u16 = 5;
-
+/// The same in blocks: how much later than the reference its echo is heard.
+const HOLD_BLOCKS: f64 = HOLD_FRAMES / RENDER_SAMPLES as f64;
 /// What the steady reference is doing, for reports.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Steadiness {
-    /// Delay applied to the last render block, in milliseconds.
+    /// Delay applied to the last sample rendered, in milliseconds.
     pub delay_ms: f64,
-    /// Delay it is moving to, in milliseconds.
-    pub target_ms: f64,
     /// Whether the echo has been found since the last reset. Until then the
     /// reference passes with [`MIN_FRAMES`] of delay only.
     pub following: bool,
@@ -87,15 +74,9 @@ pub struct SteadyReference {
     table: Box<[[f32; TAPS]; PHASES + 1]>,
     /// Frames ever pushed.
     pushed: u64,
-    /// Delay at the end of the last block, in frames.
+    /// Delay of the last frame, in frames.
     delay: f64,
-    target: f64,
-    follower: EchoObserver,
-    /// The echo's delay after the reference as it comes, in analysis
-    /// samples, as followed.
-    held: Option<i64>,
-    /// A different delay and the blocks it has held.
-    candidate: Option<(i64, u16)>,
+    follower: EchoPlace,
     out: RenderBlock,
 }
 
@@ -112,10 +93,7 @@ impl SteadyReference {
             table: kernel(),
             pushed: 0,
             delay: MIN_FRAMES,
-            target: MIN_FRAMES,
-            follower: EchoObserver::new(),
-            held: None,
-            candidate: None,
+            follower: EchoPlace::new(),
             out: [0; RENDER_SAMPLES],
         }
     }
@@ -125,21 +103,18 @@ impl SteadyReference {
         self.ring.fill(0);
         self.pushed = 0;
         self.delay = MIN_FRAMES;
-        self.target = MIN_FRAMES;
         self.follower.reset();
-        self.held = None;
-        self.candidate = None;
     }
 
     pub fn steadiness(&self) -> Steadiness {
         let ms = |frames: f64| frames * 1_000.0 / f64::from(crate::RENDER_RATE);
         Steadiness {
             delay_ms: ms(self.delay),
-            target_ms: ms(self.target),
-            following: self.held.is_some(),
+            following: self.follower.place().is_some(),
             echo_ms: self
-                .held
-                .map(|held| ms((held * FRAMES_PER_ANALYSIS) as f64)),
+                .follower
+                .place()
+                .map(|place| ms(place * FRAMES_PER_SAMPLE)),
         }
     }
 
@@ -152,45 +127,26 @@ impl SteadyReference {
             self.ring[self.pushed as usize & (RING - 1)] = sample;
             self.pushed += 1;
         }
-        let start = self.delay;
-        let end = start + (self.target - start).clamp(-SLEW_FRAMES, SLEW_FRAMES);
         for (index, out) in self.out.iter_mut().enumerate() {
-            let delay = start + (end - start) * (index + 1) as f64 / RENDER_SAMPLES as f64;
-            let position = (first + index as u64) as f64 - delay;
+            let ahead = HOLD_BLOCKS + index as f64 / RENDER_SAMPLES as f64;
+            if let Some(place) = self.follower.place_in(ahead) {
+                let delay = place * FRAMES_PER_SAMPLE - HOLD_FRAMES;
+                self.delay = delay.clamp(MIN_FRAMES, MAX_FRAMES);
+            }
+            let position = (first + index as u64) as f64 - self.delay;
             *out = read(&self.ring, &self.table, self.pushed, position);
         }
-        self.delay = end;
         &self.out
     }
 
-    /// One microphone block before cancellation. Moves the target delay for
-    /// the render blocks that follow.
-    pub fn capture(&mut self, raw: &CaptureBlock) {
-        self.follower.capture(raw, raw);
-        if let Some((delay, 0)) = self.follower.echo_delay() {
-            self.follow(delay);
-        }
+    /// How much faster than given the render blocks that follow are read ([`EchoPlace::read_at`]).
+    pub fn read_at(&mut self, ppm: f64) {
+        self.follower.read_at(ppm);
     }
 
-    /// The echo's delay after the reference as it comes, in analysis
-    /// samples, as the follower confirmed it this block.
-    fn follow(&mut self, delay: i64) {
-        if let Some(held) = self.held
-            && (delay - held).abs() > 1
-        {
-            let blocks = match self.candidate {
-                Some((seen, blocks)) if (seen - delay).abs() <= 1 => blocks + 1,
-                _ => 1,
-            };
-            self.candidate = Some((delay, blocks));
-            if blocks < SETTLE_BLOCKS {
-                return;
-            }
-        }
-        self.candidate = None;
-        self.held = Some(delay);
-        self.target =
-            ((delay * FRAMES_PER_ANALYSIS) as f64 - HOLD_FRAMES).clamp(MIN_FRAMES, MAX_FRAMES);
+    /// One microphone block before cancellation. The render blocks that follow go by what it tells of the echo.
+    pub fn capture(&mut self, raw: &CaptureBlock) {
+        self.follower.capture(raw);
     }
 }
 
@@ -252,32 +208,9 @@ mod tests {
     }
 
     #[test]
-    fn a_new_delay_is_reached_at_the_slew_rate_without_a_jump() {
-        let mut steady = SteadyReference::new();
-        steady.target = 12.0 + 128.0;
-        let mut previous = None;
-        let mut delays = Vec::new();
-        for index in 0..6u64 {
-            let out = *steady.render(&block(index * 240));
-            delays.push(steady.delay);
-            for (sample, frame) in out.iter().zip(index * 240..) {
-                if let Some(previous) = previous {
-                    // A 440 Hz tone moves at most 8,000 * 2 pi * 440 / 24,000
-                    // = 921 a frame; stretched by a fifth, 1,106.
-                    let step: i32 = i32::from(*sample) - i32::from(previous);
-                    assert!(step.abs() <= 1_110, "frame {frame}: step {step}");
-                }
-                previous = Some(*sample);
-            }
-        }
-        assert_eq!(delays, [60.0, 108.0, 140.0, 140.0, 140.0, 140.0]);
-    }
-
-    #[test]
     fn a_whole_delay_reads_the_reference_exactly_and_a_fractional_one_closely() {
         let mut steady = SteadyReference::new();
         steady.delay = 300.0;
-        steady.target = 300.0;
         for index in 0..4u64 {
             let out = *steady.render(&block(index * 240));
             if index > 1 {
@@ -287,7 +220,6 @@ mod tests {
             }
         }
         steady.delay = 300.25;
-        steady.target = 300.25;
         let out = *steady.render(&block(4 * 240));
         for (sample, frame) in out.iter().zip(4 * 240..) {
             let t = (frame as f64 - 300.25) / 24_000.0;
@@ -297,43 +229,8 @@ mod tests {
     }
 
     #[test]
-    fn small_moves_are_followed_at_once_large_ones_once_they_hold() {
-        let mut steady = SteadyReference::new();
-        // The echo first found 41 ms after the reference: held 20 ms after.
-        steady.follow(164);
-        assert_eq!(steady.target, 984.0 - HOLD_FRAMES);
-        let mut follow = |delay: i64| {
-            steady.follow(delay);
-            steady.target
-        };
-        // Drift of one analysis sample: six frames, at once.
-        assert_eq!(follow(165), 510.0);
-        // A pitch period away for four blocks: nothing.
-        for _ in 0..4 {
-            assert_eq!(follow(185), 510.0);
-        }
-        // A step of 5.5 ms that holds: followed on the fifth block.
-        for blocks in 1..=5 {
-            let target = follow(187);
-            assert_eq!(target, if blocks < 5 { 510.0 } else { 642.0 });
-        }
-    }
-
-    #[test]
-    fn an_echo_sooner_than_the_hold_is_left_where_it_is() {
-        let mut steady = SteadyReference::new();
-        steady.follow(40);
-        assert_eq!(steady.target, MIN_FRAMES);
-        assert_eq!(steady.steadiness().echo_ms, Some(10.0));
-        let mut late = SteadyReference::new();
-        late.follow(2_000);
-        assert_eq!(late.target, MAX_FRAMES);
-    }
-
-    #[test]
     fn reset_forgets_the_place_held() {
         let mut steady = SteadyReference::new();
-        steady.held = Some(500);
         steady.delay = 900.0;
         steady.render(&block(0));
         steady.capture(&[0; CAPTURE_SAMPLES]);

@@ -284,6 +284,9 @@
           "$ref": "#/$defs/speaker.stream"
         },
         {
+          "$ref": "#/$defs/tool.call"
+        },
+        {
           "$ref": "#/$defs/agent.task"
         }
       ]
@@ -899,7 +902,7 @@
       "additionalProperties": false
     },
     "sound": {
-      "description": "A sound, by name: `hum`, the voice's built-in short hum, through the voice's quiet, rarity and privacy gates; or one of this computer's own clips (sound.upload), played as an exact say is, once the person isn't talking, refused paused, muted or in quiet hours, with no rarity. Its `done` follows, as a say's does.",
+      "description": "One of this computer's own clips (sound.upload) by its name, played as an exact say is, once the person isn't talking, refused paused, muted or in quiet hours, with no rarity. Its `done` follows, as a say's does.",
       "type": "object",
       "properties": {
         "id": {
@@ -920,12 +923,12 @@
       "additionalProperties": false
     },
     "sound_name": {
-      "description": "`hum`, the lamp's own, or a clip's name: a lowercase letter, then lowercase letters, digits, _ or -, at most 64.",
+      "description": "A clip's name: a lowercase letter, then lowercase letters, digits, _ or -, at most 64. `hum`, the short hum of earlier builds, is refused.",
       "type": "string",
       "pattern": "^[a-z][a-z0-9_-]{0,63}$"
     },
     "sound.upload": {
-      "description": "One part of a clip of this computer's own, sent in order from part 0: a WAV of 16-bit mono PCM at 24 kHz, at most 30 s, no sample past -12 dBFS and no 10 ms past -30 dBFS RMS (the voice's own bound). Each part's answer carries got; the last part's carries sound, once the clip is checked and kept, over one of the same name. A computer keeps at most 64 clips and 20 MB (hello's limits.sounds); a revoke deletes them.",
+      "description": "One part of a clip of this computer's own, sent in order from part 0: a WAV of 16-bit mono PCM at 24 kHz, at most 30 s, no sample past -12 dBFS and no 10 ms past -20 dBFS RMS (the voice's own bound). Each part's answer carries got; the last part's carries sound, once the clip is checked and kept, over one of the same name. A computer keeps at most 64 clips and 20 MB (hello's limits.sounds); a revoke deletes them.",
       "type": "object",
       "properties": {
         "id": {
@@ -1198,6 +1201,38 @@
       "required": [
         "id",
         "op"
+      ],
+      "additionalProperties": false
+    },
+    "tool.call": {
+      "description": "One of the robot's tools (sdk/reference/tools.md), for the robot's own agent alone, by the control socket; task names the work it is for. Answered when the act has ended, with answer: {ok: true, result} or {ok: false, why, result?}; the reply's own ok says only that the door took the call. Refused with bad_request for a tool an agent may not call or inputs that do not fit, and with no_grant for anyone else.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "op": {
+          "const": "tool.call"
+        },
+        "name": {
+          "description": "The tool's name in the list.",
+          "type": "string"
+        },
+        "args": {
+          "description": "Its inputs, as the list has them for an agent.",
+          "type": "object"
+        },
+        "task": {
+          "description": "The number in pai-tasks of the work this call is for. One session carries the calls of all an agent's work. It gives no right.",
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "id",
+        "op",
+        "name",
+        "task"
       ],
       "additionalProperties": false
     },
@@ -2290,6 +2325,14 @@
             },
             "clip_max_bytes": {
               "type": "integer"
+            },
+            "loudest_dbfs": {
+              "description": "No 10 ms of a clip is louder than this, as RMS. A lamp that doesn't say it takes -30 at most.",
+              "type": "number"
+            },
+            "peak_dbfs": {
+              "description": "No sample of a clip is past this. A lamp that doesn't say it takes -12 at most.",
+              "type": "number"
             },
             "part_max_chars": {
               "type": "integer"
@@ -3829,19 +3872,17 @@
       "additionalProperties": false
     },
     "service_grant": {
-      "description": "A linked service's grant, a skill run's alone (on the control socket, from the owner's yes; never a paired computer's): <code>-read reads it, <code>-write prepares a write the person's spoken yes sends. The codes are lamp-services' (gmail covers gmail-app, figma covers figma-api).",
+      "description": "A linked service's grant, a skill run's alone (on the control socket, from the owner's yes; never a paired computer's): <code>-read reads it, <code>-write prepares a write the person's spoken yes sends. The codes are lamp-services', one for each service, whichever way the person signed in.",
       "type": "string",
       "pattern": "^(gmail|google_calendar|google_drive|figma|github|linear|asana|ahrefs|facebook|grokbot|slack|mondaydotcom|hubspot|amplitude|notion)-(read|write)$"
     },
     "service_code": {
-      "description": "A linked service's code, as lamp-services' catalog has it.",
+      "description": "A linked service's one name, as lamp-services' catalog has it.",
       "enum": [
         "gmail",
-        "gmail-app",
         "google_calendar",
         "google_drive",
         "figma",
-        "figma-api",
         "github",
         "linear",
         "asana",
@@ -4392,8 +4433,7 @@
             "app.trigger",
             "app.settings",
             "app.call",
-            "app.call.stopped",
-            "turns.finished"
+            "app.call.stopped"
           ]
         },
         "at": {
@@ -4522,209 +4562,6 @@
             "required": [
               "call",
               "why"
-            ]
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "ev": {
-                "const": "turns.finished"
-              }
-            }
-          },
-          "then": {
-            "description": "A finished turn's record without its words, to a running app that holds turns (voice/turn_record, #8726): the voice's number, the minute it ended, heard to first sound (none when nothing was said), the outcome, the counts (a count the voice does not make yet is null), yes/no signals, each failed call as a case, a yes/no proof for a call that has one, the route and the build. Every string is a name from a fixed list.",
-            "properties": {
-              "turn": {
-                "type": "integer",
-                "minimum": 0
-              },
-              "at_min": {
-                "type": "integer",
-                "minimum": 0
-              },
-              "heard_to_first_sound_ms": {
-                "type": [
-                  "integer",
-                  "null"
-                ],
-                "minimum": 0
-              },
-              "cut_ins": {
-                "type": [
-                  "integer",
-                  "null"
-                ],
-                "minimum": 0
-              },
-              "tool_calls": {
-                "type": "integer",
-                "minimum": 0
-              },
-              "tool_timeouts": {
-                "type": "integer",
-                "minimum": 0
-              },
-              "tool_errors": {
-                "type": "integer",
-                "minimum": 0
-              },
-              "outcome": {
-                "enum": [
-                  "answered",
-                  "stuck",
-                  "refused",
-                  "held",
-                  "asked_again",
-                  "error",
-                  "no_answer",
-                  "lost_answer",
-                  "cancelled"
-                ]
-              },
-              "words_heard": {
-                "type": [
-                  "integer",
-                  "null"
-                ],
-                "minimum": 0
-              },
-              "words_said": {
-                "type": [
-                  "integer",
-                  "null"
-                ],
-                "minimum": 0
-              },
-              "heard_wrongly": {
-                "type": "boolean"
-              },
-              "name_missed": {
-                "type": "boolean"
-              },
-              "held_then_repeated": {
-                "type": "boolean"
-              },
-              "failed": {
-                "type": "array",
-                "maxItems": 16,
-                "items": {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "enum": [
-                        "stt",
-                        "llm",
-                        "tts",
-                        "tool",
-                        "app",
-                        "memory",
-                        "task"
-                      ]
-                    },
-                    "outcome": {
-                      "enum": [
-                        "error",
-                        "timeout",
-                        "refused"
-                      ]
-                    },
-                    "http": {
-                      "type": "integer",
-                      "minimum": 100,
-                      "maximum": 599
-                    },
-                    "fault": {
-                      "enum": [
-                        "local",
-                        "transport",
-                        "connect_timeout",
-                        "response_timeout",
-                        "authentication",
-                        "quota_exceeded",
-                        "rate_limited",
-                        "server_unavailable",
-                        "server_rejected",
-                        "protocol"
-                      ]
-                    },
-                    "waited_ms": {
-                      "type": "integer",
-                      "minimum": 0
-                    },
-                    "request": {
-                      "type": "integer",
-                      "minimum": 0
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "outcome",
-                    "waited_ms",
-                    "request"
-                  ],
-                  "additionalProperties": false
-                }
-              },
-              "proofs": {
-                "type": "array",
-                "maxItems": 16,
-                "items": {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "enum": [
-                        "stt",
-                        "llm",
-                        "tts",
-                        "tool",
-                        "app",
-                        "memory",
-                        "task"
-                      ]
-                    },
-                    "proved": {
-                      "type": "boolean"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "proved"
-                  ],
-                  "additionalProperties": false
-                }
-              },
-              "route": {
-                "enum": [
-                  "first",
-                  "second",
-                  "unknown"
-                ]
-              },
-              "build": {
-                "type": "integer",
-                "minimum": 0
-              }
-            },
-            "required": [
-              "turn",
-              "at_min",
-              "heard_to_first_sound_ms",
-              "cut_ins",
-              "tool_calls",
-              "tool_timeouts",
-              "tool_errors",
-              "outcome",
-              "words_heard",
-              "words_said",
-              "heard_wrongly",
-              "name_missed",
-              "held_then_repeated",
-              "failed",
-              "proofs",
-              "route",
-              "build"
             ]
           }
         }

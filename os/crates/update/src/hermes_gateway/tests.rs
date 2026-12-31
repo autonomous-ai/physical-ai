@@ -238,6 +238,17 @@ fn the_namespace_runs_only_the_gateway_with_its_key_and_the_launcher() {
         assert!(at("mount --bind \"$Q\" \"$S/q\"") < at("none /run ||"));
         assert!(at("mount --move \"$S/q\" \"$Q\" && ro \"$Q\"") > at("none /run ||"));
         assert!(text.contains("{ [ -z \"$Q\" ] || rmdir \"$S/q\"; } && rmdir \"$S/h\""));
+        // Its tools' pictures: in memory, over the folder it writes them
+        // to, before /run is hidden and its home shown.
+        assert_eq!(
+            PICTURES_KEPT_IN,
+            format!("{}/image_cache", hermes_install::HERMES_HOME)
+        );
+        let bind = format!("mount --bind {PICTURES_DIR} \"$J\"");
+        assert!(text.contains("J=/tmp/.lampos-ns/h/.hermes/image_cache\n"));
+        assert!(at("mount --bind \"$H\" \"$S/h\"") < at(&bind));
+        assert!(at(&bind) < at("none /run ||"));
+        assert!(at(&bind) < at("mount --move \"$S/h\" \"$H\""));
         // The launcher's link on /run, before it is read-only.
         assert!(
             at("ln -s /usr/local/lib/pai/skill-start /run/pai-gateway-bin/skill-start")
@@ -292,8 +303,15 @@ fn the_unit_runs_the_gateway_in_its_namespace_and_is_ready_on_health() {
     }
     let pre = text
         .lines()
-        .find(|line| line.starts_with("ExecStartPre="))
+        .find(|line| line.starts_with("ExecStartPre=/"))
         .unwrap();
+    // The pictures' memory disk, by root, and never a reason not to start.
+    let pictures = text
+        .lines()
+        .find(|line| line.starts_with("ExecStartPre=-+/bin/sh "))
+        .unwrap();
+    assert!(pictures.contains(&format!("I={PICTURES_DIR};")));
+    assert!(pictures.contains("-t tmpfs -o size=64m,mode=0700,"));
     assert!(pre.contains("K=/var/lib/pai-hermes-gateway/api-key"));
     assert!(pre.contains("umask 077"));
     assert!(pre.contains("od -An -N32 -tx1 /dev/urandom | tr -dc 0-9a-f"));
@@ -303,7 +321,7 @@ fn the_unit_runs_the_gateway_in_its_namespace_and_is_ready_on_health() {
         .unwrap();
     assert!(post.contains(HEALTH_URL));
     // Every shell variable escaped for systemd ($$), no specifier (%).
-    for line in [pre, post] {
+    for line in [pre, pictures, post] {
         assert!(!line.contains('%'), "{line}");
         assert!(
             line.match_indices('$')

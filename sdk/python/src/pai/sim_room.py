@@ -212,5 +212,6 @@ class Room:
             "room": "busy" if busy else "quiet",
             "another_voice": any(p != owner for p in speakers),
         }
+        r.keep("room/state", dict(world, state=world["room"]))  # the room's own fields only
+        world.update(getattr(r, "brain_world", None) or {})  # the simulator's --brain-demo: here, turn and self, beside the room's own
         r.keep("world/state", world)
-        r.keep("room/state", dict(world, state=world["room"]))

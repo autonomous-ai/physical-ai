@@ -9,8 +9,8 @@ ConditionPathExists=/var/lib/pai-setup/done
 # saved time. --kernel-clock trusts it only once the kernel says it is set; until then nothing
 # calendar-timed is made or falls due (#811). The ordering below alone waits for nothing.
 After=local-fs.target time-sync.target
-StartLimitIntervalSec=600
-StartLimitBurst=5
+# Started again for as long as it takes (docs/keeper.md, "Restart limits"): no reminder comes while it is gone.
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple

@@ -63,7 +63,7 @@ def test_every_topic_of_the_catalog_is_public_or_private():
 
 
 @pytest.mark.parametrize("topic", ["voice/heard", "voice/said", "camera/jpeg", "humans/faces/tracked", "chat/in",
-                                   "mic1/audio", "brain/events", "tasks/engines", "apps/gym/log", "my/own_topic"])
+                                   "mic1/audio", "tasks/engines", "apps/gym/log", "my/own_topic"])
 def test_words_pictures_faces_and_unknown_topics_are_private(topic):
     assert mcp_server.is_private_topic(topic)
 
@@ -349,16 +349,16 @@ def test_publishing_a_privacy_permission_needs_both_flags(bridge, topic):
         acting.close()
 
 
-def test_without_private_only_the_light_volume_and_setting_functions(bridge):
+def test_without_private_only_the_light_and_volume_functions(bridge):
     calls = []
     bridge.add_service("actions/call", lambda request: calls.append(request["name"]) or {"ok": True})
     acting = server(bridge, actions=True)
     try:
-        for name in ("light_on", "volume_up", "set_timer", "set_reminder"):
+        for name in ("light_on", "volume_up"):
             said(acting, "actions_call", name=name)
         for name in ("list_reminders", "read_back_something_new"):
             assert "--allow-private" in refused(acting, "actions_call", name=name)
-        assert calls == ["light_on", "volume_up", "set_timer", "set_reminder"]
+        assert calls == ["light_on", "volume_up"]
     finally:
         acting.close()
 

@@ -9,6 +9,7 @@ the robot.
 
 from __future__ import annotations
 
+import atexit
 import base64
 import collections
 import difflib
@@ -60,6 +61,8 @@ _CONTROLS = 4096
 _MAX_MESSAGE = 64 * 1024 * 1024
 # How long close() gives what was published to go out.
 _FLUSH = 2.0
+# This program's connections, for what they still have queued as it ends (_send_what_waits).
+_OPEN: weakref.WeakSet[Lamp] = weakref.WeakSet()
 # How long listen(), subscribe() and latest() wait for a topic the bridge has not advertised yet,
 # when not told how long: it rescans the bus every 2 s.
 _RESCAN_WAIT = 2.5
@@ -341,6 +344,7 @@ class Lamp:
         self._replacing = threading.Lock()  # one light() replacement at a time, whole
         self._glows_lock = threading.Lock()
         self._outbox = _Outbox(_OUTBOX, _CONTROLS)
+        _OPEN.add(self)
         self._ops: dict[str, Callable[[dict[str, Any]], None]] = {
             "serverInfo": self._on_server_info,
             "status": self._on_status,
@@ -612,8 +616,8 @@ class Lamp:
     def flush(self, *, timeout: float | None = 10.0) -> None:
         """Wait until all sent so far has gone out whole, handed to the network: publish() only
         queues its message and returns, never waiting for the bridge (the second Mac 3 team: a
-        readback right after publishing found nothing). A program that ends at once without
-        close() (which flushes too), or reads back what it published, flushes first. Timeout past
+        readback right after publishing found nothing). A program that reads back what it
+        published flushes first; one that ends needn't, as its end does. Timeout past
         ``timeout`` (None: for ever), NotConnected when the connection ended first. Nothing
         confirms the bridge took a message, and a topic a program makes appears to listeners at
         the bridge's next rescan, within about 2 s."""
@@ -968,8 +972,8 @@ class Lamp:
         It listens to the bridge's ``think/slow/events`` before handing
         the task over, then follows its own task's events, matched by both ``task_id`` and
         ``store`` (#9419): ``on_step(step)`` receives observed progress lines (``kind: progress``,
-        ``about`` untrusted text, ``run`` and ``n`` identifying the tracked change), plus any
-        redacted ``tasks/step`` messages (``kind`` call/reply/error, ``tool``, ``ok``). Progress
+        ``about`` untrusted text, ``run`` and ``n`` identifying the tracked change), plus each
+        tool its agent took up (``kind: call``, ``tool``, ``n`` counted from 1; no words). Progress
         is sampled, not a replay of every tool call; older/disabled Tasks can have no steps.
         The answer comes with the ``finished`` event. Returns the answer, the
         agent's own words (untrusted text), or None when it finished without any. Raises
@@ -2639,6 +2643,18 @@ def _listed(names: Sequence[str]) -> str:
     return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
 
 
+def _send_what_waits() -> None:
+    """As the program ends: what its connections still have queued goes out, as at close(). Python
+    stops the writer's thread with the program, so a light's give-back or a last publish() was
+    lost (Builder #2's light show on #12831, 25 Dec). A light still held lapses, as before."""
+    for lamp in list(_OPEN):
+        if lamp._pid == os.getpid():  # a forked process has no writer of its own
+            lamp._outbox.flush(_FLUSH)
+
+
+atexit.register(_send_what_waits)
+
+
 def _check_topic(name: Any) -> None:
     """Refuse at once a name no topic on a robot can have, which would be waited for in vain: one
     with a space or a capital, or not a name (the RC1 developer's run: listen("Bad Topic"))."""
@@ -2749,18 +2765,34 @@ def _older(version: str | None, than: str) -> bool:
     return mine is not None and theirs is not None and theirs < mine
 
 
+# What goes along beside the Python files: catalog.json is what each ``.info`` reads, and the
+# licence texts go with the code of others that they are for.
+_SHIPPED_BESIDE = ("py.typed", "catalog.json", "LICENSE", "NOTICE")
+
+
 def _own_library() -> dict[str, bytes]:
     """This library's package and the websockets it runs on, as files in a program's folder
-    ({pai/…, websockets/…: bytes}): their Python files and py.typed, never compiled ones (the robot
-    is another machine), nor caches."""
+    ({pai/…, websockets/…: bytes}): their Python files and
+    _SHIPPED_BESIDE, never compiled ones (the robot is another machine), nor caches."""
     import websockets
 
     found: dict[str, bytes] = {}
     for package in (Path(__file__).resolve().parent, Path(websockets.__file__).resolve().parent):
         for file in sorted(package.rglob("*")):
-            if "__pycache__" in file.parts or not file.is_file() or not (file.suffix == ".py" or file.name == "py.typed"):
+            if "__pycache__" in file.parts or not file.is_file() or not (file.suffix == ".py" or file.name in _SHIPPED_BESIDE):
                 continue
             found[f"{package.name}/{file.relative_to(package).as_posix()}"] = file.read_bytes()
+    if "websockets/LICENSE" not in found:  # an installed one keeps it in its metadata, not its package
+        from importlib import metadata
+
+        try:
+            kept = metadata.files("websockets") or []
+        except metadata.PackageNotFoundError:  # not installed, only on the path
+            kept = []
+        for file in kept:
+            if file.name == "LICENSE" and Path(file.locate()).is_file():
+                found["websockets/LICENSE"] = Path(file.locate()).read_bytes()
+                break
     return found
 
 

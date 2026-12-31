@@ -15,7 +15,9 @@
 //!
 //! A clip says where its way home begins with `hand_over_at_ms`
 //! ([`crate::moves::Move`]): from there a newer gesture of the same or a
-//! higher rank may take over, and the rest of the way home is dropped.
+//! higher rank may take over, and the rest of the way home is dropped. A
+//! whole-arm look says the moment it is there (`aim::frames`): what follows
+//! it need not wait for its hold.
 //! Absent, the clip hands over only at its end, as before. Only a move from
 //! a file or a skill has one, and it keeps it at every energy level and
 //! variant: `energy::livelier` and `vary` change built-in clips alone and
@@ -121,6 +123,9 @@ pub struct Frame<'a> {
     /// The most the arm's lead may add to the shoulder and the elbow, signed
     /// as written (`lead::most_added`), or zero when the gesture is not a move.
     pub lead_most: [f32; 2],
+    /// Whether the gesture is a move sent to the body: its roll goes by the base's turn
+    /// (`body::roll_over_base`).
+    pub sent: bool,
 }
 
 /// What a blend was last looked at against, so that it is looked at again
@@ -171,55 +176,13 @@ pub fn register(clip: &Clip, hand_over_at_ms: u32) {
         .insert(clip.frames.as_ptr() as usize, hand_over_at_ms);
 }
 
-/// Where `clip`'s way home begins, if it said.
+/// Where `clip`'s way home begins, if it said. No built-in clip does.
 pub fn hand_over_at(clip: &Clip) -> Option<Duration> {
     HAND_OVERS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .get(&(clip.frames.as_ptr() as usize))
         .map(|ms| Duration::from_millis(u64::from(*ms)))
-}
-
-/// The dances a long dance plays twice, and how long before each one's end
-/// its second is taken (clip time, ms). They dance until a short fade at the
-/// very end, so the point is early enough for the look-ahead to finish while
-/// the first is still dancing, and each is one where that dance laid over
-/// itself stays inside the reach (the waltz at 1.5 s does not). These points are for that repeat alone: they
-/// are not registered, so nothing else is laid over a dance.
-pub const REPEAT_TAILS: [(&str, u32); 5] = [
-    ("dance_chill", 1_500),
-    ("dance_waltz", 1_000),
-    ("dance_groove", 1_500),
-    ("dance_hype", 1_500),
-    ("dance_jazz", 1_200),
-];
-
-/// Whether a skill may send `name` again as soon as the body says it began:
-/// the body holds the repeat for the clip's point ([`REPEAT_TAILS`]).
-pub fn repeats(name: &str) -> bool {
-    REPEAT_TAILS.iter().any(|(dance, _)| *dance == name)
-}
-
-/// Whether `clip`, `elapsed` into its play at `stretch`, has reached the point
-/// where its own repeat is taken. `None` for a clip that has no such point.
-pub fn repeat_due(clip: &Clip, stretch: Option<f32>, elapsed: Duration) -> Option<bool> {
-    #[allow(unused_mut)]
-    let mut tail = REPEAT_TAILS.iter().find(|(name, _)| *name == clip.name)?.1;
-    #[cfg(test)]
-    {
-        tail = TEST_TAIL.with(std::cell::Cell::get).unwrap_or(tail);
-    }
-    let real = clip.duration_within_us(stretch);
-    let written =
-        (clip.frames.len().saturating_sub(1) as u64 * u64::from(clip.step_ms) * 1_000).max(1);
-    let tail = u64::from(tail) * 1_000 * real / written;
-    Some(elapsed.as_micros() as u64 + tail >= real)
-}
-
-#[cfg(test)]
-thread_local! {
-    /// A test's own point for every dance's repeat, in place of the table's.
-    pub(crate) static TEST_TAIL: std::cell::Cell<Option<u32>> = const { std::cell::Cell::new(None) };
 }
 
 /// What the lamp had when a gesture was begun over it: its offsets and
@@ -295,17 +258,16 @@ fn slice_time() -> Duration {
     cap
 }
 
-/// A test's own clock: the most ticks of a look one step walks, as on a lamp
-/// too hot to walk more in [`SLICE_TIME`].
+/// A test's cap unless it sets its own: none in practice, so a slice ends by [`SLICE_TICKS`] alone and
+/// a busy machine never moves a step (with 24 copies at once on a loaded Mac,
+/// `a_lease_let_go_in_the_middle_of_a_blend_acts_as_on_a_plain_gesture` ended a step late 5 times of
+/// 192). The tests of the cap itself set [`SLICE_TIME`] or nothing.
 #[cfg(test)]
-pub(crate) fn set_test_look_ticks(most: usize) {
-    TEST_LOOK_TICKS.with(|set| set.set(most));
-}
+const UNTIMED: Duration = Duration::from_secs(3_600);
 
 #[cfg(test)]
 thread_local! {
-    static TEST_LOOK_TICKS: std::cell::Cell<usize> = const { std::cell::Cell::new(usize::MAX) };
-    static TEST_SLICE_TIME: std::cell::Cell<Duration> = const { std::cell::Cell::new(SLICE_TIME) };
+    static TEST_SLICE_TIME: std::cell::Cell<Duration> = const { std::cell::Cell::new(UNTIMED) };
 }
 
 /// A clip at each tick of the body, nothing past its end: worked out once,
@@ -324,6 +286,13 @@ impl Table {
         self.0.get(tick).copied().unwrap_or([0.0; 5])
     }
 
+    /// What `offsets` has beside the clip's own first frame, for a [`Carry`]: all of it, but for a
+    /// whole-arm look begun where an earlier one holds the lamp (`aim_run::played`).
+    pub fn beside(&self, offsets: [f32; 5]) -> [f32; 5] {
+        let first = self.at(0);
+        std::array::from_fn(|joint| offsets[joint] - first[joint])
+    }
+
     fn over(&self, carry: &Carry, tick: usize) -> [f32; 5] {
         let (own, over) = (self.at(tick), carry.at(tick as f32 * TICK));
         std::array::from_fn(|joint| own[joint] + over[joint])
@@ -335,12 +304,13 @@ impl Playback<'_> {
         self.clip.duration_within_us(self.stretch) as f32 / 1e6
     }
 
-    /// The clip at each tick, linear between frames as `Clip::at_within` plays it.
+    /// The clip at each tick, between its frames as `Clip::at_within` plays it.
     pub fn table(&self) -> Table {
         let frames = self.clip.frames;
         let ceiling = self.stretch.unwrap_or(f32::MAX);
+        let path = self.clip.path();
         let steps: Vec<u64> = (0..frames.len().saturating_sub(1))
-            .map(|frame| self.clip.step_within_us(frame, ceiling))
+            .map(|frame| self.clip.step_within_us(frame, ceiling, path))
             .collect();
         let total: u64 = steps.iter().sum();
         let ticks = (total as f64 / 1e6 / f64::from(TICK)).ceil() as usize + 1;
@@ -357,13 +327,7 @@ impl Playback<'_> {
                 index += 1;
             }
             let share = (at - start) as f32 / steps[index].max(1) as f32;
-            out.push(std::array::from_fn(|joint| {
-                let (a, b) = (
-                    f32::from(frames[index][joint]),
-                    f32::from(frames[index + 1][joint]),
-                );
-                a + (b - a) * share
-            }));
+            out.push(self.clip.between(index, share, path));
         }
         Table(out)
     }
@@ -442,6 +406,11 @@ fn check_tick(
         } else {
             frame.high[joint]
         };
+        let side = if joint == 1 && frame.sent {
+            crate::body::roll_over_base(side, f32::from(offsets[2]))
+        } else {
+            side
+        };
         if f32::from(offset.unsigned_abs()) > side {
             return Err(Why::Reach);
         }
@@ -509,14 +478,6 @@ pub fn fade_for(
 /// The most steps a look-ahead may take before the old ease plays instead.
 pub const MOST_PLAN_STEPS: u32 = 150;
 
-/// The same for a look begun ahead of its hand-over, while a long dance's
-/// second dance waits for its point: it has most of the first dance.
-const MOST_AHEAD_STEPS: u32 = 600;
-
-/// A look done in this many steps fits between a dance's point and its end
-/// (50 steps at the least) with the settling after it, so it is made there.
-pub const QUICK_LOOK_STEPS: u32 = 30;
-
 /// [`fade_for`] done a few ticks a step, so that no step of the body pays
 /// for the whole look: the old gesture keeps playing meanwhile.
 #[derive(Clone, Debug)]
@@ -531,49 +492,15 @@ pub struct Planning {
     failed: usize,
     why: Why,
     steps: u32,
-    most: u32,
 }
 
 impl Planning {
-    /// A look for `play` laid over `old` at `old`'s repeat point, begun before
-    /// the lamp is there: from the pose and speed `old` will have at that
-    /// point. What it finds is judged again from the real pose ([`Settling`]).
-    pub fn ahead(old: &Playback, play: &Playback) -> Option<Self> {
-        #[allow(unused_mut)]
-        let mut tail = REPEAT_TAILS
-            .iter()
-            .find(|(name, _)| *name == old.clip.name)?
-            .1;
-        #[cfg(test)]
-        {
-            tail = TEST_TAIL.with(std::cell::Cell::get).unwrap_or(tail);
-        }
-        let real = old.clip.duration_within_us(old.stretch);
-        let written =
-            (old.clip.frames.len().saturating_sub(1) as u64 * u64::from(old.clip.step_ms) * 1_000)
-                .max(1);
-        let tail = u64::from(tail) * 1_000 * real / written;
-        let tick = (real.saturating_sub(tail) as f32 / 1e6 / TICK) as usize;
-        let table = old.table();
-        let at = *table.0.get(tick)?;
-        let before = *table.0.get(tick.checked_sub(1)?)?;
-        let speed = std::array::from_fn(|joint| (at[joint] - before[joint]) / TICK);
-        Some(Planning {
-            most: MOST_AHEAD_STEPS,
-            ..Planning::new(at, speed, play)
-        })
-    }
-
-    /// Whether this look, still under way, is of `play`.
-    pub fn is_of(&self, play: &Playback) -> bool {
-        self.table == play.table()
-    }
-
     /// Begins a look for a blend from `from` at `speed`, the usual fade first.
     pub fn new(from: [f32; 5], speed: [f32; 5], play: &Playback) -> Self {
         let table = play.table();
         // A fade that outlasted the clip would end in a jump to nothing.
         let len = USUAL_FADE.min(play.seconds());
+        let from = table.beside(from);
         Planning {
             carry: Carry { from, speed, len },
             table,
@@ -581,7 +508,6 @@ impl Planning {
             failed: 0,
             why: Why::Reach,
             steps: 0,
-            most: MOST_PLAN_STEPS,
         }
     }
 
@@ -597,12 +523,8 @@ impl Planning {
         frame: &Frame,
         mut budget: usize,
     ) -> Option<Result<(Carry, Table), Why>> {
-        #[cfg(test)]
-        {
-            budget = budget.min(TEST_LOOK_TICKS.with(std::cell::Cell::get));
-        }
         self.steps += 1;
-        if self.steps > self.most {
+        if self.steps > MOST_PLAN_STEPS {
             return Some(Err(Why::Late));
         }
         let started = std::time::Instant::now();
@@ -819,6 +741,7 @@ mod tests {
             high,
             map: None,
             lead_most: [0.0; 2],
+            sent: false,
         }
     }
 
@@ -964,6 +887,7 @@ mod tests {
             high: REACH,
             map: Some(&map),
             lead_most: [0.0; 2],
+            sent: false,
         };
         let swing: Vec<[i16; 5]> = (0..=40)
             .map(|k| {
@@ -1231,6 +1155,8 @@ mod tests {
         };
         let (mut costs, mut news, mut walks, mut relooks, mut last) =
             (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        // Measured as the lamp runs it, the cap on.
+        TEST_SLICE_TIME.with(|cap| cap.set(SLICE_TIME));
         for _ in 0..20 {
             let started = std::time::Instant::now();
             let mut plan = Planning::new([0.0; 5], [0.0; 5], &play);
@@ -1267,6 +1193,7 @@ mod tests {
                 }
             }
         }
+        TEST_SLICE_TIME.with(|cap| cap.set(UNTIMED));
         for group in [&news, &walks, &last, &relooks] {
             costs.extend(group.iter().copied());
         }
@@ -1349,7 +1276,7 @@ mod tests {
         );
         let carry = Carry::none();
         assert!(relook.walk(&carry, &table, &framed).is_none() && relook.next <= 2);
-        TEST_SLICE_TIME.with(|cap| cap.set(SLICE_TIME));
+        TEST_SLICE_TIME.with(|cap| cap.set(UNTIMED));
         assert_eq!(capped.is_ok(), whole.is_ok(), "{capped:?} {whole:?}");
     }
 
@@ -1382,6 +1309,7 @@ mod tests {
     fn a_slice_stops_when_its_time_is_spent() {
         // On any clock a slice ends by the time cap or its ticks: never past
         // SLICE_TICKS, and a slow one is carried on, not lost.
+        TEST_SLICE_TIME.with(|cap| cap.set(SLICE_TIME));
         let play = play(nod(), 50);
         let framed = frame(BASE, REACH);
         let mut plan = Planning::new([0.0; 5], [0.0; 5], &play);
@@ -1393,6 +1321,7 @@ mod tests {
             }
             assert!(steps < 400);
         };
+        TEST_SLICE_TIME.with(|cap| cap.set(UNTIMED));
         assert!(done.is_ok());
     }
 }

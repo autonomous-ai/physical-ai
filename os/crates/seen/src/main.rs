@@ -1,6 +1,6 @@
 //! `pai-seen serve`: the "no frames" gate on the bus and, given the
 //! camera's folder (`--camera-image`), `camera/image`'s frames behind the
-//! ring's mark (#6543, #10152). Given
+//! gate (#6543, #10152). Given
 //! the account too, activity's bursts go to the perception service (phase
 //! 2); else each copy is dropped. The sitting's timers go out on
 //! `humans/doing`, and each new sighting on `humans/doing_seen`. The opt-in
@@ -15,8 +15,8 @@
 //! eyes' visits file for their unit at start.
 use pai_bus::{Bus, Publisher, Subscriber};
 use pai_msgs::{
-    Diagnostic, DoingSeen, ExpressionState, Faces, HumanDoing, HumanDoingMore, HumanPosture, Level,
-    MemoryForgot, MicrophonePrivacy, RoomActivity, RoomPresence, StoodUp,
+    Diagnostic, DoingSeen, ExpressionState, Faces, GateSenses, HumanDoing, HumanDoingMore,
+    HumanPosture, Level, MemoryForgot, RoomActivity, RoomPresence, StoodUp, WorldState,
 };
 use pai_seen::{
     BUS_NAME, HEALTH_NAME,
@@ -26,16 +26,14 @@ use pai_seen::{
     frames::{self, Sink, Taker},
     gate, hold,
     image_topic::TopicImage,
-    keep,
-    mark::{BusRing, Marked},
-    opt_in,
+    keep, opt_in,
     opt_in_topic::OptInOut,
     outlet::Outlet,
     pose::{self, Pose},
-    said_back::{self, BusSay, SaidBack},
+    said_back::{self, ActSays, SaidBack},
     sitting::BREAK_IS_STANDING,
     switched_on,
-    watch::Readings,
+    watch::{Numbers, Readings},
 };
 use std::{
     io,
@@ -47,7 +45,7 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-const USAGE: &str = "usage: pai-seen serve [--bus-root ABSOLUTE_PATH] [--state-folder ABSOLUTE_PATH] [--say-socket ABSOLUTE_PATH] [--camera-image ABSOLUTE_PATH] [--account ABSOLUTE_PATH --key ABSOLUTE_PATH [--public-key-file ABSOLUTE_PATH]] [--run-for-ms N]\n\nIt reads the bus\n(voice/privacy, room/presence, humans/faces/tracked, expression/state,\nmemory/forgot, room/activity, room/stood_up) and the owner's opt-in (consent/state's seen_activity,\ntaken only from pai-voice.service run as root, each message good for 3 s: none, run out or a no is off;\nthe consent folder is never read, and --opt-in-folder, which units from before pass, is taken and ignored),\nsays on diagnostics whether a frame may be asked for, and says the sitting's timers on humans/doing every 30 s\nwhile someone sits at the desk (no stranger check). With --camera-image (the eyes' folder for\ncamera/image's file, /run/pai-eyes-image in the product) a frame is the file the newest good\ncamera/image message names, read there and kept only if it is still that file and the message\nstill good once read (#10152), and\na frame is asked for only while the gate is open and once the ring\nsaid it drew its mark (light/mark, light/mark_drawn). With --account (setup's\nbackend.json) and --key (the account key) too, one burst of 8 frames a minute goes to the\nperception service's activity socket, encrypted, on a socket closed after each burst, and\nwhat was seen goes on humans/doing and humans/doing_seen (#6543 phase 2); without them each\ncopy is dropped at once. No frame is asked for before the on line for the kept yes has\nbegun. The opt-in is said back once each way, on and off (a forget included; an on line not\nbegun is withdrawn), on the voice's voice/say\nbus action (--say-socket, which units from before pass, is taken and ignored), and what was said back is\nkept in --state-folder (default /var/lib/pai-seen). memory/forgot turns the opt-in off\nuntil the voice removes the kept yes or a later yes is given. With PAI_SEEN_POSTURE=on and the account too, one frame every 30 s goes, encrypted,\nto the pose model on a socket closed after it, and humans/posture is said every 30 s while\nsomeone sits (#6543 phase 3).\nWhether the opt-in stands (the kept yes, not undone by a forget since) is said on seen/opt_in\nonce a second and at once when it changes, and no as it stops: the eyes count visits\n(humans/familiar) only while it says yes.";
+const USAGE: &str = "usage: pai-seen serve [--bus-root ABSOLUTE_PATH] [--state-folder ABSOLUTE_PATH] [--say-socket ABSOLUTE_PATH] [--camera-image ABSOLUTE_PATH] [--account ABSOLUTE_PATH --key ABSOLUTE_PATH [--public-key-file ABSOLUTE_PATH]] [--run-for-ms N]\n\nIt reads the bus\n(gate/senses, room/presence, humans/faces/tracked, world/state, expression/state,\nmemory/forgot, room/activity, room/stood_up) and the owner's opt-in (consent/state's seen_activity,\ntaken only from pai-setup-settings.service, each message good for 3 s: none, run out or a no is off;\nthe consent folder is never read, and --opt-in-folder, which units from before pass, is taken and ignored),\nsays on diagnostics whether a frame may be asked for, and says the sitting's timers on humans/doing every 30 s\nwhile someone sits at the desk (no stranger check). With --camera-image (the eyes' folder for\ncamera/image's file, /run/pai-eyes-image in the product) a frame is the file the newest good\ncamera/image message names, read there and kept only if it is still that file and the message\nstill good once read (#10152), and\na frame is asked for only while the gate is open (the slide open and capture not muted, the opt-in, someone there). With --account (setup's\nbackend.json) and --key (the account key) too, one burst of 8 frames a minute goes to the\nperception service's activity socket, encrypted, on a socket closed after each burst, and\nwhat was seen goes on humans/doing and humans/doing_seen (#6543 phase 2); without them each\ncopy is dropped at once. No frame is asked for before the on line for the kept yes has\nbegun. The opt-in is said back once each way, on and off (a forget included; an on line not\nbegun is withdrawn), on the voice's voice/say\nbus action (--say-socket, which units from before pass, is taken and ignored), and what was said back is\nkept in --state-folder (default /var/lib/pai-seen). memory/forgot turns the opt-in off\nuntil the voice removes the kept yes or a later yes is given. With PAI_SEEN_POSTURE=on and the account too, one frame every 30 s goes, encrypted,\nto the pose model on a socket closed after it, and humans/posture is said every 30 s while\nsomeone sits (#6543 phase 3).\nWhether the opt-in stands (the kept yes, not undone by a forget since) is said on seen/opt_in\nonce a second and at once when it changes, and no as it stops: the eyes count visits\n(humans/familiar) only while it says yes.";
 
 /// One step of the loop.
 const TICK: Duration = Duration::from_millis(100);
@@ -63,8 +61,7 @@ struct Config {
     opt_in_folder_given: bool,
     state_folder: PathBuf,
     /// `--say-socket`, which units from before pass:
-    /// taken and ignored, said once. The line said back goes on the voice's
-    /// `voice/say` action.
+    /// taken and ignored, said once. The line said back goes to `pai-act`.
     say_socket_given: bool,
     /// The eyes' folder for `camera/image`'s file: the frames (#10152).
     camera_image: Option<PathBuf>,
@@ -181,6 +178,15 @@ fn newest_said<T: serde::de::DeserializeOwned>(subscriber: &mut Subscriber) -> O
     newest
 }
 
+/// Whose each face is by the world's kept word, and when it said so: a world that fell silent is as old as its last word.
+fn kept_numbers(bus: &Bus) -> Option<(Numbers, u64)> {
+    let message = bus.latest(WorldState::TOPIC).ok()??;
+    if message.expired {
+        return None;
+    }
+    Some((message.parse().ok()?, message.header.at_us))
+}
+
 /// Whether any `memory/forgot` came, reading at most [`DRAIN`].
 fn forgot(subscriber: &mut Subscriber) -> bool {
     let mut any = false;
@@ -198,10 +204,33 @@ fn forgot(subscriber: &mut Subscriber) -> bool {
     any
 }
 
+/// `gate/senses`, from the gate alone, checked by the kernel on a lamp: nobody else opens a sense.
+#[cfg(all(target_os = "linux", not(test)))]
+fn subscribe_senses(bus: &Bus) -> io::Result<Subscriber> {
+    bus.subscribe_from(
+        GateSenses::TOPIC,
+        BUS_NAME,
+        GateSenses::TYPE,
+        GateSenses::WRITERS,
+    )
+}
+
+/// Off Linux no kernel names a writer, and a test on Linux is no `pai-gate.service`: typed only.
+#[cfg(not(all(target_os = "linux", not(test))))]
+fn subscribe_senses(bus: &Bus) -> io::Result<Subscriber> {
+    bus.subscribe_typed(GateSenses::TOPIC, BUS_NAME, GateSenses::TYPE)
+}
+
+#[cfg(all(target_os = "linux", not(test)))]
+const TALKER: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-speak.service", "pai")];
+
 struct Inputs {
+    answering: Subscriber,
     privacy: Subscriber,
     presence: Subscriber,
     faces: Subscriber,
+    /// `world/state` is read as it is kept: only its newest is needed, and it is large, so a queue of it fills in a moment.
+    world: Bus,
     expression: Subscriber,
     forgot: Subscriber,
     activity: Subscriber,
@@ -221,9 +250,19 @@ impl Inputs {
     fn subscribe(bus: &Bus) -> io::Result<Self> {
         let typed = |topic, type_name| bus.subscribe_typed(topic, BUS_NAME, type_name);
         Ok(Self {
-            privacy: typed(MicrophonePrivacy::TOPIC, MicrophonePrivacy::TYPE)?,
+            #[cfg(all(target_os = "linux", not(test)))]
+            answering: bus.subscribe_from(
+                pai_msgs::VoiceNow::TOPIC,
+                BUS_NAME,
+                pai_msgs::VoiceNow::TYPE,
+                TALKER,
+            )?,
+            #[cfg(not(all(target_os = "linux", not(test))))]
+            answering: typed(pai_msgs::VoiceNow::TOPIC, pai_msgs::VoiceNow::TYPE)?,
+            privacy: subscribe_senses(bus)?,
             presence: typed(RoomPresence::TOPIC, RoomPresence::TYPE)?,
             faces: typed(Faces::TOPIC, Faces::TYPE)?,
+            world: bus.clone(),
             expression: typed(ExpressionState::TOPIC, ExpressionState::TYPE)?,
             forgot: typed(MemoryForgot::TOPIC, MemoryForgot::TYPE)?,
             activity: typed(RoomActivity::TOPIC, RoomActivity::TYPE)?,
@@ -247,14 +286,17 @@ impl Inputs {
     /// Read what came into `readings`.
     fn read(&mut self, readings: &mut Readings) -> Came {
         let now = monotonic_us();
-        if let Some(lease) = newest::<MicrophonePrivacy>(&mut self.privacy) {
-            readings.privacy(&lease, now);
+        if let Some(senses) = newest::<GateSenses>(&mut self.privacy) {
+            readings.privacy(&senses, now);
         }
         if let Some((presence, said_us)) = newest_said::<RoomPresence>(&mut self.presence) {
             readings.presence(&presence, said_us, now);
         }
-        if let Some(faces) = newest::<Faces>(&mut self.faces) {
-            readings.faces(&faces, now);
+        if let Some(faces) = newest::<pai_msgs::FacesAged>(&mut self.faces) {
+            readings.tracked(&faces, now);
+        }
+        if let Some((numbers, said_us)) = kept_numbers(&self.world) {
+            readings.numbers(numbers, said_us);
         }
         if let Some(state) = newest::<ExpressionState>(&mut self.expression) {
             readings.expression(&state, now);
@@ -269,14 +311,6 @@ impl Inputs {
     }
 }
 
-/// The boot's id, the clock the ring's marks are on; empty, and so no mark
-/// and no frame, where it can't be read.
-fn boot_clock_id() -> String {
-    std::fs::read_to_string("/proc/sys/kernel/random/boot_id")
-        .map(|id| id.trim().to_owned())
-        .unwrap_or_default()
-}
-
 /// "on" or "off", for the journal.
 fn said_word(said: opt_in::Said) -> &'static str {
     match said {
@@ -285,11 +319,11 @@ fn said_word(said: opt_in::Said) -> &'static str {
     }
 }
 
-type Frames = (Taker<TopicImage>, Marked<BusRing, Outlet>);
+type Frames = (Taker<TopicImage>, Outlet);
 
 fn health(publisher: &mut Publisher, gate: Result<(), gate::Closed>, frames: Option<&Frames>) {
-    let activity = frames.and_then(|(_, marked)| marked.inner().activity.as_deref());
-    let posture = frames.and_then(|(_, marked)| marked.inner().pose.as_deref());
+    let activity = frames.and_then(|(_, sink)| sink.activity.as_deref());
+    let posture = frames.and_then(|(_, sink)| sink.pose.as_deref());
     let warn = activity.is_some_and(|activity| activity.retreat().warn())
         || posture.is_some_and(|pose| pose.warn());
     let mut diagnostic = Diagnostic::new(
@@ -355,18 +389,13 @@ fn health(publisher: &mut Publisher, gate: Result<(), gate::Closed>, frames: Opt
     diagnostic = match frames {
         // No --camera-image; the words are kept as readers of diagnostics know them.
         None => diagnostic.with("frames", "no frame socket"),
-        Some((taker, marked)) => {
+        Some((taker, _)) => {
             let counts = taker.counts();
-            let marks = marked.counts();
             diagnostic
                 .with("requested", counts.requested)
                 .with("handed", counts.handed)
                 .with("grant_changed", counts.grant_changed)
                 .with("lost", counts.lost)
-                .with("marks_asked", marks.asked)
-                .with("marks_not_drawn", marks.not_drawn)
-                .with("unmarked_dropped", marks.refused)
-                .with("blinks_missed", marks.missed)
         }
     };
     let _ = publisher.publish_json(monotonic_us(), &diagnostic);
@@ -432,11 +461,10 @@ fn serve_following(
     let mut readings = Readings::default();
     if config.say_socket_given {
         eprintln!(
-            "pai-seen: --say-socket is no longer used: the opt-in is said back on the voice's {} action",
-            said_back::SAY_ACTION
+            "pai-seen: --say-socket is no longer used: the opt-in is said back through pai-act"
         );
     }
-    let mut mouth = BusSay::new(bus.clone());
+    let mut mouth = ActSays::new(bus.clone());
     // Activity's bursts, given the account, and posture's samples with its
     // switch too; else the copies are dropped.
     let mut outlet = Outlet::default();
@@ -483,19 +511,13 @@ fn serve_following(
     } else {
         frames::EVERY_US
     };
-    // No frame without the ring's mark: no mark asked for, no frames.
     // The camera is `camera/image`, read as the eyes keep it (#10152).
     let camera = config.camera_image.as_deref().map(|folder| {
         eprintln!("pai-seen: frames from camera/image in {}", folder.display());
         TopicImage::new(&bus, folder)
     });
-    let mut frames: Option<Frames> = match camera {
-        None => None,
-        Some(camera) => Some((
-            Taker::with_every(camera, every_us),
-            Marked::new(BusRing::on(&bus, boot_clock_id())?, outlet),
-        )),
-    };
+    let mut frames: Option<Frames> =
+        camera.map(|camera| (Taker::with_every(camera, every_us), outlet));
     // A break is a stand-up, not a stretch (#6543 step 2): with the switch
     // on, `stood_up_us` keeps when the last room/stood_up came, so the
     // sitting begun on their return counts its break from then.
@@ -566,6 +588,9 @@ fn serve_following(
         // At once on a change, else once a second: the eyes count visits
         // only while it says yes, and it is this fail-closed gate.
         opt_in_out.say(opted_in, monotonic_us());
+        if let Some(now) = newest::<pai_msgs::VoiceNow>(&mut inputs.answering) {
+            said_back.answering(now);
+        }
         let step = match owed {
             Some(on) => said_back.step(on, &kept, &record, &mut mouth, monotonic_us()),
             None => said_back::Step::Idle,
@@ -597,19 +622,19 @@ fn serve_following(
         }
         // No frame before the lamp has begun saying it will look.
         let said_on = said_back.said_on(&kept, &record);
+        // Whoever else is only at the back of the room is passed over, by the gate and the keep alike.
+        readings.sitting_of(seat.whose(), seat.face());
         let now_inputs = readings.inputs(opted_in, said_on, now);
         // Held, the presence rule is taken as holding while
         // the newest pose answer sees a close person (`hold.rs`).
         let answers = frames
             .as_mut()
-            .and_then(|(_, marked)| marked.inner_mut().pose.as_mut())
+            .and_then(|(_, sink)| sink.pose.as_mut())
             .map(|pose| pose.answers())
             .unwrap_or_default();
         // A hold beginning now begins with the newest answer when its frame
         // went under 30 s ago (the rate lets no new frame go yet).
-        let posture_now = frames
-            .as_ref()
-            .and_then(|(_, marked)| marked.inner().pose.as_deref());
+        let posture_now = frames.as_ref().and_then(|(_, sink)| sink.pose.as_deref());
         let posture_frames = posture_now.is_some();
         let recent_answer = posture_now.and_then(|pose| pose.recent_answer(now));
         let on_track = readings.on_track(now);
@@ -624,6 +649,7 @@ fn serve_following(
                 recent_answer,
                 posture: posture_frames,
                 face: on_track.track.as_ref().map(|track| track.id.as_str()),
+                seen: &on_track,
             },
         );
         let notes = holds.as_mut().map(hold::Hold::notes).unwrap_or_default();
@@ -653,7 +679,7 @@ fn serve_following(
         let posture_gate = pose::gate(gate, said_back.said_posture(&kept, &record));
         let watching = frames
             .as_ref()
-            .and_then(|(_, marked)| marked.inner().pose.as_deref())
+            .and_then(|(_, sink)| sink.pose.as_deref())
             .is_some_and(Pose::watching);
         // What a closing wipes at once, and what it keeps unsaid for up to
         // 120 s (`keep.rs`); the sitting wiped and begun again with it.
@@ -684,12 +710,12 @@ fn serve_following(
         if let Some(line) = plan.sitting_line(word(desk)) {
             eprintln!("pai-seen: {line}");
         }
-        if plan.sitting.wipes() {
+        if plan.timers_changed() {
             doing_said = None;
         }
         if plan.posture.wipes()
-            && let Some((_, marked)) = frames.as_mut()
-            && let Some(pose) = marked.inner_mut().pose.as_mut()
+            && let Some((_, sink)) = frames.as_mut()
+            && let Some(pose) = sink.pose.as_mut()
         {
             pose.forget();
         }
@@ -704,7 +730,7 @@ fn serve_following(
         let sitting_held = plan.sitting.holds();
         // Whether this tick's burst answer raised a count (#7401).
         let mut raised = false;
-        if let Some((taker, marked)) = frames.as_mut() {
+        if let Some((taker, sink)) = frames.as_mut() {
             // The pace for the board's heat: the
             // next burst and posture frame only, never the frames within a
             // burst or any gate.
@@ -715,19 +741,18 @@ fn serve_following(
                 eprintln!("pai-seen: {}", pace.line(level));
                 paced = pace;
             }
-            let outlet = marked.inner_mut();
-            if let Some(activity) = outlet.activity.as_mut() {
+            if let Some(activity) = sink.activity.as_mut() {
                 activity.set_every_us(pace.burst_every_us);
             }
-            if let Some(pose) = outlet.pose.as_mut() {
+            if let Some(pose) = sink.pose.as_mut() {
                 pose.set_every_us(pace.posture_every_us);
             }
             if plan.posture.holds()
-                && let Some(pose) = marked.inner_mut().pose.as_mut()
+                && let Some(pose) = sink.pose.as_mut()
             {
                 pose.hold(now);
             } else if let (Some(pose), Some(posture_out)) =
-                (marked.inner_mut().pose.as_mut(), posture_out.as_mut())
+                (sink.pose.as_mut(), posture_out.as_mut())
                 && let Some(posture) = pose.step(now, posture_gate, came.stood_up)
             {
                 eprintln!(
@@ -738,7 +763,7 @@ fn serve_following(
                     eprintln!("pai-seen: humans/posture could not be said: {error}");
                 }
             }
-            if let Some(activity) = marked.inner_mut().activity.as_mut()
+            if let Some(activity) = sink.activity.as_mut()
                 && let Some(finished) = activity.poll(now)
             {
                 // Kept: the burst under way is aborted below, and
@@ -759,19 +784,19 @@ fn serve_following(
                         || finished.seen.iter().any(|seen| sitting.takes(seen.what));
                 }
             }
-            taker.step(gate, now, marked);
+            taker.step(gate, now, sink);
             // The journal: each burst and posture sample, and its answer.
             let stopped = match gate {
                 // The camera lost or its lineage changed; the journal's words are kept as they were.
                 Ok(()) => "the link lost or its grant changed".to_owned(),
                 Err(closed) => format!("gate {}", closed.as_str()),
             };
-            if let Some(activity) = marked.inner_mut().activity.as_mut() {
+            if let Some(activity) = sink.activity.as_mut() {
                 for note in activity.notes() {
                     eprintln!("pai-seen: {}", note.line(&stopped, labels));
                 }
             }
-            if let Some(pose) = marked.inner_mut().pose.as_mut() {
+            if let Some(pose) = sink.pose.as_mut() {
                 for note in pose.notes() {
                     eprintln!("pai-seen: {}", note.line(labels));
                 }
@@ -797,9 +822,9 @@ fn serve_following(
         }
         std::thread::sleep(TICK);
     }
-    if let Some((taker, marked)) = frames.as_mut() {
+    if let Some((taker, sink)) = frames.as_mut() {
         taker.drop_everything();
-        marked.stopped();
+        sink.stopped();
     }
     // No more yes: the eyes stop counting visits now, not once it runs out.
     opt_in_out.stopping(monotonic_us());
@@ -841,6 +866,85 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The world's number for a face comes from `world/state`, as the world says it, and nothing of it is needed but that.
+    #[test]
+    fn whose_a_face_is_is_read_from_the_world() {
+        let root = std::env::temp_dir().join(format!("seen-w-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let bus = Bus::new(&root).unwrap();
+        let mut inputs = Inputs::subscribe(&bus).unwrap();
+        let mut world = bus
+            .publisher_declared(WorldState::TOPIC, &WorldState::declaration(), "world")
+            .unwrap();
+        let state = serde_json::json!({"people_in_view": 1, "people": [
+            {"track": "a", "ids": ["f1", "f2"], "person": "p-1", "known": true, "near": true}
+        ]});
+        world.publish_json(monotonic_us(), &state).unwrap();
+        let mut readings = Readings::default();
+        inputs.read(&mut readings);
+        let seen = readings.on_track(monotonic_us());
+        assert_eq!((seen.number("f2"), seen.number("f3")), (Some("a"), None));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Whose `f1` is by a world that says so `age_us` ago, read now and asked `later_us` after.
+    fn whose_f1(name: &str, age_us: u64, later_us: u64) -> Option<String> {
+        let root = std::env::temp_dir().join(format!("seen-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let bus = Bus::new(&root).unwrap();
+        let mut inputs = Inputs::subscribe(&bus).unwrap();
+        let mut world = bus
+            .publisher_declared(WorldState::TOPIC, &WorldState::declaration(), "world")
+            .unwrap();
+        world.stamp_monotonic_clock();
+        let state = serde_json::json!({"people": [{"track": "a", "ids": ["f1"]}]});
+        let now = monotonic_us();
+        world.publish_json(now - age_us, &state).unwrap();
+        let mut readings = Readings::default();
+        inputs.read(&mut readings);
+        let whose = readings
+            .on_track(monotonic_us() + later_us)
+            .number("f1")
+            .map(str::to_owned);
+        let _ = std::fs::remove_dir_all(&root);
+        whose
+    }
+
+    /// Its last word stays kept, and is no news however often it is read: it goes by when it was said.
+    #[test]
+    fn a_world_gone_silent_says_nothing_of_a_face() {
+        let lasts = WorldState::LASTS.as_micros() as u64;
+        let ago = lasts * 2 / 3;
+        assert_eq!(whose_f1("fresh", ago, 0).as_deref(), Some("a"));
+        assert_eq!(whose_f1("runs-out", ago, ago), None, "said too long ago");
+        assert_eq!(whose_f1("run-out", lasts * 3, 0), None, "run out as read");
+    }
+
+    /// Two hundred large ones while this program is at something else: the newest is read, and the world has none to drop.
+    #[test]
+    fn many_large_words_of_the_world_at_once_leave_the_newest() {
+        let root = std::env::temp_dir().join(format!("seen-many-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let bus = Bus::new(&root).unwrap();
+        let mut inputs = Inputs::subscribe(&bus).unwrap();
+        let mut world = bus
+            .publisher_declared(WorldState::TOPIC, &WorldState::declaration(), "world")
+            .unwrap();
+        for n in 0..200 {
+            let state = serde_json::json!({
+                "people": [{"track": format!("p-{n}"), "ids": ["f1"]}], "happened": "x".repeat(20_000),
+            });
+            world.publish_json(monotonic_us(), &state).unwrap();
+        }
+        let mut readings = Readings::default();
+        inputs.read(&mut readings);
+        let seen = readings.on_track(monotonic_us());
+        assert_eq!(seen.number("f1"), Some("p-199"));
+        let dropped: u64 = world.subscribers().iter().map(|one| one.dropped).sum();
+        assert_eq!(dropped, 0);
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     /// #7401: a count an answer raised is said in that tick, not at the
     /// next 30 s; without one, the 30 s beat stands, and goes on from it.

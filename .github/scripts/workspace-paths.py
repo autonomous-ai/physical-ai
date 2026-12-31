@@ -47,9 +47,7 @@ def rewrite(path, line):
         if ((name.startswith("os/crates/update/src/") or name == "os/crates/tasks/src/direct/tests.rs")
                 and "#" in left and right.startswith(("/docs/install.md", "/docs/updates.md"))):
             return OLD
-        if (name in {"skills/faq/SKILL.md", "skills/faq/knowledge.md",
-                     "skills/reminders/SKILL.md", "skills/reminders/skill.toml",
-                     "skills/task-news/SKILL.md", "skills/welcome-back/SKILL.md"}
+        if (name in {"skills/faq/SKILL.md", "skills/faq/knowledge.md"}
                 and right.startswith(("/docs/", "/skills/"))):
             return OLD
         if (name in {"os/docs/control.schema.json", "os/tools/sim-control/src/control.schema.json",
@@ -81,8 +79,7 @@ def rewrite(path, line):
                 return OLD
             if path.as_posix().endswith("/audio/tests/it/notice.rs") and left.endswith("../../../"):
                 return OLD
-            if (right.startswith('/"') and
-                    ("USER_AGENT" in left or path.as_posix().endswith("/weather-skill/src/lib.rs"))):
+            if right.startswith('/"') and "USER_AGENT" in left:
                 return OLD
             if left.endswith(('replace("/', 'sub("/')) and right.startswith('/"'):
                 return OLD
@@ -116,6 +113,8 @@ AS_SHIPPED = (
     ":!os/crates/update/tests/fixtures/agent-scripts-616f50c1ce/",
     ":!os/crates/update/tests/fixtures/original-exit-note.conf.fixture",
     ":!os/deploy/lamp-4ace/*.service", ":!os/deploy/lamp-52e6/*.service",
+    # The old voice's unit lies beside its crate since it left the product; the updater's test holds the very texts lamps have.
+    ":!os/crates/voice/pai-voice.service", ":!os/crates/update/tests/stable_writes.rs",
     *(f":!os/deploy/product/*.{kind}" for kind in ("service", "socket", "timer", "path", "slice", "target", "conf")),
 )
 

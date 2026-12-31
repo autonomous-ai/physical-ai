@@ -5,7 +5,7 @@
 //! one JSON protocol: it subscribes to events, reads state, takes a lease on
 //! the parts it wants to drive, and asks for actions. Each action goes to the
 //! part that already does it (the body's sockets, the ring's light requests,
-//! the voice's say socket) and is held to that part's own limits; nothing
+//! the voice and the hearing on the bus) and is held to that part's own limits; nothing
 //! here can raise them.
 //!
 //! This first piece is the protocol's types and checks ([`protocol`]), who
@@ -14,6 +14,7 @@
 //! still need their grants. Connect SDK off leaves local sockets running.
 
 mod action_reports;
+pub mod acts;
 pub mod agent;
 pub mod agent_tasks;
 pub mod app_calls;
@@ -25,7 +26,8 @@ pub mod app_report;
 pub mod app_socket;
 pub mod app_tools;
 pub mod app_triggers;
-pub mod app_turns;
+#[cfg(test)]
+mod app_turns;
 pub mod app_yes;
 pub mod apps_owed;
 pub mod body_info;
@@ -35,23 +37,26 @@ pub mod build;
 pub mod camera;
 pub mod camera_topic;
 pub mod cert;
+pub mod computers_mute;
 pub mod feelings;
 pub mod hands;
 pub mod journal;
 pub mod language;
 pub mod lease;
 pub mod microphone;
-pub mod motion_done;
 pub mod notes;
 pub mod npu;
 pub mod paired_by;
 pub mod pairing;
 pub mod parts;
 pub mod peer;
+mod phrases;
 pub mod protocol;
 pub mod push;
 pub mod pushed_moves;
 pub mod rate;
+mod replies;
+pub mod robot_agent;
 pub mod runs;
 pub mod server;
 pub mod services;
@@ -59,4 +64,6 @@ pub mod session;
 pub mod sounds;
 pub mod speaker;
 pub mod task_yes;
+pub mod tools;
+pub mod turns;
 pub mod watch;

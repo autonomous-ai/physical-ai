@@ -262,7 +262,7 @@ mod tests {
                 .unwrap();
             }
         };
-        wait(1, false).await;
+        wait(Energy::DEFAULT_LEVEL, false).await;
         // First save stalls after the choice. Then the words arrive, with
         // the reader already running. A broken record is never permission.
         std::fs::write(dir.path().join("energy"), "2\nchosen\n").unwrap();
@@ -273,7 +273,7 @@ mod tests {
         std::fs::write(dir.path().join("energy"), "4\n").unwrap();
         wait(4, false).await;
         std::fs::remove_file(dir.path().join("energy")).unwrap();
-        wait(1, false).await;
+        wait(Energy::DEFAULT_LEVEL, false).await;
         assert_eq!(asks.load(Ordering::SeqCst), 0);
         std::fs::write(dir.path().join("energy"), "2\nderived\n").unwrap();
         wait(5, false).await;

@@ -82,16 +82,30 @@ pub const NAMED_FROM: f32 = 0.35;
 pub const CUE_WINDOW_US: u64 = 20_000_000;
 pub const CUE_SPEAKING_S: usize = 10;
 
-/// [`crate::seems::Due`] for the activity read last offered (or last
-/// asked) at `read_at`: the gate at the offer. `yes`, the owner's
-/// seen-activity yes as `consent/state` holds it now
-/// (`pai_msgs::ConsentFollow::allowed` with `consent::SEEN_ACTIVITY`, one
-/// atomic read of the eyes' one follower, `crate::seems::CONSENT_SUBSCRIBER`,
-/// taken from the voice's service alone, never from the consent folder), is
-/// asked only once the time has come. No picture is offered without it: none
-/// heard, the last run out, or a no are all [`crate::seems::Due::NoYes`].
-pub fn due(read_at: Option<Instant>, yes: impl FnOnce() -> bool) -> crate::seems::Due {
-    use crate::seems::Due;
+/// The eyes' subscriber's name on `consent/state` (`pai_msgs::ConsentState`),
+/// taken from the voice's service alone (`pai_msgs::ConsentFollow`), never
+/// from the consent folder.
+pub const CONSENT_SUBSCRIBER: &str = "eyes_consent";
+
+/// Whether the activity read is offered the look's picture now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Due {
+    /// Less than [`READ_EVERY`] since its last offer, or its last ask.
+    NotYet,
+    /// Due, but no yes holds on `consent/state` (none heard, the last run
+    /// out, or a no): no read, asked again after [`READ_EVERY`].
+    NoYes,
+    /// Due, with the yes: offered.
+    Now,
+}
+
+/// [`Due`] for the activity read last offered (or last asked) at `read_at`:
+/// the gate at the offer. `yes`, the owner's seen-activity yes as
+/// `consent/state` holds it now (`pai_msgs::ConsentFollow::allowed` with
+/// `consent::SEEN_ACTIVITY`, one atomic read of the eyes' one follower,
+/// [`CONSENT_SUBSCRIBER`]), is asked only once the time has come. No picture
+/// is offered without it.
+pub fn due(read_at: Option<Instant>, yes: impl FnOnce() -> bool) -> Due {
     if read_at.is_some_and(|at| at.elapsed() < READ_EVERY) {
         Due::NotYet
     } else if yes() {
@@ -942,7 +956,6 @@ mod tests {
     /// yes, and the yes is asked only once the read is due.
     #[test]
     fn the_read_is_offered_only_with_the_seen_activity_yes() {
-        use crate::seems::Due;
         assert_eq!(due(None, || false), Due::NoYes);
         assert_eq!(due(None, || true), Due::Now);
         assert_eq!(due(Some(Instant::now()), || panic!("asked")), Due::NotYet);
@@ -965,7 +978,6 @@ mod tests {
     /// offers nothing.
     #[test]
     fn the_read_is_offered_only_with_the_seen_activity_yes_on_the_topic() {
-        use crate::seems::Due;
         use pai_msgs::{Consent, ConsentFollow, ConsentState, consent};
         let root = std::env::temp_dir().join(format!("doing-now-consent-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
@@ -973,12 +985,8 @@ mod tests {
             .unwrap()
             .boot_id(Some("consent-test"));
         let follow = ConsentFollow::hear(
-            bus.subscribe_typed(
-                ConsentState::TOPIC,
-                crate::seems::CONSENT_SUBSCRIBER,
-                ConsentState::TYPE,
-            )
-            .unwrap(),
+            bus.subscribe_typed(ConsentState::TOPIC, CONSENT_SUBSCRIBER, ConsentState::TYPE)
+                .unwrap(),
         )
         .unwrap();
         let yes = || follow.allowed(consent::SEEN_ACTIVITY);

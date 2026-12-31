@@ -137,11 +137,12 @@ fn calendar_deadlines_require_wall_trust_even_on_the_original_boot() {
 }
 
 #[test]
-fn creation_always_requires_a_trusted_wall_clock() {
+fn a_time_of_day_needs_a_trusted_wall_clock_and_a_length_none() {
     let mut now = clock("2026-10-14T08:00:00Z");
     now.wall_trusted = false;
+    let counted = resolve(&When::After { seconds: 1 }, &now, "UTC").unwrap();
+    assert_eq!(remaining_ms(&counted, &now), Ok(Some(1_000)));
     for when in [
-        When::After { seconds: 1 },
         at("09:00", None, None, None),
         daily("09:00", "UTC"),
         weekly(Weekday::Monday, "09:00", "UTC"),
@@ -349,7 +350,9 @@ fn exact_date_syntax_rejects_bad_dates_and_unrecognized_relative_words() {
         "2024/01/01",
         "Today",
         "tonight",
-        "monday",
+        "Monday",
+        "mon",
+        "next monday",
         "",
         " 2024-01-01",
     ] {
@@ -358,6 +361,56 @@ fn exact_date_syntax_rejects_bad_dates_and_unrecognized_relative_words() {
             Err(TimeError::InvalidDay),
             "{bad}"
         );
+    }
+}
+
+/// "Remind me on Friday at noon" was refused eight times over, and nothing was set (30 Dec).
+#[test]
+fn a_weekday_is_its_next_one_whose_time_is_still_to_come() {
+    // A Wednesday, 15:00 in Vietnam.
+    let now = clock("2026-12-30T08:00:00Z");
+    for (day, time, zone, expected) in [
+        (
+            "friday",
+            "12:00",
+            "Asia/Ho_Chi_Minh",
+            "2027-01-01T05:00:00Z",
+        ),
+        (
+            "tuesday",
+            "12:00",
+            "Asia/Ho_Chi_Minh",
+            "2027-01-05T05:00:00Z",
+        ),
+        // That very day: today while the time is ahead, else a week on, also at that minute.
+        (
+            "wednesday",
+            "15:01",
+            "Asia/Ho_Chi_Minh",
+            "2026-12-30T08:01:00Z",
+        ),
+        (
+            "wednesday",
+            "15:00",
+            "Asia/Ho_Chi_Minh",
+            "2027-01-06T08:00:00Z",
+        ),
+        (
+            "wednesday",
+            "09:00",
+            "Asia/Ho_Chi_Minh",
+            "2027-01-06T02:00:00Z",
+        ),
+        // The day it is in that zone: on Hawaii it is still Tuesday, 22:00.
+        (
+            "tuesday",
+            "23:00",
+            "Pacific/Honolulu",
+            "2026-12-30T09:00:00Z",
+        ),
+    ] {
+        let due = resolve(&at(time, Some(day), Some(zone), None), &now, "UTC").unwrap();
+        assert_at(&due, expected);
     }
 }
 

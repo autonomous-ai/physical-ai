@@ -2,7 +2,7 @@
 
 Smoky air (`skills/smoky-air`) is installed off because its numbers
 were never checked against a trace; Dusty air (`skills/dusty-air`)
-is on since #9608, with V1's numbers. The project lead ruled on 16 Nov 2026 that nobody makes real smoke
+is picked by the thinking. The project lead ruled on 16 Nov 2026 that nobody makes real smoke
 or dust for them. These four `air/state` sequences stand in: **made by
 hand, not recorded.** No lamp, no fire, no pan and no dusty room is behind
 them, so what a real one reads on this sensor is still not known. They
@@ -54,15 +54,14 @@ cut it out between `"air":` and the line's last brace.
 ## The four traces, against the skills' own numbers
 
 Smoky air speaks when PM2.5 is at least 100 above the lowest reading of the
-3 minutes before, and at least 150, for 30 s. Dusty air speaks when PM2.5
-has been over 35 for 5 minutes (each skill's `skill.toml`; V1's line since
-#9608).
+3 minutes before, and at least 150, for 30 s. Dusty air has no timer.
+The last column describes the reading, independent of the choice to speak.
 
-| Trace | Stands for | PM2.5 at each point (seconds: µg/m³) | Lasts | Against Smoky air | Against Dusty air |
+| Trace | Stands for | PM2.5 at each point (seconds: µg/m³) | Lasts | Against Smoky air | Fine dust |
 |---|---|---|---|---|---|
-| `smoke.jsonl` | Something smouldering near the desk: a fast rise that stays | 0: 12, 180: 12, 240: 480, 540: 480, 660: 12, 690: 12 | 11.5 min, 139 lines | **Over.** Up 468 within a minute (its 100, 4.7 times), to 480 (its 150, 3.2 times), over 150 for 7 minutes (its 30 s, 14 times) | **Over.** Over 35 for 7.75 minutes, past its 5 |
+| `smoke.jsonl` | Something smouldering near the desk: a fast rise that stays | 0: 12, 180: 12, 240: 480, 540: 480, 660: 12, 690: 12 | 11.5 min, 139 lines | **Over.** Up 468 within a minute (its 100, 4.7 times), to 480 (its 150, 3.2 times), over 150 for 7 minutes (its 30 s, 14 times) | Over 35 for 7.75 minutes |
 | `dust.jsonl` | A dusty hour: the air very dusty and staying so | 0: 30, 300: 30, 1500: 180, 5400: 180, 5700: 30, 5760: 30 | 96 min, 1,153 lines | **Under its rise.** 22.5 in any 3 minutes (under a quarter of its 100), though over its 150 for 70 minutes | **Over.** Over 35 for 89 minutes |
-| `cooking-spike.jsonl` | A pan frying in the same room: high and brief | 0: 12, 180: 12, 270: 300, 330: 300, 450: 12, 480: 12 | 8 min, 97 lines | **Over, all three.** Up 288 in 90 s (its 100, 2.9 times), to 300 (its 150, twice), over 150 for 165 s (its 30 s, 5.5 times) | **Under, by under a minute.** Over 35 for 250 s, not 300 |
+| `cooking-spike.jsonl` | A pan frying in the same room: high and brief | 0: 12, 180: 12, 270: 300, 330: 300, 450: 12, 480: 12 | 8 min, 97 lines | **Over, all three.** Up 288 in 90 s (its 100, 2.9 times), to 300 (its 150, twice), over 150 for 165 s (its 30 s, 5.5 times) | Over 35 for 250 s |
 | `slow-rise.jsonl` | Haze drifting in, or a room filling slowly | 0: 20, 300: 20, 5700: 200, 5850: 200 | 97.5 min, 1,171 lines | **Under its rise.** 6 in any 3 minutes (a sixteenth of its 100), though it ends at 200, over its 150 for 27.5 minutes | **Over.** Over 35 for 85 minutes |
 
 `crates/skills/tests/it/air_traces.rs` holds each file to these figures, so
@@ -76,10 +75,10 @@ test -p pai-skills air_traces`):
 
 | Trace | Smoky air | Dusty air | |
 |---|---|---|---|
-| Smoke | Its lift, its amber breath and its line once, at 230 s: 30 s after the air read 168 at 200 s | Its line once, at 485 s: 5 minutes after the air read 51 at 185 s | As meant |
-| Dust | Nothing | Its line once, at 645 s: 5 minutes after the air passed 35 at 345 s | As meant |
-| Cooking spike | **Its line at 255 s**: 30 s after the spike read 156 at 225 s | Nothing | **As designed: one line a cooking session** |
-| Slow rise | Nothing | Its line once, at 1,055 s: 5 minutes after the air passed 35 at 755 s | As meant |
+| Smoke | Its lift, its amber breath and its line once, at 230 s: 30 s after the air read 168 at 200 s | No sensor trigger | As meant |
+| Dust | Nothing | No sensor trigger | As meant |
+| Cooking spike | **Its line at 255 s**: 30 s after the spike read 156 at 225 s | No sensor trigger | **As designed: one line a cooking session** |
+| Slow rise | Nothing | No sensor trigger | As meant |
 
 **The cooking spike's line, plainly.** With its present numbers Smoky air
 says "The air reads like smoke. If something's burning, please check it."
@@ -99,11 +98,8 @@ set it off, once"), and the first builder kept the numbers as they are on
 16 Nov 2026 (#1684). The numbers were not changed and the trace was not
 shortened to pass.
 
-**Dusty air on V1's numbers (#9608).** Over 35 µg/m³ for 5 minutes is
-dusty air in V1's terms, so the smoke, the dust and the slow rise each
-make it speak once, and the cooking spike, over 35 for 250 s, does not.
-Left at 200 for 25 minutes more, the slow rise still makes it speak only
-once (the test shows it).
+**Dusty air.** None of these readings by itself starts the skill. A
+separate test of a pick checks that it still gives one spoken line.
 
 **What no trace shows:** a real sensor's noise, steam, a candle, a match,
 anything about PM1 or humidity, the say service's own gates, or how the

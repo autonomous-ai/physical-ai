@@ -14,7 +14,7 @@ import re
 import subprocess
 import sys
 
-ALWAYS = {"pai-cloud", "pai-voice-eval", "pai-update"}
+ALWAYS = {"pai-cloud", "pai-env", "pai-update"}
 SHARED_CRATES = {"msgs", "bus", "ipc"}
 READ_DOCS = {
     "os/docs/attention.md",
@@ -209,7 +209,7 @@ def quick_tests(argv):
             "sdk/examples/": ("pai-skills",),
             "models/training/": ("pai-npu",),
             "os/crates/station/production/": ("pai-station",),
-            "models/": ("pai-name", "pai-policy"),
+            "models/": ("pai-name", "pai-stop"),
             "sdk/guide/tutorials/skills/": ("pai-skills",),
             "sdk/product/": ("pai-update",),
             "sdk/python/tests/jpeg/": ("pai-camera",),
@@ -219,11 +219,6 @@ def quick_tests(argv):
             if any(path.startswith(prefix) for path in paths):
                 owners.update(readers)
         owners = sorted(owners)
-        # The serial voice suite can exhaust the hosted x86 job (#10894).
-        # Link its tests here and run them on ARM64. Other owners still run.
-        if "pai-voice" in owners:
-            owners.remove("pai-voice")
-            yield "os", ["-p", "pai-voice", "--no-run"]
         if owners:
             yield "os", [arg for name in owners for arg in ("-p", name)]
     if any(path.startswith(".github/tools/lampos-promote/") for path in paths):
@@ -314,8 +309,7 @@ def main(argv):
             subprocess.run(["cargo", "clean", "--profile", "dev"], cwd="os", check=True)
         for cwd, args in targets:
             command = ["cargo", "test", "--locked", *args]
-            if "--no-run" not in args:
-                command += ["--", "--test-threads=1"]
+            command += ["--", "--test-threads=1"]
             print(cwd, *command, flush=True)
             subprocess.run(command, cwd=cwd, check=True)
         return

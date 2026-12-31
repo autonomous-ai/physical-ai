@@ -91,7 +91,7 @@ pub const WAITS: &str = "Waiting for the owner's yes: nothing is sent. The lamp 
 /// the owner's kept yes to that exact content sent it.
 pub const SENT: &str = "Sent, as the owner said yes to it. Say so, and never send it again.";
 /// What every call is told with no run token.
-pub const NO_RUN: &str = "the lamp's linked services are only for a skill's run the owner said yes to: this run has no token, so nothing was read or sent";
+pub const NO_RUN: &str = "This run has no permission to use accounts. Nothing was read or sent. Check the skill's permissions in the app. This tells us nothing about whether the account is linked.";
 
 /// Where the calls go: pai-control's socket and the run's token.
 #[derive(Clone)]
@@ -691,6 +691,9 @@ mod tests {
             .unwrap();
             assert_eq!(read["result"]["isError"], true);
             assert_eq!(text(&read), NO_RUN);
+            assert!(text(&read).contains("no permission"));
+            assert!(text(&read).contains("Nothing was read or sent"));
+            assert!(text(&read).contains("in the app"));
         }
         let link = Link::of(None, Some("a".repeat(43)));
         assert_eq!(link.socket, PathBuf::from(SOCKET));

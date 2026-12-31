@@ -1,0 +1,98 @@
+# Who writes what the bridge offers, where writers.py can't see it by itself:
+# each offered topic and each field of a released type (`Type.field`).
+# Whoever adds a row has opened the code, and "-" (nobody) is read by a second.
+#
+# NAME<TAB>FILE<TAB>the piece of code there that writes it
+# NAME<TAB>-<TAB>one sentence: nobody writes it, and what a program gets
+board/heat	os/crates/health/src/serve.rs	heat_out: Out::new(BoardHeat::TOPIC, BoardHeat::declaration())
+board/state	os/crates/health/src/serve.rs	board_out: Out::new(BoardState::TOPIC, BoardState::declaration())
+body/mood_command	-	No part of the lamp says it: it is a program's own to publish, and pai-body reads it.
+camera/jpeg	sdk/bridge/src/feeds.rs	"data": base64::engine::general_purpose::STANDARD.encode(jpeg)
+clock/local	-	It is never on the bus: pai-skills keeps it as the name of a skill's trigger by the clock.
+diagnostics	os/crates/health/src/serve.rs	reports_out: Out::new(Diagnostic::TOPIC, Diagnostic::declaration())
+hear2/turn	os/crates/hear/src/ear.rs	bus.publisher_declared(topics.turn, &HearingTurn::declaration(), NAME)
+hearing/turn	os/crates/hear/src/ear.rs	bus.publisher_declared(topics.turn, &HearingTurn::declaration(), NAME)
+logs	os/crates/bus/src/logging.rs	bus.publisher_declared(Log::TOPIC, &Log::declaration(), part)
+memory/forget_calls	os/crates/memory/src/server.rs	ServiceCalls::start( root, ServiceCall::MEMORY_FORGET, "memory", )
+memory/rules	os/crates/memory/src/told.rs	let (name, declared) = (Rules::TOPIC, Rules::declaration()); say(&self.bus, name, &declared
+robot/health	os/crates/health/src/serve.rs	health_out: Out::new(Health::TOPIC, Health::declaration())
+robot/online	os/crates/health/src/serve.rs	online_out: Out::new(Online::TOPIC, Online::declaration())
+room/state	sdk/bridge/src/room_state.rs	topic: RoomState::TOPIC.to_owned()
+think/slow/events	sdk/bridge/src/slow.rs	publish_made(crate::feeds::Made::ThinkSlowEvents, event)
+voice/heard	sdk/bridge/src/talk_lines.rs	told.extend(old(HEARD, message, &words))
+voice/mute	sdk/bridge/src/old_mute.rs	topic: VoiceMute::TOPIC.to_owned()
+voice/said	sdk/bridge/src/talk_lines.rs	told.extend(old(SAID, message, &words))
+ActionDone.elapsed_us	os/crates/ipc/src/actions_done.rs	pending.event.elapsed_us = started.elapsed()
+AppsTools.phrases	os/crates/control/src/app_tools.rs	app.phrases = shared.listened_phrases(&app.app)
+ControlsState.no_privacy_slide	os/crates/controls/src/runtime.rs	output.state.no_privacy_slide = true
+ControlsState.privacy	os/crates/controls/src/runtime.rs	output.state.privacy = Some(privacy.monitor.snapshot(at_us))
+Decision.answers	-	No model answers for these: pai-act decides by rule, so it is always empty.
+Decision.arrival	-	It belonged to decisions that are not made any more; pai-act's name their request in `impulse`.
+Decision.ask	-	It belonged to decisions that are not made any more; pai-act's name their request in `impulse`.
+Decision.proposal	-	It belonged to decisions that are not made any more; pai-act's name their request in `impulse`.
+Decision.request	-	It belonged to decisions that are not made any more; pai-act's name their request in `impulse`.
+Decision.shadow	-	Always false: each decision told is one the lamp acts on.
+Decision.task	-	It belonged to decisions that are not made any more; pai-act's name their request in `impulse`.
+DeviceAnswer.is	os/crates/msgs/src/devices.rs	#[serde(tag = "is", rename_all = "snake_case")] pub enum DeviceAnswer
+ExpressionBody.gaze	-	No value comes any more: the field is gone from the message, and the name stays for released programs.
+ExpressionGaze.face_id	-	No value comes any more: the field is gone from the message, and the name stays for released programs.
+ExpressionGaze.observed_us	-	No value comes any more: the field is gone from the message, and the name stays for released programs.
+ExpressionGaze.valid_until_us	-	No value comes any more: the field is gone from the message, and the name stays for released programs.
+ExpressionGaze.x	-	No value comes any more: the field is gone from the message, and the name stays for released programs.
+ExpressionGaze.y	-	No value comes any more: the field is gone from the message, and the name stays for released programs.
+ExpressionState.body	os/crates/expression/src/engine.rs	state.body = body.is_some()
+ExpressionState.light	os/crates/expression/src/engine.rs	state.light = light.is_some()
+ExpressionState.missing	os/crates/expression/src/engine.rs	state.missing.push("light setting".into())
+ExpressionState.warnings	os/crates/expression/src/engine.rs	state.warnings.push("voice turn cancelled".into())
+Face.pitch	-	The eyes leave it out of every face.
+HarnessInstall.revision	os/crates/update/src/harness_install.rs	said.revision = record(records).map_or(1,
+Log.attempt	os/crates/bus/src/logging.rs	attempt, created_unix_ms, }
+Log.code	os/crates/bus/src/logging.rs	code: code.into()
+Log.created_unix_ms	os/crates/bus/src/logging.rs	let created_unix_ms = wire::unix_ms()
+Log.level	os/crates/bus/src/logging.rs	let log = Log { part: self.part.clone(), level,
+Log.message	os/crates/bus/src/logging.rs	message: message.into()
+Log.part	os/crates/bus/src/logging.rs	part: self.part.clone()
+MessageOut.named	-	A text names nobody: pai-skills sends anonymous words only.
+MessageOut.unnamed	-	A text names nobody: pai-skills sends anonymous words only.
+PartResult.took	os/crates/selftest/src/lib.rs	result.took = at.elapsed().as_secs_f64()
+PartResult.values	os/crates/msgs/src/selftest.rs	self.values.push(KeyValue {
+ReportsRequest.held	-	Always left out: pai-act asks for a stop as it is, with no answer held.
+ReportsRequest.share	os/crates/act/src/settings.rs	out.publish_json(pai_ipc::monotonic_us(), &ReportsRequest::default())
+RoomActivity.yawns	-	Always 0 and left out: the eyes don't count yawns any more.
+RoomState.another_voice	-	Always absent, which means "not known": the bridge makes this topic from the world's view, which doesn't tell it.
+Rules.hello	-	The wishes are kept as words now: false, null or absent means "not known", as the page says.
+Rules.keep_light_on	-	The wishes are kept as words now: false, null or absent means "not known", as the page says.
+Rules.news	-	The wishes are kept as words now: false, null or absent means "not known", as the page says.
+Rules.quiet	-	The wishes are kept as words now: false, null or absent means "not known", as the page says.
+Rules.quiet_mornings	-	The wishes are kept as words now: false, null or absent means "not known", as the page says.
+SaidLine.cut	os/crates/speak/src/desk.rs	line.cut = end.how != How::Whole
+SaidLine.request	sdk/bridge/src/talk_lines.rs	line.insert("request".to_owned(), number.into())
+SaidLine.scope	-	Nobody says it now: absent means "not known", not that somebody else was there.
+SoundClasses.status	os/crates/msgs/src/sound_classes.rs	#[serde(tag = "status", rename_all = "snake_case", deny_unknown_fields)] pub enum SoundClasses
+SpeakerCheck.delay_ms	-	The check measures no delay: always absent.
+SpeakerState.mute_generation	os/crates/volume/src/speaker_state.rs	self.state.mute_generation = next
+SpeakerState.muted	os/crates/volume/src/speaker_state.rs	self.state.muted = self.logical_muted
+SpeakerState.volume_raw	os/crates/volume/src/speaker_state.rs	self.state.volume_raw = if self.failed.is_none()
+Speech.locale	-	No part of the lamp tells a line's language here: always absent.
+TouchEvent.active_mask	os/crates/controls/src/touch.rs	event.active_mask = effect.active_mask
+TouchEvent.active_names	os/crates/controls/src/touch.rs	event.active_names = self.head_names(self.head.mask)
+TouchEvent.distance	os/crates/controls/src/touch.rs	event.distance = effect.distance
+TouchEvent.position	os/crates/controls/src/touch.rs	event.position = effect.position
+TouchEvent.released_us	os/crates/controls/src/touch.rs	event.released_us = effect.released_us
+TouchEvent.speed	os/crates/controls/src/touch.rs	event.speed = effect.speed
+TouchEvent.toward_pad	os/crates/controls/src/touch.rs	event.toward_pad = self.toward(effect.direction)
+TouchSourceState.active	os/crates/controls/src/touch.rs	state.active = state.active_mask.map(|mask| mask != 0)
+TouchSourceState.active_mask	os/crates/controls/src/touch.rs	state.active_mask = Some(self.head.mask)
+TouchSourceState.active_names	os/crates/controls/src/touch.rs	state.active_names = self.head_names(self.head.mask)
+TouchSourceState.armed	os/crates/controls/src/touch.rs	state.armed = self.head.armed
+TouchSourceState.began_us	os/crates/controls/src/touch.rs	state.began_us = Some(contact.began)
+TouchSourceState.contact_id	os/crates/controls/src/touch.rs	state.contact_id = Some(contact.id)
+TouchSourceState.distance	os/crates/controls/src/touch.rs	state.distance = strip.distance
+TouchSourceState.held_us	os/crates/controls/src/touch.rs	state.held_us = state.observed_us.map(|at| at - contact.began)
+TouchSourceState.position	os/crates/controls/src/touch.rs	state.position = strip.position
+TouchSourceState.speed	os/crates/controls/src/touch.rs	state.speed = strip.speed
+TouchSourceState.toward_pad	os/crates/controls/src/touch.rs	state.toward_pad = self.toward(strip.direction)
+Unprompted.never	-	The wishes are kept as words now: false, null or absent means "not known", as the page says.
+Unprompted.not_before_minute	-	The wishes are kept as words now: false, null or absent means "not known", as the page says.
+Unprompted.not_from_minute	-	The wishes are kept as words now: false, null or absent means "not known", as the page says.
+Unprompted.not_while_talking	-	The wishes are kept as words now: false, null or absent means "not known", as the page says.

@@ -19,11 +19,25 @@
 //!   relay, with no key asked of the person. DeepSeek allows 5 calls a second
 //!   an account, so each lamp keeps to [`PER_MINUTE`] a minute, at least
 //!   [`SPACED`] apart, a budget of its own beside the chat's.
-//! - DuckDuckGo's HTML page ([`DUCKDUCKGO`]) when DeepSeek fails (a
-//!   timeout, 429, 5xx, no answer) or the lamp's budget is used: free and
+//! - DuckDuckGo's HTML page ([`DUCKDUCKGO`]) when DeepSeek fails (429,
+//!   5xx, no answer), has no page, or the lamp's budget is used, and
+//!   beside it once it is far slower than ever ([`SLOW`]): free and
 //!   needs no key, but unofficial and rate-limited, so only a best-effort
 //!   fallback, kept to its own budget.
-//! - Both failing: 502, no results, both named in `unresponsive_engines`.
+//! - The first with a page wins, and the other is let go. A person's
+//!   search is over after [`WITHIN`], both engines together: asked one
+//!   behind the other they waited ten seconds, to hear that it came back
+//!   empty (the test lamp, 27 Dec).
+//! - Neither has a page: no results, if DeepSeek itself says that there
+//!   are none. Otherwise nobody knows, and it is 502, no results, both
+//!   named in `unresponsive_engines`: the lamp says that its search
+//!   failed, and not that there is nothing.
+//!
+//! A search the lamp's own thinking asks for, that nobody waits for, comes
+//! with [`OWN`] (contract 0.180). A person's never waits behind it: it has
+//! one place of its own, its starts are not counted when a person's takes
+//! its turn (it keeps its distance from theirs, and to the same minute's
+//! budget), and it ends as soon as its asker is gone.
 //!
 //! A query is at most [`MOST_QUERY_CHARS`]; each engine has a deadline and
 //! a most answer read. The query, the token and the key are never logged:
@@ -33,11 +47,14 @@ use serde_json::{Value, json};
 use std::io;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use tokio::io::AsyncReadExt;
 use tokio::net::TcpStream;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 /// The search's paths start with this, then the search token.
 pub const PREFIX: &str = "/v1/search/";
+/// The header, `1`, of a search that is the lamp's own thinking's.
+pub const OWN: &str = "x-lamp-own";
 /// The key-free fallback: DuckDuckGo's page without scripts.
 pub const DUCKDUCKGO: &str = "https://html.duckduckgo.com/html/";
 /// Results asked of DeepSeek and given from either engine.
@@ -51,9 +68,12 @@ pub const PER_MINUTE: usize = 30;
 /// Calls to each engine are at least this far apart; one more may wait
 /// for its turn, past that the engine is passed over.
 pub const SPACED: Duration = Duration::from_secs(1);
-/// Each engine's deadline.
-const DEEPSEEK_WITHIN: Duration = Duration::from_secs(6);
-const FALLBACK_WITHIN: Duration = Duration::from_secs(6);
+/// A person's whole search, and each engine's own deadline.
+const WITHIN: Duration = Duration::from_secs(6);
+/// DeepSeek isn't merely slow any more, once it was asked: the slowest of 272 real searches took 0.95 s from a Mac, and
+/// of ten on the lamp 1.7 s (26 and 27 Dec). The fallback is asked beside it then, so a search that goes as usual is
+/// asked of one engine alone.
+const SLOW: Duration = Duration::from_secs(3);
 /// The most of an engine's answer read.
 const MOST_ANSWER: usize = 512 * 1024;
 const MOST_PAGE: usize = 1024 * 1024;
@@ -67,6 +87,8 @@ const USER_AGENT: &str = "Mozilla/5.0 (X11; Linux aarch64; rv:128.0) Gecko/20100
 type Why = &'static str;
 const LIMITED: Why = "rate limited on the lamp";
 const TIMEOUT: Why = "timeout";
+const STILL_OUT: Why = "still out";
+const NO_PAGE: Why = "no results on its page";
 const TOO_MANY: Why = "too many requests";
 const HTTP_ERROR: Why = "HTTP error";
 const UNREACHABLE: Why = "unreachable";
@@ -76,8 +98,45 @@ const UNREADABLE: Why = "unreadable answer";
 /// [`AT_ONCE`].
 pub(super) struct Ask {
     query: String,
+    /// The thinking's ([`OWN`]).
+    own: bool,
     _running: OwnedSemaphorePermit,
 }
+
+/// One engine's starts: the asked searches', and the thinking's own beside
+/// them.
+struct Rate {
+    asked: Started,
+    own: Started,
+}
+
+impl Rate {
+    fn new() -> Self {
+        Self {
+            asked: Started::new(PER_MINUTE, SPACED),
+            own: Started::new(PER_MINUTE, SPACED),
+        }
+    }
+
+    /// As [`Started::take`]. An asked search's turn is by the asked ones
+    /// alone; the thinking's own by all of them.
+    fn take(&mut self, own: bool, now: Instant) -> Option<Duration> {
+        if !own {
+            return self.asked.take(now);
+        }
+        let mut all = Started::new(PER_MINUTE, SPACED);
+        all.at.extend(self.asked.at.iter().chain(&self.own.at));
+        let wait = all.take(now)?;
+        self.own.prune(now);
+        self.own.at.push(now + wait);
+        Some(wait)
+    }
+}
+
+/// The engines, the first asked first.
+const ENGINES: [&str; 2] = ["deepseek", "duckduckgo"];
+/// Which engine, and its pages.
+type Found = (&'static str, Vec<Value>);
 
 /// Where a search's line goes: the journal, or a test's own list.
 type Note = Arc<dyn Fn(&str) + Send + Sync>;
@@ -89,9 +148,12 @@ pub(super) struct Search {
     token: String,
     client: reqwest::Client,
     running: Arc<Semaphore>,
-    deepseek_rate: Mutex<Started>,
-    fallback_rate: Mutex<Started>,
-    within: (Duration, Duration),
+    /// The one place of the thinking's own.
+    own_running: Arc<Semaphore>,
+    deepseek_rate: Mutex<Rate>,
+    fallback_rate: Mutex<Rate>,
+    within: Duration,
+    slow: Duration,
     note: Note,
 }
 
@@ -103,8 +165,8 @@ impl Search {
             .tls_backend_preconfigured(crate::beat::tls()?)
             .https_only(!cfg!(test))
             .redirect(reqwest::redirect::Policy::none())
-            .connect_timeout(DEEPSEEK_WITHIN)
-            .timeout(DEEPSEEK_WITHIN.max(FALLBACK_WITHIN))
+            .connect_timeout(WITHIN)
+            .timeout(WITHIN)
             .build()
             .map_err(|_| "the web search's HTTPS client".to_owned())?;
         Ok(Self {
@@ -114,22 +176,25 @@ impl Search {
             token: token.to_owned(),
             client,
             running: Arc::new(Semaphore::new(AT_ONCE)),
-            deepseek_rate: Mutex::new(Started::new(PER_MINUTE, SPACED)),
-            fallback_rate: Mutex::new(Started::new(PER_MINUTE, SPACED)),
-            within: (DEEPSEEK_WITHIN, FALLBACK_WITHIN),
+            own_running: Arc::new(Semaphore::new(1)),
+            deepseek_rate: Mutex::new(Rate::new()),
+            fallback_rate: Mutex::new(Rate::new()),
+            within: WITHIN,
+            slow: SLOW,
             note: Arc::new(|line: &str| eprintln!("pai-cloud: the Hermes forwarder: {line}")),
         })
     }
 
     /// A search request's head read: `rest` is its path past [`PREFIX`],
-    /// `target` the whole request target, `bearer` its header's token. The
-    /// token first, so a wrong one learns nothing of the rest.
+    /// `target` the whole request target, `bearer` its header's token,
+    /// `own` whether it came with [`OWN`]. The token first, so a wrong one learns nothing of the rest.
     pub(super) fn ask(
         &self,
         method: &str,
         target: &str,
         rest: &str,
         bearer: Option<&str>,
+        own: bool,
     ) -> Result<Ask, Refusal> {
         let ours = |given: &str| plain(given) && same(given.as_bytes(), self.token.as_bytes());
         let under = match rest.split_once('/') {
@@ -168,21 +233,38 @@ impl Search {
             .chars()
             .take(MOST_QUERY_CHARS)
             .collect();
-        let running = self
-            .running
+        let places = if own {
+            &self.own_running
+        } else {
+            &self.running
+        };
+        let running = places
             .clone()
             .try_acquire_owned()
             .map_err(|_| Refusal::TooMany)?;
         Ok(Ask {
             query: query.trim().to_owned(),
+            own,
             _running: running,
         })
     }
 
-    /// The search's answer written whole, then the stream closed.
+    /// The search's answer written whole, then the stream closed. The
+    /// thinking's own ends as soon as its asker closes the stream: nobody
+    /// is left to tell.
     /// The search answered; the HTTP status written.
     pub(super) async fn answer(&self, stream: &mut TcpStream, ask: Ask) -> io::Result<u16> {
-        let (code, body) = self.find(&ask.query).await;
+        let (code, body) = if ask.own {
+            tokio::select! {
+                found = self.find(&ask.query, true) => found,
+                () = closed(stream) => {
+                    (self.note)("a search of its own: let go, its asker is gone");
+                    return Err(io::ErrorKind::ConnectionAborted.into());
+                }
+            }
+        } else {
+            self.find(&ask.query, false).await
+        };
         let body = body.to_string();
         let reason = if code == 200 { "OK" } else { "Bad Gateway" };
         let head = format!(
@@ -195,22 +277,72 @@ impl Search {
         finish(stream).await.map(|()| code)
     }
 
-    /// DeepSeek, then DuckDuckGo: the status and the SearXNG answer.
-    async fn find(&self, query: &str) -> (u16, Value) {
-        let mut down = Vec::new();
-        let found = match self.deepseek(query).await {
-            Ok(results) => Some(("deepseek", results)),
-            Err(why) => {
-                down.push(json!(["deepseek", why]));
-                match self.duckduckgo(query).await {
-                    Ok(results) => Some(("duckduckgo", results)),
-                    Err(why) => {
-                        down.push(json!(["duckduckgo", why]));
-                        None
+    /// What the two engines gave: the first one with a page, else one that has none, and why any other
+    /// gave nothing. A person's search has both out at once when the first is [`SLOW`]; the thinking's
+    /// own, which nobody waits for, asks one behind the other.
+    async fn either(&self, query: &str, own: bool) -> (Option<Found>, Vec<Value>) {
+        // One that waits for its turn behind another look of the same line isn't slow.
+        let asked = tokio::sync::Notify::new();
+        let first = async {
+            Self::turn(&self.deepseek_rate, own).await?;
+            asked.notify_one();
+            self.deepseek(query).await
+        };
+        let second = self.duckduckgo(query, own);
+        let slow = async {
+            asked.notified().await;
+            tokio::time::sleep(self.slow).await;
+        };
+        let over = tokio::time::sleep(if own { self.within * 2 } else { self.within });
+        tokio::pin!(first, second, slow, over);
+        let mut came: [Option<Result<Vec<Value>, Why>>; 2] = [None, None];
+        let mut both = false;
+        let late = loop {
+            let at = tokio::select! {
+                biased;
+                found = &mut first, if came[0].is_none() => {
+                    came[0] = Some(found);
+                    0
+                }
+                found = &mut second, if both && came[1].is_none() => {
+                    came[1] = Some(found);
+                    1
+                }
+                () = &mut slow, if !both && !own => {
+                    both = true;
+                    continue;
+                }
+                () = &mut over => break TIMEOUT,
+            };
+            let page =
+                |came: &Result<Vec<Value>, Why>| came.as_ref().is_ok_and(|it| !it.is_empty());
+            if came[at].as_ref().is_some_and(page) || came.iter().all(Option::is_some) {
+                break STILL_OUT;
+            }
+            both = true;
+        };
+        let (mut found, mut down) = (None::<Found>, Vec::new());
+        // That there is nothing is DeepSeek's to say: the page of the other may only be one we can't read.
+        let none = matches!(came[0], Some(Ok(_)));
+        for (engine, came) in ENGINES.into_iter().zip(came) {
+            match came {
+                Some(Ok(pages)) if !pages.is_empty() || none => {
+                    if found.is_none() || !pages.is_empty() {
+                        found = Some((engine, pages));
                     }
                 }
+                Some(Ok(_)) => down.push(json!([engine, NO_PAGE])),
+                Some(Err(why)) => down.push(json!([engine, why])),
+                None if engine == ENGINES[0] || both => down.push(json!([engine, late])),
+                None => {}
             }
-        };
+        }
+        (found, down)
+    }
+
+    /// The status and the SearXNG answer.
+    async fn find(&self, query: &str, own: bool) -> (u16, Value) {
+        let (found, down) = self.either(query, own).await;
         let failed = down
             .iter()
             .filter_map(|engine| Some(format!("{} ({})", engine[0].as_str()?, engine[1].as_str()?)))
@@ -247,18 +379,17 @@ impl Search {
     }
 
     /// The wait for `rate`'s next turn, or [`LIMITED`].
-    async fn turn(rate: &Mutex<Started>) -> Result<(), Why> {
+    async fn turn(rate: &Mutex<Rate>, own: bool) -> Result<(), Why> {
         let wait = rate
             .lock()
             .ok()
-            .and_then(|mut rate| rate.take(Instant::now()))
+            .and_then(|mut rate| rate.take(own, Instant::now()))
             .ok_or(LIMITED)?;
         tokio::time::sleep(wait).await;
         Ok(())
     }
 
     async fn deepseek(&self, query: &str) -> Result<Vec<Value>, Why> {
-        Self::turn(&self.deepseek_rate).await?;
         let call = async {
             let answer = self
                 .client
@@ -273,13 +404,13 @@ impl Search {
             let answer: Value = serde_json::from_slice(&bytes).map_err(|_| UNREADABLE)?;
             from_deepseek(&answer).ok_or(UNREADABLE)
         };
-        tokio::time::timeout(self.within.0, call)
+        tokio::time::timeout(self.within, call)
             .await
             .map_err(|_| TIMEOUT)?
     }
 
-    async fn duckduckgo(&self, query: &str) -> Result<Vec<Value>, Why> {
-        Self::turn(&self.fallback_rate).await?;
+    async fn duckduckgo(&self, query: &str, own: bool) -> Result<Vec<Value>, Why> {
+        Self::turn(&self.fallback_rate, own).await?;
         let call = async {
             let url = reqwest::Url::parse_with_params(&self.fallback, [("q", query)])
                 .map_err(|_| UNREACHABLE)?;
@@ -302,10 +433,17 @@ impl Search {
             }
             Ok(results)
         };
-        tokio::time::timeout(self.within.1, call)
+        tokio::time::timeout(self.within, call)
             .await
             .map_err(|_| TIMEOUT)?
     }
+}
+
+/// Ends once the other side has closed `stream`. A search has no body, so
+/// whatever else comes is passed over.
+async fn closed(stream: &mut TcpStream) {
+    let mut passed = [0u8; 256];
+    while matches!(stream.read(&mut passed).await, Ok(read) if read > 0) {}
 }
 
 /// A failed call's reason, without its error (which may hold the URL).
@@ -372,6 +510,11 @@ fn from_deepseek(answer: &Value) -> Option<Vec<Value>> {
                 });
                 if let Some(date) = result["date"].as_str().filter(|date| !date.is_empty()) {
                     told["publishedDate"] = json!(date);
+                }
+                // Its own score of the page, 0 to 3, as SearXNG's `score`: `pai-search` tells by it whether
+                // anything matched.
+                if let Some(score) = result["rerank_score"].as_f64() {
+                    told["score"] = json!(score);
                 }
                 Some(told)
             })

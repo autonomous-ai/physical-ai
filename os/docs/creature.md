@@ -94,7 +94,7 @@ head": nobody remembers which pad does what.
 | Ask "what does touching your head do?" | One line, true for that lamp: tap, rest a hand, and the 3 s hold where it sleeps; a lamp without head touch says it has none | #8635 |
 | Keep holding | The eye dims slowly, a visible countdown; at three seconds it goes to sleep: eye closes to a thin red line, head bows, microphones off. Let go before three seconds and it was only affection | #711, voice, Expression, body; never while onboarding is under way (#3747) |
 | Touch its head while it sleeps: a tap, or a hand that stays | Wakes: at the letting go, or after a second if the hand stays | #711, #3747 |
-| Pet its head: a hand sliding left and right, the two pads touched by turns | Leans in at a second as for a kept hand, then knows it is petted: no countdown and never sleep, however long. A short response, at most once in 10 s, never the same line twice in a row (Head pat's line, giggle or purr, the design owner's choice in the skill's file); silent asleep, through the whole setup walk, in quiet hours and while it listens, thinks or speaks or within 3 s of it. Two seconds after the hand lifts, every pet, a small happy wiggle of the base, a few degrees left, right and left, then a softer sway, in about 3 s (through the line), at most once in 4 s (Head pat wiggle); still asleep, through the whole setup walk except the 6 s the walk steps aside after its touch step (#4080), in quiet hours, under a hand on the body and when the hand comes back to the head within those 2 s | #3997, #4133; in the product since the design owner's yes (29 Oct) |
+| Pet its head: a hand sliding left and right, the two pads touched by turns | Leans in at a second as for a kept hand, then knows it is petted: no countdown and never sleep, however long. A short response, at most once in 10 s, never the same line twice in a row (Head pat's line, giggle or purr, the design owner's choice in the skill's file); silent asleep, in quiet hours and while it listens, thinks or speaks or within 3 s of it. Two seconds after the hand lifts, every pet, a small happy wiggle of the base, a few degrees left, right and left, then a softer sway, in about 3 s (through the line), at most once in 4 s (Head pat wiggle); still asleep, in quiet hours, under a hand on the body and when the hand comes back to the head within those 2 s | #3997, #4133; in the product since the design owner's yes (29 Oct) |
 | The base strip | Nothing, for now; brightness is asked for by voice ("dimmer, please") | after the MVP |
 | Move its head by hand | Gives way, stays where you put it (it is lighting what you need), and only drifts back after a long while or when asked. A touch on the head pads while the body feels the head being pushed means nothing: no stop, no listening | #702-#703 (give-way), body, #711 |
 
@@ -123,11 +123,11 @@ is released or the reader has failed.
 | "Hey Lamp" or "Lamp, ..." | Turns to you (to your face if it sees one), the eye's arc points at you, answers | Now; bare "Lamp" #694 |
 | A conversation | Nods in your pauses, looks away while thinking, back before its first word, eye pulses with its voice | Now |
 | You talk over it | Stops and listens | Now for sentences (6 of 10 played), weak for one word; tonight's work |
-| Two people talk near it | Stays out | Now. A glance at whoever laughs was dropped (the lead on #1711, 21 Oct: the owner never asked for it); `skills/laugh-glance` stays parked and off |
+| Two people talk near it | Stays out | Now. Whether it does something at a laugh the thinking decides ([thought.md](thought.md#what-happens-at-the-desk)) |
 | A bang, something dropped | One startled glance, then lets it go; the next ones get nothing | Now when awake; resting #710 |
-| Music | Once, a slight sway when music has played a while, only if it is not working with you | A core skill, `skills/music-sway` on `ears/classes` (#1669), its bar kept from lamp-52e6 (#2475). On in the product since #5770, with the product's ears scoring room sounds with our own YAMNet conversion, released with the update (#6232, sound-events.md) |
-| A long silence | Breathing eye, tiny shifts of weight; dozes after a while | Rest clip now; sleep to build |
-| You smile, sound glad or lively, or seem low | Glad: a small lift of the head and a warm breath at your light's level; lively: the same lift, quicker; low: a small, slow lowering and its light a shade warmer and dimmer, keeping you quiet company. Once, small, never while talking, over your work, asleep or at night | Built, installed off: `skills/feelings` (#3691) on Mood's `felt`, with Mood and Tone trial-only; its lamp check with the video face is still owed |
+| Music | Moves along with it now and then, in its style | The thinking hears that music plays and which of four styles it may be, and picks the act ([thought.md](thought.md#what-happens-at-the-desk)) |
+| A long silence | Breathing eye, tiny shifts of weight; slower by day, and asleep after 15 minutes with nobody seen or heard ([thought.md](thought.md)) | Rest clip now; sleep to build |
+| You smile, sound glad or lively, or seem low | Glad: a small lift of the head and a warm breath at your light's level; lively: the same lift, quicker; low: a small, slow lowering and its light a shade warmer and dimmer, keeping you quiet company. Once, small, never while talking, over your work, asleep or at night | Built: `pai-expression` shows it in the head and the light together as it begins ([alive.md](alive.md#the-feeling-in-the-head-and-the-ring)). The bigger move after a talk is `skills/feelings` (#3691), installed off. Both on Mood's `felt`; neither has had its lamp check |
 
 ### Sight
 
@@ -135,15 +135,15 @@ is released or the reader has failed.
 |---|---|---|
 | Someone sits down | Looks up, eye brightens; a person it knows gets a word now and then ("you're back"), a stranger a glance | Faces now; who it knows to build |
 | You look at it | Looks back; the eye opens | To build |
-| You leave | Watches you go a moment, settles | Built: `skills/watch-you-leave` (#1669 (e)), a small base turn toward the side the sitter left by, held about 2 s; on in the product since #2834, with the eyes' `PAI_ACTIVITY`; its lamp row, someone at the arm after a full update, is still owed |
-| You have been working long without a break | Once in a while, a stretch of its own, as an invitation, never a lecture | Optional since #10603, `skills/stretch-break`. Since #2834 the product's eyes say `room/activity`, so it also waits while a head is down and lets that sitting's stretch go if they don't look up within ten minutes |
+| You leave | Watches you go a moment, settles | Built: the thinking is told that they left and looks after them ([thought.md](thought.md#what-happens-at-the-desk)) |
+| You have been working long without a break | Once in a while, a stretch of its own, as an invitation, never a lecture | Optional since #10603, a kind of `skills/stand-up`. Since #2834 the product's eyes say `room/activity`, so it also waits while a head is down and lets that sitting's stretch go if they don't look up within ten minutes |
 
 ### The air and the day
 
 | It senses | It | Status |
 |---|---|---|
-| CO2 high (stuffy room; 1,900 ppm on 2026-10-14 17:36) | First its posture droops a little and its eye dims a shade while it lasts; it says "it's getting stuffy in here, maybe open a window?" only if someone talks to it or looks at it, at most once in a few hours, and the remark can be switched off | Air part running (`pai-air`, 17:43); the voice's note behind `PAI_AIR_FACTS`, on in the product, and since #9608 the air now told beside every request; the droop and one short line in the optional `skills/stuffy-air` (above 1,000 ppm held 5 min, V1's line) |
-| Fine dust high (PM2.5 94 ug/m3 the same minute) | Mentions it only if asked about the air, or once a day if it stays very high | Optional since #10603, `skills/dusty-air` gives one short line above 35 ug/m3 held 5 min (V1's line), at most once in 30 min with the other air lines; told when asked |
+| CO2 high (stuffy room; 1,900 ppm on 2026-10-14 17:36) | First its posture droops a little and its eye dims a shade while it lasts; it says "it's getting stuffy in here, maybe open a window?" only if someone talks to it or looks at it, at most once in a few hours, and the remark can be switched off | Air part running (`pai-air`, 17:43); the mind reads the air from `world/state` (the voice's own note went with its chat, 24 Dec 2026); the droop and one short line in the optional `skills/stuffy-air` (above 1,000 ppm held 5 min, V1's line) |
+| Fine dust high (PM2.5 94 ug/m3 the same minute) | Mentions it only if asked about the air, or once a day if it stays very high | `skills/stuffy-air` gives one short line where the thinking finds its moment; told when asked |
 | Morning | Wakes with a stretch and a hum when the first person comes | To build |
 | Evening and night | Dimmer, warmer, slower; quieter voice; sleeps when nobody is there | To build |
 
@@ -214,7 +214,7 @@ What this changes in the design above:
 - **The eye:** its listening, thinking, speaking and muted patterns are
   fixed and never borrowed by mood; mood shows only as pace and warmth.
 - **Sleep:** once asleep (the base held, or night), noise does not wake
-  it; only its name, a touch, or a reminder you set.
+  it; only its name, a touch, a reminder you set, or the morning.
 - **Working light:** while a person is working under it (a face close and
   still, or the light asked for), the body moves plainly and little.
 - **Touch:** four meanings only (a tap, a stroke, a hold, and a pet: a

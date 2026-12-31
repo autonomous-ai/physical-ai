@@ -42,6 +42,10 @@ pub struct RoomActivity {
     /// reads it still parses. Left out at 0.
     #[serde(default, skip_serializing_if = "no_yawns")]
     pub yawns: u32,
+    /// While `away`: the side they left by, when the eyes saw them stand up and go ([`StoodUp::side`]) and
+    /// no face has sat there since (contract 0.372).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left_by: Option<Side>,
 }
 
 fn no_yawns(yawns: &u32) -> bool {

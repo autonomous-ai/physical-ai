@@ -77,6 +77,7 @@ impl Running {
             progress: false,
             push_wait: false,
             close_told: false,
+            answer_ended: false,
             targets_newer: None,
             set_up_later: None,
             sign_in_by_code: false,

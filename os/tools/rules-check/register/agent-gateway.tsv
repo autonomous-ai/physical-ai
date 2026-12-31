@@ -1,0 +1,2 @@
+agent-gateway/hermes.rs PICTURES	plumbing	where Hermes keeps the pictures its tools gave it: its own two folder names
+agent-gateway/hermes/sessions.rs PAGE	plumbing	how many of a conversation's messages one read asks for; every one is read

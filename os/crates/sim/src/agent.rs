@@ -9,6 +9,7 @@
 //! built-in tools are an ALLOW list ([`TOOLS`]) with no command, file or
 //! browser tool, and the key reaches the forwarder alone, on its standard
 //! input: never an argument, a file, a log or another part's environment.
+use crate::units::SpawnPart as _;
 use serde_json::{Value, json};
 use std::ffi::OsString;
 use std::fs;
@@ -309,7 +310,7 @@ impl Plan {
         if let Some(base) = &self.relay_base {
             forwarder.arg("--relay-base").arg(base);
         }
-        let mut forwarder = forwarder.stdin(Stdio::piped()).spawn()?;
+        let mut forwarder = forwarder.stdin(Stdio::piped()).spawn_part()?;
         if let Some(mut stdin) = forwarder.stdin.take() {
             writeln!(stdin, "{}", self.key)?;
         }
@@ -345,7 +346,7 @@ impl Plan {
                 .env("OPENCLAW_STATE_DIR", &state)
                 .env("OPENCLAW_NO_AUTO_UPDATE", "1")
                 .env("PAI_HERMES_TOKEN", local)
-                .spawn()?,
+                .spawn_part()?,
         );
 
         // While the agent downloads, a stand-in has these sockets (kit_stand_ins.rs); pai-tasks takes them once it is in.
@@ -363,27 +364,8 @@ impl Plan {
         tasks.env("PAI_SIM_OPENCLAW_TOKEN", &token_file);
         tasks.env("PAI_SIM_FORWARDER_PORT", &forwarder_port);
         tasks.env("PAI_SIM_OPENCLAW_PORT", &gateway_port);
-        // The product unit's switches, less skills' run steps, V1's tools and computer tasks (the stub Harness is signed out, so
-        // none could start: left off, not left to depend on the stub).
-        for switch in [
-            "PAI_HARNESS_HOLD_UPDATES",
-            "PAI_OPENCLAW_ON_LAMP",
-            "PAI_TASKS_ONE_SESSION",
-            "PAI_TASKS_KEPT_SESSION",
-            "PAI_TASKS_OPENCLAW_DIRECT",
-        ] {
-            tasks.env(switch, "on");
-        }
-        tasks.args([
-            "serve",
-            "--enable",
-            "--progress",
-            "--engines-from-machines",
-            "--targets-from-machines",
-            "claude",
-            "--set-up-later",
-            "--sign-in-by-code",
-        ]);
+        // Its options and switches are its product unit's (`units::complete`).
+        tasks.arg("serve");
         // A Mac has no /proc boot id for pai-tasks to read: the lamp's own.
         tasks.arg("--boot-id").arg(boot_id);
         for (flag, path) in [
@@ -397,7 +379,7 @@ impl Plan {
         ] {
             tasks.arg(flag).arg(path);
         }
-        children.push(tasks.spawn()?);
+        children.push(tasks.spawn_part()?);
         Ok(children)
     }
 }

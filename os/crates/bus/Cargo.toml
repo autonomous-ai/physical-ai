@@ -21,7 +21,7 @@ sha2.workspace = true
 # CLOCK_MONOTONIC, the clock a stamp with a `clock` is judged by: the same
 # call and version as lamp-ipc's, so no new package. `process` for who
 # sent a message (`caller`): the kernel's pid and uid.
-rustix = { version = "1.1", features = ["net", "time", "fs", "process"] }
+rustix = { version = "1.1", features = ["event", "net", "time", "fs", "process"] }
 # A stream peer's uid and pid on macOS (`caller::of_stream`): the same
 # version lamp-ipc used before `caller` moved here, so no new package.
 [target.'cfg(target_os = "macos")'.dependencies]
@@ -32,6 +32,11 @@ libc = "0.2"
 # place. Only tests turn it on (the eyes' dev-dependency); no part's build
 # has it, so no part can name its own writers.
 test-seam = []
+# The virtual lamp's builds alone (\`lampos-sim-bundle.yml\`, the virtual lamp's
+# scripts and Dockerfile): a caller no kernel names by unit is named by
+# pai-sim's table of the parts it started (\`sim_units\`, #11774). No lamp
+# build turns it on, and CI fails one that does (\`.github/scripts/no-sim-bus.py\`).
+sim-paths = []
 
 [lints]
 workspace = true

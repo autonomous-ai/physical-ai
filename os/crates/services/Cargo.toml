@@ -15,6 +15,11 @@ path = "src/main.rs"
 
 [dependencies]
 pai-env = { path = "../pai-env" }
+# Which accounts are linked, and a read in one, answered on the bus.
+pai-bus = { path = "../bus" }
+pai-msgs = { path = "../msgs" }
+# Its log lines never hold it up (`log_relay`).
+pai-ipc = { path = "../ipc" }
 serde.workspace = true
 serde_json.workspace = true
 # One small runtime per request, as the keys helper's check has it; `io-util`
@@ -28,8 +33,7 @@ reqwest = { version = "0.13", default-features = false, features = ["rustls-no-p
 webpki-roots = "1"
 # `net`: an asker's peer, by SO_PEERCRED; `fs`: whether standard input is one;
 # `process`: the PDF reader child's memory limit (`setrlimit`, `mail::pdf`);
-# `time`: the boot clock the owner's spoken asks are kept on (`task_no_yes`).
-rustix = { version = "=1.1.5", features = ["fs", "net", "process", "time"] }
+rustix = { version = "=1.1.5", features = ["fs", "net", "process"] }
 # SMTP's AUTH and a message's body; IMAP's base64 parts.
 base64 = "=0.22.1"
 # A pending write's random id, from the ring the TLS already builds.
@@ -60,6 +64,8 @@ jiff = "0.2"
 
 [dev-dependencies]
 tempfile = "3"
+# A program run with a log that takes no more (`log_relay::ends_with_a_full_log`).
+pai-ipc = { path = "../ipc", features = ["test-seam"] }
 # The MCP server's test: a stand-in control socket that accepts.
 tokio = { version = "=1.53.1", features = ["rt-multi-thread"] }
 

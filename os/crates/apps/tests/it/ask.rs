@@ -19,9 +19,9 @@ fn cg(path: &str) -> String {
 }
 
 #[test]
-fn only_cloud_and_the_voice_may_ask() {
+fn only_cloud_may_ask() {
     assert!(is_an_asker(&cg(CLOUD)));
-    assert!(is_an_asker(&cg(VOICE)));
+    assert!(!is_an_asker(&cg(VOICE)));
     assert!(is_an_asker(&format!("1:name=systemd:{CLOUD}\n")));
     for other in [
         "/pai.slice/pai-parts.slice/pai-control.service",

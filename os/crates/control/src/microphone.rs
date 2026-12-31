@@ -17,8 +17,8 @@
 //! fresh `humans/faces/tracked` behind it (`watch::FACES_STALE_US`) may be
 //! frozen, so it counts as unknown, and closed. Each ends every stream at
 //! once with a `microphone.ended` event, and refuses a new one. So does the lamp's
-//! mute. The ring's mark is asked before the first block leaves and renewed
-//! while it runs; no block waits for the ring to draw it.
+//! mute. No ring's mark is asked (the red dot removed, #12464): its use is
+//! said nowhere ([`crate::camera::Mark`]), and no block waits on it.
 use std::collections::HashMap;
 use std::io;
 use std::sync::{Arc, Mutex};
@@ -98,7 +98,7 @@ struct Streams {
     listening: bool,
     turns: u64,
     /// Each client's newest stream's turn, kept after that stream ends by
-    /// itself (quiet, private, the room unseen, no mark) until the client's
+    /// itself (quiet, private, the room unseen) until the client's
     /// own `off`: an older stream's late `microphone.ended` is then told from
     /// its own (Second's P2 on #5839; the camera's is #5901).
     newest: HashMap<String, u64>,
@@ -151,8 +151,8 @@ pub struct Microphone {
     sink: Sink,
     /// The owner's switch (`--microphone on`); off, every stream is refused.
     switched: bool,
-    /// The ring's mark, asked while the microphone is heard through; none, no
-    /// microphone at all.
+    /// Its use, said while the microphone is heard through
+    /// ([`crate::camera::Mark`]); none, no microphone at all.
     mark: Option<Mark>,
     streams: Arc<Mutex<Streams>>,
     quiet_after: Duration,
@@ -177,8 +177,7 @@ impl Microphone {
         }
     }
 
-    /// The ring's mark, asked while it is heard through; no block waits for
-    /// the ring.
+    /// Its use, said while it is heard through; no block waits on it.
     pub fn marking(mut self, mark: Mark) -> Self {
         self.mark = Some(mark);
         self
@@ -385,7 +384,7 @@ fn listen(
                 if let Some((_, why)) = gates.closed() {
                     return end_all(why);
                 }
-                // The mark is asked before the sound leaves.
+                // Its use is said before the sound leaves.
                 if send.mark {
                     mark(&send.client, false);
                 }
@@ -653,7 +652,7 @@ mod tests {
         }
         settle();
         let seen = rig.seen.lock().unwrap().clone();
-        // The mark first, then the sound; renewed each second, not each block.
+        // Its use first, then the sound; renewed each second, not each block.
         assert_eq!(seen[0], Seen::Mark("c_1".to_owned()));
         assert_eq!(
             seen[1],
@@ -700,8 +699,8 @@ mod tests {
     }
 
     /// Second's P1 on #5839: a block queued by a stream that ended (an `off`,
-    /// then an `on`) must not go through the stream that replaced it, whose
-    /// own mark the ring may not have drawn yet. The queue holds each block's
+    /// then an `on`) must not go through the stream that replaced it. The
+    /// queue holds each block's
     /// turn, and only that very stream lets it go.
     #[test]
     fn a_block_of_an_ended_stream_never_goes_through_the_one_that_replaced_it() {

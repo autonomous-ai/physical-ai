@@ -28,6 +28,29 @@ kit needs: see [Publish your app](../os/crates/tasks/script-helper/README.md#pub
 
 ## 0.1.113rc18.dev0 · not released
 
+- What a program still has queued as it ends goes out first: a light given back, or a last `pai.publish`,
+  was lost without `pai.close()` or `pai.flush()`.
+- `python -m pai.sim_worker --brain-demo` plays a scripted story of the lamp's new mind on the simulated bus, for a page that shows it.
+- The simulator speaks with the lamp's new default voice.
+- A line asked in another `voice` of a lamp whose old voice is gone is said in the usual one, and the answer says so: `{"outcome":"spoken","voice":"usual","asked":"Rachel"}`.
+- `peek/monitor` is gone with the page it was about, `pai-peek`. `tasks/step`, which was said only while that page was open, is gone too: `agent/step` says what an agent does, and `think_slow`'s `on_step` gets each tool it takes up.
+- `voice/line`: when the lamp reads somebody's mail or calendar aloud, the line comes without its words.
+- `world/state`'s `news` follows what the lamp saw or knew: a change of the air to or from "can't tell", and a turn
+  that nobody saw, are no longer in it.
+- `mood/state` is gone: the lamp's `energy`, `warmth` and `breath` are in `world/state`'s `self.mood`, and
+  `pai mcp`'s mood state reads them there. The lamp no longer sleeps by itself, so nothing says `awake` or `asleep`.
+- Retired: no lamp sends these, so `pai.api`, the JS api, both catalogs, `pai mcp`, the topics page and `pai.testing` no longer name them.
+  - `robot/did` (and its older name `lamp/did`): no program publishes it any more, and it never left the lamp.
+  - `apps/remember` and `apps/remembered`: never served, since pai-control always refused them. A future app-memory path will be a call to pai-memory as a named caller.
+  - `onboarding/pending`: the voice's setup walk is gone; a new lamp gets to know its person in its first talk. What it has met is `setup/meeting`, which stays on the lamp.
+  - `eyes/camera_closed`, and `close_receipt` on `voice/camera_permit`: only the old setup walk asked for that receipt. A no still closes the camera at once.
+  - `voice/remarked`: no lamp program publishes it.
+  - `voice/turn_accounting`: off in every unit.
+  - `expression/light`: no lamp sends it since #12043. What the ring shows is `light/drawn`.
+  - `attention/addressed`: the voice stopped publishing it when `pai-policy`, its one reader, was removed (#11999). The simulator's rooms no longer say it either.
+  - `goals/set` and `goals/state`: `pai-policy` kept the goals and was removed (#11999). A set is no longer read.
+  - `addon/proposal`, `addon/decision`, `addon/ask` and `mood/nudge`: `pai-addons` was removed and add-ons don't run (#11935); `pai-mood` no longer reads a nudge (#11957).
+  - `voice/arrival`: no lamp program publishes it, and its last readers went with #12013.
 - When a relay or proxy in your network answers for the site (502, 503 or 504), or the line breaks, pai asks again for about half a minute before it says it could not reach the site. It says that it is trying again. It never repeats an upload.
 
 ## 0.1.113rc17 · not released

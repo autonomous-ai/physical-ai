@@ -102,11 +102,9 @@ pub fn name(bin: &Path, bus_root: &Path, folder: &Path) -> Launch {
             "--microphone",
             "mic1",
             "--least",
-            "0.9",
+            "0.5",
             "--step-ms",
             "10",
-            "--near",
-            "0.5",
             "--bus-root",
             &bus_root.display().to_string(),
         ]
@@ -118,9 +116,9 @@ pub fn name(bin: &Path, bus_root: &Path, folder: &Path) -> Launch {
 }
 
 /// What the body is given beside the real pai-name: it turns to a call (`--look-at-name on`, as `deploy/product/pai-body.service` has it).
-/// Nothing without them, so the stand-in body is as it was.
-pub fn body_arguments(sounds_on: bool) -> &'static [&'static str] {
-    if sounds_on {
+/// Or beside a scene that says the name (`--called-looks`). Nothing without either, so the stand-in body is as it was.
+pub fn body_arguments(called_looks: bool) -> &'static [&'static str] {
+    if called_looks {
         &["--look-at-name", "on"]
     } else {
         &[]
@@ -333,7 +331,7 @@ mod tests {
             .unwrap();
         assert!(!line.contains("--wake"));
         assert!(!launch.args.iter().any(|arg| arg == "--wake"));
-        for pair in ["--least 0.9", "--step-ms 10", "--near 0.5"] {
+        for pair in ["--least 0.5", "--step-ms 10"] {
             assert!(line.contains(pair), "{pair}");
             let (flag, value) = pair.split_once(' ').unwrap();
             let at = launch.args.iter().position(|arg| arg == flag).unwrap();

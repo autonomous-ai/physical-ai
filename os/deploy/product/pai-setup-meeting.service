@@ -1,0 +1,26 @@
+# What a new lamp has met (contract 0.212, docs/brain-v3-first-talk.md): four facts and its first talk with
+# a person, read from pai-world, kept beside setup's marker and said as the kept `setup/meeting`. It ends by itself
+# once all of it has come true, and at once on a lamp whose setup walk was over before there was a file.
+[Unit]
+Description=lampOS setup: what a new lamp has met
+PartOf=pai.target
+ConditionPathExists=/var/lib/pai-setup/done
+After=local-fs.target
+
+[Service]
+Type=simple
+# Root, as setup's other units: setup's folder is root's.
+User=root
+ExecStart=/opt/pai/setup/current/pai-setup meeting --config /etc/pai/setup/serve.json --bus-root /run/pai-bus --enable
+# It writes only its file, its topic and its subscribers' sockets: the rest of the file system is read-only to it,
+# no home, its own /tmp, and nothing it starts gains privileges.
+ProtectSystem=strict
+ReadWritePaths=/run/pai-bus /var/lib/pai-setup
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=pai.target

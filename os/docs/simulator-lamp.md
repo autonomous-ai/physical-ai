@@ -1,5 +1,7 @@
 # The virtual lamp: a lamp that runs on a desktop
 
+> **Running Software V3?** Start with [the virtual lamp instructions](brain-v3-try.md). The earlier simulator modes below used different voice workers and switches. See [the current speech services](voice-path.md).
+
 > The updater `lamp-update` keeps its original program name, paths and settings.
 
 Design for the first builder's yes, by sim-1 and sim-2. Built since: `pai-sim`, the twin and the SDK path run (`crates/sim/README.md` says what is there and what is not); this page keeps the design and its open questions.
@@ -19,8 +21,8 @@ docker run --rm --init --network none lampos-robot:test
 The [fixture](../tools/virtual-lamp/robot/voice-ears/robot.toml) declares voice and ears.
 Its [ROBOT.md](../tools/virtual-lamp/robot/voice-ears/ROBOT.md) describes those parts.
 The test stages empty markers from the installed robot reader and uses
-`systemd-analyze condition` on the product units' hardware triggers. Voice,
-name, Phonon and ears must be selected. The container supervises processes
+`systemd-analyze condition` on the hardware triggers of every product unit that has one.
+Hear, sound, speak, stop, same-voice, name, Phonon and ears must be selected, and nothing of the eyes, the body, the light, the air, the expression or the controls. The container supervises processes
 directly, without running systemd or installing a product release.
 
 The health service starts with all eight hardware candidates. Before any
@@ -54,11 +56,22 @@ The seam is already there: `pai-control` (the real protocol server, WebSocket+TL
 pairing, grants, leases, rates, refusals) touches the rest of the lamp ONLY through Unix
 datagram sockets and the bus directory, never hardware. Its flags: `--mood-socket` (body
 gesture/move), `--lease-socket` (body lease, look), `--say-socket` (voice say/sound/stop/
-turn/listen), `--actions-socket` (volume), `--bus-root` (events in, `light/request` out),
+turn/listen), `--bus-root` (events in, `light/request` and the `volume` op's `act/ask` out),
 `--camera-image-folder` (camera: the eyes' `camera/image` frames, their file read from that folder), `--manage-socket` (skills).
 - Real, unchanged, on the host: `pai-control`, `pai-bus`, `pai-msgs`, `pai-ipc`
   (Linux+macOS; the bus is Unix datagrams + hard links, so NOT native Windows: WSL/container
   or a later bus port).
+- `pai-bus` is built with `sim-paths` for the virtual lamp: pai-sim writes a table of the parts it starts
+  (`sim-units.tsv` in the bus root, each pid with the lamp unit and user it stands for; the container's entry script starts its
+  own parts with `pai-sim units run BUS PROGRAM [ARG...]`, which adds them), and a checked bus service or writer
+  takes a part the table names as that unit, as a lamp's kernel names it (#11774, [bus.md](bus.md), "On a
+  developer's machine"). No lamp build has it.
+- **Each part is started with what its product unit gives it** (`crates/sim/src/units.rs`, `complete`): the options of
+  the unit's `ExecStart=` and its `Environment=`, read from the unit file itself. A launcher says only where this lamp has
+  its folders and sockets. What a virtual lamp has otherwise stands in one list there, `OTHERWISE`, each with why. An
+  option a unit gains reaches the virtual lamp by itself; one that names a place on a lamp is said at the start ("is
+  otherwise than on a lamp") until a launcher places it, and `crates/sim/tests/as_on_a_lamp.rs` fails on such a line. To
+  try a switch another way, set it in pai-sim's own environment. Not by this: the old voice, and pai-phonon.
 - Real body logic: `pai-body` (limits, caps, gestures, lease, `body/joint_states`, refusals), with a real V1 lamp's reach: its own reach map (written by pai-sim, the V1 map with the virtual lamp's frame), the app's reach and 75c9's stored servo spans around the virtual lamp's home (`crates/sim/README.md`).
   Its core `MotorControl<P: BusPort, C: Clock>` is generic over a 3-method `BusPort`; its
   supervised runtime (runtime/native, linux/motion.rs, worker) is Linux-only. Two ways:
@@ -80,8 +93,9 @@ turn/listen), `--actions-socket` (volume), `--bus-root` (events in, `light/reque
   90 s after the last request. pai-body also gets `--gaze-socket DIR/gaze.sock --gaze 428,341` (the MuJoCo head
   camera's turn) and the product's default gaze: only the MuJoCo world sends faces there, and so does a skill's look
   at a face (pai-skills runs as no `pai-skills.service` here, so the body could not name it on `body/gaze_command`;
-  it goes on this socket, #10709); the body turns to one only while the lamp listens or speaks. With `--real-voice`, the voice gets `PAI_BODY_MOOD_SOCKET=DIR/mood.sock`
-  (as the product routes it), so the body listens and speaks with it and the gaze can turn. The voice's ring eye (its
+  it goes on this socket, #10709); the body turns to one only while the lamp listens or speaks.
+  The body listens and speaks by `voice/state`, whoever
+  the voice is, so the gaze can turn. The voice's ring eye (its
   breath and blink) is not in the sim: its worker writes only to the ring's SPI device, so pai-sim never starts it
   (no `--ring-channel-ceiling`, no `PAI_RING_EYE`).
   The 3D view needs no feed of its own: it is the JS SDK's twin, a program paired like any other (section 3). Real eyes/ears (face, hand, sound-class models
@@ -95,7 +109,12 @@ turn/listen), `--actions-socket` (volume), `--bus-root` (events in, `light/reque
   makes this sitting that old. A program that senses these has not been tried on a real room.
 - The stand-in voice (`crates/sim/src/voice.rs`, only where the real voice does not run) says `voice/state`
   (`speaking` while it plays, else `resting`), each word-for-word line on `voice/line`, and a `voice/privacy` lease
-  every 10 ms saying the lamp is not private.
+  every 10 ms saying the lamp is not private. It serves `voice/say` on the bus as well (`voice/say_action.rs`), as the
+  real voice does, to this computer's user: a line asked there is said in its turn with the say socket's, and an ask
+  with a `cause` or a `claim` (the mind's words at a moment) is checked as the real voice checks one and ended with one
+  `act/progress`, on the scene's clock on a scene. Its asks are taken on the host's clock, as every ask is (contract
+  0.12): only what is said follows the scene's. Taken on the scene's clock, an ask stamped on the host's was judged by
+  the two wall clocks, which a scene sets apart (`--at`, or played fast), and dropped unseen.
 - A MuJoCo body (`pai-sim run DIR --mujoco SOCKET`, `crates/sim/src/mujoco.rs`, off unless given): the five
   simulated servos keep their registers, goals and speed caps, and after each step take their present position
   and load from a MuJoCo world (`tools/mujoco`) listening on SOCKET. So the real `pai-body` reads what the
@@ -115,7 +134,7 @@ turn/listen), `--actions-socket` (volume), `--bus-root` (events in, `light/reque
     itself; if it does not come up or ends, the lamp runs with its own model. With a world and `--kit`, a program listening to
     `camera/jpeg` makes the head draw with no `--camera`.
   - Product lamps never see this: it is pai-sim's flag, and no product unit runs pai-sim.
-- v1 left the real `pai-voice` out. Since: with a relay key it runs, a browser or the host its
+- v1 left the lamp's real voice out. Since: with a relay key it runs, a browser or the host its
   microphone and speaker; with none, Phonon or a stand-in speaks `say`.
 
 ## 3. The 3D view
@@ -205,14 +224,12 @@ stream`, `microphone.stream`, privacy rules) run on them unchanged.
   the moment it stops. While the kit watches, the card is the simulated lamp's camera picture for
   every reader: pai-control's snapshot and stream and the voice's look get it as the kit does. The
   host's camera is not opened for it, and `DIR/sight.jpg` stays unwritten.
-- Real faces (`--faces[=mouth,seems,who]`, with `--camera=always`, off unless asked for): the stand-in's one fixed
+- Real faces (`--faces[=mouth,who]`, with `--camera=always`, off unless asked for): the stand-in's one fixed
   face (people.rs) stays the default. With the flag, the lamp's own picture (`sight.jpg`, the host's webcam)
   is read about five times a second by the eyes' own code, as a lamp's eyes read their camera: YuNet finds the
   faces (CPU, pure Rust ONNX, on x86 and aarch64), and `humans/faces/tracked`, `room/presence` and
   `eyes/near` say what was found, with passing ids, yaw and `facing` from the five marks. `mouth` (the
-  default with the flag) runs Face Mesh V2 on the largest face so each face's `speaking` is judged from its lips;
-  `seems` adds Blendshape V2 on the near face, said on `humans/seems` at most every 2 s (it reads a person's
-  expression, which a lamp reads only on its owner's yes: here the flag is the developer's own yes). The weights
+  default with the flag) runs Face Mesh V2 on the largest face so each face's `speaking` is judged from its lips. The weights
   are not in the image or the repository: they are fetched once, on first use, into the lamp's folder
   (`models/`, or `--faces-models DIR`), from the same release URLs, sizes and SHA-256 the product pins in
   `deploy/product/models.json`, and kept only when those match (curl does the transfer). Without `who`, no
@@ -248,12 +265,9 @@ stream`, `microphone.stream`, privacy rules) run on them unchanged.
   its 14.9 MB data, and the name's three files) are fetched once, on first use, into `models/` by the product's own pins in
   `deploy/product/models.json` (size and SHA-256 kept or not kept, as for `--faces`).
   A call is answered as a lamp answers it: with them running the real pai-body is given `--look-at-name on` (the product
-  unit's own flag, `deploy/product/pai-body.service`), so it turns to a fresh `name/heard` and takes the call as being spoken
+  unit's own flag, `deploy/product/pai-body.service`), so it turns to a line `pai-mind` says was for it (`call/verdict`) and takes the call as being spoken
   to for 2 s (`body.rs` `CALLED_FOR`), at most one call in 10 s; the real
-  pai-expression already reads `name/heard`. With `--real-voice` the voice also gets the unit's switches for hearing a call
-  (`real_voice.rs` `NAME_SWITCHES`: "Hey Lamp" at a line's start, a line within 20 s of the lamp's words, the name's near and
-  second signs, and the other switches listed there, not the ones about naming people), read from the unit itself, so one the
-  unit drops is not set, and a test fails when the unit gains a `PAI_NAME*` or `PAI_CALL_*` line that is neither listed nor left out. That keyed path is unit-tested only here (no key was used). The keyless
+  pai-expression already reads `name/heard`. The keyless
   stand-in voice has no call logic of its own and is given none: the body's turn is what a keyless lamp shows. Sleep wake by
   name is not wired (it needs the second microphone's sleep audio).
 - Mic: capture host mic, resample to 16 kHz mono S16, 20 ms blocks (320 samples), publish
@@ -278,7 +292,7 @@ builds and is tested on macOS arm64 since sim-3-P2 (13 Nov), what is missing the
 **Two images (8 Dec).** The default build is **lite**: the lamp, its voice, the developer kit, the MuJoCo body and its camera, with the programs' symbols stripped. **Full** (`--build --full`, or `docker build --target full`) adds the lamp's own agent, OpenClaw, which only starts on a lamp with a relay key, and pai-mcp. On a lite lamp with a key the start says the agent is not in it.
 
 `tools/virtual-lamp-docker.sh` runs the image built by `tools/virtual-lamp/Dockerfile` (the parts `pai-sim`, `pai-body`,
-`pai-control`, `pai-skills`, `pai-actions`, `pai-schedule`, `pai-voice`, `pai-controls`, `pai-memory` and `pai-tasks` in release, Node, the SDK and the try-it page, the rigged CAD baked in so no Git LFS is needed):
+`pai-control`, `pai-skills`, `pai-schedule`, `pai-sound`, `pai-speak`, `pai-hear`, `pai-controls`, `pai-memory` and `pai-tasks` in release, Node, the SDK and the try-it page, the rigged CAD baked in so no Git LFS is needed):
 one command on Docker Desktop (Apple silicon or Intel) or Linux, no 20 to 25 minute build on the laptop. `--build` compiles with one job per 3 GB of the memory Docker has (2 on Docker Desktop's default 6 GB, where 4 ran out of memory; at most 4); `LAMPOS_BUILD_JOBS=N` sets it. The door (7731, for
 the SDK, pai-mcp and OpenClaw) and the page (8737) are published on the host's `127.0.0.1` only, so the lamp is not open to the
 venue's network; inside the container the door listens on `0.0.0.0` (`--door-host`), because a loopback socket is not reachable
@@ -291,9 +305,8 @@ lamp's own viewer. The lamp's sockets and bus
 stay inside the container: a Mac's mount carries neither Unix sockets nor hard links. The door listens on `0.0.0.0` inside, with `PAI_CONTROL_REMOTE=on` (a program on the host arrives from Docker's bridge, not the lamp's own network): on Linux another container on the same bridge could reach it, so the container is for a developer's laptop, not a shared server; pairing still needs the one code. No camera and no microphone are passed in.
 On a Linux computer without a container, `tools/virtual-lamp-voice.sh` starts the lamp with the real voice in one command. It needs node 20 or newer; on a checkout with no `tools/sim-control/node_modules/ws` it first runs `npm install --prefix sdk/js` (once, needs npm and the network), and stops with a line saying what to run if it cannot.
 
-The real voice runs in the container too, for a computer with no build of its own (a Mac runs it natively too, with the browser as microphone and speaker: no host microphone, no systemd): the image holds
-`pai-voice` (release, with `sim-paths`: take a look below) and `pai-controls` (release) and a stand-in `/usr/bin/systemctl` (`is-active` answers "no such unit", exit 3, which is all
-`pai-voice`'s start asks of it), and the entrypoint starts the lamp with `--page-audio --controls --real-voice=second`, so the BROWSER on
+The lamp's voice runs in the container too, for a computer with no build of its own (a Mac runs it natively too, with the browser as microphone and speaker): the image holds
+`pai-sound`, `pai-speak`, `pai-hear`, `pai-turn-end` and `pai-controls`, and the entrypoint starts the lamp with `--page-audio --controls --real-voice=second`, so the BROWSER on
 your computer is the microphone and the speaker (the page asks its own permission; it is served on `127.0.0.1`, a secure context) and the
 team's relay key comes from the keys folder (`tools/virtual-lamp-docker.sh keys set relay`: a hidden prompt, kept in
 `$LAMPOS_VIRTUAL_HOME/keys`, mode 0600). With no key pai-sim says so in one line and the stand-in voice answers. An image you built with `--build` is `lampos-virtual:local`, and the launcher runs (and sets the key in) that one
@@ -302,43 +315,61 @@ starts the voice with a dummy key and an address that never resolves, and it sta
 spoken turn needs the real key and a browser microphone: not tried.
 Multi-arch (`linux/amd64`, `linux/arm64`), each built natively. Not run on macOS by its author.
 
-Same voice (with `--real-voice=second`, so in the container): the real voice's same-voice check, set as the product's pai-voice.service sets it
-(`PAI_SAME_VOICE_MODEL`, `PAI_SAME_VOICE_FOR=services`, `PAI_JOIN_SAME_VOICE=on`). The voice starts `pai-same-voice` beside itself, which
-prints each line it answered (CAM++, 3D-Speaker, pure Rust), and a line whose voice is plainly not the conversation's is no part of it; one
-person's cut words join. It shows only with two voices in the room: with one speaker the lamp answers as without it. The model (about 30 MB) is
-not in the image or the repository: it is fetched once, on first use, from the product's pinned release (`deploy/product/models.json`: size and
-SHA-256 checked) into the lamp's `models` folder (`--models DIR`; the launcher keeps it in `$LAMPOS_VIRTUAL_HOME/models`). If the model or the program cannot be had, the lamp says so and the voice runs without the check. Nothing about a voice is
-written: the prints stay in the voice's memory and go with it.
-
-Take a look (the real voice with the camera grant and `--camera`; in the container `--body mujoco` gives it): the voice is given the stand-in eyes
-(`PAI_EYES_PERMIT_SOCKET=voice/camera_permit`: its camera grant on the lamp's bus, which they subscribe to with no writer list, #10152), so it offers take a look, and takes the look's picture as a lamp's voice does, the first `camera/image` frame after the
-head settles (#10152). pai-sim's stand-in eyes (`crates/sim/src/eyes.rs`, on every lamp) say those frames with the eyes' own code (`pai_eyes::camera_image`):
-while the camera is permitted, each new picture of the lamp's camera (`DIR/sight.jpg`, the MuJoCo head camera's while the voice permits it) is
-written to `DIR/run/pai-eyes-image/camera.jpg` and said on `camera/image` by `eyes`. A desktop has no `/run` of the lamp's, and the container runs
-the voice as `lamp`: `DIR/run` stands for it. The voice reads it only when built with its `sim-paths` feature (the image, the native bundle and
-`tools/virtual-lamp-voice.sh` build it so; by hand, `cargo build --release -p pai-voice --features sim-paths`) and told the folder
-(`PAI_SIM_RUN_DIR=DIR/run`); it keeps its still in `DIR/run/pai-voice/look.jpg`. A product build has no `sim-paths` and reads only `/run`.
-Either says once at start, in its journal, a `PAI_SIM_RUN_DIR` it does not take: a `sim-paths` voice one it refuses (not absolute, with `..`, or
-making a path longer than 200 bytes) and the `/run` paths it uses instead; a product build that the variable is ignored, as it has no sim paths.
+The camera (with `--camera`; in the container `--body mujoco` gives it): the real `pai-gate` says on
+`gate/senses` whether the camera may be open, which pai-sim's stand-in eyes subscribe to with
+no writer list. A real voice says `voice/camera_permit` beside it, for a released program (`pai-bridge`). They (`crates/sim/src/eyes.rs`, on every lamp) say `camera/image` with the eyes' own code (`pai_eyes::camera_image`): while
+the camera is permitted, each new picture of the lamp's camera (`DIR/sight.jpg`, the MuJoCo head camera's while the gate is open) is written to
+`DIR/run/pai-eyes-image/camera.jpg` and said by `eyes`. A desktop has no `/run` of the lamp's: `DIR/run` stands for it. The voice takes no picture
+itself any more: a look is `pai-mind`'s ([mind.md](mind.md)).
 
 Policy: the real `pai-policy` runs beside `pai-skills` with the product unit's arguments (`--hello --act hello --gate --hello-by-rule --rules`). It
 answers one thing, Welcome back's hello, by hard rules in code (never over talk, 20 minutes between hellos, one an hour to a person, the people's quiet-hours
-rules), so the virtual lamp says its hello on arrival when a lamp would. Every other skill acts at once and asks nothing (`PAI_SKILLS_ASK=skip`, as on a lamp).
+rules), so the virtual lamp says its hello on arrival when a lamp would. On Brain v3 every other run a skill starts by itself is raised as an impulse for `pai-choice`, as on a lamp; there is no ask switch.
 The judge model, which a lamp asks in shadow, is not here: its key is the product's alone, the key file is a placeholder (in the container's private folder, never
 a key, never sent) and the judge's address is a closed port on this computer, so nothing leaves it; the judge's question fails and is logged. The decisions are
 on `policy/decisions`, the log in the container's private folder.
 
 A lamp with no relay key talks with Phonon, a voice with no key (not started with a relay key, where the real voice speaks, or on a silent unattended run, `PAI_SIM_SPEAKER=silent`): the image holds `pai-phonon` (the product's binary, `crates/phonon`, pure Rust, built for the machine the image is built on), and the entrypoint starts it as `pai-phonon.service` does: the voice's choice (`Freya`, or `LAMPOS_PHONON_VOICE=Name`), one tensor thread, and a ceiling of 600 MB (the unit's `MemoryMax`; a container has no cgroup of its own here, so the entrypoint ends the process above it and starts it again, at most five starts). The first start fetches the model (about 65 MB, from its pinned Hugging Face commit, each file checked against its pinned SHA-256) into `$LAMPOS_VIRTUAL_HOME/phonon`, so later starts do not fetch. pai-sim is told its socket (`PAI_SIM_PHONON_SOCKET`); the STAND-IN voice then makes each line it is asked to say through `pai-phonon` and puts the sound on `speaker1/play` at the clock's pace, which the page plays as it plays the real voice. So a lamp with no key really talks: a program's `say` is heard in the browser. Until `pai-phonon` has first served (the first start downloads the voice), a `say` is not spoken and answers `dropped` with `not ready: downloading the voice`, and the launcher says so once before that first start. Afterwards, for a line it cannot say, and if the container gives `pai-phonon` up (five failed starts), the stand-in speaks as before (the host's engine, else a silent wait as long as the line). The real voice (a relay key) keeps the relay's speech: this is the keyless lamp's voice. Phonon speaks English only. Measured on an x86_64 Linux server, 10 Dec 2026 (the files are in `sdk/tests/phonon-sim-run-2026-12-10/`, named for each figure): the first start fetched the model in 30.0 s (`direct-run.txt`) and 31.5 s (`container-phonon.log`), n=2, both from an empty state folder; in the direct run each file's size and SHA-256 were checked against its pin by the script, 64,512,352 bytes for the weights, all three equal (`direct-run.txt`); a short line's first sound came 149 to 163 ms after the ask (n=4: three direct tries, one through the stand-in voice) and a longer one's at 360 to 368 ms (n=4 the same way) (`direct-run.txt`, `container-run.txt`), at a real-time factor of 0.25 to 0.26 (n=6 direct tries, `direct-run.txt`); `pai-phonon` peaked at 225,408 kB (n=1 run) against the 614,400 kB ceiling (`container-run.txt`); and the page's audio socket received every block of both lines, 2.16 s and 5.60 s of speech (n=1 each, `container-run.txt`). A lamp's Arm board is slower than that server: its figures are not these.
 
-What runs today, beside pai-sim (the entrypoint starts each as the product's unit does, with the unit's `PAI_*` lines it can use; the lines left out are named in the entrypoint's comments and in PR #9474): the lamp's 45 built-in skills are installed (`pai-skills install`, as lamp-update does) and `pai-skills` serves them, so the voice offers them through `use_skill`; `pai-actions` is the executive, which offers the voice's light functions (`set_light`, `light_colour`) while the ring's owner says what it shows, and `pai-schedule` keeps timers and reminders (`set_timer`, `set_reminder`), which the voice says when due. pai-sim sets the voice's matching switches (`PAI_USE_SKILL`, `PAI_SKILLS_DIR`, `PAI_ACTIONS_DIR`, the `PAI_SCHEDULE_*` ones) only when the entrypoint passes `--services-outside`, that is when it started those three; tests read `deploy/product/pai-voice.service` and fail when a switch differs. Not run: pai-eyes (the kit's `eyes/who` is answered on the bus by `pai-sim kit-who`, as eyes that know nobody, #10152), the mood service (the voice's mood goes straight to the body's socket), linked services, updates, apps and setup; and the unit lines for a task network, an unplug socket and the lamp's unprompted nudges (`PAI_NUDGES_PRESENT`, `PAI_DESK_TIME`, `PAI_NOTICING_BY_DEFAULT`), none of which a demo container has behind it.
+What ran beside pai-sim in the earlier image (the entrypoint starts each as the product's unit does, with the unit's `PAI_*` lines it can use; the lines left out are named in the entrypoint's comments and in PR #9474): the lamp's 45 built-in skills are installed (`pai-skills install`, as lamp-update does) and `pai-skills` serves them, so the voice offers them through `use_skill`; `pai-schedule` keeps timers and reminders (`set_timer`, `set_reminder`), which the voice says when due. pai-sim sets the voice's matching switches (`PAI_USE_SKILL`, `PAI_SKILLS_DIR`, `PAI_ACTIONS_DIR`, the `PAI_SCHEDULE_*` ones) only when the entrypoint passes `--services-outside`, that is when it started those three; tests read `deploy/product/pai-voice.service` and fail when a switch differs. Not run: pai-eyes (the kit's `eyes/who` is answered on the bus by `pai-sim kit-who`, as eyes that know nobody, #10152), the mood service (the voice's mood goes straight to the body's socket), linked services, updates, apps and setup; and the unit lines for a task network, an unplug socket and the lamp's unprompted nudges (`PAI_NUDGES_PRESENT`, `PAI_DESK_TIME`, `PAI_NOTICING_BY_DEFAULT`), none of which a demo container has behind it.
 
-The container also runs `pai-expression` as its unit does, with the body's `PAI_EXPRESSION_BODY` and the voice's `PAI_EXPRESSION_OUT`. Expression moves the lamp only while the voice runs (a relay key set): without one it only says `expression/state`. With the voice, on its own, at rest, the head breathes (every 5.2 s) and drifts a little every 30 to 90 s; it sleeps from 23:00 to 06:00 in the system's zone or after 15 minutes with nobody, with a small stretch on waking; it takes small poses while it listens, thinks and speaks, leans into a hand on the head, and says `expression/state`, the clock `lamp.light()` asks by. Left out: `PAI_UNPLUG` and the energy level. Without the voice nothing draws its light cues (`expression/light`).
+The container also runs `pai-expression` as its unit does, with the body's `PAI_EXPRESSION_BODY` and the voice's `PAI_EXPRESSION_OUT`. Expression moves the lamp only while the voice runs (a relay key set): without one it only says `expression/state`. With the voice, on its own, at rest, the head breathes (every 5.2 s) and drifts a little every 30 to 90 s; it sleeps from 23:00 to 06:00 in the system's zone or after 15 minutes with nobody, with a small stretch on waking; it takes small poses while it listens, thinks and speaks, leans into a hand on the head, and says `expression/state`, the clock `lamp.light()` asks by. Left out: `PAI_UNPLUG` and the energy level. Nothing draws its light cues, which it plans but no longer publishes.
 
 **Parity limit (8 Dec).** The developer kit's silent programs were compared with a real lamp's on this container with no relay key: 16 and 17 of 21 matched in two runs. With a key the lamp also moves on its own (the breath, the drift, the sleep above), and how close it stays to a real lamp then has not been measured.
 
 **The nightly image (8 Dec, for CI only).** At 02:30 GMT+7 the image workflow builds `main`'s tree, checks that it holds no key, token or credential (`tools/virtual-lamp/no-keys-check.sh`, also run on a pull request's build) and pushes `ghcr.io/autonomous-ai/lampos-virtual:nightly` and `:nightly-<first 10 characters of the commit>`. A CI job pulls the sha tag or the digest. No lamp pulls it, and no `latest` is published.
 
 **The public image (8 Dec).** `ghcr.io/autonomous-ai/lampos-virtual-lamp`, `:stable` (lite) and `:stable-full`, is built at 22:00 GMT+7 only from the commit of the build on the stable feed, smoke-tested and checked for keys (`.github/workflows/lampos-virtual-image-public.yml`). The launcher pulls `:stable` unless you built your own image or name one in `LAMPOS_VIRTUAL_IMAGE`. Until a build with the two images is promoted, and until the package is public, the pull fails: use `--build`.
+
+### Who starts each part
+
+The virtual lamp has two launchers: `pai-sim run DIR` on a desktop, and the container's
+`tools/virtual-lamp/entrypoint.sh`, which starts `pai-sim run` itself (through `try.js`) and some of the lamp's
+parts beside it. A part the entrypoint starts is not pai-sim's child. A part pai-sim starts is a child of
+`pai-sim run` with the same user, never a systemd unit, in either launcher. So a check that names a caller by its unit
+(a private service's callers, [bus.md](bus.md) "Private calls") sees neither launcher's parts as a lamp does. Read a
+caller's move against both columns: a part that moves must still answer under `pai-sim run` and in the container.
+
+| Part | `pai-sim run` (desktop) | The container's entrypoint |
+|---|---|---|
+| `pai-body`, `pai-control` (the door) | always (`main.rs`) | through `pai-sim run` |
+| `pai-world`, `pai-posture`, `pai-gate`, `pai-attention`, `pai-choice` (Brain v3) | always, when the binary is beside pai-sim; without one the lamp goes on and says so (`kit_parts.rs` `world_view`, `posture`, `gate`, `attention`, `choice`) | through `pai-sim run` |
+| `pai-controls` | with `--controls` or `--real-voice` (`controls.rs`); with `--pads` its head can be touched: it reads the product's four pads from `DIR/pads`, by their names, and `tools/touch-plays` plays hands on them; also as a `--kit` part | through `pai-sim run` |
+| `pai-sound`, `pai-speak`, `pai-hear`, the lamp's voice | with `--real-voice=second` and a relay key (`real_voice.rs`) | through `pai-sim run` |
+| `pai-ears`, `pai-name` | with the microphone on and the weights there (`sounds.rs`) | through `pai-sim run` |
+| `pai-schedule` | with `--kit`, unless `--services-outside` (`kit_parts.rs`) | itself (`:172`), when the binary is in the image |
+| `pai-expression` | with `--kit`, unless `--services-outside` (`kit.rs`) | itself (`:181`), when the body's `PAI_EXPRESSION_BODY` is on |
+| `pai-skills` | with `--kit`, unless `--services-outside` (`kit_skills.rs`), with the container's switches and its marker `LAMPOS_CONTAINER=1` (`VIRTUAL_LAMP`), so on a native Linux desktop too it takes `skills/run` and `consent/state` from this user, as in the container | itself (`:212`; a second one for run steps at `:319` when the first is missing) |
+| `pai-memory` | with `--kit --full`, unless `--services-outside` (`kit_parts.rs`) | itself, when a memory folder is mounted (`:334`). `pai-policy` is gone (#11999) |
+| `pai-tasks`, the real one | with `--agent` and the developer's relay key (`agent.rs`) | itself, with `--tasks-outside` (the full image and a relay key, `:299`) or with no key for a skill's run steps (`:314`) |
+| `pai-tasks`, the stand-in | with `--tasks`: a thread of pai-sim itself, no process (`tasks.rs`). It answers pai-control, and Brain v3's two minds as pai-tasks does: work and a skill asked for on `tasks/request`, each ended with one end on `act/progress` (`tasks/run.rs`) | never |
+| `pai-bridge`, the kit's door | with `--kit` (`kit.rs`) | itself, with the kit on (`:375`) |
+| `pai-phonon` | with `--kit`, unless the run is silent (`phonon_run.rs`) | itself, with no relay key and no silent run (`:125`) |
+| Stand-ins: think fast, `eyes/who` | in pai-sim with `--kit` (`kit_stand_ins.rs`) | `think-standin.mjs` and `pai-sim kit-who` (`:325`, `:360`) |
+
+The entrypoint passes `--services-outside` when `pai-skills`, `pai-schedule` and the built-in skills are
+in the image (`:75`), and `--tasks-outside` when the full image has OpenClaw and a relay key (`:80`). It never passes
+`--kit`. The line numbers are main's on 20 Dec (`87324dc266`), and the entrypoint is the same file on `first/brain-v3`.
 
 ### The panel and the reach map
 The virtual lamp's page reads the same reach map its body does (the run folder's `reach-map.json`, given to the page as `--reach-map`). Each Joints row

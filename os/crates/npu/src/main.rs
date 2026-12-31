@@ -9,19 +9,19 @@
 //! on the bus's private call `npu/look` (`pai_npu::faces`, #8964, #10152),
 //! and the eyes' face mesh (`mesh`), face print (`print`), gaze (`gaze`,
 //! `gaze_mesh`) and hands (`palm`, `hand`) on the same call, Light-ASD's two
-//! encoders on `npu/asd`, the expression read on `npu/expression` and the
-//! activity read on `npu/activity`: in the product while `PAI_EYES_NPU` in
-//! its own environment is `shadow` or `on` (`,mesh` for the mesh, `,print`
-//! for the print, `,asd` for Light-ASD's two encoders, #9157, `,gaze` for the
-//! gaze model, `,expression` for the expression read, #1671, `,activity` for
-//! the activity read, #10529), the models fetched from the Store as `pose`'s
-//! is; for development with `--faces-model` (and
-//! `--faces-mesh-model`, `--faces-print-model`, `--faces-asd-visual-model`
-//! with `--faces-asd-audio-model`, `--faces-gaze-model`,
-//! `--faces-expression-model`, `--faces-activity-model`, `--faces-palm-model`
-//! with `--faces-hand-model`), files copied by hand. With the switch off and
-//! no model by path, nothing of it runs. `--faces-socket`, which units from
-//! before #10152 pass, is taken and ignored.
+//! encoders on `npu/asd` and the activity read on `npu/activity`: in the
+//! product while `PAI_EYES_NPU` in its own environment is `shadow` or `on`
+//! (`,mesh` for the mesh, `,print` for the print, `,asd` for Light-ASD's two
+//! encoders, #9157, `,gaze` for the gaze model, `,activity` for the activity
+//! read, #10529), the models fetched from the Store as `pose`'s is; for
+//! development with `--faces-model` (and `--faces-mesh-model`,
+//! `--faces-print-model`, `--faces-asd-visual-model` with
+//! `--faces-asd-audio-model`, `--faces-gaze-model`, `--faces-activity-model`,
+//! `--faces-palm-model` with `--faces-hand-model`), files copied by hand.
+//! With the switch off and no model by path, nothing of it runs.
+//! `--faces-socket`, which units from before #10152 pass, and
+//! `--faces-expression-model`, which units from before the eyes stopped
+//! reading how a face seems (#12464) pass, are taken and ignored.
 //!
 //! `pai-npu print-check`: aligned faces kept as files through `print`'s own
 //! load, conversion, run and answer, without the bus or a face at the
@@ -48,10 +48,10 @@ const USAGE: &str = "usage: pai-npu serve [--state DIR] [--bus-root DIR] [--boar
      \x20                     [--models-url https://HOST/PATH --models-host HOST] [--skills DIR] [--store-key FILE]\n\
      \x20                     [--apps DIR] [--library PATH] [--device PATH] [--idle-s N]\n\
      \x20                     [--faces-model PATH [--faces-mesh-model PATH] [--faces-print-model PATH]\n\
-     \x20                       [--faces-asd-visual-model PATH --faces-asd-audio-model PATH] [--faces-gaze-model PATH] [--faces-expression-model PATH]\n\
+     \x20                       [--faces-asd-visual-model PATH --faces-asd-audio-model PATH] [--faces-gaze-model PATH]\n\
      \x20                       [--faces-activity-model PATH] [--faces-palm-model PATH --faces-hand-model PATH]]\n\
      \x20      pai-npu print-check --model PATH --crops DIR --out DIR [--library PATH] [--device PATH]\n\
-     \x20      pai-npu pack --key-file PRIVATE --model FILE --id ID --head HEAD --licence SPDX [--board TARGET] [--op pose|faces|mesh|print|gaze|expression|activity|palm|hand|asd_visual|asd_audio] --out DIR\n\
+     \x20      pai-npu pack --key-file PRIVATE --model FILE --id ID --head HEAD --licence SPDX [--board TARGET] [--op pose|faces|mesh|print|gaze|activity|palm|hand|asd_visual|asd_audio] --out DIR\n\
      \x20      pai-npu pose [--bus-root DIR] JPEG\n\
      \x20      pai-npu status [--bus-root DIR]";
 
@@ -164,19 +164,26 @@ fn serve_command(args: &[String]) -> Result<(), String> {
     let board = flags.get("board").map_or(BOARD, String::as_str);
     // The eyes' switch, read here as the eyes read it: what of `faces`
     // runs when its models come from the Store (#8964).
-    let wanted =
-        faces::Wanted::parse(pai_env::var(faces::SWITCH).ok().as_deref()).unwrap_or_else(|why| {
-            eprintln!("[pai-npu] {why}");
-            faces::Wanted::OFF
-        });
+    let asked = pai_env::var(faces::SWITCH).ok();
+    let wanted = faces::Wanted::parse(asked.as_deref()).unwrap_or_else(|why| {
+        eprintln!("[pai-npu] {why}");
+        faces::Wanted::OFF
+    });
+    if let Some(note) = faces::expression_note(asked.as_deref()) {
+        eprintln!("[pai-npu] {note}");
+    }
     if flags.contains_key("faces-socket") {
         eprintln!(
-            "[pai-npu] --faces-socket is no longer used: the eyes ask on the bus's npu/* calls ({}, {}, {}, {}, {}; #10152)",
+            "[pai-npu] --faces-socket is no longer used: the eyes ask on the bus's npu/* calls ({}, {}, {}, {}; #10152)",
             pai_msgs::NpuLook::NAME,
             pai_msgs::NpuAsd::NAME,
             pai_msgs::NpuBody::NAME,
-            pai_msgs::NpuExpression::NAME,
             pai_msgs::NpuActivity::NAME
+        );
+    }
+    if flags.contains_key("faces-expression-model") {
+        eprintln!(
+            "[pai-npu] --faces-expression-model is no longer used: pai-npu serves no expression model (#12464)"
         );
     }
     let faces_settings = faces::Settings::from_flags(
@@ -198,10 +205,6 @@ fn serve_command(args: &[String]) -> Result<(), String> {
         faces_settings,
         flags.get("faces-palm-model").map(String::as_str),
         flags.get("faces-hand-model").map(String::as_str),
-    )?;
-    let faces_settings = faces::Settings::with_expression_path(
-        faces_settings,
-        flags.get("faces-expression-model").map(String::as_str),
     )?;
     let faces_settings = faces::Settings::with_activity_path(
         faces_settings,
@@ -266,9 +269,9 @@ fn serve_command(args: &[String]) -> Result<(), String> {
     let bus = pai_bus::Bus::new(bus_root.clone()).map_err(|e| e.to_string())?;
     let conditions: Arc<dyn Fn() -> pai_npu::service::Conditions + Send + Sync> =
         Arc::new(move || serve::conditions(&bus_root));
-    // `faces`, for pai-eyes alone, on the bus's npu/look, npu/asd,
-    // npu/expression and npu/activity, and the eyes' body on npu/body, each
-    // on its own thread (#8964, #10152).
+    // `faces`, for pai-eyes alone, on the bus's npu/look, npu/asd and
+    // npu/activity, and the eyes' body on npu/body, each on its own thread
+    // (#8964, #10152).
     let faces = match faces_settings {
         None => None,
         // Its models from the Store with no --models-url: `pose` and the
@@ -368,15 +371,10 @@ fn start_faces(
         faces::Origin::Store => "from the Store".to_owned(),
     };
     eprintln!(
-        "[pai-npu] faces on the bus's {}{}{}{}, and the body on {}, for {} only (model {}{}{}{}{}{}{})",
+        "[pai-npu] faces on the bus's {}{}{}, and the body on {}, for {} only (model {}{}{}{}{}{})",
         pai_msgs::NpuLook::NAME,
         if settings.asd_models.is_some() {
             format!(", {}", pai_msgs::NpuAsd::NAME)
-        } else {
-            String::new()
-        },
-        if settings.expression_model.is_some() {
-            format!(", {}", pai_msgs::NpuExpression::NAME)
         } else {
             String::new()
         },
@@ -411,13 +409,6 @@ fn start_faces(
                 ", hands' palm {} and hand {}",
                 said(palm),
                 said(hand)
-            )),
-        settings
-            .expression_model
-            .as_ref()
-            .map_or(String::new(), |expression| format!(
-                ", expression {}",
-                said(expression)
             )),
         settings
             .activity_model

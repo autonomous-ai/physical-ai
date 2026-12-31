@@ -1,7 +1,7 @@
 //! Who is on the other end of a connection, by what the kernel says of it:
 //! the peer's user and process (`SO_PEERCRED`), its cgroup (`/proc/<pid>/cgroup`)
-//! and its start time. Used both ways: the helper admits only pai-cloud and
-//! the voice as askers, and takes the owner's tap-written yes only from
+//! and its start time. Used both ways: the helper admits only pai-cloud
+//! as an asker, and takes the owner's tap-written yes only from
 //! pai-control itself.
 //!
 //! The lamps run kernel 5.15 (75c9: 5.15.147): it has NO `SO_PEERPIDFD` (added
@@ -17,14 +17,14 @@ use std::os::fd::AsFd;
 
 /// `pai-cloud`, where the system's manager puts it.
 pub const CLOUD: &str = "/pai.slice/pai-parts.slice/pai-cloud.service";
-/// `pai-voice`, where the system's manager puts it.
+/// Retired unit. Kept for denial tests.
 pub const VOICE: &str = "/pai.slice/pai-voice.slice/pai-voice.service";
 /// `pai-control`, which keeps the owner's yes.
 pub const CONTROL: &str = "/pai.slice/pai-parts.slice/pai-control.service";
 
 /// What a peer that is not one of them is told.
 pub const NOT_AN_ASKER: &str =
-    "only pai-cloud and the voice may ask for the apps, and pai-control for pushed ones";
+    "only pai-cloud may ask for the apps, and pai-control for pushed ones";
 
 /// Whether `/proc/<pid>/cgroup`'s text puts the process in exactly one of
 /// `units` (its own cgroup, not one below it).
@@ -52,10 +52,10 @@ pub fn door_ok(uid: u32, owner: u32, cgroup: &str) -> bool {
 }
 
 pub fn is_an_asker(cgroup: &str) -> bool {
-    in_one_of(cgroup, &[CLOUD, VOICE])
+    in_one_of(cgroup, &[CLOUD])
 }
 
-/// Whether a peer may ask: its cgroup is pai-cloud's or the voice's AND its
+/// Whether a peer may ask: its cgroup is pai-cloud's AND its
 /// user is root or lampos (`owner`): every `DynamicUser` app is turned away.
 pub fn peer_ok(uid: u32, owner: u32, cgroup: &str) -> bool {
     (uid == 0 || uid == owner) && is_an_asker(cgroup)

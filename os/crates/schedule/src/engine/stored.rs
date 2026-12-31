@@ -1,6 +1,6 @@
 //! Tolerant reads belong only to persisted state. Shared time and request
 //! types stay strict for live messages and delivery-ledger validation.
-use super::{Error, Item, Receipt, SCHEMA, Said, State, Unread, storage};
+use super::{Error, Item, Receipt, SCHEMA, State, Unread, storage};
 use crate::time::{Deadline, Elapsed, Repeat, Weekday};
 use serde::{Deserialize, Deserializer, de::IgnoredAny};
 use serde_json::{Value, value::RawValue};
@@ -48,9 +48,12 @@ pub(super) fn read(bytes: &[u8]) -> Result<Read, Error> {
     state.items.clear();
     for raw in items {
         let why = match serde_json::from_str::<Item>(raw.get()) {
-            Ok(item) if !time_unread(&item) => {
-                state.items.push(item);
-                continue;
+            Ok(mut item) if !time_unread(&item) => {
+                if item.valid_skips() && item.project().is_ok() {
+                    state.items.push(item);
+                    continue;
+                }
+                "has skipped dates this build cannot resolve"
             }
             Ok(_) => "is set in a zone, or by zone rules, this build's time zone rules don't know",
             Err(_) => "is not one this build reads",
@@ -112,13 +115,13 @@ pub(super) fn readable_items<'de, D: Deserializer<'de>>(
 
 /// The stored said record's entries this build reads; the others are
 /// dropped, never the store (29e7's said record, 2 Nov).
-pub(super) fn readable_said<'de, D: Deserializer<'de>>(
+pub(super) fn readable_said<'de, D: Deserializer<'de>, T: serde::de::DeserializeOwned>(
     deserializer: D,
-) -> Result<Vec<Said>, D::Error> {
+) -> Result<Vec<T>, D::Error> {
     let raw = Option::<Vec<Box<RawValue>>>::deserialize(deserializer)?.unwrap_or_default();
     Ok(raw
         .iter()
-        .filter_map(|said| serde_json::from_str::<Said>(said.get()).ok())
+        .filter_map(|said| serde_json::from_str::<T>(said.get()).ok())
         .collect())
 }
 
@@ -140,6 +143,17 @@ struct SavedElapsed {
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum SavedRepeat {
     Daily {
+        time: String,
+        zone: String,
+        date: String,
+    },
+    Weekdays {
+        time: String,
+        zone: String,
+        date: String,
+    },
+    Days {
+        days: Vec<Weekday>,
         time: String,
         zone: String,
         date: String,
@@ -173,6 +187,18 @@ impl From<SavedDeadline> for Deadline {
             }),
             repeat: saved.repeat.map(|repeat| match repeat {
                 SavedRepeat::Daily { time, zone, date } => Repeat::Daily { time, zone, date },
+                SavedRepeat::Days {
+                    days,
+                    time,
+                    zone,
+                    date,
+                } => Repeat::Days {
+                    days,
+                    time,
+                    zone,
+                    date,
+                },
+                SavedRepeat::Weekdays { time, zone, date } => Repeat::Weekdays { time, zone, date },
                 SavedRepeat::Weekly {
                     weekday,
                     time,
@@ -218,12 +244,12 @@ pub(super) fn snooze<'de, D: Deserializer<'de>>(
 mod tests {
     use super::*;
 
-    /// Every value a stored reminder can hold, by `schema`. A new one can't
-    /// be read by the build before it, so it raises [`SCHEMA`] and this line
-    /// is written again: the `match`es below stop compiling on a new variant,
-    /// and the line pins the vocabulary to the schema (#1680).
+    /// Every value a stored reminder can hold. A new one can't be read by the
+    /// build before it, which then keeps that item and sounds the others
+    /// ([`SCHEMA`]): the `match`es below stop compiling on a new variant, and
+    /// whoever adds it writes this line again (#1680).
     #[test]
-    fn a_new_stored_value_comes_with_a_schema_bump() {
+    fn every_value_a_stored_reminder_can_hold_is_known_here() {
         use Weekday as W;
         let weekdays = [
             W::Monday,
@@ -255,6 +281,19 @@ mod tests {
         let repeats = [
             {
                 let (time, zone, date) = parts();
+                Repeat::Weekdays { time, zone, date }
+            },
+            {
+                let (time, zone, date) = parts();
+                Repeat::Days {
+                    days: vec![W::Monday, W::Friday],
+                    time,
+                    zone,
+                    date,
+                }
+            },
+            {
+                let (time, zone, date) = parts();
                 Repeat::Daily { time, zone, date }
             },
             {
@@ -280,7 +319,11 @@ mod tests {
         ];
         for value in &repeats {
             match value {
-                Repeat::Daily { .. } | Repeat::Weekly { .. } | Repeat::Every { .. } => {}
+                Repeat::Weekdays { .. }
+                | Repeat::Days { .. }
+                | Repeat::Daily { .. }
+                | Repeat::Weekly { .. }
+                | Repeat::Every { .. } => {}
             }
         }
         // What this build reads them as, too.
@@ -290,7 +333,11 @@ mod tests {
             date: String::new(),
         };
         match saved {
-            SavedRepeat::Daily { .. } | SavedRepeat::Weekly { .. } | SavedRepeat::Every { .. } => {}
+            SavedRepeat::Weekdays { .. }
+            | SavedRepeat::Days { .. }
+            | SavedRepeat::Daily { .. }
+            | SavedRepeat::Weekly { .. }
+            | SavedRepeat::Every { .. } => {}
         }
         let weekdays: Vec<_> = weekdays
             .iter()
@@ -319,10 +366,10 @@ mod tests {
         assert_eq!(
             (SCHEMA, vocabulary.as_str()),
             (
-                2,
-                "repeat: daily weekly every; weekday: monday tuesday wednesday thursday friday saturday sunday"
+                5,
+                "repeat: weekdays days daily weekly every; weekday: monday tuesday wednesday thursday friday saturday sunday"
             ),
-            "a new stored value needs a `schema` bump (see SCHEMA): raise it, then write this line again"
+            "a new stored value must be one an older build can't read, never misreads (see SCHEMA): then write this line again"
         );
     }
 }

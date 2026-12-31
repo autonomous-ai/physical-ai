@@ -1,6 +1,5 @@
 //! Forward reads preserve committed work, not a future request's meaning.
 use pai_schedule::{
-    delivery::{Correlation, DeliveryLedger, PendingEvidence},
     engine::{Engine, Persistence},
     protocol::{Guard, Request},
     store::{MAX_STATE_BYTES, Store},
@@ -45,6 +44,7 @@ fn guard<P: Persistence>(engine: &Engine<P>) -> Guard {
 
 fn set<P: Persistence>(engine: &Engine<P>, when: When) -> Request {
     Request::Set {
+        wake: false,
         person: None,
         guard: guard(engine),
         text: "Check the timer".into(),
@@ -277,8 +277,7 @@ fn a_reminder_this_build_cannot_read_is_kept_as_it_is_and_the_part_serves() {
             zone: None,
         });
         let mut engine = Engine::open(disk.clone(), "Etc/UTC", &now(0), FRESH).unwrap();
-        // Due a minute before it is looked at, a week on: not too late to
-        // be said (#5258).
+        // Due a minute before it is looked at, a week on.
         let other = engine
             .answer(set(&engine, When::After { seconds: 691_140 }), &now(0))
             .unwrap()["id"]
@@ -437,14 +436,14 @@ fn a_reminder_in_a_zone_this_build_does_not_know_is_kept_unread() {
 fn newer_schema_is_retained_whole_and_a_fresh_store_is_usable_after_reopen() {
     let root = tempfile::tempdir().unwrap();
     let dir = root.path().join("store");
-    let future = br#"{"schema":3,"items":[{"future_kind":"unreadable here"}]}"#;
+    let future = br#"{"schema":6,"items":[{"future_kind":"unreadable here"}]}"#;
     let mut store = Store::open(&dir).unwrap();
     store.commit(future).unwrap();
     drop(store);
     let original = fs::read(dir.join("schedule.sqlite3")).unwrap();
     let mut engine = Engine::open(Store::open(&dir).unwrap(), "Etc/UTC", &now(0), FRESH).unwrap();
     let kept = engine.set_aside().unwrap().to_owned();
-    assert_eq!(kept, format!("schedule.sqlite3.newer-3-{}", WALL / 1000));
+    assert_eq!(kept, format!("schedule.sqlite3.newer-6-{}", WALL / 1000));
     assert_eq!(fs::read(dir.join(&kept)).unwrap(), original);
     assert_eq!(engine.store_id(), FRESH);
     assert_eq!(engine.counts(&now(0)), (0, 0, 0));
@@ -463,7 +462,7 @@ fn newer_schema_with_invalid_new_identity_leaves_the_database_in_place() {
     let root = tempfile::tempdir().unwrap();
     let dir = root.path().join("store");
     let mut store = Store::open(&dir).unwrap();
-    store.commit(br#"{"schema":3}"#).unwrap();
+    store.commit(br#"{"schema":6}"#).unwrap();
     drop(store);
     let original = fs::read(dir.join("schedule.sqlite3")).unwrap();
     assert!(Engine::open(Store::open(&dir).unwrap(), "Etc/UTC", &now(0), "bad-id").is_err());
@@ -487,7 +486,7 @@ fn newer_schema_reports_once_and_a_second_start_reports_no_recovery() {
     let dir = root.path().join("state");
     Store::open(&dir)
         .unwrap()
-        .commit(br#"{"schema":3}"#)
+        .commit(br#"{"schema":6}"#)
         .unwrap();
     for expected in [1, 0] {
         let output = Command::new(env!("CARGO_BIN_EXE_pai-schedule"))
@@ -522,18 +521,12 @@ fn newer_schema_reports_once_and_a_second_start_reports_no_recovery() {
 }
 
 /// The reviewer's P2 on #1562: after a newer store is set aside, a reminder
-/// the lamp says is set must still be said. The voice's delivery ledger is
-/// fenced to Schedule's store identity and refuses a changed one, so the
-/// empty store keeps the set-aside one's identity and goes on from its
-/// revision and ids: the ledger prepares the new reminder, and its id
-/// can't meet one the ledger already holds.
+/// the lamp says is set must still be said. Who says it knows an item by
+/// the store's identity and the item's id, so the empty store keeps the
+/// set-aside one's identity and goes on from its revision and ids: the new
+/// reminder's id can't meet one already said.
 #[test]
-fn after_a_newer_store_is_set_aside_the_delivery_ledger_prepares_a_new_reminder() {
-    const LEDGER: &str = "abcdef0123456789abcdef0123456789";
-    let correlation = |sequence| Correlation {
-        consumer_session: "consumer-one".into(),
-        sequence,
-    };
+fn after_a_newer_store_is_set_aside_a_new_reminder_comes_due_under_its_own_id() {
     let root = tempfile::tempdir().unwrap();
     let dir = root.path().join("store");
     let mut engine = Engine::open(Store::open(&dir).unwrap(), "Etc/UTC", &now(0), STORE).unwrap();
@@ -542,17 +535,13 @@ fn after_a_newer_store_is_set_aside_the_delivery_ledger_prepares_a_new_reminder(
         .unwrap();
     let first = first["id"].as_u64().unwrap();
     engine.tick(&now(1_000)).unwrap();
-    let get = Request::Get { id: first };
-    let due =
-        PendingEvidence::from_get(&get, &engine.answer(get.clone(), &now(1_000)).unwrap()).unwrap();
-    let mut ledger = DeliveryLedger::open(Memory::default(), LEDGER).unwrap();
-    ledger.prepare(&due, correlation(1)).unwrap();
+    assert_eq!(engine.counts(&now(1_000)).0, 1);
     let before = engine.revision();
     drop(engine);
-    // A later build writes schema 3 over the same store.
+    // A later build writes schema 6 over the same store.
     let mut store = Store::open(&dir).unwrap();
     let mut later: Value = serde_json::from_slice(&store.load().unwrap().unwrap()).unwrap();
-    later["schema"] = json!(3);
+    later["schema"] = json!(6);
     later["a_field_from_a_later_build"] = json!(true);
     store.commit(&serde_json::to_vec(&later).unwrap()).unwrap();
     drop(store);
@@ -567,29 +556,30 @@ fn after_a_newer_store_is_set_aside_the_delivery_ledger_prepares_a_new_reminder(
         engine.revision()
     );
     assert_eq!(engine.counts(&now(2_000)), (0, 0, 0));
-    // "Remind me", said now, is prepared for the voice to say.
+    // "Remind me", said now, comes due.
     let second = engine
         .answer(set(&engine, When::After { seconds: 1 }), &now(2_000))
         .unwrap();
     let second = second["id"].as_u64().unwrap();
     assert!(second > first);
     engine.tick(&now(3_000)).unwrap();
-    let get = Request::Get { id: second };
-    let due =
-        PendingEvidence::from_get(&get, &engine.answer(get.clone(), &now(3_000)).unwrap()).unwrap();
-    ledger.prepare(&due, correlation(2)).unwrap();
+    let due = engine
+        .answer(Request::Get { id: second }, &now(3_000))
+        .unwrap();
+    assert_eq!(due["store_id"], STORE);
+    assert_eq!(due["item"]["id"], second);
+    assert_eq!(engine.counts(&now(3_000)).0, 1);
 }
 
 /// Where the set-aside store's identity can't be read, the empty store gets a
-/// fresh one, as before, and the ledger refuses it loudly (`store_changed`)
-/// rather than taking a store it can't tell from another's.
+/// fresh one, as before, never one it can't tell from another's.
 #[test]
 fn a_set_aside_store_without_a_readable_identity_starts_fresh() {
     let root = tempfile::tempdir().unwrap();
     let dir = root.path().join("store");
     let mut store = Store::open(&dir).unwrap();
     store
-        .commit(br#"{"schema":3,"store_id":"not an id","revision":3,"next_id":4}"#)
+        .commit(br#"{"schema":6,"store_id":"not an id","revision":3,"next_id":4}"#)
         .unwrap();
     drop(store);
     let engine = Engine::open(Store::open(&dir).unwrap(), "Etc/UTC", &now(0), FRESH).unwrap();
@@ -601,7 +591,7 @@ fn a_set_aside_store_without_a_readable_identity_starts_fresh() {
 /// The reviewer's P3 on #1616: a crash after a newer store was renamed aside
 /// and before its successor was committed leaves an empty store with the kept
 /// one beside it. The next start carries the kept store's identity as the
-/// set-aside would have, so the delivery ledger still follows.
+/// set-aside would have.
 #[test]
 fn an_empty_store_beside_one_set_aside_keeps_its_identity_after_a_crash() {
     let root = tempfile::tempdir().unwrap();
@@ -609,12 +599,12 @@ fn an_empty_store_beside_one_set_aside_keeps_its_identity_after_a_crash() {
     let mut store = Store::open(&dir).unwrap();
     store
         .commit(
-            format!(r#"{{"schema":3,"store_id":"{STORE}","revision":7,"next_id":9,"items":[]}}"#)
+            format!(r#"{{"schema":6,"store_id":"{STORE}","revision":7,"next_id":9,"items":[]}}"#)
                 .as_bytes(),
         )
         .unwrap();
     // The rename happened; the carried state was never committed.
-    store.set_aside("newer-3-1791964800").unwrap();
+    store.set_aside("newer-6-1791964800").unwrap();
     assert_eq!(store.load().unwrap(), None);
     drop(store);
     let mut engine = Engine::open(Store::open(&dir).unwrap(), "Etc/UTC", &now(0), FRESH).unwrap();

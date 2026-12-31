@@ -1,0 +1,15 @@
+# Brain v3's promised ends: bus names the contract (os/docs/brain-v3-contract.md)
+# gives an end that isn't built yet. The no-orphans check passes an orphan
+# whose missing end is here, and fails when a row's end has come: the draft
+# that brings it takes its line out. The list only shrinks, and it is empty
+# before anything of Brain v3 goes to main.
+#
+# NAME<TAB>END (publisher, reader, server or caller)<TAB>the piece that brings it
+policy/decisions	reader	none on the lamp: the why tool and the rc12 SDK's apps read it until it goes on 10 January 2027 (contract 0.81)
+actions/done	reader	Bus: only pai-world's guessed ends read it, gone since 0.336; the topic and what tells it go next (#12964)
+skills/tasks	reader	Bus: only pai-peek read it, which went on 26 December; a skill's own work is on tasks/progress too (#12964)
+lamps/ask	caller	nine: pai-mind and pai-thought ask it in the next lamp-to-lamp step; until then only the acceptance run does (#13122)
+lamps/heard	reader	nine: pai-thought reads what another lamp said in the next lamp-to-lamp step (#13122)
+lamps/near	reader	nine: the minds read who is here in the next lamp-to-lamp step (#13122)
+lamps/sent	reader	nine: whoever asks lamps/ask reads who has it, with the asking step (#13122)
+lamps/speaking	reader	nine: pai-mind reads that another lamp is speaking, the first lamp-to-lamp step after Wednesday 20:00 (#13122)

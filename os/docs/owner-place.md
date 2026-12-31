@@ -9,8 +9,8 @@ after setup"), the person's own folder (`/etc/pai/person/`) and the
 reset's wipe of it, the second route's note beside a line's words (as the
 staff note, `second-voice.md`), the weather's function, and the speech
 key terms. Nothing new runs; everything is off unless
-`PAI_OWNER_PLACE=on`, which the product's `pai-cloud` and `pai-voice` units
-set since 3 Nov (the lead's yes on #4333, city level only).
+`PAI_OWNER_PLACE=on` in [`pai-cloud.service`](../deploy/product/pai-cloud.service)
+(the lead's yes on #4333, city level only).
 
 ## The app's contract
 
@@ -49,8 +49,7 @@ set since 3 Nov (the lead's yes on #4333, city level only).
   turned off or a unit drops it (#4356). The app sends it only to a lamp
   whose `can` lists it, so this is for the lamp's own sake.
 - Setting and using the place need `PAI_CLOUD=on`, `PAI_SETTINGS_CHANGE=on`
-  and `PAI_OWNER_PLACE=on` in `pai-cloud`'s unit, and `PAI_OWNER_PLACE=on`
-  in `pai-voice`'s. Clearing it needs no `PAI_OWNER_PLACE`.
+  and `PAI_OWNER_PLACE=on` in `pai-cloud`'s unit. Clearing it needs no `PAI_OWNER_PLACE`.
 
 ## The rounding
 
@@ -133,9 +132,30 @@ Every answer that uses it names the area (the weather's `place`, the
 note's instruction, the line beside the time), so the lamp can say which
 place it used (#4337).
 
+## What the mind does with it (Brain v3)
+
+`pai-setup` tells the area's name on the bus, kept (`setup/place`, contract 0.302):
+after each set and clear, and at each start of the lamp. The position stays in the
+file. `pai-mind` goes by the name alone, and by no list of words:
+
+- **While one is set, `web_search` has `here`:** the model sets it for a question about
+  where the lamp stands with no other place named (the weather, what is near). It is told
+  that an area is set, so that nobody has to be asked, and not which.
+- **`pai-mind` adds the area:** the search begins with it and the country of the time zone
+  ("Thao Dien, Thu Duc, Vietnam: rain tonight"). The model reads that search with what came,
+  so it can say where it looked. This is the only time it is told the name.
+- **None is set, or it was cleared meanwhile:** `here` isn't offered, and nothing is searched
+  for it (`no_place`). It asks them which place.
+- **Off the lamp** goes the name, to the search and to the model's provider, for such a
+  question only. The position goes nowhere. The topic itself never leaves the lamp
+  (`STAYS_ON_THE_LAMP`), and no skill reads it (`NEVER_READ`).
+- **What it says is kept** as any answer is, the area in it too.
+
 ## Not done
 
-- The Live route (`PAI_VOICE_ROUTE=gemini`) is told nothing of it.
+- With Brain v3, speech to text doesn't listen for the area's names yet, and "forget
+  everything about me" doesn't clear the place yet.
+
 - A chat begun on a line's early words (`PAI_SECOND_PREPARED`, off in the
   product) is dropped for a place question, as for a staff name.
 - No `owner.place.get`: the app shows what its last `success` said; after

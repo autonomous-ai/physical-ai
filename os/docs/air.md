@@ -19,6 +19,27 @@ as after a power cut. Every word's CRC is checked; a bad one is no value.
 sensor does not know the value yet, and it is left out. CO2 says it as
 either: for its first seconds after a start it reads 0x7FFF (lamp-4ace,
 17 Oct 18:3x), which taken as 32,767 ppm would make every start Stuffy.
+CO2 0x7FFE is no value either: on Kai (lamp-52e6) on 29 Dec a breath at
+the sensor read it three readings in a row, the sensor's top, not
+32,766 ppm.
+
+**Carbon dioxide that is not room air.** A reading whose CO2 moved
+300 ppm or more from the reading 5 s before (`watch::STEP_PPM`) is not
+room air: no room changes that fast, a breath or a puff at the sensor
+does. The loop publishes it with CO2 unknown, so `feel` is unknown, and
+keeps CO2 unknown until six readings in a row (30 s,
+`watch::CALM_READINGS`) are each within 300 ppm of the one before; a
+reading with no CO2 starts the count again. Particles, humidity and
+temperature are published as read. The journal says it once a hold:
+"carbon dioxide stepped N ppm in 5 s: not room air, held unknown". A
+room that fills slowly, in smaller steps, turns stuffy at its first
+reading of 1,200 ppm or more, with no delay. On Kai on 29 Dec a breath
+read very stuffy for 95 s, and three single jumps (one 921 to 1,354 ppm
+for one reading) read stuffy for 5 to 65 s; now the breath and the jumps
+read unknown, not stuffy (`watch::tests::a_breath_on_the_sensor_is_not_stuffy_air`,
+`one_jump_of_300_ppm_does_not_change_feel`). The breath's slow tail
+after the hold (1,627 ppm down to 1,208 over two minutes) still reads
+stuffy.
 
 **Filler, a failed name, and a cause not reproduced.** On lamp-4ace on 17
 Oct every look failed its CRC from at least 11:00 until 18:36, when the
@@ -131,11 +152,36 @@ were. Where the sensor sits in the base is the hardware team's question
 
 | Topic | Type | Kind | What |
 |---|---|---|---|
-| `air/state` | `AirState` | latest, every 5 s | PM1, PM2.5, PM4, PM10 (ug/m3), humidity (%), temperature (°C), CO2 (ppm), and `feel`: fresh (under 800 ppm), fine (to 1,200), stuffy (to 2,000), very stuffy, or unknown |
+| `air/state` | `AirState` | latest, every 5 s | PM1, PM2.5, PM4, PM10 (ug/m3), humidity (%), temperature (°C), CO2 (ppm), `dust` (PM2.5 alone) and `feel` (CO2 alone): fresh (under 800 ppm), fine (to 1,200), stuffy (to 2,000), very stuffy, or unknown; a feel turns better only 150 ppm under its edge (`AirFeel::BAND_PPM`) |
 | `diagnostics` | `Diagnostic` | every second | `air`: ok, or a warning with why the sensor does not answer ("the sensor does not answer: …" in its first three looks; then, for a sensor that has never answered since `pai-air` started, an **`ok`** report, `not fitted: no air sensor has answered since start` (the sensor is optional, so a lamp without one is well; the journal keeps `no air sensor answers on I2C bus 0 (…); looked for again every 10 min`), or `the air sensor answered but gives no reading on I2C bus 0 (…)` for one that has, by name or with a reading that failed its CRC. The self-test reads these words, kept as `watch::LOOKING`, `NOT_FITTED` (and `ABSENT`) and `NO_READING`: the first is `not_checked`, the second `not_fitted`, the third a `fail` (#1324)); the feel, CO2 and PM2.5 |
 
-The bands follow carbon dioxide because that is what a person at the desk
+The `feel` bands follow carbon dioxide because that is what a person at the desk
 feels as a stuffy room; they are round figures, not a standard.
+A feel turns worse at the edge, at once, and better only 150 ppm under it
+(`AirFeel::BAND_PPM`, V1's CO2 comfort hysteresis in
+`robots/lamp/docs/environment-sensing.md`): stuffy from 1,200 ppm is fine
+again under 1,050, very stuffy from 2,000 is stuffy under 1,850. On Kai on
+29 Dec readings every 5 s around 1,200 ppm went fine, stuffy, fine, stuffy
+within a minute; now 1,190, 1,210, 1,195, 1,205 ppm are one change
+(`watch::tests::noise_at_the_stuffy_edge_is_one_change`). `AirState::check`
+takes a feel within that band as following its CO2. The state is
+`pai-air`'s, and starts again with an unknown reading.
+
+### What the talk and the thinking know
+
+`pai-air` calls PM2.5 over 35 µg/m³ `dusty` and a reading up to 35
+`not_elevated`. A sensor that has no PM2.5 reading gives neither. A low CO2
+reading can sit beside a high dust reading.
+
+[Contract 0.362](contract/0.362.md) carries both through the world to the
+talk and the thinking. Temperature and relative humidity come from inside
+the warm base. The temperature there can be higher than in the room, so
+neither reading gives the room's conditions.
+
+Without a current reading, only an up-to-date `robot/health` report from
+the air part that says “not fitted” at level `ok` tells the models that
+there is no air sensor. Otherwise they know only that they cannot tell
+how the air is right now.
 
 ## On the lamp
 
@@ -150,10 +196,9 @@ lamp-4ace since 2026-10-14 17:43: CO2 1,856 to 1,872 ppm ("stuffy"), PM2.5
 
 ## What the creature does with it
 
-See [creature.md](creature.md). The voice's part, behind
-`PAI_AIR_FACTS=on` in its unit (off unless set, and set in the product's
-voice unit; `crates/voice/src/air_told.rs`;
-on lamp-4ace since 2026-10-14, 18:46, when the room read 1,560 ppm, "stuffy";
+See [creature.md](creature.md). The voice's own part went with its
+own chat (24 Dec 2026): the mind reads the air from `world/state`. What follows is
+how the voice did it (on lamp-4ace since 2026-10-14, 18:46, when the room read 1,560 ppm, "stuffy";
 first told at 19:45 that evening, beside a played request for a story, and
 the model ended the story with "By the way, the air here is getting pretty
 stale; should we open a window for some fresh air?"):
@@ -178,7 +223,8 @@ and on the second route
 `the_air_now_is_told_beside_every_request_after_the_note`. The quiet droop and the light a shade dimmer,
 and since 25 Oct one short line with them, are the Stuffy air skill
 (`skills/stuffy-air`, #1021, `docs/skills.md`), available separately
-since #10603.
+since #10603 and a core skill in the product's install again since 30 Dec
+(the PM, #13165 c8205931251).
 With `PAI_SKILL_SAY_WAITS=on` beside this switch (#8773, off unless set;
 [switches.md](switches.md)), that skill's own line ("maybe open a window")
 said whole counts as the note told, for the same three hours: the voice's
@@ -196,40 +242,42 @@ Tests:
 the voice's loop
 `the_stuffy_air_skills_line_said_whole_is_told_to_the_provider_worker`.
 
-The PM figures are read by two skills (#1684, `docs/skills.md`). Smoky air
+The PM readings inform two skills (#1684, `docs/skills.md`). Smoky air
 (`skills/smoky-air`), installed but off until measured
 (`install::PRODUCT_SKILLS_OFF`), says one exact line when PM2.5 jumps by
-100 µg/m³ within three minutes to 150 or more. Dusty air
-(`skills/dusty-air`), available separately since #10603 with V1's numbers
-(the lead: V1's 35 µg/m³, the US EPA's edge of "Unhealthy for Sensitive
-Groups", not tuned to an office's readings), says one short line of its
-own words when PM2.5 has been over 35 for five minutes; again only after
-five minutes under 30, never at night or during a talk. Neither is a smoke alarm: the sensor has no VOC,
+100 µg/m³ within three minutes to 150 or more. Stuffy air
+(`skills/stuffy-air`) speaks of dust too. Its `when` sentence asks
+the thinking to pick a useful moment for somebody at the desk. The world
+passes on the sensor's word for dust independently of CO2. A dust reading
+alone starts no speech and there is no dust timer or shared pause.
+Neither is a smoke alarm: the sensor has no VOC,
 gas or carbon monoxide reading, and (as #1684's design reads Sensirion's
 datasheet, not yet confirmed) it counts no particle under about 0.3 µm,
 which fresh flame makes.
 
 Their words never say fire, alarm or smoke alarm: Smoky air's line is
 "The air reads like smoke. If something's burning, please check it.", and
-Dusty air's note asks for one short, casual sentence that the air has
-turned dusty, with no numbers and no window advice, saying it can't tell
-where the dust comes from. Neither has a `[stop]`, so a passing "stop"
+Stuffy air asks for one short sentence about the fine dust at the desk.
+Neither has a `[stop]`, so a passing "stop"
 said to the lamp cannot snooze them (#1837's P3). Smoky air's numbers are
 provisional: four of its cases (kettle steam, toast, a candle blown
 out, a match) are placeholders, to be replaced by the real recording
 (#1684), and the numbers are set again from those traces.
 
-### Smoky air and Dusty air on a trial lamp
+### Smoky air on a trial lamp
 
-Smoky air is off unless put on. Dusty air is available separately.
+Smoky air is off unless put on.
 `lamp-update install` and a round write it disabled, `enabled = false`
 above its `skill.toml` (`install::PRODUCT_SKILLS_OFF`), and there is no
 switch to turn on. It says `kind = "core"`, so `pai-skills install`
 refuses it ("a core skill comes with the lamp"). For a trial, as root on
-the lamp, copy the folder's own files over the installed ones, which
-`pai-skills` looks at every 2 s:
+the lamp, copy the folder's own files over the installed ones, then say the
+folder on the bus's `skills/folder` (#10709), so `pai-skills` loads it
+within 2 s (a copy by hand is otherwise loaded at lamp-update's next round,
+at most 15 minutes, or a restart):
 
     cp skills/smoky-air/skill.toml skills/smoky-air/SKILL.md /var/lib/pai/skills/smoky-air/
+    /opt/pai/skills/current/pai-skills say-folder
 
 `pai-skills list` then shows it enabled. With no air sensor, publish `air/state`
 by hand, as Stuffy air's check did
@@ -249,12 +297,12 @@ not recordings.
 **In the tests** (`cargo test -p pai-skills air_traces`) each is replayed
 through both shipped skills in virtual time. With the present numbers:
 
-| Trace | Smoky air | Dusty air |
+| Trace | Smoky air | Stuffy air, dust |
 |---|---|---|
-| Smoke: 12 µg/m³ up to 480 within a minute, 5 minutes there | Speaks once, 230 s in | Speaks once, 485 s in, 5 minutes after 35 (#9608) |
-| Dust: up to 180 over 20 minutes, 65 minutes there | Nothing | Speaks once, 645 s in, 5 minutes after 35 |
-| A cooking spike: up to 300 in 90 s, a minute there, down in 2 | **Speaks once, 255 s in**, as its design allows for a pan | Nothing: over 35 for 250 s, under its 5 minutes |
-| A slow rise: 20 up to 200 over 90 minutes | Nothing | Speaks once, 1,055 s in, 5 minutes after 35 |
+| Smoke: 12 µg/m³ up to 480 within a minute, 5 minutes there | Speaks once, 230 s in | No sensor trigger |
+| Dust: up to 180 over 20 minutes, 65 minutes there | Nothing | No sensor trigger |
+| A cooking spike: up to 300 in 90 s, a minute there, down in 2 | **Speaks once, 255 s in**, as its design allows for a pan | No sensor trigger |
+| A slow rise: 20 up to 200 over 90 minutes | Nothing | No sensor trigger |
 
 The cooking spike is over 150 for 165 s, and Smoky air's rule tells a spike
 from smoke only by its being over 150 for under 30 s. Its numbers stay as
@@ -296,8 +344,7 @@ nothing):
   app's air readout (pai-cloud's `environment.status`, #9608,
   [cloud.md](cloud.md)) shows its figures. Its CO2 is "not known", so
   Stuffy air neither starts nor ends a spell on it. If Smoky air runs, the
-  lamp says its line aloud once; on the smoke Dusty air says its own once
-  too, 485 s in.
+  lamp says its line aloud once. A replay alone never schedules Dusty air.
 
 Not run on a lamp yet: it was checked on a Mac against the real
 `pai-skills` and `pai-bus`, with stand-ins for systemd, the journal and

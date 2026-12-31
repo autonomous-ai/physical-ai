@@ -20,9 +20,10 @@ def put(path, value):
 
 
 def bus(root, topic, **payload):
+    new = (root / "var/lib/pai-memory").exists()
     head = {
         "topic": topic,
-        "source": "actions" if topic.startswith("speaker") else "voice",
+        "source": ("volume" if new else "actions") if topic.startswith("speaker") else "voice",
         "enc": "json",
         "kind": "latest",
         "at_unix_ms": 10000,
@@ -77,12 +78,12 @@ class Check(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name).resolve()
         seed(self.root, True)
-        seed(self.root, False)
         self.db = self.root / "var/lib/pai-memory/memory-days.sqlite3"
         clock = patch.object(probe.time, "time_ns", return_value=10000000000)
         clock.start()
         self.addCleanup(clock.stop)
         self.before = probe.capture(self.root, "before", KEY)
+        seed(self.root, False)
         self.assertEqual(probe.compare(self.before, self.before), [])
 
     def check(self, key=KEY):

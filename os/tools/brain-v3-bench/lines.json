@@ -1,0 +1,122 @@
+{
+  "about": "The A/B bench's played lines, in order. say: what the Mac plays (a list is taken by round, 1 = the first). expect: what the answer must hold, checked on the lamp against voice/said; only the verdict leaves it. act: what must be done, read from the bus or the parts' own lines. The reminder line goes last: the round waits for it to come due. carry: a reminder set at the end of an A round that falls due in the next B round, after B's recorder has started: the B round waits for it before its own lines, and counts how often it is said and the outcome of its impulse (#11876, the due reminder said once). live: the 20-minute real-use pass (bench.py live), on whichever arm the lamp runs: then is played once the lamp has read the task back and gone quiet; window_s is how long the line's acts and news are looked for.",
+  "lines": [
+    {
+      "id": "time",
+      "say": "Hey Lamp, what time is it?",
+      "expect": {
+        "said_time": true
+      }
+    },
+    {
+      "id": "posture",
+      "say": "Hey Lamp, are you standing or folded?",
+      "expect": {
+        "posture": true,
+        "said_any": [
+          "stand",
+          "upright",
+          "fold",
+          "tucked",
+          "lying",
+          "down"
+        ]
+      }
+    },
+    {
+      "id": "light",
+      "say": [
+        "Hey Lamp, make your light a little warmer.",
+        "Hey Lamp, make your light a little cooler."
+      ],
+      "expect": {
+        "act": "light"
+      }
+    },
+    {
+      "id": "look",
+      "say": "Hey Lamp, look at me.",
+      "expect": {
+        "act": "look"
+      }
+    },
+    {
+      "id": "fact",
+      "say": "Hey Lamp, what is the capital of Australia?",
+      "expect": {
+        "said_any": [
+          "canberra"
+        ]
+      }
+    },
+    {
+      "id": "reminder",
+      "say": "Hey Lamp, remind me in one minute to stretch.",
+      "expect": {
+        "act": "reminder",
+        "reminder_words": [
+          "stretch"
+        ],
+        "due_within_s": 110
+      }
+    }
+  ],
+  "carry": {
+    "id": "carry",
+    "say": "Hey Lamp, remind me in five minutes to drink some water.",
+    "expect": {
+      "act": "reminder",
+      "carry": true,
+      "reminder_words": [
+        "water"
+      ],
+      "due_after_s": 300
+    }
+  },
+  "live": [
+    {
+      "id": "time",
+      "say": "Hey Lamp, what time is it?",
+      "expect": {
+        "said_time": true
+      }
+    },
+    {
+      "id": "light",
+      "say": [
+        "Hey Lamp, make your light a little warmer.",
+        "Hey Lamp, make your light a little cooler."
+      ],
+      "expect": {
+        "act": "light"
+      }
+    },
+    {
+      "id": "reminder",
+      "say": "Hey Lamp, remind me in two minutes to stretch.",
+      "expect": {
+        "act": "reminder",
+        "reminder_words": [
+          "stretch"
+        ],
+        "due_within_s": 150
+      }
+    },
+    {
+      "id": "look",
+      "say": "Hey Lamp, look at me.",
+      "expect": {
+        "act": "look"
+      }
+    },
+    {
+      "id": "task",
+      "say": "Hey Lamp, ask Hermes to write a two line poem about the evening.",
+      "then": "Yes, go ahead.",
+      "expect": {
+        "act": "task",
+        "window_s": 180
+      }
+    }
+  ]
+}

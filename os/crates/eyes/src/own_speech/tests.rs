@@ -1,5 +1,4 @@
 use super::*;
-use crate::mesh::Heard;
 use crate::speaking::Mouths;
 use pai_msgs::SpeakingState;
 
@@ -84,31 +83,8 @@ fn the_model_path_is_the_product_one_unless_set() {
     );
 }
 
-/// The switch off: `feed_heard` touches nothing, so the gate, the mesh's
-/// own gate and anything else reading `Heard` see `voice/heard`'s line
-/// exactly as before, at every look.
-#[test]
-fn off_the_line_stays_voice_heard_exactly_as_before() {
-    let mut heard = Heard::default();
-    let mut twin = Heard::default();
-    for (finished, request, at) in [
-        (false, 7, 1_000_000),
-        (true, 7, 4_000_000),
-        (false, 8, 9_000_000),
-    ] {
-        heard.words(finished, Some(request), at);
-        twin.words(finished, Some(request), at);
-    }
-    for now_us in (0..15_000_000u64).step_by(50_000) {
-        feed_heard(None, &mut heard, now_us.saturating_sub(300_000), now_us);
-        assert_eq!(format!("{heard:?}"), format!("{twin:?}"));
-        assert_eq!(heard.speech(now_us), twin.speech(now_us), "{now_us}");
-        assert_eq!(heard.hears(now_us), twin.hears(now_us), "{now_us}");
-    }
-}
-
-/// On, the eyes' own spans at the look's frame are the line, whatever
-/// `voice/heard` said, and the look tells the detector it was made.
+/// The eyes' own span at the look's frame is the line, from where it began,
+/// and the look tells the detector it was made.
 #[test]
 fn on_the_line_is_the_eyes_own_spans_at_the_frame() {
     let shared = Shared::default();
@@ -119,143 +95,21 @@ fn on_the_line_is_the_eyes_own_spans_at_the_frame() {
         spans.open(5_000_000, 8_000_000);
         spans.paused();
     });
-    let mut heard = Heard::default();
-    heard.words(false, Some(1), 3_000_000);
-    let own = Some(&shared);
-    let mut line = |look_us: u64, now_us: u64| {
-        feed_heard(own, &mut heard, look_us, now_us);
-        heard.speech(now_us)
-    };
-    assert!(!line(900_000, 3_100_000));
-    assert!(line(1_500_000, 3_100_000));
-    // voice/heard has a line here; the eyes heard none.
-    assert!(!line(3_100_000, 3_100_000));
-    assert!(!line(4_999_999, 9_000_000));
+    let line = |look_us: u64, now_us: u64| shared.heard_at_look(look_us, now_us).line();
+    assert_eq!(line(900_000, 3_100_000), None);
+    assert_eq!(line(1_500_000, 3_100_000), Some(1_000_000));
+    assert_eq!(line(3_100_000, 3_100_000), None);
+    assert_eq!(line(4_999_999, 9_000_000), None);
     // The open span covers its start as far as it has come; in its pause,
     // nothing past that.
-    assert!(line(5_000_000, 5_100_000));
-    assert!(line(7_000_000, 7_100_000));
-    assert!(!line(8_000_000, 8_100_000));
+    assert_eq!(line(5_000_000, 5_100_000), Some(5_000_000));
+    assert_eq!(line(7_000_000, 7_100_000), Some(5_000_000));
+    assert_eq!(line(8_000_000, 8_100_000), None);
     // The talk going on, later looks are in it too.
     shared.with(|spans| spans.voiced(8_050_000));
-    assert!(line(8_200_000, 8_300_000));
+    assert_eq!(line(8_200_000, 8_300_000), Some(5_000_000));
     assert!(shared.looking(8_300_000));
     assert!(!shared.looking(8_300_000 + LOOKS_GONE_US));
-    // The ASD gate stays open after a heard look, as after a finished line.
-    assert!(heard.hears(8_300_000 + crate::mesh::AFTER_LINE_US));
-}
-
-/// The voice's own speech parts join the line: a part from its first
-/// `speaking` mark to the first mark that is not, held VOICE_HOLD_US past;
-/// one going on covers every later time until its marks stop.
-#[test]
-fn the_voices_own_parts_join_the_line() {
-    let mut spans = Spans::default();
-    spans.voice_mark(false, 500_000);
-    spans.voice_mark(true, 1_000_000);
-    spans.voice_mark(true, 1_080_000);
-    spans.voice_mark(false, 2_000_000);
-    assert!(!spans.speech_at(999_999));
-    assert!(spans.speech_at(1_500_000));
-    assert!(spans.speech_at(2_000_000 + VOICE_HOLD_US));
-    assert!(!spans.speech_at(2_000_001 + VOICE_HOLD_US));
-    // A part going on.
-    for at in (5_000_000..=7_000_000u64).step_by(100_000) {
-        spans.voice_mark(true, at);
-    }
-    assert!(spans.speech_at(7_000_000));
-    // Its marks stop: it ends where they did.
-    spans.voice_gone(7_000_000);
-    assert!(spans.speech_at(7_000_000 + VOICE_HOLD_US));
-    assert!(!spans.speech_at(7_000_001 + VOICE_HOLD_US));
-    // And the eyes' own spans beside them.
-    spans.open(9_000_000, 9_500_000);
-    spans.paused();
-    assert!(spans.speech_at(9_200_000));
-    assert!(!spans.voice_at(9_200_000));
-}
-
-/// A look the voice heard and the eyes did not is in the line too.
-#[test]
-fn a_look_the_voice_heard_is_in_the_line() {
-    let shared = Shared::default();
-    shared.with(|spans| {
-        spans.voice_mark(true, 1_000_000);
-        spans.voice_mark(false, 1_400_000);
-    });
-    let mut heard = Heard::default();
-    feed_heard(Some(&shared), &mut heard, 1_200_000, 1_300_000);
-    assert!(heard.speech(1_300_000));
-    feed_heard(Some(&shared), &mut heard, 3_000_000, 3_100_000);
-    assert!(!heard.speech(3_100_000));
-}
-
-#[test]
-fn fewer_windows_in_a_row_than_the_onset_open_nothing() {
-    let short = ONSET_WINDOWS as usize - 1;
-    let mut probabilities = Vec::new();
-    for _ in 0..5 {
-        probabilities.extend(vec![0.99; short]);
-        probabilities.extend([0.0, 0.0]);
-    }
-    let (spans, _) = spans_of(&probabilities);
-    assert!(spans.is_empty(), "{spans:?}");
-}
-
-#[test]
-fn the_onset_opens_a_span_from_its_first_window_less_pre() {
-    let mut probabilities = vec![0.0; 10];
-    probabilities.extend(vec![0.99; ONSET_WINDOWS as usize]);
-    let (spans, state) = spans_of(&probabilities);
-    // The first speech window starts at 320 ms.
-    let from_us = 10 * WINDOW_US - PRE_US;
-    assert_eq!(spans, vec![(from_us / 1_000, u64::MAX)]);
-    assert!(state.is_open());
-    assert!(state.speech_at(from_us));
-    assert!(!state.speech_at(from_us - 1));
-}
-
-#[test]
-fn a_window_between_the_bars_keeps_a_span_but_opens_none() {
-    let between = (ON_BAR + OFF_BAR) / 2.0;
-    let (spans, _) = spans_of(&[between; 20]);
-    assert!(spans.is_empty());
-    let mut probabilities = vec![0.99; ONSET_WINDOWS as usize];
-    probabilities.extend([between; 20]);
-    let (spans, state) = spans_of(&probabilities);
-    assert_eq!(spans.len(), 1);
-    assert!(state.is_open());
-}
-
-#[test]
-fn a_pause_shorter_than_the_hangover_is_inside_the_span() {
-    let pause = (HANGOVER_US / WINDOW_US) as usize - 1;
-    let mut probabilities = vec![0.99; 5];
-    probabilities.extend(vec![0.0; pause]);
-    probabilities.extend(vec![0.99; 5]);
-    probabilities.extend(vec![0.0; 30]);
-    let (spans, _) = spans_of(&probabilities);
-    assert_eq!(spans.len(), 1, "{spans:?}");
-    // It ends TAIL_BACK_US before the last speech window's end (window 5 + pause + 5).
-    let last_end_ms = ((5 + pause + 5) as u64 * WINDOW_US) / 1_000;
-    assert_eq!(spans[0], (0, last_end_ms - TAIL_BACK_US / 1_000));
-}
-
-#[test]
-fn a_pause_as_long_as_the_hangover_ends_the_span() {
-    let pause = (HANGOVER_US / WINDOW_US) as usize + 4;
-    let mut probabilities = vec![0.0; 8];
-    probabilities.extend(vec![0.99; 5]);
-    probabilities.extend(vec![0.0; pause]);
-    probabilities.extend(vec![0.99; 5]);
-    let (spans, _) = spans_of(&probabilities);
-    assert_eq!(spans.len(), 2, "{spans:?}");
-    let first_end_ms = (13 * WINDOW_US - TAIL_BACK_US) / 1_000;
-    assert_eq!(spans[0], ((8 * WINDOW_US - PRE_US) / 1_000, first_end_ms));
-    // The second starts at its first window less PRE_US, never before the
-    // first one's end.
-    let second_from_ms = ((13 + pause) as u64 * WINDOW_US - PRE_US) / 1_000;
-    assert_eq!(spans[1].0, second_from_ms.max(first_end_ms));
 }
 
 /// A look in a pause asked before the talk comes back reads no speech; the
@@ -278,11 +132,11 @@ fn a_look_in_a_pause_reads_speech_once_the_talk_comes_back() {
         push(0.0, &mut spans);
     }
     assert!(spans.is_open());
-    assert!(!spans.speech_at(pause_look_us));
+    assert!(spans.span_at(pause_look_us).is_none());
     for _ in 0..5 {
         push(0.99, &mut spans);
     }
-    assert!(spans.speech_at(pause_look_us));
+    assert!(spans.span_at(pause_look_us).is_some());
 }
 
 /// #10076's HOLD P3: while its newest window is speech an open span covers
@@ -294,20 +148,20 @@ fn an_open_span_goes_on_past_its_newest_window_only_for_the_gap() {
     let mut spans = Spans::default();
     spans.open(1_000_000, 1_500_000);
     for at_us in [1_200_000, 1_500_000, 1_500_000 + GAP_US] {
-        assert!(spans.speech_at(at_us), "{at_us}");
+        assert!(spans.span_at(at_us).is_some(), "{at_us}");
         assert_eq!(spans.span_at(at_us), Some(1_000_000), "{at_us}");
     }
-    assert!(!spans.speech_at(1_500_001 + GAP_US));
+    assert!(spans.span_at(1_500_001 + GAP_US).is_none());
     assert_eq!(spans.span_at(1_500_001 + GAP_US), None);
     assert!(spans.is_open(), "the thread ends it, not the ask");
     // The next speech window moves the bound on.
     spans.voiced(1_532_000);
-    assert!(spans.speech_at(1_532_000 + GAP_US));
-    assert!(!spans.speech_at(1_532_001 + GAP_US));
+    assert!(spans.span_at(1_532_000 + GAP_US).is_some());
+    assert!(spans.span_at(1_532_001 + GAP_US).is_none());
     // In a pause, only to its end so far.
     spans.paused();
-    assert!(spans.speech_at(1_531_999));
-    assert!(!spans.speech_at(1_532_000));
+    assert!(spans.span_at(1_531_999).is_some());
+    assert!(spans.span_at(1_532_000).is_none());
 }
 
 #[test]
@@ -315,11 +169,11 @@ fn spans_older_than_kept_are_let_go() {
     let mut spans = Spans::default();
     spans.close(0, 1_000_000, 2_000_000);
     spans.close(3_000_000, 4_000_000, 4_000_000);
-    assert!(spans.speech_at(500_000));
+    assert!(spans.span_at(500_000).is_some());
     // At 12.5 s the first (ended at 1 s) is past KEPT_US; the second isn't.
     spans.close(11_000_000, 12_000_000, 1_000_000 + KEPT_US + 1_500_000);
-    assert!(!spans.speech_at(500_000), "{:?}", spans.closed);
-    assert!(spans.speech_at(3_500_000));
+    assert!(spans.span_at(500_000).is_none(), "{:?}", spans.closed);
+    assert!(spans.span_at(3_500_000).is_some());
 }
 
 /// Blocks in, spans out: a second of talk after half a second of silence
@@ -342,9 +196,9 @@ fn the_feed_times_windows_by_the_blocks_and_makes_spans() {
     assert_eq!(from, t0 + 512_000 - PRE_US);
     // The last window with any of the talk: [1472, 1504) ms, half loud.
     assert_eq!(end, t0 + 1_504_000 - TAIL_BACK_US);
-    assert!(spans.speech_at(t0 + 1_000_000));
-    assert!(!spans.speech_at(t0 + 512_000 - PRE_US - 1));
-    assert!(!spans.speech_at(t0 + 1_504_000 - TAIL_BACK_US));
+    assert!(spans.span_at(t0 + 1_000_000).is_some());
+    assert!(spans.span_at(t0 + 512_000 - PRE_US - 1).is_none());
+    assert!(spans.span_at(t0 + 1_504_000 - TAIL_BACK_US).is_none());
     // 78 whole windows came; read in bursts of 4, the last 2 still wait.
     assert_eq!(feed.windows, 76);
     assert!(feed.flush(&mut spans));
@@ -626,8 +480,8 @@ fn after_a_hold_no_span_starts_before_reading_began_again() {
     }
     assert!(spans.is_open());
     assert_eq!(spans.open_from_us().unwrap(), t);
-    assert!(!spans.speech_at(t - 50_000));
-    assert!(spans.speech_at(t + 10_000));
+    assert!(spans.span_at(t - 50_000).is_none());
+    assert!(spans.span_at(t + 10_000).is_some());
 }
 
 /// The tuned settings by what they do, in numbers, so moving any of them
@@ -665,16 +519,6 @@ fn the_tuned_settings_do_what_was_tuned() {
     assert_eq!(spans, vec![(0, 96)]);
 }
 
-/// A voice part holds a look 0.5 s past its end, and not a microsecond more.
-#[test]
-fn a_voice_part_holds_half_a_second() {
-    let mut spans = Spans::default();
-    spans.voice_mark(true, 1_000_000);
-    spans.voice_mark(false, 2_000_000);
-    assert!(spans.voice_at(2_500_000));
-    assert!(!spans.voice_at(2_500_001));
-}
-
 /// Looks may begin before the first block: the first span still starts no
 /// earlier than the stream's first window.
 #[test]
@@ -684,34 +528,6 @@ fn the_first_span_starts_no_earlier_than_the_stream() {
     let t0 = 1_000_000_000;
     give(&mut feed, &mut spans, t0, 0, &[true; 10]);
     assert_eq!(spans.open_from_us().unwrap(), t0);
-}
-
-/// The voice's marks as the detector's thread takes them: a restarted voice
-/// ends the part going on at its message; marks that stop end it at the
-/// last one once a second has passed with none; and meanwhile it covers no
-/// look past its last mark and the hold (review P3).
-#[test]
-fn the_voices_marks_restart_and_stop() {
-    let mut spans = Spans::default();
-    spans.voice_message(false, Some(true), 1_000_000);
-    spans.voice_message(false, Some(true), 1_100_000);
-    // Marks stop while speaking: covered to the last mark and the hold only.
-    assert!(spans.voice_at(1_100_000 + VOICE_HOLD_US));
-    assert!(!spans.voice_at(1_100_001 + VOICE_HOLD_US));
-    spans.voice_quiet(1_100_000, 1_100_000 + VOICE_MARKS_GONE_US - 1);
-    assert!(spans.voice_from_us.is_some());
-    spans.voice_quiet(1_100_000, 1_100_000 + VOICE_MARKS_GONE_US);
-    assert!(spans.voice_from_us.is_none());
-    assert_eq!(spans.voice_parts.back(), Some(&(1_000_000, 1_100_000)));
-    // A restarted voice: the part going on ends at its message, and its
-    // mark starts the next.
-    spans.voice_message(false, Some(true), 5_000_000);
-    spans.voice_message(true, Some(true), 5_300_000);
-    assert_eq!(spans.voice_parts.back(), Some(&(5_000_000, 5_300_000)));
-    assert_eq!(spans.voice_from_us, Some(5_300_000));
-    // A message that does not parse changes nothing but the restart.
-    spans.voice_message(false, None, 5_400_000);
-    assert_eq!(spans.voice_from_us, Some(5_300_000));
 }
 
 #[test]
@@ -742,7 +558,6 @@ fn the_spans_reach_the_speaking_read() {
         spans.open(0, 100_000);
         spans.close(0, 2_500_000, 2_500_000);
     });
-    let mut heard = Heard::default();
     let mut mouths = Mouths::heard_for_tests(false);
     let marks = [
         (0.0, 0.0),
@@ -755,8 +570,7 @@ fn the_spans_reach_the_speaking_read() {
         .map(|look| {
             let at_us = look * 250_000;
             mouths.set_head_moved(Some(false), 0);
-            feed_heard(Some(&shared), &mut heard, at_us, at_us);
-            mouths.set_line_heard(heard.speech(at_us));
+            mouths.set_heard(shared.heard_at_look(at_us, at_us));
             let open = [0.003, 0.03, 0.004, 0.022, 0.002, 0.035][look as usize % 6];
             mouths
                 .judge_with_diagnostics(1, &marks, Some(5.0), Some(open), at_us)
@@ -772,6 +586,111 @@ fn the_spans_reach_the_speaking_read() {
         said[10..].iter().all(|state| *state != SpeakingState::Yes),
         "{said:?}"
     );
+}
+
+/// A moving mouth's `speaking` at looks 200 ms apart over `seconds` of sound,
+/// each on a picture taken 100 ms before: somebody talks where `talks` says
+/// (by the 20 ms block), and the block is held, or never comes, where `gone`
+/// says.
+fn a_mouth_that_moves(
+    seconds: u64,
+    talks: impl Fn(u64) -> bool,
+    held: impl Fn(u64) -> bool,
+    gone: impl Fn(u64) -> bool,
+) -> Vec<(u64, SpeakingState)> {
+    let shared = Shared::default();
+    let mut feed = feed();
+    let mut mouths = Mouths::heard_for_tests(false);
+    let marks = [
+        (0.0, 0.0),
+        (20.0, 0.0),
+        (10.0, 10.0),
+        (0.0, 20.0),
+        (20.0, 20.0),
+    ];
+    let (t0, mut last_us, mut said) = (1_000_000_000, 0, Vec::new());
+    for k in 0..seconds * 50 {
+        let now_us = t0 + (k + 1) * 20_000;
+        if gone(k) {
+            feed.quiet_since(last_us, now_us, &mut &shared);
+        } else {
+            last_us = now_us;
+            let pcm = block(talks(k));
+            feed.take(&pcm, k, now_us, false, false, held(k), &mut &shared);
+        }
+        if k % 10 == 9 {
+            let look = k / 10;
+            mouths.set_head_moved(Some(false), 0);
+            mouths.set_heard(shared.heard_at_look(now_us - 100_000, now_us));
+            let open = [0.003, 0.03, 0.004, 0.022, 0.002, 0.035][look as usize % 6];
+            let (speaking, _) =
+                mouths.judge_with_diagnostics(1, &marks, Some(5.0), Some(open), now_us);
+            said.push(((k + 1) * 20, speaking.state));
+        }
+    }
+    said
+}
+
+/// The one answer between `from` and `until`, in ms.
+fn between(said: &[(u64, SpeakingState)], from: u64, until: u64) -> SpeakingState {
+    let mut states = (said.iter())
+        .filter(|(at, _)| (from..until).contains(at))
+        .map(|(_, state)| *state);
+    let first = states.next().unwrap();
+    assert!(
+        states.all(|state| state == first),
+        "{from}..{until}: {said:?}"
+    );
+    first
+}
+
+/// #12964: while the lamp speaks the sound isn't read, so nobody can say
+/// whether a mouth that moves is speaking. It was `no`.
+#[test]
+fn a_mouth_that_moves_while_the_lamp_speaks_is_not_known() {
+    let lamp = |k: u64| (150..250).contains(&k);
+    for talks in [false, true] {
+        let said = a_mouth_that_moves(7, |_| talks, lamp, |_| false);
+        let listening = if talks {
+            SpeakingState::Yes
+        } else {
+            SpeakingState::No
+        };
+        assert_eq!(between(&said, 2_000, 3_000), listening, "{talks}");
+        assert_eq!(between(&said, 3_200, 5_000), SpeakingState::Unknown);
+        assert_eq!(between(&said, 5_400, 7_000), listening, "{talks}");
+    }
+}
+
+/// #12964: a mute, or `pai-sound` begun again, in the middle of what
+/// somebody says.
+#[test]
+fn a_mouth_that_moves_after_the_sound_was_gone_is_not_known() {
+    let said = a_mouth_that_moves(7, |_| true, |_| false, |k| (150..250).contains(&k));
+    assert_eq!(between(&said, 2_000, 3_000), SpeakingState::Yes);
+    assert_eq!(between(&said, 3_400, 5_000), SpeakingState::Unknown);
+    assert_eq!(between(&said, 5_400, 7_000), SpeakingState::Yes);
+}
+
+/// The looks come before the sound of their moment is read, 4 windows at a
+/// time: in a quiet room that is still nobody, never not listening.
+#[test]
+fn between_two_bursts_the_eyes_still_listen() {
+    let shared = Shared::default();
+    let mut feed = feed();
+    let t0 = 1_000_000_000;
+    for k in 0..200u64 {
+        let now_us = t0 + (k + 1) * 20_000;
+        feed.take(&block(false), k, now_us, false, false, false, &mut &shared);
+        let heard = shared.heard_at_look(now_us, now_us);
+        // Until the first burst is read, nothing was.
+        let wanted = if k < 6 {
+            Heard::NotListening
+        } else {
+            Heard::Nobody
+        };
+        assert_eq!(heard, wanted, "{k}");
+    }
 }
 
 #[test]
@@ -973,119 +892,6 @@ fn the_detector_gives_tracts_numbers_for_the_same_file() {
 
 fn cached_model() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.cache/speech/silero_vad_16k_op15.onnx")
-}
-
-/// SPAN's line is the voice's line too, from its request's first speech
-/// mark to VOICE_HOLD_US past its last, joined with the eyes' own span at
-/// the earlier start: a pause mark changes nothing, a new request starts a
-/// new line, and a voice that restarted drops it.
-#[test]
-fn the_span_line_joins_the_voices_line_from_its_requests_first_mark() {
-    let mut spans = Spans::default();
-    assert_eq!(spans.span_at(1_000_000), None);
-    spans.voice_line_mark(false, Some((true, 7)), 1_000_000);
-    spans.voice_line_mark(false, Some((false, 7)), 1_300_000);
-    spans.voice_line_mark(false, Some((true, 7)), 1_600_000);
-    assert_eq!(spans.span_at(999_999), None);
-    assert_eq!(spans.span_at(1_300_000), Some(1_000_000));
-    assert_eq!(spans.span_at(1_600_000 + VOICE_HOLD_US), Some(1_000_000));
-    assert_eq!(spans.span_at(1_600_001 + VOICE_HOLD_US), None);
-    // The eyes' own span beside it: the earlier start.
-    spans.open(1_200_000, 1_900_000);
-    assert_eq!(spans.span_at(1_500_000), Some(1_000_000));
-    spans.open(900_000, 1_900_000);
-    assert_eq!(spans.span_at(1_500_000), Some(900_000));
-    // Its own span alone past the voice's hold, while it goes on.
-    spans.voiced(2_100_000);
-    assert_eq!(spans.span_at(2_200_000), Some(900_000));
-    // It ends; a new request is a new line.
-    spans.close(900_000, 1_900_000, 2_300_000);
-    assert_eq!(spans.span_at(2_300_000), None);
-    spans.voice_line_mark(false, Some((true, 8)), 3_000_000);
-    assert_eq!(spans.span_at(3_100_000), Some(3_000_000));
-    // A message that does not parse changes nothing; a restarted voice
-    // drops the line.
-    spans.voice_line_mark(false, None, 3_200_000);
-    assert_eq!(spans.span_at(3_200_000), Some(3_000_000));
-    spans.voice_line_mark(true, None, 3_300_000);
-    assert_eq!(spans.span_at(3_300_000), None);
-}
-
-/// The live fault this fixes (lamp-vision-evals `attention-next-20261210/`,
-/// 9 and 10 Dec quiet runs): with PAI_EYES_SPEECH_OWN the look's own thread
-/// reads no voice/activity, so `mesh::Heard::span` had only the eyes' own
-/// span and a look only the voice held was `no`. Now the voice's line reaches
-/// SPAN through `feed_heard`, with its start as the veto's.
-#[test]
-fn a_look_only_the_voices_line_holds_reaches_spans_line() {
-    let shared = Shared::default();
-    // The marks as the detector's thread takes them off voice/activity.
-    shared.with(|spans| {
-        spans.voice_activity(false, Some((true, 3)), 1_000_000, true);
-        spans.voice_activity(false, Some((true, 3)), 1_400_000, true);
-        spans.voice_activity(false, Some((false, 3)), 1_480_000, true);
-    });
-    let mut heard = Heard::default();
-    feed_heard(Some(&shared), &mut heard, 1_700_000, 1_750_000);
-    // The line gate and SPAN's line both hold the look, from the request's
-    // first mark (the veto's start).
-    assert!(heard.speech(1_750_000));
-    assert_eq!(heard.span(1_750_000), Some(1_000_000));
-    feed_heard(Some(&shared), &mut heard, 2_000_000, 2_050_000);
-    assert_eq!(heard.span(2_050_000), None);
-}
-
-/// Review P2 of a510291b0c: SPAN's voice line needs PAI_EYES_HEARD_ACTIVITY,
-/// as without the eyes' own detector. With it off, the voice's parts still
-/// gate the line, but SPAN's line is the eyes' own spans alone, as before.
-#[test]
-fn with_heard_activity_off_the_voices_line_is_not_joined() {
-    for line in [false, true] {
-        let shared = Shared::default();
-        shared.with(|spans| {
-            spans.voice_activity(false, Some((true, 3)), 1_000_000, line);
-            spans.voice_activity(false, Some((false, 3)), 1_400_000, line);
-        });
-        let mut heard = Heard::default();
-        feed_heard(Some(&shared), &mut heard, 1_200_000, 1_250_000);
-        assert!(heard.speech(1_250_000), "{line}");
-        assert_eq!(
-            heard.span(1_250_000),
-            line.then_some(1_000_000),
-            "HEARD_ACTIVITY {line}"
-        );
-    }
-}
-
-/// Review P3 of a510291b0c: request 7's line holds to 5.30 s; request 8's
-/// first mark, at 5.05 s, is taken before a look framed at 5.00 s is asked.
-/// That look is still held by request 7's line, from its first mark; one
-/// framed after 5.05 s by request 8's, the newest that holds it.
-#[test]
-fn a_look_framed_before_the_next_requests_first_mark_keeps_the_line_before() {
-    let mut spans = Spans::default();
-    spans.voice_line_mark(false, Some((true, 7)), 4_700_000);
-    spans.voice_line_mark(false, Some((true, 7)), 4_800_000);
-    spans.voice_line_mark(false, Some((false, 7)), 4_880_000);
-    spans.voice_line_mark(false, Some((true, 8)), 5_050_000);
-    assert_eq!(spans.span_at(5_000_000), Some(4_700_000));
-    assert_eq!(spans.span_at(5_100_000), Some(5_050_000));
-    // Past request 7's hold, only request 8's.
-    assert_eq!(
-        spans.span_at(4_800_000 + VOICE_HOLD_US + 1),
-        Some(5_050_000)
-    );
-    // Only the newest VOICE_LINES_KEPT lines are kept.
-    for request in 9..9 + VOICE_LINES_KEPT as u64 {
-        spans.voice_line_mark(false, Some((true, request)), request * 1_000_000);
-    }
-    assert_eq!(spans.voice_lines.len(), VOICE_LINES_KEPT);
-    assert!(
-        spans
-            .voice_lines
-            .iter()
-            .all(|(request, _, _)| *request >= 9)
-    );
 }
 
 /// Light-ASD's read's ring is given to the detector's thread once, through

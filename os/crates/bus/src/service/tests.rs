@@ -9,6 +9,8 @@ const NAME: &str = "memory/recall";
 const TY: &str = "pai_msgs/Recall";
 const UNIT: &str = "pai-voice.service";
 const ALLOWED: &[Writer] = &[Writer::new(UNIT, "root")];
+/// As long as anything here may take on a busy machine, a call that is to run out as well: one that is over before it was sent is
+/// never sent, and one over before it comes is given to nobody.
 const WAIT: Duration = Duration::from_secs(2);
 const POLL: Duration = Duration::ZERO;
 struct Root(Bus);
@@ -97,10 +99,7 @@ fn expired_in_the_queue_even_without_the_topic_grace() {
     let mut client = root.client(false);
     let mut recorder = root.watch("request");
     assert_eq!(
-        client
-            .call("a", &Value::Null, Duration::from_millis(20))
-            .unwrap_err()
-            .kind(),
+        client.call("a", &Value::Null, WAIT).unwrap_err().kind(),
         E::TimedOut
     );
     assert!(server.recv(POLL).unwrap().is_none());
@@ -240,8 +239,7 @@ fn forget_invalidates_completed_and_in_flight_recall() {
     server.reply(req, Ok(json!(1))).unwrap();
     assert_eq!(first.join().unwrap().unwrap(), json!(1));
     let mut client = root.client(true);
-    let pending =
-        thread::spawn(move || client.call("held", &Value::Null, Duration::from_millis(300)));
+    let pending = thread::spawn(move || client.call("held", &Value::Null, WAIT));
     let req = server.recv(WAIT).unwrap().unwrap();
     server.clear_replies();
     assert!(server.reply(req, Ok(json!(1))).is_err());
@@ -355,7 +353,7 @@ fn a_lost_reply_is_replayed_without_a_second_write() {
     let root = Root::new();
     let mut server = root.server(true);
     let mut client = root.client(true);
-    let task = thread::spawn(move || client.call("lost", &Value::Null, Duration::from_millis(250)));
+    let task = thread::spawn(move || client.call("lost", &Value::Null, WAIT));
     let req = server.recv(WAIT).unwrap().unwrap();
     assert_eq!(task.join().unwrap().unwrap_err().kind(), E::TimedOut);
     // The first client has closed its socket before the work finishes.
@@ -485,6 +483,30 @@ fn legacy_private_service_stems_share_the_native_declarations() {
     }
 }
 
+/// A receipt is for who watches: with nobody there none is said, and whoever comes has the very next.
+#[test]
+fn receipts_are_said_only_while_somebody_watches() {
+    let root = Root::new();
+    let mut server = root.server(true);
+    let mut client = root.client(true);
+    let mut asked = |n: u32| {
+        thread::scope(|s| {
+            let task = s.spawn(|| client.call(&format!("ask-{n}"), &json!(n), WAIT));
+            let request = server.recv(WAIT).unwrap().unwrap();
+            server.reply(request, Ok(json!(n))).unwrap();
+            assert_eq!(task.join().unwrap().unwrap(), json!(n));
+        });
+        server.done.as_ref().unwrap().totals().published
+    };
+    assert_eq!((asked(1), asked(2)), (0, 0));
+    let mut watch = root.watch("done");
+    assert_eq!(asked(3), 1);
+    let receipt = watch.recv(WAIT).unwrap().expect("the very next one");
+    assert_eq!(receipt.header.seq, 1);
+    drop(watch);
+    assert_eq!(asked(4), 1);
+}
+
 fn frame(bytes: usize) -> Vec<u8> {
     (0..bytes).map(|i| (i % 251) as u8).collect()
 }
@@ -577,28 +599,37 @@ fn a_late_reply_is_passed_over_and_its_file_closed_never_waited_for() {
     let root = Root::new();
     let mut server = root.server(true);
     let mut client = root.client(true);
-    let (client, late) = thread::scope(|s| {
-        let task = s.spawn(move || {
-            let late = client.call_attached(
-                "slow",
-                &Value::Null,
-                Some(b"a"),
-                100,
-                Duration::from_millis(50),
-            );
-            (client, late)
+    // A call that is over before it comes is given to nobody, and on a slow disk that is one of a moment: it gets as long as it
+    // takes there.
+    let mut limit = Duration::from_millis(50);
+    let late = loop {
+        let (given, late) = thread::scope(|s| {
+            let (client, id) = (&mut client, format!("slow-{}", limit.as_millis()));
+            let task =
+                s.spawn(move || client.call_attached(&id, &Value::Null, Some(b"a"), 100, limit));
+            // Nothing is what it gives for a call from before too, that was over: a server reads on.
+            let by = Instant::now() + limit;
+            let given = loop {
+                let left = by.saturating_duration_since(Instant::now());
+                let given = server.recv(left).unwrap();
+                if given.is_some() || left.is_zero() {
+                    break given;
+                }
+            };
+            (given, task.join().unwrap())
         });
-        let req = server.recv(WAIT).unwrap().unwrap();
-        let (client, late) = task.join().unwrap();
-        // Answered after the caller stopped waiting: it is in the caller's
-        // queue, never taken for the next call's answer.
-        server
-            .reply_attached(req, Ok(json!("old")), Some(b"old"))
-            .unwrap();
-        (client, late)
-    });
+        if let Some(req) = given {
+            // Answered after the caller stopped waiting: it is in the caller's
+            // queue, never taken for the next call's answer.
+            server
+                .reply_attached(req, Ok(json!("old")), Some(b"old"))
+                .unwrap();
+            break late;
+        }
+        assert!(limit < Duration::from_secs(10), "no call ever comes");
+        limit *= 2;
+    };
     assert_eq!(late.unwrap_err().kind(), E::TimedOut);
-    let mut client = client;
     let task =
         thread::spawn(move || client.call_attached("next", &Value::Null, Some(b"b"), 100, WAIT));
     let req = server.recv(WAIT).unwrap().unwrap();
@@ -634,7 +665,7 @@ fn a_caller_takes_replies_only_from_the_server_it_names() {
         Client::new_private_from_naming(&root.0, NAME, TY, "voice", SERVER, namer).unwrap();
     let (client, refused) = thread::scope(|s| {
         let task = s.spawn(move || {
-            let refused = client.call("a", &Value::Null, Duration::from_millis(300));
+            let refused = client.call("a", &Value::Null, WAIT);
             (client, refused)
         });
         let req = server.recv(WAIT).unwrap().unwrap();
@@ -854,4 +885,248 @@ fn a_same_user_service_takes_its_own_users_call_and_no_other_does() {
     // Refused on Linux (`not allowed`); off Linux, no caller named, never
     // answered.
     assert!(task.join().unwrap().is_err());
+}
+
+/// #11774: on the virtual lamp the kernel names a part's pid but no unit.
+/// A checked private call (a server that takes its caller by unit and
+/// user, a client that takes its reply only from its server) is answered
+/// through pai-sim's table while the table names the pid, and refused
+/// while it doesn't: a pid it never named, and one whose row has ended. (Both
+/// ends are this one process here, so an unnamed pid is an unnamed server
+/// too: the client then takes not even the refusal, and gets no answer.)
+#[cfg(feature = "sim-paths")]
+#[test]
+fn on_the_virtual_lamp_a_checked_private_call_is_answered_through_pai_sims_table() {
+    const PART: &[Writer] = &[Writer::new("pai-sim-table-test.service", "pai")];
+    fn unnamed() -> Caller {
+        Caller {
+            pid: std::process::id(),
+            uid: rustix::process::geteuid().as_raw(),
+            unit: None,
+        }
+    }
+    let root = Root::new();
+    fs::create_dir_all(root.0.root()).unwrap();
+    let mut table =
+        crate::sim_units::Table::at(root.0.root().join(crate::sim_units::TABLE_FILE)).unwrap();
+    let mut server =
+        Server::bind_private_for_test(&root.0, NAME, TY, "memory", PART, unnamed()).unwrap();
+    let ask = |id: &'static str, wait: Duration| {
+        let mut client = Client::new_private_from_naming(
+            &root.0,
+            NAME,
+            TY,
+            "voice",
+            PART,
+            Box::new(|_| Some(unnamed())),
+        )
+        .unwrap();
+        thread::spawn(move || client.call(id, &json!("q"), wait))
+    };
+    let short = Duration::from_millis(300);
+    // Not in the table: refused before the server sees it.
+    let refused = ask("before", short);
+    assert!(
+        server.recv(WAIT).unwrap().is_none(),
+        "an unnamed caller taken"
+    );
+    assert!(refused.join().unwrap().is_err());
+    // Named by the table: answered, and the client takes the reply.
+    table
+        .started(std::process::id(), "pai-sim-table-test.service", "pai")
+        .unwrap();
+    let answered = ask("named", WAIT);
+    let request = server.recv(WAIT).unwrap().expect("the named caller's call");
+    // The server reads the part's unit, as on a lamp.
+    assert_eq!(
+        request.caller.unit.as_deref(),
+        Some("pai-sim-table-test.service")
+    );
+    server.reply(request, Ok(json!(42))).unwrap();
+    assert_eq!(answered.join().unwrap().unwrap(), json!(42));
+    // Its row ended: refused again.
+    table.ended(std::process::id()).unwrap();
+    let ended = ask("after", short);
+    assert!(server.recv(WAIT).unwrap().is_none(), "an ended part taken");
+    assert!(ended.join().unwrap().is_err());
+}
+
+/// One process that stands in for two parts (a scene that sets a reminder, as the voice, and presses the button, as the
+/// controls) is answered as either, whichever row came first, and its request says the part the server takes.
+#[cfg(feature = "sim-paths")]
+#[test]
+fn on_the_virtual_lamp_one_that_stands_for_two_parts_is_answered_as_each() {
+    const PART: &[Writer] = &[Writer::new("pai-sim-table-second.service", "pai")];
+    let root = Root::new();
+    fs::create_dir_all(root.0.root()).unwrap();
+    let mut table =
+        crate::sim_units::Table::at(root.0.root().join(crate::sim_units::TABLE_FILE)).unwrap();
+    let mut server = Server::bind(&root.0, NAME, TY, "memory", PART).unwrap();
+    let me = std::process::id();
+    table
+        .started(me, "pai-sim-table-first.service", "pai")
+        .unwrap();
+    let refused = call(root.client(false), "as the first");
+    assert!(server.recv(WAIT).unwrap().is_none(), "not one it takes");
+    assert!(refused.join().unwrap().is_err());
+    table
+        .standing_in_too(me, "pai-sim-table-second.service", "pai")
+        .unwrap();
+    let answered = call(root.client(false), "as the second");
+    let request = server.recv(WAIT).unwrap().expect("the second part's call");
+    assert_eq!(
+        request.caller.unit.as_deref(),
+        Some("pai-sim-table-second.service")
+    );
+    server.reply(request, Ok(json!(42))).unwrap();
+    assert_eq!(answered.join().unwrap().unwrap(), json!(42));
+}
+
+/// On the virtual lamp a checked public call (`body/move`) says its caller's
+/// unit too, with no kernel to name it off Linux and another caller's reply
+/// socket beside it; a pid the table doesn't name is refused.
+#[cfg(feature = "sim-paths")]
+#[test]
+fn on_the_virtual_lamp_a_checked_public_call_says_its_callers_unit() {
+    const PART: &[Writer] = &[Writer::new("pai-sim-table-public.service", "pai")];
+    let root = Root::new();
+    fs::create_dir_all(root.0.root()).unwrap();
+    let mut table =
+        crate::sim_units::Table::at(root.0.root().join(crate::sim_units::TABLE_FILE)).unwrap();
+    let mut server = Server::bind(&root.0, NAME, TY, "memory", PART).unwrap();
+    let _another = root.client(false);
+    let refused = call(root.client(false), "before");
+    assert!(
+        server.recv(WAIT).unwrap().is_none(),
+        "an unnamed caller taken"
+    );
+    assert_eq!(
+        refused.join().unwrap().unwrap_err().to_string(),
+        "not allowed"
+    );
+    table
+        .started(std::process::id(), "pai-sim-table-public.service", "pai")
+        .unwrap();
+    let answered = call(root.client(false), "named");
+    let request = server.recv(WAIT).unwrap().expect("the named caller's call");
+    assert_eq!(
+        request.caller.unit.as_deref(),
+        Some("pai-sim-table-public.service")
+    );
+    server.reply(request, Ok(json!(42))).unwrap();
+    assert_eq!(answered.join().unwrap().unwrap(), json!(42));
+}
+
+/// #11774: on the virtual lamp a caller opened before its server's part has
+/// a row in pai-sim's table (the container's entry script writes a part's
+/// row a moment after starting it) is refused, sending nothing, and the same
+/// caller is answered once the row is there: the table is read at each call,
+/// not once when the caller opens, or a pooled caller refused it for good.
+#[cfg(feature = "sim-paths")]
+#[test]
+fn on_the_virtual_lamp_a_caller_opened_before_its_servers_row_is_answered_after_it() {
+    const PART: &[Writer] = &[Writer::new("pai-sim-table-late.service", "pai")];
+    let root = Root::new();
+    fs::create_dir_all(root.0.root()).unwrap();
+    let mut table =
+        crate::sim_units::Table::at(root.0.root().join(crate::sim_units::TABLE_FILE)).unwrap();
+    let mut server = Server::bind_private_for_test(
+        &root.0,
+        NAME,
+        TY,
+        "memory",
+        PART,
+        Caller {
+            pid: std::process::id(),
+            uid: rustix::process::geteuid().as_raw(),
+            unit: None,
+        },
+    )
+    .unwrap();
+    // No stand-in namer: the service socket's owner is checked as a product
+    // build checks it.
+    let mut client = Client::new_private_from(&root.0, NAME, TY, "voice", PART).unwrap();
+    let before = client.call("before", &json!("q"), Duration::from_millis(300));
+    assert_eq!(
+        before.unwrap_err().kind(),
+        io::ErrorKind::PermissionDenied,
+        "a server with no row taken"
+    );
+    assert!(
+        server.recv(Duration::ZERO).unwrap().is_none(),
+        "sent anyway"
+    );
+    table
+        .started(std::process::id(), "pai-sim-table-late.service", "pai")
+        .unwrap();
+    let answered = thread::spawn(move || client.call("after", &json!("q"), WAIT));
+    let request = server.recv(WAIT).unwrap().expect("the same caller's call");
+    server.reply(request, Ok(json!(7))).unwrap();
+    assert_eq!(answered.join().unwrap().unwrap(), json!(7));
+}
+
+#[test]
+fn a_caller_whose_queue_is_full_of_others_answers_gets_its_own() {
+    let root = Root::new();
+    let mut server = root.server(false);
+    let mut idle = root.client(false);
+    let mut busy = root.client(false);
+    // More answers to `busy` than any queue holds: `idle`, which hears the topic too, reads none of them.
+    let stop = std::sync::atomic::AtomicBool::new(false);
+    thread::scope(|scope| {
+        scope.spawn(|| {
+            while !stop.load(Ordering::Relaxed) {
+                if let Some(request) = server.recv(Duration::from_millis(20)).unwrap() {
+                    let _ = server.reply(request, Ok(json!("x".repeat(20_000))));
+                }
+            }
+        });
+        for n in 0..300 {
+            busy.call(&format!("busy-{n}"), &json!(n), WAIT).unwrap();
+        }
+        // Before its question goes out there is room for the answer, however soon that comes.
+        idle.replies.read_away(Instant::now() + WAIT).unwrap();
+        assert!(
+            idle.replies
+                .reply(Instant::now() + Duration::from_millis(1))
+                .unwrap()
+                .is_none()
+        );
+        idle.call("own", &json!("own"), WAIT).unwrap();
+        stop.store(true, Ordering::Relaxed);
+    });
+}
+
+/// A private answer goes to its caller alone, so nobody publishes to the others: the main test lamp's
+/// `act/ask/reply` had some 40 readers of processes long gone (#12964).
+#[test]
+fn a_private_service_clears_the_callers_that_were_killed() {
+    let root = Root::new();
+    let mut server = root.server(true);
+    let callers = root.0.root().join(NAME).join("reply/subs");
+    let (asks, silent) = (root.client(true), root.client(true));
+    let killed = |n: u32| {
+        let left = callers.join(format!("rpc.{n}.boot.sock"));
+        drop(std::os::unix::net::UnixDatagram::bind(&left).unwrap());
+        left
+    };
+    let before = killed(4_000_001);
+    // One that is about to come, before its name is whole.
+    let coming = callers.join("rpc.4000003.boot.new");
+    drop(std::os::unix::net::UnixDatagram::bind(&coming).unwrap());
+    let calling = call(asks, "a");
+    let request = server.recv(WAIT).unwrap().unwrap();
+    assert!(!before.exists() && coming.exists());
+    let there = fs::read_dir(&callers).unwrap().count();
+    assert_eq!(there, 3, "both callers stay, and the one that comes");
+    server.reply(request, Ok(json!(1))).unwrap();
+    assert_eq!(calling.join().unwrap().unwrap(), json!(1));
+
+    // One killed later goes with the next caller's first ask.
+    let later = killed(4_000_002);
+    let calling = call(silent, "b");
+    let request = server.recv(WAIT).unwrap().unwrap();
+    assert!(!later.exists());
+    server.reply(request, Ok(json!(2))).unwrap();
+    assert_eq!(calling.join().unwrap().unwrap(), json!(2));
 }

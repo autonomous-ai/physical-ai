@@ -703,7 +703,7 @@ ExecStart=/opt/x
     #[test]
     fn the_product_as_install_writes_it_passes() {
         let units = embedded();
-        assert!(units.contains_key("pai-voice.service") && units.contains_key("pai.target"));
+        assert!(units.contains_key("pai-speak.service") && units.contains_key("pai.target"));
         assert!(units.keys().all(|name| !name.starts_with('/')));
         let printed: String = units
             .iter()

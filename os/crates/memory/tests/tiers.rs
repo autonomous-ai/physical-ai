@@ -437,9 +437,9 @@ fn person(id: &str) -> pai_memory::Person {
     pai_memory::Person::new(id).unwrap()
 }
 
-/// The days kept running out removes the exchange from the tiers too.
+/// What a known person said stays, in the tiers too.
 #[test]
-fn an_exchange_past_the_days_kept_leaves_the_tiers() {
+fn an_exchange_of_forty_days_ago_is_still_in_the_tiers() {
     let scratch = Scratch::new("expiry");
     let mut lamp = lamp(&scratch, Mode::Shadow, None);
     lamp.exchange(P1, "the old project was called Kestrel", "Nice");
@@ -450,7 +450,7 @@ fn an_exchange_past_the_days_kept_leaves_the_tiers() {
         later,
     );
     assert!(answer.line.contains("\"ok\":true"));
-    assert!(!lamp.view(P1).holds("Kestrel"));
+    assert!(lamp.view(P1).holds("Kestrel"));
 }
 
 /// The room's words, adopted by someone known, become theirs in the tiers;
@@ -790,83 +790,6 @@ fn jobs_expire_by_morning_and_after_their_lease() {
     assert!(lamp.view(P1).facts.is_empty());
 }
 
-/// End to end with the voice's own night (`pai_voice::tiers_night`) and a
-/// fake model: quiet at night, a night makes the tiers' summaries.
-#[test]
-fn the_voices_night_with_a_fake_model_makes_the_tiers() {
-    use pai_voice::tiers_night::{self as night, Job, Lamp as _};
-    let scratch = Scratch::new("voice-e2e");
-    let mut lamp = lamp(&scratch, Mode::Shadow, None);
-    lamp.exchange(P1, "I am allergic to peanuts", "I will remember");
-    lamp.exchange(P2, "I play the cello", "Lovely");
-    lamp.sleep();
-    struct Direct<'a>(&'a mut Tiered);
-    impl night::Memory for Direct<'_> {
-        fn take(&mut self) -> Option<Job> {
-            // The tiers' thread idle first, so no op answers `busy` on a
-            // loaded host.
-            settled(self.0);
-            let line = json!({"op":"tiers_sleep_take"}).to_string();
-            let answer: Value =
-                serde_json::from_str(&self.0.answer(line.as_bytes(), NIGHT).line).ok()?;
-            night::job_of(&answer)
-        }
-        fn give(&mut self, id: &str, reply: Value) -> Option<String> {
-            settled(self.0);
-            let line = json!({"op":"tiers_sleep_give","job":id,"reply":reply}).to_string();
-            let answer: Value =
-                serde_json::from_str(&self.0.answer(line.as_bytes(), NIGHT).line).ok()?;
-            answer["outcome"].as_str().map(str::to_owned)
-        }
-    }
-    struct Quiet;
-    impl night::Lamp for Quiet {
-        fn stirs(&self) -> u64 {
-            0
-        }
-        fn quiet_for(&self) -> Duration {
-            night::QUIET_FOR
-        }
-        fn open(&self) -> bool {
-            true
-        }
-    }
-    struct Fake;
-    impl night::Model for Fake {
-        fn ask<'a>(&'a self, system: &'a str, input: &'a str) -> night::Asked<'a> {
-            assert_eq!(system, pai_memory_tiers::model::PROMPT);
-            let reply = propose(&serde_json::from_str(input).unwrap()).to_string();
-            Box::pin(async move {
-                Some(night::Reply {
-                    text: reply,
-                    tokens: Some(100),
-                })
-            })
-        }
-    }
-    assert!(Quiet.open());
-    {
-        let mut voice =
-            night::Night::new(Direct(&mut lamp.tiered), Quiet, Fake, LocalTime::Offset(0)).unwrap();
-        voice.clock = Box::new(|| NIGHT);
-        voice.log = Arc::new(|_| {});
-        // A give the tiers' thread is slow on (a loaded host) is `busy`
-        // and given again by the next step, as the voice's run does.
-        let mut step = || loop {
-            let step = voice.step();
-            if step != night::Step::Busy {
-                break step;
-            }
-        };
-        assert_eq!(step(), night::Step::Given("applied".into()));
-        assert_eq!(step(), night::Step::Given("applied".into()));
-        assert_eq!(step(), night::Step::NoJob);
-    }
-    assert!(lamp.view(P1).facts.iter().any(|f| f.contains("peanuts")));
-    assert!(lamp.view(P2).facts.iter().any(|f| f.contains("cello")));
-    assert!(!lamp.view(P1).holds("cello") && !lamp.view(P2).holds("peanuts"));
-}
-
 /// Switch off, Days alone refuses the night's ops as any unknown op, and
 /// nothing is written beside it.
 #[test]
@@ -1055,12 +978,12 @@ fn the_switch_is_off_unless_shadow_or_on() {
 }
 
 /// The product sets the tiers to `shadow` (the owner's call of 27 Nov, C143
-/// and C144): pai-memory's unit and pai-voice's (for the night) each name
-/// the switch on exactly one line, `Environment=PAI_MEMORY_TIERS=shadow`,
+/// and C144): pai-memory's unit names the switch on exactly one line,
+/// `Environment=PAI_MEMORY_TIERS=shadow`,
 /// and no other product file or drop-in names it. `on` stays unset until
 /// its recall wait is measured on a lamp.
 #[test]
-fn the_product_sets_the_switch_to_shadow_in_memory_and_the_voice_only() {
+fn the_product_sets_the_switch_to_shadow_in_memory_only() {
     let product = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../deploy/product");
     let line = format!("Environment={}=shadow", tiers::SWITCH);
     let mut read = 0;
@@ -1088,7 +1011,7 @@ fn the_product_sets_the_switch_to_shadow_in_memory_and_the_voice_only() {
         }
     }
     set.sort();
-    assert_eq!(set, ["pai-memory.service", "pai-voice.service"]);
+    assert_eq!(set, ["pai-memory.service"]);
     assert!(read > 10);
 }
 

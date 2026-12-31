@@ -1,0 +1,10 @@
+# Called by its name, and nobody could read the line, as without a network: the sound alone is a call. The name lies well before the last sound.
+line a
+wait 200
+sounds 0.97
+wait 400
+words Hey
+wait 200
+unread
+wait 3000
+expect answered yes

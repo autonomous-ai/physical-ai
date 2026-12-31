@@ -1,7 +1,7 @@
 //! #820: the hour and the day across daylight saving, and `--zone system`
 //! following a zone that setup changes under a running reader.
 use jiff::Timestamp;
-use pai_local_time::{LocalTime, SystemZone};
+use pai_local_time::{LocalTime, SystemZone, country_of};
 use std::{fs, os::unix::fs::symlink, path::Path};
 
 fn ms(at: &str) -> u64 {
@@ -386,5 +386,21 @@ fn a_lamps_quiet_window_is_read_from_its_setting() {
         "22:00 - 07:00 x",
     ] {
         assert!(QuietWindow::parse(bad).is_err(), "{bad:?}");
+    }
+}
+
+/// Each zone's country by the system's own tables; none for a zone of no country, or no zone.
+#[test]
+fn a_zone_names_its_country() {
+    let of = |zone: &str| country_of(zone);
+    assert_eq!(of("Asia/Ho_Chi_Minh").as_deref(), Some("Vietnam"));
+    assert_eq!(of("America/Los_Angeles").as_deref(), Some("United States"));
+    assert_eq!(of("Europe/Berlin").as_deref(), Some("Germany"));
+    // The names of before, which a phone may still give.
+    assert_eq!(of("Asia/Saigon"), of("Asia/Ho_Chi_Minh"));
+    assert_eq!(of("Asia/Calcutta").as_deref(), Some("India"));
+    assert_eq!(of("Europe/Kiev").as_deref(), Some("Ukraine"));
+    for none in ["Etc/UTC", "UTC", "Etc/GMT+7", "", "Asia/Nowhere"] {
+        assert_eq!(of(none), None, "{none}");
     }
 }

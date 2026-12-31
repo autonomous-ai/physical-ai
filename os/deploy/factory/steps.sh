@@ -140,6 +140,12 @@ as_body() {
   fi
 }
 
+# The mood tool is NOT run through as_body: the body lets in only senders the
+# kernel names (os/docs/body.md, "Who may ask"): root, or the pai user as
+# one of the lamp's five parts. The body's user running the tool names no
+# unit and is refused, so the stand would never happen; the factory runs the
+# tool as itself (root on a lamp), which the body serves as the voice's kind
+# of sender: a mood, never a whole move.
 # The body run by hand for a stand, while it runs. A non-interactive shell's
 # background job ignores SIGINT, so Ctrl-C reaches only this script: it
 # sends the body SIGTERM, which eases the arm back (the reviewer on #1744).
@@ -190,29 +196,21 @@ expression_back() {
   EXPRESSION_STOPPED=0
   "$SYSTEMCTL" start pai-expression || fail "could not start pai-expression again"
 }
-# pai-voice reads the privacy switch from pai-controls, and pai-ears may
-# listen only on the voice's lease (privacy-switch.md): with Controls stopped
-# under a listening voice, the conversation ends on an unreadable switch and
-# keeps the restart guard's mute (controls.md), so the voice, and the ears
-# with it, stay closed and the ring stops saying what it shows, even after a
-# restart (#2818 on lamp-52e6: ears/level and light/state as old as the touch
-# step's stop, and record.json.restart-guard left). So those of the two that
-# run are stopped before Controls is, a stop that releases the guard and
-# keeps a person's own mute, and started again once Controls is back, after
-# the step, however it or the script ends; the self-test still needs a fresh
-# read of each, so a dead microphone or ring still fails.
+# pai-gate owns the slide. Stop the running microphone readers and
+# the gate before stopping Controls. Restore just those that were active,
+# even after a failed step. Leave a person's own mute in place.
 LISTENERS='' LISTENERS_READ=0
 listeners_down() {
   [[ $LISTENERS_READ == 1 ]] && return 0
   LISTENERS_READ=1
   local unit
-  for unit in pai-voice pai-ears; do
+  for unit in pai-gate pai-sound pai-hear pai-ears; do
     [[ $("$SYSTEMCTL" is-active "$unit" 2>/dev/null) == active ]] && LISTENERS+=" $unit"
   done
   [[ -n $LISTENERS ]] || return 0
   # shellcheck disable=SC2086 # the unit names, one word each
   "$SYSTEMCTL" stop $LISTENERS || { fail "could not stop$LISTENERS before pai-controls"; return 1; }
-  say "stopped$LISTENERS while pai-controls is stopped, so the voice ends cleanly, not on a lost privacy switch"
+  say "stopped$LISTENERS while pai-controls is stopped, so listening ends cleanly, not on a lost privacy switch"
 }
 listeners_back() {
   LISTENERS_READ=0
@@ -272,7 +270,7 @@ body_once() {
   pause 4
   if ! kill -0 "$pid" 2>/dev/null; then STAND_PID=''; cat "$log" >&2; return 1; fi
   if [[ -n $share ]]; then
-    as_body "$MOOD_BIN" --socket "$dir/mood.sock" --mood listening --level 128 \
+    "$MOOD_BIN" --socket "$dir/mood.sock" --mood listening --level 128 \
       || { ease_back || not_folded; cat "$log" >&2; return 1; }
     pause "$STAND_WAIT"
   fi
@@ -515,9 +513,10 @@ step_key() {
 # stayed not_checked (#2232). The running pai-body, the one the self-test
 # reads, is told "listening" on its own mood socket, as the voice tells it:
 # it stands (--stand-seconds 6), rests again 1.5 s after the last one
-# (MOOD_STALE), standing, and folds by itself --awake-seconds (90) after it,
-# however this script ends. Said a few times: a voice that is up tells it
-# "resting" every 40 ms, and the body keeps the newest in each step.
+# (MOOD_STALE), standing. With pai-act there it stays up until it is asked down
+# (#12872); without it, it folds by itself --awake-seconds (90) after the last.
+# Said a few times: a voice that is up tells it "resting" every 40 ms, and the
+# body keeps the newest in each step.
 # pai-expression asks the body on expression/body all the time (its resting
 # breath), and the body keeps only the newest request, so head_move stays
 # not_checked while it runs, and needs a minute with nobody else asking
@@ -558,7 +557,7 @@ stand_for_head() {
   say "standing the lamp up for the head's small move"
   local _
   for _ in 1 2 3 4 5; do
-    as_body "$MOOD_BIN" --socket "$BODY_MOOD" --mood listening --level 128 \
+    "$MOOD_BIN" --socket "$BODY_MOOD" --mood listening --level 128 \
       || { fail "could not tell pai-body to stand on $BODY_MOOD"; return 1; }
     pause 0.2
   done
@@ -567,7 +566,7 @@ stand_for_head() {
 }
 
 # The self-test reads each part from its running owner (selftest.md): the
-# microphones and the ring from pai-voice, the room's from pai-ears, the
+# microphones from pai-sound and the ring from pai-light, the room's from pai-ears, the
 # camera from pai-eyes, the pads from pai-controls, the servos from
 # pai-body, the air from pai-air. On a product lamp every one of them waits
 # for setup's marker, so on a lamp not set up the body never starts (lamp-52e6
@@ -598,7 +597,7 @@ step_selftest() {
   "$SELFTEST_BIN" --occasion factory --dir "$SELFTEST_DIR"
   local status=$?
   expression_back
-  [[ $HEAD_STOOD == 1 ]] && say "the lamp folds by itself within 90 s of standing (pai-body's --awake-seconds)"
+  [[ $HEAD_STOOD == 1 ]] && say "the lamp may stay standing until the reset (it folds when asked; by itself, 90 s after, only with pai-act stopped)"
   # Exit 3, a part not checked, counts as the unit's success (selftest.md).
   [[ $status == 0 || $status == 3 ]] || { fail "the self-test found a part that failed (exit $status)"; return 1; }
   # Passed, the lamp is still set up as the bench left it: the factory's

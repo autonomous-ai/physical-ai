@@ -23,7 +23,6 @@ what the thing does for the lamp, in the words the owner uses for it.
 
 | Name | What it is |
 |---|---|
-| `crates/actions`, `pai-actions`, `pai-actions.service` | Carries out what the lamp is asked to do to itself ([actions.md](actions.md)). Other documents and drawings call this role the executive. |
 | `crates/bus`, `pai-bus` | How the lamp's programs tell each other what they sense and make of it, and the tool for looking at it ([bus.md](bus.md)). Not a service: a directory and a library. |
 | `crates/msgs`, `pai-msgs` | The message types the bus's topics carry, defined once ([msgs.md](msgs.md)). A library. |
 | `crates/memory`, `pai-memory`, `pai-memory.service` | What the lamp remembers from one day to the next ([memory.md](memory.md)). |
@@ -44,10 +43,6 @@ what the thing does for the lamp, in the words the owner uses for it.
   evidence in `docs/verification/`. They say what was run and installed at the
   time, under the names of the time, and some of those files are pinned by
   their SHA-256.
-- The plans `fixtures/voice-eval-v1.json` and `fixtures/voice-eval-v2.json`
-  (a plan's hash goes into every record made with it) and the example
-  `crates/voice-eval/tests/fixtures/recording-import-examples.json`, a byte
-  copy of the one in `coordination/`.
 - Names that belong to something else: the crate `lamp-endpoint-eval` on
   another branch, the stored bundle `lamp-endpoint-check-b1f43e50a.tar` and
   the worker inside it, and an old temporary directory in
@@ -55,7 +50,7 @@ what the thing does for the lamp, in the words the owner uses for it.
 - Document file names such as `docs/live-runtime.md` and
   `docs/motor-worker.md`.
 - Crates whose names already fit: gemini, audio, camera, ring, eyes, bus,
-  memory, ipc, environment, voice-eval. The runtime directories
+  memory, ipc, environment. The runtime directories
   `/run/pai-voice`, `/run/pai-body` and `/run/pai-eyes` fit too.
 
 ## On the lamp

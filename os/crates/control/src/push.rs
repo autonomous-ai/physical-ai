@@ -282,6 +282,23 @@ fn keep_package(
     write_aside(&push.join("push.json"), said.to_string().as_bytes())
 }
 
+/// The push kept in `folder`/push, its package of `sha256`, said on `bus`'s
+/// kept `skills/push_kept` (#10709) once its files are written, before the
+/// helper is asked to install it: the helper takes the push said for its
+/// own push folder, and refuses another SHA-256. The files stay on disk.
+pub fn say_kept(bus: &pai_bus::Bus, folder: &Path, sha256: &str) -> std::io::Result<()> {
+    use pai_msgs::SkillPush;
+    bus.publisher_declared(SkillPush::TOPIC, &SkillPush::declaration(), "control")?
+        .publish_json(
+            pai_bus::monotonic_us(),
+            &SkillPush {
+                folder: folder.join(PUSH_FOLDER).display().to_string(),
+                sha256: sha256.to_owned(),
+            },
+        )
+        .map(|_| ())
+}
+
 fn write_aside(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let aside = path.with_extension("new");
     let mut file = std::fs::OpenOptions::new()

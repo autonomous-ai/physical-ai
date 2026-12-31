@@ -263,3 +263,22 @@ fn a_calls_journal_word_never_carries_the_apps_words() {
         "the app's error"
     );
 }
+
+#[test]
+fn only_the_app_whose_answer_was_taken_gets_the_field_names_and_reasons() {
+    let now = Instant::now();
+    let mut live = in_flight(now);
+    let result = json!({"email": "a".repeat(201), "next": "n".repeat(121), "note": "",
+                        "a": [{"b": {"deep": ["private"]}}]});
+    let sent = frame(json!({"id":4, "op":"app.answer", "call":"app-1-2-3", "result":result}));
+    let reply = answer_op(&mut live, "gym-coach", &sent, 4, now);
+    assert_eq!(
+        reply,
+        json!({"re":4,"ok":true,"taken":true,"left_out":{
+            "email":"over 200 characters","next":"over 120 characters","a[0].b.deep":"deeper than 4 levels"
+        }})
+    );
+    assert_eq!(live.drain_called()[0].result, Some(result));
+    let late = answer_op(&mut live, "gym-coach", &sent, 5, now);
+    assert_eq!(late, json!({"re":5, "ok":true, "taken":false}));
+}

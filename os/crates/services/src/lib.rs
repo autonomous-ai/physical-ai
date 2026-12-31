@@ -6,9 +6,8 @@
 //! in a log, the journal, the bus, the conversation or the model.
 //!
 //! Two sockets: the admin one, which only `pai-cloud.service` may ask
-//! (`set`, `remove`, `wipe`, `list`), and a tools folder for the voice
-//! (`tools.json` and `call.sock`), which only `pai-voice.service` may call
-//! (and, with `PAI_SKILL_READS=on`, `pai-skills.service`, for reads alone).
+//! (`set`, `remove`, `wipe`, `list`), and the tools socket. With
+//! `PAI_SKILL_READS=on`, `pai-skills.service` may make fixed reads.
 //! Reads go through an allow-list per service; writes take
 //! two phases: a full read-back first,
 //! then the one send it names. Off unless `PAI_SERVICES=on` (or `--enable`).
@@ -18,11 +17,17 @@
 //! `PAI_SKILL_SECRETS=on`, an uploaded skill's keys given in the app are
 //! kept here too, and `pai-tasks.service` may ask for a run's
 //! ([`skill_secrets`]).
+//!
+//! On the bus it serves two things: `services/linked`, which services are linked, by name alone, for
+//! `pai-mind` and `pai-control` ([`linked_asked`]), and `services/read` and `services/change`, a
+//! read and a change for the lamp's agent at its work, asked by `pai-control` ([`read_asked`]).
 pub mod catalog;
+pub mod linked_asked;
 pub mod mail;
 pub mod mcp;
 pub mod mcp_server;
 pub mod net;
+pub mod read_asked;
 pub mod reads;
 pub mod refresh;
 pub mod run_calls;

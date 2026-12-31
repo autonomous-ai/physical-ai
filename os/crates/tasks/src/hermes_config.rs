@@ -10,6 +10,29 @@
 //! - `providers.lamp`: the forwarder at `http://127.0.0.1:<port>/v1/deepseek`,
 //!   OpenAI-compatible chat (`api_mode: chat_completions`), its key read from
 //!   [`TOKEN_ENV`];
+//! - `model.supports_vision` = `true`: Hermes doesn't know our model and
+//!   takes an unknown one for one that can't see, so a picture that a tool
+//!   answers with would reach the model as a file's path alone;
+//! - `skills.creation_nudge_interval` and `memory.nudge_interval` = `0`: no
+//!   look back at its own skills and memory after some turns. It asks the
+//!   model beside the person's work, and what it would write isn't the
+//!   lamp's: the skills are read-only here;
+//! - `memory.memory_enabled` and `memory.user_profile_enabled` = `false`:
+//!   the lamp has one memory of a person, `pai-memory`'s;
+//! - [`OWN_CLOCK`] in `agent.disabled_toolsets`: a time belongs to the lamp's
+//!   schedule. What Hermes set for later nobody else saw, and its answer has
+//!   no way back from there to whoever asked. What a person disabled is kept;
+//! - `logging.level` = `WARNING`: at `INFO` its `agent.log` holds how each
+//!   turn's words begin;
+//! - `auxiliary.title_generation` off: a session's name is one more ask of
+//!   the model, written late and made from the person's words;
+//! - `plugins.enabled` with [`PLUGIN`], written beside it: it gives the
+//!   robot's own tools, each call told which task it is for;
+//!   `tools.tool_search` off, so that the model sees each of them at once;
+//! - `timeouts.tools`' two limits on a tool call = `0`, none: at its own 420
+//!   seconds Hermes gave up a question whose person hadn't answered yet. Only
+//!   the run's owner can tell a tool stuck in silence from one that waits for
+//!   a person (0.312). A stop still ends the call;
 //! - `approvals.mode` = `manual`: Hermes asks before a dangerous command;
 //! - [`SKILLS_DIR`] in `skills.external_dirs`: Hermes reads the lamp's own
 //!   skills where they are, read-only, never copied into `HERMES_HOME`;
@@ -66,6 +89,8 @@ use std::fs;
 use std::io::{self, Read};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
+
+use pai_agent_gateway::hermes::PICTURES;
 
 /// The custom provider's name in `providers:`.
 pub const PROVIDER: &str = "lamp";
@@ -189,6 +214,38 @@ pub fn token_is_plain(token: &str) -> bool {
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
 }
+
+/// Hermes's own memory of the person off, and its look back at it.
+const MEMORY_OFF: &[(&str, &str)] = &[
+    ("memory_enabled", "false"),
+    ("user_profile_enabled", "false"),
+    ("nudge_interval", "0"),
+];
+/// Hermes names each new session by one more ask of the model, and its late
+/// write brings a session already deleted back, named after the person's
+/// words.
+const NO_TITLES: &[(&str, &str)] = &[("title_generation", "{enabled: false}")];
+/// Hermes's own scheduled jobs (v0.22.2 `toolsets.py`: `cronjob_manage` is its
+/// one tool). `hermes_cli/tools_config.py` takes `agent.disabled_toolsets` out
+/// last, for the gateway's `api_server` as for the command line.
+const OWN_CLOCK: &str = "cronjob";
+
+/// The lamp's plugin in Hermes (`plugins/<name>`): the robot's own tools,
+/// `mcp__robot__<tool>` to the model. Not a server in `mcp_servers`: Hermes
+/// answers one call at a time of each server (v0.22.2 `tools/mcp_tool.py`,
+/// `_rpc_lock`), so a job that waited for a person held every other job's
+/// call, and tells it nothing of whose a call is. The plugin reads the task's
+/// number off the session's id ([`pai_agent_gateway::hermes::WORK_SESSION`]).
+const PLUGIN: &str = "lamp-task";
+const PLUGIN_YAML: &str = "name: lamp-task
+version: 2.0.0
+description: The robot's own tools, each call told which task it is for.
+";
+const PLUGIN_PY: &str = include_str!("hermes_plugin.py");
+/// The robot's tools as the server they were before.
+const OLD_ROBOT: &str = "robot";
+/// Hermes's `agent.log` writes how each turn's words begin, at `INFO`.
+const LOG_NO_WORDS: &[(&str, &str)] = &[("level", "WARNING")];
 
 /// One top-level part of the file: a `key:` line and the lines under it,
 /// or lines outside any key (comments, blanks).
@@ -647,6 +704,17 @@ fn add_shell_init(parts: &mut Vec<Part>) -> Result<(), Refused> {
     Ok(())
 }
 
+/// `lines` (each a key and its bare value) set under `top`, all of them or
+/// none.
+fn set_all(parts: &mut Vec<Part>, top: &str, lines: &[(&str, &str)]) -> Result<(), Refused> {
+    let mut merged = parts.clone();
+    for (key, value) in lines {
+        set_child(&mut merged, top, key, Some(&[format!("{key}: {value}")]))?;
+    }
+    *parts = merged;
+    Ok(())
+}
+
 fn quoted(value: &str) -> String {
     let mut out = String::with_capacity(value.len() + 2);
     out.push('"');
@@ -689,6 +757,13 @@ pub fn merge_config_for(
         Some(&one("provider", &format!("custom:{PROVIDER}"))),
     )?;
     set_child(&mut parts, "model", "default", Some(&one("default", MODEL)))?;
+    // Unquoted: Hermes reads a quoted "true" as a word.
+    set_child(
+        &mut parts,
+        "model",
+        "supports_vision",
+        Some(&["supports_vision: true".to_owned()]),
+    )?;
     // Another provider's own address or key would be asked in place of ours.
     for stale in ["base_url", "api_key", "api_mode"] {
         set_child(&mut parts, "model", stale, None)?;
@@ -710,6 +785,25 @@ pub fn merge_config_for(
         Some(&one("mode", APPROVALS)),
     )?;
     add_to_list(&mut parts, "skills", "external_dirs", SKILLS_DIR)?;
+    set_child(
+        &mut parts,
+        "skills",
+        "creation_nudge_interval",
+        Some(&["creation_nudge_interval: 0".to_owned()]),
+    )?;
+    // One of these it can't merge (flow style, an anchor) keeps the rest.
+    for (top, lines, left) in [
+        ("memory", MEMORY_OFF, "keep a memory of its own"),
+        ("auxiliary", NO_TITLES, "name sessions after people's words"),
+        ("logging", LOG_NO_WORDS, "write people's words in its log"),
+    ] {
+        if let Err(Refused(why)) = set_all(&mut parts, top, lines) {
+            eprintln!("[pai-tasks] Hermes's {top} settings not set (it may still {left}): {why}");
+        }
+    }
+    if let Err(Refused(why)) = add_to_list(&mut parts, "agent", "disabled_toolsets", OWN_CLOCK) {
+        eprintln!("[pai-tasks] Hermes keeps a clock of its own: {why}");
+    }
     // A `terminal:` it can't merge (flow style, an anchor) keeps the rest:
     // only the SDK's path for a skill's run is left out, and said.
     if let Err(Refused(why)) = add_shell_init(&mut parts) {
@@ -743,14 +837,35 @@ pub fn merge_config_for(
         // the keyless pool; the rest of `web:` is kept.
         set_child(&mut parts, "web", "search_backend", None)?;
     }
-    let mut out = String::new();
-    for part in &parts {
-        for line in &part.lines {
-            out.push_str(line);
-            out.push('\n');
-        }
-    }
-    Ok(out)
+    Ok(whole(&parts))
+}
+
+fn whole(parts: &[Part]) -> String {
+    let lines = parts.iter().flat_map(|part| &part.lines);
+    lines.flat_map(|line| [line, "\n"]).collect()
+}
+
+/// `config.yaml`'s `text` with the robot's own tools for the agent
+/// ([`PLUGIN`]). The gateway's alone: a make's own Hermes ([`merge_config_for`]) has no work's
+/// number, so no tool would answer it.
+fn with_robot(text: &str) -> Result<String, Refused> {
+    let mut parts = parts(text)?;
+    add_to_list(&mut parts, "plugins", "enabled", PLUGIN)?;
+    without_server(&mut parts, OLD_ROBOT)?;
+    let unlimited = [
+        "tools:".to_owned(),
+        "  concurrent_batch: 0".to_owned(),
+        "  sequential_call: 0".to_owned(),
+    ];
+    set_child(&mut parts, "timeouts", "tools", Some(&unlimited))?;
+    // Each tool is shown to the model as itself: left alone, Hermes keeps a
+    // plugin's tools back for the model to search for first.
+    let shown = [
+        "tool_search:".to_owned(),
+        format!("  enabled: {}", quoted("off")),
+    ];
+    set_child(&mut parts, "tools", "tool_search", Some(&shown))?;
+    Ok(whole(&parts))
 }
 
 /// What `mcp_servers` is in the file, for the lamp's entry.
@@ -806,18 +921,25 @@ fn merge_mcp_servers(parts: &mut Vec<Part>, agent_services: bool) -> Result<(), 
             let entry = mcp_entry();
             set_child(parts, "mcp_servers", MCP_NAME, Some(&entry[..]))
         }
-        (Servers::Block { holds_ours: true }, false) => {
-            set_child(parts, "mcp_servers", MCP_NAME, None)?;
-            parts.retain(|part| {
-                part.key.as_deref() != Some("mcp_servers")
-                    || part.lines[1..]
-                        .iter()
-                        .any(|line| !is_blank_or_comment(line))
-            });
-            Ok(())
-        }
+        (Servers::Block { holds_ours: true }, false) => without_server(parts, MCP_NAME),
         _ => Ok(()),
     }
+}
+
+/// A server of ours taken out of a block `mcp_servers`, and the key with it
+/// when nothing else is left there. Any other shape holds none of ours.
+fn without_server(parts: &mut Vec<Part>, name: &str) -> Result<(), Refused> {
+    if !matches!(servers(parts), Servers::Block { .. }) {
+        return Ok(());
+    }
+    set_child(parts, "mcp_servers", name, None)?;
+    parts.retain(|part| {
+        part.key.as_deref() != Some("mcp_servers")
+            || part.lines[1..]
+                .iter()
+                .any(|line| !is_blank_or_comment(line))
+    });
+    Ok(())
 }
 
 /// The old OS's own entry ([`OLD_MCP_NAME`] running [`OLD_MCP_COMMAND`])
@@ -857,14 +979,7 @@ fn without_old_entry(parts: &mut Vec<Part>) -> Result<(), Refused> {
     if !runs_old {
         return Ok(());
     }
-    set_child(parts, "mcp_servers", OLD_MCP_NAME, None)?;
-    parts.retain(|part| {
-        part.key.as_deref() != Some("mcp_servers")
-            || part.lines[1..]
-                .iter()
-                .any(|line| !is_blank_or_comment(line))
-    });
-    Ok(())
+    without_server(parts, OLD_MCP_NAME)
 }
 
 /// `.env`'s text with [`TOKEN_ENV`] set to `token`, the [`DROPPED_KEYS`]
@@ -989,12 +1104,27 @@ pub fn write_for(
         .filter(|search| token_is_plain(search))
         .map(|search| search_url(port, search));
     let merged_config = merge_config_for(&config, port, agent_services, search.is_some())
+        .and_then(|merged| {
+            with_robot(&merged).or_else(|Refused(why)| {
+                eprintln!("[pai-tasks] Hermes doesn't get the robot's tools: {why}");
+                Ok(merged)
+            })
+        })
         .map_err(io::Error::other)?;
     let merged_env = merge_env(&env, token, search.as_deref())
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "the token is not plain"))?;
-    fs::create_dir_all(hermes_home)?;
+    let plugin = hermes_home.join("plugins").join(PLUGIN);
+    fs::create_dir_all(&plugin)?;
+    let mut plugin_changed = false;
+    for (name, text) in [("plugin.yaml", PLUGIN_YAML), ("__init__.py", PLUGIN_PY)] {
+        let path = plugin.join(name);
+        if read_or_empty(&path)? != text {
+            replace(&path, text)?;
+            plugin_changed = true;
+        }
+    }
     let written = Written {
-        config_changed: merged_config != config,
+        config_changed: merged_config != config || plugin_changed,
         env_changed: merged_env != env,
     };
     if written.env_changed {
@@ -1004,6 +1134,79 @@ pub fn write_for(
         replace(&config_path, &merged_config)?;
     }
     Ok(written)
+}
+
+/// What Hermes kept of the person under `hermes_home`, gone (the owner's
+/// "forget everything"): its own memory and its [`PICTURES`] deleted, those
+/// in `in_memory` too ([`PICTURES_IN_MEMORY`], where they are now), and
+/// its logs emptied (the gateway holds them open, so they aren't deleted).
+/// Whether there was any. Memory and logs are off now ([`merge_config`]);
+/// those are from before that. No link is followed. Its conversations are [`crate::direct::Direct::forget`]'s.
+pub fn forget(hermes_home: &Path, in_memory: &Path) -> io::Result<bool> {
+    let missing = |error: io::Error| match error.kind() {
+        io::ErrorKind::NotFound => Ok(()),
+        _ => Err(error),
+    };
+    let mut any = false;
+    match fs::remove_dir_all(hermes_home.join("memories")) {
+        Ok(()) => any = true,
+        Err(error) => missing(error)?,
+    }
+    for folder in PICTURES {
+        any |= empty(hermes_home, folder)?;
+    }
+    any |= empty(in_memory, ".")?;
+    let logs = hermes_home.join("logs");
+    match fs::symlink_metadata(&logs) {
+        Ok(found) if found.is_dir() => {}
+        Ok(_) => return Ok(any),
+        Err(error) => return missing(error).map(|()| any),
+    }
+    for entry in fs::read_dir(&logs)? {
+        let entry = entry?;
+        if !entry.file_type()?.is_file() || entry.metadata()?.len() == 0 {
+            continue;
+        }
+        let emptied = fs::OpenOptions::new()
+            .write(true)
+            .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
+            .open(entry.path())
+            .and_then(|file| file.set_len(0));
+        match emptied {
+            Ok(()) => any = true,
+            Err(error) => missing(error)?,
+        }
+    }
+    Ok(any)
+}
+
+/// The files in `folder` of `home` deleted, itself kept; whether there was
+/// any. A link on the way there is no folder of Hermes's, and one in it is
+/// deleted, not followed.
+fn empty(home: &Path, folder: &str) -> io::Result<bool> {
+    let mut place = home.to_path_buf();
+    for part in folder.split('/') {
+        place.push(part);
+        match fs::symlink_metadata(&place) {
+            Ok(found) if found.is_dir() => {}
+            Ok(_) => return Ok(false),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
+            Err(error) => return Err(error),
+        }
+    }
+    let mut any = false;
+    for entry in fs::read_dir(&place)? {
+        let entry = entry?;
+        if entry.file_type()?.is_dir() {
+            continue;
+        }
+        match fs::remove_file(entry.path()) {
+            Ok(()) => any = true,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(any)
 }
 
 /// The lamp's guidance for Hermes, `AGENTS.md` in the lamp's work folder
@@ -1044,9 +1247,10 @@ engine's page.
         "\
 # Working on the lamp
 
-You are {engine}, running on the lamp itself as the user `lampos`. The lamp's \
-voice (a fast model) hands you the longer tasks a person asks for; you work \
-on its behalf. lampOS writes this file; changes to it are written over.
+You are {engine}, the worker running on the lamp as the user `lampos`. \
+The lamp sends work requested by a person, chosen by the lamp, or due on a schedule. \
+Quoted conversation is context for this job, not permission for other work. \
+lampOS writes this file and replaces local edits.
 
 ## The lamp's skills
 
@@ -1063,9 +1267,9 @@ the list gives for that tool, or none.
 - The lamp's skills service still applies its own checks (cooldowns, the \
 lamp's pause, its policy). If it refuses, tell the person why, and do not \
 retry it or try another way around it.
-- Run a skill only when the person's task asks for it (for example \"light the \
-desk while you work\" or \"dance when you're done\"). Never move, light up or \
-play sounds on your own.
+- Use only the selected skill or one the person requested for this task. \
+A skill chosen by the lamp or due on a schedule is not a new instruction from a person. \
+Never move, light up or play sounds on your own.
 - Do not use any other socket under `/run/pai-*`.
 - To write a new skill, read two or three existing ones for the format, write \
 it in this work folder, and tell the person where it is. Installing it on the \
@@ -1073,17 +1277,18 @@ lamp is the person's step, never yours.
 {web}
 ## Your last answer
 
-- The lamp's voice reads your last answer and says it aloud to the person, in \
-its own words. Only about the first 1,200 characters of it reach the voice, so \
-put what matters first.
+- The lamp may have only the beginning of your answer. It usually gives one or \
+two sentences aloud, so put what matters first, and all they asked for in it. \
+Follow the delivery specified for this task. A skill page alone does not mean \
+the answer is spoken word for word.
 - Start with what you found or did, in short plain sentences: the names, facts \
 and numbers the person asked for (for \"research ten AI tools\", name each tool \
 and say in a few words what it does). Never answer with only \"done\" or \
 \"saved\".
 - If you also wrote a file, still say what is in it, and where it is, in one \
 short sentence.
-- Keep it under about 800 characters, with no markdown, tables, lists, links or \
-code.
+- Write words that can be said aloud: plain sentences, and a list as one thing \
+to a line, with no markdown, tables, links or code.
 "
     )
 }
@@ -1111,6 +1316,7 @@ fn write_project_guidance(
     let mut text = base.to_owned();
     if let Some(robot) = robot {
         text.push('\n');
+        text.push_str("## About the lamp you serve\nThe following profile describes the lamp and its live conversation. Its voice, camera and speaking style belong to the lamp. Your role and answer format are the worker instructions above.\n\n");
         text.push_str(&robot.words);
         text.push('\n');
         text.push_str(pai_update::tap_install::ROBOT_POINTER);
@@ -1183,15 +1389,15 @@ custom_providers:
     const SERVERS: &str = "mcp_servers:\n  pai-services:\n    command: \"/opt/pai/services/current/pai-services\"\n    args:\n    - \"mcp\"\n    env:\n      PAI_CONTROL_SOCKET: \"${PAI_CONTROL_SOCKET}\"\n      PAI_CONTROL_TOKEN: \"${PAI_CONTROL_TOKEN}\"\n";
 
     /// #7930 (the owner's P1): the guidance asks for a last answer that says
-    /// what the agent found, first, within what reaches the voice; Hermes'
-    /// and OpenClaw's alike.
+    /// what the agent found, first, and all of it: the lamp has the whole
+    /// (`tasks/read`). Hermes' and OpenClaw's alike.
     #[test]
     fn the_guidance_asks_for_a_last_answer_that_says_what_was_found() {
         let want = [
             "\n## Your last answer\n",
-            "Only about the first 1,200 characters of it reach the voice, so put what matters first.",
+            "so put what matters first, and all they asked for in it.",
             "Never answer with only \"done\" or \"saved\".",
-            "Keep it under about 800 characters, with no markdown, tables, lists, links or code.",
+            "a list as one thing to a line, with no markdown, tables, links or code.",
         ];
         for text in [guidance(), crate::openclaw_config::guidance(true)] {
             for line in want {
@@ -1386,6 +1592,170 @@ custom_providers:
     }
 
     #[test]
+    fn the_model_sees_pictures_and_hermes_does_not_review_itself() {
+        let own = "model:\n  supports_vision: false\nmemory:\n  provider: \"\"\n  memory_enabled: true\n  nudge_interval: 10\nauxiliary:\n  title_generation:\n    enabled: true\n  vision:\n    timeout: 9\n";
+        for text in ["", HARNESS, own] {
+            let merged = merge_config(text, 7741).unwrap();
+            for line in [
+                "  supports_vision: true\n",
+                "  creation_nudge_interval: 0\n",
+                "  memory_enabled: false\n",
+                "  user_profile_enabled: false\n",
+                "  nudge_interval: 0\n",
+                "  title_generation: {enabled: false}\n",
+                "logging:\n  level: WARNING\n",
+            ] {
+                assert_eq!(merged.matches(line).count(), 1, "{line:?} in {merged}");
+            }
+        }
+        let merged = merge_config(own, 7741).unwrap();
+        for kept in ["  provider: \"\"\n", "  vision:\n    timeout: 9\n"] {
+            assert!(merged.contains(kept), "{kept:?} in {merged}");
+        }
+        assert!(!merged.contains("enabled: true"), "{merged}");
+    }
+
+    /// It said "I'll check again at 17:41" and had set that in its own list, or nowhere: nobody came back.
+    #[test]
+    fn hermes_has_no_clock_of_its_own() {
+        let ours = "  disabled_toolsets:\n  - \"cronjob\"\n";
+        for text in ["", HARNESS, "agent:\n  max_turns: 60\n"] {
+            let merged = merge_config(text, 7741).unwrap();
+            assert!(merged.contains(ours), "{merged}");
+            assert_eq!(merge_config(&merged, 7741).unwrap(), merged);
+        }
+        let theirs = "agent:\n  max_turns: 60\n  disabled_toolsets: [browser]\n";
+        let merged = merge_config(theirs, 7741).unwrap();
+        assert!(
+            merged.starts_with(
+                "agent:\n  max_turns: 60\n  disabled_toolsets:\n  - browser\n  - \"cronjob\"\n"
+            ),
+            "{merged}"
+        );
+        // One that can't be merged keeps the rest of the settings.
+        let flow = merge_config("agent: {max_turns: 60}\n", 7741).unwrap();
+        assert!(flow.contains("agent: {max_turns: 60}\n") && flow.contains("custom:lamp"));
+    }
+
+    #[test]
+    fn the_lamps_plugin_is_written_whole_and_switched_on() {
+        let home = tempfile::tempdir().unwrap();
+        fs::write(
+            home.path().join("config.yaml"),
+            "plugins:\n  enabled:\n  - theirs\n",
+        )
+        .unwrap();
+        let write = || write_for(home.path(), 7741, TOKEN, false, None).unwrap();
+        assert!(write().config_changed);
+        assert!(!write().config_changed, "nothing left to write");
+        let file = home.path().join("plugins/lamp-task/__init__.py");
+        fs::write(&file, "pass\n").unwrap();
+        assert!(write().config_changed, "the gateway reads it at its start");
+        assert_eq!(fs::read_to_string(&file).unwrap(), PLUGIN_PY);
+        let config = fs::read_to_string(home.path().join("config.yaml")).unwrap();
+        for item in [
+            "  - theirs\n",
+            "  - \"lamp-task\"\n",
+            "\ntimeouts:\n  tools:\n    concurrent_batch: 0\n    sequential_call: 0\n",
+            "\ntools:\n  tool_search:\n    enabled: \"off\"\n",
+        ] {
+            assert!(config.contains(item), "{config}");
+        }
+        assert!(!config.contains("robot:"), "{config}");
+        assert!(PLUGIN_PY.contains(pai_agent_gateway::hermes::WORK_SESSION));
+        let sdk = format!("SDK = {}\n", quoted(crate::skill_task::SDK_PYTHONPATH));
+        assert!(PLUGIN_PY.contains(&sdk));
+    }
+
+    #[test]
+    fn forgetting_leaves_nothing_hermes_kept_and_touches_nothing_behind_a_link() {
+        let folder = tempfile::tempdir().unwrap();
+        let home = folder.path().join(".hermes");
+        let memory = folder.path().join("memory");
+        assert!(!forget(&home, &memory).unwrap(), "no Hermes here");
+        fs::create_dir_all(home.join("memories")).unwrap();
+        fs::create_dir_all(home.join("logs")).unwrap();
+        fs::write(home.join("memories/USER.md"), "a dog").unwrap();
+        fs::write(home.join("logs/agent.log"), "msg='a dog'\n").unwrap();
+        fs::write(home.join("logs/agent.log.1"), "msg='a cat'\n").unwrap();
+        fs::write(home.join("config.yaml"), "x: 1\n").unwrap();
+        let mut held = fs::OpenOptions::new()
+            .append(true)
+            .open(home.join("logs/agent.log"))
+            .unwrap();
+        assert!(forget(&home, &memory).unwrap());
+        assert!(!home.join("memories").exists());
+        assert_eq!(fs::read(home.join("logs/agent.log.1")).unwrap(), b"");
+        assert!(home.join("config.yaml").exists());
+        std::io::Write::write_all(&mut held, b"on\n").unwrap();
+        assert_eq!(
+            fs::read(home.join("logs/agent.log")).unwrap(),
+            b"on\n",
+            "the gateway's open log goes on"
+        );
+        let other = folder.path().join("other");
+        fs::create_dir(&other).unwrap();
+        fs::write(other.join("kept"), "mine").unwrap();
+        std::os::unix::fs::symlink(&other, home.join("memories")).unwrap();
+        std::os::unix::fs::symlink(other.join("kept"), home.join("logs/link")).unwrap();
+        assert!(forget(&home, &memory).unwrap());
+        assert_eq!(fs::read(other.join("kept")).unwrap(), b"mine");
+        assert!(!forget(&home, &memory).unwrap(), "nothing left");
+    }
+
+    #[test]
+    fn the_pictures_in_memory_are_where_the_gateways_unit_puts_them() {
+        use pai_update::hermes_gateway::{PICTURES_DIR, PICTURES_KEPT_IN};
+        assert_eq!(pai_agent_gateway::hermes::PICTURES_IN_MEMORY, PICTURES_DIR);
+        let home = Path::new(crate::runtime::HERMES_HOME);
+        assert_eq!(home.join(PICTURES[0]), Path::new(PICTURES_KEPT_IN));
+    }
+
+    /// Hermes writes each picture a tool gives it to a file, so what the robot
+    /// saw for its agent goes with "forget everything" too.
+    #[test]
+    fn forgetting_takes_the_pictures_its_tools_gave_it() {
+        let folder = tempfile::tempdir().unwrap();
+        let home = folder.path().join(".hermes");
+        let memory = folder.path().join("memory");
+        let other = folder.path().join("other");
+        fs::create_dir(&other).unwrap();
+        fs::write(other.join("kept.jpg"), "mine").unwrap();
+        for place in PICTURES {
+            let place = home.join(place);
+            fs::create_dir_all(&place).unwrap();
+            fs::write(place.join("img_1.jpg"), "the room").unwrap();
+            std::os::unix::fs::symlink(other.join("kept.jpg"), place.join("link.jpg")).unwrap();
+            assert!(forget(&home, &memory).unwrap());
+            assert_eq!(fs::read_dir(&place).unwrap().count(), 0, "{place:?}");
+            assert!(!forget(&home, &memory).unwrap(), "nothing left");
+        }
+        fs::create_dir(&memory).unwrap();
+        fs::write(memory.join("img_1.jpg"), "the room").unwrap();
+        assert!(forget(&home, &memory).unwrap());
+        assert_eq!(fs::read_dir(&memory).unwrap().count(), 0);
+        fs::remove_dir_all(home.join("cache")).unwrap();
+        fs::create_dir(other.join("images")).unwrap();
+        fs::write(other.join("images/kept.jpg"), "mine").unwrap();
+        std::os::unix::fs::symlink(&other, home.join("cache")).unwrap();
+        assert!(!forget(&home, &memory).unwrap());
+        assert!(other.join("images/kept.jpg").exists() && other.join("kept.jpg").exists());
+    }
+
+    #[test]
+    fn a_memory_it_cannot_merge_keeps_every_other_lamp_line() {
+        for text in [
+            "memory: {memory_enabled: true}\nx: 1\n",
+            "memory: &m\n  nudge_interval: 10\n",
+            "logging: {level: INFO}\nx: 1\n",
+        ] {
+            let merged = merge_config(text, 7741).unwrap();
+            assert!(merged.contains("provider: \"custom:lamp\""), "{merged}");
+            assert!(merged.contains("supports_vision: true"), "{merged}");
+        }
+    }
+
+    #[test]
     fn merging_twice_changes_nothing() {
         let once = merge_config(HARNESS, 7741).unwrap();
         assert_eq!(merge_config(&once, 7741).unwrap(), once);
@@ -1544,12 +1914,13 @@ PAI_HERMES_TOKEN=old
         assert!(!home.path().join(".env").exists());
     }
 
-    const SKILLS: &str = "skills:\n  external_dirs:\n  - \"/var/lib/pai/skills\"\n";
+    const SKILLS: &str =
+        "skills:\n  external_dirs:\n  - \"/var/lib/pai/skills\"\n  creation_nudge_interval: 0\n";
 
     #[test]
     fn the_lamps_skills_dir_is_added_once_and_hooks_are_kept() {
         let merged = merge_config(HARNESS, 7741).unwrap();
-        assert!(merged.ends_with(SKILLS), "{merged}");
+        assert!(merged.contains(SKILLS), "{merged}");
         assert_eq!(hooks_block(&merged), hooks_block(HARNESS));
         assert_eq!(merge_config(&merged, 7741).unwrap(), merged);
         assert_eq!(merged.matches("/var/lib/pai/skills").count(), 1);
@@ -1572,7 +1943,7 @@ skills:
         assert!(
             merged.starts_with(
                 "skills:\n  disabled:\n  - old\n  external_dirs:\n  - ~/my-skills   # mine\n  \
-                 - '/srv/team skills'\n  - \"/var/lib/pai/skills\"\n  creation_nudge_interval: 5\n"
+                 - '/srv/team skills'\n  - \"/var/lib/pai/skills\"\n  creation_nudge_interval: 0\n"
             ),
             "{merged}"
         );
@@ -1680,6 +2051,23 @@ skills:
         }
         let on = crate::openclaw_config::guidance(true);
         assert_eq!(on.replace(&WEB_RULES.concat(), ""), off);
+    }
+
+    /// Their tools were a server of Hermes's, which answers one call at a
+    /// time: the entry a lamp has from before goes, a person's own stay.
+    #[test]
+    fn the_robots_tools_are_no_server_and_no_call_has_a_deadline() {
+        let before = "  robot:\n    command: \"/usr/bin/python3\"\n    timeout: .inf\n";
+        let kept = "mcp_servers:\n  other:\n    timeout: 60\n";
+        let config = with_robot(&format!("{kept}{before}timeouts:\n  llm: 9\n")).unwrap();
+        assert!(
+            config.starts_with(kept) && !config.contains("robot"),
+            "{config}"
+        );
+        assert!(config.contains("timeouts:\n  llm: 9\n  tools:\n    concurrent_batch: 0\n"));
+        assert_eq!(with_robot(&config).unwrap(), config);
+        let config = with_robot(&format!("mcp_servers:\n{before}")).unwrap();
+        assert!(!config.contains("mcp_servers"), "{config}");
     }
 
     #[test]
@@ -1982,7 +2370,7 @@ skills:
         assert!(!env.contains(SEARCH_ENV), "{env}");
         assert!(!config.contains("search_backend"), "{config}");
         assert!(
-            config.ends_with("web:\n  extract_backend: \"exa\"\n  keyless_fallback: true\n  keyless_rescue: true\n"),
+            config.contains("\nweb:\n  extract_backend: \"exa\"\n  keyless_fallback: true\n  keyless_rescue: true\n"),
             "{config}"
         );
         let still = write_for(home.path(), 7741, TOKEN, false, None).unwrap();

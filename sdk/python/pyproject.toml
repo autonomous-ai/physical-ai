@@ -43,6 +43,8 @@ Source = "https://github.com/autonomous-ai/physical-ai/tree/main/sdk/python"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+# src/pai_act is the lamp's own act player: a lamp's build takes it from here, and it isn't in the SDK's wheel.
+include = ["pai", "pai.*"]
 
 [tool.setuptools.package-data]
 pai = ["py.typed", "catalog.json", "third_party/reachy-mini/*"]

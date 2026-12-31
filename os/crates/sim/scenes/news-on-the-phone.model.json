@@ -1,0 +1,15 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {"when": "Heard of the lamp's words: \"Your notes", "again": true, "first_ms": 200, "say": "yes"},
+    {"when": "Heard of the lamp's words", "again": true, "first_ms": 200, "say": "no"},
+    {"first": "who heard only those words know", "when": "words: \"Your notes", "again": true, "say": "yes"},
+    {"first": "who heard only those words know", "again": true, "say": "no"},
+    {"when": "there is news of a job", "again": true, "first_ms": 300, "say": "Your notes are tidy."},
+    {"when": "laugh was lovely", "again": true, "first_ms": 300, "say": "What a lovely laugh."},
+    {"role": "tool", "again": true, "say": "My agent's on it."},
+    {"role": "user", "when": "tidy my notes", "calls": [{"name": "start_agent_task", "arguments": {"task": "tidy my notes"}}]},
+    {"role": "user", "when": "how long is a mile", "again": true, "first_ms": 300, "say": "About one point six kilometres."},
+    {"again": true, "say": "[quiet]"}
+  ]
+}

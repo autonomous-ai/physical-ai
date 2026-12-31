@@ -80,7 +80,7 @@ Keep reading during movement. Let one loop send poses to the local driver.
 | `voice/state` | Lean in, think or speak. Rest after 2.5 seconds without fresh state. |
 | `name/heard` | Lift head and antennas for 450 ms. |
 | `humans/faces/tracked` | Follow one face. Ease home after 1.2 seconds without it. |
-| `mood/state` | Scale movement by energy. Sleep interrupts gestures. |
+| `world/state` | Scale movement by `self.mood.energy`. |
 
 Accept named requests such as `{"gesture":"nod"}` on the local datagram
 socket `/run/pai-body/mood.sock`. Publish the request with `state` set to

@@ -75,7 +75,11 @@ fn the_energy_is_kept_with_the_words_and_restarts_nothing() {
         reply,
         json!({"done": {"text": "energetic and playful", "energy": 5}})
     );
-    assert!(done.unwrap().restart_voice);
+    let done = done.unwrap();
+    // On the bus go the words, at once.
+    assert!(done.publish);
+    let said = || pai_setup::character_topic::read(&config.language).words;
+    assert_eq!(said().as_deref(), Some("energetic and playful"));
     assert_eq!(fs::read_to_string(&energy).unwrap(), "5\nderived\n");
     assert_eq!(mode(&energy), 0o644);
 
@@ -85,10 +89,7 @@ fn the_energy_is_kept_with_the_words_and_restarts_nothing() {
         true,
     );
     assert_eq!(reply["done"]["energy"], 2);
-    assert!(
-        !done.unwrap().restart_voice,
-        "the energy alone restarts nothing"
-    );
+    assert!(done.unwrap().publish);
     assert_eq!(
         kept(),
         pai_msgs::Energy {
@@ -125,7 +126,8 @@ fn the_energy_is_kept_with_the_words_and_restarts_nothing() {
             chosen: true
         }
     );
-    answer(r#"{"character": {"text": ""}}"#, &config, true);
+    let (_, done) = answer(r#"{"character": {"text": ""}}"#, &config, true);
+    assert!(done.unwrap().publish && said().is_none());
     let (reply, _) = answer(r#"{"character": "calm and quiet"}"#, &config, true);
     assert_eq!(reply["done"]["energy"], 1);
     assert_eq!(
@@ -137,7 +139,7 @@ fn the_energy_is_kept_with_the_words_and_restarts_nothing() {
     );
 
     let (reply, _) = answer(r#"{"character": {"text": ""}}"#, &config, true);
-    assert_eq!(reply, json!({"done": {"text": "", "energy": 1}}));
+    assert_eq!(reply, json!({"done": {"text": "", "energy": 3}}));
     assert!(!energy.exists());
 }
 
@@ -240,10 +242,7 @@ fn the_movement_level_alone_keeps_the_words() {
     // No words yet: the level is kept all the same.
     let (reply, done) = answer(r#"{"character": {"energy": 4}}"#, &config, true);
     assert_eq!(reply, json!({"done": {"text": "", "energy": 4}}));
-    assert!(
-        !done.unwrap().restart_voice,
-        "a level alone restarts nothing"
-    );
+    assert!(done.is_some());
     assert!(!words.exists());
     assert_eq!(
         kept(),
@@ -268,7 +267,7 @@ fn the_movement_level_alone_keeps_the_words() {
         reply,
         json!({"done": {"text": "calm and quiet", "energy": 5}})
     );
-    assert!(!done.unwrap().restart_voice);
+    assert!(!done.unwrap().publish, "the level alone isn't the words");
     assert_eq!(fs::read_to_string(&words).unwrap().trim(), "calm and quiet");
     assert_eq!(
         kept(),
@@ -298,13 +297,13 @@ fn the_movement_level_alone_keeps_the_words() {
 
     // An empty text still clears the words and the level.
     let (reply, _) = answer(r#"{"character": {"text": ""}}"#, &config, true);
-    assert_eq!(reply, json!({"done": {"text": "", "energy": 1}}));
+    assert_eq!(reply, json!({"done": {"text": "", "energy": 3}}));
     assert!(!words.exists() && !energy.exists());
 }
 
 /// #5394: the chosen voice and the character words are kept beside the
-/// language, 0644, one line each, and restart the voice only when they
-/// changed; `""` removes each; an unknown voice or unfit words are refused
+/// language, 0644, one line each. The voice takes a voice while it runs, and
+/// is restarted for the words only, when they changed; `""` removes each; an unknown voice or unfit words are refused
 /// with nothing written and no value in the reason or the journal's line.
 #[test]
 fn the_chosen_voice_and_character_are_kept_beside_the_language() {
@@ -319,12 +318,10 @@ fn the_chosen_voice_and_character_are_kept_beside_the_language() {
         reply,
         json!({"done": {"provider": "elevenlabs", "voice": "Kanna", "speed": 1.0}})
     );
-    assert!(done.unwrap().restart_voice);
+    let done = done.unwrap();
+    assert!(done.publish);
     assert_eq!(fs::read_to_string(&voice).unwrap(), "Kanna\n");
     assert_eq!(mode(&voice), 0o644);
-    // The same voice again restarts nothing.
-    let (_, done) = answer(r#"{"voice": "Kanna"}"#, &config, true);
-    assert!(!done.unwrap().restart_voice);
     for refused in [r#"{"voice": "NotAVoice"}"#, r#"{"voice": 7}"#] {
         let (reply, done) = answer(refused, &config, true);
         assert!(reply["refused"].is_string() && done.is_none(), "{refused}");
@@ -333,7 +330,8 @@ fn the_chosen_voice_and_character_are_kept_beside_the_language() {
     assert_eq!(fs::read_to_string(&voice).unwrap(), "Kanna\n");
     let (reply, done) = answer(r#"{"voice": ""}"#, &config, true);
     assert_eq!(reply["done"]["voice"], "");
-    assert!(done.unwrap().restart_voice);
+    let done = done.unwrap();
+    assert!(done.publish);
     assert!(!voice.exists());
 
     let (reply, done) = answer(r#"{"character": " calm and quiet "}"#, &config, true);
@@ -342,7 +340,7 @@ fn the_chosen_voice_and_character_are_kept_beside_the_language() {
         json!({"done": {"text": "calm and quiet", "energy": 1}})
     );
     let done = done.unwrap();
-    assert!(done.restart_voice);
+    assert!(done.publish);
     assert!(!done.said.contains("calm"), "{}", done.said);
     assert_eq!(fs::read_to_string(&character).unwrap(), "calm and quiet\n");
     assert_eq!(mode(&character), 0o644);
@@ -358,7 +356,7 @@ fn the_chosen_voice_and_character_are_kept_beside_the_language() {
     }
     assert_eq!(fs::read_to_string(&character).unwrap(), "calm and quiet\n");
     let (_, done) = answer(r#"{"character": ""}"#, &config, true);
-    assert!(done.unwrap().restart_voice);
+    assert!(done.unwrap().publish);
     assert!(!character.exists());
     assert!(!change::beside_language(&config, "energy").exists());
     // Off, nothing is taken.
@@ -385,11 +383,16 @@ fn the_owners_place_is_kept_rounded_beside_the_name_and_null_clears_it() {
     let (reply, done) = answer(&line, &config, true);
     let kept = json!({"name": "Ba Dinh, Hanoi", "lat": 21.04, "lon": 105.83, "set_at": "2026-10-29T08:30:00Z"});
     assert_eq!(reply, json!({ "done": kept }));
-    assert_eq!(done.unwrap().said, "the owner's place was set");
+    let done = done.unwrap();
+    assert_eq!(done.said, "the owner's place was set");
     let written = fs::read_to_string(&place).unwrap();
     assert_eq!(serde_json::from_str::<Value>(&written).unwrap(), kept);
     assert!(!written.contains("21.035") && !written.contains("Street"));
     assert_eq!(mode(&place), 0o600);
+    // On the bus goes the name alone, at once.
+    assert!(done.publish);
+    let said = || serde_json::to_value(pai_setup::place_topic::read(&config)).unwrap();
+    assert_eq!(said(), json!({"name": "Ba Dinh, Hanoi"}));
     // The voice reads it as kept.
     assert_eq!(
         pai_msgs::owner_place::read(&place).map(|place| (place.lat, place.lon)),
@@ -419,20 +422,25 @@ fn the_owners_place_is_kept_rounded_beside_the_name_and_null_clears_it() {
     assert_eq!(root.files(), before);
     let (reply, done) = answer(r#"{"owner_place": null}"#, &config, true);
     assert_eq!(reply, json!({"done": {"cleared": true}}));
-    assert_eq!(done.unwrap().said, "the owner's place was cleared");
+    let done = done.unwrap();
+    assert_eq!(done.said, "the owner's place was cleared");
+    assert!(done.publish);
+    assert_eq!(said(), json!({"name": null}));
     assert!(!place.exists());
     let (reply, _) = answer(r#"{"owner_place": null}"#, &config, true);
     assert_eq!(reply, json!({"done": {"cleared": true}}));
     // The binary's journal: what changed, never the name or where.
     let (reply, journal) = run(&config, true, &line);
     assert_eq!(reply, json!({ "done": kept }));
+    let last = |journal: &str| journal.lines().last().unwrap().to_owned();
     assert_eq!(
-        journal.trim(),
+        last(&journal),
         "pai-setup: change: the owner's place was set"
     );
+    assert!(!journal.contains("Ba Dinh"), "{journal}");
     let (_, journal) = run(&config, true, r#"{"owner_place": null}"#);
     assert_eq!(
-        journal.trim(),
+        last(&journal),
         "pai-setup: change: the owner's place was cleared"
     );
     // Off, refused as every change is.
@@ -661,58 +669,6 @@ fn the_developer_setting_writes_or_removes_lamp_controls_drop_in() {
     );
 }
 
-/// The owner's dev monitor (`monitor.set`, #5883): on writes pai-peek's
-/// drop-in, 0644, and asks for pai-peek's restart only when it changed;
-/// anything but one boolean is refused; the product's path is the one the
-/// reset forgets.
-#[test]
-fn the_dev_monitor_writes_lamp_peeks_drop_in_and_the_reset_forgets_it() {
-    let root = Root::new();
-    let config = root.config();
-    let dropin = &config.monitor_dropin;
-    let (reply, done) = answer(r#"{"monitor": false}"#, &config, true);
-    assert_eq!(reply, json!({"done": {"on": false}}));
-    let done = done.unwrap();
-    assert!(!done.restart_peek && !done.restart_control);
-    assert_eq!(done.said, "the dev monitor is off already");
-    let (reply, done) = answer(r#"{"monitor": true}"#, &config, true);
-    assert_eq!(reply, json!({"done": {"on": true}}));
-    assert!(done.unwrap().restart_peek);
-    assert_eq!(
-        fs::read_to_string(dropin).unwrap(),
-        change::MONITOR_DROPIN_TEXT
-    );
-    assert_eq!(mode(dropin), 0o644);
-    assert_eq!(fs::read_dir(dropin.parent().unwrap()).unwrap().count(), 1);
-    // On again: nothing changed, nothing to restart.
-    let (_, done) = answer(r#"{"monitor": true}"#, &config, true);
-    assert!(!done.unwrap().restart_peek);
-    for line in [r#"{"monitor": "on"}"#, r#"{"monitor": null}"#] {
-        let (reply, done) = answer(line, &config, true);
-        assert_eq!(
-            reply,
-            json!({"refused": "monitor must be true or false"}),
-            "{line}"
-        );
-        assert!(done.is_none());
-    }
-    let own: Config =
-        serde_json::from_str(include_str!("../../fixtures/serve-own-page.json")).unwrap();
-    assert_eq!(
-        own.monitor_dropin,
-        std::path::Path::new("/etc/systemd/system/pai-peek.service.d/monitor.conf")
-    );
-    let plan: Value =
-        serde_json::from_str(include_str!("../../fixtures/reset-plan-product.json")).unwrap();
-    assert!(
-        plan["wipe"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|w| w == change::MONITOR_DROPIN)
-    );
-}
-
 /// The owner's Loudness boost (`speaker_boost`): on writes the speaker
 /// unit's drop-in, exactly its text, 0644, and asks for the pins to run
 /// again only when it changed; off removes it and asks the same; anything
@@ -732,13 +688,7 @@ fn the_loudness_boost_writes_the_speakers_drop_in_and_the_reset_forgets_it() {
     let (reply, done) = answer(r#"{"speaker_boost": true}"#, &config, true);
     assert_eq!(reply, json!({"done": {"on": true}}));
     let done = done.unwrap();
-    assert!(
-        done.restart_speaker
-            && !done.restart_voice
-            && !done.restart_control
-            && !done.restart_peek
-            && !done.restart_schedule
-    );
+    assert!(done.restart_speaker && !done.restart_control && !done.restart_schedule);
     assert_eq!(done.said, "Loudness boost is on");
     assert_eq!(
         fs::read_to_string(dropin).unwrap(),
@@ -801,12 +751,7 @@ fn auto_update_off_writes_lamp_updates_mark_and_on_and_the_reset_remove_it() {
     assert_eq!(reply, json!({"done": {"on": false}}));
     let done = done.unwrap();
     assert_eq!(done.said, "Auto update is off");
-    assert!(
-        !done.restart_voice
-            && !done.restart_control
-            && !done.restart_peek
-            && !done.restart_schedule
-    );
+    assert!(!done.restart_control && !done.restart_schedule);
     assert_eq!(fs::read_to_string(mark).unwrap(), "off\n");
     assert_eq!(mode(mark), 0o644);
     let (_, done) = answer(r#"{"auto_update": false}"#, &config, true);
@@ -841,11 +786,11 @@ fn auto_update_off_writes_lamp_updates_mark_and_on_and_the_reset_remove_it() {
 }
 
 /// The owner's quiet hours (`quiet.set`): a window kept as one line, 0644,
-/// where every part reads it; off removes it; nothing restarts; a bad
+/// where every part reads it; off is kept as well, as something they set; nothing restarts; a bad
 /// window refused with nothing written; the product's path is the one the
 /// parts read, and the reset forgets it.
 #[test]
-fn quiet_hours_are_kept_as_one_line_and_off_and_the_reset_remove_them() {
+fn quiet_hours_are_kept_as_one_line_and_off_too_and_the_reset_removes_them() {
     let root = Root::new();
     let config = root.config();
     let file = &config.quiet_hours;
@@ -854,8 +799,10 @@ fn quiet_hours_are_kept_as_one_line_and_off_and_the_reset_remove_them() {
         reply,
         json!({"done": {"on": false, "from": "22:00", "to": "07:00"}})
     );
+    assert_eq!(done.unwrap().said, "quiet hours are off");
+    assert_eq!(fs::read_to_string(file).unwrap(), "off\n");
+    let (_, done) = answer(r#"{"quiet_hours": "off"}"#, &config, true);
     assert_eq!(done.unwrap().said, "quiet hours are off already");
-    assert!(!file.exists());
     let (reply, done) = answer(r#"{"quiet_hours": "23:30-06:15"}"#, &config, true);
     assert_eq!(
         reply,
@@ -863,12 +810,7 @@ fn quiet_hours_are_kept_as_one_line_and_off_and_the_reset_remove_them() {
     );
     let done = done.unwrap();
     assert_eq!(done.said, "quiet hours are 23:30 to 06:15 local");
-    assert!(
-        !done.restart_voice
-            && !done.restart_control
-            && !done.restart_peek
-            && !done.restart_schedule
-    );
+    assert!(!done.restart_control && !done.restart_schedule);
     assert_eq!(fs::read_to_string(file).unwrap(), "23:30-06:15\n");
     assert_eq!(mode(file), 0o644);
     assert_eq!(
@@ -900,7 +842,8 @@ fn quiet_hours_are_kept_as_one_line_and_off_and_the_reset_remove_them() {
     assert_eq!(fs::read_to_string(file).unwrap(), "23:30-06:15\n");
     let (reply, _) = answer(r#"{"quiet_hours": "off"}"#, &config, true);
     assert_eq!(reply["done"]["on"], json!(false));
-    assert!(!file.exists());
+    assert_eq!(pai_local_time::quiet_window_in(file), None);
+    assert_eq!(pai_local_time::quiet_setting_in(file), Some(None));
     let own: Config =
         serde_json::from_str(include_str!("../../fixtures/serve-own-page.json")).unwrap();
     assert_eq!(
@@ -963,6 +906,27 @@ fn a_zone_is_written_as_setup_writes_it_and_only_a_new_one_restarts_schedule() {
     let env = fs::read_to_string(&config.zone_env).unwrap();
     assert!(env.contains("PAI_ZONE=Europe/Paris\n"), "{env}");
     assert!(env.contains("PAI_UTC_OFFSET_MINUTES="), "{env}");
+    // A person gave it, so it is said as where the lamp is. Not while the system goes by another, nor
+    // the zone install wrote from the image's.
+    assert!(done.publish);
+    let said = || pai_setup::zone_topic::read(&config).zone;
+    assert_eq!(said().as_deref(), Some("Europe/Paris"));
+    // Set up under the program's old name, whose line the move carried as it was.
+    let old = env.replace("pai-setup", concat!("lamp", "-setup"));
+    assert_ne!(old, env);
+    fs::write(&config.zone_env, old).unwrap();
+    assert_eq!(said().as_deref(), Some("Europe/Paris"));
+    fs::write(&config.timezone_file, "America/New_York\n").unwrap();
+    assert_eq!(said(), None);
+    fs::write(
+        &config.zone_env,
+        "# Written by lamp-update install from the system's zone; setup writes it again.\n\
+         PAI_ZONE=America/New_York\nPAI_UTC_OFFSET_MINUTES=-300\n",
+    )
+    .unwrap();
+    assert_eq!(said(), None);
+    let (_, done) = answer(r#"{"timezone": "Europe/Paris"}"#, &config, true);
+    assert!(done.unwrap().restart_schedule);
     // The same zone again: nothing for schedule to take up.
     let (_, done) = answer(r#"{"timezone": "Europe/Paris"}"#, &config, true);
     assert!(!done.unwrap().restart_schedule);
@@ -976,27 +940,34 @@ fn a_zone_is_written_as_setup_writes_it_and_only_a_new_one_restarts_schedule() {
 }
 
 /// #4473: each language the lamp speaks is written as setup writes it,
-/// one line, 0644, and only a new one restarts the voice. Anything else is
+/// one line, 0644, and restarts nothing: the voice takes it while it runs
+/// (#12831). Anything else is
 /// refused with the app's words and the file is left as it was.
 #[test]
-fn a_language_is_written_and_only_a_new_one_restarts_the_voice() {
+fn a_language_is_written_and_restarts_nothing() {
     let root = Root::new();
     let config = root.config();
     for code in ["vi", "ja", "zh", "ko", "fr", "da", "es", "en"] {
         let (reply, done) = answer(&json!({"language": code}).to_string(), &config, true);
         assert_eq!(reply, json!({"done": {"language": code}}));
         let done = done.unwrap();
-        assert!(done.restart_voice && !done.restart_schedule, "{code}");
+        assert!(!done.restart_schedule, "{code}");
+        // #10709's A41: each language set is published on the bus.
+        assert!(done.publish, "{code}");
         assert_eq!(done.said, format!("the language is now {code}"));
+        // The voice goes with the language until one is chosen.
+        let voice = pai_setup::voice_topic::read(&config.language, &config.language).voice;
+        assert_eq!(
+            voice.as_deref(),
+            Some(pai_msgs::chosen_voice::of_language(code)),
+            "{code}"
+        );
         assert_eq!(
             fs::read_to_string(&config.language).unwrap(),
             format!("{code}\n")
         );
         assert_eq!(mode(&config.language), 0o644);
     }
-    // The same language again: nothing for the voice to take up.
-    let (_, done) = answer(r#"{"language": "en"}"#, &config, true);
-    assert!(!done.unwrap().restart_voice);
     for bad in [
         json!("de"),
         json!("EN"),
@@ -1188,14 +1159,6 @@ fn a_restart_from_the_app_waits_for_the_voice_to_rest() {
         said.ends_with("; pai.target could not be restarted: exit status: 1"),
         "{said}"
     );
-    // A new language restarts the voice after the same wait (#4473).
-    let mut ears = Script {
-        now: 0,
-        at: Box::new(|_| vec![Heard::State(Voice::Resting)]),
-    };
-    let said = change::when_rested(&mut ears, "pai-voice.service", || Ok(()));
-    assert_eq!(ears.now, 5 * S);
-    assert_eq!(said, "the voice rested; pai-voice.service restarted");
 }
 
 /// The binary as its unit runs it: one line in on standard input, one
@@ -1345,31 +1308,32 @@ fn a_reply_to_a_caller_gone_is_not_taken_and_not_an_error() {
     assert_eq!(taken, b"{\"done\":{\"language\":\"es\"}}\n");
 }
 
-/// pai-voice may ask the language or the voice, one of them, as the
-/// person at the lamp asked out loud, and no other change.
+/// "Forget everything about me" (contract 0.297): the mind has the town cleared and the kept logs
+/// removed, and can neither set a town nor change anything else.
 #[test]
-fn lamp_voice_may_ask_only_the_language_or_the_voice() {
+fn the_mind_may_only_have_the_town_and_the_kept_logs_gone() {
+    assert!(change::mind_asker_may("{\"kept_logs\": null}\n"));
+    let clear = "{\"owner_place\": null}\n";
+    assert!(change::mind_asker_may(clear));
+    let root = Root::new();
+    let (reply, _) = run(&root.config(), true, clear);
+    assert_eq!(reply, json!({"done": {"cleared": true}}));
     for line in [
+        r#"{"person_name":"Lan"}"#,
+        r#"{"person_name":""}"#,
+        r#"{"person_name":null}"#,
+        r#"{"person_name":" "}"#,
+        r#"{"owner_place":{"name":"Hue","lat":16.5,"lon":107.6,"set_at":1}}"#,
+        r#"{"person_name":"","owner_place":null}"#,
+        r#"{"display_name":""}"#,
         r#"{"language":"fr"}"#,
-        "{\"language\": \"es\"}\n",
-        r#"{"voice":"Adam"}"#,
-    ] {
-        assert!(change::voice_asker_may(line), "{line}");
-    }
-    for line in [
-        r#"{"language":"fr","voice":"Adam"}"#,
-        r#"{"language":1}"#,
-        r#"{"voice":true}"#,
-        r#"{"character":"cheerful"}"#,
+        r#"{"kept_logs":"x"}"#,
+        r#"{"kept_logs":null,"owner_place":null}"#,
         r#"{"shutdown":"lamp"}"#,
-        r#"{"restart":"lamp"}"#,
-        r#"{"person_name": "Lan"}"#,
-        r#"{"time_zone": "Asia/Ho_Chi_Minh"}"#,
-        r#"["language","fr"]"#,
+        r#"["person_name",""]"#,
         "",
-        "garbage",
     ] {
-        assert!(!change::voice_asker_may(line), "{line}");
+        assert!(!change::mind_asker_may(line), "{line}");
     }
 }
 
@@ -1406,15 +1370,15 @@ fn the_products_reset_wipes_the_lamps_name_and_the_unit_runs_the_helper() {
     assert!(wiped("/etc/pai/person"));
     // The chosen voice and character words, beside the language (#5394).
     assert!(wiped(pai_msgs::chosen_voice::VOICE_FILE));
+    assert!(wiped("/etc/pai/setup/speech-speed"));
     assert!(wiped(pai_msgs::chosen_voice::CHARACTER_FILE));
     // And the energy kept with the words (#6893).
     assert!(wiped(pai_msgs::chosen_voice::ENERGY_FILE));
-    // The owner's language is kept, as the zone is (#4473), and with it the
-    // voice's record of the language it last announced, so the first start
-    // after a reset announces no change it did not make.
+    // Keep the chosen language and zone (#4473). The retired speaker's
+    // last announcement belonged to the previous setup.
+    assert!(wiped("/var/lib/pai/voice/language-said"));
     for kept in [
         "/etc/pai/setup/language",
-        "/var/lib/pai/voice/language-said",
         "/etc/timezone",
         "/etc/localtime",
         "/etc/pai/zone.env",
@@ -1456,10 +1420,6 @@ fn the_products_reset_wipes_the_lamps_name_and_the_unit_runs_the_helper() {
         change::beside_language(&own, "energy"),
         std::path::Path::new(pai_msgs::chosen_voice::ENERGY_FILE)
     );
-    assert!(
-        include_str!("../../../../deploy/product/pai-voice.service")
-            .contains("Environment=PAI_LANGUAGE_FILE=/etc/pai/setup/language\n")
-    );
     let unit = include_str!("../../../../deploy/product/pai-setup-change@.service");
     assert!(unit.contains(
         "ExecStart=/opt/pai/setup/current/pai-setup change --config /etc/pai/setup/serve.json --bus-root /run/pai-bus --enable\n"
@@ -1493,7 +1453,7 @@ fn the_owners_desk_noticing_from_the_app_is_the_voices_yes_but_for_by() {
     let (reply, done) = desk(true, 10);
     assert_eq!(reply, json!({"done": {"seen_activity": true}}));
     let done = done.unwrap();
-    assert!(!done.restart_voice && !done.restart_control);
+    assert!(!done.restart_control);
     assert_eq!(
         done.said,
         "the seen activity yes is on from the app's desk noticing"
@@ -2316,7 +2276,7 @@ fn the_owners_yeses_from_the_app_are_kept_as_the_voice_keeps_them() {
     let (reply, done) = set("face_expressions", true);
     assert_eq!(reply["done"], json!({"face_expressions": true}));
     let done = done.unwrap();
-    assert!(!done.restart_voice && !done.restart_control);
+    assert!(!done.restart_control);
     let kept: Value = serde_json::from_str(&fs::read_to_string(&face).unwrap()).unwrap();
     assert_eq!(kept["version"], 1);
     assert_eq!(kept["face_expressions"], "yes");
@@ -2454,17 +2414,12 @@ fn the_privacy_light_line_writes_the_look_whole_and_refuses_others() {
     assert_eq!(reply, json!({"done": {"look": "red"}}), "no file is red");
     assert!(!path.exists(), "a get writes nothing");
     let done = done.unwrap();
-    assert!(!done.restart_voice && !done.restart_schedule);
+    assert!(!done.restart_schedule);
     for look in ["dim", "off", "red", "dim"] {
         let (reply, done) = answer(&format!(r#"{{"privacy_light": "{look}"}}"#), &config, true);
         assert_eq!(reply, json!({"done": {"look": look}}), "{look}");
         let done = done.unwrap();
-        assert!(
-            !done.restart_voice
-                && !done.restart_schedule
-                && !done.restart_control
-                && !done.restart_peek
-        );
+        assert!(!done.restart_schedule && !done.restart_control);
         assert_eq!(done.said, format!("the privacy light is now {look}"));
         assert_eq!(
             fs::read_to_string(&path).unwrap(),

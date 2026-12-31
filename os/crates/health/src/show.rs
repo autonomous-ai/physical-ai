@@ -49,12 +49,28 @@ pub fn known_as(name: &str) -> &str {
         "air" => "air sensor",
         "schedule" => "reminders",
         "memory" => "what it remembers",
-        "actions" => "volume and light commands",
+        "mind-model" => "your own model",
+        "actions" => "light commands",
+        "volume" => "volume",
         "policy" => "when to speak",
         "board" => "computer",
         "selftest" => "self-test",
         "tasks" => "work for your computer",
         "keeper" => "parts keeper",
+        "sound" => "microphone and speaker",
+        "hear" => "hearing words",
+        "speak" => "speaking",
+        "stop" => "hearing \"stop\"",
+        "gate" => "mute and sleep",
+        "call" => "telling who is meant",
+        "world" => "knowing the room",
+        "thought" => "its own thoughts",
+        "act" => "carrying out acts",
+        "attention" => "whom it looks at",
+        "learn" => "learning about people",
+        "posture" => "how it stands",
+        "light" => "resting light",
+        "setup" => "setting up",
         other => other,
     }
 }
@@ -505,7 +521,7 @@ mod tests {
              \x20 warn   arm and head       yaw is hot\n\
              \x20 quiet  camera             not heard from for 7 s\n\
              \x20 ok     what it remembers\n\
-             \x20 not running: volume and light commands, ring\n\
+             \x20 not running: light commands, ring\n\
              \n\
              computer  hottest 66 °C  memory 44% used  disk 13% free  up 2 d 10 h"
         );
@@ -566,9 +582,9 @@ mod tests {
         assert_eq!(status(&look), STATUS_STALE);
         assert!(
             text(&look, Path::new(ROOT)).starts_with(
-                "Not all of the lamp is reporting: volume and light commands: not running\n\n\
+                "Not all of the lamp is reporting: light commands: not running\n\n\
                  \x20 ok     computer\n\
-                 \x20 not running: volume and light commands\n"
+                 \x20 not running: light commands\n"
             ),
             "{}",
             text(&look, Path::new(ROOT))
@@ -644,10 +660,22 @@ mod tests {
     /// the same way.
     #[test]
     fn each_part_is_named_as_a_person_knows_it() {
-        assert_eq!(known_as("actions"), "volume and light commands");
+        assert_eq!(known_as("actions"), "light commands");
         assert_eq!(known_as("selftest"), "self-test");
         assert_eq!(known_as("keeper"), "parts keeper");
         assert_eq!(known_as("ring"), "ring");
+        // Every part that is waited for, by the unit itself.
+        let unit = include_str!("../../../deploy/product/pai-health.service");
+        let expected: Vec<&str> = (unit.split("--expect ").skip(1))
+            .filter_map(|rest| rest.split_whitespace().next())
+            .collect();
+        assert!(expected.len() >= 25, "{expected:?}");
+        for part in expected {
+            assert!(
+                known_as(part) != part,
+                "how does a person know {part}? say it in `known_as`"
+            );
+        }
         let look = seen(
             Some(health(
                 Level::Error,
@@ -693,7 +721,7 @@ mod tests {
         assert!(
             shown.starts_with(
                 "The lamp is not well: computer: the processor is at 96 °C: past 90, the second point at which the board slows itself down\n\n\
-                 \x20 error  computer                   the processor is at 96 °C"
+                 \x20 error  computer        the processor is at 96 °C"
             ),
             "{shown}"
         );

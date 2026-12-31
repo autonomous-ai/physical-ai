@@ -26,6 +26,8 @@ Speech, music and laughter are scored on ears/classes with the
 pinned YAMNet at PAI_EARS_CLASSES_MODEL (yamnet.onnx, yamnet.data beside it),
 with PAI_PRIVACY_CONTROLS=on (a lamp with a slide), or with no-slide while the
 person's room sounds yes holds on consent/state; else no classifier runs.
+It answers ears/somebody, for pai-hear alone, with the same model: how sure it is that
+somebody speaks in the sound that came with the call.
 Ears remains the only microphone reader; an explicit bus recorder may retain PCM.
 
 pai-ears check FILE... runs the same listening over files of sound (16 kHz, one channel,
@@ -34,6 +36,17 @@ what quiet, for how long) and the file's quiet and loudest level. It touches no 
 
 /// The name it publishes under, and reports as.
 const NAME: &str = "ears";
+
+/// The journal's line for a sudden sound: levels and lengths, never the sound.
+fn sudden_line(sound: &pai_msgs::SuddenSound) -> String {
+    format!(
+        "sudden sound: peak={:.1} floor={:.1} loud_ms={} {}",
+        sound.peak_db,
+        sound.floor_db,
+        sound.loud_ms,
+        if sound.short { "short" } else { "went on" }
+    )
+}
 
 fn log(line: &str) {
     let _ = writeln!(io::stderr(), "pai-ears: {line}");
@@ -135,7 +148,7 @@ fn check(rise_db: f32, files: &[String]) -> io::Result<()> {
 
 #[cfg(target_os = "linux")]
 mod serve {
-    use super::{Arguments, NAME, log};
+    use super::{Arguments, NAME, log, sudden_line};
     use alsa::{
         Direction, ValueOr,
         pcm::{Access, Format, HwParams, PCM},
@@ -280,13 +293,7 @@ mod serve {
                             counted.sudden += 1;
                             total_sudden += 1;
                             let _ = sudden.publish_json(at_us(now), &sound);
-                            log(&format!(
-                                "sudden sound: peak={:.1} floor={:.1} loud_ms={} {}",
-                                sound.peak_db,
-                                sound.floor_db,
-                                sound.loud_ms,
-                                if sound.short { "short" } else { "went on" }
-                            ));
+                            log(&sudden_line(&sound));
                         }
                     }
                     Ok(_) => {}
@@ -428,17 +435,28 @@ mod tests {
     }
 
     /// The product unit pins mic1's capture level before ears starts, at
-    /// the level its rise and quiet were measured at (#694), and a lamp
-    /// without the card still starts it (`-`).
+    /// the level its rise and quiet were measured at (#694): HAT v1's on the
+    /// C-Media card, HAT v2's on the board's codec, both by the card's name
+    /// (#12192). A lamp without either card still starts it (`-`).
     #[test]
     fn the_product_unit_pins_the_room_microphones_level() {
         let unit = include_str!("../../../deploy/product/pai-ears.service");
+        let levels: Vec<_> = unit
+            .lines()
+            .filter(|line| line.contains("amixer") && !line.starts_with('#'))
+            .collect();
+        assert_eq!(
+            levels,
+            [
+                "ExecStartPre=-/usr/bin/amixer -c device_cmedia sset Mic capture 4",
+                r#"ExecStartPre=-/usr/bin/amixer -c sndi2s4 cset "name='ADCL PGA Volume'" 10"#,
+                r#"ExecStartPre=-/usr/bin/amixer -c sndi2s4 cset "name='ADCR PGA Volume'" 10"#,
+            ]
+        );
         let pre = unit
             .lines()
-            .position(|line| {
-                line == "ExecStartPre=-/usr/bin/amixer -c device_cmedia sset Mic capture 4"
-            })
-            .expect("the capture level's line");
+            .position(|line| line == levels[2])
+            .expect("the last level's line");
         let start = unit
             .lines()
             .position(|line| line.starts_with("ExecStart=/opt/pai/ears/current/pai-ears "))

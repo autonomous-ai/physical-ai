@@ -321,7 +321,11 @@ fn a_first_update_owed_after_the_walk_began_keeps_every_rule_of_a_round() {
 }
 
 const RENAMED_PROGRESS: &str = "/var/lib/pai/voice/onboarding/progress.json";
-const PRODUCT_VOICE: &str = include_str!("../../../../deploy/product/pai-voice.service");
+/// The voice's unit as a build before the lamp's own record of its first talk had it.
+const PRODUCT_VOICE: &str = "[Service]
+Environment=PAI_ONBOARDING_FILE=/var/lib/pai/voice/onboarding/progress.json
+Environment=PAI_ONBOARDING=on
+";
 
 fn renamed_walk() -> Lamp {
     let mut lamp = super::product_adds::walk_candidate();
@@ -462,6 +466,39 @@ fn renamed_voice_uses_its_own_override_and_default_without_a_legacy_alias() {
     put(&lamp, custom, &walked());
     assert!(!walk::under_way(&lamp.config));
     assert!(walk::begun(&lamp.config));
+}
+
+/// Contract 0.212: a lamp with its own record of its first talk goes by that
+/// alone, whatever the voice's old file says.
+#[test]
+fn a_lamps_own_record_of_its_first_talk_decides_alone() {
+    let record = pai_msgs::SetupMeeting::FILE;
+    let mut lamp = renamed_walk();
+    put(&lamp, RENAMED_PROGRESS, &walked());
+    // Nobody has talked with it: held, but not for the first update.
+    put(&lamp, record, r#"{"seen_ms":5,"updating":false}"#);
+    assert!(walk::under_way(&lamp.config) && walk::holds(&lamp.config));
+    assert!(!walk::begun(&lamp.config));
+    owe_first(&mut lamp);
+    assert!(!walk::holds(&lamp.config));
+    // The talk is on: even the first update waits for its end.
+    put(&lamp, record, r#"{"began_ms":10,"updating":true}"#);
+    assert!(walk::begun(&lamp.config) && walk::holds(&lamp.config));
+    assert_eq!(walk::ended_at_unix_ms(&lamp.config), None);
+    assert_eq!(lamp.round(), held(1), "{:?}", lamp.said);
+    // It is over, with things still to meet.
+    put(&lamp, RENAMED_PROGRESS, TWO_STEPS_IN);
+    put(
+        &lamp,
+        record,
+        r#"{"began_ms":10,"ended_ms":20,"updating":false}"#,
+    );
+    assert!(!walk::under_way(&lamp.config));
+    assert_eq!(walk::ended_at_unix_ms(&lamp.config), Some(20));
+    // One that can't be read never stops updates.
+    put(&lamp, record, "{");
+    assert!(!walk::under_way(&lamp.config) && !walk::begun(&lamp.config));
+    assert_eq!(walk::ended_at_unix_ms(&lamp.config), None);
 }
 
 /// A robot that is not a lamp isn't onboarded through the app's walk (the

@@ -1,0 +1,8 @@
+# The designer's longest dance, 16 s, which every build has, and he says wait in the middle of it: the move, the light and the
+# act's file all end within 1 s, nothing of it comes after, and the lamp knows that it was told to wait for as long as nobody
+# speaks to it (contract 0.346).
+0:05 arrive
+0:08 sit
+0:12 say Hey Lamp, do the hype dance.
+0:19 say Hey Lamp, wait.
+0:45 end

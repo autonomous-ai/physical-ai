@@ -1,0 +1,16 @@
+{"__REALTIME_TIMESTAMP": "1797777884154587", "_SYSTEMD_UNIT": "pai-voice.service", "_PID": "1762843", "MESSAGE": "pai-voice second: request 12 heard 8 words, the last 233 ms after the line ended"}
+{"__REALTIME_TIMESTAMP": "1797777884155413", "_SYSTEMD_UNIT": "pai-voice.service", "_PID": "1762843", "MESSAGE": "pai-voice second: request 12: its answer is played: a detector wake, direct greeting, tap or computer turn called the lamp"}
+{"__REALTIME_TIMESTAMP": "1797777885038077", "_SYSTEMD_UNIT": "pai-actions.service", "_PID": "1762842", "MESSAGE": "pai-actions: light_warmer: done in 9 ms"}
+{"__REALTIME_TIMESTAMP": "1797777886026292", "_SYSTEMD_UNIT": "pai-voice.service", "_PID": "1762843", "MESSAGE": "pai-voice second: request 12 first answer audio 1870 ms after the words were heard"}
+{"__REALTIME_TIMESTAMP": "1797777897947829", "_SYSTEMD_UNIT": "pai-voice.service", "_PID": "1762843", "MESSAGE": "pai-voice second: request 13 heard 9 words, the last 231 ms after the line ended"}
+{"__REALTIME_TIMESTAMP": "1797777897948717", "_SYSTEMD_UNIT": "pai-voice.service", "_PID": "1762843", "MESSAGE": "pai-voice second: request 13: its answer is played: begun within 20 s of the end of the lamp's last words (PAI_SIMPLE_CALL)"}
+{"__REALTIME_TIMESTAMP": "1797777899188618", "_SYSTEMD_UNIT": "pai-actions.service", "_PID": "1762842", "MESSAGE": "pai-actions: set_timer: done in 97 ms"}
+{"__REALTIME_TIMESTAMP": "1797777900502066", "_SYSTEMD_UNIT": "pai-voice.service", "_PID": "1762843", "MESSAGE": "pai-voice second: request 13 first answer audio 2553 ms after the words were heard"}
+{"__REALTIME_TIMESTAMP": "1797778019159963", "_SYSTEMD_UNIT": "pai-skills.service", "_PID": "1762854", "MESSAGE": "pai-skills: reminders raised impulse reminders-1a293e28b19-1ae626-2"}
+{"__REALTIME_TIMESTAMP": "1797778019312240", "_SYSTEMD_UNIT": "pai-voice.service", "_PID": "1762843", "MESSAGE": "pai-voice schedule-consumer: reminder id 278 delivery 1: due, offered to the voice (attempt 320)"}
+{"__REALTIME_TIMESTAMP": "1797778019316567", "_SYSTEMD_UNIT": "pai-voice.service", "_PID": "1762843", "MESSAGE": "pai-voice: saying what the skill reminders asked for"}
+{"__REALTIME_TIMESTAMP": "1797778019617276", "_SYSTEMD_UNIT": "pai-voice.service", "_PID": "1762843", "MESSAGE": "pai-voice second: request 14 first answer audio 297 ms after the words were heard: its fixed line, said now (local reminder)"}
+{"__REALTIME_TIMESTAMP": "1797778020163222", "_SYSTEMD_UNIT": "pai-voice.service", "_PID": "1762843", "MESSAGE": "pai-voice schedule-consumer: reminder id 278 delivery 1: due, offered to the voice (attempt 320, late)"}
+{"__REALTIME_TIMESTAMP": "1797778022126050", "_SYSTEMD_UNIT": "pai-skills.service", "_PID": "1762854", "MESSAGE": "pai-skills: reminders Done: say: spoken"}
+{"__REALTIME_TIMESTAMP": "1797778022160381", "_SYSTEMD_UNIT": "pai-voice.service", "_PID": "1762843", "MESSAGE": "pai-voice schedule-consumer: reminder id 278 delivery 1: said; its completion is kept, to be acknowledged"}
+{"__REALTIME_TIMESTAMP": "1797778022334980", "_SYSTEMD_UNIT": "pai-voice.service", "_PID": "1762843", "MESSAGE": "pai-voice schedule-consumer: reminder id 278 delivery 1: resolved (AckConfirmed { revision: 784 }), not offered"}

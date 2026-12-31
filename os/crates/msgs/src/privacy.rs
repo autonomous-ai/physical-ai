@@ -131,25 +131,21 @@ impl MicrophonePrivacy {
     }
 }
 
-/// Whether the camera may be open: the voice's grant to the eyes
-/// (`voice/camera_permit`, #10152; until then the datagrams on the eyes'
-/// `permit.sock`). The voice says `allowed` every 0.5 s while the microphone
-/// is permitted, and `allowed: false` once, at once, when it is not; the
-/// eyes close the camera on a no, or when no yes has come for 1.5 s. After a
-/// no it may ask the eyes for a receipt of that close (`close_receipt`, its
-/// token, #1802), which the eyes say on `eyes/camera_closed` once the camera
-/// is shut. Carries nothing of a person.
+/// Whether the camera may be open, as the voice says it
+/// (`voice/camera_permit`, #10152). The eyes went by it until 26 Dec 2026 and
+/// go by the gate's `gate/senses` now ([`crate::GateSenses`]), as `pai-thought`
+/// and `pai-world` do; `pai-bridge` still reads it. The voice says `allowed` every 0.5 s while the microphone
+/// is permitted, and `allowed: false` once, at once, when it is not; a
+/// reader takes it for shut on a no, or when no yes has come for 1.5 s.
+/// Carries nothing of a person.
 ///
-/// It is the camera's gate, so its writer is checked: the eyes take it only
+/// Its writer is checked: a reader takes it only
 /// from [`CameraPermit::WRITERS`], as the kernel names each message's sender
 /// (`pai_bus::Bus::subscribe_from`), and never from the kept file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CameraPermit {
     /// Yes, the camera may be open now; no, it must close now.
     pub allowed: bool,
-    /// With a no: the voice's token for this close, for the eyes' receipt.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub close_receipt: Option<u64>,
 }
 
 impl CameraPermit {
@@ -158,18 +154,18 @@ impl CameraPermit {
     pub const TOPIC: &str = "voice/camera_permit";
     /// A yes is said this often while it holds.
     pub const PERIOD: Duration = Duration::from_millis(500);
-    /// A yes older than this has run out: the eyes close the camera.
+    /// A yes older than this has run out.
     pub const LIFESPAN: Duration = Duration::from_millis(1_500);
-    /// The one unit the eyes take it from: the voice's service run as root
-    /// (`deploy/product/pai-voice.service`), as the permit socket's caller
+    /// The one unit a reader takes it from: the voice's service run as root
+    /// (`crates/voice/pai-voice.service`), as the permit socket's caller
     /// check had it (#10556). Root in another unit, a part run as `lampos`,
     /// a login shell and the voice's name in a login user's own units are
     /// refused.
     pub const WRITERS: &'static [pai_bus::Writer] =
         &[pai_bus::Writer::new("pai-voice.service", "root")];
 
-    /// Kept, said twice a second while it holds, and good for 1.5 s: the
-    /// eyes read only its datagrams, never the kept file, which any group
+    /// Kept, said twice a second while it holds, and good for 1.5 s: its
+    /// readers take only its datagrams, never the kept file, which any group
     /// member could write.
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
@@ -178,38 +174,11 @@ impl CameraPermit {
     }
 }
 
-/// The eyes' receipt that the camera was closed for one close the voice
-/// asked about (`close_receipt` on `voice/camera_permit`, #1802): sent
-/// once the camera is shut, never while it is open. `released` says that
-/// the last stop of the capture device returned without a fault (STREAMOFF,
-/// buffers freed, file closed); a camera never opened since start is
-/// released. It is the process's own release, not the sensor's power.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct CameraClosed {
-    /// The voice's token for the close, as asked.
-    pub close: u64,
-    pub released: bool,
-}
-
-impl CameraClosed {
-    pub const TYPE: &str = "pai_msgs/CameraClosed";
-    pub const VERSION: u32 = 1;
-    pub const TOPIC: &str = "eyes/camera_closed";
-
-    /// Kept: the voice reads it when the switch opens again, after a wait
-    /// with no voice cycle running to listen.
-    pub fn declaration() -> Declaration {
-        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
-    }
-}
-
 /// Kept separate from the original topic catalogue so the disabled runtime
 /// creates no new topics or declarations.
 pub fn privacy_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (MicrophonePrivacy::TOPIC, MicrophonePrivacy::declaration()),
-        (CameraClosed::TOPIC, CameraClosed::declaration()),
         (CameraPermit::TOPIC, CameraPermit::declaration()),
     ]
 }
