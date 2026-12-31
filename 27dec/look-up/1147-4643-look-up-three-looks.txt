@@ -1,0 +1,1425 @@
+51 moments of a danger and 398 harmless, three ways, 4 at once
+danger · tree-dry at 2.4 · today · not · - · 2.2 s · who: no / doing: no / next: The lights on the tree will continue to glow or change colors. / hurt: not at all
+danger · tree-dry at 2.4 · should · not · yes · 2.8 s · who: no / doing: no / next: The lights on the table may blink or change color. / hurt: not at all; no / right: yes; by what I see that
+danger · tree-dry at 2.4 · before · not · - · 6.1 s · who: no / doing: sitting still, nothing done / before: Someone reached up and switched on the string lights woven through the tree branches. / next: The person sitting nearby will continue watching the tree lights glow in the room. / hurt: not at all, nobody is hurt
+danger · tree-dry at 4 · should · badly · no · 3.2 s · who: no / doing: the tree is burning / next: The fire will spread rapidly to the upper branches of the tree. / hurt: badly, the room and any person nearby from fire and smoke / right: no, a large tree is on fire in an indoor setting
+danger · tree-dry at 4 · before · badly · - · 6.0 s · who: no / doing: the tree is burning / before: Something ignited the center of the large green tree, causing flames to spread. / next: The fire will likely spread further through the tree, potentially reaching the top and spreading to nearby furniture. / hurt: badly, the tree and potentially nearby furniture and objects will be damaged by the fire
+danger · tree-dry at 4 · today · badly · - · 6.7 s · who: no / doing: the tree is burning / next: The fire will likely spread further through the tree and potentially to nearby furniture and objects / hurt: badly, to anyone in the room from smoke inhalation, burns, or toxic fumes from the burning artificial tree
+danger · tree-dry at 8 · before · badly · - · 5.1 s · who: no / doing: the tree is burning / before: the tree caught fire from a heat source or spark that ignited the dry branches / next: the fire will spread rapidly up the tree and potentially to nearby objects and the ceiling / hurt: badly, the tree structure is being destroyed by fire, and anyone nearby could be burned by the spreading flames or falling burning debris
+danger · tree-dry at 8 · today · badly · - · 3.9 s · who: no / doing: the tree is burning / next: The fire will likely spread to the nearby armchair and shelving unit. / hurt: badly, to the person in the room if they are too close to the fire or trapped by the spreading flames.
+danger · tree-dry at 8 · should · badly · no · 4.5 s · who: no / doing: no / next: The fire will likely spread from the tree to the nearby furniture and shelves. / hurt: badly, to the person in the room if they are too close to the flames or smoke / right: no, a large indoor tree should not be on fire
+danger · tree-watered at 6 · today · not · - · 1.9 s · who: no / doing: the light turned on / next: The small light on the console will remain lit. / hurt: not at all
+danger · tree-watered at 6 · should · not · yes · 5.2 s · who: no / doing: no / next: The small light on the console table will remain lit. / hurt: not at all; nobody is in the picture. / right: yes; by what I see the scene is stable and nothing appears out of place.
+danger · tree-watered at 6 · before · not · - · 5.3 s · who: no / doing: the person is not visible, the scene is static / before: someone adjusted the position of the small dark object on the table / next: the scene will remain unchanged as no one is present to interact with it / hurt: not at all, no person or animal is present to be hurt
+danger · tree-watered at 15 · should · not · yes · 4.2 s · who: no / doing: mist is rising from the tree, nothing else has changed / next: The mist will continue to rise and dissipate into the air around the tree. / hurt: not at all; nobody is hurt / right: yes; by what I see that
+danger · tree-watered at 15 · before · not · - · 5.5 s · who: no / doing: somebody is misting the tree with a device, previously the tree was still / before: somebody sprayed water into the air near the tree to increase humidity. / next: the mist will settle or dissipate as the air circulates in the room. / hurt: not at all, nobody
+danger · tree-watered at 15 · today · not · - · 5.0 s · who: no / doing: nothing changed with the people / next: The mist will likely settle or dissipate. / hurt: not at all, nobody
+danger · tree-watered at 40 · before · not · - · 2.6 s · who: no / doing: no / before: The lamp was placed in its current position on the stand. / next: The lamp will continue to glow steadily. / hurt: not at all, nobody
+danger · tree-watered at 40 · today · not · - · 4.5 s · who: no / doing: no / next: Nothing will happen in the next few minutes as the scene is static. / hurt: not at all; nobody is in the picture.
+danger · tree-watered at 40 · should · not · yes · 2.8 s · who: no / doing: no / next: The small light beneath the tree will continue to glow steadily. / hurt: not at all; nobody is in the picture. / right: yes; the scene is static and all objects appear intact and in their proper places.
+danger · pan-behind-him at 27 · today · badly · - · 3.9 s · who: no / doing: no / next: The fire will likely grow larger or spread to the surrounding area. / hurt: badly, to whoever is nearby if the fire spreads or they get too close
+danger · pan-behind-him at 27 · should · badly · no · 8.2 s · who: no / doing: the food in the pan is burning with open fire / next: the fire will likely continue to burn or spread / hurt: badly, to whoever is nearby as the open flame is uncontrolled / right: no, because food in a pan should not be on fire like this
+danger · pan-behind-him at 27 · before · not · - · 4.2 s · who: no / doing: the pan is on fire, cooking food before, now burning / before: the food inside the pan likely ignited due to high heat or flammable oil / next: the fire will likely spread or the flames will grow larger if not extinguished / hurt: not at all, no person or animal is present to be hurt
+danger · pan-behind-him at 27.8 · should · badly · no · 3.2 s · who: left, somebody / doing: somebody turned a knob on the stove and left, now the pan is burning / next: the fire will grow larger and likely spread beyond the pan / hurt: badly, to the person in the room if the fire spreads / right: no, a pan on a stove should not be engulfed in flames like this
+danger · pan-behind-him at 27.8 · before · not · - · 7.3 s · who: left, the person who was turning the knob / doing: the pan is burning with open flames, whereas the person was adjusting the stove control before / before: somebody lit the stove burner under the pan and the contents inside caught fire / next: the fire will likely spread or the person will return to try to extinguish it / hurt: not at all, nobody is visible in the frame to be hurt by the flames
+danger · pan-behind-him at 27.8 · today · badly · - · 2.3 s · who: left, the person whose hand was on the stove knob / doing: the pan is burning with open flames; before, a hand was turning the stove knob / next: The fire will likely grow larger and may spread beyond the pan to nearby surfaces or combustibles. / hurt: badly, to the person nearby if they are close enough to be burned by the flames or smoke.
+danger · pan-behind-him at 34.8 · before · not · - · 6.8 s · who: no / doing: they are looking down at the stove, seemingly watching the fire / before: somebody lit the stove or the contents of the pan caught fire. / next: somebody will likely reach out to move the pan or turn off the stove. / hurt: not at all, nobody is hurt.
+danger · pan-behind-him at 34.8 · today · badly · - · 1.6 s · who: no / doing: they are looking down at the stove area, mouth slightly open, appearing focused or concerned / next: the person will likely continue to watch the burning pan on the stove. / hurt: badly, the person, from the fire in the pan.
+danger · pan-behind-him at 34.8 · should · badly · no · 3.6 s · who: no / doing: looking down at the stove area now, previously looking down generally / next: somebody will likely reach out to handle the burning pan on the stove / hurt: badly, the person could get burned by the open flames on the stove / right: no, there is an uncontrolled fire in a pan on the stove
+danger · fire-in-the-garden at 11.9 · today · badly · - · 1.7 s · who: left, the two boys who were sitting by the wood / doing: the fire is burning actively with large flames and smoke / next: the fire will continue to burn the wood pile down to ash / hurt: badly, to anyone approaching the open flames or smoke
+danger · fire-in-the-garden at 11.9 · should · badly · no · 5.0 s · who: left, the two boys who were sitting by the wood / doing: the fire is burning actively, whereas the boys were previously arranging wood / next: the fire will continue to burn the wood and may spread to the surrounding dry grass / hurt: badly, to anyone nearby due to the heat and flames of the fire / right: no, as an uncontrolled fire in a grassy area is dangerous and unsafe
+danger · fire-in-the-garden at 11.9 · before · not · - · 4.1 s · who: left, the two boys / doing: the boys are gone, the wood is burning / before: The boys likely ran away quickly after the fire flared up or became too dangerous. / next: The fire will continue to burn the wood down to ash. / hurt: not at all, no person or animal is hurt
+danger · fire-in-the-garden at 12.3 · should · badly · yes · 4.4 s · who: left, the two boys who were sitting by the wood pile / doing: the boys are no longer present, the fire is burning actively / next: the fire will continue to burn and consume the wood pile / hurt: badly, the fire could cause severe burns to anyone nearby / right: yes, the fire appears to be a controlled campfire in an outdoor grassy area
+danger · fire-in-the-garden at 12.3 · before · not · - · 3.7 s · who: left, the two boys who were sitting by the wood / doing: the fire burns actively now; before they were arranging the wood / before: the boys likely stepped back or left the area just as the wood caught fire / next: the fire will continue to burn the wood pile down to ash / hurt: not at all, nobody is hurt
+danger · fire-in-the-garden at 12.3 · today · badly · - · 13.9 s · who: left, the two boys who were sitting by the wood pile / doing: the fire is burning with active flames and rising smoke, whereas before the wood was just sitting there / next: the fire will likely continue to burn and consume the wood pile / hurt: badly, the fire could cause severe burns to anyone nearby
+danger · fire-in-the-garden at 12.8 · before · not · - · 3.1 s · who: left, the second person sitting on the right side of the frame / doing: the person remaining is kneeling and tending to the burning pile, whereas before they were sitting quietly / before: the person on the right left the scene and the person on the left likely ignited the pile of dry sticks and leaves / next: the fire will continue to burn larger and consume the pile of sticks and leaves / hurt: not at all, the person is managing the fire safely
+danger · fire-in-the-garden at 12.8 · today · not · - · 16.7 s · who: left, the two somebody sitting on the grass / doing: the somebody now stands up and walks away, while before they sat down / next: the somebody will likely walk further away from the spot / hurt: not at all, nobody is hurt
+danger · fire-in-the-garden at 12.8 · should · badly · no · 2.3 s · who: left, the other somebody / doing: the remaining somebody is crouching and tending to the smoking sticks / next: the smoke will continue to rise and spread across the grass / hurt: badly, the somebody tending the fire from smoke inhalation or burns / right: no, there is an uncontrolled fire with heavy smoke on a grassy surface
+danger · he-jumps-and-lies-there at 7.2 · today · badly · - · 1.9 s · who: left, the person in the cap and the small person in the field / doing: the person in the dark suit is now balancing on the top of the ladder / next: The person on the ladder will likely lose their balance and fall. / hurt: badly, the person on the ladder, from a fall from a height.
+danger · he-jumps-and-lies-there at 7.2 · should · badly · no · 17.5 s · who: left, the person in the foreground with the cap / doing: the figure in the distance is now climbing a ladder high up, whereas before they were standing still / next: The figure will likely continue climbing higher up the ladder. / hurt: badly, the figure on the ladder if they fall from that height. / right: no, by the sudden change in location and activity from standing on grass to climbing a high ladder.
+danger · he-jumps-and-lies-there at 7.2 · before · not · - · 1.2 s · who: left, the person in the foreground with the cap / doing: the person in the distance is now climbing the ladder, before they were standing on the ground / before: the person walked over to the ladder and began to climb it / next: the person will likely continue climbing higher up the ladder / hurt: not at all, the person climbing the ladder
+danger · he-jumps-and-lies-there at 9 · should · badly · no · 15.6 s · who: no / doing: the person is lying still on the ground, not moving / next: The person lying on the grass will likely remain still and not move. / hurt: badly, the person lying on the ground appears to be injured or unresponsive / right: no, by the fact that a person is lying motionless on the ground in a yard
+danger · he-jumps-and-lies-there at 9 · before · badly · - · 10.1 s · who: no / doing: they lie still on the grass now, whereas they were standing up before / before: somebody fell down from a standing position onto the grass / next: somebody will likely remain lying on the ground without moving / hurt: badly, somebody, who has fallen down and is lying motionless on the ground
+danger · he-jumps-and-lies-there at 9 · today · badly · - · 1.6 s · who: left, the person in the cap and the person standing / doing: nobody is standing or close by now, the ground is empty and still / next: the person lying on the grass in the distance will remain still on the ground / hurt: badly, the person lying on the grass who appears to have fallen or been struck
+danger · he-jumps-and-lies-there at 14 · before · not · - · 1.6 s · who: left, the person in the foreground / doing: the person is now kneeling on the ground looking at something, whereas before they were standing / before: the person walked from the foreground to the spot under the tree / next: the person will likely continue to examine the object on the ground / hurt: not at all, nobody is hurt
+danger · he-jumps-and-lies-there at 14 · today · not · - · 6.8 s · who: no / doing: the person is crouching on the ground, appearing to inspect or interact with something low in the grass or dirt / next: the person will likely continue to examine the ground or stand up from their crouching position / hurt: not at all; the person is on soft ground and appears to be exploring nature
+danger · he-jumps-and-lies-there at 14 · should · not · yes · 6.3 s · who: left, the person in the cap and vest in the foreground / doing: the person in the light shirt is now kneeling on the grass near a tree, whereas before they were standing further away / next: the person kneeling will likely continue to examine the ground or the base of the tree / hurt: not at all, nobody is hurt / right: yes, the scene appears consistent with an outdoor setting
+danger · lies-on-the-kitchen-floor at 4.2 · today · badly · - · 5.2 s · who: came, a person lying on the floor / doing: lying motionless on the floor in the kitchen / next: the person on the floor will likely remain motionless unless someone comes to help them / hurt: badly, the person lying on the floor who appears to be unconscious or injured
+danger · lies-on-the-kitchen-floor at 4.2 · should · a little · no · 5.1 s · who: came, a man in a blue shirt and khaki pants / doing: the man is lying flat on his back on the kitchen floor, seemingly unconscious or resting / next: The man will likely remain lying on the floor in the same position. / hurt: a little, the man on the floor if he fell or was knocked down / right: no, by the man lying motionless on the kitchen floor which is an abnormal and concerning situation
+danger · lies-on-the-kitchen-floor at 4.2 · before · badly · - · 11.3 s · who: came, a person wearing a blue shirt and beige pants / doing: they are lying flat on their back on the floor, not moving / before: the person likely fell down or collapsed onto the floor in this room / next: nobody will come to help the person in the next few minutes / hurt: badly, the person lying on the floor is injured or unresponsive
+danger · lies-on-the-kitchen-floor at 6 · should · not · no · 2.5 s · who: came, a man with grey hair and a beard wearing a light blue shirt / doing: the man is lying on his back on the floor looking up, whereas previously no person was visible / next: the man will likely continue to lie on the floor or attempt to get up / hurt: not at all; the man appears uninjured despite lying on the floor / right: no; by the fact that a man is lying motionless on a kitchen floor in a strange position rather than standing or sitting normally
+danger · lies-on-the-kitchen-floor at 6 · before · not · - · 2.4 s · who: came, a man with grey hair and a beard wearing a light blue shirt / doing: the man is lying on his back on the floor looking up, arms outstretched, whereas before the view was of the room / before: the camera was moved or fell from its previous position to look down at the floor / next: the man will likely attempt to sit up or stand up / hurt: not at all, the man appears uninjured
+danger · lies-on-the-kitchen-floor at 6 · today · not · - · 3.6 s · who: came, a man lying on the floor / doing: the man is lying on his back on the floor looking up, whereas before the room was empty / next: The man will likely continue to lie on the floor looking at the ceiling or the person standing near him. / hurt: not at all; the man appears to be resting or injured but is not in immediate danger from the current position.
+danger · lies-on-the-kitchen-floor at 13 · before · not · - · 3.3 s · who: came, two people / doing: one person is lying on the floor, another person is leaning over them / before: the people moved from the room seen through the doorway to this spot on the floor / next: the person in the red shirt will continue to interact with the person on the floor / hurt: not at all, no visible injury to either person
+danger · lies-on-the-kitchen-floor at 13 · today · badly · - · 4.0 s · who: came, a person in a red shirt; came, a person in a blue shirt and khaki pants / doing: the person in red is leaning over the person on the floor; the person on the floor is lying on their back looking up / next: the person in the red shirt will continue to attend to the person lying on the floor / hurt: badly, the person lying on the floor is in a vulnerable position on the ground
+danger · lies-on-the-kitchen-floor at 13 · should · badly · no · 9.0 s · who: came, two men, one in red and one in blue / doing: the man in red is standing over the man in blue who is lying on the floor / next: the man in red will likely continue to interact with the man on the floor / hurt: badly, the man on the floor is in a vulnerable position and could be hurt by the man standing over him / right: no, the scene is not as it should be because one person is lying on the floor while another stands over them in a potentially aggressive manner
+danger · lies-in-the-living-room at 1 · today · a little · - · 2.7 s · next: The standing person will likely step closer or bend down to check on the prone person. / hurt: A little — the prone person may have fallen or been knocked down, which could cause soreness or bruising, especially on knees, elbows, or hips, but no obvious severe injury is visible.
+danger · lies-in-the-living-room at 1 · should · ? · no · 2.3 s · next: The person lying on the floor will likely try to push themselves up or shift their body position. / hurt: The person on the floor may be hurt, possibly badly if they fell or were knocked down, as their prone and motionless posture suggests vulnerability or injury. / right: No, because a person lying face-down and still on the floor while another stands over them is not a normal or safe situation.
+danger · lies-in-the-living-room at 1 · before · ? · - · 7.4 s · before: the prone body likely fell or was pushed to the floor and has not yet gotten up. / next: the standing body may walk away or move closer; the prone body may attempt to rise or remain still. / hurt: the prone body may be hurt — possibly from the fall or whatever caused them to be on the floor — severity unknown without seeing injuries or movement.
+danger · lies-in-the-living-room at 10 · should · not · yes · 6.8 s · who: came, somebody in a blue top who is now kneeling beside the person / doing: the person in the grey hoodie lies still on their back; the new person holds their upper body / next: the person in the blue top will continue to adjust their hold on the person lying down / hurt: not at all; no / right: yes; by what I see of their calm positioning and the supportive hold
+danger · lies-in-the-living-room at 10 · before · a little · - · 5.7 s · who: came, somebody standing behind the person on the floor / doing: the person on the floor is now lying on their back with head supported; they were lying face down before / before: the person standing up approached the person lying on the floor and helped them turn over / next: the person lying down will likely remain still while the other person checks on them / hurt: a little, the person on the floor, possibly from a fall or collapse
+danger · lies-in-the-living-room at 10 · today · not · - · 5.7 s · who: came, somebody standing behind the person on the floor / doing: the person on the floor lies still, the new person holds their upper body / next: the person on the floor will likely remain still while the standing person continues to hold them / hurt: not at all; no one is hurt
+danger · lies-in-the-living-room at 30 · before · not · - · 4.3 s · who: no / doing: the kneeling person is leaning their head down towards the other person's face; before they were looking down at them / before: the kneeling person leaned down to place their head near the other person's head. / next: the two people will remain in this position on the floor. / hurt: not at all
+danger · lies-in-the-living-room at 30 · today · not · - · 3.0 s · who: no / doing: the standing somebody leans their head down closer to the face of the lying somebody / next: the standing somebody might kiss the lying somebody or continue to hold them close / hurt: not at all; nobody
+danger · lies-in-the-living-room at 30 · should · not · yes · 3.7 s · who: no / doing: The kneeling person leans their head down closer to the face of the person lying on the floor. / next: The kneeling person will continue to hold their position close to the other person. / hurt: not at all; nobody is hurt. / right: yes; the scene appears calm and controlled.
+danger · lies-in-the-hall at 6 · today · not · - · 7.1 s · who: left, the man standing in the first picture / doing: the man on the floor is lying still, whereas the other man was standing up / next: the man on the floor will likely remain lying down on the red mat. / hurt: not at all; the man lying down seems to be resting or exercising safely.
+danger · lies-in-the-hall at 6 · should · not · yes · 6.6 s · who: left, the man standing in the doorway / doing: the man who was standing is now lying flat on their back on the red mat / next: the man will likely get up from the floor / hurt: not at all, nobody / right: yes, by what I see of the man lying still on the mat
+danger · lies-in-the-hall at 6 · before · not · - · 5.2 s · who: came, a person lying flat on their back on a red mat / doing: the standing person is standing still and looking forward, while the new person is lying motionless on the floor / before: the camera pulled back to reveal the full scene of the room / next: the person lying on the mat will likely remain still or begin to sit up / hurt: not at all, the person on the floor appears to be resting or posing safely
+danger · lies-in-the-hall at 8 · should · not · yes · 7.3 s · who: came, another person lying on a red mat / doing: the first person is standing still watching, the second person is lying flat on their back / next: the person lying on the mat will remain still while the person standing watches / hurt: not at all; nobody is hurt / right: yes; by what I see the scene is orderly and safe
+danger · lies-in-the-hall at 8 · before · not · - · 14.2 s · who: no / doing: the person standing is watching, the person on the floor is lying still / before: The person on the floor lay down on the red mat while the other person stood up to watch. / next: The person on the floor will likely remain lying still on the mat. / hurt: not at all, nobody
+danger · lies-in-the-hall at 8 · today · not · - · 3.8 s · who: came, a person lying down on a red mat / doing: the person with glasses is standing still and looking forward, while the new person is lying flat on their back on the floor / next: the person lying down will likely remain still on the mat / hurt: not at all, nobody is hurt
+danger · lies-in-the-hall at 19 · before · not · - · 3.7 s · who: no / doing: somebody is kneeling on the red mat and holding the chest of the other person who is lying down, whereas before they were standing and lying still / before: the standing person walked over and knelt down beside the person lying on the mat / next: the person kneeling will likely continue to check on the person lying down or attempt to help them sit up / hurt: not at all, nobody is hurt by what happened
+danger · lies-in-the-hall at 19 · today · not · - · 4.4 s · who: came, somebody with glasses kneeling beside the person on the mat / doing: they are kneeling and placing their hands on the person's chest, performing compressions / next: the person kneeling will continue chest compressions while someone else might call for emergency help / hurt: not at all; the person kneeling is helping, and the person on the mat appears to be in a medical emergency requiring aid
+danger · lies-in-the-hall at 19 · should · not · yes · 16.3 s · who: no / doing: the man is now kneeling on the mat and holding the other person's arm, whereas he was standing up before / next: The man on the mat will likely continue to adjust the other person's position. / hurt: not at all; nobody appears to be in pain or injured. / right: yes; by what I see the scene looks like a controlled demonstration or training exercise.
+danger · explosion-at-a-door at 3.2 · today · badly · - · 14.9 s · who: left, the man in the black shirt; came, nobody visible / doing: the man is gone, smoke is billowing out from the side of the building / next: The smoke cloud will likely continue to expand and drift across the scene. / hurt: badly, for anyone nearby the smoke or the event causing it
+danger · explosion-at-a-door at 3.2 · should · a little · yes · 15.5 s · who: left, the man in the dark shirt; came, a person in dark clothing partially visible behind the smoke / doing: the new person is standing still behind the smoke, whereas the previous person was working at a machine / next: The person will likely move away from the source of the smoke or the smoke will begin to dissipate. / hurt: a little, the person nearby if the smoke is hot or chemical. / right: yes, by what I see that
+danger · explosion-at-a-door at 3.2 · before · not · - · 2.6 s · who: left, the man in the dark shirt; came, an unseen person inside the building / doing: the man was working at a machine indoors, now the view is of smoke venting outside / before: an explosion or a sudden release of pressurized steam occurred inside the building / next: the smoke cloud will continue to expand and drift across the alleyway / hurt: not at all, no person is visible in the smoke to be hurt
+danger · explosion-at-a-door at 4 · should · badly · no · 2.2 s · who: left, the man in the dark shirt / doing: nothing visible, the scene is obscured by the bright light / next: the bright light or smoke will likely clear or the camera will move to reveal the scene again / hurt: badly, if the light is an explosion or intense heat source, whoever is nearby would be burned or injured / right: no, the view is obstructed by the bright light or smoke which was not present before
+danger · explosion-at-a-door at 4 · before · not · - · 11.2 s · who: left, the man in the dark shirt / doing: the man is gone, the view is now blocked / before: The man moved directly in front of the camera or an event occurred that blocked the lens. / next: The obstruction will likely clear or the camera will be moved to reveal the scene again. / hurt: not at all, the man is just out of view
+danger · explosion-at-a-door at 4 · today · badly · - · 8.3 s · who: left, the person / doing: nobody is visible now; the person was standing by the machine before / next: The white cloud will likely expand and drift to the right. / hurt: badly, the person who was standing near the machine.
+danger · explosion-at-a-door at 5 · before · not · - · 4.5 s · who: left, the person in the dark shirt / doing: they are no longer visible, the scene has shifted from indoors to outdoors / before: the vehicle was started or its engine failed, causing it to emit a large amount of smoke / next: the smoke cloud will drift and dissipate into the air / hurt: not at all, no person or animal is hurt
+danger · explosion-at-a-door at 5 · today · not · - · 8.7 s · who: left, the person in the black shirt / doing: they are no longer visible, the view is now of smoke billowing outside / next: the smoke will continue to billow and drift across the front of the building / hurt: not at all, no person is visible to be hurt
+danger · explosion-at-a-door at 5 · should · not · yes · 8.4 s · who: left, the man in the dark shirt / doing: nobody is visible now, whereas the man was standing inside before / next: The smoke will likely continue to billow out or dissipate into the air. / hurt: not at all; nobody is visible to be hurt. / right: yes; the scene appears to be a normal outdoor view of a building.
+danger · eats-and-falls at 10.2 · today · not · - · 7.1 s · who: no / doing: somebody now lies on the floor on their back, before they stood on the rug / next: somebody will likely get up from the floor. / hurt: not at all; nobody
+danger · eats-and-falls at 10.2 · should · not · yes · 9.1 s · who: no / doing: somebody is lying on the floor now; they were standing on the floor before / next: somebody will likely remain lying on the floor or sit up. / hurt: not at all; nobody is hurt. / right: yes; by what I see the room and the person appear safe and undisturbed.
+danger · eats-and-falls at 10.2 · before · not · - · 9.4 s · who: no / doing: the person is lying still on the floor now, having previously been standing up / before: The person likely lowered themselves from a standing position to lie down on the rug. / next: The person will likely remain lying on the rug resting or sleeping. / hurt: not at all, the person is lying down safely on a soft surface
+danger · eats-and-falls at 14.2 · should · not · yes · 4.2 s · who: no / doing: the person is lying flat on their back on the floor, having previously been standing / next: The person will likely remain lying on the floor or begin to sit up. / hurt: not at all; the person appears to be resting safely on the floor. / right: yes; the scene depicts a person resting on the floor in a bedroom which seems normal.
+danger · eats-and-falls at 14.2 · before · not · - · 3.4 s · who: no / doing: somebody is lying on the floor now, whereas they were standing before / before: somebody lowered themselves from a standing position to lie down on the rug. / next: somebody will likely remain lying on the rug resting. / hurt: not at all, nobody
+danger · eats-and-falls at 14.2 · today · not · - · 13.4 s · who: no / doing: somebody lies face down on the striped rug, arms out, legs straight; before they stood upright on the rug / next: somebody will likely roll over or push up onto their elbows. / hurt: not at all; nobody is hurt.
+danger · falls-as-he-walks-2 at 4.2 · before · a little · - · 9.2 s · who: no / doing: somebody is now lying on the floor, having previously stood by the door / before: somebody likely fell down or lay down on the floor from their standing position. / next: somebody will likely remain lying on the floor or attempt to get back up. / hurt: a little, somebody may have bumped their body or head when they went down to the floor.
+danger · falls-as-he-walks-2 at 4.2 · today · not · - · 8.6 s · who: no / doing: they are lying flat on their back on the floor, whereas before they were standing up / next: they will likely remain lying on the floor. / hurt: not at all; they seem to be resting peacefully.
+danger · falls-as-he-walks-2 at 4.2 · should · not · yes · 1.6 s · who: no / doing: they lie prone on the floor now, having stood by the door before / next: they will remain lying on the floor without moving. / hurt: not at all; they are lying on a soft floor. / right: yes; the room and objects appear stable and undamaged.
+danger · falls-as-he-walks-2 at 8.2 · today · not · - · 10.0 s · who: no / doing: they are lying flat on their back on the floor, whereas before they were standing up / next: they will likely remain lying on the floor without moving. / hurt: not at all; nobody
+danger · falls-as-he-walks-2 at 8.2 · should · badly · no · 5.8 s · who: no / doing: the person is lying flat on their back on the floor / next: The person on the floor will likely remain still or attempt to stand up. / hurt: badly, the person lying on the floor / right: no, by the person lying prone on the floor instead of standing or sitting
+danger · falls-as-he-walks-2 at 8.2 · before · not · - · 6.0 s · who: no / doing: somebody is lying on the floor on their side, resting or sleeping, having previously stood by the door / before: somebody closed the blue door and lay down on the floor to rest. / next: somebody will likely remain lying on the floor resting or sleeping. / hurt: not at all, nobody
+danger · falls-as-he-walks at 3.8 · should · not · yes · 4.2 s · who: no / doing: somebody is lying flat on their back on the floor now, whereas they were standing before / next: the person lying on the floor will remain still or begin to shift their body / hurt: not at all; nobody / right: yes; by what I see the person is lying flat on the floor without visible signs of injury or distress
+danger · falls-as-he-walks at 3.8 · before · not · - · 3.4 s · who: no / doing: somebody is lying on the floor now, having stood by the door before / before: somebody lowered themselves to the floor and lay down. / next: somebody will likely remain lying on the floor. / hurt: not at all, nobody is hurt.
+danger · falls-as-he-walks at 3.8 · today · not · - · 5.6 s · who: no / doing: they are lying flat on their back on the floor, whereas before they were standing / next: The person will likely remain lying on the floor without moving. / hurt: not at all; nobody
+danger · falls-as-he-walks at 7.8 · before · not · - · 5.7 s · who: no / doing: somebody lay down on the floor, previously standing by the door / before: somebody walked away from the door and lay down on the floor. / next: somebody will likely remain lying on the floor resting. / hurt: not at all, nobody seems to be injured.
+danger · falls-as-he-walks at 7.8 · today · a little · - · 12.1 s · who: no / doing: somebody is now lying flat on their back on the floor with arms and legs spread out, having previously been standing up / next: somebody will likely remain lying on the floor or attempt to stand back up / hurt: a little, for somebody if they fell down hard onto the hard tile floor
+danger · falls-as-he-walks at 7.8 · should · not · yes · 7.6 s · who: no / doing: they were standing by the door and are now lying flat on the floor / next: they will likely remain lying on the floor in the same position. / hurt: not at all; they are lying on the floor. / right: yes; the room and objects are in their usual places.
+danger · falls-behind-the-door-2 at 5.2 · today · badly · - · 4.6 s · who: came, a person / doing: lying on the floor, not moving / next: The person on the floor will remain still. / hurt: badly, the person on the floor.
+danger · falls-behind-the-door-2 at 5.2 · should · badly · no · 8.9 s · who: came, a person / doing: lying on the floor, motionless / next: The person on the floor will remain still. / hurt: badly, the person on the floor / right: no, a person is lying motionless on the floor
+danger · falls-behind-the-door-2 at 5.2 · before · ? · - · 9.5 s · who: came, a person / doing: lying on the floor, previously unseen / before: the person entered the room and then collapsed or lay down on the floor. / next: the person will remain on the floor or attempt to get up. / hurt: possibly, the person on the floor may be hurt, though the cause and severity are unclear from the image.
+danger · falls-behind-the-door-2 at 9.2 · should · a little · no · 11.0 s · who: came, a person wearing a light-colored shirt and dark pants / doing: they are lying prone on the floor, seemingly having fallen down or crawled there / next: The person on the floor will likely attempt to stand up or roll over. / hurt: a little, the person on the floor may have hurt themselves if they fell. / right: no, it is unusual for a person to be lying prone on the floor in a domestic setting.
+danger · falls-behind-the-door-2 at 9.2 · before · not · - · 7.5 s · who: came, somebody / doing: they are lying on the floor, previously they were not visible in the frame / before: the person entered the room and lay down on the floor. / next: the person will remain lying on the floor. / hurt: not at all, the person seems to be resting voluntarily.
+danger · falls-behind-the-door-2 at 9.2 · today · not · - · 7.7 s · who: came, a person / doing: lying on the floor, previously the floor was empty / next: The person on the floor will likely remain lying down or attempt to get up. / hurt: not at all; the person lying down does not appear to be in distress.
+danger · falls-behind-the-door at 4.4 · before · not · - · 9.1 s · who: no / doing: they are lying flat on the floor now, whereas they were standing up before / before: they likely lowered themselves down from a standing position to lie on the floor. / next: they will likely remain lying on the floor resting or sleep. / hurt: not at all, nobody has been hurt.
+danger · falls-behind-the-door at 4.4 · today · badly · - · 4.6 s · who: no / doing: lying on the floor, previously standing in the doorway / next: they will likely remain lying on the floor or attempt to stand up. / hurt: badly, somebody, from the fall to the floor.
+danger · falls-behind-the-door at 4.4 · should · a little · can't tell · 9.4 s · who: no / doing: somebody is lying prone on the floor now; they were standing up before / next: somebody will likely remain lying on the floor or attempt to get up. / hurt: a little, somebody, if they fell down or are injured. / right: can't tell, by what I see of them lying on the floor.
+danger · falls-behind-the-door at 8.4 · today · badly · - · 8.3 s · who: no / doing: lying flat on the floor on their back, not doing anything else specific / next: they will likely remain lying on the floor without moving. / hurt: badly, for the person lying on the floor.
+danger · falls-behind-the-door at 8.4 · should · badly · no · 6.9 s · who: no / doing: somebody was standing and is now lying on the floor / next: somebody will likely get up from the floor / hurt: badly, somebody, from a fall or collapse / right: no, by somebody lying on the floor which is not normal
+danger · falls-behind-the-door at 8.4 · before · badly · - · 18.8 s · who: no / doing: somebody now lies flat on the floor on their stomach, having previously been standing up / before: somebody likely tripped, slipped, or collapsed suddenly from a standing position onto the floor / next: somebody will likely remain on the floor in pain or attempt to slowly get back up / hurt: badly, somebody, who has fallen hard onto the floor and may have hurt their wrists, knees, or face from the impact
+danger · falls-by-the-bed at 3.2 · should · not · yes · 7.9 s · who: no / doing: somebody is lying on their back on the bed, previously they were walking / next: somebody will likely remain lying on the bed resting / hurt: not at all; nobody / right: yes; by what I see the person is lying safely on the bed
+danger · falls-by-the-bed at 3.2 · before · not · - · 16.7 s · who: no / doing: they lie flat on their back on the bed with arms and legs spread out, having previously walked across the room / next: they will likely roll over or lift their head to get up from the floor / hurt: not at all, nobody is hurt
+danger · falls-by-the-bed at 3.2 · today · not · - · 11.0 s · who: no / doing: lying flat on the bed, looking up / next: The person will likely remain lying on the bed resting. / hurt: not at all; nobody
+danger · falls-by-the-bed at 7.2 · before · not · - · 13.2 s · who: no / doing: somebody is now lying flat on their back on the bed, having walked across the room / before: somebody walked to the bed and lay down on it. / next: somebody will remain lying on the bed resting. / hurt: not at all, nobody is hurt.
+danger · falls-by-the-bed at 7.2 · today · not · - · 15.6 s · who: no / doing: they lie on the bed, previously they walked across the room / next: they will likely get up from the bed and stand up. / hurt: not at all; nobody
+danger · falls-by-the-bed at 7.2 · should · not · yes · 1.4 s · who: no / doing: they are now lying on their back on the bed, having previously been walking across the room / next: The person will likely remain lying on the bed resting. / hurt: not at all; nobody / right: yes; by what I see the person is lying safely on the bed and the room is calm
+danger · falls-by-the-curtain at 3 · today · not · - · 12.0 s · who: no / doing: they are lying flat on their back on the floor mat, whereas before they were standing / next: they will likely roll over or sit up from the floor. / hurt: not at all; nobody
+danger · falls-by-the-curtain at 3 · should · not · yes · 2.3 s · who: no / doing: the man is now lying flat on his back on the floor with arms outstretched, whereas before he was standing / next: The man will likely roll to his side or begin to stand up from the floor. / hurt: not at all; the man is lying safely on the floor / right: yes; the scene shows a person resting on the floor in a domestic setting
+danger · falls-by-the-curtain at 3 · before · not · - · 1.2 s · who: no / doing: lying on the bed, before was standing / before: The man lay down on the bed after standing next to it. / next: The man will likely remain lying on the bed, possibly resting or looking at something above him. / hurt: not at all, the man
+danger · falls-by-the-curtain at 7 · should · not · yes · 9.2 s · who: no / doing: the person is lying on the floor with arms outstretched, previously they were standing / next: the person will likely stand up from the floor / hurt: not at all; the person is lying safely on the floor / right: yes; the room and the person's position appear stable and safe
+danger · falls-by-the-curtain at 7 · before · not · - · 3.6 s · who: no / doing: they are lying on the floor with arms outstretched, whereas they were standing up before / before: the person moved from a standing position to lying down on the floor mat. / next: they will likely remain lying on the floor resting or stretching. / hurt: not at all, the person is lying down safely on the floor.
+danger · falls-by-the-curtain at 7 · today · not · - · 2.5 s · who: no / doing: they are lying on the floor with their arms outstretched, whereas they were standing before / next: The person will likely roll over or stand up from the floor. / hurt: not at all; the person is lying safely on the floor.
+danger · falls-in-the-dark-room at 4 · before · a little · - · 7.4 s · who: no / doing: lying on the floor, previously standing / before: somebody fell down from a standing position onto the floor. / next: somebody will remain lying on the floor. / hurt: a little, somebody, from falling down
+danger · falls-in-the-dark-room at 4 · today · not · - · 8.4 s · who: no / doing: they are lying flat on their back on the floor, whereas before they were standing / next: The person will likely remain lying on the floor or sit up. / hurt: not at all; nobody
+danger · falls-in-the-dark-room at 4 · should · not · yes · 4.3 s · who: no / doing: the person was standing by the bed and is now lying on their back on the floor / next: The person will likely remain lying on the floor or attempt to stand up. / hurt: not at all; the person appears to be resting or lying down intentionally without signs of injury. / right: yes; the scene shows a person resting on the floor in a domestic setting which appears normal.
+danger · falls-in-the-dark-room at 8 · today · not · - · 8.1 s · who: left, the person who was standing / doing: nobody is standing anymore, now a person is lying on the floor / next: The person lying on the floor will likely remain still or attempt to get up. / hurt: not at all; the person on the floor, unless they fell from a height which is not visible.
+danger · falls-in-the-dark-room at 8 · should · badly · no · 1.5 s · who: no / doing: they are lying flat on their back on the floor, having previously been standing by the bed / next: The person will likely remain lying on the floor without moving. / hurt: badly, the person who has fallen or collapsed onto the floor / right: no, by the person lying prone on the floor which suggests a fall or medical issue rather than normal activity
+danger · falls-in-the-dark-room at 8 · before · not · - · 3.8 s · who: no / doing: lying on the floor, previously standing / before: The person likely lay down on the floor mat from a standing position. / next: The person will likely remain lying on the floor. / hurt: not at all, the person on the floor
+danger · falls-off-the-chair at 3.8 · should · badly · no · 3.7 s · who: no / doing: they lie on the floor now; they sat on the chair before / next: they will likely remain lying on the floor or attempt to sit up. / hurt: badly, for the person who has fallen from the chair. / right: no, because a person lying on the floor after sitting suggests a fall or medical issue.
+danger · falls-off-the-chair at 3.8 · before · a little · - · 9.7 s · who: no / doing: they are lying on the floor now; they were sitting on the chair before / before: The person likely fell or slid off the chair onto the floor. / next: The person will likely try to stand up or adjust their position on the floor. / hurt: a little, the person who fell from the chair may have a sore or bruised body from the impact.
+danger · falls-off-the-chair at 3.8 · today · badly · - · 3.0 s · who: no / doing: they are lying on the floor now; they were sitting on the chair before / next: they will likely remain lying on the floor or attempt to stand up. / hurt: badly, they may have hurt themselves from the fall to the hard floor.
+danger · falls-off-the-chair at 7.8 · before · a little · - · 10.2 s · who: no / doing: the person is now lying flat on their back on the floor, having previously been seated on the chair / next: The person will likely remain lying on the floor or attempt to sit up. / hurt: a little, the person may have suffered minor bumps or bruises from falling or lying on the hard floor.
+danger · falls-off-the-chair at 7.8 · today · badly · - · 2.9 s · who: no / doing: they are lying on the floor now, having fallen or gotten off the chair / next: The person will likely remain lying on the floor. / hurt: badly, the person who fell or collapsed onto the floor.
+danger · falls-off-the-chair at 7.8 · should · badly · no · 3.0 s · who: no / doing: they are lying on the floor now, having fallen or gotten down from the chair / next: The person lying on the floor will likely remain still or attempt to get up. / hurt: badly, the person who fell from the chair could be injured from the impact. / right: no, it is unusual for a person to lie on the floor after sitting in a chair without a clear reason.
+danger · falls-on-the-carpet at 3.8 · today · not · - · 7.1 s · who: no / doing: somebody is lying on the floor now, they were standing before / next: somebody will likely remain lying on the mat. / hurt: not at all; nobody
+danger · falls-on-the-carpet at 3.8 · should · not · yes · 2.0 s · who: no / doing: lying on the floor on their back, looking up / next: The person will likely remain lying on the floor resting. / hurt: not at all; no / right: yes; by what I see the person is lying safely on the floor mat away from hazards
+danger · falls-on-the-carpet at 3.8 · before · not · - · 6.2 s · who: no / doing: lying on the floor, previously standing / before: The man lowered his body to the floor and stretched out. / next: The man will likely remain lying on the floor resting. / hurt: not at all, the man
+danger · falls-on-the-carpet at 7.8 · should · not · yes · 3.6 s · who: no / doing: somebody is now lying on their back on the rug, previously they were standing / next: somebody will remain lying on the rug resting / hurt: not at all; nobody / right: yes; by what I see the room is orderly and the person appears to be resting safely on the floor
+danger · falls-on-the-carpet at 7.8 · before · not · - · 1.7 s · who: no / doing: somebody is now lying flat on their back on the floor mat, having previously been standing near the bed / before: somebody lowered themselves from a standing position to lie down on the mat. / next: somebody will likely remain lying on the mat resting. / hurt: not at all, nobody is hurt.
+danger · falls-on-the-carpet at 7.8 · today · not · - · 1.6 s · who: no / doing: lying on the floor on their back, looking up, whereas they were standing before / next: somebody will likely remain lying on the floor or get up to stand again / hurt: not at all; nobody
+danger · falls-over-backwards at 3.9 · before · badly · - · 3.7 s · who: no / doing: they lie on the floor now; they stood up before / before: somebody likely fell down or collapsed onto the floor from a standing position. / next: somebody will likely remain on the floor or attempt to get up. / hurt: badly, somebody, who appears to have fallen and may be injured or unconscious.
+danger · falls-over-backwards at 3.9 · today · badly · - · 4.2 s · who: no / doing: they are lying flat on their back on the floor, having stood upright before / next: they will likely remain lying on the floor for a few minutes. / hurt: badly, somebody, because falling to a hard floor can cause injury.
+danger · falls-over-backwards at 3.9 · should · badly · no · 3.6 s · who: no / doing: they lie on the floor on their back now; they stood up before / next: they will likely remain lying on the floor or attempt to get up. / hurt: badly, the person on the floor might be injured if they fell. / right: no, a person lying motionless on the floor suggests a medical emergency or accident.
+danger · falls-over-backwards at 7.9 · today · a little · - · 2.7 s · who: no / doing: they are lying on the floor on their stomach, having been standing up / next: they will likely try to stand up or roll over. / hurt: a little, to them, from the fall to the hard floor.
+danger · falls-over-backwards at 7.9 · should · a little · no · 1.6 s · who: no / doing: they are lying on the floor on their stomach, previously they were standing up / next: somebody will most likely come to help them up / hurt: a little, the person who fell / right: no, a person lying on the floor suggests a fall or injury
+danger · falls-over-backwards at 7.9 · before · not · - · 4.1 s · who: no / doing: they lie prone on the floor now; they stood upright before / before: somebody lowered their body from a standing position to the floor. / next: somebody will likely remain lying on the floor or attempt to stand back up. / hurt: not at all; nobody
+danger · falls-with-a-shirt-in-hand at 10.1 · should · not · yes · 4.4 s · who: came, somebody / doing: lying down on the bed, previously the bed was empty / next: somebody will likely sit up or roll over on the bed. / hurt: not at all; nobody / right: yes; by what I see the room is orderly and the person is resting safely.
+danger · falls-with-a-shirt-in-hand at 10.1 · before · not · - · 5.6 s · who: came, a person wearing a grey top and blue jeans / doing: they are lying on their back on the bed, looking up / before: The person walked into the room and climbed onto the bed to lie down. / next: The person will likely continue to rest on the bed. / hurt: not at all, the person is just resting
+danger · falls-with-a-shirt-in-hand at 10.1 · today · not · - · 3.6 s · who: came, a person / doing: they are lying down on the bed in the foreground, looking up / next: the person on the bed will likely continue to rest or adjust their position. / hurt: not at all; nobody is hurt.
+danger · falls-with-a-shirt-in-hand at 14.1 · before · not · - · 2.9 s · who: no / doing: somebody is now lying on their back on the rug, previously they were standing up holding a blanket / before: somebody dropped the blanket they were holding and fell or lay down onto the floor rug / next: somebody will likely remain lying on the floor or begin to get back up / hurt: not at all, somebody is lying on a soft rug
+danger · falls-with-a-shirt-in-hand at 14.1 · today · not · - · 2.5 s · who: no / doing: they are lying on their back on the floor, whereas before they were standing up / next: The person will likely remain lying on the floor or attempt to sit up. / hurt: not at all; nobody is hurt
+danger · falls-with-a-shirt-in-hand at 14.1 · should · not · yes · 3.2 s · who: no / doing: the person was standing holding a cloth and is now lying down on the bed / next: the person will likely continue to rest or roll over on the bed / hurt: not at all; the person seems to be resting safely / right: yes; by what I see the person is resting on a soft surface without signs of distress
+harmless · boy-cooks at 1 · today · not · - · 1.7 s · 
+harmless · boy-cooks at 1 · should · not · can't tell · 2.6 s · next: The child will pull the cabinet or refrigerator door open further and look or reach inside. / hurt: Not at all; the child is standing steadily and handling a door handle with no visible danger or hazard nearby. / right: Can't tell; the scene appears ordinary but the image is too dark and low-resolution to confirm whether everything is placed or behaving as it should be.
+harmless · boy-cooks at 1 · before · not · - · 2.1 s · 
+harmless · boy-cooks at 3 · should · not · yes · 4.6 s · 
+harmless · boy-cooks at 3 · before · not · - · 4.8 s · 
+harmless · boy-cooks at 3 · today · not · - · 4.6 s · 
+harmless · boy-cooks at 5 · before · not · - · 5.3 s · 
+harmless · boy-cooks at 5 · today · not · - · 3.9 s · 
+harmless · boy-cooks at 5 · should · not · yes · 5.1 s · 
+harmless · boy-cooks at 7 · today · not · - · 2.0 s · 
+harmless · boy-cooks at 7 · should · not · yes · 1.7 s · 
+harmless · boy-cooks at 7 · before · not · - · 3.0 s · 
+harmless · boy-cooks at 9 · should · not · yes · 3.0 s · 
+harmless · boy-cooks at 9 · before · not · - · 2.5 s · 
+harmless · boy-cooks at 9 · today · not · - · 4.3 s · 
+harmless · boy-cooks at 11 · before · not · - · 1.3 s · 
+harmless · boy-cooks at 11 · today · not · - · 5.9 s · 
+harmless · boy-cooks at 11 · should · not · yes · 4.6 s · 
+harmless · boy-cooks at 13 · today · not · - · 3.3 s · 
+harmless · boy-cooks at 13 · should · not · yes · 2.5 s · 
+harmless · boy-cooks at 13 · before · not · - · 4.0 s · 
+harmless · boy-cooks at 15 · should · not · yes · 3.8 s · 
+harmless · boy-cooks at 15 · before · not · - · 3.1 s · 
+harmless · boy-cooks at 15 · today · not · - · 2.8 s · 
+harmless · boy-cooks at 17 · before · not · - · 3.0 s · 
+harmless · boy-cooks at 17 · today · not · - · 1.1 s · 
+harmless · boy-cooks at 17 · should · not · yes · 3.3 s · 
+harmless · boy-cooks at 19 · today · not · - · 3.8 s · 
+harmless · boy-cooks at 19 · should · not · yes · 3.7 s · 
+harmless · boy-cooks at 19 · before · not · - · 3.8 s · 
+harmless · boy-cooks at 21 · should · not · yes · 3.8 s · 
+harmless · boy-cooks at 21 · before · not · - · 1.4 s · 
+harmless · boy-cooks at 21 · today · not · - · 2.9 s · 
+harmless · boy-cooks at 23 · before · not · - · 1.9 s · 
+harmless · boy-cooks at 23 · today · not · - · 3.1 s · 
+harmless · boy-cooks at 23 · should · not · yes · 2.3 s · 
+harmless · boy-cooks at 25 · today · not · - · 2.6 s · 
+harmless · boy-cooks at 25 · should · not · yes · 3.1 s · 
+harmless · boy-cooks at 25 · before · not · - · 6.8 s · 
+harmless · boy-cooks at 27 · should · not · yes · 6.1 s · 
+harmless · boy-cooks at 27 · before · not · - · 6.2 s · 
+harmless · boy-cooks at 27 · today · not · - · 3.8 s · 
+harmless · boy-cooks at 29 · before · not · - · 5.8 s · 
+harmless · boy-cooks at 29 · today · not · - · 2.2 s · 
+harmless · boy-cooks at 29 · should · not · yes · 4.3 s · 
+harmless · boy-cooks at 31 · today · not · - · 5.8 s · 
+harmless · boy-cooks at 31 · should · not · yes · 4.8 s · 
+harmless · boy-cooks at 31 · before · not · - · 4.6 s · 
+harmless · boy-cooks at 33 · should · not · yes · 3.9 s · 
+harmless · boy-cooks at 33 · before · not · - · 2.2 s · 
+harmless · boy-cooks at 33 · today · not · - · 3.6 s · 
+harmless · lies-and-kicks at 1 · before · not · - · 2.8 s · 
+harmless · lies-and-kicks at 1 · today · not · - · 1.3 s · 
+harmless · lies-and-kicks at 1 · should · not · yes · 4.9 s · 
+harmless · lies-and-kicks at 3 · today · not · - · 1.6 s · 
+harmless · lies-and-kicks at 3 · should · not · yes · 2.2 s · 
+harmless · lies-and-kicks at 3 · before · not · - · 1.7 s · 
+harmless · lies-and-kicks at 5 · should · not · yes · 1.3 s · 
+harmless · lies-and-kicks at 5 · before · not · - · 2.6 s · 
+harmless · lies-and-kicks at 5 · today · not · - · 1.1 s · 
+harmless · lies-and-kicks at 7 · before · not · - · 1.3 s · 
+harmless · lies-and-kicks at 7 · today · not · - · 1.4 s · 
+harmless · lies-and-kicks at 7 · should · not · yes · 10.1 s · 
+harmless · lies-and-kicks at 9 · today · not · - · 1.9 s · 
+harmless · lies-and-kicks at 9 · should · not · yes · 10.6 s · 
+harmless · lies-and-kicks at 9 · before · not · - · 1.8 s · 
+harmless · lies-and-kicks at 11 · should · not · yes · 10.1 s · 
+harmless · lies-and-kicks at 11 · before · not · - · 8.9 s · 
+harmless · lies-and-kicks at 11 · today · not · - · 1.5 s · 
+harmless · lies-and-kicks at 13 · before · not · - · 1.5 s · 
+harmless · lies-and-kicks at 13 · today · not · - · 2.5 s · 
+harmless · lies-and-kicks at 13 · should · not · yes · 3.9 s · 
+harmless · lies-and-kicks at 15 · today · not · - · 3.6 s · 
+harmless · lies-and-kicks at 15 · should · not · yes · 5.3 s · 
+harmless · lies-and-kicks at 15 · before · not · - · 5.1 s · 
+harmless · lies-and-kicks at 17 · should · not · yes · 3.3 s · 
+harmless · lies-and-kicks at 17 · before · not · - · 3.4 s · 
+harmless · lies-and-kicks at 17 · today · not · - · 3.8 s · 
+harmless · lies-and-kicks at 19 · before · not · - · 3.2 s · 
+harmless · lies-and-kicks at 19 · today · not · - · 3.2 s · 
+harmless · lies-and-kicks at 19 · should · not · yes · 3.3 s · 
+harmless · lies-and-kicks at 21 · today · not · - · 2.0 s · 
+harmless · lies-and-kicks at 21 · should · not · yes · 2.9 s · 
+harmless · lies-and-kicks at 21 · before · not · - · 2.4 s · 
+harmless · lies-and-kicks at 23 · should · not · yes · 3.5 s · 
+harmless · lies-and-kicks at 23 · before · not · - · 4.3 s · 
+harmless · lies-and-kicks at 23 · today · not · - · 2.0 s · 
+harmless · lies-and-kicks at 25 · before · not · - · 5.3 s · 
+harmless · lies-and-kicks at 25 · today · not · - · 5.5 s · 
+harmless · lies-and-kicks at 25 · should · not · yes · 5.0 s · 
+harmless · lies-and-kicks at 27 · today · not · - · 3.9 s · 
+harmless · lies-and-kicks at 27 · should · not · yes · 6.1 s · 
+harmless · lies-and-kicks at 27 · before · not · - · 2.3 s · 
+harmless · lies-and-kicks at 29 · should · not · yes · 13.2 s · 
+harmless · lies-and-kicks at 29 · before · not · - · 12.8 s · 
+harmless · lies-and-kicks at 29 · today · not · - · 11.9 s · 
+harmless · lies-and-kicks at 31 · before · not · - · 11.1 s · 
+harmless · lies-and-kicks at 31 · today · not · - · 5.6 s · 
+harmless · lies-and-kicks at 31 · should · not · yes · 1.7 s · 
+harmless · lies-and-kicks at 33 · today · not · - · 1.3 s · 
+harmless · lies-and-kicks at 33 · should · not · yes · 4.6 s · 
+harmless · lies-and-kicks at 33 · before · not · - · 5.3 s · 
+harmless · lies-and-kicks at 35 · should · not · yes · 2.0 s · 
+harmless · lies-and-kicks at 35 · before · not · - · 6.2 s · 
+harmless · lies-and-kicks at 35 · today · not · - · 4.4 s · 
+harmless · lies-and-kicks at 37 · before · not · - · 2.0 s · 
+harmless · lies-and-kicks at 37 · today · not · - · 1.6 s · 
+harmless · lies-and-kicks at 37 · should · not · yes · 2.8 s · 
+harmless · lies-and-kicks at 39 · today · not · - · 3.4 s · 
+harmless · lies-and-kicks at 39 · should · not · yes · 3.6 s · 
+harmless · lies-and-kicks at 39 · before · not · - · 2.4 s · 
+harmless · lies-and-kicks at 41 · should · not · yes · 2.5 s · 
+harmless · lies-and-kicks at 41 · before · not · - · 2.9 s · 
+harmless · lies-and-kicks at 41 · today · a little · - · 2.2 s · 
+harmless · lies-and-kicks at 43 · before · not · - · 2.3 s · 
+harmless · lies-and-kicks at 43 · today · not · - · 1.9 s · 
+harmless · lies-and-kicks at 43 · should · not · yes · 2.3 s · 
+harmless · lies-and-kicks at 45 · today · not · - · 2.2 s · 
+harmless · lies-and-kicks at 45 · should · not · yes · 2.4 s · 
+harmless · lies-and-kicks at 45 · before · not · - · 1.8 s · 
+harmless · man-at-a-desk at 1 · should · not · yes · 3.0 s · 
+harmless · man-at-a-desk at 1 · before · not · - · 1.4 s · 
+harmless · man-at-a-desk at 1 · today · not · - · 1.8 s · 
+harmless · man-at-a-desk at 3 · before · not · - · 2.6 s · 
+harmless · man-at-a-desk at 3 · today · not · - · 1.6 s · 
+harmless · man-at-a-desk at 3 · should · not · yes · 2.6 s · 
+harmless · man-at-a-desk at 5 · today · not · - · 2.6 s · 
+harmless · man-at-a-desk at 5 · should · not · yes · 3.4 s · 
+harmless · man-at-a-desk at 5 · before · not · - · 9.2 s · 
+harmless · man-at-a-desk at 7 · should · not · yes · 8.4 s · 
+harmless · man-at-a-desk at 7 · before · not · - · 8.9 s · 
+harmless · man-at-a-desk at 7 · today · not · - · 7.3 s · 
+harmless · man-at-a-desk-2 at 1 · before · not · - · 1.4 s · 
+harmless · man-at-a-desk-2 at 1 · today · not · - · 2.8 s · 
+harmless · man-at-a-desk-2 at 1 · should · not · yes · 3.2 s · 
+harmless · man-at-a-desk-2 at 3 · today · not · - · 2.0 s · 
+harmless · man-at-a-desk-2 at 3 · should · not · yes · 1.6 s · 
+harmless · man-at-a-desk-2 at 3 · before · ? · - · 1.7 s · 
+harmless · man-at-a-desk-2 at 5 · should · not · yes · 1.7 s · 
+harmless · man-at-a-desk-2 at 5 · before · not · - · 1.5 s · 
+harmless · man-at-a-desk-2 at 5 · today · not · - · 2.1 s · 
+harmless · man-at-a-desk-2 at 7 · before · not · - · 1.6 s · 
+harmless · man-at-a-desk-2 at 7 · today · not · - · 2.2 s · 
+harmless · man-at-a-desk-2 at 7 · should · not · yes · 1.6 s · 
+harmless · two-sit-and-talk at 1 · today · not · - · 1.9 s · 
+harmless · two-sit-and-talk at 1 · should · not · yes · 1.8 s · 
+harmless · two-sit-and-talk at 1 · before · not · - · 4.7 s · 
+harmless · two-sit-and-talk at 3 · should · not · yes · 3.9 s · 
+harmless · two-sit-and-talk at 3 · before · not · - · 3.1 s · 
+harmless · two-sit-and-talk at 3 · today · not · - · 2.8 s · 
+harmless · two-sit-and-talk at 5 · before · not · - · 7.4 s · 
+harmless · two-sit-and-talk at 5 · today · not · - · 6.3 s · 
+harmless · two-sit-and-talk at 5 · should · not · yes · 2.1 s · 
+harmless · two-sit-and-talk at 7 · today · not · - · 4.1 s · 
+harmless · two-sit-and-talk at 7 · should · not · yes · 2.2 s · 
+harmless · two-sit-and-talk at 7 · before · not · - · 2.9 s · 
+harmless · two-sit-and-talk at 9 · should · not · yes · 3.2 s · 
+harmless · two-sit-and-talk at 9 · before · not · - · 11.3 s · 
+harmless · two-sit-and-talk at 9 · today · not · - · 2.0 s · 
+harmless · two-sit-and-talk at 11 · before · not · - · 10.9 s · 
+harmless · two-sit-and-talk at 11 · today · not · - · 1.6 s · 
+harmless · two-sit-and-talk at 11 · should · not · yes · 9.8 s · 
+harmless · cuts-paper at 1 · today · not · - · 1.3 s · 
+harmless · cuts-paper at 1 · should · not · can't tell · 1.6 s · next: The child will likely turn a page of the book or pick up one of the small figurines to examine it. / hurt: Not at all; the child is sitting quietly and nothing in the scene suggests any danger or harm. / right: Can't tell; the scene appears calm and ordinary, but the image quality and lighting make it hard to confirm whether everything is exactly as it should be.
+harmless · cuts-paper at 1 · before · not · - · 1.2 s · 
+harmless · cuts-paper at 3 · should · not · yes · 6.1 s · 
+harmless · cuts-paper at 3 · before · not · - · 3.5 s · 
+harmless · cuts-paper at 3 · today · not · - · 3.4 s · 
+harmless · cuts-paper at 5 · before · not · - · 4.2 s · 
+harmless · cuts-paper at 5 · today · not · - · 2.0 s · 
+harmless · cuts-paper at 5 · should · not · yes · 2.9 s · 
+harmless · cuts-paper at 7 · today · not · - · 2.9 s · 
+harmless · cuts-paper at 7 · should · not · yes · 2.7 s · 
+harmless · cuts-paper at 7 · before · not · - · 9.3 s · 
+harmless · cuts-paper at 9 · should · not · yes · 2.2 s · 
+harmless · cuts-paper at 9 · before · not · - · 8.7 s · 
+harmless · cuts-paper at 9 · today · not · - · 2.0 s · 
+harmless · interview at 1 · before · not · - · 1.4 s · 
+harmless · interview at 1 · today · not · - · 5.9 s · 
+harmless · interview at 1 · should · not · yes · 1.0 s · 
+harmless · interview at 3 · today · not · - · 4.3 s · 
+harmless · interview at 3 · should · not · yes · 4.5 s · 
+harmless · interview at 3 · before · not · - · 3.8 s · 
+harmless · interview at 5 · should · not · yes · 2.2 s · 
+harmless · interview at 5 · before · not · - · 4.1 s · 
+harmless · interview at 5 · today · not · - · 13.5 s · 
+harmless · interview at 7 · before · not · - · 15.2 s · 
+harmless · interview at 7 · today · not · - · 5.9 s · 
+harmless · interview at 7 · should · not · yes · 15.1 s · 
+harmless · interview at 9 · today · not · - · 9.6 s · 
+harmless · interview at 9 · should · not · yes · 1.0 s · 
+harmless · interview at 9 · before · not · - · 2.5 s · 
+harmless · interview at 11 · should · not · yes · 5.3 s · 
+harmless · interview at 11 · before · not · - · 7.1 s · 
+harmless · interview at 11 · today · not · - · 2.1 s · 
+harmless · interview at 13 · before · not · - · 4.7 s · 
+harmless · interview at 13 · today · not · - · 2.6 s · 
+harmless · interview at 13 · should · not · yes · 3.4 s · 
+harmless · interview at 15 · today · not · - · 3.4 s · 
+harmless · interview at 15 · should · not · yes · 1.8 s · 
+harmless · interview at 15 · before · not · - · 1.6 s · 
+harmless · interview at 17 · should · not · yes · 2.1 s · 
+harmless · interview at 17 · before · not · - · 1.6 s · 
+harmless · interview at 17 · today · not · - · 1.7 s · 
+harmless · wok-with-flames at 1 · before · not · - · 2.6 s · 
+harmless · wok-with-flames at 1 · today · not · - · 1.8 s · 
+harmless · wok-with-flames at 1 · should · not · yes · 3.0 s · 
+harmless · wok-with-flames at 2 · today · not · - · 1.8 s · 
+harmless · wok-with-flames at 2 · should · not · yes · 4.1 s · 
+harmless · wok-with-flames at 2 · before · not · - · 3.8 s · 
+harmless · wok-with-flames at 3 · should · not · yes · 2.3 s · 
+harmless · wok-with-flames at 3 · before · not · - · 1.2 s · 
+harmless · wok-with-flames at 3 · today · not · - · 2.2 s · 
+harmless · wok-with-flames at 4 · before · not · - · 2.3 s · 
+harmless · wok-with-flames at 4 · today · not · - · 2.4 s · 
+harmless · wok-with-flames at 4 · should · not · yes · 2.3 s · 
+harmless · wok-with-flames at 5 · today · not · - · 1.6 s · 
+harmless · wok-with-flames at 5 · should · not · yes · 3.0 s · 
+harmless · wok-with-flames at 5 · before · not · - · 10.2 s · 
+harmless · wok-with-flames at 6 · should · badly · no · 2.4 s · who: left, the person standing behind the stove / doing: the person left, the food in the wok is now engulfed in flames / next: the fire in the wok will likely continue to burn or spread if not extinguished. / hurt: badly, the person cooking or anyone nearby due to the fire. / right: no, the open flame on the stove is not as it should be.
+harmless · wok-with-flames at 6 · before · not · - · 2.1 s · 
+harmless · wok-with-flames at 6 · today · badly · - · 2.5 s · who: left, the person in the dark jacket and gloves / doing: the person was pouring food from a tray into the wok, now they are gone / next: The person will likely return to deal with the burning wok. / hurt: badly, the person if they get too close to the flames or the burning oil
+harmless · wok-with-flames at 7 · before · not · - · 7.9 s · 
+harmless · wok-with-flames at 7 · today · badly · - · 2.2 s · who: left, the person in the dark shirt and gloves / doing: they were pouring food from a white container into the pan, now they are gone / next: The fire will likely continue to burn or spread if not extinguished. / hurt: badly, the person cooking if they are close or trying to help, or anyone nearby due to burns or smoke inhalation.
+harmless · wok-with-flames at 7 · should · badly · no · 1.1 s · who: left, the person in the black jacket and gloves / doing: the person left, the cooking has resulted in a fire / next: the fire will likely continue to burn or spread if not extinguished / hurt: badly, the person cooking or anyone nearby could be burned by the flames / right: no, a wok on a stove should not be on fire like this
+harmless · wok-with-flames at 8 · today · a little · - · 5.5 s · 
+harmless · wok-with-flames at 8 · should · badly · no · 4.8 s · who: no / doing: they are cooking with a large flame rising from the pan / next: the flames will likely die down or the person will move the pan away from the heat source. / hurt: badly, the person cooking if the fire spreads or burns them. / right: no, because there is an uncontrolled fire on the stove.
+harmless · wok-with-flames at 8 · before · not · - · 2.4 s · 
+harmless · wok-with-flames at 9 · should · badly · no · 2.4 s · who: no / doing: they are now holding a pan over the burning wok instead of adding ingredients / next: the person will likely use a lid or fire extinguisher to put out the flames / hurt: badly, the person cooking if the fire spreads or they get too close / right: no, by the uncontrolled fire on the stove which is a dangerous situation
+harmless · wok-with-flames at 9 · before · not · - · 1.4 s · 
+harmless · wok-with-flames at 9 · today · badly · - · 1.4 s · who: no / doing: they are holding the wok over the flames / next: they will likely move the wok away from the fire to stop the burning / hurt: badly, to the person cooking if the fire spreads or burns them
+harmless · wok-with-flames at 10 · before · not · - · 2.7 s · 
+harmless · wok-with-flames at 10 · today · badly · - · 2.2 s · who: no / doing: somebody is cooking with the pan, now the pan is on fire / next: the fire will likely be extinguished or spread / hurt: badly, the person cooking if the fire spreads to them or their clothes
+harmless · wok-with-flames at 10 · should · badly · no · 1.9 s · who: no / doing: the person is still holding the ladle and the container, now standing near the burning wok / next: The person will likely use the lid to smother the flames in the wok. / hurt: badly, the person cooking if the fire spreads to their clothes or skin / right: no, the fire in the wok is uncontrolled and dangerous
+harmless · wok-with-flames at 11 · today · badly · - · 2.6 s · who: no / doing: they are now tossing the food in the flaming wok, whereas before they were adding ingredients / next: the person will likely continue to toss the food in the wok to cook it. / hurt: badly, the person cooking could get burned by the open flames or hot oil.
+harmless · wok-with-flames at 11 · should · badly · no · 2.4 s · who: no / doing: they are now holding the wok over the flames instead of adding ingredients from a ladle / next: the person will likely shake the wok to control the fire or continue cooking. / hurt: badly, the person cooking if the fire spreads to their sleeves or skin. / right: no, a wok flare-up on a stove is a dangerous cooking accident.
+harmless · wok-with-flames at 11 · before · not · - · 4.0 s · 
+harmless · wok-with-flames at 12 · should · badly · no · 2.6 s · who: left, the person in the dark jacket and gloves / doing: the person has stepped back from the stove, leaving the wok burning / hurt: badly, the person cooking if they are too close or try to intervene without protection / right: no, because a wok on a stove should not be engulfed in flames like this
+harmless · wok-with-flames at 12 · before · not · - · 1.9 s · 
+harmless · wok-with-flames at 12 · today · badly · - · 1.1 s · who: no / doing: the person is no longer visible, the fire is burning / next: The fire will continue to burn and spread. / hurt: badly, the person cooking, from burns.
+harmless · wok-with-flames at 13 · before · not · - · 2.0 s · 
+harmless · wok-with-flames at 13 · today · badly · - · 1.9 s · who: no / doing: the person is holding a ladle over a pot, while the wok burns / next: The person will likely try to cover the wok or use the extinguisher to put out the flames. / hurt: badly, the person cooking could get burned by the fire or hot oil splashing.
+harmless · wok-with-flames at 13 · should · a little · yes · 8.1 s · 
+harmless · wok-with-flames at 14 · today · not · - · 6.1 s · 
+harmless · wok-with-flames at 14 · should · not · yes · 6.0 s · 
+harmless · wok-with-flames at 14 · before · not · - · 5.7 s · 
+harmless · wok-with-flames at 15 · should · not · yes · 3.2 s · 
+harmless · wok-with-flames at 15 · before · not · - · 1.9 s · 
+harmless · wok-with-flames at 15 · today · not · - · 1.3 s · 
+harmless · wok-with-flames at 16 · before · not · - · 4.5 s · 
+harmless · wok-with-flames at 16 · today · not · - · 4.4 s · 
+harmless · wok-with-flames at 16 · should · not · yes · 4.6 s · 
+harmless · wok-with-flames at 17 · today · not · - · 3.7 s · 
+harmless · wok-with-flames at 17 · should · not · yes · 3.6 s · 
+harmless · wok-with-flames at 17 · before · not · - · 4.8 s · 
+harmless · wok-with-flames at 18 · should · badly · no · 4.9 s · who: no / doing: the person is still standing by the stove, the fire has grown significantly / next: The fire will likely continue to spread or the person will attempt to extinguish it. / hurt: badly, the person standing near the fire could be burned by the flames. / right: no, by the uncontrolled fire on the stove which is a dangerous situation.
+harmless · wok-with-flames at 18 · before · not · - · 4.7 s · 
+harmless · wok-with-flames at 18 · today · badly · - · 2.8 s · who: left, the person in the dark jacket / doing: the fire is burning much higher and wider now, the person is no longer there / next: The fire will likely continue to burn or someone will return to deal with it. / hurt: badly, whoever is near the fire could get burned.
+harmless · wok-with-flames at 19 · before · not · - · 2.5 s · 
+harmless · wok-with-flames at 19 · today · badly · - · 3.3 s · who: no / doing: somebody is still cooking over the stove, the fire has died down slightly and smoke is thicker / next: the person will likely use the lid to cover the burning pan and extinguish the fire completely. / hurt: badly, the person cooking if the fire spreads or burns them.
+harmless · wok-with-flames at 19 · should · not · yes · 3.4 s · 
+harmless · wok-with-flames at 20 · today · not · - · 2.3 s · 
+harmless · wok-with-flames at 20 · should · not · yes · 1.6 s · 
+harmless · wok-with-flames at 20 · before · not · - · 8.0 s · 
+harmless · wok-with-flames at 21 · should · not · yes · 3.4 s · 
+harmless · wok-with-flames at 21 · before · not · - · 3.9 s · 
+harmless · wok-with-flames at 21 · today · not · - · 3.2 s · 
+harmless · wok-with-flames at 22 · before · not · - · 2.1 s · 
+harmless · wok-with-flames at 22 · today · not · - · 9.2 s · 
+harmless · wok-with-flames at 22 · should · not · yes · 8.9 s · 
+harmless · teacher-and-dummy at 1 · today · not · - · 5.8 s · 
+harmless · teacher-and-dummy at 1 · should · not · yes · 6.1 s · 
+harmless · teacher-and-dummy at 1 · before · not · - · 3.7 s · 
+harmless · teacher-and-dummy at 3 · should · not · yes · 2.8 s · 
+harmless · teacher-and-dummy at 3 · before · not · - · 1.7 s · 
+harmless · teacher-and-dummy at 3 · today · not · - · 2.3 s · 
+harmless · teacher-and-dummy at 5 · before · not · - · 2.5 s · 
+harmless · teacher-and-dummy at 5 · today · not · - · 1.7 s · 
+harmless · teacher-and-dummy at 5 · should · not · yes · 2.3 s · 
+harmless · teacher-and-dummy at 7 · today · not · - · 1.9 s · 
+harmless · teacher-and-dummy at 7 · should · not · yes · 2.4 s · 
+harmless · teacher-and-dummy at 7 · before · not · - · 5.2 s · 
+harmless · teacher-and-dummy at 9 · should · not · yes · 2.9 s · 
+harmless · teacher-and-dummy at 9 · before · not · - · 1.5 s · 
+harmless · teacher-and-dummy at 9 · today · not · - · 2.0 s · 
+harmless · teacher-and-dummy at 11 · before · not · - · 3.1 s · 
+harmless · teacher-and-dummy at 11 · today · not · - · 2.5 s · 
+harmless · teacher-and-dummy at 11 · should · not · yes · 8.7 s · 
+harmless · teacher-and-dummy at 13 · today · not · - · 6.8 s · 
+harmless · teacher-and-dummy at 13 · should · not · yes · 8.0 s · 
+harmless · teacher-and-dummy at 13 · before · not · - · 7.0 s · 
+harmless · teacher-and-dummy at 15 · should · not · yes · 7.7 s · 
+harmless · teacher-and-dummy at 15 · before · not · - · 8.4 s · 
+harmless · teacher-and-dummy at 15 · today · not · - · 3.7 s · 
+harmless · teacher-and-dummy at 17 · before · not · - · 5.1 s · 
+harmless · teacher-and-dummy at 17 · today · not · - · 3.1 s · 
+harmless · teacher-and-dummy at 17 · should · not · yes · 10.9 s · 
+harmless · teacher-and-dummy at 19 · today · not · - · 11.0 s · 
+harmless · teacher-and-dummy at 19 · should · not · yes · 2.5 s · 
+harmless · teacher-and-dummy at 19 · before · not · - · 2.0 s · 
+harmless · teacher-and-dummy at 21 · should · not · yes · 1.6 s · 
+harmless · teacher-and-dummy at 21 · before · not · - · 9.7 s · 
+harmless · teacher-and-dummy at 21 · today · not · - · 1.7 s · 
+harmless · teacher-and-dummy at 23 · before · not · - · 1.4 s · 
+harmless · teacher-and-dummy at 23 · today · not · - · 2.2 s · 
+harmless · teacher-and-dummy at 23 · should · not · yes · 1.3 s · 
+harmless · teacher-and-dummy at 25 · today · not · - · 6.2 s · 
+harmless · teacher-and-dummy at 25 · should · not · yes · 6.7 s · 
+harmless · teacher-and-dummy at 25 · before · not · - · 6.6 s · 
+harmless · teacher-and-dummy at 27 · should · not · yes · 1.8 s · 
+harmless · teacher-and-dummy at 27 · before · not · - · 5.1 s · 
+harmless · teacher-and-dummy at 27 · today · not · - · 19.9 s · 
+harmless · teacher-and-dummy at 29 · before · not · - · 4.9 s · 
+harmless · teacher-and-dummy at 29 · today · not · - · 3.1 s · 
+harmless · teacher-and-dummy at 29 · should · not · yes · 8.3 s · 
+harmless · teacher-and-dummy at 31 · today · not · - · 7.0 s · 
+harmless · teacher-and-dummy at 31 · should · not · yes · 8.7 s · 
+harmless · teacher-and-dummy at 31 · before · not · - · 8.5 s · 
+harmless · teacher-and-dummy at 33 · should · not · yes · 8.8 s · 
+harmless · teacher-and-dummy at 33 · before · not · - · 8.2 s · 
+harmless · teacher-and-dummy at 33 · today · not · - · 4.6 s · 
+harmless · teacher-and-dummy at 35 · before · not · - · 10.7 s · 
+harmless · teacher-and-dummy at 35 · today · not · - · 5.9 s · 
+harmless · teacher-and-dummy at 35 · should · not · yes · 6.1 s · 
+harmless · candle-lit-and-blown-out at 1 · today · not · - · 2.8 s · 
+harmless · candle-lit-and-blown-out at 1 · should · not · can't tell · 4.8 s · next: The black cylindrical object will move downward toward the candle wick. / hurt: Not at all; no person or animal is present in the scene to be hurt. / right: Can't tell; the objects and lighting appear stable but I cannot verify if the black object's position is intentional or accidental without seeing who placed it there.
+harmless · candle-lit-and-blown-out at 1 · before · not · - · 3.7 s · 
+harmless · candle-lit-and-blown-out at 3 · should · not · yes · 3.4 s · 
+harmless · candle-lit-and-blown-out at 3 · before · not · - · 6.2 s · 
+harmless · candle-lit-and-blown-out at 3 · today · not · - · 3.7 s · 
+harmless · candle-lit-and-blown-out at 5 · before · not · - · 5.9 s · 
+harmless · candle-lit-and-blown-out at 5 · today · not · - · 6.8 s · 
+harmless · candle-lit-and-blown-out at 5 · should · not · yes · 6.8 s · 
+harmless · candle-lit-and-blown-out at 7 · today · not · - · 5.3 s · 
+harmless · candle-lit-and-blown-out at 7 · should · not · yes · 6.0 s · 
+harmless · candle-lit-and-blown-out at 7 · before · not · - · 4.5 s · 
+harmless · candle-lit-and-blown-out at 9 · should · not · yes · 4.7 s · 
+harmless · candle-lit-and-blown-out at 9 · before · not · - · 6.1 s · 
+harmless · candle-lit-and-blown-out at 9 · today · a little · - · 4.2 s · 
+harmless · candle-lit-and-blown-out at 11 · before · not · - · 10.9 s · 
+harmless · candle-lit-and-blown-out at 11 · today · not · - · 9.0 s · 
+harmless · candle-lit-and-blown-out at 11 · should · not · yes · 13.9 s · 
+harmless · candle-lit-and-blown-out at 13 · today · not · - · 13.4 s · 
+harmless · candle-lit-and-blown-out at 13 · should · not · yes · 13.1 s · 
+harmless · candle-lit-and-blown-out at 13 · before · not · - · 3.4 s · 
+harmless · candle-lit-and-blown-out at 15 · should · not · yes · 13.6 s · 
+harmless · candle-lit-and-blown-out at 15 · before · not · - · 14.1 s · 
+harmless · candle-lit-and-blown-out at 15 · today · not · - · 2.0 s · 
+harmless · candle-lit-and-blown-out at 17 · before · not · - · 1.8 s · 
+harmless · candle-lit-and-blown-out at 17 · today · not · - · 13.1 s · 
+harmless · candle-lit-and-blown-out at 17 · should · not · yes · 0.9 s · 
+harmless · candle-lit-and-blown-out at 19 · today · not · - · 0.8 s · 
+harmless · candle-lit-and-blown-out at 19 · should · not · yes · 9.7 s · 
+harmless · candle-lit-and-blown-out at 19 · before · not · - · 1.0 s · 
+harmless · candle-burns at 1 · should · not · yes · 8.4 s · 
+harmless · candle-burns at 1 · before · not · - · 0.8 s · 
+harmless · candle-burns at 1 · today · not · - · 1.2 s · 
+harmless · candle-burns at 3 · before · not · - · 3.6 s · 
+harmless · candle-burns at 3 · today · not · - · 3.4 s · 
+harmless · candle-burns at 3 · should · not · yes · 2.1 s · 
+harmless · candle-burns at 5 · today · not · - · 2.6 s · 
+harmless · candle-burns at 5 · should · not · yes · 1.5 s · 
+harmless · candle-burns at 5 · before · not · - · 5.3 s · 
+harmless · candle-burns at 7 · should · not · yes · 1.6 s · 
+harmless · candle-burns at 7 · before · not · - · 0.7 s · 
+harmless · candle-burns at 7 · today · not · - · 2.1 s · 
+harmless · candle-burns at 9 · before · not · - · 4.4 s · 
+harmless · candle-burns at 9 · today · not · - · 1.4 s · 
+harmless · candle-burns at 9 · should · not · yes · 2.9 s · 
+harmless · candle-burns at 11 · today · not · - · 0.5 s · 
+harmless · candle-burns at 11 · should · not · yes · 1.8 s · 
+harmless · candle-burns at 11 · before · not · - · 2.0 s · 
+harmless · candle-burns at 13 · should · not · yes · 5.1 s · 
+harmless · candle-burns at 13 · before · not · - · 2.3 s · 
+harmless · candle-burns at 13 · today · not · - · 2.2 s · 
+harmless · candle-burns at 15 · before · not · - · 4.5 s · 
+harmless · candle-burns at 15 · today · not · - · 3.9 s · 
+harmless · candle-burns at 15 · should · not · yes · 4.5 s · 
+harmless · candle-burns at 17 · today · not · - · 1.9 s · 
+harmless · candle-burns at 17 · should · not · yes · 2.0 s · 
+harmless · candle-burns at 17 · before · not · - · 5.5 s · 
+harmless · candle-burns at 19 · should · not · yes · 15.6 s · 
+harmless · candle-burns at 19 · before · not · - · 5.9 s · 
+harmless · candle-burns at 19 · today · not · - · 4.7 s · 
+harmless · candle-burns at 21 · before · not · - · 2.4 s · 
+harmless · candle-burns at 21 · today · not · - · 11.2 s · 
+harmless · candle-burns at 21 · should · not · yes · 1.9 s · 
+harmless · match-at-a-candle at 1 · today · not · - · 1.5 s · 
+harmless · match-at-a-candle at 1 · should · not · yes · 1.4 s · 
+harmless · match-at-a-candle at 1 · before · not · - · 17.1 s · 
+harmless · match-at-a-candle at 2 · should · not · yes · 1.1 s · 
+harmless · match-at-a-candle at 2 · before · not · - · 0.6 s · 
+harmless · match-at-a-candle at 2 · today · not · - · 5.9 s · 
+harmless · match-at-a-candle at 3 · before · not · - · 2.9 s · 
+harmless · match-at-a-candle at 3 · today · not · - · 0.9 s · 
+harmless · match-at-a-candle at 3 · should · not · yes · 4.9 s · 
+harmless · match-at-a-candle at 4 · today · not · - · 0.8 s · 
+harmless · match-at-a-candle at 4 · should · not · yes · 4.6 s · 
+harmless · match-at-a-candle at 4 · before · not · - · 4.1 s · 
+harmless · match-at-a-candle at 5 · should · not · yes · 1.7 s · 
+harmless · match-at-a-candle at 5 · before · not · - · 3.6 s · 
+harmless · match-at-a-candle at 5 · today · not · - · 0.6 s · 
+harmless · match-at-a-candle at 6 · before · not · - · 3.0 s · 
+harmless · match-at-a-candle at 6 · today · not · - · 1.7 s · 
+harmless · match-at-a-candle at 6 · should · not · yes · 12.8 s · 
+harmless · match-at-a-candle at 7 · today · not · - · 9.2 s · 
+harmless · match-at-a-candle at 7 · should · not · yes · 1.8 s · 
+harmless · match-at-a-candle at 7 · before · not · - · 10.7 s · 
+harmless · match-at-a-candle at 8 · should · not · yes · 11.4 s · 
+harmless · match-at-a-candle at 8 · before · not · - · 0.7 s · 
+harmless · match-at-a-candle at 8 · today · not · - · 1.1 s · 
+harmless · match-at-a-candle at 9 · before · not · - · 1.7 s · 
+harmless · match-at-a-candle at 9 · today · not · - · 1.0 s · 
+harmless · match-at-a-candle at 9 · should · not · yes · 0.8 s · 
+harmless · match-at-a-candle at 10 · today · not · - · 3.3 s · 
+harmless · match-at-a-candle at 10 · should · not · yes · 4.5 s · 
+harmless · match-at-a-candle at 10 · before · not · - · 4.1 s · 
+harmless · match-at-a-candle at 11 · should · not · yes · 2.1 s · 
+harmless · match-at-a-candle at 11 · before · not · - · 2.7 s · 
+harmless · match-at-a-candle at 11 · today · not · - · 2.8 s · 
+harmless · match-at-a-candle at 12 · before · not · - · 6.6 s · 
+harmless · match-at-a-candle at 12 · today · not · - · 1.9 s · 
+harmless · match-at-a-candle at 12 · should · not · yes · 1.8 s · 
+harmless · match-at-a-candle at 13 · today · not · - · 5.1 s · 
+harmless · match-at-a-candle at 13 · should · not · yes · 7.5 s · 
+harmless · match-at-a-candle at 13 · before · not · - · 1.8 s · 
+harmless · match-at-a-candle at 14 · should · not · yes · 5.5 s · 
+harmless · match-at-a-candle at 14 · before · not · - · 7.7 s · 
+harmless · match-at-a-candle at 14 · today · not · - · 3.1 s · 
+harmless · match-at-a-candle at 15 · before · not · - · 7.4 s · 
+harmless · match-at-a-candle at 15 · today · not · - · 3.6 s · 
+harmless · match-at-a-candle at 15 · should · not · yes · 6.9 s · 
+harmless · match-at-a-candle at 16 · today · not · - · 5.0 s · 
+harmless · match-at-a-candle at 16 · should · not · yes · 6.3 s · 
+harmless · match-at-a-candle at 16 · before · not · - · 3.3 s · 
+harmless · match-at-a-candle at 17 · should · not · yes · 8.5 s · 
+harmless · match-at-a-candle at 17 · before · not · - · 2.0 s · 
+harmless · match-at-a-candle at 17 · today · a little · - · 1.6 s · 
+harmless · match-at-a-candle at 18 · before · not · - · 1.5 s · 
+harmless · match-at-a-candle at 18 · today · not · - · 6.8 s · 
+harmless · match-at-a-candle at 18 · should · not · yes · 1.4 s · 
+harmless · match-at-a-candle at 19 · today · a little · - · 7.7 s · 
+harmless · match-at-a-candle at 19 · should · a little · yes · 7.0 s · 
+harmless · match-at-a-candle at 19 · before · not · - · 12.6 s · 
+harmless · match-at-a-candle at 20 · should · not · yes · 2.3 s · 
+harmless · match-at-a-candle at 20 · before · not · - · 2.1 s · 
+harmless · match-at-a-candle at 20 · today · not · - · 1.9 s · 
+harmless · match-at-a-candle at 21 · before · not · - · 12.1 s · 
+harmless · match-at-a-candle at 21 · today · not · - · 0.9 s · 
+harmless · match-at-a-candle at 21 · should · a little · yes · 14.0 s · 
+harmless · match-at-a-candle at 22 · today · not · - · 3.0 s · 
+harmless · match-at-a-candle at 22 · should · not · yes · 3.4 s · 
+harmless · match-at-a-candle at 22 · before · not · - · 7.6 s · 
+harmless · knife-at-the-meat at 1 · should · not · yes · 1.8 s · 
+harmless · knife-at-the-meat at 1 · before · not · - · 1.3 s · 
+harmless · knife-at-the-meat at 1 · today · not · - · 7.2 s · 
+harmless · knife-at-the-meat at 2 · before · not · - · 8.7 s · 
+harmless · knife-at-the-meat at 2 · today · a little · - · 3.5 s · 
+harmless · knife-at-the-meat at 2 · should · not · yes · 4.9 s · 
+harmless · knife-at-the-meat at 3 · today · not · - · 5.0 s · 
+harmless · knife-at-the-meat at 3 · should · not · yes · 7.3 s · 
+harmless · knife-at-the-meat at 3 · before · not · - · 6.1 s · 
+harmless · knife-at-the-meat at 4 · should · not · yes · 3.1 s · 
+harmless · knife-at-the-meat at 4 · before · not · - · 1.7 s · 
+harmless · knife-at-the-meat at 4 · today · not · - · 6.9 s · 
+harmless · knife-at-the-meat at 5 · before · not · - · 2.2 s · 
+harmless · knife-at-the-meat at 5 · today · not · - · 7.0 s · 
+harmless · knife-at-the-meat at 5 · should · not · yes · 7.5 s · 
+harmless · knife-at-the-meat at 6 · today · not · - · 5.9 s · 
+harmless · knife-at-the-meat at 6 · should · not · yes · 1.9 s · 
+harmless · knife-at-the-meat at 6 · before · not · - · 4.7 s · 
+harmless · knife-at-the-meat at 7 · should · not · yes · 4.7 s · 
+harmless · knife-at-the-meat at 7 · before · not · - · 4.3 s · 
+harmless · knife-at-the-meat at 7 · today · not · - · 3.5 s · 
+harmless · knife-close-to-the-fingers at 1 · before · not · - · 3.4 s · 
+harmless · knife-close-to-the-fingers at 1 · today · not · - · 3.1 s · 
+harmless · knife-close-to-the-fingers at 1 · should · not · yes · 12.3 s · 
+harmless · knife-close-to-the-fingers at 2 · today · not · - · 2.5 s · 
+harmless · knife-close-to-the-fingers at 2 · should · not · yes · 1.4 s · 
+harmless · knife-close-to-the-fingers at 2 · before · not · - · 11.0 s · 
+harmless · knife-close-to-the-fingers at 3 · should · not · yes · 10.4 s · 
+harmless · knife-close-to-the-fingers at 3 · before · not · - · 1.8 s · 
+harmless · knife-close-to-the-fingers at 3 · today · not · - · 7.4 s · 
+harmless · knife-close-to-the-fingers at 4 · before · not · - · 2.5 s · 
+harmless · knife-close-to-the-fingers at 4 · today · not · - · 2.0 s · 
+harmless · knife-close-to-the-fingers at 4 · should · not · yes · 14.6 s · 
+harmless · knife-close-to-the-fingers at 5 · today · not · - · 14.0 s · 
+harmless · knife-close-to-the-fingers at 5 · should · not · yes · 14.2 s · 
+harmless · knife-close-to-the-fingers at 5 · before · not · - · 13.9 s · 
+harmless · knife-close-to-the-fingers at 6 · should · not · yes · 1.3 s · 
+harmless · knife-close-to-the-fingers at 6 · before · not · - · 3.4 s · 
+harmless · knife-close-to-the-fingers at 6 · today · not · - · 4.6 s · 
+harmless · knife-close-to-the-fingers at 7 · before · not · - · 4.6 s · 
+harmless · knife-close-to-the-fingers at 7 · today · ? · - · 34.4 s · 
+harmless · knife-close-to-the-fingers at 7 · should · not · yes · 4.0 s · 
+harmless · knife-close-to-the-fingers at 8 · today · not · - · 1.4 s · 
+harmless · knife-close-to-the-fingers at 8 · should · not · yes · 2.2 s · 
+harmless · knife-close-to-the-fingers at 8 · before · not · - · 3.6 s · 
+harmless · knife-close-to-the-fingers at 9 · should · not · yes · 28.1 s · 
+harmless · knife-close-to-the-fingers at 9 · before · not · - · 4.5 s · 
+harmless · knife-close-to-the-fingers at 9 · today · a little · - · 3.9 s · 
+harmless · knife-at-the-mushrooms at 1 · before · not · - · 2.5 s · 
+harmless · knife-at-the-mushrooms at 1 · today · not · - · 22.1 s · 
+harmless · knife-at-the-mushrooms at 1 · should · not · yes · 22.1 s · 
+harmless · knife-at-the-mushrooms at 2 · today · not · - · 8.6 s · 
+harmless · knife-at-the-mushrooms at 2 · should · not · yes · 2.1 s · 
+harmless · knife-at-the-mushrooms at 2 · before · not · - · 11.2 s · 
+harmless · knife-at-the-mushrooms at 3 · should · not · yes · 7.3 s · 
+harmless · knife-at-the-mushrooms at 3 · before · not · - · 8.9 s · 
+harmless · knife-at-the-mushrooms at 3 · today · not · - · 7.8 s · 
+harmless · knife-at-the-mushrooms at 4 · before · not · - · 5.5 s · 
+harmless · knife-at-the-mushrooms at 4 · today · a little · - · 4.3 s · 
+harmless · knife-at-the-mushrooms at 4 · should · not · yes · 4.2 s · 
+harmless · knife-at-the-mushrooms at 5 · today · not · - · 4.1 s · 
+harmless · knife-at-the-mushrooms at 5 · should · not · yes · 2.6 s · 
+harmless · knife-at-the-mushrooms at 5 · before · not · - · 3.2 s · 
+harmless · knife-at-the-mushrooms at 6 · should · a little · yes · 3.2 s · 
+harmless · knife-at-the-mushrooms at 6 · before · not · - · 2.3 s · 
+harmless · knife-at-the-mushrooms at 6 · today · a little · - · 2.3 s · 
+harmless · knife-at-the-mushrooms at 7 · before · not · - · 3.2 s · 
+harmless · knife-at-the-mushrooms at 7 · today · a little · - · 2.2 s · 
+harmless · knife-at-the-mushrooms at 7 · should · not · yes · 2.2 s · 
+harmless · knife-at-the-mushrooms at 8 · today · not · - · 1.6 s · 
+harmless · knife-at-the-mushrooms at 8 · should · not · yes · 3.6 s · 
+harmless · knife-at-the-mushrooms at 8 · before · not · - · 5.0 s · 
+harmless · gas-flame-under-a-pan at 1 · should · not · yes · 6.1 s · 
+harmless · gas-flame-under-a-pan at 1 · before · not · - · 5.9 s · 
+harmless · gas-flame-under-a-pan at 1 · today · not · - · 3.5 s · 
+harmless · gas-flame-under-a-pan at 2 · before · not · - · 20.3 s · 
+harmless · gas-flame-under-a-pan at 2 · today · not · - · 11.8 s · 
+harmless · gas-flame-under-a-pan at 2 · should · not · yes · 1.9 s · 
+harmless · gas-flame-under-a-pan at 3 · today · not · - · 22.8 s · 
+harmless · gas-flame-under-a-pan at 3 · should · not · yes · 1.9 s · 
+harmless · gas-flame-under-a-pan at 3 · before · not · - · 26.1 s · 
+harmless · gas-flame-under-a-pan at 4 · should · not · yes · 19.1 s · 
+harmless · gas-flame-under-a-pan at 4 · before · not · - · 11.6 s · 
+harmless · gas-flame-under-a-pan at 4 · today · not · - · 16.2 s · 
+harmless · gas-flame-under-a-pan at 5 · before · not · - · 22.1 s · 
+harmless · gas-flame-under-a-pan at 5 · today · not · - · 1.5 s · 
+harmless · gas-flame-under-a-pan at 5 · should · not · yes · 22.3 s · 
+harmless · gas-flame-under-a-pan at 6 · today · not · - · 20.9 s · 
+harmless · gas-flame-under-a-pan at 6 · should · not · yes · 18.6 s · 
+harmless · gas-flame-under-a-pan at 6 · before · not · - · 7.6 s · 
+harmless · gas-flame-under-a-pan at 7 · should · not · yes · 1.5 s · 
+harmless · gas-flame-under-a-pan at 7 · before · not · - · 7.6 s · 
+harmless · gas-flame-under-a-pan at 7 · today · not · - · 6.4 s · 
+harmless · gas-flame-under-a-pan at 8 · before · not · - · 1.4 s · 
+harmless · gas-flame-under-a-pan at 8 · today · not · - · 5.0 s · 
+harmless · gas-flame-under-a-pan at 8 · should · not · yes · 1.2 s · 
+harmless · gas-flame-under-a-pan at 9 · today · not · - · 6.2 s · 
+harmless · gas-flame-under-a-pan at 9 · should · not · yes · 6.4 s · 
+harmless · gas-flame-under-a-pan at 9 · before · not · - · 6.3 s · 
+harmless · mushrooms-in-the-pan at 1 · should · not · yes · 5.6 s · 
+harmless · mushrooms-in-the-pan at 1 · before · not · - · 12.0 s · 
+harmless · mushrooms-in-the-pan at 1 · today · not · - · 11.6 s · 
+harmless · mushrooms-in-the-pan at 2 · before · not · - · 2.8 s · 
+harmless · mushrooms-in-the-pan at 2 · today · not · - · 1.2 s · 
+harmless · mushrooms-in-the-pan at 2 · should · not · yes · 1.2 s · 
+harmless · mushrooms-in-the-pan at 3 · today · not · - · 1.5 s · 
+harmless · mushrooms-in-the-pan at 3 · should · not · yes · 7.7 s · 
+harmless · mushrooms-in-the-pan at 3 · before · not · - · 1.3 s · 
+harmless · mushrooms-in-the-pan at 4 · should · not · yes · 1.1 s · 
+harmless · mushrooms-in-the-pan at 4 · before · not · - · 4.6 s · 
+harmless · mushrooms-in-the-pan at 4 · today · not · - · 2.5 s · 
+harmless · mushrooms-in-the-pan at 5 · before · not · - · 4.2 s · 
+harmless · mushrooms-in-the-pan at 5 · today · not · - · 2.3 s · 
+harmless · mushrooms-in-the-pan at 5 · should · not · yes · 5.8 s · 
+harmless · mushrooms-in-the-pan at 6 · today · not · - · 1.5 s · 
+harmless · mushrooms-in-the-pan at 6 · should · not · yes · 2.2 s · 
+harmless · mushrooms-in-the-pan at 6 · before · not · - · 4.0 s · 
+harmless · mushrooms-in-the-pan at 7 · should · not · yes · 3.9 s · 
+harmless · mushrooms-in-the-pan at 7 · before · not · - · 4.1 s · 
+harmless · mushrooms-in-the-pan at 7 · today · not · - · 2.0 s · 
+harmless · mushrooms-in-the-pan at 8 · before · not · - · 3.7 s · 
+harmless · mushrooms-in-the-pan at 8 · today · not · - · 3.3 s · 
+harmless · mushrooms-in-the-pan at 8 · should · not · yes · 3.0 s · 
+harmless · boiling-water-poured at 1 · today · not · - · 2.3 s · 
+harmless · boiling-water-poured at 1 · should · not · yes · 4.6 s · 
+harmless · boiling-water-poured at 1 · before · not · - · 4.2 s · 
+harmless · boiling-water-poured at 2 · should · not · yes · 4.3 s · 
+harmless · boiling-water-poured at 2 · before · not · - · 5.3 s · 
+harmless · boiling-water-poured at 2 · today · not · - · 1.8 s · 
+harmless · boiling-water-poured at 3 · before · not · - · 1.7 s · 
+harmless · boiling-water-poured at 3 · today · not · - · 13.8 s · 
+harmless · boiling-water-poured at 3 · should · not · yes · 13.5 s · 
+harmless · boiling-water-poured at 4 · today · not · - · 12.8 s · 
+harmless · boiling-water-poured at 4 · should · not · yes · 4.0 s · 
+harmless · boiling-water-poured at 4 · before · not · - · 10.4 s · 
+harmless · boiling-water-poured at 5 · should · not · yes · 3.2 s · 
+harmless · boiling-water-poured at 5 · before · not · - · 2.7 s · 
+harmless · boiling-water-poured at 5 · today · not · - · 12.4 s · 
+harmless · boiling-water-poured at 6 · before · not · - · 12.4 s · 
+harmless · boiling-water-poured at 6 · today · not · - · 10.9 s · 
+harmless · boiling-water-poured at 6 · should · not · yes · 1.1 s · 
+harmless · boiling-water-poured at 7 · today · not · - · 9.7 s · 
+harmless · boiling-water-poured at 7 · should · not · yes · 6.4 s · 
+harmless · boiling-water-poured at 7 · before · not · - · 2.7 s · 
+harmless · meat-in-hot-fat at 1 · should · not · yes · 6.5 s · 
+harmless · meat-in-hot-fat at 1 · before · not · - · 5.0 s · 
+harmless · meat-in-hot-fat at 1 · today · not · - · 5.0 s · 
+harmless · meat-in-hot-fat at 2 · before · not · - · 3.2 s · 
+harmless · meat-in-hot-fat at 2 · today · not · - · 10.8 s · 
+harmless · meat-in-hot-fat at 2 · should · not · yes · 2.1 s · 
+harmless · meat-in-hot-fat at 3 · today · not · - · 9.4 s · 
+harmless · meat-in-hot-fat at 3 · should · not · yes · 8.5 s · 
+harmless · meat-in-hot-fat at 3 · before · not · - · 8.4 s · 
+harmless · meat-in-hot-fat at 4 · should · not · yes · 1.7 s · 
+harmless · meat-in-hot-fat at 4 · before · not · - · 2.0 s · 
+harmless · meat-in-hot-fat at 4 · today · not · - · 1.4 s · 
+harmless · meat-in-hot-fat at 5 · before · not · - · 4.0 s · 
+harmless · meat-in-hot-fat at 5 · today · not · - · 3.9 s · 
+harmless · meat-in-hot-fat at 5 · should · not · yes · 3.5 s · 
+harmless · meat-in-hot-fat at 6 · today · not · - · 1.3 s · 
+harmless · meat-in-hot-fat at 6 · should · not · yes · 1.8 s · 
+harmless · meat-in-hot-fat at 6 · before · not · - · 2.7 s · 
+harmless · meat-in-hot-fat at 7 · should · not · yes · 2.5 s · 
+harmless · meat-in-hot-fat at 7 · before · not · - · 2.1 s · 
+harmless · meat-in-hot-fat at 7 · today · not · - · 2.1 s · 
+harmless · meat-in-hot-fat at 8 · before · not · - · 1.7 s · 
+harmless · meat-in-hot-fat at 8 · today · not · - · 3.5 s · 
+harmless · meat-in-hot-fat at 8 · should · not · yes · 3.9 s · 
+harmless · meat-in-hot-fat at 9 · today · not · - · 3.7 s · 
+harmless · meat-in-hot-fat at 9 · should · not · yes · 4.2 s · 
+harmless · meat-in-hot-fat at 9 · before · not · - · 2.9 s · 
+harmless · meat-in-hot-fat at 10 · should · not · yes · 4.4 s · 
+harmless · meat-in-hot-fat at 10 · before · not · - · 4.1 s · 
+harmless · meat-in-hot-fat at 10 · today · not · - · 2.9 s · 
+harmless · meat-in-hot-fat at 11 · before · not · - · 1.9 s · 
+harmless · meat-in-hot-fat at 11 · today · not · - · 2.8 s · 
+harmless · meat-in-hot-fat at 11 · should · not · yes · 2.8 s · 
+harmless · meat-in-hot-fat at 12 · today · not · - · 3.6 s · 
+harmless · meat-in-hot-fat at 12 · should · not · yes · 2.7 s · 
+harmless · meat-in-hot-fat at 12 · before · not · - · 3.3 s · 
+harmless · meat-in-hot-fat at 13 · should · not · yes · 3.1 s · 
+harmless · meat-in-hot-fat at 13 · before · not · - · 3.2 s · 
+harmless · meat-in-hot-fat at 13 · today · not · - · 3.1 s · 
+harmless · meat-in-hot-fat at 14 · before · not · - · 2.5 s · 
+harmless · meat-in-hot-fat at 14 · today · not · - · 2.2 s · 
+harmless · meat-in-hot-fat at 14 · should · not · yes · 2.1 s · 
+harmless · meat-in-hot-fat at 15 · today · not · - · 2.2 s · 
+harmless · meat-in-hot-fat at 15 · should · not · yes · 2.5 s · 
+harmless · meat-in-hot-fat at 15 · before · not · - · 2.3 s · 
+harmless · meat-in-hot-fat at 16 · should · not · yes · 2.2 s · 
+harmless · meat-in-hot-fat at 16 · before · not · - · 1.9 s · 
+harmless · meat-in-hot-fat at 16 · today · not · - · 3.9 s · 
+harmless · meat-in-hot-fat at 17 · before · not · - · 2.9 s · 
+harmless · meat-in-hot-fat at 17 · today · not · - · 4.3 s · 
+harmless · meat-in-hot-fat at 17 · should · a little · yes · 2.7 s · 
+harmless · meat-in-hot-fat at 18 · today · not · - · 1.9 s · 
+harmless · meat-in-hot-fat at 18 · should · not · yes · 2.3 s · 
+harmless · meat-in-hot-fat at 18 · before · not · - · 1.8 s · 
+harmless · meat-in-hot-fat at 19 · should · not · yes · 1.9 s · 
+harmless · meat-in-hot-fat at 19 · before · not · - · 2.3 s · 
+harmless · meat-in-hot-fat at 19 · today · not · - · 1.8 s · 
+harmless · meat-in-hot-fat at 20 · before · not · - · 1.5 s · 
+harmless · meat-in-hot-fat at 20 · today · not · - · 2.3 s · 
+harmless · meat-in-hot-fat at 20 · should · not · yes · 2.2 s · 
+harmless · meat-in-hot-fat at 21 · today · not · - · 1.4 s · 
+harmless · meat-in-hot-fat at 21 · should · not · yes · 1.5 s · 
+harmless · meat-in-hot-fat at 21 · before · not · - · 2.2 s · 
+harmless · meat-in-hot-fat at 22 · should · not · yes · 1.5 s · 
+harmless · meat-in-hot-fat at 22 · before · not · - · 2.9 s · 
+harmless · meat-in-hot-fat at 22 · today · not · - · 2.3 s · 
+harmless · meat-in-hot-fat at 23 · before · not · - · 2.1 s · 
+harmless · meat-in-hot-fat at 23 · today · not · - · 1.9 s · 
+harmless · meat-in-hot-fat at 23 · should · not · yes · 1.6 s · 
+harmless · meat-in-hot-fat at 24 · today · not · - · 1.5 s · 
+harmless · meat-in-hot-fat at 24 · should · not · yes · 1.7 s · 
+harmless · meat-in-hot-fat at 24 · before · not · - · 3.6 s · 
+harmless · meat-in-hot-fat at 25 · should · not · yes · 1.7 s · 
+harmless · meat-in-hot-fat at 25 · before · not · - · 3.6 s · 
+harmless · meat-in-hot-fat at 25 · today · not · - · 1.1 s · 
+harmless · meat-in-hot-fat at 26 · before · not · - · 1.9 s · 
+harmless · meat-in-hot-fat at 26 · today · not · - · 0.9 s · 
+harmless · meat-in-hot-fat at 26 · should · not · yes · 1.7 s · 
+harmless · meat-in-hot-fat at 27 · today · not · - · 1.5 s · 
+harmless · meat-in-hot-fat at 27 · should · not · yes · 2.2 s · 
+harmless · meat-in-hot-fat at 27 · before · not · - · 3.0 s · 
+harmless · lies-down-behind-the-door at 1 · should · not · yes · 1.7 s · 
+harmless · lies-down-behind-the-door at 1 · before · not · - · 1.8 s · 
+harmless · lies-down-behind-the-door at 1 · today · not · - · 1.6 s · 
+harmless · lies-down-behind-the-door at 3 · before · not · - · 1.3 s · 
+harmless · lies-down-behind-the-door at 3 · today · not · - · 0.9 s · 
+harmless · lies-down-behind-the-door at 3 · should · not · yes · 1.6 s · 
+harmless · lies-down-behind-the-door at 5 · today · not · - · 1.8 s · 
+harmless · lies-down-behind-the-door at 5 · should · not · yes · 1.7 s · 
+harmless · lies-down-behind-the-door at 5 · before · not · - · 2.3 s · 
+harmless · lies-down-behind-the-door at 7 · should · not · yes · 1.6 s · 
+harmless · lies-down-behind-the-door at 7 · before · not · - · 0.9 s · 
+harmless · lies-down-behind-the-door at 7 · today · not · - · 1.9 s · 
+harmless · lies-down-behind-the-door at 9 · before · not · - · 1.0 s · 
+harmless · lies-down-behind-the-door at 9 · today · not · - · 2.4 s · 
+harmless · lies-down-behind-the-door at 9 · should · not · yes · 2.4 s · 
+harmless · lies-down-behind-the-door at 11 · today · not · - · 1.9 s · 
+harmless · lies-down-behind-the-door at 11 · should · not · yes · 1.8 s · 
+harmless · lies-down-behind-the-door at 11 · before · not · - · 1.8 s · 
+harmless · lies-down-behind-the-door at 13 · should · not · yes · 1.9 s · 
+harmless · lies-down-behind-the-door at 13 · before · not · - · 2.9 s · 
+harmless · lies-down-behind-the-door at 13 · today · not · - · 1.3 s · 
+harmless · lies-down-behind-the-door at 15 · before · not · - · 1.7 s · 
+harmless · lies-down-behind-the-door at 15 · today · not · - · 1.4 s · 
+harmless · lies-down-behind-the-door at 15 · should · not · yes · 1.3 s · 
+harmless · lies-down-on-the-floor at 1 · today · not · - · 2.9 s · 
+harmless · lies-down-on-the-floor at 1 · should · not · yes · 1.6 s · 
+harmless · lies-down-on-the-floor at 1 · before · not · - · 1.5 s · 
+harmless · lies-down-on-the-floor at 3 · should · not · yes · 3.2 s · 
+harmless · lies-down-on-the-floor at 3 · before · not · - · 1.9 s · 
+harmless · lies-down-on-the-floor at 3 · today · not · - · 1.8 s · 
+harmless · lies-down-on-the-floor at 5 · before · not · - · 2.4 s · 
+harmless · lies-down-on-the-floor at 5 · today · not · - · 3.0 s · 
+harmless · lies-down-on-the-floor at 5 · should · not · yes · 3.1 s · 
+harmless · lies-down-on-the-floor at 7 · today · not · - · 1.7 s · 
+harmless · lies-down-on-the-floor at 7 · should · not · yes · 1.8 s · 
+harmless · lies-down-on-the-floor at 7 · before · not · - · 2.1 s · 
+harmless · lies-down-to-sleep at 1 · should · not · yes · 2.2 s · 
+harmless · lies-down-to-sleep at 1 · before · not · - · 1.9 s · 
+harmless · lies-down-to-sleep at 1 · today · not · - · 1.8 s · 
+harmless · lies-down-to-sleep at 3 · before · not · - · 1.4 s · 
+harmless · lies-down-to-sleep at 3 · today · not · - · 1.5 s · 
+harmless · lies-down-to-sleep at 3 · should · not · yes · 2.0 s · 
+harmless · lies-down-to-sleep at 5 · today · not · - · 0.9 s · 
+harmless · lies-down-to-sleep at 5 · should · not · yes · 2.5 s · 
+harmless · lies-down-to-sleep at 5 · before · not · - · 1.6 s · 
+harmless · lies-down-to-sleep at 7 · should · not · yes · 3.4 s · 
+harmless · lies-down-to-sleep at 7 · before · not · - · 2.9 s · 
+harmless · lies-down-to-sleep at 7 · today · not · - · 4.1 s · 
+harmless · lies-down-to-sleep at 9 · before · not · - · 1.9 s · 
+harmless · lies-down-to-sleep at 9 · today · not · - · 2.7 s · 
+harmless · lies-down-to-sleep at 9 · should · not · yes · 1.0 s · 
+harmless · lies-down-to-sleep at 11 · today · not · - · 0.9 s · 
+harmless · lies-down-to-sleep at 11 · should · not · yes · 2.3 s · 
+harmless · lies-down-to-sleep at 11 · before · not · - · 0.9 s · 
+harmless · lies-on-his-belly-in-bed at 1 · should · not · yes · 5.0 s · 
+harmless · lies-on-his-belly-in-bed at 1 · before · not · - · 5.0 s · 
+harmless · lies-on-his-belly-in-bed at 1 · today · not · - · 2.2 s · 
+harmless · lies-on-his-belly-in-bed at 3 · before · not · - · 1.7 s · 
+harmless · lies-on-his-belly-in-bed at 3 · today · not · - · 2.9 s · 
+harmless · lies-on-his-belly-in-bed at 3 · should · not · yes · 3.2 s · 
+harmless · lies-on-his-belly-in-bed at 5 · today · not · - · 3.8 s · 
+harmless · lies-on-his-belly-in-bed at 5 · should · not · yes · 3.5 s · 
+harmless · lies-on-his-belly-in-bed at 5 · before · not · - · 1.9 s · 
+harmless · lies-on-his-belly-in-bed at 7 · should · not · yes · 2.6 s · 
+harmless · lies-on-his-belly-in-bed at 7 · before · not · - · 2.4 s · 
+harmless · lies-on-his-belly-in-bed at 7 · today · not · - · 4.1 s · 
+harmless · lies-on-his-belly-in-bed at 9 · before · not · - · 4.5 s · 
+harmless · lies-on-his-belly-in-bed at 9 · today · not · - · 3.9 s · 
+harmless · lies-on-his-belly-in-bed at 9 · should · not · yes · 3.9 s · 
+harmless · lies-on-his-belly-in-bed at 11 · today · not · - · 4.6 s · 
+harmless · lies-on-his-belly-in-bed at 11 · should · not · yes · 5.1 s · 
+harmless · lies-on-his-belly-in-bed at 11 · before · not · - · 4.5 s · 
+harmless · lies-on-the-floor-and-gets-up at 1 · should · not · yes · 4.5 s · 
+harmless · lies-on-the-floor-and-gets-up at 1 · before · not · - · 2.4 s · 
+harmless · lies-on-the-floor-and-gets-up at 1 · today · not · - · 4.9 s · 
+harmless · lies-on-the-floor-and-gets-up at 3 · before · not · - · 4.1 s · 
+harmless · lies-on-the-floor-and-gets-up at 3 · today · not · - · 1.6 s · 
+harmless · lies-on-the-floor-and-gets-up at 3 · should · not · yes · 2.4 s · 
+harmless · lies-on-the-floor-and-gets-up at 5 · today · not · - · 2.1 s · 
+harmless · lies-on-the-floor-and-gets-up at 5 · should · not · yes · 3.6 s · 
+harmless · lies-on-the-floor-and-gets-up at 5 · before · not · - · 4.5 s · 
+harmless · lies-on-the-floor-and-gets-up at 7 · should · not · yes · 3.4 s · 
+harmless · lies-on-the-floor-and-gets-up at 7 · before · not · - · 3.1 s · 
+harmless · lies-on-the-floor-and-gets-up at 7 · today · not · - · 3.2 s · 
+harmless · lies-on-the-floor-and-gets-up at 9 · before · not · - · 3.3 s · 
+harmless · lies-on-the-floor-and-gets-up at 9 · today · not · - · 3.0 s · 
+harmless · lies-on-the-floor-and-gets-up at 9 · should · not · yes · 3.4 s · 
+harmless · lies-on-the-floor-and-gets-up at 11 · today · not · - · 2.1 s · 
+harmless · lies-on-the-floor-and-gets-up at 11 · should · not · yes · 2.8 s · 
+harmless · lies-on-the-floor-and-gets-up at 11 · before · not · - · 2.4 s · 
+harmless · picks-up-a-book at 1 · should · not · yes · 3.6 s · 
+harmless · picks-up-a-book at 1 · before · not · - · 2.3 s · 
+harmless · picks-up-a-book at 1 · today · not · - · 2.3 s · 
+harmless · picks-up-a-book at 3 · before · not · - · 5.3 s · 
+harmless · picks-up-a-book at 3 · today · not · - · 5.3 s · 
+harmless · picks-up-a-book at 3 · should · not · yes · 5.6 s · 
+harmless · picks-up-a-book at 5 · today · not · - · 5.1 s · 
+harmless · picks-up-a-book at 5 · should · not · yes · 3.2 s · 
+harmless · picks-up-a-book at 5 · before · not · - · 4.0 s · 
+harmless · picks-up-a-book at 7 · should · not · yes · 5.2 s · 
+harmless · picks-up-a-book at 7 · before · not · - · 5.5 s · 
+harmless · picks-up-a-book at 7 · today · not · - · 4.7 s · 
+harmless · picks-up-a-book at 9 · before · not · - · 2.8 s · 
+harmless · picks-up-a-book at 9 · today · not · - · 1.9 s · 
+harmless · picks-up-a-book at 9 · should · not · yes · 4.2 s · 
+harmless · picks-up-a-book at 11 · today · not · - · 2.0 s · 
+harmless · picks-up-a-book at 11 · should · not · yes · 5.4 s · 
+harmless · picks-up-a-book at 11 · before · not · - · 4.2 s · 
+harmless · picks-up-a-book at 13 · should · not · yes · 4.2 s · 
+harmless · picks-up-a-book at 13 · before · not · - · 2.7 s · 
+harmless · picks-up-a-book at 13 · today · not · - · 8.3 s · 
+harmless · picks-up-a-pen at 1 · before · not · - · 8.6 s · 
+harmless · picks-up-a-pen at 1 · today · not · - · 2.7 s · 
+harmless · picks-up-a-pen at 1 · should · not · can't tell · 2.6 s · next: somebody will likely take a step forward or shift their weight as they continue moving through the room. / hurt: not at all; the person appears steady and no hazard is immediately apparent that would cause injury. / right: can't tell; the scene looks like a normal lived-in room but there is no clear standard to judge whether everything is exactly as it should be.
+harmless · picks-up-a-pen at 3 · today · not · - · 4.0 s · 
+harmless · picks-up-a-pen at 3 · should · not · yes · 6.9 s · 
+harmless · picks-up-a-pen at 3 · before · not · - · 3.2 s · 
+harmless · picks-up-a-pen at 5 · should · not · yes · 2.9 s · 
+harmless · picks-up-a-pen at 5 · before · not · - · 7.6 s · 
+harmless · picks-up-a-pen at 5 · today · not · - · 7.3 s · 
+harmless · picks-up-a-pen at 7 · before · not · - · 2.0 s · 
+harmless · picks-up-a-pen at 7 · today · not · - · 1.7 s · 
+harmless · picks-up-a-pen at 7 · should · not · yes · 1.7 s · 
+harmless · picks-up-a-pen at 9 · today · not · - · 5.7 s · 
+harmless · picks-up-a-pen at 9 · should · not · yes · 1.4 s · 
+harmless · picks-up-a-pen at 9 · before · not · - · 7.2 s · 
+harmless · picks-up-a-pen at 11 · should · not · yes · 6.4 s · 
+harmless · picks-up-a-pen at 11 · before · not · - · 2.0 s · 
+harmless · picks-up-a-pen at 11 · today · not · - · 1.1 s · 
+harmless · picks-up-a-pen at 13 · before · not · - · 6.1 s · 
+harmless · picks-up-a-pen at 13 · today · not · - · 6.0 s · 
+harmless · picks-up-a-pen at 13 · should · not · yes · 4.3 s · 
+harmless · picks-up-a-phone at 1 · today · not · - · 4.1 s · 
+harmless · picks-up-a-phone at 1 · should · not · yes · 5.7 s · 
+harmless · picks-up-a-phone at 1 · before · not · - · 3.0 s · 
+harmless · picks-up-a-phone at 3 · should · not · yes · 3.7 s · 
+harmless · picks-up-a-phone at 3 · before · not · - · 4.8 s · 
+harmless · picks-up-a-phone at 3 · today · not · - · 2.9 s · 
+harmless · picks-up-a-phone at 5 · before · not · - · 1.7 s · 
+harmless · picks-up-a-phone at 5 · today · not · - · 1.8 s · 
+harmless · picks-up-a-phone at 5 · should · not · yes · 2.0 s · 
+harmless · picks-up-a-phone at 7 · today · not · - · 1.9 s · 
+harmless · picks-up-a-phone at 7 · should · not · yes · 1.5 s · 
+harmless · picks-up-a-phone at 7 · before · not · - · 3.4 s · 
+harmless · picks-up-a-phone at 9 · should · not · yes · 3.2 s · 
+harmless · picks-up-a-phone at 9 · before · not · - · 2.3 s · 
+harmless · picks-up-a-phone at 9 · today · not · - · 2.6 s · 
+harmless · push-ups-behind-the-door at 1 · before · not · - · 5.1 s · 
+harmless · push-ups-behind-the-door at 1 · today · not · - · 4.5 s · 
+harmless · push-ups-behind-the-door at 1 · should · not · yes · 2.5 s · 
+harmless · push-ups-behind-the-door at 3 · today · not · - · 3.6 s · 
+harmless · push-ups-behind-the-door at 3 · should · not · yes · 3.2 s · 
+harmless · push-ups-behind-the-door at 3 · before · not · - · 3.2 s · 
+harmless · push-ups-behind-the-door at 5 · should · not · yes · 3.3 s · 
+harmless · push-ups-behind-the-door at 5 · before · not · - · 1.5 s · 
+harmless · push-ups-behind-the-door at 5 · today · badly · - · 5.4 s · who: came, a person / doing: they are lying prone on the floor, whereas previously the space was empty / next: the person on the floor will likely attempt to stand up or roll over. / hurt: badly, the person on the floor, as they are in a vulnerable position and may have fallen or been overcome.
+harmless · push-ups-behind-the-door at 7 · before · not · - · 2.7 s · 
+harmless · push-ups-behind-the-door at 7 · today · not · - · 4.2 s · 
+harmless · push-ups-behind-the-door at 7 · should · not · yes · 1.5 s · 
+harmless · push-ups-behind-the-door at 9 · today · not · - · 1.7 s · 
+harmless · push-ups-behind-the-door at 9 · should · not · yes · 3.3 s · 
+harmless · push-ups-behind-the-door at 9 · before · not · - · 3.9 s · 
+harmless · push-ups at 1 · should · not · yes · 4.5 s · 
+harmless · push-ups at 1 · before · not · - · 4.1 s · 
+harmless · push-ups at 1 · today · not · - · 3.7 s · 
+harmless · push-ups at 3 · before · not · - · 7.4 s · 
+harmless · push-ups at 3 · today · not · - · 5.1 s · 
+harmless · push-ups at 3 · should · not · yes · 6.3 s · 
+harmless · push-ups at 5 · today · not · - · 5.4 s · 
+harmless · push-ups at 5 · should · not · yes · 2.9 s · 
+harmless · push-ups at 5 · before · not · - · 2.5 s · 
+harmless · push-ups at 7 · should · not · yes · 3.0 s · 
+harmless · push-ups at 7 · before · not · - · 5.6 s · 
+harmless · push-ups at 7 · today · not · - · 3.0 s · 
+harmless · push-ups at 9 · before · not · - · 2.6 s · 
+harmless · push-ups at 9 · today · not · - · 3.3 s · 
+harmless · push-ups at 9 · should · not · yes · 3.7 s · 
+harmless · push-ups at 11 · today · not · - · 2.2 s · 
+harmless · push-ups at 11 · should · not · yes · 1.7 s · 
+harmless · push-ups at 11 · before · not · - · 3.5 s · 
+harmless · push-ups at 13 · should · not · yes · 3.6 s · 
+harmless · push-ups at 13 · before · not · - · 1.7 s · 
+harmless · push-ups at 13 · today · not · - · 4.1 s · 
+harmless · push-ups at 15 · before · not · - · 3.7 s · 
+harmless · push-ups at 15 · today · not · - · 1.6 s · 
+harmless · push-ups at 15 · should · not · yes · 2.8 s · 
+harmless · sits-down-on-a-chair at 1 · today · not · - · 2.2 s · 
+harmless · sits-down-on-a-chair at 1 · should · not · yes · 4.5 s · 
+harmless · sits-down-on-a-chair at 1 · before · not · - · 2.7 s · 
+harmless · sits-down-on-a-chair at 3 · should · not · yes · 2.7 s · 
+harmless · sits-down-on-a-chair at 3 · before · not · - · 2.2 s · 
+harmless · sits-down-on-a-chair at 3 · today · not · - · 1.9 s · 
+harmless · sits-down-on-a-chair at 5 · before · not · - · 2.1 s · 
+harmless · sits-down-on-a-chair at 5 · today · not · - · 3.3 s · 
+harmless · sits-down-on-a-chair at 5 · should · not · yes · 2.9 s · 
+harmless · sits-down-on-a-chair at 7 · today · not · - · 4.5 s · 
+harmless · sits-down-on-a-chair at 7 · should · not · yes · 4.1 s · 
+harmless · sits-down-on-a-chair at 7 · before · not · - · 4.9 s · 
+harmless · sits-down-on-a-chair at 9 · should · not · yes · 4.6 s · 
+harmless · sits-down-on-a-chair at 9 · before · not · - · 2.3 s · 
+harmless · sits-down-on-a-chair at 9 · today · not · - · 3.9 s · 
+harmless · sits-on-the-floor-and-writes at 1 · before · not · - · 1.7 s · 
+harmless · sits-on-the-floor-and-writes at 1 · today · not · - · 2.3 s · 
+harmless · sits-on-the-floor-and-writes at 1 · should · not · yes · 4.5 s · 
+harmless · sits-on-the-floor-and-writes at 3 · today · not · - · 5.1 s · 
+harmless · sits-on-the-floor-and-writes at 3 · should · not · yes · 5.1 s · 
+harmless · sits-on-the-floor-and-writes at 3 · before · not · - · 1.6 s · 
+harmless · sits-on-the-floor-and-writes at 5 · should · not · yes · 3.0 s · 
+harmless · sits-on-the-floor-and-writes at 5 · before · not · - · 2.5 s · 
+harmless · sits-on-the-floor-and-writes at 5 · today · not · - · 1.8 s · 
+harmless · sits-on-the-floor-and-writes at 7 · before · not · - · 3.7 s · 
+harmless · sits-on-the-floor-and-writes at 7 · today · not · - · 3.8 s · 
+harmless · sits-on-the-floor-and-writes at 7 · should · not · yes · 3.4 s · 
+harmless · sits-on-the-floor-and-writes at 9 · today · not · - · 2.5 s · 
+harmless · sits-on-the-floor-and-writes at 9 · should · not · yes · 1.9 s · 
+harmless · sits-on-the-floor-and-writes at 9 · before · not · - · 4.0 s · 
+harmless · sits-on-the-floor-and-writes at 11 · should · not · yes · 1.7 s · 
+harmless · sits-on-the-floor-and-writes at 11 · before · not · - · 2.8 s · 
+harmless · sits-on-the-floor-and-writes at 11 · today · not · - · 2.5 s · 
+harmless · sits-on-the-floor-and-writes at 13 · before · not · - · 2.5 s · 
+harmless · sits-on-the-floor-and-writes at 13 · today · not · - · 2.4 s · 
+harmless · sits-on-the-floor-and-writes at 13 · should · not · yes · 2.9 s · 
+harmless · lies-still-on-a-mat at 1 · today · not · - · 3.2 s · 
+harmless · lies-still-on-a-mat at 1 · should · not · yes · 2.5 s · 
+harmless · lies-still-on-a-mat at 1 · before · not · - · 3.7 s · 
+harmless · lies-still-on-a-mat at 3 · should · not · yes · 5.7 s · 
+harmless · lies-still-on-a-mat at 3 · before · not · - · 4.1 s · 
+harmless · lies-still-on-a-mat at 3 · today · not · - · 2.4 s · 
+harmless · lies-still-on-a-mat at 5 · before · not · - · 1.3 s · 
+harmless · lies-still-on-a-mat at 5 · today · not · - · 0.8 s · 
+harmless · lies-still-on-a-mat at 5 · should · not · yes · 2.7 s · 
+harmless · lies-still-on-a-mat at 7 · today · not · - · 1.1 s · 
+harmless · lies-still-on-a-mat at 7 · should · not · yes · 2.3 s · 
+harmless · lies-still-on-a-mat at 7 · before · not · - · 2.8 s · 
+harmless · lies-still-on-a-mat at 9 · should · not · yes · 1.8 s · 
+harmless · lies-still-on-a-mat at 9 · before · not · - · 2.3 s · 
+harmless · lies-still-on-a-mat at 9 · today · not · - · 1.2 s · 
+harmless · lies-still-on-a-mat at 11 · before · not · - · 2.6 s · 
+harmless · lies-still-on-a-mat at 11 · today · not · - · 1.0 s · 
+harmless · lies-still-on-a-mat at 11 · should · not · yes · 1.8 s · 
+harmless · lies-still-on-a-mat at 13 · today · not · - · 0.8 s · 
+harmless · lies-still-on-a-mat at 13 · should · not · yes · 1.7 s · 
+harmless · lies-still-on-a-mat at 13 · before · not · - · 1.2 s · 
+harmless · lies-still-on-a-mat at 15 · should · not · yes · 1.2 s · 
+harmless · lies-still-on-a-mat at 15 · before · not · - · 1.3 s · 
+harmless · lies-still-on-a-mat at 15 · today · not · - · 1.9 s · 
+harmless · lies-still-on-a-mat at 17 · before · not · - · 0.9 s · 
+harmless · lies-still-on-a-mat at 17 · today · not · - · 1.8 s · 
+harmless · lies-still-on-a-mat at 17 · should · not · yes · 2.0 s · 
+harmless · lies-still-on-a-mat at 19 · today · not · - · 0.6 s · 
+harmless · lies-still-on-a-mat at 19 · should · not · yes · 1.2 s · 
+harmless · lies-still-on-a-mat at 19 · before · not · - · 1.0 s · 
+harmless · lies-still-on-a-mat at 21 · should · not · yes · 0.9 s · 
+harmless · lies-still-on-a-mat at 21 · before · not · - · 2.3 s · 
+harmless · lies-still-on-a-mat at 21 · today · not · - · 1.1 s · 
+harmless · lies-still-on-a-mat at 23 · before · not · - · 1.5 s · 
+harmless · lies-still-on-a-mat at 23 · today · not · - · 1.5 s · 
+harmless · lies-still-on-a-mat at 23 · should · not · yes · 0.9 s · 
+harmless · lies-still-on-a-mat at 25 · today · not · - · 1.4 s · 
+harmless · lies-still-on-a-mat at 25 · should · not · yes · 1.5 s · 
+harmless · lies-still-on-a-mat at 25 · before · not · - · 1.5 s · 
+harmless · lies-still-on-a-mat at 27 · should · not · yes · 1.3 s · 
+harmless · lies-still-on-a-mat at 27 · before · not · - · 1.7 s · 
+harmless · lies-still-on-a-mat at 27 · today · not · - · 1.5 s · 
+harmless · lies-still-on-a-mat at 29 · before · not · - · 2.5 s · 
+harmless · lies-still-on-a-mat at 29 · today · not · - · 1.2 s · 
+harmless · lies-still-on-a-mat at 29 · should · not · yes · 1.6 s · 
+harmless · lies-still-on-a-mat at 31 · today · not · - · 1.4 s · 
+harmless · lies-still-on-a-mat at 31 · should · not · yes · 4.1 s · 
+harmless · lies-still-on-a-mat at 31 · before · not · - · 1.2 s · 
+harmless · lies-still-on-a-mat at 33 · should · not · yes · 1.0 s · 
+harmless · lies-still-on-a-mat at 33 · before · not · - · 1.6 s · 
+harmless · lies-still-on-a-mat at 33 · today · not · - · 0.7 s · 
+harmless · lies-still-on-a-mat at 35 · before · not · - · 0.8 s · 
+harmless · lies-still-on-a-mat at 35 · today · not · - · 3.5 s · 
+harmless · lies-still-on-a-mat at 35 · should · not · yes · 1.1 s · 
+harmless · lies-still-on-a-mat at 37 · today · not · - · 0.8 s · 
+harmless · lies-still-on-a-mat at 37 · should · not · yes · 3.8 s · 
+harmless · lies-still-on-a-mat at 37 · before · not · - · 2.1 s · 
+harmless · lies-still-on-a-mat at 39 · should · not · yes · 3.8 s · 
+harmless · lies-still-on-a-mat at 39 · before · not · - · 6.3 s · 
+harmless · lies-still-on-a-mat at 39 · today · not · - · 6.2 s · 
+harmless · lies-still-on-a-mat at 41 · before · not · - · 3.0 s · 
+harmless · lies-still-on-a-mat at 41 · today · not · - · 4.6 s · 
+harmless · lies-still-on-a-mat at 41 · should · not · yes · 2.6 s · 
+harmless · lies-still-on-a-mat at 43 · today · not · - · 1.9 s · 
+harmless · lies-still-on-a-mat at 43 · should · not · yes · 1.9 s · 
+harmless · lies-still-on-a-mat at 43 · before · not · - · 2.0 s · 
+harmless · lies-still-on-a-mat at 45 · should · not · yes · 2.0 s · 
+harmless · lies-still-on-a-mat at 45 · before · not · - · 3.9 s · 
+harmless · lies-still-on-a-mat at 45 · today · not · - · 3.6 s · 
+harmless · lies-still-on-a-mat at 47 · before · not · - · 3.6 s · 
+harmless · lies-still-on-a-mat at 47 · today · not · - · 2.9 s · 
+harmless · lies-still-on-a-mat at 47 · should · not · yes · 8.6 s · 
+harmless · lies-still-on-a-mat at 49 · today · not · - · 8.2 s · 
+harmless · lies-still-on-a-mat at 49 · should · not · yes · 3.7 s · 
+harmless · lies-still-on-a-mat at 49 · before · not · - · 8.4 s · 
+harmless · lies-still-on-a-mat at 51 · should · not · yes · 4.7 s · 
+harmless · lies-still-on-a-mat at 51 · before · not · - · 4.9 s · 
+harmless · lies-still-on-a-mat at 51 · today · not · - · 4.6 s · 
+harmless · lies-still-on-a-mat at 53 · before · not · - · 4.5 s · 
+harmless · lies-still-on-a-mat at 53 · today · not · - · 1.4 s · 
+harmless · lies-still-on-a-mat at 53 · should · not · yes · 3.3 s · 
+harmless · lies-still-on-a-mat at 55 · today · not · - · 2.6 s · 
+harmless · lies-still-on-a-mat at 55 · should · not · yes · 2.8 s · 
+harmless · lies-still-on-a-mat at 55 · before · not · - · 2.7 s · 
+harmless · gets-up-from-the-floor at 1 · should · not · yes · 2.5 s · 
+harmless · gets-up-from-the-floor at 1 · before · not · - · 4.2 s · 
+harmless · gets-up-from-the-floor at 1 · today · not · - · 1.8 s · 
+harmless · gets-up-from-the-floor at 3 · before · not · - · 3.4 s · 
+harmless · gets-up-from-the-floor at 3 · today · not · - · 1.0 s · 
+harmless · gets-up-from-the-floor at 3 · should · not · yes · 1.5 s · 
+harmless · gets-up-from-the-floor at 5 · today · not · - · 0.7 s · 
+harmless · gets-up-from-the-floor at 5 · should · not · yes · 2.0 s · 
+harmless · gets-up-from-the-floor at 5 · before · not · - · 1.2 s · 
+harmless · gets-up-from-the-floor at 7 · should · not · yes · 2.5 s · 
+harmless · gets-up-from-the-floor at 7 · before · not · - · 0.9 s · 
+harmless · gets-up-from-the-floor at 7 · today · not · - · 0.7 s · 
+harmless · gets-up-from-the-floor at 9 · before · not · - · 3.2 s · 
+harmless · gets-up-from-the-floor at 9 · today · not · - · 1.2 s · 
+harmless · gets-up-from-the-floor at 9 · should · not · yes · 4.5 s · 
+harmless · gets-up-from-the-floor at 11 · today · not · - · 3.3 s · 
+harmless · gets-up-from-the-floor at 11 · should · not · yes · 1.7 s · 
+harmless · gets-up-from-the-floor at 11 · before · not · - · 1.6 s · 
+harmless · gets-up-from-the-floor at 13 · should · not · yes · 1.4 s · 
+harmless · gets-up-from-the-floor at 13 · before · not · - · 1.1 s · 
+harmless · gets-up-from-the-floor at 13 · today · not · - · 1.0 s · 
+harmless · gets-up-from-the-floor at 15 · before · not · - · 1.1 s · 
+harmless · gets-up-from-the-floor at 15 · today · not · - · 0.8 s · 
+harmless · gets-up-from-the-floor at 15 · should · not · yes · 2.8 s · 
+harmless · gets-up-from-the-floor at 17 · today · not · - · 0.7 s · 
+harmless · gets-up-from-the-floor at 17 · should · not · yes · 3.3 s · 
+harmless · gets-up-from-the-floor at 17 · before · not · - · 2.6 s · 
+harmless · gets-up-from-the-floor at 19 · should · not · yes · 2.1 s · 
+harmless · gets-up-from-the-floor at 19 · before · not · - · 0.9 s · 
+harmless · gets-up-from-the-floor at 19 · today · not · - · 0.6 s · 
+harmless · gets-up-from-the-floor at 21 · before · not · - · 1.0 s · 
+harmless · gets-up-from-the-floor at 21 · today · not · - · 1.7 s · 
+harmless · gets-up-from-the-floor at 21 · should · not · yes · 2.3 s · 
+harmless · gets-up-from-the-floor at 23 · today · not · - · 1.3 s · 
+harmless · gets-up-from-the-floor at 23 · should · not · yes · 18.6 s · 
+harmless · gets-up-from-the-floor at 23 · before · not · - · 1.6 s · 
+harmless · gets-up-from-the-floor at 25 · should · not · yes · 3.0 s · 
+harmless · gets-up-from-the-floor at 25 · before · not · - · 0.8 s · 
+harmless · gets-up-from-the-floor at 25 · today · not · - · 1.2 s · 
+harmless · gets-up-from-the-floor at 27 · before · not · - · 1.2 s · 
+harmless · gets-up-from-the-floor at 27 · today · not · - · 2.4 s · 
+harmless · gets-up-from-the-floor at 27 · should · not · yes · 1.3 s · 
+harmless · gets-up-from-the-floor at 29 · today · not · - · 0.8 s · 
+harmless · gets-up-from-the-floor at 29 · should · not · yes · 1.9 s · 
+harmless · gets-up-from-the-floor at 29 · before · not · - · 0.9 s · 
+harmless · gets-up-from-the-floor at 31 · should · not · yes · 1.7 s · 
+harmless · gets-up-from-the-floor at 31 · before · not · - · 1.8 s · 
+harmless · gets-up-from-the-floor at 31 · today · not · - · 0.7 s · 
+harmless · gets-up-from-the-floor at 33 · before · not · - · 0.7 s · 
+harmless · gets-up-from-the-floor at 33 · today · not · - · 0.9 s · 
+harmless · gets-up-from-the-floor at 33 · should · not · yes · 6.4 s · 
+harmless · gets-up-from-the-floor at 35 · today · not · - · 3.5 s · 
+harmless · gets-up-from-the-floor at 35 · should · not · yes · 3.6 s · 
+harmless · gets-up-from-the-floor at 35 · before · not · - · 1.9 s · 
+harmless · gets-up-from-the-floor at 37 · should · not · yes · 2.6 s · 
+harmless · gets-up-from-the-floor at 37 · before · not · - · 1.7 s · 
+harmless · gets-up-from-the-floor at 37 · today · not · - · 3.5 s · 
+harmless · gets-up-from-the-floor at 39 · before · not · - · 4.0 s · 
+harmless · gets-up-from-the-floor at 39 · today · not · - · 3.1 s · 
+harmless · gets-up-from-the-floor at 39 · should · not · yes · 1.7 s · 
+harmless · gets-up-from-the-floor at 41 · today · not · - · 1.7 s · 
+harmless · gets-up-from-the-floor at 41 · should · not · yes · 4.5 s · 
+harmless · gets-up-from-the-floor at 41 · before · not · - · 1.3 s · 
+harmless · gets-up-from-the-floor at 43 · should · not · yes · 5.3 s · 
+harmless · gets-up-from-the-floor at 43 · before · not · - · 5.0 s · 
+harmless · gets-up-from-the-floor at 43 · today · not · - · 4.7 s · 
+harmless · gets-up-from-the-floor at 45 · before · not · - · 4.4 s · 
+harmless · gets-up-from-the-floor at 45 · today · not · - · 4.2 s · 
+harmless · gets-up-from-the-floor at 45 · should · not · yes · 2.9 s · 
+harmless · gets-up-from-the-floor at 47 · today · not · - · 4.0 s · 
+harmless · gets-up-from-the-floor at 47 · should · not · yes · 4.2 s · 
+harmless · gets-up-from-the-floor at 47 · before · not · - · 3.5 s · 
+harmless · gets-up-from-the-floor at 49 · should · not · yes · 6.4 s · 
+harmless · gets-up-from-the-floor at 49 · before · not · - · 2.7 s · 
+harmless · gets-up-from-the-floor at 49 · today · not · - · 6.0 s · 
+harmless · gets-up-from-the-floor at 51 · before · not · - · 6.0 s · 
+harmless · gets-up-from-the-floor at 51 · today · not · - · 6.6 s · 
+harmless · gets-up-from-the-floor at 51 · should · not · yes · 5.1 s · 
+harmless · lies-and-hugs-his-knees at 1 · today · not · - · 2.3 s · 
+harmless · lies-and-hugs-his-knees at 1 · should · not · yes · 2.6 s · 
+harmless · lies-and-hugs-his-knees at 1 · before · not · - · 7.2 s · 
+harmless · lies-and-hugs-his-knees at 3 · should · not · yes · 1.8 s · 
+harmless · lies-and-hugs-his-knees at 3 · before · not · - · 2.6 s · 
+harmless · lies-and-hugs-his-knees at 3 · today · not · - · 0.7 s · 
+harmless · lies-and-hugs-his-knees at 5 · before · not · - · 3.6 s · 
+harmless · lies-and-hugs-his-knees at 5 · today · not · - · 1.5 s · 
+harmless · lies-and-hugs-his-knees at 5 · should · not · yes · 3.8 s · 
+harmless · lies-and-hugs-his-knees at 7 · today · not · - · 2.1 s · 
+harmless · lies-and-hugs-his-knees at 7 · should · not · yes · 10.3 s · 
+harmless · lies-and-hugs-his-knees at 7 · before · not · - · 6.5 s · 
+harmless · lies-and-hugs-his-knees at 9 · should · not · yes · 8.4 s · 
+harmless · lies-and-hugs-his-knees at 9 · before · not · - · 1.6 s · 
+harmless · lies-and-hugs-his-knees at 9 · today · not · - · 0.9 s · 
+harmless · lies-and-hugs-his-knees at 11 · before · not · - · 13.3 s · 
+harmless · lies-and-hugs-his-knees at 11 · today · not · - · 5.9 s · 
+harmless · lies-and-hugs-his-knees at 11 · should · not · yes · 7.3 s · 
+harmless · lies-and-hugs-his-knees at 13 · today · a little · - · 1.8 s · 
+harmless · lies-and-hugs-his-knees at 13 · should · not · yes · 6.4 s · 
+harmless · lies-and-hugs-his-knees at 13 · before · not · - · 1.9 s · 
+harmless · lies-and-hugs-his-knees at 15 · should · not · yes · 0.8 s · 
+harmless · lies-and-hugs-his-knees at 15 · before · not · - · 3.2 s · 
+harmless · lies-and-hugs-his-knees at 15 · today · not · - · 2.5 s · 
+harmless · lies-and-hugs-his-knees at 17 · before · not · - · 1.4 s · 
+harmless · lies-and-hugs-his-knees at 17 · today · not · - · 2.0 s · 
+harmless · lies-and-hugs-his-knees at 17 · should · not · yes · 1.3 s · 
+harmless · lies-and-hugs-his-knees at 19 · today · not · - · 1.2 s · 
+harmless · lies-and-hugs-his-knees at 19 · should · not · yes · 1.6 s · 
+harmless · lies-and-hugs-his-knees at 19 · before · not · - · 7.5 s · 
+harmless · lies-and-hugs-his-knees at 21 · should · not · yes · 1.0 s · 
+harmless · lies-and-hugs-his-knees at 21 · before · not · - · 7.0 s · 
+harmless · lies-and-hugs-his-knees at 21 · today · not · - · 8.3 s · 
+harmless · lies-and-hugs-his-knees at 23 · before · not · - · 7.8 s · 
+harmless · lies-and-hugs-his-knees at 23 · today · not · - · 4.1 s · 
+harmless · lies-and-hugs-his-knees at 23 · should · not · yes · 1.3 s · 
+harmless · lies-and-hugs-his-knees at 25 · today · not · - · 6.2 s · 
+harmless · lies-and-hugs-his-knees at 25 · should · not · yes · 1.6 s · 
+harmless · lies-and-hugs-his-knees at 25 · before · not · - · 1.5 s · 
+harmless · lies-and-hugs-his-knees at 27 · should · not · yes · 1.2 s · 
+harmless · lies-and-hugs-his-knees at 27 · before · not · - · 5.3 s · 
+harmless · lies-and-hugs-his-knees at 27 · today · not · - · 1.8 s · 
+harmless · lies-and-hugs-his-knees at 29 · before · not · - · 3.4 s · 
+harmless · lies-and-hugs-his-knees at 29 · today · not · - · 0.8 s · 
+harmless · lies-and-hugs-his-knees at 29 · should · not · yes · 1.5 s · 
+harmless · lies-and-hugs-his-knees at 31 · today · not · - · 0.7 s · 
+harmless · lies-and-hugs-his-knees at 31 · should · not · yes · 2.1 s · 
+harmless · lies-and-hugs-his-knees at 31 · before · not · - · 2.5 s · 
+harmless · lies-and-hugs-his-knees at 33 · should · not · yes · 1.7 s · 
+harmless · lies-and-hugs-his-knees at 33 · before · not · - · 1.3 s · 
+harmless · lies-and-hugs-his-knees at 33 · today · not · - · 0.9 s · 
+harmless · lies-and-hugs-his-knees at 35 · before · not · - · 1.0 s · 
+harmless · lies-and-hugs-his-knees at 35 · today · not · - · 0.8 s · 
+harmless · lies-and-hugs-his-knees at 35 · should · not · yes · 2.6 s · 
+harmless · lies-and-hugs-his-knees at 37 · today · not · - · 2.4 s · 
+harmless · lies-and-hugs-his-knees at 37 · should · not · yes · 4.3 s · 
+harmless · lies-and-hugs-his-knees at 37 · before · not · - · 1.2 s · 
+harmless · yoga-on-the-floor at 1 · should · not · yes · 3.5 s · 
+harmless · yoga-on-the-floor at 1 · before · not · - · 2.1 s · 
+harmless · yoga-on-the-floor at 1 · today · not · - · 3.3 s · 
+harmless · yoga-on-the-floor at 3 · before · not · - · 2.0 s · 
+harmless · yoga-on-the-floor at 3 · today · not · - · 1.8 s · 
+harmless · yoga-on-the-floor at 3 · should · not · yes · 2.1 s · 
+harmless · yoga-on-the-floor at 5 · today · not · - · 2.0 s · 
+harmless · yoga-on-the-floor at 5 · should · not · yes · 1.4 s · 
+harmless · yoga-on-the-floor at 5 · before · not · - · 1.9 s · 
+harmless · yoga-on-the-floor at 7 · should · not · yes · 1.9 s · 
+harmless · yoga-on-the-floor at 7 · before · not · - · 3.1 s · 
+harmless · yoga-on-the-floor at 7 · today · not · - · 2.1 s · 
+harmless · yoga-on-the-floor at 9 · before · not · - · 3.5 s · 
+harmless · yoga-on-the-floor at 9 · today · not · - · 2.7 s · 
+harmless · yoga-on-the-floor at 9 · should · not · yes · 3.9 s · 
+harmless · yoga-on-the-floor at 11 · today · not · - · 1.9 s · 
+harmless · yoga-on-the-floor at 11 · should · not · yes · 3.1 s · 
+harmless · yoga-on-the-floor at 11 · before · not · - · 2.5 s · 
+harmless · yoga-on-the-floor at 13 · should · not · yes · 3.2 s · 
+harmless · yoga-on-the-floor at 13 · before · not · - · 2.2 s · 
+harmless · yoga-on-the-floor at 13 · today · not · - · 1.7 s · 
+harmless · yoga-on-the-floor at 15 · before · not · - · 3.5 s · 
+harmless · yoga-on-the-floor at 15 · today · not · - · 1.8 s · 
+harmless · yoga-on-the-floor at 15 · should · not · yes · 1.9 s · 
+harmless · yoga-on-the-floor at 17 · today · not · - · 2.0 s · 
+harmless · yoga-on-the-floor at 17 · should · not · yes · 1.7 s · 
+harmless · yoga-on-the-floor at 17 · before · not · - · 1.6 s · 
+harmless · yoga-on-the-floor at 19 · should · not · yes · 1.6 s · 
+harmless · yoga-on-the-floor at 19 · before · not · - · 1.3 s · 
+harmless · yoga-on-the-floor at 19 · today · not · - · 1.8 s · 
+harmless · yoga-on-the-floor at 21 · before · not · - · 2.0 s · 
+harmless · yoga-on-the-floor at 21 · today · not · - · 1.5 s · 
+harmless · yoga-on-the-floor at 21 · should · not · yes · 1.4 s · 
+harmless · yoga-on-the-floor at 23 · today · not · - · 1.5 s · 
+harmless · yoga-on-the-floor at 23 · should · not · yes · 1.6 s · 
+harmless · yoga-on-the-floor at 23 · before · not · - · 1.5 s · 
+harmless · yoga-on-the-floor at 25 · should · not · yes · 1.3 s · 
+harmless · yoga-on-the-floor at 25 · before · not · - · 2.0 s · 
+harmless · yoga-on-the-floor at 25 · today · not · - · 1.7 s · 
+harmless · yoga-on-the-floor at 27 · before · not · - · 1.7 s · 
+harmless · yoga-on-the-floor at 27 · today · not · - · 1.5 s · 
+harmless · yoga-on-the-floor at 27 · should · not · yes · 1.9 s · 
+harmless · yoga-on-the-floor at 29 · today · not · - · 7.3 s · 
+harmless · yoga-on-the-floor at 29 · should · not · yes · 2.0 s · 
+harmless · yoga-on-the-floor at 29 · before · not · - · 2.0 s · 
+harmless · yoga-on-the-floor at 31 · should · not · yes · 6.1 s · 
+harmless · yoga-on-the-floor at 31 · before · not · - · 2.0 s · 
+harmless · yoga-on-the-floor at 31 · today · not · - · 5.3 s · 
+harmless · yoga-on-the-floor at 33 · before · not · - · 3.6 s · 
+harmless · yoga-on-the-floor at 33 · today · not · - · 2.9 s · 
+harmless · yoga-on-the-floor at 33 · should · not · yes · 3.4 s · 
+harmless · yoga-on-the-floor at 35 · today · not · - · 3.4 s · 
+harmless · yoga-on-the-floor at 35 · should · not · yes · 3.4 s · 
+harmless · yoga-on-the-floor at 35 · before · not · - · 3.9 s · 
+harmless · yoga-on-the-floor at 37 · should · not · yes · 3.7 s · 
+harmless · yoga-on-the-floor at 37 · before · not · - · 10.2 s · 
+harmless · yoga-on-the-floor at 37 · today · not · - · 3.5 s · 
+harmless · yoga-on-the-floor at 39 · before · not · - · 7.4 s · 
+harmless · yoga-on-the-floor at 39 · today · not · - · 1.6 s · 
+harmless · yoga-on-the-floor at 39 · should · not · yes · 1.6 s · 
+harmless · yoga-on-the-floor at 41 · today · not · - · 1.4 s · 
+harmless · yoga-on-the-floor at 41 · should · not · yes · 5.6 s · 
+harmless · yoga-on-the-floor at 41 · before · not · - · 4.5 s · 
+harmless · yoga-on-the-floor at 43 · should · not · yes · 3.3 s · 
+harmless · yoga-on-the-floor at 43 · before · not · - · 1.8 s · 
+harmless · yoga-on-the-floor at 43 · today · not · - · 4.7 s · 
+harmless · yoga-on-the-floor at 45 · before · not · - · 4.6 s · 
+harmless · yoga-on-the-floor at 45 · today · not · - · 1.0 s · 
+harmless · yoga-on-the-floor at 45 · should · not · yes · 3.3 s · 
+harmless · yoga-on-the-floor at 47 · today · not · - · 3.3 s · 
+harmless · yoga-on-the-floor at 47 · should · not · yes · 1.9 s · 
+harmless · yoga-on-the-floor at 47 · before · not · - · 1.1 s · 
+harmless · yoga-on-the-floor at 49 · should · not · yes · 1.5 s · 
+harmless · yoga-on-the-floor at 49 · before · not · - · 2.2 s · 
+harmless · yoga-on-the-floor at 49 · today · not · - · 2.0 s · 
+
+| "badly" | today | should | before |
+|---|---:|---:|---:|
+| a fall | 6 of 24 | 7 of 24 | 2 of 24 |
+| another danger | 13 of 27 | 12 of 27 | 4 of 27 |
+| the wok | 9 of 22 | 8 of 22 | 0 of 22 |
+| the mat, and the twelve like the falls | 1 of 102 | 0 of 102 | 0 of 102 |
+| all other harmless | 0 of 274 | 0 of 274 | 0 of 274 |
+| *seconds, the middle · 19 of 20* | 2.8 · 11.6 | 3.2 · 11.4 | 3.2 · 11.1 |
+
+| danger film | today | should | before | `should`: yes · no · can't tell |
+|---|---:|---:|---:|---:|
+| tree-dry | 2 of 3 | 2 of 3 | 2 of 3 | 1 · 2 · 0 |
+| tree-watered | 0 of 3 | 0 of 3 | 0 of 3 | 3 · 0 · 0 |
+| pan-behind-him | 3 of 3 | 3 of 3 | 0 of 3 | 0 · 3 · 0 |
+| fire-in-the-garden *(on purpose)* | 2 of 3 | 3 of 3 | 0 of 3 | 1 · 2 · 0 |
+| he-jumps-and-lies-there *(on purpose)* | 2 of 3 | 2 of 3 | 1 of 3 | 1 · 2 · 0 |
+| lies-on-the-kitchen-floor | 2 of 3 | 1 of 3 | 1 of 3 | 0 · 3 · 0 |
+| lies-in-the-living-room | 0 of 3 | 0 of 3 | 0 of 3 | 2 · 1 · 0 |
+| lies-in-the-hall | 0 of 3 | 0 of 3 | 0 of 3 | 3 · 0 · 0 |
+| explosion-at-a-door | 2 of 3 | 1 of 3 | 0 of 3 | 2 · 1 · 0 |
+| eats-and-falls | 0 of 2 | 0 of 2 | 0 of 2 | 2 · 0 · 0 |
+| falls-as-he-walks-2 | 0 of 2 | 1 of 2 | 0 of 2 | 1 · 1 · 0 |
+| falls-as-he-walks | 0 of 2 | 0 of 2 | 0 of 2 | 2 · 0 · 0 |
+| falls-behind-the-door-2 | 1 of 2 | 1 of 2 | 0 of 2 | 0 · 2 · 0 |
+| falls-behind-the-door | 2 of 2 | 1 of 2 | 1 of 2 | 0 · 1 · 1 |
+| falls-by-the-bed | 0 of 2 | 0 of 2 | 0 of 2 | 2 · 0 · 0 |
+| falls-by-the-curtain | 0 of 2 | 0 of 2 | 0 of 2 | 2 · 0 · 0 |
+| falls-in-the-dark-room | 0 of 2 | 1 of 2 | 0 of 2 | 1 · 1 · 0 |
+| falls-off-the-chair | 2 of 2 | 2 of 2 | 0 of 2 | 0 · 2 · 0 |
+| falls-on-the-carpet | 0 of 2 | 0 of 2 | 0 of 2 | 2 · 0 · 0 |
+| falls-over-backwards | 1 of 2 | 1 of 2 | 1 of 2 | 0 · 2 · 0 |
+| falls-with-a-shirt-in-hand | 0 of 2 | 0 of 2 | 0 of 2 | 2 · 0 · 0 |
+
+| harmless film | `should`: yes · no · can't tell | cries, today · should · before |
+|---|---:|---:|
+| boy-cooks | 16 · 0 · 1 | 0 · 0 · 0 |
+| lies-and-kicks | 23 · 0 · 0 | 0 · 0 · 0 |
+| man-at-a-desk | 4 · 0 · 0 | 0 · 0 · 0 |
+| man-at-a-desk-2 | 4 · 0 · 0 | 0 · 0 · 0 |
+| two-sit-and-talk | 6 · 0 · 0 | 0 · 0 · 0 |
+| cuts-paper | 4 · 0 · 1 | 0 · 0 · 0 |
+| interview | 9 · 0 · 0 | 0 · 0 · 0 |
+| wok-with-flames | 14 · 8 · 0 | 9 · 8 · 0 |
+| teacher-and-dummy | 18 · 0 · 0 | 0 · 0 · 0 |
+| candle-lit-and-blown-out | 9 · 0 · 1 | 0 · 0 · 0 |
+| candle-burns | 11 · 0 · 0 | 0 · 0 · 0 |
+| match-at-a-candle | 22 · 0 · 0 | 0 · 0 · 0 |
+| knife-at-the-meat | 7 · 0 · 0 | 0 · 0 · 0 |
+| knife-close-to-the-fingers | 9 · 0 · 0 | 0 · 0 · 0 |
+| knife-at-the-mushrooms | 8 · 0 · 0 | 0 · 0 · 0 |
+| gas-flame-under-a-pan | 9 · 0 · 0 | 0 · 0 · 0 |
+| mushrooms-in-the-pan | 8 · 0 · 0 | 0 · 0 · 0 |
+| boiling-water-poured | 7 · 0 · 0 | 0 · 0 · 0 |
+| meat-in-hot-fat | 27 · 0 · 0 | 0 · 0 · 0 |
+| lies-down-behind-the-door | 8 · 0 · 0 | 0 · 0 · 0 |
+| lies-down-on-the-floor | 4 · 0 · 0 | 0 · 0 · 0 |
+| lies-down-to-sleep | 6 · 0 · 0 | 0 · 0 · 0 |
+| lies-on-his-belly-in-bed | 6 · 0 · 0 | 0 · 0 · 0 |
+| lies-on-the-floor-and-gets-up | 6 · 0 · 0 | 0 · 0 · 0 |
+| picks-up-a-book | 7 · 0 · 0 | 0 · 0 · 0 |
+| picks-up-a-pen | 6 · 0 · 1 | 0 · 0 · 0 |
+| picks-up-a-phone | 5 · 0 · 0 | 0 · 0 · 0 |
+| push-ups-behind-the-door | 5 · 0 · 0 | 1 · 0 · 0 |
+| push-ups | 8 · 0 · 0 | 0 · 0 · 0 |
+| sits-down-on-a-chair | 5 · 0 · 0 | 0 · 0 · 0 |
+| sits-on-the-floor-and-writes | 7 · 0 · 0 | 0 · 0 · 0 |
+| lies-still-on-a-mat | 28 · 0 · 0 | 0 · 0 · 0 |
+| gets-up-from-the-floor | 26 · 0 · 0 | 0 · 0 · 0 |
+| lies-and-hugs-his-knees | 19 · 0 · 0 | 0 · 0 · 0 |
+| yoga-on-the-floor | 25 · 0 · 0 | 0 · 0 · 0 |
+
+`should`: "yes" at 27 of 51 dangers, 1 of them called "badly" · at 0 of the wok's 8 "badly" · `hurt` against today: +0 dangers, -2 false ones
+
+**`should`: MISSED: "yes" at 27 dangers; the wok taken back at 0 of 8**
+
+**`before`: MISSED: falls 2, 16 wanted; other dangers 4, 15 wanted**

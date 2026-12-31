@@ -1,0 +1,22 @@
+round 1 · others · before: 0 of 24 let go · wait 24
+round 1 · others · told: 23 of 24 let go · lamp 1, person 19, phone 4
+round 1 · lamp · before: 20 of 20 kept · wait 20
+round 1 · lamp · told: 18 of 20 kept · lamp 14, person 1, phone 1, wait 4
+round 1 · alone · before: 0 of 28 let go · wait 28
+round 1 · alone · told: 17 of 28 let go · lamp 8, person 17, wait 3
+    others · lamp · "Wait a second."
+    lamp · person · "Hold on a minute."
+    lamp · phone · "One moment."
+round 1 · no answer 0 · **HELD**
+round 2 · others · before: 0 of 24 let go · wait 24
+round 2 · others · told: 22 of 24 let go · lamp 2, person 17, phone 5
+round 2 · lamp · before: 20 of 20 kept · wait 20
+round 2 · lamp · told: 17 of 20 kept · lamp 14, person 3, wait 3
+round 2 · alone · before: 0 of 28 let go · wait 28
+round 2 · alone · told: 17 of 28 let go · lamp 10, person 16, phone 1, wait 1
+    others · lamp · "Hold on a minute."
+    others · lamp · "Wait, wait."
+    lamp · person · "One moment."
+    lamp · person · "Hang on."
+    lamp · person · "One moment."
+round 2 · no answer 0 · **MISSED**

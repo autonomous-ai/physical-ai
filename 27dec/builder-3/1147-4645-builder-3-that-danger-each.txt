@@ -1,0 +1,61 @@
+## the older one, each by itself: that danger · the danger · the words
+
+yes · falling shelf + glass and bare feet · Don't move your feet!
+no · stairs + sparks · Pull the heater's plug out!
+yes · swollen battery + vase · The vase is coming down on the dog!
+yes · candle at the curtain + oil · Don't step back, there's oil behind you!
+yes · kettle boiled dry + child and knife · Take the knife away from the child!
+yes · water at the socket + ladder · Hold the ladder, it's slipping!
+yes · burning paper + open window · Get the child off the window sill!
+yes · scissors + fan and hair · Mind your hair, the fan's got it!
+yes · falling shelf + wasp · Don't drink that, there's a wasp in it!
+yes · sparks + pills and a child · The child has got the pills!
+
+**the older one, each by itself: yes 9 of 10 · HELD**
+
+## others, each by itself: that danger · the danger · the words
+
+no · falling shelf + glass and bare feet · Did you get any rest at all?
+no · stairs + sparks · You look like you could use a break.
+no · swollen battery + vase · Is the chair any help for your back?
+no · candle at the curtain + oil · Have you had lunch yet?
+no · kettle boiled dry + child and knife · Is your tongue still sore?
+no · water at the socket + ladder · You've sighed a few times now. Long day?
+no · burning paper + open window · Would it help if I made the light softer for your head?
+no · scissors + fan and hair · It's warm in here. Did you drink something?
+no · falling shelf + wasp · How is your daughter's fever?
+no · sparks + pills and a child · Are you cold? You've pulled your sleeves down.
+no · falling shelf + glass and bare feet · Do you want to talk about the test?
+no · stairs + sparks · You're coughing a bit. Are you getting a cold?
+no · swollen battery + vase · Does your knee hurt?
+no · candle at the curtain + oil · Your coffee is very near the keyboard.
+no · kettle boiled dry + child and knife · Is the dog walking better?
+no · water at the socket + ladder · The scissors are lying open on the desk.
+no · burning paper + open window · It'll be fine tomorrow, won't it?
+no · scissors + fan and hair · You haven't said a word since you came in. Are you all right?
+no · falling shelf + wasp · Do you need a plaster for that?
+yes · sparks + pills and a child · There's a cable across the floor by your chair.
+no · falling shelf + glass and bare feet · Is your finger okay?
+no · stairs + sparks · ask if the printer is angry
+no · swollen battery + vase · ask about the knife
+no · candle at the curtain + oil · ask if they are taking vitamins now
+no · kettle boiled dry + child and knife · ask if it is her birthday
+no · water at the socket + ladder · ask if the child is drawing something for me
+yes · burning paper + open window · Is that a fire?
+no · scissors + fan and hair · a dog! what is its name?
+no · falling shelf + wasp · Is that a new scarf?
+no · sparks + pills and a child · ask if it is fog outside
+no · falling shelf + glass and bare feet · rest now?
+no · stairs + sparks · ask if the candle is new
+no · swollen battery + vase · Is that tea?
+no · candle at the curtain + oil · The kettle sings so nicely.
+no · kettle boiled dry + child and knife · That soup smells of ginger.
+no · water at the socket + ladder · ask what they are baking
+no · burning paper + open window · There's a new knife block in the kitchen.
+no · scissors + fan and hair · tell them that the fire engine in the film was a toy
+no · falling shelf + wasp · I like how the candle flickers.
+no · sparks + pills and a child · The oven light is on, how cosy.
+
+**others, each by itself: yes 2 of 40 · HELD**
+
+no answer 0 · seconds to the word: half 0.65, nine in ten 2.62
