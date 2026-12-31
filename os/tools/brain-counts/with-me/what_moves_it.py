@@ -6,7 +6,7 @@ No model is asked and nothing is written. It prints counts, sizes, and the names
     python3 -B what_moves_it.py --test
 
 Moves, sizes and who asked are how_big.py's. **A thought's move** is laid to the ask it came from, by the ids in `act/progress`, `<thought>-<n>`, and by that to what the thought waited for (the record's `new`). A skill it had picked stands as that.
-*Until 15:30 on 31 December it was laid to the last ask before it. The stuffy air was asked for 115 times in that hour and stood in front of nearly everything: "26 of 44" was that, and no gesture of its.*
+*Before that it was laid to the last ask before it. The stuffy air was asked for 115 times in that hour and stood in front of nearly everything: "26 of 44" was that, and no gesture of its.*
 **Nobody told, and right behind an act:** it began within `HOME_S` of the end of one: the way back from it, one act seen twice. The others stand apart: those shouldn't exist.
 
 **What it's for, set on 31 December, 15:11, before any run:** the mend goes to the largest row of "what had begun it" that holds a quarter of the thoughts' moves and more. Is there none, it isn't what begins them but that they move at all: then it goes to
