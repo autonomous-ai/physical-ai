@@ -1,0 +1,45 @@
+parts: 4, whole: True
+
+| way | tokens written, each | today = 100 | seconds, each | tokens at a pick · at none | the lamp's own pick named | another skill there | a skill among the others | cut off |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `today` | 224 | 100 | 3.2 | 420 · 211 | 16 of 54 | 1 | 0 of 48 | 0 |
+| `brief` | 196 | 88 | 2.9 | 341 · 187 | 38 of 108 | 11 | 3 of 48 | 0 |
+| `first` | 364 | 163 | 6.1 | 386 · 363 | 44 of 108 | 16 | 4 of 48 | 0 |
+| `first, far held back` | 326 | 145 | 5.4 | 376 · 322 | 44 of 108 | 16 | 4 of 48 | 0 |
+
+`budget` is left out: the server doesn't hold to it: 284 tokens.
+
+| the lamp's pick, moment by moment | today, of 8 | `today` | `brief` | `first` | `first, far held back` |
+|---|---:|---:|---:|---:|---:|
+| not-feeling-well | 0 | 1 of 2 | 0 of 4 | 1 of 4 | 1 of 4 |
+| light-out | 0 | 0 of 2 | 0 of 4 | 1 of 4 | 1 of 4 |
+| stuffy-air | 0 | 0 of 2 | 0 of 4 | 0 of 4 | 0 of 4 |
+| light-out | 0 | 0 of 2 | 1 of 4 | 0 of 4 | 0 of 4 |
+| not-feeling-well | 6 | 1 of 2 | 2 of 4 | 2 of 4 | 2 of 4 |
+| stuffy-air | 4 | 2 of 2 | 4 of 4 | 2 of 4 | 2 of 4 |
+| stuffy-air | 5 | 1 of 2 | 2 of 4 | 4 of 4 | 4 of 4 |
+| stuffy-air | 3 | 1 of 2 | 2 of 4 | 3 of 4 | 3 of 4 |
+| light-out | 0 | 0 of 2 | 0 of 4 | 0 of 4 | 0 of 4 |
+| not-feeling-well | 4 | 0 of 2 | 1 of 4 | 0 of 4 | 0 of 4 |
+| not-feeling-well | 1 | 0 of 2 | 0 of 4 | 1 of 4 | 1 of 4 |
+| quiet-focus | 3 | 0 of 2 | 1 of 4 | 3 of 4 | 3 of 4 |
+| posture | 0 | 1 of 2 | 0 of 4 | 1 of 4 | 1 of 4 |
+| sip-of-water | 5 | 2 of 2 | 4 of 4 | 3 of 4 | 3 of 4 |
+| sip-of-water | 7 | 2 of 2 | 4 of 4 | 3 of 4 | 3 of 4 |
+| light-out | 0 | 0 of 2 | 0 of 4 | 1 of 4 | 1 of 4 |
+| meal-check | 1 | 0 of 2 | 0 of 4 | 4 of 4 | 4 of 4 |
+| quiet-focus | 0 | 0 of 2 | 0 of 4 | 0 of 4 | 0 of 4 |
+| rest-your-eyes | 6 | 1 of 2 | 4 of 4 | 2 of 4 | 2 of 4 |
+| rest-your-eyes | 7 | 2 of 2 | 4 of 4 | 4 of 4 | 4 of 4 |
+| quiet-focus | 0 | 0 of 2 | 1 of 4 | 2 of 4 | 2 of 4 |
+| rest-your-eyes | 7 | 1 of 2 | 2 of 4 | 3 of 4 | 3 of 4 |
+| stand-up | 3 | 0 of 2 | 1 of 4 | 0 of 4 | 0 of 4 |
+| rest-your-eyes | 3 | 1 of 2 | 4 of 4 | 0 of 4 | 0 of 4 |
+| quiet-focus | 0 | 0 of 2 | 1 of 4 | 4 of 4 | 4 of 4 |
+| stand-up | 0 | 0 of 2 | 0 of 4 | 0 of 4 | 0 of 4 |
+| stand-up | 1 | 0 of 2 | 0 of 4 | 0 of 4 | 0 of 4 |
+
+sure moments: 5
+- `brief`: no sure moment lost **HELD** (0 of 5) · the pick no less often **HELD** (38, at least 30) · not oftener among the others **HELD** (3, at most 3) · at most half of today's tokens **MISSED** (88 of 100)
+- `first`: no sure moment lost **HELD** (0 of 5) · the pick no less often **HELD** (44, at least 30) · not oftener among the others **MISSED** (4, at most 3) · at most half of today's tokens **MISSED** (163 of 100)
+- `first, far held back`: no sure moment lost **HELD** (0 of 5) · the pick no less often **HELD** (44, at least 30) · not oftener among the others **MISSED** (4, at most 3) · at most half of today's tokens **MISSED** (145 of 100)
