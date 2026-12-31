@@ -6273,12 +6273,15 @@ def scene_danger_told(messages, report, args, requests):
 
 def scene_danger_glad(messages, report, args, requests):
     """The same, and the thought that calls it out wishes a happy wiggle as well, before the call or (`danger-glad-behind`) behind it, as our Qwen did at one warning in nine (print 4607, 31 December). Such an act goes along
-    to the talk, "What you thought would go with it", and the scripted talk makes it wherever it's told so. Nobody wiggles for joy while they shout that something burns. It goes by the ask: the act waits for its phrase, and the
-    stand-in voice tells no phrase of a line said as written, as the real one does, so here none is ever seen."""
+    to the talk, "What you thought would go with it", and the scripted talk makes it wherever it's told so. Nobody wiggles for joy while they shout that something burns. Said by the lamp's own voice: at the
+    word it's marked at the act begins, and it lasts nine seconds, long behind the warning."""
     scene_danger_told(messages, report, args, requests)
     told, _ = warnings_of(messages, args)
     asks = {m.payload.get("id"): str(m.payload.get("from")) for m in on(messages, "act/request") if act_what(m) == "happy_wiggle" and told and m.at_us >= told[0]}
-    report.check(not asks, "no-dance", f"a happy wiggle asked for beside it, by {', '.join(sorted(set(asks.values())))}" if asks else "no happy wiggle asked for beside it")
+    # What came of it is told beside it; asked for is red, also where something else kept it from being seen.
+    danced = {m.payload.get("id"): m.payload.get("took_ms") for m in on(messages, "act/progress") if m.payload.get("id") in asks and m.payload.get("status") in ("done", "stopped") and m.payload.get("began") is not False}
+    seen = f"; it danced {max(danced.values()) / 1000:.1f} s" if danced else "; it wasn't seen"
+    report.check(not asks, "no-dance", f"a happy wiggle asked for beside it, by {', '.join(sorted(set(asks.values())))}{seen}" if asks else "no happy wiggle asked for beside it")
 
 
 scene_danger_glad_behind = scene_danger_glad
