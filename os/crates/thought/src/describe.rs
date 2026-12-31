@@ -68,10 +68,11 @@ pub(crate) fn same_place(one: Option<Pose>, other: Option<Pose>) -> bool {
 }
 
 /// The lamp's own light, as the world has it: what it shows, and whether it moves. A feeling breathes in the light that the mood asked for, and in one that the lamp chose, of which the world tells no
-/// pattern (contract 0.459); never in a light by which somebody works.
+/// pattern (contract 0.459); never in a light by which somebody works. Nor is the light under a sign any other while it thinks or speaks, and the ring goes round or with its voice (contract 0.487).
 #[derive(Clone, Debug, Default, PartialEq)]
 struct Lit {
     light: Option<pai_msgs::Light>,
+    sign: Option<pai_msgs::SignWhat>,
     moves: bool,
 }
 
@@ -79,10 +80,18 @@ impl Lit {
     fn of(world: &serde_json::Value) -> Self {
         use pai_msgs::LightOwner::{Lamp, Mood};
         let feels = !world["self"]["mood"]["felt"].is_null();
-        pai_mind::light_of(world).map_or_else(Self::default, |shows| Self {
-            moves: shows.pattern.is_some() || shows.whose == Mood || shows.whose == Lamp && feels,
-            light: Some(shows.light),
-        })
+        let light = pai_mind::light_of(world);
+        let breathes = light.as_ref().is_some_and(|shows| {
+            shows.pattern.is_some() || shows.whose == Mood || shows.whose == Lamp && feels
+        });
+        let sign = <pai_msgs::LightSign as serde::Deserialize>::deserialize(&world["self"]["sign"])
+            .unwrap_or_default();
+        let looks = sign.looks.as_ref();
+        Self {
+            moves: breathes || looks.is_some_and(|looks| looks.moves != pai_msgs::SignMoves::Still),
+            light: light.map(|shows| shows.light),
+            sign: sign.what,
+        }
     }
 }
 
@@ -3021,6 +3030,55 @@ mod tests {
                     at_s * S,
                     at_s,
                 ) {
+                    ended(&mut describer).await;
+                    looked.push(at_s);
+                }
+            }
+            assert_eq!(looked, looks, "{what}");
+        }
+        // And a sign over it: one that stands as it did, one that comes or goes, and one that moves, with the light under it told as the same.
+        let sign = |what: &str, moves: &str| json!({"what": what, "since_us": 1, "looks": {"colour": "red", "moves": moves}});
+        for (what, first, then, looks) in [
+            (
+                "it is muted all along",
+                sign("muted", "still"),
+                sign("muted", "still"),
+                vec![0, 4],
+            ),
+            (
+                "it is muted",
+                json!(null),
+                sign("muted", "still"),
+                vec![0, 10],
+            ),
+            (
+                "it is muted no more",
+                sign("muted", "still"),
+                json!(null),
+                vec![0, 10],
+            ),
+            (
+                "it thinks",
+                sign("thinks", "round"),
+                sign("thinks", "round"),
+                vec![0, 10],
+            ),
+            (
+                "it speaks",
+                sign("speaks", "with_voice"),
+                sign("speaks", "with_voice"),
+                vec![0, 10],
+            ),
+        ] {
+            let (_model, mut describer) = describer(&["seen: A desk."; 9]);
+            let mut looked = Vec::new();
+            for (at_s, sign) in [(0, &first), (4, &then), (10, &then)] {
+                describer.in_view(&View {
+                    world: json!({"self": {"light": light(3, "person", json!({})), "sign": sign}}),
+                    ..View::default()
+                });
+                let picture = picture(at_s, usize::from(at_s > 0) * 90, stands);
+                if describer.show(&picture, at_s * S, at_s) {
                     ended(&mut describer).await;
                     looked.push(at_s);
                 }
