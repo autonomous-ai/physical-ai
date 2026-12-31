@@ -545,9 +545,11 @@ pub struct Fresh {
     pub touched: Option<u64>,
     /// What came that a thought may have waited for ([`crate::waits`]).
     pub came: Vec<On>,
-    /// Its second look found that somebody came or left ([`Self::saw`]): that begins one, also with nobody there by any sense. How somebody sits now
-    /// is only told with the next.
+    /// Its second look found that somebody came or left ([`Self::saw`]) and has somebody at the lamp's own desk, or that somebody smiles: that begins one, also with nobody there by any
+    /// sense. How somebody sits now is only told with the next.
     pub finds: bool,
+    /// The same of somebody elsewhere in the picture. With nobody there that begins one as well; with somebody there they pass, and are told with the next.
+    pub passes: bool,
     /// Its second look found a thing that is new, gone or otherwise: that begins one while somebody is there, and is gathered with nobody ([`Stream::gathers`]).
     pub things: bool,
     /// One of them wasn't here before, by the look's own word ([`crate::describe::New::first`]).
@@ -681,7 +683,8 @@ impl Fresh {
         let (thing, who) = new.borne_out();
         self.new |= thing && !who;
         self.passed |= who;
-        self.finds |= who;
+        self.finds |= who && new.near;
+        self.passes |= who && !new.near;
         self.things |= thing;
         self.perhaps |= new.near || new.who && new.anybody;
         self.firsts |= thing && new.first;
@@ -2631,6 +2634,8 @@ pub struct Stream {
     begun_by: Vec<String>,
     /// So has something its second look found ([`Fresh::finds`]).
     find_waits: bool,
+    /// Somebody has come or gone elsewhere in the picture ([`Fresh::passes`]).
+    pass_waits: bool,
     /// The same of a thing ([`Fresh::things`]).
     thing_waits: bool,
     /// One that wasn't here before is among them.
@@ -3010,6 +3015,7 @@ impl Stream {
             talk_over_us: 0,
             begun_by: Vec::new(),
             find_waits: false,
+            pass_waits: false,
             thing_waits: false,
             first_waits: false,
             perhaps_waits: false,
@@ -6860,7 +6866,7 @@ impl Stream {
             broke: self.broke,
             due: view.world["signals"]["due"]["id"].clone(),
         });
-        (self.event_waits, self.find_waits) = (false, false);
+        (self.event_waits, self.find_waits, self.pass_waits) = (false, false, false);
         (self.thing_waits, self.first_waits, self.perhaps_waits) = (false, false, false);
         (self.talk_waits, self.deed_waits) = (false, None);
         self.was_ready |= is_ready(&view.world);
@@ -7437,6 +7443,7 @@ impl Stream {
         self.came_since.append(&mut fresh.came);
         keep_newest(&mut self.came_since, MOST_KEPT);
         self.find_waits |= fresh.finds;
+        self.pass_waits |= fresh.passes;
         self.thing_waits |= fresh.things;
         self.first_waits |= fresh.firsts;
         self.perhaps_waits |= fresh.perhaps;
@@ -8393,10 +8400,11 @@ impl Stream {
         // A look has seen somebody come or go, sit down, smile or look at it, also where no sense has them; or, with somebody there, a thing that wasn't here before. One that
         // was moved or changed, a place its head came by and what somebody is seen to do begin none by themselves: whichever of them it wants to know of it waits for by its
         // name. Of 57 thoughts that a find or a place had begun and that two readers found needless, 26 did again what one or two thoughts before had done, and of 21 that
-        // fitted 1 (Quiet 2 on #13331, 31 December).
+        // fitted 1 (Quiet 2 on #13331, 31 December). Nor does somebody who comes or goes elsewhere in the picture while others are there: they pass. In an hour at a desk 24 of the 53
+        // that were left began by such a look (tests-9674 on #13392, 1 January); whoever comes to the lamp has an event of their own, and the look its own word for its desk (`near`).
         // Alone, whoever may have come waits for no second look: by an arm at the desk alone a visit stood untold for 44 s (core-loop-m2 on #13331, 31 December).
         let seen_alone = if gathers {
-            self.perhaps_waits
+            self.perhaps_waits || self.pass_waits
         } else {
             self.first_waits
         };
@@ -8490,7 +8498,7 @@ impl Stream {
         if self.event_waits {
             return Some("event");
         }
-        if self.find_waits || self.thing_waits {
+        if self.find_waits || self.pass_waits || self.thing_waits {
             return Some("looked");
         }
         // Not all that is new to weigh: with nobody there that is each sentence of others, and they are waited for ([`Self::a_line_counts`]).
