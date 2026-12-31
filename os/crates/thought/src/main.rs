@@ -525,6 +525,8 @@ fn why_not_said(code: &str) -> Option<&'static str> {
             Some("not said: it was taken back meanwhile, or somebody else had come in")
         }
         "others_are_talking" => Some("not said: they are talking with each other"),
+        // As a bare code it read as a voice that had failed, and was said again. Why it was held stays with who held it.
+        quiet::HELD => Some("not said: it had to wait just now"),
         quiet::NOBODY => Some("not said: nobody is here it is for"),
         "their_turn" => {
             Some("not said: you had asked them something, and it was still theirs to answer")
@@ -2902,6 +2904,12 @@ mod tests {
             outcome_told(&talk, "run", 9, &mut fresh);
             assert_eq!(fresh.ended.pop().unwrap(), ("run-5-3".into(), over));
         }
+        // Held back while somebody is in need: told in words, and not why.
+        let mut held = Fresh::default();
+        let talk = ended("run-5-7", "voice", "talk", "dropped", Some("held"));
+        outcome_told(&talk, "run", 9, &mut held);
+        let told = held.did.pop().unwrap().went;
+        assert_eq!(told, "not said: it had to wait just now");
         // A skill dropped as they weren't alone is still to come; one cut there had begun, and any other's code stays.
         for (ask, how, why, told) in [
             (
