@@ -60,7 +60,9 @@ To make an act, from a video to viewers who aren't told its name: [the acts' own
     ask took its place. `by_ask` has that ask, the gate's for a stop. An act that waited for a move somebody else
     had the body for ends as that move did, for its reason and with its `by`: `dropped` when nothing of the act was seen. An act that only lights has the head too.
     One that lit the ring and asked for no move is told as the light's (`who: light`), any other as the body's.
-    `took_ms` counts from its first ask to its end, and `undone` names each move of it that wasn't done.
+    `took_ms` counts from its first ask to its end, and `undone` names each move of it that wasn't done, and each light,
+    as `light`: one passed over here, or one the ring never showed or that another took the place of (`by` says whose, `person` for
+    their own light). One that gave way to the act's own next light isn't missing, and one still held as the act ends has its own end after it, which `undone` can't have.
     A move that `failed` (the body played it and it came up short) is one of those, and the act goes on; one `cut` or
     `dropped` ends the act, as the body is no longer its own. An act none of whose moves was made has `failed`.
   - **At a moment,** `when: {at_us}` on the lamp's own clock: the script starts at once and its first ask waits, so

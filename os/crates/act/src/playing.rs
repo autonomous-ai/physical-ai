@@ -3,6 +3,9 @@
 use crate::{Act, Ended, SAY, acts, turns};
 use pai_msgs::{ActNow, ActProgress, ActRequest, ActionKind, Drawn, StepAction, Undone, Went};
 
+/// A light of an act's, by name, among what wasn't done of it.
+const LIGHT: &str = "light";
+
 /// An act under way: its request, its script, and what it asked for.
 pub(crate) struct Playing {
     pub(crate) request: ActRequest,
@@ -18,7 +21,9 @@ pub(crate) struct Playing {
     open: Vec<(String, ActionKind)>,
     /// The moves and the sounds asked so far, by their ids, each with its name on `act/progress`.
     asked: Vec<(String, String)>,
-    /// Those that weren't done: a dance with its middle missing says so.
+    /// The lights given to the ring, by their ids, in the order asked.
+    lights: Vec<String>,
+    /// Those that weren't done, lights too: a dance with its middle missing says so.
     undone: Vec<Undone>,
     /// How each ask that wasn't done ended, by its script's own name, for the act's own end.
     ends: Vec<(String, Went, String, By)>,
@@ -89,18 +94,36 @@ impl Playing {
         }
     }
 
-    /// The move or the sound `id` ended so. The same one missed for the same reason is told once.
+    /// The move or the sound `id` ended so.
     fn not_done(&mut self, id: &str, went: &Went, why: Option<&str>) {
         let what = self.asked.iter().find(|(asked, _)| asked == id);
-        let Some((_, what)) = what.filter(|(_, what)| *went != Went::Did && !what.is_empty())
-        else {
+        if let Some((_, what)) = what.filter(|(_, what)| !what.is_empty()) {
+            let what = what.clone();
+            self.misses(what, went, why, None);
+        }
+    }
+
+    /// Its light `id` ended so, by `by`. One that gave way to the act's own next light isn't missing.
+    fn not_lit(&mut self, id: &str, went: &Went, why: Option<&str>, by: &By) {
+        let gave_way = why == Some("replaced")
+            && self.lights.iter().any(|light| light == id)
+            && self.lights.last().is_some_and(|newest| newest != id);
+        if !gave_way {
+            let by = by.as_ref().map(|(by, _)| by.clone());
+            self.misses(LIGHT.to_owned(), went, why, by);
+        }
+    }
+
+    /// The same one missed for the same reason is told once.
+    fn misses(&mut self, what: String, went: &Went, why: Option<&str>, by: Option<String>) {
+        if *went == Went::Did {
             return;
-        };
+        }
         let missed = Undone {
-            what: what.clone(),
+            what,
             outcome: *went,
             why: why.unwrap_or("not_done").to_owned(),
-            by: None,
+            by,
         };
         if !self.undone.contains(&missed) {
             self.undone.push(missed);
@@ -243,6 +266,7 @@ impl Act {
                     names: Vec::new(),
                     open: Vec::new(),
                     asked: Vec::new(),
+                    lights: Vec::new(),
                     undone: Vec::new(),
                     ends: Vec::new(),
                     did_some: false,
@@ -485,6 +509,9 @@ impl Act {
                     self.act_starts(playing, kind, now_us);
                 }
                 if kind == ActionKind::Light {
+                    if !playing.lights.contains(&id) {
+                        playing.lights.push(id.clone());
+                    }
                     playing.lit = true;
                     let lit = matches!(ask, turns::Ask::Light { back: false, .. });
                     playing.has_ring = lit;
@@ -498,8 +525,15 @@ impl Act {
             turns::Taken::Passed(why) => {
                 // Asked again, its end is its own; a new one ends here.
                 let name = playing.name_of(&id);
+                let went_on = playing.open.iter().any(|(open, _)| *open == id);
                 playing.open.retain(|(open, _)| *open != id);
-                playing.not_done(&id, &Went::Dropped, Some(why));
+                if kind == ActionKind::Light {
+                    // One the ring had goes no further; a new one never came.
+                    let went = if went_on { Went::Cut } else { Went::Dropped };
+                    playing.not_lit(&id, &went, Some(why), &None);
+                } else {
+                    playing.not_done(&id, &Went::Dropped, Some(why));
+                }
                 playing.ended(&name, Went::Dropped, Some(why), None);
             }
             _ => {}
@@ -543,8 +577,12 @@ impl Act {
         let Some(at) = playing.open.iter().position(|(open, _)| open == id) else {
             return;
         };
-        playing.open.remove(at);
-        playing.not_done(id, &went, why);
+        let (_, kind) = playing.open.remove(at);
+        if kind == ActionKind::Light {
+            playing.not_lit(id, &went, why, &by);
+        } else {
+            playing.not_done(id, &went, why);
+        }
         let name = playing.name_of(id);
         playing.ended(&name, went, why, by);
     }
@@ -1958,6 +1996,45 @@ mod tests {
         // A name the lamp does not know is not said on.
         assert_eq!(end.undone[0].what, "move");
         assert_eq!(end.undone[0].outcome, Went::Dropped);
+    }
+
+    /// A light that didn't come is named as a move is: one passed over here, and one the ring never showed. One that
+    /// gave way to the act's own next light isn't missing. The act stays the body's.
+    #[test]
+    fn a_dance_whose_light_did_not_come_says_so() {
+        let dances = r#"
+            echo '{"id": "1", "action": {"kind": "light", "what": "no such colour"}}'
+            echo '{"id": "2", "action": {"kind": "light", "what": "red"}}'
+            echo '{"id": "3", "action": {"kind": "light", "what": "green"}}'
+            echo '{"id": "4", "action": {"kind": "body", "what": "look_up"}}'
+            read end; while :; do case "$end" in *'"4"'*did*) break;; esac; read end; done
+            echo '{"done": true}'"#;
+        let person = || Some(("person".to_owned(), None));
+        for (dir, went, by) in [("u1", Went::Dropped, person()), ("u2", Went::Did, None)] {
+            let mut lamp = Lamp::new(dir, dances);
+            lamp.until("the list", |lamp| lamp.act.library.has("sway"));
+            lamp.ask("a1", "act", "sway");
+            lamp.until("its move", |lamp| lamp.moves() == 1 && lamp.lit.len() == 2);
+            let light = |n: usize| lamp.lit[n]["id"].as_str().unwrap().to_owned();
+            let (red, green) = (light(0), light(1));
+            let its_own = Some(("pai-act".to_owned(), None));
+            (lamp.act).step_over(&red, Went::Cut, Some("replaced"), its_own);
+            let why = by.as_ref().map(|_| "outranked");
+            lamp.act.step_over(&green, went, why, by.clone());
+            lamp.moved(0);
+            lamp.until("its end", |lamp| !lamp.end_of("a1").is_empty());
+            let end = lamp.ended.iter().find(|end| end.ask == "a1").unwrap();
+            assert_eq!((end.who, end.outcome), (pai_msgs::Actor::Body, Went::Did));
+            let missed = |why: &str, by: Option<&str>| Undone {
+                what: "light".into(),
+                outcome: Went::Dropped,
+                why: why.into(),
+                by: by.map(str::to_owned),
+            };
+            let mut told = vec![missed("empty", None)];
+            told.extend(by.map(|_| missed("outranked", Some("person"))));
+            assert_eq!(end.undone, told, "{dir}");
+        }
     }
 
     /// What an act's function is given are its own words, never who asked for it.
