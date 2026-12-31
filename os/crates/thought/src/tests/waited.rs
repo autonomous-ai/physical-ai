@@ -1617,7 +1617,10 @@ fn pose(base_yaw: f64) -> Option<pai_msgs::head_settle::Pose> {
 #[tokio::test]
 async fn a_place_it_has_no_picture_of_is_told_with_the_next() {
     // As long as a look may be: all of it is told.
-    let shelf = format!("A shelf with {}and a man with a red box.", "a book, ".repeat(40));
+    let shelf = format!(
+        "A shelf with {}and a man with a red box.",
+        "a book, ".repeat(40)
+    );
     let (model, mut stream) = waits("laughter; again in 600").await;
     // The pictures of these have no pose, so no thought was shown a place at one.
     let mut fresh = Fresh::default();
@@ -1633,9 +1636,7 @@ async fn a_place_it_has_no_picture_of_is_told_with_the_next() {
         assert_eq!(began, 1);
         let told = model.asked().pop().unwrap().words;
         let now = told.split("At 09:32").last().unwrap();
-        let saw = now
-            .matches(&format!("and saw: \"{shelf}\""))
-            .count();
+        let saw = now.matches(&format!("and saw: \"{shelf}\"")).count();
         assert_eq!(saw, times, "{at_s}: {told}");
     }
 }
