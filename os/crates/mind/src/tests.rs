@@ -35407,6 +35407,99 @@ async fn a_newer_moment_does_not_end_what_was_asked_for_once() {
     }
 }
 
+/// A hello to one is none to the next: the question whether its words did it already is told that who is there now wasn't as
+/// they were said. The world has the two under one track, as whoever comes right behind another. With the same one still
+/// there it is asked what it always was.
+#[tokio::test]
+async fn a_hello_is_told_with_whether_who_is_there_heard_it() {
+    struct Asks(mpsc::UnboundedSender<(model::Ask, mpsc::Sender<model::Piece>)>);
+    impl model::Model for Asks {
+        fn ask(&self, ask: model::Ask) -> mpsc::Receiver<model::Piece> {
+            let (tx, rx) = mpsc::channel(2);
+            self.0.send((ask, tx)).unwrap();
+            rx
+        }
+    }
+    #[derive(Default)]
+    struct Hallway {
+        face: AtomicU64,
+        said: Mutex<Option<String>>,
+    }
+    impl Senses for Hallway {
+        fn world(&self) -> Option<Value> {
+            let mut world = standing();
+            let n = self.face.load(Ordering::SeqCst);
+            world["people"] = json!([{"track": "f1", "face": {"n": n, "ids": ["f1"]}}]);
+            Some(world)
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn own_lines(&self) -> Vec<Own> {
+            let said = self.said.lock().unwrap().clone();
+            let line = |ask| Own {
+                ago: Duration::from_secs(20),
+                theirs: false,
+                by: Sayer::default(),
+                text: "Hello there!".into(),
+                cut: false,
+                as_is: false,
+                of: vec![ask],
+                unheard: String::new(),
+            };
+            said.map(line).into_iter().collect()
+        }
+    }
+    for (next, others) in [(2, true), (1, false)] {
+        let (tx, mut asks) = mpsc::unbounded_channel();
+        let senses = Arc::new(Hallway::default());
+        senses.face.store(1, Ordering::SeqCst);
+        let mind = Mind::new(
+            Arc::new(Asks(tx)),
+            senses.clone(),
+            Arc::new(Kept::default()),
+            Arc::new(says_all()),
+        );
+        let mut told = None;
+        for id in ["s-1-1", "s-2-1"] {
+            let talk = json!({"id": id, "what": "say hello"});
+            let mut talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
+            talk.chosen_us = Some(clock::now_us() - 1_000_000);
+            if id == "s-2-1" {
+                // Said before the step that chose this one.
+                talk.chosen_us = Some(clock::now_us() - 30_000_000);
+            }
+            let by = std::time::Instant::now() + Duration::from_secs(3);
+            let decision = mind.talk_by(talk, by, |_| {});
+            tokio::pin!(decision);
+            let decision = loop {
+                let (ask, tx) = tokio::select! {
+                    decision = &mut decision => break decision,
+                    Some(next) = asks.recv() => next,
+                };
+                let answer = match ask.what {
+                    "a moment's words" => "Hello there!",
+                    "whether it did it" => {
+                        told = Some(ask.messages.last().unwrap()["content"].to_string());
+                        "no"
+                    }
+                    _ => "no",
+                };
+                tx.try_send(model::Piece::Text(answer.into())).unwrap();
+                tx.try_send(model::Piece::Done).unwrap();
+            };
+            if id == "s-1-1" {
+                assert!(decision.said, "{:?}", decision.quiet);
+                *senses.said.lock().unwrap() = decision.says.first().cloned();
+                senses.face.store(next, Ordering::SeqCst);
+            }
+        }
+        let told = told.expect("it is asked whether it did it");
+        assert!(told.contains("Hello there!"), "{told}");
+        assert_eq!(told.contains("The one in view now"), others, "{told}");
+    }
+}
+
 /// Whether a reminder was given already has a question of its own, which says that a promise isn't one, and is told
 /// where the lamp was cut off. A no lets it be said, a yes doesn't; a remark is asked today's question.
 #[tokio::test]

@@ -372,7 +372,11 @@ impl Mind {
                 }
                 false => format!("the lamp said: \"{}\"", line.words),
             };
-            format!("{}, {what}\n", crate::ago(line.ago))
+            // Whether it was said to who is there now: a hello to one is none to the next. What somebody asked to be told
+            // is theirs, whoever stands there.
+            let others = line.others.filter(|_| talk.asked.is_none());
+            let others = others.map_or_else(String::new, |others| format!(" ({others})"));
+            format!("{}, {what}{others}\n", crate::ago(line.ago))
         });
         let can = self.tasks.is_some();
         let thought = format!("{}{}", what_to_say(talk, can), its_work(talk, can));
@@ -2174,12 +2178,16 @@ impl Mind {
             chars: text.chars().count(),
             rings_s: to.ring().map_or(0, Ring::at_most_s),
         };
-        let taken = tokio::task::spawn_blocking(move || {
+        let senses = self.senses.clone();
+        let (taken, world) = tokio::task::spawn_blocking(move || {
             let to = owed.unwrap_or(SaidFor::answering(line.as_deref()));
-            actors.say(&call_id, &cause, &text, &marks, to, within)
+            let taken = actors.say(&call_id, &cause, &text, &marks, to, within);
+            (taken, senses.world())
         })
         .await
-        .unwrap_or_else(|_| Err("failed".to_owned()));
+        .unwrap_or_else(|_| (Err("failed".to_owned()), None));
+        // Also where the voice gave no answer: it may be saying them.
+        self.before_whom.said(&said.ask, world.as_ref());
         match &taken {
             Ok(_) => {
                 if let Ok(mut last) = self.last_say.lock() {

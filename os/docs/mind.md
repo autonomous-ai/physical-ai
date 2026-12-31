@@ -406,6 +406,8 @@ taken past it are stopped (`cancel`). One moment at a time: a newer one, or a pe
 
 **One talk, at most one said decision.** The mind reserves a talk just before its words go to the voice, and lets it go if the voice refuses them or takes them too late (with no answer from the voice it isn't known, so it stays reserved: at most a line not said, never two); it remembers the newest 256. Asked again for one it said, or is saying now, it answers `{taken: [it], said: false}` and says nothing: its decision is `said: false`, `quiet: already_said` (the main test lamp's double hello, 21 Dec 14:20).
 
+**What its words did already** is a question to the model for each remark of its own that comes behind something it said: did they do it, *for the same person*? Whom it had in view as the voice took its words is kept beside them (`before_whom.rs`, the newest 256, by each face's own number and by memory's id), and where somebody in view now wasn't so then, the question is told that behind the line: plainly another, by the names or the eyes' prints of both, or that the eyes can't tell. `world/state`'s `happened` can't say it: who comes within a minute of one who was lost is taken for that one, with no event, until the eyes know better. The same ones still there, nobody seen, or as many as the world tells of: nothing is added. A reminder is asked a question of its own and isn't told it.
+
 **Moves inside the words** (contract 0.94, 0.96 and 0.97; the PM's 22:46 on #12464, 23 Dec). In the same
 call as the words, the model may write a move's or a light's name in square brackets just before the
 phrase it goes with: `[nod] Yeah, I saw that.` (Not angle ones: its model writes its own calls in those.) It is told that one or two are plenty in a short

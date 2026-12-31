@@ -92,6 +92,8 @@ pub struct Line {
     pub words: String,
     /// It was cut off, and these are the words that were heard of it.
     pub cut: bool,
+    /// Of one of the lamp's: that who is in view now wasn't so as it was said ([`crate::before_whom`]).
+    pub others: Option<&'static str>,
 }
 
 impl Mind {
@@ -470,6 +472,7 @@ impl Mind {
                 told: own_line(line, &told, Some(self)),
                 words: in_a_row(&line.text),
                 cut: line.cut,
+                others: self.others_since(&line.of, world).filter(|_| !line.theirs),
             })
             .collect();
         lines.sort_by_key(|line| std::cmp::Reverse(line.ago));
