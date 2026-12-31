@@ -10,7 +10,8 @@ Each pause of a line counts once, where the mind was asked and the sound had sai
   they went on                    more was said in the same line behind that pause
   newly cut                       the mind kept the line open, and they did go on. *This is what the sound alone would do to somebody*
   sooner                          from the sound's number to the mind's "done", where it was "done"
-What it can't see: whoever the mind itself let go too soon has a new line, and counts here as "done" for both.
+  a whole sentence                of those newly cut, how many had said one by its marks: they sound done, read done, and went on (Builder 4 on #13392, 8260950710)
+  a new line at once              the mind called them done, and within 1.5 s somebody spoke again: whom it cuts off today, at the most. *Another person's line is in it too*
 **Bar, set before any run:** a pause whose sound is so sure that of at least 100 such pauses not one was newly cut, *and* that is so for at least a third of all pauses the mind called done. Held: for those nobody need ask our Qwen, and the line ends that much sooner. In no
 row: the sound stays what it is, a word beside the mind's."""
 import argparse, collections, datetime, os, sys
@@ -26,13 +27,16 @@ ANSWERS = {"yes": "done", "no": "in the middle", "not_known": "nobody knows"}
 
 
 def lay_out(rows):
-    pauses, newest, ours = collections.OrderedDict(), {}, {}
+    pauses, newest, ours, begun = collections.OrderedDict(), {}, {}, {}
     for at, topic, body in sorted(rows, key=lambda row: row[0]):
         line, until = body.get("line"), body.get("until_us")
         if not line:
             continue
+        if topic == "hearing/line" and body.get("start_us") and body.get("opened") != "typed":
+            begun.setdefault(line, body["start_us"])
         if topic == "hearing/line" and until and not body.get("final") and not body.get("since_name"):
-            one = pauses.setdefault((line, until), {"line": line, "at": at, "sure": None, "told": None, "said": None, "yes": None, "on": False, "asked": False})
+            one = pauses.setdefault((line, until), {"line": line, "at": at, "sure": None, "told": None, "said": None, "yes": None, "on": False, "asked": False, "whole": False, "anew": False})
+            one["whole"] = (body.get("words") or "").rstrip().endswith((".", "?", "!"))
             sure = (body.get("sound") or {}).get("finished")
             if sure is not None and one["sure"] is None:
                 one["sure"], one["told"] = sure, at
@@ -53,8 +57,10 @@ def lay_out(rows):
                     one["yes"] = at
         elif topic == "call/verdict" and body.get("settled"):
             ours[line] = bool((body.get("called") or {}).get("open"))
-    for one in pauses.values():
-        one["ours"] = ours.get(one["line"])
+    for (line, until), one in pauses.items():
+        one["ours"] = ours.get(line)
+        # The first word of another line soon behind the end of this one.
+        one["anew"] = any(name != line and until < start <= until + 1_500_000 for name, start in begun.items())
     return [one for one in pauses.values() if one["asked"] and one["said"]]
 
 
@@ -64,7 +70,7 @@ def report(some, out=print):
     out(f"{len(some)} pauses the mind answered for, {len(told)} with the sound's number; of these the mind called {len(done)} done\n")
     if not done:
         return out("nothing to hold against each other: NOT COUNTED")
-    out("| sure by the sound, of 100 | pauses | done · in the middle · nobody knows | went on | **newly cut** | of them in the lamp's own lines | the mind's done came later by, ms: middle · nine in ten |\n|---|---:|---:|---:|---:|---:|---:|")
+    out("| sure by the sound, of 100 | pauses | done · in the middle · nobody knows | went on | **newly cut** | of them a whole sentence | of them in the lamp's own lines | done, and a new line at once | the mind's done came later by, ms: middle · nine in ten |\n|---|---:|---:|---:|---:|---:|---:|---:|---:|")
     good, held = 0, None
     every, cut = 0, 0
     for low, high in SURE:
@@ -73,7 +79,7 @@ def report(some, out=print):
         new = [one for one in its if one["said"] != "done" and one["on"]]
         later = sorted(max(0, one["yes"] - one["told"]) for one in its if one["yes"] is not None)
         at = lambda share: f"{later[min(len(later) - 1, int(len(later) * share))]:.0f}" if later else "-"
-        out(f"| {low} to {high} | {len(its)} | {said['done']} · {said['in the middle']} · {said['nobody knows']} | {sum(one['on'] for one in its)} | {len(new)} | {sum(one['ours'] is True for one in new)} | {at(0.5)} · {at(0.9)} |")
+        out(f"| {low} to {high} | {len(its)} | {said['done']} · {said['in the middle']} · {said['nobody knows']} | {sum(one['on'] for one in its)} | {len(new)} | {sum(one['whole'] for one in new)} | {sum(one['ours'] is True for one in new)} | {sum(one['anew'] for one in its if one['said'] == 'done')} | {at(0.5)} · {at(0.9)} |")
         every, cut, good = every + len(its), cut + len(new), good + said["done"]
         if every >= 100 and not cut and 3 * good >= len(done):
             held = low
@@ -84,14 +90,14 @@ def test():
     line = lambda at, name, until=None, sure=None, **more: (at, "hearing/line", {"line": name, "words": "a secret", **({"until_us": until} if until else {}), **({"sound": {"finished": sure}} if sure is not None else {}), **more})
     pause = lambda at, name, until, said: (at, "call/pause", {"line": name, "until_us": until, "finished": said})
     rows = [line(1, "a", 100), line(5, "a", 100, 97), pause(6, "a", 100, "asked"), pause(400, "a", 100, "yes"), (410, "call/verdict", {"line": "a", "settled": True, "called": {"open": True}}),
-            line(1_000, "b", 200, 99), pause(1_300, "b", 200, "no"), (1_500, "hearing/turn", {"line": "b", "state": "resumed", "since_us": 260}), line(2_000, "b", 300, 40), pause(2_100, "b", 300, "no"), pause(2_900, "b", 300, "yes"),
+            line(1_000, "b", 200, 99, words="A secret.", start_us=150), pause(1_300, "b", 200, "no"), (1_500, "hearing/turn", {"line": "b", "state": "resumed", "since_us": 260}), line(2_000, "b", 300, 40), pause(2_100, "b", 300, "no"), pause(2_900, "b", 300, "yes"),
             line(3_000, "c", 400), pause(3_100, "c", 400, "yes"), line(4_000, "d", 500, 99)]
     some = lay_out(rows)
     assert [(one["line"], one["sure"], one["said"], one["on"], one["ours"]) for one in some] == [("a", 97, "done", False, True), ("b", 99, "in the middle", True, None), ("b", 40, "done", False, None), ("c", None, "done", False, None)], some
     said = []
     report(some, said.append)
     text = "\n".join(said)
-    assert "4 pauses the mind answered for, 3 with the sound's number; of these the mind called 2 done" in text and "| 99 to 100 | 1 | 0 · 1 · 0 | 1 | 1 | 0 | - · - |" in text and "| 95 to 98 | 1 | 1 · 0 · 0 | 0 | 0 | 0 | 395 · 395 |" in text and "secret" not in text, text
+    assert "4 pauses the mind answered for, 3 with the sound's number; of these the mind called 2 done" in text and "| 99 to 100 | 1 | 0 · 1 · 0 | 1 | 1 | 1 | 0 | 0 | - · - |" in text and "| 95 to 98 | 1 | 1 · 0 · 0 | 0 | 0 | 0 | 0 | 1 | 395 · 395 |" in text and "secret" not in text, text
     assert "in no row" in said[-1]
     report([{**some[0], "sure": 99}] * 120 + [some[2]] * 60 + [{**some[1], "sure": 40}], said.append)
     assert "held from 50 on" in said[-1], said[-1]
