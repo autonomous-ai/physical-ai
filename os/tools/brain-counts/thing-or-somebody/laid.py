@@ -7,6 +7,9 @@ Where the pictures lie has been measured (Quiet 2, Reviewer 5, Look-up and Light
     python3 -B laid.py --dry FOLDER             fetches and makes the pictures, and says how far off the laid ones lie; asks nobody
     python3 -B laid.py --test
 
+**`--far`, 31 December, 11:50:** at 5, 8 and 10 %, with the room and the box alone, 436 calls. In the hour among people 16 of 34 thoughts about "a place" came as the head stood 5 to 10 % beside where it had looked before (`whose_new_place.py`), and from 5 % on that's another place to it (`SAME_PLACE`), of which it has no older picture.
+Would the two be one place, could they be laid on each other? The program looks for no way farther than 9 points of 160 (`CELL`), here it's 17. The bars are the same, for each shift by itself.
+
 The pictures are `in_fields.py`'s: two stills of a free recording with a standing camera, 22 s apart, of somebody who sits and talks. Each is cut to 700 by 525 out of 800 by 600, the second so much further to the side and up or down as the head would have gone, and made 320 wide, as the lamp's are.
 
 **Only the 13 recordings whose camera stood still by itself** (`STILL`): in 30 of the 43 it had moved between the two stills, up to 8 points of 320 and more, which the lamp would know by its joints and nobody can tell the program here. Chosen by the picture's rim alone, before any call: of the points with an edge in the outer sixth
@@ -60,6 +63,7 @@ TURNS = {"moved": 3, "came": 2, "room": 2}
 ROOMS = ("colour-apple", "colour-walls", "colour-chair", "colour-sofa", "colour-room", "colour-seat", "dark-bunk", "dark-kitchen", "dark-bed", "dark-washer", "dark-window", "dark-desk", "dark-wine", "dark-keyboard", "where-keys-laptop", "where-glasses-laptop", "where-camera", "where-scissors-sewing", "where-scissors-cards", "none-keys-desk")
 GRAIN = 4
 SHIFTS, PART, FROM = (0, 2, 5), (700, 525), (50, 38)
+FAR, FAR_CELL = (0, 5, 8, 10), 18
 # Of `both.rs`: the smaller picture, how near a point's light must come, and how far the joints and the picture may be apart.
 WIDE, HIGH, FITS, OFF, CELL = 160, 120, 5, 2, 10
 STEPS = [round(255 * math.log1p(light / 30) / math.log1p(255 / 30)) for light in range(256)]
@@ -124,6 +128,16 @@ def gone(number, share):
     return across * (-1) ** number, round(across * 0.4) * (-1) ** (number // 2)
 
 
+def begins(move):
+    """Where the older one is cut from. As far as the margins let it from the middle; the farther ones want both margins."""
+    return tuple(at if 0 <= at + by <= most - part else (most - part - by) // 2 for at, by, most, part in zip(FROM, move, (800, 600), PART))
+
+
+def farther():
+    global SHIFTS, CELL
+    SHIFTS, CELL = FAR, FAR_CELL
+
+
 def grained(rows, seed):
     """A camera's grain, the same for the three colours of a point."""
     draw = random.Random(seed)
@@ -141,8 +155,9 @@ def pair(rows, turn, share, folder, name, grain=False):
     """(the older one, the newer one, each as a JPEG; the same laid; how far off they lie then, in points of 320)."""
     move, out = gone(turn, share), []
     # Has the head not gone, both are of where it would have gone to: so there are as many pairs of that, too.
+    first = begins(gone(turn, share or SHIFTS[-1]))
     for which, (x, y) in zip(("older", "newer"), ((0, 0), move) if share else (gone(turn, SHIFTS[-1]),) * 2):
-        left, top = FROM[0] + x, FROM[1] + y
+        left, top = first[0] + x, first[1] + y
         part = [row[3 * left:3 * (left + PART[0])] for row in rows[which][top:top + PART[1]]]
         small = pictures._shrunk(*PART, part, WHOLE, SMALL)
         out.append(written(grained(small, f"{name}-{which}") if grain else small, folder, f"{name}-{which}", 75))
@@ -236,7 +251,7 @@ def verdict(sums, wanted):
         for share in SHIFTS[1:]:
             laid = n((case, share, "laid"), "find")
             out.append((f"2. {case}, laid at {share} %: {laid} finds, at rest {at_rest}", ("held" if laid <= at_rest + 3 else "MISSED") if shows else "no verdict"))
-    for share in SHIFTS[1:] if ("came", 2, "laid") in wanted else ():
+    for share in SHIFTS[1:] if ("came", SHIFTS[1], "laid") in wanted else ():
         laid, plain = (n(("came", share, how), "named") for how in ("laid", "as it is"))
         out.append((f"3. the box at {share} %: laid {laid}, as it is {plain}", "held" if laid >= 23 and laid >= plain - 2 else "MISSED"))
     for how in ("as it is", "laid"):
@@ -301,6 +316,8 @@ def test():
     assert sums() == ["yes", *["held"] * 6]
     assert sums(wanted=room_too) == ["yes", "held", "held"] * 2 + ["held"] * 4 and sums(wanted={key: many for key, many in room_too.items() if key[0] != "moved"}) == ["yes", *["held"] * 6]
     # As wide as the lamp's own cut ones are: written and read again it is the same picture, and its colours are in their places.
+    assert [begins(gone(n, 5)) for n in range(4)] == [FROM] * 4, "the first count's pictures stay as they were"
+    assert all(0 <= at <= most - part and 0 <= at + by <= most - part for n in range(4) for share in FAR for at, by, most, part in zip(begins(gone(n, share)), gone(n, share), (800, 600), PART))
     with tempfile.TemporaryDirectory() as folder:
         for wide in (313, 314, 315, 316):
             rows = [bytes(value for x in range(wide) for value in ((30, 30, 200) if x > 200 else (60, 160, 60))) for _ in range(20)]
@@ -322,17 +339,27 @@ def test():
         def refused(*_):
             raise urllib.error.HTTPError("", 403, "", None, None)
         assert run(asks, refused)[1]
+    farther()
+    far = {("came", share, how): 26 for share in FAR[1:] for how in ("as it is", "laid")}
+    far.update({("room", share, how): 40 for share in FAR for how in ("as it is", "laid") if share or how == "as it is"})
+    assert sum(far.values()) == 436 and sums(wanted=far) == ["yes", *["held"] * 3, *["held"] * 3, "held", "held"] and sums(wanted=far, laid=6)[1:4] == ["MISSED"] * 3
+    older, newer = room(0, 0, 120), room(30, 12, 140)
+    assert lies(older, newer, (14, 6), OFF) == (30, 12), lies(older, newer, (14, 6), OFF)
     print("\ntest: green")
 
 
 def main():
     given = argparse.ArgumentParser()
     given.add_argument("--dry", type=pathlib.Path)
+    given.add_argument("--far", action="store_true")
     given.add_argument("--cases", default=",".join(TURNS))
     given.add_argument("--test", action="store_true")
     given = given.parse_args()
     if given.test:
         return test()
+    if given.far:
+        farther()
+        given.cases = "came,room"
     chosen = given.cases.split(",")
     if set(chosen) - set(TURNS):
         sys.exit(f"no such case: {set(chosen) - set(TURNS)}")
