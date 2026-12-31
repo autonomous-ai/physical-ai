@@ -59,12 +59,16 @@ def count(rows, inside=lambda at: True):
                 names[str(body.get("id"))] = attends.get("what")
         elif topic == "body/gaze_command" and isinstance(body.get("thing"), dict):
             sent.append((at, body["thing"]["x"], body["thing"]["y"]))
-    last = said = None
+    # When its place was last told of a newer picture, though it is the same.
+    last = said = told_at = seen_us = None
     for at, topic, body in rows:
         attends = body.get("attends") if topic == "mind/state" else None
         if not attends or attends.get("to") != "thing" or not attends.get("at"):
             continue
         place = attends["at"]["x"], attends["at"]["y"]
+        before_at = told_at
+        if seen_us != attends.get("seen_at_us"):
+            told_at, seen_us = at, attends.get("seen_at_us")
         if last and (last["step"], last["place"]) == (attends["step"], place):
             continue
         # Between two answers the place breathes with the lamp and comes back to the answer's own numbers: that is no new one (print 1349: 116 for 70 calls).
@@ -72,7 +76,7 @@ def count(rows, inside=lambda at: True):
         # Its picture was taken so long before it was said: both on the lamp's own clock, if the message has the time.
         said_us = body.get("at_us")
         taken = at - (said_us - attends["seen_at_us"]) / 1_000 if said_us and attends.get("seen_at_us") else at - 600
-        one = {"at": at, "step": attends["step"], "place": place, "pose": pose_at(times, poses, taken), "asked": by_model}
+        one = {"at": at, "step": attends["step"], "place": place, "pose": pose_at(times, poses, taken), "asked": by_model, "before_at": before_at}
         if by_model:
             said = attends["step"], place
             answers.append((one, last))
@@ -89,12 +93,15 @@ def count(rows, inside=lambda at: True):
             why = OTHER_WORDS if words(names.get(before["step"])) & words(names.get(one["step"])) else ANOTHER
         else:
             why = DIFFERENT if same_stand or not (one["pose"] and before["pose"]) else TURNED
-        told = None
+        told = off = None
         if before and why != ANOTHER and one["pose"] and before["pose"]:
             (yaw, down), (yaw_was, down_was) = aim(one["pose"]), aim(before["pose"])
-            told = max(abs(one["place"][0] - before["place"][0] - ACROSS * (yaw - yaw_was) / WIDE), abs(one["place"][1] - before["place"][1] - DOWN * (down - down_was) / HIGH)) >= SAME
+            off = max(abs(one["place"][0] - before["place"][0] - ACROSS * (yaw - yaw_was) / WIDE), abs(one["place"][1] - before["place"][1] - DOWN * (down - down_was) / HIGH))
+            told = off >= SAME
         went = any(one["at"] <= at < until and abs(x - (2 * one["place"][0] - 1)) < 0.003 and abs(y - (2 * one["place"][1] - 1)) < 0.003 for at, x, y in sent)
-        out.append({"why": why, "new": told, "sent": went})
+        # Whether only the head and the base have turned since, so that the joints can say where it lies now.
+        arm = bool(before and one["pose"] and before["pose"]) and moved(before["pose"], {**one["pose"], "base_yaw": before["pose"]["base_yaw"], "head_pitch": before["pose"]["head_pitch"]}) <= SAME
+        out.append({"why": why, "new": told, "sent": went, "at": one["at"], "since": one["before_at"], "off": off, "arm_stands": arm})
     return out, sum(inside(at) and topic == "thought/step" and (body.get("attends") or {}).get("to") == "thing" for at, topic, body in rows), seen
 
 
