@@ -143,6 +143,30 @@ impl Other { fn x(self) { self.said() } }
 '''
         self.assertEqual(inputs.by_own_functions([code], of), {"a/voice", "a/room"})
 
+    def test_a_helper_is_found_in_a_list_of_names_too(self):
+        helpers = {("name", "own", "Voice"): {"a/line"}, ("name", "own", "Other"): {"a/other"}, ("name", "hear", "listen"): {"a/ear"}}
+        for code in ("use pai_name::{\n    hear::listen,\n    own::{self, Voice},\n};\n", "use pai_name::own::{self, Voice};\nuse pai_name::hear::listen;\n"):
+            self.assertEqual(inputs.by_helpers(code, helpers), {"a/line", "a/ear"})
+        by_module = "use pai_name::{\n    own::{self, take},\n    said::GAP,\n};\nfn on() { own::Voice::on(bus) }\n"
+        self.assertEqual(inputs.by_helpers(by_module, helpers), {"a/line"})
+        self.assertEqual(inputs.by_helpers("fn told(line: &pai_msgs::SaidLine) {}", helpers), set())
+
+    def test_a_topic_with_a_name_of_its_own_and_the_folder_of_everybody(self):
+        code = """
+fn from(bus: &Bus, topic: &str, kind: &str) -> io::Result<Subscriber> {
+    bus.subscribe_typed(topic, "a", kind)
+}
+fn new() {
+    let (pages, changed) = (Pages::TOPIC, Changed::TOPIC);
+    from(bus, pages, Pages::TYPE);
+    from(bus, changed, Changed::TYPE);
+}
+"""
+        of = {"Pages": "a/pages", "Changed": "a/changed", "Other": "a/other"}
+        self.assertEqual(inputs.by_own_functions([code], of), {"a/pages", "a/changed"})
+        folder = "fn all() {\n    std::fs::read_dir(self.root().join(pai_msgs::PEOPLE_TOPICS));\n}\n"
+        self.assertEqual(inputs.by_own_functions([folder], of), {inputs.PEOPLE})
+
     def test_code_behind_a_module_of_tests_is_looked_at(self):
         code = "#[cfg(test)]\nmod x;\nfn a() {}\n#[cfg(test)]\nmod tests {\n    fn b() {\n    }\n}\nfn c() {}\n"
         self.assertEqual(inputs.TESTS.sub("", code), "fn a() {}\nfn c() {}\n")
