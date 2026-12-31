@@ -16,6 +16,9 @@ by, the film is **no play**, and not a miss. *That goes by the ear's clock and t
 And it can't see a sound that is a whole turn late where they take turns like a clock: no such film (Light, 8237828368). How many of the sheet's turns were heard at all stands beside it: a loudspeaker too soft for the ear is no fault of the lips.
 **A film counts once:** the same sheet twice, or two plays that lie over each other, are refused.
 **Bars, from before any run:** right 9 of 10 of those told, ten told at least. Of the lines of somebody out of view, ten at least, a face told in at most 1 of 10.
+**How well the lips fitted** stands beside each line (Stage, 8241949266 on #13331): the mean over its own seconds, as `speaker.rs` takes it, of who talks and of the one who doesn't; of somebody out of view, the better one of the two in it. No bar of the
+lamp's is in it: of the lines in which both were read, did who talks fit better? In 9 of 10 the lips tell the two apart, and a miss is the rule's that goes by them; in fewer than 7 of 10 they don't, and it's the sound, the picture or the model; between them,
+or with fewer than ten lines, it isn't said.
 **What it can't show:** where a voice comes from, as all of it comes from one loudspeaker; nor a line said to the lamp. A miss here is one, a pass isn't yet two people in front of it."""
 import argparse
 import base64
@@ -116,7 +119,7 @@ def off(sheet, begins):
 
 
 def judge(rows, told, plays):
-    """For each film (its first picture's clock, how far out of step, [(clock, who talks, how, told in time)], how many turns its sheet has, how many of them a line was heard in), over `plays`, [(clock in ms, sheet, the same moment on the bus's clock in us or None)]."""
+    """For each film (its first picture's clock, how far out of step, [(clock, who talks, how, told in time, {side: how well its lips fitted, over how many seconds})], how many turns its sheet has, how many of them a line was heard in), over `plays`, [(clock in ms, sheet, the same moment on the bus's clock in us or None)]."""
     rows, _ = day_of.one_clock([row for row in rows if row[1] is not None])
     day = day_of.Day(rows)
     if day.offset is None:
@@ -154,7 +157,8 @@ def judge(rows, told, plays):
             if name in settled:
                 by = settled[name][0] + lost_where.LATE_MS - 1
                 soon = any(lost_where.stood_since(sorted(one), by) is not None for one in (told.get(name, ()), entries.get(name, ())))
-            found.append((begin, who, how, soon))
+            fits = {side: right_face.fitted(day, where, side, start_us, start_us + ms * 1000) for side in OTHER}
+            found.append((begin, who, how, soon, fits))
         films.append((zero, off(sheet, begins), sorted(found, key=lambda one: one[0]), len(sheet), len(heard)))
     return films
 
@@ -168,7 +172,7 @@ def show(films):
         print(f"| {clock(zero)} | {turns} | {heard} | {len(found)} | {'not known' if shift is None else f'{shift / 1000:+.1f} s'} | {'counts' if plays else '**no play**'} |")
         good += found if plays else []
     print("\n| clock | who talks | the face told | in time |\n|---|---|---|---|")
-    for at, who, how, soon in good:
+    for at, who, how, soon, _ in good:
         print(f"| {clock(at)} | {who or 'two, or not on the sheet: counts for nobody'} | {'' if not who else how if how in (RIGHT, NOT_TOLD) else f'**{how}**'} | {'' if not who or how == NOT_TOLD else 'never settled' if soon is None else 'yes' if soon else 'no'} |")
     seen = [one for one in good if one[1] in OTHER]
     hows = [one[2] for one in seen]
@@ -177,14 +181,42 @@ def show(films):
     held = right * 10 >= told * 9
     word = ("too few told" if told < ENOUGH else right_face.SIDES if silent * 10 >= told * 9 else
             right_face.GUESSED if held and any(n * 10 >= told * 9 for n in lucky.values()) else "held" if held else "missed")
-    soon = sum(how == RIGHT and early is True for _, _, how, early in seen)
+    soon = sum(how == RIGHT and early is True for _, _, how, early, _ in seen)
     away = [one for one in good if one[1] == AWAY]
     named = sum(one[2] != NOT_TOLD for one in away)
     beside = "too few lines" if len(away) < ENOUGH else "held" if named * 10 <= len(away) else "missed"
     print(f"\n**somebody in view talks:** {len(seen)} lines, a face told for {told}: right {right}, the silent one {silent}, can't be placed {hows.count(NOWHERE)}. **{word}**")
     print(f"beside it, right and in time: {soon} of {len(seen)}\na lamp that only guesses, on the same lines: " + ", ".join(f"{what} {n}" for what, n in lucky.items()))
     print(f"**somebody out of view talks:** {len(away)} lines, a face told for {named}. **{beside}**\nlines that count for nobody: {sum(one[1] is None for one in good)}")
+    show_lips(good)
     return told, right, silent, word, soon, len(away), named, beside
+
+
+def show_lips(good):
+    """Each line's lips, and whether they tell who talks from who doesn't; returns (lines with both read, in how many who talks fitted better, the word)."""
+    clock = lambda at: f"{datetime.datetime.fromtimestamp(at / 1000, day_of.ZONE):%H:%M:%S}"
+    say = lambda one: "not read" if not one else f"{one[0]:.2f} over {one[1]} s"
+    middle = lambda all_: f"{statistics.median(all_):.2f} ({len(all_)} lines)" if all_ else "none read"
+    own, other, wrong, both = [], [], [], []
+    print("\n| clock | who talks | the lips of who talks | of who doesn't |\n|---|---|---:|---:|")
+    for at, who, _, _, fits in good:
+        if not who:
+            continue
+        mine = fits[who] if who in OTHER else None
+        silent = fits[OTHER[who]] if who in OTHER else max(filter(None, fits.values()), default=None)
+        print(f"| {clock(at)} | {who} | {say(mine) if who in OTHER else 'out of view'} | {say(silent)} |")
+        if who == AWAY:
+            wrong += [silent[0]] if silent else []
+            continue
+        own += [mine[0]] if mine else []
+        other += [silent[0]] if silent else []
+        both += [mine[0] > silent[0]] if mine and silent else []
+    better = sum(both)
+    word = ("too few lines with both read" if len(both) < ENOUGH else "the lips tell them apart: a miss is the rule's" if better * 10 >= len(both) * 9 else
+            "the lips don't tell them apart: the sound, the picture or the model" if better * 10 < len(both) * 7 else "not clear")
+    print(f"\nhow well the lips fitted, in the middle: who talks {middle(own)} · who sits silent beside them {middle(other)} · the better one in view while somebody out of view talks {middle(wrong)}")
+    print(f"who talks fitted better in {better} of {len(both)}. **{word}**")
+    return len(both), better, word
 
 
 def test():
@@ -213,8 +245,8 @@ def test():
     # Mixed, so that neither the last one again nor the other one each time passes.
     order = [LEFT, LEFT, RIGHT_SIDE, RIGHT_SIDE, RIGHT_SIDE, LEFT, RIGHT_SIDE, LEFT, LEFT, RIGHT_SIDE, RIGHT_SIDE, LEFT] + [AWAY] * 10
 
-    def play(names, shift=0, unsettled=(), late=(), flip=False, unheard=(), by_bus=False):
-        """Ten seconds a stretch; `names[n]` is the side whose face is told, or None."""
+    def play(names, shift=0, unsettled=(), late=(), flip=False, unheard=(), by_bus=False, lips=None):
+        """Ten seconds a stretch; `names[n]` is the side whose face is told, or None; `lips(n)` how well the left one's fit and the right one's."""
         rows, told, said = [(zero - 100, day_of.ACT, {"at_us": (zero - 100) * 1000 - host})], {}, {}
         people = [{"track": f"t{who}", "face": {"n": who, "ids": [f"f{who}"]}} for who in (1, 2, 3)]
         sheet = [(n * 10_000, n * 10_000 + 2000, OTHER.get(who, who) if flip else who) for n, who in enumerate(order)]
@@ -223,7 +255,8 @@ def test():
                 continue
             at, name = zero + n * 10_000 + shift, f"l{n}"
             for late_ms in range(0, 2000, 250):
-                rows.append((at + late_ms, day_of.FACES, {"faces": [{"id": f"f{who}", "xmin": x, "xmax": x + .1, "ymin": .2, "ymax": .5} for who, x in ((1, .1), (2, .5))]}))
+                read = lambda who: {"speaking": {"lips": {"fit": lips(n)[who - 1], "end_us": (at + 1000 + late_ms // 1000 * 1000) * 1000 - host}}} if lips else {}
+                rows.append((at + late_ms, day_of.FACES, {"faces": [{"id": f"f{who}", "xmin": x, "xmax": x + .1, "ymin": .2, "ymax": .5, **read(who)} for who, x in ((1, .1), (2, .5))]}))
             rows.append((at + 2000, day_of.LINE, {"line": name, "final": True, "words": "x", "start_us": at * 1000 - host, "sound": {"for_ms": 2000}}))
             if n not in unsettled:
                 rows.append((at + 2100, day_of.VERDICT, {"line": name, "at_us": (at + 2100) * 1000 - host, "settled": True}))
@@ -232,7 +265,7 @@ def test():
             rows.append((at + (4000 if n in late else 2200), day_of.WORLD, {"people": people, "said": dict(said)}))
         films = judge(sorted(rows, key=lambda row: row[0]), told, [(zero + 150, sheet, zero * 1000 - host) if by_bus else (zero, sheet, None)])
         assert films[0][3:] == (len(order), len(order) - len(unheard)) or shift > 1000, films[0][3:]
-        return show(films)
+        return show_lips([one for film in films for one in film[2]]) if lips else show(films)
     true = [who if who != AWAY else None for who in order]
     but = lambda **other: [other.get(f"n{n}", who) for n, who in enumerate(true)]
     assert play(true) == (12, 12, 0, "held", 12, 10, 0, "held")
@@ -258,6 +291,12 @@ def test():
     assert play([LEFT if who else None for who in true])[3] == "missed"
     assert play(true, unheard=(0, 1, 2))[:4] == (9, 9, 0, "too few told")
     assert play(true, unsettled=(0, 1), late=(2,))[3:5] == ("held", 9)
+    # The lips beside it: better on the side that talks, as good as a coin, and with too few read. What the lamp named changes nothing in it.
+    fit = lambda right_in: lambda n: (1.0, -1.0) if (order[n] == LEFT) == (n < right_in) else (-1.0, 1.0)
+    apart_, coin = "the lips tell them apart: a miss is the rule's", "the lips don't tell them apart: the sound, the picture or the model"
+    assert play(true, lips=fit(12)) == (12, 12, apart_) and play([None] * len(order), lips=fit(11)) == (12, 11, apart_)
+    assert play(true, lips=fit(6)) == (12, 6, coin) and play(true, lips=fit(9)) == (12, 9, "not clear")
+    assert play(true, lips=fit(12), unheard=(0, 1, 2)) == (9, 9, "too few lines with both read")
     print("\nthe script's own test: green")
 
 
