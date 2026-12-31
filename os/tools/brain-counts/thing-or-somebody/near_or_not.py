@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """One line more in the look, `near`: is somebody at the desk it stands on, if only by an arm? (Brain Loop's page, `fce081a14d`; 8244244512 and 8244249702 on #13331, 31 December: a person sat down at the lamp's own desk, it saw an arm and a sleeve, and for it nobody was there.)
 
-    URL=… KEY=… python3 -B near_or_not.py FOLDER [FOLDER …] [--only near|cost] [--words desk|reach|nearest]     FOLDER: `NAME.mp4`, as `films/arms`, `films/moves` and, for the cost, the three of `a_second_look.py` make them; needs ffmpeg
+    URL=… KEY=… python3 -B near_or_not.py FOLDER [FOLDER …] [--only near|cost] [--words desk|reach|nearest] [--place seen|last|itself]     FOLDER: `NAME.mp4`, as `films/arms`, `films/moves` and, for the cost, the three of `a_second_look.py` make them; needs ffmpeg
     python3 -B near_or_not.py --from PRINT
     python3 -B near_or_not.py --test
 
@@ -35,6 +35,10 @@ LINES = {
     "nearest": 'near: how close to you the nearest person is {}: "yes, in reach" for whoever could touch you or the desk you stand on, also if you see no more of them than an arm, a sleeve or a hand; "no, further back" for whoever is at another desk or table or elsewhere in the room; or "no, nobody"',
 }
 WORDS = ["desk"]
+# Where the line stands: behind `seen`, as in `ecb799f106`, where it cost ten dangers of nineteen (print 4665); `last`, behind `hurt`; or `itself`, a question of its own about the
+# newest picture alone, which costs the look nothing.
+PLACES, PLACE = ("seen", "last", "itself"), ["seen"]
+ITSELF = "You are a small robot lamp on someone's desk, and this picture is what you see now.\nAnswer in one line, with its label:\n"
 FORMS, WAYS = ("alone", "beside"), ("today", "near")
 SHAPE = "scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,scale=320:-2"
 NEAR = re.compile(r"^near · (arms|seen|nobody|far) · (\S+) · (alone|beside) · (yes|no|\?) · ([\d.]+) s · ")
@@ -49,16 +53,25 @@ def the_line(words, many):
 
 def pages(way):
     """{how many pictures: the page}: the build's own, and Brain Loop's line in it."""
-    out = {}
+    if way == "near" and PLACE[0] == "itself":
+        return dict.fromkeys((1, 2), ITSELF + the_line(WORDS[0], 1))
+    out, last = {}, PLACE[0] == "last"
     for many, name, count, more, line in ((1, "describe.md", "three", "four", the_line(WORDS[0], 1)), (2, "describe-again.md", "seven", "eight", the_line(WORDS[0], 2))):
         page = (hurt.OS / "deploy/robots/lamp/thought" / name).read_text(encoding="utf-8").strip()
         if way == "near":
-            behind = re.findall(r"^seen: .*$", page, re.M)[0]
-            for old, new in [(f"Answer in {count} lines", f"Answer in {more} lines"), (behind, f"{behind}\n{line}")] + [("still say next and hurt", "still say near, next and hurt")] * (many == 2):
+            behind = re.findall(r"^hurt: .*$" if last else r"^seen: .*$", page, re.M)[0]
+            for old, new in [(f"Answer in {count} lines", f"Answer in {more} lines"), (behind, f"{behind}\n{line}")] + [("still say next and hurt", "still say next, hurt and near" if last else "still say near, next and hurt")] * (many == 2):
                 assert page.count(old) == 1, "the page has changed: " + old
                 page = page.replace(old, new)
         out[many] = page
     return out
+
+
+def asks(page, shown):
+    """What is sent: the page, the words before the pictures, the pictures. By itself it's asked of the newest alone, so `beside` asks the same once more."""
+    if PLACE[0] == "itself":
+        shown = shown[-1:]
+    return page[len(shown)], hurt.WORDS if len(shown) == 2 else "What you see now:", shown
 
 
 def jpeg(source, at=None, darker=False):
@@ -125,7 +138,7 @@ def run(jobs, ask):
                 return None
             began = time.monotonic()
             try:
-                return ask(page["near" if what == "near" else way][len(shown)], hurt.WORDS if len(shown) == 2 else "What you see now:", shown), time.monotonic() - began
+                return ask(*(asks(page["near"], shown) if what == "near" else (page[way][len(shown)], hurt.WORDS if len(shown) == 2 else "What you see now:", shown))), time.monotonic() - began
             except urllib.error.HTTPError as error:
                 if error.code < 500 and error.code != 429:
                     ended.append(error.code)
@@ -212,7 +225,18 @@ def test():
         for many, when in ((1, "right now"), (2, "in the newer picture")):
             page = pages("near")[many]
             assert page.count("\nnear: ") == 1 and when in the_line(words, many) and "{}" not in page and the_line(words, many) in page
-    WORDS[0] = "desk"
+    for PLACE[0], order in (("last", "seen next hurt near"), ("seen", "seen near next hurt")):
+        for many in (1, 2):
+            page, was = pages("near")[many], pages("today")[many]
+            assert [found for found in re.findall(r"^(\w+): ", page, re.M) if found in order.split()] == order.split() and len(page) - len(was) - len(the_line("nearest", many)) < 12, page
+    PLACE[0] = "last"
+    assert "still say next, hurt and near" in pages("near")[2] and pages("near")[1].endswith(the_line("nearest", 1)) and pages("today")[1] in pages("near")[1].replace("four lines", "three lines")
+    PLACE[0] = "itself"
+    assert asks(pages("near"), ("a", "b")) == asks(pages("near"), ("b",)) == (ITSELF + the_line("nearest", 1), "What you see now:", ("b",))
+    PLACE[0], WORDS[0] = "seen", "desk"
+    assert asks({2: "p"}, ("a", "b")) == ("p", hurt.WORDS, ("a", "b"))
+    # Behind `hurt` it is read as before, and `hurt` as well.
+    assert (is_near("hurt: badly, they fell\nnear: yes"), second.says("hurt: badly, they fell\nnear: yes"), second.says("hurt: not at all; nobody\nnear: no")) == ("yes", "badly", "not")
     assert [is_near(f"near: {text}") for text in ("yes, in reach", '"no, further back"', "no, nobody")] == ["yes", "no", "no"]
 
     # A whole answer, as our Qwen gives it, is read alike with the new line and without.
@@ -255,9 +279,12 @@ def main():
     given.add_argument("--only", choices=("near", "cost"))
     given.add_argument("--from", dest="printed", type=pathlib.Path)
     given.add_argument("--words", choices=LINES, default="desk", help="which form of the line")
+    given.add_argument("--place", choices=PLACES, default="seen", help="where the line stands")
     given.add_argument("--test", action="store_true")
     given = given.parse_args()
-    WORDS[0] = given.words
+    WORDS[0], PLACE[0] = given.words, given.place
+    if given.place == "itself" and given.only != "near" and not given.test:
+        sys.exit("by itself it stands in no page: --only near")
     if given.test:
         return test()
     if given.printed:

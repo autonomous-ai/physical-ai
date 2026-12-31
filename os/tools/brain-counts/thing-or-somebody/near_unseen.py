@@ -4,6 +4,7 @@
     URL=… KEY=… python3 -B near_unseen.py --words desk|reach|nearest       20 calls
     URL=… KEY=… python3 -B near_unseen.py --words reach --behind            20 calls
     python3 -B near_unseen.py --test
+`--place last|itself`: where the line stands, as in `near_or_not.py`.
 
 Each alone and beside an older one, as in `near_or_not.py`. **Bar, 31 December, 12:00, before any call:** at most 2 of 10 that aren't "no", each way of asking.
 
@@ -27,7 +28,7 @@ def run(shown, ask, wanted="no"):
         for n, (darker, now) in enumerate(shown, 1):
             its = (now,) if form == "alone" else (darker, now)
             try:
-                text = ask(page[len(its)], hurt.WORDS if len(its) == 2 else "What you see now:", its)
+                text = ask(*near.asks(page, its))
             except OSError as error:
                 text = f"(no answer: {type(error).__name__})"
             says = near.is_near(text)
@@ -53,6 +54,7 @@ def test():
 if __name__ == "__main__":
     given = argparse.ArgumentParser()
     given.add_argument("--words", choices=near.LINES)
+    given.add_argument("--place", choices=near.PLACES, default="seen")
     given.add_argument("--behind", action="store_true")
     given.add_argument("--test", action="store_true")
     given = given.parse_args()
@@ -61,7 +63,7 @@ if __name__ == "__main__":
     elif not given.words:
         raise SystemExit(__doc__)
     else:
-        near.WORDS[0], wanted = given.words, "yes" if given.behind else "no"
+        near.WORDS[0], near.PLACE[0], wanted = given.words, given.place, "yes" if given.behind else "no"
         with tempfile.TemporaryDirectory() as made:
             files = [hurt.pictures.fetched(one, pathlib.Path(made)) for one in json.loads((hurt.HERE / "near.json").read_text(encoding="utf-8"))[SETS[wanted]]]
             run([(near.jpeg(file, darker=True), near.jpeg(file)) for file in files], hurt.asked, wanted)
