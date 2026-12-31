@@ -113,6 +113,58 @@ fn what_was_said_before_its_ears_opened_begins_the_line_and_stays_here() {
     assert!(line.words.is_some_and(|words| words.contains("words")));
 }
 
+/// Nor in a language that only the better reader can: asleep it is given nothing, and the room's own finds the name. Once the line was for
+/// the lamp, it is read by who can.
+#[test]
+fn a_sleeping_lamp_in_another_language_hears_its_name_and_gives_the_better_reader_nothing() {
+    for awake_first in [false, true] {
+        let (mut room, _says) = asleep(if awake_first {
+            "name-vi-awake"
+        } else {
+            "name-vi"
+        });
+        let bus = Bus::new(&room.root).unwrap();
+        let mut setup = bus
+            .publisher_declared(SetupLanguage::TOPIC, &SetupLanguage::declaration(), "setup")
+            .unwrap();
+        let set = SetupLanguage::of_text(Some("vi"));
+        setup.publish_json(monotonic_us(), &set).unwrap();
+        if awake_first {
+            // As a home goes: the better reader has heard a line, its connections stand ready, and then the lamp falls asleep.
+            room.senses.lock().unwrap().open = Some(true);
+            gate(&room.senses);
+            thread::sleep(Duration::from_millis(300));
+            room.hears(1_000, true);
+            assert_eq!(
+                room.over_in_quiet().sound.unwrap().heard_by,
+                Some(HeardBy::Nova)
+            );
+            room.senses(false);
+            thread::sleep(Duration::from_millis(300));
+        }
+        let until_us = room.pricks_up(0.6);
+        while room.better.try_recv().is_ok() {}
+        room.slept_through(
+            until_us,
+            &[(None, 900), (Some(ITS_NAME), 1_050), (Some(1), 50)],
+        )
+        .unwrap();
+        room.hears(700, true);
+        let line = room.over_in_quiet();
+        // Asleep no word is told of a line without the name.
+        assert!(line.words.is_some(), "its name wasn't found: {line:?}");
+        assert_eq!(line.sound.unwrap().heard_by, Some(HeardBy::Parakeet));
+        thread::sleep(Duration::from_millis(400));
+        assert!(room.better.try_recv().is_err(), "heard outside");
+        assert!(room.asked.try_recv().is_err(), "read outside");
+        room.called(&line.line);
+        let again = room.runtime.block_on(async {
+            tokio::time::timeout(Duration::from_secs(3), room.asked.recv()).await
+        });
+        assert_eq!(again.unwrap().unwrap().1, "vi");
+    }
+}
+
 /// The same line, and nobody has said yet whom it was for: no sound of it was sent to be read whole, also where the room's own reader
 /// breaks off. Once it was for the lamp, it is.
 #[test]
@@ -639,6 +691,44 @@ fn awake_a_name_that_only_the_piece_has_goes_with_the_line() {
         assert_eq!(line.check(), Ok(()));
         let words = line.words.expect("they spoke");
         assert!(!pai_msgs::address::has_name(&words), "{name}: {words}");
+        assert_eq!(line.sound.unwrap().named, named, "{name}");
+    }
+}
+
+/// The first sign comes when most of "Hey Lamp" is said. Told that it was a greeting with the name, the ear takes its beginning for the caller's
+/// own, and the piece is read; not after two seconds of speech. Not told so, it is as before: somebody spoke.
+#[test]
+fn awake_the_beginning_of_a_greeting_is_nobody_who_spoke_before() {
+    for (name, sign_ms, greeted, named) in [
+        ("greeting-own", 1_200, Some(true), true),
+        ("greeting-late", 2_500, Some(true), false),
+        ("greeting-untold", 1_200, None, false),
+    ] {
+        let (mut room, _says) = asleep(name);
+        room.senses(true);
+        let begins_us = room.clock.unwrap();
+        room.voice = ITS_NAME;
+        // The piece ends a little behind the sign, and the test's reader writes the name only where all of it is this voice.
+        room.hears(sign_ms + 600, true);
+        room.voice = called_beside::RADIO;
+        room.hears(600, true);
+        let bus = Bus::new(&room.root).unwrap();
+        let mut names = bus
+            .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")
+            .unwrap();
+        let now_us = room.clock.unwrap();
+        let heard = NameHeard {
+            hearing: begins_us + sign_ms * 1_000,
+            score: 0.6,
+            ago_ms: u32::try_from((now_us - begins_us) / 1_000 - (sign_ms + 200)).unwrap(),
+            rising: false,
+            greeted,
+        };
+        thread::sleep(Duration::from_millis(300));
+        names.publish_json(now_us, &heard).unwrap();
+        thread::sleep(Duration::from_millis(300));
+        room.hears(600, true);
+        let line = room.over_in_quiet();
         assert_eq!(line.sound.unwrap().named, named, "{name}");
     }
 }

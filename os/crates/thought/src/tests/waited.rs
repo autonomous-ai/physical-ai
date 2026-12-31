@@ -830,6 +830,46 @@ async fn air_waits_for_room() -> (std::sync::Arc<Picks>, Stream) {
     (model, stream)
 }
 
+/// A lamp that hears people and sees no face takes the room for empty. Nobody has gone there, so what they talked over is kept and begins once they
+/// pause: let go as "they went", it was thought of anew 19 times in an hour (#13331, 31 December). Did somebody come meanwhile and go, they have gone.
+#[tokio::test]
+async fn where_nobody_was_seen_nobody_went() {
+    let view = |speaking, nobody| View {
+        nobody_here: nobody,
+        ..stale(speaking, "stuffy")
+    };
+    for (came, kept) in [(false, true), (true, false)] {
+        let air = skill(
+            "stuffy-air",
+            "Says that the air is stale.",
+            &["stuffy"],
+            false,
+        );
+        let (_, mut stream) = Picks::stream(&["stuffy-air: they yawn"], &[air]);
+        let quiet = view(false, true);
+        let picks = picked(&mut stream, 60_000_000, &quiet, Fresh::default()).await;
+        assert_eq!(picks.len(), 1);
+        let mut fresh = no_room(&picks[0].act_request().unwrap().id);
+        fresh.did[0].what = "stuffy-air".into();
+        let none = picked(&mut stream, 62_000_000, &view(true, true), fresh).await;
+        assert!(none.is_empty());
+        for (at_s, nobody) in [(70, true), (130, !came), (190, true)] {
+            let none = picked(
+                &mut stream,
+                at_s * 1_000_000,
+                &view(true, nobody),
+                Fresh::default(),
+            )
+            .await;
+            assert!(none.is_empty(), "{at_s}");
+        }
+        let again = picked(&mut stream, 240_000_000, &quiet, Fresh::default()).await;
+        let same = |fit: &crate::stream::Fit| fit.act_request().unwrap().id.ends_with("-again-1");
+        assert_eq!(again.iter().any(same), kept, "{again:?}");
+        assert!(again.iter().all(same), "thought of anew: {again:?}");
+    }
+}
+
 /// Nobody was there for a moment, and somebody is again, with no word of anybody who came: no thought. Whoever does come has one.
 #[tokio::test]
 async fn that_somebody_is_there_again_begins_none() {
@@ -2063,6 +2103,217 @@ async fn a_warning_brings_along_what_the_look_said() {
     }
 }
 
+/// What a thought saw goes along with each thing it would say, in its own words and not as the model writes it there; is there no room for all of it, it is cut, and a danger goes before it. Shown no
+/// picture, it brings nothing: what it writes of one then it hasn't seen.
+#[tokio::test]
+async fn a_wish_brings_along_what_the_thought_saw() {
+    let long = "a man lies on the kitchen floor, ổ ".repeat(40);
+    for (saw, picture, danger) in [
+        ("a man lies on the kitchen floor", true, false),
+        ("a man lies on the kitchen floor", true, true),
+        (long.as_str(), true, true),
+        ("a man lies on the kitchen floor", false, false),
+    ] {
+        let says = format!(
+            "listening: nobody spoke\nseeing: {saw}\nthought: x\nactions:\n- talk: ask if he is okay {{\"seeing\": \"made up\"}}\n- look: left\n"
+        );
+        let model = Scripted::new(vec![Turn::says(&[&says]); 9]);
+        let mut stream = Stream::new(model, "opening".into()).marked("run");
+        let mut fresh = Fresh::default();
+        let hurt = crate::describe::Hurt {
+            at_us: 900_000,
+            next: "he can't get up ".repeat(if saw == long { 40 } else { 1 }),
+            who: "the man ".repeat(if saw == long { 80 } else { 1 }),
+            anew: true,
+        };
+        if danger {
+            fresh.hurts(&hurt);
+        }
+        if picture {
+            fresh.frames = vec![a_desk(1_000_000, 0, false)];
+        }
+        let mut out = stream.poll(1_000_000, &awake(), fresh);
+        out.extend(until_said(&mut stream, 2_000_000, &awake()).await);
+        let step = out.iter().find_map(|out| match out {
+            Out::Step(step, _) => Some(step),
+            _ => None,
+        });
+        let step = step.unwrap();
+        step.check().unwrap();
+        for act in crate::stream::act_requests(step, 2_000_000) {
+            act.check().unwrap();
+            let has = |name| {
+                act.action
+                    .args
+                    .get(name)
+                    .and_then(serde_json::Value::as_str)
+            };
+            let brought = has(pai_msgs::MindTalk::SEEING);
+            if act.action.kind != Kind::Talk || !picture {
+                assert_eq!(brought, None, "{:?}", act.action);
+                continue;
+            }
+            let brought = brought.unwrap();
+            let whole = step.answers.seeing.trim();
+            assert!(whole.len() > 25 && whole.starts_with(brought));
+            // Beside a long danger there is room for some of it.
+            assert_eq!(brought == whole, saw != long, "{brought}");
+            assert!(act.action.args.contains_key(pai_msgs::MindTalk::CHOSEN_US));
+            let told = danger.then(|| hurt.told());
+            assert_eq!(has(pai_msgs::MindTalk::HURTS), told.as_deref());
+        }
+    }
+}
+
+/// One goes and another comes into their place before the world has the place empty: nobody "arrives", and there are no more than before. By the eyes' word that it's plainly another face that begins a thought,
+/// once, also where that word comes some looks later. Two who sit there both and are seen by turns are none, though each is plainly not the other. The same face lost and found begins none, nor one of whom the eyes can't say; and whoever turns to it then hasn't turned to it before.
+#[tokio::test]
+async fn whoever_comes_in_the_place_of_another_begins_a_thought() {
+    let there = |faces: &[u64], unlike: &[(u64, u64)]| {
+        let mut view = plain();
+        let people: Vec<_> = (faces.iter())
+            .map(|n| json!({"track": format!("t-{n}"), "visit": {"id": format!("v-{n}")}, "face": {"n": n}, "facing": false}))
+            .collect();
+        let entries: Vec<_> = (unlike.iter())
+            .map(|(n, other)| json!({"face": {"n": n}, "unlike": [other]}))
+            .collect();
+        view.world["people"] = json!(people);
+        view.world["here"] = json!({"someone": true});
+        view.world["happened"] = json!({"entries": entries});
+        view
+    };
+    let (model, mut stream) = waits("nothing; again in 60").await;
+    let empty = View {
+        nobody_here: true,
+        ..there(&[], &[])
+    };
+    for (n, (what, view, begins)) in [
+        (
+            "the first, whose coming is told by itself",
+            there(&[1], &[]),
+            0,
+        ),
+        ("lost for a moment", there(&[], &[]), 0),
+        ("and found, by another number", there(&[2], &[]), 0),
+        ("they go", there(&[], &[]), 0),
+        ("somebody comes, not known yet who", there(&[3], &[]), 0),
+        ("it's plainly another", there(&[3], &[(3, 2)]), 1),
+        ("it is once", there(&[3], &[(3, 2)]), 0),
+        (
+            "one more in their place, at once",
+            there(&[4], &[(3, 2), (4, 3), (4, 2)]),
+            1,
+        ),
+        (
+            "somebody beside them is lost and found",
+            there(&[4, 5], &[(4, 3)]),
+            1,
+        ),
+        ("by another number", there(&[4, 6], &[(4, 3)]), 0),
+        ("all have left", empty, 0),
+        (
+            "whoever comes then arrives",
+            there(&[7], &[(7, 4), (7, 6)]),
+            0,
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        // Joining is told by an event of the world's.
+        let fresh = Fresh {
+            came: Vec::from_iter(
+                (what == "somebody beside them is lost and found")
+                    .then_some(crate::waits::On::Another),
+            ),
+            ..Fresh::default()
+        };
+        let at = (100 + 20 * n as u64, 5);
+        let began = thoughts_in(&mut stream, &model, at, &view, false, fresh).await;
+        assert_eq!(began, begins, "{what}");
+    }
+    // Two who sit there both, and the lamp turns from one to the other (Mirror PM on #13270, 31 December); then a third.
+    let back = || {
+        let mut view = there(&[3], &[(2, 1), (3, 2)]);
+        view.world["people"][0]["face"]["was"] = json!([1]);
+        view
+    };
+    let (model, mut stream) = waits("nothing; again in 60").await;
+    for (n, (what, view, begins)) in [
+        ("the first", there(&[1], &[]), 0),
+        ("the other", there(&[2], &[(2, 1)]), 1),
+        ("the first again", there(&[1], &[(2, 1)]), 0),
+        ("the other again", there(&[2], &[(2, 1)]), 0),
+        (
+            "the first by a new number, only told from the other yet",
+            there(&[3], &[(2, 1), (3, 2)]),
+            0,
+        ),
+        ("and known again", back(), 0),
+        ("the other", there(&[2], &[(2, 1), (3, 2)]), 0),
+        (
+            "a third, told from one of them",
+            there(&[4], &[(2, 1), (4, 2)]),
+            0,
+        ),
+        ("and from both", there(&[4], &[(2, 1), (4, 2), (4, 1)]), 1),
+        ("the other", there(&[2], &[(2, 1), (4, 2), (4, 1)]), 0),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let at = (100 + 20 * n as u64, 5);
+        let began = thoughts_in(&mut stream, &model, at, &view, false, Fresh::default()).await;
+        assert_eq!(began, begins, "by turns: {what}");
+    }
+}
+
+/// The model is slow, and while the thought of a danger is being written somebody says something to the lamp. The warning comes all the same, and their words are the next thought's. One that a sound had begun is let go
+/// for them as ever.
+#[tokio::test]
+async fn a_danger_is_let_go_for_no_line() {
+    for danger in [true, false] {
+        let warns = "listening: nobody spoke\nthought: x\nactions:\n- talk: Get away from there!\n";
+        let slow = Turn::says(&[warns]).every(Duration::from_millis(200));
+        let model = Scripted::new(vec![slow, Turn::says(&[RECORD]), Turn::says(&[RECORD])]);
+        let mut stream = Stream::new(model.clone(), "opening".into()).marked("run");
+        let mut fresh = Fresh::default();
+        if danger {
+            fresh.hurts(&crate::describe::Hurt {
+                at_us: 900_000,
+                next: "he lies there".into(),
+                who: "the man on the ground".into(),
+                anew: true,
+            });
+        } else {
+            (fresh.events, fresh.begins) = (vec!["sudden_sound".into()], true);
+        }
+        let mut out = stream.poll(1_000_000, &awake(), fresh);
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        let line = Fresh {
+            called: by_name("l-1").called,
+            ..heard_words("l-1", "how late is it")
+        };
+        out.extend(stream.poll(1_100_000, &awake(), line));
+        assert_eq!(out.iter().any(|out| matches!(out, Out::Cut(_))), !danger);
+        for later in 0..60 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+            out.extend(stream.poll(1_200_000 + later, &awake(), Fresh::default()));
+        }
+        let warned = out.iter().any(|out| {
+            matches!(out, Out::Step(step, _) if step.actions.iter().any(|action| action.what.contains("Get away")))
+        });
+        assert_eq!(warned, danger);
+        let asked = model.asked();
+        assert!(!asked[0].words.contains("how late is it"));
+        assert!(
+            asked[1].words.contains("how late is it"),
+            "{}",
+            asked[1].words
+        );
+    }
+}
+
 /// She has asked something just as the look sees it. The warning is no answer to that and is no line's: it goes out, whether the thought takes her words as for the lamp or not, and where a television
 /// has spoken; and it waits for nobody to turn to the lamp. Without a danger her words stay the talk's.
 #[tokio::test]
@@ -2209,6 +2460,85 @@ async fn a_warning_that_was_not_said_stays_open() {
                 .all(|ask| ask.action.args.contains_key(pai_msgs::MindTalk::HURTS))
         );
     }
+}
+
+/// The warning came while the lamp was answering them, and nobody could tell in time whether it is one: it gave way, and has its turn as the answer is over. One
+/// that another door kept back waits until nobody has spoken for a while.
+#[tokio::test]
+async fn a_warning_that_gave_way_to_an_answer_comes_right_behind_it() {
+    let mut asked_at = Vec::new();
+    for gave_way in [true, false] {
+        let hurt = crate::describe::Hurt {
+            at_us: 900_000,
+            next: "the plaster comes down".into(),
+            who: String::new(),
+            anew: true,
+        };
+        let mut turns = vec![Turn::says(&[WONDERS])];
+        turns.extend((0..12).map(|_| Turn::says(&[RECORD])));
+        let mut stream =
+            Stream::new(Scripted::new(turns), "opening".into()).only_for_what_it_waits_for();
+        let mut fresh = Fresh::default();
+        fresh.hurts(&hurt);
+        stream.poll(1_000_000, &among(true), fresh);
+        until_said(&mut stream, 2_000_000, &among(true)).await;
+        // As the program tells it: unsaid, and by its reason that it gave way.
+        let mut fresh = no_room("1-0");
+        fresh.unsaid = std::mem::take(&mut fresh.no_room);
+        if gave_way {
+            fresh.gave_way.clone_from(&fresh.unsaid);
+        }
+        stream.poll(3_000_000, &among(true), fresh);
+        let mut again = None;
+        for at_s in 4..40 {
+            let asked = goes_on(&mut stream, at_s, &among(false)).await;
+            if again.is_none() && asked.iter().any(|ask| ask.id.starts_with("1-0-again")) {
+                again = Some(at_s);
+            }
+        }
+        asked_at.push(again.expect("it stays open"));
+    }
+    assert!(asked_at[0] <= 5, "{asked_at:?}");
+    assert!(asked_at[1] >= 13, "{asked_at:?}");
+}
+
+/// What `pai-mind` finds to be a small worry it answers so each time, once they have spoken since it was chosen. Asked for again at once each time, it would have been worded
+/// each second until a look finds the danger gone.
+#[tokio::test]
+async fn a_warning_that_gives_way_each_time_is_asked_for_less_and_less_often() {
+    let hurt = crate::describe::Hurt {
+        at_us: 900_000,
+        next: "the plaster comes down".into(),
+        who: String::new(),
+        anew: true,
+    };
+    let refused = |ask: &str| {
+        let mut fresh = no_room(ask);
+        fresh.unsaid = std::mem::take(&mut fresh.no_room);
+        fresh.gave_way.clone_from(&fresh.unsaid);
+        fresh
+    };
+    let mut turns = vec![Turn::says(&[WONDERS])];
+    turns.extend((0..12).map(|_| Turn::says(&[RECORD])));
+    let mut stream =
+        Stream::new(Scripted::new(turns), "opening".into()).only_for_what_it_waits_for();
+    let mut fresh = Fresh::default();
+    fresh.hurts(&hurt);
+    stream.poll(1_000_000, &among(true), fresh);
+    until_said(&mut stream, 2_000_000, &among(true)).await;
+    stream.poll(3_000_000, &among(true), refused("1-0"));
+    let mut asked_at = Vec::new();
+    for at_s in 4..60 {
+        for ask in goes_on(&mut stream, at_s, &among(false)).await {
+            if ask.id.starts_with("1-0-again") {
+                asked_at.push(at_s);
+                stream.poll(at_s * 1_000_000 + 500_000, &among(false), refused(&ask.id));
+            }
+        }
+    }
+    assert!(asked_at[0] <= 5, "{asked_at:?}");
+    assert!((2..=5).contains(&asked_at.len()), "{asked_at:?}");
+    assert!(asked_at[1] >= asked_at[0] + 5, "{asked_at:?}");
 }
 
 /// There is one place for what found no room. A remark that comes behind a warning doesn't take it, and a warning takes a newer remark's.

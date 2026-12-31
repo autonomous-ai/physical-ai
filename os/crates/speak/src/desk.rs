@@ -43,6 +43,8 @@ pub struct Ask {
     pub ring: Option<Ring>,
     /// A warning: somebody may be hurt. It waits for nobody, neither for people who talk nor for the lamp's own words.
     pub warns: bool,
+    /// A remark that its asker has judged may be said beside people who talk to each other: a hello to whoever has just come.
+    pub beside_talk: bool,
     /// Granted a turn between sentences by the actor or owed to somebody by the mind.
     pub between: bool,
     /// Not for a sound of the lamp's own with no words: a hand that comes while it sounds stops nothing.
@@ -830,9 +832,10 @@ impl Desk {
         }
         // What a person asked for, or is owed, waits for no voice that was there already, nor for people who talk to each
         // other, nor for a noise. What the lamp says of its own accord does, a talk that it begins itself too. A remark of the
-        // mind's waits for people who talk to each other, and for no radio or noise: a hello is one too.
+        // mind's waits for people who talk to each other, and for no radio or noise: a hello is one too, unless the mind has
+        // judged that it may be said beside them (contract 0.581).
         let own = saying.ask.whose == ActFor::Own;
-        let remark = saying.ask.remark().is_some();
+        let remark = saying.ask.remark().is_some() && !saying.ask.beside_talk;
         let there_already = |line: &String| {
             let is = |one: &Option<String>| one.as_ref() == Some(line);
             !own && (self.goes_on.contains(line)

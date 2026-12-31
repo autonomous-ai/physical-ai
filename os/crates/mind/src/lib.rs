@@ -19,6 +19,7 @@ pub mod app_tools;
 mod asked_before;
 pub mod asked_first;
 mod asked_for;
+mod before_whom;
 mod begun;
 mod behind;
 pub mod bus_door;
@@ -72,6 +73,7 @@ pub mod tasks;
 mod their_turn;
 pub mod time;
 pub mod timers;
+mod turn_door;
 pub mod typed;
 pub mod undone;
 mod unheard;
@@ -1355,6 +1357,8 @@ pub struct Mind {
     held: held::Held,
     /// The talks a moment said, newest last ([`moment::SAID_KEPT`]): one is said once.
     said_talks: std::sync::Mutex<std::collections::VecDeque<String>>,
+    /// Whom it had in view as it said each of its lines ([`before_whom`]).
+    before_whom: before_whom::BeforeWhom,
     /// The lines written down for a face nobody knew, until the eyes know it ([`Unnamed`]).
     unnamed: Arc<std::sync::Mutex<Vec<Unnamed>>>,
     /// The lines heard lately, newest last ([`LINES_KEPT`]): a stream's
@@ -1588,7 +1592,7 @@ fn not_seen(world: &Value) -> Option<String> {
 /// (0.179); how the lamp breathes and what it feels in numbers, as its feeling is told in words, with
 /// the line (0.175); and what [`now_note`] says in words, whose times are a clock's count. Taken out
 /// before the cut, so that they push nothing else out of it.
-const NOT_TOLD: [&str; 38] = [
+const NOT_TOLD: [&str; 39] = [
     "/signals",
     // Told in words, with its times ([`lately`]), as these two are, which have a part of it.
     "/happened",
@@ -1619,6 +1623,7 @@ const NOT_TOLD: [&str; 38] = [
     "/here/unwatched",
     "/here/heard_us",
     "/here/felt_us",
+    "/here/looked_us",
     "/here/unseen_since_us",
     "/here/last_sign_us",
     "/here/last_heard_us",
@@ -1993,7 +1998,7 @@ impl Mind {
             });
         Arc::new_cyclic(|me| Self {
             me: me.clone(),
-            model,
+            model: Arc::new(turn_door::Door(model)),
             place: {
                 let senses = Arc::clone(&senses);
                 pai_care::Care::reading(pai_care::CareLines::installed(), move || senses.place())
@@ -2029,6 +2034,7 @@ impl Mind {
             spoken: repair::Spoken::default(),
             held: held::Held::default(),
             said_talks: std::sync::Mutex::default(),
+            before_whom: before_whom::BeforeWhom::default(),
             unnamed: Arc::default(),
             lines: std::sync::Mutex::default(),
             named: std::sync::Mutex::default(),
