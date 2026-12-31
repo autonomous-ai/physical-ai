@@ -7308,6 +7308,8 @@ impl Stream {
         let heard = !fresh.lines.is_empty();
         for mut did in std::mem::take(&mut fresh.did) {
             let no_room = fresh.no_room.contains(&did.ask);
+            let again =
+                (self.skills_out.iter()).any(|(fit, ..)| fit.again > 0 && fit.ask() == did.ask);
             let kept = no_room
                 && (self.skill_found_no_room(&did.ask, view, now_us)
                     || self.found_no_room(&did.ask, view, now_us));
@@ -7325,6 +7327,14 @@ impl Stream {
             }
             self.saying.retain(|say| say.ask != did.ask);
             self.turning.ends(&did.ask, did.at_us);
+            // The wish stands as it stood, and each thought is told of it: that one more try of it found no room is nothing new. Told each time, it was 67 lines and 5,600 letters after
+            // ten minutes of others' talk (core-loop-m2 on #13392, 1 January).
+            if kept && again {
+                self.past.retain(|past| {
+                    !matches!(&past.what, What::Act(act) if act.did.ask == did.ask && act.did.went == PICKED)
+                });
+                continue;
+            }
             // "Just nod", and its voice had nodded: the thought behind it was told of a nod with no word of whose it was, and nodded once more (the PM on #13196, 30 December).
             let of = fresh.of_line.iter().find(|(ask, _)| *ask == did.ask);
             if of.is_some_and(|(_, line)| self.has_heard(line, &fresh.heard)) {

@@ -499,6 +499,14 @@ fn why_not_said(code: &str) -> Option<&'static str> {
     }
 }
 
+/// Whether `outcome` is of words that weren't said as others were talking, for something the thinking itself had asked for: the end of that ask says so, with why.
+fn is_said_by_its_own(outcome: &RobotOutcome, own: &str) -> bool {
+    let of_its_own = (outcome.cause.as_deref()).is_some_and(|cause| cause.starts_with(own));
+    of_its_own
+        && outcome.outcome == Went::Dropped
+        && outcome.why.as_deref() == Some("others_are_talking")
+}
+
 /// Whether it was left unsaid as somebody spoke first.
 fn spoke_first(why: &str) -> bool {
     [pai_mind::moment::quiet::SUPERSEDED, "user_interrupted"].contains(&why)
@@ -1663,8 +1671,8 @@ fn run(args: Args) -> Result<(), String> {
                         }
                         fresh.said.push(stream::Said::told(&line, at_us));
                     }
-                    // How its own ended it was told as the answer to it.
-                    FromList::Ended(outcome) if !outcome.ask.starts_with(&own) => {
+                    // How its own ended it was told as the answer to it. So was that the words of a skill it had asked for found no room: that skill's own end says it.
+                    FromList::Ended(outcome) if !outcome.ask.starts_with(&own) && !is_said_by_its_own(&outcome, &own) => {
                         let heard = outcome.heard_when_cut();
                         fresh.cut.extend(heard.map(|heard| (outcome.ask.clone(), heard)));
                         outcome_told(&outcome, &run, now, &mut fresh);
