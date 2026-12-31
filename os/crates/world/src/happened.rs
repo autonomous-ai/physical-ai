@@ -434,6 +434,14 @@ impl List {
             }
             return;
         }
+        // How a second reading went, of a line this never heard: it was forgotten before this began, and its better words come behind that. One that
+        // wasn't is said to it with its first words, right before (`world/missed`).
+        if matches!(
+            line.again,
+            Some(ReadAgain::Better | ReadAgain::None | ReadAgain::NotRead)
+        ) {
+            return;
+        }
         known.heard_us = Some(at_us);
         known.voice = line.sound.and_then(|sound| sound.voice);
         known.sure = line.sound.and_then(|sound| sound.sure);

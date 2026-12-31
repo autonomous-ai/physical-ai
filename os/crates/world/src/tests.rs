@@ -1348,3 +1348,29 @@ fn a_call_taken_back_keeps_nobody_at_the_lamp() {
         assert!(gone.contains(&left), "{what}: gone at {left} s");
     }
 }
+
+/// A line is said, then "forget that", this program begins anew, and only then the line's better words come: they are of a line that was forgotten, and
+/// nobody here can know it by its name. With its first words before them they are that line's.
+#[test]
+fn a_second_reading_alone_is_no_line() {
+    use pai_msgs::ReadAgain;
+    let words = |world: &mut World| -> Vec<Option<String>> {
+        let list = world.happened();
+        let heard = list.entries.iter().filter_map(|told| told.heard.as_ref());
+        heard.map(|heard| heard.words.clone()).collect()
+    };
+    let again = |again| {
+        let mut line = heard("what is the time", true, 7);
+        line.again = Some(again);
+        line
+    };
+    let mut world = World::new();
+    for how in [ReadAgain::Better, ReadAgain::None, ReadAgain::NotRead] {
+        world.line_over(&again(how), T0 + S);
+        assert_eq!(words(&mut world), [], "{how:?}");
+    }
+    let first = heard("what is a dime", true, 7);
+    world.line_over(&first, T0 + 2 * S);
+    world.line_over(&again(ReadAgain::Better), T0 + 3 * S);
+    assert_eq!(words(&mut world), [Some("what is the time".to_owned())]);
+}
