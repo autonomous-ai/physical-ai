@@ -476,8 +476,10 @@ struct Place {
 }
 
 /// What the lamp's ring shows by the world's word: its light, how that moves, and the sign over it.
-#[derive(Clone, Default, PartialEq)]
+#[derive(Clone, Default)]
 struct Shines {
+    /// Before its eyes it isn't dark, by their word (contract 0.301): then the ring is no other light on the room.
+    by_day: bool,
     light: Value,
     pattern: Value,
     sign: Value,
@@ -490,6 +492,7 @@ impl Shines {
         let lamp = &world["self"];
         let light = &lamp["light"];
         Self {
+            by_day: world["seen"]["light"]["dark"] == false,
             light: json!([light["on"], light["colour"], light["level"]]),
             pattern: light["pattern"].clone(),
             sign: json!([lamp["sign"]["what"], lamp["sign"]["looks"]]),
@@ -500,10 +503,13 @@ impl Shines {
     /// Whether it lies on the room as `was` did. A light that breathes never does, though it is called the same.
     fn is_as(&self, was: &Self) -> bool {
         let moves = &self.sign[1]["moves"];
-        self == was
-            && self.pattern.is_null()
+        let stands = self.pattern.is_null()
             && !self.feels
-            && (moves.is_null() || moves == "still")
+            && !was.feels
+            && (moves.is_null() || moves == "still");
+        self.by_day && was.by_day
+            || stands
+                && (&self.light, &self.pattern, &self.sign) == (&was.light, &was.pattern, &was.sign)
     }
 }
 
@@ -3041,6 +3047,31 @@ mod tests {
                 }
             }
             assert_eq!(looked, looks, "{what}");
+        }
+        // By day the ring is no other light on the room, whatever it does. A fire that lights a dark room up is seen at once by a light that stands.
+        for (was, now, (then, next), looks) in [
+            (false, false, (&off, &breathes), vec![0, 4]),
+            (true, false, (&breathes, &breathes), vec![0, 10]),
+            (true, false, (&on, &on), vec![0, 4]),
+            (true, true, (&off, &on), vec![0, 10]),
+        ] {
+            let (_model, mut describer) = describer(&["seen: A desk."; 9]);
+            let mut looked = Vec::new();
+            for (at_s, more, light, dark) in [
+                (0, 0, then, was),
+                (4, 90, next, now),
+                (7, 90, next, now),
+                (10, 90, next, now),
+            ] {
+                let mut view = view(light.clone(), none.clone());
+                view.world["seen"] = json!({"light": {"dark": dark}});
+                describer.turns(&view, at_s * S);
+                if describer.show(&picture(at_s, more), at_s * S, at_s) {
+                    ended(&mut describer).await;
+                    looked.push(at_s);
+                }
+            }
+            assert_eq!(looked, looks, "dark: {was}, {now}");
         }
         // One that it chose, in which what it feels breathes; and somebody's own, in which nothing does.
         for (whose, felt, looks) in [
