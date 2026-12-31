@@ -70,8 +70,8 @@ def rows():
                 f'- {ago + 14} s ago, somebody said{to}: "{THEIRS[(n + 9) % len(THEIRS)][0]}"', f'- {ago + 9} s ago, voice A said: "{call}"', f'- {ago + 2} s ago, {speaker or ("voice B", "somebody")[n % 2]} said{to}: "{meanwhile}"', f'- {ago} s ago, you said: "{answer}"'])
             told.append((kind, form, f'{view}\nSaid before, oldest first:\n{before}\nJust now, {who} said: "{words}"\n\nVoice A had said to you: "{call}"\nYou had answered, {ago} s ago: "{answer}"\nWere the words just said said to you?'))
     for n, (meanwhile, words) in enumerate(THEIRS):
-        # Two in three have no number to their voice, as on the lamp.
-        ask("theirs", n, *CALLS[n % len(CALLS)], meanwhile, ("somebody", "voice C", "somebody")[n % 3], words)
+        # Two in three have no number to their voice, as on the lamp. The letters go in the order they are first told: B is taken only where who spoke meanwhile has it.
+        ask("theirs", n, *CALLS[n % len(CALLS)], meanwhile, ("somebody", ("voice C", "voice B")[n % 2], "somebody")[n % 3], words)
     for n, (call, answer, words) in enumerate(OWN):
         ask("own", n, call, answer, THEIRS[(n * 7 + 3) % len(THEIRS)][0], ("somebody", "voice A")[n % 2], words)
     for n, (which, words) in enumerate(MISJUDGED):
@@ -118,6 +118,9 @@ def test():
     import io
     told = rows()
     assert len(told) == len({text for *_, text in told}) == 112
+    for *_, text in told:
+        letters = [text[at + 6] for at in range(len(text)) if text.startswith("voice ", at)]
+        assert list(dict.fromkeys(letters)) == list("ABC")[:len(set(letters))], "a letter is skipped"
     # Told as the program tells it, but for what is counted here.
     source = (HERE.parents[2] / "crates/mind/src/for_me.rs").read_text(encoding="utf-8")
     for piece in ('"- {} s ago, {who} said: {words}"', '"Just now, {who} said: {words}"', "{who} had said to you: {theirs}\\nYou had answered, {when}: {own}", "Were the words just said said to you?", '"Said before, oldest first:\\n"'):
