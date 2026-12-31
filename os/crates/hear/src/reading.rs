@@ -532,6 +532,16 @@ pub async fn read(
     };
     if went_on {
         (ahead, ahead_of) = (Ahead::new(), None);
+        // Over in a pause that waited for the reading before it: the line's own begins now.
+        // With no live reading it is read whole below.
+        if called
+            && live.is_some()
+            && let Some(since_us) = unread.take()
+        {
+            let (whole, sound) = (whole.clone(), sound.clone());
+            ahead.spawn(async move { whole_read(&whole, &sound).await });
+            ahead_of = Some(since_us);
+        }
     }
     none_so_far.1 = spoke;
     if let Some(second) = &mut second {
