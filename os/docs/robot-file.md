@@ -48,11 +48,15 @@ Unknown fields, duplicate tables, a parts array or a soul reference fail.
 
 ## Who reads the words
 
-`pai-mind`, which words every line, speaks as `ROBOT.md` says for every robot whose id isn't `lamp`, and is
-told its name and its parts. The lamp has its own text built in (`deploy/robots/lamp/thought/`), so words
-changed in a lamp's `ROBOT.md` aren't read by it. **Not yet for another robot:** `pai-thought`, which thinks
-and looks by itself, still takes itself for a lamp; the name it is called by is still "Lamp"; and the talk is
-offered moves and looks that a robot without a body or eyes can't do. A pose comes back as not sent; how the others end without a body hasn't been tried.
+`pai-mind`, which words every line, and `pai-thought`, which thinks and looks by itself, are who `ROBOT.md` says for
+every robot whose id isn't `lamp`, and are told its name and its parts (`pai_mind::robot`). The lamp has its own
+text built in (`deploy/robots/lamp/thought/`), so words changed in a lamp's `ROBOT.md` are read by neither. With
+files that can't be read a robot stays the lamp, and both say so in the journal.
+
+**Not yet for another robot:** it is still called by the name "Lamp". The moments shown to its thinking
+(`manners.md`, `record.md`) are a lamp's, with a head that turns and a light, and so are the small questions of
+`pai-mind` that speak of "a small lamp". The talk is offered moves and looks that a robot without a body or eyes can't do. A
+pose comes back as not sent; how the others end without a body hasn't been tried.
 
 ## Default task agent
 

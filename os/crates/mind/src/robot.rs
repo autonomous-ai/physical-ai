@@ -6,30 +6,59 @@ use crate::{BODY, CHARACTER, PERSONA};
 use pai_robot_file::{Part, RobotFile};
 use std::sync::OnceLock;
 
-static ANOTHER: OnceLock<String> = OnceLock::new();
+static ANOTHER: OnceLock<Another> = OnceLock::new();
 
-/// Read once, before the first line is answered. With files that can't be read it stays the lamp, and says so: a lamp at home isn't to go
-/// silent for a file it doesn't need.
-pub fn installed() {
+/// A robot that isn't the lamp.
+struct Another {
+    name: String,
+    /// Its own words, its name and its parts, in place of the lamp's [`CHARACTER`] and [`BODY`].
+    who: String,
+    /// The same, and how it is asked to speak.
+    persona: String,
+}
+
+/// Read once, before the first line is answered or the first thought begun. With files that can't be read it stays the lamp, and says so
+/// for `program`: a lamp at home isn't to go silent for a file it doesn't need.
+pub fn installed(program: &str) {
     match RobotFile::installed() {
         Ok(robot) => {
-            if let Some(persona) = robot.as_ref().and_then(another) {
-                ANOTHER.get_or_init(|| persona);
+            if let Some(another) = robot.as_ref().and_then(another) {
+                ANOTHER.get_or_init(|| another);
             }
         }
         Err(why) => {
-            eprintln!("pai-mind: which robot this is can't be read, so it is the lamp: {why}")
+            eprintln!("{program}: which robot this is can't be read, so it is the lamp: {why}")
         }
     }
 }
 
 /// Who it is and how it is asked to speak.
 pub(crate) fn persona() -> &'static str {
-    ANOTHER.get().map_or(PERSONA, String::as_str)
+    ANOTHER.get().map_or(PERSONA, |robot| &robot.persona)
 }
 
-/// The same for `robot`, by its own words and parts in place of the lamp's character and body. None for the lamp.
-fn another(robot: &RobotFile) -> Option<String> {
+/// Who it is alone, ended by a line's end: what the thinking begins with.
+pub fn who() -> &'static str {
+    ANOTHER.get().map_or(CHARACTER, |robot| &robot.who)
+}
+
+/// A question of the thinking's that begins with who it is, for this robot.
+pub fn asked(question: &str) -> String {
+    called(question, ANOTHER.get().map(|robot| robot.name.as_str()))
+}
+
+fn called(question: &str, name: Option<&str>) -> String {
+    match (
+        name,
+        question.strip_prefix("You are a lamp on somebody's desk"),
+    ) {
+        (Some(name), Some(rest)) => format!("You are {name}{rest}"),
+        _ => question.to_owned(),
+    }
+}
+
+/// `robot`, by its own words and parts. None for the lamp.
+fn another(robot: &RobotFile) -> Option<Another> {
     if robot.id == "lamp" {
         return None;
     }
@@ -43,11 +72,13 @@ fn another(robot: &RobotFile) -> Option<String> {
         .strip_prefix(CHARACTER)
         .and_then(|rest| rest.trim_start().strip_prefix(BODY))
         .unwrap_or_default();
-    Some(format!(
-        "{words}\nYour name is {}. Your parts are: {}. You have no others.{speaking}",
-        robot.name.trim(),
+    let name = robot.name.trim().to_owned();
+    let who = format!(
+        "{words}\nYour name is {name}. Your parts are: {}. You have no others.\n",
         parts.join(", ")
-    ))
+    );
+    let persona = format!("{}{speaking}", who.trim_end());
+    Some(Another { name, who, persona })
 }
 
 #[cfg(test)]
@@ -59,8 +90,8 @@ mod tests {
     fn a_robot_is_who_its_own_file_says() {
         let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../robots");
         let read = |id: &str| RobotFile::read_robot(&folder.join(id)).unwrap();
-        assert_eq!(another(&read("lamp")), None);
-        assert_eq!(persona(), PERSONA);
+        assert!(another(&read("lamp")).is_none());
+        assert_eq!((persona(), who()), (PERSONA, CHARACTER));
         for (id, begins, parts, not) in [
             (
                 "intern",
@@ -81,7 +112,10 @@ mod tests {
                 "robot.toml",
             ),
         ] {
-            let told = another(&read(id)).unwrap();
+            let robot = another(&read(id)).unwrap();
+            assert!(robot.persona.starts_with(robot.who.trim_end()), "{id}");
+            assert!(robot.who.ends_with("You have no others.\n"), "{id}");
+            let told = robot.persona;
             assert!(told.starts_with(begins), "{id}: {told}");
             assert!(told.contains(parts), "{id}: {told}");
             for not in [CHARACTER, BODY, "You are Lamp", "five motors", not] {
@@ -90,6 +124,20 @@ mod tests {
             // How it is asked to speak is the same for all of them.
             let speaking = PERSONA.find("You answer what was just said").unwrap();
             assert!(told.ends_with(&PERSONA[speaking..]), "{id}");
+        }
+    }
+
+    /// The thinking's small questions name the robot; for the lamp they are what they were, to the letter.
+    #[test]
+    fn a_question_that_begins_with_who_it_is_names_it() {
+        let thought = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../deploy/robots/lamp/thought");
+        for file in ["once.md", "fits.md", "fits-step.md"] {
+            let question = std::fs::read_to_string(thought.join(file)).unwrap();
+            assert_eq!(asked(&question), question);
+            let named = called(&question, Some("Reachy Mini"));
+            assert!(named.starts_with("You are Reachy Mini"), "{file}: {named}");
+            assert!(!named.contains("You are a lamp"), "{file}");
         }
     }
 }
