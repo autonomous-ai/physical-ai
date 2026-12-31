@@ -173,8 +173,11 @@ mod tests {
                 asleep,
                 ..WorldNow::default()
             };
-            says.publish_json(pai_bus::monotonic_us(), &serde_json::json!({"signals": {"now": now}}))
-                .unwrap();
+            says.publish_json(
+                pai_bus::monotonic_us(),
+                &serde_json::json!({"signals": {"now": now}}),
+            )
+            .unwrap();
             assert_eq!(world.says(1), Some(wanted), "{asleep:?}");
         }
         let lasts_us = WorldState::LASTS.as_micros() as u64;
