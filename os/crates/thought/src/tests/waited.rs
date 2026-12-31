@@ -2265,7 +2265,8 @@ async fn what_was_gathered_keeps_its_own_minute() {
             (at_s, 2),
             &view,
             false,
-            finds(what, at_s),
+            // A look answers some seconds behind its picture: of the first one that was taken before they had gone.
+            finds(what, at_s - 4),
         )
         .await;
         assert_eq!(began, 0, "{what}");

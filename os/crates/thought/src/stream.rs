@@ -905,6 +905,8 @@ fn found_by(past: &std::collections::VecDeque<Happening>, words: &str) -> Option
 /// What one line of a moment or of the history tells, and when it was.
 struct Line {
     at_us: u64,
+    /// When it was taken in: a look's find some seconds after its picture.
+    came_us: u64,
     /// The act or the words themselves.
     what: String,
     /// Of the lamp's own doing alone: what it came to, each end once with how many times in a row.
@@ -912,9 +914,10 @@ struct Line {
 }
 
 impl Line {
-    fn of(at_us: u64, what: String) -> Self {
+    fn of((at_us, came_us): (u64, u64), what: String) -> Self {
         Self {
             at_us,
+            came_us,
             what,
             came_to: Vec::new(),
         }
@@ -922,7 +925,7 @@ impl Line {
 
     /// `other`, the same act or words again, is told on this line.
     fn take(&mut self, other: Self) {
-        self.at_us = other.at_us;
+        (self.at_us, self.came_us) = (other.at_us, other.came_us);
         for (end, times) in other.came_to {
             match self.came_to.iter_mut().find(|(known, _)| *known == end) {
                 Some((_, known)) => *known += times,
@@ -1680,31 +1683,31 @@ pub struct Entry {
 struct Began {
     at_us: u64,
     day_s: u64,
-    /// From when to when nobody was there and what happened was gathered ([`Stream::gathers`]). Only that says its own minute: with somebody there a thought is told of it within seconds.
-    alone: (u64, u64),
+    /// Until when nobody was there and what came was gathered ([`Stream::gathers`]): all that was taken in since the thought before says its own minute, also what came just before they
+    /// left. With somebody there a thought is told of it within seconds.
+    alone_us: u64,
 }
 
 impl Began {
     const DAY_S: u64 = 24 * 60 * 60;
 
     /// None where nothing was gathered for it, or the lamp has no clock.
-    fn of(view: &View, at_us: u64, alone: Option<(u64, u64)>) -> Option<Self> {
-        let alone = alone?;
+    fn of(view: &View, at_us: u64, alone_us: Option<u64>) -> Option<Self> {
+        let alone_us = alone_us?;
         let ((minute, _), wall_ms) = view.clock.zip(view.wall_ms)?;
         let day_s = u64::from(minute) * 60 + wall_ms / 1_000 % 60;
         Some(Self {
             at_us,
             day_s,
-            alone,
+            alone_us,
         })
     }
 
     /// The minute in which something was that a step was told of later, as "09:58" or "the day before, 23:00", where the step began in another: gathered alone over a night, all of it had else happened
     /// at the minute of the thought that told it (tests-9674 on #13331, 31 December).
-    fn minute_of(&self, at_us: u64) -> Option<String> {
-        let before_s = self.at_us.checked_sub(at_us)?.div_ceil(1_000_000);
-        let alone = self.alone.0 <= at_us && at_us <= self.alone.1;
-        if !alone || before_s <= self.day_s % 60 {
+    fn minute_of(&self, line: &Line) -> Option<String> {
+        let before_s = self.at_us.checked_sub(line.at_us)?.div_ceil(1_000_000);
+        if line.came_us > self.alone_us || before_s <= self.day_s % 60 {
             return None;
         }
         let day_s = (self.day_s + Self::DAY_S - before_s % Self::DAY_S) % Self::DAY_S;
@@ -2193,6 +2196,7 @@ impl Act {
         let what = self.asked.as_deref().unwrap_or(named);
         Line {
             at_us,
+            came_us: at_us,
             what: format!("your act: {}", quoted(what)),
             came_to: vec![(self.did.went.replace('_', " "), self.times)],
         }
@@ -2557,8 +2561,8 @@ pub struct Stream {
     thought_of: Option<ThoughtOf>,
     /// It asks its model only for what is always waited for and what a thought said it waits for ([`Self::what_it_waited_for`]).
     only_waited: bool,
-    /// Since the last whole thought began, from when to when it was alone and gathered what happened ([`Began::alone`]).
-    alone_us: Option<(u64, u64)>,
+    /// Until when it was alone and gathered what happened, if it was since the last whole thought began ([`Began::alone_us`]).
+    alone_us: Option<u64>,
     /// What its thoughts wait for, and what of that has come since.
     waits_for: WaitsFor,
     came_since: Vec<On>,
@@ -4375,6 +4379,19 @@ impl Stream {
         voice: &str,
         new: &[String],
     ) -> Vec<(u64, String)> {
+        (self.happened_in_lines(after_us, by_us, voice, new).iter())
+            .map(|line| (line.at_us, line.words()))
+            .collect()
+    }
+
+    /// The same with when each was taken in.
+    fn happened_in_lines(
+        &self,
+        after_us: Option<u64>,
+        by_us: u64,
+        voice: &str,
+        new: &[String],
+    ) -> Vec<Line> {
         let within = |past: &&Happening| {
             past.came_us <= by_us
                 && after_us.is_none_or(|after| past.came_us > after)
@@ -4383,7 +4400,7 @@ impl Stream {
         let mut all: Vec<(bool, bool, Line)> = Vec::new();
         for (n, past) in (self.past.iter().enumerate()).filter(|(_, past)| within(past)) {
             let news = past.is_news();
-            let line = |what: String| Line::of(past.at_us, what);
+            let line = |what: String| Line::of((past.at_us, past.came_us), what);
             let told = match &past.what {
                 What::World(what) | What::Looked(what) => line(what.clone()),
                 What::Found(found) => line(found.told()),
@@ -4433,7 +4450,10 @@ impl Stream {
                         ..line(told)
                     }
                 }
-                What::Act(act) => act.line(past.at_us),
+                What::Act(act) => Line {
+                    came_us: past.came_us,
+                    ..act.line(past.at_us)
+                },
                 What::Left { what, line: to } => Line {
                     came_to: vec![(self.why_left(to, voice), 1)],
                     ..line(format!("your talk: {}", quoted(what)))
@@ -4462,9 +4482,7 @@ impl Stream {
                 own = told.len();
             }
         }
-        (told.iter())
-            .map(|line| (line.at_us, line.words()))
-            .collect()
+        told
     }
 
     /// Whether anything happened to the lamp after `after_us` and by `by_us`, beside its own doing.
@@ -4483,7 +4501,8 @@ impl Stream {
         let mut after_us = None;
         let mut told = Vec::new();
         for entry in &self.conversation.history {
-            let happened = self.happened(after_us, entry.until_us, "answered them", &self.line_ids);
+            let voice = "answered them";
+            let happened = self.happened_in_lines(after_us, entry.until_us, voice, &self.line_ids);
             let mut text = entry.words(happened.is_empty());
             // An act it did over and over is counted in the list itself.
             let still = !happened.is_empty() && entry.actions.is_empty() && entry.times > 1;
@@ -4493,8 +4512,9 @@ impl Stream {
             } else if happened.is_empty() {
                 text.push_str(" nothing new.");
             }
-            for (at_us, what) in happened {
-                match entry.began.and_then(|began| began.minute_of(at_us)) {
+            for line in happened {
+                let what = line.words();
+                match entry.began.and_then(|began| began.minute_of(&line)) {
                     Some(at) => text.push_str(&format!("\n  - {at}: {what}")),
                     None => text.push_str(&format!("\n  - {what}")),
                 }
@@ -7137,8 +7157,7 @@ impl Stream {
             self.waiting = None;
         }
         if self.gathers(view) {
-            let from = self.alone_us.map_or(now_us, |(from, _)| from);
-            self.alone_us = Some((from, now_us));
+            self.alone_us = Some(now_us);
         }
         // A bang in an empty room is gathered with the rest ([`Self::gathers`]).
         let gathered = self.gathers(view) && only_heard(&fresh.begun_by);
@@ -7785,9 +7804,7 @@ impl Stream {
                                 new,
                             );
                             // What came while it ran waits for the next.
-                            self.alone_us = (self.alone_us)
-                                .filter(|(_, until)| *until > running.at_us)
-                                .map(|(from, until)| (from.max(running.at_us), until));
+                            self.alone_us = self.alone_us.filter(|until| *until > running.at_us);
                             if noted_before_left {
                                 self.conversation.lets_go_of_notes();
                             }
@@ -8928,9 +8945,15 @@ mod stream_state {
         let began = Began {
             at_us: 1_000_000 * 1_000_000,
             day_s: 9 * 3_600 + 30,
-            alone: (0, u64::MAX),
+            alone_us: u64::MAX,
         };
-        let ago = |before_s: u64| began.minute_of((1_000_000 - before_s) * 1_000_000);
+        let line = |at_s: u64, came_s: u64| {
+            Line::of((at_s * 1_000_000, came_s * 1_000_000), "a cup".into())
+        };
+        let ago = |before_s: u64| {
+            let at_s = 1_000_000 - before_s;
+            began.minute_of(&line(at_s, at_s))
+        };
         for (before_s, says) in [
             (30, None),
             (31, Some("08:59")),
@@ -8943,11 +8966,13 @@ mod stream_state {
         ] {
             assert_eq!(ago(before_s).as_deref(), says, "{before_s} s");
         }
-        let alone = (900_000 * 1_000_000, 990_000 * 1_000_000);
-        let began = Began { alone, ..began };
-        let says = |at_s: u64| began.minute_of(at_s * 1_000_000).is_some();
-        assert!(says(900_000) && says(990_000));
-        assert!(!says(899_999) && !says(990_001), "with somebody there");
+        let began = Began {
+            alone_us: 990_000 * 1_000_000,
+            ..began
+        };
+        let says = |at_s, came_s| began.minute_of(&line(at_s, came_s)).is_some();
+        assert!(says(900_000, 900_004) && says(989_996, 990_000));
+        assert!(!says(989_996, 990_001), "taken in with somebody there");
     }
 
     #[test]
