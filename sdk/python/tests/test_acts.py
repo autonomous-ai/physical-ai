@@ -564,6 +564,20 @@ def test_clearing_one_dance_returns_only_that_dance(tmp_path):
         assert motion.Library(tmp_path, LAMP).files("acts", ".py").keys() == available | {cleared}
 
 
+@pytest.mark.parametrize("speed", [0.5, 0.8, 1])
+def test_a_sigh_asked_slowly_is_one_move_that_leaves_time_to_stand_up(speed):
+    """The body is held for 20 s, and a folded lamp takes up to 6 of them to stand up."""
+    lasted = []
+    with Script(LAMP, act="sigh", args={"speed": speed}) as script:
+        while "done" not in (line := script.hear()):
+            assert "failed" not in line
+            if line["action"]["kind"] == "body":
+                lasted.append((len(line["drawn"]["frames"]) - 1) * line["drawn"]["step_ms"])
+                script.say({"id": line["id"], "went": "did"})
+        assert script.run.wait(10) == 0
+    assert len(lasted) == 1 and lasted[0] <= 13_000
+
+
 @pytest.mark.parametrize(
     ("name", "args"),
     [

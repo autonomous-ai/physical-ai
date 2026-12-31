@@ -52,7 +52,7 @@ async def sigh(robot, size=1.0, speed=1.0):
             (home + 2.4, {}),
         ],
         light=[(0, ring)],
-        beat=random.uniform(0.98, 1.02) / speed,
+        beat=random.uniform(0.98, 1.02) / max(speed, 0.93),  # no slower: the body needs time to stand up first
         size=size,
         follow=0.1,
     ).play(robot, "warm")
