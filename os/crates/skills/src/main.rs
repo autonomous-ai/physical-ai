@@ -7316,19 +7316,14 @@ fn body_stopped(bus: &Bus) -> Option<Stopped> {
 
 /// Whether the voice is listening to someone now: a person speaks.
 fn voice_listening(bus: &Bus) -> bool {
-    // Ends a search or a show: a stop, so straight from the voice. By the world it would come a moment late.
-    said_lately::<VoiceState>(bus, VoiceState::TOPIC).map(|now| now.with_what_it_holds())
-        == Some(Voice::Listening)
+    voice_now(bus) == Some(Voice::Listening)
 }
 
-/// What the voice is at, said within 3 s: speaking also while it holds the rest of its line.
+/// What the voice is at, said within 3 s: speaking also while it holds the rest of its line. It ends a search or a show, and it says when the lamp's own line is over and
+/// whether they spoke over it: a stop, so straight from the voice. By the world it would come a moment late.
 fn voice_now(bus: &Bus) -> Option<Voice> {
-    let its_word = || {
-        let said = said_lately::<VoiceState>(bus, VoiceState::TOPIC)?;
-        Some(said.with_what_it_holds())
-    };
-    let told = |world: &pai_msgs::WorldView| facts::voice(world, clock::now_us(), 3_001_000);
-    facts::by_world(bus, told, its_word)
+    let said = said_lately::<VoiceState>(bus, VoiceState::TOPIC)?;
+    Some(said.with_what_it_holds())
 }
 
 /// Waits for the end of the move `sent`, for the run's next. Why the next is not asked: that one
@@ -9859,8 +9854,8 @@ mod tests {
     use super::act_stand_in::ActStandIn;
     use super::*;
 
-    /// Somebody begins to speak while the world's last picture still has the voice at rest: a search or a show ends by the voice's own word at once. Whoever only
-    /// wants to know what the voice is at goes by the picture (Rooms A on #13331, 31 December).
+    /// Somebody begins to speak while the world's last picture still has the voice at rest: a search or a show ends by the voice's own word at once,
+    /// and so does the wait for the lamp's own line (Rooms A on #13331, 31 December).
     #[test]
     fn a_stop_goes_by_the_voice_itself_and_not_by_the_world() {
         let dir = tempfile::tempdir_in("/tmp").unwrap();
@@ -9888,7 +9883,7 @@ mod tests {
         serde_json::from_value::<pai_msgs::WorldView>(picture.clone()).unwrap();
         world.publish_json(now_us, &picture).unwrap();
         assert!(voice_listening(&bus));
-        assert_eq!(voice_now(&bus), Some(pai_msgs::Voice::Resting));
+        assert_eq!(voice_now(&bus), Some(pai_msgs::Voice::Listening));
     }
 
     /// Somebody has just put the light out, and the world's last picture still has it on: a glow is built on the light there is, so on the ring's own word

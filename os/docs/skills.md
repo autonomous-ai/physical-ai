@@ -80,7 +80,7 @@ the source: the desk, in a rest: not the same, by a world/state 4 ms old`). *The
 
 | | who decides |
 |---|---|
-| what the voice is at | the world; its source only while the world is silent |
+| what the voice is at | its source alone: it ends an act |
 | how many faces are in view | the source, the world beside it |
 | a wake-up call is due | the world; its source only while the world is silent |
 | the desk, in a rest | the source, the world beside it |
@@ -97,7 +97,7 @@ and no empty one. **This changes on purpose once the source is gone:** a face th
 `humans/faces/tracked`, and nobody in the world; and the world keeps somebody it knew a look before, though their face gets unsure as they turn away. So the
 desk is apart for a look or two now and then (some 1 look in 340, 31 December, 13:30), and that is no fault.
 
-**Never from the world:** a stop, and with it whether somebody is being listened to as a search or a show runs; a hand on the body; and what is muted or shut. They
+**Never from the world:** a stop, and with it whether somebody is being listened to as a search or a show runs, and whether the lamp's own line is over or they spoke over it; a hand on the body; and what is muted or shut. They
 must hold also while `pai-world` hangs, and by the world a word that has just changed is a moment late. **Nor the light a glow is built on:** somebody says "off"
 and a skill begins in the same moment, so it goes by the ring's newest word.
 
