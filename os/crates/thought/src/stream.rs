@@ -1135,6 +1135,13 @@ struct ThoughtOf {
     /// [`Stream::broke`], and the timer that rang.
     broke: u64,
     due: Value,
+    /// Since when the last part of it that failed has done so ([`failed_us`]).
+    failed_us: Option<u64>,
+}
+
+/// Since when the last of its parts that don't work has failed: later with each more that fails, and gone once all work (contract 0.614).
+fn failed_us(world: &Value) -> Option<u64> {
+    world["self"]["failed_since_us"].as_u64()
 }
 
 /// Its parts have started, so that whoever sits there can talk with it (`self.ready`).
@@ -2294,7 +2301,7 @@ lines behind them.\n";
 /// Behind the moment of a thought that begins because something has just happened: what it does about it stands first too, and what it waits for right behind, as that was the line
 /// lost in 2 of 20 where it stood last of all. Its actions were there in 0.56 s in place of 1.37, and all 20 records whole; two readers who didn't know which was which liked them as
 /// well (30 December, #13196, print 4533; `os/tools/brain-counts/qwen/acts_first.py`). One that looks up by itself or for an hour it named has nobody and nothing waiting.
-const HAPPENED: [&str; 10] = [
+const HAPPENED: [&str; 11] = [
     "event",
     "touch",
     "a talk",
@@ -2305,6 +2312,7 @@ const HAPPENED: [&str; 10] = [
     "turned",
     "own",
     "a timer",
+    "a part",
 ];
 const HAPPENED_FIRST: &str = "Something has just happened. This once write your actions first, as they stand in the record, then the line \"waits for\", \
 and the other eleven lines behind them.\n";
@@ -6906,6 +6914,7 @@ impl Stream {
             own: self.own,
             broke: self.broke,
             due: view.world["signals"]["due"]["id"].clone(),
+            failed_us: failed_us(&view.world),
         });
         (self.event_waits, self.find_waits, self.pass_waits) = (false, false, false);
         (self.thing_waits, self.first_waits, self.perhaps_waits) = (false, false, false);
@@ -8513,6 +8522,10 @@ impl Stream {
             && view.world["signals"]["due"]["id"] != of.due
         {
             return Some("a timer");
+        }
+        // One that came back is told with the next (the PM on #13392, 1 January).
+        if !gathers && failed_us(&view.world) > of.failed_us {
+            return Some("a part");
         }
         if of.pages != pages(view) {
             return Some("a page");
