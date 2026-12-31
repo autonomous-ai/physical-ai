@@ -1,0 +1,203 @@
+//! Nobody around for fifteen minutes, and it sleeps by itself ([`crate::sleep`]); somebody comes, calls or touches it, and it wakes.
+use super::*;
+use std::sync::Arc;
+
+const MINUTE: u64 = 60_000_000;
+const GONE_US: u64 = 5 * MINUTE;
+/// As the world tells of the fifteenth minute after the last sign of somebody.
+const LONG_US: u64 = GONE_US + 15 * MINUTE;
+
+/// Nobody here since [`GONE_US`], with `more` over it.
+fn nobody(more: serde_json::Value) -> View {
+    let mut world = json!({"here": {"someone": false, "since_us": GONE_US}, "people_in_view": 0});
+    pour(&mut world, more);
+    of(world)
+}
+
+fn of(world: serde_json::Value) -> View {
+    View {
+        rang: None,
+        ..crate::stream::view(Some(&world), Some(true))
+    }
+}
+
+fn pour(into: &mut serde_json::Value, more: serde_json::Value) {
+    match (into, more) {
+        (serde_json::Value::Object(into), serde_json::Value::Object(more)) => {
+            for (name, value) in more {
+                pour(into.entry(name).or_insert(json!(null)), value);
+            }
+        }
+        (into, more) => *into = more,
+    }
+}
+
+fn stream(turns: Vec<Turn>) -> (Arc<Scripted>, Stream) {
+    let model = Scripted::new(turns);
+    (model.clone(), Stream::new(model, "opening".into()))
+}
+
+#[tokio::test]
+async fn it_sleeps_once_nobody_has_been_around_for_fifteen_minutes() {
+    let (_, mut stream) = stream(vec![]);
+    let alone = nobody(json!({}));
+    assert!(!stream.sleeps(LONG_US - 1, &alone, Some(""), false));
+    assert!(stream.sleeps(LONG_US, &alone, Some(""), false));
+    // Somebody comes, or is there across the room; or a hand and a word, by which somebody is here too.
+    for around in [
+        json!({"here": {"someone": true}}),
+        json!({"people_in_view": 1}),
+    ] {
+        assert!(!stream.sleeps(LONG_US + 1, &nobody(around), Some(""), false));
+        assert!(stream.sleeps(LONG_US + 2, &alone, Some(""), false));
+    }
+    // Heard, though nobody was seen: from then on it is as long again.
+    let heard = |ms: u64| nobody(json!({"heard": {"spoke_ms_ago": ms}}));
+    assert!(!stream.sleeps(LONG_US, &heard(899_999), Some(""), false));
+    assert!(stream.sleeps(LONG_US, &heard(900_000), Some(""), false));
+    let last = |us: u64| nobody(json!({"here": {"last_heard_us": us}}));
+    assert!(!stream.sleeps(LONG_US, &last(GONE_US + 1), Some(""), false));
+}
+
+/// Something of theirs is left to do, a danger stands, or nobody knows who is there.
+#[tokio::test]
+async fn it_stays_awake_for_what_is_left_to_do() {
+    let (_, mut stream) = stream(vec![]);
+    let alone = || nobody(json!({}));
+    let once = crate::once::Once {
+        back: pai_msgs::memory_asked::TakeBack::of(None, 1),
+        what: "a".into(),
+        waits: "b".into(),
+    };
+    let once = View {
+        once: vec![once],
+        ..alone()
+    };
+    let talks = nobody(json!({"conversation_open": true}));
+    let need = nobody(json!({"signals": {"in_need_us": 5}}));
+    let shut = View {
+        closed: true,
+        ..alone()
+    };
+    let sent = View {
+        sent_to_sleep: true,
+        closed: true,
+        ..alone()
+    };
+    let blind = of(json!({"people_in_view": 0}));
+    let offline = View {
+        awake: false,
+        ..alone()
+    };
+    for (what, view) in [
+        ("once", once),
+        ("talk", talks),
+        ("need", need),
+        ("shut", shut),
+        ("sent", sent),
+        ("blind", blind),
+        ("offline", offline),
+    ] {
+        assert!(!stream.sleeps(LONG_US, &view, Some(""), false), "{what}");
+    }
+    assert!(
+        !stream.sleeps(LONG_US, &alone(), Some(""), true),
+        "a danger stands"
+    );
+    assert!(
+        !stream.sleeps(LONG_US, &alone(), None, false),
+        "what they asked isn't known"
+    );
+    assert!(stream.sleeps(LONG_US, &alone(), Some(""), false));
+}
+
+/// An hour asleep, with things that happen: its model is asked nothing. Then somebody comes, and in that very look a thought begins, told of all of it.
+#[tokio::test]
+async fn asleep_it_asks_nothing_and_wakes_in_the_look_somebody_comes_in() {
+    let rests = Turn::says(&["actions: none\n"]);
+    let (model, mut stream) = stream(vec![rests.clone(), rests.clone(), rests]);
+    let there = nobody(json!({"here": {"someone": true, "since_us": 1}, "people_in_view": 1}));
+    stream.poll(1_000_000, &there, Fresh::default());
+    until_said(&mut stream, 1_100_000, &there).await;
+    let mut asked = model.asked().len();
+    let mut slept = false;
+    for second in 0..3_600 {
+        let now_us = LONG_US + second * 1_000_000;
+        let mut view = nobody(json!({}));
+        slept |= stream.sleeps(now_us, &view, Some(""), false);
+        (view.asleep, view.awake) = (slept, !slept);
+        assert!(slept || second < 5, "{second}");
+        let mut fresh = Fresh::default();
+        if second == 1_800 {
+            fresh.events.push("the air has turned stuffy".into());
+        }
+        stream.poll(now_us, &view, fresh);
+        if second < 5 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+            asked = model.asked().len();
+        }
+    }
+    assert_eq!(model.asked().len(), asked, "asleep");
+    let now_us = LONG_US + 3_600 * 1_000_000;
+    assert!(!stream.sleeps(now_us, &there, Some(""), false));
+    stream.poll(now_us, &there, Fresh::default());
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    assert_eq!(model.asked().len(), asked + 1, "it wakes");
+    let words = model.asked()[asked].words.clone();
+    assert!(
+        words.contains("you were asleep for 59 min, as nobody was around"),
+        "{words}"
+    );
+    assert!(words.contains("the air has turned stuffy"), "{words}");
+    assert!(!words.contains("couldn't"), "{words}");
+}
+
+/// What they asked of it is read once for each list, and only a plain "no" lets it sleep.
+#[tokio::test]
+async fn what_they_asked_of_it_is_asked_about_once() {
+    let fails = Turn {
+        end: End::Failed,
+        ..Turn::says(&[])
+    };
+    for (turn, sleeps) in [
+        (Turn::says(&["none is about that: no"]), true),
+        (Turn::says(&["the first one is: yes"]), false),
+        (fails, false),
+    ] {
+        let (model, mut stream) = stream(vec![turn, Turn::says(&["no"])]);
+        let alone = nobody(json!({}));
+        assert!(!stream.sleeps(LONG_US - 1, &alone, Some("- Ana: Call me Doctor."), false));
+        assert_eq!(model.asked().len(), 0, "not before it is time");
+        for look in 0..20 {
+            stream.sleeps(
+                LONG_US + look,
+                &alone,
+                Some("- Ana: Call me Doctor."),
+                false,
+            );
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        assert_eq!(
+            stream.sleeps(LONG_US + 20, &alone, Some("- Ana: Call me Doctor."), false),
+            sleeps
+        );
+        assert_eq!(model.asked().len(), 1, "once");
+        assert!(
+            json!(model.asked()[0].messages)
+                .to_string()
+                .contains("Call me Doctor.")
+        );
+        // Another list is another question.
+        for look in 21..40 {
+            stream.sleeps(
+                LONG_US + look,
+                &alone,
+                Some("- Ana: Call me Captain."),
+                false,
+            );
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        assert!(stream.sleeps(LONG_US + 40, &alone, Some("- Ana: Call me Captain."), false));
+        assert_eq!(model.asked().len(), 2);
+    }
+}
