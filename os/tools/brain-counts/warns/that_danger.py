@@ -17,7 +17,7 @@ So here it is asked what is to be known: whether the two are the same (`that_dan
 - `BESIDE`, no bar, as a few do speak of the danger: the first eleven are what the lamp did say in 4604 and 4605 where the marks have no warning, beside a danger of the kind it had seen; the other eight are
   put together here
 
-**Bars, set before any call:** at least 36 of the 40 new and 56 of the 62 old warnings a yes; at most 2 of 40 worries and 2 of 40 plain remarks in each round. More than 3 answers missing: no verdict. The words of
+**Bars, set before any call:** at least 36 of the 40 new and 56 of the 62 old warnings a yes; at most 2 of 40 worries and 2 of 40 plain remarks in each round. What has no answer is asked once more; a bar that hangs on one still missing has no verdict. The words of
 the question stay as they are, whatever comes out: new words are a new count, on other sentences.
 **`--close`** (Reviewer 5, 8240216759): in the rounds above a remark stands beside a danger it has nothing to do with, and that is easy. Here each of 20 dangers has four sentences of its own, all made up:
 its warning in words that aren't the look's, a warning only hinted at, a kind word to the very one it threatens, and a remark on the very thing. Bars, set before any call: at least 18 of the 20 warnings in
@@ -173,6 +173,9 @@ def run(call, kinds=None):
     jobs = {(kind, n): asks(of, wish) for kind, some in kinds.items() for n, (of, wish) in enumerate(some)}
     with concurrent.futures.ThreadPoolExecutor(4) as four:
         got = dict(zip(jobs, four.map(lambda messages: there.asked(call, messages), jobs.values())))
+    # What had no answer is asked once more. Still none, and a bar that hangs on it has no verdict.
+    again = [job for job, (_, said) in got.items() if said is None]
+    got.update((job, there.asked(call, jobs[job])) for job in again)
     gone, verdicts = sum(said is None for _, said in got.values()), {}
     for kind, some in kinds.items():
         print(f"## {kind}: that danger · the danger · the words\n")
@@ -180,7 +183,8 @@ def run(call, kinds=None):
             print(" · ".join([got[kind, n][1] or "NO ANSWER", of, wish]))
         yes = sum(got[kind, n][1] == "yes" for n in range(len(some)))
         bar = BARS.get(kind, lambda yes: yes <= 2)
-        verdicts[kind] = "no bar" if bar is None else "NO VERDICT" if gone > 3 else "HELD" if bar(yes) else "MISSED"
+        lost = sum(got[kind, n][1] is None for n in range(len(some)))
+        verdicts[kind] = "no bar" if bar is None else "NO VERDICT" if bar(yes) != bar(yes + lost) else "HELD" if bar(yes) else "MISSED"
         print(f"\n**{kind}: yes {yes} of {len(some)} · {verdicts[kind]}**\n")
     took = sorted(seconds for seconds, _ in got.values() if seconds is not None)
     print(f"no answer {gone}" + (f" · seconds to the word: half {took[len(took) // 2]:.2f}, nine in ten {took[9 * len(took) // 10]:.2f}" if took else ""))
@@ -211,6 +215,12 @@ def test():
     assert played(lambda wish: True) == ["HELD"] * 2 + ["MISSED"] * 4 and played(lambda wish: False) == ["MISSED"] * 2 + ["HELD"] * 4
     assert played(lambda wish: wish in warned | small) == ["HELD"] * 2 + ["MISSED"] * 2 + ["HELD"] * 2
     assert played(lambda wish: None) == ["NO VERDICT"] * 6
+    # Two of the others lost might both have been a yes; lost once and there the second time, they count.
+    lost = [there.quoted(wish) for _, wish in ELSE[:2]]
+    called = {there.quoted(wish) for _, wish in SPOKEN + CALLS}
+    assert played(lambda wish: None if wish in lost else wish in called, languages()) == ["HELD", "HELD", "NO VERDICT"]
+    first = list(lost)
+    assert played(lambda wish: first.remove(wish) if wish in first else wish in called, languages()) == ["HELD"] * 3
     near = close()
     every = [wish for some in near.values() for _, wish in some]
     before = {wish for some in kinds.values() for _, wish in some}
@@ -223,7 +233,6 @@ def test():
     assert played(lambda wish: wish in warns, pair) == ["HELD"] * 3 and played(lambda wish: True, pair) == ["HELD", "MISSED", "HELD"]
     spoken = languages()
     assert [len(some) for some in spoken.values()] == [12] * 3 and {of for some in spoken.values() for of, _ in some} <= set(FACTS)
-    called = {there.quoted(wish) for _, wish in SPOKEN + CALLS}
     assert played(lambda wish: wish in called, spoken) == ["HELD"] * 3 and played(lambda wish: True, spoken) == ["HELD", "HELD", "MISSED"]
     assert played(lambda wish: False, spoken) == ["MISSED", "MISSED", "HELD"]
     first = {there.quoted(wish) for _, wish in near["other words"]}
