@@ -261,6 +261,9 @@ pub async fn read(
     // lines right at the pause and not in the end, and none the other way round (twelve lists, #13080, 29 Dec). Only for a reader that
     // doesn't say when each word was said.
     let mut by_then: [Option<(f64, Words)>; 2] = [None, None];
+    // The one in one piece has had all words of the pause they are in. That stays so while it lasts: what it begins to hear behind them
+    // takes none of them back.
+    let mut one_had_all = false;
     let all_of = |words: &Words, spoke: f64| {
         let known = words.covers(spoke) && words.settled().is_some() && words.each().is_empty();
         known.then(|| (spoke, words.clone()))
@@ -305,10 +308,11 @@ pub async fn read(
             ahead.spawn(async move { whole_read(&whole, &sound).await });
             ahead_of = Some(since_us);
         }
-        if let Some((_, spoke)) = pauses
-            && by_then[1].is_none()
-        {
-            by_then[1] = all_of(&words_in_one, spoke);
+        if let Some((_, spoke)) = pauses {
+            one_had_all |= words_in_one.covers(spoke);
+            if by_then[1].is_none() {
+                by_then[1] = all_of(&words_in_one, spoke);
+            }
         }
         if in_pieces
             && in_one.is_some()
@@ -343,7 +347,7 @@ pub async fn read(
         if in_pieces
             && pause.is_none()
             && in_one.is_some()
-            && let Some((since_us, _)) = pauses.take_if(|(_, spoke)| words_in_one.covers(*spoke))
+            && let Some((since_us, _)) = pauses.take_if(|_| one_had_all)
             // The same as at the end, also where the one at the pauses answers late and there is more by now.
             && let one = by_then[1].as_ref().map_or(&words_in_one, |(_, then)| then)
             && let Some(text) = one.settled()
@@ -414,6 +418,7 @@ pub async fn read(
                             told(Told::Grew(write(text, &words, &after)));
                         }
                         by_then[1] = None;
+                        one_had_all = false;
                         if let Some(second) = &mut second {
                             second.speaks();
                         }
@@ -1616,6 +1621,62 @@ mod tests {
                 .collect();
             assert_eq!(in_one, wanted, "{what}: {all:?}");
         }
+    }
+
+    /// The one in one piece has all their words first, and hears a murmur behind them before the pieces' last words are here: it has them
+    /// still, so they are told at this pause and not only at the end (1 Jan, 14 of 160 on a crowded machine).
+    #[tokio::test]
+    async fn a_murmur_behind_the_words_in_one_piece_takes_none_of_them_back() {
+        const ALL: &str = "Get me ice cream.";
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let (heard, mut murmured) = mpsc::unbounded_channel();
+        tokio::spawn(async move {
+            let (socket, _) = listener.accept().await.unwrap();
+            let mut socket = tokio_tungstenite::accept_async(socket).await.unwrap();
+            let mut samples = 0;
+            // All they say is here before they pause, and the murmur once the pause goes on.
+            for (after, settled, to, words) in [(1, true, 2.2, ALL), (38_401, false, 2.6, "Uh")] {
+                while samples < after {
+                    if let Message::Binary(sound) = socket.next().await.unwrap().unwrap() {
+                        samples += sound.len() / 2;
+                    }
+                }
+                let said = serde_json::json!({"type": "Results", "is_final": settled, "start": 0.0, "duration": to,
+                    "channel": {"alternatives": [{"transcript": words}]}});
+                socket.send(Message::text(said.to_string())).await.unwrap();
+            }
+            heard.send(()).unwrap();
+            while socket.next().await.is_some() {}
+        });
+        let service = service(format!("ws://{address}/listen"));
+        let live = Live {
+            at_pauses: Some(live(&["Get me", "I scream."], Then::Slow).await),
+            in_one: Some(Stream::open(&service).await.unwrap()),
+            second: None,
+        };
+        let whole = whole("500 Not asked", "").await;
+        let (says, sounds) = mpsc::unbounded_channel();
+        let (tells, mut told) = mpsc::unbounded_channel();
+        let reads = read(live, &whole, sounds, |one| drop(tells.send(one)));
+        let speaks = async {
+            for (since_us, spoke) in [(7, 1.0), (8, 2.2)] {
+                says.send(Sound::Speaks).unwrap();
+                says.send(Sound::Heard(vec![9; 16_000])).unwrap();
+                says.send(Sound::Heard(vec![0; 3_200])).unwrap();
+                says.send(Sound::Pause { since_us, spoke }).unwrap();
+                if since_us == 8 {
+                    says.send(Sound::Heard(vec![0; 1_600])).unwrap();
+                    murmured.recv().await.unwrap();
+                }
+                while !matches!(told.recv().await.unwrap(), Told::Paused(..)) {}
+            }
+            let after = tokio::time::timeout(Duration::from_millis(500), told.recv()).await;
+            drop(says);
+            after.ok().flatten()
+        };
+        let (after, _) = tokio::join!(speaks, reads);
+        assert_eq!(after, Some(Told::InOne(8, ALL.to_owned(), None)));
     }
 
     /// The one asked at the pauses broke off: the other has had all of the sound, and nobody reads the line whole.
