@@ -8830,7 +8830,7 @@ One skill in the stream's list: its name, what it does, the steps a `skills/run`
 | `did_parts` | list of list [one of `spoke`, `moved`, `lit`, `started_task`, one of `did`, `dropped`, `failed`, `cut`] (may be absent) | — | Outward parts of that run and how each went. |
 | `schedule` | object, see [`SkillTime`](#type-skilltime) (may be absent) | — | Its own time, while it is on. |
 | `camera_waits` | boolean (may be absent) | — | It needs the camera, and its owner hasn't said yes to that (contract 0.206): started, it is refused with `camera_not_allowed`. |
-| `account` | boolean (may be absent) | — | It reads or writes one of the owner's linked accounts (contract 0.578): its `[permissions]` name a service. For a page, `pai-control` lets its work reach the account only with a person's line, so the lamp doesn't start such a page by itself. |
+| `account` | boolean (may be absent) | — | It reads or writes one of the owner's linked accounts (contract 0.578): its `[permissions]` name a service. |
 | `turned` | one of `on`, `off`, `off_until_tomorrow` (may be absent) | — | How it stands (contract 0.296). |
 | `rest` | object, see [`SkillRest`](#type-skillrest) (may be absent) | — | Current pause, more precise than the switch alone. |
 | `on` | list of string (may be absent) | — | Its kinds by name, for `skills/run` `args.on`: those that aren't off. |
