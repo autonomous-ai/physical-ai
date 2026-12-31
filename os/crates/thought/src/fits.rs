@@ -570,11 +570,28 @@ mod tests {
             let steps = air.as_it_is(&told).map_or(Vec::new(), |skill| skill.steps);
             assert_eq!(steps, kinds, "{feel} {dust:?}");
         }
-        assert!(
-            seen("posture")
-                .iter()
-                .all(|(_, path)| path == "signals.desk.posture.region")
-        );
+        // And how they sit: with their head up, in good air, there's nothing to ask. As the world writes it, from the eyes' own word.
+        let sits = Skill {
+            steps: vec!["leaning_in".into(), "neck".into()],
+            seen: seen("posture"),
+            ..Skill::default()
+        };
+        let read = json!({"region": "neck"});
+        for (state, posture, kinds) in [
+            (pai_msgs::Activity::LeaningIn, None, &["leaning_in"][..]),
+            (
+                pai_msgs::Activity::LeaningIn,
+                Some(&read),
+                &["leaning_in", "neck"],
+            ),
+            (pai_msgs::Activity::HeadDown, Some(&read), &["neck"]),
+            (pai_msgs::Activity::AtDesk, None, &[]),
+            (pai_msgs::Activity::Away, None, &[]),
+        ] {
+            let told = json!({"signals": {"desk": {"state": state, "posture": posture}}});
+            let steps = sits.as_it_is(&told).map_or(Vec::new(), |skill| skill.steps);
+            assert_eq!(steps, kinds, "{state:?}");
+        }
     }
 
     /// As the files on the lamp have it, by a whole message of the world: a lamp of which nothing has failed isn't asked whether it feels ill, nor one with

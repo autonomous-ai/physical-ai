@@ -541,9 +541,10 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #13038: point-light's look finds the thing and turns to it once (`look.md`), and its page says that it looks itself.
         // #13110: stuffy-air is in the product's install again, alone of the optional nudges (the PM, 30 Dec, #13165).
         // #13392: not-feeling-well has a name for its one step, and the fact of the world that says when (contract 0.614).
+        // #13392: posture is asked about leaning in only while the eyes say that they do.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "721958076729b8ef970dc351d8ec5a001181049caba2db2e584fa32732c0fbe6",
+            "a9c1cf53265ee648d1863320107be081ba1b795f05443cae013caebf3af33bde",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.

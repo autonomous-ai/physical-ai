@@ -46,6 +46,7 @@
 //!   there, in a scene at real time. The scene's clock jumps, so what was said before it is that old after it.
 //! - `part NAME failed`, `part NAME works`: a part of the lamp stops working, or works again (`diagnostics`), as `robot/health` has it from then on.
 //! - `sit`: they sit down; the sitting is counted from here (`sitting_s`).
+//! - `leans in`, `leans back`: they lean in close to the desk (`room/activity` `leaning_in`), or sit up again.
 //! - `say TEXT`: they say `TEXT`, heard whole on `voice/heard`. One beginning
 //!   with "Hey Lamp" or "Lamp" also sets off `name/heard`, as the name does.
 //! - `stop sound`: a stop or a wait heard in the sound, before or without any words (`stop/heard`, as the stop model will
@@ -397,6 +398,7 @@ pub enum Act {
     /// The second one talks until this scene time.
     AnotherTalks(Duration),
     Sit,
+    LeansIn(bool),
     Say(String),
     /// The stop model hears a stop or a pause in the sound, and which, when it can tell.
     StopSound(Option<CallKind>),
@@ -594,6 +596,8 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("blur", "") => Act::Blur(true),
             ("blur", "over") => Act::Blur(false),
             ("sit", "") => Act::Sit,
+            ("leans", "in") => Act::LeansIn(true),
+            ("leans", "back") => Act::LeansIn(false),
             ("say", text) if !text.is_empty() => Act::Say(text.to_owned()),
             ("stop", "sound") => Act::StopSound(None),
             ("stop", "sound stop") => Act::StopSound(Some(CallKind::Stop)),
@@ -736,7 +740,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("end", "") => Act::End,
             _ => {
                 return Err(bad(
-                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, another looks away, another looks back, another talks UNTIL, another new, blur, blur over, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, pause WORDS, sound UNTIL, laugh UNTIL, phone UNTIL, music UNTIL, knock, touch, pat UNTIL, does drink, does eat, does yawn, does stretch, does celebrate, camera open, camera shut, camera thing, look away, look back, face new, face other, known ID, known nobody, another known ID, another known nobody, photo NAME, print KEY, pass UNTIL, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, press, restart PROGRAM, restart PROGRAM SECONDS, hang PROGRAM SECONDS, remind AT TEXT and end",
+                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, another looks away, another looks back, another talks UNTIL, another new, blur, blur over, sit, leans in, leans back, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, pause WORDS, sound UNTIL, laugh UNTIL, phone UNTIL, music UNTIL, knock, touch, pat UNTIL, does drink, does eat, does yawn, does stretch, does celebrate, camera open, camera shut, camera thing, look away, look back, face new, face other, known ID, known nobody, another known ID, another known nobody, photo NAME, print KEY, pass UNTIL, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, press, restart PROGRAM, restart PROGRAM SECONDS, hang PROGRAM SECONDS, remind AT TEXT and end",
                 ));
             }
         };
@@ -849,6 +853,7 @@ struct Person {
     /// Where across the picture the face came in, for the first [`COMES_IN_US`], or for good ([`ComesIn::stays`]).
     came_in_at: ComesIn,
     sat_us: Option<u64>,
+    leans_in: bool,
     /// When a face was last seen or a line last heard: what `room/presence` counts from.
     last_us: Option<u64>,
     /// Talking until then, by the scene's monotonic clock (us).
@@ -1888,6 +1893,7 @@ fn play_paced(
                 Act::AnotherTalks(until) => {
                     person.another_talks_until_us = Some(start_us + until.as_micros() as u64);
                 }
+                Act::LeansIn(leans) => person.leans_in = *leans,
                 Act::Sit => {
                     person.sat_us = Some(now_us);
                     person.done = Done::default();
@@ -1993,12 +1999,12 @@ fn play_paced(
                         },
                     )?;
                     played.stood += 1;
-                    person.sat_us = None;
+                    (person.sat_us, person.leans_in) = (None, false);
                 }
                 Act::Leave => {
                     person.in_view = false;
                     person.arrived_us = None;
-                    person.sat_us = None;
+                    (person.sat_us, person.leans_in) = (None, false);
                     person.talking_until_us = None;
                     person.laughing_until_us = None;
                 }
@@ -2450,7 +2456,9 @@ fn play_paced(
             said = Some((now_us, presence.someone));
         }
         // What they are doing, once a second and at once when it changes.
-        let state = if person.in_view || person.another {
+        let state = if person.in_view && person.leans_in {
+            Activity::LeaningIn
+        } else if person.in_view || person.another {
             Activity::AtDesk
         } else {
             Activity::Away

@@ -8588,7 +8588,7 @@ một giờ sau cái kia lại nhắc. Vì vậy giờ đây cái này là một
 - **Tên của kỹ năng là tất cả các loại,** bằng giọng nói (`skills/turn`) và trong ứng dụng; nó tắt khi mọi loại đều tắt. Riêng phần nó từng
   là, không kèm các loại khác, là `stand-up-alone`.
 - **Một loại chỉ được đưa ra khi có dữ kiện của nó** (`[seen]`): cổ, lưng, vai và cẳng tay của Posture theo `signals.desk.posture.region` trong `world/state`. Không có
-  số đo đó thì chỉ còn việc chồm tới gần, và nếu việc ấy cũng tắt thì không hỏi tới Posture.
+  số đo đó thì chỉ còn việc chồm tới gần, theo `signals.desk.state` mà mắt đọc từ khuôn mặt, và khi không ai chồm tới thì không hỏi tới Posture.
   Skill chỉ có một loại cũng có dữ kiện theo cách đó: Not feeling well theo `self.condition`, Light out theo `self.light_for`.
 - **Thư mục cũ nhường chỗ** khi kỹ năng mới cũng có trên đèn, và ở lại khi không có. Kỹ năng do chính người dùng tạo mà trùng tên đó thì vẫn ở lại,
   với công tắc của riêng nó, và loại kia nhường lượt cho nó.
