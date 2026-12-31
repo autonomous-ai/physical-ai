@@ -7093,11 +7093,15 @@ impl Stream {
         // What no whole thought was told of yet as a fact is told as something that happened, at its own minute, and begins none.
         let told_us = self.conversation.until_us().max(Some(view.forgot_us()));
         let passed = self.deeds.passes(&view.now).into_iter();
-        (self.events).extend(
-            passed
-                .filter(|(at_us, _)| Some(*at_us) > told_us)
-                .map(|(at_us, what)| (at_us, format!("somebody at the desk {what}"))),
-        );
+        for (at_us, what) in passed.filter(|(at_us, _)| Some(*at_us) > told_us) {
+            // In the order in which it was, among what waits: a sip is told as the next one comes, and the yawn before it only as they get up. What a running thought has taken stays in its place.
+            let taken = self.running.as_ref().map_or(0, |running| running.took.0);
+            let taken = taken.min(self.events.len());
+            let before = (self.events[taken..].iter()).rposition(|(came_us, _)| *came_us <= at_us);
+            let place = taken + before.map_or(0, |n| n + 1);
+            let told = format!("somebody at the desk {what}");
+            self.events.insert(place, (at_us, told));
+        }
         self.deed_waits = (self.deed_waits).or_else(|| self.deeds.done_since(&before));
         // The room as it finds it once its eyes are open again. That they open is told while it still gets up, and what it sees then passes by.
         let stands = (view.now.posture.as_ref()).is_some_and(|posture| posture.stand == "standing");

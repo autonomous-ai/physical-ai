@@ -2410,6 +2410,38 @@ async fn each_yawn_between_two_thoughts_is_told_once() {
     assert_eq!(day.iter().filter(own).count(), 3, "{day:#?}");
 }
 
+/// They are told in the order in which they were, though the first of two sips is let go of by the world before the yawn that came before it.
+#[tokio::test]
+async fn what_somebody_did_is_told_in_its_order() {
+    let (model, mut stream) = waits("another person; again in 600").await;
+    const S: u64 = 1_000_000;
+    let at = |drank_us: u64| {
+        desk(
+            json!({"signals": {"desk": {"state": "at_desk", "since_us": 1, "sitting_since_us": 1,
+            "last_seen": {"since_us": 1, "drank_us": drank_us},
+            "seen_more": {"yawned_us": 95 * S, "drank_times": 1}}}}),
+        )
+    };
+    let arrives = Fresh {
+        events: vec!["arrived (t-3)".into()],
+        begins: true,
+        ..Fresh::default()
+    };
+    for (at_s, view, fresh, thoughts) in [
+        (140, at(135 * S), Fresh::default(), 0),
+        (180, at(175 * S), Fresh::default(), 0),
+        (240, desk(json!({})), arrives, 1),
+    ] {
+        let began = thoughts_in(&mut stream, &model, (at_s, 8), &view, false, fresh).await;
+        assert_eq!(began, thoughts, "{at_s}");
+    }
+    // In the moment itself: the history behind it is laid in order anyway.
+    let day = model.asked().pop().unwrap().words;
+    let did = |line: &str| line.split("at the desk ").nth(1).map(str::to_owned);
+    let did: Vec<String> = day.lines().filter_map(did).collect();
+    assert_eq!(did, ["yawned", "drank", "drank"], "{day}");
+}
+
 /// Its own wish to look up again begins one with nobody there too, and what was gathered since neither puts it off nor is missing in it ("a living thing", the product owner on #13331, 31 December).
 #[tokio::test]
 async fn alone_it_looks_up_again_when_it_had_wished_to() {
