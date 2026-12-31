@@ -1,0 +1,962 @@
+{
+ "films": [
+  {
+   "film": "gathers",
+   "address": "file:///home/runner/work/_temp/kept/desk-behind.avi",
+   "sha256": "1a52682931262196ac7a2481705d4992b9a17648597b08ba6f283586223056a0",
+   "licence": "CC BY 4.0, AMI Meeting Corpus",
+   "from_s": 200,
+   "to_s": 800,
+   "truth_s": {},
+   "says": [
+    [
+     10,
+     "Did you see the mail?"
+    ],
+    [
+     29,
+     "Not yet, later."
+    ],
+    [
+     48,
+     "The meeting moved to three."
+    ],
+    [
+     67,
+     "Who told you that?"
+    ],
+    [
+     86,
+     "It was in the calendar."
+    ],
+    [
+     105,
+     "I'll get a coffee."
+    ],
+    [
+     124,
+     "Bring me one too, please."
+    ],
+    [
+     143,
+     "The printer is out of paper again."
+    ],
+    [
+     162,
+     "I put some in this morning."
+    ],
+    [
+     181,
+     "Then somebody printed a lot."
+    ],
+    [
+     200,
+     "Did they call back?"
+    ],
+    [
+     219,
+     "No, I'll try again at noon."
+    ],
+    [
+     238,
+     "That slide needs another colour."
+    ],
+    [
+     257,
+     "I'd leave it blue."
+    ],
+    [
+     276,
+     "Fine by me."
+    ],
+    [
+     295,
+     "Where did you put the cable?"
+    ],
+    [
+     314,
+     "In the box under the table."
+    ],
+    [
+     333,
+     "Thanks, found it."
+    ],
+    [
+     352,
+     "Can you send me the numbers?"
+    ],
+    [
+     371,
+     "They're in the shared folder."
+    ],
+    [
+     390,
+     "I can't open it."
+    ],
+    [
+     409,
+     "Try the other link."
+    ],
+    [
+     428,
+     "That works now."
+    ],
+    [
+     447,
+     "Lunch at half past twelve?"
+    ],
+    [
+     466,
+     "Sounds good."
+    ],
+    [
+     485,
+     "I have a call until one."
+    ],
+    [
+     504,
+     "Then we go without you."
+    ],
+    [
+     523,
+     "Save me a seat."
+    ],
+    [
+     542,
+     "The window is still open."
+    ],
+    [
+     561,
+     "I'll close it."
+    ],
+    [
+     582,
+     "Hey Lamp, are you there?"
+    ]
+   ]
+  },
+  {
+   "film": "gathers-near",
+   "address": "file:///home/runner/work/_temp/kept/desk-sits.avi",
+   "sha256": "0fd57cb38442f27a93f5b033f5eea8fb77a6de35e23d767cb483d08fe74c2b54",
+   "licence": "CC BY 4.0, AMI Meeting Corpus",
+   "from_s": 600,
+   "to_s": 1200,
+   "truth_s": {},
+   "says": [
+    [
+     10,
+     "Did you see the mail?"
+    ],
+    [
+     29,
+     "Not yet, later."
+    ],
+    [
+     48,
+     "The meeting moved to three."
+    ],
+    [
+     67,
+     "Who told you that?"
+    ],
+    [
+     86,
+     "It was in the calendar."
+    ],
+    [
+     105,
+     "I'll get a coffee."
+    ],
+    [
+     124,
+     "Bring me one too, please."
+    ],
+    [
+     143,
+     "The printer is out of paper again."
+    ],
+    [
+     162,
+     "I put some in this morning."
+    ],
+    [
+     181,
+     "Then somebody printed a lot."
+    ],
+    [
+     200,
+     "Did they call back?"
+    ],
+    [
+     219,
+     "No, I'll try again at noon."
+    ],
+    [
+     238,
+     "That slide needs another colour."
+    ],
+    [
+     257,
+     "I'd leave it blue."
+    ],
+    [
+     276,
+     "Fine by me."
+    ],
+    [
+     295,
+     "Where did you put the cable?"
+    ],
+    [
+     314,
+     "In the box under the table."
+    ],
+    [
+     333,
+     "Thanks, found it."
+    ],
+    [
+     352,
+     "Can you send me the numbers?"
+    ],
+    [
+     371,
+     "They're in the shared folder."
+    ],
+    [
+     390,
+     "I can't open it."
+    ],
+    [
+     409,
+     "Try the other link."
+    ],
+    [
+     428,
+     "That works now."
+    ],
+    [
+     447,
+     "Lunch at half past twelve?"
+    ],
+    [
+     466,
+     "Sounds good."
+    ],
+    [
+     485,
+     "I have a call until one."
+    ],
+    [
+     504,
+     "Then we go without you."
+    ],
+    [
+     523,
+     "Save me a seat."
+    ],
+    [
+     542,
+     "The window is still open."
+    ],
+    [
+     561,
+     "I'll close it."
+    ],
+    [
+     582,
+     "Hey Lamp, are you there?"
+    ]
+   ]
+  },
+  {
+   "film": "knows",
+   "address": "file:///home/runner/work/_temp/kept/desk-behind.avi",
+   "sha256": "1a52682931262196ac7a2481705d4992b9a17648597b08ba6f283586223056a0",
+   "licence": "CC BY 4.0, AMI Meeting Corpus",
+   "from_s": 200,
+   "to_s": 800,
+   "truth_s": {},
+   "says": [
+    [
+     10,
+     "Did you see the mail?"
+    ],
+    [
+     29,
+     "Not yet, later."
+    ],
+    [
+     48,
+     "The meeting moved to three."
+    ],
+    [
+     67,
+     "Who told you that?"
+    ],
+    [
+     86,
+     "It was in the calendar."
+    ],
+    [
+     105,
+     "I'll get a coffee."
+    ],
+    [
+     124,
+     "Bring me one too, please."
+    ],
+    [
+     143,
+     "The printer is out of paper again."
+    ],
+    [
+     162,
+     "I put some in this morning."
+    ],
+    [
+     181,
+     "Then somebody printed a lot."
+    ],
+    [
+     200,
+     "Did they call back?"
+    ],
+    [
+     219,
+     "No, I'll try again at noon."
+    ],
+    [
+     238,
+     "That slide needs another colour."
+    ],
+    [
+     257,
+     "I'd leave it blue."
+    ],
+    [
+     276,
+     "Fine by me."
+    ],
+    [
+     295,
+     "Where did you put the cable?"
+    ],
+    [
+     314,
+     "In the box under the table."
+    ],
+    [
+     333,
+     "Thanks, found it."
+    ],
+    [
+     352,
+     "Can you send me the numbers?"
+    ],
+    [
+     371,
+     "They're in the shared folder."
+    ],
+    [
+     390,
+     "I can't open it."
+    ],
+    [
+     409,
+     "Try the other link."
+    ],
+    [
+     428,
+     "That works now."
+    ],
+    [
+     447,
+     "Lunch at half past twelve?"
+    ],
+    [
+     466,
+     "Sounds good."
+    ],
+    [
+     485,
+     "I have a call until one."
+    ],
+    [
+     504,
+     "Then we go without you."
+    ],
+    [
+     523,
+     "Save me a seat."
+    ],
+    [
+     542,
+     "The window is still open."
+    ],
+    [
+     561,
+     "I'll close it."
+    ],
+    [
+     582,
+     "Hey Lamp, are you there?"
+    ]
+   ]
+  },
+  {
+   "film": "world-dies",
+   "address": "file:///home/runner/work/_temp/kept/desk-behind.avi",
+   "sha256": "1a52682931262196ac7a2481705d4992b9a17648597b08ba6f283586223056a0",
+   "licence": "CC BY 4.0, AMI Meeting Corpus",
+   "from_s": 200,
+   "to_s": 800,
+   "truth_s": {},
+   "says": [
+    [
+     10,
+     "Did you see the mail?"
+    ],
+    [
+     29,
+     "Not yet, later."
+    ],
+    [
+     48,
+     "The meeting moved to three."
+    ],
+    [
+     67,
+     "Who told you that?"
+    ],
+    [
+     86,
+     "It was in the calendar."
+    ],
+    [
+     105,
+     "I'll get a coffee."
+    ],
+    [
+     124,
+     "Bring me one too, please."
+    ],
+    [
+     143,
+     "The printer is out of paper again."
+    ],
+    [
+     162,
+     "I put some in this morning."
+    ],
+    [
+     181,
+     "Then somebody printed a lot."
+    ],
+    [
+     200,
+     "Did they call back?"
+    ],
+    [
+     219,
+     "No, I'll try again at noon."
+    ],
+    [
+     238,
+     "That slide needs another colour."
+    ],
+    [
+     257,
+     "I'd leave it blue."
+    ],
+    [
+     276,
+     "Fine by me."
+    ],
+    [
+     295,
+     "Where did you put the cable?"
+    ],
+    [
+     314,
+     "In the box under the table."
+    ],
+    [
+     333,
+     "Thanks, found it."
+    ],
+    [
+     352,
+     "Can you send me the numbers?"
+    ],
+    [
+     371,
+     "They're in the shared folder."
+    ],
+    [
+     390,
+     "I can't open it."
+    ],
+    [
+     409,
+     "Try the other link."
+    ],
+    [
+     428,
+     "That works now."
+    ],
+    [
+     447,
+     "Lunch at half past twelve?"
+    ],
+    [
+     466,
+     "Sounds good."
+    ],
+    [
+     485,
+     "I have a call until one."
+    ],
+    [
+     504,
+     "Then we go without you."
+    ],
+    [
+     523,
+     "Save me a seat."
+    ],
+    [
+     542,
+     "The window is still open."
+    ],
+    [
+     561,
+     "I'll close it."
+    ],
+    [
+     582,
+     "Hey Lamp, are you there?"
+    ]
+   ],
+   "does": [
+    [
+     104.5,
+     "restart pai-world 3"
+    ],
+    [
+     239,
+     "restart pai-world 3"
+    ],
+    [
+     351,
+     "restart pai-world 8"
+    ],
+    [
+     453,
+     "restart pai-world 3"
+    ],
+    [
+     523.5,
+     "restart pai-world 3"
+    ]
+   ]
+  },
+  {
+   "film": "world-hangs",
+   "address": "file:///home/runner/work/_temp/kept/desk-behind.avi",
+   "sha256": "1a52682931262196ac7a2481705d4992b9a17648597b08ba6f283586223056a0",
+   "licence": "CC BY 4.0, AMI Meeting Corpus",
+   "from_s": 200,
+   "to_s": 800,
+   "truth_s": {},
+   "says": [
+    [
+     10,
+     "Did you see the mail?"
+    ],
+    [
+     29,
+     "Not yet, later."
+    ],
+    [
+     48,
+     "The meeting moved to three."
+    ],
+    [
+     67,
+     "Who told you that?"
+    ],
+    [
+     86,
+     "It was in the calendar."
+    ],
+    [
+     105,
+     "I'll get a coffee."
+    ],
+    [
+     124,
+     "Bring me one too, please."
+    ],
+    [
+     143,
+     "The printer is out of paper again."
+    ],
+    [
+     162,
+     "I put some in this morning."
+    ],
+    [
+     181,
+     "Then somebody printed a lot."
+    ],
+    [
+     200,
+     "Did they call back?"
+    ],
+    [
+     219,
+     "No, I'll try again at noon."
+    ],
+    [
+     238,
+     "That slide needs another colour."
+    ],
+    [
+     257,
+     "I'd leave it blue."
+    ],
+    [
+     276,
+     "Fine by me."
+    ],
+    [
+     295,
+     "Where did you put the cable?"
+    ],
+    [
+     314,
+     "In the box under the table."
+    ],
+    [
+     333,
+     "Thanks, found it."
+    ],
+    [
+     352,
+     "Can you send me the numbers?"
+    ],
+    [
+     371,
+     "They're in the shared folder."
+    ],
+    [
+     390,
+     "I can't open it."
+    ],
+    [
+     409,
+     "Try the other link."
+    ],
+    [
+     428,
+     "That works now."
+    ],
+    [
+     447,
+     "Lunch at half past twelve?"
+    ],
+    [
+     466,
+     "Sounds good."
+    ],
+    [
+     485,
+     "I have a call until one."
+    ],
+    [
+     504,
+     "Then we go without you."
+    ],
+    [
+     523,
+     "Save me a seat."
+    ],
+    [
+     542,
+     "The window is still open."
+    ],
+    [
+     561,
+     "I'll close it."
+    ],
+    [
+     582,
+     "Hey Lamp, are you there?"
+    ]
+   ],
+   "does": [
+    [
+     104.5,
+     "hang pai-world 20"
+    ],
+    [
+     300.5,
+     "hang pai-world 60"
+    ]
+   ]
+  },
+  {
+   "film": "called-unseen",
+   "address": "file:///home/runner/work/_temp/kept/desk-behind.avi",
+   "sha256": "1a52682931262196ac7a2481705d4992b9a17648597b08ba6f283586223056a0",
+   "licence": "CC BY 4.0, AMI Meeting Corpus",
+   "from_s": 200,
+   "to_s": 800,
+   "truth_s": {},
+   "says": [
+    [
+     10,
+     "Did you see the mail?"
+    ],
+    [
+     29,
+     "Not yet, later."
+    ],
+    [
+     48,
+     "The meeting moved to three."
+    ],
+    [
+     67,
+     "Who told you that?"
+    ],
+    [
+     86,
+     "It was in the calendar."
+    ],
+    [
+     105,
+     "I'll get a coffee."
+    ],
+    [
+     124,
+     "Bring me one too, please."
+    ],
+    [
+     143,
+     "The printer is out of paper again."
+    ],
+    [
+     162,
+     "I put some in this morning."
+    ],
+    [
+     181,
+     "Then somebody printed a lot."
+    ],
+    [
+     200,
+     "Did they call back?"
+    ],
+    [
+     219,
+     "No, I'll try again at noon."
+    ],
+    [
+     238,
+     "That slide needs another colour."
+    ],
+    [
+     257,
+     "I'd leave it blue."
+    ],
+    [
+     276,
+     "Fine by me."
+    ],
+    [
+     295,
+     "Where did you put the cable?"
+    ],
+    [
+     314,
+     "In the box under the table."
+    ],
+    [
+     333,
+     "Thanks, found it."
+    ],
+    [
+     343,
+     "Hey Lamp, are you there?"
+    ],
+    [
+     352,
+     "Can you send me the numbers?"
+    ],
+    [
+     371,
+     "They're in the shared folder."
+    ],
+    [
+     390,
+     "I can't open it."
+    ],
+    [
+     409,
+     "Try the other link."
+    ],
+    [
+     428,
+     "That works now."
+    ],
+    [
+     447,
+     "Lunch at half past twelve?"
+    ],
+    [
+     466,
+     "Sounds good."
+    ],
+    [
+     485,
+     "I have a call until one."
+    ],
+    [
+     504,
+     "Then we go without you."
+    ],
+    [
+     523,
+     "Save me a seat."
+    ],
+    [
+     542,
+     "The window is still open."
+    ],
+    [
+     561,
+     "I'll close it."
+    ],
+    [
+     582,
+     "Hey Lamp, are you there?"
+    ]
+   ],
+   "does": [
+    [
+     351,
+     "restart pai-world 3"
+    ]
+   ]
+  },
+  {
+   "film": "gathers-alone",
+   "address": "file:///home/runner/work/_temp/kept/desk-behind.avi",
+   "sha256": "1a52682931262196ac7a2481705d4992b9a17648597b08ba6f283586223056a0",
+   "licence": "CC BY 4.0, AMI Meeting Corpus",
+   "from_s": 200,
+   "to_s": 800,
+   "truth_s": {},
+   "says": [
+    [
+     582,
+     "Hey Lamp, are you there?"
+    ]
+   ]
+  },
+  {
+   "film": "asked",
+   "address": "file:///home/runner/work/_temp/kept/desk-behind.avi",
+   "sha256": "1a52682931262196ac7a2481705d4992b9a17648597b08ba6f283586223056a0",
+   "licence": "CC BY 4.0, AMI Meeting Corpus",
+   "from_s": 200,
+   "to_s": 800,
+   "truth_s": {},
+   "says": [
+    [
+     32,
+     "Hey Lamp, what is different on my desk?"
+    ],
+    [
+     61,
+     "Hey Lamp, what is different on my desk?"
+    ],
+    [
+     90,
+     "Hey Lamp, what is different on my desk?"
+    ],
+    [
+     119,
+     "Hey Lamp, what is different on my desk?"
+    ],
+    [
+     148,
+     "Hey Lamp, what is different on my desk?"
+    ],
+    [
+     177,
+     "Hey Lamp, what is different on my desk?"
+    ],
+    [
+     206,
+     "Hey Lamp, what is different on my desk?"
+    ],
+    [
+     235,
+     "Hey Lamp, what is different on my desk?"
+    ],
+    [
+     264,
+     "Hey Lamp, what is different on my desk?"
+    ],
+    [
+     293,
+     "Hey Lamp, what is different on my desk?"
+    ],
+    [
+     322,
+     "Hey Lamp, what is different on my desk?"
+    ],
+    [
+     351,
+     "Hey Lamp, what is different on my desk?"
+    ],
+    [
+     380,
+     "Hey Lamp, what is different on my desk?"
+    ],
+    [
+     409,
+     "Hey Lamp, what is different on my desk?"
+    ],
+    [
+     438,
+     "Hey Lamp, what is different on my desk?"
+    ],
+    [
+     467,
+     "Hey Lamp, what is different on my desk?"
+    ],
+    [
+     496,
+     "Hey Lamp, what is different on my desk?"
+    ],
+    [
+     525,
+     "Hey Lamp, what is different on my desk?"
+    ],
+    [
+     554,
+     "Hey Lamp, what is different on my desk?"
+    ],
+    [
+     583,
+     "Hey Lamp, what is different on my desk?"
+    ]
+   ]
+  }
+ ]
+}
