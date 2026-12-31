@@ -232,6 +232,9 @@ impl Gate {
         }
         // An id of its own: "wait, no, stop" is both in one line, and each is acted on once.
         let wait = asked(format!("wait-{line}"), by, said_us, now_us);
+        // One heard before its line had begun has no id that a settled verdict could name: the next is that word again, under its line.
+        self.told_to_wait
+            .pop_if(|told| told.line.starts_with(BEFORE_A_LINE));
         self.told_to_wait.push(ToldToWait {
             line,
             since_us: wait.said(),
@@ -717,11 +720,14 @@ fn asked(id: String, by: StopBy, said_us: u64, now_us: u64) -> GateStop {
     }
 }
 
+/// How the id of a word begins that was heard before any line had.
+const BEFORE_A_LINE: &str = "said-";
+
 /// A stop said's id: its line's, or, before any line began, the verdict's
 /// own time (`said-<at_us>`), which is one for each verdict.
 fn said_id(verdict: &CallVerdict) -> String {
     if verdict.line.is_empty() {
-        format!("said-{}", verdict.at_us)
+        format!("{BEFORE_A_LINE}{}", verdict.at_us)
     } else {
         verdict.line.clone()
     }

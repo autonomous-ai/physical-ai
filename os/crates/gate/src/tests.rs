@@ -492,6 +492,25 @@ fn a_wait_said_to_somebody_else_takes_the_lamps_own_with_it_no_more() {
     }
 }
 
+/// The word can be heard before its line has begun, and once more under the line. Said to somebody else, nothing is left of either.
+#[test]
+fn a_wait_heard_before_its_line_goes_with_that_line() {
+    let wait = Some(CallKind::Pause);
+    let told = |gate: &Gate| gate.hold(30 * S).told_to_wait.map(|told| told.line);
+    let mut gate = read_unmuted();
+    gate.verdict(&judged("", wait, 9 * S), 9 * S);
+    assert_eq!(told(&gate), Some("said-9000000".to_owned()));
+    gate.verdict(&judged("line-1", wait, 10 * S), 10 * S);
+    assert_eq!(told(&gate), Some("line-1".to_owned()));
+    let settled = CallVerdict {
+        settled: true,
+        ended_us: Some(10 * S),
+        ..judged("line-1", None, 11 * S)
+    };
+    gate.verdict(&settled, 11 * S);
+    assert_eq!(told(&gate), None);
+}
+
 /// "Wait" ends what runs, once, and nothing is held for it: the gate says that the lamp was told to wait
 /// until somebody speaks to it (contract 0.346). A line said to somebody else changes
 /// nothing, and neither does one that ended before it.
