@@ -51,6 +51,8 @@ the detector missed: the bridge.
 | `hearing/line` | the final line's words: the backup when no model heard the name, a stop or a pause. An open line's settled words so far: whether they open with the name (contract 0.350), and what is asked at a pause. Never kept or logged |
 | `world/state` | the room and what was said before, for the question about a line nothing called |
 
+**The same in `world/state`, beside it** (`call/two_ways.rs`, contract [0.604](contract/0.604.md)): `hearing/line`, `hearing/turn`, `hearing/heard` and `voice/state` are read a second time out of `signals.steps`. Their own topics decide. What comes by one way alone within a second, or differs, is a line in the journal (`two ways:`), by topic and field and never with a word of it, and each ten minutes one says how many were the same and how much later they came by the world. It goes together with the first way once nothing differs.
+
 On a verdict of kind `pause`, `pai-speak` cuts the lamp's speech at once and
 `pai-mind` holds the answer ([mind.md](mind.md), "A pause holds the answer").
 
