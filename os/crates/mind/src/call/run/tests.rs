@@ -3011,6 +3011,7 @@ async fn with_no_talk_open_whether_they_have_finished_is_asked_of_the_lamps_word
 #[tokio::test]
 async fn beside_a_radio_the_voice_is_told_which_words_are_the_callers() {
     let words = "line. Hey Lamp, who wrote Hamlet? for a third day";
+    let more = format!("{words} of rain");
     let copies = [
         "Hey Lamp, who wrote Hamlet?",
         "line. Hey Lamp, who wrote Hamlet? for a third day",
@@ -3027,19 +3028,20 @@ async fn beside_a_radio_the_voice_is_told_which_words_are_the_callers() {
     let mut lamp = Lamp::new("beside-radio", Some(model.clone()));
     let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
     let mut said = Vec::new();
-    // The voice behind the call is known better each time, or the same words would have the answer they had (`beside_others.rs`).
-    // Without a timed position, do not guess what part of the line was sent.
-    for (positioned, after_other) in [
-        (true, Some(true)),
-        (true, None),
-        (true, Some(false)),
-        (false, None),
+    // Told once more in the very same words, with the voices known as before, it has the answer it had, and nobody is asked. Without a
+    // timed position, do not guess what part of the line was sent.
+    for (words, positioned) in [
+        (words, true),
+        (words, true),
+        (words, true),
+        (&*more, true),
+        (words, false),
     ] {
         lamp.room();
         let until_us = monotonic_us();
         let mut line = json!({"line": "l-1", "final": false, "called": {"open": false}, "start_us": until_us - 9_000_000,
             "words": words, "until_us": until_us, "since_name": true, "another_voice": said.is_empty(),
-            "name_in_line":{"word":2,"after_other":after_other}});
+            "name_in_line":{"word":2,"after_other":said.is_empty().then_some(true)}});
         if !positioned {
             line["name_in_line"] = json!(null);
         }
@@ -3061,15 +3063,19 @@ async fn beside_a_radio_the_voice_is_told_which_words_are_the_callers() {
         [
             (Finished::Yes, Some((1, 6))),
             (Finished::Yes, Some((0, 10))),
+            (Finished::Yes, Some((0, 10))),
             (Finished::NotKnown, None),
             (Finished::NotKnown, None)
         ]
     );
     let asked = model.asked();
-    assert_eq!(asked.len(), 3, "nothing but whose words they are");
+    assert_eq!(
+        asked.len(),
+        3,
+        "nothing but whose words they are, and once each"
+    );
     assert!(asked[0].words.contains("the latest voice is different"));
     assert!(asked[1].words.contains("the latest voice is unknown"));
-    assert!(asked[2].words.contains("the latest voice is same"));
     assert!(asked.iter().all(|ask| ask.words.contains(words)));
 }
 
