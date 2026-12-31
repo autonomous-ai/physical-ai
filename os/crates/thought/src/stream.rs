@@ -2750,6 +2750,13 @@ struct ForRoom {
     there: bool,
 }
 
+impl ForRoom {
+    fn chosen_us(&self) -> u64 {
+        let chosen = self.say.action.args.get(pai_msgs::MindTalk::CHOSEN_US);
+        chosen.and_then(Value::as_u64).unwrap_or(self.say.at_us)
+    }
+}
+
 /// A skill whose run said nothing, as others were talking: kept as it was picked, and begun once there is room.
 struct SkillForRoom {
     fit: Fit,
@@ -4312,8 +4319,7 @@ impl Stream {
         kept.stepped |= stepped;
         kept.there |= !view.nobody_here;
         let stepped = kept.stepped;
-        let chosen = kept.say.action.args.get(pai_msgs::MindTalk::CHOSEN_US);
-        let chosen_us = chosen.and_then(Value::as_u64).unwrap_or(kept.say.at_us);
+        let chosen_us = kept.chosen_us();
         let theirs = Self::is_theirs(&kept.to, view);
         // A wish doesn't say for which of them it is (Welcome, 28 Dec): asked of whoever stayed, it may be the wrong one. So it waits
         // for the other. Whoever talks with somebody looks at them: of 1,033 faces that went out of view beside others, half were
@@ -4375,6 +4381,18 @@ impl Stream {
         let at = (self.skills_wait).partition_point(|other| other.chosen_us <= chosen_us);
         self.skills_wait.insert(at, kept);
         true
+    }
+
+    /// How often a wish that waits for room has found none, and for how long: nothing where it was refused once, as its act says that.
+    fn no_room_so_far(again: u32, chosen_us: u64, now_us: u64) -> String {
+        match again {
+            0 => String::new(),
+            again => format!(
+                " There was none {} times in {}.",
+                again + 1,
+                for_how_long(now_us.saturating_sub(chosen_us))
+            ),
+        }
     }
 
     /// Whether what `fit` was picked for is so still: the skill is on, its kind is what the world says, and its maker's numbers are met.
@@ -5146,14 +5164,16 @@ impl Stream {
         }
         if let Some(kept) = &self.for_room {
             text.push_str(&format!(
-                "You keep this until there is room for it, and your voice says it then by itself: \"{}\".\n",
-                quoted(&kept.say.action.what)
+                "You keep this until there is room for it, and your voice says it then by itself: \"{}\".{}\n",
+                quoted(&kept.say.action.what),
+                Self::no_room_so_far(kept.again, kept.chosen_us(), now_us)
             ));
         }
         for kept in &self.skills_wait {
             text.push_str(&format!(
-                "You keep this until there is room for it, and it begins then by itself: {}.\n",
-                kept.fit.words()
+                "You keep this until there is room for it, and it begins then by itself: {}.{}\n",
+                kept.fit.words(),
+                Self::no_room_so_far(kept.fit.again, kept.chosen_us, now_us)
             ));
         }
         if !view.asked.is_empty() {
@@ -7309,8 +7329,8 @@ impl Stream {
         let heard = !fresh.lines.is_empty();
         for mut did in std::mem::take(&mut fresh.did) {
             let no_room = fresh.no_room.contains(&did.ask);
-            let again =
-                (self.skills_out.iter()).any(|(fit, ..)| fit.again > 0 && fit.ask() == did.ask);
+            // A skill's run and a remark of its own alike.
+            let again = did.ask.contains(AGAIN);
             let kept = no_room
                 && (self.skill_found_no_room(&did.ask, view, now_us)
                     || self.found_no_room(&did.ask, view, now_us));
@@ -7328,7 +7348,7 @@ impl Stream {
             }
             self.saying.retain(|say| say.ask != did.ask);
             self.turning.ends(&did.ask, did.at_us);
-            // The wish stands as it stood, and each thought is told of it: that one more try of it found no room is nothing new. Told each time, it was 67 lines and 5,600 letters after
+            // The wish stands as it stood, and each thought is told of it and how often there was no room ([`Self::no_room_so_far`]): that one more try of it found none is nothing new. Told each time, it was 67 lines and 5,600 letters after
             // ten minutes of others' talk (core-loop-m2 on #13392, 1 January).
             if kept && again {
                 self.past.retain(|past| {

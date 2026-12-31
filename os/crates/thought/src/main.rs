@@ -499,12 +499,15 @@ fn why_not_said(code: &str) -> Option<&'static str> {
     }
 }
 
-/// Whether `outcome` is of words that weren't said as others were talking, for something the thinking itself had asked for: the end of that ask says so, with why.
+/// Whether `outcome` is of words that weren't said as others were talking or on the phone, for something the thinking itself had asked for: the end of that ask says so, with why.
 fn is_said_by_its_own(outcome: &RobotOutcome, own: &str) -> bool {
     let of_its_own = (outcome.cause.as_deref()).is_some_and(|cause| cause.starts_with(own));
     of_its_own
         && outcome.outcome == Went::Dropped
-        && outcome.why.as_deref() == Some("others_are_talking")
+        && (outcome.why.as_deref()).is_some_and(|why| {
+            use pai_mind::moment::quiet::{ON_A_CALL, OTHERS_TALK};
+            [OTHERS_TALK, ON_A_CALL].contains(&why)
+        })
 }
 
 /// Whether it was left unsaid as somebody spoke first.
