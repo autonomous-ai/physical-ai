@@ -11,8 +11,9 @@ RECORD: the folder with `day.*.jsonl`. **They are people's words. They go to the
 **The ways:** `was`, the thought word for word as it was asked · `line`, the same with every skill's sentence in its opening, before the record, and one line more in the record: "a skill: none", or its name · `today`, the question whether a skill fits, word for word as it was asked then.
 Whatever name stands in that line brings today's question, which does the choosing: so any name counts, and beside it stands how often it was the right one.
 **The picture** isn't in the record, by design. What the thought wrote then as `seeing:` stands in for it, both ways alike. So what only the picture could tell is missing here, and the lamp would do better than this print, not worse.
-**The moments:** every one at which a skill was picked, the same skill within ten minutes once, each with the thought that the question stood behind (whole, at most five seconds before): `today` four times, `line` twice, `was` once. And forty-eight thoughts behind which the answer was "none", `line` and `was` once each.
-A pick with no thought right before it is told apart: that one came as others had stopped talking, and no word of a thought can bring it. There the question would have to stay as it is.
+**The moments:** every one at which a skill was picked, the same skill within ten minutes once, each with the last whole thought before it, at most two minutes old, and with what the question was told of since then set behind its moment, as a thought asked just then would have it: `today` four times, `line` twice, `was` once. And forty-eight thoughts behind which the answer was "none", `line` and `was` once each.
+**When that thought would come** is a matter of its own: of 160 questions in an hour among people 63 went out as others had stopped talking, behind no thought, and of 92 picks on 30 December 9 stood right behind one (prints 4673 and 4674). Such a question would wait for the next thought, or stay as it is.
+`--check` prints, without a model, how long after each pick the next thought was asked.
 **A moment is a skill's own** where today's question names that skill there in 3 of 4 (Quiet, 8246815066 on #13331): asked again at its own picks it said the same in 73 of 101, so what it names once in four is a throw of the dice.
 
 **Bars, set on 31 December, 13:50, before any run:**
@@ -29,7 +30,7 @@ import why_a_skill_again as again
 import with_me
 from with_me import ZONE, of, rows, told
 
-BEFORE_MS, AGAIN_MS, OTHERS, FEW, TODAY = 5_000, 600_000, 48, 20, 4
+BEFORE_MS, AGAIN_MS, OTHERS, FEW, TODAY = 120_000, 600_000, 48, 20, 4
 RECORD = "At every step, answer with exactly this record and nothing else: twelve short lines, then your actions."
 SKILLS = "Your skills, each with what it is for:\n{}\n\n"
 LINE = "a skill: ... (the name of the one whose moment may just have come, by what its sentence says; you are asked right after whether it really has. Else none)\n"
@@ -46,7 +47,7 @@ def thoughts(folder, since, until):
         elif what == "asked" and of(row, "facts", "cause") in ("change", "clock") and since <= row["at_ms"] < until:
             messages = [{"role": one.get("role"), "content": told(one.get("content"), parts)} for one in of(row, "words", "messages") or []]
             if messages and None not in [one["content"] for one in messages]:
-                waits[name] = {"messages": messages, "model": of(row, "facts", "model")}
+                waits[name] = {"asked": row["at_ms"], "messages": messages, "model": of(row, "facts", "model")}
         elif what == "answered" and name in waits:
             one, text = waits.pop(name), of(row, "words", "text") or ""
             seeing = re.search(r"^seeing: *(.+)$", text, re.M)
@@ -55,18 +56,32 @@ def thoughts(folder, since, until):
     return sorted(out, key=lambda one: one["came"])
 
 
+def since(messages, at, then):
+    """What the question asked at `at` was told of that a thought asked at `then` hadn't heard."""
+    out = []
+    for line in messages[-1]["content"].rpartition("Just now, oldest first:\n")[2].split("\n"):
+        if not (hit := again.AGO.match(line)):
+            break
+        n, unit, more, _ = hit.groups()
+        ago = int(n or 0) * {"s": 1, "min": 60, "h": 3600, None: 1}[unit] + int(more or 0) * 60
+        out += [line] * (at - ago * 1_000 > then)
+    return "\nSince then, oldest first:\n" + "\n".join(out) if out else ""
+
+
 def moments(whole, asked, texts):
-    """(the thoughts behind which a skill was picked, those behind which the answer was "none", the skills picked with no thought right before)"""
+    """(the thoughts behind which a skill was picked, those behind which the answer was "none", the skills picked with none in the two minutes before)"""
     picks, others, alone, at, last = [], [], collections.Counter(), 0, {}
     for then, _, how, skill in asked:
         while at < len(whole) and whole[at]["came"] <= then:
             at += 1
-        one = whole[at - 1] if at and then - whole[at - 1]["came"] <= BEFORE_MS else None
+        one = whole[at - 1] if at and then - whole[at - 1]["came"] <= BEFORE_MS and then in texts else None
+        if one:
+            one = {**one, "since": since(texts[then], then, one["asked"])}
         if how == again.PICK:
             anew, last[skill] = then - last.get(skill, -AGAIN_MS) >= AGAIN_MS, then
             if anew and one is None:
                 alone[skill] += 1
-            elif anew and then in texts:
+            elif anew:
                 picks.append({**one, "pick": skill, "at": then, "today": texts[then]})
         elif how == again.NONE and one is not None:
             others.append({**one, "pick": None, "at": then})
@@ -87,7 +102,7 @@ def ask(one, way, skills):
         # Its examples have the line too, else it leaves it out as they do.
         first = first.replace("\nactions:\n- act: happy_wiggle", "\na skill: none\nactions:\n- act: happy_wiggle").replace("\nactions:\n- act: lean", "\na skill: none\nactions:\n- act: lean").replace("\nactions: none", "\na skill: none\nactions: none")
     messages[0]["content"] = first
-    messages[-1]["content"] += f"\nThe picture can't be sent with this one. What you see in it now, in your own words: \"{one['seeing']}\"."
+    messages[-1]["content"] += one.get("since", "") + f"\nThe picture can't be sent with this one. What you see in it now, in your own words: \"{one['seeing']}\"."
     return messages
 
 
@@ -187,9 +202,12 @@ def test():
     assert words.index("- a: b") < words.index("thirteen short lines") < words.index(LINE) and words.count("\na skill: none\nactions") == 3 and "twelve short lines" not in words, words.count("\na skill: none\nactions")
     assert ask({**one, "messages": [{"role": "system", "content": "Else."}]}, "was", "") is None
     N, P = again.NONE, again.PICK
-    whole = [{"came": at, "name": at} for at in (1_000, 9_000, 30_000)]
-    picks, others, alone = moments(whole, [(1_100, None, N, None), (9_500, None, P, "sip"), (20_000, None, P, "stand-up"), (30_100, None, again.LET_GO, None), (30_200, None, P, "sip")], {9_500: "q", 30_200: "q"})
+    quiet, whole = [{"content": "Now:\n"}], [{"asked": at - 500, "came": at, "name": at} for at in (1_000, 9_000, 30_000)]
+    picks, others, alone = moments(whole, [(1_100, None, N, None), (9_500, None, P, "sip"), (30_100, None, again.LET_GO, None), (30_200, None, P, "sip"), (190_000, None, P, "stand-up")], {then: quiet for then in (1_100, 9_500, 30_200, 190_000)})
     assert [one["name"] for one in picks] == [9_000] and [one["name"] for one in others] == [1_000] and alone == {"stand-up": 1}
+    told_ = [{"content": "Now:\nJust now, oldest first:\n  - 2 min ago, came\n  - 7 s ago, facing (f)\n  - 2 s ago, said to somebody else: \"x\"\nThe most recent of these was a, 5 s ago.\n"}]
+    assert since(told_, 100_000, 95_000) == "\nSince then, oldest first:\n  - 2 s ago, said to somebody else: \"x\"" and since(told_, 100_000, 99_000) == ""
+    assert "Since then" in ask({**one, "since": since(told_, 100_000, 95_000)}, "was", "")[1]["content"]
     assert SAID.search("thought: x\n**a skill:** stand-up\nactions: none")[1] == "stand-up" and SAID.search("a skill: none")[1] == "none" and not SAID.search("seeing: a skill")
     # One that knows it, one that always has a name, one that never has; in parts the same as whole.
     many, none = [{**one, "pick": "a", "today": "ask"} for _ in range(24)], [one] * 48
@@ -248,10 +266,13 @@ def main():
     whole = [one for one in thoughts(given.record, since, until) if ask(one, "was", skills)]
     picks, others, alone = moments(whole, own.asked(given.record, since, until), {one["at"]: one["messages"] for one in questions})
     print(f"{len(whole)} whole thoughts whose opening is known; behind {len(picks)} of them a skill was picked, behind {len(others)} none.")
-    print("Picked with no thought right before: " + (" · ".join(f"{name} {n}" for name, n in alone.most_common()) or "none"))
+    print("Picked with none in the two minutes before: " + (" · ".join(f"{name} {n}" for name, n in alone.most_common()) or "none"))
     others = with_me.spread(others, OTHERS)
     print("Asked here: " + " · ".join(f"{name} {n}" for name, n in collections.Counter(one["pick"] for one in picks).most_common()) + f" · \"none\" {len(others)}; {len(skills.splitlines())} skills in the opening")
     if given.check:
+        late = sorted(next((other["asked"] - one["at"] for other in whole if other["asked"] >= one["at"]), None) or 0 for one in picks)
+        behind = sum(one["at"] - one["came"] <= 1_000 for one in picks)
+        print(f"Right behind a thought: {behind} of {len(picks)} picks. The next thought was asked, s: the middle {late[len(late) // 2] / 1000:.0f}, nine in ten at most {late[len(late) * 9 // 10] / 1000:.0f}, the last {late[-1] / 1000:.0f}." if late else "No pick.")
         size = [sum(len(message["content"]) for message in ask(one, "line", skills)) for one in picks + others]
         return print(f"{len(jobs_of(picks, others))} calls, {sum(size) // max(1, len(size))} letters each")
     count(jobs_of(picks, others), skills, tuple(map(int, given.part.split("/"))) if given.part else None)
