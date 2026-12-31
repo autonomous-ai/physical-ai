@@ -1267,7 +1267,20 @@ pub fn serve(
         });
         own.read();
         let mut keep_begun = Vec::new();
-        for Step { boot, it: line, .. } in hears.lines() {
+        for Step {
+            n,
+            at_us,
+            boot,
+            it: line,
+        } in hears.lines()
+        {
+            // Before its verdict, which the talk looks up its words for.
+            if n == 0
+                && line.r#final
+                && let Some((mind, _)) = answering
+            {
+                mind.senses.heard_beside_the_world(at_us, &line);
+            }
             settled.comes(&line, &boot);
             if let Some(read) = aloud::how_it_went(&line)
                 && call.knows(&line.line)
@@ -1577,12 +1590,9 @@ pub fn serve(
             }
         });
         // Read after the stop words, what stands around them and the lines, whose own word on them goes first.
-        let told = hears.heard();
-        // Only as it tells anew: what it says and its lines come together, and a line told since stands in the next.
-        let tells = !told.is_empty();
         for Step {
             boot, it: heard, ..
-        } in told
+        } in hears.heard()
         {
             // The lines it had open are lost with the program that began again.
             if !heard_of.is_empty() && boot != heard_of {
@@ -1599,7 +1609,7 @@ pub fn serve(
             listens = true;
         }
         for (id, start_us) in heard_to
-            .filter(|_| tells)
+            .filter(|_| !hears.has_a_line_on_its_way())
             .map_or_else(Vec::new, |(line, at)| call.never_told(line, at))
         {
             eprintln!(
