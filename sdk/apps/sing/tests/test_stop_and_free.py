@@ -1,0 +1,157 @@
+"""The reviewer's tables on #13230: a stop while it looks a song up, and whether a song is free to sing.
+
+Run from the repository root: python3 -I -m unittest discover -s sdk/apps/sing/tests
+No network: the look-up, the server and the lamp are stand-ins. The song here is made-up notes, no real song."""
+
+import asyncio
+import io
+import sys
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from sing import app, names, wiki  # noqa: E402
+
+LOOKUP_S = 0.6
+STOP_AT_S = 0.2
+# One made-up line of two half-beat notes at 120 bpm: 0.5 s.
+SONG = {"title": "Made Up Tune", "bpm": 120,
+        "lines": [{"notes": [{"word": "la", "pitch": "C4", "beats": 0.5}, {"word": "lo", "pitch": "D4", "beats": 0.5}]},
+                  {"notes": [{"word": "la", "pitch": "E4", "beats": 0.5}, {"word": "lo", "pitch": "C4", "beats": 0.5}]}]}
+
+
+class StandInLamp:
+    """What the app asks of the lamp, written down; a `done` for each sound is sent by the test."""
+
+    def __init__(self):
+        self.said, self.played, self.uploaded, self.stopped = [], [], [], 0
+        self.next_id = 1
+
+    async def say(self, text):
+        self.said.append(text)
+
+    async def upload_sound(self, name, wav):
+        self.uploaded.append(name)
+
+    async def request(self, op, *, on_id=None, **fields):
+        id_ = self.next_id
+        self.next_id += 1
+        if on_id:
+            on_id(id_)
+        self.played.append((id_, fields.get("name")))
+        return {"ok": True}
+
+    async def stop(self):
+        self.stopped += 1
+
+
+def stream(*_args, **_kwargs):
+    """The server's stream of the song: a WAV head, then silence long enough for every line."""
+    return io.BytesIO(b"RIFF....WAVEfmt " + b"data" + b"\0" * 4 + b"\0" * (app.RATE * 2 * 2))
+
+
+def slow_look_up(wanted):
+    import time
+    time.sleep(LOOKUP_S)
+    return dict(SONG), "found", None
+
+
+class StopWhileLookingUp(unittest.TestCase):
+    def setUp(self):
+        patches = [mock.patch.multiple(app, API="http://stand-in", KEY="k", VOICE="v", FOUND={}),
+                   mock.patch.object(app, "look_up", slow_look_up),
+                   mock.patch.object(app, "cache_dir", lambda: None),
+                   # one song of its own, of another name: the one asked is looked up
+                   mock.patch.object(app, "catalog", lambda: {"other": dict(SONG, title="Another Tune")}),
+                   mock.patch.object(app, "request", stream),
+                   mock.patch.object(app, "cancel", lambda song_id: None)]
+        self.queued = []
+        patches.append(mock.patch.object(app, "queue", lambda score: self.queued.append(score) or {"id": "s1", "stream": "/s"}))
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+
+    def run_case(self, stop):
+        """Ask for a song it hasn't, `stop` it (or not) 0.2 s into the 0.6 s look-up, and wait for it all."""
+        lamp = StandInLamp()
+
+        async def case():
+            sing = app.App(lamp)
+            answer = await sing.answer_of("sing", {"song": "made up tune"})
+            self.assertIn("looking_up", answer["result"])
+            await asyncio.sleep(STOP_AT_S)
+            if stop == "stop_singing":
+                self.assertEqual(await sing.answer_of("stop_singing", {}), {"result": {"stopped": True}})
+            elif stop == "touch":
+                await sing.on_touch({"kind": "pet"})
+            await asyncio.sleep(LOOKUP_S + 0.3)
+            for id_, _ in list(lamp.played):  # each line plays to its end
+                sing.singer.on_done({"re": id_, "how": "finished"})
+            await asyncio.sleep(1.2)
+            return sing
+
+        asyncio.run(case())
+        return lamp
+
+    def test_stop_singing_while_looking_up_sings_nothing(self):
+        lamp = self.run_case("stop_singing")
+        self.assertEqual((self.queued, lamp.played, lamp.said), ([], [], []))
+
+    def test_touch_while_looking_up_sings_nothing(self):
+        lamp = self.run_case("touch")
+        self.assertEqual((self.queued, lamp.played, lamp.said), ([], [], []))
+
+    def test_nothing_said_sings(self):
+        lamp = self.run_case(None)
+        self.assertEqual(len(self.queued), 1)
+        self.assertTrue(lamp.played)
+
+    def test_a_cut_line_ends_the_song(self):
+        lamp = StandInLamp()
+
+        async def case():
+            sing = app.App(lamp)
+            sing.singer.start(sing.singer.sing(real_score(SONG)[0], {"id": "s1", "stream": "/s"}))
+            while not lamp.played:
+                await asyncio.sleep(0.01)
+            sing.singer.on_done({"re": lamp.played[0][0], "how": "cut_short", "why": "stop"})
+            await asyncio.sleep(1.5)
+            self.assertIsNone(sing.singer.task)
+
+        asyncio.run(case())
+        self.assertEqual(len(lamp.played), 1)  # the second line never began
+
+
+def real_score(song):
+    title = song["title"]
+    lines, bpm = app.fitted(song["lines"], song["bpm"])
+    return {"title": title, "bpm": bpm, "lines": [{"notes": line["notes"]} for line in lines]}, title
+
+
+class FreeOrNot(unittest.TestCase):
+    def test_a_1985_song_about_loneliness_is_not_free(self):
+        self.assertFalse(wiki.free("{{Infobox song\n| released = 1985\n}}", ["Songs about loneliness"]))
+
+    def test_the_same_without_that_category_is_not_free(self):
+        self.assertFalse(wiki.free("{{Infobox song\n| released = 1985\n}}", []))
+
+    def test_a_page_year_after_1930_outweighs_musicbrainz(self):
+        self.assertFalse(wiki.free("{{Infobox song\n| released = 1985\n}}", [], known_free=True))
+
+    def test_a_traditional_song_with_no_year_is_free(self):
+        self.assertTrue(wiki.free("", ["Traditional ballads"]))
+
+    def test_the_latest_of_the_writers_years_decides(self):
+        work = {"relations": [{"type": "composer", "begin": "1893"}, {"type": "lyricist", "begin": "1955"}]}
+        self.assertEqual(names._year(work), 1955)
+        self.assertFalse(wiki.free("| composed = 1893\n| written = 1955\n", []))
+
+    def test_old_tune_and_old_words_are_free(self):
+        work = {"relations": [{"type": "composer", "begin": "1893"}, {"type": "lyricist", "begin": "1901"}]}
+        self.assertEqual(names._year(work), 1901)
+
+
+if __name__ == "__main__":
+    unittest.main()

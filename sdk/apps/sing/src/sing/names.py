@@ -1,9 +1,10 @@
 """The song a spoken name means, from MusicBrainz (https://musicbrainz.org/doc/MusicBrainz_API): its title as written,
-the earliest year known for it, and whether that shows it free to sing.
+the latest of its writers' years known, and whether that shows it free to sing.
 
 `resolve(wanted, timeout)` searches MusicBrainz's works for the name, keeps those whose title or alias is the name
 asked (near enough), takes the most recorded of them, and when time is left looks it up once for its writers'
-relations (composer, lyricist, writer, librettist), whose dates give the year. Free is True when that year is before
+relations (composer, lyricist, writer, librettist), whose dates give the year: the latest of them, since a tune
+of 1893 with words of 1955 is protected by its words. Free is True when that year is before
 1930 (the same line as `wiki.FREE_BEFORE`), False when it is 1930 or later (a modern work, likely still protected),
 None when no date is known or when a work of that name is a traditional song. The writers' deaths are not looked up:
 one more request each would not fit the time. MusicBrainz asks for a named client and at most one request a second;
@@ -45,9 +46,10 @@ def _get(path: str, params: dict, deadline: float) -> dict | None:
 
 
 def _year(work: dict) -> int | None:
+    """The latest year among the writers' relations: the last part written decides whether the whole is free."""
     years = [int(m.group(0)) for r in work.get("relations", []) if r.get("type") in WRITERS
              for d in (r.get("begin"), r.get("end")) if d and (m := re.match(r"\d{4}", d))]
-    return min(years) if years else None
+    return max(years) if years else None
 
 
 def _plain(text: str) -> str:

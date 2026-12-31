@@ -1,8 +1,9 @@
 """A song not among its own, found on English Wikipedia: many articles on old songs carry the tune and its words as a
 LilyPond `<score>` (`\\relative c' { ... } \\addlyrics { ... }`). Only a song the article shows to be free to sing is
-taken: one in a category of traditional, folk or nursery songs, carols or hymns, or one first published before 1930.
-Anything else (a song still under copyright) is not fetched for its words or tune. When MusicBrainz already dates the
-song before 1930 (`names.py`), the article need not show it (`known_free`).
+taken (`free`): the latest year the article gives it (its infobox's dates, a category such as "1893 songs") before
+1930, or, when it gives no year, a sign of age: a category of traditional, folk or nursery songs or of the public
+domain, one of a century before the 20th, or MusicBrainz's writers' years before 1930 (`names.py`, `known_free`).
+Anything else (a song still under copyright) is not fetched for its words or tune.
 
 `find(name)` returns a song in the catalogue's form ({title, bpm, lines: [{notes}]}) or None and why."""
 
@@ -15,9 +16,12 @@ import urllib.request
 
 API = "https://en.wikipedia.org/w/api.php"
 AGENT = "lamp-sing/0.1 (Autonomous lamp; singing a public-domain song; +https://github.com/autonomous-ai/physical-ai)"
-FREE_CATEGORIES = re.compile(
-    r"nursery rhyme|children's song|folk song|traditional|christmas carol|carols|hymn|spiritual|sea shant|"
-    r"public domain|lullab|patriotic song|national anthem|campfire song|songs about", re.I)
+# Categories that are a sign of a song's age. What a song is about or who it is for ("Songs about loneliness",
+# children's songs, hymns, carols, lullabies, anthems) is no sign: such songs are still written.
+FREE_CATEGORIES = re.compile(r"nursery rhyme|folk song|traditional|public domain", re.I)
+# A category that dates the song ("1893 songs", "1985 singles"), and one of a century before the 20th.
+YEAR_CATEGORY = re.compile(r"^(1[0-9]{3}|20[0-9]{2}) (?:songs|singles|compositions|hymns|poems)\b", re.I)
+OLD_CENTURY = re.compile(r"^1[0-9]th-century\b", re.I)
 YEAR_FIELDS = re.compile(r"\|\s*(published|written|composed|released|recorded|created|first_published|date)\s*=\s*([^\n|]*)", re.I)
 FREE_BEFORE = 1930
 NOTE = re.compile(r"^([a-gr])((?:is|es|s)*)([',]*)(\d+)?(\.*)(~)?$")
@@ -31,13 +35,23 @@ def get(params: dict, timeout: float) -> dict:
         return json.load(r)
 
 
-def free(wikitext: str, categories: list[str]) -> bool:
-    """Whether the article shows the song is free to sing: a category of old or traditional songs, or a year of
-    first publication before 1930 in its infobox."""
-    if any(FREE_CATEGORIES.search(c.replace("_", " ")) for c in categories):
-        return True
-    years = [int(y) for _, value in YEAR_FIELDS.findall(wikitext[:6000]) for y in re.findall(r"\b(1[0-9]{3})\b", value)]
-    return bool(years) and min(years) < FREE_BEFORE
+def years_of(wikitext: str, categories: list[str]) -> list[int]:
+    """The years a page gives a song: its infobox's dates and its year categories."""
+    years = [int(y) for _, value in YEAR_FIELDS.findall(wikitext[:6000])
+             for y in re.findall(r"\b(1[0-9]{3}|20[0-9]{2})\b", value)]
+    return years + [int(m.group(1)) for c in categories if (m := YEAR_CATEGORY.match(c.replace("_", " ")))]
+
+
+def free(wikitext: str, categories: list[str], known_free: bool = False) -> bool:
+    """Whether the page shows the song is free to sing. The latest year it gives decides (a tune of 1893 with words
+    of 1955 is protected): before 1930 is free, later is not, whatever else says so. With no year on the page, a
+    sign of age is needed: a category of traditional, folk or nursery songs or of the public domain, one of a
+    century before the 20th, or `known_free` (MusicBrainz dates the writers before 1930, or the caller's own sign)."""
+    years = years_of(wikitext, categories)
+    if years:
+        return max(years) < FREE_BEFORE
+    names = [c.replace("_", " ") for c in categories]
+    return known_free or any(FREE_CATEGORIES.search(c) or OLD_CENTURY.match(c) for c in names)
 
 
 LETTERS = "cdefgab"
@@ -306,8 +320,8 @@ def close(wanted: str, title: str) -> bool:
 def find(wanted: str, timeout: float = 3.0, deadline: float | None = None,
          known_free: bool = False, links: dict | None = None) -> tuple[dict | None, str]:
     """The song `wanted` names, from the Wikipedia article on it, or None and why. Each request waits at most
-    `timeout`, and none starts or runs past `deadline` (monotonic) when one is given. `known_free`: the song is
-    already shown free to sing (by MusicBrainz, `names.py`), so the article need not show it too. `links`, when
+    `timeout`, and none starts or runs past `deadline` (monotonic) when one is given. `known_free`: MusicBrainz shows
+    the song free to sing (`names.py`), which counts only when the article gives no year of its own (`free`). `links`, when
     given, gets the article's other editions ({language: title}) under "pages" and whether it shows the song free
     under "free", for `others`."""
 
@@ -328,12 +342,12 @@ def find(wanted: str, timeout: float = 3.0, deadline: float | None = None,
         categories = [c.get("category", "") for c in parse.get("categories", [])]
         if links is not None and "pages" not in links and close(wanted, parse.get("title") or hit["title"]):
             links["pages"] = {l["lang"]: l["title"] for l in parse.get("langlinks", []) if l.get("title")}
-            links["free"] = known_free or free(text, categories)
+            links["free"] = free(text, categories, known_free)
             links["title"] = parse.get("title") or hit["title"]
         blocks = re.findall(r"<score[^>]*>(.*?)</score>", text, re.S)
         if not blocks:
             continue
-        if not known_free and not free(text, categories):
+        if not free(text, categories, known_free):
             return None, "that song isn't free to sing"
         for block in blocks:
             song = song_of(block, parse.get("title") or hit["title"])

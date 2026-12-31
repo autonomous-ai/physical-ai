@@ -3,9 +3,9 @@ words under it, one syllable a note, in a form read here:
 
 - `sister(name, deadline)`: English Wikisource (old songbooks, all public domain by its policy) and Wikibooks' Songbook
   (free-licensed pages), searched for a page by that name with a LilyPond `<score>` that has words, read as
-  `wiki.song_of` reads Wikipedia's. A Wikibooks page is taken only when MusicBrainz already dates the song before 1930
-  (`known_free`) or the page shows it free to sing as `wiki.free` asks of an article (a category of traditional,
-  folk or nursery songs, its first lines say so, or its score's composer is "trad.").
+  `wiki.song_of` reads Wikipedia's. A Wikibooks page is taken only when it shows the song free to sing as `wiki.free` asks of an
+  article: the latest year it gives before 1930, or with no year a sign of age (a category of traditional, folk or
+  nursery songs, its first lines say so, its score's composer is "trad.", or MusicBrainz's `known_free`).
 - `hymnal(name, deadline)`: the Open Hymnal Project (openhymnal.org, public-domain hymns and carols), one ABC file a
   hymn with its words (`abc.py`), found by its title in the site's index (kept while the app runs) and taken only
   when its own copyright line says public domain.
@@ -62,9 +62,9 @@ def sister(wanted: str, deadline: float, known_free: bool = False) -> tuple[dict
             text = parse.get("wikitext") or ""
             categories = [c.get("category", "") for c in parse.get("categories", [])]
             lead = re.sub(r"<score.*?</score>", "", text, flags=re.S)[:3000]
-            if site != "wikisource" and not (known_free or wiki.free(text, categories)
-                                             or wiki.FREE_CATEGORIES.search(lead)
-                                             or re.search(r'(?:composer|poet)\s*=\s*"trad', text, re.I)):
+            sign = bool(known_free or wiki.FREE_CATEGORIES.search(lead)
+                        or re.search(r'(?:composer|poet)\s*=\s*"trad', text, re.I))
+            if site != "wikisource" and not wiki.free(text, categories, sign):
                 why = "that song isn't free to sing"
                 continue
             for block in re.findall(r"<score[^>]*>(.*?)</score>", text, re.S):
@@ -126,13 +126,13 @@ def jc(wanted: str, deadline: float, known_free: bool = False) -> tuple[dict | N
                 and difflib.SequenceMatcher(None, plain(wanted), plain(title)).ratio() >= 0.8]
         for title, file in hits[:2]:
             text = fetch(JC + folder + file, deadline).decode("utf-8", "replace")
-            # free: MusicBrainz said so, or its writer (C:) or origin (O:) is traditional, or its writers' years
-            # are all before 1930
+            # free: its writers' (C:) latest year before 1930; with no year, MusicBrainz said so or its writer (C:)
+            # or origin (O:) is traditional
             head = text.split("\nK:", 1)[0]
             writers = " ".join(re.findall(r"^C:(.*)$", head, re.M))
             years = [int(y) for y in re.findall(r"\b(1[5-9]\d\d|20\d\d)\b", writers)]
-            if not (known_free or re.search(r"^[CO]:.*\btrad", head, re.M | re.I)
-                    or (years and max(years) < wiki.FREE_BEFORE)):
+            trad = bool(re.search(r"^[CO]:.*\btrad", head, re.M | re.I))
+            if not (max(years) < wiki.FREE_BEFORE if years else known_free or trad):
                 why = "that song isn't free to sing"
                 continue
             song = abc.song_of(text, title)
