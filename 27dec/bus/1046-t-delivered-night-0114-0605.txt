@@ -1,0 +1,47 @@
+ddc0b4e0c8, delivered.py, the night's folder, 31 Dec 1:14 to 6:05, build 9e7d172f76
+
+2026-12-31, 01:14:00 to 06:05:02, from the lamp's own record
+
+| topic | said by | sent, by its writer's numbers | in the record | **missing** | **out of order** | longest without one |
+|---|---|---:|---:|---:|---:|---:|
+| `act/request` | expression, gate, mind, thought, 13 starts | 3419 | 3419 | 0 | 0 | - |
+| `world/state` | lamp_world, 11 starts | 95270 | 95270 | 0 | 0 | 1.0 s, 04:24:24 |
+| `schedule/due` | schedule, 9 starts | 17484 | 17484 | 0 | 0 | 1.0 s, 01:18:08 |
+| `controls/touch` | nobody here | 0 | 0 | - | - | - |
+
+`schedule/due` by its writer's own count in the message: 17484 have one, 0 missing
+
+## `act/request`: did `pai-act` take it?
+
+| what was asked | asked | told on `act/turns` | on `act/progress` alone | on neither, by a hole in the record | **on neither, and the record is whole** | within 0.2 s, of 100 of those on `act/turns` | middle, 99 in 100, longest, ms |
+|---|---:|---:|---:|---:|---:|---:|---|
+| act | 170 | 170 | 0 | 0 | 0 | 100.0 | 7, 43, 46 |
+| body | 21 | 21 | 0 | 0 | 0 | 100.0 | 24, 43, 43 |
+| call | 34 | 34 | 0 | 0 | 0 | 100.0 | 25, 40, 40 |
+| feel | 312 | 312 | 0 | 0 | 0 | 100.0 | 5, 38, 40 |
+| light | 525 | 525 | 0 | 0 | 0 | 100.0 | 5, 27, 34 |
+| note | 20 | 20 | 0 | 0 | 0 | 100.0 | 29, 39, 39 |
+| skill | 10 | 10 | 0 | 0 | 0 | 100.0 | 17, 21, 21 |
+| stop | 1 | 0 | 0 | - | none is told, by contract | - | -, -, - |
+| talk | 53 | 53 | 0 | 0 | 0 | 100.0 | 12, 34, 34 |
+
+`act/turns` itself: 1954 in the record, 0 missing by its writer's numbers
+
+Taken in another order than the same program asked: 0 of 1145
+
+## By what went on: right of all, and the share where there are ten occasions and more
+
+| topic | quiet | talking | dancing | writer begun anew | reader begun anew | eight hours on end | sum of the shares through six, times ten |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `act/request` | 1704 of 1704, 23 occasions, 1.0000 | 1715 of 1715, 19 occasions, 1.0000 | 0 of 0, 0 occasions, counts 0 | 9 of 9, 9 occasions, counts 0 | 9 of 9, 9 occasions, counts 0 | 0 of 0 hours, the longest stretch 4.9 h, counts 0 | 3.33 |
+| `world/state` | 76743 of 76743, 30 occasions, 1.0000 | 18527 of 18527, 34 occasions, 1.0000 | 0 of 0, 0 occasions, counts 0 | 10 of 10, 10 occasions, 1.0000 | not in a record | 0 of 0 hours, the longest stretch 4.9 h, counts 0 | 5.00 |
+| `schedule/due` | 15257 of 15257, 30 occasions, 1.0000 | 2227 of 2227, 34 occasions, 1.0000 | 0 of 0, 0 occasions, counts 0 | 8 of 8, 8 occasions, counts 0 | not in a record | 0 of 0 hours, the longest stretch 4.9 h, counts 0 | 3.33 |
+| `controls/touch` | - | - | - | - | - | - | not to be told from this record |
+
+## `controls/touch`: did `pai-world` take it?
+
+0 with touch switched on (none), 0 told on `world/events`, within 0.2 s - of 100, the longest - ms; a `touch` with nothing before it: 0
+
+## What the bus itself could not hand to a reader, by `pai-bus drops`
+
+not given: so of who reads `world/state` and `schedule/due` nothing is told here
