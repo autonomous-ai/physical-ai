@@ -2051,6 +2051,7 @@ fn a_look(what: &str, at_s: u64, who: bool) -> Fresh {
         anybody: true,
         others: false,
         twice: who,
+        near: false,
         at_us: at_s * 1_000_000,
         within_us: 20_000_000,
     });
@@ -2118,6 +2119,23 @@ async fn alone_it_gathers_what_happens_for_the_next_thought() {
             anybody,
             others: false,
             twice: false,
+            near: false,
+            at_us: 60_000_000,
+            within_us: 20_000_000,
+        });
+        fresh
+    };
+    // Beside somebody of whom only an arm is to be seen.
+    let near = || {
+        let mut fresh = Fresh::default();
+        fresh.saw(&crate::describe::New {
+            what: "new, a hand on the keys".into(),
+            thing: true,
+            who: false,
+            anybody: false,
+            others: false,
+            twice: false,
+            near: true,
             at_us: 60_000_000,
             within_us: 20_000_000,
         });
@@ -2164,6 +2182,7 @@ async fn alone_it_gathers_what_happens_for_the_next_thought() {
             perhaps(false),
             0,
         ),
+        ("a thing, and an arm beside it", empty(), near(), 1),
         ("a bang, somebody across", across, bang(), 1),
         (
             "a find, somebody there",
