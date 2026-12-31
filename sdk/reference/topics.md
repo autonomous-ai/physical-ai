@@ -7201,6 +7201,7 @@ Fields of `MindDecision` (`crates/msgs/src/brain_v3.rs`):
 | `says` | list of string (may be absent) | — | The `voice/say` asks that carry the words of a moment or a talk, in order: it is over when each has ended (contract 0.115). |
 | `quiet` | string (may be absent) | — | Why it stayed quiet, as a short code: never with `said`. |
 | `over` | one of `whole`, `cut` (may be absent) | — | Its answer to a line is over, and how: told again with this once the last of its words were said (contract 0.359). |
+| `tells` | list of string (may be absent) | — | The skills whose wish (`crate::MindState::waits`) its words have told them of, so that it isn't said once more (contract 0.612). |
 
 Example values (made up from the type, not from a lamp):
 
@@ -7224,7 +7225,10 @@ Example values (made up from the type, not from a lamp):
     "example"
   ],
   "quiet": "example",
-  "over": "whole"
+  "over": "whole",
+  "tells": [
+    "example"
+  ]
 }
 ```
 
@@ -7372,6 +7376,7 @@ Fields of `MindState` (`crates/msgs/src/brain_thought.rs`):
 | `withheld` | object, see [`MindWithheld`](#type-mindwithheld) (may be absent) | — | The newest step told of words the record may not have (0.162): what the thinking says since then may say them again. |
 | `told` | integer (may be absent) | — | The number of the last entry of `world/state`'s `happened` that a whole thought was told (`crate::Happened::n`, 0.592): what is above it is new to the thinking, also to one that begins anew. |
 | `near` | object, see [`NearBy`](#type-nearby) (may be absent) | — | Whether somebody is at its own desk, by its newest look that could tell (0.580). |
+| `waits` | list of object, see [`MindWish`](#type-mindwish) (may be absent) | — | What it would like to tell them and found no room for yet (contract 0.612), the longest waiting first. |
 
 Example values (made up from the type, not from a lamp):
 
@@ -7424,7 +7429,17 @@ Example values (made up from the type, not from a lamp):
     "at_us": 1,
     "somebody": true,
     "asked_us": 1
-  }
+  },
+  "waits": [
+    {
+      "skill": "example",
+      "kind": "example",
+      "since_us": 1,
+      "people": [
+        "example"
+      ]
+    }
+  ]
 }
 ```
 
@@ -8709,6 +8724,19 @@ A step's `talk` (contract 0.33): what to say, never the words, from `pai-act`, w
 | `task` | string (may be absent) | — | Work for the lamp's agent the talk offers (contract 0.109), a step's `task`: the mind has it prepared, asks the person whether to start it, and keeps the offer for their yes. |
 | `withheld` | one of `care`, `forgot`, `sign_in`, `between_us`, `private_read` (may be absent) | — | `crate::ActRequest::withheld`, as the ask for it had it (contract 0.162). |
 | `forgot_us` | integer (may be absent) | µs | `crate::ActRequest::forgot_us`, as the ask for it had it (contract 0.238). |
+
+<a id="type-mindwish"></a>
+
+### `MindWish`
+
+A skill that the thinking picked by itself and whose words found no room, as others were talking.
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `skill` | string | — | — |
+| `kind` | string (may be absent) | — | Its kind, for a skill with several: "dusty". |
+| `since_us` | integer | µs | When it was picked, on the thinking's clock. |
+| `people` | list of string (may be absent) | — | Whom it is for, by memory's ids. |
 
 <a id="type-mindwithheld"></a>
 
