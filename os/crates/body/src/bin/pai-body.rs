@@ -2045,6 +2045,16 @@ fn run(arguments: Arguments) -> Result<Ended, Box<dyn std::error::Error>> {
             None
         }
     };
+    // The same by the world (contract 0.593), for one build: held against its own topic on a thread of its own, which the loop
+    // below neither waits for nor reads. Its own topic decides.
+    let _me = pai_bus::Bus::from_environment().and_then(|bus| {
+        use pai_ipc::world_parts::{Me, Setting};
+        let log = |line: &str| eprintln!("pai-body: {line}");
+        Me::beside(&bus, "body_me", "body", &[Setting::Energy], log)
+    });
+    if let Err(error) = &_me {
+        eprintln!("pai-body: who it is, by the world: {error}");
+    }
     // What the lamp feels (`world/state`'s `self.mood`), for its breath.
     let mut felt_in = match pai_bus::Bus::from_environment() {
         Ok(bus) => {

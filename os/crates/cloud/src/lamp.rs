@@ -613,6 +613,7 @@ impl Real {
 
     /// What a new lamp has met (contract 0.212), kept on the bus: none on one set up before it.
     fn met(&self) -> Option<pai_msgs::SetupMeeting> {
+        crate::by_the_world::MEETING.beside(self.bus.as_ref());
         self.latest(pai_msgs::SetupMeeting::TOPIC)?.parse().ok()
     }
 
@@ -804,6 +805,7 @@ impl Lamp for Real {
     }
 
     fn mic(&mut self) -> Result<Mic, String> {
+        crate::by_the_world::MUTE.beside(self.bus.as_ref());
         let senses = self
             .latest(pai_msgs::GateSenses::TOPIC)
             .filter(|message| !message.expired)
@@ -836,6 +838,7 @@ impl Lamp for Real {
     }
 
     fn light(&mut self) -> Result<Light, String> {
+        crate::by_the_world::LIGHT.beside(self.bus.as_ref());
         self.latest(Light::TOPICS[1])
             .filter(|message| !message.expired)
             .ok_or(NO_RING)?
@@ -886,6 +889,7 @@ impl Lamp for Real {
     }
 
     fn air(&mut self) -> Result<Value, String> {
+        crate::by_the_world::AIR.beside(self.bus.as_ref());
         let bus = self.bus.as_ref().ok_or("the lamp's bus is not open")?;
         let now = bus.now();
         let reading = self.latest(pai_msgs::AirState::TOPIC).and_then(|message| {
