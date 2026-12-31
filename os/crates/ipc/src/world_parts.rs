@@ -29,6 +29,7 @@ struct Names {
 pub struct Reader {
     bus: Bus,
     source: String,
+    reader: String,
     state: Subscriber,
     parts: Vec<(String, Subscriber)>,
     held: PartsHeld,
@@ -41,28 +42,38 @@ impl Reader {
     /// `reader` is the name it listens under, one that this program uses for nothing else; `source` the one it asks under.
     pub fn open(bus: &Bus, reader: &str, source: &str, reads: &[&str]) -> io::Result<Self> {
         let state = bus.subscribe_typed(WorldState::TOPIC, reader, WorldState::TYPE)?;
-        let parts = reads.iter().map(|name| {
-            let topic = WorldPart::topic(name).ok_or(io::ErrorKind::NotFound)?;
-            // What stands in a part is taken for true, so it is taken from `pai-world` alone.
-            let part = if cfg!(all(
-                target_os = "linux",
-                not(any(test, feature = "test-seam"))
-            )) {
-                bus.subscribe_from(&topic, reader, WorldPart::TYPE, WorldPart::WRITERS)
-            } else {
-                bus.subscribe_typed(&topic, reader, WorldPart::TYPE)
-            };
-            Ok(((*name).to_owned(), part?))
-        });
-        Ok(Self {
+        let mut parts = Self {
             bus: bus.clone(),
             source: source.to_owned(),
+            reader: reader.to_owned(),
             state,
-            parts: parts.collect::<io::Result<_>>()?,
+            parts: Vec::new(),
             held: PartsHeld::default(),
             asks: None,
             unanswered: None,
-        })
+        };
+        reads.iter().try_for_each(|name| parts.also(name))?;
+        Ok(parts)
+    }
+
+    /// Reads the part `name` too from here on, as of somebody met only now. It is known from the world's next word on, asked for if need be.
+    pub fn also(&mut self, name: &str) -> io::Result<()> {
+        if self.parts.iter().any(|(one, _)| one == name) {
+            return Ok(());
+        }
+        let topic = WorldPart::topic(name).ok_or(io::ErrorKind::NotFound)?;
+        let (bus, reader) = (&self.bus, &self.reader);
+        // What stands in a part is taken for true, so it is taken from `pai-world` alone.
+        let part = if cfg!(all(
+            target_os = "linux",
+            not(any(test, feature = "test-seam"))
+        )) {
+            bus.subscribe_from(&topic, reader, WorldPart::TYPE, WorldPart::WRITERS)
+        } else {
+            bus.subscribe_typed(&topic, reader, WorldPart::TYPE)
+        };
+        self.parts.push((name.to_owned(), part?));
+        Ok(())
     }
 
     /// Waits for the world's next word, and has all that it names, or knows why not ([`Self::unanswered`]). False if none came
@@ -398,6 +409,28 @@ mod tests {
         lamp.names(2);
         while !reader.hears().unwrap() {}
         assert_eq!(reader.told("me"), Some(&language(None)));
+    }
+
+    /// The talk begins to read of somebody as it first hears them.
+    #[test]
+    fn a_part_can_be_read_from_later_on() {
+        let mut lamp = Lamp::new("also");
+        let mut reader = Reader::open(&lamp.bus, "test_also", "mind", &[]).unwrap();
+        let mut says = |reader: &mut Reader, n| {
+            let part = Lamp::me(n, language(Some("vi")));
+            lamp.part.publish_json(monotonic_us(), &part).unwrap();
+            lamp.names(n);
+            while !reader.hears().unwrap() {}
+        };
+        says(&mut reader, 1);
+        assert_eq!(reader.told("me"), None);
+        assert_eq!(reader.unanswered(), None, "nobody asked for it");
+        reader.also("me").unwrap();
+        reader.also("me").unwrap();
+        assert_eq!(reader.parts.len(), 1);
+        says(&mut reader, 2);
+        assert_eq!(reader.told("me"), Some(&language(Some("vi"))));
+        assert!(reader.also("no such part!").is_err());
     }
 
     #[test]
