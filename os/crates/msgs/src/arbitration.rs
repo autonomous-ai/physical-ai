@@ -112,6 +112,22 @@ pub struct LightRequest {
     /// outcome. Only with an `id`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cause: Option<String>,
+    /// Why a light goes before its time, on a request that gives it back (contract 0.477): the end of the ask that had it
+    /// then says so. Without it that ask was done, as one whose time is up.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gone: Option<LightGone>,
+}
+
+/// What ended a light before its time ([`LightRequest::gone`]), in the words of an act's end.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LightGone {
+    /// `stop`, or another why of an end.
+    pub why: String,
+    /// Who ended it, and which ask of theirs, where that is known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by_ask: Option<String>,
 }
 
 /// A light over time, sent whole as a drawn move is, so that a script needn't send each picture in
@@ -426,6 +442,17 @@ impl LightRequest {
                 return Err(Invalid(format!(
                     "a light's {what} is 1 to 64 letters, digits or -_.:@"
                 )));
+            }
+        }
+        if let Some(gone) = &self.gone {
+            let codes = [Some(&gone.why), gone.by.as_ref()];
+            if codes
+                .into_iter()
+                .flatten()
+                .any(|code| !crate::is_code(code))
+                || gone.by_ask.as_deref().is_some_and(|id| !crate::is_id(id))
+            {
+                return Err(Invalid("what ended a light is told in codes".into()));
             }
         }
         if self.cause.is_some() && self.id.is_none() {
@@ -867,6 +894,7 @@ mod tests {
             drawn: None,
             id: None,
             cause: None,
+            gone: None,
         };
         let text = serde_json::to_string(&request).unwrap();
         assert_eq!(
@@ -911,6 +939,7 @@ mod tests {
             drawn: None,
             id: None,
             cause: None,
+            gone: None,
         };
         let text = serde_json::to_string(&request).unwrap();
         assert!(
@@ -1000,6 +1029,7 @@ mod tests {
             drawn: None,
             id: None,
             cause: None,
+            gone: None,
         };
         assert!(!serde_json::to_string(&plain).unwrap().contains("cause"));
         let asked = LightRequest {
@@ -1039,6 +1069,7 @@ mod tests {
             drawn: None,
             id: None,
             cause: None,
+            gone: None,
         };
         let text = serde_json::to_string(&out).unwrap();
         assert!(text.ends_with(",\"fade_ms\":30000}"), "{text}");

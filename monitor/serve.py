@@ -4,6 +4,7 @@
     pai monitor lamp-XXXX                         # the way to start it, from a checkout
     python3 monitor/serve.py lamp-XXXX --open     # the same, without the pai command
     python3 monitor/serve.py --replay FILE.jsonl  # no robot: recorded lines
+    python3 monitor/serve.py --record FOLDER      # no robot: a copy of a day's record, a moment at a time
 
 The page is at http://127.0.0.1:8770/ (this computer only). What it is served:
   /events       server-sent events: every message kept (the last 10 minutes), then each newer one
@@ -49,6 +50,7 @@ if HERE not in sys.path:        # `python3 -I serve.py` leaves the script's fold
     sys.path.insert(0, HERE)    # (kept, media) are imported from here all the same
 import kept  # noqa: E402
 import media  # noqa: E402
+import record_loop  # noqa: E402
 
 REPO = os.path.dirname(HERE)
 HOST_ADDR = "127.0.0.1"
@@ -78,12 +80,14 @@ RECORD_PY = os.path.join(HERE, "record_loop.py")
 RECORD_COMMAND = ("exec sudo -n nice -n 19 ionice -c 3 /usr/bin/python3 -B -c "
                   "'import sys; i = sys.stdin.buffer; exec(compile(i.read(int(i.readline())), \"record_loop\", \"exec\"))'")
 RECORD_TIMEOUT_S = 30
+RECORD_SEARCH_S = 120   # for an id without its time: every file of the day may be gone through
 RECORD_ID = r"^[A-Za-z0-9_.:-]{1,128}$"
 RECORD_LOCK = threading.Lock()
 DEFAULT_SSH = "ssh -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=5 -o ServerAliveCountMax=3"
 
 STATE = None            # this lamp's folder of kept files (--state)
 REPLAY = None           # --replay FILE: lines recorded from lamp_loop.py, played again (a test, no lamp)
+RECORD = None           # --record FOLDER: a copy of a day's record, read here (no lamp)
 LAMP = None
 SSH = None              # the ssh command, as a list, the host last
 KEPT = None             # the last 10 minutes, in memory only (kept.Kept)
@@ -360,6 +364,8 @@ class Hub:
     def run(self):
         if REPLAY:
             return self.replay()
+        if RECORD:
+            return self.set_conn("record")
         backoff = 2
         while not self.stopping:
             if not self.watched():
@@ -563,6 +569,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         """One thing of the day's record, as record_loop.py printed it, or {"why": code}. Never logged."""
         if REPLAY:
             return {"why": "no_record"}
+        if RECORD:
+            return record_loop.read(RECORD, ask)
         # Only while the robot is heard: the page lets go of what it shows on a forget, so it must hear one.
         if HUB.conn.get("state") != "live":
             return {"why": "not_live"}
@@ -573,7 +581,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         forgets = KEPT.forgets
         try:
             p = subprocess.run(SSH + [RECORD_COMMAND], input=b"%d\n%s%s\n" % (len(script), script, json.dumps(ask).encode()),
-                               capture_output=True, timeout=RECORD_TIMEOUT_S)
+                               capture_output=True, timeout=RECORD_TIMEOUT_S if "at_ms" in ask else RECORD_SEARCH_S)
             out = json.loads(p.stdout)
         except (subprocess.TimeoutExpired, OSError, ValueError):
             return {"why": "failed"}
@@ -583,14 +591,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def post_record(self, ask):
         at, i = (ask.get("at_ms"), ask.get("id")) if isinstance(ask, dict) else (None, None)
-        if type(at) is not int or not 0 < at < 1 << 53 or not (i is None or isinstance(i, str) and re.match(RECORD_ID, i)):
+        if not (type(at) is int and 0 < at < 1 << 53 or at is None and i) or not (i is None or isinstance(i, str) and re.match(RECORD_ID, i)):
             self.send_body(400, "application/json", b'{"why":"failed"}')
             return
         if not RECORD_LOCK.acquire(blocking=False):
             self.send_body(429, "application/json", b'{"why":"busy"}')
             return
         try:
-            out = self.record({"at_ms": at, "id": i} if i else {"at_ms": at})
+            out = self.record({k: v for k, v in (("at_ms", at), ("id", i)) if v})
         finally:
             RECORD_LOCK.release()
         log("a moment's record: %s" % (out.get("why") if out.get("why") in ("forget", "no_record", "not_there", "too_much", "not_live", "held", "failed") else "shown"))
@@ -667,7 +675,7 @@ class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
 
 
 def main(argv=None):
-    global STATE, REPLAY, LAMP, SSH, HUB, BESIDE_LOCK, PORT, STAYS, KEPT, MEDIA
+    global STATE, REPLAY, RECORD, LAMP, SSH, HUB, BESIDE_LOCK, PORT, STAYS, KEPT, MEDIA
     ap = argparse.ArgumentParser(description="Robot Monitor: one page to see how a robot works (see README.md).")
     ap.add_argument("robot", nargs="?", help="the robot's name, e.g. lamp-XXXX")
     ap.add_argument("--port", type=int, default=8770)
@@ -678,19 +686,23 @@ def main(argv=None):
     ap.add_argument("--beside-the-lock", action="store_true",
                     help="watch even while another holds the lamp under lamp-lock.sh (only where the PM said so)")
     ap.add_argument("--replay", help="play recorded lamp lines again (a test of the pages; no lamp, no files)")
+    ap.add_argument("--record", metavar="FOLDER", help="open moments of a copy of a day's record on this computer (no robot)")
     ap.add_argument("--open", action="store_true", help="open the page in your browser once it is served")
     args = ap.parse_args(argv)
     KEPT = kept.Kept()
     if args.replay:
         REPLAY = os.path.abspath(args.replay)
         LAMP = args.robot or "replay"
+    elif args.record:
+        RECORD = os.path.abspath(args.record)
+        LAMP = args.robot or "a kept record"
     else:
         if not args.robot or not re.match(A_LAMP, args.robot):
             ap.error("name the robot, such as lamp-XXXX (pai robots lists those near you)")
         LAMP = args.robot
         SSH = ssh_argv(LAMP, args.ssh)
     BESIDE_LOCK, PORT = args.beside_the_lock, args.port
-    if not REPLAY:
+    if not REPLAY and not RECORD:
         if missing():
             sys.exit("Robot Monitor needs the whole repository, not its own folder alone. Not found beside %s: %s. "
                      "Start it in a checkout: python3 monitor/serve.py %s --open" % (HERE, ", ".join(missing()), LAMP))

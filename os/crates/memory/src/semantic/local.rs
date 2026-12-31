@@ -125,6 +125,12 @@ impl Local {
             })
             .ok()
             .unzip();
+        // The first quiet look comes at the start, not after a find: lines a
+        // store has without a vector (an older build's held ones, lost at its
+        // stop) are made before anybody asks by meaning.
+        if let Some(mut rests) = rests.as_ref() {
+            let _ = rests.write(&[1]);
+        }
         // Ends when `Local` (the queue's only sender) is dropped.
         std::thread::spawn(move || {
             let mut next = waiting.recv().ok();

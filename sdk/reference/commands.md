@@ -57,6 +57,7 @@ Use a running robot. A name selects one connection without changing the default.
 | `pai login` | — | — | Account and agent setup use the CLI. |
 | `pai logout` | — | — | Account and agent setup use the CLI. |
 | `pai mcp` | — | — | Account and agent setup use the CLI. |
+| `pai monitor` | — | — | Robot Monitor opens from a PhysicalAI checkout, by the CLI. |
 | — | `pai.features()` | — | Python runtime helper. |
 | — | `pai.flush()` | — | Python runtime helper. |
 | — | `pai.move_counts(frames)` | — | Python runtime helper. |

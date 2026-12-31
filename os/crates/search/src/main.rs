@@ -15,6 +15,7 @@ use std::{
     io,
     net::{Ipv4Addr, SocketAddrV4},
     path::PathBuf,
+    process::ExitCode,
     rc::Rc,
     time::{Duration, Instant},
 };
@@ -27,12 +28,7 @@ const TYPE: &str = "pai_msgs/SearchAsk";
 const THOUGHT: Writer = Writer::new("pai-thought.service", "root");
 /// An agent at its work, by its door: it isn't in a talk with somebody either.
 const AGENT: Writer = Writer::new("pai-control.service", "pai");
-const CALLERS: &[Writer] = &[
-    Writer::new("pai-mind.service", "pai"),
-    Writer::new("pai-voice.service", "root"),
-    THOUGHT,
-    AGENT,
-];
+const CALLERS: &[Writer] = &[Writer::new("pai-mind.service", "pai"), THOUGHT, AGENT];
 /// Kept of the asker's own wait for the reply's way back.
 const WAY_BACK: Duration = Duration::from_millis(100);
 /// How often new questions are looked for while others are looked up. The bus reader is synchronous.
@@ -103,6 +99,10 @@ impl Proxy {
 /// looked a second time, 2 to 3 s more, in 5 of 18 look-ups (the test lamp, 26 Dec).
 const PAGES: usize = 5;
 const PAGE_CHARS: usize = 1_000;
+/// What DeepSeek calls a high-quality page: a `rerank_score` (0 to 3, of relevance, authority and freshness) of 1.5 or more
+/// (api-docs.deepseek.com/api/search, read 29 Dec). Counted in the journal and nothing else: it doesn't say that a page under it
+/// matches nothing, and a small shop's right hours may well score less (#13173).
+const HIGH_QUALITY: f64 = 1.5;
 
 fn results(body: &Value) -> Option<Value> {
     let cut = |s: &str| s.trim().chars().take(PAGE_CHARS).collect::<String>();
@@ -126,11 +126,37 @@ fn results(body: &Value) -> Option<Value> {
             {
                 told["date"] = json!(date);
             }
+            // The engine's own score of the page, when it gives one (DeepSeek's; DuckDuckGo's page has none).
+            if let Some(score) = item["score"].as_f64() {
+                told["score"] = json!(score);
+            }
             Some(told)
         })
         .take(PAGES)
         .collect();
     Some(json!({"results": items}))
+}
+
+/// The journal's line of the engine's own scores of one search's pages, as they came: how many pages, how many
+/// scored, the best score and how many reached [`HIGH_QUALITY`]. Numbers only, never the question or a page, so that a
+/// day on a lamp shows what real questions score.
+fn scored(body: &Value) -> String {
+    let pages = body["results"].as_array().map_or(&[][..], Vec::as_slice);
+    let scores: Vec<f64> = pages
+        .iter()
+        .filter_map(|page| page["score"].as_f64())
+        .collect();
+    let best = (scores.iter().copied().reduce(f64::max))
+        .map_or("none".to_owned(), |best| format!("{best:.2}"));
+    let reached = scores
+        .iter()
+        .filter(|&&score| score >= HIGH_QUALITY)
+        .count();
+    format!(
+        "pai-search: scores: {} pages, {} scored, best {best}, {reached} at or over {HIGH_QUALITY}",
+        pages.len(),
+        scores.len()
+    )
 }
 
 async fn answer(provider: &impl Provider, body: &Value, own: bool, deadline: Instant) -> Value {
@@ -146,7 +172,10 @@ async fn answer(provider: &impl Provider, body: &Value, own: bool, deadline: Ins
     }
     let query: String = query.chars().take(256).collect();
     match tokio::time::timeout_at(deadline.into(), provider.search(&query, own)).await {
-        Ok(Ok(body)) => results(&body).unwrap_or_else(|| json!({"why":"failed"})),
+        Ok(Ok(body)) => {
+            eprintln!("{}", scored(&body));
+            results(&body).unwrap_or_else(|| json!({"why":"failed"}))
+        }
         Ok(Err(why)) => json!({ "why": why }),
         Err(_) => json!({"why":"late"}),
     }
@@ -214,8 +243,21 @@ fn thinking(request: &Request) -> bool {
     [THOUGHT, AGENT].iter().any(|own| unit == Some(own.unit))
 }
 
+fn main() -> ExitCode {
+    // A line of its log never holds it up (`pai_ipc::log_relay`).
+    let _log = pai_ipc::log_relay::guard();
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
+        // Said here and not by returning it: that would be written once the log has gone.
+        Err(error) => {
+            eprintln!("pai-search: stopped: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
 #[tokio::main(flavor = "current_thread")]
-async fn main() -> io::Result<()> {
+async fn run() -> io::Result<()> {
     let mut args = std::env::args_os().skip(1);
     let root = match (args.next(), args.next(), args.next()) {
         (Some(flag), Some(path), None)

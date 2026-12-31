@@ -1,0 +1,29 @@
+[package]
+name = "pai-lamps"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+pai-bus = { path = "../bus" }
+pai-msgs = { path = "../msgs" }
+# When the lamp's own name sounds in what it says (`own.rs`).
+pai-name = { path = "../name" }
+serde_json.workspace = true
+serde.workspace = true
+rustix = { version = "=1.1.5", features = ["event"] }
+signal-hook = "0.4"
+
+[features]
+# The comparison "empty against words" alone (the Lead, 28 Dec): the words of what is said, private
+# reads never, go to the other lamp and are handed to what judges its line. It takes the virtual
+# lamp's naming with it, which no lamp's build may have (`.github/scripts/no-sim-bus.py`).
+compare-words = ["pai-bus/sim-paths"]
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "pai-lamps"
+path = "src/main.rs"

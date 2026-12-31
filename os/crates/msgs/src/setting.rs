@@ -103,7 +103,7 @@ pub const SETTINGS: [Setting; 9] = [
         words: &["louder", "quieter", "mute", "unmute"],
         in_app: &[],
         level: true,
-        about: "volume: louder, quieter (one step), 0 to 100, mute, unmute. Whoever says yourself (\"turn yourself down\") means the voice. \"Put it back\": the value just before that change.",
+        about: "volume: louder (one step up) when they want to hear you better (\"turn it up\", \"speak up\", \"I can barely hear you\"), quieter (one step down), 0 to 100, unmute; mute and 0 silence you, so only when they ask for silence, never for up. Whoever says yourself (\"turn yourself down\") means the voice. \"Put it back\": the value just before that change.",
     },
     Setting {
         name: REPORTS,

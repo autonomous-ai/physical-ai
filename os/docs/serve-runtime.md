@@ -1,5 +1,7 @@
 # Continuous chat core
 
+> **Version note.** The `pai-voice` executable, worker options and start commands here belong to earlier builds. See [Software V3 services and diagnostics](voice-path.md).
+
 `pai-voice serve PRIVATE_CONFIG.json NEW_OUTPUT [session options]` uses the same
 coordinator, provider recovery, capture, speaker/reference, privacy and output
 ownership as `directed`. It has no elapsed conversation deadline and does not
@@ -172,7 +174,7 @@ the lamp. Then, on purpose: twelve busy loops for forty seconds on its
 eight cores ended the service four times in those forty seconds. With the
 unit given round-robin real-time scheduling at a modest priority
 (`CPUSchedulingPolicy=rr`, `CPUSchedulingPriority=20`, which its workers
-inherit; see [`crates/voice/pai-voice.service`](../crates/voice/pai-voice.service)),
+inherit; see [`crates/voice/pai-voice.service`](https://github.com/autonomous-ai/physical-ai/blob/3a032ecab9c44322bb174b46094447c220fd5c01/os/crates/voice/pai-voice.service)),
 the same forty seconds ended it not once, and the body and the eyes ran
 through it. The processor reached 92 to 95 degrees C in twenty seconds of
 that load either way, which is its own limit on what else this lamp can be
@@ -276,6 +278,11 @@ it caused each earlier lost line. `std::process::exit`
 runs no destructor, so a part that exits that way calls
 `pai_ipc::log_relay::finish` first (tasks, schedule and voice do): tasks
 lost its `bad_request` refusal on the loaded ARM64 runner without it (#876).
+A part that becomes another program calls `pai_ipc::log_relay::replace_with`
+in place of `exec`: the relay's thread ends with the part, so the next
+program would write into a pipe nobody reads, and one without a guard ends at
+its first `eprintln!`. It puts the real stderr back first, and the relay again
+if the program cannot be started (`tests/relay_becomes.rs`).
 A process killed outright (SIGKILL, or SIGTERM in a part with no handler
 for it) loses what is still in the pipe. A test that kills a part and then
 reads its lines must wait for those lines first: on 2026-10-15 the

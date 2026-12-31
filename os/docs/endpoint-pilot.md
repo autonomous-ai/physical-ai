@@ -1,5 +1,7 @@
 # End-of-turn pilot package (MAIN-057)
 
+> **Version note.** Reproduce these `pai-voice` checks only on the revision they describe. See [current virtual lamp checks](brain-v3-try.md).
+
 This is a conservative, opt-in endpoint package for Main to compose into the
 supervised pilot ([supervised-pilot.md](supervised-pilot.md)).
 

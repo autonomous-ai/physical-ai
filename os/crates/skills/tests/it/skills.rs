@@ -347,13 +347,7 @@ fn a_list_of_lines_is_two_to_sixteen_different_ones_and_one_is_said() {
 #[test]
 fn retired_core_nudges_stay_quiet_on_upgrade_but_installable_copies_load() {
     let root = tempfile::tempdir().unwrap();
-    let names = [
-        "rest-your-eyes",
-        "sip-of-water",
-        "stand-up",
-        "stuffy-air",
-        "wind-down",
-    ];
+    let names = ["rest-your-eyes", "sip-of-water", "stand-up", "wind-down"];
     for name in names {
         copy(&skills_root().join(name), &root.path().join(name));
     }
@@ -454,7 +448,8 @@ fn every_skill_folder_says_its_kind_and_version() {
             "point-light",
             "pose",
             "posture",
-            "smoky-air"
+            "smoky-air",
+            "stuffy-air"
         ]
     );
     assert_eq!(
@@ -471,7 +466,6 @@ fn every_skill_folder_says_its_kind_and_version() {
             "rest-your-eyes",
             "sip-of-water",
             "stand-up",
-            "stuffy-air",
             "tomorrows-plan",
             "who-was-here",
             "wind-down"
@@ -483,12 +477,15 @@ fn every_skill_folder_says_its_kind_and_version() {
         let version = match skill.name.as_str() {
             "meal-check" => "1.3.0",
             "quiet-focus" | "sip-of-water" | "stuffy-air" | "smoky-air" => "1.2.0",
+            // Their pages say how to skip, turn off and turn on the read by voice.
+            "morning-agenda" | "tomorrows-plan" => "1.2.0",
             // An agent does it by its page now (#12831).
             "look-for-things" => "2.0.0",
             // Each with others in it as its kinds.
             "posture" | "stand-up" => "2.0.0",
-            "light-out" | "morning-agenda" | "morning-mail" | "not-feeling-well"
-            | "rest-your-eyes" | "tomorrows-plan" | "wind-down" => "1.1.0",
+            "light-out" | "morning-mail" | "not-feeling-well" | "rest-your-eyes" | "wind-down" => {
+                "1.1.0"
+            }
             _ => "1.0.0",
         };
         assert_eq!(skill.version.as_deref(), Some(version), "{}", skill.name);
@@ -15917,6 +15914,13 @@ fn dust_waits_for_a_pick_and_is_said_once_when_picked() {
     ] {
         let state = tempfile::tempdir().unwrap();
         fs::write(state.path().join(pai_skills::OFF_FILE), format!("{off}\n")).unwrap();
+        // A core skill that took others in is looked at once as it first comes, whether those were off
+        // (`what_comes_with_an_update_beside_what_was_off_begins_off`); that was done here, and each kind's switch is what holds.
+        fs::write(
+            state.path().join(pai_skills::CARRIED_FILE),
+            "stuffy-air-kinds\n",
+        )
+        .unwrap();
         engine.keep_off_in(state.path()).unwrap();
         let mut run = |on| engine.run_now_on("stuffy-air", on, 4);
         assert!(run(Some(silent)).is_err(), "{off}");

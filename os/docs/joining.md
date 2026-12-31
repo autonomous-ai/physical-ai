@@ -296,7 +296,10 @@ Only for a builder whose role file names a lamp.
   and back up whatever you stop or replace under
   `~/<name>-backup-<date>/` on the lamp. Nothing of the old software is
   deleted.
-- **Before a test that leans on the product's switches,** see how far the
+- **Software V3 switch checks.** Identify the service on the [voice path](voice-path.md)
+  and check its unit in the build being tested. The following comparison
+  targets Software V2 only.
+- **Software V2 switch comparison.** See how far the
   lamp has drifted from them: `tools/switch-drift.sh <lamp>` (read-only)
   compares the running pai-voice's `PAI_*` environment with the
   `Environment=` lines of `deploy/product/pai-voice.service` at the lamp's

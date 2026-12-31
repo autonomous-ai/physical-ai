@@ -2891,6 +2891,7 @@ impl Whose {
 /// The words of a talk that has none: it plays a recording.
 fn nothing_said(talk: &str) -> pai_msgs::TalkPiece {
     pai_msgs::TalkPiece {
+        whole_so_far: false,
         unbroken: false,
         talk: talk.to_owned(),
         n: 1,

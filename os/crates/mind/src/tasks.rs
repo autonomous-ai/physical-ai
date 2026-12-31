@@ -169,6 +169,28 @@ fn what_a_stop_means(code: &str) -> &'static str {
     }
 }
 
+/// How a stop ended, for the journal: its code and the work it named, wherever it was answered. A job still being
+/// prepared is withdrawn here, with no number, so neither `pai-act` nor `pai-tasks` ever hears of it: on Nova (29 Dec
+/// 22:08:54, #13103) a look back's stop left no line anywhere. `queued` is taken from the call only once the stop went
+/// through, when it can only be an ID of ours: any other is the model's own writing, and could be any words. `task` is
+/// the number the call named.
+pub(super) fn stop_journal(call: &crate::model::Call, told: &Value) -> String {
+    let code = (told["stop"].as_str()).or(told["why"].as_str());
+    let mut line = format!("a stop of work: {}", code.unwrap_or("no code"));
+    if let Some(task) = call.args["task"].as_u64() {
+        line.push_str(&format!(", task {task}"));
+    }
+    let taken = told["ok"] == true;
+    let queued = (told["queued"].as_str()).or(call.args["queued"].as_str().filter(|_| taken));
+    if let Some(queued) = queued {
+        line.push_str(&format!(", queued {queued}"));
+    }
+    if let Some(going) = told["going"].as_array() {
+        line.push_str(&format!(", {} going", going.len()));
+    }
+    line
+}
+
 /// What stands beside a stop's answer `told`: what it means, and that work nobody can place is not told as theirs.
 pub(super) fn after_stop(told: &Value) -> String {
     let code = (told["stop"].as_str()).or(told["why"].as_str());
@@ -467,6 +489,24 @@ fn a_choice_of_agents_is_not_a_choice_of_computers() {
     }
 }
 
+#[cfg(test)]
+#[test]
+fn work_given_to_do_is_the_agents_not_a_look_up() {
+    // The test lamp's row of 29 Dec (#13102): all three jobs it was given went to web_search, none to the
+    // agent, as nothing said where a look-up ends and work begins. The agent's function says it now.
+    for places in [&[][..], &["Studio".to_owned()][..]] {
+        let tools = tools(places);
+        let start = tools
+            .iter()
+            .find(|tool| tool["function"]["name"] == START_TASK);
+        let told = start.unwrap()["function"]["description"].as_str().unwrap();
+        assert!(
+            told.contains("A subject they want researched or looked into for them, or something found out and written up, is work for this and not for web_search, even when the web or you could answer part of it now; web_search is for a question answered now in a sentence or two, and a fact of how things stand now (weather, news, a score, opening hours, a price) stays web_search however it is asked."),
+            "{told}"
+        );
+    }
+}
+
 /// The task functions the model is offered, with the voice's names and wire. `places` are those of the
 /// person's computers that work can go to ([`on`]).
 pub fn tools(places: &[String]) -> Vec<Value> {
@@ -474,6 +514,8 @@ pub fn tools(places: &[String]) -> Vec<Value> {
         [] => "",
         _ => "finding a file or opening a page on their computer, ",
     };
+    // Only here, where the agent can take the work: web_search is offered without it too (begun.rs).
+    let search = crate::search::NAME;
     vec![
         function(
             MAKE_SKILL,
@@ -488,7 +530,7 @@ pub fn tools(places: &[String]) -> Vec<Value> {
         function(
             START_TASK,
             &format!(
-                "Start long work the person asks for ({there}writing or changing code, research, making a file or an app): the lamp's agent does it, and they are told when it is done. You yourself have none of their files or programs. Unsure: ask first. Say what its answer says."
+                "Start long work the person asks for ({there}writing or changing code, research, making a file or an app): the lamp's agent does it, and they are told when it is done. A subject they want researched or looked into for them, or something found out and written up, is work for this and not for {search}, even when the web or you could answer part of it now; {search} is for a question answered now in a sentence or two, and a fact of how things stand now (weather, news, a score, opening hours, a price) stays {search} however it is asked. You yourself have none of their files or programs. Unsure: ask first. Say what its answer says. Asked to look into standing desks and write up which one suits them, you call this with all they asked, and once it has begun: \"Okay, my agent's on it. I'll tell you when it's done.\""
             ),
             json!({"type": "object", "properties": {
             "task": {"type": "string", "description": "the work, whole, in their words"},

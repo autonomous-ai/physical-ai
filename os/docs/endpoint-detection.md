@@ -1,5 +1,22 @@
 # End-of-turn detection
 
+## Software V3
+
+`pai-hear` owns the [turn detector](../crates/hear/src/turn.rs).
+An answer from `pai-mind` on `call/pause` takes precedence over the acoustic
+estimate. When there is no judgement from the mind, the detector can use
+the `pai-turn-end` worker or quiet alone. The worker and its model live
+in the directory passed to `pai-hear --turn-end`.
+See [how a line ends](pai-hear.md#how-a-line-goes).
+
+See the [voice path](voice-path.md) for the full sequence.
+
+---
+
+> **Software V2 record.** The rest of this page describes the earlier
+> implementation and its tests. Its commands and service names apply to
+> those builds only.
+
 Status: an opt-in pilot candidate, not a default, and never run on a Lamp.
 Main owns activation, device measurement and every physical cohort. This branch
 (`lamp-a2-pilot`, based on `lamp-v2-chat` `892ec0a1`) carries only the

@@ -28,7 +28,7 @@ use pai_skills::routine::Permit;
 use pai_skills::stops::{self, Stops};
 use pai_skills::watch::{self, Out, Outs, Watches};
 use pai_skills::{
-    Admission, Call, Engine, Permissions, Run, clock, duration_us, load_all_with, package,
+    Admission, Call, Engine, Permissions, Run, clock, duration_us, load_all_told, package,
     run_tests, told, tools_file,
 };
 use serde_json::json;
@@ -227,6 +227,8 @@ impl May {
 fn main() -> ExitCode {
     // A broken or full journal must not stop Skills; flush final CLI errors too.
     let _log = pai_ipc::log_relay::guard();
+    // Where a panic happened, never its message, for the crash report.
+    pai_ipc::stop_note::on_panic();
     let given: Vec<String> = std::env::args().skip(1).collect();
     match given.first().map(String::as_str) {
         Some("test") => return test(&given[1..]),
@@ -1725,6 +1727,9 @@ fn serve(
     let mut shed_said: HashSet<String> = HashSet::new();
     // What the needs check told (#9668), each line once a run.
     let mut needs_said: HashSet<String> = HashSet::new();
+    // A folder passed over without an error (off, a former core skill's,
+    // given way), each once a run: every folder is said (lamp-52e6, 30 Dec).
+    let mut passed_said: HashSet<String> = HashSet::new();
     eprintln!(
         "pai-skills: skills from {}, a skill's moment picked by the stream, run on skills/run, a skill's light asked of pai-act",
         dir.display(),
@@ -1861,7 +1866,12 @@ fn serve(
                     dir,
                     picture_yes: &picture_yes,
                 });
-                let (mut skills, errors) = load_all_with(dir, pushed);
+                let (mut skills, errors, passed) = load_all_told(dir, pushed);
+                for line in passed {
+                    if passed_said.insert(line.clone()) {
+                        eprintln!("pai-skills: not loaded: {line}");
+                    }
+                }
                 // A partner's add-on stays installed but never runs: their
                 // judge, pai-addons, is gone (Brain v3, 20 Dec), and no lamp
                 // ever turned add-ons on.
@@ -5172,10 +5182,7 @@ fn peer_unit(stream: &UnixStream) -> (bool, Option<String>) {
         if start() != Some(before) {
             return (false, None);
         }
-        (
-            watch::from_the_voice(&cgroup),
-            pai_ipc::caller::unit_of(&cgroup),
-        )
+        (false, pai_ipc::caller::unit_of(&cgroup))
     }
     #[cfg(not(target_os = "linux"))]
     {
@@ -5383,8 +5390,7 @@ fn answer_call(
 /// pai-voice's calls to the skills (#10709 F4 F5) on the private
 /// `skills/call` ([`pai_ipc::skills_call`]): the voice's tool
 /// calls, its made runs and its stops, as it sent them on `call.sock`, with
-/// the answer line its socket gave as the reply. Only pai-voice's unit, as
-/// root, is taken ([`skills_call_callers`]), so every call is the voice's.
+/// the answer line its socket gave as the reply. Only the simulator can use this entry point.
 /// One call at a time, as the socket's listener answers. A body over the
 /// socket's line bound ([`pai_ipc::skills_call::MOST_CALL_BYTES`]) is the
 /// socket's cut line. `audio_authorize` and `audio_finish` stay on
@@ -5394,12 +5400,18 @@ fn serve_voice_calls(
     asks: Waking<ToolAsk>,
     audio: Arc<Mutex<Authority>>,
 ) -> io::Result<()> {
+    // No product process takes the old unrestricted route. Keep the
+    // same-user harness only where the virtual lamp explicitly allows it.
+    let callers = pai_skills::with_own_user(Vec::new());
+    if callers.is_empty() {
+        return Ok(());
+    }
     let mut server = pai_bus::service::Server::bind_private(
         bus,
         pai_ipc::skills_call::SKILLS_CALL,
         pai_ipc::skills_call::SKILLS_CALL_TYPE,
         "skills",
-        &skills_call_callers(),
+        &callers,
     )?;
     let bus = bus.clone();
     std::thread::Builder::new()
@@ -5441,15 +5453,6 @@ fn serve_voice_calls(
 /// `skills/call`'s refusal of the requested audio's own ops, which are the
 /// voice's socket receipts and stay on `call.sock`.
 const AUDIO_ON_THE_SOCKET: &str = "audio_authorize and audio_finish are taken on call.sock alone";
-
-/// Who may ask `skills/call`: pai-voice's unit, which runs as root. Off
-/// Linux and in the virtual lamp's container, this program's own user too,
-/// as [`skills_run_callers`]: no kernel names a unit there, and every call
-/// taken is the voice's (`voice` true in [`answer_call`]), as a socket peer
-/// is with `PAI_SKILLS_ANY_ASKER=on`. No product unit runs so.
-fn skills_call_callers() -> Vec<pai_bus::Writer> {
-    pai_skills::with_own_user(pai_ipc::skills_call::CALLERS.to_vec())
-}
 
 /// Listens on `dir/call.sock` as the actions part does: one line in
 /// (`{"op":"call","name":...,"args":{...}}`), one line out, the main loop

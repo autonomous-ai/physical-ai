@@ -4,7 +4,7 @@ use super::*;
 use crate::stream::{DEFAULT_OPENING, Said, act_requests};
 use pai_msgs::MindTalk;
 
-const RANG: u64 = 91_000_000;
+pub(super) const RANG: u64 = 91_000_000;
 const AGAIN: &str = "thought: they still need waking\nactions:\n- talk: wake_again";
 const CASES: [(&str, &str); 10] = [
     (
@@ -33,6 +33,11 @@ const CASES: [(&str, &str); 10] = [
 
 fn situation(words: &str, reply: Option<&str>) -> (View, Fresh) {
     spoken(words, reply, true, false)
+}
+
+/// The lamp has called somebody at [`RANG`], and nobody has stirred.
+pub(super) fn sleeps_on() -> (View, Fresh) {
+    situation(CASES[0].0, None)
 }
 
 fn spoken(words: &str, reply: Option<&str>, wake: bool, eyes_shut: bool) -> (View, Fresh) {

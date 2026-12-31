@@ -75,12 +75,12 @@ of the lamp's current state or of an action applied.
 
 | Observation | While awake | Contact began asleep |
 |---|---|---|
-| Qualified head touch (20 ms) | Stop if speaking, Notice (nothing asked) if quiet | No request |
+| Qualified head touch (20 ms) | Stop if speaking, or in the middle of an act somebody or a program told it to do (`act/now`: a dance, not its own answer to a hand); Notice (nothing asked) else | No request |
 | Head tap: qualified, let go from 120 ms to 1 s after its first acquisition | Attend | Wake |
 | Head hand kept 1 s | Stroke | Wake |
 | Head hand kept 3 s | Sleep, except while onboarding is under way, and never for a contact told apart as a pet, nor for one that has stopped the lamp (`pai-gate`'s stop on `act/request`, for the touch that began then): it has had its answer, its `held_us` reads none from then on, and laid on again it asks sleep | No request |
 | Head pads taking turns alone, 3 swaps within 1.2 s | A pet on `controls/pet`, never a `controls/touch` gesture; that contact's `held_us` reads none from then on | The same (the Stroke at 1 s has woken it) |
-| Qualified three-pad base touch | Stop if speaking, Attend if quiet | Wake |
+| Qualified three-pad base touch | Stop if speaking or in such an act, Attend else | Wake |
 | Stationary qualified base held two seconds | Sleep | Wake |
 | Moving base contact | Slide; an eligible slow movement also emits Stroke | No further request |
 | Optional primary button, short release | Stop; with `PAI_HEAD_TOUCH=on` the voice also takes it as a head tap's call: quiet, the next line within 8 s is let in without "Hey Lamp" ([attention.md](attention.md#a-tap-on-its-head-is-a-call-711), #9641) | Wake, as a head tap (#9036): any software mute or sleep; with the privacy switch read closed, nothing |
@@ -89,9 +89,13 @@ of the lamp's current state or of an action applied.
 | Optional reset button, release from 1 s to under 4 s, only with `PAI_RESET_OPENS_SETUP=on` | Tap, `OpenSetup`: setup's hotspot opens, nothing wiped ([setup.md](setup.md#setting-the-wi-fi-again-the-pinholes-short-press)); released from 4 s to under 5 s, nothing | the same |
 | Optional reset button, release after five seconds | FactoryReset only | FactoryReset only |
 
+**Asleep, a head tap wakes nobody by itself.** What a hand asks of the mute that `pai-gate` keeps goes by `mute_ask.rs`: a tap lifts any mute
+but sleep, for at that the gate opens the ears alone, and the lamp sleeps on until somebody speaks to it. A hand kept on the head for a second
+or a short press of the button lifts the sleep.
+
 **Easy to wake, and never asleep in onboarding (#3747, the lead, 27 Oct).**
-A sleeping lamp wakes at any contact of at least the shortest tap (120 ms):
-at its letting go under a second, or at the stroke if it stays. The touch
+A sleeping lamp listens at any contact of at least the shortest tap (120 ms),
+and wakes at the stroke if the hand stays (until 27 December a tap woke it too). The touch
 alone, at 20 ms, never wakes it, since a lone edge under 120 ms is noise
 (4ace, #711). The 3 s hold still puts the lamp to sleep, but never while
 onboarding is under way, from its first step to its last and between them.
@@ -1217,6 +1221,16 @@ before detaching a thread stuck in an OS read. It is not respawned per audio
 cycle. These are scheduling/resource choices, not measured physical deadlines.
 
 ## Voice and physical privacy
+
+**Software V3.** `pai-controls` reports the physical slide. [`pai-gate`](programs/pai-gate.md)
+publishes the permissions on `gate/senses`, the mute state on `gate/muted` and
+speech permission on `gate/may_say`. See [the current privacy path](privacy-switch.md).
+
+### Earlier slide integration
+
+The `pai-voice` options, log lines and qualification commands below describe
+Software V2 and its hardware trials. For the current services use the
+[Software V3 voice path](voice-path.md).
 
 With `PAI_PRIVACY_CONTROLS` absent or `off`, the existing Voice GPIO worker
 remains the physical slide reader. Selecting the new Controls producer does

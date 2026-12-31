@@ -1,5 +1,7 @@
 # A reference that stays put
 
+> **Software V3.** For echo cancellation see [`pai-sound`](programs/pai-sound.md). The `pai-voice` flags on this page apply to the earlier implementation.
+
 Task 10 of the running list ([work-split.md](work-split.md)), by the second
 builder, 2026-10-14. Built and measured on a laptop and its Linux virtual
 machine; nothing here ran on a lamp.

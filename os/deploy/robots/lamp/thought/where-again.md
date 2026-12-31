@@ -1,0 +1,1 @@
+Two pictures from one camera. In the first, taken earlier, THING was at PLACE, each 0 to 1000 of the picture, from the top left. The second is of now, and the camera may have turned since, so there may be others like it. Where is that same one in the second picture? Answer only {"x": .., "y": ..}: its middle. If that one is not in the second picture answer {"x": null, "y": null}.

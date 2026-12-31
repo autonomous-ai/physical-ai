@@ -21,12 +21,12 @@ the computer still waits there. See [the handover](contract/0.485.md).
 
 ## The agent knows which computer it is on (#13129)
 
-An agent the lamp starts on your computer is told in its brief that it runs on that
-computer, by the name you know it by: the name the lamp says for it, from
+An agent the lamp starts on your computer is told one sentence in its brief:
+`You are running on the computer "<name>", the one this job is for.` The name
+is the one you know it by: the name the lamp says for it, from
 `targets.names.json`, else `office` for that alias or `computer N`, with ` 2`
-added when two would be the same (`Name 2`). It works there directly, on its
-files and apps, and does not look for that computer elsewhere or through
-Harness; other machines you name are still its to use. Your words stay the
+added when two would be the same (`Name 2`). Nothing more is said about which
+machines or tools to use. Your words stay the
 job's goal, unchanged. The line goes only in a job with a brief (a spoken
 `tasks/request` Start); the socket's prepare and confirm add none, and neither
 does an answer typed to the same agent. An agent in the cloud, the lamp's own
@@ -1800,10 +1800,12 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
   |---|---|
   | `no_harness` | Harness is not installed on this lamp; hand-overs are off until it is |
   | `no_computer` | No computer to hand tasks to yet: the task targets are missing or empty |
-  | `computers_need_sign_in` | Harness is not signed in: tasks go to the lamp's own agent; sign in to hand tasks to your computers |
+  | `computers_need_sign_in` | Harness is not signed in; only the person's computers need it: the lamp's own work goes to its own agent |
   | `not_signed_in` | Harness is not signed in to the person's account; hand-overs fail until it is |
 
-  Their level is ok: a lamp not yet set up isn't unwell. With the sign-in
+  Their level is ok: a lamp not yet set up isn't unwell. A warning of
+  its own (targets not valid, a store set aside, unread tasks, a failed
+  hand-over) keeps its message; these are said only when nothing else is. With the sign-in
   read, `signed_in` is `yes`, `offline` or `no`. `computers_need_sign_in`
   is said in place of `not_signed_in` while the lamp's own target names
   this computer's own id (signed out, #6407, "The lamp itself, signed
@@ -3057,6 +3059,27 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     ("Vienna.") twice. Tests:
     `engine::tests::a_task_whose_run_stays_gone_is_ended_failed_once_across_a_restart`,
     `a_settled_and_told_task_whose_run_is_gone_is_never_ended_again`.
+  - **A lamp job cut by a reboot** (board E26, Alex task 372: a Hermes job
+    under way at a power cut sat 5 min after the boot, then ended with no
+    reason): a task on the lamp's own agent (direct path), not settled and
+    handed over in an earlier boot, whose first read in this boot finds its
+    run gone (`observe_failed`) is ended `failed` on that read, with no
+    `GONE_READS` / `GONE_AFTER_MS` wait (`engine::cut_by_boot`, one journal
+    line): the old boot took its gateway and process, any engine. Its last
+    words are `direct::RESTARTED` ("This task ended because the lamp
+    restarted while it was under way. Please ask again."), so whoever asked
+    is told once, with why. Not resumed: no lamp engine keeps a run whose
+    process died, and a job re-sent unasked could run twice. A computer's
+    job outlives the lamp's boot and keeps the bound. Once told it stays on
+    `tasks/progress` (`failed`, that note, no `untold`) for the rest of this
+    boot, so the lamp still knows what it was doing when asked how it goes
+    (Alex task 375, 30 Dec: told, then gone, "known n"): work handed over
+    before this start stays there while it is under way, while its end is
+    owed, and, once told, while that end came in this boot (read now, or its
+    hand-over ended by this start); an end told from before this start is
+    not shown again (`Engine::work`, `ended_now`). Tests:
+    `engine::tests::a_lamp_job_cut_by_a_reboot_ends_on_the_first_read_and_is_told_once`,
+    `what_came_of_work_is_owed_over_a_restart`.
   - **The voice** (`agent_tasks`, `task_news`): reads the lamp's target's
     engine from `{"op":"targets"}` and names it, so a hand-over naming no
     machine is said as "OpenClaw on the lamp" and the tool descriptions
@@ -9235,6 +9258,14 @@ asks `tasks/tasks_now` what is going, `tasks/get_task` what each is, and then
   refusal's code (`nothing_running`, `which`, `remote`, `cannot_stop`,
   `not_running`). A stop the engine hasn't confirmed within `TASK_LIMIT` (3.5 s)
   is `unconfirmed`, never told as stopped; the tasks part goes on with it.
+- **The journal says how every stop ended,** wherever it was answered:
+  `pai-mind: line <line>: a stop of work: <code>[, task N][, queued <id>][, K going]`
+  (`tasks::stop_journal`, written where every stop that reaches the work
+  ends, `Mind::act`). A job still being prepared is withdrawn inside
+  `pai-mind` with no number, so `pai-act` and `pai-tasks` never hear of it;
+  before this line such a stop left no trace (Nova, 29 Dec 22:08:54, #13103).
+  No words: `queued` is taken from the call only once the stop went through;
+  `task` is the number the call named.
 - **The end is no news.** Work that ends `stopped_by_person` is not told again by
   the task news (`task_asked::says_stopped_by_person`), also when its stop was
   first told as unconfirmed, but for work on a computer: closed there after the

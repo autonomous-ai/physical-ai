@@ -1,0 +1,11 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {"first": "Would someone who heard only those words know", "again": true, "first_ms": 200, "say": "yes"},
+    {"first": "You are telling them that aloud right now", "when": "is it time for the call", "again": true, "first_ms": 300, "say": "Yes, go ahead."},
+    {"when": "is it time for the call", "again": true, "first_ms": 300, "say": "Yes, it's time for the call now!"},
+    {"when": "Heard of the lamp's words", "again": true, "first_ms": 300, "say": "yes"},
+    {"when": "due now", "again": true, "first_ms": 900, "say": "Hey.", "each": [{"when": "\"text\":\"Time for the call.\"", "say": "Your call is due."}, {"when": "\"text\":\"Take the bread out.\"", "say": "The bread is ready."}]},
+    {"again": true, "first_ms": 300, "say": "Okay."}
+  ]
+}

@@ -270,7 +270,7 @@ impl Asleep {
             .name("ring-asleep".into())
             .spawn(move || {
                 if let Err(error) = paint(&flag) {
-                    eprintln!("pai-voice ring: the asleep face stopped: {error}");
+                    eprintln!("pai-light ring: the asleep face stopped: {error}");
                 }
                 let _ = finished.send(());
             })
@@ -325,7 +325,7 @@ impl Asleep {
             let _ = thread.join();
         } else {
             eprintln!(
-                "pai-voice ring: the asleep face did not stop within {} ms (a ring write is stuck); going on without it",
+                "pai-light ring: the asleep face did not stop within {} ms (a ring write is stuck); going on without it",
                 self.stop_deadline.as_millis()
             );
         }

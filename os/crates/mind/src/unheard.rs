@@ -171,12 +171,9 @@ impl Mind {
         }
         *begun = Some(crate::begun::after(came.flatten(), pieces));
         // Only an answer said here is known to be over, as with the talk's own call.
-        if self.speaking_aloud()
-            && let Ok(mut to_sleep) = self.to_sleep.lock()
-            && to_sleep.as_ref().is_none_or(|sleep| sleep.unwanted())
-        {
+        if self.speaking_aloud() {
             let (call, ask) = (Self::unheard_call(line), format!("{}-unheard", answer.id));
-            *to_sleep = Some(crate::aloud::ToSleep::if_wanted(line, call, ask, asking));
+            self.may_sleep(crate::aloud::ToSleep::if_wanted(line, call, ask, asking));
         }
         None
     }

@@ -471,6 +471,9 @@ fn entrypoint(
     // journal (`pai_ipc::log_relay`).
     let _log = pai_ipc::log_relay::guard();
     quiet_panics();
+    // After `quiet_panics`, which replaces the hook before it: this one
+    // chains to it.
+    pai_ipc::stop_note::on_panic();
     let arguments = match parse(std::env::args_os().skip(1)) {
         Ok(Some(arguments)) => arguments,
         Ok(None) => {

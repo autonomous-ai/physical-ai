@@ -25,7 +25,13 @@ change, the updater resumes. If it stops after the switch begins, use `back` and
   Before contacting the lamp, both paths require the build and your checkout to carry the same
   [list of withheld dances](../../acts/later.json). All regular moves remain available.
 - The computer checks the build's source tree, binary hashes and any missing models it downloads from
-  the build's `models.json`. The first switch saves the lamp's settings and data on the lamp in
+  the build's `models.json`. It keeps the artifact and source of the build being armed in
+  `~/.cache/lampos-brain-v3-arm/<sha>/` (or `$ON_MY_LAMP_CACHE`), so the next lamp on the same build
+  downloads nothing, and removes any other build there. Models are kept once, by SHA-256, in `models/`,
+  for every build that lists them; models the build doesn't list are removed. A cached file that fails
+  its check is downloaded again. It removes only what it made, and refuses a non-empty folder without its
+  `.lampos-brain-v3-arm-cache` marker. A second arm started meanwhile names the first one's pid and waits for it.
+  The first switch saves the lamp's settings and data on the lamp in
   `/var/backups/pai-brain-v3/before.tar`. This is private, may contain credentials and is never uploaded.
   Later trials keep this first copy. The archive includes user-created skills, sign-ins and agent state.
   It skips reinstallable runtimes and program trees. The agent (Hermes or
@@ -84,7 +90,7 @@ Run it from a checkout at the artifact's commit, or name one with `--root`: the 
   - notes how each unit of A was, and the person's mute as it finds it, in `/run/pai-b-arm`. A second `on` keeps the first notes;
   - stops what the build no longer has, puts the units in place, and starts everything the lamp's target, sockets and timers have, and what else runs now. What only a boot starts isn't started;
   - names what didn't come up and exits 1. The rest is on.
-- `barm-steps.sh check` exits 1 unless each of these programs runs, or is held off by its own condition, or ended well by itself; everything of the build that runs is the build's own file; nothing it no longer has runs; the skills are the build's; and the mind and the stream reach their model. Each failing line says why, on its own `B is not fully on: …` line. What was down as A too is said and doesn't fail it. A lamp's journal keeps under an hour, so on a mind that has run longer the start's word on its model is gone. When that word is missing, `check` prints when the mind's unit came up and the mind's newest answer, and the missing word alone fails nothing. It says the mute now beside the one B found: a change is said, never a failure, since a person may mute while B is on.
+- `barm-steps.sh check` exits 1 unless each of these programs runs, or is held off by its own condition, or ended well by itself; everything of the build that runs is the build's own file; nothing it no longer has runs; the skills are the build's; and the mind and the stream reach their model, by the newest word of each on it: one that couldn't at start, before the network was up, says so as soon as it gets an answer. Each failing line says why, on its own `B is not fully on: …` line. What was down as A too is said and doesn't fail it. A lamp's journal keeps under an hour, so on a mind that has run longer the start's word on its model is gone. When that word is missing, `check` prints when the mind's unit came up and the mind's newest answer, and the missing word alone fails nothing. It says the mute now beside the one B found: a change is said, never a failure, since a person may mute while B is on.
 - `barm-steps.sh back` returns A as it was, clears the notes, and keeps `/opt/pai-brain-trial`. It exits 1 and names any of A's programs that ran before and didn't start.
   - What the programs keep in `/var/lib` isn't put back: it is what B left. A program of A's that can't read it sets it aside whole and begins empty, as after an update that is undone. `back` names each such file and exits 1. A reboot while B is on brings A the same way, and nobody names it then.
   - A skill a person made, changed or removed while B was on is so on the lamp after it. What can't take its name on the lamp back is put in `/opt/pai-brain-trial/kept`, and said.

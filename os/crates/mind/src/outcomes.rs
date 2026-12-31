@@ -608,6 +608,9 @@ pub fn not_known(mut taken: Value) -> Value {
 /// don't know which website you mean". In these words 30 of 30 said that it didn't work.
 const NOBODY_THERE: &str = "the part of you that does this isn't there just now, so nothing was done or begun. It isn't \
      about what they asked";
+/// Told of the calendar at once that nobody is there, the talk said "let me try once more", was told the same, and spent 18 s on it
+/// (the lamp, 29 Dec, #13080). It is so right after the call alone: who says "try again" in a while is to be heard.
+const SAME_AGAIN: &str = ". Asked again now it says the same.";
 /// With `ok` maybe and why alone, 25 of 30 were told as done; with this one (our Qwen, 27 Dec, #13006;
 /// `os/tools/brain-counts/ends/not_there.py`).
 const CANT_TELL: &str = "Tell them that you asked for it and can't tell yet whether it was done. Don't say that it is, and \
@@ -616,6 +619,9 @@ const CANT_TELL: &str = "Tell them that you asked for it and can't tell yet whet
 /// What came of a call, as the model reads it right after: the program's codes in words, where a code alone misled it.
 pub(crate) fn in_words(result: &Value) -> Value {
     let mut told = nobody_in_words(result);
+    if told["why"] == NOBODY_THERE {
+        told["why"] = (NOBODY_THERE.to_owned() + SAME_AGAIN).into();
+    }
     if told["ok"] == "maybe" && told["next"].is_null() {
         told["next"] = CANT_TELL.into();
     }
@@ -649,11 +655,17 @@ mod tests {
             })
         };
         // Only the model reads it in words: what is kept has the code, which its end still settles.
-        let told = in_words(&crate::acts::not_taken("not_there"));
+        let gone = crate::acts::not_taken("not_there");
+        let told = in_words(&gone);
         assert_eq!(
             (&told["state"], &told["why"]),
-            (&"not_done".into(), &NOBODY_THERE.into())
+            (
+                &"not_done".into(),
+                &(NOBODY_THERE.to_owned() + SAME_AGAIN).into()
+            )
         );
+        // Of an earlier answer's call nothing is said of asking again: by then it may be there.
+        assert_eq!(nobody_in_words(&gone)["why"], NOBODY_THERE);
         let maybe = not_known(serde_json::json!({}));
         assert_eq!(in_words(&maybe)["next"], CANT_TELL);
         assert_eq!(
@@ -793,10 +805,6 @@ mod tests {
             (
                 "pai-light",
                 include_str!("../../../deploy/product/pai-light.service"),
-            ),
-            (
-                "pai-voice",
-                include_str!("../../../crates/voice/pai-voice.service"),
             ),
             (
                 "pai-speak",

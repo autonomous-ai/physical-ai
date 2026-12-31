@@ -2,14 +2,13 @@
 
 > The updater `lamp-update` keeps its original program name, paths and settings.
 
-Issue #5394. The owner picks the lamp's voice and writes a few words about
-its character in the app; the app sends them down to the lamp, and the lamp
-speaks in that voice and takes those words into its character. Off unless
-`PAI_CHOSEN_VOICE=on` on both `pai-cloud` (beside `PAI_CLOUD=on` and
-`PAI_SETTINGS_CHANGE=on`) and `pai-voice`. With it off, neither kind is in
-`system.info`'s `can`, both are answered "not on this lamp", and the voice
-reads neither file: it speaks and answers exactly as before. The product's
-units set it in both since 12 November (#6590).
+In Software V3, the app sends the owner's choice to `pai-cloud`. The app
+settings route uses `PAI_CLOUD=on`, `PAI_SETTINGS_CHANGE=on` and
+`PAI_CHOSEN_VOICE=on`. Check the advertised capabilities in `system.info`.
+
+`pai-speak` selects the voice for speech. Character instructions go to
+`pai-mind` and `pai-thought` through `setup/character`. See the
+[voice path](voice-path.md) for where the answer becomes sound.
 
 ## The messages
 
@@ -112,12 +111,9 @@ The words are refused, never rewritten, when they hold a line break or any
 control character, a line or paragraph separator, a mark that turns the
 text's direction, or any of `<` `>` `[` `]` `{` `}` `` ` ``,
 or are longer than 200 characters (`pai_msgs::chosen_voice::fit_character`,
-checked by `pai-cloud`, again by root's helper, and again by the voice when
-it reads the file). So the words stay one plain sentence and cannot open a
-new section, a role or a tag in the prompt. The voice tells them after the
-lamp's own character (and after the language's rule), in quotes, as a wish
-about its manner that never changes the rules above it
-(`pai_msgs::chosen_voice::told`).
+checked by `pai-cloud` and the settings helper). The character is a
+preference about how the lamp speaks. `pai_msgs::SetupCharacter::told`
+presents it as quoted text to the two programs that use it.
 
 ## Asked out loud at the lamp
 
@@ -135,23 +131,16 @@ each, 644 root: `/etc/pai/setup/voice` and `/etc/pai/setup/character`
 ([setup.md](setup.md), "Changed after setup"). Updates leave `/etc/pai`
 alone, so both are kept across updates.
 
-**A voice, as a language, takes with no restart.** `pai-voice` reads the file
-as each line begins, and makes its speech services again when another voice or
-language is kept (`second_provider/in_language.rs`), by the steps a start
-makes them. An answer already begun keeps its voice to its end. The fixed
-lines are rendered in the new voice as soon as setup says it on the bus
-(`setup/voice`).
+**Voice.** `pai-speak` [reads the settings](../crates/speak/src/setting.rs)
+on each speech request. A change applies to the next request without a
+restart. For the lamp's ElevenLabs service, a valid chosen voice overrides
+the language's default voice. The language still selects the model.
+If the owner configured a personal voice service, `pai-speak` tries that
+service first.
 
-**The character's words reach the new minds at once.** `pai-setup` says them on the bus,
-kept (`setup/character`, contract [0.375](contract/0.375.md)). `pai-mind` has them with the next line,
-and `pai-thought` with its next step, both in one sentence right after who the lamp is
-(`pai_msgs::SetupCharacter::told`).
-
-Nothing restarts, and nothing waits for an update at work, so the app hears `success` at once.
-
-The chosen voice wins over the language's voice (`second_config.rs`): a
-Vietnamese lamp told "Rachel" speaks Vietnamese in Rachel's voice, with the
-language's model. It applies only to ElevenLabs, the product's voice.
+**Character.** `pai-setup` publishes the saved wording on `setup/character`
+([contract 0.375](contract/0.375.md)). `pai-mind` sees it on its next line
+and `pai-thought` on its next step.
 
 ## The reset
 
@@ -161,17 +150,10 @@ default voice, no words, and level 1. The language is kept, as before.
 
 ## A bad value
 
-A file holding a voice this build lacks, or words that break the rules (a
-file written by hand, or a voice taken out of the table by a later build),
-is said once in the journal ("the chosen voice is not used …: the default
-voice", never the value) and left out: the default voice, or no words.
-Nothing is spoken about it and the voice starts as usual.
-
-Each start, and each change, says the voice the lamp speaks with, once, after the language's and the
-chosen voice are applied: `pai-voice: the voice speaks as Piper` (the
-chosen voice, the language's, or the default). A voice set in `second.json`
-by id is said as "a voice id from the configuration", never the id. This is
-how a tester tells the chosen voice from the default.
+If the voice file names a voice that the build cannot use,
+`pai-speak` falls back to the configured or language-specific voice.
+Check the persisted setting with `voice.get`. Software V2's `pai-voice`
+startup log does not describe Software V3's choice for a request.
 
 ## The voice preview
 
@@ -213,8 +195,8 @@ A preset list (`character.list`) is not in this piece (the lead's scope,
 
 ## Lamp check
 
-Not run yet. With the switch on in both units: `voice.set {"voice": "Adam"}`
-from the app, then a spoken question is answered in Adam's voice (the
-journal's `the chosen voice is now Adam`); `character.set
-{"text": "very short and dry, like a tired butler"}`, then the next answer reads that way; a 5 s reset, then the
-default voice and no words.
+This is a proposed check. On a lamp using its ElevenLabs service, set
+`voice.set {"voice": "Adam"}` from the app. Read the setting back with
+`voice.get` and listen to the next answer. Set `character.set {"text":
+"very short and dry, like a tired butler"}` and check the next answer's
+wording. Restore the previous settings after the check.

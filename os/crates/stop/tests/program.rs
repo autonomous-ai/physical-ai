@@ -9,7 +9,7 @@
 //! The clip is 16 kHz, one channel, 16 bits, raw or WAV, and holds one word.
 use pai_bus::{Bus, Subscriber, monotonic_us};
 use pai_msgs::{
-    Audio, BodyPosture, CallVerdict, ClockStamp, MicrophoneSound, Speech, StopHeard, VoicePlayout,
+    Audio, BodyPosture, CallVerdict, MicrophoneSound, SpeakerPlayed, StopHeard, VoiceSaying,
     VoiceSentence, VoiceState,
 };
 use std::path::PathBuf;
@@ -80,11 +80,11 @@ fn played_as(
     let mut microphone = bus
         .publisher_declared(Audio::OVER_VOICE_TOPIC, &Audio::declaration(), "voice")
         .unwrap();
-    let mut said = bus
-        .publisher_declared("voice/said", &Speech::declaration(), "voice")
+    let mut saying = bus
+        .publisher_declared(VoiceSaying::TOPIC, &VoiceSaying::declaration(), "speak")
         .unwrap();
     let mut playout = bus
-        .publisher_declared(VoicePlayout::TOPIC, &VoicePlayout::declaration(), "voice")
+        .publisher_declared(SpeakerPlayed::TOPIC, &SpeakerPlayed::declaration(), "sound")
         .unwrap();
     let _running = Running(
         Command::new(env!("CARGO_BIN_EXE_pai-stop"))
@@ -133,21 +133,42 @@ fn played_as(
     state
         .publish_json(monotonic_us(), &serde_json::json!({"state": is}))
         .unwrap();
-    said.publish_json(
-        monotonic_us(),
-        &Speech {
-            text: lamp.to_owned(),
-            finished: true,
-            locale: None,
-            request: Some(1),
-        },
-    )
-    .unwrap();
-    let mut sentences = bus
-        .publisher_declared(VoiceSentence::TOPIC, &VoiceSentence::declaration(), "voice")
-        .unwrap();
-    if let Some(sentence) = placed {
-        sentences.publish_json(monotonic_us(), &sentence).unwrap();
+    if speaks {
+        let samples = |ms| ms * u64::from(Audio::SPEAKER_SAMPLE_RATE) / 1000;
+        let tell = |at, words: String, from, to| VoiceSaying {
+            private_read: false,
+            of: "test-1".into(),
+            at,
+            words,
+            from,
+            to,
+        };
+        if let Some(sentence) = placed {
+            let (before, words) = lamp.split_at(sentence.at as usize);
+            if !before.is_empty() {
+                saying
+                    .publish_json(
+                        monotonic_us(),
+                        &tell(0, before.into(), 0, Some(samples(sentence.from_ms))),
+                    )
+                    .unwrap();
+            }
+            saying
+                .publish_json(
+                    monotonic_us(),
+                    &tell(
+                        sentence.at,
+                        words.into(),
+                        samples(sentence.from_ms),
+                        sentence.to_ms.map(samples),
+                    ),
+                )
+                .unwrap();
+        } else {
+            saying
+                .publish_json(monotonic_us(), &tell(0, lamp.into(), 0, None))
+                .unwrap();
+        }
     }
     // Once, before the sound: it is good for 3 s, longer than the clip, and
     // said between two blocks it could make the next one late.
@@ -167,18 +188,17 @@ fn played_as(
             }
         }
         let piece_us = start_us + 20_000 * count as u64;
-        let piece = VoicePlayout {
-            stamp: ClockStamp {
-                clock_id: "test".into(),
-                at_us: monotonic_us(),
-                sequence: count as u64 + 1,
-            },
-            session_id: "s".into(),
-            turn: 1,
-            request: 1,
+        let step = u64::from(Audio::SPEAKER_SAMPLE_RATE) / 50;
+        let from = count as u64 * step;
+        let piece = SpeakerPlayed {
+            of: Some("test-1".into()),
+            from,
+            to: from + step,
             start_us: piece_us,
             end_us: piece_us + 20_000,
             level: 0.5,
+            coming: vec![],
+            ended: None,
         };
         if speaks {
             playout.publish_json(monotonic_us(), &piece).unwrap();

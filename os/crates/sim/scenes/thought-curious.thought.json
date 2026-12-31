@@ -2,7 +2,7 @@
   "model": "lamp-stream",
   "turns": [
     {
-      "when": "laughed",
+      "when": ": laughed",
       "first_ms": 300,
       "every_ms": 10,
       "say": "seeing: someone laughs at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: happy\nawareness: a laugh\nthought: what is so funny\nhabits: nothing\naction selection: perk up and have a look\nlearning: nothing\nactions:\n- act: peek\n- act: tilt\n- act: bob"

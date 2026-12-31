@@ -15,12 +15,12 @@ bạn nhấp chuột hoặc nhấn phím, hãy làm việc đó trên máy tính
 
 ## Tác nhân biết nó đang chạy trên máy tính nào (#13129)
 
-Tác nhân do đèn khởi chạy trên máy tính của bạn được cho biết trong phần giới thiệu công việc rằng
-nó đang chạy trên chính máy tính đó, bằng tên bạn biết (tên đèn dùng để gọi
-máy, lấy từ `targets.names.json`; nếu không có thì là `office` cho bí danh đó
-hoặc `computer N`, thêm ` 2` khi hai tên trùng nhau (`Name 2`)). Nó làm việc
-trực tiếp trên máy đó, với tệp và ứng dụng của máy, và không tìm máy đó ở nơi
-khác hay qua Harness; các máy khác bạn nhắc tới thì nó vẫn được dùng. Lời bạn
+Tác nhân do đèn khởi chạy trên máy tính của bạn được cho biết một câu trong
+phần giới thiệu công việc: `You are running on the computer "<name>", the one
+this job is for.` Tên là tên bạn biết (tên đèn dùng để gọi máy, lấy từ
+`targets.names.json`; nếu không có thì là `office` cho bí danh đó hoặc
+`computer N`, thêm ` 2` khi hai tên trùng nhau (`Name 2`)). Ngoài câu đó, đèn
+không nói gì thêm về việc dùng máy hay công cụ nào. Lời bạn
 nói vẫn là mục tiêu của công việc, không đổi. Câu này chỉ có trong công việc
 có phần giới thiệu (một `tasks/request` Start từ lời nói); prepare và confirm
 qua socket không thêm, câu trả lời gửi lại cho cùng tác nhân cũng không. Tác
@@ -4755,7 +4755,11 @@ Người dùng có thể bảo đèn dừng việc đang giao ("dừng việc đ
 (`pai-mind`) gọi `stop_agent_task`; `pai-act` hỏi việc nào đang chạy rồi gọi `tasks/stop`.
 Không cần hỏi lại, và ai nói với đèn cũng dừng được. Nếu nhiều việc đang chạy mà chưa rõ
 việc nào thì chưa dừng gì cả: đèn hỏi lại. Đèn chỉ nói đúng điều phần tasks trả lời, không bao
-giờ báo đã dừng khi chưa được xác nhận. Xem [tasks.md](../tasks.md), "Stop that task".
+giờ báo đã dừng khi chưa được xác nhận. Mỗi lần dừng, dù được trả lời ở đâu, journal đều có một dòng
+`pai-mind: line <line>: a stop of work: <mã>[, task N][, queued <id>][, K going]` (`tasks::stop_journal`):
+việc còn đang chuẩn bị được rút ngay trong `pai-mind`, chưa có số, nên `pai-act` và `pai-tasks` không hề
+biết; trước dòng này lần dừng đó không để lại dấu vết gì (Nova, 29/12 22:08:54, #13103). Không có lời nói:
+`queued` chỉ lấy từ lời gọi khi lần dừng đã thành công; `task` là số mà lời gọi nêu. Xem [tasks.md](../tasks.md), "Stop that task".
 
 ## Chính đèn, với OpenClaw (#6226)
 
@@ -5529,6 +5533,29 @@ lamp-c0a4) thì không đổi gì: OpenClaw vẫn là engine của đèn, và ph
   việc 91 trên lamp-ee17 ("Vienna.") được báo hai lần. Test:
   `engine::tests::a_task_whose_run_stays_gone_is_ended_failed_once_across_a_restart`,
   `a_settled_and_told_task_whose_run_is_gone_is_never_ended_again`.
+- **Việc trên đèn bị cắt vì khởi động lại** (board E26, việc 372 trên Alex:
+  một việc Hermes đang làm khi mất điện nằm đó 5 phút sau khi bật lại, rồi
+  kết thúc không có lý do): một việc trên agent của chính đèn (đường trực
+  tiếp), chưa xong và được giao ở lần bật đèn trước, mà lần đọc đầu tiên ở
+  lần bật này thấy run đã mất (`observe_failed`), được kết thúc `failed`
+  ngay ở lần đọc đó, không chờ `GONE_READS` / `GONE_AFTER_MS`
+  (`engine::cut_by_boot`, một dòng journal): lần bật trước đã mang theo
+  gateway và tiến trình của nó, với mọi engine. Lời cuối của nó là
+  `direct::RESTARTED` ("This task ended because the lamp restarted while
+  it was under way. Please ask again."), nên người đã nhờ được báo một
+  lần, kèm lý do. Không chạy tiếp: không engine nào trên đèn giữ được run
+  mà tiến trình đã chết, và gửi lại việc khi không ai nhờ có thể làm hai
+  lần. Việc trên máy tính sống qua lần khởi động lại của đèn và vẫn theo
+  giới hạn cũ. Khi đã báo, việc đó vẫn ở trên `tasks/progress` (`failed`,
+  lời đó, không có `untold`) đến hết lần bật này, nên khi được hỏi việc
+  đến đâu rồi đèn vẫn biết nó đang làm gì (việc 375 trên Alex, 30 Dec: đã
+  báo rồi biến mất, "known n"): việc giao trước lần bật này vẫn được hiện
+  khi còn đang làm, khi kết quả còn nợ người nhờ, và, khi đã báo, nếu kết
+  quả đó đến trong lần bật này (đọc được bây giờ, hoặc việc giao bị chính
+  lần bật này kết thúc); kết quả đã báo từ trước lần bật này thì không hiện
+  lại (`Engine::work`, `ended_now`). Test:
+  `engine::tests::a_lamp_job_cut_by_a_reboot_ends_on_the_first_read_and_is_told_once`,
+  `what_came_of_work_is_owed_over_a_restart`.
 - **Voice** (`agent_tasks`, `task_news`): đọc engine của target của đèn từ
   `{"op":"targets"}` và gọi đúng tên, nên một việc giao không nêu máy nào được
   nói là "OpenClaw on the lamp" và mô tả công cụ nói "OpenClaw here on the
@@ -5997,8 +6024,10 @@ có `--targets-from-machines`:
   lần thứ hai. Giọng nói nói việc `harness_not_running` bằng lời `failed`
   thường của Task news.
 - **Lời nói.** Dòng health nói `computers_need_sign_in` ("Harness is not signed
-  in: tasks go to the lamp's own agent; sign in to hand tasks to your
-  computers") thay cho `not_signed_in`, và `harness_status` của giọng nói nói
+  in; only the person's computers need it: the lamp's own work goes to its own
+  agent": chỉ các máy của người dùng cần đăng nhập, việc của đèn vẫn đi tới
+  trợ lý của chính đèn; khi phần tasks có cảnh báo khác thì dòng health nói
+  cảnh báo đó trước) thay cho `not_signed_in`, và `harness_status` của giọng nói nói
   như trên.
 - **Test:** `a_lamp_never_signed_in_hands_work_to_its_own_engine`,
   `a_sign_out_starts_the_daemon_again_for_the_lamps_own_target`,
@@ -6353,7 +6382,7 @@ lời ở đó. Xem [0.261](../contract/0.261.md).
 trong bộ nhớ, nhận từ `pai-control` (`tasks/ask_person`, `tasks/asked`) và nhận câu trả lời từ `pai-act`
 (`tasks/answer_ask`). Trên `tasks/progress`, việc đó chờ người dùng, `note` là câu hỏi và `asks` là số của nó, nên được kể
 như trên. Sau 25 phút không ai trả lời thì là `no_answer`.
-Từ hợp đồng [0.505](../contract/0.505.md), người giao việc mà mắt đèn không thấy được nhận ra qua giọng nói: trong phòng riêng, khi không ai trong tầm nhìn, giọng đã giao việc được hỏi và được trả lời. Khi đèn không biết đó có phải họ không, nó chỉ nói một lần rằng có một câu hỏi đang chờ.
+Từ hợp đồng [0.505](../contract/0.505.md), người giao việc mà mắt đèn không thấy được nhận ra qua giọng nói: trong phòng riêng, khi không ai trong tầm nhìn, giọng đã giao việc được hỏi và được trả lời. Chỉ tính khi đèn biết chắc đó là giọng nào (`sure`, [0.548](../contract/0.548.md)). Khi đèn không biết đó có phải họ không, nó chỉ nói một lần rằng có một câu hỏi đang chờ.
 
 ## Đóng harness của chính đèn khi việc xong, chờ kể tin tối đa một phút (#6530)
 

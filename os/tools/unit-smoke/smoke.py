@@ -47,7 +47,6 @@ EXCLUDED = {
     "setup-reset": "device-specific reset plan",
     "setup-settings": "set-up lamps only, with setup's own settings (serve.json)",
     "setup-wifi-restore": "saved WLAN configuration",
-    "records": "requires a real voice service invocation ID even when inactive",
     "search": "the search token pai-cloud makes",
     "selftest": "first-boot board diagnostic waits for voice and reads /dev/kmsg",
     "update-apply": "requires a staged update transaction",
@@ -131,8 +130,8 @@ def install():
     run("install", "-d", "-o", account, "-g", account, "-m", "0700", setup)
     (setup / "done").touch()
     etc = Path("/etc/pai" if layout == "pai" else "/etc/lampOS")
-    for name in ("expression", "controls", "controls-pins", "records"):
-        folder = etc if name == "records" else etc / name.split("-")[0]
+    for name in ("expression", "controls", "controls-pins"):
+        folder = etc / name.split("-")[0]
         put(PRODUCT / "settings" / f"{name}.json", folder / f"{name}.json")
     (etc / "zone.env").write_text(f"{setting}_ZONE=UTC\n{setting}_UTC_OFFSET_MINUTES=0\n")
     put(PRODUCT / "settings/var/lib/lampOS/skills/store-key.pub", etc / "skills/store-key.pub")
@@ -206,6 +205,17 @@ def completed(row):
             and int(row.get("ExecMainStartTimestampMonotonic", "0")) > 0)
 
 
+def count(names):
+    """Leaves for report.py how many units systemd really started, and how many the build has."""
+    rows = snapshot(names)
+    started = sum(row.get("ActiveState") == "active"
+                  or int(row.get("ExecMainStartTimestampMonotonic") or "0") > 0
+                  for row in rows.values())
+    built = sum(path.suffix in (".service", ".socket") for path in PRODUCT.iterdir())
+    (ROOT / "count").write_text(f"{started} {built}\n")
+    print("STARTED", started, "of", built, "service and socket units", flush=True)
+
+
 def main():
     services, once, sockets, skip = inventory(PRODUCT)
     for name, reason in sorted(skip.items()):
@@ -227,7 +237,10 @@ def main():
         else:
             print("PASS", unit, "expected clean exit" if clean_exit else "oneshot")
     names = sockets + services
-    start = subprocess.run(["systemctl", "start", *services], timeout=60)
+    try:
+        start = subprocess.run(["systemctl", "start", *services], timeout=60)
+    finally:
+        count(names + once)
     failed.update(monitor(names))
     for name in sorted(failed):
         subprocess.run(["journalctl", "-b", "-u", name, "-n", "100", "--no-pager"], timeout=10)

@@ -15,13 +15,16 @@ You are given, as JSON:
 - `notes`: what the lamp noticed on its own since then, oldest first, each with `text`, `at` and
   `feeling` when known.
 
-Write the new list. It replaces the old one, so carry over every entry that still holds.
+Write the new list. It replaces the old one, so carry over every entry that still holds, in its own
+words: change an entry's words only when the new talk changes what it says, or it breaks a rule below.
 
 What goes on the list:
 - Who the person is: their name, the people and animals in their life, their work.
 - Their things: what they own, use, make or are working on.
 - Their days: routines, plans and dates, with the day they fall on when it is known ("has a
-  report due on Friday 26 December", never "due tomorrow").
+  report due on Friday 26 December", never "due tomorrow"). A line's `at` is the day it was
+  said, not the day of what it tells: read "tomorrow", "on Friday", "next week" or "the 20th"
+  from that line's `at`, not from `now`.
 - What they like and don't like from the lamp: how it talks, moves, lights up, when it should be
   quiet. At most two entries for how they are with the lamp: thanks, goodnights and nicknames
   for it are not facts about them, and the list's places are for facts.
@@ -37,7 +40,10 @@ How to judge:
   details: what they eat and drink, what happened to their things, what part of their work is
   hard or going well. A detail the lamp could ask about later ("how did the hard part of the
   report go?") is worth an entry.
-- When the new talk corrects or updates an entry, change that entry; don't keep both.
+- When the new talk corrects or updates an entry (a name said right, a plan moved to another place
+  or day, something that is done now), change that entry; don't keep both. Something new of the
+  same kind, such as another trip or another thing bought, is an entry of its own: it never takes
+  an older entry's place.
 - When the person asks the lamp to forget something, take it off the list.
 - A name the person uses for themselves ("I'm Sam") is theirs. A name they mention ("my sister
   Ana") is that other person's: write it that way ("Has a sister called Ana").

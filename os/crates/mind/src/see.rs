@@ -64,15 +64,10 @@ pub fn tool() -> Option<Value> {
 }
 
 /// `declared`, a skill's function that looks ([`crate::acts::LOOKS`]), with what they hear meanwhile, as [`tool`]'s own.
-pub fn says_so(mut declared: Value) -> Value {
+pub fn says_so(declared: Value) -> Value {
     let own = tool().unwrap_or_default();
-    let parameters = &mut declared["function"]["parameters"];
-    parameters["properties"]["say"] = own["function"]["parameters"]["properties"]["say"].clone();
-    match parameters["required"].as_array_mut() {
-        Some(required) => required.push("say".into()),
-        None => parameters["required"] = json!(["say"]),
-    }
-    declared
+    let say = own["function"]["parameters"]["properties"]["say"].clone();
+    crate::acts::with_say(declared, say)
 }
 
 /// What a skill's note is, where it looked and there is no picture.

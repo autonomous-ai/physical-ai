@@ -34,7 +34,7 @@ No fixed bus service or action called.
 
 - Start in [`os/crates/same-voice/src/main.rs`](../../../os/crates/same-voice/src/main.rs).
 - **On a lamp:** `os/deploy/product/pai-same-voice.service`
-- **Tests:** beside the code and in `os/crates/same-voice/tests/priority.rs`
+- **Tests:** beside the code and in `os/crates/same-voice/tests/full_log.rs`, `os/crates/same-voice/tests/priority.rs`
 - From `os/` run `cargo test --locked -p pai-same-voice`.
 - **Scenes that check a topic it writes:** none
 

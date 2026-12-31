@@ -1,5 +1,7 @@
 # The policy: deciding what the lamp does
 
+> **Version note.** The diagrams and process names below describe the earlier loop. See [the Software V3 voice path](voice-path.md).
+
 **Removed from `first/brain-v3` (the owner's split, 20 Dec 2026).** Its choice became its own program, `pai-choice` ([choice.md](choice.md)), and what was left, the old decision model, is gone: its crate, its unit, its judges (Jev and the local judge), its questions (the hello, progress news, attention, the moment and goals) and their switches, and the three development binaries (`pai-policy-fit`, `pai-policy-judges`, `pai-policy-replay`). An install takes `pai-policy.service`, `/opt/pai/policy` and its log folder `/var/lib/pai-policy` off a lamp that has them (`install::RETIRED`; the migration retires `lamp-policy.service` the same way). Nothing read what it published by then:
 - `pai-skills` raised impulses for the choice in place of asking `skills/ask`;
 - `pai-voice`'s readers sat behind switches no product unit set, and its two writers for the policy alone (`attention/addressed`, and `goals/set` for goals set by voice) went with it.

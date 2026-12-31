@@ -4,6 +4,8 @@ sound/lib.rs AGAIN	plumbing	how often a device that isn't there is tried again
 sound/microphone.rs LOOK	plumbing	the longest wait for sound before it looks at the gate and the stop
 sound/microphone.rs PACE	plumbing	how often a device that can't be waited on is looked at
 sound/microphone.rs SILENT	plumbing	a device that says it runs and brings no sound for 100 blocks is broken, and is opened anew
+sound/pair.rs BEHIND	plumbing	how long after a word its sound can still be asked for, half a second: the ask comes within some hundredths
+sound/pair.rs BLOCKS	plumbing	the blocks of 10 ms in an answer's four seconds
 sound/player.rs MOST_IN_HAND	plumbing	bounds the memory one writer can take, 100 times what pai-speak hands over ahead
 sound/player.rs REMEMBERED	plumbing	bounds the memory of asks that are over, to answer a last or drop said again
 sound/player.rs STRETCH	plumbing	how much sound one speaker/played tells of (contract 0.266: about every 20 ms)

@@ -570,9 +570,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
-          # Cargo and packaging; a program of its own; the crates whose own-harness tests run there; CI.
+          # Cargo and packaging; a program of its own; the crates whose own-harness tests run there, the updater's publication rehearsal among them (#13258); CI.
           DUE: >-
-            (^|/)(Cargo\.(toml|lock)|build\.rs)$|^os/(deploy|\.cargo)/|^os/tools/(unit-smoke/|package-binaries)|^os/crates/[^/]+/src/bin/|^os/crates/(ipc|turn-end-wire)/|^\.github/(workflows/lampos-arm64\.yml$|scripts/)
+            (^|/)(Cargo\.(toml|lock)|build\.rs)$|^os/(deploy|\.cargo)/|^os/tools/(unit-smoke/|package-binaries)|^os/crates/[^/]+/src/bin/|^os/crates/(ipc|turn-end-wire|update)/|^\.github/(workflows/lampos-arm64\.yml$|scripts/)
         run: |
           # A list that can't be read builds it.
           files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100" \
@@ -746,6 +746,8 @@ jobs:
         id: unit_smoke
         continue-on-error: true
         timeout-minutes: 8
+        env:
+          SMOKE_COUNT: ${{ runner.temp }}/unit-smoke-count
         run: |
           python3 -B os/tools/unit-smoke/test_smoke.py
           sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=60 install -y --no-install-recommends systemd-container
@@ -753,6 +755,7 @@ jobs:
       - name: report product unit startup before artifact upload
         env:
           SMOKE_OUTCOME: ${{ steps.unit_smoke.outcome }}
+          SMOKE_COUNT: ${{ runner.temp }}/unit-smoke-count
           # Record the first confirmed train pass here in UTC, then enforce after seven days.
           FIRST_GREEN_TRAIN_UTC: ''
         run: python3 -I os/tools/unit-smoke/report.py

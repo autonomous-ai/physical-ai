@@ -30,6 +30,20 @@ through `let`s, tables, `for` loops, closures, function parameters,
 returned tuples and `Self::` (the type whose `impl` the call is in). A call that still can't be followed is listed at the end
 of the report.
 
+## Every offered topic and released field has a writer
+
+```sh
+python3 -B os/tools/no-orphans/writers.py        # the check
+python3 -B -I os/tools/no-orphans/writers-test.py # its tests
+```
+
+The check looks at the topics the bridge offers and at the fields of released types on them.
+Each needs a program on the lamp that writes it. A topic is looked up by its name, never by its
+type. What the check can't see in the code has a row in `writers.tsv`: the file and the piece of
+code there, or `-` and one sentence that nobody writes it. Open the code before you add a row, and
+have a second one read each `-`. The check doesn't look at the values of an enum, nor whether the
+code that writes ever runs.
+
 ## Promised ends
 
 `awaited.tsv` lists the ends that the contract

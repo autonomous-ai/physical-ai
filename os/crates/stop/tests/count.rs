@@ -11,10 +11,7 @@
 //! very sound is worked out beside it, so a word the model misses is no fault
 //! of the program's: how well the model hears is counted elsewhere.
 use pai_bus::{Bus, monotonic_us};
-use pai_msgs::{
-    Audio, BodyPosture, ClockStamp, SkillEvent, Speech, StopHeard, VoicePlayout, VoiceSentence,
-    VoiceState,
-};
+use pai_msgs::{Audio, BodyPosture, SkillEvent, SpeakerPlayed, StopHeard, VoiceSaying, VoiceState};
 use pai_name::{
     hear::Hearer,
     quiet::{LEAD, Quiet},
@@ -141,10 +138,9 @@ fn count(
         };
     }
     let mut microphone = says!(Audio::OVER_VOICE_TOPIC, Audio, "voice");
-    let mut said = says!("voice/said", Speech, "voice");
-    let mut playout = says!(VoicePlayout::TOPIC, VoicePlayout, "voice");
+    let mut playout = says!(SpeakerPlayed::TOPIC, SpeakerPlayed, "voice");
     let mut state = says!(VoiceState::TOPIC, VoiceState, "voice");
-    let mut sentences = says!(VoiceSentence::TOPIC, VoiceSentence, "voice");
+    let mut sentences = says!(VoiceSaying::TOPIC, VoiceSaying, "voice");
     let mut posture = says!(BodyPosture::TOPIC, BodyPosture, "posture");
     let mut skills = says!(SkillEvent::TOPIC, SkillEvent, "skills");
     let _running = Running(
@@ -198,35 +194,39 @@ fn count(
                     While::SaysIt => "Now please stop again, and go on.",
                     _ => "The little boat went slowly down the river.",
                 };
-                let words = serde_json::json!({"text": text, "finished": true, "request": request});
-                said.publish_json(monotonic_us(), &words).unwrap();
-                if doing == While::SaysIt && clip > 0 {
-                    // "stop" is letters 11 to 15 of 33.
-                    let to_ms = (1_000 + clips[clip - 1].word_ms) * 33 / 13;
-                    let sentence = VoiceSentence {
-                        request,
-                        at: 0,
-                        characters: 33,
-                        from_ms: 0,
-                        to_ms: Some(to_ms),
-                    };
-                    sentences.publish_json(monotonic_us(), &sentence).unwrap();
-                }
+                let sentence = VoiceSaying {
+                    private_read: false,
+                    of: format!("clip-{request}"),
+                    at: 0,
+                    words: text.into(),
+                    from: 0,
+                    to: (doing == While::SaysIt && clip > 0).then(|| {
+                        (1_000 + clips[clip - 1].word_ms)
+                            * 33
+                            * u64::from(Audio::SPEAKER_SAMPLE_RATE)
+                            / 13_000
+                    }),
+                };
+                sentences.publish_json(monotonic_us(), &sentence).unwrap();
             }
             if sounds {
                 let piece_us = start_us + 20_000 * at as u64;
-                let piece = VoicePlayout {
-                    stamp: ClockStamp {
-                        clock_id: "test".into(),
-                        at_us: monotonic_us(),
-                        sequence: at as u64 + 1,
-                    },
-                    session_id: "s".into(),
-                    turn: request,
-                    request,
+                let step = u64::from(Audio::SPEAKER_SAMPLE_RATE) / 50;
+                let begin = if clip == 0 {
+                    0
+                } else {
+                    begins[clip - 1].saturating_sub(50)
+                };
+                let from = (at - begin) as u64 * step;
+                let piece = SpeakerPlayed {
+                    of: Some(format!("clip-{request}")),
+                    from,
+                    to: from + step,
                     start_us: piece_us,
                     end_us: piece_us + 20_000,
                     level: 0.5,
+                    coming: vec![],
+                    ended: None,
                 };
                 playout.publish_json(monotonic_us(), &piece).unwrap();
             }
