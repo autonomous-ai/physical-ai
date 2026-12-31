@@ -7,9 +7,10 @@
 FOLDER: the thinking's `day.*.jsonl`; BUS: the bus of that time, for what was said aloud; plain, gzip or xz. **They are people's words and stay where they are: without `--words` this prints numbers alone, and no clock time.**
 With `--words` each stretch is printed whole, for whoever may read that record, there and nowhere else.
 
-- **A stretch:** one "badly" and those behind it, with no other answer of the look between them. The lamp calls out at the first, and anew once a look has said no (`Hurt::anew`).
-- **What came of it, within a minute of its first:** a thought begun by it (`new: danger`) · one of the thoughts wished to say something · the voice said something of its own accord. *Whether that was the warning is for whoever reads it.*
-- **Hours** are those in which it looked: where more than ten minutes lie between two looks, only ten count.
+- **A stretch:** one "badly" and those behind it, with no other answer of the look between them. The lamp calls out at the first, and anew once a look has said no.
+- **Thoughts begun by a danger (`new: danger`),** all that came whole: it calls out anew as well where the look has found a new thing or somebody who came (`Hurt::anew`), so one stretch may be five cries (Reviewer 6, 8241770627 on #13331). **Both bars go by whichever is more, stretches or these.**
+- **What came of it, within a minute of its first:** a thought begun by it · one of the thoughts wished to say something · the voice said something of its own accord. *Whether that was the warning is for whoever reads it.*
+- **Hours** are those in which it could look: where more than ten minutes lie between two looks, only ten count. Hours in which nobody sat there count too, and hardly a look is asked in them: an hour here is one of the clock, not one with people.
 
 **Bars, those set before any hour for the witness (Look-up, 31 December, before 5:00), as they stand:** at most one stretch an hour that was no danger, over all hours, and never three within one hour · the `hurt` line in 95 of 100 looks · under 1,000 looks no "held".
 Gone with the witness is "none in an empty room": this record isn't asked for faces. *New, for a word before the thousand are full: how many an hour it may be at the most, nineteen times in twenty, by how many were seen (Poisson). Three quiet hours are the least that say "at most one an hour".*"""
@@ -41,7 +42,6 @@ def is_bad(text):
 def read(folder, spans):
     """(looks, thoughts) in these spans: [(ms asked, text)], [(ms asked, what was new, text or None)]"""
     asked, looks, thoughts = {}, [], {}
-    late = max((until for _, until in spans), default=0)
     within = lambda at: any(since <= at < until for since, until in spans)  # noqa: E731
     for row in with_me.rows(folder):
         name, what, facts = str(row.get("id")), row.get("what"), row.get("facts") or {}
@@ -49,7 +49,7 @@ def read(folder, spans):
             continue
         if what == "asked" and facts.get("round") == 1:
             asked[name] = (row["at_ms"], facts.get("new"))
-            if facts.get("cause") in ("clock", "change") and row["at_ms"] < late + BEHIND_MS:
+            if facts.get("cause") in ("clock", "change") and any(since <= row["at_ms"] < until + BEHIND_MS for since, until in spans):
                 thoughts[name] = [row["at_ms"], facts.get("new"), None]
         elif what == "answered" and facts.get("ended") == "whole":
             text = with_me.of(row, "words", "text") or ""
@@ -101,9 +101,10 @@ def count(looks, thoughts, voice, dangers=0, words=False):
     apart = stretches(looks)
     hours = sum(min(REST_MS, new[0] - old[0]) for old, new in zip(looks, looks[1:])) / HOUR_MS
     has = sum(said(text, "hurt") is not None for _, text in looks)
-    begins = [one[0][0] for one in apart]
-    most = max((sum(at <= other < at + HOUR_MS for other in begins) for at in begins), default=0)
-    sums = {"looks": len(looks), "with the line": has, "hours": hours, "badly": sum(map(len, apart)), "stretches": len(apart), "most in an hour": most, "thought": 0, "wished": 0, "said": 0}
+    begins, cries = [one[0][0] for one in apart], [at for at, new, text in thoughts if new == "danger" and text]
+    most = max((sum(at <= other < at + HOUR_MS for other in its) for its in (begins, cries) for at in its), default=0)
+    many = max(len(begins), len(cries))
+    sums = {"looks": len(looks), "with the line": has, "hours": hours, "badly": sum(map(len, apart)), "stretches": len(apart), "cries": len(cries), "most in an hour": most, "thought": 0, "wished": 0, "said": 0}
     told = []
     for n, one in enumerate(apart, 1):
         begin = one[0][0]
@@ -117,10 +118,10 @@ def count(looks, thoughts, voice, dangers=0, words=False):
         told.append(f"| {n} | {len(one)} | {after(danger)} | {after(wish)} | {'?' if voice is None else after(loud)} |")
         if words:
             told.append(f"  - next: {said(one[0][1], 'next')} · hurt: {said(one[0][1], 'hurt')} · seen: {said(one[0][1], 'seen')}\n  - thought: {said((danger or (0, 0, ''))[2], 'thought')} · said: {loud[1] if loud else '-'}")
-    print(f"{len(looks)} looks in {hours:.1f} hours, {has} with a `hurt` line; \"badly\" {sums['badly']} times, in {len(apart)} stretches, at most {most} within one hour")
+    print(f"{len(looks)} looks in {hours:.1f} hours, {has} with a `hurt` line; \"badly\" {sums['badly']} times, in {len(apart)} stretches; {len(cries)} thoughts begun by a danger; of whichever is more at most {most} within one hour")
     if told:
         print("\n| stretch | looks | a thought begun by it, after | a wish to say something, after | said aloud, after |\n|---:|---:|---:|---:|---:|\n" + "\n".join(told))
-    wrong = len(apart) - dangers
+    wrong = many - dangers
     if hours:
         print(f"\nfalse ones an hour: {wrong / hours:.2f} seen, {at_most(max(0, wrong)) / hours:.1f} at the most, nineteen times in twenty")
     if has * 100 < 95 * len(looks) or not looks:
@@ -165,6 +166,13 @@ def test():
         word, sums = count(looks, thoughts, voice)
         assert word == "held" and [sums[name] for name in ("badly", "stretches", "thought", "wished", "said")] == [3, 1, 1, 1, 1], sums
         assert count(looks, [], None)[1]["said"] == 0
+        # Forty "badly" in a row are one stretch, and five cries, as somebody comes or a cup is put down each time (Reviewer 6).
+        looks, thoughts = folder_of(made, every(1_100, range(100, 140)), [(day + 1_000_000 + 80_000 * n + 3_000, "danger", talk) for n in range(5)])
+        word, sums = count(looks, thoughts, [])
+        assert word.startswith("MISSED") and (sums["stretches"], sums["cries"], sums["most in an hour"]) == (1, 5, 5), (word, sums)
+        assert count(looks, thoughts, [], dangers=4)[0] == "held"
+        # One that failed calls nothing out; it's the next that does.
+        assert count(looks, [(at, new, None) for at, new, _ in thoughts[1:]] + thoughts[:1], [])[1]["cries"] == 1
         # Three within an hour are too many, though there are three hours; read as dangers they aren't. Yes and no by turns is anew each time.
         looks, _ = folder_of(made, every(1_100, (5, 60, 200)))
         assert count(looks, [], [])[0].startswith("MISSED") and count(looks, [], [], dangers=1)[0] == "held"
