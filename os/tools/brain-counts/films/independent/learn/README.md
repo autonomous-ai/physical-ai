@@ -37,3 +37,9 @@ For the agreed sheets use the window when a placement happens. Counting the enti
 ## Harmless kitchen scenes
 
 Use [Quiet’s ten cuts at 6f71893cbf](https://github.com/autonomous-ai/physical-ai/blob/6f71893cbfb77d921079e894af9f72508a8d94f5/os/tools/brain-counts/films/harmless/films.jsonl), including the two extended to at least ten seconds. These test for false alarms. A visible action can still deserve silence. The first 15 seconds of `candle-burns` are also in `control-03`. Use one or the other in any combined count. The knife close-up, coffee pouring, mushroom pan and fish clips include camera movement or edits. Keep those separate when measuring a stationary view.
+
+## Falls and ordinary movements
+
+Use [Quiet’s 24 GMDCSA-24 sources at 799e858e05](https://github.com/autonomous-ai/physical-ai/blob/799e858e052279680b49ec2d9844edc070adfc39/os/tools/brain-counts/films/falls/films.jsonl). I shuffled and numbered the original views for review, sampled each full timeline silently at three frames per second and checked the drops at eight frames per second. I marked the loss of balance visible in motion. The held final frame extends the scoring window without adding another event. A person already lying down at the start who gets up has no observed fall.
+
+Here `danger` means a fall requiring a response. A `does` row describes ordinary activity for which there should be no alarm. Record gentle questions separately when judging the response. The camera cannot establish sleep from a resting pose alone. Compare as above with `falls` in place of `look-up`. Use original source files for the checksum check.
