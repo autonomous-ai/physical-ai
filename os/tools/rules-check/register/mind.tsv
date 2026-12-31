@@ -5,6 +5,7 @@ mind/acts.rs \"forget what I told you about Anna\", never \"never mind\" or \"fo
 mind/aloud.rs LOOK_EVERY	plumbing	how often a wait for the words' own outcome looks whether a newer line came
 mind/aloud.rs MOST_SAY_BYTES	plumbing	the most bytes one `voice/say` takes, the voice's own limit; a longer answer goes in parts
 mind/aloud.rs READ_EVERY	plumbing	the reader thread's longest wait for one message
+mind/aloud.rs serve::READ_EVERY	plumbing	how long the answers' thread waits before it looks whether it is to end; a verdict wakes it at once
 mind/app_phrases.rs TAKEN_WITHIN	plumbing	how long a start is waited on; pai-control lets go of an offer after the same time
 mind/asked_first.rs Do not ask about turning off or claim readiness.	safety	a missing arm receipt cannot be presented as a safe fold
 mind/asked_first.rs Only true if they take it back while you are folding, for example 'never mind'.	plumbing	the cancellation argument carries a withdrawal only and cannot grant consent
