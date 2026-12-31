@@ -11857,3 +11857,207 @@ fn a_body_holds_who_came_beside_others_in_view() {
     let at_most = pai_msgs::RoomPresence::BODY_HOLDS_AT_MOST.as_secs();
     assert_eq!(left(true), Some(29 + at_most + 80));
 }
+
+/// Somebody new behind one who was only guessed to be the one before: the eyes' word that they are somebody else counts there too. The world had them as the one before for all of 32 s in view, and
+/// nobody was told that they had come (the test lamp, 30 December, #13270). The two can't both be her; the first keeps the guess.
+#[test]
+fn whoever_is_told_from_a_guess_is_somebody_else_as_well() {
+    // What the eyes say of the second and of the third face, the third's from 1 s on and from 3 s on.
+    let play = |second: Value, third: Value, later: Value| {
+        let mut run = Replay::new();
+        run.world.view(T0 - S, false);
+        let (mut came, mut tracks) = (0, Vec::new());
+        for half in 0..60u64 {
+            let at = T0 + half * 500 * MS;
+            let face = |id| face_json(id, 0.3, true, None);
+            let look = match half {
+                0..20 => json!({"faces": [face("f1")]}),
+                22..32 => {
+                    let mut face = face("f2");
+                    if let Some(follows) = second.get("follows") {
+                        face["follows"] = follows.clone();
+                    }
+                    let mut look = json!({"faces": [face]});
+                    if let Some(again) = second.get("again") {
+                        look["again"] = again.clone();
+                    }
+                    look
+                }
+                34.. => {
+                    let mut look = match half {
+                        34..36 => json!({}),
+                        36..40 => third.clone(),
+                        _ => later.clone(),
+                    };
+                    look["faces"] = json!([face("f3")]);
+                    look
+                }
+                _ => json!({"faces": []}),
+            };
+            run.feed(Input::Faces, "eyes", at, look);
+            run.presence(at, true, 0);
+            let view = run.world.view(at, false);
+            let kinds = run.world.take_events();
+            let new = |event: &&pai_msgs::WorldEvent| event.kind == WorldEventKind::FaceCame;
+            came += kinds.iter().filter(new).count();
+            tracks.extend(view.people.first().map(|one| one.track.clone()));
+            assert_eq!(run.counts.unreadable, 0);
+        }
+        let list = run.world.happened().entries;
+        let told = list.iter().filter(|one| !one.unlike.is_empty()).count();
+        (came, tracks.last().unwrap().clone(), told > 0)
+    };
+    let (none, unlike) = (json!({}), json!({"unlike": {"f3": ["f2"]}}));
+    let itself = (2, "f3".to_string(), true);
+    // The second was the first by the time alone, or by the eyes' word.
+    assert_eq!(play(none.clone(), unlike.clone(), unlike.clone()), itself);
+    let known = json!({"again": {"f2": "f1"}});
+    assert_eq!(play(known, unlike.clone(), unlike.clone()), itself);
+    // By the place it has her very number: that says nothing of her, so no entry names it.
+    let place = json!({"follows": "f1"});
+    let by_place = play(place, unlike.clone(), unlike.clone());
+    assert_eq!(by_place, (2, "f3".to_string(), false));
+    // With no word of the eyes it is her, as before.
+    let hers = play(none.clone(), none.clone(), none.clone());
+    assert_eq!(hers, (1, "f1".to_string(), false));
+    // She is back herself behind somebody who was taken for her: at once by their print, and also where they know her only later.
+    let back = json!({"unlike": {"f3": ["f2"]}, "again": {"f3": "f1"}});
+    let at_once = play(none.clone(), back.clone(), back.clone());
+    assert_eq!((at_once.0, at_once.1.as_str()), (1, "f1"));
+    assert_eq!(play(none, unlike, back).1, "f1");
+}
+
+/// A has left. Whoever came next was taken for her, whoever came behind them too, and then the first of the two is back: the eyes know them again, and tell them from the second. They are nobody new
+/// for that, now and in the looks after it (Mirror PM on #13270, 31 December).
+#[test]
+fn whom_the_eyes_know_again_is_not_told_from_a_guess_as_somebody_new() {
+    let mut run = Replay::new();
+    run.world.view(T0 - S, false);
+    let mut came = 0;
+    for half in 0..70u64 {
+        let at = T0 + half * 500 * MS;
+        let (id, words) = match half {
+            0..20 => ("f1", json!({})),
+            22..30 => ("f2", json!({})),
+            32..40 => ("f3", json!({})),
+            42.. => (
+                "f4",
+                json!({"again": {"f4": "f2"}, "unlike": {"f4": ["f3"]}}),
+            ),
+            _ => ("", json!({})),
+        };
+        let mut look = words;
+        look["faces"] = match id {
+            "" => json!([]),
+            id => json!([face_json(id, 0.3, true, None)]),
+        };
+        run.feed(Input::Faces, "eyes", at, look);
+        run.presence(at, true, 0);
+        let view = run.world.view(at, false);
+        let kinds = run.world.take_events();
+        let new = |event: &&pai_msgs::WorldEvent| event.kind == WorldEventKind::FaceCame;
+        came += kinds.iter().filter(new).count();
+        if half >= 42 {
+            assert_eq!(view.people[0].track, "f1", "{half}");
+        }
+    }
+    assert_eq!(came, 1);
+}
+
+/// Who came to it leans back, out of reach of any print, and the eyes lose all faces for a moment and give each another number (Stage on #13331, 31 December):
+/// in an office that is every few minutes, and nobody has left.
+#[test]
+fn who_sits_further_back_is_still_there_under_another_number() {
+    // Each at a place of their own: how far across, how tall. The base turned by so many radians at that second.
+    type Second = (Vec<(String, f64, f64)>, f64);
+    let play = |now: &dyn Fn(u64) -> Second| {
+        let mut run = Replay::new();
+        desk_second(&mut run, T0 - S, 300, &[]);
+        run.world.view(T0 - S, false);
+        let mut told = Vec::new();
+        for s in 0..900 {
+            let at = T0 + s * S;
+            let (seen, turned) = now(s);
+            run.feed(
+                Input::Posture,
+                "posture",
+                at,
+                json!({ "stand": "standing", "share": 30, "aim": { "yaw_rad": turned, "pitch_rad": 0.0 }, "moving": false, "at_us": at,
+                        "since_us": T0 - 5 * S, "asked": { "share": 30, "at_unix_ms": 1_797_763_919_208u64 }, "by_hand": false }),
+            );
+            let faces: Vec<Value> = (seen.iter())
+                .map(|(id, across, tall)| {
+                    let mut face = face_json(id, 0.1, false, None);
+                    // As wide as a face is in a picture of 16 by 9.
+                    let half = tall * 0.45 / 2.0;
+                    (face["xmin"], face["xmax"]) = (json!(across - half), json!(across + half));
+                    face["ymax"] = json!(0.1 + tall);
+                    face
+                })
+                .collect();
+            run.presence(at, !faces.is_empty(), u32::from(faces.is_empty()));
+            run.feed(Input::Faces, "eyes", at, json!({ "faces": faces }));
+            assert_eq!(run.counts.unreadable, 0);
+            run.world.view(at, false);
+            for kind in run.kinds() {
+                match kind {
+                    WorldEventKind::Arrived => told.push(('+', s)),
+                    WorldEventKind::Left => told.push(('-', s)),
+                    _ => (),
+                }
+            }
+        }
+        told
+    };
+    // One near for 20 s and then further back, `others` across the room; every `every` seconds all are lost for one, and are others by their numbers.
+    let office = |others: usize,
+                  every: u64,
+                  theirs: &dyn Fn(u64) -> Option<(f64, f64)>,
+                  turned: &dyn Fn(u64) -> f64| {
+        play(&|s| {
+            let (round, base) = (s / every, turned(s));
+            let mut seen = Vec::new();
+            if s % every != every - 1 {
+                let place = theirs(s).map(|(across, tall)| ("a".to_owned(), across, tall));
+                let away = (0..others).map(|n| (format!("c{n}"), [0.1, 0.8][n], 0.05));
+                for (who, across, tall) in place.into_iter().chain(away) {
+                    // Turned to the right, everything goes to the left.
+                    let [moved, _] = pai_msgs::head_settle::picture_moved([0.0, 0.0], [base, 0.0]);
+                    seen.push((format!("{who}{round}"), across + f64::from(moved), tall));
+                }
+            }
+            (seen, base)
+        })
+    };
+    let still = |_| 0.0;
+    let leans_back = |s| Some((0.4, if s < 20 { 0.3 } else { 0.09 }));
+    for (others, every) in [(0, 20), (1, 20), (2, 60), (2, 20)] {
+        assert_eq!(
+            office(others, every, &leans_back, &still),
+            [('+', 0)],
+            "{others} {every}"
+        );
+    }
+    // The lamp has turned aside while they were lost: they sit where they sat.
+    let turns = |s| if s < 59 { 0.0 } else { 0.15 };
+    assert_eq!(office(2, 60, &leans_back, &turns), [('+', 0)]);
+    // They go, and another sits down across from there: that is nobody who was with it.
+    let beside = |s| match s {
+        0..=19 => Some((0.4, 0.3)),
+        20..=29 => None,
+        _ => Some((0.6, 0.09)),
+    };
+    let told = office(1, 20, &beside, &still);
+    assert_eq!(told[0], ('+', 0));
+    assert!(matches!(told[1..], [('-', 95..=105)]), "{told:?}");
+    // Behind their place, a good way further off: the same. (One new face by itself is taken for the lost one as ever: `Grown::lost`.)
+    let behind = |s| {
+        if s < 18 {
+            Some((0.4, 0.3))
+        } else {
+            (s >= 40).then_some((0.45, 0.05))
+        }
+    };
+    let told = office(1, 20, &behind, &still);
+    assert!(matches!(told[..], [('+', 0), ('-', 95..=105)]), "{told:?}");
+}

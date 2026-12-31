@@ -199,7 +199,8 @@ impl World {
         }
         for face in &look.faces.faces {
             let others = look.unlike.get(&face.id).map_or(&[][..], Vec::as_slice);
-            self.grown.somebody_else(&face.id, others);
+            let was = look.again.get(&face.id).map(String::as_str);
+            self.grown.somebody_else(&face.id, others, was);
         }
         self.signals.faces(look, at_us);
     }
@@ -406,14 +407,16 @@ impl World {
         self.others_since = None;
     }
 
-    /// The eyes have looked: whoever is near is with it from now on, and is told from others in view by their track, or by the body
-    /// their face was last seen on. A look with no face in it says nothing of others.
+    /// The eyes have looked: whoever is near is with it from now on, and is told from others in view by their track, by the body
+    /// their face was last seen on, or by where it was. A look with no face in it says nothing of others.
     fn who_is_with_it(&mut self, at_us: u64) {
         if !self.came_to_it {
             return;
         }
         let near = self.grown.in_view(true);
         self.are_with_it(near);
+        let went_on = self.grown.where_they_were(&self.with_it, at_us);
+        self.are_with_it(went_on);
         // No more of them than faces are kept at all.
         self.with_it.retain(|one| self.grown.keeps(one));
         let seen = self.grown.in_view(false);
