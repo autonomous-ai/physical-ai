@@ -1663,6 +1663,8 @@ pub struct Entry {
     pub until_us: u64,
     /// The time its first and its last step were told, in words.
     pub when: (String, String),
+    /// Its first step on the host's clock and by the time of day, so that what happened before it can say its own minute ([`Began::minute_of`]).
+    began: Option<Began>,
     /// How many steps it stands for.
     pub times: usize,
     /// What its record did, as the model wrote it.
@@ -1673,7 +1675,47 @@ pub struct Entry {
     pub notes: String,
 }
 
+/// When a step began: on the host's clock, and how many seconds of its day had passed then.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Began {
+    at_us: u64,
+    day_s: u64,
+}
+
+impl Began {
+    const DAY_S: u64 = 24 * 60 * 60;
+
+    fn of(view: &View, at_us: u64) -> Option<Self> {
+        let ((minute, _), wall_ms) = view.clock.zip(view.wall_ms)?;
+        let day_s = u64::from(minute) * 60 + wall_ms / 1_000 % 60;
+        Some(Self { at_us, day_s })
+    }
+
+    /// The minute in which something was that a step was told of later, as "09:58", where the step began in another: gathered alone over a night, all of it had else happened
+    /// at the minute of the thought that told it (tests-9674 on #13331, 31 December).
+    fn minute_of(&self, at_us: u64) -> Option<String> {
+        let before_s = self.at_us.checked_sub(at_us)?.div_ceil(1_000_000);
+        if before_s <= self.day_s % 60 {
+            return None;
+        }
+        let days = before_s / Self::DAY_S;
+        let day_s = (self.day_s + Self::DAY_S - before_s % Self::DAY_S) % Self::DAY_S;
+        let at = format!("{:02}:{:02}", day_s / 3_600, day_s / 60 % 60);
+        Some(match days {
+            0 => at,
+            1 => format!("{at}, over a day before"),
+            days => format!("{at}, over {days} days before"),
+        })
+    }
+}
+
 impl Entry {
+    /// Its first step as [`Began`] has it.
+    fn begun(mut self, began: Option<Began>) -> Self {
+        self.began = began;
+        self
+    }
+
     /// A step begun at `at_us`, told it was `when`, that answered `answer`.
     pub fn new(at_us: u64, when: &str, answer: String) -> Self {
         let (actions, notes) = record::parse(&answer).map_or_else(
@@ -1686,6 +1728,7 @@ impl Entry {
         Self {
             until_us: at_us,
             when: (when.to_owned(), when.to_owned()),
+            began: None,
             times: 1,
             actions,
             answer,
@@ -2028,8 +2071,9 @@ struct Running {
     line_ids: Vec<String>,
     at_us: u64,
     began: Instant,
-    /// The time it was told it was, in words.
+    /// The time it was told it was, in words; and as [`Began`] has it.
     when: String,
+    began_at: Option<Began>,
     /// It was asked for its actions first ([`ACTS_FIRST`]); and those that went out so, once they are written.
     acts_first: bool,
     early: Option<Vec<pai_msgs::ActRequest>>,
@@ -4435,8 +4479,11 @@ impl Stream {
             } else if happened.is_empty() {
                 text.push_str(" nothing new.");
             }
-            for (_, what) in happened {
-                text.push_str(&format!("\n  - {what}"));
+            for (at_us, what) in happened {
+                match entry.began.and_then(|began| began.minute_of(at_us)) {
+                    Some(at) => text.push_str(&format!("\n  - {at}: {what}")),
+                    None => text.push_str(&format!("\n  - {what}")),
+                }
             }
             if let Some(quiet) = quiet {
                 text.push_str(&format!("\n  - {quiet}"));
@@ -6608,6 +6655,7 @@ impl Stream {
             at_us: now_us,
             began,
             when: view.time.clone(),
+            began_at: Began::of(view, now_us),
             acts_first,
             early: None,
             for_them,
@@ -7713,8 +7761,11 @@ impl Stream {
                             // A picture alone is no news: the camera streams, as eyes do.
                             let after = self.conversation.until_us();
                             let new = self.news(after, running.at_us);
-                            self.conversation
-                                .keep(Entry::new(running.at_us, &running.when, text), new);
+                            self.conversation.keep(
+                                Entry::new(running.at_us, &running.when, text)
+                                    .begun(running.began_at),
+                                new,
+                            );
                             if noted_before_left {
                                 self.conversation.lets_go_of_notes();
                             }
