@@ -193,6 +193,7 @@ Given by then, and not in the branch yet:
 | 0.577 | `first_words` on `hearing/line`: what the first reader had, where the better one found no word | Hearing |
 | 0.580 | `near` in `mind/state`: whether somebody is at the lamp's own desk, if only by an arm | Brain Loop, Stage |
 | 0.581 | `beside_talk` on the mind's ask of the voice: a remark that may be said beside people who talk to each other | Sounds, Builder 4 |
+| 0.600 | `world/part/<name>`, `parts` in `world/state` and `world/ask`: what the lamp knows in parts, each said when it changes, and all of one moment for whoever reads them | Bus, Stage |
 
 ## The action list
 

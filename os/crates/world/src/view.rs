@@ -2880,6 +2880,8 @@ impl World {
                 .map(|since| now_us.saturating_sub(since) / 1_000_000),
             zone: self.grown.zone.clone(),
             signals: Some(signals),
+            // None are said yet (contract 0.600).
+            parts: None,
             happened: None,
         };
         let called = self
