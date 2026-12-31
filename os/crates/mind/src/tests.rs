@@ -34939,8 +34939,7 @@ async fn a_newer_moment_does_not_end_what_was_asked_for_once() {
 }
 
 /// A hello to one is none to the next: the question whether its words did it already is told that who is there now wasn't as
-/// they were said. The world has the two under one track, as whoever comes right behind another. With the same one still
-/// there it is asked what it always was.
+/// they were said. With the same one still there it is asked what it always was.
 #[tokio::test]
 async fn a_hello_is_told_with_whether_who_is_there_heard_it() {
     struct Asks(mpsc::UnboundedSender<(model::Ask, mpsc::Sender<model::Piece>)>);
@@ -34961,6 +34960,9 @@ async fn a_hello_is_told_with_whether_who_is_there_heard_it() {
             let mut world = standing();
             let n = self.face.load(Ordering::SeqCst);
             world["people"] = json!([{"track": "f1", "face": {"n": n, "ids": ["f1"]}}]);
+            // The eyes have read them both by now.
+            world["happened"] = json!({"n": 1, "entries": [
+                {"n": 1, "kind": "face_came", "at_us": 1, "since_us": 1, "face": {"n": 2}, "unlike": [1]}]});
             Some(world)
         }
         fn recall(&self, _: &str, _: &str) -> Vec<String> {
@@ -34981,7 +34983,42 @@ async fn a_hello_is_told_with_whether_who_is_there_heard_it() {
             said.map(line).into_iter().collect()
         }
     }
-    for (next, others) in [(2, true), (1, false)] {
+    /// Runs `of` to its end, each question answered as it comes. Whether it did it, as that was asked.
+    async fn run<T>(
+        of: impl Future<Output = T>,
+        asks: &mut mpsc::UnboundedReceiver<(model::Ask, mpsc::Sender<model::Piece>)>,
+    ) -> (T, Option<String>) {
+        let mut told = None;
+        tokio::pin!(of);
+        loop {
+            let (ask, tx) = tokio::select! {
+                done = &mut of => return (done, told),
+                Some(next) = asks.recv() => next,
+            };
+            if ask.what == "whether it did it" {
+                told = Some(ask.messages.last().unwrap()["content"].to_string());
+            }
+            let words = ask.what == "a moment's words";
+            let answer = if words { "Hello there!" } else { "no" };
+            tx.try_send(model::Piece::Text(answer.into())).unwrap();
+            tx.try_send(model::Piece::Done).unwrap();
+        }
+    }
+    let hello = |id: &str, ago_us: u64| {
+        let talk = json!({"id": id, "what": "say hello"});
+        (
+            serde_json::from_value::<pai_msgs::MindTalk>(talk).unwrap(),
+            clock::now_us() - ago_us,
+        )
+    };
+    // The first hello as a remark of its own, and as its answer to theirs.
+    for (answered, next, others) in [
+        (false, 2, true),
+        (false, 1, false),
+        (true, 2, true),
+        (true, 1, false),
+    ] {
+        let case = (answered, next);
         let (tx, mut asks) = mpsc::unbounded_channel();
         let senses = Arc::new(Hallway::default());
         senses.face.store(1, Ordering::SeqCst);
@@ -34991,43 +35028,33 @@ async fn a_hello_is_told_with_whether_who_is_there_heard_it() {
             Arc::new(Kept::default()),
             Arc::new(says_all()),
         );
-        let mut told = None;
-        for id in ["s-1-1", "s-2-1"] {
-            let talk = json!({"id": id, "what": "say hello"});
-            let mut talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
-            talk.chosen_us = Some(clock::now_us() - 1_000_000);
-            if id == "s-2-1" {
-                // Said before the step that chose this one.
-                talk.chosen_us = Some(clock::now_us() - 30_000_000);
-            }
-            let by = std::time::Instant::now() + Duration::from_secs(3);
-            let decision = mind.talk_by(talk, by, |_| {});
-            tokio::pin!(decision);
-            let decision = loop {
-                let (ask, tx) = tokio::select! {
-                    decision = &mut decision => break decision,
-                    Some(next) = asks.recv() => next,
-                };
-                let answer = match ask.what {
-                    "a moment's words" => "Hello there!",
-                    "whether it did it" => {
-                        told = Some(ask.messages.last().unwrap()["content"].to_string());
-                        "no"
-                    }
-                    _ => "no",
-                };
-                tx.try_send(model::Piece::Text(answer.into())).unwrap();
-                tx.try_send(model::Piece::Done).unwrap();
-            };
-            if id == "s-1-1" {
-                assert!(decision.said, "{:?}", decision.quiet);
-                *senses.said.lock().unwrap() = decision.says.first().cloned();
-                senses.face.store(next, Ordering::SeqCst);
-            }
-        }
-        let told = told.expect("it is asked whether it did it");
-        assert!(told.contains("Hello there!"), "{told}");
-        assert_eq!(told.contains("The one in view now"), others, "{told}");
+        let by = || std::time::Instant::now() + Duration::from_secs(3);
+        let first = if answered {
+            let theirs = mind.hear_aloud(said_ago("h-1.2-3", "hi there", 2));
+            let heard = run(theirs, &mut asks).await.0.expect("answered");
+            format!("{}-s1", heard.decision.id)
+        } else {
+            let (talk, chosen_us) = hello("s-1-1", 1_000_000);
+            let mut talk = mind.talk_of(&talk);
+            talk.chosen_us = Some(chosen_us);
+            let decision = run(mind.talk_by(talk, by(), |_| {}), &mut asks).await.0;
+            assert!(decision.said, "{case:?} {:?}", decision.quiet);
+            decision.says[0].clone()
+        };
+        *senses.said.lock().unwrap() = Some(first);
+        senses.face.store(next, Ordering::SeqCst);
+        // Its thought is older than those words.
+        let (talk, chosen_us) = hello("s-2-1", 30_000_000);
+        let mut talk = mind.talk_of(&talk);
+        talk.chosen_us = Some(chosen_us);
+        let (decision, told) = run(mind.talk_by(talk, by(), |_| {}), &mut asks).await;
+        let told = told.unwrap_or_else(|| panic!("{case:?} not asked: {:?}", decision.quiet));
+        assert!(told.contains("Hello there!"), "{case:?} {told}");
+        assert_eq!(
+            told.contains("The one in view now"),
+            others,
+            "{case:?} {told}"
+        );
     }
 }
 
