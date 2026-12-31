@@ -27,9 +27,9 @@ pub fn of_a_person(topic: &str) -> bool {
         .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
 }
 
-/// Whether `topic`'s messages never leave the lamp: one of [`STAYS_ON_THE_LAMP`], or a person's.
+/// Whether `topic`'s messages never leave the lamp: one of [`STAYS_ON_THE_LAMP`], a person's, or a part of what the lamp knows (contract 0.600).
 pub fn stays_on_the_lamp(topic: &str) -> bool {
-    STAYS_ON_THE_LAMP.contains(&topic) || of_a_person(topic)
+    STAYS_ON_THE_LAMP.contains(&topic) || of_a_person(topic) || crate::WorldPart::is_topic(topic)
 }
 
 #[cfg(test)]

@@ -113,12 +113,20 @@ mod brain_v3;
 pub use brain_v3::*;
 mod brain_happened;
 mod brain_lamps;
+mod brain_now;
+mod brain_parts;
 mod brain_signals;
 mod brain_world;
+mod missed;
 pub use brain_happened::*;
+mod happened_source;
 pub use brain_lamps::*;
+pub use brain_now::*;
+pub use brain_parts::*;
 pub use brain_signals::*;
 pub use brain_world::*;
+pub use happened_source::*;
+pub use missed::*;
 mod faced;
 pub use faced::*;
 mod brain_asks;
@@ -131,6 +139,8 @@ mod brain_act;
 pub use brain_act::*;
 mod robot_tools;
 pub use robot_tools::*;
+mod room;
+pub use room::*;
 mod changed;
 pub use changed::*;
 mod people_topics;
@@ -197,6 +207,9 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     SetupPlace::TOPIC,
     SetupCharacter::TOPIC,
     MindState::TOPIC,
+    LookFound::TOPIC,
+    Missed::TOPIC,
+    LookAt::TOPIC,
     TalkState::TOPIC,
     SkillsWaiting::TOPIC,
 ];
@@ -210,6 +223,7 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
 /// of a list it meets, so a field of each item is named the same way.
 pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[
     (SaidLine::TOPIC, "private_read"),
+    (SaidLine::TOPIC, "withheld"),
     (ScheduleDue::TOPIC, "oldest.words"),
     (ScheduleDue::TOPIC, "oldest.rang"),
     (ScheduleDue::TOPIC, "oldest.wake"),
@@ -219,6 +233,7 @@ pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[
     (ExpressionState::TOPIC, Mood::FELT),
     (WorldView::TOPIC, WorldView::FELT),
     (WorldView::TOPIC, WorldView::HAPPENED),
+    (WorldView::TOPIC, WorldView::PARTS),
     (Faces::TOPIC, FacesAged::UNLIKE),
     (MindDecision::TOPIC, MindDecision::ABOUT),
     (MindDecision::TOPIC, MindDecision::TAKEN_UP),
@@ -231,6 +246,7 @@ pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[
     (WorldView::TOPIC, WorldView::FOCUS_LINE),
     (WorldView::TOPIC, WorldView::TIMERS),
     (WorldView::TOPIC, WorldView::TASKS),
+    (WorldView::TOPIC, WorldView::TASKS_FROM),
     (WorldView::TOPIC, WorldView::SIGN_IN),
     (WorldView::TOPIC, WorldView::UNWELL),
     (WorldView::TOPIC, WorldView::SIGN),
@@ -384,8 +400,10 @@ mod setup_character;
 pub use setup_character::*;
 mod setup_place;
 mod setup_zone;
+mod world_me;
 pub use setup_place::*;
 pub use setup_zone::*;
+pub use world_me::*;
 mod eyes_near;
 pub use eyes_near::*;
 mod eyes_light;
@@ -1681,6 +1699,10 @@ pub struct SaidLine {
     /// Lamp only, omitted by the bridge for programs. The skill read from a private account and its words are absent (0.500).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub private_read: bool,
+    /// Lamp only, omitted by the bridge for programs. Why no record and no list may have its words (contract 0.606), as the mind said it with the piece
+    /// ([`TalkPiece::withheld`]). The words are here all the same, for whoever shows what is being said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub withheld: Option<memory_record::Withheld>,
     pub text: String,
     pub by: LineBy,
     pub source: LineSource,
@@ -4210,6 +4232,9 @@ mod tests {
                 super::SetupPlace::TOPIC,
                 super::SetupCharacter::TOPIC,
                 super::MindState::TOPIC,
+                super::LookFound::TOPIC,
+                super::Missed::TOPIC,
+                super::LookAt::TOPIC,
                 super::TalkState::TOPIC,
                 super::SkillsWaiting::TOPIC,
             ]
@@ -4251,6 +4276,7 @@ mod tests {
             super::FIELDS_STAY_ON_THE_LAMP,
             [
                 ("voice/line", "private_read"),
+                ("voice/line", "withheld"),
                 ("schedule/due", "oldest.words"),
                 ("schedule/due", "oldest.rang"),
                 ("schedule/due", "oldest.wake"),
@@ -4260,6 +4286,7 @@ mod tests {
                 ("expression/state", "mood.felt"),
                 ("world/state", "self.mood.felt"),
                 ("world/state", "happened"),
+                ("world/state", "parts"),
                 ("humans/faces/tracked", "unlike"),
                 ("mind/decision", "about"),
                 ("mind/decision", "taken_up"),
@@ -4272,6 +4299,7 @@ mod tests {
                 ("world/state", "focus.line"),
                 ("world/state", "self.timers"),
                 ("world/state", "self.tasks"),
+                ("world/state", "self.tasks_from"),
                 ("world/state", "self.sign_in"),
                 ("world/state", "self.unwell"),
                 ("world/state", "self.sign"),
@@ -4922,6 +4950,7 @@ mod tests {
     fn a_line_the_lamp_says_names_who_had_it_say_them() {
         round_trip(
             &SaidLine {
+                withheld: None,
                 private_read: false,
                 text: "Good morning.".into(),
                 by: LineBy::Lamp,
@@ -4938,6 +4967,7 @@ mod tests {
         );
         round_trip(
             &SaidLine {
+                withheld: None,
                 private_read: false,
                 text: "It is a long".into(),
                 by: LineBy::Lamp,
@@ -4954,6 +4984,7 @@ mod tests {
         );
         round_trip(
             &SaidLine {
+                withheld: None,
                 private_read: false,
                 text: "Build passed.".into(),
                 by: LineBy::Computer,
@@ -4971,6 +5002,7 @@ mod tests {
         // A line that says a Brain v3 ask names it (#11909).
         round_trip(
             &SaidLine {
+                withheld: None,
                 private_read: false,
                 text: "Tea's ready.".into(),
                 by: LineBy::Lamp,
@@ -4988,6 +5020,7 @@ mod tests {
         // One of the voice's own lines names itself and the line it answers
         // (contract 0.124); a name a later build says is read as another.
         let own = SaidLine {
+            withheld: None,
             private_read: false,
             text: "Yes?".into(),
             by: LineBy::Lamp,
@@ -5013,6 +5046,7 @@ mod tests {
         ] {
             round_trip(
                 &SaidLine {
+                    withheld: None,
                     private_read: false,
                     text: "x".into(),
                     by: LineBy::Skill,

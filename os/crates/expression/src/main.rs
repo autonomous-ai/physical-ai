@@ -355,6 +355,13 @@ fn run(args: Arguments) -> Result<(), Box<dyn std::error::Error>> {
     }
     service = service.with_rest_requests(&bus)?;
     service = service.with_energy(&bus);
+    // How lively the lamp is, by the world (contract 0.593), beside its own topic for one build: that one still decides.
+    let _me = {
+        use pai_ipc::world_parts::{Me, Setting};
+        let log = |line: &str| eprintln!("pai-expression: {line}");
+        Me::beside(&bus, "expression_me", "expression", &[Setting::Energy], log)
+            .map_err(|error| eprintln!("pai-expression: who it is, by the world: {error}"))
+    };
     // Asked on the host's clock, as every service is.
     service = service.with_feelings(
         pai_expression::held::Asks::on(&host)?,
