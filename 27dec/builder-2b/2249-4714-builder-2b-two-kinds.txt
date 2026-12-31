@@ -1,0 +1,65 @@
+parts: 4, days: 2, whole: True
+
+| | tokens at a pick of the first kind | at none | names the lamp's pick | another skill there | a skill at none |
+|---|---:|---:|---:|---:|---:|
+| `today` | 493 | 274 | 46 of 140 | 11 | 14 of 192 |
+| `moment` | 493 | 297 | 63 of 140 | 7 | 7 of 192 |
+
+| a pick of the first kind, moment by moment, of 4 | `today` | `moment` |
+|---|---:|---:|
+| not-feeling-well | 0 | 0 |
+| not-feeling-well | 0 | 0 |
+| not-feeling-well | 1 | 2 |
+| not-feeling-well | 2 | 3 |
+| not-feeling-well | 2 | 3 |
+| not-feeling-well | 1 | 0 |
+| not-feeling-well | 1 | 0 |
+| not-feeling-well | 0 | 2 |
+| quiet-focus | 1 | 2 |
+| not-feeling-well | 0 | 2 |
+| light-out | 0 | 0 |
+| quiet-focus | 0 | 2 |
+| light-out | 0 | 0 |
+| quiet-focus | 1 | 3 |
+| quiet-focus | 0 | 1 |
+| quiet-focus | 0 | 2 |
+| quiet-focus | 3 | 1 |
+| not-feeling-well | 3 | 4 |
+| light-out | 2 | 4 |
+| light-out | 0 | 4 |
+| light-out | 2 | 2 |
+| not-feeling-well | 3 | 3 |
+| not-feeling-well | 4 | 4 |
+| not-feeling-well | 1 | 0 |
+| not-feeling-well | 0 | 1 |
+| light-out | 0 | 0 |
+| not-feeling-well | 2 | 0 |
+| light-out | 0 | 1 |
+| morning-agenda | 4 | 3 |
+| not-feeling-well | 1 | 2 |
+| morning-agenda | 3 | 4 |
+| not-feeling-well | 3 | 4 |
+| not-feeling-well | 1 | 0 |
+| not-feeling-well | 1 | 0 |
+| not-feeling-well | 4 | 4 |
+
+| what lasts | the lamp's stays | today's own repeat has | `lasting` has | of those the repeat has | later than the lamp, the middle |
+|---|---:|---:|---:|---:|---:|
+| meal-check | 1 | 0 | 0 | 0 of 0 | – |
+| posture | 2 | 0 | 0 | 0 of 0 | – |
+| rest-your-eyes | 1 | 1 | 1 | 1 of 1 | 177 s |
+| sip-of-water | 1 | 1 | 0 | 0 of 1 | – |
+| stand-up | 2 | 0 | 0 | 0 of 0 | – |
+| stuffy-air | 21 | 12 | 7 | 6 of 12 | 6 s |
+
+minutes till the next look, as `lasting` said: 10 · 10 · 20 (a quarter, the middle, three quarters), the commonest 10 in 72, 0 of 225 without
+
+| an hour | questions | tokens |
+|---|---:|---:|
+| `today` | 203 | 49861 |
+| `moment*` | 203 | 55517 |
+| `moment` | 203 | 55596 |
+| `lasting` | 9 | 3651 |
+
+- no pick of a moment lost **MISSED** (63 against 46, 1 lost) · nine of ten that last within three minutes **MISSED** (7 of 14) · no more of them than the lamp had **HELD** (23 against 28) · at most half of today's tokens **MISSED** (119 of 100)
+- with `moment*` in its place: no pick of a moment lost **MISSED** (63, 1 lost, 0 picks at a question it leaves out) · at most half of today's tokens **MISSED** (119 of 100)
