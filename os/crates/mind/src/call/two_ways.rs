@@ -134,9 +134,9 @@ impl TwoWays {
         let Ok(said) = serde_json::to_value(it) else {
             return;
         };
-        // Said again it is no step.
+        // Said again it is no step, but for how far the hearing has listened: that is one each time.
         let again = format!("{boot} {said}");
-        if self.newest.get(topic) == Some(&again) {
+        if topic != HearingHeard::TOPIC && self.newest.get(topic) == Some(&again) {
             return;
         }
         self.newest.insert(topic, again);
@@ -384,5 +384,20 @@ mod tests {
         }
         ways.look(20 * S);
         assert_eq!(ways.stands.others, 0);
+        // And no further than before, said once more: the world tells each as a step of its own.
+        let still = HearingHeard {
+            until_us: 21 * S,
+            line: None,
+        };
+        for (n, at) in [(3, 21 * S), (4, 21 * S + 100_000)] {
+            ways.of_source(HearingHeard::TOPIC, (at, "ear-1"), &still, at);
+            let steps = WorldSteps {
+                heard: Some(step(n, at, still.clone())),
+                ..WorldSteps::default()
+            };
+            ways.steps(&steps, at);
+        }
+        ways.look(30 * S);
+        assert_eq!((ways.stands.same, ways.stands.others), (4, 0));
     }
 }
