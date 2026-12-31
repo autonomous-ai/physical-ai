@@ -10,10 +10,11 @@
 //! person's own records count, a pattern needs two days, supersession keeps
 //! history, a plan expires 14 days after its latest source, an appointment
 //! closes after its day, the profile is at most 60 lines and 2 KiB, and one
-//! night changes at most a quarter of it. What differs is the commit unit:
-//! Tiers applied a night whole or not at all, so one bad item threw the
-//! night away; here each item is checked alone, a bad one is dropped and
-//! counted by reason, and the good ones commit (`nightly_apply`).
+//! night changes at most a quarter of it (at least one line). What differs
+//! is the commit unit: Tiers applied a night whole or not at all, so one
+//! bad item threw the night away; here each item is checked alone, a bad
+//! one is dropped and counted by reason, and the good ones commit
+//! (`nightly_apply`).
 //!
 //! Items are `entries` rows (`kind='observation'`, a category of
 //! [`KINDS`]), so search, provenance, replacements, forgetting and secure
@@ -1152,6 +1153,10 @@ pub(crate) fn told(id: u64, kind: &str, day: &str, text: &str, detail: &str) -> 
 }
 
 /// The night's profile allowance: (lines now, changes left, adds left).
+/// A quarter of the lines the night began with may change, and at least
+/// one while there is any: a profile of one to three lines could otherwise
+/// never be corrected, so a renamed person kept "Name is Dominik." beside
+/// the fact that they now go by Nico (Jerry M9, 31 Dec).
 fn allowance(tx: &rusqlite::Connection, person: &Person, night: &str) -> Result<(u64, u64, u64)> {
     let lines = profile_lines(tx, person)?;
     let row: Option<(u64, u64, u64)> = tx
@@ -1164,7 +1169,7 @@ fn allowance(tx: &rusqlite::Connection, person: &Person, night: &str) -> Result<
     let (base, changed, added) = row.unwrap_or((lines, 0, 0));
     Ok((
         lines,
-        (base / 4).saturating_sub(changed),
+        (base / 4).max(u64::from(base > 0)).saturating_sub(changed),
         PROFILE_ADDS_A_NIGHT.saturating_sub(added),
     ))
 }
@@ -3233,6 +3238,28 @@ mod tests {
         // History stays: the changed lines are inactive, the 4th current.
         assert_eq!(s.active(lines[0]), Some(false));
         assert_eq!(s.active(lines[3]), Some(true));
+    }
+
+    #[test]
+    fn a_small_profile_may_still_change_one_line_a_night() {
+        let mut s = Scratch::new("one-line");
+        let said = s.say(NOW - DAY_MS, "My name's Dominik.", "Hi Dominik.");
+        let input = s.prepare(NOW - DAY_MS, NOW);
+        let got = s.apply(
+            &input["input"]["job"],
+            json!({"profile":[{"kind":"identity","text":"Name is Dominik.","cites":[said]}]}),
+            false,
+            NOW,
+        );
+        let old = got["ids"][0].as_u64().unwrap();
+        // The next night: one line, so one change, not a quarter of one.
+        let renamed = s.say(NOW + 1, "I've changed my name to Nico.", "Okay, Nico.");
+        let input = s.prepare(NOW, NOW + 10);
+        assert_eq!(input["input"]["profile_changes_left"], 1, "{input}");
+        let change = json!({"profile":[{"kind":"identity","text":"Name is Nico.","cites":[renamed],"supersedes":old}]});
+        let got = s.apply(&input["input"]["job"], change, false, NOW + 20);
+        assert_eq!(got["accepted"]["profile"], 1, "{got}");
+        assert_eq!(s.active(old), Some(false));
     }
 
     #[test]

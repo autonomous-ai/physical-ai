@@ -145,7 +145,8 @@ unattributed model invention can become a relationship in that graph.
 5. **Reflect weekly.** A bounded pass can propose broader patterns and open
    or close chapters. The same evidence, attribution, budget, and forgetting
    checks apply. A proposed nightly rewrite dropping more than a quarter of
-   the existing owner model is refused rather than silently replacing it.
+   the existing owner model (at least one line may change) is refused rather
+   than silently replacing it.
 6. **Recall from cues.** Use observed people, time, activity, words heard so
    far, and desk objects to find linked chapters, people, and episodes.
    Rank with keyword search, recency, and importance. Questions about exact
