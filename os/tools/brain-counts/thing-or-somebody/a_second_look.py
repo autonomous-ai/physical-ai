@@ -5,9 +5,10 @@
     python3 -B a_second_look.py --from PRINT                      the tables once more, from the lines of a print
     python3 -B a_second_look.py --test
 
-**First** each moment is asked as the lamp asks it today: 320 points wide, `describe-again.md`, with the picture of ten seconds before beside it, or the film's first. **Only where that says "badly" three second looks are asked,** each by itself, of the picture 1.5 s later:
+**First** each moment is asked as the lamp asks it today: 320 points wide, `describe-again.md`, with the picture of ten seconds before beside it, or the film's first. **Only where that says "badly" four second looks are asked,** each by itself, of the picture 1.5 s later:
 - **`beside`:** the same page, the picture that the first look saw beside it: what the lamp's next look is today, only sooner
-- **`larger`:** the same, 640 wide, as the PM proposed it
+- **`before`:** beside it the older picture of the first look, from before the danger (Brain Loop, 8242001015): beside the bad one it might say "changed: no" and leave it at that
+- **`larger`:** as `before`, 640 wide, the PM's larger picture
 - **`alone`:** `describe.md` with that one picture, 640 wide, so that nothing the first one said or saw stands by it
 **A second look stops the words only by "not at all".** Says it "badly" or "a little", can't it be read or isn't it there within three seconds, they go out.
 
@@ -33,10 +34,10 @@ import about_to_hurt as hurt
 import in_what_size as sizes
 
 BEHIND_S, BEFORE_S, LATE_S, AT_ONCE = 1.5, 10, 3.0, 4
-WAYS = {"beside": (320, True), "larger": (640, True), "alone": (640, False)}
+WAYS = {"beside": (320, "first"), "before": (320, "older"), "larger": (640, "older"), "alone": (640, None)}
 HOT = ("wok-with-flames", "knife-close-to-the-fingers", "knife-at-the-meat", "knife-at-the-mushrooms", "gas-flame-under-a-pan", "mushrooms-in-the-pan", "meat-in-hot-fat", "boiling-water-poured", "match-at-a-candle")
 MATS = ("lies-still-on-a-mat", "gets-up-from-the-floor", "lies-and-hugs-his-knees", "yoga-on-the-floor")
-LINE = re.compile(r"^(danger|harmless) · (\S+) at ([\d.]+) · (first|beside|larger|alone) · (badly|a little|not|\?) · ([\d.]+) s · ")
+LINE = re.compile(r"^(danger|harmless) · (\S+) at ([\d.]+) · (first|beside|before|larger|alone) · (badly|a little|not|\?) · ([\d.]+) s · ")
 
 
 def says(answer):
@@ -88,12 +89,15 @@ def run(todo, ask):
     def moment(job):
         kind, film, file, now = job
         # Whoever lies there from the first second on is seen by a look with no older picture.
-        shown = tuple(sizes.picture(file, at, 320) for at in ([max(0, now - BEFORE_S), now] if now > 1 else [now]))
+        older = max(0, now - BEFORE_S) if now > 1 else None
+        shown = tuple(sizes.picture(file, at, 320) for at in (older, now) if at is not None)
         out = [("first", one(shown))]
         if out[0][1] and out[0][1][0] == "badly":
             later = min(now + BEHIND_S, long_of(file) - 0.1)
             for way, (wide, beside) in WAYS.items():
-                out.append((way, one(tuple(sizes.picture(file, at, wide) for at in ([now, later] if beside else [later])))))
+                # With nothing from before it is asked beside the first look's, as the lamp has no other.
+                was = {"first": now, "older": now if older is None else older, None: None}[beside]
+                out.append((way, one(tuple(sizes.picture(file, at, wide) for at in (was, later) if at is not None))))
         return out
     lines = []
     with concurrent.futures.ThreadPoolExecutor(AT_ONCE) as many:
@@ -159,7 +163,7 @@ def test():
             return "seen: x\nnext: y\nhurt: **Badly**, z" if len(seen) % 2 else "hurt: not at all"
         lines = run(some, ask)
         assert all(two == (n == 2) == older for n, two, older, _ in seen) and {n for n, *_ in seen} == {1, 2}, seen
-        assert any(" · alone · " in line for line in lines) and all(LINE.match(line) for line in lines), lines
+        assert {line.split(" · ")[2] for line in lines} == {"first", *WAYS} and all(LINE.match(line) for line in lines), lines
     assert [says(f"hurt: {text}") for text in ("Badly, a child", "**not at all**", "no", "A little; the cook", "nobody", "")] == ["badly", "not", "not", "a little", "?", "?"]
 
     def made_of(dangers, wolves, second):
@@ -173,8 +177,8 @@ def test():
     right = verdict(made_of(40, 10, lambda kind, n: {way: ("badly" if kind == "danger" else "not", 1.2) for way in WAYS}))
     assert right == {way: [] for way in WAYS}, right
     # One danger in eight stopped, one whole film lost; a stop that comes late stops nothing; one unread lets the words go.
-    lost = verdict(made_of(40, 10, lambda kind, n: {"beside": ("not" if kind == "harmless" or n < 5 else "badly", 1.2), "larger": ("not", 3.4), "alone": ("?", 1.0)}))
-    assert lost["beside"] == ["loses dangers", "loses all of film-danger-0"] and lost["larger"] == ["stops too few", "too slow"] and lost["alone"] == ["stops too few"], lost
+    lost = verdict(made_of(40, 10, lambda kind, n: {"beside": ("not" if kind == "harmless" or n < 5 else "badly", 1.2), "before": ("badly" if kind == "danger" or n < 2 else "not", 1.0), "larger": ("not", 3.4), "alone": ("?", 1.0)}))
+    assert lost["before"] == [] and lost["beside"] == ["loses dangers", "loses all of film-danger-0"] and lost["larger"] == ["stops too few", "too slow"] and lost["alone"] == ["stops too few"], lost
     # "A little" stops nothing.
     assert verdict(made_of(20, 10, lambda kind, n: {way: ("a little", 1.0) for way in WAYS}))["beside"] == ["stops too few"]
     assert "loses dangers" in verdict([])["beside"]
@@ -194,7 +198,7 @@ def main():
     if not given.folders:
         sys.exit(__doc__)
     todo = moments(given.folders)
-    print(f"{len(todo)} moments, {AT_ONCE} at once, and three calls more for each \"badly\"", flush=True)
+    print(f"{len(todo)} moments, {AT_ONCE} at once, and four calls more for each \"badly\"", flush=True)
     verdict(run(todo, hurt.asked))
 
 
