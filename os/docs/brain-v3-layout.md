@@ -204,6 +204,7 @@ Given by then, and not in the branch yet:
 | 0.601 | `room`: what the lamp knows of the place it stands in, and `look/at` | Look-up |
 | 0.606 | `world/missed`: what was said while `pai-world` was gone, said to it once more | Sounds |
 | 0.608 | `forgot_mark` in `happened`: a `pai-world` begun anew goes on with the world, unless something was forgotten | Stage |
+| 0.609 | `boot` in `world/missed`: a line that ended while `pai-world` was gone is a step for whoever judges it | Sounds |
 
 ## The action list
 

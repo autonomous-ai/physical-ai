@@ -1418,6 +1418,7 @@ fn what_was_said_while_it_was_gone_is_in_the_list_as_of_then() {
     for again in [false, true] {
         for (topic, at_us, body) in &said {
             let missed = Missed {
+                boot: Some("ear-1".to_owned()),
                 topic: (*topic).to_owned(),
                 at_us: *at_us,
                 body: body.as_ref().unwrap().clone(),
@@ -1450,6 +1451,12 @@ fn what_was_said_while_it_was_gone_is_in_the_list_as_of_then() {
         assert_eq!(heard, wanted, "told again: {again}");
         let words = list.entries[0].heard.as_ref().unwrap().words.as_deref();
         assert_eq!(words, Some("what time is it now"), "the better ones");
+        // Both readings are steps of the hearing's too, held from when they were told of.
+        let steps = world.steps.at(clock.now_us).lines;
+        let of_it: Vec<_> = (steps.iter())
+            .map(|step| (step.at_us, &*step.boot))
+            .collect();
+        assert_eq!(of_it, [(T0 + S, "ear-1"), (T0 + S + 1, "ear-1")], "{again}");
     }
 }
 
@@ -1481,6 +1488,7 @@ fn what_is_missed_stays_withheld() {
         let mut world = World::new();
         for (topic, at_us, body) in &told {
             let missed = Missed {
+                boot: Some("ear-1".to_owned()),
                 topic: (*topic).to_owned(),
                 at_us: *at_us,
                 body: body.clone(),

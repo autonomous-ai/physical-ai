@@ -19,6 +19,9 @@ pub struct Missed {
     pub at_us: u64,
     /// What was said there, whole.
     pub body: serde_json::Value,
+    /// Which start of its writer said it there, for whoever takes it as that writer's next step ([`crate::Step::boot`]). Absent where nobody goes by it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub boot: Option<String>,
 }
 
 impl Missed {
@@ -65,12 +68,22 @@ pub struct Untaken {
     world: Option<String>,
     /// When the first state of a world begun anew was made.
     anew_us: Option<u64>,
+    /// [`Missed::boot`] of all that is held.
+    boot: Option<String>,
 }
 
 impl Untaken {
     /// While the world is gone for good: so many of the newest are held.
     pub const MOST: usize = 32;
     const READ_FOR_CERTAIN: u8 = 2;
+
+    /// For who says it with a publisher whose `boot` this is, and whose lines are steps.
+    pub fn of(boot: &str) -> Self {
+        Self {
+            boot: Some(boot.to_owned()),
+            ..Self::default()
+        }
+    }
 
     /// `body` was said on `topic` at `at_us`. It is given back where it is to be said to the world at once: one of the time in which it was gone, that is heard of only
     /// behind the first word of the next.
@@ -80,6 +93,7 @@ impl Untaken {
             topic: topic.to_owned(),
             at_us,
             body,
+            boot: self.boot.clone(),
         };
         if missed.check().is_err() {
             return None;
