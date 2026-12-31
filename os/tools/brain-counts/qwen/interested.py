@@ -17,7 +17,7 @@ still begin, and what of its own would stay? By the lamp's own record; no model 
 Under ten such remarks: no verdict.
 
 **Run on 31 December: MISSED, 6 of 18 remarks at 13:30.** No thing was new to it in either hour, since one of 1,769 looks before always has the word: so "never seen here" can't be had from the looks' texts by the word."""
-import pathlib, re, sys  # noqa: E401
+import collections, pathlib, re, sys  # noqa: E401
 
 import what_it_sees as sees
 import what_was_lost as lost
@@ -56,6 +56,16 @@ def the_find(answer):
         return None if re.match(r"(?i)\W*(no\b|none|nothing|$)", said.get("thing", "")) else ("moved or changed", words(said["thing"]))
     name = words(LITTLE.split(found[2], maxsplit=1)[0])
     return ("new or gone" if found[1].lower() in ("new", "gone") else "moved or changed"), name
+
+
+def first_words(looks):
+    """How often the looks over two pictures say each word of a thing that is different, as they write it first; `else` where it is none of ours."""
+    said = [fields(look["text"]) for look in looks]
+    things = [one["thing"] for one in said if one.get("changed", "").lower().startswith("yes") and not re.match(r"(?i)\W*(no\b|none|nothing|$)", one.get("thing", ""))]
+    first = [re.match(r"(?i)\W*(new|gone|moved|changed|lit|open|done)\b", thing) for thing in things]
+    # A word of ours that stands later on would be missed by `the_find`: told apart.
+    later = sum(not one and bool(re.search(r"(?i)\b(new|gone)\b", thing)) for one, thing in zip(first, things))
+    return collections.Counter(one[1].lower() if one else "else" for one in first), later
 
 
 def is_known(name, before):
@@ -127,6 +137,8 @@ def test():
     assert [row[1] for row in rows] == ["a thing it knows", "a thing new to it", "moved or changed", "somebody", "a place it knows", "a place new to it", "a thing it knows", None], [row[1] for row in rows]
     assert tell(rows) == ("no verdict, too few remarks", 4)
     assert tell([row for row in rows if row[1] in STAYS] * 5)[0] == "HELD" and tell(rows * 5)[0] == "MISSED"
+    assert first_words(looks) == ({"gone": 1, "new": 2, "moved": 2}, 0), first_words(looks)
+    assert first_words([{"text": yes.format("a cup is gone", "no")}, {"text": "changed: yes\nthing: no"}]) == ({"else": 1}, 1)
     print("test: green")
 
 
@@ -146,6 +158,8 @@ def main():
     rows = count(thoughts, looks, times, poses, lambda at: since <= at < until)
     if not rows:
         raise SystemExit("NO RESULT: not one whole thought in that time")
+    said, later = first_words([look for look in looks if since <= look["at"] < until])
+    print("of a thing that is different the hour's looks say first: " + (" · ".join(f"{word} {n}" for word, n in said.most_common()) or "nothing") + f"; new or gone only later in it: {later}\n")
     if "--each" in sys.argv:
         each = [f"{sees.datetime.datetime.fromtimestamp(one['at'] / 1000, sees.with_me.ZONE):%H:%M:%S}\t{kind}\t{'stays' if kind in STAYS else 'waits'}\t{act}: {what}" for one, kind, *_ in rows if kind for act, what in lost.its_acts(one["text"])]
         pathlib.Path(sys.argv[sys.argv.index("--each") + 1]).write_text("\n".join(each) + "\n", encoding="utf-8")
