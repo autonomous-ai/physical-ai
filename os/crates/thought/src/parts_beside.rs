@@ -150,41 +150,38 @@ pub fn skills(
     ]
 }
 
-/// All that anybody asked of the lamp and that stands: by memory's two lists, and by `today` and everybody's `known`. Each with when it was asked and when it ends.
-pub fn wishes(lists: [&[One]; 2], today: Option<&Value>, known: &[Value]) -> (Value, Value) {
-    let own: BTreeSet<String> = (lists.into_iter().flatten())
+/// All that anybody asked of the lamp and that stands: by memory's two lists, and by `today` and everybody's `known`. Each with whose it is, as one person's is told to nobody
+/// else (Reviewer 5 on #13331), when it was asked and when it ends. `theirs` is the list of the person it lives with and of the room. On `everybodys` those stand once more,
+/// without an id and without the words of what is between the two of them: there only the others' count.
+pub fn wishes(
+    theirs: &[One],
+    everybodys: &[One],
+    today: Option<&Value>,
+    known: &[(String, Value)],
+) -> (Value, Value) {
+    let others = everybodys.iter().filter(|one| one.person.is_some());
+    let own: BTreeSet<String> = (theirs.iter().chain(others))
         .map(|one| {
-            json!([
-                one.text,
-                one.at_unix_ms,
-                one.until_unix_ms,
-                one.secret,
-                one.when
-            ])
-            .to_string()
+            let what = [
+                json!(one.text),
+                json!(one.at_unix_ms),
+                json!(one.until_unix_ms),
+            ];
+            json!([one.person, what, one.secret, one.when]).to_string()
         })
         .collect();
-    let world: BTreeSet<String> = (today.into_iter().chain(known))
-        .filter_map(|part| part["asked"].as_array())
-        .flatten()
-        .map(|one| {
-            let secret = one["secret"] == true;
-            json!([
-                one["text"],
-                one["at_unix_ms"],
-                one["until_unix_ms"],
-                secret,
-                one["when"]
-            ])
-            .to_string()
+    let parts = (known.iter()).map(|(id, part)| (Some(id.as_str()), part));
+    let world: BTreeSet<String> = (today.map(|today| (None, today)).into_iter().chain(parts))
+        .filter_map(|(id, part)| Some((id, part["asked"].as_array()?)))
+        .flat_map(|(id, all)| all.iter().map(move |one| (id, one)))
+        .map(|(id, one)| {
+            let what = [&one["text"], &one["at_unix_ms"], &one["until_unix_ms"]];
+            json!([id, what, one["secret"] == true, one["when"]]).to_string()
         })
         .collect();
-    let of = |all: BTreeSet<String>| {
-        if all.is_empty() {
-            Value::Null
-        } else {
-            json!(all)
-        }
+    let of = |all: BTreeSet<String>| match all.is_empty() {
+        true => Value::Null,
+        false => json!(all),
     };
     (of(own), of(world))
 }
@@ -242,20 +239,33 @@ mod tests {
         }
     }
 
-    /// A wish is the same by both with its words, when it was asked and when it ends, in whatever order they stand.
+    /// A wish is the same by both with whose it is, its words, when it was asked and when it ends, in whatever order they stand. The owner's, which everybody's list has
+    /// once more without its words, counts once.
     #[test]
-    fn what_was_asked_of_it_is_held_with_when_it_was_asked() {
-        let one = |text: &str, at: u64| -> One {
-            serde_json::from_value(json!({"by": "Ana", "text": text, "at_unix_ms": at})).unwrap()
+    fn what_was_asked_of_it_is_held_with_whose_it_is_and_when() {
+        let one = |person: Option<&str>, text: &str, at: u64| -> One {
+            serde_json::from_value(json!({"by": "Ana", "person": person, "text": text, "at_unix_ms": at, "secret": text.starts_with("mine")})).unwrap()
         };
-        let (of_her, of_all) = (vec![one("speak softly", 5)], vec![one("no music", 7)]);
-        let known = |at: u64| json!({"asked": [{"id": 1, "text": "no music", "at_unix_ms": at}]});
+        let theirs = [
+            one(Some("p-1"), "mine: wake me", 3),
+            one(None, "speak softly", 5),
+        ];
+        let everybodys = [
+            one(None, "between the two of us", 3),
+            one(None, "speak softly", 5),
+            one(Some("p-2"), "no music", 7),
+        ];
         let today = json!({"asked": [{"id": 2, "text": "speak softly", "at_unix_ms": 5}]});
-        for (at, same) in [(7, true), (8, false)] {
-            let (own, world) = wishes([&of_her, &of_all], Some(&today), &[known(at)]);
-            assert_eq!(own == world, same);
+        let known = |whose: &str, at: u64| {
+            let wake = json!({"asked": [{"id": 3, "text": "mine: wake me", "at_unix_ms": 3, "secret": true}]});
+            let music = json!({"asked": [{"id": 1, "text": "no music", "at_unix_ms": at}]});
+            [("p-1".to_owned(), wake), (whose.to_owned(), music)]
+        };
+        for (whose, at, same) in [("p-2", 7, true), ("p-2", 8, false), ("p-3", 7, false)] {
+            let (own, world) = wishes(&theirs, &everybodys, Some(&today), &known(whose, at));
+            assert_eq!(own == world, same, "{whose} {at}");
         }
-        assert_eq!(wishes([&[], &[]], None, &[]), (Value::Null, Value::Null));
+        assert_eq!(wishes(&[], &[], None, &[]), (Value::Null, Value::Null));
         assert_eq!(
             all_known(&json!({"parts": {"n": {"me": 1, "known/p-1": 2}}})),
             ["p-1"]
