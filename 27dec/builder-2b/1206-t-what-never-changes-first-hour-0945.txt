@@ -1,0 +1,18 @@
+50abdc116b, what_never_changes_first.py --check, 31 Dec 9:45 to 10:46, build 9e87092e1f
+
+171 questions
+
+| way | letters, each | the same as in the one before, of 100 | a quarter of them have at most | broken in the first text |
+|---|---:|---:|---:|---:|
+| `whole` | 16291 | 48 | 8 | 74 of 170 |
+| `order` | 16574 | 78 | 72 | 0 of 170 |
+| `short` | 10407 | 63 | 49 | 0 of 170 |
+
+| `order`, read anew in | letters, each | of them in lines that stood in the one before too |
+|---|---:|---:|
+| the first text | 0 | 1 |
+| the day | 538 | 227 |
+| now | 2828 | 745 |
+| what's on offer | 336 | 282 |
+
+- `order`: at least 80 of 100 missed
