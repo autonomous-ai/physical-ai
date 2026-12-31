@@ -51,6 +51,8 @@ LASTS = 500  # `hearing/turn` is said again every 100 ms while a line is open
 MIND = re.compile(r"pai-mind: line (\S+): [a-z_ ]+; first words (\d+) ms, the end (\d+) ms after it came; \d+ acts; model 1: asked at (\d+) ms, begun at (\d+) ms")
 # What it waited for and read before the model was asked, each by the name the program gives it.
 NAMED = re.compile(r"pai-mind: (reads|waits) for (\S+): (.+)$")
+# By `unheard_first` the talk's own first piece ends that wait, so it's how long the talk's model took; the question itself holds nobody up. Read as a wait it was taken for the mind's largest (31 Dec, #13270).
+CALLED = {"wait: not to be heard": "the talk's model, to its first piece"}
 IN_THE_MIND = ("before it begins", "reads", "the model", "to its first words", "to the voice")
 
 
@@ -90,7 +92,8 @@ def by_name(names):
             for text in file:
                 if found := NAMED.search(text.rstrip()):
                     for what, ms in re.findall(r"([a-z][a-z' ]*?) (\d+) ms", found[3]):
-                        lines[found[2]].setdefault(f"{found[1][:-1]}: {what.strip()}", int(ms))
+                        name = f"{found[1][:-1]}: {what.strip()}"
+                        lines[found[2]].setdefault(CALLED.get(name, name), int(ms))
     return dict(lines)
 
 
@@ -493,7 +496,7 @@ def test():
         file.write("1.0 lamp pai-mind[1]: pai-mind: reads for c: world 2 ms, memory 190 ms\n1.0 lamp pai-mind[1]: pai-mind: waits for c: the talk begun 0 ms, their answer 0 ms, the rest 3950 ms, not to be heard 0 ms\n")
         file.flush()
         named = by_name([file.name])
-        assert named["c"]["wait: the rest"] == 3_950 and named["c"]["read: memory"] == 190, named
+        assert named["c"]["wait: the rest"] == 3_950 and named["c"]["read: memory"] == 190 and named["c"]["the talk's model, to its first piece"] == 0, named
         text = "\n".join(tell_names([(said[1], [0, 4_000, 0, 0, 0])], named))
         assert "| wait: the rest | 3950 | 3950 | 3950 | 1 |" in text and "reads 4000: wait: the rest 3950, read: memory 190" in text, text
     beside = [*told, row(23_000, "act/progress", id="o", status="started", kind="speech", what="say", at_us=us(23_000), took_ms=100),
