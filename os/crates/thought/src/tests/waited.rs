@@ -2246,6 +2246,56 @@ async fn alone_what_it_said_it_waits_for_begins_one() {
     }
 }
 
+/// What was gathered over a night is told in the morning, and from then on stands in the time so far at its own minute, not at the one of the thought that was told it. What happened
+/// in that minute needs none.
+#[tokio::test]
+async fn what_was_gathered_keeps_its_own_minute() {
+    let (model, mut stream) = waits("another person; again in 600").await;
+    // The thought of the morning begins at 6:00:30.
+    let morning = 30_000;
+    for (before_s, what) in [
+        (25_200, "the grey mouse"),
+        (3_600, "the red cup"),
+        (31, "a pen"),
+    ] {
+        let (at_s, view) = (morning - before_s, empty());
+        let began = thoughts_in(
+            &mut stream,
+            &model,
+            (at_s, 2),
+            &view,
+            false,
+            finds(what, at_s),
+        )
+        .await;
+        assert_eq!(began, 0, "{what}");
+    }
+    let at_six = View {
+        clock: Some((6 * 60, 3)),
+        wall_ms: Some(1_798_671_630_000),
+        time: "06:00 on Thursday 31 December 2026".into(),
+        ..plain()
+    };
+    let arrives = |id: &str| Fresh {
+        events: vec![format!("arrived ({id})")],
+        begins: true,
+        ..Fresh::default()
+    };
+    for (at_s, id) in [(morning, "t-1"), (morning + 20, "t-2")] {
+        let began = thoughts_in(&mut stream, &model, (at_s, 3), &at_six, false, arrives(id)).await;
+        assert_eq!(began, 1);
+    }
+    let day: String = stream.history().into_iter().map(|(told, _)| told).collect();
+    let told = |what: &str| day.lines().find(|line| line.contains(what)).unwrap();
+    assert!(
+        told("the grey mouse").starts_with("  - 23:00: you looked"),
+        "{day}"
+    );
+    assert!(told("the red cup").starts_with("  - 05:00: "), "{day}");
+    assert!(told("a pen").starts_with("  - 05:59: "), "{day}");
+    assert!(told("t-1").starts_with("  - arrived"), "{day}");
+}
+
 /// Its own wish to look up again begins one with nobody there too, and what was gathered since neither puts it off nor is missing in it ("a living thing", the product owner on #13331, 31 December).
 #[tokio::test]
 async fn alone_it_looks_up_again_when_it_had_wished_to() {
