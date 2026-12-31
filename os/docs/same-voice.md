@@ -110,7 +110,7 @@ Without `same`, `same_unknown` says why, and it never means that they are two:
 | `same_unknown` | |
 |---|---|
 | `too_short` | under 0.5 s of sound was asked about |
-| `nothing_to_compare` | no print held under `against`: under 1.2 s, pushed out by newer ones, or gone at a mute |
+| `nothing_to_compare` | no print held under `against`: under 1.2 s, or no longer held |
 | `two_voices` | a second voice in one of the two, seen only where both voices have numbers |
 
 **It is for a line behind a call, not for a call among others.** With two at once in either piece a low `same` is often
