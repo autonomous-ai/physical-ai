@@ -1546,3 +1546,36 @@ fn how_a_second_reading_ended_is_not_missed() {
     assert_eq!(heard.len(), 1);
     assert_eq!(heard[0].again, Some(ReadAgain::NotRead));
 }
+
+/// Two calls, and the first one's verdict is told only behind the second's, as it fell into the gap: the second stays the newest, and both lines are judged.
+#[test]
+fn a_verdict_told_late_does_not_take_the_newest_ones_place() {
+    use pai_msgs::Missed;
+    let verdict = |line: &str, at_us: u64| {
+        serde_json::json!({"line": line, "called": {"open": true, "why": "name"}, "settled": true,
+            "waited_ms": 40, "at_us": at_us, "kind": "start"})
+    };
+    let clock = Clock {
+        now_us: T0 + 9 * S,
+        now_unix_ms: UNIX,
+    };
+    let mut world = World::new();
+    let mut hears = |input, topic, kind, at_us, body| {
+        let message = message(topic, kind, at_us, body);
+        feed(&mut world, input, &message, clock, &mut Counts::default());
+        let view = world.view(clock.now_us, false);
+        let newest = view.signals.unwrap().verdict.unwrap();
+        (newest.line, view.heard.unwrap().called_ms_ago)
+    };
+    let live = verdict("l-2", T0 + 5 * S);
+    hears(
+        Input::Verdict,
+        CallVerdict::TOPIC,
+        CallVerdict::TYPE,
+        T0 + 5 * S,
+        live,
+    );
+    let late = serde_json::json!({"topic": CallVerdict::TOPIC, "at_us": T0 + 2 * S, "body": verdict("l-1", T0 + 2 * S)});
+    let newest = hears(Input::Missed, Missed::TOPIC, Missed::TYPE, T0 + 6 * S, late);
+    assert_eq!(newest, ("l-2".to_owned(), Some(4_000)));
+}
