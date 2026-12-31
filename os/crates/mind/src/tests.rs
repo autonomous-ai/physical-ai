@@ -29199,6 +29199,22 @@ async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
             );
             assert_eq!(told.contains(line), spoke && !forgets, "{what}: {told}");
         }
+        // Nor does any question asked from then on have a line that was forgotten.
+        let first = (asked.iter()).position(|ask| {
+            ask.messages[0]
+                .to_string()
+                .contains("Is there somebody here it is for?")
+        });
+        for ask in asked
+            .iter()
+            .skip(first.map_or(asked.len(), |first| first + 1))
+        {
+            let told = ask
+                .messages
+                .iter()
+                .any(|one| one.to_string().contains("Where is the cat?"));
+            assert!(!(forgets && told), "{what}: {:?}", ask.messages);
+        }
         assert_eq!(
             stage.said.lock().unwrap().is_empty(),
             quiet.is_some(),
