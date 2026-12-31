@@ -159,6 +159,10 @@ Then the line is open since before the call and grows quiet for nobody, so no pa
 2. **The mind is asked whose words they are** (`hearing/line` with `since_name`), one question at
    a time. Words that come while it is asked are asked about with its answer, though nothing comes after them. It sees the words before and after the name, the name's approximate position and
    whatever is known of the first and latest voice compared to the caller's ([0.412](contract/0.412.md)).
+   The reader reports about once a second, a new word or none. **The very words the model was asked about just before, with the voices known as they were, have the answer they had,**
+   at once, and no model is asked (`call/beside_others.rs`): in an hour among people that was so of 113 in 133 such questions (31 December, #13331). A lost answer is asked for again.
+   Where they may go on and the model has copied some words of theirs, it is asked behind that whether they called and said no more (`only_the_name.md`). The first yes waits, as a wish may well follow;
+   when the same call is all they said the next time too, it is whole. "Hey Lamp" and no more was asked about fifteen times that morning, and answered after 29.5 s.
    **Where nobody can read the others,** no words follow the caller's. Then they are cut out once the mind says that they have finished
    and somebody has spoken behind them for longer than the longest word of the line, with Nova listening and no word heard.
 3. **The mind gives both ends** (`call/pause` with `theirs`). Hearing cuts the same timed words
