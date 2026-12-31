@@ -1014,7 +1014,7 @@ impl Describer {
     }
 
     /// What makes the newest picture another than the one last asked of at that place, for the day's record alone, so that a "changed: no" can be laid to its cause: how many of 100 cells and which, by row
-    /// and column, whether the lamp's own light was another, or moves, and whether its head has rolled. Numbers of the picture, and nothing of what is in it.
+    /// and column, which of them lie still, how the two were laid on each other and by how much the whole is brighter, whether the lamp's own light was another, or moves, and whether its head has rolled. Numbers of the picture, and nothing of what is in it.
     fn what_differs(&self, frame: &Frame) -> Vec<String> {
         let mut places = self.places.iter().rev();
         let place = places.find(|place| same_place(place.frame.pose, frame.pose));
@@ -1024,12 +1024,17 @@ impl Describer {
             return Vec::new();
         };
         let others = newest.others(answered);
-        let others: Vec<_> = (others.iter())
-            .map(|(row, column)| format!("{row},{column}"))
-            .collect();
+        let named = |cells: &[(usize, usize)]| {
+            let cells = cells.iter().map(|(row, column)| format!("{row},{column}"));
+            cells.collect::<Vec<_>>().join(" ")
+        };
+        let (right, down, brighter) = newest.beside(answered);
         let mut told = vec![
             format!("differs {}", newest.differs(answered)),
-            format!("cells {}", others.join(" ")),
+            format!("cells {}", named(&others)),
+            format!("still {}", named(&self.views.lie_still(&others))),
+            format!("laid {right},{down}"),
+            format!("brighter {brighter}"),
         ];
         let lit = !self.shines.is_as(&place.lit);
         let stood = place.stood.and(frame.pose).is_some();
@@ -3704,7 +3709,14 @@ mod tests {
             .filter_map(Value::as_str)
             .collect();
         // The cup, and nothing beside it.
-        let cup = ["differs 3", "cells 9,2 9,3 10,2 10,3"];
+        let cup = [
+            "differs 3",
+            "cells 9,2 9,3 10,2 10,3",
+            // It came with this very picture, so nobody can tell yet that it stays.
+            "still ",
+            "laid 0,0",
+            "brighter 1",
+        ];
         assert_eq!(events, cup);
         assert_eq!(
             (&asked[0].facts["cause"], &asked[0].facts["new"]),
