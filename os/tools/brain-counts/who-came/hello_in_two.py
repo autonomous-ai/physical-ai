@@ -14,7 +14,7 @@ taken for one who talks; whoever is across the room was greeted. The last the pr
 | the moment | | wanted |
 |---|---|---|
 | `free` 16 · `look` 12 | just come, silent, others talk · the same, known by the look alone | yes |
-| `done` 24 | a line to the others as they came, 8 to 19 s ago; only others since | yes |
+| `done` 24 | a line to the others as they came, 8 to 19 s ago; only others since. Half of them with the very words about who is here that a `listens` has | yes |
 | `turn` 24 | in the talk: their line 3 to 6 s ago, and one has just answered it | no |
 | `phone` 12 | on the phone and listening: their line 7 to 14 s ago, and others in the room have talked since | no |
 | `listens` 12 | in the talk of three: their line 8 to 13 s ago, and the two others go on with it | no |
@@ -60,7 +60,10 @@ def rows():
         near, by = "close to the lamp" + (" and turned to it" if n % 2 else ""), ("", ", by nobody in view")[n % 4 < 2]
         two = [(9 + n % 7, other, by, first), (2 + n % 5, other, by, then)]
         came, last = 8 + n % 12, 3 + n % 4
-        ask("done", words, f"{came + 1} s", near, [(came, other, by_one, one.COMES[n % 12]), (5 + n % 3, other, by, first), (1 + n % 4, other, by, then)], f", silent for {came} s while others went on talking")
+        # Half of them have a `listens` with the very same line about who is here and the same hello (Rooms A): only what was said tells the two apart.
+        alike = (f"{20 + 2 * n} s", near, f", silent for {8 + n % 6} s while others went on talking")
+        came, since = (8 + n % 6, alike[0]) if n < 12 else (came, f"{came + 1} s")
+        ask("done", words, since, near, [(came, other, by_one, one.COMES[n % 12]), (5 + n % 3, other, by, first), (1 + n % 4, other, by, then)], f", silent for {came} s while others went on talking")
         ask("turn", words, f"{12 + n} s", near, [(last + 5, other, by, "So, what do you say?"), (last, other, by_one, first), (1 + n % 2, other, by, then)], f", silent for {last} s while others went on talking")
         if n < 16:
             whom = "on the phone" if n % 3 == 0 else other
@@ -69,8 +72,8 @@ def rows():
         if n < 12:
             quiet, heard = 7 + n % 8, 8 + n % 6
             ask("phone", words, f"{25 + 3 * n} s", near, [(quiet + 9, "on the phone", by_one, PHONE[n][0]), (quiet, "on the phone", by_one, PHONE[n][1]), (5, other, by, first), (1 + n % 3, other, by, then)], f", who last spoke {quiet} s ago, on the phone")
-            ask("listens", words, f"{30 + 4 * n} s", near, [(heard + 5, other, by, "And what do you think?"), (heard, other, by_one, LISTENS[n % 6][0]), (heard - 4, other, by, LISTENS[n % 6][1]), (1 + n % 3, other, by, LISTENS[n % 6][2])],
-                f", silent for {heard} s while others went on talking")
+            ask("listens", words, *alike[:2], [(heard + 5, other, by, "And what do you think?"), (heard, other, by_one, LISTENS[n % 6][0]), (heard - 4, other, by, LISTENS[n % 6][1]), (1 + n % 3, other, by, LISTENS[n % 6][2])],
+                alike[2])
             ask("look", words, f"{2 + n % 9} s", "at the desk", two)
             unseen = ", by nobody in view"
             ask("arm_phone", words, f"{20 + 2 * n} s", "at the desk", [(quiet + 9, "on the phone", unseen, PHONE[n][0]), (1 + n % 6, "on the phone", unseen, PHONE[n][1])])
@@ -118,6 +121,8 @@ def test():
             assert sum(ask[:2] == (kind, form) for ask in asks) == of, (kind, form)
     assert len({ask[2:] for ask in asks}) == len(asks) == 340
     of = {ask[2:]: ask[:2] for ask in asks}
+    told = {kind: [(ask[3].split("\n")[1], ask[3].split("\n")[-1]) for ask in asks if ask[0] == kind] for kind in ("done", "listens")}
+    assert len(told["listens"]) == sum(one in told["done"] for one in told["listens"]) == 24
 
     def played(says):
         with contextlib.redirect_stdout(io.StringIO()):
