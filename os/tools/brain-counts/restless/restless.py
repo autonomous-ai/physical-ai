@@ -21,7 +21,7 @@ It prints counts, seconds and times of day, and the names of the lamp's own acts
 **Bars, written before any run.** They are my first guess at a calm colleague, and somebody who sat beside it has the last word. For each hour in which people were there:
 - unasked moves at most 20, and never more than 3 in one minute · unasked lights at most 12 · lines nobody asked for at most 4
 - 3 of 4 minutes still · of the head's turns at most 1 in 10 to and fro"""
-import argparse, bisect, collections, contextlib, datetime, gzip, io, json, os, pathlib, re, sys  # noqa: E401
+import argparse, bisect, collections, contextlib, datetime, gzip, io, json, lzma, os, pathlib, re, sys  # noqa: E401
 
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 TOPICS = ("act/request", "act/progress", "mind/decision", "call/verdict", "attention/focus", "light/show", "speaker/played", "thought/step", "world/state")
@@ -52,8 +52,8 @@ def where(text):
 
 def rows(file):
     with open(file, "rb") as plain:
-        packed = plain.read(2) == b"\x1f\x8b"
-    with (gzip.open if packed else open)(file, "rt", errors="replace") as lines:
+        first = plain.read(6)
+    with (gzip.open if first[:2] == b"\x1f\x8b" else lzma.open if first == b"\xfd7zXZ\0" else open)(file, "rt", errors="replace") as lines:
         while True:
             try:
                 text = lines.readline()
