@@ -14980,6 +14980,17 @@ async fn turns_and_waits(
     line: &str,
     places: &[&'static str],
     until: u64,
+    at: impl FnMut(u64, Option<&str>, &mut Turn500),
+) -> (Vec<u64>, Option<String>) {
+    let quiet = "thought: a quiet room\nactions:\n";
+    turns_of((line, quiet), places, until, at).await
+}
+
+/// The same, where the thought behind the first one writes `second`.
+async fn turns_of(
+    (line, second): (&str, &str),
+    places: &[&'static str],
+    until: u64,
     mut at: impl FnMut(u64, Option<&str>, &mut Turn500),
 ) -> (Vec<u64>, Option<String>) {
     let quiet = "thought: a quiet room\nactions:\n";
@@ -14988,7 +14999,8 @@ async fn turns_and_waits(
         Some(_) => format!("thought: x\n{line}\nactions:\n"),
         None => format!("thought: x\nactions:\n- {line}\n"),
     };
-    let records = std::iter::once(first).chain((0..until).map(|_| quiet.to_owned()));
+    let records = [first, second.to_owned()].into_iter();
+    let records = records.chain((0..until).map(|_| quiet.to_owned()));
     let model = std::sync::Arc::new(Finds {
         records: Mutex::new(records.collect()),
         places: Mutex::new(places.iter().copied().collect()),
@@ -15835,7 +15847,7 @@ async fn what_is_new_waits_until_it_has_seen_and_a_line_for_the_lamp_does_not() 
         now.fresh.said = vec![words];
     }
     type Case = (&'static str, fn(u64, &mut Turn500), bool, &'static [u64]);
-    let cases: [Case; 7] = [
+    let cases: [Case; 8] = [
         ("nothing", |_, _| {}, false, &[1]),
         (
             "the room",
@@ -15894,6 +15906,21 @@ async fn what_is_new_waits_until_it_has_seen_and_a_line_for_the_lamp_does_not() 
             false,
             &[1, 4],
         ),
+        (
+            "a look of its own has seen a danger",
+            |turn, now| {
+                if turn == 4 {
+                    now.fresh.hurts(&crate::describe::Hurt {
+                        at_us: 1_900_000,
+                        next: "the tree burns down".into(),
+                        who: "whoever sits beside it".into(),
+                        anew: true,
+                    });
+                }
+            },
+            false,
+            &[1, 4],
+        ),
     ];
     for (what, happens, ends, thought) in cases {
         let (began, told) = turns_and_waits("act: nod", &[], 10, |turn, act, now| {
@@ -15911,6 +15938,30 @@ async fn what_is_new_waits_until_it_has_seen_and_a_line_for_the_lamp_does_not() 
         .await;
         assert_eq!(began, thought, "{what}: {told:?}");
         assert_eq!(told.is_some(), ends, "{what}: {told:?}");
+    }
+}
+
+/// The thought of a danger fails while the lamp's own act turns its head. The one behind it is the first anew, and waits for no look either: only for as long as after any
+/// failure.
+#[tokio::test]
+async fn a_danger_whose_thought_failed_waits_for_no_look_either() {
+    let lines = ("act: nod", "what tree");
+    // A look that is answered behind it says that the model is there, and ends that wait as well; one answered while the thought was under way doesn't.
+    for (answered, then) in [(None, 15), (Some(8), 8), (Some(5), 15)] {
+        let (began, told) = turns_of(lines, &[], 40, |turn, _, now| {
+            now.fresh.look_answered = answered == Some(turn);
+            now.fresh.frames[0].jpeg = a_desk(0, 0, false).jpeg;
+            if turn == 4 {
+                now.fresh.hurts(&crate::describe::Hurt {
+                    at_us: 1_900_000,
+                    next: "the tree burns down".into(),
+                    who: "whoever sits beside it".into(),
+                    anew: true,
+                });
+            }
+        })
+        .await;
+        assert_eq!(began, [1, 4, then], "{answered:?}: {told:?}");
     }
 }
 
