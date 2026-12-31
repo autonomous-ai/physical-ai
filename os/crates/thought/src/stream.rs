@@ -1576,6 +1576,12 @@ impl Fit {
         }
     }
 
+    /// Whether the world itself says when what it was picked for is over: by a fact that tells of its kind, or by the numbers of its file.
+    fn is_told_by_the_world(&self) -> bool {
+        let tells = |step: &String| self.skill.seen.iter().any(|(kind, _)| kind == step);
+        !self.skill.starts.is_empty() || self.step.as_ref().is_some_and(tells)
+    }
+
     /// What it asked for, as the thinking is told it.
     fn words(&self) -> String {
         let step = (self.step.as_ref()).map_or(String::new(), |step| format!(", {step}"));
@@ -2351,8 +2357,10 @@ pub struct Stream {
     for_room: Option<ForRoom>,
     /// The runs of skills it picked whose end isn't told yet, each with whom it was for and when it was picked.
     skills_out: std::collections::VecDeque<(Fit, Who, u64, u64)>,
-    /// A skill it picked whose run found no room ([`Stream::skill_for_room`]). One, the newest.
-    skill_waits: Option<SkillForRoom>,
+    /// The skills it picked whose run found no room, the longest waiting first ([`Stream::skill_for_room`]): each has its own place.
+    skills_wait: Vec<SkillForRoom>,
+    /// The last of them that has begun, and when somebody had last spoken by then: another one waits until somebody has spoken since.
+    began_in: Option<(String, Option<u64>)>,
     /// The longest quiet in which there was held to be no room yet for what it has to say. Whoever wasn't through after that isn't
     /// after a shorter one either. Of none once that is said or let go.
     not_in_us: u64,
@@ -2923,7 +2931,8 @@ impl Stream {
             offered: std::collections::VecDeque::new(),
             for_room: None,
             skills_out: std::collections::VecDeque::new(),
-            skill_waits: None,
+            skills_wait: Vec::new(),
+            began_in: None,
             not_in_us: 0,
             no_room_since: None,
             over: None,
@@ -3346,7 +3355,8 @@ impl Stream {
         self.for_room = None;
         // Its reason is in the model's words, of what is forgotten now. If it is so still, it is picked again.
         self.skills_out.clear();
-        self.skill_waits = None;
+        self.skills_wait.clear();
+        self.began_in = None;
         self.offered.clear();
         for past in &mut self.past {
             if let What::Act(act) = &mut past.what {
@@ -4199,17 +4209,17 @@ impl Stream {
         let Some((fit, to, chosen_us, asked_in_us)) = self.skills_out.remove(at) else {
             return false;
         };
-        if (self.skill_waits.as_ref()).is_some_and(|kept| kept.chosen_us > chosen_us) {
-            return false;
-        }
         self.no_room_in(asked_in_us, view, now_us);
-        self.skill_waits = Some(SkillForRoom {
+        (self.skills_wait).retain(|kept| kept.fit.skill.name != fit.skill.name);
+        let kept = SkillForRoom {
             fit,
             to,
             chosen_us,
             stepped: false,
             there: !view.nobody_here,
-        });
+        };
+        let at = (self.skills_wait).partition_point(|other| other.chosen_us <= chosen_us);
+        self.skills_wait.insert(at, kept);
         true
     }
 
@@ -4228,51 +4238,68 @@ impl Stream {
             && skill.as_it_is(&view.world).is_some_and(is)
     }
 
-    /// The skill it keeps as others were talking, once that is settled: its run is asked for again once there is room by the same
-    /// measure as for a remark of its own ([`Self::kept_for_room`]), and only while what it was picked for is so still. Or it is let
-    /// go: it can be picked again.
+    /// The skills it keeps as others were talking, once one is settled: its run is asked for again once there is room by the same
+    /// measure as for a remark of its own ([`Self::kept_for_room`]), the longest waiting first and one in a pause.
+    ///
+    /// It stands until it is said or what it was picked for is over, and is asked about no more till then. Whether it is over a fact says, or its maker's
+    /// numbers ([`Fit::is_told_by_the_world`]): the air is as stale for whoever comes next, and with somebody gone nobody has sat for an hour. It was let go as they
+    /// went and picked anew a minute later: 60 times of 114 on 31 December (#13392). One told in words alone nothing says that of, so it is over as they go.
     fn skill_for_room(&mut self, view: &View, stepped: bool, now_us: u64) -> Option<Out> {
-        let kept = self.skill_waits.as_mut()?;
-        kept.stepped |= stepped;
-        kept.there |= !view.nobody_here;
-        let kept = self.skill_waits.as_ref()?;
-        let theirs = Self::is_theirs(&kept.to, view);
-        let misses = kept.to.misses_somebody(&Who::of(&view.world));
-        let room = (kept.stepped || self.only_waited)
-            && self.saying.is_empty()
+        let quiet = self.saying.is_empty()
             && Self::is_answered(view)
             && self.is_there_room(false, view, now_us);
-        // The air is no better for somebody having asked the time, nor for what the lamp has said meanwhile: only a stop, a mute or a "wait" ends it. Any word did, and
-        // of 114 let go on 31 December 54 were so, each picked anew (tests-9674 on #13392).
-        let hushed = self.hushed.filter(|over| kept.chosen_us < over.at_us);
-        let why = (hushed.map(|over| over.why))
-            .or((view.nobody_here && kept.there)
-                .then_some("they went before there was room for it"))
-            .or((!self.fits_still(&kept.fit, view, now_us)).then_some("it is no longer so"))
-            .or((room && theirs == Some(false)).then_some("somebody else is there"));
-        if let Some(why) = why {
-            let kept = self.skill_waits.take()?;
-            if self.for_room.is_none() {
+        let (mut next, mut let_go_of) = (None, false);
+        for mut kept in std::mem::take(&mut self.skills_wait) {
+            kept.stepped |= stepped;
+            kept.there |= !view.nobody_here;
+            let stands = kept.fit.is_told_by_the_world();
+            let theirs = Self::is_theirs(&kept.to, view);
+            let went = view.nobody_here && kept.there;
+            let room = quiet && (kept.stepped || self.only_waited);
+            // The air is no better for somebody having asked the time, nor for what the lamp has said meanwhile: only a stop, a mute or a "wait" ends it. Any word did,
+            // and of 114 let go on 31 December 54 were so, each picked anew (tests-9674 on #13392).
+            let hushed = self.hushed.filter(|over| kept.chosen_us < over.at_us);
+            let why = (hushed.map(|over| over.why))
+                .or((went && !stands).then_some("they went before there was room for it"))
+                .or((!self.fits_still(&kept.fit, view, now_us)).then_some("it is no longer so"))
+                .or((room && !stands && theirs == Some(false)).then_some("somebody else is there"));
+            if let Some(why) = why {
+                let let_go = Did {
+                    at_us: now_us,
+                    ask: kept.fit.ask(),
+                    what: kept.fit.skill.name,
+                    went: format!("let go, {why}"),
+                };
+                self.keep_act(now_us, let_go);
+                let_go_of = true;
+                continue;
+            }
+            let to_them = match stands {
+                // Into an empty room nobody says it.
+                true => !went,
+                false => theirs.is_some() && !kept.to.misses_somebody(&Who::of(&view.world)),
+            };
+            let another = (self.began_in.as_ref()).is_some_and(|(name, spoke_us)| {
+                *name != kept.fit.skill.name && *spoke_us == self.voices.last_us()
+            });
+            match next.is_none() && room && to_them && !another {
+                true => next = Some(kept),
+                false => self.skills_wait.push(kept),
+            }
+        }
+        let Some(kept) = next else {
+            if let_go_of && self.skills_wait.is_empty() && self.for_room.is_none() {
                 self.not_in_us = 0;
             }
-            let let_go = Did {
-                at_us: now_us,
-                ask: kept.fit.ask(),
-                what: kept.fit.skill.name,
-                went: format!("let go, {why}"),
-            };
-            self.keep_act(now_us, let_go);
             return None;
-        }
-        if !room || theirs.is_none() || misses {
-            return None;
-        }
+        };
         let SkillForRoom {
             mut fit,
             to,
             chosen_us,
             ..
-        } = self.skill_waits.take()?;
+        } = kept;
+        self.began_in = Some((fit.skill.name.clone(), self.voices.last_us()));
         fit.again += 1;
         fit.asked_us = now_us;
         let words = fit.words();
@@ -4963,7 +4990,7 @@ impl Stream {
                 quoted(&kept.say.action.what)
             ));
         }
-        if let Some(kept) = &self.skill_waits {
+        for kept in &self.skills_wait {
             text.push_str(&format!(
                 "You keep this until there is room for it, and it begins then by itself: {}.\n",
                 kept.fit.words()
@@ -6115,7 +6142,7 @@ impl Stream {
             .filter(|&skill| can_be(skill) && !self.had.1.contains(&skill.name))
             // It is picked already, and waits for room.
             .filter(|skill| {
-                !(self.skill_waits.iter()).any(|kept| kept.fit.skill.name == skill.name)
+                !(self.skills_wait.iter()).any(|kept| kept.fit.skill.name == skill.name)
             })
             .filter_map(|skill| skill.as_it_is(&view.world))
             .map(|mut skill| {
@@ -7067,7 +7094,7 @@ impl Stream {
         };
         let offered = self.offered.len();
         self.offered.retain(|(say, ..)| !over(say));
-        if self.offered.len() < offered && self.for_room.is_none() && self.skill_waits.is_none() {
+        if self.offered.len() < offered && self.for_room.is_none() && self.skills_wait.is_empty() {
             self.not_in_us = 0;
         }
         let heard = !fresh.lines.is_empty();
@@ -8294,7 +8321,7 @@ impl Stream {
         }
         // What it keeps until there is room goes out behind a thought that has ended since.
         let kept = self.for_room.as_ref().is_some_and(|kept| !kept.stepped)
-            || self.skill_waits.as_ref().is_some_and(|kept| !kept.stepped);
+            || self.skills_wait.iter().any(|kept| !kept.stepped);
         if kept {
             return Some("kept");
         }
