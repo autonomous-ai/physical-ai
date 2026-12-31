@@ -68,9 +68,13 @@ impl Reader {
     /// Waits for the world's next word, and has all that it names, or knows why not ([`Self::unanswered`]). False if none came
     /// in time. Asking for a part waits for the answer: so not on a thread that has something else to do.
     pub fn hears(&mut self) -> io::Result<bool> {
-        let Some(state) = self.state.recv(WorldState::EVERY)? else {
+        let Some(mut state) = self.state.recv(WorldState::EVERY)? else {
             return Ok(false);
         };
+        // Some may have come while it asked for a part: only the newest says how the world stands now.
+        while let Some(newer) = self.state.recv(Duration::ZERO)? {
+            state = newer;
+        }
         let Some(names) = state.parse::<Names>().ok().filter(|_| !state.expired) else {
             return Ok(false);
         };
@@ -398,6 +402,14 @@ mod tests {
         lamp.names(2);
         while !reader.hears().unwrap() {}
         assert_eq!(reader.told("me"), Some(&language(None)));
+        // Of several words of the world that wait, the newest counts, and one step takes them all.
+        lamp.names(2);
+        lamp.names(1);
+        lamp.state.publish_json(monotonic_us(), &json!({})).unwrap();
+        thread::sleep(Duration::from_millis(50));
+        while !reader.hears().unwrap() {}
+        assert_eq!(reader.told("me"), None);
+        assert!(!reader.hears().unwrap());
     }
 
     #[test]
