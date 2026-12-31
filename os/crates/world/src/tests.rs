@@ -1418,9 +1418,9 @@ fn what_was_said_while_it_was_gone_is_in_the_list_as_of_then() {
     for again in [false, true] {
         for (topic, at_us, body) in &said {
             let missed = Missed {
+                boot: Some("ear-1".to_owned()),
                 topic: (*topic).to_owned(),
                 at_us: *at_us,
-                boot: (*topic == HearingLine::TOPIC).then(|| "ears-1".to_owned()),
                 body: body.as_ref().unwrap().clone(),
             };
             let missed = serde_json::to_value(missed).unwrap();
@@ -1451,16 +1451,12 @@ fn what_was_said_while_it_was_gone_is_in_the_list_as_of_then() {
         assert_eq!(heard, wanted, "told again: {again}");
         let words = list.entries[0].heard.as_ref().unwrap().words.as_deref();
         assert_eq!(words, Some("what time is it now"), "the better ones");
-        // Whoever goes by the steps has both readings too, by whom they came from; told again, no first words come behind the better ones.
-        let steps = world.steps.at(T0 + 2 * S).lines;
-        let steps: Vec<_> = (steps.iter())
-            .map(|step| (step.it.words.as_deref(), step.boot.as_str()))
+        // Both readings are steps of the hearing's too, held from when they were told of.
+        let steps = world.steps.at(clock.now_us).lines;
+        let of_it: Vec<_> = (steps.iter())
+            .map(|step| (step.at_us, &*step.boot))
             .collect();
-        let both = [
-            (Some("what time is it"), "ears-1"),
-            (Some("what time is it now"), "ears-1"),
-        ];
-        assert_eq!(steps, both, "told again: {again}");
+        assert_eq!(of_it, [(T0 + S, "ear-1"), (T0 + S + 1, "ear-1")], "{again}");
     }
 }
 
@@ -1492,9 +1488,9 @@ fn what_is_missed_stays_withheld() {
         let mut world = World::new();
         for (topic, at_us, body) in &told {
             let missed = Missed {
+                boot: Some("ear-1".to_owned()),
                 topic: (*topic).to_owned(),
                 at_us: *at_us,
-                boot: None,
                 body: body.clone(),
             };
             let missed = serde_json::to_value(missed).unwrap();

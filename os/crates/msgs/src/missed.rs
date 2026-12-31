@@ -17,12 +17,11 @@ pub struct Missed {
     pub topic: String,
     /// When, on the lamp's clock.
     pub at_us: u64,
-    /// The name its publisher had there, as in its messages' `boot`: whoever waits for a line's better words sees by it whether anybody is there to
-    /// say them. Only of `hearing/line`, and absent from an older one.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub boot: Option<String>,
     /// What was said there, whole.
     pub body: serde_json::Value,
+    /// Which start of its writer said it there, for whoever takes it as that writer's next step ([`crate::Step::boot`]). Absent where nobody goes by it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub boot: Option<String>,
 }
 
 impl Missed {
@@ -69,6 +68,8 @@ pub struct Untaken {
     world: Option<String>,
     /// When the first state of a world begun anew was made.
     anew_us: Option<u64>,
+    /// [`Missed::boot`] of all that is held.
+    boot: Option<String>,
 }
 
 impl Untaken {
@@ -76,27 +77,23 @@ impl Untaken {
     pub const MOST: usize = 32;
     const READ_FOR_CERTAIN: u8 = 2;
 
+    /// For who says it with a publisher whose `boot` this is, and whose lines are steps.
+    pub fn of(boot: &str) -> Self {
+        Self {
+            boot: Some(boot.to_owned()),
+            ..Self::default()
+        }
+    }
+
     /// `body` was said on `topic` at `at_us`. It is given back where it is to be said to the world at once: one of the time in which it was gone, that is heard of only
     /// behind the first word of the next.
     #[must_use]
     pub fn said(&mut self, topic: &str, at_us: u64, body: serde_json::Value) -> Option<Missed> {
-        self.said_by(topic, at_us, body, None)
-    }
-
-    /// [`Self::said`], by the publisher that is `boot` on `topic`: for `hearing/line`.
-    #[must_use]
-    pub fn said_by(
-        &mut self,
-        topic: &str,
-        at_us: u64,
-        body: serde_json::Value,
-        boot: Option<&str>,
-    ) -> Option<Missed> {
         let missed = Missed {
             topic: topic.to_owned(),
             at_us,
-            boot: boot.map(str::to_owned),
             body,
+            boot: self.boot.clone(),
         };
         if missed.check().is_err() {
             return None;

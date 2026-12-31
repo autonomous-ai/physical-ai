@@ -5217,7 +5217,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/Missed` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-What was said on one of `Missed::OF` (`hearing/line`, `call/verdict`, `mind/decision`, `voice/line`, `act/progress`) while `pai-world` was gone, said to it once more (contract 0.606): `topic`, `at_us`, `body`. From whoever said it (`Missed::WRITERS`), for `pai-world` alone
+What was said on one of `Missed::OF` (`hearing/line`, `call/verdict`, `mind/decision`, `voice/line`, `act/progress`) while `pai-world` was gone, said to it once more (contract 0.606): `topic`, `at_us`, `body`, and `boot`, which start of its writer said it there (0.609, optional). From whoever said it (`Missed::WRITERS`), for `pai-world` alone
 
 Fields of `Missed` (`crates/msgs/src/missed.rs`):
 
@@ -5225,8 +5225,8 @@ Fields of `Missed` (`crates/msgs/src/missed.rs`):
 |---|---|---|---|
 | `topic` | string | — | Where it was said: one of `Self::OF`. |
 | `at_us` | integer | µs | When, on the lamp's clock. |
-| `boot` | string (may be absent) | — | The name its publisher had there, as in its messages' `boot`: whoever waits for a line's better words sees by it whether anybody is there to say them. |
 | `body` | any JSON | — | What was said there, whole. |
+| `boot` | string (may be absent) | — | Which start of its writer said it there, for whoever takes it as that writer's next step (`crate::Step::boot`). |
 
 Example values (made up from the type, not from a lamp):
 
@@ -5234,8 +5234,8 @@ Example values (made up from the type, not from a lamp):
 {
   "topic": "example",
   "at_us": 1,
-  "boot": "example",
-  "body": {}
+  "body": {},
+  "boot": "example"
 }
 ```
 
