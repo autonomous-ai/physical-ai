@@ -1165,7 +1165,7 @@ def first_minute_test():
         said = 'You keep this until there is room for it, and your voice says it then by itself: "x".' if told else "Nothing new."
         r.files = {"thought.jsonl": stream_asked([ask(24.0, said)])}
         return r.run("thought-no-room", "--thought-asked", "{dir}/thought.jsonl")
-    def wish_scene(name="thought-wish-stands", anew=False, behind=False, heard=(645.0,), waits=True, back=640.0, tells=True, end=True):
+    def wish_scene(name="thought-wish-stands", anew=False, behind=False, asked=True, heard=(645.0,), waits=True, back=640.0, tells=True, end=True):
         r = Recording()
         for at in (16.0, 200.0, 608.0):
             r.add(at, "voice/heard", {"text": "so did you see the new budget", "finished": True})
@@ -1186,12 +1186,13 @@ def first_minute_test():
         if tells:
             r.add(646.0, "mind/decision", {"id": "d1", "cause": "line", "cause_id": "l1", "acts": [], "said": True, "tells": ["stuffy-air"]})
         state(650.0, **({"said": [{"skill": "stuffy-air", "kind": "dusty", "at_us": int(646 * S)}]} if end else {"waits": [{"skill": "stuffy-air", "since_us": 1}]}))
-        asks = [ask(33.0, "- stuffy-air: says how the air is")] + ([ask(300.0, "- stuffy-air: says how the air is")] if behind else [])
+        asks = [ask(33.0, "- stuffy-air: says how the air is" if asked else "nothing")] + ([ask(300.0, "- stuffy-air: says how the air is")] if behind else [])
         r.files = {"thought.jsonl": stream_asked(asks)}
         return r.run(name, "--thought-asked", "{dir}/thought.jsonl")
     expect("thought-wish-stands: kept for ten minutes and said once somebody is back, passes", wish_scene(), 0, "PASS to-somebody")
     expect("thought-wish-stands: picked anew fails", wish_scene(anew=True), 1, "FAIL picked-once")
     expect("thought-wish-stands: asked about again fails", wish_scene(behind=True), 1, "FAIL asked-for-once")
+    expect("thought-wish-stands: never asked about shows nothing, fails", wish_scene(asked=False), 1, "FAIL asked-for-once")
     expect("thought-wish-stands: said twice fails", wish_scene(heard=(645.0, 700.0)), 1, "FAIL said-once")
     expect("thought-wish-stands: never said fails", wish_scene(heard=()), 1, "FAIL said-once")
     expect("thought-wish-stands: said into the empty room fails", wish_scene(heard=(620.0,)), 1, "FAIL to-somebody")

@@ -4836,7 +4836,7 @@ def wish_that_stands(messages, report, args):
     report.check(not anew, "picked-once", f"one pick, tried {len(asked)} time(s)" if not anew else f"picked anew at {ns(anew)}")
     offered = [r for r in args.thought_requests or [] if any(f"- {WISH}: " in text for text in texts(r))]
     behind = [r for r in offered if request_us(r) > asked[0].at_us]
-    report.check(not behind, "asked-for-once", f"on offer in {len(offered)} question(s), {len(behind)} of them behind its pick")
+    report.check(bool(offered) and not behind, "asked-for-once", f"on offer in {len(offered)} question(s), {len(behind)} of them behind its pick")
     waits = [m for m in on(messages, "mind/state") if any(wish.get("skill") == WISH for wish in m.payload.get("waits") or [])]
     report.check(bool(waits), "stands-in-the-world", f"it waited in {len(waits)} word(s) of `mind/state`")
     dust = [m for m in on(messages, "voice/line") if "dusty" in (m.payload.get("text") or "").lower()]
