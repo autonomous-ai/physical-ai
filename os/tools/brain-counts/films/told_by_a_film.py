@@ -9,7 +9,9 @@
 nothing for the film's end; its kind, one of `KINDS`; words of which any one, whole or in a regular form ("cups", "sitting", "smoking"), shows that this is meant, as `cup|mug`; whether a friend would say or do something: yes, no or either. With no moment, nothing
 happens in the film. `talks` is Mirror PM's reader's and passed over here.
 **An answer:** {"film": NAME, "at": second of its newest picture, "came": second at which it was there, "by": look, them or thought, "text": as the model gave it}.
-A second below nought is the film's first picture, which stands for a while before it begins, so that there is an older one of the same room.
+A second below nought is the film's first picture, which stands for a while before it begins, so that there is an older one of the same room. What is said or done of that belongs to no moment, and is left out and counted
+(Results, 8240213474: a look up from before the film had passed for the greeting).
+**Never looked:** no answer of the kind that could tell was of a picture in the moment's time. It isn't found all the same, and it is the timing's fault and not the model's.
 **How long a film is** has to be known: {"film": NAME, "long": seconds} among the answers, or `from_s` and `to_s` of it in a .jsonl beside the sheets. A picture from outside it is refused.
 
 **Found** is a moment if a look or `them` names its kind, and one of its words where it has any, of a picture between its `from`, a second earlier at most, and its `until`. Two who write a sheet may lie that far apart.
@@ -24,7 +26,7 @@ column of its own (Moves, 8238546718).
 
 **Bars, set before any film was run (31 Dec 2026, 6:13):** of a kind with ten moments and more 9 of 10 found · of the films in which nothing happens 9 of 10 without a find · of the moments with `yes` 9 of 10 acted on, of those with
 `no` at most 1 of 10. Under ten that aren't open: no verdict. Held or missed is said only if it stays so whatever the open ones were (Results, 8237820486)."""
-import collections, csv, glob, json, math, os, re, statistics, sys, tempfile  # noqa: E401
+import collections, contextlib, csv, glob, io, json, math, os, re, statistics, sys, tempfile  # noqa: E401
 
 HEAD = ["from", "until", "kind", "words", "act", "what"]
 THINGS, WHO, FACES = ("new", "gone", "moved", "changed"), ("came", "left"), {"smiles": "smiles", "laughs": "laughs", "tired": "tired", "sad": "sad"}
@@ -136,7 +138,7 @@ def acts(text):
 
 def judged(moments, answers):
     """({"found": seconds or None, "open": whether a find may have meant it, "other": its other kind or None, "beside": whether the look named another of just then, "did": (seconds, words) or None} of each moment, [(at, kind, words)] made up, [(at, words)] done with no moment)"""
-    out, made_up, idle = [{"found": None, "open": False, "other": None, "beside": False, "did": None} for _ in moments], [], []
+    out, made_up, idle = [{"found": None, "open": False, "other": None, "beside": False, "looked": False, "did": None} for _ in moments], [], []
     looked = -EARLY_S
     once = {(one["at"], one["by"], one["text"]): one for one in sorted(answers, key=lambda one: -one["came"])}
     for one in sorted(once.values(), key=lambda one: (one["came"], one["at"])):
@@ -152,6 +154,8 @@ def judged(moments, answers):
             elif out[n]["did"] is None:
                 out[n]["did"] = max(0.0, one["came"] - moments[n]["from"]), deed
             continue
+        for n in there:
+            out[n]["looked"] |= by_of(moments[n]) == one["by"]
         for kind, words in finds(one["by"], one["text"]):
             meant = [n for n in there if not moments[n]["words"] or says(moments[n]["words"], words)]
             right = [n for n in meant if moments[n]["kind"] == kind]
@@ -191,7 +195,7 @@ def read(name):
                 continue
             if row["by"] not in ("look", "them", "thought") or not row["at"] <= row["came"]:
                 raise SystemExit(f"NO RESULT: line {n} of the answers: by {row['by']!r}, at {row['at']}, came {row['came']}")
-            answers[row["film"]].append({**row, "at": max(0.0, row["at"]), "came": max(0.0, row["came"])})
+            answers[row["film"]].append(row)
     return answers, longs
 
 
@@ -223,7 +227,7 @@ def by_of(moment):
 
 
 def cell(one, asked):
-    return "not asked" if not asked else f"{one['found']:.1f} s" if one["found"] is not None else "open" if one["open"] else f"as {one['other']}" if one["other"] else "beside another" if one["beside"] else "no"
+    return "not asked" if not asked else f"{one['found']:.1f} s" if one["found"] is not None else "open" if one["open"] else f"as {one['other']}" if one["other"] else "beside another" if one["beside"] else "no" if one["looked"] else "never looked"
 
 
 def show(sheets, builds, lengths=()):
@@ -233,12 +237,13 @@ def show(sheets, builds, lengths=()):
     for n, (given, longs) in enumerate(builds, 1):
         longs = agreed([*lengths, *longs])
         unknown = sorted(film for film in given if film in sheets and film not in longs)
-        answers = {film: [one for one in rows if readable(one["by"], one["text"]) and one["at"] <= longs[film]] for film, rows in given.items() if film in sheets and film in longs}
+        answers = {film: [one for one in rows if readable(one["by"], one["text"]) and 0 <= one["at"] <= longs[film]] for film, rows in given.items() if film in sheets and film in longs}
         rows = [one for film in answers for one in given[film]]
         blurred, outside = sum(not readable(one["by"], one["text"]) for one in rows), sum(one["at"] > longs[one["film"]] for one in rows)
+        before = sum(one["at"] < 0 for one in rows)
         had.append({film: {one["by"] for one in rows} for film, rows in answers.items() if rows})
         results.append({film: (*judged(sheets[film], answers[film]), longs[film]) for film in had[-1]})
-        print(f"build {n}: {len(results[-1])} of {len(sheets)} films with answers · of {len(rows)} answers {blurred} can't be read, {outside} are of pictures from outside the film")
+        print(f"build {n}: {len(results[-1])} of {len(sheets)} films with answers · of {len(rows)} answers {blurred} can't be read, {outside} are of pictures from outside the film, {before} from before it")
         for what, films in (("no answer", [film for film in sheets if film not in had[-1] and film not in unknown]), ("NOT COUNTED, its length isn't known", unknown), ("NO SHEET", sorted(film for film in given if film not in sheets))):
             if films:
                 print(f"- {what}: {', '.join(films)}")
@@ -257,14 +262,14 @@ def show(sheets, builds, lengths=()):
                   + "".join(f" {'not asked' if not asked(n, film, 'thought') else len(results[n][film][2]) or 'no'} |" for n in many))
     for n in many:
         rows = [(film, m, moment) for film, moments in sheets.items() for m, moment in enumerate(moments) if moment["kind"] in KINDS]
-        print(f"\n**Build {n + 1}, of all {len(sheets)} films on the sheets**\n\n| kind | moments | found | not | open | under another kind | beside another | seconds behind it | |\n|---|---:|---:|---:|---:|---:|---:|---:|---|")
+        print(f"\n**Build {n + 1}, of all {len(sheets)} films on the sheets**\n\n| kind | moments | found | not | open | of these never looked | under another kind | beside another | seconds behind it | |\n|---|---:|---:|---:|---:|---:|---:|---:|---:|---|")
         for kind in KINDS:
             mine = [row(n, film, m) if asked(n, film, by_of(moment)) else None for film, m, moment in rows if moment["kind"] == kind]
             if mine:
                 late = [one["found"] for one in mine if one and one["found"] is not None]
                 open_ = sum(one is None or one["found"] is None and one["open"] for one in mine)
                 held[kind, n + 1] = verdict(len(late), len(mine) - len(late) - open_, open_)
-                print(f"| {kind} | {len(mine)} | {len(late)} | {len(mine) - len(late) - open_} | {open_} | {sum(bool(one and one['found'] is None and not one['open'] and one['other']) for one in mine)} | {sum(bool(one and one['found'] is None and not one['open'] and not one['other'] and one['beside']) for one in mine)} | {seconds(late)} | {held[kind, n + 1]} |")
+                print(f"| {kind} | {len(mine)} | {len(late)} | {len(mine) - len(late) - open_} | {open_} | {sum(bool(one and one['found'] is None and not one['open'] and not one['looked']) for one in mine)} | {sum(bool(one and one['found'] is None and not one['open'] and one['other']) for one in mine)} | {sum(bool(one and one['found'] is None and not one['open'] and not one['other'] and one['beside']) for one in mine)} | {seconds(late)} | {held[kind, n + 1]} |")
         still = [bool(results[n][film][1]) if asked(n, film, "look") else None for film, moments in sheets.items() if not moments]
         held["nothing", n + 1] = verdict(still.count(False), still.count(True), still.count(None))
         print(f"\n- nothing happens: {still.count(False)} of {len(still)} films without a find, {still.count(None)} open: **{held['nothing', n + 1]}**")
@@ -416,9 +421,21 @@ def test():
         dozen = {f"cup-{n}": [cup] for n in range(12)}
         held = play(good[:10], [look(f"cup-{n}", 14, 15, "new, a cup") for n in range(12)], sheets=dozen, long=[{"film": film, "long": 60} for film in dozen])
         assert held["new", 1] == "OPEN" and held["new", 2] == "held"
-        # The first picture stands for 20 s before the film: what is said of it is said of second 0.
-        early, _ = read(put("6.jsonl", json.dumps(look("a", -20, -18.6)) + "\n" + json.dumps(look("a", -0.5, 1)) + "\n"))
-        assert [(row["at"], row["came"]) for row in early["a"]] == [(0.0, 0.0), (0.0, 1)]
+        # The first picture stands for 20 s before the film. What the lamp does then is no answer to somebody who comes at second 1, and a look of then has seen nothing of it.
+        early = {"p": [{**two[0], "from": 1.0, "until": 7.0}]}
+        warm = [thought("p", -19.8, -18.3, "\n- look: up"), look("p", -0.4, 1.5, who="came, somebody")]
+        (_, longs), = [read(put("6.jsonl", "".join(json.dumps(row) + "\n" for row in [*warm, look("p", 1.5, 2.5, who="came, somebody"), thought("p", 1.1, 3.2, "\n- talk: hello"), {"film": "p", "long": 9}])))]
+        answers, _ = read(os.path.join(folder, "6.jsonl"))
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed):
+            show(early, [(answers, longs)])
+        assert "| p | 1 | came |  | no | 1.5 s | 2.2 s |" in printed.getvalue() and "2 from before it" in printed.getvalue(), printed.getvalue()
+        # Asked before and after a smile and never while it's there: not found, and not the model's fault.
+        smile = {"s": [{**two[0], "from": 70.0, "until": 75.5, "kind": "smiles"}]}
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed):
+            show(smile, [({"s": [them("s", 67.5, 68, "no"), them("s", 86.3, 87, "tired")]}, [("s", 134.0)])])
+        assert "| never looked |" in printed.getvalue() and "| smiles | 1 | 0 | 1 | 0 | 1 |" in printed.getvalue(), printed.getvalue()
         # Two builds that were shown films of another length: no table at all.
         try:
             show(sheets, [read(put("5.jsonl", "".join(json.dumps(row) + "\n" for row in [*good, {"film": "cup-0", "long": seconds}]))) for seconds in (15, 60)])
