@@ -52,6 +52,7 @@ change, the updater resumes. If it stops after the switch begins, use `back` and
   the arm** until you have reconnected and `check` has answered.
   Both return paths leave changes to the lamp's data in place. Older software may set newer files aside.
   The backup is for recovery and is never automatically restored.
+  Before each `on` or `back` switch the lamp lays the `lamp_side.py` this computer sends now in its trial folder, logging both SHA-256s and keeping the older copy beside it under a dated name, so a fix merged after the arm still applies at `back`.
 
 Run `python3 -IB os/tools/brain-v3-arm/on-my-lamp-test.py` for offline checks.
 

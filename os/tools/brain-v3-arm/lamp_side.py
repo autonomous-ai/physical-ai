@@ -368,8 +368,35 @@ def apply(action):
         installed()
 
 
+def lay_self():
+    """Put the code the computer sent now (python3 -IBc, see on_my_lamp.remote) where the switch runs it from."""
+    if "-IBc" not in sys.orig_argv:
+        return  # Run from the file itself: it is already the copy the switch uses.
+    code = sys.orig_argv[sys.orig_argv.index("-IBc") + 1].encode()
+    path = TRIAL / "home/lamp_side.py"
+    old = digest(path) if path.exists() else None
+    new = hashlib.sha256(code).hexdigest()
+    if old == new:
+        return
+    part = path.with_name(path.name + ".new")
+    with part.open("wb") as out:
+        out.write(code)
+        os.fsync(out.fileno())
+    if old:
+        st = path.stat()
+        os.chown(part, st.st_uid, st.st_gid)
+        os.chmod(part, st.st_mode & 0o7777)
+        # Keep the copy laid at arm time aside, never deleted.
+        os.link(path, path.with_name(f"{path.name}.{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}.{old[:12]}"))
+    else:
+        os.chmod(part, 0o644)
+    os.replace(part, path)
+    print(f"Lamp side updated for this switch: {old or 'none'} -> {new}", flush=True)
+
+
 def supervised(action):
     # The switch and its diagnostics belong to systemd, not the SSH session.
+    lay_self()
     LOGS.mkdir(mode=0o700, exist_ok=True)
     log = LOGS / "result"
     # The worker owns a file, never the SSH pipe. Show the warning while it
