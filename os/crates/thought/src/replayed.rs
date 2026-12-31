@@ -18,7 +18,7 @@ const USAGE: &str = "usage: pai-thought replay FILE --waits FILE [--looks FILE] 
   --waits           what each whole thought says it waits for, one line each, in turn and then from the first again\n\
   --looks           when a look was another picture, one a line: `at`, how many ms its answer took (0), and `alone` where it had no older picture of that place beside it\n\
   --new-every       each Nth of those looks found something new (default 5)\n\
-  --found           instead of each Nth: what a look would truly find, one line each: `at thing|who|them words`; `them`, of somebody there already, counts as a thing does, and so does one that doesn't say. A thing is new here where its words begin with the look's own \"new\": \"thing new, a cup\"; any other is gathered. The first of --looks\n\
+  --found           instead of each Nth: what a look would truly find, one line each: `at thing|who|them words`; `them`, of somebody there already, counts as a thing does, and so does one that doesn't say. A thing is new here where its words begin with the look's own \"new\": \"thing new, a cup\"; any other is gathered. [near] at a line's end: the look has somebody at its own desk. The first of --looks\n\
                     from then on tells it, once it's answered; one `alone` tells `them` only, and begins a thought as it's asked, which sees the thing or somebody for itself, as the next look is held against that\n\
                     picture, where they are already. Without --looks it's told at that moment; how long each took to its thought stands in the last line\n\
   --whole-after-ms  how long each thought takes (default 3000)\n\
@@ -1180,8 +1180,15 @@ fn told_sooner(tells: &mut [Tell], given: &Given, found: &mut [Found], now_ms: u
     tells.sort_by_key(|tell| tell.at_ms);
 }
 
+/// At the end of a line of `--found`: the look has somebody at the lamp's own desk. Where a line doesn't say it, somebody passes, and is told with the next thought.
+const NEAR: &str = "[near]";
+
 /// What a look found, `thing …`, `who …` or `them …`, for the program's own [`Fresh::saw`]. `since_us`: how long it hadn't looked.
 fn finds(what: &str, now_us: u64, since_us: u64) -> pai_thought::describe::New {
+    let (what, near) = match what.strip_suffix(NEAR) {
+        Some(what) => (what.trim(), true),
+        None => (what, false),
+    };
     let (kind, words) = match what.split_once(char::is_whitespace).unwrap_or((what, "")) {
         (kind @ ("thing" | "who" | "them"), words) => (kind, words),
         _ => ("thing", what),
@@ -1201,8 +1208,7 @@ fn finds(what: &str, now_us: u64, since_us: u64) -> pai_thought::describe::New {
         anybody: true,
         others: true,
         twice: false,
-        // `--found` doesn't say it, so a thing beside an arm alone waits here where the lamp begins at once: too late, never too soon.
-        near: false,
+        near,
         forgot_us: 0,
     }
 }
@@ -1420,6 +1426,29 @@ mod tests {
         }
     }
 
+    /// With somebody there, who comes to its desk begins one and who passes elsewhere is told with the next.
+    #[tokio::test]
+    async fn who_comes_to_its_desk_begins_one_and_who_passes_does_not() {
+        for (what, begins) in [("who came, a man [near]", true), ("who came, a man", false)] {
+            // A second one comes into view just before the look, as the eyes have it too.
+            let of: Vec<_> = (0..120)
+                .map(|at_s| {
+                    let mut world = world(at_s, "fresh", false);
+                    if at_s >= 35 {
+                        let second = json!({"track": "t-2", "visit": {"id": "v-2"}, "facing": false, "turned": "away"});
+                        world["b"]["people"].as_array_mut().unwrap().push(second);
+                        world["b"]["people_in_view"] = json!(2);
+                    }
+                    world
+                })
+                .collect();
+            let looks = [20, 40, 60, 80, 100];
+            let counted = count_found_as(what, of, &["nothing"], &looks, Some(&[36])).await;
+            let looked = began(&counted).iter().any(|(_, word)| *word == "looked");
+            assert_eq!(looked, begins, "{what}: {:?}", began(&counted));
+        }
+    }
+
     /// Where nobody has been since the look before, a find begins none, and is counted. Once somebody has been there it does as ever.
     #[tokio::test]
     async fn a_find_in_a_room_where_nobody_was_begins_none() {
@@ -1585,6 +1614,9 @@ mod tests {
             ("smiles at you".to_owned(), true, false)
         );
         assert_eq!(of("thing a cup"), ("a cup".to_owned(), true, false));
+        let near = finds("who came, a man [near]", 9, 5);
+        assert_eq!((near.what.as_str(), near.near), ("came, a man", true));
+        assert!(!finds("who came, a man", 9, 5).near);
         assert!(finds("thing new, a cup", 9, 5).first && !finds("thing moved, a cup", 9, 5).first);
         assert_eq!(of("two cups"), ("two cups".to_owned(), true, false));
         assert_eq!(of(""), ("something new here".to_owned(), true, false));
