@@ -9,8 +9,8 @@
 A row is four pictures of one camera, and what happened in it is known:
 - **drawn,** from the pictures of `in_fields.py`: a box comes and stays, comes and is gone again, is gone, is moved, a screen is lit; somebody comes, leaves, comes and leaves again; and rows in which somebody only moves
 - **`--films`,** desk films with a sheet (`NAME.mp4`, `NAME.csv`: from,until,kind,...): the pictures at 0, 10, 20 and 30 s, closer in one that is shorter; those in which somebody comes or leaves by the sheet
-**`three`:** `fields_short.md`, today's look without its lines on danger, asked of 1 and 2, of 2 and 3, of 3 and 4. Two pictures that are the very same aren't asked of, as on the lamp. **`three again`:** the same once more, so that what it finds now and then is told from what it knows. **`one`** and **`each`:** all four at once, by Look-up's two pages: `a_while.md`, a line for each thing and each time, and
-`a_while_each.md`, gone through one after the other. Asked once each, as the lamp would.
+**`three`:** `fields_short.md`, today's look without its lines on danger, asked of 1 and 2, of 2 and 3, of 3 and 4. Two pictures that are the very same aren't asked of, as on the lamp. **`three again`:** the same once more, so that what it finds now and then is told from what it knows. **`one`** and **`each`:** all four at once, `one` as one story by `while.md`, a line for each thing with the first picture that shows it, and
+`each` by Look-up's `a_while.md`, gone through one after the other. Asked once each, as the lamp would.
 
 **Bars, set on 31 December, 15:20, before any call:**
 | | |
@@ -42,7 +42,7 @@ import in_fields
 from over_a_while import AGO, ONE
 
 AT_ONCE, TODAY = 4, in_fields.PROMPTS["short"]
-PAGES = {"one": in_fields.HERE / "a_while.md", "each": in_fields.HERE / "a_while_each.md"}
+PAGES = {"one": in_fields.HERE / "while.md", "each": in_fields.HERE / "a_while.md"}
 WAYS, FLOOR = ("three", "one", "three again", "each"), 10
 OS = in_fields.HERE.parents[2]
 # (the four pictures, what happens: (what, how, the first picture that shows it))
@@ -112,7 +112,7 @@ def events_of_a_look(answer, n):
 
 
 def events_of_a_while(answer):
-    """The same of a look over all four, by either page: with one `changed:` its lines have no picture's number, 0; with three each belongs to its own picture. None where it can't be read."""
+    """The same of a look over all four, by either page: with one `changed:` its lines say the picture's number themselves, 0 if they don't; with three each belongs to its own picture. None where it can't be read."""
     parts = re.split(r"^\W*changed\W*?:\W*(yes|no)\b", answer, flags=re.I | re.M)
     blocks = [(parts[k].lower(), parts[k + 1]) for k in range(1, len(parts), 2)]
     if len(blocks) not in (1, 3):
@@ -125,7 +125,8 @@ def events_of_a_while(answer):
                 continue
             if how not in (*in_fields.HOW, "came", "left"):
                 return None
-            out.append((what.lower(), how, n if len(blocks) == 3 else 0, said.strip()))
+            at = re.search(r"\bpictures? *(\d)", said, re.I)
+            out.append((what.lower(), how, n if len(blocks) == 3 else int(at[1]) if at else 0, said.strip()))
     return out
 
 
@@ -257,8 +258,8 @@ def verdict(lines, many):
 def test():
     four = lambda *said: "changed: yes\n" + "\n".join(said) + "\ndoing: they type\nseen: A desk."  # noqa: E731
     assert events_of_a_while("changed: no") == [] and events_of_a_while("nothing") is None and events_of_a_while(four("thing: a box")) is None
-    said = events_of_a_while(four('thing: "new, a red box at the left"', "**thing:** gone, the red box", "who: no"))
-    assert [one[:3] for one in said] == [("thing", "new", 0), ("thing", "gone", 0)] and told(four("who: no")) == "doing: they type seen: A desk.", said
+    said = events_of_a_while(four('thing: "new, a red box at the left"', "**thing:** gone, the red box, picture 4", "who: no"))
+    assert [one[:3] for one in said] == [("thing", "new", 0), ("thing", "gone", 4)] and told(four("who: no")) == "doing: they type seen: A desk.", said
     # Gone through one by one: a "no" ends only its own picture.
     said = events_of_a_while("changed: yes\nthing: new, a red box\nwho: no\nchanged: no\nthing: no\nwho: no\nchanged: yes\nthing: gone, the red box\nwho: no\ndoing: no\nseen: a desk")
     assert [one[:3] for one in said] == [("thing", "new", 2), ("thing", "gone", 4)] and events_of_a_while("changed: no\nchanged: no\nseen: x") is None, said
