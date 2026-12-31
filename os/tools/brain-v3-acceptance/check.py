@@ -62,8 +62,8 @@ SCENES += ("act-sounds", "act-sounds-talk", "act-sounds-stop")
 SCENES += ("see-says", "see-unwatched")
 SCENES += ("first-minute", "first-minute-there")
 SCENES += ("come-back", "come-back-told", "once-back", "once-music", "once-away", "once-thing", "made-returns", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "skill-yes")
-SCENES += ("memory-put-right", "words-of-harm", "forget-everything", "unplug-asks")
-SCENES += ("asked-from-then-on",)
+SCENES += ("memory-put-right", "words-of-harm", "forget-everything", "forget-everything-anew", "forget-everything-meanwhile", "unplug-asks")
+SCENES += ("asked-from-then-on", "asked-from-then-on-anew")
 SCENES += ("known-next-morning",)
 SCENES += ("thought-hello-waits",)
 SCENES += ("thought-acts-first", "thought-theirs-first")
@@ -9245,6 +9245,34 @@ def scene_forget_everything(messages, report, args, requests):
     if report.check(bool(kept), "record-there", f"{len(kept)} lines in the day's record"):
         bad = sum(word in text.lower() for text in kept)
         report.check(not bad, "record-lets-go", f"{bad} of {len(kept)} lines of the record still have it")
+
+
+def world_begun(messages, report, times):
+    """Whether `pai-world` really ended and began anew so often: else the play shows nothing."""
+    lived = len(lives(messages, "world/state"))
+    report.check(lived == times + 1, "begun-anew", f"the world had {lived} lives, {times + 1} wanted")
+
+
+def scene_forget_everything_anew(messages, report, args, requests):
+    """The same with the world killed right behind it."""
+    world_begun(messages, report, 1)
+    scene_forget_everything(messages, report, args, requests)
+
+
+def scene_forget_everything_meanwhile(messages, report, args, requests):
+    """The same with the world gone while everything goes: nobody tells it, and its own last list still has their words."""
+    world_begun(messages, report, 1)
+    gone, worlds = on(messages, "memory/forgot"), [m.at_us for m in on(messages, "world/state")]
+    at = max((m.at_us for m in gone if m.payload.get("person")), default=0)
+    around = [(a, b) for a, b in zip(worlds, worlds[1:]) if a < at < b and b - a > 2_000_000]
+    report.check(bool(around), "forgot-meanwhile", "it went while the world was silent" if around else "the world was there as it went: this play doesn't show the case")
+    scene_forget_everything(messages, report, args, requests)
+
+
+def scene_asked_from_then_on_anew(messages, report, args, requests):
+    """The same with the world killed twice: while the wish holds, and once it is taken back."""
+    world_begun(messages, report, 2)
+    scene_asked_from_then_on(messages, report, args, requests)
 
 
 def scene_unplug_asks(messages, report, args, requests):

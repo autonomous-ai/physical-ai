@@ -1415,7 +1415,7 @@ def world_gap(number):
 
 # When `pai-world` ends and begins anew, by the number: never, and at the worst moments for what it has just taken in. On a lamp it is back after
 # two seconds (`RestartSec`).
-WORLD_ANEW = ("never", "behind a line", "in a line", "a line meanwhile", "behind a knock", "behind a forget")
+WORLD_ANEW = ("never", "behind a line", "in a line", "a line meanwhile", "behind a knock", "behind a forget", "a forget meanwhile")
 
 
 def world_anew(number):
@@ -1425,10 +1425,10 @@ def world_anew(number):
     events = [(4, "arrive"), (5, "another arrives"), (7, "sit"), (13, "say Hey Lamp, it is Ana's birthday on Friday."), (26, f"say {others[0]}"), (34, "knock"),
               (60, f"say {others[2]}"), (70, "knock"), (84, "say Hey Lamp, what did I tell you about Friday?"), (104, "end")]
     events.append((42, f"speak 46 {others[1]}") if how == "in a line" else (42, f"say {others[1]}"))
-    begins = {"behind a line": 42.3, "in a line": 44, "a line meanwhile": 41, "behind a knock": 34.3, "behind a forget": 51}.get(how)
+    begins = {"behind a line": 42.3, "in a line": 44, "a line meanwhile": 41, "behind a knock": 34.3, "behind a forget": 51, "a forget meanwhile": 48.2}.get(how)
     if begins:
-        events.append((begins, "restart pai-world 2"))
-    if how == "behind a forget":
+        events.append((begins, f"restart pai-world {4 if how == 'a forget meanwhile' else 2}"))
+    if how.endswith(("a forget", "a forget meanwhile")):
         events.append((48, "say Hey Lamp, forget about the bicycle."))
     turns = [{"role": "user", "when": "what did I tell you about Friday", "first_ms": 400, "say": "That it is Ana's birthday."},
              {"role": "user", "when": "birthday on Friday", "first_ms": 400, "say": "How lovely, a party!"},
@@ -1436,7 +1436,7 @@ def world_anew(number):
              {"again": True, "first_ms": 300, "say": "Okay."}]
     said = [(26, others[0]), (46 if how == "in a line" else 42, others[1]), (60, others[2])]
     cases = [{"how": how, "gone_s": begins, "lines": [{"at_s": at_s, "words": words} for at_s, words in said], "knocks": [34, 70],
-              "forgotten": "lock the bicycle" if how == "behind a forget" else None, "asks": "what did i tell you about friday", "answer": "that it is ana's birthday"}]
+              "forgotten": "lock the bicycle" if "forget" in how else None, "asks": "what did i tell you about friday", "answer": "that it is ana's birthday"}]
     asked = [{"ends": f'said: "{words}"', "again": True, "first_ms": 300, "every_ms": 10, "say": "person"} for words in others]
     return events, ASKED_FIRST + turns, cases, None, [{"again": True, "first": "these are your skills, each with what it is for", "first_ms": 300, "say": "none"},
                                        {"again": True, "first_ms": 300, "every_ms": 5, "say": CALM_DESK}], asked + [{"again": True, "first_ms": 200, "every_ms": 10, "say": "person"}]

@@ -452,6 +452,10 @@ SCENES = {
     # Everything about somebody it knows, forgotten once they said yes to its question (contract 0.297).
     "forget-everything": dict(file="forget-everything.scene", at="10:00", speed=1, record=True,
                               run=LOOP + ("--mind-script", FORGET_ALL_MIND, "--thought-script", SEAM_NOBODY_THOUGHT)),
+    "forget-everything-anew": dict(file="forget-everything-anew.scene", at="10:00", speed=1, record=True,
+                              run=LOOP + ("--mind-script", FORGET_ALL_MIND, "--thought-script", SEAM_NOBODY_THOUGHT)),
+    "forget-everything-meanwhile": dict(file="forget-everything-meanwhile.scene", at="10:00", speed=1, record=True,
+                              run=LOOP + ("--mind-script", FORGET_ALL_MIND, "--thought-script", SEAM_NOBODY_THOUGHT)),
     # It asks before it folds up to turn itself off (contract 0.320). Nobody is there to turn it off, so it says that it couldn't.
     # The owner's word on the skills (27 Dec): two of them whole, with the model that picks them scripted.
     "skill-light-scenes": dict(file="skill-light-scenes.scene", at="10:00", speed=1,
@@ -469,6 +473,8 @@ SCENES = {
                              run=LOOP + ("--mind-script", MEMORY_RIGHT_MIND, "--thought-script", THOUGHT_NOTE)),
     # What he asks of the lamp from now on is kept, told to the talk and the stream, and taken back (contract 0.263).
     "asked-from-then-on": dict(file="asked-from-then-on.scene", at="10:00", speed=1, record=True,
+                               run=LOOP + ("--mind-script", ASKED_MIND, "--thought-script", THOUGHT_NOTE)),
+    "asked-from-then-on-anew": dict(file="asked-from-then-on-anew.scene", at="10:00", speed=1, record=True,
                                run=LOOP + ("--mind-script", ASKED_MIND, "--thought-script", THOUGHT_NOTE)),
     # Words of self-harm that no voice marked are found by the mind, which says the line with a place to turn (0.186).
     "words-of-harm": dict(file="words-of-harm.scene", at="10:00", speed=1, record=True,
@@ -635,7 +641,7 @@ SCENES = {
                                run=("--brain", "--thought-script", THOUGHT_TALK, "--mind-script", THOUGHT_REPLY_OVER)),
 }
 # The scenes of the stream: their checks read its scripted model's requests too.
-STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "door-", "first-", "seam-", "repeat-", "mind-", "come-", "once-", "made-forgets")) or name in ("night-rest", "sleep-wakes", "skill-light-out", "made-world-gap", "made-world-anew", "made-returns", "made-airs", "made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night", "asked-from-then-on", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "known-next-morning", "skill-yes", "forget-everything", "unplug-asks"))
+STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "door-", "first-", "seam-", "repeat-", "mind-", "come-", "once-", "made-forgets")) or name in ("night-rest", "sleep-wakes", "skill-light-out", "made-world-gap", "made-world-anew", "made-returns", "made-airs", "made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night", "asked-from-then-on", "asked-from-then-on-anew", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "known-next-morning", "skill-yes", "forget-everything", "forget-everything-anew", "forget-everything-meanwhile", "unplug-asks"))
 # A Unix socket's name holds 103 bytes on a Mac, its folder's with it. The longest a lamp makes is where `pai-act` takes
 # the answer of its longest-named service. Past that a part can't ask, and may say little of it: "do the work yourself"
 # ended `unavailable` (26 Dec), and `pai-thought` got no picture and said "0 given" (24 Dec).
