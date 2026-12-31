@@ -169,6 +169,7 @@ THOUGHT_TOOLS = os.path.join(SCENE_FILES, "thought-tools.thought.json")
 THOUGHT_LOOK_STAYS = os.path.join(SCENE_FILES, "thought-look-stays.thought.json")
 COME_BACK = LOOP + ("--mind-script", os.path.join(SCENE_FILES, "come-back.model.json"),
              "--thought-script", os.path.join(SCENE_FILES, "come-back.thought.json"))
+COME_AND_GO = LOOP + ("--thought-script", os.path.join(SCENE_FILES, "come-and-go.thought.json"))
 COME_BACK_TOLD = LOOP + ("--mind-script", os.path.join(SCENE_FILES, "come-back-told.model.json"),
                          "--thought-script", os.path.join(SCENE_FILES, "come-back-told.thought.json"))
 ONCE_MUSIC = LOOP + ("--mind-script", os.path.join(SCENE_FILES, "once-music.model.json"),
@@ -333,6 +334,7 @@ SCENES = {
                         run=("--brain", "--thought-script", REPEAT_QUIET, "--mind-script", REPEAT_LONG)),
     "seam-looks-line": dict(file="seam-looks-line.scene", at="10:00", speed=1,
                             run=LOOP + ("--thought-script", SEAM_LOOKS_THOUGHT)),
+    "come-and-go": dict(file="come-and-go.scene", at="10:00", speed=1, run=COME_AND_GO),
     "come-back": dict(file="come-back.scene", at="10:00", speed=1, owner="Ana", run=COME_BACK),
     "come-back-told": dict(file="come-back-told.scene", at="10:00", speed=1, owner="Ana", run=COME_BACK_TOLD),
     "once-back": dict(file="once-back.scene", at="10:00", speed=1, owner="Ana", run=COME_BACK_TOLD),
