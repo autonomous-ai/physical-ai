@@ -12135,7 +12135,6 @@ fn an_entry_gives_back_what_its_source_said() {
     let mut said = verdict("l-1", false, true, T0 + 2 * S);
     said["kind"] = json!("stop");
     said["care"] = json!(true);
-    said["name_confirmed"] = json!(true);
     said["ended_us"] = json!(T0 + S);
     run.feed(Input::Verdict, "mind", T0 + 2 * S, said.clone());
     let list = run.world.happened();
@@ -12144,6 +12143,8 @@ fn an_entry_gives_back_what_its_source_said() {
     let mut its = heard.as_line().unwrap();
     its.seen_by = None;
     assert_eq!(its, read(&line));
+    // How long the voice held the line's sound is no part of what happened.
+    said["waited_ms"] = json!(0);
     let judged = heard.as_verdict().unwrap();
     assert_eq!(judged, serde_json::from_value(said).unwrap());
 
