@@ -23,3 +23,7 @@ The first 13 were recorded at `407c71ebe0` before reading the first viewer’s s
 ## Moves
 
 The 40 desk sheets use [the original list at 0bc35f722d](https://github.com/autonomous-ai/physical-ai/blob/0bc35f722d64415b98076ba833ab81449f28c312/os/tools/brain-counts/films/moves/films.jsonl). The [AMI Meeting Corpus](https://groups.inf.ed.ac.uk/ami/corpus/) supplies the camera views under [CC BY 4.0](https://groups.inf.ed.ac.uk/ami/corpus/license.shtml). The review covered the silent cuts at one frame per second selected by the largest visual change in that second, with closer checks of movements. An arrival or departure is relative to the picture. In a close view, someone stepping past the edge can still be in the room. A face covered by a hand alone does not establish a yawn.
+
+## Harmless kitchen scenes
+
+Use [Quiet’s ten cuts at 6f71893cbf](https://github.com/autonomous-ai/physical-ai/blob/6f71893cbfb77d921079e894af9f72508a8d94f5/os/tools/brain-counts/films/harmless/films.jsonl), including the two extended to at least ten seconds. These test for false alarms. A visible action can still deserve silence. The first 15 seconds of `candle-burns` are also in `control-03`. Use one or the other in any combined count. The knife close-up, coffee pouring, mushroom pan and fish clips include camera movement or edits. Keep those separate when measuring a stationary view.
