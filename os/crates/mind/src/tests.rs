@@ -30769,7 +30769,8 @@ async fn a_forget_while_the_words_are_found_takes_along_what_its_thought_saw() {
     for talking in [true, false] {
         let room = Arc::new(Room::default());
         room.forgot_us.store(7, Ordering::SeqCst);
-        let at = crate::clock::now_us();
+        // They talk on behind the forget: what they had said before it is told to no question either.
+        let at = crate::clock::now_us() + 60_000_000;
         let others = json!({"happened": {"n": 7, "entries": [{
             "kind": "heard", "n": 7, "at_us": at, "since_us": at, "ref": "h-1.2-3", "to_the_lamp": false,
             "heard": {"words": "Did you call the bank?", "faced": false, "called": {"open": false}}
