@@ -863,9 +863,9 @@ first answer for each case.
 
 ## The page of what was
 
-A thought is told the last ten minutes whole and what was before them by its page (`WHOLE_US`). Once the
+A thought is told the last ten minutes whole, or as many of them as fit in 9,000 characters, and what was before them by its page (`WHOLE_US`). Once the
 oldest entry lies twenty minutes back, a second call writes the page's next piece from those more than ten back, at least
-4 at once, and the newest 4 always stay. The same when the entries as they are sent pass 15,000 characters (`SENT_CHARS`, the thoughts' own records not among them): then it takes all but the
+4 at once, and the newest 4 always stay. The same when the entries as they are sent pass 9,000 characters (`SENT_CHARS`, the thoughts' own records not among them): then it takes all but the
 newest 4 entries, what happened in them included. Entries in which nothing happened
 leave without a question and without a line. It's swapped in at a
 quiet moment, with no step running and no change waiting, and what it holds is then told by it alone. A failed

@@ -71,8 +71,8 @@ pub const SUMMARY_WITHIN: Duration = Duration::from_secs(30);
 /// The size of what is kept of all that happened, in characters, past which the oldest goes ([`Stream::keep_to_room`]).
 pub const LONG_CHARS: usize = 24_000;
 /// The size of the entries as they are sent, in characters, past which the older go on the page. It was 24,000 with the thoughts' own records in it, which nobody is sent: a
-/// busy hour's text went three minutes back (#13392, 1 January). A shorter text wants more pages: at 9,000, 15,000 and 24,000 a lamp's hour costs a card about the same, and with these ten minutes fit.
-pub const SENT_CHARS: usize = 15_000;
+/// busy hour's text went three minutes back, and by this one it's six. A longer text is read anew by each thought, a shorter one wants more pages: near 9,000 a lamp's hour costs a card least (#13392, 1 January).
+pub const SENT_CHARS: usize = 9_000;
 /// The newest exchanges kept as they are when the older ones are summarised.
 pub const KEEP_EXCHANGES: usize = 4;
 /// How far back a thought is told everything as it was. What is older goes on the page once the oldest lies twice as far back, so that one call takes ten minutes at once.
