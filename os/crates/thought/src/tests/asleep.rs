@@ -148,7 +148,7 @@ async fn asleep_it_asks_nothing_and_wakes_in_the_look_somebody_comes_in() {
     assert!(!words.contains("couldn't"), "{words}");
 }
 
-/// What they asked of it is read once for each list, and only a plain "no" lets it sleep.
+/// What they asked of it is read once for each list, and only a list of which every line holds lets it sleep.
 #[tokio::test]
 async fn what_they_asked_of_it_is_asked_about_once() {
     let fails = Turn {
@@ -156,11 +156,11 @@ async fn what_they_asked_of_it_is_asked_about_once() {
         ..Turn::says(&[])
     };
     for (turn, sleeps) in [
-        (Turn::says(&["none is about that: no"]), true),
-        (Turn::says(&["the first one is: yes"]), false),
+        (Turn::says(&["Ana: Call me: holds"]), true),
+        (Turn::says(&["Ana: Call me: awake"]), false),
         (fails, false),
     ] {
-        let (model, mut stream) = stream(vec![turn, Turn::says(&["no"])]);
+        let (model, mut stream) = stream(vec![turn, Turn::says(&["Ana: Call me: holds"])]);
         let alone = nobody(json!({}));
         assert!(!stream.sleeps(LONG_US - 1, &alone, Some("- Ana: Call me Doctor.")));
         assert_eq!(model.asked().len(), 0, "not before it is time");
@@ -191,7 +191,10 @@ async fn what_they_asked_of_it_is_asked_about_once() {
 /// Forgotten, the list it was answered for is nowhere any more, and the next one is asked about anew.
 #[tokio::test]
 async fn a_forget_lets_go_of_what_they_asked() {
-    let (model, mut stream) = stream(vec![Turn::says(&["no"]), Turn::says(&["yes"])]);
+    let (model, mut stream) = stream(vec![
+        Turn::says(&["Ana: Call me: holds"]),
+        Turn::says(&["Ana: Call me: awake"]),
+    ]);
     let (alone, asked) = (nobody(json!({})), "- Ana: Call me Doctor.");
     for sleeps in [true, false] {
         for look in 0..20 {

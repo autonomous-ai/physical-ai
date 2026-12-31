@@ -5412,7 +5412,10 @@ impl Stream {
             );
         }
         match answer {
-            Ok(text) => self.sleep.known = Some((asking.asked, crate::sleep::may(&text))),
+            Ok(text) => {
+                let may = crate::sleep::may(&text, &asking.asked);
+                self.sleep.known = Some((asking.asked, may));
+            }
             Err(why) => {
                 // A whole night awake costs what one did before: whoever counts nights finds it by this (Reviewer 6 on #13331, 31 December).
                 eprintln!(

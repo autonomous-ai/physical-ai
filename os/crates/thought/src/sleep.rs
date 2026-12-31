@@ -40,7 +40,13 @@ pub(crate) fn nobody_for_long(view: &View, now_us: u64) -> bool {
         .is_some_and(|sign| now_us.saturating_sub(sign) >= NOBODY_FOR.as_micros() as u64)
 }
 
-/// The question whether something of `asked`, the list of what they asked of it, keeps it awake.
+/// The lines of the list, one a wish.
+fn lines(text: &str) -> usize {
+    text.lines().filter(|line| !line.trim().is_empty()).count()
+}
+
+/// The question whether something of `asked`, the list of what they asked of it, keeps it awake. Line by line: asked of them all together it kept itself awake for "call me Captain"
+/// in 22 of 24, or slept while it was to watch the front door (prints 4697 and 4706 on #13331, 31 December).
 pub(crate) fn ask(asked: &str) -> Ask {
     let messages: Vec<Value> = vec![json!({"role": "user",
         "content": PROMPT.trim().replacen("ASKED", asked.trim(), 1)})];
@@ -48,15 +54,23 @@ pub(crate) fn ask(asked: &str) -> Ask {
         messages,
         ..Ask::default()
     }
-    .of("whether something they asked keeps it awake", 200)
+    // A few words for each.
+    .of(
+        "whether something they asked keeps it awake",
+        40 * lines(asked) as u32,
+    )
 }
 
-/// Whether it may sleep, by `answer`: only a plain "no" as its last word lets it.
-pub(crate) fn may(answer: &str) -> bool {
-    let last = answer
-        .split(|c: char| !c.is_alphabetic())
-        .rfind(|word| !word.is_empty());
-    last.is_some_and(|word| word.eq_ignore_ascii_case("no"))
+/// Whether it may sleep, by the `answer` to the list `asked`: only with a line for each of theirs, each of which ends in "holds". In doubt it stays awake: that costs a night of
+/// thinking, and the other breaks a promise.
+pub(crate) fn may(answer: &str, asked: &str) -> bool {
+    let last = |line: &str| {
+        let mut words = line.split(|c: char| !c.is_alphabetic());
+        let word = words.rfind(|word| !word.is_empty())?;
+        Some(word.to_lowercase())
+    };
+    let said: Vec<_> = answer.lines().filter_map(last).collect();
+    said.len() >= lines(asked) && said.iter().all(|word| word == "holds")
 }
 
 /// What the stream keeps of it.
@@ -85,16 +99,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_a_plain_no_lets_it_sleep() {
+    fn it_sleeps_only_where_every_line_of_theirs_holds() {
+        let asked = "- Ana: Call me Doctor.\n- Ben: Keep the light on.\n";
         for (answer, sleeps) in [
-            ("None of these is about that: no", true),
-            ("The light stays on by itself. \"No\".", true),
-            ("1 asks me to stay awake: yes", false),
-            ("no, wait, the first one does: yes.", false),
-            ("nothing", false),
+            ("Ana: Call me: holds\nBen: Keep the: holds", true),
+            (
+                "Call me Doctor — **holds**.\n\nKeep the light — Holds",
+                true,
+            ),
+            ("Ana: Call me: holds\nBen: Keep the: awake", false),
+            // One of them is missing, or there is another word at its end.
+            ("Ana: Call me: holds", false),
+            ("Ana: Call me: holds\nBen: Keep the: holds, I think", false),
             ("", false),
         ] {
-            assert_eq!(may(answer), sleeps, "{answer}");
+            assert_eq!(may(answer, asked), sleeps, "{answer}");
         }
     }
 }

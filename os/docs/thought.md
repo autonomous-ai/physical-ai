@@ -1043,7 +1043,7 @@ This is another sleep than the one above: its eyes and ears stay open, or it cou
 - **It stays awake** for what is left to do: a talk, what it owes somebody, what it was asked to do once, work somebody asked for, a skill it has just begun, a wake-up call that nobody has answered.
   A thought under way ends as it would, and none follows.
 - **What they asked of it holds here too.** "Don't fall asleep by yourself" is a wish like any other ([0.263](contract/0.263.md)), and no program reads its sense: with anything on that list its
-  model is asked once whether something on it keeps it awake (`thought/sleep.md`), and again only as the list is another. With no answer, or before memory has said what they asked, it stays awake.
+  model is asked once, line by line, whether it holds while the lamp sleeps or keeps it awake (`thought/sleep.md`; one `awake`, a line left out or an answer that can't be read, and it stays awake), and again only as the list is another. With no answer, or before memory has said what they asked, it stays awake.
 - **Asleep** no thought, no skill, no question of what it waits for and no summary begins. `mind/state` says `thinking: false`, `why: asleep`. What has been set
   rings as ever, as that isn't the thinking's. What happens is kept and told with the next thought.
 - **The small look goes on**, as awake: where nothing changes it asks nothing. Whoever sits down as an arm and a sleeve is seen by it alone.
