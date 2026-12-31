@@ -1858,6 +1858,7 @@ fn run(args: Args) -> Result<(), String> {
                     fresh.hurts(&hurt);
                 }
                 fresh.safe.extend(describer.sees_no_more());
+                fresh.none.extend(describer.sees_none());
                 if let Err(error) = kept.and_then(|()| seen.tick(wall_ms)) {
                     eprintln!("pai-thought: the day's descriptions: {error}");
                 }
@@ -2112,7 +2113,7 @@ fn run(args: Args) -> Result<(), String> {
                 if cost.asked + cost.written + cost.same + cost.failed + cost.unasked > 0 {
                     eprintln!(
                         "pai-thought: descriptions in the last minute: {} asked, {} written, {} \
-                         the same, {} failed, {} as somebody turned to it, {} before their time as much had changed, {} at a danger once more, {} once more beside a still picture, {} of a place it kept no picture of, {} with no word of how it stood, the longest \
+                         the same, {} failed, {} as somebody turned to it, {} before their time as much had changed, {} at a danger once more of {} told of, {} once more beside a still picture, {} of a place it kept no picture of, {} with no word of how it stood, the longest \
                          {} ms, {} not asked as nothing else was there",
                         cost.asked,
                         cost.written,
@@ -2121,6 +2122,7 @@ fn run(args: Args) -> Result<(), String> {
                         cost.turned,
                         cost.at_once,
                         cost.doubted,
+                        cost.dangers,
                         cost.once_more,
                         cost.new_place,
                         cost.unplaced,

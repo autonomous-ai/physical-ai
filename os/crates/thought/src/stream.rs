@@ -830,6 +830,8 @@ pub struct Fresh {
     pub unsaid: Vec<String>,
     /// The dangers that a look no longer found ([`crate::describe::Describer::sees_no_more`]).
     pub safe: Vec<String>,
+    /// Those of them that would hurt nobody at all ([`crate::describe::Describer::sees_none`]).
+    pub none: Vec<String>,
     /// Somebody turned to the lamp, as the world tells it (`facing`): a turn that held, not a face that
     /// swept past.
     pub turned: bool,
@@ -3783,26 +3785,26 @@ impl Stream {
         self.let_go_of_step("stopped")
     }
 
-    /// What a look had called a danger was none by the next one, or is over (`safe`). What was told of it says so from then on, and it begins no thought; one that is under way with it is let go, with whatever it
+    /// What a look had called a danger was none by the next one, or is over (`none`). What was told of it says so from then on, and it begins no thought; one that is under way with it is let go, with whatever it
     /// would have called out.
-    fn is_no_danger(&mut self, safe: &[String]) -> Option<Out> {
+    fn is_no_danger(&mut self, none: &[String]) -> Option<Out> {
         for past in &mut self.past {
             if let What::Looked(text, hurts) = &mut past.what
-                && hurts.as_ref().is_some_and(|told| safe.contains(told))
+                && hurts.as_ref().is_some_and(|told| none.contains(told))
             {
-                text.push_str(" You looked there once more: nobody would be hurt.");
+                text.push_str(" You looked there once more, and nobody would be hurt now.");
                 *hurts = None;
             }
         }
         let since_us = self.conversation.until_us();
         let is_new = |past: &Happening| since_us.is_none_or(|after| past.came_us > after);
-        self.danger_waits &= safe.is_empty()
+        self.danger_waits &= none.is_empty()
             || (self.past.iter())
                 .any(|past| is_new(past) && matches!(past.what, What::Looked(_, Some(_))));
         let running = self.running.as_ref()?;
         // Told of several, it may be calling out this one: it is let go too, and the next begins at once with those that still stand.
         let mut told = running.hurts.iter().flat_map(|hurts| hurts.lines());
-        let gone = told.any(|told| safe.iter().any(|safe| safe == told));
+        let gone = told.any(|told| none.iter().any(|none| none == told));
         gone.then(|| self.let_go_of_step("no_danger"))?
     }
 
@@ -7222,7 +7224,7 @@ impl Stream {
             request.observe(view.works.as_ref(), &fresh.did, now_us);
         }
         let safe = std::mem::take(&mut fresh.safe);
-        out.extend(self.is_no_danger(&safe));
+        out.extend(self.is_no_danger(&std::mem::take(&mut fresh.none)));
         let over = (self.for_room).take_if(|kept| warns_no_more(&mut kept.say, &safe));
         for kept in (over.into_iter())
             .chain(
