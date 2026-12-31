@@ -29,6 +29,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+mod replayed;
+
 const USAGE: &str = "usage: pai-thought --bus-root ABSOLUTE_DIR [--second-config FILE] [--models FILE] [--model NAME] [--model-base URL] [--opening FILE]... [--seen-dir DIR] [--clock-file FILE --boot-id ID] [--pictures N]\n\
   --second-config  the voice's second.json: the relay's address and the key's file\n\
   --models         the owner's door (default /etc/pai/models): PROGRAM MODEL [BASE] lines over the robot's own\n\
@@ -935,9 +937,18 @@ fn view(
         .and_then(|message| message.parse::<Online>().ok())
         .and_then(|online| online.online);
     (known.online, known.world) = (online, world.is_some());
-    let mut view = stream::view(world.as_ref(), online);
-    let act = (bus.latest(pai_msgs::ActNow::TOPIC).ok().flatten())
-        .filter(|act| !act.expired)
+    let act = bus.latest(pai_msgs::ActNow::TOPIC).ok().flatten();
+    view_of(world.as_ref(), online, act.as_ref())
+}
+
+/// The same from what was last said: a recorded hour has no bus ([`replayed`]).
+fn view_of(
+    world: Option<&Value>,
+    online: Option<bool>,
+    act: Option<&Message>,
+) -> (View, Option<pai_msgs::ActNow>) {
+    let mut view = stream::view(world, online);
+    let act = (act.filter(|act| !act.expired))
         .and_then(|act| Some((act.header.at_us, act.parse::<pai_msgs::ActNow>().ok()?)));
     let act = act.filter(|(_, act)| act.check().is_ok());
     let acts = act.as_ref().map(|(_, act)| act.clone());
@@ -980,6 +991,9 @@ fn run_mark(boot: &str, wall_ms: u64) -> String {
 fn main() -> ExitCode {
     // A line of its log never holds it up (`pai_ipc::log_relay`).
     let _log = pai_ipc::log_relay::guard();
+    if std::env::args().nth(1).as_deref() == Some("replay") {
+        return replayed::main(std::env::args().skip(2));
+    }
     let args = match args(std::env::args().skip(1)) {
         Ok(args) => args,
         Err(why) => {
