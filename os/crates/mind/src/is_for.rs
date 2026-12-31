@@ -9,7 +9,7 @@
 //! A danger is for everybody who can hear it, and that is a question of its own beside it, of the wish alone: what comes of it if nobody
 //! hears it. In the first one's words it took nine dangers of ten away, and asked whether something is going wrong at this moment it
 //! took ten remarks of 44 for one, most of them on the air. Put so it took none of 68 (28 Dec).
-use crate::guest::{Answer, IN_DANGER, means_to_say};
+use crate::guest::{Answer, means_to_say};
 use crate::moment::quiet;
 use crate::{Mind, now};
 use serde_json::Value;
@@ -22,8 +22,8 @@ const HARM: &str = include_str!("harm.md");
 pub(crate) struct Asked {
     is_for: Answer,
     harm: Answer,
-    /// Its eyes saw that somebody will be hurt: whether the wish is of a danger, and whether somebody may be hurt by it.
-    looks: Option<(Answer, Answer)>,
+    /// Its eyes saw that somebody will be hurt.
+    hurts: bool,
 }
 
 /// Who is with it, what was said lately, and `wish`. None where somebody is there, or nobody can say.
@@ -49,52 +49,35 @@ fn told(wish: &str, lately: &str, world: &Value) -> Option<String> {
 }
 
 impl Mind {
-    /// Begins to ask it of `wish`, beside whatever else is looked up for it. `hurts`: its eyes saw that somebody will be hurt.
+    /// Begins to ask it of `wish`, beside whatever else is looked up for it. What its eyes said of who will be hurt (`hurts`) goes with
+    /// the question about harm alone.
     pub(crate) fn ask_is_for(
         &self,
         wish: &str,
-        hurts: bool,
+        hurts: Option<&str>,
         lately: &str,
         world: Option<&Value>,
     ) -> Option<Asked> {
         let told = told(wish, lately, world?)?;
         Some(Asked {
             is_for: self.guest_ask(IS_FOR, told),
-            harm: self.guest_ask(HARM, means_to_say(wish)),
-            looks: hurts.then(|| {
-                (
-                    self.guest_ask(IN_DANGER, means_to_say(wish)),
-                    self.ask_may_be_hurt(lately, wish),
-                )
-            }),
+            harm: self.guest_ask(HARM, means_to_say(wish, hurts)),
+            hurts: hurts.is_some(),
         })
     }
 
     /// Why it isn't said, if it isn't: nobody is here it is for, and no harm comes of it if nobody hears it. With no answer by `until` it
     /// isn't either, as nobody waits for it, and that is told as what it is: nobody has said then that nobody is here.
     /// Did its eyes see that somebody will be hurt, it is said then: a word to an empty room costs less than a fire nobody is told of.
-    /// Nor is one no enough for that: with a yes from both looks at a danger it is said, and only with a no from both as well it is
-    /// none. All of it goes by the wish alone, which may be about something else than what the eyes saw. So our Qwen let 61 warnings
-    /// of 62 out, one small worry of 40 and no remark of 40; told of the danger beside them, 34 and 30 of those (4598 and 4608 on #13270).
     pub(crate) async fn is_for_nobody(asked: Asked, until: Instant) -> Option<&'static str> {
         let (is_for, harm) = tokio::join!(
             Self::guest_word(asked.is_for, until),
             Self::guest_word(asked.harm, until)
         );
-        let why = match (is_for.as_deref(), harm.as_deref(), asked.looks) {
-            (Some("yes"), ..) | (_, Some("yes"), _) | (_, None, Some(_)) => None,
-            (is_for, _, Some((danger, hurt))) => {
-                let looks = tokio::join!(
-                    Self::guest_word(danger, until),
-                    Self::guest_word(hurt, until)
-                );
-                match (looks.0.as_deref(), looks.1.as_deref()) {
-                    (Some("yes"), Some("yes")) => None,
-                    (Some("no"), Some("no")) if is_for == Some("no") => Some(quiet::NO_DANGER),
-                    _ => Some(quiet::NO_VERDICT),
-                }
-            }
-            (Some("no"), Some("no"), None) => Some(quiet::NOBODY),
+        let why = match (is_for.as_deref(), harm.as_deref()) {
+            (Some("yes"), _) | (_, Some("yes")) => None,
+            (_, None) if asked.hurts => None,
+            (Some("no"), Some("no")) => Some(quiet::NOBODY),
             _ => Some(quiet::NO_VERDICT),
         };
         let word = |word: &Option<String>| word.clone().unwrap_or_else(|| "not known".into());
