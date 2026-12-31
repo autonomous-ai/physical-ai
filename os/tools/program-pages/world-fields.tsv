@@ -1,11 +1,11 @@
 # Each field of world/state, a line each: field, part, who says it (topics, or - and words), how often it changed in an hour, what it is.
 # The hour is 31 December 2026, 13:30 to 14:30, one lamp at a desk; . is a field that hour didn't have. world_fields.py makes os/docs/world-fields.md of it.
 people_in_view	now	humans/faces/tracked	684	Faces in view now
-known_in_view	now	humans/familiar	1	Of them, how many the eyes recognise: 0 or 1, never who
+known_in_view	now	humans/familiar humans/faces/tracked	1	Of them, how many the eyes recognise: 0 or 1, never who
 facing_lamp	now	humans/faces/tracked	494	Faces in view turned to the lamp
 someone_talking	now	hearing/line ears/classes	795	A person's line is being heard now, or ended within the last 2 s
-talking_to	now	hearing/line call/verdict	124	`lamp`, `each_other` or `unknown`: whom the newest line was for
-voices_recent	now	hearing/line call/verdict	18	1 if somebody said a line aloud in the last 60 s, else 0
+talking_to	now	hearing/line call/verdict humans/faces/tracked room/presence	124	`lamp`, `each_other` or `unknown`: whom the newest line was for
+voices_recent	now	hearing/line	18	1 if somebody said a line aloud in the last 60 s, else 0
 lamp_last_spoke_ms_ago	now	speaker/played voice/line voice/state	35710	How long ago the lamp's newest words ended
 lamp_last_spoke_kind	now	voice/line	3	What its last words were: an answer, a reminder, something else
 conversation_open	now	voice/state hearing/turn call/verdict	27	A turn is under way, the 20 s window after the lamp's words is open, or a call was let out within its 15 s carry
