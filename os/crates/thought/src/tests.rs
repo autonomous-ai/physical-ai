@@ -12780,13 +12780,20 @@ fn stale(speaking: bool, feel: &str) -> View {
 
 /// A stream that picked `stuffy-air` at 60 s, as somebody was speaking, and whose run said nothing for it.
 async fn air_found_no_room() -> (std::sync::Arc<Picks>, Stream) {
+    found_no_room_by(true).await
+}
+
+/// `by_the_world`: a fact says whether the air is so still; else its file has words alone.
+async fn found_no_room_by(by_the_world: bool) -> (std::sync::Arc<Picks>, Stream) {
     let mut air = skill(
         "stuffy-air",
         "Says that the air is stale.",
         &["stuffy"],
         false,
     );
-    air.seen = vec![("stuffy".into(), "air.feel".into())];
+    if by_the_world {
+        air.seen = vec![("stuffy".into(), "air.feel".into())];
+    }
     let water = skill("sip-of-water", "A hint to drink.", &[], false);
     let (model, mut stream) = Picks::stream(&["stuffy-air: they yawn"], &[air, water]);
     // Picked between two sentences: while one is under way no pick begins.
@@ -12944,19 +12951,22 @@ async fn a_skill_that_waits_for_room_is_let_go_once_its_reason_is_gone() {
 }
 
 /// While it waits, somebody asks the lamp the time and is answered, or it remarks on something: the air is as stale as before, so the skill goes on waiting. It
-/// doesn't begin between their question and its answer. A stop and a "wait" end it.
+/// doesn't begin between their question and its answer. A stop and a "wait" end it, and one told in words alone ends by any word: "for a head that has just come up" would praise
+/// somebody ten minutes later (Quiet 2 on #13392).
 #[tokio::test]
 async fn a_skill_that_waits_for_room_outlasts_whatever_is_said_meanwhile() {
     let mut asking = stale(false, "stuffy");
     asking.world["signals"] =
         json!({"line": {"line": "line-1", "since_us": 64_000_000, "text": "what time is it?"}});
-    for (what, waits) in [
-        ("an answer", true),
-        ("a remark", true),
-        ("a stop", false),
-        ("a wait", false),
+    for (what, by_the_world, waits) in [
+        ("an answer", true, true),
+        ("a remark", true, true),
+        ("a stop", true, false),
+        ("a wait", true, false),
+        ("an answer", false, false),
+        ("a remark", false, false),
     ] {
-        let (_, mut stream) = air_found_no_room().await;
+        let (_, mut stream) = found_no_room_by(by_the_world).await;
         let kind = match what {
             "a stop" => Some("stop"),
             "a wait" => Some("pause"),
