@@ -69,6 +69,19 @@ def journal(names, near=None):
     return lines
 
 
+TO_THE_VOICE = 14  # From the first words written to the voice's ask, ms, the middle on real lamps, whose record and journal go by one clock: 10 to 21 in 14 prints of 29 and 30 December.
+
+
+def by_one_clock(said, minds):
+    """The mind's times on the record's clock, and by how much they were off. A played list's record is stamped by another computer than the lamp's journal, 0.3 to 0.5 s apart (30 and 31 Dec):
+    each answer then stood as "before it begins 507 ms", and nothing was left for the model. Of fewer than five answers nobody can tell."""
+    behind = [minds[one["line"]][0] + minds[one["line"]][3] - one["ask"] for one in said if one["line"] in minds]
+    off = slow.middle(behind, 0.5) + TO_THE_VOICE if len(behind) >= 5 else 0
+    if abs(off) < 50:
+        return minds, 0
+    return {line: (began - off, *rest) for line, (began, *rest) in minds.items()}, off
+
+
 def by_name(names):
     """By line: each read and each wait before the model is asked, in ms. The reads go side by side, the waits one behind the other."""
     lines = collections.defaultdict(dict)
@@ -388,7 +401,9 @@ def main(argv):
     for name, some in groups(said):
         print("\n".join(tell(name, some)))
     print("\n".join(by_how(said)))
-    minds = journal(args.journal, told[-1][0] if told else None)
+    minds, off = by_one_clock(said, journal(args.journal, told[-1][0] if told else None))
+    if off:
+        print(f"the journal's clock is {off:.0f} ms {'ahead of' if off > 0 else 'behind'} the record's, by when the voice was asked; put right below\n")
     laid = [(one, in_the_mind(one, minds[one["line"]])) for one in said if one["line"] in minds]
     if args.journal and not laid:
         print("**THE JOURNAL HAS NONE OF THESE ANSWERS: is it of the same minutes?**\n")
@@ -522,6 +537,13 @@ def test():
     # Of ten the ninth is the shortest that nine in ten don't exceed.
     assert slow.middle([3_900] * 9 + [5_100], 0.9) == 3_900 and slow.middle([3_900] * 8 + [5_100] * 2, 0.9) == 5_100 and slow.middle(list(range(58)), 0.9) == 52
     assert "| by the words, a first line | 1 |" in "\n".join(by_how([one]))
+    # Six answers, begun 10 ms behind their verdict, by a journal 500 ms ahead, 400 behind, and by one clock; one of them waited 3 s for itself.
+    six = [{"line": n, "thinks_from": 10_000 * n, "ask": 10_000 * n + (3_000 if n == 3 else 0) + 724} for n in range(6)]
+    for ahead in (500, -400, 0):
+        minds = {n: (10_000 * n + (3_000 if n == 3 else 0) + 10 + ahead, 100, 600, 700) for n in range(6)}
+        right, off = by_one_clock(six, minds)
+        assert off == ahead and in_the_mind(six[0], right[0]) == [10, 100, 500, 100, 14] and in_the_mind(six[3], right[3])[0] == 3_010, (ahead, off, right)
+    assert by_one_clock(six[:4], {n: (10_000 * n + 510, 100, 600, 700) for n in range(4)})[1] == 0
     assert "NOT IN THIS RECORD: hearing/x" in slow.missing(told, ("hearing/line", "hearing/x"))[0] and slow.missing(told, ("hearing/line",)) == []
     assert slow.when("Jan 1 00:00:01 lamp x", 1_798_736_300_000) - 1_798_736_401_000 == 0, slow.when("Jan 1 00:00:01 lamp x", 1_798_736_300_000)
     print("ok")
