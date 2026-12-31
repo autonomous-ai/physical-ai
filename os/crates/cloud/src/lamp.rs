@@ -835,9 +835,12 @@ impl Lamp for Real {
     }
 
     fn light(&mut self) -> Result<Light, String> {
-        crate::by_the_world::LIGHT
-            .known(self.bus.as_ref())
-            .ok_or_else(|| NO_RING.to_owned())
+        // The ring's own word, in its order: the next change is built on it, and the "try" page asks what changed.
+        self.latest(Light::TOPICS[1])
+            .filter(|message| !message.expired)
+            .ok_or(NO_RING)?
+            .parse::<Light>()
+            .map_err(|_| "the lamp's light said something unreadable".to_owned())
     }
 
     /// The light whole, as the model's `light` is asked with one word of it. It ends a preview
@@ -2038,6 +2041,70 @@ mod tests {
         assert_eq!(now["sample"]["co2_ppm"], 812.0);
         assert!(now["age_s"].as_f64().is_some_and(|age| age < 15.0), "{now}");
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// What the "try" page counts is what the ring did, in its order (Rooms A's cases): a world that is a word behind as the page
+    /// opens, and catches up, is no light that somebody turned on; and a light turned after it opened is one, whatever the world
+    /// says yet.
+    #[test]
+    fn the_try_page_sees_what_the_ring_did_and_not_the_world_catching_up() {
+        let light = |colour: &str| Light {
+            on: true,
+            colour: colour.into(),
+            level: 5,
+        };
+        for (ring_before, ring_after, world_at_open, world_after, is_done) in [
+            ("blue", None, "red", "blue", false),
+            ("blue", Some("blue"), "red", "blue", false),
+            ("red", Some("blue"), "blue", "blue", true),
+            ("red", Some("blue"), "red", "red", true),
+            ("blue", Some("blue"), "blue", "blue", false),
+        ] {
+            let (places, root) = places("try-order");
+            let dir = tempfile::tempdir().unwrap();
+            let bus = Bus::new(dir.path()).unwrap();
+            let mut lamp = bare(places, Some(bus.clone()), "812+460a1a1aa2b3");
+            let mut ring = bus
+                .publisher_declared(Light::TOPICS[1], &Light::declaration(), "ring")
+                .unwrap();
+            let (topic, kind) = (
+                pai_msgs::WorldState::TOPIC,
+                pai_msgs::WorldState::declaration(),
+            );
+            let mut world = bus.publisher_declared(topic, &kind, "lamp_world").unwrap();
+            let mut says = |colour: &str| {
+                let at_us = pai_ipc::monotonic_us();
+                let mut view = pai_world::World::new().view(at_us, false);
+                let it = light(colour);
+                view.signals.as_mut().unwrap().now.light_kept =
+                    Some(pai_msgs::SaidAt { at_us, it });
+                world.publish_json(at_us, &view).unwrap();
+            };
+            let mut shows =
+                |colour: &str| ring.publish_json(pai_ipc::monotonic_us(), &light(colour));
+            shows(ring_before).unwrap();
+            says(world_at_open);
+            let mut pages = crate::onboarding_page::Pages::default();
+            let shown = lamp.light().unwrap();
+            let seen = crate::onboarding_page::Seen {
+                light: Some(&shown),
+                ..Default::default()
+            };
+            pages.open(&json!({"page": "try"}), seen, |_| None).unwrap();
+            pages.listen();
+            if let Some(colour) = ring_after {
+                shows(colour).unwrap();
+            }
+            says(world_after);
+            let shown = lamp.light().unwrap();
+            let due = pages.due(Some(&shown), Some(&bus));
+            assert_eq!(
+                due.is_some(),
+                is_done,
+                "{ring_before} {ring_after:?} {world_at_open} {world_after}"
+            );
+            let _ = std::fs::remove_dir_all(root);
+        }
     }
 
     /// #8884: the app's About (`firmware`, and `build` beside it) names the
