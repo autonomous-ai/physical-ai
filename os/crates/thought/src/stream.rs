@@ -6419,7 +6419,7 @@ impl Stream {
     /// each ending it, somebody at a desk who looked up every few seconds had 50 of 73 questions cut off before a word, in air that had long
     /// been stuffy (Sixth on #13165, 30 Dec); one in five takes over ten seconds. Nor does a sentence for somebody else ([`Self::is_for_others`]): two thirds
     /// of these questions were let go before an answer, 5,131 of 7,575 on a day among people, all of them sent (29 Dec, #13196).
-    fn fit_passed(&mut self, view: &View) {
+    fn fit_passed(&mut self) {
         let Some(asking) = &self.fitting else {
             return;
         };
@@ -6881,7 +6881,7 @@ impl Stream {
         self.sees_who_came(view);
         let mut out = self.step(now_us, view, fresh);
         if view.awake && !view.pages_out {
-            self.fit_passed(view);
+            self.fit_passed();
             out.extend(self.fit_found(now_us, view));
             let rested = (self.quiet_us(view, now_us)).is_some_and(|us| us >= OTHERS_REST_US);
             if rested && !self.is_on_a_call(now_us) {
