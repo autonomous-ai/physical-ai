@@ -586,6 +586,10 @@ struct Sight {
     another: bool,
 }
 
+fn has_left(who: &str) -> bool {
+    first_word(who).is_some_and(|word| word.eq_ignore_ascii_case("left"))
+}
+
 impl Sight {
     fn of(now: &Seen) -> Self {
         Self {
@@ -607,9 +611,8 @@ impl Sight {
 
     /// Whether `who`, "came, ..." or "left, ...", is so by the eyes, with `now` in view.
     fn bears_out(&self, who: &str, now: &Seen) -> bool {
-        let left = first_word(who).is_some_and(|word| word.eq_ignore_ascii_case("left"));
         self.another
-            || match left {
+            || match has_left(who) {
                 true => now.view < self.then.view,
                 false => self.more,
             }
@@ -1231,8 +1234,10 @@ impl Describer {
                     || beside.is_none_or(|beside| self.anybody_since(beside.of_us));
                 let others = sits_down
                     || beside.is_none_or(|beside| self.bears_out(&said.who, beside.of_us));
+                // Whoever left is waited for by nobody: that they're gone the eyes said as they went.
                 let known = others
-                    && beside.is_some_and(|beside| self.knows_since(&said.who, beside.of_us));
+                    && (has_left(&said.who)
+                        || beside.is_some_and(|beside| self.knows_since(&said.who, beside.of_us)));
                 self.met = beside.is_none().then_some((at_us, frame.pose));
                 self.unwritten
                     .retain(|(pose, ..)| !same_place(*pose, frame.pose));
@@ -2349,13 +2354,18 @@ mod tests {
             world: json!({"people": [], "here": {"someone": true}}),
             ..View::default()
         };
-        for (looks, known) in [(vec![there, same, came], false), (vec![there, came], true)] {
+        let left = "changed: yes\nthing: no\nwho: left, somebody in white\nseen: One.\nnear: yes";
+        for (looks, (first, then), known) in [
+            (vec![there, same, came], (1, 2), false),
+            (vec![there, came], (1, 2), true),
+            (vec![there, same, left], (2, 1), true),
+        ] {
             let (_model, mut describer) = describer(&looks);
-            describer.in_view(&sees(1));
+            describer.in_view(&sees(first));
             let mut news = Vec::new();
             for (n, at_s) in (0..looks.len()).zip([0, 20, 40]) {
-                let two = if n == 0 { 1 } else { 2 };
-                describer.turns(&sees(two), at_s * S);
+                let there = if n == 0 { first } else { then };
+                describer.turns(&sees(there), at_s * S);
                 assert!(describer.show(&frame(at_s * S, at_s as u8 + 1), at_s * S, at_s));
                 if let Ended::Written { new: Some(new), .. } = ended(&mut describer).await {
                     news.push((new.others, new.known));
