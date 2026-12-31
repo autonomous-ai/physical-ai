@@ -222,6 +222,16 @@ def main():
         for name, way in (("bus.jsonl", open), ("bus.jsonl.gz", gzip.open), ("bus.jsonl.xz", lzma.open)):
             with way(os.path.join(both, name), "wt") as out:
                 out.write(plain)
+        for whole, half in (("bus.jsonl", ("bus.jsonl.gz", "bus.jsonl.xz")), ("bus.jsonl.gz", ("bus.jsonl.xz",))):
+            for name in half:       # still being written
+                raw = open(os.path.join(both, name), "rb").read()
+                open(os.path.join(both, name), "wb").write(raw[:len(raw) // 2])
+            got = len(touches.rows_of([both])[0])
+            expect(f"beside {' and '.join(half)}, half written, it's {whole} that is read", got == len(rows), (got, len(rows)))
+            os.remove(os.path.join(both, whole))
+            for name, way in (("bus.jsonl.gz", gzip.open), ("bus.jsonl.xz", lzma.open)):
+                with way(os.path.join(both, name), "wt") as out:
+                    out.write(plain)
         expect("the same file, packed and not packed beside it, is read once", len(touches.rows_of([both])[0]) == len(rows), len(touches.rows_of([both])[0]))
         for name in ("bus.jsonl", "all.jsonl.gz", "closed.jsonl.xz"):
             got, bad = touches.rows_of([os.path.join(folder, name)])
