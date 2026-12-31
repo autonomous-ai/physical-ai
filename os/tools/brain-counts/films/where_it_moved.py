@@ -1,4 +1,5 @@
-import sys,random; sys.path.insert(0,'/private/tmp/claude-501/s/891957296885/scratchpad/chk/os/tools/brain-counts/films')
+"""where_it_moved.py SHEETS: a trial that missed (#13331, 31 December): a look only where a cell differs outside the ones that moved while the model said "the same", or once nothing has moved for a second. The films of `called_the_same.py`, whole meetings beside them. Needs numpy, ffmpeg."""
+import sys, random, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np, glob, os, pathlib
 from concurrent.futures import ProcessPoolExecutor
 import called_the_same as c
@@ -36,7 +37,7 @@ def film(a):
         r[w]=(sum(map(len,R)),[next((t for t,_ in q if i[0]-1<=t<=min(i[1],end)),None) for i in its if c.group(i[2],i[3]) for q in R])
     return pathlib.Path(f).stem,r,[(i[2],i[0]) for i in its if c.group(i[2],i[3]) for _ in range(10)]
 if __name__=='__main__':
-    H=os.path.expanduser('~/lamp-voice-data/films/'); SH='/private/tmp/claude-501/s/891957296885/scratchpad/sheets/'
+    H=os.path.expanduser('~/lamp-voice-data/films/'); SH=sys.argv[1].rstrip('/')+'/'
     L=sorted((f for f in glob.glob(H+'moves/sources/*') if os.path.getsize(f)>30e6),key=os.path.getsize)[:9]
     F=[(f,SH+k+'/'+pathlib.Path(f).stem+'.csv') for k in('moves','look-up') for f in sorted(glob.glob(H+k+'/*.mp4')) if os.path.exists(SH+k+'/'+pathlib.Path(f).stem+'.csv')]
     with ProcessPoolExecutor(7) as p:
