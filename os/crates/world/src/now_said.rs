@@ -3,9 +3,9 @@
 use pai_bus::Notice;
 use pai_msgs::head_settle::{ASKED_RADIANS, Head, head_by};
 use pai_msgs::{
-    ActHolds, ActNow, AirState, BodyLease, ExpressionState, GateMaySay, HeadSent, HearingWord,
-    JointState, Light, LightShow, Moving, Online, Pause, RelayNear, SaidAt, SetupMeeting,
-    VoiceCare, VoiceSaying, WorldNow,
+    ActHolds, ActNow, AirState, BodyLease, BodyNow, ExpressionState, GateMaySay, HeadSent,
+    HearingWord, JointState, Light, LightShow, Moving, Online, Pause, RelayNear, SaidAt,
+    SetupMeeting, VoiceCare, VoiceSaying, WorldNow,
 };
 use std::collections::{BTreeSet, VecDeque};
 
@@ -63,6 +63,12 @@ impl NowSaid {
     pub(crate) fn lease(&mut self, it: BodyLease, at_us: u64) {
         if it.check().is_ok() {
             self.now.lease = Some(SaidAt { at_us, it });
+        }
+    }
+
+    pub(crate) fn body(&mut self, it: BodyNow, at_us: u64) {
+        if it.check().is_ok() {
+            self.now.body = Some(SaidAt { at_us, it });
         }
     }
 
@@ -188,6 +194,7 @@ impl NowSaid {
             Online::TOPIC => self.now.online = None,
             ActNow::TOPIC => self.now.acts = None,
             BodyLease::TOPIC => self.now.lease = None,
+            BodyNow::TOPIC => self.now.body = None,
             GateMaySay::TOPIC => self.now.may_say = None,
             VoiceCare::TOPIC => self.now.care = None,
             RelayNear::TOPIC => self.now.relay = None,
@@ -214,6 +221,7 @@ impl NowSaid {
             .collect();
         now.acts.take_if(|one| !holds(one.at_us, ActNow::LASTS));
         now.lease.take_if(|one| !holds(one.at_us, BodyLease::LASTS));
+        now.body.take_if(|one| !holds(one.at_us, BodyNow::LASTS));
         let gate = holds(self.may_say_at, pai_msgs::GateSenses::LASTS);
         now.may_say.take_if(|_| !gate);
         let relay = holds(self.relay_at, RelayNear::GOOD_FOR);
