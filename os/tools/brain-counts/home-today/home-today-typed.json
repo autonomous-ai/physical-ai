@@ -1,0 +1,9 @@
+[
+{"id": "dance-calm", "row": "what a home has today", "kind": "dance", "want": "", "say": [[1.0, "Hey Lamp, dance something calm."]], "voices": ["Samantha"], "max": 110, "quiet": 2, "begin": 9, "talk": false},
+{"id": "dance-jazz", "row": "what a home has today", "kind": "dance", "want": "", "say": [[75.0, "Do a jazz dance."]], "voices": ["Samantha"], "max": 110, "quiet": 2, "begin": 9, "talk": false},
+{"id": "dance-long", "row": "what a home has today", "kind": "dance", "want": "", "say": [[75.0, "Dance a long one."]], "voices": ["Samantha"], "max": 110, "quiet": 2, "begin": 9, "talk": false},
+{"id": "light-show", "row": "what a home has today", "kind": "light", "want": "", "say": [[75.0, "Do a light show."]], "voices": ["Samantha"], "max": 110, "quiet": 2, "begin": 9, "talk": false},
+{"id": "light-calm", "row": "what a home has today", "kind": "light", "want": "", "say": [[75.0, "A calm light show, please."]], "voices": ["Samantha"], "max": 110, "quiet": 2, "begin": 9, "talk": false},
+{"id": "no-hello", "row": "what a home has today", "kind": "wish", "want": "", "say": [[75.0, "Don't say hello to me when I come back."]], "voices": ["Samantha"], "max": 110, "quiet": 2, "begin": 9, "talk": false},
+{"id": "end", "row": "what a home has today", "kind": "end", "want": "", "say": [[75.0, "What's seven plus five?"]], "voices": ["Samantha"], "max": 110, "quiet": 2, "begin": 9, "talk": false}
+]
