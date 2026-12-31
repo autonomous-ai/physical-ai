@@ -10,12 +10,16 @@ RECORD: the folder of the thinking's day.*.jsonl; BUS: `world/state` of that str
 **What it knew,** each by the world's word as it asked: who was there · whether anybody had spoken in the ten seconds before · whether its own light moved · whether it had moved itself since the older picture · how long ago it last looked there · how many "no" in a row that place had had.
 The last table puts them together: what would be spared if looks of that kind weren't asked, and what would be lost with it. **A kind is worth a mend only if it loses nothing over two hours at least; what it finds in one hour is a hint.**"""
 import argparse
+import base64
 import bisect
 import collections
 import datetime
 import itertools
+import json
 import pathlib
+import subprocess
 import sys
+import tempfile
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent), str(pathlib.Path(__file__).resolve().parent.parent / "who-it-turns-to")]
 import one_thing as ot  # noqa: E402
@@ -130,6 +134,15 @@ def test():
     for line in ("31 looks over two pictures, 31 an hour: \"changed: no\" 30, a thing 1", "| who was there | nobody | 30 | 30 | 0 | 0 | 0 |", "| heard | a voice within 10 s | 1 | 0 | 1 | 0 | 0 |", "- nobody: 30, 30 an hour (30 \"no\", 0 only doing)"):
         assert line in said, (line, said)
     assert told(looked[:1], []) == [(None, "no")]
+    # As it is called: a record and a bus on the disk (tests-9674).
+    at = datetime.datetime(2026, 12, 31, 9, 45, tzinfo=with_me.ZONE).timestamp() * 1000
+    with tempfile.TemporaryDirectory() as folder:
+        pathlib.Path(folder, "day.1.jsonl").write_text("\n".join(json.dumps({**one, "at_ms": one["at_ms"] + at}) for one in rows), encoding="utf-8")
+        bus = pathlib.Path(folder, "bus.jsonl")
+        body = base64.b64encode(json.dumps(quiet).encode()).decode()
+        bus.write_text("\n".join(json.dumps({"header": {"topic": WORLD, "at_us": n, "at_unix_ms": int(at) + n * 1000}, "payload_b64": body}) for n in range(0, 55)), encoding="utf-8")
+        ran = subprocess.run([sys.executable, "-B", __file__, "--day", "2026-12-31", "--from", "09:45", "--to", "10:45", folder, str(bus)], capture_output=True, text=True, check=False)
+        assert "31 looks over two pictures" in ran.stdout and "| who was there | nobody | 31 |" in ran.stdout, ran
     print("ok")
 
 
@@ -145,7 +158,9 @@ def main():
     if given.test:
         return test()
     since, until = (datetime.datetime.fromisoformat(f"{given.day}T{clock}").replace(tzinfo=with_me.ZONE).timestamp() * 1000 for clock in (given.begin, given.to))
-    worlds = ot.need(sorted(((one[0], one[2]) for name in given.bus for one in ot.messages(name, (WORLD,)) if one[1] == WORLD and since - 5_000 <= one[0] <= until), key=lambda one: one[0]), WORLD)
+    worlds = sorted(((one[0], one[2]) for name in given.bus for one in ot.messages(name, (WORLD,)) if one[1] == WORLD and since - 5_000 <= one[0] <= until), key=lambda one: one[0])
+    if not worlds:
+        sys.exit("**No world/state in that time: nothing can be said.**")
     looked = looks(with_me.rows(given.record), since, until)
     if not looked:
         sys.exit("**This record has no look over two pictures in that time.**")
