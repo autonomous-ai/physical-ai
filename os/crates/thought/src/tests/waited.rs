@@ -2107,6 +2107,24 @@ async fn alone_it_gathers_what_happens_for_the_next_thought() {
         });
         fresh
     };
+    // The same, and the look has them at the lamp's own desk.
+    let sits = || {
+        let mut fresh = Fresh::default();
+        fresh.saw(&crate::describe::New {
+            what: "somebody has come: a man".into(),
+            thing: false,
+            first: false,
+            who: true,
+            anybody: true,
+            others: false,
+            twice: true,
+            near: true,
+            at_us: 60_000_000,
+            within_us: 20_000_000,
+            forgot_us: 0,
+        });
+        fresh
+    };
     let left = || Fresh {
         events: vec!["left".into()],
         begins: true,
@@ -2164,9 +2182,15 @@ async fn alone_it_gathers_what_happens_for_the_next_thought() {
             0,
         ),
         (
-            "they come, by a look",
+            "somebody passes, others there",
             plain(),
             comes("somebody has come: a man", 60),
+            0,
+        ),
+        (
+            "somebody comes to its desk, others there",
+            plain(),
+            sits(),
             1,
         ),
     ] {
