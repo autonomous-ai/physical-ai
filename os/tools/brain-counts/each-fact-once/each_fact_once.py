@@ -41,7 +41,7 @@ WORLD = {
         "doing": [{"who": "actions", "what": "scanning", "since_us": Ago(20), "asked_by": LINE + "3"}],
         "last": [{"ask": "act-1", "cause": LINE + "2", "act": "move.nod", "outcome": "cut", "why": "user_interrupted", "by": "person"}],
         "passed": [{"ask": "act-2", "cause": "d-1", "act": "light.warm", "outcome": "dropped", "why": "outranked", "by": "expression"}],
-        "posture": {"stand": "attentive", "share": 85, "since_us": Ago(300), "asked": None, "by_hand": False}, "hand": {"pushed": False, "since_us": Ago(900)},
+        "posture": {"stand": "standing", "share": 85, "since_us": Ago(300), "asked": None, "by_hand": False}, "hand": {"pushed": False, "since_us": Ago(900)},
         "light": {"on": True, "colour": "warm", "level": 40, "pattern": "solid", "whose": "person", "since_us": Ago(700), "drawn": True},
         "sign": {"what": "timer", "since_us": Ago(8), "looks": {"colour": "blue", "moves": "breathe"}},
         "timers": {"items": [{"id": "tm-1", "kind": "timer", "label": "the made-up tea", "due_unix_ms": WALL + 5_400_000, "set_unix_ms": WALL - 600_000}], "more": 0},
@@ -64,9 +64,10 @@ WORLD = {
         "now": {
             "online": {"at_us": Ago(1), "online": True, "from": "voice"}, "head": {"moves": False, "since_us": Ago(25)},
             "acts": {
-                "at_us": Ago(1), "skills": {"now": None, "waiting": []}, "posture": {"id": "act-7", "from": "app", "what": "stand", "since_us": Ago(300)},
-                "head": {"now": {"id": "act-8", "from": "expression", "kind": "body", "what": "nod", "since_us": Ago(2)}, "waiting": [{"id": "act-9", "from": "app", "kind": "body", "what": "a look to the left", "since_us": Ago(1)}]},
-                "voice": {"now": {"id": "say-8", "from": "talk", "kind": "talk", "what": "made-up words on their way", "since_us": Ago(2)}, "waiting": [{"id": "say-9", "from": "talk", "kind": "talk", "what": "made-up words that wait", "since_us": Ago(1)}]}}},
+                "at_us": Ago(1), "skills": {"now": None, "waiting": [{"id": "run-1", "from": "thought", "kind": "skill", "what": "made-up-skill", "since_us": Ago(5)}]},
+                "posture": {"id": "act-7", "from": "app", "asked_by": LINE + "1", "what": "stand", "since_us": Ago(300)},
+                "head": {"now": {"id": "act-8", "from": "expression", "kind": "body", "what": "nod", "since_us": Ago(2)}, "waiting": [{"id": "act-9", "from": "app", "kind": "body", "asked_by": LINE + "2", "what": "look_left", "since_us": Ago(1)}]},
+                "voice": {"now": {"id": "say-8", "from": "talk", "kind": "talk", "since_us": Ago(2)}, "waiting": [{"id": "say-9", "from": "talk", "kind": "talk", "since_us": Ago(1)}]}}},
     },
     "happened": {"n": 20, "forgot_us": Fixed(20_000), "entries": [
         {"n": 11, "kind": "heard", "at_us": Fixed(100), "since_us": Fixed(102), "ref": LINE + "3", "face": FACE, "heard": {"words": "made-up words of the third line", "faced": True, "face": "face-1", "opened": "person", "called": {"open": False}}, "to_the_lamp": False},
@@ -79,8 +80,8 @@ WORLD = {
 LAST = [(("signals", "desk"), {"state": "away", "since_us": Ago(200), "sat_until_us": Ago(200), "left_by": "left"}),
         (("self", "signed_out_since_us"), Ago(60)), (("self", "sign_in"), {"stands": "asking", "id": "in-1", "since_us": Ago(40), "in_app": False}), (("signals", "in_need_us"), Ago(500)), (("happened", "forgot_us"), Fixed(1))]
 # The kinds of line that stood in a real question and in no play (tests-9674, 8252556131 on #13331), by how they begin or what is in them.
-WANTED = ["Somebody was about to", "Notes you asked to", "You keep this until", "Your eyes: on", "On N December", "The lamp is still", "The lamp asked about", "you looked at who", "nobody could tell whom", "The most recent of", "It comes in these", "What you did of"]
-OTHER = {"stand": "fold", "stuffy": "fresh", "quiet": "busy", "unknown": "each_other", "open": "closed", "regular": "new", "head_down": "leaning_in", "warm": "blue", "solid": "breathe", "attentive": "folded", "happy": "sad", "small": "large", "answer": "reminder", "running": "waiting",
+WANTED = ["Somebody was about to", "Notes you asked to", "You keep this until", "Your eyes: on", "On N December", "The lamp is still", "The lamp asked about", "you looked at who", "nobody could tell whom", "The most recent of", "It comes in these", "What you did of", "Asked for and still waiting", "because a person asked you to", "a person asked for it", "your own idea"]
+OTHER = {"stand": "fold", "standing": "folded", "look_left": "look_right", "made-up-skill": "another-skill", "stuffy": "fresh", "quiet": "busy", "unknown": "each_other", "open": "closed", "regular": "new", "head_down": "leaning_in", "warm": "blue", "solid": "breathe", "attentive": "folded", "happy": "sad", "small": "large", "answer": "reminder", "running": "waiting",
          "person": "lamp", "to": "away", "facing": "called", "ok": "warn:body", "asking": "code", "timer": "alarm", "stroke": "hold", "body": "voice", "actions": "body", "cut": "did", "outcome": "outcome", "left": "right", "warn": "error"}
 EVENTS = ["touch", "laughed", "sudden_sound", "hand_raised", "facing", "facing_away", "near", "moved_back", "face_came", "known", "face_gone", "left", "arrived", "room_busy", "room_quiet", "air", "called", "task_began", "task_ended", "muted", "unmuted", "health"]
 ACTS = ["note: the made-up mug belongs to the made-up guest", "note: keep: the first made-up laugh", "move: nod", "light: blue", "talk: some made-up words", "when they turn to me: made-up words for later", "look: left", "web search: a made-up question"]
@@ -144,7 +145,7 @@ def real(value, now_us):
 # What a world always has of these (`WorldFace`): without it nobody can read the world, so no lamp says one.
 ALWAYS = [("people", 0, "face", "n"), ("people", 0, "face", "ids")]
 # What older heads take from a topic of its own and newer ones from the world: told by both ways, word for word the same. A topic can't take back what it said, so nothing whole is left out there.
-BOTH, MAY_LACK = {"online": "robot/online", "acts": "act/now"}, ("kind", "what", "posture")
+BOTH, MAY_LACK = {"online": "robot/online", "acts": "act/now"}, ("kind", "asked_by", "posture")
 
 
 def turns():
