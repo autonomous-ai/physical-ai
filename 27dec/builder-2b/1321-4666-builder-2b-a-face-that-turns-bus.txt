@@ -1,0 +1,33 @@
+| | in all | an hour |
+|---|---:|---:|
+| asked how somebody seems | 21 | 21 |
+| of these as somebody had turned to it | 12 | 12 |
+| answered | 21 | 21 |
+| a smile or a laugh in it | 0 | 0 |
+| behind a turn: a smile, a laugh or a look at it | 9 | 9 |
+| new, so that it begins a thought | 9 | 9 |
+| whole thoughts | 95 | 93 |
+| of these begun by `turned` | 2 | 2 |
+
+- A look at it in 3 answers with no turn right in front: of these the record can't say whether one counted.
+- An answer took 1.0 s in the middle, nine in ten at most 2.7 s.
+
+| new: | from the answer to the thought, s | begun by | told of it | one was under way | told first after, s |
+|---|---:|---|---|---|---:|
+| a look at it | 5.7 | first | yes | yes | 5.7 |
+| a look at it | 0.1 | first | yes | no | 0.1 |
+| a look at it | 4.4 | looked | yes | yes | 4.4 |
+| a look at it | 0.1 | looked | yes | no | 0.1 |
+| a look at it | 0.2 | looked | yes | no | 0.2 |
+| a look at it | 0.3 | looked | yes | no | 0.3 |
+| a look at it | 5.8 | a place | no | yes | 10.3 |
+| a look at it | 2.4 | looked | yes | yes | 2.4 |
+| a look at it | 2.4 | a place | yes | no | 2.4 |
+
+NO VERDICT: 9 of them, 10 are wanted; 7 had a thought within 5 s
+
+| who was there | minutes | turned to it for a second or longer, times | an hour |
+|---|---:|---:|---:|
+| somebody in view | 2.0 | 22 | 22 |
+| somebody near: asked of | 1.2 | 8 | 8 |
+| nobody near, somebody further off turned to it: never asked of | 0.2 | 14 | 14 |
