@@ -2,7 +2,9 @@
 //! (#13331, 31 December). Memory's own answers decide for this one train. What stands otherwise is written by its field, never with a name or a word.
 use pai_bus::Bus;
 use pai_ipc::world_parts::Reader;
-use pai_msgs::{MemoryOfPerson, WorldKnown, WorldState, WorldToday};
+use pai_msgs::{
+    MemoryOfPerson, SkillListed, SkillNow, WorldCan, WorldKnown, WorldState, WorldToday,
+};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -24,7 +26,7 @@ pub struct Parts {
 
 impl Parts {
     pub fn read(bus: &Bus, reader: &str, source: &str, log: fn(&str)) -> std::io::Result<Self> {
-        let mut parts = Reader::open(bus, reader, source, &[WorldToday::PART])?;
+        let mut parts = Reader::open(bus, reader, source, &[WorldToday::PART, WorldCan::PART])?;
         let (shared, goes_on) = (Arc::new(Mutex::new(Shared::default())), Arc::new(()));
         let (held, here) = (Arc::clone(&shared), Arc::downgrade(&goes_on));
         std::thread::Builder::new()
@@ -33,7 +35,9 @@ impl Parts {
                 let mut unasked = None;
                 while here.strong_count() > 0 {
                     let wanted = lock(&held).wanted.clone();
-                    let names: Vec<String> = std::iter::once(WorldToday::PART.to_owned())
+                    let names: Vec<String> = [WorldToday::PART, WorldCan::PART]
+                        .into_iter()
+                        .map(str::to_owned)
                         .chain(wanted.iter().map(|id| WorldKnown::part(id)))
                         .collect();
                     let read = (names.iter().try_for_each(|name| parts.also(name)))
@@ -113,6 +117,31 @@ pub fn people(
         .collect()
 }
 
+/// What it can do and how each of that stands now: by the skills' own list and by the world's `can` and `signals.now.skills`. None before the skills have answered.
+pub fn skills(
+    listed: &[SkillListed],
+    can: Option<Value>,
+    world: &Value,
+) -> Vec<(&'static str, Value, Value)> {
+    if listed.is_empty() {
+        return Vec::new();
+    }
+    let of = |it: serde_json::Result<Value>| it.unwrap_or_default();
+    let stand = world["signals"]["now"]["skills"].clone();
+    vec![
+        (
+            "skills: what it can do",
+            of(serde_json::to_value(WorldCan::of(listed))),
+            can.unwrap_or_default(),
+        ),
+        (
+            "skills: how they stand",
+            of(serde_json::to_value(SkillNow::of(listed))),
+            stand,
+        ),
+    ]
+}
+
 /// Its last earlier day with a page: as memory's page of it has it, and as `today` has it.
 pub fn earlier_day(page: Option<&(String, String)>, today: Option<&Value>) -> (Value, Value) {
     let day = |day: &str, text: &str| json!([day, text.trim()]);
@@ -148,6 +177,25 @@ mod tests {
                 .collect();
             assert_eq!(parted, differs);
         }
+    }
+
+    /// The skills' list and the world's two halves of it are the same, until one stands otherwise.
+    #[test]
+    fn its_skills_are_held_by_what_they_are_and_by_how_they_stand() {
+        let listed: Vec<SkillListed> = serde_json::from_value(json!([{"skill": "water", "does": "Says to drink.", "when": "Nobody drank.", "did_ms": 5}])).unwrap();
+        let can = serde_json::to_value(WorldCan::of(&listed)).unwrap();
+        let world =
+            |did_ms: u64| json!({"signals": {"now": {"skills": {"water": {"did_ms": did_ms}}}}});
+        for (did_ms, differs) in [(5, vec![]), (6, vec!["skills: how they stand"])] {
+            let held = skills(&listed, Some(can.clone()), &world(did_ms));
+            let parted: Vec<_> = held
+                .iter()
+                .filter(|(_, own, by_world)| own != by_world)
+                .map(|(fact, ..)| *fact)
+                .collect();
+            assert_eq!(parted, differs);
+        }
+        assert!(skills(&[], None, &Value::Null).is_empty());
     }
 
     #[test]
