@@ -1,7 +1,10 @@
 //! `world/state`'s `signals.now` (contract 0.590): what parts of the lamp say of how things stand now that the world had not, each as its part said it, and
 //! which parts have fallen silent. For programs alone: no model is told it and no skill is given it, as nothing of `signals` is.
 use crate::{ActHolds, ActNow, BodyLease, BodyNow, GateMaySay, HearingWord, Invalid, Online};
-use crate::{AirState, Light, SaidAt, SetupMeeting, VoiceCare, VoiceSaying, invalid};
+use crate::{
+    AirState, Light, SaidAt, SetupMeeting, SpeakerVolume, TaskStatus, VoiceCare, VoiceSaying,
+    invalid,
+};
 use serde::{Deserialize, Serialize};
 
 /// Each is absent until it was said, and once nobody says it any more: then its topic is in `silent`, and that it is absent is no "no".
@@ -26,6 +29,12 @@ pub struct WorldNow {
     /// The asks that the lamp's work has (`act/holds/tasks`): kept while that part is gone, as the bus keeps it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tasks_hold: Option<ActHolds>,
+    /// How the lamp's agents were last found, whole (`tasks/status`): which of the work runs, which has settled, and what nobody could read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agents: Option<TaskStatus>,
+    /// How loud the lamp is set (`speaker/volume`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub volume: Option<SpeakerVolume>,
     /// Who has the body (`body/lease`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lease: Option<SaidAt<BodyLease>>,

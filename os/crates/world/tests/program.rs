@@ -948,3 +948,32 @@ fn ended_hard_and_begun_anew_it_goes_on_with_what_had_happened() {
     let list = until("begun anew again", &|list| anew(list) == 2);
     assert!(heard(&list).is_empty() && list.taken_back.contains(&before[0].0));
 }
+
+/// It tells systemd that its loop turns, so that one that hangs is ended (`WatchdogSec` in its unit).
+#[test]
+fn it_says_that_its_loop_turns() {
+    let root = root("wbw");
+    let path = root.path().join("notify");
+    let systemd = std::os::unix::net::UnixDatagram::bind(&path).unwrap();
+    systemd
+        .set_read_timeout(Some(Duration::from_secs(20)))
+        .unwrap();
+    let _world = Running(
+        Command::new(env!("CARGO_BIN_EXE_pai-world"))
+            .env_clear()
+            .env("NOTIFY_SOCKET", &path)
+            .env("WATCHDOG_USEC", "400000")
+            .args(["--zone", "UTC", "--bus-root"])
+            .arg(root.path().join("bus"))
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    for _ in 0..3 {
+        let mut said = [0; 64];
+        let long = systemd.recv(&mut said).unwrap();
+        assert_eq!(&said[..long], b"WATCHDOG=1");
+    }
+}
