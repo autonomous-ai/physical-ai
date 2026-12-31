@@ -1759,6 +1759,9 @@ fn run(args: Args) -> Result<(), String> {
                     if let Some(other) = now_beside.holds(read_us, fact, &topic, &by_world) {
                         eprintln!("pai-thought: {other}");
                     }
+                if let Some(count) = now_beside.count(read_us) {
+                    eprintln!("pai-thought: {count}");
+                }
                 }
             }
             view.knows_us = knows_us;

@@ -52,9 +52,23 @@ pub struct NowBeside {
     other: BTreeMap<&'static str, (u64, bool)>,
     looks: u64,
     others: u64,
+    /// When the count was written last.
+    told_us: Option<u64>,
 }
 
 impl NowBeside {
+    /// The count, every ten minutes: that nothing is written else means that all agreed only where it says how much was held against each other (Reviewer 5 on #13331).
+    pub fn count(&mut self, now_us: u64) -> Option<String> {
+        const EVERY_US: u64 = 600_000_000;
+        let told_us = *self.told_us.get_or_insert(now_us);
+        (now_us.saturating_sub(told_us) >= EVERY_US).then(|| {
+            self.told_us = Some(now_us);
+            let stand: Vec<_> = self.other.iter().filter(|(_, (_, written))| *written).map(|(fact, _)| *fact).collect();
+            let stand = if stand.is_empty() { "none".to_owned() } else { stand.join(", ") };
+            format!("now beside: {} times held against each other so far, {} otherwise; otherwise now: {stand}", self.looks, self.others)
+        })
+    }
+
     /// `topic` is `fact` by its own topic, `world` the same by the world. A line for the journal, once for each time that they part.
     pub fn holds(
         &mut self,
@@ -128,6 +142,25 @@ mod tests {
         assert_eq!(
             said,
             [false, false, false, false, true, false, false, false, true]
+        );
+    }
+
+    /// The count says how much was held, and what stands otherwise still.
+    #[test]
+    fn how_much_was_held_is_written_every_ten_minutes() {
+        let mut beside = NowBeside::default();
+        let mut told = Vec::new();
+        for s in 0..1_300_u64 {
+            let world = json!(s < 700);
+            beside.holds(s * 1_000_000, "online", &json!(true), &world);
+            told.extend(beside.count(s * 1_000_000));
+        }
+        assert_eq!(
+            told,
+            [
+                "now beside: 601 times held against each other so far, 0 otherwise; otherwise now: none",
+                "now beside: 1201 times held against each other so far, 1 otherwise; otherwise now: online",
+            ]
         );
     }
 
