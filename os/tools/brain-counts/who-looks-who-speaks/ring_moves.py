@@ -7,16 +7,20 @@ From the bus's record (`world/state`), one state a second; no model is asked. It
     python3 -B -I ring_moves.py --test
 
 The ring *moves*: its light has a pattern, it's the mood's, the lamp chose it and feels something (contract 0.459), or a sign over it isn't still. *Dark*: by the eyes' own word (`seen.light.dark`).
+A `pulse` goes round once and is still from then on (Light on #13331, 31 December, 09:39): six seconds after it's first told it counts as still.
+*Untold*: a light over time or one a paired computer draws (`light/show`'s `drawn`, or `pixels` that change): the world tells it as one still colour.
 A state stands till the next one, five seconds at the most. What isn't told (no light, no word of the eyes) is a row of its own and in no share.
 
 **Bars, before any run,** over the seconds of which both are told, half an hour of them at least: moves by daylight in 1 of 4 or more: the condition should hold only where it's dark ·
-in fewer than 1 of 10: it can stay as it is · between: whoever owns it decides."""
+in fewer than 1 of 10: it can stay as it is · between: whoever owns it decides.
+Moves untold for a minute an hour or more, over half an hour at least: `pai-world` tells it (Stage)."""
 import argparse, base64, collections, datetime, json, pathlib, sys  # noqa: E401
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from three_models import AT, TOPIC, WORLD, ZONE, opened  # noqa: E402
 
-LONGEST_MS, LEAST_S = 5_000, 1_800
+LONGEST_MS, LEAST_S, PULSE_MS = 5_000, 1_800, 6_000
+SHOW = "light/show"
 
 
 def why_it_moves(lamp):
@@ -34,14 +38,15 @@ def why_it_moves(lamp):
 
 
 def states(name):
-    """(ms, world), one a second at the most. A line that can't be read is (None, None)."""
-    last = 0
+    """(ms, topic, body) of `world/state` and `light/show`, one of each a second at the most. A line that can't be read is (None, None, None)."""
+    lasts = {WORLD: 0, SHOW: 0}
     with opened(name) as lines:
         try:
             for text in lines:
                 found = TOPIC.search(text[:600]) or TOPIC.search(text[-300:])
-                if not found or found[1] != WORLD:
+                if not found or found[1] not in lasts:
                     continue
+                last = lasts[found[1]]
                 at = AT.search(text[:200]) or AT.search(text[-200:])
                 if at and '"payload_b64"' not in text and 0 <= int(at[1]) - last < 1_000:
                     continue
@@ -52,26 +57,53 @@ def states(name):
                     if 0 <= ms - last < 1_000:
                         continue
                     world = json.loads(base64.b64decode(one["payload_b64"])) if packed else one["b"]
-                    yield ms, world if isinstance(world, dict) else {}
-                    last = ms
+                    yield ms, found[1], world if isinstance(world, dict) else {}
+                    lasts[found[1]] = ms
                 except (ValueError, KeyError, TypeError):
-                    yield None, None
+                    yield None, None, None
         except (EOFError, OSError):
-            yield None, None
+            yield None, None, None
 
 
 def count(rows, begin=0, end=float("inf")):
-    """Seconds by (why it moves, dark), and how many lines couldn't be read."""
-    told, bad, before = collections.Counter(), 0, None
-    for ms, world in rows:
+    """Seconds by (why it moves, dark), how many lines couldn't be read, and the seconds that `light/show` tells of beside those in which the ring moved untold."""
+    told, bad, before, shows = collections.Counter(), 0, {}, collections.Counter()
+    pulse, pixels = (None, 0), None
+    for ms, topic, body in rows:
         if ms is None:
             bad += 1
             continue
-        if before and ms > before[0]:
-            told[before[1]] += min(ms - before[0], LONGEST_MS) / 1_000
-        dark = ((world.get("seen") or {}).get("light") or {}).get("dark")
-        before = (ms, (why_it_moves(world.get("self") or {}), dark)) if begin <= ms < end else None
-    return told, bad
+        if topic in before and ms > before[topic][0]:
+            since, what = before[topic]
+            (told if topic == WORLD else shows)[what] += min(ms - since, LONGEST_MS) / 1_000
+        if topic == SHOW:
+            asked = body.get("request") or {}
+            changed, pixels = asked.get("pixels") not in (None, pixels), asked.get("pixels")
+            what = bool((asked.get("light") or {}).get("on") and (asked.get("drawn") or changed))
+        else:
+            lamp = body.get("self") or {}
+            light = lamp.get("light") or {}
+            if light.get("pattern") == "pulse":
+                if light.get("since_us") != pulse[0]:
+                    pulse = light.get("since_us"), ms
+                if ms - pulse[1] >= PULSE_MS:
+                    lamp = lamp | {"light": light | {"pattern": None}}
+            what = why_it_moves(lamp), ((body.get("seen") or {}).get("light") or {}).get("dark")
+        before.pop(topic, None)
+        if begin <= ms < end:
+            before[topic] = ms, what
+    return told, bad, shows
+
+
+def untold(shows):
+    whole = sum(shows.values())
+    if not whole:
+        print("moves untold: not known, `light/show` isn't in this record")
+        return "not known"
+    an_hour = shows[True] / whole * 60
+    word = "no verdict: under half an hour" if whole < LEAST_S else "worth telling" if an_hour >= 1 else "leave it"
+    print(f"moves untold: {an_hour:.1f} minutes an hour, over {whole / 60:.0f} min · **{word}**")
+    return word
 
 
 def report(told, bad):
@@ -111,21 +143,31 @@ def test():
     ]:
         assert why_it_moves(lamp) == why, (lamp, why_it_moves(lamp))
     world = lambda moves, dark: {"self": {"light": light | ({"pattern": "breathe"} if moves else {})}, "seen": {"light": {"dark": dark}}}  # noqa: E731
-    rows = [(s * 1_000, world(s % 10 < 3, False)) for s in range(2_000)]
-    told, bad = count(rows + [(None, None), (9_000_000, world(True, True))])
+    rows = [(s * 1_000, WORLD, world(s % 10 < 3, False)) for s in range(2_000)]
+    told, bad, shows = count(rows + [(None, None, None), (9_000_000, WORLD, world(True, True))])
+    assert untold(shows) == "not known"
     assert bad == 1 and told[("the mood's, or a pattern", False)] == 600 and told[(None, False)] == 1_399 + 5, told
     assert report(told, bad) == "the condition should hold only where it's dark"
-    assert report(count([(s * 1_000, world(s % 10 < 3, True)) for s in range(2_000)])[0], 0) == "it can stay as it is"
-    assert report(count(rows[:900])[0], 0).startswith("no verdict") and report(*count([(1, {}), (2_000, {})])) == "no verdict"
+    assert report(count([(s * 1_000, WORLD, world(s % 10 < 3, True)) for s in range(2_000)])[0], 0) == "it can stay as it is"
+    assert report(count(rows[:900])[0], 0).startswith("no verdict") and report(*count([(1, WORLD, {}), (2_000, WORLD, {})])[:2]) == "no verdict"
     assert sum(count(rows, 500_000, 600_000)[0].values()) == 100
+    # A pulse is still six seconds on, and another one moves again.
+    pulses = [(s * 1_000, WORLD, {"self": {"light": light | {"pattern": "pulse", "since_us": s // 20}}, "seen": {"light": {"dark": False}}}) for s in range(41)]
+    assert count(pulses)[0] == {("the mood's, or a pattern", False): 12, (None, False): 28}, count(pulses)[0]
+    # Untold: a light over time, and pixels as they change; not those that stay, nor a light that's out.
+    ask = lambda **more: {"request": {"light": light, **more}}  # noqa: E731
+    show_ = lambda bodies: count([(s * 1_000, SHOW, body) for s, body in enumerate(bodies)])[2]  # noqa: E731
+    assert show_([ask(drawn={"kind": "x"})] * 40 + [{}] * 2_000) == {True: 40, False: 1_999} and untold(show_([ask(drawn={"kind": "x"})] * 40 + [{}] * 2_000)) == "worth telling"
+    assert show_([ask(pixels=[[n % 2, 0, 0]]) for n in range(10)] + [ask(pixels=[[1, 0, 0]])] * 11) == {True: 10, False: 10}
+    assert show_([{"request": {"light": light | {"on": False}, "drawn": {}}}] * 3) == {False: 2} and untold(show_([{}] * 2_000)) == "leave it" and untold(show_([{}] * 9)).startswith("no verdict")
     import tempfile
     with tempfile.TemporaryDirectory() as folder:
         body = world(True, False)
         packed = {"header": {"topic": WORLD, "at_unix_ms": 2_500}, "payload_b64": base64.b64encode(json.dumps(body).encode()).decode()}
-        lines = [{"t": WORLD, "at": 1_000, "b": body}, {"t": WORLD, "at": 1_400, "b": body}, packed, {"t": "hearing/line", "at": 3_000, "b": {}}]
+        lines = [{"t": WORLD, "at": 1_000, "b": body}, {"t": WORLD, "at": 1_400, "b": body}, packed, {"t": "hearing/line", "at": 3_000, "b": {}}, {"t": SHOW, "at": 1_100, "b": {}}]
         file = pathlib.Path(folder) / "bus.jsonl"
         file.write_text("\n".join(map(json.dumps, lines)) + '\n{"t": "world/state", "at": 9000, "b"')
-        assert [ms for ms, _ in states(file)] == [1_000, 2_500, None], list(states(file))
+        assert [ms for ms, *_ in states(file)] == [1_000, 2_500, 1_100, None], list(states(file))
     print("test: all as it should be")
 
 
@@ -141,11 +183,12 @@ def main():
     if not ask.files:
         raise SystemExit("which recording?")
     at = lambda text, other: datetime.datetime.strptime(text, "%Y-%m-%d %H:%M").replace(tzinfo=ZONE).timestamp() * 1_000 if text else other  # noqa: E731
-    told, bad = collections.Counter(), 0
+    told, bad, shows = collections.Counter(), 0, collections.Counter()
     for name in ask.files:
-        some, unread = count(states(name), at(ask.begin, 0), at(ask.end, float("inf")))
-        told, bad = told + some, bad + unread
+        some, unread, shown = count(states(name), at(ask.begin, 0), at(ask.end, float("inf")))
+        told, bad, shows = told + some, bad + unread, shows + shown
     report(told, bad)
+    untold(shows)
 
 
 if __name__ == "__main__":
