@@ -89,7 +89,8 @@
 //!   life is the host's.
 //! - `camera thing`: from then on something new lies in that picture, low on its right.
 //! - `camera film FOLDER`: from then on the camera shows a film: the folder's pictures, each a JPEG named by its
-//!   millisecond in it (`0.jpg`, `200.jpg`), at the film's own pace. The last one stands. With `faces.jsonl` beside them
+//!   millisecond in it (`0.jpg`, `200.jpg`), at the film's own pace. The last one stands. Each says a head that
+//!   stands still, as whatever filmed it did. With `faces.jsonl` beside them
 //!   (`pai-sim film-faces FOLDER`: the eyes' own code over each picture) the people in the film are the ones who are there,
 //!   however many, and not the scene's; they stay where the picture has them, also when the head turns.
 //! - `far`, `near`: they stand across the room, their face a tenth of the picture tall, or at the desk again. Said after
@@ -1660,6 +1661,10 @@ impl Camera {
     fn look(&self, now_us: u64) {
         if self.open.load(std::sync::atomic::Ordering::SeqCst) {
             let film = self.film.as_ref().and_then(|film| film.shows(now_us));
+            // What filmed it stands still, whatever the lamp's own head does meanwhile. With no word of how the head stood the stream looks at nothing before its time.
+            if film.is_some() {
+                self.shelf.joints(&pose(true), wall_ms(), false);
+            }
             let picture = film.unwrap_or(&self.picture);
             self.shelf.frame(picture, 0, CAMERA_HOLD);
         }
