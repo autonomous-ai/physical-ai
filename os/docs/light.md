@@ -126,7 +126,7 @@ light up whole just as nobody speaks any more.
 
 **While it isn't known whom a line is for**, the lamp shows that it hears somebody (`hears`), and no more: one pixel at the
 very foot of the light that stands goes out softly as they speak, and one on each side of it goes down with it, further as they are louder. It comes back
-as they fall silent, within about half a second. No pixel gives more than that light, whoever's it is, and the ring as a whole gives more than nine
+as they fall silent, in under a second. No pixel gives more than that light, whoever's it is, and the ring as a whole gives more than nine
 tenths of it, as somebody may read by it; and it goes with their phrases and not with each syllable, since most
 lines beside a lamp are for somebody else. `pai-expression` asks for it (cause `hears`) from the line's beginning, whoever says it, until `call/verdict` settles it.
 It is no light and no act: `light/show` has its claim in a field of its own, `hears`, beside the light that stands, and its end is told
@@ -169,6 +169,7 @@ and each one holds 3 s:
 | `chosen` | the light as the lamp chose it by itself, while `request` has what it feels breathing in it (contract 0.459) |
 | `more_at_ms` | when somebody last asked for the most light there is: a limit on the light whose window that word fell in lets it go until the window is over (contract 0.510) |
 | `under` | while `request` is a sign (it hears, thinks or notices someone), the request it is shown over, without pixels or a drawing: the lamp's light, also one asked for while the sign is up (#13320). Absent with only the person's light under it. `world/state`'s `self.light` is this one |
+| `hears` | a claim: while it holds, the lamp hears somebody and doesn't know yet whom the line is for, and the foot of the light that stands goes with their voice (contract 0.XXX). Never beside the sign that it listens or thinks |
 
 **Whose a light is decides its name.** The ring keeps one light for each name (`claim.source`), and the rank
 decides between names. So what one asks never takes the place of another's:

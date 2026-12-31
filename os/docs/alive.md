@@ -251,25 +251,22 @@ the light answers first (`crates/expression/src/notice.rs`).
 - **A touch that opens its ear** (contract 0.435): the ring lifts as for a call as soon as the hand has left, and stays so
   for as long as a line may begin that needs no name. `pai-mind` says so (`call/open`), and the world passes it on
   (`signals.open`). Then the light goes back by itself.
-- **A line heard,** "I heard you" (the living lamp, #12872): the moment someone
-  begins to speak to the lamp, `world/state`'s `focus` names their `line`,
-  before the head moves, and the ring lifts in the next tick. It stays
-  lifted for as long as the line is named, renewed under one `id`, and is back
-  within a second of its end: once the line is over, or it is settled that it
-  was not for the lamp, or it had no words. It has no time of its own and no rest. While the lamp speaks no line
-  is named, so nothing lifts. Nor does it for people who talk to each other: a line that isn't called
-  lifts the ring only where the last line judged (`happened`) was for the lamp, in an open conversation
-  too, and none does before any was judged. With no conversation open, over a light someone works by, levels 3 to 5
-  (`glow::LOW`), the ring stays as it is and the head alone answers: a line may be
-  meant for somebody else. It lifts the whole ring; the side they are on isn't shown
-  yet.
+- **That it hears somebody,** "I heard you" (the living lamp, #12872): from the moment a line begins
+  (`signals.turn`), whoever says it and wherever they stand, for as long as nobody knows whom it is for. The light stays
+  as it is, and only its foot goes softly with their voice ([light.md](light.md)), so it shows over a light somebody
+  works by too: most lines beside a lamp are for somebody else. It is asked with `cause: "hears"`, renewed under one
+  `id`, and is over once the line calls the lamp, `call/verdict` settles it, or it ends. No lift for an arrival or a
+  look begins while a line is said that may be for the lamp: the line `focus` names, when it is called or the last line
+  judged was for the lamp. Nothing shows over a light they put out, nor while the gate holds the lamp's own.
 - **A call** (contract 0.258) is for the lamp and nobody else, so it is answered over every light, a
   work light and a dance's too. The ring lifts at its name's first sign (`name/rising`, in
   `signals.name`), while it is still being said, for 1 s, and as soon at something so like the name that
   it may be it (`name/nearing`, 0.85 and over, `signals.nearly_name`, contract 0.259): a person looks up
   at that too. It stays up for as long as a line is said that calls it: by its verdict, or in an open
   conversation unless the last line judged was for somebody else. A line whose words so far sound as if they were for
-  the lamp (`seems_for_it`, contract [0.399](contract/0.399.md)) has it too, from then until it is settled, or the judge knows that it is for somebody else. The line is `signals.turn`'s and not a
+  the lamp (`seems_for_it`, contract [0.399](contract/0.399.md)) has it too, from then until it is settled, or the judge knows that it is for somebody else. Once the line is over the sign stays until its verdict comes, where it seemed to be for the lamp or is of an
+  open conversation, so they see that it has their words until it thinks of them. If `pai-mind` goes meanwhile, the
+  verdict that was still open goes with it. The line is `signals.turn`'s and not a
   face's, so who calls from behind the lamp, or with the camera shut, sees it too. It is a person's, so
   no hold on the lamp's own light is on it: the first call after a stop is answered. The light that stands
   supplies the colour. The ring lifts one level. At level 5 it dips to 3 so the answer is

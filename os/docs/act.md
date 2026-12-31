@@ -333,7 +333,7 @@ before that.
   `pai-act-said`, so that no idea of the thinking's takes its place, and the mood's (`from:
   expression`): that is `expression-<cause>`, so a feeling renewed twice a second
   ends no light the stream asked. `dim` and `lift` never go from it, a stop leaves
-  it, and a feeling's end is told to nobody (`cause: feeling`). Its `args` may carry
+  it, and the end of a feeling (`cause: feeling`), or of the sign that it hears somebody (`cause: hears`), is told to nobody. Its `args` may carry
   `pattern` and `fade_ms`, as
   `light/request` takes them, and `lasts_ms` for the claim's length, at most
   10 s. A skill's may say `owed: true`: the sign that the lamp keeps watch, a

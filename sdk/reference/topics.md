@@ -3244,7 +3244,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/LightShow` v1 · **Kind** latest · **Rate** as it happens · **Seen** not seen on the lamp read
 
-What the ring shows at rest, as `pai-light` settled it (light.md): `person`, the person's own light, with `person_at_ms`, when they asked for it (both absent while nobody has asked since the lamp started), and `request`, the one `LightRequest` shown over it while its claim holds, with `taken_at_us`, when it was last taken, and while that is a sign, `under`, the request it is shown over (#13320). Past its 3 s a request in it is shown no longer (contract 0.28)
+What the ring shows at rest, as `pai-light` settled it (light.md): `person`, the person's own light, with `person_at_ms`, when they asked for it (both absent while nobody has asked since the lamp started), and `request`, the one `LightRequest` shown over it while its claim holds, with `taken_at_us`, when it was last taken, and while that is a sign, `under`, the request it is shown over (#13320); and `hears`, the claim under which the ring shows that the lamp hears somebody (contract 0.XXX). Past its 3 s a request in it is shown no longer (contract 0.28)
 
 - **Published by:** `pai-light`; `pai-light` (light.md)
 - **Listened to by:** the voice's ring worker, from `pai-light.service` alone; `pai-world`, from `pai-light.service` alone, for `world/state`'s `self.light` (world.md); `pai-thought`, to tell each moment what the light shows now (thought.md); `pai-act`, for the lamp's own record alone, as it reads `voice/line` too (contract 0.124, act.md)
@@ -3257,6 +3257,7 @@ Fields of `LightShow` (`crates/msgs/src/arbitration.rs`):
 | `person_at_ms` | integer (may be absent) | ms | When they asked for it, as the bus stamped that `light/command` (wall clock): another time is the person asking again. |
 | `request` | object, see [`LightRequest`](#type-lightrequest) (may be absent) | — | The request shown over the person's light while its `claim` holds. |
 | `taken_at_us` | integer (may be absent) | µs | When `request` was last taken, on its claim's clock: another time is a renewal. |
+| `hears` | object, see [`Claim`](#type-claim) (may be absent) | — | While this claim holds the lamp hears somebody and doesn't know yet whom the line is for: the foot of the light that stands goes softly with their voice. |
 | `under` | object, see [`LightRequest`](#type-lightrequest) (may be absent) | — | While `request` is a sign (`crate::LightOwner::is_a_sign`), the request it is shown over: the light anybody means by the lamp's, also one asked for while the sign was up (#13320). |
 
 Example values (made up from the type, not from a lamp):
@@ -3283,6 +3284,12 @@ Example values (made up from the type, not from a lamp):
     }
   },
   "taken_at_us": 1,
+  "hears": {
+    "source": "example",
+    "priority": "idle",
+    "clock_id": "example",
+    "until_us": 1
+  },
   "under": {
     "claim": {
       "source": "example",
@@ -3320,7 +3327,7 @@ Example values (made up from the type, not from a lamp):
 
 ```json
 {
-  "what": "called",
+  "what": "hears",
   "since_us": 1,
   "looks": {
     "colour": "example",
@@ -8803,6 +8810,7 @@ Why a sign shows, by whoever chose to show it.
 
 | Value | Meaning |
 |---|---|
+| `hears` | It hears somebody, and doesn't know yet whom the line is for (`crate::ActRequest::HEARS`). |
 | `called` | Somebody called the lamp (`crate::ActRequest::CALLED`), and so on for each `cause` of a sign's request. |
 | `touched` | — |
 | `notice` | — |
