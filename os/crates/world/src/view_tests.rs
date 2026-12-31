@@ -12953,3 +12953,59 @@ fn an_entry_gives_back_what_its_source_said() {
         serde_json::from_value::<pai_msgs::RobotOutcome>(nod).unwrap()
     );
 }
+
+/// Memory tells each forget by its event, and says another mark on `memory/pages` before it or up to a second behind it: one forget, and what was said after
+/// its event stays. One whose event was missed is known by its mark alone, also right after another.
+#[test]
+fn a_forget_told_by_its_event_and_by_its_mark_is_one() {
+    let pages = |mark: &str, at: u64| {
+        let counts = serde_json::to_value(pai_msgs::PageCounts::default()).unwrap();
+        json!({"run": "a1", "pages": counts, "forgot": mark, "at_us": at})
+    };
+    // What comes, each 100 ms after the one before: a line by its words, the event, the mark.
+    for (comes, stays) in [
+        (
+            vec!["the code", "event", "the time", "=180"],
+            vec!["the time"],
+        ),
+        (
+            vec!["the code", "=180", "event", "the time", "=180"],
+            vec!["the time"],
+        ),
+        (
+            vec!["the code", "=180", "event", "the time", "=181"],
+            vec!["the time"],
+        ),
+        (vec!["the code", "=180", "the time"], vec!["the time"]),
+        (
+            vec!["event", "=180", "the code", "=181", "the time"],
+            vec!["the time"],
+        ),
+        (
+            vec!["=180", "event", "=180", "the code", "=181", "the time"],
+            vec!["the time"],
+        ),
+    ] {
+        let mut run = Replay::new();
+        run.world.view(T0, false);
+        run.feed(Input::ForgetMark, "memory", T0, pages("17f", T0));
+        for (n, what) in (1..).zip(&comes) {
+            let at = T0 + n * 100 * MS;
+            if *what == "event" {
+                run.feed(Input::Forgot, "memory", at, json!({}));
+            } else if let Some(mark) = what.strip_prefix('=') {
+                run.feed(Input::ForgetMark, "memory", at, pages(mark, at));
+            } else {
+                let line = over(&format!("l-{n}"), Some(what), at);
+                run.feed(Input::HearingLine, "voice", at, line);
+            }
+            run.world.view(at, false);
+        }
+        let list = run.world.happened();
+        let words = list
+            .entries
+            .iter()
+            .filter_map(|told| told.heard.as_ref()?.words.as_deref());
+        assert_eq!(words.collect::<Vec<_>>(), stays, "{comes:?}");
+    }
+}
