@@ -40,8 +40,8 @@ change, the updater resumes. If it stops after the switch begins, use `back` and
   may be from different moments. Before writing, the lamp budgets the backup, twice the transfer and
   2 GiB spare on each affected filesystem.
 - Let the lamp settle, then run `check` to see the branch, commit date, mute and arm service status.
-  If a switch is interrupted, use `check` and then `back`. If the versions disagree about mute the
-  switch stops. Check privacy on the lamp. The tool never writes either mute record.
+  If a switch is interrupted, use `check` and then `back`. If the version a switch starts would be
+  open where the other is muted or asleep, the switch stops; one that starts muted goes on. Check privacy on the lamp. The tool never writes either mute record.
 - `back` returns to the installed software. The arm stays on. If the motor service stopped during the trial,
   returning to the installed software leaves it down for inspection. If the motor is starting or
   stopping, stay clear. The switch waits up to 225 seconds for it to settle. If it times out

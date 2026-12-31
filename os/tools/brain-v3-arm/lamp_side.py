@@ -64,11 +64,14 @@ def muted(path):
     return record["muted"]
 
 
-def same_mute():
+def same_mute(action):
     # On first use the gate inherits the installed voice's setting. On a later try the two
-    # records can differ. Do not start software which might reopen a muted lamp.
+    # records can differ. Do not start software which might reopen a muted lamp. A side that
+    # comes up muted reopens nothing: A's own stop may leave its record muted (a press during
+    # its teardown, hand_controls.rs keep_muted_for_press), and A then starts muted by its rules.
     if OLD.exists() and (GATE.exists() or (GATE.parent / "carried-over").exists()):
-        require(muted(VOICE) == muted(GATE),
+        now, then = (VOICE, GATE) if action == "on" else (GATE, VOICE)
+        require(not muted(now) or muted(then),
                 "The two versions disagree about mute. No switch made. Check privacy on the lamp.")
 
 
@@ -333,7 +336,7 @@ def resume_updates(info):
 
 
 def apply(action):
-    same_mute()
+    same_mute(action)
     if action == "on":
         info = json.loads((TRIAL / "home/build.json").read_bytes())
         try:
@@ -392,7 +395,7 @@ def run(action, *args):
     require(not foreign and (not live or STATE.exists()), "Another trial is on. Use its own back command first.")
     if action in ("inventory", "on"):
         require(not STATE.exists() and not MARK.exists(), "A trial already started. Use back first.")
-        same_mute()
+        same_mute("on")
         body_on()
         if action == "inventory":
             print(json.dumps(inventory(json.loads(args[0]))))
