@@ -2497,17 +2497,19 @@ fn a_line_that_found_no_room_in_the_new_worlds_queue_is_told_again() {
     room.hears(1_000, true);
     room.hears(700, false);
     let line = room.over();
-    // Till one finds no room, large ones first: a short one would still find some.
+    // Till a sender that has sent nothing yet finds no room. On Linux what one sender has under way is bounded for that sender
+    // too, so one alone does not fill the queue for the others.
     let of = Missed::declaration();
-    let mut others = bus.publisher_declared(Missed::TOPIC, &of, "act").unwrap();
-    for bytes in [20_000, 1_000, 10] {
-        let filler = serde_json::json!({ "filler": "x".repeat(bytes) });
-        while others
-            .publish_json(monotonic_us(), &filler)
-            .unwrap()
-            .dropped
-            == 0
-        {}
+    let filler = serde_json::json!({ "filler": "" });
+    let mut others = Vec::new();
+    loop {
+        let mut one = bus.publisher_declared(Missed::TOPIC, &of, "act").unwrap();
+        if one.publish_json(monotonic_us(), &filler).unwrap().dropped > 0 {
+            break;
+        }
+        while one.publish_json(monotonic_us(), &filler).unwrap().dropped == 0 {}
+        others.push(one);
+        assert!(others.len() < 512, "the queue never filled");
     }
     let mut two = begins();
     says(&mut two);
