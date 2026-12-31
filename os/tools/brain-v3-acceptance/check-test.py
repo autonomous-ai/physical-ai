@@ -3699,7 +3699,7 @@ def restarts_test():
         cat = [] if lost else [heard(3, "have you fed the cat")]
         thoughts = [ask(35.0, "1 s ago: sudden_sound"), ask(46.0, *cat), ask(72.0, heard(12, "can you pass me the stapler"), "2 s ago: sudden_sound", *(["1 s ago: left"] if left else []))]
         thoughts += [ask(80.0, *([heard(38, "have you fed the cat")] if twice else ["1 s ago: near (scene0)"]), *([heard(54, "did you lock the bicycle")] if forgotten else []))]
-        r.files = {"cases.json": json.dumps({"cases": [{"how": how, "gone_s": 42.3, "lines": [{"at_s": at, "words": words} for at, words in lines], "knocks": [34, 70],
+        r.files = {"cases.json": json.dumps({"cases": [{"how": how, "gone_s": 42.3, "times": 1, "lines": [{"at_s": at, "words": words} for at, words in lines], "knocks": [34, 70],
                                                          "forgotten": "lock the bicycle", "asks": "what did i tell you about friday", "answer": "that it is ana's birthday"}]}),
                    "thought.jsonl": "\n".join(thoughts) + "\n",
                    "model.jsonl": json.dumps({"scene_us": int(84.5 * S), "body": {"messages": [{"role": "user", "content": "it is Ana's birthday on Friday. what did I tell you about Friday?"}]}}) + "\n"}
