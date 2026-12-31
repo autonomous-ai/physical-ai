@@ -24,7 +24,8 @@ import argparse, base64, json, math, os, re, sys, tempfile  # noqa: E401
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import told_by_a_film as told  # noqa: E402
 
-CLOCK, FILM_S = "pai-sim-scene", 1  # `film.py`: the film begins a second into the scene.
+CLOCK = "pai-sim-scene"
+FILM_S = 1  # The second of the scene at which the film begins, where a play doesn't say it (`film_from_s`): the first plays of 31 December.
 WANTED = ("thought/step", "mind/decision", "act/progress", "speaker/played", "voice/saying")
 # How each question of the thinking's begins (`deploy/robots/lamp/thought`).
 PAGES = (("this picture is what you see now. write down", "look"), ("the one you last wrote down, and the one you see now", "look"),
@@ -152,10 +153,12 @@ def as_answers(film, long_s, looks, thoughts, done):
 
 
 def played(folder, play, answers=None, out=print):
+    global FILM_S
     with open(os.path.join(folder, "film.json"), encoding="utf-8") as file:
         film = json.load(file)
     with open(os.path.join(play, "cases.json"), encoding="utf-8") as file:
         case = json.load(file)["cases"][0]
+    FILM_S = case.get("film_from_s", 1)
     if case["film"] != film["film"]:
         raise SystemExit(f"NO RESULT: the play is of {case['film']}, the folder of {film['film']}")
     with open(os.path.join(play, "made.thought.json"), encoding="utf-8") as file:

@@ -26,13 +26,15 @@ import glob
 import json
 import os
 import re
+import shutil
 import hashlib
 import subprocess
 import sys
 import tempfile
 import urllib.request
 
-OPENS_S, FILM_S = 0, 1       # the slide opens with the scene, and the film begins a second on
+HOLD_S = 20                  # the first picture stands so long, so that whatever is held beside the film's beginning is of the same room (the PM on #13270, 31 December)
+FILM_S = HOLD_S              # so the film's own second 0 is this one of the scene. Its first picture is there before the slide opens: the virtual camera's colour bars are never seen
 BEHIND_S = 45                # how long the last picture stands: what the film's end brings is said by then
 EVERY_MS, WIDE, HIGH = 200, 320, 240
 SOONER_S = 0.9               # two plays of a film of 139 s asked their 21 looks within 0.8 s of each other
@@ -55,7 +57,8 @@ def pictures(film, folder, from_s=0, to_s=None):
         sys.exit(f"ffmpeg: {done.stderr.strip()}")
     names = sorted(glob.glob(os.path.join(folder, "n*.jpg")))
     for n, name in enumerate(names):
-        os.rename(name, os.path.join(folder, f"{n * EVERY_MS}.jpg"))
+        os.rename(name, os.path.join(folder, f"{HOLD_S * 1000 + n * EVERY_MS}.jpg"))
+    shutil.copyfile(os.path.join(folder, f"{HOLD_S * 1000}.jpg"), os.path.join(folder, "0.jpg"))
     return len(names) * EVERY_MS / 1000
 
 
@@ -174,8 +177,8 @@ def scene(folder):
     words, left_out = ([], 0) if by_faces else people(film["moments"])
     if film.get("somebody") and not words and not by_faces:
         # Somebody is in the picture all along, seen from behind or in part: the bodies would tell of them on a lamp.
-        words = [(FILM_S + 0.5, "arrive")]
-    events = [(OPENS_S, "camera open"), (FILM_S, "camera film " + os.path.join(folder, "pictures")), *words, (round(FILM_S + film["long_s"] + BEHIND_S, 1), "end")]
+        words = [(2, "arrive")]
+    events = [(0, "camera film " + os.path.join(folder, "pictures")), (0, "camera open"), *words, (round(FILM_S + film["long_s"] + BEHIND_S, 1), "end")]
     # What it wishes to say is said as the thinking wrote it: how the talk would word it is a count's to say.
     wishes = dict.fromkeys(wish.strip() for one in film["answers"] if one["by"] == "thought" for wish in re.findall(r"^\W*talk\W*?:[ *]*(.+)$", one["text"], re.I | re.M))
     turns = [{"when": wish[:60], "again": True, "first_ms": 400, "say": wish} for wish in wishes] + [{"again": True, "first_ms": 400, "say": "Okay."}]
@@ -193,7 +196,7 @@ def asks(played, out):
         page = content if isinstance(content, str) else " ".join(part.get("text", "") for part in content)
         by = "look" if FIRST in page or AGAIN in page else "them" if THEM in page else "thought" if STEP in page else None
         at = (row["scene_us"] - rows[0]["scene_us"]) / 1e6 - FILM_S
-        if by and at >= 0:
+        if by and at >= -FILM_S:  # Below 0 it's the first picture, before the film.
             kept.append({"film": name, "at": round(at, 2), "by": by, "asked": True, "body": row["body"]})
     with open(out, "w", encoding="utf-8") as file:
         file.writelines(json.dumps(one, ensure_ascii=False) + "\n" for one in kept)
@@ -204,15 +207,15 @@ def test():
     told = [{"from": 2.0, "until": 9.0, "kind": "came", "act": "yes", "what": "one", "words": []}, {"from": 3.0, "until": None, "kind": "came", "act": "yes", "what": "two", "words": []},
             {"from": 4.0, "until": None, "kind": "came", "act": "yes", "what": "three", "words": []}, {"from": 9.0, "until": None, "kind": "left", "act": "no", "what": "gone", "words": []},
             {"from": 10.0, "until": None, "kind": "left", "act": "no", "what": "gone", "words": []}, {"from": 11.0, "until": None, "kind": "left", "act": "no", "what": "gone", "words": []}]
-    assert people(told) == ([(3.0, "arrive"), (4.0, "another arrives"), (11.0, "another leaves"), (12.0, "leave")], 2), people(told)
+    assert people(told) == ([(22.0, "arrive"), (23.0, "another arrives"), (30.0, "another leaves"), (31.0, "leave")], 2), people(told)
     again = [{**told[0], "from": 1.0}, {**told[3], "from": 2.0}, {**told[0], "from": 3.0}]
-    assert people(again)[0] == [(2.0, "arrive"), (3.0, "leave"), (4.0, "face other"), (4.0, "arrive")], people(again)
+    assert people(again)[0] == [(21.0, "arrive"), (22.0, "leave"), (23.0, "face other"), (23.0, "arrive")], people(again)
     new = "changed: yes\nthing: no\nwho: came, somebody\ndoing: no\nseen: a table"
     answers = [{"film": "a", "at": 0.0, "came": 1.0, "by": "look", "text": "seen: a table"}, {"film": "a", "at": 11.0, "came": 12.2, "by": "look", "text": new},
                {"film": "a", "at": 22.0, "came": 23.0, "by": "look", "text": "changed: no"}, {"film": "a", "at": 11.0, "came": 12.0, "by": "thought", "text": "actions: none"}]
     turns = script(answers)
-    assert [(turn["first"], turn.get("from_s"), turn["first_ms"]) for turn in turns[:3]] == [(AGAIN, 12.0, 1200), (FIRST, None, 1000), (STEP, 12.0, 1000)], turns[:3]
-    assert script([{**answers[1], "asked": True}])[0]["from_s"] == 11.1
+    assert [(turn["first"], turn.get("from_s"), turn["first_ms"]) for turn in turns[:3]] == [(AGAIN, 31.0, 1200), (FIRST, None, 1000), (STEP, 31.0, 1000)], turns[:3]
+    assert script([{**answers[1], "asked": True}])[0]["from_s"] == 30.1
     assert turns[0]["whole"] and not any("changed: no" == turn["say"] for turn in turns) and turns[-2]["first"] == STEP and turns[-1] == {"again": True, "first_ms": 500, "every_ms": 1, "say": NOTHING}
     assert [(one["from"], one["until"], one["kind"]) for one in moments_of({"left": [7, 21], "came": [1, [15, 16]], "note": "x"})] == [(1.0, 7.0, "came"), (7.0, 15.0, "left"), (15.0, 21.0, "came"), (21.0, None, "left")] and moments_of("not written yet") == []
     assert is_new("**changed:** yes") and not is_new("changed: no\nseen: yes")
@@ -225,9 +228,9 @@ def test():
     with tempfile.TemporaryDirectory() as folder:
         put(folder, "a", 30.0, told, answers)
         events, _, cases, _, _ = scene(folder)
-        assert events[0] == (0, "camera open") and events[1][1].startswith("camera film /") and events[-1] == (76.0, "end") and cases[0]["not_shown"] == 2 and cases[0]["people"] == "the sheet"
+        assert events[1] == (0, "camera open") and events[0][1].startswith("camera film /") and events[-1] == (95.0, "end") and cases[0]["not_shown"] == 2 and cases[0]["people"] == "the sheet"
         put(folder, "a", 30.0, [], answers, True)
-        assert (1.5, "arrive") in scene(folder)[0]
+        assert (2, "arrive") in scene(folder)[0]
         put(folder, "a", 30.0, told, answers)
         os.makedirs(os.path.join(folder, "pictures"))
         with open(os.path.join(folder, "pictures", "faces.jsonl"), "w"):
@@ -241,7 +244,7 @@ def test():
                 out.write(json.dumps({"scene_us": at_us, "turn": 0, "body": {"messages": [{"role": "system", "content": page}]}}) + "\n")
         asks(folder, os.path.join(folder, "asks.jsonl"))
         with open(os.path.join(folder, "asks.jsonl")) as file:
-            assert [(one["at"], one["by"]) for one in map(json.loads, file)] == [(2.0, "look")]
+            assert [(one["at"], one["by"]) for one in map(json.loads, file)] == [(-19.5, "thought"), (-17.0, "look")]
         assert len(events) == 3 and cases[0]["people"] == "the eyes' own finder" and cases[0]["not_shown"] == 0
     print("ok")
 
