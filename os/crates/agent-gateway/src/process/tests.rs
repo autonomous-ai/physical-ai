@@ -37,6 +37,7 @@ fn fake(stream: &str, then: &str) -> (tempfile::TempDir, Config) {
         max_runs: 2,
         grace: Duration::from_millis(300),
         gate: None,
+        kept: None,
     };
     (dir, cfg)
 }
@@ -473,6 +474,110 @@ fn the_owners_forget_everything_removes_every_turns_kept_files() {
     assert!(!folder.exists(), "the running turn's files are still there");
     s.abort(&run).unwrap();
     assert!(!folder.exists());
+}
+
+/// #13400: kept turn folders past the session's bounds go as a turn
+/// starts, as pai-tasks' work records go: one not changed for the time
+/// first, then the oldest past the count. A run not yet ended keeps its
+/// folder whatever its age, and what is no folder stays.
+#[test]
+fn kept_turn_folders_past_the_bounds_go_as_a_turn_starts() {
+    let hour = Duration::from_secs(3_600);
+    let aged = |folder: &Path, ago: Duration| {
+        std::fs::create_dir(folder).unwrap();
+        std::fs::write(folder.join("time-log.txt"), "09:00").unwrap();
+        let at = std::time::SystemTime::now() - ago;
+        std::fs::File::open(folder)
+            .unwrap()
+            .set_modified(at)
+            .unwrap();
+    };
+    let left = |root: &Path| {
+        let mut names: Vec<String> = std::fs::read_dir(root)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    };
+    let (dir, mut cfg) = fake(CODEX, "");
+    let root = dir.path().join("work");
+    std::fs::create_dir(&root).unwrap();
+    cfg.work_dir = root.clone();
+    aged(&root.join("codex-1-old"), 13 * hour);
+    aged(&root.join("codex-2-third"), 3 * hour);
+    aged(&root.join("codex-3-second"), 2 * hour);
+    aged(&root.join("codex-4-newest"), hour);
+    std::fs::write(root.join("not-a-folder"), "").unwrap();
+    // The time alone: room for four, the one not changed for 12 h goes.
+    // Then the count alone: room for two, the oldest past it goes.
+    for (most, gone) in [(4, "codex-1-old"), (2, "codex-2-third")] {
+        let mut cfg = cfg.clone();
+        cfg.kept = Some((most, 12 * hour));
+        let mut s = quiet(crate::codex::session(cfg));
+        assert!(root.join(gone).is_dir());
+        let run = s.send(&turn("t1")).unwrap();
+        let _ = s.wait(&run, Duration::from_secs(5)).unwrap();
+        until("the turn's own empty folder gone", || {
+            !root.join(&run.0).exists()
+        });
+        assert!(
+            !root.join(gone).exists(),
+            "{gone} kept with room for {most}"
+        );
+    }
+    assert_eq!(
+        left(&root),
+        ["codex-3-second", "codex-4-newest", "not-a-folder"]
+    );
+    // A kept folder's time is its run's end, whatever the turn set it to.
+    let (dir, mut cfg) = fake(
+        "{\"type\":\"turn.started\"}\n",
+        "date > time-log.txt\ntouch -t 200001010000 .",
+    );
+    cfg.work_dir = dir.path().join("work");
+    std::fs::create_dir(&cfg.work_dir).unwrap();
+    let mut s = quiet(crate::codex::session(cfg.clone()));
+    let run = s.send(&turn("t4")).unwrap();
+    assert!(matches!(
+        s.wait(&run, Duration::from_secs(5)).unwrap(),
+        Outcome::Failed { .. }
+    ));
+    let changed = std::fs::metadata(cfg.work_dir.join(&run.0))
+        .unwrap()
+        .modified()
+        .unwrap();
+    assert!(
+        changed.elapsed().unwrap_or_default() < hour,
+        "a kept folder's time is not its run's end"
+    );
+    // A run still going keeps its folder, however old.
+    let (dir, mut cfg) = fake(
+        "{\"type\":\"turn.started\"}\n",
+        "date > time-log.txt\nsleep 30",
+    );
+    let root = dir.path().join("work");
+    std::fs::create_dir(&root).unwrap();
+    cfg.work_dir = root.clone();
+    cfg.kept = Some((0, 12 * hour));
+    let mut s = quiet(crate::codex::session(cfg));
+    let first = s.send(&turn("t2")).unwrap();
+    let folder = root.join(&first.0);
+    until("its file written", || folder.join("time-log.txt").is_file());
+    let at = std::time::SystemTime::now() - 13 * hour;
+    std::fs::File::open(&folder)
+        .unwrap()
+        .set_modified(at)
+        .unwrap();
+    aged(&root.join("codex-1-ended"), hour);
+    let second = s.send(&turn("t3")).unwrap();
+    assert!(
+        folder.join("time-log.txt").is_file(),
+        "the running turn's folder went"
+    );
+    assert!(!root.join("codex-1-ended").exists(), "past a count of none");
+    s.abort(&first).unwrap();
+    s.abort(&second).unwrap();
 }
 
 /// #9646, #9647 (P2-2 on #9947): a session whose gate says no (pai-tasks':
