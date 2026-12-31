@@ -99,6 +99,8 @@ impl New {
         Some(Self {
             what: find.what.clone(),
             thing: find.thing,
+            // The list doesn't say.
+            first: false,
             who: find.who,
             anybody: !find.nobody_between,
             others: !find.unseen,
@@ -1519,6 +1521,7 @@ mod tests {
         let new = |what: &str, who: bool| New {
             what: what.into(),
             thing: !who,
+            first: false,
             who,
             anybody: false,
             others: false,

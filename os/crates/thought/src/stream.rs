@@ -684,7 +684,7 @@ impl Fresh {
         self.finds |= who;
         self.things |= thing;
         self.perhaps |= new.near || new.who && new.anybody;
-        self.firsts |= thing \&\& new.first;
+        self.firsts |= thing && new.first;
         if thing && !new.first {
             self.came.push(On::Thing);
         }
@@ -1725,7 +1725,7 @@ impl Began {
     /// at the minute of the thought that told it (tests-9674 on #13331, 31 December).
     fn minute_of(&self, line: &Line) -> Option<String> {
         let before_s = self.at_us.checked_sub(line.at_us)?.div_ceil(1_000_000);
-        if line.came_us > self.gathered_us || before_s <= self.day_s % 60 {
+        if line.came_us > self.alone_us || before_s <= self.day_s % 60 {
             return None;
         }
         let day_s = (self.day_s + Self::DAY_S - before_s % Self::DAY_S) % Self::DAY_S;
@@ -8019,7 +8019,8 @@ impl Stream {
                                 new,
                             );
                             // What came while it ran waits for the next.
-                            self.gathered_us = self.gathered_us.filter(|until| *until > running.at_us);
+                            self.gathered_us =
+                                self.gathered_us.filter(|until| *until > running.at_us);
                             if noted_before_left {
                                 self.conversation.lets_go_of_notes();
                             }
