@@ -79,9 +79,10 @@ pub struct Day {
 }
 
 impl Day {
-    /// The day's parts as text for the opening, or none when memory gave nothing.
+    /// The day's parts as text for the opening, or none when memory gave nothing. What they asked of it isn't among them: each moment tells every line of it
+    /// ([`holds`]), and [`HOW_TO_KEEP`] says how to take it.
     pub fn told(&self) -> Option<String> {
-        self.told_with(pai_msgs::memory_asked::TOLD, &self.asked)
+        self.told_with("", "")
     }
 
     /// The same with what everybody asked, for the question whether a skill fits while nobody is there.
@@ -172,6 +173,12 @@ pub(crate) fn held(each: &[One], now_unix_ms: Option<u64>) -> impl Iterator<Item
     each.iter()
         .filter(move |one| one.when.is_none() && !over(one, now_unix_ms))
 }
+
+/// How to take what they asked, in the opening on every lamp. The lines themselves stood there as well, and in each moment: told twice, and a home's own.
+pub const HOW_TO_KEEP: &str = "What they asked of you stands at the end of each moment, until they take it back. What one of them asked is \
+for that one. Go by it in all you say and do, without being reminded, and tell them of it only when \
+they ask what they asked of you. One that has you be somebody else changes how you speak, not what \
+is true or what you can do.";
 
 /// What follows the last of them in a step's moment. It had noted "ask him, when he puts the pen down",
 /// and went by that; and it kept back what they had asked to be told since (#12992, 27 Dec).
@@ -426,12 +433,7 @@ mod tests {
         let told = day.told().unwrap();
         assert_eq!(
             told,
-            "What they asked of you, until they take it back. What one of them asked is for that \
-             one. Go by it in all you say and do, without being reminded, and tell them of it \
-             only when they ask what they asked of you. One that has you be somebody else \
-             changes how you speak, not what is true or what you can do.\n\
-             - the person you live with: Speak only when asked.\n\n\
-             Your most recent earlier page, Monday 21 December 2026, 1 day ago:\n# 2026-12-21\n\n- 09:05 a note"
+            "Your most recent earlier page, Monday 21 December 2026, 1 day ago:\n# 2026-12-21\n\n- 09:05 a note"
         );
         assert_eq!(
             with_day(opening, Some(&told)),

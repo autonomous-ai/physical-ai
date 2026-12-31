@@ -184,7 +184,8 @@ fn standing(
     skills: Option<&str>,
     character: Option<&str>,
 ) -> String {
-    let alike = with_acts(opening, acts);
+    let opening = format!("{opening}\n\n{}", pai_thought::day::HOW_TO_KEEP);
+    let alike = with_acts(&opening, acts);
     let homes = [skills, character].into_iter().flatten();
     homes.fold(alike, |all, part| format!("{all}\n\n{part}"))
 }
@@ -2754,8 +2755,10 @@ mod tests {
             let standing = standing(DEFAULT_OPENING, &acts, skills, character);
             pai_thought::day::with_day(&standing, asked)
         };
-        let alike = with_acts(DEFAULT_OPENING, &acts);
+        let kept = pai_thought::day::HOW_TO_KEEP;
+        let alike = with_acts(&format!("{DEFAULT_OPENING}\n\n{kept}"), &acts);
         assert!(alike.ends_with("nod: Nods.\nbow: Nods."), "{alike}");
+        assert!(alike.contains(kept));
         assert_eq!(opening(None, None, None), alike);
         let (calm, cheeky) = (told("calm"), told("a bit cheeky"));
         for (skills, character, asked) in [
