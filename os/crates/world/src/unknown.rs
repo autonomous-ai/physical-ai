@@ -3,11 +3,11 @@
 //! but for `someone_talking`, `voices_recent` and `heard`, which go by whether the ears and the hearing are there.
 //! Names alone: no topic and no reason, which
 //! `signals.now.silent` has for the lamp's own programs.
-use crate::contract::{FocusSeen, GateHold, HOLD_US, HearingTurn};
+use crate::contract::{FocusSeen, GateHold, HOLD_US};
 use crate::{MUTE_US, PRESENCE_US, SEEN_US, VOICE_STATE_US, VOICES_US, World};
 use pai_msgs::{
-    AirUnavailable, Faces, HearingLine, HumanFamiliar, Room, RoomPresence, SoundClasses,
-    SpeakerPlayed, TaskStatus, TouchState, VoiceMute, VoiceState, WorldView,
+    AirUnavailable, Faces, HearingHeard, HumanFamiliar, Room, RoomPresence, SoundClasses,
+    TaskStatus, TouchState, VoiceMute, VoiceState, WorldView,
 };
 
 /// The hands on the lamp are said ten times a second: this long without a word, they aren't being said.
@@ -30,8 +30,7 @@ impl World {
         let voice = live(VoiceState::TOPIC, VOICE_STATE_US);
         // The ears say that they listen, and the hearing that would tell of a line is there.
         let hearing = !silent(SoundClasses::TOPIC)
-            && !silent(HearingLine::TOPIC)
-            && !silent(HearingTurn::TOPIC)
+            && !silent(HearingHeard::TOPIC)
             && (self.grown.ears.at(now_us)).is_some_and(|ears| ears.cannot.is_none());
         let state = &view.state;
         let no_words = state.lamp_last_spoke_ms_ago.is_none() && !voice;
@@ -56,12 +55,9 @@ impl World {
             ("lamp_last_spoke_kind", no_words),
             (
                 "conversation_open",
-                !state.conversation_open && (!voice || silent(HearingTurn::TOPIC)),
+                !state.conversation_open && (!voice || silent(HearingHeard::TOPIC)),
             ),
-            (
-                "window_left_ms",
-                state.window_left_ms == 0 && (!voice || silent(SpeakerPlayed::TOPIC)),
-            ),
+            ("window_left_ms", state.window_left_ms == 0 && !voice),
             // Said when it changes: the old number stands on once its writer is gone.
             (
                 "tasks_running",

@@ -276,6 +276,8 @@ pub fn replay_each(
     // with them.
     let mut quiet = false;
     let mut notices = Notices::default();
+    // Whether each topic promises to be said every so often, as its declaration has it.
+    let mut promises = std::collections::BTreeMap::<String, bool>::new();
     for (index, text) in lines.lines().enumerate() {
         let number = index + 1;
         let text = text?;
@@ -311,7 +313,8 @@ pub fn replay_each(
                     "on_time" => Notice::OnTime,
                     _ => continue,
                 };
-                (world.now_said).the_bus_says(input.topic_and_type().0, &[said]);
+                let (topic, _) = input.topic_and_type();
+                (world.now_said).the_bus_says(topic, promises.get(topic).copied(), &[said]);
                 match said {
                     Notice::SourceGone => notices.said.push((input, true)),
                     Notice::SourceBack => notices.said.push((input, false)),
@@ -324,8 +327,11 @@ pub fn replay_each(
         notices.apply(&mut world);
         let Some(header) = line.get("header") else {
             // A topic's declaration, or a line of something else.
-            if line.get("declaration").is_none() {
-                done.passed_over += 1;
+            match (line["topic"].as_str(), line.get("declaration")) {
+                (Some(topic), Some(it)) => {
+                    promises.insert(topic.to_owned(), !it["period_ms"].is_null());
+                }
+                _ => done.passed_over += 1,
             }
             continue;
         };
