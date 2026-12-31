@@ -20,6 +20,8 @@ No model, no key, a minute.
 
 **Bars, set on 31 December, 23:00, before any run, for each way and each lamp by itself:** every pick of both days had its facts, none lost; at most half of the questions left. Fewer than ten picks: no verdict on the first.
 
+`--without 08:07:11-08:29:09 ...`: times of that day to leave out, as those of a film over the camera (Pipeline, 8259422683). What an hour has is then reckoned without them.
+
 **`--home`** (the PM, 8259029992): on this lamp `pai-tasks` is off on purpose, and that was told as a failed part at every question of both days. So once more, `wider`, with that part left out. No bar: it says where we are.
 - `not-feeling-well`: while a part has failed, until it has been picked for that part.
 - `light-out`: as above, and not while its own light shows already.
@@ -102,8 +104,13 @@ def home(found, lamp, air):
     return out
 
 
-def homes(found):
-    hours = max(1e-9, (found[-1]["at"] - found[0]["at"]) / 3_600_000)
+def between(spans, since, until):
+    """How much of that time isn't in one of `spans`, in ms."""
+    return until - since - sum(max(0, min(end, until) - max(begin, since)) for begin, end in spans)
+
+
+def homes(found, spans=()):
+    hours = max(1e-9, between(spans, found[0]["at"], found[-1]["at"]) / 3_600_000)
     print(f"{len(found)} questions in {hours:.1f} h, {len(found) / hours:.0f} an hour; the air was over its line at {100 * sum(bool(AIR.search(one['parts'][3])) for one in found) / len(found):.0f} of 100; a part other than `tasks` had failed at {sum(bool(failed(one['parts'][3])) for one in found)}")
     print("\n| a healthy lamp | the air | questions left | of 100 | an hour | what still keeps them going |\n|---|---|---:|---:|---:|---|")
     out = {}
@@ -190,6 +197,7 @@ def test():
     with contextlib.redirect_stdout(io.StringIO()):
         out = count([down] * 10 + [empty] * 10 + [{**empty, "pick": "light-out"}], 0)
     assert out["least", "all"] == (10, 21, 11, {"light-out": 1}) and out["least", "core"][0] == 10
+    assert between([(0, 10), (50, 60), (90, 200)], 5, 100) == 70
     # A home: dusty at 1 to 5 and picked at 2, good at 6, dusty at 7; the eyes fail at 8 and 9 and it's told at 8. `tasks` is off throughout.
     off = "Not working in you now: tasks, for 3 h: has never reported"
     seen = "Someone has been here with you for 5 min.\n"
@@ -211,16 +219,21 @@ def main():
     given.add_argument("--from", dest="begin", default="08:00")
     given.add_argument("--to", default="20:00")
     given.add_argument("--home", action="store_true")
+    given.add_argument("--without", nargs="+", default=[])
     given.add_argument("--test", action="store_true")
     given = given.parse_args()
     if given.test:
         return test()
-    ms = lambda clock: int(datetime.datetime.strptime(f"{given.day} {clock}", "%Y-%m-%d %H:%M").replace(tzinfo=ZONE).timestamp() * 1000)
+    ms = lambda clock: int(datetime.datetime.strptime(f"{given.day} {clock}", "%Y-%m-%d %H:%M" + ":%S" * (clock.count(":") == 2)).replace(tzinfo=ZONE).timestamp() * 1000)
     found, strange = read(given.record, ms(given.begin), ms(given.to))
+    spans = [tuple(map(ms, span.split("-"))) for span in given.without]
+    before, found = len(found), [one for one in found if not any(begin <= one["at"] <= end for begin, end in spans)]
+    if spans:
+        print(f"left out: {before - len(found)} questions in {len(spans)} times")
     if not found:
         sys.exit("NOTHING READ: no such question in that time")
     if given.home:
-        homes(found)
+        homes(found, spans)
     else:
         count(found, strange)
     return None
