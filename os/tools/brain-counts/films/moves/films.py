@@ -3,6 +3,7 @@
 
     python3 films.py FOLDER [NAME ...]     NAME.mp4 for each, 25 pictures a second, without sound; needs `ffmpeg`. One source after the other, as the university's server refuses more at once: `desk` 870 MB, `thing` 0.3 GB
     python3 films.py --talks FOLDER        the films of `talks.jsonl`, NAME.mp4 and its sound beside it, NAME.wav: two people side by side who talk by turns, and others out of view; 180 MB
+    python3 films.py --long FOLDER         the same for `long.jsonl`: four meetings by one close camera, up to twenty minutes each, uncut; 500 MB
     python3 films.py --test                needs the sheets beside it
 
 `desk`: all of the AMI Meeting Corpus (https://groups.inf.ed.ac.uk/ami/corpus/), CC BY 4.0: volunteers who signed for being filmed, by a fixed camera low on the table and close or, in `desk-02`, `-08`, `-28`, `-34` and `-38`, one that sees the whole room.
@@ -53,10 +54,10 @@ def with_sound(one, folder):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:2] == ["--talks"] and len(sys.argv) == 3:
+    if sys.argv[1:2] in (["--talks"], ["--long"]) and len(sys.argv) == 3:
         to = pathlib.Path(sys.argv[2])
         (to / "sources").mkdir(parents=True, exist_ok=True)
-        for line in (HERE / "talks.jsonl").read_text(encoding="utf-8").splitlines():
+        for line in (HERE / f"{sys.argv[1][2:]}.jsonl").read_text(encoding="utf-8").splitlines():
             with_sound(json.loads(line), to)
             print(json.loads(line)["film"], flush=True)
     elif sys.argv[1:] == ["--test"]:
