@@ -635,9 +635,7 @@ impl Manager {
         if self.sources.values().any(|source| source.active.is_some()) {
             let world = facts::world(&self.bus);
             facts::beside(facts::VOICE_AT_REST, voice, world.as_ref(), |world| {
-                let step = facts::voice(world)?;
-                (now.saturating_sub(step.at_us) < VOICE_FRESH_US)
-                    .then(|| step.it.with_what_it_holds())
+                facts::voice(world, now, VOICE_FRESH_US)
             });
             facts::beside(facts::DESK, desk_of(there), world.as_ref(), |world| {
                 desk_of(facts::faces(world, now, crate::FACE_LIFESPAN_MS * 1_000))
