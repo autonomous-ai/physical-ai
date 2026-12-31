@@ -14,6 +14,7 @@ KINDS = ("came", "left", "new", "gone", "moved", "changed")
 AGAINST = {"came": "left", "left": "came", "new": "gone", "gone": "new"}
 FIRST, AGAIN = "this picture is what you see now. Write down", "the one you last wrote down, and the one you see now"
 WITHIN = (5, 10.4)
+UNIT = {"s": 1, "min": 60, "h": 3600}
 
 
 def moments(rows):
@@ -43,7 +44,7 @@ def looks(rows, film_s, begun_us):
         if FIRST not in page and AGAIN not in page:
             continue
         at = (row["scene_us"] - begun_us) / 1e6 - film_s
-        ago = [float(n) for n in re.findall(r"taken (\d+(?:\.\d+)?) s ago", page)]
+        ago = [float(n) * UNIT[unit] for n, unit in re.findall(r"taken (\d+(?:\.\d+)?) (s|min|h) ago", page)]
         found.append({"at": at, "older": at - max(ago) if AGAIN in page and ago else None, "again": AGAIN in page})
     return found
 
@@ -71,7 +72,8 @@ def read(played):
         sys.exit(f"{played}: nothing was asked")
     word = lambda second: "" if second is None else str(second)  # noqa: E731
     told = moments([{**one, "from": word(one["from"]), "until": word(one["until"])} for one in case["moments"]])
-    found = looks(rows, case["film_from_s"], 0)
+    # The scene's clock stands anywhere as the play begins; the first question goes out with the film's first picture, as in `film.py`'s `asks`.
+    found = looks(rows, case["film_from_s"], rows[0]["scene_us"])
     return case["film"], told, found
 
 
@@ -97,6 +99,7 @@ def test():
     page = lambda words: {"body": {"messages": [{"content": [{"type": "text", "text": words}]}]}}  # noqa: E731
     two = looks([{"scene_us": 25_000_000, **page(AGAIN + " taken 7 s ago, taken 0 s ago")}, {"scene_us": 26_000_000, **page("else")}, {"scene_us": 21_000_000, **page(FIRST)}], 20, 0)
     assert two == [{"at": 5.0, "older": -2.0, "again": True}, {"at": 1.0, "older": None, "again": False}], two
+    assert looks([{"scene_us": 190_000_000, **page(AGAIN + " taken 2 min ago, taken 0 s ago")}], 20, 0)[0]["older"] == 50
     assert table([("a", told, found)])[2].startswith("| somebody comes | 2 | 0 | 0 | 1 | 1 |"), table([("a", told, found)])
     print("ok")
 

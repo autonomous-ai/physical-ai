@@ -102,7 +102,9 @@
 //!   (`body/joint_states`, `body/limits`), at the virtual body's measured
 //!   counts (`servo::FC4B`), for a scene played without the real body: from
 //!   then on, its pose with each look. No pose is said before the first.
-//!   A scene with neither word passes on the real `pai-body`'s pose and
+//! - `lamp turns DEGREES`: its base stands so far from there, from then on and at once. The camera's picture is what the scene
+//!   shows: a film whose picture turns along has to be made so.
+//!   A scene with none of these words passes on the real `pai-body`'s pose and
 //!   limits, stamped with the scene's clock.
 //! - `mute`, `unmute`: a person's mute, and its lift, asked of `pai-gate` as
 //!   the button's (`gate/mute`). A `say` while muted is heard by nobody
@@ -461,6 +463,8 @@ pub enum Act {
     Pass(Duration),
     /// The lamp's body: standing (true) or folded.
     LampStands(bool),
+    /// Its base turned so far from where it stands, in radians.
+    LampTurns(f64),
     /// The lamp's privacy slide, moved.
     Slide(Slide),
     /// Muted (true) by a person's hand, or open again.
@@ -730,12 +734,21 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             },
             ("lamp", "stands") => Act::LampStands(true),
             ("lamp", "folds") => Act::LampStands(false),
+            ("lamp", turns) if turns.starts_with("turns ") => {
+                let degrees = turns["turns ".len()..].trim().parse::<f64>().ok();
+                let within = degrees.filter(|degrees| degrees.abs() <= 150.0);
+                Act::LampTurns(
+                    within
+                        .ok_or_else(|| bad("lamp turns takes degrees, at most 150 to a side"))?
+                        .to_radians(),
+                )
+            }
             ("stand", "") => Act::Stand,
             ("leave", "") => Act::Leave,
             ("end", "") => Act::End,
             _ => {
                 return Err(bad(
-                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, another looks away, another looks back, another talks UNTIL, another new, blur, blur over, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, pause WORDS, sound UNTIL, laugh UNTIL, phone UNTIL, music UNTIL, knock, touch, pat UNTIL, does drink, does eat, does yawn, does stretch, does celebrate, camera open, camera shut, camera thing, look away, look back, face new, face other, known ID, known nobody, another known ID, another known nobody, photo NAME, print KEY, pass UNTIL, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, press, restart PROGRAM, restart PROGRAM SECONDS, hang PROGRAM SECONDS, camera film FOLDER, remind AT TEXT and end",
+                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, another looks away, another looks back, another talks UNTIL, another new, blur, blur over, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, pause WORDS, sound UNTIL, laugh UNTIL, phone UNTIL, music UNTIL, knock, touch, pat UNTIL, does drink, does eat, does yawn, does stretch, does celebrate, camera open, camera shut, camera thing, look away, look back, face new, face other, known ID, known nobody, another known ID, another known nobody, photo NAME, print KEY, pass UNTIL, stand, leave, lamp stands, lamp folds, lamp turns DEGREES, slide open, slide closed, mute, unmute, press, restart PROGRAM, restart PROGRAM SECONDS, hang PROGRAM SECONDS, camera film FOLDER, remind AT TEXT and end",
                 ));
             }
         };
@@ -1864,7 +1877,7 @@ fn play_paced(
     }
     if events
         .iter()
-        .any(|event| matches!(event.act, Act::LampStands(_)))
+        .any(|event| matches!(event.act, Act::LampStands(_) | Act::LampTurns(_)))
     {
         out.body = Some(body_publishers(bus, speed)?);
     }
@@ -1906,6 +1919,7 @@ fn play_paced(
     let mut said: Option<(u64, bool)> = None;
     let mut activity_said: Option<(u64, Activity)> = None;
     let mut stands: Option<bool> = None;
+    let mut turned = 0.0;
     let mut limits_said: Option<u64> = None;
     // Muted or not once a scene says so, and when it was last said: on change and every second, as the voice says it.
     let mut muted: Option<bool> = None;
@@ -2246,6 +2260,13 @@ fn play_paced(
                     }
                     stands = Some(*up);
                 }
+                Act::LampTurns(to) => {
+                    if out.body.is_none() {
+                        out.body = Some(body_publishers(bus, speed)?);
+                    }
+                    turned = *to;
+                    stands = stands.or(Some(true));
+                }
                 Act::End => {}
             }
         }
@@ -2500,7 +2521,10 @@ fn play_paced(
         // The lamp's own body, with each look once a pose is said; its limits
         // at once and every ten seconds, as `pai-body` says them.
         if let (Some(up), Some((joints, limits_out))) = (stands, out.body.as_mut()) {
-            joints.publish_json(now_us, &pose(up))?;
+            let mut said = pose(up);
+            said.position[0] += turned;
+            said.commanded[0] += turned;
+            joints.publish_json(now_us, &said)?;
             played.poses += 1;
             if limits_said
                 .is_none_or(|at| now_us.saturating_sub(at) >= LIMITS_EVERY.as_micros() as u64)
@@ -3318,6 +3342,10 @@ mod tests {
         assert_eq!(events[1].act, Act::Talk(Duration::from_secs(20)));
         assert_eq!(events[2].act, Act::LampStands(true));
         assert_eq!(events[3].act, Act::LampStands(false));
+        let turns = parse("1 lamp turns -90").unwrap();
+        assert_eq!(turns[0].act, Act::LampTurns(-std::f64::consts::FRAC_PI_2));
+        assert!(parse("1 lamp turns far").is_err());
+        assert!(parse("1 lamp turns 200").is_err());
         assert!(parse("0:10 talk 0:05").unwrap_err().contains("line 1"));
         assert!(parse("0:10 talk").is_err());
         assert!(parse("0:10 lamp dances").is_err());
