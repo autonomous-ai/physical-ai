@@ -1171,6 +1171,8 @@ fn finds(what: &str, now_us: u64, since_us: u64) -> pai_thought::describe::New {
         anybody: true,
         others: true,
         twice: false,
+        // `--found` doesn't say it, so a thing beside an arm alone waits here where the lamp begins at once: too late, never too soon.
+        near: false,
     }
 }
 
