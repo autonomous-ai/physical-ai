@@ -290,6 +290,7 @@ struct Counted {
     /// Of those, with somebody near it turned to it.
     turned_near: u64,
     looks_alone: Alone,
+    own_head: OwnHead,
     /// The thoughts that began by such a look.
     by_a_place: Alone,
     /// Of those, the ones less than [`BEHIND_MS`] behind another thought: the program begins none where that one was shown the same place, and here none is shown any.
@@ -313,6 +314,38 @@ struct Alone {
     /// The most of them while nobody was there without a break: so many places at most does a lamp alone go through.
     most_with_nobody: u64,
     with_nobody_now: u64,
+}
+
+/// How long an act of its own had the head without a break, and how many looks met a new place meanwhile.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct OwnHead {
+    now: Option<(String, u64, u64)>,
+    acts: u64,
+    longest_ms: u64,
+    places_in_the_longest: u64,
+    most_places: u64,
+}
+
+impl OwnHead {
+    fn meets(&mut self) {
+        if let Some((.., places)) = &mut self.now {
+            *places += 1;
+        }
+    }
+
+    fn is(&mut self, ask: Option<&str>, now_ms: u64) {
+        if let Some((_, from_ms, places)) = &self.now {
+            let (for_ms, places) = (now_ms.saturating_sub(*from_ms), *places);
+            if for_ms >= self.longest_ms {
+                (self.longest_ms, self.places_in_the_longest) = (for_ms, places);
+            }
+            self.most_places = self.most_places.max(places);
+        }
+        if self.now.as_ref().map(|(ask, ..)| ask.as_str()) != ask {
+            self.acts += u64::from(ask.is_some());
+            self.now = ask.map(|ask| (ask.to_owned(), now_ms, 0));
+        }
+    }
 }
 
 /// A look follows a move that began or ended so shortly before it: the smallest time between two looks.
@@ -468,6 +501,9 @@ fn print(counted: &Counted) {
             "within_10_s_of_a_move": alone.behind_a_move, "of_these_the_thinkings_own": alone.behind_its_own,
             "with_nobody_there": alone.nobody_there, "most_in_one_absence": alone.most_with_nobody});
     }
+    let own = &counted.own_head;
+    sum["its_own_acts_with_the_head"] = json!({"n": own.acts, "longest_s": own.longest_ms / 1_000,
+        "new_places_in_the_longest": own.places_in_the_longest, "most_new_places_in_one": own.most_places});
     sum["lines_not_for_it"] = lines_not_for_it(counted, an_hour);
     sum["thoughts_by_a_place"]["within_10_s_of_another_thought"] =
         json!(counted.place_after_another);
@@ -846,6 +882,7 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
         while let Some(look) = (given.looks.get(looked)).filter(|look| look.at_ms <= now_ms) {
             if look.alone {
                 (counted.looks_alone).saw(now_ms, moved_ms, own_ms, somebody);
+                counted.own_head.meets();
                 fresh.meets(now, None);
                 answers.push(now_ms + look.took_ms);
             }
@@ -857,6 +894,8 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
         }
         counted.blind_ms += if facts.is_none() { tick_ms } else { 0 };
         let mut view = view_of(facts, online, (act.as_ref(), works.as_ref()), now);
+        let ask = view.own_head.as_ref().map(|(ask, _)| ask.as_str());
+        counted.own_head.is(ask, now_ms);
         if has_gate {
             view.closed = !permit.open(instant);
             view.sent_to_sleep = permit.sent_to_sleep(instant);
@@ -1447,6 +1486,12 @@ mod tests {
             let by = began(&counted);
             let places = by.iter().filter(|(_, word)| *word == "a place").count();
             assert_eq!(places, thoughts, "{asked_by:?}: {by:?}, {:?}", counted.took);
+            let own = (
+                counted.own_head.acts,
+                counted.own_head.places_in_the_longest,
+            );
+            assert_eq!(own, if thoughts == 0 { (1, 1) } else { (0, 0) });
+            assert_eq!(counted.own_head.longest_ms > 8_000, thoughts == 0);
         }
     }
 
