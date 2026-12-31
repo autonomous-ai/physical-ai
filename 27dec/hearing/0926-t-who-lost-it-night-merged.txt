@@ -1,0 +1,13 @@
+cd7c06f6b6, who_lost_it.py, the night's journals of six programs merged by time. REPLACES 0917's print, which read the files one after another and so found nobody beside
+
+17 gaps, 5 of 10 s and more
+
+| from | seconds | who failed, how often | who else wrote meanwhile, lines |
+|---|---:|---|---|
+| 30 Dec 19:10 | 41 | pai-hear 14 | pai-mind 13 · pai-thought 12 · pai-cloud 3 · pai-seen 1 |
+| 30 Dec 21:30 | 17 | pai-hear 1 · pai-mind 1 | pai-thought 12 |
+| 30 Dec 22:50 | 55 | pai-hear 25 | pai-mind 20 · pai-thought 18 · pai-cloud 2 |
+| 30 Dec 23:33 | 52 | pai-hear 21 | pai-mind 19 · pai-thought 14 · pai-cloud 2 |
+| 31 Dec 00:26 | 42 | pai-hear 6 | pai-mind 31 · pai-thought 15 · pai-cloud 1 |
+
+**the speech service: two programs and more in 1 of 5**
