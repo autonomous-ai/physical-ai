@@ -2,6 +2,7 @@
 //! and nowhere else, so that both minds and every question of theirs are told the same.
 //!
 //! It judges nothing and asks nobody: a `world/state` goes in, and the time it is told at.
+pub mod facts;
 pub mod now;
 pub mod sign;
 

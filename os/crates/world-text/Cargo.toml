@@ -10,6 +10,7 @@ publish.workspace = true
 [dependencies]
 pai-msgs = { path = "../msgs" }
 pai-local-time = { path = "../local-time" }
+serde.workspace = true
 serde_json.workspace = true
 
 [lints]
