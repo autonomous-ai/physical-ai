@@ -2341,3 +2341,64 @@ async fn a_line_does_not_open_again_what_failed_as_it_waited() {
     assert!(kept_or_open(Some(failed), service).await.is_none());
     assert_eq!(took.load(Ordering::SeqCst), 1);
 }
+
+/// A line that is over as `pai-world` begins anew is said to it once more, each message as it was and with its own time, a second reading too. A
+/// world that was there is told nothing, and what was forgotten isn't said again.
+#[test]
+fn a_world_begun_anew_is_told_the_lines_it_cant_have_heard() {
+    let mut room = Room::with("anew", FOR_THE_LAMP, Some("vi"), false);
+    let bus = Bus::new(&room.root).unwrap();
+    let mut lines = bus.subscribe(HearingLine::TOPIC, "world").unwrap();
+    let mut missed = bus.subscribe(Missed::TOPIC, "world").unwrap();
+    let root = room.root.clone();
+    // Each publisher is a world of its own.
+    let begins = || {
+        let of = WorldState::declaration();
+        (Bus::new(&root).unwrap())
+            .publisher_declared(WorldState::TOPIC, &of, "world")
+            .unwrap()
+    };
+    let mut told = |says: &mut Publisher, forgot_us: Option<u64>| {
+        let state = serde_json::json!({"happened": {"forgot_us": forgot_us}});
+        says.publish_json(monotonic_us(), &state).unwrap();
+        thread::sleep(Duration::from_millis(300));
+        let mut came: Vec<Missed> = Vec::new();
+        while let Some(message) = missed.recv(Duration::ZERO).unwrap() {
+            came.push(message.parse::<Missed>().unwrap());
+        }
+        came
+    };
+    let mut one = begins();
+    assert_eq!(told(&mut one, None), []);
+    room.senses(true);
+    room.hears(1_000, true);
+    room.hears(700, false);
+    let line = room.over();
+    room.called(&line.line);
+    assert_eq!(room.over().again, Some(ReadAgain::Coming));
+    assert_eq!(room.over().again, Some(ReadAgain::Better));
+    // Nobody has said that they have its better words: they are said again and again, and count once.
+    thread::sleep(HearingTurn::EVERY * 3);
+    let mut said: Vec<Missed> = Vec::new();
+    while let Some(message) = lines.recv(Duration::ZERO).unwrap() {
+        let again = message.parse::<HearingLine>().unwrap();
+        let body: serde_json::Value = message.json().unwrap();
+        if again.r#final && said.last().is_none_or(|last| last.body != body) {
+            said.push(Missed {
+                topic: HearingLine::TOPIC.into(),
+                at_us: message.header.at_us,
+                body,
+            });
+        }
+    }
+    assert_eq!(said.len(), 3);
+    let mut two = begins();
+    assert_eq!(told(&mut two, None), said);
+    // It ended before it had said two states: the next is told again, but for what was forgotten.
+    let mut three = begins();
+    assert_eq!(told(&mut three, Some(said[0].at_us)), said[1..]);
+    assert_eq!(told(&mut three, None), []);
+    assert_eq!(told(&mut three, None), []);
+    let mut four = begins();
+    assert_eq!(told(&mut four, None), [], "read for certain before");
+}
