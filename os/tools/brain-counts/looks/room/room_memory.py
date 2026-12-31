@@ -252,10 +252,11 @@ class Room:
 
 
 class Person:
-    """One person's own picture, 48 wide and 64 high, held against every way they have been seen since they came: typing, leaning back, drinking, on the phone."""
+    """One person's own picture, 48 wide and 64 high, held against every way they have been seen since they came: typing, leaning back, drinking, on the phone.
+    All of it has to be as in ONE of them. Each point as in any of them (and .35, .2) it was blind from the third way on: somebody else altogether was "known" 47 times of 48 (`blind.py`)."""
     HIGH, WIDE = 64, 48
 
-    def __init__(self, like=.35, much=.2, rest=2.5, keep=40, off=4, shape=.35, gap=3.):
+    def __init__(self, like=.55, much=.3, rest=2.5, keep=40, off=4, shape=.35, gap=3.):
         self.like, self.much, self.rest, self.keep, self.off, self.shape, self.gap = like, much, rest, keep, off, shape, gap
         self.now, self.other, self.waited = None, None, 0.             # the way they sit, and another they have begun to, for how long
         self.box = max(5, (self.HIGH // 8) | 1)
@@ -297,21 +298,17 @@ class Person:
         if not self.ways:
             self.remember(view)
             return "first"
-        known, unlike, best = None, 1., None
-        for way in sorted(self.ways, key=lambda way: -way.seen):       # the way they sat last first: as soon as they are known the others needn't be asked
-            if abs(way.shape - view.shape) > self.shape:               # who has stood up is another shape
+        way, least = None, self.much
+        for last, one in enumerate(sorted(self.ways, key=lambda one: -one.seen)):        # as they sat last, or else as the way it is most like: "back" is told in its words
+            if abs(one.shape - view.shape) > self.shape:               # who has stood up is another shape
                 continue
-            alike = self.alike(view, way)
-            alone = float((alike < self.like).mean())
-            if best is None or alone < best[0]:
-                best = alone, way
-            known = alike if known is None else np.maximum(known, alike)
-            unlike = float((known < self.like).mean())
-            if unlike < self.much:
-                break
-        self.since = self.since + passed if unlike >= self.much else 0.
-        if unlike < self.much:
-            way = best[1]
+            unlike = float((self.alike(view, one) < self.like).mean())
+            if unlike < least:
+                way, least = one, unlike
+                if last == 0:
+                    break
+        self.since = self.since + passed if way is None else 0.
+        if way is not None:
             way.seen = at
             self.waited = self.waited + passed if way is not self.now and way is self.other else 0.
             self.other = way if way is not self.now else None

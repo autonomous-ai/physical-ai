@@ -13,6 +13,7 @@ thought/beside.rs HIGH	plumbing	the size of its pictures, the one the films were
 thought/beside.rs LARGE_HIGH	plumbing	the size of the lamp's small pictures, out of which a person's is cut
 thought/beside.rs LARGE_WIDE	plumbing	the size of the lamp's small pictures, out of which a person's is cut
 thought/beside.rs LATER_US	plumbing	how long after a look's picture the memory may still say the same thing, before the journal counts it as not known; nothing the lamp does goes by it
+thought/beside.rs PEOPLE_KEPT	plumbing	the most people it keeps the ways of; who hasn't been seen for longest goes first
 thought/beside.rs SAID_EVERY_US	plumbing	how often the journal says the sum of it
 thought/beside.rs SEEN_US	plumbing	how long the eyes' word on where somebody is in the picture holds for one taken beside it
 thought/beside.rs WIDE	plumbing	the size of its pictures, the one the films were counted at
@@ -43,8 +44,8 @@ thought/person_memory.rs GAP_S	plumbing	from how long a gap between two pictures
 thought/person_memory.rs HIGH	plumbing	the size their picture is kept in
 thought/person_memory.rs HIGH_AROUND	plumbing	the size with what lies around it
 thought/person_memory.rs KEEP	plumbing	the most ways to sit it keeps of one person; the one they haven't sat in for longest goes first
-thought/person_memory.rs LIKE	signal	from when on a point of them is as it has been before, the comparison's working point (the PM on films, 1 January)
-thought/person_memory.rs MUCH	signal	how much of them has to be unlike every way they have sat
+thought/person_memory.rs LIKE	signal	from when on a point of them is as it has been before, the comparison's working point (`blind.py` and the films, 1 January)
+thought/person_memory.rs MUCH	signal	how much of them has to be unlike each way they have sat, by itself
 thought/person_memory.rs OFF	signal	how far aside their picture may lie: the eyes' box is never quite the same
 thought/person_memory.rs REST_S	signal	how long they sit so before it is a way to sit: what they pass through is none
 thought/person_memory.rs SHAPE	signal	from when on their box is another shape, as they stand up or bend down
