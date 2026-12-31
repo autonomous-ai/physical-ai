@@ -134,7 +134,7 @@ def tell(rows):
 
 
 def again(rows, events, looks):
-    """{(what the look says, how long since a sense told of anybody, where): [thoughts, a thought begun by that came just before, did something]}"""
+    """{(what the look says, how long since a sense told of anybody, where, whether the look has somebody at its desk): [thoughts, a thought begun by that came just before, did something]}"""
     told = [at for at, kind in events if kind in ("arrived", "left")]
     out = collections.defaultdict(lambda: [0, 0, 0])
     for n, (one, word, more, _, where, did) in enumerate(rows):
@@ -142,10 +142,12 @@ def again(rows, events, looks):
             continue
         since = rows[n - 1][0]["at"] if n else float("-inf")
         said = [interested.fields(look["text"]).get("who", "").lower() for look in looks if since < look["ended"] <= one["at"]]
+        near = [interested.fields(look["text"]).get("near", "").lower() for look in looks if since < look["ended"] <= one["at"]]
+        near = "at its desk: yes" if any(word.startswith("yes") for word in near) else "at its desk: no" if any(near) else "not asked"
         how = "came" if any(re.match(r"\W*came\b", who) for who in said) else "left"
         last = bisect.bisect_right(told, one["at"]) - 1
         ago = one["at"] - told[last] if last >= 0 else float("inf")
-        its = out[how, next(name for most, name in AGO if ago < most or most == float("inf")), where]
+        its = out[how, next(name for most, name in AGO if ago < most or most == float("inf")), where, near]
         its[0] += 1
         its[1] += bool(n) and rows[n - 1][2] in ("arrived", "left")
         its[2] += did
@@ -153,10 +155,10 @@ def again(rows, events, looks):
 
 
 def tell_again(found):
-    print("\n| a look found somebody | a sense had told of anybody coming or leaving | where | thoughts | right behind the thought that this began | did something |\n|---|---|---|---:|---:|---:|")
+    print("\n| a look found somebody | a sense had told of anybody coming or leaving | where | by the look itself | thoughts | right behind the thought that this began | did something |\n|---|---|---|---|---:|---:|---:|")
     names = [name for _, name in AGO]
-    for (how, ago, where), its in sorted(found.items(), key=lambda one: (one[0][0], names.index(one[0][1]), WHERE.index(one[0][2]))):
-        print(f"| {how} | {ago} | {where} | " + " | ".join(map(str, its)) + " |")
+    for (how, ago, where, near), its in sorted(found.items(), key=lambda one: (one[0][0], names.index(one[0][1]), WHERE.index(one[0][2]), one[0][3])):
+        print(f"| {how} | {ago} | {where} | {near} | " + " | ".join(map(str, its)) + " |")
 
 
 def tell_letters(rows, did, letter):
@@ -196,8 +198,10 @@ def test():
     # The look finds the one who arrived two seconds before, behind the thought which that had begun.
     twice = [{**thoughts[5], "id": "s-1", "at": 28_500}, thoughts[4]]
     found = again(count(twice, looks, [0], [pose], [(28_000, "arrived")], worlds, lambda at: True), [(28_000, "arrived")], looks)
-    assert found == {("came", AGO[0][1], WHERE[2]): [1, 1, 0]}, found
-    assert {key: its[0] for key, its in again(rows, events, looks).items()} == {("came", AGO[3][1], WHERE[2]): 1}
+    assert found == {("came", AGO[0][1], WHERE[2], "not asked"): [1, 1, 0]}, found
+    assert {key: its[0] for key, its in again(rows, events, looks).items()} == {("came", AGO[3][1], WHERE[2], "not asked"): 1}
+    at_desk = [{**look, "text": look["text"] + "\nnear: yes"} for look in looks]
+    assert [key[3] for key in again(rows, events, at_desk)] == ["at its desk: yes"]
     tell_again(found)
     with tempfile.TemporaryDirectory() as folder:
         record = [{"what": "facts", "at_ms": 1, "words": {"world": {"people_in_view": 2}}}]
