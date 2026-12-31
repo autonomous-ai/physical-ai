@@ -1,0 +1,29 @@
+422e08f7e4, only_moved.py, 30 Dec 14:40 to 18:02
+
+not one find of a look in that time: a build without their rows, or it found nothing
+
+1697 whole thoughts; begun by a look: 69
+
+**Somebody there**
+
+| the look's find | thoughts | did something | spoke |
+|---|---:|---:|---:|
+| new | 0 | 0 | 0 |
+| gone | 0 | 0 | 0 |
+| moved | 0 | 0 | 0 |
+| changed | 0 | 0 | 0 |
+| somebody came or left | 0 | 0 | 0 |
+| no find within 30 s | 61 | 11 | 1 |
+
+**Nobody there**
+
+| the look's find | thoughts | did something | spoke |
+|---|---:|---:|---:|
+| new | 0 | 0 | 0 |
+| gone | 0 | 0 | 0 |
+| moved | 0 | 0 | 0 |
+| changed | 0 | 0 | 0 |
+| somebody came or left | 0 | 0 | 0 |
+| no find within 30 s | 8 | 1 | 1 |
+
+**"moved" began 0 of 61, and 0 of them did something; the other three 0, and 0: no verdict, too few**
