@@ -239,6 +239,76 @@ impl<T: Clone + PartialEq> Standing<T> {
     }
 }
 
+/// One thing that stands, as the world tells it, and by its own topic for as long as the world tells nothing of it: what falls
+/// due while `pai-world` is away is told all the same.
+pub(crate) struct Reads<T> {
+    world: pai_bus::Subscriber,
+    itself: pai_bus::Subscriber,
+    of_world: fn(&Part) -> Option<T>,
+    of_itself: fn(&pai_bus::Message) -> Option<T>,
+    stands: Standing<T>,
+    /// When the world last told it, or this began.
+    told: std::time::Instant,
+}
+
+impl<T: Clone + PartialEq> Reads<T> {
+    pub(crate) fn on(
+        world: pai_bus::Subscriber,
+        of_world: fn(&Part) -> Option<T>,
+        itself: pai_bus::Subscriber,
+        of_itself: fn(&pai_bus::Message) -> Option<T>,
+    ) -> Self {
+        Self {
+            world,
+            itself,
+            of_world,
+            of_itself,
+            stands: Standing::new(),
+            told: std::time::Instant::now(),
+        }
+    }
+
+    /// What there is to take in now, if anything.
+    pub(crate) fn next(&mut self) -> std::io::Result<Option<T>> {
+        let at_once = std::time::Duration::ZERO;
+        let mut failed = None;
+        loop {
+            match self.world.recv(at_once) {
+                Ok(Some(message)) => {
+                    let part = message.parse::<Part>().ok();
+                    let now = part.and_then(|part| (self.of_world)(&part));
+                    if now.is_some() {
+                        self.told = std::time::Instant::now();
+                    }
+                    if let Some(news) = self.stands.news(now) {
+                        return Ok(Some(news));
+                    }
+                }
+                Ok(None) => break,
+                Err(error) => {
+                    failed = Some(error);
+                    break;
+                }
+            }
+        }
+        // Read all the while, so that nothing old stands there once it is asked.
+        let mut itself = None;
+        while let Some(message) = self.itself.recv(at_once)? {
+            itself = (self.of_itself)(&message).filter(|_| !message.expired);
+        }
+        let silent = self.told.elapsed() > pai_msgs::WorldState::LASTS;
+        match (itself.filter(|_| silent), failed) {
+            (None, Some(error)) => Err(error),
+            (itself, _) => Ok(itself),
+        }
+    }
+
+    /// Whose messages wake whoever waits for the next.
+    pub(crate) fn both(&self) -> [&pai_bus::Subscriber; 2] {
+        [&self.world, &self.itself]
+    }
+}
+
 /// `pai-world` itself on a test's bus, between what the programs say and the talk that takes it from the world.
 #[cfg(test)]
 pub(crate) struct InTheWorld {
@@ -318,6 +388,53 @@ mod tests {
     fn said(n: u64, ask: &str, text: &str, cut: bool) -> Value {
         json!({"n": n, "kind": "said", "at_us": 9 * S, "since_us": 9 * S, "ref": ask,
             "said": {"text": text, "by": "lamp", "answers": "l-1", "cut": cut}})
+    }
+
+    /// Played without `pai-world` on 31 Dec: none of seven timers was told.
+    #[test]
+    fn what_stands_comes_by_its_own_topic_while_the_world_is_silent() {
+        let dir = tempfile::tempdir().unwrap();
+        let bus = pai_bus::Bus::new(dir.path().join("bus")).unwrap();
+        let mut reads = Reads::on(
+            subscribe(&bus, "works").unwrap(),
+            Part::works,
+            crate::outcomes::subscribe_works(&bus, "works").unwrap(),
+            |message| message.parse().ok(),
+        );
+        let latest = |kind| pai_bus::Declaration::new(kind, 1, pai_bus::Kind::Latest);
+        let mut world =
+            (bus.publisher_declared(crate::WORLD_TOPIC, &latest("pai_msgs/WorldState"), "world"))
+                .unwrap();
+        let mut itself =
+            (bus.publisher_declared(TasksProgress::TOPIC, &TasksProgress::declaration(), "tasks"))
+                .unwrap();
+        let works = |store: &str| TasksProgress {
+            store_id: store.into(),
+            since_us: None,
+            tasks: Vec::new(),
+        };
+        let told = json!({"self": {"tasks": [], "tasks_from": {"store_id": "by the world"}}});
+        world.publish_json(pai_bus::monotonic_us(), &told).unwrap();
+        let mut says = |store| {
+            itself
+                .publish_json(pai_bus::monotonic_us(), &works(store))
+                .unwrap();
+        };
+        says("itself");
+        // The world tells it, and so it's the world's word alone.
+        assert_eq!(reads.next().unwrap(), Some(works("by the world")));
+        assert_eq!(reads.next().unwrap(), None);
+        // Silent for longer than its word is good for.
+        reads.told -= pai_msgs::WorldState::LASTS * 2;
+        says("itself");
+        assert_eq!(reads.next().unwrap(), Some(works("itself")));
+        assert_eq!(reads.next().unwrap(), None);
+        // Back again.
+        let told = json!({"self": {"tasks": [], "tasks_from": {"store_id": "back"}}});
+        world.publish_json(pai_bus::monotonic_us(), &told).unwrap();
+        says("itself");
+        assert_eq!(reads.next().unwrap(), Some(works("back")));
+        assert_eq!(reads.next().unwrap(), None);
     }
 
     /// However often the world is said, each line comes once, and once more as its second reading ends: also where that brought
