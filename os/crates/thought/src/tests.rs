@@ -5869,7 +5869,7 @@ async fn a_face_across_the_room_never_asks_whether_a_skill_fits() {
     }
 }
 
-/// Which of the three ended a question stands in the day's record: 3,431 of 6,811 had ended as "moment_over", and nobody could tell what
+/// What ended a question stands in the day's record: 3,431 of 6,811 had ended as "moment_over", and nobody could tell what
 /// they had died of (28 Dec).
 #[tokio::test]
 async fn the_record_says_what_ended_a_question() {
@@ -5888,8 +5888,9 @@ async fn the_record_says_what_ended_a_question() {
             awake(),
             judged(61 * S, "I'm thirsty."),
         ),
-        ("over_facts_changed", somebody, Fresh::default()),
         ("over_it_happened", awake(), pat),
+        // A fact that changed ends none.
+        ("whole", somebody, Fresh::default()),
     ] {
         let water = skill("sip-of-water", "A hint to drink.", &[], false);
         let (hand, kept) = pai_ipc::day_record::DayRecord::for_test();
@@ -5908,6 +5909,80 @@ async fn the_record_says_what_ended_a_question() {
             .map(|row| row.facts["ended"].clone())
             .collect();
         assert_eq!(ends, [json!(why)], "{why}");
+    }
+}
+
+/// A fact that changes while a question is out ends none. Its "none" stands, and the change is asked about behind the next thought; a skill it picked was for how
+/// things were, so that one is asked about anew at once. On films 141 of 607 were let go by a fact, and 139 of them put again within five seconds (31 Dec, #13331).
+#[tokio::test]
+async fn a_fact_that_changed_ends_no_question_but_a_pick_is_held_against_it() {
+    const S: u64 = 1_000_000;
+    let somebody = View {
+        world: json!({"people": [{"track": "t1"}]}),
+        ..awake()
+    };
+    let water = "sip-of-water: they are dry";
+    for (answers, view, asks, picks) in [
+        (["none", water], &somebody, 1, 0),
+        ([water, water], &awake(), 1, 1),
+        ([water, "none"], &somebody, 2, 0),
+        ([water, water], &somebody, 2, 1),
+    ] {
+        let (model, may, mut stream) = Slow::stream(&answers);
+        may.add_permits(1);
+        asks_a_skill(&mut stream, 60 * S, &awake()).await;
+        // Its answer isn't read before that.
+        let came = picked(&mut stream, 61 * S, view, Fresh::default()).await;
+        assert_eq!(
+            (model.asked().len(), came.len()),
+            (asks, picks),
+            "{answers:?}"
+        );
+        if (asks, picks) == (1, 0) {
+            // Nor does it ask by itself later on; behind the next thought it does, with what changed.
+            picked(&mut stream, 70 * S, view, Fresh::default()).await;
+            assert_eq!(model.asked().len(), 1);
+            may.add_permits(1);
+            let pat = Fresh {
+                events: vec!["petted (head)".into()],
+                ..Fresh::default()
+            };
+            let came = picked(&mut stream, 71 * S, view, pat).await;
+            assert_eq!((model.asked().len(), came.len()), (2, 1));
+        }
+    }
+}
+
+/// The air turns stuffy while a question is out that had no word of it, as it wasn't so: once that one is answered with "none" it is asked at once, and
+/// not behind the next thought, which may be minutes away. Air that was stuffy already and is told as very stuffy brings no other skill.
+#[tokio::test]
+async fn a_skill_that_came_on_offer_meanwhile_is_asked_about_at_once() {
+    const S: u64 = 1_000_000;
+    let air = |feel: &str| {
+        let world = json!({"air": {"feel": feel}});
+        View {
+            now: pai_mind::now::Now::of(&world),
+            world,
+            ..awake()
+        }
+    };
+    let mut stuffy = skill("stuffy-air", "The air turned stuffy.", &["stuffy"], false);
+    stuffy.seen = vec![("stuffy".into(), "air.feel".into())];
+    let water = skill("sip-of-water", "A hint to drink.", &[], false);
+    for (before, after, asks, picks) in [("fine", "stuffy", 2, 1), ("stuffy", "very_stuffy", 1, 0)]
+    {
+        let (model, may, mut stream) = Slow::stream(&["none", "stuffy-air: it just turned"]);
+        stream.may_pick(&[water.clone(), stuffy.clone()], None);
+        may.add_permits(1);
+        asks_a_skill(&mut stream, 60 * S, &air(before)).await;
+        let came = picked(&mut stream, 61 * S, &air(after), Fresh::default()).await;
+        let asked = model.asked();
+        assert_eq!(
+            (asked.len(), came.len()),
+            (asks, picks),
+            "{after}: {asked:?}"
+        );
+        assert_eq!(asked[0].contains("- stuffy-air"), before == "stuffy");
     }
 }
 
