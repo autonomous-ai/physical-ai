@@ -611,6 +611,9 @@ pub struct WorldAir {
     /// better. Absent when nobody heard that begin.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stuffy_since_us: Option<u64>,
+    /// Since when it has been dusty (contract 0.613), while `dust` says so. Absent when nobody heard that begin.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dusty_since_us: Option<u64>,
 }
 
 /// A hold in force, as `gate/hold` and the actors say it.
