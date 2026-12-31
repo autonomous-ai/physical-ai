@@ -56,6 +56,8 @@ def opened(path):
 def rows_of(paths):
     """[(wall s, topic, body)] of the wanted topics, in order, and how many lines couldn't be read."""
     files = [f for p in paths for f in (sorted(glob.glob(os.path.join(p, "**"), recursive=True)) if os.path.isdir(p) else [p]) if os.path.isfile(f)]
+    # While a day is being packed anew it lies there both ways: read twice, each hand would be told twice.
+    files = list({re.sub(r"\.(gz|xz)$", "", os.path.abspath(file)): file for file in files}.values())
     out, bad = [], 0
     for file in files:
         try:

@@ -216,6 +216,13 @@ def main():
             expect("one packed in a way it doesn't know is said", False)
         except ValueError:
             expect("one packed in a way it doesn't know is said", True)
+        both = os.path.join(folder, "both")
+        os.mkdir(both)
+        plain = open(os.path.join(folder, "bus.jsonl")).read()
+        for name, way in (("bus.jsonl", open), ("bus.jsonl.gz", gzip.open), ("bus.jsonl.xz", lzma.open)):
+            with way(os.path.join(both, name), "wt") as out:
+                out.write(plain)
+        expect("the same file, packed and not packed beside it, is read once", len(touches.rows_of([both])[0]) == len(rows), len(touches.rows_of([both])[0]))
         for name in ("bus.jsonl", "all.jsonl.gz", "closed.jsonl.xz"):
             got, bad = touches.rows_of([os.path.join(folder, name)])
             expect(f"{name} reads whole", len(got) == len(rows) and not bad and not wrongs({(r["n"], of): (ok, why) for r, of, ok, why in touches.judge(sheet, touches.Lamp(got))[0]}), (len(got), len(rows), bad))
