@@ -373,10 +373,11 @@ fn speak(
     };
     // The mind's own line, which answers nobody, waits while anyone is heard, for as long as it may begin.
     // What a person asked to be told of, as a due reminder, starts in a pause of the talk.
-    let own = body["skill"] == "mind" && !body["answers_line"].is_string();
+    // A warning waits for nobody, whoever asks for it, as `pai-speak` has it.
+    let warns = body[ActRequest::WARNS] == true;
+    let own = body["skill"] == "mind" && !body["answers_line"].is_string() && !warns;
     let quiet = its_moment(ask, voices);
-    // A skill's lets whoever says a line finish, as `pai-speak` does; a warning waits for nobody.
-    let warns = body[pai_msgs::ActRequest::WARNS] == true;
+    // A skill's lets whoever says a line finish, as `pai-speak` does.
     let skills = body["skill"] != "mind" && !warns;
     let answers = body["answers_line"].as_str().unwrap_or_default();
     let over_them = || skills && anothers_line(&voices.bus, answers);
@@ -399,11 +400,12 @@ fn speak(
     tell(&voices.lines, body, ask.map(|ask| ask.id.as_str()), at_us);
     let stopped = match (ask, body["text"].as_str()) {
         (Some(ask), Some(words)) if body["exact"] == true && body["skill"].is_string() => {
+            let marks = Vec::<pai_msgs::WordMark>::deserialize(&body["marks"]).unwrap_or_default();
             crate::brain::exact_sound(
                 &voices.bus,
-                words,
+                (words, &marks),
                 &ask.id,
-                &voices.talks.sound,
+                (&voices.talks.phrases, &voices.talks.sound),
                 body[pai_msgs::ActRequest::PRIVATE_READ] == true,
                 |begun| uttered(body, cancelled, voices, begun, None),
             )
@@ -1145,8 +1147,11 @@ fn serve_on(
         );
         match door.server.recv_goal(POLL) {
             Ok(Some(goal)) => {
-                // What answers nobody and came just after that verdict, as `Desk::may` has it: what rings at its time is taken.
-                if now.owed() && goal.body["answers"] == false && goal.body["rings"] != true {
+                // What answers nobody and came just after that verdict, as `Desk::may` has it: what rings at its time is taken, and
+                // so is a warning.
+                let taken =
+                    [ActRequest::RINGS, ActRequest::WARNS].map(|why| goal.body[why] == true);
+                if now.owed() && goal.body["answers"] == false && !taken.contains(&true) {
                     door.refuse(goal, VoiceNow::ANSWER_FIRST, None);
                 } else if let Some(taken) =
                     take(&mut door, goal, &mut active, &done, &voices, may.as_ref())
@@ -1235,7 +1240,9 @@ fn take(
             return None;
         }
     };
+    // `pai-speak` ranks nobody, and lets a warning go before whatever sounds: the mind's, at `skill`, too.
     if let Some(ask) = &ask
+        && body[ActRequest::WARNS] != true
         && let Some(holder) = outranked_by(
             ask,
             active.iter().filter_map(|taken| taken.ask.as_ref()),

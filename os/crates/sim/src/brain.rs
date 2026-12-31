@@ -1531,17 +1531,22 @@ fn sentences(words: &str) -> Vec<(u32, u32)> {
     found
 }
 
-/// Exact skill speech has the same sentence and playback facts as an answer.
+/// Exact skill speech has the same sentence and playback facts as an answer, and its marked phrases are told under its own ask, as
+/// `pai-speak` tells them (`Ask::speech`): a remark of the mind's is one, and its nod waits for its word.
 pub(crate) fn exact_sound(
     bus: &Bus,
-    words: &str,
+    (words, marks): (&str, &[WordMark]),
     of: &str,
-    sound: &Mutex<Sound>,
+    (phrases, sound): (&Mutex<pai_bus::Publisher>, &Mutex<Sound>),
     private_read: bool,
     speak: impl FnOnce(&mut dyn FnMut()) -> Option<&'static str>,
 ) -> Option<&'static str> {
     let (send, receive) = std::sync::mpsc::channel();
+    let (speech, begins) = std::sync::mpsc::channel();
     std::thread::scope(|scope| {
+        if !marks.is_empty() {
+            scope.spawn(|| tell_phrases(bus, of, marks, begins, phrases, &Break::default()));
+        }
         scope.spawn(|| {
             tell_sound(
                 bus,
@@ -1554,8 +1559,11 @@ pub(crate) fn exact_sound(
             )
         });
         let stopped = speak(&mut || {
-            let _ = send.send(PhraseCue::Begun(bus.now().monotonic_us));
+            let begun_us = bus.now().monotonic_us;
+            let _ = speech.send(PhraseCue::Begun(begun_us));
+            let _ = send.send(PhraseCue::Begun(begun_us));
         });
+        let _ = speech.send(PhraseCue::Over(stopped.is_none()));
         let _ = send.send(PhraseCue::Over(stopped.is_none()));
         stopped
     })
