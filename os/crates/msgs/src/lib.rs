@@ -116,11 +116,13 @@ mod brain_lamps;
 mod brain_now;
 mod brain_signals;
 mod brain_world;
+mod missed;
 pub use brain_happened::*;
 pub use brain_lamps::*;
 pub use brain_now::*;
 pub use brain_signals::*;
 pub use brain_world::*;
+pub use missed::*;
 mod faced;
 pub use faced::*;
 mod brain_asks;
@@ -202,6 +204,7 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     SetupCharacter::TOPIC,
     MindState::TOPIC,
     LookFound::TOPIC,
+    Missed::TOPIC,
     LookAt::TOPIC,
     TalkState::TOPIC,
     SkillsWaiting::TOPIC,
@@ -4218,6 +4221,7 @@ mod tests {
                 super::SetupCharacter::TOPIC,
                 super::MindState::TOPIC,
                 super::LookFound::TOPIC,
+                super::Missed::TOPIC,
                 super::LookAt::TOPIC,
                 super::TalkState::TOPIC,
                 super::SkillsWaiting::TOPIC,
