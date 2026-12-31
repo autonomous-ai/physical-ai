@@ -809,8 +809,10 @@ impl Lamp for Real {
             .filter(|message| !message.expired)
             .and_then(|message| message.parse::<pai_msgs::GateSenses>().ok())
             .filter(|senses| senses.check().is_ok());
-        let mute = crate::by_the_world::MUTE
-            .known(self.bus.as_ref())
+        // The gate's own word, as the slide beside it: whoever has just muted or unmuted looks here right after.
+        let mute = self
+            .latest(pai_msgs::VoiceMute::GATE_TOPIC)
+            .and_then(|message| message.parse::<pai_msgs::VoiceMute>().ok())
             .filter(|mute| mute.muted);
         // Who or what muted it (#4332), only while muted; a voice before
         // `muted_by` still says a sleep's reason.
@@ -2040,6 +2042,39 @@ mod tests {
         assert_eq!(now["sample"]["pm2_5_ug_m3"], 12.3);
         assert_eq!(now["sample"]["co2_ppm"], 812.0);
         assert!(now["age_s"].as_f64().is_some_and(|age| age < 15.0), "{now}");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// Whoever has just muted or unmuted it sees that, though the world still has the word before (Reviewer 6's cases).
+    #[test]
+    fn the_mute_is_the_gates_newest_word_whatever_the_world_still_says() {
+        let (places, root) = places("mute-order");
+        let dir = tempfile::tempdir().unwrap();
+        let bus = Bus::new(dir.path()).unwrap();
+        let mut lamp = bare(places, Some(bus.clone()), "812+460a1a1aa2b3");
+        let mute = |muted: bool| -> pai_msgs::VoiceMute {
+            serde_json::from_value(json!({"muted": muted})).unwrap()
+        };
+        let mut gate = bus
+            .publisher_declared(
+                pai_msgs::VoiceMute::GATE_TOPIC,
+                &pai_msgs::VoiceMute::declaration(),
+                "gate",
+            )
+            .unwrap();
+        let (topic, kind) = (
+            pai_msgs::WorldState::TOPIC,
+            pai_msgs::WorldState::declaration(),
+        );
+        let mut world = bus.publisher_declared(topic, &kind, "lamp_world").unwrap();
+        for now in [false, true] {
+            let at_us = pai_ipc::monotonic_us();
+            let mut view = pai_world::World::new().view(at_us, false);
+            view.signals.as_mut().unwrap().mute = Some(mute(!now));
+            world.publish_json(at_us, &view).unwrap();
+            gate.publish_json(at_us, &mute(now)).unwrap();
+            assert_eq!(lamp.mic().unwrap().muted, now);
+        }
         let _ = std::fs::remove_dir_all(root);
     }
 
