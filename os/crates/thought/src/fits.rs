@@ -577,6 +577,67 @@ mod tests {
         );
     }
 
+    /// As the files on the lamp have it, by a whole message of the world: a lamp of which nothing has failed isn't asked whether it feels ill, nor one with
+    /// somebody there whether its light may go out. Told once it goes on through a word of the world without a beginning; a second part that fails is another.
+    #[test]
+    fn what_ails_it_and_an_empty_room_are_facts_of_the_world() {
+        let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+        let of = |name: &str, kind: &str, path: &str| {
+            let file = std::fs::read_to_string(folder.join(name).join("skill.toml")).unwrap();
+            assert!(
+                file.contains(&format!("[was]\n{kind} = \"{name}\"\n")),
+                "{name}"
+            );
+            assert!(
+                file.contains(&format!("[seen]\n{kind} = \"{path}\"\n")),
+                "{name}"
+            );
+            assert!(file.contains(&format!("on = \"{kind}\"\n")), "{name}");
+            Skill {
+                name: name.into(),
+                steps: vec![kind.into()],
+                seen: vec![(kind.into(), path.into())],
+                ..Skill::default()
+            }
+        };
+        let ill = of("not-feeling-well", "failed", "self.condition");
+        let out = of("light-out", "nobody", "self.light_for");
+        let world = |lamp: serde_json::Value| {
+            let lamp: pai_msgs::WorldSelf = serde_json::from_value(lamp).unwrap();
+            json!({ "self": serde_json::to_value(lamp).unwrap() })
+        };
+        for (lamp, feels_ill, goes_out) in [
+            (json!({}), false, false),
+            (json!({"condition": "well"}), false, false),
+            (json!({"condition": "failed"}), true, false),
+            (json!({"light_for": "somebody"}), false, false),
+            (json!({"light_for": "nobody"}), false, true),
+        ] {
+            let world = world(lamp);
+            assert_eq!(ill.as_it_is(&world).is_some(), feels_ill, "{world}");
+            assert_eq!(out.as_it_is(&world).is_some(), goes_out, "{world}");
+        }
+        for (lamp, goes_on) in [
+            (json!({}), true),
+            (json!({"condition": "failed"}), true),
+            (json!({"condition": "failed", "failed_since_us": 90}), true),
+            (
+                json!({"condition": "failed", "failed_since_us": 110}),
+                false,
+            ),
+            (json!({"condition": "well"}), false),
+        ] {
+            assert_eq!(
+                ill.goes_on("failed", 100, &world(lamp.clone())),
+                goes_on,
+                "{lamp}"
+            );
+        }
+        // Out by the skill nobody says whom it burns for: it is over as somebody has come.
+        assert!(out.goes_on("nobody", 100, &world(json!({}))));
+        assert!(!out.goes_on("nobody", 100, &world(json!({"light_for": "somebody"}))));
+    }
+
     /// A kind whose fact holds is told so beside the skill's own sentence, as a met number is, for any skill that has one: else
     /// nothing in the line said the air was stuffy, and Kai left it unpicked 73 times (30 Dec).
     #[test]
