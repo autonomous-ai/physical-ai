@@ -1,0 +1,16 @@
+[package]
+name = "pai-world-text"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# What the lamp knows of its world, in words, for whoever asks a model: each fact is said in one place
+# (docs/world-text.md). It reads what `pai-world` says and no topic of its own.
+[dependencies]
+pai-msgs = { path = "../msgs" }
+pai-local-time = { path = "../local-time" }
+serde_json.workspace = true
+
+[lints]
+workspace = true
