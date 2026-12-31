@@ -420,6 +420,9 @@ pub struct HappenedLine {
     /// [`HearingLine::first_words`]: they go as `words` go.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub first_words: Option<String>,
+    /// What the talk made of it, once it has (contract 0.592).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub became: Option<crate::LineBecame>,
 }
 
 /// What the lamp said, as `voice/line` said it.
@@ -449,6 +452,9 @@ pub struct HappenedSaid {
     /// list anywhere leaves the words out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub withheld: Option<crate::memory_record::Withheld>,
+    /// Where the words came from, as `voice/line` said it (contract 0.592). Absent from an older `pai-world`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<crate::LineSource>,
 }
 
 /// How the lamp's words were cut.
@@ -507,6 +513,9 @@ pub struct HappenedAct {
     pub heard: Option<u32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub undone: Vec<Undone>,
+    /// As the outcome said it (contract 0.592).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<crate::OutcomeFrom>,
     /// How the ring looked for it, where it was a sign of the ring's (contract 0.487), by the program that drew it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub looks: Option<crate::SignLooks>,
@@ -548,6 +557,7 @@ impl From<&RobotOutcome> for HappenedAct {
                 .filter(|_| outcome.who == Actor::Tasks),
             heard: outcome.heard,
             undone: outcome.undone.clone(),
+            from: outcome.from,
             looks: None,
         }
     }
@@ -701,6 +711,7 @@ impl HappenedLine {
             care,
             words_unknown,
             // The judge's, and so the world's.
+            became: None,
             early: None,
             person_sure,
             harm,
@@ -725,6 +736,7 @@ impl HappenedLine {
         self.other_reading = new.other_reading;
         self.first_words = new.first_words;
         self.again = new.again;
+        self.voices = new.voices;
         self.sound = new.sound.or(self.sound);
         self.person_sure = new.person_sure.or(self.person_sure);
         self.care |= new.care;
