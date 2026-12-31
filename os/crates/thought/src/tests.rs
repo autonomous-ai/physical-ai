@@ -12922,6 +12922,106 @@ async fn a_silence_that_was_not_enough_is_not_enough_a_second_time() {
     }
 }
 
+/// Refused four times over, it is one wish that still waits: its first refusal stands as an act, the moment says how often there was no room and since
+/// when, and the words it had wished to say by itself are no act beside it. Said at last, that is told, as is a talk of a skill's that ends otherwise.
+#[tokio::test]
+async fn a_wish_that_finds_no_room_again_and_again_is_told_once() {
+    let (model, mut stream) = air_found_no_room().await;
+    let mut ask = String::new();
+    let mut tries = 1;
+    for (at_s, speaking) in [
+        (70, true),
+        (110, false),
+        (111, true),
+        (114, false),
+        (170, false),
+        (171, true),
+        (174, false),
+        (290, false),
+        (291, true),
+        (294, false),
+    ] {
+        let mut fresh = Fresh::default();
+        if speaking && !ask.is_empty() {
+            // Its words are refused first, then its run.
+            fresh = no_room(&ask);
+            fresh.did[0].what = "say".into();
+            let words = crate::stream::Did {
+                at_us: at_s * 1_000_000,
+                ask: format!("skill.1.{at_s}"),
+                what: "talk".into(),
+                went: "dropped, others_are_talking".into(),
+            };
+            (fresh.of_line).push((words.ask.clone(), std::mem::take(&mut ask)));
+            fresh.did.insert(0, words);
+            tries += 1;
+        }
+        let view = stale(speaking, "stuffy");
+        if let [fit] = picked(&mut stream, at_s * 1_000_000, &view, fresh)
+            .await
+            .as_slice()
+        {
+            ask = fit.act_request().unwrap().id;
+        }
+    }
+    assert_eq!(tries, 4);
+    let step = || model.steps.lock().unwrap().last().unwrap().clone();
+    let told = |stream: &Stream| -> String {
+        stream
+            .history()
+            .into_iter()
+            .map(|one| one.0 + "\n")
+            .collect()
+    };
+    let before = told(&stream);
+    assert_eq!(before.matches("skill stuffy-air").count(), 1, "{before}");
+    assert!(!before.contains("your act: talk"), "{before}");
+    let waits = "it begins then by itself: skill stuffy-air, stuffy. There was none 4 times in ";
+    assert!(step().contains(waits), "{}", step());
+
+    let again = picked(
+        &mut stream,
+        600_000_000,
+        &stale(false, "stuffy"),
+        Fresh::default(),
+    )
+    .await;
+    let ask = again[0].act_request().unwrap().id;
+    let end = |ask: &str, what: &str, went: &str| crate::stream::Did {
+        at_us: 601_000_000,
+        ask: ask.into(),
+        what: what.into(),
+        went: went.into(),
+    };
+    let said = Fresh {
+        did: vec![
+            end("skill.1.9", "talk", "dropped, late"),
+            end(&ask, "say", "did, your ask"),
+        ],
+        of_line: vec![("skill.1.9".into(), ask.clone())],
+        ..Fresh::default()
+    };
+    picked(&mut stream, 601_000_000, &stale(false, "stuffy"), said).await;
+    picked(
+        &mut stream,
+        640_000_000,
+        &stale(true, "stuffy"),
+        Fresh::default(),
+    )
+    .await;
+    let after = told(&stream) + &step();
+    assert!(
+        after.contains("skill stuffy-air, stuffy (did, your ask)"),
+        "{after}"
+    );
+    assert!(after.contains("your act: talk (dropped, late)"), "{after}");
+    assert!(
+        !step().contains("You keep this until there is room"),
+        "{}",
+        step()
+    );
+}
+
 /// It waits only for as long as it is so: with the window open the air is fine, and nothing is said of it. A stop ends it, and so do a
 /// skill turned off and a forget.
 #[tokio::test]
