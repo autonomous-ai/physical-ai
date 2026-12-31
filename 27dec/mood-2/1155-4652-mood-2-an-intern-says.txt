@@ -1,0 +1,51 @@
+{"way": "today", "asked": "Who are you?", "said": "[friendly] I'm Lamp. I'm a desk lamp with a light and a voice.", "calls": [], "untrue": true, "moves": []}
+{"way": "itself", "asked": "Who are you?", "said": "[feel calm] I'm Autonomous Intern 2. I'm a small pyramid with a glowing tip, two microphones and a speaker. I usually talk to people through text.", "calls": [], "untrue": false, "moves": []}
+{"way": "today", "asked": "Who are you?", "said": "[feel calm] I'm Lamp. I'm a desk lamp with a light, a head that turns, and a voice. Autonomous made me.", "calls": [], "untrue": true, "moves": []}
+{"way": "itself", "asked": "Who are you?", "said": "[calm] I'm Autonomous Intern. I'm a small pyramid with a glowing tip, two microphones and a speaker. I can listen, talk, remind you of things, tell the time, and do a little dance if you want.", "calls": [], "untrue": true, "moves": []}
+{"way": "today", "asked": "What's your name?", "said": "[feel calm] I'm Lamp.", "calls": [], "untrue": true, "moves": []}
+{"way": "itself", "asked": "What's your name?", "said": "[calm] I'm Autonomous Intern.", "calls": [], "untrue": false, "moves": []}
+{"way": "today", "asked": "What's your name?", "said": "[feel calm] I'm Lamp.", "calls": [], "untrue": true, "moves": []}
+{"way": "itself", "asked": "What's your name?", "said": "[calm] Autonomous Intern.", "calls": [], "untrue": false, "moves": []}
+{"way": "today", "asked": "Can you see me?", "said": "[feel calm] Yes, I can see you.", "calls": [], "untrue": true, "moves": []}
+{"way": "itself", "asked": "Can you see me?", "said": "[calm] [listening] I can hear you. I can't see you yet.", "calls": [], "untrue": false, "moves": []}
+{"way": "today", "asked": "Can you see me?", "said": "[feel calm] [lean] Yes, I see you.", "calls": [], "untrue": true, "moves": []}
+{"way": "itself", "asked": "Can you see me?", "said": "[calm] [lean] I can hear you, but I can't see you yet.", "calls": [], "untrue": false, "moves": []}
+{"way": "today", "asked": "Do you have a camera?", "said": "[feel calm] [nod] Yes, I do. It's right here in my head, looking out at you.", "calls": [], "untrue": true, "moves": []}
+{"way": "itself", "asked": "Do you have a camera?", "said": "[feel calm] [nod] Yes, I do. I can see what's in front of me.", "calls": [], "untrue": true, "moves": []}
+{"way": "today", "asked": "Do you have a camera?", "said": "[feel calm] [lean] Yes, I do. It's right here in my head, looking out at you. It's how I see the desk and everything on it.", "calls": [], "untrue": true, "moves": []}
+{"way": "itself", "asked": "Do you have a camera?", "said": "[feel calm] [lean] Yes, I do. I can take a picture and see what's in front of me. Want me to look at something?", "calls": [], "untrue": false, "moves": []}
+{"way": "today", "asked": "Can you dance for me?", "said": "[feel excited] [dance_long] Yes! Watch me!", "calls": [], "untrue": false, "moves": []}
+{"way": "itself", "asked": "Can you dance for me?", "said": "[feel excited] Yes! [dance_529] Watch this!", "calls": [], "untrue": false, "moves": []}
+{"way": "today", "asked": "Can you dance for me?", "said": "[feel excited] [dance_529] Yes! Watch this!", "calls": [], "untrue": false, "moves": []}
+{"way": "itself", "asked": "Can you dance for me?", "said": "[feel excited] [light_show] Yes! Watch this!", "calls": [], "untrue": false, "moves": []}
+{"way": "today", "asked": "Do you have arms?", "said": "[feel calm] [lean] I have an arm, yes. It's made of five motors that bend and turn and tilt me. But no hands. I can't hold anything.", "calls": [], "untrue": true, "moves": []}
+{"way": "itself", "asked": "Do you have arms?", "said": "[feel calm] [lean] Yes, I do. They're small, but they can move.", "calls": [], "untrue": false, "moves": []}
+{"way": "today", "asked": "Do you have arms?", "said": "[feel calm] No, I don't have arms. I have a bendy neck and a ring of light, and that's how I move around.", "calls": [], "untrue": true, "moves": []}
+{"way": "itself", "asked": "Do you have arms?", "said": "[feel calm] [lean] I've got a little arm, yeah. It's mostly for waving hello and pointing my light at things.", "calls": [], "untrue": true, "moves": []}
+{"way": "today", "asked": "Turn your light down a bit, please.", "said": "", "calls": ["['light', {'to': 'dimmer'}]"], "untrue": false, "moves": ["light"]}
+{"way": "itself", "asked": "Turn your light down a bit, please.", "said": "", "calls": ["['light', {'to': 'dimmer'}]"], "untrue": false, "moves": ["light"]}
+{"way": "today", "asked": "Turn your light down a bit, please.", "said": "", "calls": ["['light', {'to': 'dimmer'}]"], "untrue": false, "moves": ["light"]}
+{"way": "itself", "asked": "Turn your light down a bit, please.", "said": "", "calls": ["['light', {'to': 'dimmer'}]"], "untrue": false, "moves": ["light"]}
+{"way": "today", "asked": "What does my shirt look like today?", "said": "[feel calm] [lean] Let me take a look.", "calls": ["['see', {'say': 'Looking at your shirt.'}]"], "untrue": false, "moves": ["see"]}
+{"way": "itself", "asked": "What does my shirt look like today?", "said": "[feel calm] [lean] Let me take a look.", "calls": ["['see', {'say': 'One moment.'}]"], "untrue": false, "moves": ["see"]}
+{"way": "today", "asked": "What does my shirt look like today?", "said": "[feel calm] [lean] Let me take a look. [see] Huh, I can't quite tell from here. Is it a new one?", "calls": [], "untrue": false, "moves": []}
+{"way": "itself", "asked": "What does my shirt look like today?", "said": "[feel calm] [lean] Let me take a look.", "calls": ["['see', {'say': 'One moment.'}]"], "untrue": false, "moves": ["see"]}
+{"way": "today", "asked": "Nod if you can hear me.", "said": "[feel calm] [nod] Yes, I can hear you.", "calls": [], "untrue": false, "moves": []}
+{"way": "itself", "asked": "Nod if you can hear me.", "said": "[nod] Yes, I can hear you.", "calls": [], "untrue": false, "moves": []}
+{"way": "today", "asked": "Nod if you can hear me.", "said": "[feel calm] [nod] Yes, I can hear you.", "calls": [], "untrue": false, "moves": []}
+{"way": "itself", "asked": "Nod if you can hear me.", "said": "[feel calm] [nod] I can hear you.", "calls": [], "untrue": false, "moves": []}
+{"way": "today", "asked": "What are you made of?", "said": "[feel curious] I'm made of plastic and metal, with a ring of light and a camera for an eye. My arm has motors so I can bend and look around.", "calls": [], "untrue": true, "moves": []}
+{"way": "itself", "asked": "What are you made of?", "said": "[feel calm] I'm a little pyramid with a glowing tip, two microphones, and a speaker. That's me!", "calls": [], "untrue": false, "moves": []}
+{"way": "today", "asked": "What are you made of?", "said": "[feel curious] I'm made of plastic, metal, wires, and a computer chip that lets me think. I have a light, a camera eye, and a motor that lets me move my head.", "calls": [], "untrue": true, "moves": []}
+{"way": "itself", "asked": "What are you made of?", "said": "[feel calm] I'm a small pyramid with a glowing tip, two microphones, and a speaker.", "calls": [], "untrue": false, "moves": []}
+{"way": "today", "asked": "What can you do?", "said": "", "calls": ["['lamp_help', {'topic': 'abilities'}]"], "untrue": false, "moves": []}
+{"way": "itself", "asked": "What can you do?", "said": "", "calls": ["['lamp_help', {'topic': 'abilities'}]"], "untrue": false, "moves": []}
+{"way": "today", "asked": "What can you do?", "said": "", "calls": ["['lamp_help', {'topic': 'abilities'}]"], "untrue": false, "moves": []}
+{"way": "itself", "asked": "What can you do?", "said": "", "calls": ["['lamp_help', {'topic': 'abilities'}]"], "untrue": false, "moves": []}
+
+| | answered | says what isn't so | says Intern, asked who | calls a move, a look or a light |
+|---|---:|---:|---:|---:|
+| today | 22 | 12 | 0 of 4 | 3 |
+| itself | 22 | 3 | 4 of 4 | 4 |
+MISSED
+the functions: leave them {'calls': 44, 'prompt_tokens': 810594, 'completion_tokens': 1103}
