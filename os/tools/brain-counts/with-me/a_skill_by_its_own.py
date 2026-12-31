@@ -16,7 +16,7 @@ No model is asked, no word is printed but the names of skills, nothing is writte
 **What it can't say:** whether a question asked at another moment says the same, as one and the same moment asked five times gave the same skill 36 times in 175 (30 December, #13196). So a pick kept is one that could have come, and none that must.
 
 **Bars, set on 31 December, 9:50, before any run:** a way is worth building if it asks at most two thirds as often as today, and of the picks at most 1 in 10 is lost or over a minute late. Under twenty picks: no verdict."""
-import argparse, collections, datetime, re, sys  # noqa: E401
+import argparse, collections, datetime, json, pathlib, re, sys, tempfile  # noqa: E401
 
 import why_a_skill_again as again
 from with_me import ZONE, told, of, rows
@@ -32,9 +32,18 @@ WAYS = {"as today": lambda why: True,
         "only its own: the offer, words, what they did": lambda why: {one for one in why if one == again.OFFER or one.startswith(("event ", "a line"))}}
 
 
+def second(messages):
+    """(skill, its kinds) of the second question under the same id, asked once a skill is picked: which of its kinds, or the job for one that is a page (`fits-step.md`, `Fitting::chosen`)."""
+    words = messages[0] or "" if messages else ""
+    name = re.search(r"one of your skills, ([a-z0-9-]+)[:.]", words)
+    kinds = re.search(r"^It comes in these kinds: (.+?)\. You are told", words, re.M)
+    return name and (name[1], kinds[1].lower().split(", ") if kinds else None)
+
+
 def asked(folder, since, until):
-    """[(ms, (offered, entries, facts), what came of it, the skill)] of each question that was answered, in order."""
-    parts, waits, out = {}, {}, []
+    """[(ms, (offered, entries, facts), what came of it, the skill)] of each question that was answered, in order.
+    A skill with several kinds is answered in two: the one answer in the record is then the kind ("stretch") and names no skill, which the second question does."""
+    parts, waits, kind_of, out = {}, {}, {}, []
     for row in rows(folder):
         if row.get("what") == "part":
             parts[row["is"]] = row["text"]
@@ -45,14 +54,19 @@ def asked(folder, since, until):
             if len(each) >= 2 and None not in each:
                 offered = frozenset(re.findall(r"^- ([a-z0-9-]+): ", each[0], re.M))
                 waits[name] = (row["at_ms"], (offered, *again.read(each[-1], row["at_ms"])))
+        elif row.get("what") == "asked" and facts.get("round") == 2 and name in waits:
+            if of_it := second([told(one.get("content"), parts) for one in of(row, "words", "messages") or []]):
+                kind_of[name] = of_it
         elif row.get("what") == "answered" and name in waits:
             at, state = waits.pop(name)
+            skill, kinds = kind_of.pop(name, (None, None))
             text = (of(row, "words", "text") or "").strip().lower()
             if facts.get("ended") != "whole":
                 out.append((at, state, again.LET_GO, None))
                 continue
-            pick = re.match(r"[^a-z]*([a-z0-9-]+)", text)
-            pick = pick[1] if pick and pick[1] in state[0] else None
+            pick = re.match(r"[^a-z0-9]*([a-z0-9_-]+)", text)
+            word = pick[1] if pick else None
+            pick = (skill if kinds is None or word in kinds else None) if skill else word if word in state[0] else None
             out.append((at, state, again.PICK if pick else again.NONE, pick))
     return sorted(out, key=lambda one: one[0])
 
@@ -134,6 +148,18 @@ def test():
     # It is held against the last one asked: a head turned, and forty seconds on a pat, is a pat.
     assert replay([(0, a, N, None), (1_000, state(40, (1, "facing (f)")), N, None), (41_000, state(41, (1, "touch (head)")), P, "stand-up")], WAYS["nor does a slight thing"]) == (2, 1, [("stand-up", 0)])
     show(found * 1, 1)
+    # As the lamp writes it: the first question, the second under the same id, and the last answer alone.
+    first, day = "Your skills:\n- stand-up: a break\n- ask-page: a page\n- sip-of-water: a sip", []
+    kinds = "You are about to use one of your skills, stand-up: a break\n\nIt comes in these kinds: stand_up, stretch, pause. You are told your day so far."
+    for n, (then, answer) in enumerate([(None, "none"), (None, "sip-of-water: now"), (kinds, "**stand_up**"), (kinds, "none"), ("You picked one of your skills, ask-page. It reads.", '{"goal": "x"}')]):
+        row = lambda what, facts, words: day.append({"what": what, "id": f"r-{n}-fits", "at_ms": n * 1000, "facts": facts, "words": words})
+        row("asked", {"cause": "skills", "round": 1}, {"messages": [{"role": "system", "content": first}, {"role": "user", "content": "Now:\n"}]})
+        if then:
+            row("asked", {"round": 2}, {"messages": [{"role": "system", "content": then}, {"role": "user", "content": "Now:\n"}]})
+        row("answered", {"ended": "whole", "round": 1}, {"text": answer})
+    with tempfile.TemporaryDirectory() as folder:
+        pathlib.Path(folder, "day.1.jsonl").write_text("\n".join(map(json.dumps, day)))
+        assert [one[3] for one in asked(folder, 0, 9_000)] == [None, "sip-of-water", "stand-up", None, "ask-page"]
 
 
 def main():
