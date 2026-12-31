@@ -418,26 +418,35 @@ impl Mind {
     /// A `mind/moment` ask's `talk` as the mind takes it: the line it answers read by its id from
     /// the lines heard lately.
     pub fn talk_of(&self, talk: &pai_msgs::MindTalk) -> Talk {
+        let newest_us = self.senses.forgot_us();
         let source = (talk.args.get(pai_msgs::ActRequest::SOURCE)).and_then(Value::as_str);
-        if let Some(skill) = source.and_then(|source| source.strip_prefix(crate::held::A_SKILLS)) {
+        let skill = source.and_then(|source| source.strip_prefix(crate::held::A_SKILLS));
+        let (mut args, mut forgot_us) = (std::borrow::Cow::Borrowed(&talk.args), talk.forgot_us);
+        // A skill's line is asked for as the run comes to it. What may be from before a forget is only the thinking's reason for the run, which
+        // stands beside each line of it: that is left out, and the line is said (Builder 4 on #13331, 31 December).
+        if skill.is_some() && forgot_us.is_some_and(|knew_us| knew_us < newest_us) {
+            args.to_mut().remove(pai_msgs::MindTalk::WHY);
+            forgot_us = Some(newest_us);
+        }
+        if let Some(skill) = skill {
             // It is told beside the line to whoever speaks next. So none that may have the words of somebody in need, or
             // what was forgotten since.
-            let why = (talk.args.get(pai_msgs::MindTalk::WHY)).and_then(Value::as_str);
+            let why = (args.get(pai_msgs::MindTalk::WHY)).and_then(Value::as_str);
             let why = (why.map(str::trim)).filter(|why| !why.is_empty() && talk.withheld.is_none());
             let why = (why.map(|why| crate::held::Why {
                 words: why.to_owned(),
                 forgot_us: talk.forgot_us.unwrap_or_default(),
             }))
-            .filter(|why| why.forgot_us >= self.senses.forgot_us());
+            .filter(|why| why.forgot_us >= newest_us);
             (self.held).is_a_skills(&talk.id, skill, why, crate::clock::now_us());
         }
         Talk {
             id: talk.id.clone(),
             what: talk.what.clone(),
-            with: with_it(&talk.args, &self.senses.acts()),
+            with: with_it(&args, &self.senses.acts()),
             task: talk.task.clone(),
             withheld: talk.withheld,
-            forgot_us: talk.forgot_us,
+            forgot_us,
             rang_us: talk
                 .args
                 .get(pai_msgs::MindTalk::RANG_US)
