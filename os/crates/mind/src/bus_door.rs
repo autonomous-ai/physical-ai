@@ -1908,7 +1908,8 @@ impl Senses for BusSenses {
         self.found_for(asked, Recalling::ThinkingBack, THINK_WITHIN, &|_| ())
     }
 
-    /// By the world ([`crate::parts_had`]); from memory itself while that can't say, as of somebody first heard.
+    /// By the world ([`crate::parts_had`]); from memory itself while that can't say. Of a person memory comes first for one build more: up to
+    /// 1 January no lamp had somebody it knows before it while the two were held against each other, so that is done here.
     fn remembered(&self, person: Option<&str>) -> Remembered {
         let by_world = self.parts.as_ref().map(|parts| {
             let (had, all) = Remembered::by_world(parts, person);
@@ -1916,12 +1917,19 @@ impl Senses for BusSenses {
             (had, all)
         });
         let had = match by_world {
-            Some((had, true)) => return had,
-            Some((had, false)) => had,
+            Some((had, true)) if person.is_none() => return had,
+            Some((had, _)) => had,
             None => Remembered::default(),
         };
         // Memory is away or busy: what the world has of it is told all the same.
-        self.remembered_by_memory(person).unwrap_or(had)
+        let Some(memory) = self.remembered_by_memory(person) else {
+            return had;
+        };
+        if let Some(same) = had.same_person(&memory) {
+            let same = if same { "the same" } else { "NOT the same" };
+            eprintln!("pai-mind: who speaks, by the world: {same}");
+        }
+        memory
     }
 
     fn remembered_by_memory(&self, person: Option<&str>) -> Option<Remembered> {

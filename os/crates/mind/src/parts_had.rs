@@ -202,6 +202,18 @@ mod tests {
         assert_eq!(ana_too.week.unwrap().days.len(), 1);
         assert_eq!(ana_too.person.unwrap().about, "- likes tea");
         assert_eq!(had(Some(BEN)), None, "memory may know who that is");
+        // Held against memory's own: the same, another, and nothing where one of the two doesn't say.
+        let by_memory = |about: &str| Remembered {
+            person: Some(pai_msgs::memory_told::MemoryOfPerson {
+                about: about.into(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let (world, _) = Remembered::by_world(&parts, Some(ANA));
+        assert_eq!(world.same_person(&by_memory("- likes tea")), Some(true));
+        assert_eq!(world.same_person(&by_memory("- likes coffee")), Some(false));
+        assert_eq!(world.same_person(&Remembered::default()), None);
         assert!(had(None).is_some());
         std::thread::sleep(WorldState::LASTS + Duration::from_millis(100));
         assert_eq!(parts.told::<WorldKnown>(&ana), None, "the world is silent");
