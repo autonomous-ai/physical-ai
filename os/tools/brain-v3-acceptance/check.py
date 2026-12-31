@@ -30,8 +30,9 @@ import struct
 import sys
 import zlib
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")]
 import act_ends  # noqa: E402
+import come_and_go  # noqa: E402
 
 SCENES = ("line", "posture", "reminder", "reminder-stalled",
           "task", "task-write", "task-plan", "task-stop", "task-stop-late", "task-two", "task-waits", "task-waits-stopped", "task-waits-next", "task-both",
@@ -60,7 +61,7 @@ SCENES += ("yours-later", "made-promises")
 SCENES += ("act-sounds", "act-sounds-talk", "act-sounds-stop")
 SCENES += ("see-says", "see-unwatched")
 SCENES += ("first-minute", "first-minute-there")
-SCENES += ("come-back", "come-back-told", "once-back", "once-music", "once-away", "once-thing", "made-returns", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "skill-yes")
+SCENES += ("come-and-go", "seam-mind-anew", "come-back", "come-back-told", "once-back", "once-music", "once-away", "once-thing", "made-returns", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "skill-yes")
 SCENES += ("memory-put-right", "words-of-harm", "forget-everything", "unplug-asks")
 SCENES += ("asked-from-then-on",)
 SCENES += ("known-next-morning",)
@@ -446,8 +447,8 @@ def goes_fit_the_opening(messages, report):
 
 def without_its_words(message):
     """A message's payload, less the fields of the contract's topics that carry a line's words: `words` on `hearing/line`
-    (contract 0.42; so far, on a line not final yet, 0.158), and on `world/state` `happened` (0.149) and `signals.line`
-    (0.158)."""
+    (contract 0.42; so far, on a line not final yet, 0.158), and on `world/state` `happened` (0.149), `signals.line`
+    (0.158) and the lines in `signals.steps` (0.604)."""
     payload = message.payload
     if message.topic == "hearing/line" and isinstance(payload, dict):
         return {key: value for key, value in payload.items() if key != "words"}
@@ -455,6 +456,8 @@ def without_its_words(message):
         kept = {key: value for key, value in payload.items() if key != "happened"}
         if isinstance(kept.get("signals"), dict):
             kept["signals"] = {key: value for key, value in kept["signals"].items() if key != "line"}
+            if isinstance(steps := kept["signals"].get("steps"), dict):
+                kept["signals"]["steps"] = {key: value for key, value in steps.items() if key != "lines"}
         return kept
     return payload
 
@@ -580,15 +583,19 @@ def still_says(was, now):
     that was seen, and which faces it plainly wasn't (`seen_by`, `not_by`, 0.486), come with the same word. A name that was told stays.
     How the ring looked for an act (`went.looks`, 0.487) comes once that sign is over, and whom a face is plainly not (`unlike`, 0.504) once it was read:
     either may come later, and what was told of it stays. So may, of a line, that it was taken for a call before anybody had settled it (`early`, 0.587) and what the
-    talk made of it (`became`, 0.592)."""
+    talk made of it (`became`, 0.592). That it is being read again, and then that this brought nothing (`again`, 0.589), comes in that order; what a
+    second reading did bring is `reads_better`'s."""
     def parts(entry):
         heard = dict(entry.get("heard") or {})
         by = {part: heard.pop(part, None) for part in ("face", "who", "person", "unseen", "seen_by", "not_by")}
         by["number"] = entry.get("face")
+        again = heard.pop("again", None)
         went, others = dict(entry.get("went") or {}), set(entry.get("unlike") or [])
         later = (went.pop("looks", None), heard.pop("early", None), heard.pop("became", None)), others
-        return {**entry, "heard": heard, "face": None, "went": went, "unlike": None}, by, later
-    (was, had, (looked, others)), (now, has, (looks, all_others)) = parts(was), parts(now)
+        return {**entry, "heard": heard, "face": None, "went": went, "unlike": None}, by, later, again
+    (was, had, (looked, others), again), (now, has, (looks, all_others), rereads) = parts(was), parts(now)
+    if again != rereads and (again, rereads) not in ((None, "coming"), (None, "not_read"), ("coming", "not_read")):
+        return False
     if any(before not in (None, after) for before, after in zip(looked, looks)) or not others <= all_others:
         return False
     return was == now and (had == has or had["face"] is None and had["number"] is None)
@@ -647,7 +654,7 @@ def happened_once(messages, report):
     read_again = {m.payload.get("line"): m.payload.get("words") or "" for m in on(messages, "hearing/line") if m.payload.get("again") in ("better", "none")}
     cuts = {m.payload.get("ask"): m.payload for m in on(messages, "robot/outcome") if m.payload.get("outcome") == "cut"}
     def reads_better(was, now):
-        words = ("words", "words_unknown", "sound", "care", "person_sure", "voices", "words_before_name", "again", "language", "other_reading", "first_words")
+        words = ("words", "words_unknown", "sound", "care", "harm", "cut_answer", "person_sure", "voices", "words_before_name", "again", "language", "other_reading", "first_words")
         same = lambda entry: {**entry, "heard": {k: v for k, v in (entry.get("heard") or {}).items() if k not in words}}
         return read_again.get(now.get("ref")) == ((now.get("heard") or {}).get("words") or "") and still_says(same(was), same(now))
     # Whom they asked it to forget is named by no entry from then on (`memory/forgot`): the entry stays, without who it was.
@@ -5979,6 +5986,29 @@ def scene_seam_one_giver(messages, report, args, requests):
                  else f"{len(free)} of {len(acts)} had none: {acts_by_actor(free)} ({asks_of(free)})")
 
 
+def scene_seam_mind_anew(messages, report, args, requests):
+    """`pai-mind` begins anew three times: what it offered, started and lit before is offered, started and lit once. Their yes to what it had offered before it began
+    anew starts that work, as in `seam-offer-yes`. The lamp's own light at its name or at a knock is no answer and doesn't count."""
+    decisions, lines = on(messages, "mind/decision"), heard_lines(messages)
+    blue = next((m for m in lines if "light blue" in m.payload["text"].lower()), None)
+    yes = next((m for m in lines if "yes please" in m.payload["text"].lower()), None)
+    if not (need(report, [m for m in (yes,) if m], "the-yes", "their yes") and need(report, [m for m in (blue,) if m], "asked-for-blue", "their other line")):
+        return
+    # Not by its decisions: the last of its lives has nothing to decide.
+    begun = max(len(lives(messages, topic)) for topic in ("talk/state", "act/holds/mind"))
+    if not report.check(begun == 4, "gone-three-times", f"`pai-mind` had {begun} lives, of 4: {'each new start is there' if begun == 4 else 'nothing shown'}"):
+        return
+    offers = [m for m in lines_of_its_own(messages) if "shall i look up" in m.payload["text"].lower()]
+    report.check(len(offers) == 1 and offers[0].at_us < yes.at_us, "offered-once", f"the work offered {len(offers)} time(s)")
+    ran = {m.payload["id"]: m for m in reversed(decisions) if ("run", "accepted") in task_acts(m)}
+    report.check(len(ran) == 1 and all(m.at_us > yes.at_us for m in ran.values()), "run-on-the-yes", f"{len(ran)} run(s) accepted, {sum(m.at_us < yes.at_us for m in ran.values())} of them before the yes")
+    lit = {m.payload["id"] for m in decisions for a in m.payload.get("acts") or [] if a.get("actor") == "light" and a.get("setting") == "blue"}
+    report.check(len(lit) == 1, "blue-once", f"{len(lit)} answer(s) turned the light blue")
+    for name, words in (("yes-answered-once", "i'm on it"), ("blue-answered-once", "blue it is")):
+        said = [m for m in lines_of_its_own(messages) if words in m.payload["text"].lower()]
+        report.check(len(said) == 1, name, f"said {len(said)} time(s)")
+
+
 def scene_seam_offer_yes(messages, report, args, requests):
     """Contract 0.109: work the stream offers is asked about, said whole, and starts on his yes and not before, once."""
     lines = [m for m in heard_lines(messages) if "yes please" in m.payload["text"].lower()]
@@ -6329,6 +6359,19 @@ def scene_mind_arrives(messages, report, args, requests):
     report.check(bool(told), "told-at-once", f"the thinking half was told {(request_us(told[0]) - came[0].at_us) / 1e6:.1f} s after they came in, during the answer"
                  if told else "the thinking half wasn't told who came in until the answer was over")
     then_says_so(messages, report, answer, asked, came[0], "hello")
+
+
+def scene_come_and_go(messages, report, args, requests):
+    """People come and go, one after the other (`come_and_go.py`): the world has each coming and going once, each is told to a thought as new once, and as many are there
+    in a thought's picture as in the world. Somebody known by nothing but a number comes and goes at least four times here, or the scene has shown nothing."""
+    events, worlds, thoughts = come_and_go.parts(sys.modules[__name__], messages, args.thought_requests or [])
+    if not report.check(sum(kind == "face_came" for _, kind, _ in events) >= 4 and sum(kind == "face_gone" for _, kind, _ in events) >= 4, "came-and-went",
+                        f"{len(events)} comings and goings, {len(thoughts)} thought(s)"):
+        return
+    _, wrong = come_and_go.judge(events, worlds, thoughts)
+    for name, what in (("in-the-world-once", "stands in the world"), ("told-as-new-once", "told as new"), ("nothing-made-up", "never said it"), ("as-many-there", "in view, the world had")):
+        found = [w for w in wrong if what in w]
+        report.check(not found, name, "; ".join(found[:4]) if found else f"so for all {len(events)}")
 
 
 def scene_come_back(messages, report, args, requests):
