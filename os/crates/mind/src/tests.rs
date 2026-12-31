@@ -8021,7 +8021,7 @@ async fn a_line_while_the_words_are_written_leaves_the_moment_unsaid() {
 }
 
 /// What a person is doing holds the lamp's own words on the lamp, and never reaches the model
-/// (contract 0.5): on a call, a moment that isn't of a danger takes nothing; working, it goes on, with
+/// (contract 0.5): on a call, a moment takes nothing where its eyes saw no danger; working, it goes on, with
 /// nothing of it in the prompt.
 #[tokio::test]
 async fn a_call_holds_the_moment_and_what_a_person_does_never_reaches_the_model() {
@@ -8059,9 +8059,7 @@ async fn a_call_holds_the_moment_and_what_a_person_does_never_reaches_the_model(
                 );
             }
         } else {
-            let asked = model.asked();
-            assert_eq!(asked.len(), 1, "whether it is a danger, and no more");
-            assert!(!asked[0].words.contains("call"));
+            assert!(model.asked().is_empty(), "its eyes saw no danger");
             assert_eq!(
                 kept.all()[0].quiet.as_deref(),
                 Some(moment::quiet::ON_A_CALL)
