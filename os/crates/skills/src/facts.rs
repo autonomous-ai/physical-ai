@@ -23,7 +23,7 @@ pub fn world(bus: &Bus) -> Option<WorldView> {
 pub fn faces(world: &WorldView, now_us: u64, lasts_ms: u64) -> Option<usize> {
     let look = world.signals.as_ref()?.faces.as_ref()?;
     let is_good = now_us.saturating_sub(look.at_us) < lasts_ms * 1_000;
-    is_good.then(|| look.it.faces.faces.len())
+    is_good.then_some(look.it.faces.faces.len())
 }
 
 /// Whether a wake-up call that somebody set is due.
