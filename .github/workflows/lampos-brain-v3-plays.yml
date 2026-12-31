@@ -65,7 +65,7 @@ jobs:
           github-token: ${{ github.token }}
       - name: unpack both
         run: |
-          mkdir -m 700 -p "$HOME/.p"
+          mkdir -m 700 -p "$HOME/.t" "$HOME/.s"
           for h in today six; do mkdir -p "$HOME/$h" && tar -xzf "$RUNNER_TEMP/$h/virtual-lamp.tgz" -C "$HOME/$h"; done
           if ldd "$HOME"/six/pai-* 2>/dev/null | grep -q "not found"; then
             sudo timeout -k 10 180 apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2t64
@@ -82,9 +82,9 @@ jobs:
           for turn in range(6):
               head = ("today", "six")[(turn + turn // 2 + first) % 2]
               print(f"::group::made-gate, {head}", flush=True)
-              os.environ["BRAIN_V3_RESULTS"] = os.path.expanduser(f"~/.p/results-{head}.jsonl")
+              os.environ["BRAIN_V3_RESULTS"] = os.path.expanduser(f"~/.{head[0]}/results-{head}.jsonl")
               subprocess.run([sys.executable, "-B", "-I", "os/tools/brain-v3-acceptance/run-scene.py", "made-gate", "--seed", "2",
-                              "--root", os.path.expanduser(f"~/.p/{head}"), "--bin", os.path.expanduser(f"~/{head}"), "--no-build"])
+                              "--root", os.path.expanduser("~/." + head[0]), "--bin", os.path.expanduser(f"~/{head}"), "--no-build"])
               print("::endgroup::", flush=True)
           PY
       - name: keep the logs and the recordings
@@ -93,16 +93,10 @@ jobs:
         with:
           name: plays-${{ matrix.machine }}
           path: |
-            /home/runner/.p/results-*.jsonl
-            /home/runner/.p/**/check.log
-            /home/runner/.p/**/drops.txt
-            /home/runner/.p/**/chain.json
-            /home/runner/.p/**/cases.json
-            /home/runner/.p/**/made.scene
-            /home/runner/.p/**/sim.log
-            /home/runner/.p/**/rec.jsonl
-            /home/runner/.p/**/brain/*.asked.jsonl
-            /home/runner/.p/**/memory/Record/day.*.jsonl
+            /home/runner/.t/results-*.jsonl
+            /home/runner/.t/**/check.log
+            /home/runner/.s/results-*.jsonl
+            /home/runner/.s/**/check.log
           if-no-files-found: warn
           include-hidden-files: true
           retention-days: 7
