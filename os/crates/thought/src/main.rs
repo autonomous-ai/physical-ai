@@ -2125,6 +2125,12 @@ fn run(args: Args) -> Result<(), String> {
                         cost.unasked
                     );
                 }
+                if cost.lit > 0 {
+                    eprintln!(
+                        "pai-thought: its own light in the last minute: {} seconds in which that alone kept it from a look before its time, half of the picture another in {} of them",
+                        cost.lit, cost.lit_much
+                    );
+                }
                 seen_said = std::time::Instant::now();
             }
             match stream.wants_larger().filter(|_| eyes_open) {
