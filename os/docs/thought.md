@@ -503,7 +503,7 @@ At 16:57 on Thursday, 31 moments alike, the last at 16:58 on Thursday:
 **One step at a time, and none without a reason** (below, "It asks its model only to understand something new"): between two, minutes may go by, and each carries everything
 new since the last. *From 23 to 30 December the next one started as soon as the last one ended, about one a second (#12464 c7973776660).* A failed step waits 5 s before
 the next, doubling while failures run, up to 60 s, so a relay that refuses or is down isn't asked
-once a second. The wait ends as a model answers, whichever was asked: the talk's a person's line, or its own a look or what a face shows (`Fresh::model_answered`).
+once a second. The wait ends as a model answers: the talk's a person's line (`Fresh::model_answered`), or its own a look or what a face shows, once the step has failed (`Fresh::look_answered`).
 Until 31 December a look's answer didn't end it, and a fire that look had just seen waited with the rest. A summary waiting is swapped in between two steps.
 
 What a step is called, and with that what it looks at, isn't what begins it. It is a **change** when one of six `world/events` kinds came since the last

@@ -15959,10 +15959,10 @@ async fn what_is_new_waits_until_it_has_seen_and_a_line_for_the_lamp_does_not() 
 #[tokio::test]
 async fn a_danger_whose_thought_failed_waits_for_no_look_either() {
     let lines = ("act: nod", "what tree");
-    // A look that is answered meanwhile says that the model is there, and ends that wait as well.
-    for (answered, then) in [(None, 15), (Some(8), 8)] {
+    // A look that is answered behind it says that the model is there, and ends that wait as well; one answered while the thought was under way doesn't.
+    for (answered, then) in [(None, 15), (Some(8), 8), (Some(5), 15)] {
         let (began, told) = turns_of(lines, &[], 40, |turn, _, now| {
-            now.fresh.model_answered = answered == Some(turn);
+            now.fresh.look_answered = answered == Some(turn);
             now.fresh.frames[0].jpeg = a_desk(0, 0, false).jpeg;
             if turn == 4 {
                 now.fresh.hurts(&crate::describe::Hurt {
