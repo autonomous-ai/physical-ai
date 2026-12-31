@@ -1,0 +1,25 @@
+parts: 2, whole: True
+
+seconds, each: 1.2
+
+| way | sure moments | the point, 98 of 100 through | held back of those with none | 100 of 100 | 95 | 90 | 80, sure ones or not | moves between two calls, the most | not to be read |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `worth` | 5 | -1.25 | **10 of 100** | 8 of 100 | 22 of 100 | 39 of 100 | 57 of 100 | 4.87 | 0 |
+| `nearest` | 5 | -3.48 | **18 of 100** | 9 of 100 | 18 of 100 | 18 of 100 | 52 of 100 | 6.62 | 0 |
+| `asked` | 5 | -6.10 | **33 of 100** | 10 of 100 | 43 of 100 | 43 of 100 | 71 of 100 | 4.80 | 0 |
+
+| the lamp's pick, at that point | moments | `worth` | `nearest` | `asked` |
+|---|---:|---:|---:|---:|
+| light-out | 6 | 92 of 100 | 75 of 100 | 92 of 100 |
+| meal-check | 1 | 100 of 100 | 100 of 100 | 100 of 100 |
+| not-feeling-well | 14 | 100 of 100 | 100 of 100 | 100 of 100 |
+| posture | 1 | 100 of 100 | 100 of 100 | 100 of 100 |
+| quiet-focus | 6 | 100 of 100 | 100 of 100 | 100 of 100 |
+| rest-your-eyes | 4 | 100 of 100 | 100 of 100 | 100 of 100 |
+| sip-of-water | 2 | 100 of 100 | 100 of 100 | 100 of 100 |
+| stand-up | 3 | 100 of 100 | 100 of 100 | 100 of 100 |
+| stuffy-air | 55 | 98 of 100 | 100 of 100 | 98 of 100 |
+
+- `worth`: half of those with none held back **MISSED**
+- `nearest`: half of those with none held back **MISSED**
+- `asked`: half of those with none held back **MISSED**
