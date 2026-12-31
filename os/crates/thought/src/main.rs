@@ -1975,9 +1975,9 @@ fn run(args: Args) -> Result<(), String> {
                 parts.of(&in_view);
                 let all = pai_thought::parts_beside::all_known(&view.world);
                 parts.of(&all);
-                let all: Vec<_> = all.iter().filter_map(|id| parts.told(&pai_msgs::WorldKnown::part(id))).collect();
+                let all: Vec<_> = all.into_iter().filter_map(|id| Some((parts.told(&pai_msgs::WorldKnown::part(&id))?, id))).map(|(part, id)| (id, part)).collect();
                 let today = parts.told(pai_msgs::WorldToday::PART);
-                let (wishes, wishes_by_world) = pai_thought::parts_beside::wishes([&newest_day.each, &newest_day.of_all.each], today.as_ref(), &all);
+                let (wishes, wishes_by_world) = pai_thought::parts_beside::wishes(&newest_day.each, &newest_day.of_all.each, today.as_ref(), &all);
                 let known: Vec<_> = (in_view.iter())
                     .map(|id| (people.of(id), parts.told(&pai_msgs::WorldKnown::part(id))))
                     .collect();
