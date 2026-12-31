@@ -877,7 +877,12 @@ impl Thread {
         let stale = self
             .heard_at
             .is_some_and(|at| now.saturating_duration_since(at) > ASKED_WITHIN);
-        if self.heard_done || stale {
+        // A piece with no word in it (a 0-word line's empty final
+        // transcript: a noise heard as a line) begins no new line: words
+        // still unanswered stay for the answer that follows (lamp-4ace, 31
+        // Dec, E24: a tell cut by such a line lost its words to it).
+        let worded = text.chars().any(char::is_alphanumeric);
+        if stale || (self.heard_done && worded) {
             self.heard.clear();
             self.heard_whole.clear();
             self.heard_done = false;
@@ -888,14 +893,23 @@ impl Thread {
         if self.heard.trim().is_empty() && text.chars().any(char::is_alphanumeric) {
             crate::services::line_began(None, now);
         }
-        add(&mut self.heard, text, PERSON_BYTES);
-        add(&mut self.heard_whole, text, HEARD_BYTES);
-        // Scrubbed joined too: a code or an account split across pieces is
-        // whole only here (Jarvis's P2 on #2137).
-        self.heard = crate::sign_in::scrub_piece(&self.heard);
-        self.heard_whole = crate::sign_in::scrub_piece(&self.heard_whole);
-        self.heard_at = Some(now);
-        self.heard_done = finished;
+        // A wordless piece after a finished line adds nothing to it (a
+        // lone "." would only trail the tell).
+        if worded || !self.heard_done {
+            add(&mut self.heard, text, PERSON_BYTES);
+            add(&mut self.heard_whole, text, HEARD_BYTES);
+            // Scrubbed joined too: a code or an account split across pieces
+            // is whole only here (Jarvis's P2 on #2137).
+            self.heard = crate::sign_in::scrub_piece(&self.heard);
+            self.heard_whole = crate::sign_in::scrub_piece(&self.heard_whole);
+        }
+        // Timed from words only (or a first piece): wordless pieces never
+        // keep old words fresh.
+        if worded || self.heard_at.is_none() {
+            self.heard_at = Some(now);
+        }
+        // A wordless piece never reopens a finished line.
+        self.heard_done = finished || (self.heard_done && !worded);
     }
 
     /// The line of `request`'s words are told (`second_provider`, before
@@ -3559,6 +3573,58 @@ mod tests {
                 "a request's own words are not before it"
             );
         }
+    }
+
+    /// lamp-4ace (Alex), 31 Dec, E24 t31/t32: a tell whose answer had not
+    /// begun was cut by a line with no words (a noise heard as a line), and
+    /// the held line answering the tell in its place kept only the lamp's
+    /// reply: the wordless line's empty final transcript had cleared the
+    /// tell's words. A line with no word in it is no new line: the tell's
+    /// words stay for the answer that follows.
+    #[test]
+    fn a_wordless_line_after_an_unanswered_tell_keeps_the_tell_for_its_answer() {
+        let mut thread = Thread::new();
+        let start = Instant::now();
+        let at = |ms: u64| start + Duration::from_millis(ms);
+        thread.person("Hey Lamp, my godson restores old zeppelins.", true, at(0));
+        // The 0-word line that cut it: its final transcript is empty.
+        thread.person("", true, at(1_200));
+        // The held line answers the tell's words in its place.
+        thread.lamp(80, "What a lovely hobby!", at(2_000));
+        let done = thread.finished(80, at(3_000));
+        assert_eq!(done.len(), 1);
+        assert_eq!(done[0].heard, "Hey Lamp, my godson restores old zeppelins.");
+        assert_eq!(done[0].said, "What a lovely hobby!");
+    }
+
+    /// The other side of the one above: a new line with words still starts
+    /// fresh after a finished one, a wordless piece still lets go of words
+    /// left too long unanswered, and adds nothing to a finished line.
+    #[test]
+    fn a_worded_line_after_an_unanswered_one_starts_fresh() {
+        let mut thread = Thread::new();
+        let start = Instant::now();
+        let at = |ms: u64| start + Duration::from_millis(ms);
+        thread.person("Did you send the report to Maria?", true, at(0));
+        thread.person("", true, at(500));
+        thread.person("Hey Lamp, what time is it?", true, at(1_000));
+        thread.lamp(9, "It is ten past eight.", at(2_000));
+        let done = thread.finished(9, at(3_000));
+        assert_eq!(done[0].heard, "Hey Lamp, what time is it?");
+
+        let mut thread = Thread::new();
+        thread.person("Did you send the report to Maria?", true, at(0));
+        let late = ASKED_WITHIN.as_millis() as u64 + 1_000;
+        thread.person("", true, at(late));
+        assert!(thread.heard.is_empty() && thread.heard_whole.is_empty());
+
+        // A lone "." after a finished tell never trails it.
+        let mut thread = Thread::new();
+        thread.person("Hey Lamp, my sister grows kumquats.", true, at(0));
+        thread.person(".", true, at(500));
+        thread.lamp(11, "How lovely!", at(1_000));
+        let done = thread.finished(11, at(1_500));
+        assert_eq!(done[0].heard, "Hey Lamp, my sister grows kumquats.");
     }
 
     #[test]
