@@ -8069,11 +8069,13 @@ impl Stream {
     }
 
     /// Writes down in the day's record that a look was asked, of the pictures taken at `pictures`: the older one of its place and the newest, or that alone.
+    /// `differed`: what made it another ([`crate::describe::Describer::differed`]).
     pub fn look_asked(
         &self,
         n: u64,
         ask: &Ask,
         (pictures, turned): (Vec<u64>, bool),
+        differed: &[String],
         view: &View,
         now_us: u64,
     ) -> Option<About> {
@@ -8083,7 +8085,7 @@ impl Stream {
         let given = crate::day_rows::Given {
             cause: "look",
             cause_id: None,
-            events: &[],
+            events: differed,
             new: match (turned, pictures.len()) {
                 (true, _) => "turned",
                 (_, 0 | 1) => "never seen",
