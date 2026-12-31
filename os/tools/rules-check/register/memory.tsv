@@ -1,3 +1,4 @@
+memory/ahead.rs {} the same by both, {} by one alone, the world at most {} ms behind	plumbing	a journal line for one build: whether the world tells of each line that opens as its own topic does
 memory/day_record.rs HOURS	plumbing	the day's record is kept a day at most, as #12841 asks
 memory/day_record.rs HOUR_MS	plumbing	an hour in milliseconds; not a limit
 memory/day_record.rs LOOKS	plumbing	how often old files are looked for while no row comes

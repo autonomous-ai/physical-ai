@@ -1526,7 +1526,7 @@ fn a_stop_heard_before_a_remark_began_ends_it_when_the_words_tell() {
             assert!(stop_heard(&mut call, None, 100 * S + 900 * MS));
         }
         take(&mut call, 100 * S + 900 * MS);
-        call.unshown(Some("remark"), 101 * S);
+        call.voice(Voice::Speaking, 101 * S);
         call.turn("l-1", TurnState::Ended, 101 * S + 200 * MS);
         words(&mut call, "l-1", "Land. Stop.", 102 * S);
         assert_eq!(said(&mut call, 102 * S), then, "heard: {heard}");
@@ -2067,12 +2067,11 @@ fn a_settled_verdict_says_what_the_line_was_over() {
     }
 }
 
-/// The lamp says a hello for the ask `hello` from 90 s: never "speaking" on `voice/state`.
+/// The lamp says a hello from 90 s.
 fn over_its_hello() -> Call {
     let mut call = Call::new();
     call.voice(Voice::Listening, 89 * S);
-    call.unshown(Some("hello"), 90 * S);
-    call.voice(Voice::Listening, 91 * S);
+    call.voice(Voice::Speaking, 90 * S);
     call
 }
 
@@ -2098,33 +2097,19 @@ fn a_stop_over_a_hello_or_a_remark_stops_it() {
     assert_eq!(told.over, [OverWhat::Words]);
 }
 
-/// Once the hello is over, however that is told, a stop has nothing to stop.
+/// Once the hello is over a stop has nothing to stop.
 #[test]
-fn a_hello_is_over_by_its_outcome_the_next_line_or_a_new_voice() {
-    let ends: [fn(&mut Call); 4] = [
-        |call| call.said("hello", 95 * S),
-        |call| call.unshown(None, 95 * S),
-        |call| call.new_voice(95 * S),
-        |call| {
-            call.voice(Voice::Speaking, 94 * S);
-            call.voice(Voice::Listening, 95 * S);
-        },
-    ];
-    for (n, end) in ends.iter().enumerate() {
-        let mut call = over_its_hello();
-        call.said("another", 92 * S);
-        assert!(call.speaks(), "{n}");
-        end(&mut call);
-        assert!(!call.speaks(), "{n}");
-        assert_eq!(call.words_ended_us, Some(95 * S), "{n}");
-        assert!(call.spoke_at(94 * S) && !call.spoke_at(95 * S), "{n}");
-        begun(&mut call, "l-1", 100 * S);
-        assert!(!stop_heard(
-            &mut call,
-            Some(CallKind::Stop),
-            100 * S + 400 * MS
-        ));
-    }
+fn a_hello_is_over_as_the_voice_says() {
+    let mut call = over_its_hello();
+    call.voice(Voice::Listening, 95 * S);
+    assert!(!call.speaks());
+    assert!(call.spoke_at(94 * S) && !call.spoke_at(95 * S));
+    begun(&mut call, "l-1", 100 * S);
+    assert!(!stop_heard(
+        &mut call,
+        Some(CallKind::Stop),
+        100 * S + 400 * MS
+    ));
 }
 
 /// A hand on its last syllable, which the gate reads once the words are over, or one let go as its next words begin, stops
@@ -2149,7 +2134,7 @@ fn a_press_while_the_lamp_speaks_is_no_call_and_one_in_quiet_is() {
     let mut call = over_its_hello();
     call.gate_stopped(99 * S + 20 * MS);
     assert!(!call.pressed(99 * S, 99 * S + 100 * MS, 99 * S + 110 * MS));
-    call.said("hello", 100 * S);
+    call.voice(Voice::Listening, 100 * S);
     // Read after its words were cut for it: it was speaking as it was pressed.
     let mut cut = Call::new();
     cut.voice(Voice::Speaking, 98 * S);
@@ -2163,21 +2148,14 @@ fn a_press_while_the_lamp_speaks_is_no_call_and_one_in_quiet_is() {
 /// is a call, and its words were over when it was heard of last.
 #[test]
 fn a_voice_that_is_gone_speaks_no_more() {
-    for shown in [true, false] {
-        let mut call = Call::new();
-        if shown {
-            call.voice(Voice::Speaking, 90 * S);
-            call.voice(Voice::Speaking, 91 * S);
-        } else {
-            call.voice(Voice::Resting, 90 * S);
-            call.unshown(Some("hello"), 91 * S);
-        }
-        assert!(!call.pressed(93 * S, 93 * S + 100 * MS, 93 * S + 110 * MS));
-        call.voice_gone();
-        assert!(!call.speaks());
-        assert!(call.spoke_at(91 * S - MS) == shown && !call.spoke_at(92 * S));
-        assert!(call.pressed(95 * S, 95 * S + 100 * MS, 95 * S + 110 * MS));
-    }
+    let mut call = Call::new();
+    call.voice(Voice::Speaking, 90 * S);
+    call.voice(Voice::Speaking, 91 * S);
+    assert!(!call.pressed(93 * S, 93 * S + 100 * MS, 93 * S + 110 * MS));
+    call.voice_gone();
+    assert!(!call.speaks());
+    assert!(call.spoke_at(91 * S - MS) && !call.spoke_at(92 * S));
+    assert!(call.pressed(95 * S, 95 * S + 100 * MS, 95 * S + 110 * MS));
     // One that had said all is over as it was told.
     let mut call = Call::new();
     call.voice(Voice::Speaking, 90 * S);
@@ -2186,21 +2164,12 @@ fn a_voice_that_is_gone_speaks_no_more() {
     assert!(call.spoke_at(90 * S + 500 * MS) && !call.spoke_at(91 * S));
 }
 
-/// An answer's own outcome comes seconds after its cut: the end `voice/state` told stands.
-#[test]
-fn an_answers_outcome_moves_no_end() {
-    let mut call = Call::new();
-    spoke_until(&mut call, 100 * S);
-    call.said("answer", 105 * S);
-    assert_eq!(call.words_ended_us, Some(100 * S));
-}
-
 /// "Stop" said just after a hello or a remark is for it, and asks nothing: no question goes to the
 /// model, as just after an answer.
 #[test]
 fn a_stop_alone_just_after_a_hello_is_never_answered() {
     let mut call = over_its_hello();
-    call.said("hello", 99 * S);
+    call.voice(Voice::Listening, 99 * S);
     begun(&mut call, "l-1", 100 * S);
     words(&mut call, "l-1", "Stop.", 101 * S);
     let told = settled_of(&mut call, 101 * S);
@@ -5759,4 +5728,36 @@ fn offline_a_near_call_stays_one_while_the_lamp_answers() {
     call.words(&unread, 105 * S + 50 * MS);
     let settled = settled_of(&mut call, 105 * S + 50 * MS);
     assert_eq!(settled.called.why, Some(CalledWhy::Name));
+}
+
+/// A pause over the lamp's words that is no stop says why, with counts and flags and never the words; one that is a stop, or
+/// over nothing to stop, says nothing (k3#2 and k3#6 on the test lamp, 31 Dec: "Stop, stop." was a stop only at its end).
+#[test]
+fn a_pause_over_its_words_that_is_no_stop_says_why() {
+    let at = 102 * S;
+    let mut stop = over_its_words();
+    at_a_pause(&mut stop, "l-1", "Stop, stop.", at);
+    assert_eq!(stop.no_stop_at_a_pause(), None);
+    let mut more = over_its_words();
+    at_a_pause(&mut more, "l-1", "Stop the timer.", at);
+    let why = more.no_stop_at_a_pause().unwrap();
+    assert_eq!(
+        why,
+        "line l-1 paused with 3 words, no stop: not a stop or a wait alone (over its words true, over a move false, speaks anew false, since the name false)"
+    );
+    assert!(!why.contains("timer"));
+    assert_eq!(more.no_stop_at_a_pause(), None, "once");
+    let mut anew = over_its_words();
+    anew.voice(Voice::Listening, 100 * S + 400 * MS);
+    anew.voice(Voice::Speaking, 101 * S);
+    at_a_pause(&mut anew, "l-1", "Stop.", at);
+    assert!(
+        anew.no_stop_at_a_pause()
+            .unwrap()
+            .contains(": the lamp speaks anew (")
+    );
+    let mut still = Call::new();
+    begun(&mut still, "l-1", 100 * S);
+    at_a_pause(&mut still, "l-1", "Stop.", at);
+    assert_eq!(still.no_stop_at_a_pause(), None);
 }

@@ -105,7 +105,7 @@ pub fn stuffiness(air: &pai_msgs::WorldAir, now_us: u64) -> Option<String> {
 
 /// [`stuffiness`] as the talk is told it: "has it been stuffy for long?" is asked there. That nobody heard it begin is said,
 /// or its silence would be read as "just now". With no reading `air_unavailable` says why.
-pub(crate) fn air(world: &Value, now_us: u64) -> Option<String> {
+pub fn air(world: &Value, now_us: u64) -> Option<String> {
     use pai_msgs::AirFeel;
     let air: pai_msgs::WorldAir = serde_json::from_value(world["air"].clone()).ok()?;
     let told = stuffiness(&air, now_us)?;
@@ -931,7 +931,7 @@ impl LastWith {
 }
 
 /// With nobody at the desk, how long ago that was so, and what was said here since and to whom: a line each. Without the touch's.
-pub(crate) fn nobody_with_it(world: &Value) -> String {
+pub fn nobody_with_it(world: &Value) -> String {
     let now_us = world["at_ms"].as_u64().unwrap_or(0).saturating_mul(1_000);
     let unseen = crate::not_seen(world).map_or(String::new(), |line| line + "\n");
     let since = LastWith::of(world).map_or(String::new(), |last| last.words(now_us));

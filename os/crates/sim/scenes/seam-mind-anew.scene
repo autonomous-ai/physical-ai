@@ -1,0 +1,13 @@
+# `pai-mind` begins anew in the middle, three times (#13331, `world/state` as the one truth): what was said and done before stands in the world's list by then, and
+# must not be said or done a second time. As `seam-offer-yes`: a knock, and the lamp offers work; `pai-mind` is gone for the 5 s its unit takes; then comes their yes, and
+# the work starts, once. It is gone again; they ask for blue light and get it; and it is gone a third time. Run it with
+# `pai-sim run DIR --brain --tasks --mind-script seam-mind-anew.model.json --thought-script seam-offer-yes.thought.json`.
+0:05 arrive
+0:08 sit
+0:20 knock
+0:30 restart pai-mind 5
+0:44 say Hey Lamp, yes please.
+1:00 restart pai-mind 5
+1:14 say Hey Lamp, make your light blue.
+1:26 restart pai-mind 5
+1:50 end

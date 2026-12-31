@@ -14,16 +14,17 @@ use crate::{
     somebody::{Asked, Asker, Of},
     stream::{Service, Stream},
     talk::Talk,
-    turn::{BLOCK, BLOCK_US, LEAD, PAUSE_US, Step, Turn},
+    turn::{BLOCK, BLOCK_US, LEAD, PAUSE_US, Sounding, Step, Turn},
     whole::{OfTwo, Whole},
     word::OverVoice,
 };
 use pai_bus::{Bus, Message, Publisher, Subscriber, Writer, monotonic_us};
+use pai_ipc::world_parts::{Me, Setting};
 use pai_msgs::{
     Audio, CallKind, CallPause, CallVerdict, Diagnostic, Finished, GateSenses, HeardBy,
-    HearingHeard, HearingLine, HearingTurn, HearingWord, Level, MicrophoneSound, NameHeard,
-    OpenLine, OpenedBy, RoomSound, SetupLanguage, SpeakerPlayed, StopHeard, VoiceNow, VoiceOf,
-    WhoseVoice, WorldHappened, WorldState,
+    HearingHeard, HearingLine, HearingTurn, HearingWord, Level, MicrophoneSound, Missed, NameHeard,
+    OpenLine, OpenedBy, RoomSound, SetupLanguage, SpeakerPlayed, StopHeard, Untaken, VoiceNow,
+    VoiceOf, WhoseVoice, WorldHappened, WorldState,
 };
 use std::{
     collections::VecDeque,
@@ -67,6 +68,11 @@ const JUDGE: &str = "call.";
 const LOOK: Duration = Duration::from_millis(20);
 const REPORT: Duration = Duration::from_millis(950);
 
+/// What Parakeet, the reader of the room's lines, was counted to read in a room. By its card it also has French, Danish and Spanish, and
+/// neither Vietnamese, Japanese, Chinese nor Korean: told that it hears Vietnamese it writes English nonsense (30 Dec 2026). One it isn't
+/// counted in goes to the better reader, as all did before the split.
+const PARAKEET_READS: [&str; 1] = ["en"];
+
 /// Where sound becomes words, and where a computer opens the next line.
 pub struct Services {
     pub door: Door,
@@ -96,13 +102,54 @@ fn from(bus: &Bus, topic: &str, of: &str, writers: &'static [Writer]) -> io::Res
     }
 }
 
+/// What the journal says came of a piece that calls the lamp.
+const WITH_THE_NAME: &str = "read, with the name";
+
+fn came_of(read: &Read) -> &'static str {
+    use pai_msgs::address::{has_name, needs_judge};
+    match read {
+        Read::Words(words) if !has_name(words) => "read, without the name",
+        Read::Words(words) if needs_judge(words) => "read, the lamp but no call",
+        Read::Words(_) => WITH_THE_NAME,
+        Read::Nothing => "read, no word in it",
+        Read::Early(_) | Read::Failed => "not read, the reading failed",
+    }
+}
+
+/// A piece on its way to a reader: for the journal, how much sound and how long the reading took.
+#[derive(Clone, Copy)]
+struct Piece {
+    samples: usize,
+    asked: Instant,
+}
+
+impl Piece {
+    fn took(self) -> String {
+        format!(
+            "{:.1} s read in {} ms",
+            self.samples as f64 / 16_000.0,
+            self.asked.elapsed().as_millis()
+        )
+    }
+}
+
+/// What the journal says of a piece read only because of the mends on trial.
+struct Silent {
+    only: &'static str,
+    talk: bool,
+    before_ms: u64,
+    over_voice: bool,
+}
+
 /// What a reading tells the loop.
 enum Heard {
     First(Told),
     /// What was read of the piece up to the lamp's name, of which hearing, and whether it is a call there.
     ItsName(u64, Read, bool),
     /// The piece up to something like the lamp's name was read by itself: the line that it calls the lamp in, if it does.
-    Named(Option<String>),
+    Named(String, Read, Piece),
+    /// The same as the two mends on trial would have read it, where that differs: the journal alone is told.
+    Silently(String, Read, Piece, Silent),
     /// The line's sound, after its first words.
     Sound(Vec<i16>, Ahead),
     Again(Read, Option<OfTwo>, Option<String>),
@@ -228,6 +275,8 @@ struct Ear {
     known_since: Vec<VoiceOf>,
     /// The pause that was told last, of which line and since when.
     told_pause: Option<(String, u64)>,
+    /// A pause told without how it sounded, and when: the journal says how much later that came, or that it never did.
+    unsounded: Option<(u64, u64)>,
     /// The voice that a short word was guessed to be of, after its pause had been told without: whom the line is for is being judged by
     /// then. It goes with what comes after the line, and never changes who spoke in the middle of that.
     guessed: Option<VoiceOf>,
@@ -263,6 +312,9 @@ struct Ear {
     told: mpsc::UnboundedReceiver<(String, Heard)>,
     turns: Publisher,
     says: Publisher,
+    /// Its lines that are over, each until the world has read it, and where the world is told those it can't have heard.
+    untaken: Untaken,
+    missed: Publisher,
     turn_said: Instant,
     /// Until when it has heard the microphone.
     heard_us: u64,
@@ -346,6 +398,21 @@ impl Ear {
         self.another = false;
     }
 
+    /// Times alone, never a word: for a count of how long after its words a pause's sound is judged.
+    fn says_how_late(&mut self) {
+        let Some((until_us, told_us)) = self.unsounded else {
+            return;
+        };
+        let came = match self.turn.sounding(until_us) {
+            Sounding::Due => return,
+            Sounding::Ready => "ready".to_owned(),
+            Sounding::Never(why) => format!("never ({why})"),
+        };
+        let ms = monotonic_us().saturating_sub(told_us) / 1_000;
+        log(&format!("how it sounded: {came}, {ms} ms behind the words"));
+        self.unsounded = None;
+    }
+
     fn say_turn(&mut self, turn: &HearingTurn) {
         self.turn_said = Instant::now();
         if let Err(error) = self.turns.publish_json(monotonic_us(), turn) {
@@ -354,6 +421,18 @@ impl Ear {
     }
 
     fn say_line(&mut self, line: &HearingLine) {
+        let (at_us, line) = self.tell_line(line);
+        if line.r#final
+            && let Ok(line) = serde_json::to_value(line)
+        {
+            // Under another name it is a line being compared: the world never hears of it.
+            let missed = self.untaken.said(self.topics.line, at_us, line);
+            self.tell_missed(missed);
+        }
+    }
+
+    /// Tells a line, once more for whoever hasn't said that they have it too. When, and as it went out.
+    fn tell_line(&mut self, line: &HearingLine) -> (u64, HearingLine) {
         let mut line = line.clone();
         if !line.since_name
             && let Some(words) = &line.words
@@ -369,16 +448,48 @@ impl Ear {
         }
         line.voices = std::mem::take(&mut self.known_since);
         self.care.mark(&mut line);
-        if let Err(error) = self.says.publish_json(monotonic_us(), &line) {
+        let at_us = monotonic_us();
+        if let Err(error) = self.says.publish_json(at_us, &line) {
             log(&format!("{}: {error}", self.topics.line));
         }
+        let told = line.clone();
         if let Some(until_us) = line.until_us {
+            let without = !line.since_name
+                && line
+                    .sound
+                    .as_ref()
+                    .is_some_and(|sound| sound.finished.is_none());
+            let told = (self.told_pause.as_ref())
+                .is_some_and(|(of, at)| *of == line.line && *at == until_us);
+            if without && !told {
+                self.unsounded = Some((until_us, monotonic_us()));
+            }
             self.told_pause = Some((line.line, until_us));
         } else if line.r#final
             && let Some(known) = self.guessed.take_if(|known| known.of == line.line)
         {
             // It has been told: this goes with the next one, and what is known of it later still finds it.
             self.known_better(known);
+        }
+        (at_us, told)
+    }
+
+    /// `world/state` came. Has `pai-world` begun anew, it is told the lines it can't have heard (`world/missed`, contract 0.606).
+    fn world_is_there(&mut self, world: &Message) {
+        let forgot_us = || {
+            let world = world.parse::<serde_json::Value>().ok()?;
+            world["happened"]["forgot_us"].as_u64()
+        };
+        let header = &world.header;
+        let missed = self.untaken.world(&header.boot, header.at_us, forgot_us);
+        self.tell_missed(missed);
+    }
+
+    fn tell_missed(&mut self, missed: impl IntoIterator<Item = Missed>) {
+        // What finds no room there is told again with the next `world/state`.
+        let said = (self.untaken).say(&mut self.missed, monotonic_us(), missed);
+        if let Err(error) = said {
+            log(&format!("{}: {error}", Missed::TOPIC));
         }
     }
 
@@ -458,12 +569,20 @@ impl Ear {
         if *language == self.services.live.language {
             return Ok(());
         }
-        log(&format!("lines are heard in {language}"));
         self.services.live.language.clone_from(language);
         if let Some(talk) = &mut self.services.talk {
             talk.language.clone_from(language);
         }
         self.services.whole.language.clone_from(language);
+        let by = if self.rooms_reader_can() {
+            ""
+        } else {
+            ", the room's by the better reader too"
+        };
+        log(&format!(
+            "lines are heard in {}{by}",
+            self.services.live.language
+        ));
         self.whole = Whole::new(&self.services.whole)?.and_in(self.services.also.as_deref());
         // Those that are open already were told the language before.
         self.talk = Talk::default();
@@ -475,13 +594,27 @@ impl Ear {
     }
 
     /// Who hears a line that begins now: the better reader in a talk, from its first sound on. For a line already begun it
-    /// would be slower than reading it whole (hear-m2 on #12964, 24 and 25 Dec).
+    /// would be slower than reading it whole (hear-m2 on #12964, 24 and 25 Dec). In a language that the room's reader can't, the better
+    /// one hears every line. A sleeping lamp gives it none: there the room's looks for the lamp's name alone.
     fn reader(&self) -> (HeardBy, Service) {
-        let talks = self.in_talk && !self.services.asleep.stays_here();
-        match self.services.talk.as_ref().filter(|_| talks) {
+        let better =
+            (self.in_talk || !self.rooms_reader_can()) && !self.services.asleep.stays_here();
+        match self.services.talk.as_ref().filter(|_| better) {
             Some(talk) => (HeardBy::Nova, talk.clone()),
             None => (self.services.by, self.services.live.clone()),
         }
+    }
+
+    /// Whether the room's own reader can read the language that is spoken here.
+    fn rooms_reader_can(&self) -> bool {
+        let language = self.services.live.language.as_str();
+        self.services.by != HeardBy::Parakeet || PARAKEET_READS.contains(&language)
+    }
+
+    /// The room's own reader, where it is another than the better one and can be asked beside it.
+    fn quick(&self) -> Option<&Service> {
+        let can = self.rooms_reader_can() || self.services.asleep.stays_here();
+        (self.services.by == HeardBy::Parakeet && can).then_some(&self.services.live)
     }
 
     /// A talk with the lamp is open (`world/state`), or is over: the connection for the next line is to its reader.
@@ -490,6 +623,10 @@ impl Ear {
             return;
         }
         self.in_talk = open;
+        if !self.rooms_reader_can() {
+            // The same one hears the lines in a talk and beside it.
+            return;
+        }
         self.talk = Talk::default();
         if self.services.talk.is_some()
             && let Some(next) = self.next.take()
@@ -564,6 +701,7 @@ impl Ear {
             self.turn.lamp_sounded(at_us, self.lamp_us);
         }
         let step = self.turn.hear(at_us, block, own);
+        self.says_how_late();
         let read = self.is_read(at_us, block);
         if self.woke.hears(at_us, &step, self.name_woke_it()) {
             return;
@@ -650,7 +788,7 @@ impl Ear {
         let (whole, tells) = (self.whole.clone(), self.tells.clone());
         // The room's own reader has such a piece in 0.3 s and has the word in 8 where the better one has it in 10, which takes 2 s
         // (hear-m2 on #13038, 28 Dec): both are asked at once.
-        let quick = (self.services.by == HeardBy::Parakeet).then(|| self.services.live.clone());
+        let quick = self.quick().cloned();
         let line = format!("word-{word_us}");
         let of = line.clone();
         let task = self.runtime.spawn(async move {
@@ -878,11 +1016,38 @@ impl Ear {
                 other => other,
             };
             match told {
-                Heard::Named(calls) => {
+                Heard::Named(of, read, piece) => {
                     self.readings.retain(|reading| reading.line != line);
-                    if let Some(line) = calls {
-                        self.lines.named(&line);
+                    // No word of it: what came of the piece, and whether that came in time for its line.
+                    let (came, stands) = (came_of(&read), self.stands(&of));
+                    log(&format!(
+                        "the name's piece: {came}, its line {stands}, {}",
+                        piece.took()
+                    ));
+                    if came == WITH_THE_NAME {
+                        self.lines.named(&of);
                     }
+                }
+                // Nobody is called by it. Its line's id, by which the day's record says what came of that line without it.
+                Heard::Silently(of, read, piece, silent) => {
+                    self.readings.retain(|reading| reading.line != line);
+                    let (came, stands) = (came_of(&read), self.stands(&of));
+                    let Silent {
+                        only,
+                        talk,
+                        before_ms,
+                        over_voice,
+                    } = silent;
+                    let talk = if talk { "in a talk" } else { "no talk" };
+                    let voice = if over_voice {
+                        "over the lamp's voice"
+                    } else {
+                        "not over its voice"
+                    };
+                    log(&format!(
+                        "the name's piece, silent: {of} {came}, only by {only}, {talk}, {before_ms} ms of speech before it, {voice}, its line {stands}, {}",
+                        piece.took()
+                    ));
                 }
                 Heard::ItsName(hearing, read, calls) => {
                     self.readings.retain(|reading| reading.line != line);
@@ -1296,7 +1461,8 @@ impl Ear {
         let piece = slept.up_to_the_name(surest_us).to_vec();
         let behind = (slept.sound.len() - piece.len()) as u64 * 1_000 / 16;
         (self.services.asleep).reads_its_name(hearing, piece.len(), slept.until_us - behind);
-        self.reads_by_itself(hearing, piece, move |words| {
+        let service = self.services.live.clone();
+        self.reads_by_itself(format!("name-{hearing}"), service, piece, move |words| {
             use pai_msgs::address::{has_name, needs_judge};
             let calls =
                 matches!(&words, Read::Words(words) if has_name(words) && !needs_judge(words));
@@ -1307,21 +1473,54 @@ impl Ear {
     /// The same awake, in the open line, however sure the sound was: by itself that is no call. Asked of the room's own reader only: that one
     /// was counted, and hears the room anyhow. An ordinary "the lamp" in the piece is no call.
     fn reads_a_name(&mut self, heard: NameHeard, sent_us: u64) {
-        if heard.rising
-            || self.services.by != HeardBy::Parakeet
-            || self.services.asleep.stays_here()
-        {
+        // Once for each hearing, at its last word: every way out says so, for a count.
+        if heard.rising {
             return;
         }
+        let not_read = |why: &str| log(&format!("the name's piece: not read, {why}"));
+        // It was no call after all.
+        if heard.score == 0.0 {
+            return not_read("no call after all");
+        }
+        if self.quick().is_none() {
+            return not_read(
+                "the room's reader isn't the one counted, or can't read the language spoken here",
+            );
+        }
+        if self.services.asleep.stays_here() {
+            return not_read("the ears opened by the name alone");
+        }
         let Some(line) = self.lines.open().map(str::to_owned) else {
-            return;
+            return not_read("no line open");
         };
         let first_us = heard.first_us(sent_us);
         if first_us + NameHeard::SAID_BEFORE_US < self.began_us {
-            return;
+            return not_read("the name began before the line");
         }
         // Behind other words whom it was said to is asked, as ever. The mind can't tell: only a sure sound says what was before it.
-        if (self.turn).spoke_before(first_us.saturating_sub(NameHeard::SAID_BEFORE_US)) {
+        // The first sign comes when most of "Hey Lamp" is said. Where the listener took it for a greeting with the name, its beginning is
+        // the caller's own, however long it was: only what was said before the piece is somebody else's.
+        let before_us = match heard.greeted {
+            Some(true) => NameHeard::BEFORE_US,
+            _ => NameHeard::SAID_BEFORE_US,
+        };
+        let today = !(self.turn).spoke_before(first_us.saturating_sub(before_us));
+        // On trial, journal only: the first sign comes when most of "Hey Lamp" is said, so only what was said before the piece is taken
+        // for somebody else's; and the piece is read by the room's own reader in a talk too.
+        let mended = !(self.turn).spoke_before(first_us.saturating_sub(NameHeard::BEFORE_US));
+        let (by, reader) = self.reader();
+        let talk = by != self.services.by;
+        if !today {
+            not_read("words before it");
+        }
+        let only = match (today, talk) {
+            (true, false) => None,
+            (true, true) => Some("the reader's mend"),
+            (false, false) => Some("the Hey's mend"),
+            (false, true) => Some("both mends"),
+        };
+        let only = only.filter(|_| mended);
+        if !today && only.is_none() {
             return;
         }
         let at = |at_us: u64| {
@@ -1331,23 +1530,51 @@ impl Ear {
         let to = at(heard.began_us(sent_us) + Slept::NAME_ENDS_US).min(sound.len());
         let from = at(first_us.saturating_sub(NameHeard::BEFORE_US)).min(to);
         let piece = sound[from..to].to_vec();
-        self.reads_by_itself(first_us, piece, move |words| {
-            use pai_msgs::address::{has_name, needs_judge};
-            let calls =
-                matches!(&words, Read::Words(words) if has_name(words) && !needs_judge(words));
-            Heard::Named(calls.then_some(line))
-        });
+        let took = Piece {
+            samples: piece.len(),
+            asked: Instant::now(),
+        };
+        if let Some(only) = only {
+            let silent = Silent {
+                only,
+                talk,
+                before_ms: self.turn.spoken_us(0, first_us) / 1_000,
+                over_voice: self.lamp_us > self.began_us,
+            };
+            let (of, service) = (line.clone(), self.services.live.clone());
+            self.reads_by_itself(
+                format!("silent-{first_us}"),
+                service,
+                piece.clone(),
+                move |words| Heard::Silently(of, words, took, silent),
+            );
+        }
+        if today {
+            self.reads_by_itself(format!("name-{first_us}"), reader, piece, move |words| {
+                Heard::Named(line, words, took)
+            });
+        }
     }
 
-    /// The piece of sound up to the name heard at `hearing` is read alone, by who hears the room, and told as `tell` has it.
+    /// Whether what came of a line's piece still finds the line.
+    fn stands(&self, of: &str) -> &'static str {
+        match self.lines.open() == Some(of) {
+            true => "open",
+            // The name still goes with it.
+            false if self.lines.waits(of) => "over, its words to come",
+            false => "told already",
+        }
+    }
+
+    /// The piece of sound up to a name is read alone, by `service`, and told as `tell` has it.
     fn reads_by_itself(
         &mut self,
-        hearing: u64,
+        line: String,
+        service: Service,
         sound: Vec<i16>,
         tell: impl FnOnce(Read) -> Heard + Send + 'static,
     ) {
-        let (tells, (_, service)) = (self.tells.clone(), self.reader());
-        let line = format!("name-{hearing}");
+        let tells = self.tells.clone();
         let of = line.clone();
         let task = self.runtime.spawn(async move {
             let words = reading::read_at_once(&service, &sound).await;
@@ -1430,6 +1657,10 @@ pub fn serve(
     let mut talk_until: Option<Instant> = None;
     // Kept, and said by programs that end once they have: nobody there to check.
     let mut language = bus.subscribe_typed(SetupLanguage::TOPIC, NAME, SetupLanguage::TYPE)?;
+    // Which language its owner chose, by the world too: beside its own topic for one build, which still decides.
+    let _me = (topics.line == HearingLine::TOPIC)
+        .then(|| Me::beside(bus, "hear_me", NAME, &[Setting::Language], log))
+        .transpose()?;
     let whole = Whole::new(&services.whole)?.and_in(services.also.as_deref());
     let (tells, told) = mpsc::unbounded_channel();
     let somebody = {
@@ -1485,6 +1716,7 @@ pub fn serve(
         asked_samples: 0,
         known_since: Vec::new(),
         told_pause: None,
+        unsounded: None,
         guessed: None,
         said_by: VecDeque::new(),
         more_said: VecDeque::new(),
@@ -1504,7 +1736,10 @@ pub fn serve(
         tells,
         told,
         turns,
+        // What is missed goes on as this one's: whoever judges a line goes by who said it.
+        untaken: Untaken::of(says.boot()),
         says,
+        missed: bus.publisher_declared(Missed::TOPIC, &Missed::declaration(), NAME)?,
         turn_said: Instant::now(),
         heard_us: 0,
         listens,
@@ -1535,6 +1770,10 @@ pub fn serve(
                     if says.name && !slept {
                         ear.slept_us = Some(message.header.at_us);
                     }
+                    // Muted while asleep: the senses were shut already, so nothing below runs again.
+                    if slept && !says.name {
+                        ear.untaken.shut();
+                    }
                     slept = says.name;
                 }
             }
@@ -1547,6 +1786,7 @@ pub fn serve(
             }
         }
         while let Some(message) = world.recv(Duration::ZERO)? {
+            ear.world_is_there(&message);
             if let Ok(state) = message.parse::<WorldState>() {
                 let until = Instant::now() + WorldState::LASTS;
                 talk_until = (state.conversation_open && !message.expired).then_some(until);
@@ -1581,6 +1821,10 @@ pub fn serve(
                 ear.ready();
             } else {
                 ear.shut();
+                // Behind a mute or the slide no word waits here for a world that is gone. Put to sleep it is by words the world has to know of.
+                if !slept {
+                    ear.untaken.shut();
+                }
             }
         }
         ear.services.door.look(open);
@@ -1681,7 +1925,7 @@ pub fn serve(
             // Who reads its lines sees that it still runs, and that a second reading still comes.
             let _ = ear.says.alive();
             for line in ear.again.told().cloned().collect::<Vec<_>>() {
-                ear.say_line(&line);
+                ear.tell_line(&line);
             }
         }
         while let Some(message) = pauses.recv(Duration::ZERO)? {

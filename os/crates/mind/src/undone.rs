@@ -61,6 +61,14 @@ pub(crate) fn fact(called: bool) -> String {
     format!("{what}{STILL}")
 }
 
+/// Whether a message is one of these, which nobody has said.
+pub(crate) fn is_a_fact(words: &str) -> bool {
+    let (often, _) = ONE_LOOK.split_once("{often}").unwrap_or((ONE_LOOK, ""));
+    [NOTHING, THESE, often]
+        .iter()
+        .any(|fact| words.starts_with(fact))
+}
+
 /// What a look back is shown: what it said and didn't call anything beside, `own`, where it did so last, and what was
 /// done.
 pub(crate) fn shown(own: Option<&str>, called: bool) -> Vec<Value> {

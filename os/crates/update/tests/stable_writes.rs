@@ -410,7 +410,7 @@ fn added_digest(name: &str) -> Option<&'static str> {
         // The programs in the old voice's place (#12964): the sound card, the words out of it, the words
         // into it, and the stop word.
         "product/pai-sound.service" => {
-            Some("ded8a8a9af5e04451375d49adfa7c3fc5a51930e950aa6e451b4c89ae630e2c7")
+            Some("c8f25aa73195dc995c222aeeb6e5d1403a4daf10a8d64bbacd367a5e62b5e7fa")
         }
         "product/pai-hear.service" => {
             Some("558c74bb6cbfd9207d1f052f34e3dc6d077595986907a5ce6919d4c201e95afa")
@@ -824,7 +824,8 @@ const EDITED: &[(&str, &str, &str)] = &[
         "InaccessiblePaths=-/run/pai-act-run -/var/lib/pai-acts\n",
         "InaccessiblePaths=-/run/pai-act-run -/var/lib/pai-acts\n\
          # The pictures the lamp's agent was given, in memory (install.md, \"Hermes on the lamp\").\n\
-         InaccessiblePaths=-/run/pai-hermes-pictures\n",
+         InaccessiblePaths=-/run/pai-hermes-pictures\n\
+         InaccessiblePaths=-/run/pai-amp-mute-line\n",
     ),
     // The lamp's own lines as pai-speak keeps their sound, closed to the bridge as every part's state is.
     (
@@ -1238,6 +1239,13 @@ const EDITED: &[(&str, &str, &str)] = &[
         "product/pai-world.service",
         "RestartSec=10s\n",
         "RestartSec=2s\n",
+    ),
+    // One that hangs is ended too (#13331).
+    (
+        "product/pai-world.service",
+        "Restart=on-failure\n",
+        "# One that hangs, there and silent, is ended and begun anew: it says each turn of its loop that it turns, as the body does.\n\
+         NotifyAccess=main\nWatchdogSec=5\nRestart=on-failure\n",
     ),
     (
         "product/pai-health.service",
