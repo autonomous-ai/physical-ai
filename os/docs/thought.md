@@ -734,7 +734,7 @@ It never logs the moment or the answer's words.
 
 ## The record
 
-The model answers each moment with short lines and the actions. There are twelve, and one with nothing to say is left out; `mood` and `attending` are always there, and
+The model answers each moment with short lines and the actions. There are eleven, and one with nothing to say is left out; `mood` and `attending` are always there, and
 `listening` when somebody said something:
 
 ```
@@ -745,7 +745,6 @@ mood: …
 awareness: …
 thought: …
 attending: …
-habits: …
 action selection: …
 learning: …
 my notes: …
@@ -804,8 +803,7 @@ as a colour or a light at a `level`, stays an act. With no talk they all stay ac
 
 **A step's `task` goes in its talk too** (`task`, contract 0.109), or as a talk of its own when the step has none, about the line the step was about as any talk is: the talker asks the person first, and nothing starts without a yes.
 
-The `habits` line asks it to name a routine on the person's page that is due within 5 minutes of now,
-else nothing.
+`thought` names a routine on the person's page that is due now. It had a line of its own, `habits`, that no program read; one that is written all the same is still taken.
 The routines come from the night's tidy (Builder 2b's `## Routines` section of a person's page, read
 for the schedule alone). The stream sees which routine is due and decides whether to act.
 
