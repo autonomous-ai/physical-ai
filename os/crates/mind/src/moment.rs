@@ -920,7 +920,7 @@ impl Mind {
             None => false,
         };
         if the_talks && hurts.is_some() {
-            let tells = self.tells_of_a_danger(&talk.what, hurts, until).await;
+            let tells = self.tells_of_a_danger(&talk.what, until).await;
             past = tells.unwrap_or(true).then_some(quiet::THE_TALKS);
             danger = Some(tells);
         }
@@ -950,17 +950,19 @@ impl Mind {
         // What a person asked to be told doesn't wait for the end of their call, and the voice says it
         // after an answer it is saying now.
         let busy = if due { None } else { self.busy().await };
-        // A danger waits for no call: on the phone too they are told that the pan is on fire. Nor for the end of an answer the
-        // lamp is saying: the voice breaks that off for a warning and goes on with it afterwards. From here on it goes the way
-        // of each remark, whose words are weighed again.
+        // A danger its eyes have just seen waits for no call: on the phone too they are told that the pan is on fire. Nor for the
+        // end of an answer the lamp is saying: the voice breaks that off for a warning and goes on with it afterwards. From here on
+        // it goes the way of each remark, whose words are weighed again. Where they saw none nothing is asked, and all waits:
+        // "How is your daughter's fever?" is a danger too by its words, and 4 of 40 such small worries would have come into any
+        // call (print 4620; Reviewer 5 and the PM on #13270, 31 Dec).
         let mut warns = false;
-        if busy.is_some() && talk.answers.is_none() && !talk.asks_sign_in() {
+        if busy.is_some() && talk.answers.is_none() && hurts.is_some() {
             let tells = match danger {
                 Some(tells) => tells,
-                None => self.tells_of_a_danger(&talk.what, hurts, until).await,
+                None => self.tells_of_a_danger(&talk.what, until).await,
             };
             // Over its own answer only a clear yes: a wrong one breaks into the story they asked for.
-            warns = tells.unwrap_or(hurts.is_some() && busy == Some(quiet::ON_A_CALL));
+            warns = tells.unwrap_or(busy == Some(quiet::ON_A_CALL));
         }
         let past = busy.filter(|_| warns).or(past);
         if let Some(why) = busy.filter(|_| !warns) {
@@ -1039,7 +1041,7 @@ impl Mind {
             if chosen {
                 let _ = whom.set(self.ask_is_for(
                     &talk.what,
-                    talk.hurts.as_deref(),
+                    talk.hurts.is_some(),
                     &lately,
                     world.as_ref(),
                 ));
@@ -1124,16 +1126,9 @@ impl Mind {
                 .await;
         }
         if let Some(asked) = whom.into_inner().flatten()
-            && let Some(mut why) =
+            && let Some(why) =
                 Self::is_for_nobody(asked, by.checked_sub(TO_WORD_IT).unwrap_or(by)).await
         {
-            // Nobody it is for is over with the thinking as well (0.556). Its eyes saw a danger, and one no isn't enough for that.
-            if hurts.is_some() && why == quiet::NOBODY {
-                let until = by.checked_sub(MARGIN).unwrap_or(by);
-                why = self
-                    .unless_no_danger(quiet::NO_VERDICT, &lately, &talk.what, until)
-                    .await;
-            }
             // Taken: the stream is told why, and isn't asked for it again.
             let kept = Taken {
                 taken: vec![talk.id.clone()],

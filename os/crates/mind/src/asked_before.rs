@@ -524,17 +524,23 @@ impl Mind {
         wish: &str,
         until: Instant,
     ) -> Result<Option<String>, Warning> {
-        let hurt = format!(
-            "Said:\n{}\nThe lamp is about to say: {}",
-            lately.trim(),
-            quoted(wish)
-        );
-        let answer = self.small_word(HURT, hurt, until).await;
+        let answer = Self::small_reply(self.ask_may_be_hurt(lately, wish), until).await;
+        let answer = answer.and_then(|answer| first(&answer));
         if answer.as_deref() == Some("yes") {
             eprintln!("pai-mind: somebody may be hurt, so the warning need not wait");
             return Err(Warning);
         }
         Ok(answer)
+    }
+
+    /// Begins to ask it, beside other questions.
+    pub(crate) fn ask_may_be_hurt(&self, lately: &str, wish: &str) -> mpsc::Receiver<Piece> {
+        let hurt = format!(
+            "Said:\n{}\nThe lamp is about to say: {}",
+            lately.trim(),
+            quoted(wish)
+        );
+        self.small_ask(HURT, hurt)
     }
 
     /// Keep the last uninterrupted line even if no question about the wish is
