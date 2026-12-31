@@ -3,6 +3,7 @@ name: V2 image builder
 # The V2 builder survived the removal of the V1 CI workflow. Exercise it on
 # temporary files, without building an OS image, attaching a disk or publishing.
 on:
+  workflow_dispatch:
   pull_request:
     # Not on Brain v3's pull requests (23 Dec, the CI jam: 473 runs queued); main's trains run it.
     branches: ['lamp-voice', 'main']
