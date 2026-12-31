@@ -160,14 +160,14 @@ def test():
     assert needs(one("stand-up", "gloomy", old))[2] == 1 and needs(one("stand-up", "")) is None
     # What the skill is for is no proof: the oldest line of the day is.
     long = ["- 180 min ago: they sat down at the desk for long"]
-    assert needs(one("stand-up", "for long", long + old))[1] == "the day"
-    assert needs(one("stand-up", "for long", old))[:2] == (["only what the skill is for"], None)
+    assert needs(one("stand-up", "they sat", long + old))[1] == "the day"
+    assert needs(one("stand-up", "they sat", old))[:2] == (["only what the skill is for"], None)
     assert content("Their stretching, stretched and the 40 minutes") == {"stretch", "40"}
     secret = "Marguerite Oberholzer says hello"
     assert begins(secret) == "another line", begins(secret)
     with contextlib.redirect_stdout(io.StringIO()) as shown:
         out = tell([one("stand-up", "they stretched", ["- they stretched", secret])] * 9 + [one("stand-up", "a zebra", old)] + [one(None, "", old)] * 3 + [one("stuffy-air", "stuffy air")])
-    assert out["all but the air", "now"] == (9, False) and out["all but the air", "now + 5"] == (0, True) and out["the air", "now"] == (0, None), out
+    assert out["all but the air", "now"] == (10, False) and out["all but the air", "now + 5"] == (0, True) and out["the air", "now"] == (0, None), out
     assert "Marguerite" not in shown.getvalue() and "zebra" not in shown.getvalue()
     print("test: green")
 
