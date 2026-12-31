@@ -17,7 +17,8 @@ import re
 import sys
 import tempfile
 
-THING = re.compile(r"^thing: new, an? (\w+)", re.M)
+# Of a thing it knows, where it lies now: that is what's new, and each time another word.
+THING = re.compile(r"^thing: (?:new, an? |moved, .* beside the )(\w+)", re.M)
 AGAIN, STEP = "the one you last wrote down, and the one you see now", "You think all day in short steps"
 
 
@@ -67,7 +68,8 @@ def read(played):
         turns = json.load(file)["turns"]
     # Which of its answers a question was given stands beside it.
     given = [(at + turns[n]["first_ms"] / 1000, found[1]) for at, _, n in asked if n < len(turns) and turns[n].get("whole") and (found := THING.search(turns[n]["say"]))]
-    written = sum(bool(turn.get("whole") and THING.search(turn["say"])) for turn in turns)
+    # A find may be asked of twice, the second time beside a still picture, and is then one find all the same.
+    written = len({found[1] for turn in turns if turn.get("whole") and (found := THING.search(turn["say"]))})
     heard = lines(played)
     called = [(at, words) for at, words in heard if re.match(r"(hey )?lamp\b", words, re.I)]
     others = [one for one in heard if one not in called]
@@ -97,6 +99,7 @@ def show(played):
 
 
 def test():
+    assert [THING.search(f"changed: yes\nthing: {one}")[1] for one in ("new, a mug on the desk", "moved, the mug, now beside the lantern")] == ["mug", "lantern"]
     news = lambda name: {"first": AGAIN, "whole": True, "first_ms": 500, "say": f"changed: yes\nthing: new, a {name} on the desk\nwho: no"}
     turns = [news("stapler"), news("teapot"), news("cactus"), news("ruler"), news("candle"), {"first": AGAIN, "again": True, "first_ms": 500, "say": "changed: no"}, {"first": STEP, "again": True, "first_ms": 1, "say": "x"}]
     asked = lambda at, turn, *messages: {"scene_us": int(at * 1e6), "turn": turn, "body": {"messages": [{"content": one} for one in messages]}}
