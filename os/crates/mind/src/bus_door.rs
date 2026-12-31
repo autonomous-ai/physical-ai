@@ -1,7 +1,7 @@
 //! The mind on the bus: what it reads (`world/state`, `memory/recall`), and where its decisions go
 //! (`mind/decision`). No topic carries a word of the person's, or of the answer.
 use crate::acts::Listed;
-use crate::from_world::{Part, Taken, Told};
+use crate::from_world::{Part, Spoken, Taken, Told};
 use crate::remembered::{Asked, Found, Remembered};
 use crate::{DECISION_TOPIC, Decision, Decisions};
 use crate::{Senses, WORLD_TOPIC};
@@ -392,11 +392,52 @@ impl SaidLately {
         }
     }
 
+    /// What is new in the world's list since this began: the lines heard are kept, and those of the lamp's given back.
+    fn news(&mut self) -> Vec<(u64, Spoken)> {
+        // Only the newest picture is read: it has all that the ones before it had, and more.
+        let mut newest = None;
+        while let Some(Ok(Some(message))) = self.world.as_mut().map(|on| on.recv(Duration::ZERO)) {
+            newest = Some(message);
+        }
+        let part = newest.and_then(|message| message.parse::<Part>().ok());
+        let news = (part.as_ref().and_then(Part::happened)).map(|list| self.taken.news(list));
+        let mut said = Vec::new();
+        for one in news.into_iter().flatten() {
+            match one {
+                Told::Heard(at_us, line) => self.heard(at_us, line),
+                // The voice's own line of care has its words at the voice alone.
+                Told::Said(_, line) if line.text.is_empty() => {}
+                // The list goes further back than this program does: that was another's to answer.
+                Told::Said(at_us, _) if at_us < self.began_us => {}
+                Told::Said(at_us, line) => said.push((at_us, line)),
+            }
+        }
+        said
+    }
+
+    /// Keeps `line`, over and told at `at_us`: by the world, or beside it where that is silent or late
+    /// ([`Senses::heard_beside_the_world`]), and then perhaps by both.
+    fn heard(&mut self, at_us: u64, line: pai_msgs::HearingLine) {
+        if at_us < self.began_us {
+            return;
+        }
+        self.newest_us = at_us.max(self.newest_us);
+        if !self.over.contains(&line.line) {
+            self.over.push_back(line.line.clone());
+        }
+        if !self.heard_at.iter().any(|(id, _)| *id == line.line) {
+            self.heard_at.push_back((line.line.clone(), line.start_us));
+        }
+        keep_line(&mut self.heard_kept, &mut self.wordless, at_us, line);
+    }
+
     /// Takes in what waits on the topics.
     fn take_in(&mut self) {
+        // The lines heard first, so an answer finds the one it is for.
+        let said = self.news();
         let Self {
-            world,
-            taken,
+            world: _,
+            taken: _,
             ends,
             cut,
             heard_kept,
@@ -413,7 +454,7 @@ impl SaidLately {
             forgot_us,
             forgot_all_us,
             on_forget,
-            began_us,
+            began_us: _,
         } = self;
         while let Some(Ok(Some(message))) = ends.as_mut().map(|on| on.recv(Duration::ZERO)) {
             let act = message.parse::<pai_msgs::ActProgress>().ok();
@@ -423,37 +464,6 @@ impl SaidLately {
             };
             if let Some(end) = end.filter(|end| end.check().is_ok() && of_words(end)) {
                 cut.push_back((end.ask, end.heard));
-            }
-        }
-        // Only the newest picture is read: it has all that the ones before it had, and more.
-        let mut newest = None;
-        while let Some(Ok(Some(message))) = world.as_mut().map(|on| on.recv(Duration::ZERO)) {
-            newest = Some(message);
-        }
-        let part = newest.and_then(|message| message.parse::<Part>().ok());
-        let news = (part.as_ref().and_then(Part::happened)).map(|list| taken.news(list));
-        let mut said = Vec::new();
-        for one in news.into_iter().flatten() {
-            let (Told::Heard(at_us, _) | Told::Said(at_us, _)) = &one;
-            // The list goes further back than this program does: that was another's to answer.
-            if *at_us < *began_us {
-                continue;
-            }
-            match one {
-                // The lines heard first, so an answer finds the one it is for.
-                Told::Heard(at_us, line) => {
-                    *newest_us = at_us.max(*newest_us);
-                    if !over.contains(&line.line) {
-                        over.push_back(line.line.clone());
-                    }
-                    if !heard_at.iter().any(|(id, _)| *id == line.line) {
-                        heard_at.push_back((line.line.clone(), line.start_us));
-                    }
-                    keep_line(heard_kept, wordless, at_us, line);
-                }
-                // The voice's own line of care has its words at the voice alone.
-                Told::Said(_, line) if line.text.is_empty() => {}
-                Told::Said(at_us, line) => said.push((at_us, line)),
             }
         }
         for (at_us, line) in said {
@@ -556,7 +566,8 @@ fn keep_line(
         Some(_) => known_us.unwrap_or(line.start_us),
         None => at_us,
     };
-    if line.again.is_some() && known_us.is_some() {
+    if known_us.is_some() {
+        // Told by both ways, the same line is there already.
         if line.again == Some(ReadAgain::Better) {
             heard_kept.retain(|(_, known)| known.line != line.line);
             wordless.retain(|(_, known)| known.line != line.line);
@@ -1617,6 +1628,14 @@ impl Senses for BusSenses {
         (since.into_iter())
             .map(|heard| as_seen(&self.bus, heard))
             .collect()
+    }
+
+    fn heard_beside_the_world(&self, at_us: u64, line: &pai_msgs::HearingLine) {
+        if let Ok(mut said) = self.said.lock() {
+            said.heard(at_us, line.clone());
+            // Whoever waits for its words has them now.
+            said.take_in();
+        }
     }
 
     fn heard_sound(&self, line: &str) -> Option<pai_msgs::HearingLine> {
