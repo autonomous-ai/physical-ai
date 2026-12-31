@@ -169,10 +169,15 @@ impl WorldCan {
     }
 
     /// The skills as `skills/brief` lists them, put together again from this and how each stands `now`. What neither says stays out: where a page shows
-    /// it, its set time, and which of its steps are on, which the switches of its kinds say.
+    /// it and its set time.
     pub fn listed(&self, now: &BTreeMap<String, SkillNow>) -> Vec<SkillListed> {
         let one = |can: &CanDo| {
             let stands = now.get(&can.skill).cloned().unwrap_or_default();
+            // Which steps may come now, as `pai-skills` has it: each but those whose own switch is off.
+            let off = |step: &&String| {
+                (stands.kinds.get(*step)).is_some_and(|turned| *turned != SkillTurn::On)
+            };
+            let on = can.steps.iter().filter(|step| !off(step)).cloned();
             let kinds = can.kinds.iter().map(|kind| crate::SkillKindListed {
                 kind: kind.kind.clone(),
                 skill: kind.skill.clone(),
@@ -196,7 +201,7 @@ impl WorldCan {
                 turned: can.turns.then(|| stands.turned.unwrap_or(SkillTurn::On)),
                 rest: stands.rest.clone(),
                 steps: can.steps.clone(),
-                on: Vec::new(),
+                on: on.collect(),
                 kinds: kinds.collect(),
                 takes: can.takes.clone(),
             }
@@ -257,12 +262,12 @@ mod tests {
     fn what_it_can_do_and_how_each_stands_are_the_list_again() {
         let listed: Vec<SkillListed> = serde_json::from_value(json!([
             {"skill": "stand-up", "does": "Tells you to stand up.", "by_itself": "I tell you to stretch.", "turned": "on",
-                "camera_waits": true, "did_ms": 5, "steps": ["stretch", "walk"],
+                "camera_waits": true, "did_ms": 5, "steps": ["breathe", "stretch", "walk"], "on": ["breathe", "walk"],
                 "kinds": [{"kind": "stretch", "skill": "stretch-alone", "turned": "off", "seen": "self.sat"},
                     {"kind": "walk", "skill": "stand-up-alone", "turned": "on"}]},
             {"skill": "water", "does": "Reminds you to drink.", "turned": "off_until_tomorrow", "when": "it is dry",
                 "rest": {"until_us": 9, "reason": "snoozed"}},
-            {"skill": "warning", "does": "Warns you."},
+            {"skill": "warning", "does": "Warns you.", "steps": ["smoke", "water"], "on": ["smoke", "water"]},
             {"skill": "mail", "does": "Writes a mail.", "turned": "on", "page": true, "asked": true}
         ]))
         .unwrap();
