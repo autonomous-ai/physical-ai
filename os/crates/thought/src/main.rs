@@ -1316,7 +1316,7 @@ fn run(args: Args) -> Result<(), String> {
         let mut faces = Faces::new(Arc::clone(&model));
         // How many looks it has asked for, for their names in the day's record.
         let mut looks = 0;
-        // By the look before: what it sees goes by that ([`stream::Stream::sleeps`]).
+        // By the look before ([`stream::Stream::sleeps`]): told as it changes.
         let mut asleep = false;
         // What the last step said it felt, for the day's descriptions.
         let mut mood = None;
@@ -1800,17 +1800,6 @@ fn run(args: Args) -> Result<(), String> {
                 describer.knows_nobody();
             }
             match glimpses.taken() {
-                // Asleep it looks at nothing, but a glimpse in which much has changed wakes the look alone: somebody may lie asleep in that room.
-                Some(pai_thought::glimpse::Given::Picture(frame)) if view.awake && eyes_open && asleep => {
-                    let wall_ms = wall_ms.map(|wall_ms| wall_ms.saturating_sub(now.saturating_sub(frame.at_us) / 1_000));
-                    if let (Some(_), Some(at_ms)) = (&seen, wall_ms)
-                        && describer.show_asleep(&frame, now, at_ms)
-                        && let Some((ask, pictures, turned)) = describer.newly_asked()
-                    {
-                        looks += 1;
-                        describer.is_recorded(stream.look_asked(looks, &ask, (pictures, turned), &view, now));
-                    }
-                }
                 Some(pai_thought::glimpse::Given::Picture(frame)) if view.awake && eyes_open => {
                     // The wall clock when it was taken, not when it came.
                     let wall_ms = wall_ms.map(|wall_ms| wall_ms.saturating_sub(now.saturating_sub(frame.at_us) / 1_000));
@@ -1865,6 +1854,9 @@ fn run(args: Args) -> Result<(), String> {
                     }
                     None => Ok(()),
                 };
+                if let Some(at_us) = describer.sits_down() {
+                    fresh.sits_down(at_us);
+                }
                 // Behind what it found, which it is told with; and also of a place where nothing has changed.
                 if let Some(hurt) = describer.sees_hurt() {
                     fresh.hurts(&hurt);
@@ -1885,20 +1877,6 @@ fn run(args: Args) -> Result<(), String> {
             view.asked = pai_thought::day::holds(&asked, zone.as_ref(), wall);
             let once = newest_day.once();
             view.once = pai_thought::once::waiting(once, &view.world, zone.as_ref(), wall);
-            // An answer names its page: without one, memory hasn't said yet what they asked.
-            let of_all = Some(&newest_day.of_all).filter(|all| !all.page.is_empty() && !view.pages_out);
-            let sleeps = stream.sleeps(now, &view, of_all.map(|all| all.text.as_str()), describer.knows_a_danger());
-            if sleeps != asleep {
-                eprintln!("pai-thought: {}", if sleeps { "falls asleep, as nobody is around" } else { "awake again" });
-            }
-            if !sleeps {
-                describer.wakes();
-            }
-            asleep = sleeps;
-            let looks_on = view.awake;
-            known.asleep = asleep;
-            view.asleep = asleep;
-            view.awake &= !asleep;
             if taking.as_ref().is_none_or(|task| task.is_finished())
                 && let Some(back) = stream.heard_once(&view)
             {
@@ -1936,6 +1914,19 @@ fn run(args: Args) -> Result<(), String> {
                     view.due = pai_thought::day::due(&routines, minute, weekday);
                 }
             }
+            // Behind the clock's own: a wake-up call that rang and that nobody has answered keeps it awake.
+            // An answer names its page: without one, memory hasn't said yet what they asked.
+            let of_all = Some(&newest_day.of_all).filter(|all| !all.page.is_empty() && !view.pages_out);
+            let sleeps = stream.sleeps(now, &view, of_all.map(|all| all.text.as_str()), describer.knows_a_danger());
+            if sleeps != asleep {
+                eprintln!("pai-thought: {}", if sleeps { "falls asleep, as nobody is around" } else { "awake again" });
+            }
+            asleep = sleeps;
+            // Asleep the small look goes on, which costs nothing where nothing changes: whoever sits down with an arm in view and no face is seen by it alone.
+            let looks_on = view.awake;
+            known.asleep = asleep;
+            view.asleep = asleep;
+            view.awake &= !asleep;
             // A page may remain the newest through several midnights, even while
             // memory is unavailable. Use the moment's local date before any step.
             if newest_day.today != today {
@@ -1978,8 +1969,12 @@ fn run(args: Args) -> Result<(), String> {
             let said = stream.poll(now, &view, fresh);
             macro_rules! say_back {
                 () => {
+                    let noticed = pai_thought::back::Noticed {
+                        near: describer.near(),
+                        ..stream.noticed()
+                    };
                     if let Some(state) =
-                        told_back.say(thinking.why(known), stream.attends(), stream.noticed(), now)
+                        told_back.say(thinking.why(known), stream.attends(), noticed, now)
                         && let Err(error) = back.publish_json(now, &state)
                     {
                         eprintln!("pai-thought: {} not said: {error}", pai_msgs::MindState::TOPIC);

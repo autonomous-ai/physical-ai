@@ -825,6 +825,8 @@ pub struct Fresh {
     pub slight: Vec<String>,
     /// Somebody came into its picture or went out of it ([`Self::saw`]).
     pub passed: bool,
+    /// Somebody has sat down at its own desk ([`Self::sits_down`]).
+    pub sat_down: bool,
     /// The talks of its own that weren't said as others were talking, by their asks ([`Stream::kept_for_room`]).
     pub no_room: Vec<String>,
     /// Those that weren't said as somebody spoke first, by their asks: kept as well ([`Stream::gave_way`]).
@@ -867,7 +869,7 @@ impl Fresh {
 
     /// Takes what its second look found different. A thing that came, is gone or is otherwise than before may be a reason to do something,
     /// and so may who came into the picture or went, until the room is busy: then a thing that changed with them is none of its own, as whoever
-    /// goes lays something bare each time. How somebody sits now, who was there already, is told as well and is none. Nor is what no sense bears out
+    /// goes lays something bare each time. Whoever sits down at its own desk is one in a busy room too: they don't pass. How somebody sits now, who was there already, is told as well and is none. Nor is what no sense bears out
     /// ([`crate::describe::New::borne_out`]): that is told with the next thought, as something that may be wrong.
     pub fn saw(&mut self, new: &crate::describe::New) {
         let (thing, who) = new.borne_out();
@@ -875,6 +877,17 @@ impl Fresh {
         self.passed |= who;
         self.finds |= thing || who;
         self.looked.push((new.at_us, new.told()));
+    }
+
+    /// Somebody has sat down at its own desk by the picture of `at_us`: a reason in a busy room too, as they don't pass, and told with what that look found.
+    pub fn sits_down(&mut self, at_us: u64) {
+        self.sat_down = true;
+        self.finds = true;
+        let told = "Somebody is right here at your desk now, and nobody was before";
+        match (self.looked.last_mut()).filter(|(looked_us, _)| *looked_us == at_us) {
+            Some((_, found)) => found.push_str(&format!(". {told}")),
+            None => self.looked.push((at_us, told.to_owned())),
+        }
     }
 
     /// Takes what a look says is about to hurt somebody: told with what it found there, and a reason of its own the first time, whoever the senses have there. Who lies on the floor may be seen by nothing else.
@@ -3455,6 +3468,8 @@ impl Stream {
         self.lines.clear();
         self.line_ids.clear();
         self.again.clear();
+        // The list of what they asked, which an answer was for: whether it lets it sleep is asked anew.
+        (self.sleep.known, self.sleep.failed, self.sleep.asking) = (None, None, None);
         self.recent.clear();
         self.place_waits = None;
         self.round = None;
@@ -3508,6 +3523,7 @@ impl Stream {
             people: self.last_people.clone(),
             chose: self.chose.iter().cloned().collect(),
             withheld: self.last_withheld,
+            near: None,
         }
     }
 
@@ -4132,8 +4148,13 @@ impl Stream {
     /// Without that, nobody has spoken for longer than it was held to be no room in.
     fn is_there_room(&self, gave_way: bool, view: &View, now_us: u64) -> bool {
         (self.quiet_us(view, now_us)).is_some_and(|quiet_us| {
-            if !self.only_waited || gave_way {
+            if !self.only_waited {
                 return quiet_us > self.not_in_us;
+            }
+            if gave_way {
+                // How long another one found no room in a silence that is over says nothing of this one.
+                return quiet_us > 0
+                    && (self.no_room_since != self.words_us || quiet_us > self.not_in_us);
             }
             // The call is what there was no room for, however quiet they are in it (`door-phone`, Radio on #13196, 30 December).
             if self.is_on_a_call(now_us) {
@@ -4168,15 +4189,21 @@ impl Stream {
     /// `ask` wasn't said, as somebody spoke first. A question of theirs is no reason to drop it: "something is burning" gave way to
     /// "what time is it?", its second wish was taken for a second answer to that, and it was never told (29 Dec, #13080). True when it
     /// is kept. Did nobody speak since its voice was asked, then that has weighed it with their words known, and that was the answer.
-    fn gave_way(&mut self, ask: &str, heard: bool, view: &View) -> bool {
+    fn gave_way(&mut self, ask: &str, heard: bool, view: &View, now_us: u64) -> bool {
         let Some(at) = self.offered.iter().position(|(say, ..)| say.id == ask) else {
             return false;
         };
-        let Some((say, to, _)) = self.offered.remove(at) else {
+        let Some((say, to, asked_in_us)) = self.offered.remove(at) else {
             return false;
         };
         let spoke =
             heard || speaks(&view.now) || self.words_us.is_some_and(|words| words > say.at_us);
+        // A warning stays open. But one that was asked for again already and gave way once more, with no word from anybody meanwhile, would do so
+        // each time: it waits longer from one time to the next, as what found no room does.
+        if warns(&say) && !spoke && say.id.contains(AGAIN) {
+            self.no_room_in(asked_in_us, view, now_us);
+            return self.keeps_newest(say, to, false);
+        }
         (spoke || warns(&say)) && self.keeps_newest(say, to, true)
     }
 
@@ -5236,16 +5263,19 @@ impl Stream {
 
     /// Whether it sleeps by itself at `now_us` ([`crate::sleep`]), to be asked before each [`Self::poll`]: `view` is one it would be awake in, `asked`
     /// is all that they asked of it, none while memory hasn't said, and `danger` is whether something a look called a danger stands. Nobody around for
-    /// long enough, nothing begun, and nothing of theirs left to do. As it wakes it is told how long it slept, beside what woke it.
+    /// long enough, and nothing of theirs left to do. A thought under way ends as it would: waited for, there was always another, where one follows the next. As it wakes it is told how long it slept, beside what woke it.
     pub fn sleeps(&mut self, now_us: u64, view: &View, asked: Option<&str>, danger: bool) -> bool {
         self.may_sleep_came(now_us);
+        let alone = crate::sleep::nobody_for_long(view, now_us);
+        if !alone {
+            self.sleep.failed = None;
+        }
         let sleeps = view.awake
             && !view.closed
             && !view.sent_to_sleep
             && !danger
             && !self.danger_waits
-            && self.running.is_none()
-            && crate::sleep::nobody_for_long(view, now_us)
+            && alone
             && !self.has_to_do(view, now_us)
             && asked.is_some_and(|asked| self.may_sleep(now_us, view, asked));
         if sleeps {
@@ -5284,9 +5314,7 @@ impl Stream {
         {
             return *may;
         }
-        let sign_us = crate::sleep::last_sign_us(view, now_us).unwrap_or(0);
-        let failed =
-            (self.sleep.failed.as_ref()).is_some_and(|(of, sign)| of == asked && *sign == sign_us);
+        let failed = self.sleep.failed.as_deref() == Some(asked);
         if self.sleep.asking.is_none() && !failed {
             self.sleep.n += 1;
             let id = format!("{}-sleep", step_id(&self.run, self.sleep.n));
@@ -5294,7 +5322,6 @@ impl Stream {
             self.sleep.asking = Some(crate::sleep::Asking {
                 about: self.given(&id, "sleep", view, now_us, &ask),
                 asked: asked.to_owned(),
-                sign_us,
                 call: Call::start(&self.model, ask, STEP_WITHIN),
                 began: Instant::now(),
             });
@@ -5327,7 +5354,7 @@ impl Stream {
         }
         match answer {
             Ok(text) => self.sleep.known = Some((asking.asked, crate::sleep::may(&text))),
-            Err(_) => self.sleep.failed = Some((asking.asked, asking.sign_us)),
+            Err(_) => self.sleep.failed = Some(asking.asked),
         }
     }
 
@@ -6995,6 +7022,7 @@ impl Stream {
             || first_look
             || spoke && nobody
             || fresh.passed && !busy
+            || fresh.sat_down
         {
             self.weigh.comes();
         }
@@ -7153,7 +7181,7 @@ impl Stream {
         for request in self.asked_skill.values_mut() {
             request.observe(view.works.as_ref(), &fresh.did, now_us);
         }
-        // It may be cut where it stands with what was kept ([`brings_the_danger`]).
+        // It may be cut where it stands with what was kept ([`brings_along`]).
         let safe = std::mem::take(&mut fresh.safe);
         let is_over = |say: &pai_msgs::ActRequest| {
             let of = say.action.args.get(pai_msgs::MindTalk::HURTS);
@@ -7172,7 +7200,9 @@ impl Stream {
         fresh.no_room.extend(
             std::mem::take(&mut fresh.unsaid)
                 .into_iter()
-                .filter(|ask| self.is_open_still(ask)),
+                // One that gave way, to their words or to the lamp's own answer, has its turn right behind the answer, and
+                // doesn't wait as if others were talking.
+                .filter(|ask| self.is_open_still(ask) && !fresh.gave_way.contains(ask)),
         );
         // Said, or not to be said any more: how long they weren't through goes with it.
         let over = |say: &pai_msgs::ActRequest| {
@@ -7196,7 +7226,7 @@ impl Stream {
                     || self.found_no_room(&did.ask, view, now_us));
             self.skills_out.retain(|(fit, ..)| fit.ask() != did.ask);
             let gave_way =
-                fresh.gave_way.contains(&did.ask) && self.gave_way(&did.ask, heard, view);
+                fresh.gave_way.contains(&did.ask) && self.gave_way(&did.ask, heard, view, now_us);
             if kept || gave_way {
                 did.went.push_str(", so you keep it until there is room");
             }
@@ -7633,6 +7663,7 @@ impl Stream {
                                 action.args.insert(looked_up.into(), json!(id));
                             }
                             action.args.remove(pai_msgs::MindTalk::HURTS);
+                            action.args.remove(pai_msgs::MindTalk::SEEING);
                             if action.what != pai_msgs::MindTalk::WAKE_AGAIN {
                                 return true;
                             }
@@ -7742,11 +7773,16 @@ impl Stream {
                                 self.keep_act(now_us, dropped);
                             }
                             let mut actions = record.actions;
+                            // Of one that was shown no picture it is no word of what is there now.
+                            let saw = Some(record.answers.seeing.trim()).filter(|_| running.seeing);
                             for action in &mut actions {
                                 may_tell(action, &running.visits);
-                                // The last, as it gives way to all else.
+                                // The last two, as they give way to all else, and what it saw to the danger as well.
                                 if let Some(hurts) = &running.hurts {
-                                    brings_the_danger(action, hurts);
+                                    brings_along(action, pai_msgs::MindTalk::HURTS, hurts);
+                                }
+                                if let Some(saw) = saw {
+                                    brings_along(action, pai_msgs::MindTalk::SEEING, saw);
                                 }
                             }
                             let step = ThoughtStep {
@@ -8924,28 +8960,26 @@ fn is_said_for_itself(record: &mut record::Record) {
     }
 }
 
-/// What a look said of a danger, beside what the thought it was told to would say ([`pai_msgs::MindTalk::HURTS`]). It gives way to all else a talk
-/// brings along, when it was chosen too: a talk with more than an action may have is refused, and the warning would be lost by it.
-fn brings_the_danger(action: &mut record::Action, hurts: &str) {
+/// Puts `text` as `name` beside what a thought would say: what a look said of a danger that it was told of ([`pai_msgs::MindTalk::HURTS`]), and what it saw itself
+/// ([`pai_msgs::MindTalk::SEEING`]). It gives way to all else the talk brings along, when it was chosen too: one with more than an action may have is refused, and a warning would be lost by it.
+fn brings_along(action: &mut record::Action, name: &str, text: &str) {
     if action.kind != ActionKind::Talk || action.what == pai_msgs::MindTalk::WAKE_AGAIN {
         return;
     }
     let mut whole = action.clone();
     let chosen = pai_msgs::MindTalk::CHOSEN_US.to_owned();
     whole.args.insert(chosen, json!(u64::MAX));
-    let mut end = hurts.len();
+    let mut end = text.len();
     while end > 0 {
-        let kept = json!(&hurts[..end]);
-        whole
-            .args
-            .insert(pai_msgs::MindTalk::HURTS.to_owned(), kept.clone());
+        let kept = json!(&text[..end]);
+        whole.args.insert(name.to_owned(), kept.clone());
         let mut now = action.clone();
-        now.args.insert(pai_msgs::MindTalk::HURTS.to_owned(), kept);
+        now.args.insert(name.to_owned(), kept);
         if whole.check().is_ok() && now.check().is_ok() {
             *action = now;
             return;
         }
-        end = hurts[..end]
+        end = text[..end]
             .char_indices()
             .next_back()
             .map_or(0, |(at, _)| at);
