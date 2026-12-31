@@ -2346,6 +2346,52 @@ async fn alone_it_looks_up_again_when_it_had_wished_to() {
     }
 }
 
+/// Twenty lines gathered with nobody there are each told whole, with who said it, and numbered. With somebody there the newest twelve are, as ever.
+#[tokio::test]
+async fn every_line_gathered_alone_is_told_whole_and_keeps_its_number() {
+    let line = |n: usize| {
+        let mut fresh = heard_words(&format!("l-{n}"), &format!("({n}) the bus was late"));
+        fresh.lines = vec![
+            json!({"line": format!("l-{n}"), "who": "Ana", "words": format!("({n}) the bus was late")})
+                .to_string(),
+        ];
+        fresh
+    };
+    let arrives = || Fresh {
+        events: vec!["arrived (t-1)".into()],
+        begins: true,
+        ..Fresh::default()
+    };
+    for (view, whole) in [(empty(), 20), (plain(), 12)] {
+        let mut turns = vec![waiting("another person; again in 600")];
+        turns.extend(vec![Turn::says(&[RECORD]); 4]);
+        let model = Scripted::new(turns);
+        let mut stream = Stream::new(model.clone(), "opening".into())
+            .marked("run")
+            .only_for_what_it_waits_for();
+        thoughts_in(
+            &mut stream,
+            &model,
+            (10, 5),
+            &plain(),
+            false,
+            Fresh::default(),
+        )
+        .await;
+        for n in 1..=20 {
+            let at = (60 + 2 * n as u64, 1);
+            thoughts_in(&mut stream, &model, at, &view, false, line(n)).await;
+        }
+        let before = model.asked().len();
+        thoughts_in(&mut stream, &model, (110, 4), &plain(), false, arrives()).await;
+        let told = model.asked()[before].words.clone();
+        assert_eq!(told.matches(r#""who":"Ana""#).count(), whole, "{told}");
+        let second = 20 - whole + 2;
+        let row = told.lines().find(|row| row.contains(": 2: {")).unwrap();
+        assert!(row.contains(&format!("({second}) the bus")), "{row}");
+    }
+}
+
 /// What others say to each other while nobody is at the lamp, and what happens in the room: as much as one thought is told whole begins one, and none of it is let go.
 #[tokio::test]
 async fn alone_it_takes_in_what_has_gathered_before_any_of_it_is_let_go() {
