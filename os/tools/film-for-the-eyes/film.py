@@ -19,17 +19,21 @@ thought of counts as a no. It looks again every ten seconds, and a no then ends 
 **What the record knows.** `test/film`, once a second: which film, its checksum, its rate, where it is, and on the bus's own clock when its first picture was due and when it went out.
 `camera/image` says nothing of it.
 
-**What it can't show.** The picture doesn't turn with the head. Whoever stands in the middle stays there; after somebody at the side the head turns on to its stop, as they never come nearer to the middle.
+**What it can't show.** Without `--window` the picture doesn't turn with the head. Whoever stands in the middle stays there; after somebody at the side the head turns on to its stop, as they never come nearer to the middle.
 A film 720 high is a lens that sees less above and below, and the head takes a face for further up or down than it is, by a third.
 
-    film.py make IN OUT.mjpeg [--height 960]
-                                       on a computer, with ffmpeg: 1280 by 720 at the film's own rate, 30 a second at most, and OUT.json beside it
+**With `--window` it does** (`crates/eyes/examples/film_window.rs`, built for the lamp): of a larger film the eyes get the piece that the joints say the lens would see. Begin it with the head straight: the film's
+middle lies where the head points then. A film in a window has a fixed eye, no depth, and its rim: what the lamp does at the edge of the film is no fault of the lamp. And base and head really turn: the room is empty, or people there know.
+
+    film.py make IN OUT.mjpeg [--height 960 | --window] [--whole]
+                                       on a computer, with ffmpeg: 1280 by 720 at the film's own rate, 30 a second at most, and OUT.json beside it. `--window`: 2088 by 876, for `start --window`.
+                                       A film of another shape loses its rim, of a 4:3 one a quarter of its height; `--whole` keeps all of it, with black beside it, and everybody smaller
     film.py places                     the two lists
     film.py look                       on the lamp, as root, at any time: what of it would hinder a film; changes nothing
 
     On the test lamp, as root, in this order:
     film.py memory FOLDER              a new folder for the films: stops the lamp, sums the people's places, lays the folder over them, starts the lamp
-    film.py start FOLDER OUT.mjpeg [--in SECONDS] [--eyes PATH] [--bus PATH]
+    film.py start FOLDER OUT.mjpeg [--in SECONDS] [--eyes PATH] [--window PATH] [--bus PATH]
                                        it stays and says test/film till Ctrl-C or `stop`; as many films as you like
     film.py stop                       the lens again, and the people's places summed again
     systemctl reboot, then
@@ -54,6 +58,8 @@ import time
 
 # What the lamp's own pai-eyes asks an `rpicam` camera for. The lens gives 1280 by 960: a film of that height needs the eyes of this branch (`--eyes`).
 WIDTH, HEIGHT, LENS, MOST = 1280, 720, 960, 30
+# How far the gaze turns (480 and 120 counts, `pai-body.service`) beyond such a picture, by what the eyes hold a picture for (`head_settle::CAMERA_TURN`).
+TURNING = (2088, 876)
 CHILD = pathlib.Path("/usr/bin/rpicam-vid")
 ROBOT, WORDS = pathlib.Path("/etc/pai/robot.toml"), pathlib.Path("/etc/pai/ROBOT.md")
 NOW = pathlib.Path("/run/pai-film")
@@ -61,6 +67,8 @@ UNITS = pathlib.Path("/run/systemd/system")
 FILM_IN, MEMORY_IN = UNITS / "pai-eyes.service.d/film.conf", UNITS / "pai-.service.d/film-memory.conf"
 # What a drop-in can say to a unit in /etc, and a mask in /run can't: not now.
 KEPT_OFF = [UNITS / f"{name}.service.d/film-off.conf" for name in ("pai-tasks", "pai-services")]
+# A skill's line to the owner's phone ("somebody was at your desk") is never to come out of a film.
+NO_TEXTS = UNITS / "pai-cloud.service.d/film-no-texts.conf"
 EYES = "/opt/pai/eyes/current/pai-eyes"
 TOPIC = "test/film"
 
@@ -82,7 +90,7 @@ PLACES = {
     "/var/lib/pai-bridge": "pai-bridge: apps of a developer",
     "/var/lib/pai-npu": "pai-npu: models an app has brought",
     "/var/lib/pai-gate": "pai-gate: what was held back",
-    "/var/lib/pai-speak": "pai-speak: sentences spoken before, as sound",
+    "/var/lib/pai-speak": "pai-speak: the sound of its own fixed lines",
     "/var/lib/pai-output-caps": "pai-sound: how loud it may be",
     "/var/lib/pai-policy": "rules somebody has set",
     "/var/lib/pai-peek": "the old monitor's turns",
@@ -141,12 +149,13 @@ def rate_of(source):
     return min(rate, fractions.Fraction(MOST))
 
 
-def make(source, out, width=WIDTH, height=HEIGHT):
+def make(source, out, width=WIDTH, height=HEIGHT, keep=False):
     out = pathlib.Path(out)
     if out.suffix != ".mjpeg":
         raise SystemExit("the film's name ends in .mjpeg")
     rate = rate_of(source)
-    whole = f"fps={rate},scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height}"
+    fits = f"decrease,pad={width}:{height}:-1:-1,setsar=1" if keep else f"increase,crop={width}:{height}"
+    whole = f"fps={rate},scale={width}:{height}:force_original_aspect_ratio={fits}"
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(source), "-an", "-map_metadata", "-1", "-vf", whole, "-pix_fmt", "yuvj422p", "-q:v", "4", "-f", "mjpeg", str(out)], check=True)
     data = out.read_bytes()
     frames = frames_of(data)
@@ -229,10 +238,12 @@ def film_robot(text):
     return text[:head.end()] + '\ndriver = "rpicam"\n' + (eyes + "\n" if eyes else "") + ("\n" + behind if behind else "")
 
 
-def drop_in(folder, eyes=None):
+def drop_in(folder, eyes=None, window=None):
     """All of it lies in the films' folder, on the disk: /run is the lamp's memory, where a film would fill it, and many a lamp lets nothing run out of there."""
-    binds = [(folder / "rpicam-vid", CHILD), (folder / "robot.toml", ROBOT)] + [(folder / one, NOW / one) for one in ("film.mjpeg", "film.json")] + ([(folder / "pai-eyes", EYES)] if eyes else [])
-    return "[Service]\n" + "".join(f"BindReadOnlyPaths={ours}:{theirs}\n" for ours, theirs in binds)
+    behind = NOW / CHILD.name
+    binds = ([(folder / "film-window", CHILD), (folder / "rpicam-vid", behind)] if window else [(folder / "rpicam-vid", CHILD)]) + [(folder / "robot.toml", ROBOT)] + [(folder / one, NOW / one) for one in ("film.mjpeg", "film.json")] + ([(folder / "pai-eyes", EYES)] if eyes else [])
+    told = {"SOURCE": behind, "SIZE": f"{TURNING[0]}x{TURNING[1]}", "PLAY": NOW / "now.json", "AIM": NOW / "aim"} if window else {}
+    return "[Service]\n" + "".join(f"BindReadOnlyPaths={ours}:{theirs}\n" for ours, theirs in binds) + "".join(f"Environment=PAI_FILM_{name}={what}\n" for name, what in told.items())
 
 
 def within(path, folder):
@@ -358,7 +369,17 @@ def not_in(folder, whole=True):
 
 def going_out():
     told = subprocess.run(["systemctl", "list-units", "--type=service", "--state=active,activating", "--plain", "--no-legend"], check=True, capture_output=True, text=True).stdout
-    return [f"{line.split()[0]} runs" for line in told.splitlines() if line.strip() and any(name in line.split()[0] for name in OFF)]
+    # By what the running program itself was told (`pai_cloud::unasked`).
+    pid = subprocess.run(["systemctl", "show", "-p", "MainPID", "--value", "pai-cloud.service"], check=True, capture_output=True, text=True).stdout.strip()
+    try:
+        texts = pid not in ("", "0") and sends_texts(pathlib.Path(f"/proc/{pid}/environ").read_bytes())
+    except FileNotFoundError:
+        texts = False
+    return [f"{line.split()[0]} runs" for line in told.splitlines() if line.strip() and any(name in line.split()[0] for name in OFF)] + ["pai-cloud sends the skills' lines to a phone"] * texts
+
+
+def sends_texts(environ):
+    return any(one in (b"PAI_MESSAGES=on", b"PAI_SKILL_MESSAGES=on") for one in environ.split(b"\0"))
 
 
 def new_ear():
@@ -469,7 +490,7 @@ def memory(folder):
         still()
         lay(folder)
     except BaseException:
-        for one in (MEMORY_IN, *KEPT_OFF, *UNITS.glob("pai-*.service.d/film-memory-own.conf")):
+        for one in (MEMORY_IN, NO_TEXTS, *KEPT_OFF, *UNITS.glob("pai-*.service.d/film-memory-own.conf")):
             one.unlink(missing_ok=True)
         run("systemctl", "daemon-reload")
         run("systemctl", "start", "pai.target")
@@ -508,6 +529,8 @@ def lay(folder):
     for unit, kept in own_binds(units).items():
         (UNITS / f"{unit}.d").mkdir(exist_ok=True)
         (UNITS / f"{unit}.d/film-memory-own.conf").write_text("[Service]\nBindPaths=\nBindReadOnlyPaths=\n" + "".join(f"{one}\n" for one in kept) + memory_in(folder, laid))
+    NO_TEXTS.parent.mkdir(parents=True, exist_ok=True)
+    NO_TEXTS.write_text("[Service]\nEnvironment=PAI_MESSAGES=off PAI_SKILL_MESSAGES=off\n")
     for one in KEPT_OFF:
         one.parent.mkdir(parents=True, exist_ok=True)
         one.write_text("[Unit]\nConditionPathExists=/run/no-film-is-here\n")
@@ -524,7 +547,7 @@ def went_out(now=NOW):
         return []
 
 
-def start(folder, film, in_s, eyes, bus):
+def start(folder, film, in_s, eyes, bus, window=None):
     root()
     folder, film = pathlib.Path(folder).absolute(), pathlib.Path(film).resolve()
     if why := hinders(folder):
@@ -532,22 +555,29 @@ def start(folder, film, in_s, eyes, bus):
     about = json.loads(beside(film).read_text())
     if hashlib.sha256(film.read_bytes()).hexdigest() != about["sha256"]:
         raise SystemExit("not begun: the film isn't the one its .json is of")
-    if (about["width"], about["height"]) != (WIDTH, HEIGHT) and not eyes:
-        raise SystemExit(f"not begun: the lamp's own eyes ask for {WIDTH} by {HEIGHT}, and this film is {about['width']} by {about['height']}")
+    size = (about["width"], about["height"])
+    if window and size != TURNING:
+        raise SystemExit(f"not begun: the window wants a film of {TURNING[0]} by {TURNING[1]} (`make --window`), and this one is {size[0]} by {size[1]}")
+    if not window and size != (WIDTH, HEIGHT) and not eyes:
+        raise SystemExit(f"not begun: the lamp's own eyes ask for {WIDTH} by {HEIGHT}, and this film is {size[0]} by {size[1]}")
     NOW.mkdir(mode=0o755)
     ends_well()
     try:
-        for ours, its in ((film, "film.mjpeg"), (beside(film), "film.json"), (pathlib.Path(__file__).resolve(), "rpicam-vid")) + (((pathlib.Path(eyes), "pai-eyes"),) if eyes else ()):
+        for ours, its in ((film, "film.mjpeg"), (beside(film), "film.json"), (pathlib.Path(__file__).resolve(), "rpicam-vid")) + (((pathlib.Path(eyes), "pai-eyes"),) if eyes else ()) + (((pathlib.Path(window), "film-window"),) if window else ()):
             run("install", "-m", "0755", str(ours), str(folder / its))
         (folder / "robot.toml").write_text(film_robot(ROBOT.read_text()))
         for one in ("film.mjpeg", "film.json"):
             (NOW / one).touch()
         (NOW / "went").touch()
         (NOW / "went").chmod(0o666)
+        if window:
+            (NOW / CHILD.name).touch()
+            (NOW / "aim").touch()
+            (NOW / "aim").chmod(0o666)
         start_us = bus_us() + in_s * 1_000_000
         (NOW / "now.json").write_text(json.dumps({"start_us": start_us, "pid": os.getpid(), "folder": str(folder)}))
         FILM_IN.parent.mkdir(parents=True, exist_ok=True)
-        FILM_IN.write_text(drop_in(folder, eyes))
+        FILM_IN.write_text(drop_in(folder, eyes, window))
         run("systemctl", "daemon-reload")
         run("systemctl", "restart", "pai-eyes.service")
         # The lamp's own log keeps what the parts count. Whoever reads a day out of it has to know which minutes were a film.
@@ -594,7 +624,7 @@ def back():
     except subprocess.CalledProcessError:
         tell("THE FILM IS STILL IN, systemd has said why. Mend that and `stop` again, or restart the lamp: that takes it out by itself")
         return False
-    for one in ("film.mjpeg", "film.json", "went", "now.json"):
+    for one in ("film.mjpeg", "film.json", "went", "now.json", "aim", CHILD.name):
         (NOW / one).unlink(missing_ok=True)
     if NOW.exists():
         NOW.rmdir()
@@ -642,7 +672,7 @@ def look():
 
 def not_home(folder):
     home = folder_lies(folder)
-    why = [f"{one} is still there" for one in (FILM_IN, MEMORY_IN, *KEPT_OFF, NOW, CHILD) if one.exists()]
+    why = [f"{one} is still there" for one in (FILM_IN, MEMORY_IN, NO_TEXTS, *KEPT_OFF, NOW, CHILD) if one.exists()]
     running = parts()
     if not any(name == "pai-eyes.service" for name, *_ in running):
         why.append("pai-eyes doesn't run")
@@ -744,6 +774,8 @@ def test():
     assert film_robot('[eyes]\nusb = "a"') == '[eyes]\ndriver = "rpicam"\n'
     here = pathlib.Path("/f")
     assert EYES not in drop_in(here) and drop_in(here, "/x").count("BindReadOnlyPaths=/f/") == 5
+    assert "Environment" not in drop_in(here) and f"/f/film-window:{CHILD}\n" in drop_in(here, None, "/w") and "PAI_FILM_SIZE=2088x876\n" in drop_in(here, None, "/w")
+    assert sends_texts(b"A=1\0PAI_MESSAGES=on\0") and not sends_texts(b"PAI_MESSAGES=off\0XPAI_MESSAGES=on\0")
     test_lists()
     test_mounts()
     with tempfile.TemporaryDirectory() as folder:
@@ -783,7 +815,10 @@ def main():
     making = does.add_parser("make")
     making.add_argument("source")
     making.add_argument("out")
-    making.add_argument("--height", type=int, choices=(HEIGHT, LENS), default=HEIGHT)
+    size = making.add_mutually_exclusive_group()
+    size.add_argument("--height", type=int, choices=(HEIGHT, LENS), default=HEIGHT)
+    size.add_argument("--window", action="store_true")
+    making.add_argument("--whole", action="store_true")
     does.add_parser("places")
     does.add_parser("look")
     does.add_parser("memory").add_argument("folder")
@@ -792,12 +827,13 @@ def main():
     starting.add_argument("film")
     starting.add_argument("--in", type=int, default=15, dest="in_s")
     starting.add_argument("--eyes")
+    starting.add_argument("--window")
     starting.add_argument("--bus", default="pai-bus")
     does.add_parser("stop")
     does.add_parser("home").add_argument("folder")
     given = parser.parse_args()
     if given.does == "make":
-        about = make(given.source, given.out, height=given.height)
+        about = make(given.source, given.out, *(TURNING if given.window else (WIDTH, given.height)), keep=given.whole)
         rate = fractions.Fraction(*about["rate"])
         print(f"{len(about['frames'])} pictures at {float(rate):.2f}, {len(about['frames']) / rate + 0.0:.1f} s, {about['sha256']}")
     elif given.does == "places":
@@ -805,7 +841,7 @@ def main():
     elif given.does == "memory":
         memory(given.folder)
     elif given.does == "start":
-        start(given.folder, given.film, given.in_s, given.eyes, given.bus)
+        start(given.folder, given.film, given.in_s, given.eyes, given.bus, given.window)
     else:
         root()
         if given.does == "stop":
