@@ -159,7 +159,7 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::GateMuteRequest>(&mut failed, "topics.md gate/mute/request", r#"{"muted": true, "reason": "sleep", "muted_by": "sleep", "by": "button"}"#);
     check::<pai_msgs::VoiceMute>(&mut failed, "topics.md gate/muted", r#"{"muted": true, "reason": "sleep", "muted_by": "sleep", "control": true, "hears_name": true}"#);
     check::<pai_msgs::GateSenses>(&mut failed, "topics.md gate/senses", r#"{"open": true, "why": "example", "name": true}"#);
-    check::<pai_msgs::HearingTurn>(&mut failed, "topics.md hearing/turn", r#"{"line": "example", "state": "speaking", "since_us": 1, "request": 1, "began_after": true}"#);
+    check::<pai_msgs::HearingTurn>(&mut failed, "topics.md hearing/turn", r#"{"line": "example", "state": "speaking", "since_us": 1, "request": 1, "began_after": true, "faint": true}"#);
     check::<pai_msgs::LampsAskReply>(&mut failed, "topics.md lamps/ask/reply", r#"{"accepted": true, "why": "example"}"#);
     check::<pai_msgs::LampsAsk>(&mut failed, "topics.md lamps/ask/request", r#"{"op": "tell", "id": "example", "text": "example", "to": "example"}"#);
     check::<pai_msgs::LampsHeard>(&mut failed, "topics.md lamps/heard", r#"{"id": "example", "from": "example", "to": "example", "mine": true, "text": "example", "in_a_row": 1, "at_us": 1}"#);
