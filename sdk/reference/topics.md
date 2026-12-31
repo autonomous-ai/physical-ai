@@ -2838,7 +2838,6 @@ Fields of `SaidLine` (`crates/msgs/src/lib.rs`):
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
-| `withheld` | one of `care`, `forgot`, `sign_in`, `between_us`, `private_read` (may be absent) | — | Lamp only, omitted by the bridge for programs. |
 | `text` | string | — | — |
 | `by` | one of `lamp`, `computer`, `skill` | — | — |
 | `source` | one of `reply`, `exact`, `cached`, `recording` | — | — |
@@ -2854,7 +2853,6 @@ Example values (made up from the type, not from a lamp):
 
 ```json
 {
-  "withheld": "care",
   "text": "example",
   "by": "lamp",
   "source": "reply",
