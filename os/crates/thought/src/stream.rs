@@ -20,8 +20,8 @@
 //! (`world/events`, the kinds that [`pai_msgs::WorldEventKind::starts_a_step`]: someone arrives,
 //! leaves or looks, a face comes into view, a touch, its name, a laugh, a hand raised to it, a
 //! line said by someone turned to the lamp), else the clock's. Any other line heard is part of the moment, like a
-//! frame, and never starts a step. **Alone, everything that happens starts one,** and so does any line with words, whoever it is
-//! for ([`Stream::alone`]). None begins while offline or with no world ([`awake`]), and nothing
+//! frame, and never starts a step. On a lamp what nobody waits for is gathered for the next, and with
+//! nobody there nearly all of it ([`Stream::what_it_waited_for`]). None begins while offline or with no world ([`awake`]), and nothing
 //! is forgotten by that: the first one after is told for how long it was so. A step
 //! in flight is
 //! never cut by a new moment: what comes meanwhile waits for the next step, which carries all of
@@ -70,6 +70,8 @@ pub const MOST_PER_MOMENT: usize = 12;
 /// The most of each (events, lines, frames) kept between whole steps: while every step fails
 /// (the relay at its limit all night), older ones are let go and counted, never kept without end.
 pub const MOST_KEPT: usize = 4 * MOST_PER_MOMENT;
+/// The most of each that waits for a thought to be told of it: one begins at [`MOST_KEPT`] at the latest ([`Stream::has_gathered_enough`]), and as many again may come while that is on its way, or its model doesn't answer.
+pub(crate) const KEPT_UNTOLD: usize = 2 * MOST_KEPT;
 /// Between the id of a talk that found no room and how often its voice has been asked for it again.
 const AGAIN: &str = "-again-";
 /// How old a picture may be and still be shown: a moment shows the model only what is there now
@@ -874,7 +876,7 @@ impl Fresh {
         let (thing, who) = new.borne_out();
         self.new |= thing && !who;
         self.passed |= who;
-        self.finds |= thing || who;
+        self.finds |= who;
         self.looked.push((new.at_us, new.told()));
     }
 
@@ -1180,8 +1182,7 @@ impl Happening {
 /// Why a thought begins behind a look that one had asked for ([`is_a_look`]).
 const A_LOOK: &str = "a look";
 
-/// Why one begins as a look is asked that has no older picture of its place beside it ([`Fresh::meets`]), and how that is told.
-const A_PLACE: &str = "a place";
+/// How it is told that a thought is shown a place of which its look has no older picture ([`Fresh::meets`]).
 const A_NEW_PLACE: &str = "You see this place for the first time, or for the first time since somebody else was here: you can't say what is new in it, so look at all of it.\n";
 
 /// A look that a step has asked for ([`is_a_look`]), for as long as pictures of it may come.
@@ -2997,6 +2998,12 @@ struct OnceAsking {
     about: Option<About>,
 }
 
+/// Whether what would begin a thought is only a laugh or a bang somewhere ([`Fresh::begun_by`]).
+fn only_heard(begun_by: &[String]) -> bool {
+    let heard = |by: &String| ["laughed", "sudden_sound"].contains(&by.as_str());
+    !begun_by.is_empty() && begun_by.iter().all(heard)
+}
+
 /// Lets the oldest go past [`MOST_KEPT`], and says how many, so a running step's count of what
 /// it took moves with them.
 fn keep_newest<T>(items: &mut Vec<T>, most: usize) -> usize {
@@ -3608,6 +3615,12 @@ impl Stream {
         }
     }
 
+    /// What has happened that no whole thought was told.
+    fn untold(&self) -> impl Iterator<Item = &Happening> {
+        let since = self.conversation.until_us();
+        (self.past.iter()).filter(move |past| since.is_none_or(|after| past.came_us > after))
+    }
+
     /// Where its eyes have been, by what its own steps named: `Your eyes: on him for 4 min now.
     /// Before that: the mug, 20 s; nothing, 1 min.`, the newest first. Told it, the stream
     /// stayed with someone who had just spoken in 10 chains of 18, not 1 of 9, and in a quiet stretch
@@ -3847,7 +3860,7 @@ impl Stream {
             matches!(past.what, What::Looked(_)) && since.is_none_or(|after| past.came_us > after)
         };
         let all = self.past.iter().filter(|past| waits(past)).count();
-        let mut old = all.saturating_sub(MOST_PER_MOMENT);
+        let mut old = all.saturating_sub(KEPT_UNTOLD);
         self.let_go += old;
         self.past.retain(|past| {
             let goes = old > 0 && waits(past);
@@ -4859,14 +4872,11 @@ impl Stream {
         text.push_str(&self.waits_for.words(&self.come(view), now_us));
         if !self.events.is_empty() {
             text.push_str("Events since the last moment:\n");
-            let shown = self.weightiest(MOST_PER_MOMENT);
-            let left = self.events.len() - shown.len();
-            if left > 0 {
-                text.push_str(&format!("  ({left} more, not told)\n"));
+            // Every one that waits: of what was gathered none may be missing (the product owner on #13331, 31 December: "make sure we don't lose any information").
+            for (at_us, what) in &self.events {
+                let when = ago(now_us.saturating_sub(*at_us));
+                text.push_str(&format!("  - {when}: {}\n", who_is_out_of_view(what, view)));
             }
-            let events = shown.iter().map(|n| &self.events[*n]);
-            let events = events.map(|(at_us, what)| (*at_us, who_is_out_of_view(what, view)));
-            text.push_str(&told(&events.collect::<Vec<_>>(), now_us));
         }
         if !self.lines.is_empty() {
             text.push_str("Heard since the last moment:\n");
@@ -5951,9 +5961,9 @@ impl Stream {
 
     /// Lets the events go for which there is no room ([`Self::weightiest`]), and says how many. What a running step took of them is counted anew.
     fn keep_weightiest(&mut self) -> usize {
-        let over = self.events.len().saturating_sub(MOST_KEPT);
+        let over = self.events.len().saturating_sub(KEPT_UNTOLD);
         if over > 0 {
-            let kept = self.weightiest(MOST_KEPT);
+            let kept = self.weightiest(KEPT_UNTOLD);
             if let Some(running) = self.running.as_mut() {
                 running.took.0 = kept.partition_point(|n| *n < running.took.0);
             }
@@ -6724,7 +6734,7 @@ impl Stream {
         self.seen_counts.1 += u64::from(seeing);
         let id = self.next_id;
         self.next_id += 1;
-        if [A_LOOK, A_PLACE].contains(&new) {
+        if new == A_LOOK {
             self.by_a_look.push(step_id(&self.run, id));
             keep_newest(&mut self.by_a_look, MOST_KEPT);
         }
@@ -6778,7 +6788,7 @@ impl Stream {
             .filter(|_| shown > 0)
             .map(|frame| (frame.at_us, frame.pose))
             .collect();
-        if ![A_LOOK, A_PLACE].contains(&new) {
+        if new != A_LOOK {
             // Something else has happened since, and what it does about that is no going on.
             self.own_moves.retain(|own| own.ended_us.is_none());
         }
@@ -7283,7 +7293,9 @@ impl Stream {
             self.let_fitting_go("nothing known now");
             self.waiting = None;
         }
-        let changed = fresh.changed();
+        // A bang in an empty room is gathered with the rest ([`Self::gathers`]).
+        let gathered = self.gathers(view) && only_heard(&fresh.begun_by);
+        let changed = fresh.changed() && !gathered;
         self.to_look_at |= fresh.to_look_at;
         self.event_waits |= fresh.begins;
         if fresh.slide_opens {
@@ -7335,7 +7347,7 @@ impl Stream {
         // By what it waits for, whoever comes has an event of their own. That somebody is there again, as a face was gone for a moment, began a thought past that list, 7 to 9 an hour
         // (Builder 2b on #13196, 30 December).
         let somebody_now = view.awake && !view.nobody_here && !self.only_waited;
-        if was_alone && (fresh.stirred || somebody_now) {
+        if was_alone && (fresh.stirred && !gathered || somebody_now) {
             self.stirred = true;
             if !changed && !self.pending && fresh.stirred_id.is_some() {
                 self.cause_id = fresh.stirred_id;
@@ -7470,9 +7482,9 @@ impl Stream {
         }
         let let_go = (
             self.keep_weightiest(),
-            keep_newest(&mut self.lines, MOST_KEPT),
+            keep_newest(&mut self.lines, KEPT_UNTOLD),
         );
-        keep_newest(&mut self.line_ids, MOST_KEPT);
+        keep_newest(&mut self.line_ids, KEPT_UNTOLD);
         self.let_go += let_go.0 + let_go.1;
         if let Some(running) = self.running.as_mut() {
             running.took.1 = running.took.1.saturating_sub(let_go.1);
@@ -8247,7 +8259,8 @@ impl Stream {
         if self.waits_for.an_hour_is_due(now_us) {
             return Some("an hour");
         }
-        if self.event_waits {
+        let gathers = self.gathers(view);
+        if self.event_waits && !(gathers && only_heard(&self.begun_by)) {
             return Some("event");
         }
         let off = (self.touch_waits).and_then(|at_us| hand_off(&view.world, at_us));
@@ -8258,7 +8271,7 @@ impl Stream {
         if self.talk_waits {
             return Some("a talk");
         }
-        if self.deed_waits.is_some() {
+        if self.deed_waits.is_some() && !gathers {
             return self.deed_waits;
         }
         if self.opens_its_eyes(view) {
@@ -8266,14 +8279,10 @@ impl Stream {
         }
         // With a picture from after its end: the newest may be from while the head was still on its way (Reviewer 5 there).
         let newest = self.recent.back().map(|frame| frame.at_us);
-        if self.look_waits.is_some_and(|ended| newest > Some(ended)) {
+        if !gathers && self.look_waits.is_some_and(|ended| newest > Some(ended)) {
             return Some(A_LOOK);
         }
-        // With its eyes shut there is nothing to look at.
-        if self.place_waits.is_some() && !view.closed {
-            return Some(A_PLACE);
-        }
-        // A look has named a thing or somebody that is new here, or gone.
+        // A look has seen somebody come or go, sit down, smile or look at it, also where no sense has them.
         if self.find_waits {
             return Some("looked");
         }
@@ -8284,7 +8293,7 @@ impl Stream {
         if turns_anew(&view.world, &self.turned_told) {
             return Some("turned");
         }
-        if self.broke != of.broke {
+        if self.broke != of.broke && !gathers {
             return Some("own");
         }
         if !view.world["signals"]["due"]["id"].is_null()
@@ -8303,10 +8312,33 @@ impl Stream {
         if view.closed || view.sent_to_sleep {
             return None;
         }
-        if let Some(on) = self.come(view).first() {
+        if self.has_gathered_enough() {
+            return Some("gathered");
+        }
+        if !gathers && let Some(on) = self.come(view).first() {
             return Some(on.name());
         }
         self.waits_for.looks_up(now_us).then_some("looks up")
+    }
+
+    /// Whether what happens is gathered for the next thought and begins none by itself: nobody is at the lamp and none in view, so nobody waits for what it makes of it. Of 1,009 questions in an hour at a desk 603 were asked
+    /// while nobody was there, 164 of them thoughts (the product owner on #13331, 31 December: "fewer calls with zero loss"). What somebody waits for still begins one: that they come or go, a hand, a timer, an hour, work that ended.
+    fn gathers(&self, view: &View) -> bool {
+        self.only_waited && view.nobody_here && !view.sees_somebody()
+    }
+
+    /// Whether as much waits as one thought is told whole: with one thing more some of it would be let go.
+    fn has_gathered_enough(&self) -> bool {
+        let (mut finds, mut size) = (0, 0);
+        for past in self.untold() {
+            finds += usize::from(matches!(past.what, What::Looked(_)));
+            size += past.size();
+        }
+        // Of faces that pass or turn there is room for more: somebody at a desk looks up some 360 times an hour.
+        let events = (self.events.iter()).filter(|(at_us, what)| !self.is_slight(*at_us, what));
+        finds.max(events.count()) >= MOST_PER_MOMENT
+            || self.events.len().max(self.lines.len()) >= MOST_KEPT
+            || size >= SAID_ROOM
     }
 
     /// What is new since the last thought began, in one word, or nothing: then its model isn't asked. "The key thing here is to detect if there's a
