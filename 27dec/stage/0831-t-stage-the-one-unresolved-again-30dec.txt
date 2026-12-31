@@ -1,0 +1,24 @@
+4238397361, one_behind_another.py --explain, the minutes around the case, 30 Dec
+
+| a new face alone, less than a minute behind another one | |
+|---|---:|
+| somebody else | 1 |
+| the same one | 12 |
+| the eyes never said | 1 |
+| **somebody else, and the world told their coming** | **0 of 1** |
+| how long behind their first look, s | – |
+| not told: gone within half a second of the eyes' word | 0 |
+| not told: an `arrived` told them | 0 |
+| not told: told under another's track | 0 |
+| not told: **none of these** | 1 |
+| the same one: known again after, s | 0.0 in the middle, 2.8 at most |
+| known again only after more than 5 s | 0 of 12 |
+| **told from somebody first, and known again only then** | **1 of 12** |
+| for how long, s | 2.0 in the middle, 2.0 at most |
+
+`face_came` with no `arrived` beside it: 3, 45 an hour; `arrived`: 0
+
+Unresolved cases, in order. Times are relative, in ms. A dash means no observation. Consecutive sightings can include recording gaps.
+| seen before near | last event before near | first unlike to last near | looks with / without this face in that span | longest consecutive sightings, ms | views through 3 s after last near | on own / previous person's / other track | known by name / by the previous one's name |
+|---:|---|---:|---:|---:|---:|---:|---:|
+| – | – | 32300 | 92 / 2 | 31337 | 487 | 0 / 478 / 0 | 0 / 0 |
