@@ -12,7 +12,6 @@ thought/both.rs OFF	signal	how far the joints' word and the picture may be apart
 thought/both.rs QUALITY	plumbing	how well a picture that is written anew is kept: 90 of 100, for the model alone
 thought/curious.rs Remarks::KEPT	plumbing	How many of its remarks are kept to find the earlier one by its id: memory. One older than that is named by the voice's ask
 thought/day.rs WAIT_FORGETTING	plumbing	how long one question to pai-memory may take right after a forget, asked beside the loop: longer than it answers nobody then; when it runs out the thinking goes on without the pages
-thought/describe.rs AT_ONCE	signal	How much of a place shows something else before it's looked at ahead of its ten seconds: counted over 82 films beside 20 and 50 cells (31 December). Whether anything is there says the model.
 thought/describe.rs MOST_PLACES	plumbing	Room: of how many places a small picture is kept in memory to compare with, the newest. One of a place let go is described alone, as at the first look.
 thought/describe.rs SAME_PLACE	signal	How far the lamp's own move may shift a still thing between two pictures for them to be of one place: which older picture is shown beside the new one. The model says whether anything changed.
 thought/describe.rs SOONEST	plumbing	How soon behind the last look such a one may be: what a look costs our Qwen, counted with it.

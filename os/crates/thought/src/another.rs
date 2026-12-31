@@ -213,7 +213,7 @@ fn inside(part: &Range<usize>, most: usize) -> Range<usize> {
 /// How much of it makes another picture at once, in 100 cells, and how much once nothing moves any more. Over half an hour with people at the desk that is 136
 /// an hour, and it finds 19 of 20 real changes of the scene in five seconds, by a picture model that knows nothing of the cells; with 70 and any cell 178
 /// and 7 (the PM on #13196, 30 December). What is smaller, a cup of one cell, the second look finds ([`crate::describe`]).
-const MUCH: usize = 50;
+pub(crate) const MUCH: usize = 50;
 const SOME: usize = 3;
 /// Nothing moves: from one second to the next no cell differs, for so long. With a few allowed, a hand on a mouse was still and another picture each
 /// time (Radio, 30 December).
