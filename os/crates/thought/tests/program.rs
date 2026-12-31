@@ -274,7 +274,14 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
         other_reading: None,
         first_words: None,
     });
-    thread::sleep(Duration::from_millis(100));
+    // The world has said the line before it says what came of it, however late its thread runs here.
+    let said = || {
+        let state = bus.latest(WorldState::TOPIC).unwrap();
+        state.is_some_and(|state| state.json().unwrap().to_string().contains("line-7"))
+    };
+    while !said() {
+        thread::sleep(Duration::from_millis(5));
+    }
     call("line-7");
     let heard_at = Instant::now();
     // Nonstop: the step under way ends, and the next is the call's.
