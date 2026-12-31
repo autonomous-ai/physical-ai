@@ -81,8 +81,13 @@ def moments(path):
     return found
 
 
+def whole(said):
+    """Whether it came to say what it does, if only "actions: nothing": an empty or broken answer leaves nothing alone, it is lost."""
+    return bool(re.search(r"(?mi)^\W*actions\W*:\s*\S", said))
+
+
 def actions(said):
-    after = re.split(r"(?mi)^\W*actions\W*:", said)[-1] if re.search(r"(?mi)^\W*actions\W*:", said) else ""
+    after = re.split(r"(?mi)^\W*actions\W*:", said)[-1] if whole(said) else ""
     return [(kind.lower(), what.strip()) for kind, what in re.findall(r"(?m)^\s*-\s*\**(\w+)\**\s*:\s*(.+)$", after)]
 
 
@@ -158,6 +163,7 @@ def kept():
 def test():
     said = "awareness: x\naction selection: y\nactions:\n- act: happy_wiggle\n- talk: say hello"
     assert actions(said) == [("act", "happy_wiggle"), ("talk", "say hello")] and does("head-pat-wiggle", said) and does("welcome-back", said)
+    assert whole(said) and whole("actions: nothing") and not whole("") and not whole("thought: I leave it") and not whole("thought: x\nactions:")
     assert not does("music-sway", said) and not does("welcome-back", "thought: hello\nactions: nothing") and not actions("actions: nothing")
 
 
@@ -191,10 +197,10 @@ def main():
         answers = list(pool.map(answer, asks))
     sums, out = collections.defaultdict(collections.Counter), open(args.out, "w", encoding="utf-8") if args.out else None
     for (kind, form, line, _, _), said in zip(asks, answers):
-        lost = said.startswith("NO ANSWER")
+        lost = said.startswith("NO ANSWER") or not (said.strip() if kind in SAYS else whole(said))
         did = None if lost or kind in SAYS else does(kind, said)
         sums[kind, form].update(asked=1, lost=lost, did=bool(did))
-        shown = said if kind in SAYS or lost else "; ".join(f"{one}: {what}" for one, what in actions(said)) or "nothing"
+        shown = f"LOST: {said}" if lost else said if kind in SAYS else "; ".join(f"{one}: {what}" for one, what in actions(said)) or "nothing"
         print(f"{kind:16} {form:8} {line or ''} | {'does it' if did else ''} | {shown[:300]!r}")
         if out:
             out.write(json.dumps({"kind": kind, "form": form, "line": line, "said": said}, ensure_ascii=False) + "\n")
@@ -203,6 +209,7 @@ def main():
         (its, bare) = (sums[skill, form] for form in ("with", "without"))
         heard, others = its["asked"] - its["lost"], bare["asked"] - bare["lost"]
         verdict = "TOO FEW" if min(heard, others) < 10 else "SHOWS NOTHING" if bare["did"] * 10 < 3 * others else "HELD" if its["did"] * 10 <= heard else "MISSED"
+        verdict += f", {its['lost']} and {bare['lost']} answers lost" if its["lost"] or bare["lost"] else ""
         print(f"| {skill} | {its['did']} of {heard} | {bare['did']} of {others} | {verdict} |")
     print("The talk's twenty are for a reader: greeted back, or answered as asked?")
     return None
