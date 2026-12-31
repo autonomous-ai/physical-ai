@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """`pai-world` begins anew: what stood in `world/state` right before, and doesn't stand there after?
 
-    python3 -B -I begun_anew.py [--from HH:MM] [--to HH:MM] [--each] FILE...        begun_anew.py --test
+    python3 -B -I begun_anew.py [--from HH:MM] [--to HH:MM] [--silent-under S] [--each] FILE...        begun_anew.py --test
 
 FILE: a record with `world/state`, plain, gz or xz, a row `{"t", "at", "b"}` or as `pai-bus record` has it; a scene's messages as well. No model. It prints paths, counts and seconds, and no value: no word and no name.
 
@@ -9,10 +9,14 @@ It began anew where the state's own number `seq` falls. The last state before is
   kept     the field is there with the same value
   other    it is there with another value
   gone     it isn't there, or is null, an empty list or an empty text
-Of a list each entry is a field of its own, found again by what names it (NAMED), wherever it stands in the list. Whatever only tells how long ago something was, or counts up, is left out (AGES): it is another value each time.
+Of a list each entry is a field of its own, found again by what names it (NAMED), wherever it stands in the list. **An entry may come back under another name:** so beside each list stands how many entries it has after, of 100 before.
+Is that near 100 with all of them gone, they were most likely named anew and not lost. Whatever only tells how long ago something was, or counts up, is left out (AGES): it is another value each time.
 
 **The control.** Much changes within a minute by itself: somebody stops talking, an old entry falls out of a list. So the same is done where nothing began anew, every ten minutes, with the same time between. **Lost by the
 restart is only what goes oftener than there.** Each path stands with both shares, and is named as lost where 60 s behind the restart it is gone in at least two restarts and in twice as large a share as in the control.
+
+**What else began anew?** The record of one topic can't say. As a build is laid the world is silent for 16 s and more, and every other program begins anew too; what is gone then may be another's to keep. By `systemctl restart` alone it was 1.5 to 3.2 s (30 December). So
+`--silent-under 5` counts only those, and they are what `pai-world` itself is held to.
 
 **The bar, for "begins anew without losing one" (the PM, 8250042919): no path is lost.** `other` stands beside it and is for a reader: a `since_us` that begins anew says that somebody has only just come."""
 import argparse, base64, bisect, collections, datetime, gzip, json, lzma, os, re, sys, tempfile
@@ -23,7 +27,7 @@ EVERY_S, AWAY_S = 600, 180
 SEQ = re.compile(rb'"seq":(\d+)')
 # What names an entry of a list, the first of these that it has.
 NAMED = (("face", "n"), ("ref",), ("ask",), ("id",), ("track",), ("person",), ("name",), ("app",), ("skill",), ("line",), ("what",), ("kind",))
-AGES = re.compile(r"(_ago|_ago_s|_ago_ms|_left_ms|_left_s|^at_ms|^seq|^stamp|^here_s|^away_s|^age_s|^for_s|^n_since)$")
+AGES = re.compile(r"((^|_)(ago|age|left)(_s|_ms)?|^at_ms|^seq|^stamp|^here_s|^away_s|^for_s|^watching_s|^n_since)$")
 UNSET = (None, "", [], {})
 
 
@@ -88,7 +92,10 @@ def fields(value, path="", shown=""):
 
 def beside(before, after):
     """{path as printed: [kept, other, gone]}"""
-    was, now, out = fields(json.loads(before)), fields(json.loads(after)), collections.defaultdict(lambda: [0, 0, 0])
+    was, now, out = fields(json.loads(before)), fields(json.loads(after)), collections.defaultdict(lambda: [0, 0, 0, 0])
+    for key, (name, _) in now.items():
+        if key.endswith("]"):
+            out[name][3] += 1
     lost = [key for key in was if key.endswith("]") and key not in now]
     for key, (name, value) in was.items():
         # An entry that is gone is one thing gone, and not each of its fields as well.
@@ -131,45 +138,48 @@ def looked(path, since, until):
 
 def summed(some):
     """{path: at each of AFTER [kept, other, gone], in how many of `some` it was gone at the last}"""
-    out = collections.defaultdict(lambda: [[0, 0, 0] for _ in AFTER] + [0])
+    out = collections.defaultdict(lambda: [[0, 0, 0, 0] for _ in AFTER] + [0])
     for one in some:
         for nth, raw in enumerate(one["after"]):
             for path, counts in beside(one["before"], raw).items():
-                for at in range(3):
+                for at in range(4):
                     out[path][nth][at] += counts[at]
                 out[path][len(AFTER)] += nth == len(AFTER) - 1 and counts[2] > 0
     return out
 
 
 def share(counts, which):
-    return counts[which] / sum(counts) if sum(counts) else 0.0
+    return counts[which] / sum(counts[:3]) if sum(counts[:3]) else 0.0
 
 
 def table(restarts, controls):
     was, quiet = summed(restarts), summed(controls)
     rows, lost = [], []
     for path, (one, ten, minute, many) in was.items():
-        control = quiet.get(path, [[0, 0, 0]] * len(AFTER))[len(AFTER) - 1]
+        if not sum(minute[:3]):
+            continue        # A list that had nothing before.
+        control = quiet.get(path, [[0, 0, 0, 0]] * len(AFTER))[len(AFTER) - 1]
         gone, usual = share(minute, 2), share(control, 2)
         is_lost = many >= min(2, len(restarts)) and gone > 0 and gone >= 2 * usual
         lost += [path] * is_lost
         same = not any(each[1] or each[2] for each in (one, ten, minute))
-        rows.append((not is_lost, -gone, path, same, f"| {'**' + path + '**' if is_lost else path} | {sum(minute)} | " + " | ".join(f"{100 * share(each, 2):.0f}" for each in (one, ten, minute))
-                     + f" | {100 * usual:.0f} | {100 * share(minute, 1):.0f} | {100 * share(control, 1):.0f} |"))
-    head = "| field | stood before | gone after 1 s, of 100 | 10 s | 60 s | *the same with no restart* | another value after 60 s | *the same with no restart* |\n|---|---:|---:|---:|---:|---:|---:|---:|"
+        rows.append((not is_lost, -gone, path, same, f"| {'**' + path + '**' if is_lost else path} | {sum(minute[:3])} | " + " | ".join(f"{100 * share(each, 2):.0f}" for each in (one, ten, minute))
+                     + f" | {100 * usual:.0f} | {100 * share(minute, 1):.0f} | {100 * share(control, 1):.0f} | " + (f"{100 * share(minute, 3):.0f}" if path.endswith("[]") else "") + " |"))
+    head = "| field | stood before | gone after 1 s, of 100 | 10 s | 60 s | *the same with no restart* | another value after 60 s | *the same with no restart* | entries after 60 s, of 100 before |\n|---|---:|---:|---:|---:|---:|---:|---:|---:|"
     changed = [row[4] for row in sorted(rows) if not row[3]]
     return "\n".join([head, *changed]), lost, len(rows) - len(changed)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--from", dest="since"), parser.add_argument("--to", dest="until"), parser.add_argument("--each", action="store_true"), parser.add_argument("files", nargs="+")
+    parser.add_argument("--from", dest="since"), parser.add_argument("--to", dest="until"), parser.add_argument("--each", action="store_true"), parser.add_argument("--silent-under", type=float), parser.add_argument("files", nargs="+")
     asked = parser.parse_args()
     restarts, controls, many = [], [], 0
     for path in asked.files:
         its, usual, all_ = looked(path, asked.since, asked.until)
+        its = [one for one in its if asked.silent_under is None or one["gap"] < asked.silent_under]
         restarts, controls, many = restarts + its, controls + usual, many + all_
-    print(f"it began anew {many} times, {len(restarts)} of them with a whole minute behind; {len(controls)} moments without")
+    print(f"it began anew {many} times, {len(restarts)} of them with a whole minute behind{f' and silent for under {asked.silent_under:g} s' if asked.silent_under else ''}; {len(controls)} moments without")
     if not restarts:
         print("NO VERDICT: no restart to look at")
         return
@@ -210,12 +220,15 @@ def test():
     assert (len(restarts), many) == (2, 2) and len(controls) >= 4, (len(restarts), many, len(controls))
     text, lost, _ = table(restarts, controls)
     assert sorted(lost) == ["people[]"], (lost, text)       # its lines are back within 10 s, its room within 5
-    assert "| happened.entries[] | 4 | 100 | 0 | 0 |" in text, text
+    assert "| happened.entries[] | 4 | 100 | 0 | 0 | 0 | 0 | 0 | 100 |" in text, text
     assert "here.since_us" in text and "| 50 |" in text, text  # another since, the first time alone
+    # Named anew: gone by its name, and as many stand there.
+    named = beside(json.dumps({"timers": [{"id": "a"}, {"id": "b"}]}), json.dumps({"timers": [{"id": "c"}, {"id": "d"}]}))
+    assert named["timers[]"] == [0, 0, 2, 2], named
     # With none begun anew there is nothing to say, and what is gone in both is not the restart's.
     os.unlink(path)
-    one = fields({"a": [{"what": "x", "at_us": 1, "b": None}], "seq": 4, "left_ms": 1, "c": {"spoke_ms_ago": 3, "d": 0}})
-    assert set(one) == {"a[what=x@1]", "a[what=x@1].what", "a[what=x@1].at_us", "left_ms", "c.d"}, one
+    one = fields({"a": [{"what": "x", "at_us": 1, "b": None}], "seq": 4, "left_ms": 1, "x_left_s": 2, "ago_ms": 5, "c": {"spoke_ms_ago": 3, "d": 0}})
+    assert set(one) == {"a[what=x@1]", "a[what=x@1].what", "a[what=x@1].at_us", "c.d"}, one
     print("test: green")
 
 
