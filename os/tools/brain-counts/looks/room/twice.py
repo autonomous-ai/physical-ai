@@ -8,6 +8,24 @@ import on_films
 from room_memory import Person
 
 
+class AnyOther(Person):
+    """The same, but the time in another known way goes on when it's most like a third one: it counts how long they haven't been as they sat last."""
+    resets = 0
+
+    def see(self, grey, box, at):
+        if self.at is None or at - self.at > self.gap or not self.ways:
+            return super().see(grey, box, at)
+        before, passed, other = self.waited, at - self.at, self.other
+        said = super().see(grey, box, at)
+        if said is None and other is not None and self.other is not None and self.other is not other:
+            AnyOther.resets += 1
+            self.waited = before + passed
+            if self.waited >= self.rest:
+                self.now, self.other, self.waited = self.other, None, 0.
+                return "back"
+        return said
+
+
 def one(path):
     cv2.setNumThreads(1)
     name, whole, out = path.stem, on_films.seen(path, 0)[1], {}
@@ -17,12 +35,16 @@ def one(path):
     for rest in (2.5, 4.):
         on_films.Person = functools.partial(Person, rest=rest)
         out[f"0.35 0.2 {rest}"] = [[at, said] for at, said in on_films.persons(name, whole + whole)]
-        largest, out[f"one 0.35 0.2 {rest}"] = on_films.Person(), []
-        for k, picture in enumerate(whole + whole):
-            there = [box for box in on_films.BOXES[name][k] if box[4] >= .5 and box[2] * box[3] >= .03]
-            said = there and largest.see(picture, max(there, key=lambda box: box[2] * box[3])[:4], k / on_films.A_SECOND)
-            if said:
-                out[f"one 0.35 0.2 {rest}"].append([k / on_films.A_SECOND, said])
+        for word, kind in (("one", Person), ("any", AnyOther)):
+          largest = kind(rest=rest)
+          out[f"{word} 0.35 0.2 {rest}"] = []
+          for k, picture in enumerate(whole + whole):
+              there = [box for box in on_films.BOXES[name][k] if box[4] >= .5 and box[2] * box[3] >= .03]
+              said = there and largest.see(picture, max(there, key=lambda box: box[2] * box[3])[:4], k / on_films.A_SECOND)
+              if said:
+                out[f"{word} 0.35 0.2 {rest}"].append([k / on_films.A_SECOND, said])
+    out["resets"] = AnyOther.resets
+    AnyOther.resets = 0
     return name, len(whole) / on_films.A_SECOND, out
 
 
