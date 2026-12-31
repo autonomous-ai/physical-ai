@@ -55,9 +55,9 @@ def to_themselves(found):
     return {this[0] for before, this in zip(found, found[1:]) if "a line to themselves" in again.why(before[1], this[1])}
 
 
-def play(found, by, way, alone, selves=frozenset()):
+def play(found, by, way, alone, selves=frozenset(), new=None):
     """(how many it asks, [(skill, ms later or None, whether it was named there too)] of the new ones)"""
-    new, asks, waits, late, gathered = lost.new_ones(found), 0, [], [], 0
+    new, asks, waits, late, gathered = lost.new_ones(found) if new is None else new, 0, [], [], 0
     chains = []
     for one in found:
         if way >= 1 and by[one[0]][1] and chains:
