@@ -857,7 +857,7 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
         }),
         Input::Missed => message.parse::<Missed>().and_then(|missed| {
             if missed.check().is_ok() {
-                self::missed(world, missed)?;
+                self::missed(world, missed, at)?;
             }
             Ok(())
         }),
@@ -884,8 +884,8 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
 
 /// What was said while this program was gone, taken as if it had come then. What stands in the list already is passed over: it may have been read by the
 /// one before this, and taken over from it.
-fn missed(world: &mut World, missed: Missed) -> std::io::Result<()> {
-    let (at, body, boot) = (missed.at_us, missed.body, missed.boot);
+fn missed(world: &mut World, missed: Missed, told_us: u64) -> std::io::Result<()> {
+    let (at, body) = (missed.at_us, missed.body);
     let named = |field: &str| body[field].as_str().map(str::to_owned);
     match missed.topic.as_str() {
         HearingLine::TOPIC => {
@@ -893,8 +893,9 @@ fn missed(world: &mut World, missed: Missed) -> std::io::Result<()> {
             let mut line: HearingLine = serde_json::from_value(body)?;
             // Its better words come under the same name: only what says nothing else is known.
             if line.check().is_ok() && !world.tells_line(&line) {
-                if let Some(boot) = &boot {
-                    world.steps.line(&line, at, boot);
+                // Whoever goes by the steps takes it from there: a question that ended in the gap is judged and answered.
+                if let Some(boot) = &missed.boot {
+                    world.steps.line_missed(&line, at, boot, told_us);
                 }
                 world.seen_said(&mut line, at);
                 seen.faced = line.faced;
