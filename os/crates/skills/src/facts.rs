@@ -145,7 +145,7 @@ pub fn beside<T: PartialEq>(
     source
 }
 
-/// A fact by the world, which alone decides. Its source is asked only while the world says nothing: then somebody's wake-up call or the voice is still what
+/// A fact by the world, which alone decides. Its source is asked only while the world says nothing: then somebody's wake-up call is still what
 /// it is. Not for what ends an act or what one is built on: by the world a word that has just changed is a moment late.
 pub fn by_world<T>(
     bus: &Bus,
