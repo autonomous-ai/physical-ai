@@ -71,12 +71,10 @@ def turns(spells, faces):
         before = max((at for at in faces if at < begin), default=before)
         due = begin if before is None else max(begin, before + EVERY)
         for at in [*inside, None]:
-            if at is None:
-                missed = max(0, (end - due - LATE) // EVERY + 1) if end - due > LATE else 0
-                gap = end - due
-            else:
-                missed = max(0, at - due - LATE) // EVERY + (at - due > LATE)
-                gap = at - due
+            until = end if at is None else at
+            # Each time it was due, a moment late still being in time, up to the tick (Arena, 8241152042).
+            missed = max(0, -((due + LATE - until) // EVERY))
+            gap = until - due
             skipped += missed
             might += missed + (at is not None)
             longest = max(longest, gap / 1_000)
@@ -147,6 +145,9 @@ def test():
         times = [0, *(at * 1_000 for n, at in enumerate(range(11, last, 10)) if n not in {17 - k for k in asks})]
         assert turns(spells, times)[:2] == right, (last, asks, turns(spells, times))
     far = 10**9
+    for late, right in ((1_499, (4, 4)), (1_500, (4, 4)), (1_501, (5, 5))):
+        # Due at 10 s, or missed there and due at 20.
+        assert tuple(turns([(0, 190_000)], [0, *(first + late + 10_000 * n for n in range(14))])[1] for first in (10_000, 20_000)) == right, late
     assert waited([0, 500, 100_000, 200_000, 300_000], [800, 112_000, 201_000], [(99_000, 111_000)], far) == [(800, False), (12_000, True), (1_000, False), (None, False)]
     # A look round behind the minute held nothing, whether a thought came at last or not; and where the record ends too soon nobody knows.
     assert waited([0], [90_000], [(70_000, 80_000)], far) == waited([0], [], [(70_000, 80_000)], far) == [(None, False)]
