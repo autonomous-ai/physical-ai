@@ -1087,6 +1087,7 @@ small and grey, only where the thing lies and right beside it: somebody who move
 is told anew with the newer picture's time, moved as far as the breath or a push of less than a cell moved it, and not at all while no cell there differs, or the camera's noise would move it: the body knows for eight seconds only where
 the head pointed (`pai-body`, `placed.rs`), and with an older time a head that somebody called away wouldn't find its way back. It is held against the picture it was *asked* in, so what changes slowly adds up.
 It is asked all the same once something is different there, the head has turned, it is named otherwise, whoever was in that picture has gone, or the last question brought no answer.
+**Nobody asks while the head couldn't go there** (`View::has_its_head`, 31 December): in a talk it is with whoever talks, and folded it goes to no thing. Only the head goes by a thing's place. As the way gets free the thing is looked for, a second later at the most, with no thought.
 **Between two thoughts it is kept in sight** (`Stream::keeps_in_sight`): in a still room none begins for minutes, so once a second the newest picture says that it is still there, and
 nobody is asked. By itself it is asked again where no thought with a picture will: once nothing moves any more and something is different at its place, of a thing that a thought named without
 a picture, and after a question that brought no answer, then after the wait of a thought that failed (`failed_wait`: five seconds, up to a minute).

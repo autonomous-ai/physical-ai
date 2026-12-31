@@ -579,6 +579,13 @@ impl View {
         self.conversation_open || self.talk.is_some() || self.needs_it_now()
     }
 
+    /// Whether its head could go to a thing: not while somebody talks with it, as it is with them, nor while it lies folded. Only the head goes by where a thing is, so nobody asks for that meanwhile
+    /// (Mirror PM on #13331, 31 December); once it is free the thing is looked for ([`Stream::keeps_in_sight`]).
+    fn has_its_head(&self) -> bool {
+        let lies = (self.now.posture.as_ref()).is_some_and(|posture| posture.stand == "folded");
+        !lies && !self.conversation_open && self.talk.is_none() && !its_voice_speaks(&self.now)
+    }
+
     /// The same but for an open talk by itself: there a line begins a thought as it comes, and the clock's has nobody behind it.
     fn needs_it_now(&self) -> bool {
         !self.owes.is_empty()
@@ -2629,6 +2636,8 @@ pub struct Stream {
     first_found: Option<crate::find::First>,
     /// The picture that thing was last looked for in ([`crate::find::LookedFor`]).
     asked_in: Option<crate::find::LookedFor>,
+    /// Whether its head could go to a thing just now ([`View::has_its_head`]).
+    has_its_head: bool,
     /// How many questions in a row where it is brought no answer, and when the last of them ended.
     no_place: Option<(u32, u64)>,
     /// How often in a row it was asked by itself with no picture to hold a newer one against, and when last ([`Self::keeps_in_sight`]).
@@ -3073,6 +3082,7 @@ impl Stream {
             attends: None,
             first_found: None,
             asked_in: None,
+            has_its_head: true,
             no_place: None,
             unheld: None,
             in_sight_us: 0,
@@ -5367,6 +5377,7 @@ impl Stream {
         };
         if !self.attends_to_a_thing()
             || self.finding.is_some()
+            || !self.has_its_head
             || (self.first_found.as_ref()).is_some_and(|first| first.is_out_of(now))
             || self.is_still_there(grey.as_ref(), now, *at_us)
         {
@@ -7321,6 +7332,7 @@ impl Stream {
         self.came_since.append(&mut fresh.came);
         keep_newest(&mut self.came_since, MOST_KEPT);
         self.find_waits |= fresh.finds;
+        self.has_its_head = view.has_its_head();
         if changed && fresh.cause_id.is_some() {
             self.faced.clone_from(&fresh.cause_id);
             self.cause_id = fresh.cause_id;
