@@ -200,6 +200,8 @@ Given by then, and not in the branch yet:
 | 0.588 | `call` in `happened`: which kind of call a line was, its name confirmed, when it ended | Stage |
 | 0.589 | a line in `happened` as the hearing said it, whole; the voice's word, the schedule's and whose store the work is from | Builder 4 |
 | 0.590 | `signals.now` in `world/state`: twelve facts of now it hadn't, and who has fallen silent | Stage |
+| 0.589 | `harm`, `cut_answer` and `first_words` on a line in `happened` | Stage |
+| 0.601 | `room`: what the lamp knows of the place it stands in, and `look/at` | Look-up |
 
 ## The action list
 

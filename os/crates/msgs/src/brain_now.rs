@@ -44,6 +44,9 @@ pub struct WorldNow {
     /// Where the head was last sent, and when, by whoever turns it to what the lamp attends to (`body/gaze_command`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub head_sent: Option<HeadSent>,
+    /// Which part of the room ([`crate::RoomKnown`]) it looked at last, and when: with a look that found nothing the room itself stays as it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub room: Option<crate::LookedLast>,
     /// Whether the camera's aim turns, and since when it is so (`body/joint_states`, [`crate::head_settle`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub head: Option<Moving>,

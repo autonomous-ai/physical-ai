@@ -133,6 +133,8 @@ mod brain_act;
 pub use brain_act::*;
 mod robot_tools;
 pub use robot_tools::*;
+mod room;
+pub use room::*;
 mod changed;
 pub use changed::*;
 mod people_topics;
@@ -200,6 +202,7 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     SetupCharacter::TOPIC,
     MindState::TOPIC,
     LookFound::TOPIC,
+    LookAt::TOPIC,
     TalkState::TOPIC,
     SkillsWaiting::TOPIC,
 ];
@@ -4215,6 +4218,7 @@ mod tests {
                 super::SetupCharacter::TOPIC,
                 super::MindState::TOPIC,
                 super::LookFound::TOPIC,
+                super::LookAt::TOPIC,
                 super::TalkState::TOPIC,
                 super::SkillsWaiting::TOPIC,
             ]

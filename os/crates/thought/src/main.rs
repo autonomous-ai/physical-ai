@@ -9,8 +9,8 @@ use pai_mind::{door, route};
 use pai_msgs::JointState;
 use pai_msgs::memory_moment;
 use pai_msgs::{
-    ActProgress, ActRequest, ActSort, ActStatus, Actor, CallVerdict, HearingLine, LookFound,
-    MemoryPages, MindCause, MindDecision, Online, ReadAgain, RobotOutcome, SaidLine,
+    ActProgress, ActRequest, ActSort, ActStatus, Actor, CallVerdict, HearingLine, LookAt,
+    LookFound, MemoryPages, MindCause, MindDecision, Online, ReadAgain, RobotOutcome, SaidLine,
     SetupCharacter, SkillsChanged, TaskSignIn, TasksRequest, ThoughtStep, Went, WorldEvent,
     WorldEventKind, WorldState,
 };
@@ -1230,8 +1230,13 @@ fn run(args: Args) -> Result<(), String> {
     let mut finds = bus
         .publisher_declared(LookFound::TOPIC, &LookFound::declaration(), SOURCE)
         .map_err(|error| format!("{}: {error}", LookFound::TOPIC))?;
+    // Where each of them looked, for the room (contract 0.601).
+    let mut looks_at = bus
+        .publisher_declared(LookAt::TOPIC, &LookAt::declaration(), SOURCE)
+        .map_err(|error| format!("{}: {error}", LookAt::TOPIC))?;
     if args.clock.is_some() {
         finds.stamp_monotonic_clock();
+        looks_at.stamp_monotonic_clock();
         out.stamp_monotonic_clock();
         back.stamp_monotonic_clock();
         acts.stamp_monotonic_clock();
@@ -1828,7 +1833,13 @@ fn run(args: Args) -> Result<(), String> {
             }
             fresh.look_answered |= faces.model_answered();
             if let (Some(seen), Some(wall_ms)) = (&mut seen, wall_ms) {
-                let kept = match describer.taken() {
+                let ended = describer.taken();
+                if let Some(look) = describer.looked_at()
+                    && let Err(error) = looks_at.publish_json(now, &look)
+                {
+                    eprintln!("pai-thought: {} not said: {error}", LookAt::TOPIC);
+                }
+                let kept = match ended {
                     Some(Ended::Written { at_ms, text, new }) => {
                         // Told in the next step, and never a change that starts one: the lamp's own look brought it.
                         if let Some(new) = new {

@@ -191,7 +191,7 @@ pub const PRESENCE_TOPICS: [&str; 2] = ["humans/faces/tracked", "room/stood_up"]
 /// (contract 0.375) is a person's own words for how the lamp should be: for its two minds.
 /// `hear2/line` is `hearing/line` as `pai-hear` says it beside the old voice (contract 0.265).
 /// `relay/near` (contract 0.309) says where the relay's key goes.
-pub const NEVER_READ: [&str; 29] = [
+pub const NEVER_READ: [&str; 30] = [
     pai_msgs::ActLibrary::TOPIC,
     pai_msgs::TasksProgress::TOPIC,
     pai_msgs::TasksRequest::TOPIC,
@@ -219,6 +219,7 @@ pub const NEVER_READ: [&str; 29] = [
     pai_msgs::SetupCharacter::TOPIC,
     pai_msgs::MindState::TOPIC,
     pai_msgs::LookFound::TOPIC,
+    pai_msgs::LookAt::TOPIC,
     pai_msgs::TalkState::TOPIC,
     pai_msgs::RelayNear::TOPIC,
 ];

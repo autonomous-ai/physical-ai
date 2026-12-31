@@ -267,6 +267,7 @@ pub(crate) struct Grown {
     /// Whether it can make out sounds in the room.
     pub(crate) ears: crate::listening::Ears,
     pub(crate) under_way: UnderWay,
+    pub(crate) room: crate::room::Kept,
     last: VecDeque<LastAct>,
     /// The newest acts of the library's, by their ids: what a piece of one names as its cause.
     acts: VecDeque<String>,
@@ -2316,6 +2317,7 @@ impl World {
     fn signals_at(&self, now_us: u64, begun_us: u64) -> WorldSignals {
         let mut signals = self.signals.at(now_us, begun_us);
         signals.now = self.now_said.at(now_us);
+        signals.now.room = self.looked_last();
         // With the slide or mute lifted, a continuing desk preference still holds.
         signals.eyes_shut = signals.eyes_shut.or_else(|| self.desk_off(now_us));
         signals.listening = self.grown.ears.at(now_us);
@@ -2483,11 +2485,27 @@ impl World {
         self.grown.happened.knows(told_us);
         self.grown.happened.finds_forgotten(told_us);
         self.now_said.forget();
+        self.grown.room.forgets(told_us);
     }
 
     /// A look of the lamp's own found something.
     pub fn found(&mut self, found: pai_msgs::LookFound) {
         self.grown.happened.found(found);
+    }
+
+    /// Where a look of the lamp's own looked, and what thing it found another there; its picture was taken at `wall_ms`.
+    pub fn looked(&mut self, look: &pai_msgs::LookAt, wall_ms: u64) {
+        self.grown.room.looked(look, wall_ms);
+    }
+
+    /// What the lamp knows of the place it stands in, a part of the world with a number of its own.
+    pub fn room(&self) -> &pai_msgs::RoomKnown {
+        self.grown.room.room()
+    }
+
+    /// Where it looks now, and when it last did: this goes with the picture of now, as it changes with each look.
+    pub fn looked_last(&self) -> Option<pai_msgs::LookedLast> {
+        self.grown.room.last()
     }
 
     /// It listens to every topic from `at_us` on: a forget from before is one its list knows of, as
