@@ -61,16 +61,17 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `act/holds/act` | – | `pai-act` |
-| `act/library` | – | `pai-control`, `pai-expression`, `pai-mind` |
-| `act/now` | – | `pai-act`, `pai-bridge`, `pai-cloud`, `pai-control`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-skills`, `pai-stop`, `pai-thought` |
+| `act/holds/act` | – | `pai-act`, `pai-world` |
+| `act/library` | – | `pai-control`, `pai-expression`, `pai-mind`, `pai-world` |
+| `act/now` | – | `pai-act`, `pai-bridge`, `pai-cloud`, `pai-control`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-skills`, `pai-stop`, `pai-thought`, `pai-world` |
 | `act/progress` | event | `pai-act`, `pai-bridge`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-tasks`, `pai-thought`, `pai-world` |
 | `act/turns` | event | `pai-world` |
-| `body/request` | – | `pai-body` |
-| `body/stand_asked` | – | `pai-act`, `pai-body`, `pai-posture` |
-| `light/request` | event | `pai-light` |
-| `policy/decisions` | event | – |
-| `reports/request` | – | `pai-cloud` |
+| `body/request` | – | `pai-body`, `pai-world` |
+| `body/stand_asked` | – | `pai-act`, `pai-body`, `pai-posture`, `pai-world` |
+| `light/request` | event | `pai-light`, `pai-world` |
+| `policy/decisions` | event | `pai-world` |
+| `reports/request` | – | `pai-cloud`, `pai-world` |
+| `world/missed` | event | `pai-world` |
 
 ## Services and actions
 
@@ -111,7 +112,7 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 - **On a lamp:** `os/deploy/product/pai-act.service`
 - **Tests:** beside the code and in `os/crates/act/tests/full_log.rs`
 - From `os/` run `cargo test --locked -p pai-act --lib`.
-- **Scenes that check a topic it writes:** `act-added`, `act-dance-called`, `act-nod-called`, `act-turns`, `act-two-marks`, `door-phone`, `door-said`, `first-joke`, `light-at-its-lowest`, `seam-asks-end`, `seam-one-giver`, `seam-stand-fold`, `skill-light-out`, `story-talked-into`, `task-long-talk`, `thought-acts-first`, `thought-feeling-acts`, `thought-gave-way`, `thought-no-room`, `thought-pale`, `thought-waited`, `thought-welcome`
+- **Scenes that check a topic it writes:** `act-added`, `act-dance-called`, `act-nod-called`, `act-turns`, `act-two-marks`, `door-phone`, `door-said`, `first-joke`, `light-at-its-lowest`, `seam-asks-end`, `seam-one-giver`, `seam-stand-fold`, `skill-light-out`, `story-talked-into`, `task-long-talk`, `thought-acts-first`, `thought-feeling-acts`, `thought-gave-way`, `thought-no-room`, `thought-pale`, `thought-waited`, `thought-welcome`, `warning-talked-into`
 
 <!-- /facts -->
 

@@ -429,6 +429,7 @@ mod tests {
 
     fn list(text: &str) -> Vec<OnTheList> {
         vec![OnTheList {
+            at_unix_ms: None,
             id: 7,
             text: text.into(),
             until_unix_ms: None,
@@ -490,6 +491,7 @@ mod tests {
     fn one_whose_time_is_past_is_told_no_more() {
         let mut asked = list("speak softly");
         asked.push(OnTheList {
+            at_unix_ms: None,
             id: 8,
             text: "say nothing until noon".into(),
             until_unix_ms: Some(500),

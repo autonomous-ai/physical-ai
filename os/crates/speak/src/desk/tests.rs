@@ -14,6 +14,7 @@ fn ask(id: &str) -> Ask {
         asked_us: S,
         rings: false,
         warns: false,
+        beside_talk: false,
         between: false,
         by_us: 5 * S,
         waits: false,
@@ -3394,5 +3395,39 @@ fn a_warning_is_heard_whole_unless_they_stop_it() {
                 );
             }
         }
+    }
+}
+
+/// The same remark, let in by the mind beside people who talk to each other: a hello to whoever has just come. It waits for no line that is known to be
+/// said to others; for one that nobody can tell of yet, and for a call, it waits as any remark.
+#[test]
+fn a_hello_let_in_waits_for_no_line_said_to_others_but_for_all_that_may_be_for_the_lamp() {
+    for (beside_talk, others, called, begins) in [
+        (true, Some(true), false, true),
+        (false, Some(true), false, false),
+        (true, None, false, false),
+        (true, Some(false), false, false),
+        (true, Some(true), true, false),
+    ] {
+        let mut room = Room::new();
+        room.desk.talks(of_line("l-1", TurnState::Speaking, None));
+        room.desk.so_far(&so_far("l-1", others));
+        if called {
+            room.desk.judged(&early("l-1"));
+        }
+        let hello = Ask {
+            own: true,
+            whose: ActFor::Owed,
+            beside_talk,
+            ..waits("r")
+        };
+        room.desk.ask(hello, line("t-r")).unwrap();
+        let first = if begins {
+            "r: begun"
+        } else {
+            "r: Dropped others_are_talking - 0"
+        };
+        let what = format!("{beside_talk} {others:?} {called}");
+        assert_eq!(room.steps(400)[0], first, "{what}");
     }
 }
