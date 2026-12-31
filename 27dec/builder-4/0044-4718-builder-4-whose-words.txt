@@ -1,0 +1,41 @@
+| | way | of | done, at their last word | done too early | done too late | they may go on | can't be read | *copied to their last word* |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| in the middle | over | 27 | 0 | 7 | 0 | 20 | 0 | 21 |
+| in the middle | today | 27 | 0 | 2 | 0 | 25 | 0 | 20 |
+| nothing behind | over | 18 | 14 | 1 | 0 | 3 | 0 | 15 |
+| nothing behind | today | 18 | 11 | 1 | 0 | 6 | 0 | 15 |
+| others behind | both | 39 | 24 | 3 | 5 | 4 | 3 | 24 |
+| others behind | over | 39 | 22 | 2 | 3 | 9 | 3 | 22 |
+| others behind | today | 39 | 21 | 0 | 3 | 15 | 0 | 23 |
+| others behind | told | 39 | 18 | 2 | 0 | 16 | 3 | 24 |
+| they go on | both | 24 | 23 | 1 | 0 | 0 | 0 | 23 |
+| they go on | over | 24 | 23 | 1 | 0 | 0 | 0 | 23 |
+| they go on | today | 24 | 21 | 1 | 0 | 2 | 0 | 23 |
+| they go on | told | 24 | 18 | 1 | 0 | 5 | 0 | 23 |
+
+wrong, in the middle, over: short: Hey Lamp. What is frozen · short: Hey. Lamp, what is seventeen · short: Hey. Hey, Lamp. Is it going to rain · short: Hey, Lamp. What should I cook with · short: queue right down to the church. I only want Lamp. Which anime is the · short: right down to the church. I only want Lamp, which anime is the joyous? · short: on the ship goes on forever. It gets better when Lamp. Which planet is
+
+wrong, in the middle, today: short: Hey Lamp. What is frozen · short: Hey. Lamp, what is seventeen
+
+wrong, nothing behind, over: short: platform for almost an hour. Some Lamp. How many sides does a triangle have?
+
+wrong, nothing behind, today: short: on forever. It gets better when Lamp. Which planet is closest to the sun?
+
+wrong, others behind, both: bad: the window? Elam. What is the capital of Norway? My brother have the same · on: left a suitcase in the last Moman. What is the capital of Italy? Newspapers. · far: the capital of Italy? Newspapers. Then they let all of us on at once. · short: when Low lamp. How many springs does a guitar have? And then I fall · far: better. Lamp, what is the largest ocean? Tells me that. And then I fall · short: It gets better when Lamp. Which planet is closest to the sun? Then I · bad: Hello. How many minutes are in an hour? And then I fall asleep. Reach · on: minutes are in an hour? And then I fall asleep. Read the last chapter · on: are in an hour? And then I fall asleep. Read the last chapter first. · far: And then I fall asleep. Read the last chapter first. As my father does. · far: How many sides does a triangle have? End, it was full of old newspapers. · bad: a triangle have? End, it was full of old newspapers. Then they let all
+
+wrong, others behind, over: on: gets better when Yeah. Which planet is closest to the sun? Then I follow · bad: down to the church. I Hellen. How many days are in March? Shows everything · on: left a suitcase in the last Moman. What is the capital of Italy? Newspapers. · short: when Low lamp. How many springs does a guitar have? And then I fall · far: on forever. It gets better. Lamp, what is the largest ocean? Tells me that · far: better. Lamp, what is the largest ocean? Tells me that. And then I fall · short: It gets better when Lamp. Which planet is closest to the sun? Then I · bad: Hello. How many minutes are in an hour? And then I fall asleep. Reach · on: minutes are in an hour? And then I fall asleep. Read the last chapter · on: are in an hour? And then I fall asleep. Read the last chapter first. · on: And then I fall asleep. Read the last chapter first. As my father does. · bad: How many sides does a triangle have? End, it was full of old newspapers.
+
+wrong, others behind, today: on: My brother had this the same shovel in his kitchen. He ended up sewing · on: of April. Hey Lamp. What is the capital of Egypt? Next time I'll wait · on: is the capital of Egypt? Next time, I'll wait for my neighbor to start. · on: left a suitcase in the last Moman. What is the capital of Italy? Newspapers. · on: the capital of Italy? Newspapers. Then they let all of us on at once. · on: all of us on at once. I sat next to a man with two · on: when Low lamp. How many springs does a guitar have? And then I fall · far: on forever. It gets better. Lamp, what is the largest ocean? Tells me that · far: better. Lamp, what is the largest ocean? Tells me that. And then I fall · on: Hello. How many minutes are in an hour? And then I fall asleep. Reach · on: minutes are in an hour? And then I fall asleep. Read the last chapter · on: are in an hour? And then I fall asleep. Read the last chapter first.
+
+wrong, others behind, told: on: the window? Elam. What is the capital of Norway? My brother have the same · on: times eight? Next time, I'll wait for my neighbor to start. He has never · on: of April. Hey Lamp. What is the capital of Egypt? Next time I'll wait · on: down to the church. I Hellen. How many days are in March? Shows everything · on: left a suitcase in the last Moman. What is the capital of Italy? Newspapers. · bad: when Low lamp. How many springs does a guitar have? And then I fall · on: on forever. It gets better. Lamp, what is the largest ocean? Tells me that · bad: better. Lamp, what is the largest ocean? Tells me that. And then I fall · short: It gets better when Lamp. Which planet is closest to the sun? Then I · on: Hello. How many minutes are in an hour? And then I fall asleep. Reach · on: minutes are in an hour? And then I fall asleep. Read the last chapter · on: are in an hour? And then I fall asleep. Read the last chapter first.
+
+wrong, they go on, both: short: boil an egg? It's straight from the fridge. It rained all through the match.
+
+wrong, they go on, over: short: necessary? I always write it with two Cs. It rained all through the match.
+
+wrong, they go on, today: short: necessary? I always write it with two Cs. It rained all through the match.
+
+wrong, they go on, told: short: boil an egg? It's straight from the fridge. It rained all through the match.
+
+Took 0.43 s in the middle, nine in ten 1.06 s, the longest 5.1 s.
+Used: 342 calls, 109189 tokens in, 12021 out.
