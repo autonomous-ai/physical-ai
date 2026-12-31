@@ -953,6 +953,7 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
                 request: Some(number),
                 words: None,
                 began_after: false,
+                faint: false,
             };
             turns.publish_json(since_us, &turn)?;
             begun = Some(turn);
@@ -1034,6 +1035,7 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
             request,
             words: None,
             began_after: false,
+            faint: false,
         };
         turns.publish_json(now_us, &turn)?;
         open_turn = Some((turn, Instant::now()));

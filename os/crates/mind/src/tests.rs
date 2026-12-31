@@ -17360,6 +17360,7 @@ impl Hearing {
                 request: None,
                 words: None,
                 began_after: false,
+                faint: false,
             },
             false,
         ));
@@ -17669,6 +17670,7 @@ fn a_newer_line_is_one_still_open_or_just_ended_after_this_one() {
         request: None,
         words: None,
         began_after: false,
+        faint: false,
     };
     let within = NEWER_LINE_WORDS_WITHIN.as_micros() as u64;
     let (heard, now) = (10_000_000, 12_000_000);
@@ -21102,6 +21104,7 @@ async fn a_mail_about_to_go_stays_when_somebody_says_no_dont() {
                 request: None,
                 words,
                 began_after: false,
+                faint: false,
             })
         };
         let somebody = async {
@@ -35700,6 +35703,7 @@ async fn anothers_long_no_behind_the_yes_is_heard_to_its_end() {
             request: None,
             words: Some(true),
             began_after,
+            faint: false,
         };
         *senses.newer.lock().unwrap() = Some(turn(pai_msgs::TurnState::GoesOn, began_after));
         let yes = Line {

@@ -861,6 +861,7 @@ fn the_connection_is_open_before_there_are_words() {
             request: None,
             words,
             began_after: false,
+            faint: false,
         };
         hears.publish_json(monotonic_us(), &turn).unwrap();
     };
@@ -1176,6 +1177,7 @@ fn it_is_silent_only_while_somebody_can_say_why() {
         request: None,
         words,
         began_after: false,
+        faint: false,
     };
     let verdict: CallVerdict = serde_json::from_value(json!({"line": "l-2",
         "called": {"open": false}, "waited_ms": 0, "at_us": 1, "settled": true}))
@@ -1502,6 +1504,7 @@ fn a_verdict_lost_on_the_bus_holds_only_up_to_the_next() {
         request: None,
         words,
         began_after: false,
+        faint: false,
     };
     let verdict = |line: &str, open: bool, settled: bool| -> CallVerdict {
         serde_json::from_value(json!({"line": line,
@@ -1624,6 +1627,7 @@ fn a_call_that_another_mind_knows_nothing_of_holds_only_up_to_its_first_word() {
             request: None,
             words,
             began_after: false,
+            faint: false,
         };
         turns.publish_json(monotonic_us(), &turn).unwrap();
         thread::sleep(Duration::from_millis(60));
@@ -1700,6 +1704,7 @@ fn goes_on_with_another_mind(killed: bool) {
             request: None,
             words,
             began_after: false,
+            faint: false,
         };
         turns.publish_json(monotonic_us(), &turn).unwrap();
         thread::sleep(Duration::from_millis(60));
@@ -1751,6 +1756,7 @@ fn an_answer_goes_on_by_what_the_world_says_of_a_line_whose_verdict_was_lost() {
             request: None,
             words,
             began_after: false,
+            faint: false,
         };
         turns.publish_json(monotonic_us(), &turn).unwrap();
         thread::sleep(Duration::from_millis(60));
@@ -1813,6 +1819,7 @@ fn what_the_world_says_never_goes_before_the_minds_own_word() {
             request: None,
             words,
             began_after: false,
+            faint: false,
         };
         turns.publish_json(monotonic_us(), &turn).unwrap();
         thread::sleep(Duration::from_millis(60));

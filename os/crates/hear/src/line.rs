@@ -152,6 +152,7 @@ impl Told {
             request: None,
             words,
             began_after: self.began_after && self.state == TurnState::GoesOn,
+            faint: false,
         }
     }
 
