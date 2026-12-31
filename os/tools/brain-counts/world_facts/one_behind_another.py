@@ -94,10 +94,11 @@ def count(rows, start, end, unresolved=None):
 def evidence(rows, cases):
     """Project the three streams onto each unresolved interval. Keep only times and comparisons."""
     samples = [([], [], []) for _ in cases]
+    whose = [{"track": None, "person": None} for _ in cases]  # what the world had the one before them as, last
     for at, topic, body in rows:
         if topic == "humans/faces/tracked":
             at -= body.get("age_ms") or 0
-        for (near, name, before, said, last), (looks, events, views) in zip(cases, samples):
+        for (near, name, before, said, last), (looks, events, views), was in zip(cases, samples, whose):
             if not near - STAY <= at <= last + BESIDE:
                 continue
             if topic == "humans/faces/tracked":
@@ -105,14 +106,22 @@ def evidence(rows, cases):
                 looks.append((at, seen))
             elif topic == "world/events" and body.get("ref") == name:
                 events.append((at, body.get("kind")))
-            elif topic == "world/state" and at >= said:
-                tracks = [person.get("track") for person in body.get("people") or []
-                          if name in ((person.get("face") or {}).get("ids") or [])]
-                views.append((name in tracks, before in tracks, bool(tracks)))
+            elif topic == "world/state":
+                for one in body.get("people") or []:
+                    if at < near and before in ((one.get("face") or {}).get("ids") or []):
+                        was["track"], was["person"] = one.get("track"), one.get("person")
+                if at < said:
+                    continue
+                theirs = [one for one in body.get("people") or []
+                          if name in ((one.get("face") or {}).get("ids") or [])]
+                tracks = [one.get("track") for one in theirs]
+                views.append((name in tracks, was["track"] is not None and was["track"] in tracks, bool(tracks),
+                              any(one.get("person") for one in theirs),
+                              any(one.get("person") and one.get("person") == was["person"] for one in theirs)))
 
     out = ["", "Unresolved cases, in order. Times are relative, in ms. A dash means no observation. Consecutive sightings can include recording gaps.",
-           "| seen before near | last event before near | first unlike to last near | looks with / without this face in that span | longest consecutive sightings, ms | views through 3 s after last near | on own / previous / other track |",
-           "|---:|---|---:|---:|---:|---:|---:|"]
+           "| seen before near | last event before near | first unlike to last near | looks with / without this face in that span | longest consecutive sightings, ms | views through 3 s after last near | on own / previous person's / other track | known by name / by the previous one's name |",
+           "|---:|---|---:|---:|---:|---:|---:|---:|"]
     for (near, _, _, said, last), (looks, events, views) in zip(cases, samples):
         early = [near - at for at, seen in looks if seen and at < near]
         prior = sorted((at, kind) for at, kind in events if at < near and kind in ("face_came", "face_gone"))
@@ -129,10 +138,11 @@ def evidence(rows, cases):
             else:
                 began = None
                 absent += 1
-        tracks = (f"{sum(a for a, _, _ in views)} / {sum(b for _, b, _ in views)} / "
-                  f"{sum(c and not a and not b for a, b, c in views)}") if views else "–"
+        tracks = (f"{sum(own for own, *_ in views)} / {sum(prev for _, prev, *_ in views)} / "
+                  f"{sum(there and not own and not prev for own, prev, there, *_ in views)}") if views else "–"
+        names = f"{sum(view[3] for view in views)} / {sum(view[4] for view in views)}" if views else "–"
         out.append(f"| {max(early) if early else '–'} | {event} | {last - said:g} | "
-                   f"{seen_n} / {absent} | {longest:g} | {len(views)} | {tracks} |")
+                   f"{seen_n} / {absent} | {longest:g} | {len(views)} | {tracks} | {names} |")
     return "\n".join(out)
 
 
@@ -180,15 +190,20 @@ def test():
     result = count(rows, t0, t0 + 60_000, cases)
     assert result == count(rows, t0, t0 + 60_000) and len(cases) == 1
     line = evidence(rows, cases).splitlines()[-1]
-    assert line == "| 3000 | face_came 2000 ms earlier | 2750 | 12 / 1 | 1500 | 1 | 1 / 0 / 0 |", line
-    assert evidence([], cases).endswith("| 0 | – |")
-    view["people"][0]["track"] = "old-id"
-    assert evidence(rows, cases).endswith("| 1 | 0 / 1 / 0 |")
+    assert line == "| 3000 | face_came 2000 ms earlier | 2750 | 12 / 1 | 1500 | 1 | 1 / 0 / 0 | 0 / 0 |", line
+    assert evidence([], cases).endswith("| 0 | – | – |")
+    # The one before them had gone on under an older track, by its name: "the previous person's" goes by that, and not by the passing id.
+    rows.append((t0 + 15_000, "world/state", {"people": [{"face": {"ids": ["old-id"]}, "track": "older", "person": "p"}]}))
+    rows.sort(key=lambda row: row[0])
+    view["people"][0].update(track="older", person="p")
+    assert evidence(rows, cases).endswith("| 1 | 0 / 1 / 0 | 1 / 1 |")
+    view["people"][0].update(track="third", person="q")
+    assert evidence(rows, cases).endswith("| 1 | 0 / 0 / 1 | 1 / 0 |")
     # Elapsed time between sightings alone cannot show whether a face held.
     rows = [r for r in rows if r[1] != "world/events"]
     for offset in (23_300, 23_800, 24_300, 24_800, 25_300):
         rows.append((t0 + offset, "humans/faces/tracked", {"faces": []}))
-    assert evidence(rows, cases).endswith("| – | 2750 | 12 / 6 | 250 | 1 | 0 / 1 / 0 |")
+    assert evidence(rows, cases).endswith("| – | 2750 | 12 / 6 | 250 | 1 | 0 / 0 / 1 | 1 / 0 |")
     print("ok")
 
 
