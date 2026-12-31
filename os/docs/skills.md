@@ -885,7 +885,7 @@ skills".)
   a skill can't claim more.
 - **Off, and no skill any more.** Five that every lamp had went into the thinking: `head-pat`, `head-pat-wiggle`,
   `music-sway`, `watch-you-leave` and `welcome-back`. For each of them in `DIR/off` this program asks memory once, as the
-  room's wish, that the lamp leaves it ("Don't be the first to say hello when somebody comes back to the desk."): `crates/skills/src/was_off.rs`,
+  room's wish, that the lamp leaves it ("Don't be the first to say hello when somebody comes back."): `crates/skills/src/was_off.rs`,
   on `memory/remember`. The talk and the thinking are told it, and whoever says "you can do that again" takes it back.
   `DIR/asked` has its name once memory has it, so it is never asked again. `DIR/off` stays as it is, for a lamp that
   goes back. A wish is told to a model, where the switch was a lock.

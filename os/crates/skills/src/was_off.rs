@@ -25,7 +25,7 @@ const ASKS: [(&str, &str); 5] = [
     ),
     (
         "welcome-back",
-        "Don't be the first to say hello when somebody comes back to the desk.",
+        "Don't be the first to say hello when somebody comes back.",
     ),
 ];
 
