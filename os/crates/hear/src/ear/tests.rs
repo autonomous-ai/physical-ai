@@ -2440,3 +2440,38 @@ fn a_mute_lets_go_of_the_lines_held_for_the_world_and_sleep_does_not() {
         assert_eq!(told, wanted as Vec<serde_json::Value>, "asleep: {asleep}");
     }
 }
+
+/// Put to sleep and muted after that: the senses were shut already, and nothing of before may still wait.
+#[test]
+fn a_mute_behind_sleep_lets_go_of_them_too() {
+    let mut room = Room::new("held-asleep-muted");
+    let bus = Bus::new(&room.root).unwrap();
+    let mut missed = bus.subscribe(Missed::TOPIC, "world").unwrap();
+    let begins = || {
+        let of = WorldState::declaration();
+        let mut says = bus
+            .publisher_declared(WorldState::TOPIC, &of, "world")
+            .unwrap();
+        says.publish_json(monotonic_us(), &serde_json::json!({}))
+            .unwrap();
+        thread::sleep(Duration::from_millis(300));
+    };
+    begins();
+    room.senses(true);
+    room.hears(1_000, true);
+    room.hears(700, false);
+    room.over();
+    room.senses.lock().unwrap().asleep = true;
+    room.senses(false);
+    thread::sleep(Duration::from_millis(300));
+    room.senses.lock().unwrap().asleep = false;
+    room.senses(false);
+    thread::sleep(Duration::from_millis(300));
+    begins();
+    let came = missed.recv(Duration::ZERO).unwrap();
+    assert!(
+        came.is_none(),
+        "{:?}",
+        came.map(|m| m.parse::<Missed>().unwrap())
+    );
+}
