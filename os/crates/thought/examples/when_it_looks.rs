@@ -15,64 +15,95 @@ struct Rule {
     every_ms: u64,
     /// And already after so long, where so many cells of 100 do.
     sooner: Option<(u64, usize)>,
+    /// Behind such a one the next waits its whole time (Look-up, #13270, 31 December).
+    never_twice: bool,
 }
 
-const RULES: [Rule; 10] = [
+const RULES: [Rule; 13] = [
+    Rule {
+        name: "10 s, or 3 s and 10 cells, never twice",
+        every_ms: 10_000,
+        sooner: Some((3_000, 10)),
+        never_twice: true,
+    },
+    Rule {
+        name: "10 s, or 3 s and 20 cells, never twice",
+        every_ms: 10_000,
+        sooner: Some((3_000, 20)),
+        never_twice: true,
+    },
+    Rule {
+        name: "10 s, or 2 s and 50 cells",
+        every_ms: 10_000,
+        sooner: Some((2_000, 50)),
+        never_twice: false,
+    },
     Rule {
         name: "as today, 10 s",
         every_ms: 10_000,
         sooner: None,
+        never_twice: false,
     },
     Rule {
         name: "5 s",
         every_ms: 5_000,
         sooner: None,
+        never_twice: false,
     },
     Rule {
         name: "10 s, or 3 s and 5 cells",
         every_ms: 10_000,
         sooner: Some((3_000, 5)),
+        never_twice: false,
     },
     Rule {
         name: "10 s, or 3 s and 10 cells",
         every_ms: 10_000,
         sooner: Some((3_000, 10)),
+        never_twice: false,
     },
     Rule {
         name: "10 s, or 3 s and 20 cells",
         every_ms: 10_000,
         sooner: Some((3_000, 20)),
+        never_twice: false,
     },
     Rule {
         name: "10 s, or 3 s and 30 cells",
         every_ms: 10_000,
         sooner: Some((3_000, 30)),
+        never_twice: false,
     },
     Rule {
         name: "10 s, or 5 s and 10 cells",
         every_ms: 10_000,
         sooner: Some((5_000, 10)),
+        never_twice: false,
     },
     Rule {
         name: "10 s, or 3 s and 50 cells",
         every_ms: 10_000,
         sooner: Some((3_000, 50)),
+        never_twice: false,
     },
     Rule {
         name: "10 s, or once it's free and 50 cells",
         every_ms: 10_000,
         sooner: Some((0, 50)),
+        never_twice: false,
     },
     Rule {
         name: "3 s",
         every_ms: 3_000,
         sooner: None,
+        never_twice: false,
     },
 ];
 
 fn asked(pictures: &[(u64, Grey)], rule: &Rule, starts_ms: u64) -> Vec<u64> {
     let mut out: Vec<u64> = Vec::new();
     let mut last: Option<&Grey> = None;
+    let mut was_sooner = false;
     for (at, grey) in pictures {
         let began = out.last().copied();
         // The first picture stands before the film; the turns of ten seconds may lie anywhere in it.
@@ -85,11 +116,13 @@ fn asked(pictures: &[(u64, Grey)], rule: &Rule, starts_ms: u64) -> Vec<u64> {
             continue;
         }
         let cells = last.map_or(100, |last| grey.differs(last));
-        let sooner = rule
-            .sooner
-            .is_some_and(|(after, least)| since >= after && cells >= least);
+        let sooner = !(rule.never_twice && was_sooner)
+            && rule
+                .sooner
+                .is_some_and(|(after, least)| since >= after && cells >= least);
         if cells > 0 && (since >= rule.every_ms || sooner) {
             out.push(*at);
+            was_sooner = since < rule.every_ms;
             last = Some(grey);
         }
     }
