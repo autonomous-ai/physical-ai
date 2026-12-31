@@ -6344,7 +6344,7 @@ impl Stream {
                 false => told,
             })
         };
-        let told = crate::fits::opening(&offered, last, now, page);
+        let list = crate::fits::on_offer(&offered, last, now);
         for skill in skills.iter().filter(|skill| skill.page) {
             text.push_str(&crate::fits::page_history(
                 &skill.name,
@@ -6371,12 +6371,12 @@ impl Stream {
             .filter(|skill| !skill.page)
             .filter_map(|skill| Some((since_us(skill)?, &skill.name)))
             .min();
-        if let Some((us, name)) = last {
-            text.push_str(&format!(
-                "The most recent of these was {name}, {}.\n",
-                ago(us)
-            ));
-        }
+        let newest =
+            last.map(|(us, name)| format!("The most recent of these was {name}, {}.\n", ago(us)));
+        let newest = newest.unwrap_or_default();
+        // What is on offer stands behind all else, as it changes with the moment ([`crate::fits::opening`]).
+        let told = format!("{text}\n{list}{newest}");
+        text.push_str(&newest);
         let seen = crate::handover::Seen::at(view);
         // Only facts fit for the agent. The paged history, who is here, their
         // words and the private reason for the choice stay in the first call.
@@ -6393,8 +6393,8 @@ impl Stream {
         let asked_about = kinds_of(&offered);
         let (fitting, ask) = crate::fits::Fitting::ask(
             &self.picks,
-            &told,
             page,
+            &told,
             text,
             public,
             n,
