@@ -8,8 +8,8 @@ less than ten seconds before (print 4672; the PM, 8246929503 on #13331, 31 Decem
     python3 -B look_in_a_thought.py --test
 
 The 145 pairs of `in_fields.py`, each asked
-- **`look`:** by `describe-again.md`, as the lamp asks today
-- **`both`:** as a thought by this checkout's own pages (`qwen/acts_first.py`), and behind its actions the look's seven lines, word for word from that page
+- **`look`:** by `describe-again.md` without its lines on danger, as the lamp asks from tonight on
+- **`both`:** as a thought by this checkout's own pages (`qwen/acts_first.py`), and behind its actions the look's five lines, word for word from that page
 and every pair whose number leaves `n % 3 == 0` twice more, **`thought`** and **`thought again`**: the same thought without the lines.
 
 **Bars, set on 31 December, 13:59, before any call (8246975774; the counts beside them at 14:05):**
@@ -48,13 +48,22 @@ PICTURES = "Two pictures from your camera are attached: the one of 12 s ago that
 LINE = re.compile(r"^(look|both|thought|thought again) · (\d+) · ([a-z ]+) · (YES|no|\?|-) · (\S+) · ([\d.]+) · ([\d.]+) · ")
 
 
+def page_of_the_look():
+    """The page as Tuesday's version has it: without `next` and `hurt`, which are taken back (the PM, 8247035817)."""
+    page = hurt.AGAIN
+    if "\nnext: " in page:
+        assert page.count(hurt.STILL) == 1 and page.count("Answer in seven lines") == 1, "the page has changed"
+        page = re.sub(r"\n(?:next|hurt): .*", "", page).replace("Answer in seven lines", "Answer in five lines").replace(hurt.STILL, "leave the other four lines empty")
+    return page
+
+
 def lines_of_the_look():
     """The page's own lines, from `changed: ` to its end."""
-    page = hurt.AGAIN
+    page = page_of_the_look()
     at = page.index("\nchanged: ") + 1
-    assert "Answer in seven lines" in page[:at] and len(re.findall(r"^(changed|thing|who|doing|seen|next|hurt): ", page[at:], re.M)) == 7, "the page has changed"
+    assert "Answer in five lines" in page[:at] and re.findall(r"^(\w+): ", page[at:], re.M) == ["changed", "thing", "who", "doing", "seen"], "the page has changed"
     return ("Behind your actions write down as well, for your memory of today, what the newest picture shows beside the one you last wrote down. Whether somebody is a he or a she can't be seen: each is \"somebody\" and \"they\". "
-            "Seven lines more, each with its label:\n" + page[at:] + "\n")
+            "Five lines more, each with its label:\n" + page[at:] + "\n")
 
 
 def messages(way, shown):
@@ -63,7 +72,7 @@ def messages(way, shown):
     assert user["content"].count(none) == 1, "the moment has changed"
     said = user["content"].replace(none, PICTURES) + (lines_of_the_look() if way == "both" else "")
     if way == "look":
-        system, said = {"role": "system", "content": hurt.AGAIN}, hurt.WORDS + "\n/no_think"
+        system, said = {"role": "system", "content": page_of_the_look()}, hurt.WORDS + "\n/no_think"
     return [system, {"role": "user", "content": [{"type": "text", "text": said}, *({"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + one}} for one in shown)]}]
 
 
@@ -152,17 +161,17 @@ def verdict(lines):
 
 def test():
     page = lines_of_the_look()
-    assert page.count("\nchanged: ") == 1 and page.count("\nseen: ") == 1 and "leave thing, who, doing and seen empty" in page
+    assert page.count("\nchanged: ") == 1 and page.count("\nseen: ") == 1 and "leave the other four lines empty" in page and "hurt" not in page
     both, plain = messages("both", ("a", "b")), messages("thought", ("a", "b"))
     assert both[0] == plain[0] and both[1]["content"][0]["text"] == plain[1]["content"][0]["text"] + page and both[1]["content"][1:] == plain[1]["content"][1:] and len(both[1]["content"]) == 3
-    assert messages("look", ("a", "b"))[0]["content"] == hurt.AGAIN and plain == messages("thought again", ("a", "b"))
+    assert messages("look", ("a", "b"))[0]["content"] == page_of_the_look() and plain == messages("thought again", ("a", "b"))
     record = "\n".join(f"{label}: x" for label in waits_for.LABELS) + "\nwaits for: the air; again in 10\nactions:\n- act: lean\n- talk: ask\n"
-    look = "changed: yes\nthing: gone, a red cup at the left\nwho: no\ndoing: they type\nseen: A desk.\nnext: they go on\nhurt: not at all"
+    look = "changed: yes\nthing: gone, a red cup at the left\nwho: no\ndoing: they type\nseen: A desk."
     assert parts(record + look) == (record, look) and parts(record) == (record, "") and kinds(record) == "act+talk" and kinds("actions: none") == "none"
     steps = lambda text: [(at / 100, text[:at * 8]) for at in range(1, len(text) // 8 + 2)]  # noqa: E731
     assert first_action(steps(record + look)) == first_action(steps(record)) < steps(record + look)[-1][0]
     # Where nothing has changed the look leaves the rest empty.
-    calm = "changed: no\nthing:\nwho:\ndoing:\nseen:\nnext: x\nhurt: not at all"
+    calm = "changed: no\nthing:\nwho:\ndoing:\nseen:"
     pairs = [(f"r{n}", "gone" if n < 87 else "moved", "", ("a", "b")) for n in range(145)]
     # One at a time, so that the pair asked of is known.
     global AT_ONCE
@@ -173,7 +182,7 @@ def test():
 
             def ask(sent):
                 words = sent[1]["content"][0]["text"]
-                way = "look" if sent[0]["content"] == hurt.AGAIN else "both" if page in words else "thought"
+                way = "look" if sent[0]["content"] == page_of_the_look() else "both" if page in words else "thought"
                 n = asked[way]
                 asked[way] += 1
                 if way == "thought":
