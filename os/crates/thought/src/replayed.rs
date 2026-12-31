@@ -13,7 +13,7 @@ use std::sync::atomic::AtomicU64;
 use std::time::Instant;
 use tokio::sync::mpsc;
 
-const USAGE: &str = "usage: pai-thought replay FILE --waits FILE [--looks FILE] [--new-every N | --found FILE] [--whole-after-ms MS] [--wall MS] [--skills FILE] [--record FOLDER]\n\
+const USAGE: &str = "usage: pai-thought replay FILE --waits FILE [--looks FILE] [--new-every N | --found FILE] [--whole-after-ms MS] [--wall MS] [--skills FILE [--tries did|dropped]] [--record FOLDER]\n\
   FILE              one JSON a line, by time: {\"t\": topic, \"at\": ms, \"b\": body}\n\
   --waits           what each whole thought says it waits for, one line each, in turn and then from the first again\n\
   --looks           when a look was another picture, one a line: `at`, how many ms its answer took (0), and `alone` where it had no older picture of that place beside it\n\
@@ -23,7 +23,8 @@ const USAGE: &str = "usage: pai-thought replay FILE --waits FILE [--looks FILE] 
                     picture, where they are already. Without --looks it's told at that moment; how long each took to its thought stands in the last line\n\
   --whole-after-ms  how long each thought takes (default 3000)\n\
   --wall            the wall clock at the first line, in ms since 1970, for hours like \"at 17:50\"; not needed where `at` is one\n\
-  --skills          the names of skills it may pick, one a line: how often it asks whether one fits is counted, and each answer is \"none\"\n\
+  --skills          the names of skills it may pick, one a line: how often it asks whether one fits is counted, and each answer is \"none\". Behind a name `kind=air.feel` for each of its kinds and the fact that tells of it. A line that begins with a clock is a pick of that day, `at name [did|cut|failed|dropped [why]]`: what is asked within 30 s of one that is still to come about is answered with it, where the skill is on offer, and its run ends as it did then\n\
+  --tries           how a wish that was kept ends when it is tried again, which no recording says: did (default) or dropped, as others are talking\n\
   --record          a folder with no `day.*` in it yet: what it asks and is answered goes there as the lamp's own record has it, at the recording's times. People's words stand in it";
 
 /// The record each thought comes back with, but for its line `waits for:`.
@@ -38,8 +39,92 @@ struct Given {
     found: Option<Vec<(u64, String)>>,
     whole_after_ms: u64,
     wall: Option<u64>,
-    skills: Vec<String>,
+    skills: Vec<OnOffer>,
+    picks: Vec<Picked>,
+    tries: Went,
     record: Option<PathBuf>,
+}
+
+/// A skill it may pick, and which fact tells of each of its kinds.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct OnOffer {
+    name: String,
+    kinds: Vec<(String, String)>,
+}
+
+/// A skill that was picked on the recorded day, and how its run ended.
+#[derive(Clone, Debug, PartialEq)]
+struct Picked {
+    at_ms: u64,
+    name: String,
+    went: Went,
+    why: Option<String>,
+}
+
+/// How far a question may lie from a pick of that day and still be answered with it: the thinking before one took up to 51 s, mostly under 20.
+const ONE_PICK_MS: u64 = 30_000;
+/// How long a run takes to say how it ended.
+const A_RUN_MS: u64 = 1_000;
+
+/// The lines of `--skills`. A name that was only picked is on offer too.
+fn skills_of(text: &str) -> Result<(Vec<OnOffer>, Vec<Picked>), String> {
+    let (mut skills, mut picks) = (Vec::<OnOffer>::new(), Vec::new());
+    for line in text.lines().map(str::trim).filter(|line| !line.is_empty()) {
+        let mut words = line.split_whitespace();
+        let first = words.next().unwrap_or_default();
+        let Ok(at_ms) = first.parse::<f64>() else {
+            let kinds = words.map(|word| {
+                let (kind, fact) = word.split_once('=')?;
+                Some((kind.to_owned(), fact.to_owned()))
+            });
+            let kinds = kinds.collect::<Option<_>>();
+            skills.push(OnOffer {
+                name: first.to_owned(),
+                kinds: kinds.ok_or("--skills has `name [kind=fact]…` or `at name [end [why]]`")?,
+            });
+            continue;
+        };
+        let name = words.next().ok_or("--skills: a pick names its skill")?;
+        picks.push(Picked {
+            at_ms: at_ms as u64,
+            name: name.to_owned(),
+            went: went(words.next().unwrap_or("dropped"))?,
+            why: words.next().map(str::to_owned),
+        });
+    }
+    for pick in &picks {
+        if !skills.iter().any(|skill| skill.name == pick.name) {
+            skills.push(OnOffer {
+                name: pick.name.clone(),
+                kinds: Vec::new(),
+            });
+        }
+    }
+    picks.sort_by_key(|pick| pick.at_ms);
+    Ok((skills, picks))
+}
+
+fn went(word: &str) -> Result<Went, String> {
+    match word {
+        "did" | "done" => Ok(Went::Did),
+        "cut" => Ok(Went::Cut),
+        "failed" => Ok(Went::Failed),
+        "dropped" => Ok(Went::Dropped),
+        other => Err(format!(
+            "a run ends did, cut, failed or dropped, not {other}"
+        )),
+    }
+}
+
+/// The end of the run `ask`, as `pai-skills` says it.
+fn its_end(ask: &str, name: &str, went: Went, why: Option<&str>) -> Option<RobotOutcome> {
+    let why = why.or(match went {
+        Went::Dropped => Some(pai_mind::moment::quiet::OTHERS_TALK),
+        Went::Failed => Some("failed"),
+        _ => None,
+    });
+    let end = json!({"ask": ask, "who": Actor::Skills, "what": name, "outcome": went, "why": why});
+    serde_json::from_value(end).ok()
 }
 
 impl Given {
@@ -79,7 +164,8 @@ impl Look {
 fn given(mut args: impl Iterator<Item = String>) -> Result<Given, String> {
     let read =
         |file: String| std::fs::read_to_string(&file).map_err(|why| format!("{file}: {why}"));
-    let (mut file, mut waits, mut looks, mut skills) = (None, None, Vec::new(), Vec::new());
+    let (mut file, mut waits, mut looks) = (None, None, Vec::new());
+    let (mut skills, mut picks, mut tries) = (Vec::new(), Vec::new(), Went::Did);
     let (mut new_every, mut whole_after_ms, mut wall) = (5, 3_000, None);
     let mut found = None::<Vec<(u64, String)>>;
     let mut record = None;
@@ -126,10 +212,9 @@ fn given(mut args: impl Iterator<Item = String>) -> Result<Given, String> {
             "--wall" => wall = Some(number()?),
             "--record" => record = Some(PathBuf::from(value)),
             "--skills" => {
-                let lines = read(value)?;
-                let names = lines.lines().map(str::trim).filter(|line| !line.is_empty());
-                skills = names.map(str::to_owned).collect();
+                (skills, picks) = skills_of(&read(value)?)?;
             }
+            "--tries" => tries = went(&value)?,
             _ => return Err(format!("unknown option {arg}")),
         }
     }
@@ -145,6 +230,8 @@ fn given(mut args: impl Iterator<Item = String>) -> Result<Given, String> {
         whole_after_ms,
         wall,
         skills,
+        picks,
+        tries,
         record,
     })
 }
@@ -244,6 +331,8 @@ struct Answers {
     whole_after_us: u64,
     waits: Vec<String>,
     asked: Mutex<Asked>,
+    /// The picks of that day that are still to come about, by the replay's own clock.
+    picks: Mutex<Vec<Picked>>,
 }
 
 #[derive(Default)]
@@ -270,8 +359,7 @@ impl Model for Answers {
                 ask.what
             };
             *asked.others.entry(what.to_owned()).or_default() += 1;
-            // Of a skill it names none.
-            "none".to_owned()
+            self.of_a_skill(&ask)
         };
         let due = self.now_us.load(Ordering::Relaxed) + self.whole_after_us;
         let what = ask.what.to_owned();
@@ -281,6 +369,33 @@ impl Model for Answers {
 }
 
 impl Answers {
+    /// Whether a skill fits: the pick of that day nearest to now, or none. Asked which of its kinds, the first that is offered.
+    fn of_a_skill(&self, ask: &Ask) -> String {
+        const WHICH: &str = "It comes in these kinds: ";
+        let told = ask.messages.first().and_then(|one| one["content"].as_str());
+        let told = told.unwrap_or_default();
+        if let Some((_, kinds)) = told.split_once(WHICH) {
+            let end = kinds.find([',', '.']).unwrap_or(kinds.len());
+            return kinds[..end].to_owned();
+        }
+        let now_ms = self.now_us.load(Ordering::Relaxed) / 1_000;
+        let picks = self.picks.lock().unwrap();
+        let near = (picks.iter())
+            .filter(|pick| pick.at_ms.abs_diff(now_ms) <= ONE_PICK_MS)
+            .min_by_key(|pick| pick.at_ms.abs_diff(now_ms));
+        near.map_or_else(|| "none".to_owned(), |pick| pick.name.clone())
+    }
+
+    /// The pick of that day that has come about now, with how it ended.
+    fn came_about(&self, name: &str, asked_ms: u64) -> Option<Picked> {
+        let mut picks = self.picks.lock().unwrap();
+        let near = (picks.iter().enumerate())
+            .filter(|(_, pick)| pick.name == name)
+            .min_by_key(|(_, pick)| pick.at_ms.abs_diff(asked_ms));
+        let at = near.map(|(at, _)| at)?;
+        Some(picks.remove(at))
+    }
+
     /// Gives what is due at `now_us`.
     fn turn(&self, now_us: u64) {
         self.now_us.store(now_us, Ordering::Relaxed);
@@ -335,6 +450,10 @@ struct Counted {
     failed: Vec<String>,
     others: BTreeMap<String, u64>,
     others_let_go: BTreeMap<String, u64>,
+    /// Each skill that was picked, and each wish that was tried again, with how its run ended.
+    picked: Vec<Value>,
+    /// Those of that day that came about here no more.
+    not_picked: usize,
     took: BTreeMap<String, (u64, u64)>,
     /// What looks found where nobody has been since the older picture, and who came or went by a look alone: told with the next thought, and begin none.
     finds_nobody_there: usize,
@@ -554,6 +673,12 @@ fn print(counted: &Counted) {
         "failed": counted.failed,
         "other_questions": counted.others,
         "other_questions_let_go": counted.others_let_go,
+        "skills_picked": {
+            "n": counted.picked.iter().filter(|one| one["again"] == false).count(),
+            "tried_again": counted.picked.iter().filter(|one| one["again"] == true).count(),
+            "of_that_day_no_more": counted.not_picked,
+            "each": counted.picked,
+        },
         "topics": took,
         "seconds_without_a_world": counted.blind_ms / 1_000,
         "its_own_asks_begin_with": counted.run,
@@ -697,6 +822,14 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
     let model = Arc::new(Answers {
         whole_after_us: given.whole_after_ms * 1_000,
         waits: given.waits.clone(),
+        picks: Mutex::new(
+            (given.picks.iter().cloned())
+                .map(|pick| Picked {
+                    at_ms: us(pick.at_ms) / 1_000,
+                    ..pick
+                })
+                .collect(),
+        ),
         ..Answers::default()
     });
     let mut stream = Stream::new(model.clone(), DEFAULT_OPENING.to_owned())
@@ -710,13 +843,13 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
         stream = stream.recorded(record, "replay");
     }
     let skills: Vec<_> = (given.skills.iter())
-        .map(|name| pai_thought::fits::Skill {
-            name: name.clone(),
+        .map(|skill| pai_thought::fits::Skill {
+            name: skill.name.clone(),
             when: "One of its skills.".to_owned(),
             does: "One of its skills.".to_owned(),
             starts: Vec::new(),
-            steps: Vec::new(),
-            seen: Vec::new(),
+            steps: skill.kinds.iter().map(|(kind, _)| kind.clone()).collect(),
+            seen: skill.kinds.clone(),
             page: false,
             did_ms: None,
             did_parts: Vec::new(),
@@ -765,6 +898,8 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
     // When the body last began or ended a move, and one the recorded thinking had asked for.
     let (mut moved_ms, mut own_ms) = (None, None);
     let mut answers = Vec::<u64>::new();
+    // How the runs under way will have ended, and when.
+    let mut ends = Vec::<(u64, RobotOutcome)>::new();
     let tick_ms = TICK.as_millis() as u64;
     let mut now_ms = first.at_ms;
     while now_ms <= last.at_ms {
@@ -1053,6 +1188,9 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
             counted.turned_near += u64::from({ people }.any(near));
             told_sooner(&mut tells[told..], given, &mut counted.found, now_ms);
         }
+        for (_, end) in ends.extract_if(.., |(at_ms, _)| *at_ms <= now_ms) {
+            outcome_told(&end, &run, now, &mut fresh);
+        }
         model.turn(now);
         settle().await;
         for out in stream.poll(now, &view, fresh) {
@@ -1061,6 +1199,23 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
                 Out::Cut(_) => counted.cut += 1,
                 Out::Refused(_, why) => counted.failed.push(why.to_string()),
                 Out::Failed(_, why) => counted.failed.push(why),
+                Out::Fits(fit) => {
+                    let Some(act) = fit.act_request() else {
+                        continue;
+                    };
+                    let name = fit.skill.name.as_str();
+                    let again = act.id.contains("-again-");
+                    let (how, why) = if again {
+                        (given.tries, None)
+                    } else {
+                        let of_that_day = model.came_about(name, fit.asked_us / 1_000);
+                        of_that_day.map_or((Went::Dropped, None), |pick| (pick.went, pick.why))
+                    };
+                    let end = its_end(&act.id, name, how, why.as_deref())
+                        .ok_or("the end of a run can't be made")?;
+                    counted.picked.push(json!({"at": now_ms, "skill": name, "kind": fit.step, "again": again, "went": how, "why": end.why}));
+                    ends.push((now_ms + A_RUN_MS, end));
+                }
                 _ => {}
             }
         }
@@ -1089,6 +1244,7 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
         now_ms += tick_ms;
     }
     let asked = model.asked.lock().unwrap();
+    counted.not_picked = model.picks.lock().unwrap().len();
     counted.others = asked.others.clone();
     counted.others_let_go = asked.let_go.clone();
     drop(asked);
@@ -1290,7 +1446,9 @@ mod tests {
             }),
             whole_after_ms: 3_000,
             wall: None,
-            skills: vec!["sip-of-water".to_owned()],
+            skills: skills_of("sip-of-water").unwrap().0,
+            picks: Vec::new(),
+            tries: Went::Did,
             record: None,
         };
         replay(&lines(&text.join("\n")).unwrap(), &given)
@@ -1559,6 +1717,8 @@ mod tests {
             whole_after_ms: 3_000,
             wall: None,
             skills: Vec::new(),
+            picks: Vec::new(),
+            tries: Went::Did,
             record: None,
         };
         let (tells, found) = tells(&given, 0);
@@ -1597,6 +1757,8 @@ mod tests {
             whole_after_ms: 3_000,
             wall: None,
             skills: Vec::new(),
+            picks: Vec::new(),
+            tries: Went::Did,
             record: None,
         };
         let counted = replay(&lines(&of.join("\n")).unwrap(), &given)
@@ -1629,6 +1791,62 @@ mod tests {
         assert!(finds("thing new, a cup", 9, 5).first && !finds("thing moved, a cup", 9, 5).first);
         assert_eq!(of("two cups"), ("two cups".to_owned(), true, false));
         assert_eq!(of(""), ("something new here".to_owned(), true, false));
+    }
+
+    /// The air is stuffy for ten minutes while others talk now and then, and that day it was picked each minute. How often it's picked anew is the program's own.
+    #[tokio::test]
+    async fn a_pick_of_that_day_comes_about_where_the_skill_is_on_offer() {
+        let at = |at_s: u64| 1_798_000_000_000 + at_s * 1_000;
+        let mut of: Vec<_> = (0..600)
+            .map(|at_s| world(at_s, "stuffy", false).to_string())
+            .collect();
+        // Something happens each minute, so that it is asked again.
+        of.extend((1..10).map(|n| event(n * 60, "arrived").to_string()));
+        let picks: String = (1..10)
+            .map(|n| format!("{} stuffy-air dropped others_are_talking\n", at(n * 60 + 6)))
+            .collect();
+        for (offered, tries) in [
+            ("stuffy-air stuffy=air.feel dusty=air.dust", Went::Did),
+            ("stuffy-air stuffy=air.feel dusty=air.dust", Went::Dropped),
+            ("stuffy-air stuffy=air.dust", Went::Did),
+        ] {
+            let (skills, picks) = skills_of(&format!("{offered}\n{picks}")).unwrap();
+            assert_eq!((skills.len(), picks.len()), (1, 9));
+            let given = Given {
+                file: PathBuf::new(),
+                waits: vec!["nothing".to_owned()],
+                looks: Vec::new(),
+                new_every: 5,
+                found: None,
+                whole_after_ms: 3_000,
+                wall: None,
+                skills,
+                picks,
+                tries,
+                record: None,
+            };
+            let mut lines = lines(&of.join("\n")).unwrap();
+            lines.sort_by_key(|line| line.at_ms);
+            let counted = replay(&lines, &given).await.unwrap();
+            let new = (counted.picked.iter()).filter(|one| one["again"] == false);
+            let new: Vec<_> = new.collect();
+            if offered.ends_with("stuffy=air.dust") {
+                // Nothing in the world tells of its only kind.
+                assert_eq!((new.len(), counted.not_picked), (0, 9));
+                continue;
+            }
+            assert!(!new.is_empty(), "{counted:?}");
+            assert_eq!(new[0]["kind"], "stuffy");
+            assert_eq!(new[0]["why"], "others_are_talking");
+            assert_eq!(new.len() + counted.not_picked, 9);
+            // The wish stands: it is picked once and not each minute.
+            assert_eq!(new.len(), 1, "{:?}", counted.picked);
+        }
+        assert!(skills_of("1798000000000").is_err());
+        assert!(skills_of("stuffy-air stuffy").is_err());
+        let (skills, picks) = skills_of("5 light-out did").unwrap();
+        assert_eq!(skills[0].name, "light-out");
+        assert_eq!((picks[0].went, &picks[0].why), (Went::Did, &None));
     }
 
     /// What somebody said is taken from the world's list, once, with its words; what stood there at the beginning is new to nobody.
