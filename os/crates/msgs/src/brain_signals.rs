@@ -140,7 +140,8 @@ pub struct WorldSignals {
     /// The reason for no view, when known. Absence never grants a look.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub eyes_shut: Option<EyesShut>,
-    /// The light a person set (`light/command`), also while a feeling or a skill has the ring.
+    /// The light a person set, as the ring keeps it (`light/state`), from before a start too; until the ring has said it, as it was
+    /// asked for (`light/command`). Also while a feeling or a skill has the ring.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub own_light: Option<Light>,
     /// Since when the body sits at rest the way it sits now (`body/now`, contract 0.148).
