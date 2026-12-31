@@ -13,7 +13,8 @@ places in a text alone; `--each` writes the lines themselves, for its owner's ey
 - **another number:** the same line with a number that's further off. *No loss by itself; many of one name are a fault to look at*
 - **missing:** neither. By its name: where it stood
 **A question without a partner** isn't asked any more. What had happened (each line with a moment) must then stand in a later one of its kind, and it's said how much later. What only was so just then (the light, who's in view) is told by the next one as it is by then: not judged, and the count of such questions is printed.
-**Bar, set before any run (31 December): 0 missing,** of every kind that was asked `FEW` times or more before. If such a kind has fewer than `FEW` pairs, or isn't asked at all any more, the whole is NOT COUNTED WHOLE and never HELD. A kind that was asked less often is named: nothing is said of it.
+**Bar, set before any run (31 December): 0 missing,** of every kind that was asked `FEW` times or more before. If such a kind has fewer than `FEW` pairs, or pairs for less than half of what the new head asks of it, or isn't asked at all any more, the whole is NOT COUNTED WHOLE and never HELD; nor is it where a piece of the older text isn't in the record.
+**What is so now** has no moment, and has to stand in the newest moment of the new text or in front of the first: in a text that goes on, an older moment's "your light is warm" doesn't stand for the newest one's (Reviewer 6, 31 December). A kind that was asked less often is named: nothing is said of it.
 **What it can't say:** whether the two were given the same hour. Play today's head twice first: what differs there is the play's own noise, and no loss."""
 import argparse
 import bisect
@@ -73,6 +74,7 @@ def questions(folder):
             out[kind_of(r)].append((r["at_ms"], [told(m.get("content")) for m in r["words"]["messages"]]))
     if gone[0]:
         print(f"{pathlib.Path(folder).name}: {gone[0]} pieces of texts aren't in the record: those questions are told short")
+    SHORT[str(folder)] = gone[0]
     return out
 
 
@@ -87,7 +89,8 @@ def leaves(value, path=""):
         yield f"{path}={json.dumps(value, ensure_ascii=False)}"
 
 
-CACHE = {}
+CACHE, SHORT = {}, {}
+MOMENT = re.compile(r"^A new moment", re.M)
 
 
 def facts_of(text):
@@ -154,9 +157,14 @@ class Pool:
     def __init__(self, asked, texts, zero):
         self.exact, self.masked = collections.defaultdict(list), collections.defaultdict(list)
         self.all, once = [], set()
-        for text in texts:
+        moments = [n for n, text in enumerate(texts) if MOMENT.search(text)]
+        for n, text in enumerate(texts):
+            # Of an older moment of a text that goes on only what had happened still holds.
+            older = moments and moments[0] <= n < moments[-1]
             for says, when, place in facts_of(text):
                 at = moment(when, asked, zero)
+                if older and at is None:
+                    continue
                 if at and (says, at) in once:
                     continue  # the same happening, told in two places of one text
                 once.add((says, at))
@@ -258,15 +266,17 @@ def count(before, after, zeros, ms):
     return sums, names, each, later
 
 
-def verdict(sums):
+def verdict(sums, short=0):
     asked = {kind: c for kind, c in sums.items() if c["asked before"]}
     lost_ = sum(c["missing"] + c["missing later"] for c in asked.values())
     few = [kind for kind, c in asked.items() if c["asked before"] < FEW]
-    thin = [kind for kind, c in asked.items() if c["pairs"] < FEW <= c["asked before"]]
+    thin = [kind for kind, c in asked.items() if c["asked before"] >= FEW and c["pairs"] < max(FEW, min(c["asked before"], c["asked now"]) / 2)]
+    if short:
+        return f"NOT COUNTED WHOLE: {short} pieces of the older text aren't in its record" + (f", and {lost_} lost" if lost_ else ""), thin
     return (f"MISSED, {lost_} lost" if lost_ else "NOTHING TO COUNT" if len(few) == len(asked) else "NOT COUNTED WHOLE: too few pairs of " + ", ".join(thin) if thin else "HELD") + (f" (too few were asked to say anything of: {', '.join(few)})" if few and len(few) < len(asked) else ""), thin
 
 
-def show(sums, names, later, out=print):
+def show(sums, names, later, out=print, short=0):
     out("| the question | asked before, now | pairs | facts in these | stand | another number | **missing** | of questions no longer asked: what had happened, **missing later**, s later: the middle, the longest |\n|---|---|---:|---:|---:|---:|---:|---|")
     for kind, c in sums.items():
         wait = sorted(later.get(kind, []))
@@ -275,7 +285,7 @@ def show(sums, names, later, out=print):
         its = [(n, kind, place) for (kind, h, place), n in names.items() if h == how]
         if its:
             out(f"\n{how}, by where it stood: " + " · ".join(f"{kind}: {place} {n}" for n, kind, place in sorted(its, reverse=True)[:25]) + (f" · and {len(its) - 25} names more" if len(its) > 25 else ""))
-    word, _ = verdict(sums)
+    word, _ = verdict(sums, short)
     out(f"\n**The same facts: {word}**")
 
 
@@ -339,6 +349,29 @@ def test():
     assert run(same + skills, same)[0] == "NOT COUNTED WHOLE: too few pairs of a skill"
     assert run(same + skills[:2], same)[0] == "HELD (too few were asked to say anything of: a skill)"
     assert near("for 58 s", "for 60 s") and near("spoke_ms_ago=212", "spoke_ms_ago=1500") and not near("level 3 of 5", "level 4 of 5") and not near("for 58 s", "for 70 s")
+    # Three that were HELD until 31 December, 17:00. A text that goes on: the light stands in its first moment alone.
+    def goes_on(at, newest):
+        return [{"role": "system", "content": {"part": "p1"}}, {"role": "user", "content": "A new moment (clock).\n" + text(30)}, {"role": "user", "content": "A new moment (clock).\n" + newest}]
+
+    def ask_whole(folder, asked, parts=True):
+        with open(pathlib.Path(folder, "day.1.jsonl"), "w") as f:
+            f.write(json.dumps({"by": "stream", "is": "p1", "text": page, "what": "part"}) + "\n" if parts else "")
+            for n, (at, messages) in enumerate(asked):
+                f.write(json.dumps({"at_ms": base + int(at * 1000), "by": "stream", "id": f"x-{n}", "what": "asked", "facts": {"cause": "clock", "round": 1}, "words": {"messages": messages}}) + "\n")
+
+    def run_whole(before, after, parts=True):
+        with tempfile.TemporaryDirectory() as one, tempfile.TemporaryDirectory() as two:
+            ask_whole(one, before, parts)
+            ask_whole(two, after)
+            return verdict(count(questions(one), questions(two), [base, base], 3_600_000)[0], SHORT[one])[0]
+    alone = lambda at, newest: [{"role": "system", "content": {"part": "p1"}}, {"role": "user", "content": "A new moment (clock).\n" + newest}]  # noqa: E731
+    dark = lambda at: text(at).replace("Your light now: warm at level 3 of 5\n", "")  # noqa: E731
+    whole = [(at, alone(at, text(at))) for at in times]
+    assert run_whole(whole, [(at, goes_on(at, text(at))) for at in times]) == "HELD"
+    assert run_whole(whole, [(at, goes_on(at, dark(at))) for at in times]) == f"MISSED, {len(times)} lost"
+    # Most of them asked some seconds later, and what is so now left out in those; a piece of the older text that isn't in its record.
+    assert run_whole(whole, [(at + 5 * (n >= 11), alone(at, text(at)) if n < 11 else alone(at + 5, dark(at + 5))) for n, at in enumerate(times)]).startswith("NOT COUNTED WHOLE: too few pairs of thought")
+    assert run_whole(whole, whole, False).startswith(f"NOT COUNTED WHOLE: {len(times)} pieces")
     assert run([], [])[0] == "NOTHING TO COUNT"
     print("test: green")
 
@@ -364,7 +397,7 @@ def main():
             day = datetime.datetime.fromtimestamp(first / 1000, lost.ZONE).date()
             zeros.append(datetime.datetime.combine(day, datetime.time.fromisoformat(clock), lost.ZONE).timestamp() * 1000)
     sums, names, each, later = count(*told, zeros, given.minutes * 60_000)
-    show(sums, names, later)
+    show(sums, names, later, short=SHORT[str(given.records[0])])
     if given.each:
         path = pathlib.Path(given.each)
         path.touch(mode=0o600)
