@@ -805,7 +805,7 @@ What the lamp hears, sees and feels: microphones, sounds, its name, touch, butto
 | [`camera/ring/reply`](#topic-camera-ring-reply) | `pai_msgs/CameraRingReply` | event | as it happens | not seen on the lamp read | `accepted` with `gen` and the ring's `layout` (`RingLayout`: `bytes`; `ring_head_bytes`, the ring's own head at 0; `slot_head_bytes`; `jpegs` and `looks` as `RingSlots {at, count, stride}`, slot `n`… |
 | [`camera/ring/request`](#topic-camera-ring-request) | `pai_msgs/CameraRingRequest` | event | as it happens | not seen on the lamp read | The private ask `camera/ring` (stem `pai_msgs/CameraRing`, `PRIVATE`), served by the ring's holder (`pai-eyes` until step 11, then `pai-eyes-capture`), called once by each of the eight vision progr… |
 | [`controls/gesture`](#topic-controls-gesture) | `pai_msgs/ControlGesture` | event | each good for 500 ms | none in 4 s | Original release time, duration, source and gesture, with an explicit Stop, SoftwareMute or Pet intent and shadow/enabled status |
-| [`controls/pet`](#topic-controls-pet) | `pai_msgs/HeadPet` | event | each good for 500 ms | none in 4 s | A pet on the head (#3997) |
+| [`controls/pet`](#topic-controls-pet) | `pai_msgs/HeadPet` | event | each good for 500 ms | none in 4 s | A hand that strokes the head, once over it or to and fro (#3997, 0.615) |
 | [`controls/state`](#topic-controls-state) | `pai_msgs/ControlsState` | latest | at least every 100 ms; each good for 300 ms | 49 a second | Input freshness/fault, button holds, head/base status and independently retained latest Stop and SoftwareMute requests (the hold's wire name; since #9036 the voice takes it as sleep) |
 | [`controls/touch`](#topic-controls-touch) | `pai_msgs/TouchEvent` | event | each good for 500 ms | none in 4 s | A touch gesture on the head or the strip, from `pai-controls --touch` |
 | [`controls/touch_ended`](#topic-controls-touch_ended) | `pai_msgs/TouchEnded` | event | as it happens | not seen on the lamp read | A contact told on `controls/touch` is over: from when till when, and what it was, once for each (contract 0.572) |
@@ -1034,7 +1034,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/HeadPet` v1 · **Kind** event · **Rate** each good for 500 ms · **Seen** none in 4 s
 
-A pet on the head (#3997)
+A hand that strokes the head, once over it or to and fro (#3997, 0.615)
 
 Fields of `HeadPet` (`crates/msgs/src/controls.rs`):
 
@@ -1046,10 +1046,10 @@ Fields of `HeadPet` (`crates/msgs/src/controls.rs`):
 | `enabled` | boolean | — | Whether touch controls were enabled for this event. |
 | `contact_id` | integer | — | ID of the same head contact on `controls/touch`. |
 | `began_us` | integer | µs | Time the hand first touched the head on the event clock. |
-| `petted_us` | integer | µs | Time of the swap that first qualified as a pet (three swaps within 1.2 s). |
+| `petted_us` | integer | µs | Time of the first swap, by which it was known for a stroking hand. |
 | `observed_us` | integer | µs | Time of the sample behind this update on the same clock. |
-| `swaps` | integer | swaps | Number of swaps between head pads since contact began. |
-| `swaps_per_second` | number | swaps/s | Average rate of head-pad swaps per second since contact began, capped at 25. |
+| `swaps` | integer | swaps | Number of swaps since contact began: how often the hand has gone a pad's way over the head, 1 for a single stroke. |
+| `swaps_per_second` | number | swaps/s | Average rate of those swaps per second since contact began, capped at 25. |
 | `resting` | boolean | — | Whether the hand has paused between swaps or lifted off. |
 | `ended` | boolean | — | True on the final update when the hand lifts off. |
 

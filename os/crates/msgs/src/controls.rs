@@ -848,15 +848,11 @@ fn touch_geometry(
     Ok(())
 }
 
-/// The pads must take turns at least this often for a pet (#3997).
-pub const HEAD_PET_SWAPS: u32 = 3;
-/// Within this, from the first counted swap to the [`HEAD_PET_SWAPS`]th.
-pub const HEAD_PET_WITHIN_US: u64 = 1_200_000;
-/// The most swaps a second a pet says: a hand can't slide faster than the
-/// pads' 40 ms alone phases let it count.
+/// The most swaps a second a pet says: a hand's place on the pads counts only
+/// once it has been there for 40 ms (#3997).
 pub const HEAD_PET_MOST_PER_SECOND: f32 = 25.0;
 
-/// A hand petting the head, the pads taking turns alone (#3997, Part of
+/// A hand stroking the head, once over it or to and fro (#3997, Part of
 /// #4133): its own type on its own topic, `controls/pet`, so no reader of
 /// `controls/touch` or `controls/touch_state` sees a new meaning. Said when
 /// the pet is told apart, again while it lasts (at most ten a second) with
@@ -876,13 +872,13 @@ pub struct HeadPet {
     pub contact_id: u64,
     /// Time the hand first touched the head on the event clock.
     pub began_us: u64,
-    /// Time of the swap that first qualified as a pet (three swaps within 1.2 s).
+    /// Time of the first swap, by which it was known for a stroking hand.
     pub petted_us: u64,
     /// Time of the sample behind this update on the same clock.
     pub observed_us: u64,
-    /// Number of swaps between head pads since contact began.
+    /// Number of swaps since contact began: how often the hand has gone a pad's way over the head, 1 for a single stroke.
     pub swaps: u32,
-    /// Average rate of head-pad swaps per second since contact began, capped at 25.
+    /// Average rate of those swaps per second since contact began, capped at 25.
     pub swaps_per_second: f32,
     /// Whether the hand has paused between swaps or lifted off.
     pub resting: bool,
@@ -908,7 +904,7 @@ impl HeadPet {
             || self.began_us > self.petted_us
             || self.petted_us > self.observed_us
             || self.observed_us > self.stamp.at_us
-            || self.swaps < HEAD_PET_SWAPS
+            || self.swaps == 0
             || !(0.0..=HEAD_PET_MOST_PER_SECOND).contains(&self.swaps_per_second)
             || (self.ended && !self.resting)
         {
