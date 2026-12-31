@@ -1508,7 +1508,7 @@ fn whereabouts(world: &Value) -> Option<String> {
 /// (0.179); how the lamp breathes and what it feels in numbers, as its feeling is told in words, with
 /// the line (0.175); and what [`now_note`] says in words, whose times are a clock's count. Taken out
 /// before the cut, so that they push nothing else out of it.
-const NOT_TOLD: [&str; 40] = [
+const NOT_TOLD: [&str; 41] = [
     "/signals",
     // The numbers by which a program knows that a part has changed.
     "/parts",
@@ -1524,6 +1524,8 @@ const NOT_TOLD: [&str; 40] = [
     "/self/timers",
     // Told in words, and what it is about to whoever asked for it alone ([`work`]).
     "/self/tasks",
+    // By which a program knows whose numbers those are.
+    "/self/tasks_from",
     // Told in words ([`now::air`]).
     "/air/since_us",
     "/air/stuffy_since_us",
