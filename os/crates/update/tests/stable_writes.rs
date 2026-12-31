@@ -416,7 +416,7 @@ fn added_digest(name: &str) -> Option<&'static str> {
             Some("558c74bb6cbfd9207d1f052f34e3dc6d077595986907a5ce6919d4c201e95afa")
         }
         "product/pai-speak.service" => {
-            Some("038e125447581e483ca64616871f5c5373faa3453004ce5691ece47cf7ea1320")
+            Some("95110cb8a7d61f56172394b556cb006368e62358d7242b37ef2e72459fbfdf47")
         }
         "product/pai-stop.service" => {
             Some("bb5ea0e75df2058aa69d558fc504cc7482f270fb4e86b71396a7ec1ddab6a437")
