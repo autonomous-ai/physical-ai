@@ -23,7 +23,8 @@ from with_me import ZONE, told, of, rows
 
 again.FACTS += [("In view (", "who is in view"), ("Nobody is in view", "who is in view"), ("You have seen no face", "who is in view"), ("They are talking with you", "a talk with it"), ("Your light now", "its light"), ("Your last move", "its own body"),
                 ("Nothing is pushing", "a hand on it")]
-again.THEIR_OWN |= {"a talk with it"}
+# The lamp's own light is told and is no change (`Stream::changed`). In the print of 9:57 it stood as one, in 111 of 386: this script's fault, not the lamp's.
+again.THEIR_OWN |= {"a talk with it", "its light"}
 TIME, NOTHING, SLIGHT, MINUTE_MS, FEW = again.MINUTE, again.NOTHING, "a slight event", 60_000, 20
 WAYS = {"as today": lambda why: True,
         "time alone asks nothing": lambda why: why - {TIME},
@@ -62,7 +63,7 @@ def asked(folder, since, until):
             skill, kinds = kind_of.pop(name, (None, None))
             text = (of(row, "words", "text") or "").strip().lower()
             if facts.get("ended") != "whole":
-                out.append((at, state, again.LET_GO, None))
+                out.append((at, state, again.LET_GO, f"{facts.get('ended')}: {facts.get('why') or facts.get('failed') or '-'}" if facts.get("ended") == "failed" else facts.get("ended")))
                 continue
             pick = re.match(r"[^a-z0-9]*([a-z0-9_-]+)", text)
             word = pick[1] if pick else None
@@ -82,11 +83,11 @@ def replay(found, way):
             # Not on offer any more: another part of the day.
             late += [(name, None) for _, name in waits if name not in state[0]]
             waits = []
-            if skill:
+            if skill and how == again.PICK:
                 late.append((skill, 0))
         else:
             spared += how == before == again.NONE
-            if skill and skill not in [name for _, name in waits]:
+            if how == again.PICK and skill not in [name for _, name in waits]:
                 waits.append((at, skill))
         before = how
     return asks, spared, late + [(name, None) for _, name in waits]
@@ -102,6 +103,14 @@ def show(found, hours):
     print(f"\na \"none\" right behind a \"none\": {len(twice)}. What had changed between the two:\n\n| | among others | it alone |\n|---|---:|---:|")
     for one, n in reasons.most_common():
         print(f"| {one} | {n} | {alone[one]} |")
+    gone = collections.defaultdict(list)
+    for (at, _, how, why), after in zip(found, found[1:]):
+        if how == again.LET_GO:
+            gone[str(why).split(":")[0]].append(after[0] - at)
+    if gone:
+        print("\n| let go before it had an answer, why | how often | the next was asked within 5 s of it |\n|---|---:|---:|")
+        for why, next_ in sorted(gone.items(), key=lambda one: -len(one[1])):
+            print(f"| {why} | {len(next_)} | {sum(ms <= 5_000 for ms in next_)} |")
     base, picks = len(found), came[again.PICK]
     print("\n| asked only where there is a reason: | an hour | of today's | a \"none\" behind a \"none\" spared | picks at once | up to a minute late | later | lost |\n|---|---:|---:|---:|---:|---:|---:|---:|")
     names = {}
@@ -147,7 +156,12 @@ def test():
     assert [replay(other, way)[0] for way in WAYS.values()] == [3, 3, 3, 3, 2]
     # It is held against the last one asked: a head turned, and forty seconds on a pat, is a pat.
     assert replay([(0, a, N, None), (1_000, state(40, (1, "facing (f)")), N, None), (41_000, state(41, (1, "touch (head)")), P, "stand-up")], WAYS["nor does a slight thing"]) == (2, 1, [("stand-up", 0)])
-    show(found * 1, 1)
+    # One let go is no pick, and why it was stands apart.
+    assert replay([(0, a, N, None), (1_000, pat, again.LET_GO, "over_it_happened"), (2_000, pat, N, None)], WAYS["as today"])[2] == []
+    # The lamp's own light is no change.
+    lit = "In view (left): Ana, for 3 s.\nYour light now: warm at level "
+    assert again.why(state(40, view=lit + "2 of 5"), state(40, view=lit.replace("warm", "red") + "4 of 5")) == {NOTHING}
+    show([*found, (150_000, pat, again.LET_GO, "over_it_happened"), (151_000, pat, N, None)], 1)
     # As the lamp writes it: the first question, the second under the same id, and the last answer alone.
     first, day = "Your skills:\n- stand-up: a break\n- ask-page: a page\n- sip-of-water: a sip", []
     kinds = "You are about to use one of your skills, stand-up: a break\n\nIt comes in these kinds: stand_up, stretch, pause. You are told your day so far."
