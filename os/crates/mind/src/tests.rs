@@ -18978,6 +18978,43 @@ fn how_loud_it_is_and_how_its_agents_stand_come_by_the_world() {
     assert_eq!(told(&senses), expected(60, &by_world));
 }
 
+/// Whether the internet is there, and whether what another asked for is with the voice, are the world's word once it has said them; which of its own asks
+/// are there is `pai-act`'s alone, as the world may not have one just sent.
+#[test]
+fn the_internet_and_what_another_asked_for_come_by_the_world() {
+    use pai_msgs::{ActNow, Online, WorldState};
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let senses = bus_door::BusSenses::new(bus.clone());
+    let mut world =
+        (bus.publisher_declared(WorldState::TOPIC, &WorldState::declaration(), "world")).unwrap();
+    let mut net = (bus.publisher_declared(Online::TOPIC, &Online::declaration(), "net")).unwrap();
+    let mut act = (bus.publisher_declared(ActNow::TOPIC, &ActNow::declaration(), "act")).unwrap();
+    let reaches = |online: bool| json!({"online": online, "from": "reach"});
+    let has = |id: &str| {
+        let empty = json!({"now": null, "waiting": []});
+        let ask = json!({"id": id, "from": "talk", "asked_by": id, "since_us": 1});
+        json!({"head": empty, "voice": {"now": ask, "waiting": []}, "skills": empty})
+    };
+    let told = |senses: &bus_door::BusSenses| {
+        (
+            senses.online(),
+            senses.asked_beside("h-1.2-3"),
+            senses.voice_asks(),
+        )
+    };
+    let its_own = vec!["h-1.2-3".to_owned()];
+    net.publish_json(clock::now_us(), &reaches(true)).unwrap();
+    act.publish_json(clock::now_us(), &has("h-1.2-3")).unwrap();
+    assert_eq!(told(&senses), (Some(true), false, its_own.clone()));
+    let (mut online, mut acts) = (reaches(false), has("due-0a1b2c3d-4-1-9"));
+    online["at_us"] = json!(1);
+    acts["at_us"] = json!(1);
+    let now = json!({"signals": {"now": {"online": online, "acts": acts}}});
+    world.publish_json(clock::now_us(), &now).unwrap();
+    assert_eq!(told(&senses), (Some(false), true, its_own));
+}
+
 /// The area a person set, until they clear it.
 #[test]
 fn the_set_area_is_read_from_the_bus_until_it_is_cleared() {
