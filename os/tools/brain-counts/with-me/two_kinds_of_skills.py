@@ -15,8 +15,9 @@ RECORD: a folder with `day.*.jsonl`, or the file kept by `1711-behind_the_though
 **The ways:**
 - `today`: the question word for word.
 - `moment`: the same at the same moments, with only the first kind on its list. Is none of them on offer, it isn't asked.
+- `moment*`: `moment`, only where something has happened since the question before (Quiet 2, 8257520155): not where the two texts differ by nothing but numbers and times, with the same skills on offer. No calls of its own; a pick at a question it leaves out is lost.
 - `lasting`: the same words with only the second kind on its list, and one line more: when to look at them again, "look again in 9 min". It goes through the day by itself: asked at the first recorded question, then at the first one after the minutes it said,
-  or as soon as one of them is on offer that wasn't at its last look (the air has turned). An answer without minutes is asked again at the next question. No minutes are ours.
+  or as soon as one of them is on offer that wasn't at its last look (the air has turned, or a number its own file asks for is newly met: one that isn't met isn't offered). An answer without minutes is asked again at the next question. No minutes are ours.
 
 **What is counted**
 - Every pick of the first kind, four times by `today` and four times by `moment`; 96 questions that brought none, once each, for their tokens.
@@ -28,6 +29,7 @@ RECORD: a folder with `day.*.jsonl`, or the file kept by `1711-behind_the_though
 2. of the stays that today's own repeat has, `lasting` has nine of ten;
 3. `lasting` has no more stays of its own than the lamp had;
 4. both together write at most half of today's tokens an hour.
+1 and 4 are read for `moment` and for `moment*`, each by itself.
 A part that isn't whole: no verdict. Fewer than five picks of the first kind, or fewer than ten stays by today's repeat: none on that row; add the days up with --sum over all parts of both."""
 import argparse, bisect, collections, contextlib, datetime, io, json, pathlib, re, sys, tempfile  # noqa: E401
 
@@ -65,6 +67,18 @@ def ask(one, names, again=False):
 def minutes(text):
     said = SAID.findall((text or "").lower())
     return float(said[-1][0]) * {"s": 1 / 60, "min": 1, "h": 60}[said[-1][1]] if said else None
+
+
+def bare(one):
+    """What it was told, without numbers and times."""
+    text = one["messages"][-1]["content"]
+    return re.sub(r"\d+(?:[.:]\d+)*(?: ?(?:s|sec|seconds?|min|minutes?|h|hours?|days?)\b)?", "#", text), tuple(sorted(one["offered"]))
+
+
+def happened(found):
+    """For each question, whether anything but time has gone by since the one before."""
+    texts = [bare(one) for one in found]
+    return [True] + [old != new for old, new in zip(texts, texts[1:])]
 
 
 def stays(found):
@@ -185,25 +199,33 @@ def verdict(days, whole):
         print(f"| {skill} | {len(mine)} | {len(again)} | {len(there)} | {sum(again)} of {len(again)} | {f'{there[len(there) // 2] / 1000:.0f} s' if there else '–'} |")
     said = sorted(wait for one in days for _, _, _, wait in one["chain"] if wait is not None)
     asked = sum(len(one["chain"]) for one in days)
-    print(f"\nminutes till the next look, as `lasting` said: {said[len(said) // 4]:.0f} · {said[len(said) // 2]:.0f} · {said[len(said) * 3 // 4]:.0f} (a quarter, the middle, three quarters), {asked - len(said)} of {asked} without" if said else f"\n`lasting` said no minutes in {asked} answers")
+    print(f"\nminutes till the next look, as `lasting` said: {said[len(said) // 4]:.0f} · {said[len(said) // 2]:.0f} · {said[len(said) * 3 // 4]:.0f} (a quarter, the middle, three quarters), the commonest {collections.Counter(said).most_common(1)[0][0]:.0f} in {collections.Counter(said).most_common(1)[0][1]}, {asked - len(said)} of {asked} without" if said else f"\n`lasting` said no minutes in {asked} answers")
     print("\n| an hour | questions | tokens |\n|---|---:|---:|")
     hours = max(1e-9, sum(one["hours"] for one in days))
     today = sum(one["questions"] * tokens["today"][day] for day, one in enumerate(days)) / hours
     moment = sum(one["questions"] * tokens["moment"][day] for day, one in enumerate(days)) / hours
     lasting = sum(tokens_ for one in days for _, _, tokens_, _ in one["chain"]) / hours
-    print(f"| `today` | {sum(one['questions'] for one in days) / hours:.0f} | {today:.0f} |\n| `moment` | {sum(one['with_moment'] for one in days) / hours:.0f} | {moment:.0f} |\n| `lasting` | {asked / hours:.0f} | {lasting:.0f} |")
+    fewer = sum(one["questions"] * tokens["moment"][day] * one["happened"] / max(1, one["with_moment"]) for day, one in enumerate(days)) / hours
+    print(f"| `today` | {sum(one['questions'] for one in days) / hours:.0f} | {today:.0f} |\n| `moment*` | {sum(one['happened'] for one in days) / hours:.0f} | {fewer:.0f} |\n| `moment` | {sum(one['with_moment'] for one in days) / hours:.0f} | {moment:.0f} |\n| `lasting` | {asked / hours:.0f} | {lasting:.0f} |")
     lost = [each for each in every if hits["today"][each] >= 3 and hits["moment"][each] < 2]
     one = sum(hits["moment"].values()) >= sum(hits["today"].values()) - 3 and not lost if whole and len(every) >= 5 else None
     two = both >= 0.9 * both_of - 1e-9 if whole and both_of >= 10 else None
     three = more <= len(all_stays) if whole and all_stays else None
     four = moment + lasting <= today / 2 if whole and today else None
     print(f"\n- no pick of a moment lost **{words(one)}** ({sum(hits['moment'].values())} against {sum(hits['today'].values())}, {len(lost)} lost) · nine of ten that last within three minutes **{words(two)}** ({both} of {both_of}) · no more of them than the lamp had **{words(three)}** ({more} against {len(all_stays)}) · at most half of today's tokens **{words(four)}** ({100 * (moment + lasting) / max(1, today):.0f} of 100)")
-    return one, two, three, four
+    kept = collections.Counter({each: much for each, much in hits["moment"].items() if each[1] not in days[each[0]]["left_out"]})
+    lost = [each for each in every if hits["today"][each] >= 3 and kept[each] < 2]
+    star = sum(kept.values()) >= sum(hits["today"].values()) - 3 and not lost if one is not None else None
+    half = fewer + lasting <= today / 2 if four is not None else None
+    print(f"- with `moment*` in its place: no pick of a moment lost **{words(star)}** ({sum(kept.values())}, {len(lost)} lost, {sum(len(one['left_out']) for one in days)} picks at a question it leaves out) · at most half of today's tokens **{words(half)}** ({100 * (fewer + lasting) / max(1, today):.0f} of 100)")
+    return one, two, three, four, star, half
 
 
 def head(found, day):
-    with_moment = sum(bool(split(one)[0]) for one in found)
-    return {"day": day, "questions": len(found), "with_moment": with_moment, "hours": (found[-1]["at"] - found[0]["at"]) / 3_600_000}
+    of_moment = [bool(split(one)[0]) for one in found]
+    new = happened(found)
+    picks = [so for one, so in zip(found, new) if one["pick"] and one["pick"] not in LASTS]
+    return {"day": day, "questions": len(found), "with_moment": sum(of_moment), "happened": sum(so and there for so, there in zip(new, of_moment)), "left_out": [n for n, so in enumerate(picks) if not so], "hours": (found[-1]["at"] - found[0]["at"]) / 3_600_000}
 
 
 def summed(paths):
@@ -238,6 +260,8 @@ def test():
     assert split(moment(0)) == (["quiet-focus", "new-one"], ["stuffy-air"])
     lasting = ask(moment(0), ["stuffy-air"], True)[0]["content"]
     assert "quiet-focus" not in lasting and "- stuffy-air: the air" in lasting and "look again in N min" in lasting and lasting.endswith("Page.") and ask(moment(0), split(moment(0))[0])[0]["content"].count("or with: none") == 1
+    text = lambda said, names=("a",): {"messages": [{"content": said}], "offered": names}
+    assert happened([text("9:04 They sit for 45 min."), text("9:05 They sit for 1 h."), text("9:06 They sit for 1 h.", ("a", "b")), text("9:06 They stand for 1 min.", ("a", "b"))]) == [True, False, True, True]
     # The air is on offer from 100 to 400; the lamp picked it at 100, 110 and 300: two stays. A head came up at 20, 40, 60, 80 and 95.
     ups = (20, 40, 60, 80, 95)
     found = [moment(n, "quiet-focus" if n in ups else "stuffy-air" if n in (100, 110, 300) else None, ("quiet-focus", "stuffy-air") if 100 <= n <= 400 else ("quiet-focus", "new-one")) for n in range(480)]
@@ -259,7 +283,9 @@ def test():
                 out = count(found, (part, 2))
                 paths.append(pathlib.Path(folder, f"{part}.txt"))
                 paths[-1].write_text("PART " + json.dumps({"part": (part, 2), "head": head(found, "a"), **out}) + "\n")
-            assert summed(paths)[0] is True, shown.getvalue()
+            held = summed(paths)
+            # Every made-up moment differs by its number alone, so `moment*` leaves these picks out and says so.
+            assert held[0] is True and held[4] is False and "5 picks at a question it leaves out" in shown.getvalue(), shown.getvalue()
             assert "| stuffy-air | 2 | 2 | 2 | 2 of 2 |" in shown.getvalue(), shown.getvalue()
             assert set(summed(paths[:1])) == {None}
         # Once as it comes on offer, and then only by its own minutes.
@@ -294,7 +320,7 @@ def main():
     picks, others = plan(found)
     its = head(found, given.day)
     by = collections.Counter(skill for skill, _ in stays(found))
-    print(f"{its['questions']} answered skill questions in {its['hours']:.1f} h, {its['with_moment']} with a skill of a moment on offer; {len(picks)} picks of the first kind: {dict(collections.Counter(one['pick'] for _, one, _ in picks))}; stays of the second: {dict(by)}")
+    print(f"{its['questions']} answered skill questions in {its['hours']:.1f} h, {its['with_moment']} with a skill of a moment on offer, {its['happened']} of them where more than time had gone by; {len(picks)} picks of the first kind, {len(its['left_out'])} where only time had: {dict(collections.Counter(one['pick'] for _, one, _ in picks))}; stays of the second: {dict(by)}")
     print(f"calls: {8 * len(picks) + 2 * len(others)} for the first kind; for the second as many as it says itself, and at most {sum(1 for skill, began in stays(found) for one in found if began <= one['at'] <= began + AFTER)} for today's own repeat", flush=True)
     if given.check:
         return None
