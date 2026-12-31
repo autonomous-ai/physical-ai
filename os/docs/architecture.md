@@ -609,7 +609,7 @@ flowchart LR
 | Sense topic (from) | Read directly by | What it does for the person |
 |---|---|---|
 | `name/heard` (pai-name) | pai-body, pai-expression, pai-voice's call rules | the lamp looks up and perks up at "Hey Lamp", and the line is answered |
-| `controls/touch`, `controls/touch_state` (pai-controls, about 10 a second) | pai-expression, pai-voice's hand controls and its first walk, pai-body (standing up after its strain guard; a hand on the head as the roll starts), pai-setup (the reset hold) | a touch on the head gets a reaction; a hold puts the lamp to sleep, and a tap wakes it or stops its talk; petting ends the walk's touch step |
+| `controls/touch`, `controls/touch_state` (pai-controls, about 10 a second) | pai-expression, pai-voice's hand controls and its first walk, pai-body (standing up after its strain guard; whether nobody is at the pads, for its roll's bound for a hand), pai-setup (the reset hold) | a touch on the head gets a reaction; a hold puts the lamp to sleep, and a tap wakes it or stops its talk; petting ends the walk's touch step |
 | `controls/state` (pai-controls, about 49 a second) | pai-voice (the privacy slide, the button) | closing the slide cuts the microphones and the camera at once; the button stops the lamp talking |
 | `humans/faces/tracked` (pai-eyes, about 4 a second) | pai-expression, pai-skills, pai-voice | the lamp looks at the person; a skill speaks only with someone there |
 | `ears/sudden` (pai-ears) | pai-expression | a startle at a sudden sound |

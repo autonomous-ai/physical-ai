@@ -123,7 +123,7 @@ impl UnseatIn {
             return None;
         }
         self.looked_us = Some(now_us);
-        let touch = crate::touch_in::read(&self.bus);
+        let touch = crate::touch_in::read(&self.bus).as_ref().and_then(touched);
         let checked = self
             .bus
             .latest(SelfTest::TOPIC)

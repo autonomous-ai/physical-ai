@@ -238,17 +238,11 @@ const TURNING_COST: f32 = 0.25;
 /// that starts something reads highest before it moves fast, and that was taken for a hand (#12964). The lower of two
 /// nights on lamp-dbda with nobody near, 25 and 26 Dec, over 27,000 reads.
 const STARTING_COST: [f32; 3] = [0.0175, 0.006, 0.0072];
-/// What a joint that hasn't moved yet pushes by itself, in load for each count its goal has gone ahead since it rested
-/// there: pitch, roll, base. Only the roll's is measured: asked for slowly it stands still for 0.2 to 0.4 s and then
-/// breaks loose, and that was taken for a hand (lamp-52e6, 29 Dec, nobody near). 4.5 to 5.3 a count in eight of ten of
-/// 2,156 reads; the lowest, so that no hand is taken for it.
-const STANDING_PUSH: [f32; 3] = [0.0, 4.5, 0.0];
-/// Never more of it than this: with the bound of 150 what the roll was seen to break loose at, 256. What holds it
-/// harder than that is a hand at once.
-const STANDING_PUSH_MOST: f32 = 105.0;
-/// A joint rests once its goal hasn't changed for this many steps, half a second: a goal that creeps, down to 2 counts a
-/// second, is a move, and what stops the joint there is no start.
-const STOOD_GOAL_STEPS: u16 = 25;
+/// The roll's bound for a hand while the head's pads and the button are known to feel nobody ([`Asked::touched`]), in
+/// place of its own 150 (`Limits::load`). Asked for slowly it sticks and breaks loose all along its way, and pushes
+/// up to 232 for that with nobody there (#13131, 178 times in 70 minutes, 36 of them over 150): the one joint whose bound
+/// lies below what it needs by itself. Its load alone can't tell that from a finger; the pads can.
+const ROLL_LOAD_UNTOUCHED: u16 = 255;
 const HAND_STEPS: u16 = 50;
 use crate::HAND_MOVED;
 const LIMP_LAG: u16 = 11;
@@ -879,74 +873,6 @@ fn left_over(load: u16, goal: u16, reads: &Reads, starting: f32, helps: u16) -> 
     load.saturating_sub((turning + faster.max(0.0) * starting) as u16)
 }
 
-/// A joint as it last rested at its goal: where it was, its goal and its load then.
-#[derive(Clone, Copy)]
-struct Stood {
-    at: u16,
-    goal: u16,
-    load: u16,
-}
-
-/// The part of a joint's load that is its own push while it still stands (`STANDING_PUSH`): never more than the load has
-/// risen by since it rested. A hand that was there already, that moves it, that stops it on its way, or that presses while
-/// the goal stays, takes nothing off.
-fn standing_push(is: (u16, u16), goal: u16, stood: Stood, each: f32) -> u16 {
-    let (at, load) = is;
-    let ahead = f32::from(goal) - f32::from(stood.goal);
-    let way = (f32::from(goal) - f32::from(at)).signum();
-    let push = (way * ahead * each).clamp(0.0, STANDING_PUSH_MOST) as u16;
-    push.min(load.saturating_sub(stood.load))
-}
-
-/// A joint's start from rest.
-#[derive(Clone, Copy, Default)]
-struct Start {
-    goal: Option<u16>,
-    /// For how many steps that goal hasn't changed.
-    unchanged: u16,
-    /// As it rested, until it moves or is in a hand.
-    stood: Option<Stood>,
-}
-
-impl Start {
-    /// One step: the part of its load that is its own push ([`standing_push`]). Only from rest, as a joint that a finger
-    /// stops on its way was following its goal; and only while that goal goes on: once it has ended, what the joint still
-    /// pushes against is judged whole. `in_hand`: it is held, or the head feels a hand.
-    fn own_push(
-        &mut self,
-        is: (u16, u16),
-        goal: u16,
-        reads: &Reads,
-        in_hand: bool,
-        each: f32,
-    ) -> u16 {
-        let (at, load) = is;
-        self.unchanged = if self.goal == Some(goal) {
-            self.unchanged.saturating_add(1)
-        } else {
-            0
-        };
-        self.goal = Some(goal);
-        let rests = self.unchanged >= STOOD_GOAL_STEPS
-            && reads
-                .iter()
-                .all(|(_, was)| was.abs_diff(at) <= STOOD_JITTER)
-            && goal.abs_diff(at) <= lease::REST_SLACK;
-        self.stood = if in_hand {
-            None
-        } else if rests {
-            Some(Stood { at, goal, load })
-        } else {
-            self.stood
-                .filter(|stood| stood.at.abs_diff(at) <= STOOD_JITTER)
-        };
-        let goes_on = usize::from(self.unchanged) < reads.len() - 1;
-        self.stood
-            .filter(|_| goes_on)
-            .map_or(0, |stood| standing_push(is, goal, stood, each))
-    }
-}
-
 /// The window a head or base goal must be inside for a joint whose servo
 /// stores `range` (registers 9 and 11): the range less `OWN_RANGE_MARGIN`
 /// either side. A servo storing the whole turn, 0..=4095, was never
@@ -1265,8 +1191,9 @@ pub struct Asked {
     /// 0 asks nothing; an ask while some are still to miss keeps the larger.
     pub missed_by_test: u8,
     /// Whether a hand is on the head or the button, by `controls/touch_state`
-    /// (`crate::touch_in`); `None` when not known. While it is, no load is
-    /// taken for a joint's own push at its start ([`Start::own_push`]).
+    /// (`crate::touch_in`); `None` when not known, which is judged as a hand
+    /// there. Only `Some(false)` raises the roll's bound
+    /// (`ROLL_LOAD_UNTOUCHED`).
     pub touched: Option<bool>,
     /// Held by `pai-control`'s lease (`pai-body --lease-socket`, #3504):
     /// a standing lamp stays up while it lasts, as with someone in front of
@@ -9035,8 +8962,6 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut stuck = [0u8; 3];
     // When and where the base was read one and two steps ago ([`left_over`]).
     let mut turned_from: [Option<Reads>; 3] = [None; 3];
-    // Each joint's start from rest ([`Start::own_push`]).
-    let mut starts = [Start::default(); 3];
 
     let mut held_from = [0u16; 3];
     let mut in_hand = [0u16; 3];
@@ -14217,26 +14142,25 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 (false, (weighs, _)) => weighs,
             };
             is.load = left_over(is.load, written[index], &reads, STARTING_COST[index], helps);
-            // A hand the head feels is judged whole, from its first count on. Not known is no hand.
-            let a_hand = held[index] || asked_now.touched == Some(true);
-            is.load -= starts[index].own_push(
-                (is.position, is.load),
-                written[index],
-                &reads,
-                a_hand,
-                STANDING_PUSH[index],
-            );
             if !held[index] {
                 held_still[index] = (is.position, 0);
                 stopped_short[index] = None;
             }
             // A move lags, so it may be farther off. What it costs is taken off its load already, so the load is
             // judged as at rest: a bound raised for the move was one no hand could reach (#12964).
-            let strained = if gesture_cooling > 0 && !in_a_hand {
+            let rests_under = if gesture_cooling > 0 && !in_a_hand {
                 limits.load[index].max(GESTURE_LOAD)
             } else {
                 limits.load[index]
             };
+            // With nobody at the pads the roll may push as hard as it does by itself. Not known is as with a hand there.
+            let bound =
+                if in_a_hand && *joint == Joint::WristRoll && asked_now.touched == Some(false) {
+                    limits.load[index].max(ROLL_LOAD_UNTOUCHED)
+                } else {
+                    limits.load[index]
+                };
+            let strained = rests_under.max(bound);
             let astray = if gesture_cooling > 0 {
                 limits.tracking.max(GESTURE_TRACKING)
             } else {
@@ -14251,7 +14175,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             let stands = reads
                 .iter()
                 .all(|(_, at)| at.abs_diff(is.position) <= STOOD_JITTER);
-            if stands && !held[index] && !felt[index] && is.load <= strained {
+            if stands && !held[index] && !felt[index] && is.load <= rests_under {
                 rest_load[index] = (is.load, is.position);
             }
             over_full[index] = held[index] && (over_full[index] || is.load > strained);
@@ -14267,9 +14191,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             let (weighs, there) = rest_load[index];
             let weighs = match there.abs_diff(is.position) <= HAND_MOVED {
                 true => weighs,
-                false => strained,
+                false => rests_under,
             };
-            let pressing = is.load > strained / 2 && is.load > weighs.saturating_add(strained / 4);
+            let pressing =
+                is.load > rests_under / 2 && is.load > weighs.saturating_add(rests_under / 4);
             felt[index] = held[index]
                 && (moved
                     || is.load > strained
@@ -14397,7 +14322,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 // looks like, so nothing else is judged meanwhile.
                 over_load[index] = 0;
                 off_track[index] = 0;
-                let pushed = is.load > strained.min(contact_floor[index])
+                let pushed = is.load > rests_under.min(contact_floor[index])
                     || is.position.abs_diff(gave_at[index]) > LIMP_LAG;
                 in_hand[index] = if pushed { in_hand[index] + 1 } else { 0 };
                 if pushed {
@@ -14590,10 +14515,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     };
                     // Judged by its own bound, not the higher one a gesture
                     // allows: a hand at 400 on a gesture is one.
-                    let alone = left_by_goal
-                        && !touched
-                        && away <= STALL_SLACK
-                        && is.load <= limits.load[index];
+                    let alone = left_by_goal && !touched && away <= STALL_SLACK && is.load <= bound;
                     // Where it is held now, which is where it is but for one a hand has outside its window: brought
                     // back into that by the body itself, it was still said to be in a hand, for good (#12964).
                     gave_at[index] = if pushed && !alone {

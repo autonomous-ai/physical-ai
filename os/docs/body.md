@@ -147,7 +147,7 @@ when:
 
 | What is seen | Bound |
 | --- | --- |
-| Load on a commanded joint, six steps in a row (120 ms), for the fourth time in a minute, or again within two seconds of the joint giving way | pitch 240, roll 150, yaw 220 |
+| Load on a commanded joint, six steps in a row (120 ms), for the fourth time in a minute, or again within two seconds of the joint giving way | pitch 240, roll 150 (under `--give-way` 255 while the pads are known to feel nobody), yaw 220 |
 | A commanded joint away from its goal for ten steps | 30 counts |
 | Any joint's status byte different from the one found at start | any change |
 | The shoulder or the elbow away from where it was found, in a body that does not stand | 6 counts |
@@ -273,20 +273,21 @@ These loads are the body's own, and never a hand:
   beyond the load it carries at rest: at 850 counts a second it read 292 with nobody near, and that was a hand (28 Dec). By the real speed, not
   the asked one: a hand that slows it leaves more over. Turned away from its goal, nothing is taken off. On lamp-dbda the
   quick turns said 59 hands in two hours with nobody near (25 Dec), and the head's quick tilts 23 (26 Dec).
-- **What the roll pushes before it starts.** Asked for slowly, the roll stands still for 0.2 to 0.4 s while its goal goes
-  on, pushes harder with each count, and then breaks loose at up to 256: over its bound of 150, and told as a hand with
-  nobody near (lamp-52e6, 29 Dec). So while it stands where it rested at its goal, and only while that goal goes on, 4.5 for
-  each count the goal has gone ahead is taken off (`STANDING_PUSH`), 105 at most (`STANDING_PUSH_MOST`) and never more than
-  its load has risen by since. It rested if its goal hadn't changed for half a second (`STOOD_GOAL_STEPS`): one that
-  creeps, down to 2 counts a second, is a move. So a tilt that follows another within that half second, and a roll that
-  sticks again before its tilt is over, are judged whole. Nothing is taken off where the goal stays or comes back, where a
-  finger stops the roll on its way, or where a hand lies on the head or the button already (`Asked::touched`, from
-  `controls/touch_state`, read ten times a second by `src/touch_in.rs`): that hand is felt at 150. Once it is off again,
-  nothing is until the roll has rested anew. A touch that isn't known counts as none.
-  **The price:** a finger that comes in the very moment the roll starts, and that the head's touch doesn't tell of (it
-  isn't on the pads, or came less than some 0.2 s ago), is felt later: at a load of about 255 (150 and the 105) and not at 150.
-  Its load alone can't be told from the roll's own push. So is one that already pressed there beside the pads, for what it
-  adds as the roll starts. The pitch and the base aren't measured, so nothing is taken off theirs.
+- **What the roll pushes by itself.** Asked for slowly, the roll sticks and breaks loose all along its way, at up to 232
+  with nobody near: over its 150 in 36 of 178 times in 70 minutes, and told as a hand (#13131, 1 Jan; one start
+  on lamp-52e6 read 256 on 29 Dec, and only six steps in a row over the bound count). Its load can't tell that
+  from a finger; the pads can. So its bound for a hand is 255 (`ROLL_LOAD_UNTOUCHED`) **only while the head's pads and the
+  button are known to feel nobody** (`Asked::touched`, from `controls/touch_state`, read ten times a second by
+  `src/touch_in.rs`), at its start as on its way, and 150 while they feel a hand and while that isn't known: nothing said
+  yet, the last word older than 0.3 s, touch switched off, a pad or the button that can't be read, a lamp with no pads. Each step goes
+  by the word of that step. Only under `--give-way`; the pitch and the base keep their bounds.
+  **The price:** a finger beside the pads that stops the roll is felt at 255 and not at 150, some 25 counts or about 2
+  degrees of its goal later, and one that pushes less than that may not be felt as a hand at all. A hand on the pads counts once
+  their word is here, some 0.2 s.
+  **What stays as it was:** a roll more than 30 counts behind its goal for six steps outside a move, at over 100, still gives
+  way whatever the pads say; up to 255 with nobody at them that is a roll stopped short, not a hand. So do the stall rule
+  (100 for 1.5 s, which also ends a push at a finger under 255), the
+  tracking and heat bounds, the motors' 600, and the bounds at the start, the wake and while the lamp waits (150).
 - **The head's own weight.** The pitch ends a move **up** some 32 counts short, reading about 130. While it stands
   below its goal by no more than that (`WAKE_SETTLE`, 50) and under its load bound, and nothing took it away from its goal,
   it rests short (`rests_short`) and is not in a hand. Stopped short on its way down, where its weight helps it, it is. A hand that only blocks it there, moving nothing, is said once it is over 50 behind or over the bound.

@@ -12802,131 +12802,134 @@ fn a_quick_tilt_of_the_head_is_no_hand_and_one_held_back_is() {
     assert!(seen.iter().any(|g| g.hand), "{report:?}");
 }
 
-/// lamp-52e6, 29 Dec: asked for slowly, the roll stands still until its goal is some 50 counts ahead, reads up to 256
-/// meanwhile and breaks loose. Nobody was near, and it was told as a hand. A hand on it there still is one.
-#[test]
-fn a_roll_that_sticks_before_it_starts_is_no_hand_and_one_held_there_is() {
-    let ms = Duration::from_millis;
-    let ran = |against: Option<(f32, f32)>| {
-        let (mut lamp, mut clock) = folded(Duration::from_secs(12));
-        // Enough at rest that its start alone is over its bound for long enough to be told as a hand.
-        lamp.costs = Some((ROLL, 50.0, 0.25));
-        lamp.sticks = Some((45.0, 4.5));
-        // Where it rests before it listens, so that it starts from a rest.
-        lamp.servos[ROLL].position = 1_970.0;
-        lamp.servos[ROLL].goal = 1_970;
-        lamp.against = against.map(|(load, share)| (ms(6_000), ms(8_000), load, share));
-        let limits = Limits {
-            give_way: Some(GiveWay::Return),
-            wake: true,
-            ..Limits::folded_with(Tuning {
-                reach: [100, 80, 100, 40],
-                speed: 200,
-                servo_speed: 1_000,
-                servo_acceleration: 150,
-            })
-            .unwrap()
-        };
-        let mut seen = Vec::new();
-        let time = clock.time.clone();
-        let report = run(
-            &mut lamp,
-            &mut clock,
-            limits,
-            Some([HOME[0], HOME[1] - 75, HOME[2]]),
-            rest_then_listen(&time),
-            |glimpse| seen.push(*glimpse),
-        );
-        (report, seen)
+/// A slow tilt of the head as an act, 25 counts a second, on a lamp that stands: from 12.5 s on something holds the roll
+/// still for a second, its motor reading `held` (none: nobody is there). `sticks`: as [`Lamp::sticks`]. `touched`: what the
+/// pads say at each time. When a hand was first said, whether the act ended by one, and the roll's highest load.
+fn slow_tilt(
+    held: Option<u16>,
+    sticks: Option<(f32, f32)>,
+    touched: impl Fn(Duration) -> Option<bool> + 'static,
+) -> (Option<Duration>, bool, u16) {
+    static TILTS: Clip = Clip {
+        name: "tilts",
+        step_ms: 4_000,
+        frames: &[[0; 5], [0, 100, 0, 0, 0], [0; 5]],
     };
-    let (report, seen) = ran(None);
+    let ms = Duration::from_millis;
+    let (mut lamp, mut clock) = folded(Duration::from_secs(22));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    // Its turning costs nothing here, so its highest load is what it pushed as it stood.
+    lamp.costs = Some((ROLL, 20.0, 0.0));
+    lamp.sticks = sticks;
+    lamp.against = held.map(|load| (ms(12_500), ms(13_500), f32::from(load) - 20.0, 0.0));
+    let (time, seen_at) = (clock.time.clone(), clock.time.clone());
+    let mut asked = false;
+    let (mut fates, mut felt) = (Vec::new(), None);
+    let report = run_arbitrated(
+        &mut lamp,
+        &mut clock,
+        Limits {
+            give_way: Some(GiveWay::Return),
+            force: Some(600),
+            ..gesture_limits()
+        },
+        Some(HOME),
+        Some(standing(100, 60)),
+        None,
+        || Some((Mood::Listening, 0)),
+        move || {
+            let due = !asked && time.get() >= ms(11_000);
+            asked |= due;
+            let asked = Asked {
+                gesture: due.then_some(&TILTS),
+                touched: touched(time.get()),
+                ..Asked::default()
+            };
+            (asked, Priority::Person)
+        },
+        |glimpse| {
+            fates.extend(glimpse.gesture_fates);
+            if glimpse.hand {
+                felt.get_or_insert(seen_at.get());
+            }
+        },
+    );
     assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
-    assert!(report.peak_load[1] > 190, "it never stuck: {report:?}");
-    // It broke loose by itself. This model sticks once more as the goal slows to its end: that is no start, and is judged
-    // whole, as a finger there is.
-    if let Some((_, to)) = gave_way(&seen) {
-        assert!(to.positions[1] >= 1_970 + 45, "at its start: {to:?}");
-    }
-    assert!(seen.iter().all(|g| !g.hand), "{report:?}");
-    let (report, seen) = ran(Some((150.0, 0.0)));
-    assert!(seen.iter().any(|g| g.hand), "{report:?}");
+    assert_eq!(report.gestures, 1, "{fates:?}");
+    let ended = fates.contains(&("tilts", crate::moves::ENDED_BY_HAND));
+    assert_eq!(ended, felt.is_some(), "{fates:?}");
+    (felt, ended, report.peak_load[1])
 }
 
-/// A finger that stops the roll in the middle of a tilt is felt as soon as before: the goal goes on there too, but the roll
-/// had not stopped by itself (the laptop team's question on #13131).
+/// #13131: asked for slowly the roll sticks and breaks loose all along its way, pushing up to 232 for that with
+/// nobody near, and the act broke off as by a hand. While the pads are known to feel nobody it is none; where that isn't known,
+/// it is judged as before.
+#[test]
+fn a_roll_that_sticks_on_its_way_is_no_hand_while_the_pads_feel_nobody() {
+    let sticks = Some((47.0, 4.5));
+    let (felt, _, most) = slow_tilt(None, sticks, |_| Some(false));
+    assert!((225..=240).contains(&most), "not as it sticks: {most}");
+    assert_eq!(felt, None);
+    assert!(slow_tilt(None, sticks, |_| None).1);
+}
+
+/// What stops the roll on its way is a hand over 150 where the pads feel one or aren't known, and over 255 where they are
+/// known to feel nobody: within a fifth of a second each time.
+#[test]
+fn the_rolls_bound_for_a_hand_is_higher_only_while_the_pads_feel_nobody() {
+    let from = Duration::from_millis(12_500);
+    for (touched, load, hand) in [
+        (Some(false), 151, false),
+        (Some(false), 232, false),
+        (Some(false), 255, false),
+        (Some(false), 257, true),
+        (Some(true), 149, false),
+        (Some(true), 152, true),
+        (None, 149, false),
+        (None, 152, true),
+    ] {
+        let (felt, ..) = slow_tilt(Some(load), None, move |_| touched);
+        assert_eq!(felt.is_some(), hand, "{touched:?} {load}: {felt:?}");
+        if let Some(at) = felt {
+            let within = from..=from + Duration::from_millis(200);
+            assert!(within.contains(&at), "{touched:?} {load}: {at:?}");
+        }
+    }
+}
+
+/// The pads' word may come late or go while the roll is held on its way: it is judged by the word of each step.
+#[test]
+fn a_touch_that_comes_or_goes_while_the_roll_moves_counts_from_then_on() {
+    let ms = Duration::from_millis;
+    let (from, turns) = (ms(12_500), ms(13_000));
+    // A hand is felt by the pads half a second late, or they are heard no more.
+    for later in [Some(true), None] {
+        let word = move |now| if now < turns { Some(false) } else { later };
+        let (felt, ..) = slow_tilt(Some(200), None, word);
+        assert!(
+            felt.is_some_and(|at| at >= turns && at <= turns + ms(200)),
+            "{later:?}: {felt:?}"
+        );
+    }
+    // They say nobody only after a while: until then it is judged as with a hand there.
+    let word = move |now| (now >= turns).then_some(false);
+    let (felt, ..) = slow_tilt(Some(200), None, word);
+    assert!(felt.is_some_and(|at| at >= from && at <= from + ms(200)));
+    // Said just before, it is in time.
+    let word = move |now| (now >= from - ms(20)).then_some(false);
+    assert_eq!(slow_tilt(Some(200), None, word).0, None);
+}
+
+/// A finger that stops the roll in the middle of a tilt is felt as soon as before where the pads aren't known to feel nobody
+/// (the laptop team's question on #13131).
 #[test]
 fn a_finger_that_stops_the_roll_on_its_way_is_felt_at_once() {
     let ms = Duration::from_millis;
-    let ran = |against: Option<(Duration, Duration, f32, f32)>| {
+    let ran = |against: Option<(Duration, Duration, f32, f32)>, touched: Option<bool>| {
         let (mut lamp, mut clock) = folded(Duration::from_secs(12));
         lamp.costs = Some((ROLL, 20.0, 0.25));
         lamp.against = against;
-        let limits = Limits {
-            give_way: Some(GiveWay::Return),
-            wake: true,
-            ..Limits::folded_with(Tuning {
-                reach: [100, 80, 100, 40],
-                speed: 200,
-                servo_speed: 1_000,
-                servo_acceleration: 150,
-            })
-            .unwrap()
-        };
-        let mut seen = Vec::new();
-        let time = clock.time.clone();
-        run(
-            &mut lamp,
-            &mut clock,
-            limits,
-            Some([HOME[0], HOME[1] - 75, HOME[2]]),
-            rest_then_listen(&time),
-            |glimpse| seen.push(*glimpse),
-        );
-        seen
-    };
-    let free = ran(None);
-    let start = free
-        .iter()
-        .find(|g| clock_of(g) >= ms(6_000))
-        .unwrap()
-        .positions[1];
-    let on_its_way = free
-        .iter()
-        .find(|g| clock_of(g) >= ms(6_000) && g.positions[1].abs_diff(start) >= 20)
-        .unwrap();
-    let from = clock_of(on_its_way);
-    let seen = ran(Some((from, from + ms(2_000), 150.0, 0.0)));
-    let felt = seen.iter().find(|g| g.hand).map(clock_of);
-    assert!(
-        felt.is_some_and(|at| at >= from && at <= from + ms(200)),
-        "from {from:?}: {felt:?}"
-    );
-}
-
-/// The steps before and after the roll first let its goal come back to where it is.
-fn gave_way(seen: &[Glimpse]) -> Option<(&Glimpse, &Glimpse)> {
-    seen.windows(2)
-        .map(|two| (&two[0], &two[1]))
-        .find(|(was, is)| {
-            was.goals[1].abs_diff(is.goals[1]) > 10
-                && is.goals[1].abs_diff(is.positions[1]) <= STOOD_JITTER
-        })
-}
-
-/// A hand that lies on the head as the roll starts is felt as without `standing_push`: over its bound, before the roll
-/// breaks loose. The head's touch tells of it; where that says none, or isn't known, what the roll pushes is its own.
-#[test]
-fn a_hand_that_lies_on_the_head_as_the_roll_starts_is_felt_at_its_bound() {
-    let ms = Duration::from_millis;
-    let ran = |touched: Option<bool>| {
-        let (mut lamp, mut clock) = folded(Duration::from_secs(12));
-        lamp.costs = Some((ROLL, 20.0, 0.25));
-        lamp.sticks = Some((45.0, 4.5));
-        // Where it rests before it listens, so that it starts from a rest.
-        lamp.servos[ROLL].position = 1_970.0;
-        lamp.servos[ROLL].goal = 1_970;
-        // It lies there from long before the start, lightly.
-        lamp.against = Some((ms(3_000), ms(9_000), 30.0, 1.0));
         let limits = Limits {
             give_way: Some(GiveWay::Return),
             wake: true,
@@ -12949,36 +12952,50 @@ fn a_hand_that_lies_on_the_head_as_the_roll_starts_is_felt_at_its_bound() {
             None,
             rest_then_listen(&time),
             move || Asked {
-                still: false,
-                paused: false,
-                seen: None,
                 touched,
-                ..Asked::PAUSED
+                ..Asked::default()
             },
             |glimpse| seen.push(*glimpse),
         );
         (report, seen)
     };
-    for nobody in [None, Some(false)] {
-        let (report, seen) = ran(nobody);
-        assert!(report.peak_load[1] > 220, "it never stuck: {report:?}");
-        if let Some((_, to)) = gave_way(&seen) {
-            assert!(to.positions[1] >= 1_970 + 45, "{nobody:?}: {to:?}");
-        }
-    }
-    let (report, seen) = ran(Some(true));
-    assert!(report.eased[1] > 0, "{report:?}");
-    let (from, to) = gave_way(&seen).expect("never gave way");
-    assert!(clock_of(from) >= ms(6_000), "before the start");
-    let rested = seen.iter().find(|g| clock_of(g) >= ms(5_900)).unwrap();
-    assert_eq!(
-        to.positions[1], rested.positions[1],
-        "only once it was loose"
+    let (_, free) = ran(None, None);
+    let start = free
+        .iter()
+        .find(|g| clock_of(g) >= ms(6_000))
+        .unwrap()
+        .positions[1];
+    let on_its_way = free
+        .iter()
+        .find(|g| clock_of(g) >= ms(6_000) && g.positions[1].abs_diff(start) >= 20)
+        .unwrap();
+    let from = clock_of(on_its_way);
+    let finger = Some((from, from + ms(2_000), 150.0, 0.0));
+    let (_, seen) = ran(finger, None);
+    let felt = seen.iter().find(|g| g.hand).map(clock_of);
+    assert!(
+        felt.is_some_and(|at| at >= from && at <= from + ms(200)),
+        "from {from:?}: {felt:?}"
     );
+    // With nobody at the pads it may be the roll itself: it still gives way, far enough behind its goal, but not to a hand.
+    let (report, seen) = ran(finger, Some(false));
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert!(report.eased[1] > 0, "{report:?}");
+    assert!(seen.iter().all(|g| !g.hand), "{report:?}");
 }
 
-/// A finger that stops a roll whose goal creeps, at 20 counts a second, is felt at its bound: that goal never rested, so
-/// what the roll pushes there is no start (the laptop team's second point on #13131).
+/// The steps before and after the roll first let its goal come back to where it is.
+fn gave_way(seen: &[Glimpse]) -> Option<(&Glimpse, &Glimpse)> {
+    seen.windows(2)
+        .map(|two| (&two[0], &two[1]))
+        .find(|(was, is)| {
+            was.goals[1].abs_diff(is.goals[1]) > 10
+                && is.goals[1].abs_diff(is.positions[1]) <= STOOD_JITTER
+        })
+}
+
+/// A finger that stops a roll whose goal creeps, at 20 counts a second, is felt at its bound where the pads aren't
+/// known to feel nobody (the laptop team's second point on #13131).
 #[test]
 fn a_finger_that_stops_a_creeping_roll_is_felt_at_its_bound() {
     let ms = Duration::from_millis;
@@ -13019,81 +13036,6 @@ fn a_finger_that_stops_a_creeping_roll_is_felt_at_its_bound() {
         felt.is_some_and(|at| at >= over && at <= over + ms(200)),
         "over at {over:?}: {felt:?}"
     );
-}
-
-/// Only a goal unchanged for half a second is a rest: from there a start's own push comes off, and from a goal that creeps,
-/// however slowly down to 4 counts a second, none does. A hand that is there ends it, until the next rest.
-#[test]
-fn a_joint_starts_from_rest_only_where_its_goal_stood_half_a_second() {
-    // 100 steps with its goal going one count on every `every` steps, or standing (0), the joint 1 behind; then the goal
-    // goes on and the joint stays where it is, its load rising by 4.5 a count.
-    let taken = |every: usize, rested: usize, touched_at: Option<usize>| {
-        let mut start = Start::default();
-        let (mut goal, mut at) = (2_000u16, 1_999u16);
-        let mut time = Duration::ZERO;
-        let mut reads: Reads = [(time, at); 5];
-        let mut step = |start: &mut Start, goal, at, load, hand| {
-            time += TICK;
-            reads.rotate_right(1);
-            reads[0] = (time, at);
-            start.own_push((at, load), goal, &reads, hand, STANDING_PUSH[1])
-        };
-        for n in 1..=rested {
-            if every > 0 && n % every == 0 {
-                (goal, at) = (goal + 1, at + 1);
-            }
-            assert_eq!(step(&mut start, goal, at, 20, false), 0, "at rest");
-        }
-        (1..=20u16)
-            .map(|on| {
-                let hand = touched_at == Some(usize::from(on));
-                step(&mut start, goal + on, at, 20 + on * 9 / 2, hand)
-            })
-            .collect::<Vec<_>>()
-    };
-    assert_eq!(*taken(0, 100, None).last().unwrap(), 90);
-    // Its goal stood for 80 ms, as it once was enough, and for just under half a second.
-    assert!(taken(0, 5, None).iter().all(|push| *push == 0));
-    assert!(taken(0, 25, None).iter().all(|push| *push == 0));
-    // 50, 25, 10 and 4 counts a second.
-    for every in [1, 2, 5, 12] {
-        let taken = taken(every, 100, None);
-        assert!(taken.iter().all(|push| *push == 0), "{every}: {taken:?}");
-    }
-    let touched = taken(0, 100, Some(10));
-    assert!(
-        touched[8] > 0 && touched[9..].iter().all(|push| *push == 0),
-        "{touched:?}"
-    );
-}
-
-/// The roll's reads as it broke loose with nobody near (lamp-52e6, 29 Dec, 9:10:01): its goal and its load, standing at 1,949.
-#[test]
-fn a_standing_joints_own_push_is_what_rose_as_its_goal_went_ahead() {
-    let left = |at: u16, goal: u16, then: (u16, u16), load: u16| {
-        let (goal_then, load_then) = then;
-        let stood = Stood {
-            at,
-            goal: goal_then,
-            load: load_then,
-        };
-        load - standing_push((at, load), goal, stood, STANDING_PUSH[1])
-    };
-    for (goal, load) in [(1_957, 44), (1_976, 116), (1_986, 160), (1_999, 200)] {
-        assert!(
-            left(1_949, goal, (1_950, 24), load) <= 150,
-            "{goal}: {load}"
-        );
-    }
-    // Its goal stays, or comes back toward it: whatever it reads there is not its own start.
-    assert_eq!(left(2_000, 2_030, (2_030, 20), 200), 200);
-    assert_eq!(left(2_000, 2_010, (2_030, 20), 200), 200);
-    // The same to the other side, and never more than was measured.
-    assert_eq!(left(2_000, 1_980, (2_000, 20), 200), 110);
-    assert_eq!(left(2_000, 1_900, (2_000, 20), 300), 195);
-    // A hand that pressed on it already stays a hand, however far its goal goes.
-    assert_eq!(left(2_000, 2_060, (2_000, 160), 160), 160);
-    assert_eq!(left(2_000, 2_060, (2_000, 160), 200), 160);
 }
 
 /// What a joint's own motion costs it: turning, and getting faster. By the real time, and only toward its goal: a hand's

@@ -1,21 +1,31 @@
-//! Whether a hand is on the lamp's head, for what its joints' loads are judged
-//! by (`docs/body.md`, "What the roll pushes before it starts"): the kept value
-//! of `controls/touch_state`, looked at ten times a second, as often as
+//! Whether a hand is on the lamp's head, for the bound its roll is judged by
+//! (`docs/body.md`, "What the roll pushes by itself"): the kept value of
+//! `controls/touch_state`, looked at ten times a second, as often as
 //! pai-controls says it.
 
 use pai_bus::Bus;
-use pai_msgs::TouchState;
+use pai_msgs::{TouchSource, TouchState};
 
 const LOOK_EVERY_US: u64 = 100_000;
 
-/// The touch as last said; None when nothing fresh and valid says it.
-pub(crate) fn read(bus: &Bus) -> Option<bool> {
+/// The touch as last said; None when nothing fresh says it.
+pub(crate) fn read(bus: &Bus) -> Option<TouchState> {
     bus.latest(TouchState::TOPIC)
         .ok()
         .flatten()
         .filter(|message| !message.expired)
         .and_then(|message| message.parse::<TouchState>().ok())
-        .and_then(|state| crate::unseat_in::touched(&state))
+}
+
+/// Whether a hand is on the head or the button. Nobody only where the head's
+/// pads say so and no button is silent: a pad that can't be read may have a
+/// hand on it, so that is not known.
+fn felt(state: &TouchState) -> Option<bool> {
+    let touched = crate::unseat_in::touched(state)?;
+    let says = |of| state.sources.iter().find(|source| source.source == of);
+    let nobody = says(TouchSource::Head).is_some_and(|head| head.active.is_some())
+        && says(TouchSource::Primary).is_none_or(|button| button.active.is_some());
+    (touched || nobody).then_some(touched)
 }
 
 /// The body's end of it on the bus.
@@ -42,7 +52,7 @@ impl TouchIn {
             .is_none_or(|at| now_us.saturating_sub(at) >= LOOK_EVERY_US)
         {
             self.looked_us = Some(now_us);
-            self.touched = read(&self.bus);
+            self.touched = read(&self.bus).as_ref().and_then(felt);
         }
         self.touched
     }
@@ -53,6 +63,25 @@ mod tests {
     use super::*;
     use crate::unseat_in::tests::state;
     use std::time::Duration;
+
+    #[test]
+    fn nobody_is_known_only_where_every_pad_says_so() {
+        assert_eq!(felt(&state(Some(false), Some(false))), Some(false));
+        assert_eq!(felt(&state(Some(true), None)), Some(true));
+        assert_eq!(felt(&state(None, Some(true))), Some(true));
+        assert_eq!(felt(&state(Some(false), None)), None);
+        assert_eq!(felt(&state(None, Some(false))), None);
+        let without = |gone| {
+            let mut state = state(Some(false), Some(false));
+            state.sources.retain(|source| source.source != gone);
+            felt(&state)
+        };
+        assert_eq!(without(TouchSource::Head), None, "no pads on this lamp");
+        assert_eq!(without(TouchSource::Primary), Some(false));
+        let mut off = state(Some(false), Some(false));
+        off.enabled = false;
+        assert_eq!(felt(&off), None);
+    }
 
     #[test]
     fn a_hand_on_the_head_is_known_while_it_is_said_and_unknown_once_that_is_old() {
