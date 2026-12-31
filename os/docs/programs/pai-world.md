@@ -124,7 +124,7 @@ Only `happened` and `signals` hold words: `signals` has the line somebody is say
 
 | It answers | Asked by |
 |---|---|
-| `world/ask` | – |
+| `world/ask` | `pai-hear` |
 
 | It asks | Answered by |
 |---|---|

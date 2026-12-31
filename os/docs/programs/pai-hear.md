@@ -55,6 +55,7 @@ The [turn-end child](pai-turn-end.md) reads audio over a pipe. The room micropho
 |---|---|
 | `ears/somebody` | `pai-ears` |
 | `voices/whose` | `pai-same-voice` |
+| `world/ask` | `pai-world` |
 
 ## Its code and tests
 

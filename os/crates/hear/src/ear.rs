@@ -7,6 +7,7 @@ use crate::{
     address::Address,
     again::{Again, Coming},
     asleep::{Asleep, Slept},
+    by_the_world::ByTheWorld,
     care::Care,
     line::{Lines, Read},
     opened::Door,
@@ -93,7 +94,12 @@ pub(crate) fn log(line: &str) {
 }
 
 /// Subscribes to what one writer alone may say. Off Linux no kernel names a writer, and a test is no service.
-fn from(bus: &Bus, topic: &str, of: &str, writers: &'static [Writer]) -> io::Result<Subscriber> {
+pub(crate) fn from(
+    bus: &Bus,
+    topic: &str,
+    of: &str,
+    writers: &'static [Writer],
+) -> io::Result<Subscriber> {
     if cfg!(all(target_os = "linux", not(test))) {
         bus.subscribe_from(topic, NAME, of, writers)
     } else {
@@ -1619,6 +1625,10 @@ pub fn serve(
     let mut talk_until: Option<Instant> = None;
     // Kept, and said by programs that end once they have: nobody there to check.
     let mut language = bus.subscribe_typed(SetupLanguage::TOPIC, NAME, SetupLanguage::TYPE)?;
+    // Beside it, for one build, what the world says of it. Two of these on one lamp are being compared: one asks.
+    let mut by_the_world = (topics.line == HearingLine::TOPIC)
+        .then(|| ByTheWorld::begin(bus))
+        .transpose()?;
     let whole = Whole::new(&services.whole)?.and_in(services.also.as_deref());
     let (tells, told) = mpsc::unbounded_channel();
     let somebody = {
@@ -1734,7 +1744,13 @@ pub fn serve(
                 && set.check().is_ok()
             {
                 ear.speaks(&set)?;
+                if let Some(world) = &mut by_the_world {
+                    world.set(&set);
+                }
             }
+        }
+        if let Some(world) = &mut by_the_world {
+            world.look();
         }
         while let Some(message) = world.recv(Duration::ZERO)? {
             if let Ok(state) = message.parse::<WorldState>() {
@@ -1915,6 +1931,7 @@ pub fn serve(
         if reported.is_none_or(|at| at.elapsed() >= REPORT) {
             reported = Some(Instant::now());
             let sound = heard_at.is_some_and(|at| at.elapsed() < GateSenses::LASTS);
+            let by_the_world = by_the_world.as_ref().map_or("", ByTheWorld::stands);
             let how = Diagnostic::new(Level::Ok, NAME, "")
                 .with("sound", if sound { "comes" } else { "none" })
                 .with("senses", if open { "open" } else { "shut" })
@@ -1922,7 +1939,8 @@ pub fn serve(
                 .with("by_a_word", ear.counts.words)
                 .with("unread", ear.counts.unread)
                 .with("read_again", ear.counts.again)
-                .with("sound_lost", ear.counts.lost);
+                .with("sound_lost", ear.counts.lost)
+                .with("language", by_the_world);
             let _ = health.publish_json(monotonic_us(), &how);
         }
     }

@@ -29,6 +29,8 @@ not decide who should answer or whether to stop the speaker.
 | `relay/near` | `pai-cloud` | where the relay has a nearer server for speech to text (contract 0.309, below) |
 | `setup/language` | `pai-setup` | the language the owner chose: every line from the next on is heard in it, with no new start, and in any but English by Nova alone ("How a line goes", 2). None chosen, or English: what the settings file names (`stt_language`), or English. A second one spoken in the home stands in the settings file for now (`stt_also`): a line that is read whole is then read in both side by side, and the surer reading, by the mean over its own words, is the line; at a tie the first. The other goes along as `other_reading` for whoever judges it, and words of self-harm count in either. A line nobody calls is read once, as ever |
 
+**The language stands in the world too** (its part `me`, [0.593](contract/0.593.md)), and for one build `pai-hear` reads both ways (`by_the_world.rs`): the setting's own topic decides, and the journal says what the world said, how long after the start, and whether it is the same; its health line has that as `language`. A world that says nothing, or knows no language, isn't "none chosen": the one that was known goes on.
+
 ## What it says
 
 | Topic | When |
