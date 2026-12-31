@@ -4,7 +4,7 @@
     python3 -B -I slow.py [--journal FILE]... [--split HH:MM]... [--from HH:MM] [--to HH:MM] RUN...
 
 RUN: a folder with bus.jsonl(.gz), a line {"t": topic, "at": unix ms, "b": body}, or a file of `pai-bus record`. FILE: `journalctl -o short-unix`
-of `pai-mind` and `pai-speak` for the same time (or `short-iso-precise`); without it the parts marked * stay together. `--split`: when a new
+of `pai-mind` and `pai-speak` for the same time (or `short-iso-precise`, or the ordinary one, whose whole seconds are up to 1 s early); without it the parts marked * stay together. `--split`: when a new
 build came on the lamp; each stretch is told by itself. It prints counts, times and line ids: no word anybody said, no name, no place.
 
 The parts, each from the end of the one before:
@@ -60,7 +60,34 @@ def rows(name):
         sys.exit(f"{name}: not one row of {', '.join(WANTED)} in it")
 
 
-def journal(names):
+def when(text, near):
+    """When a line of a journal was written, in unix ms: `short-unix`, an ISO date, or the ordinary "Dec 31 06:19:03", which has no year and is told by the one that lies nearest to `near`. None where it has none of them."""
+    head = text.split(" ", 1)[0]
+    try:
+        return float(head) * 1000 if re.fullmatch(r"\d+\.\d+", head) else datetime.datetime.fromisoformat(re.sub(r"([+-]\d\d)(\d\d)$", r"\1:\2", head)).timestamp() * 1000
+    except ValueError:
+        pass
+    found = re.match(r"([A-Z][a-z]{2}) +(\d+) (\d\d:\d\d:\d\d(?:\.\d+)?) ", text)
+    if not found or near is None:
+        return None
+    year = datetime.datetime.fromtimestamp(near / 1000, ZONE).year
+    kind = "%Y %b %d %H:%M:%S" + (".%f" if "." in found[3] else "")
+    some = []
+    for one in (year - 1, year, year + 1):
+        try:
+            some.append(datetime.datetime.strptime(f"{one} {found[1]} {found[2]} {found[3]}", kind).replace(tzinfo=ZONE).timestamp() * 1000)
+        except ValueError:
+            continue
+    return min(some, key=lambda at: abs(at - near), default=None)
+
+
+def missing(told, topics):
+    """What a record has not one row of, told aloud: without `call/pause` "another voice in the line" was 0 where it was 3 (tests-9674 on #13270, 31 Dec)."""
+    gone = [topic for topic in topics if topic not in {topic for _, topic, _ in told}]
+    return [f"**NOT IN THIS RECORD: {', '.join(gone)}.** Whatever is read from it stands as 0 below and isn't counted.", ""] if gone else []
+
+
+def journal(names, near=None):
     """What the mind told of each line, by its id, and each request of the voice: (when it began, ms to its first sound)."""
     mind, voice = {}, []
     for name in names:
@@ -72,12 +99,10 @@ def journal(names):
                     mind.setdefault(line, tuple(int(one) if one else None for one in (asked, begun, first)))
                     continue
                 found = VOICE.search(text)
-                head = text.split(" ", 1)[0]
                 if not found:
                     continue
-                try:
-                    over = float(head) * 1000 if re.fullmatch(r"\d+\.\d+", head) else datetime.datetime.fromisoformat(head).timestamp() * 1000
-                except ValueError:
+                over = when(text, near)
+                if over is None:
                     continue
                 parts = [int(one) if one else None for one in found.groups()]
                 if None not in parts[:3]:
@@ -192,7 +217,7 @@ def main():
     asks.add_argument("runs", nargs="+")
     args = asks.parse_args()
     told = [row for run in args.runs for row in rows(run)]
-    every = {one["line"]: one for one in answers(told, *journal(args.journal))}
+    every = {one["line"]: one for one in answers(told, *journal(args.journal, told[-1][0] if told else None))}
     every = sorted(every.values(), key=lambda one: one["at"])
     if not every:
         had = collections.Counter(topic for _, topic, _ in told)

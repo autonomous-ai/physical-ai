@@ -23,11 +23,12 @@ The parts here, each from the end of the one before:
   voice       in the voice, all else: its turn, the maker of the sound, the loudspeaker
 Apart: those in which somebody else talked, in the line or in another one, between its beginning and the first sound, and those in which nobody did. Means add up, middles don't: so the table has the mean of each part, and what the middle and nine in
 ten of the whole would be if that part were gone.
-With the mind's journal (`-o short-unix`), `words` is laid out once more, for the answers it has: its zero is the moment the answer began in the mind, and not
+With the mind's journal (`-o short-unix` is best; by the ordinary one, in whole seconds, "before it begins" is up to 1 s short and "to the voice" as much long), `words` is laid out once more, for the answers it has: its zero is the moment the answer began in the mind, and not
 the verdict, so what the mind waits for before it begins stands apart."""
 import argparse
 import bisect
 import collections
+import datetime
 import json
 import os
 import re
@@ -47,21 +48,24 @@ A_TALK = 25_000  # Builder 4's, #13122 8180634430.
 LASTS = 500  # `hearing/turn` is said again every 100 ms while a line is open
 
 
-MIND = re.compile(r"^(\d+\.\d+) .*pai-mind: line (\S+): [a-z_ ]+; first words (\d+) ms, the end (\d+) ms after it came; \d+ acts; model 1: asked at (\d+) ms, begun at (\d+) ms")
+MIND = re.compile(r"pai-mind: line (\S+): [a-z_ ]+; first words (\d+) ms, the end (\d+) ms after it came; \d+ acts; model 1: asked at (\d+) ms, begun at (\d+) ms")
 # What it waited for and read before the model was asked, each by the name the program gives it.
 NAMED = re.compile(r"pai-mind: (reads|waits) for (\S+): (.+)$")
 IN_THE_MIND = ("before it begins", "reads", "the model", "to its first words", "to the voice")
 
 
-def journal(names):
-    """By line: when its answer began in the mind (unix ms), and from there to the ask, to the model's first piece, to the first words."""
+def journal(names, near=None):
+    """By line: when its answer began in the mind (unix ms), and from there to the ask, to the model's first piece, to the first words. `near`: a time of the record, for a journal without a year."""
     lines = {}
     for name in names:
         with slow.opened(name) as file:
             for text in file:
-                if found := MIND.search(text):
-                    at, line, first, end, asked, begun = found.groups()
-                    lines.setdefault(line, (float(at) * 1000 - int(end), int(asked), int(begun), int(first)))
+                if (found := MIND.search(text)) and (at := slow.when(text, near)) is not None:
+                    line, first, end, asked, begun = found.groups()
+                    lines.setdefault(line, (at - int(end), int(asked), int(begun), int(first)))
+    if names and not lines:
+        # The whole table was simply not there, and nobody was told (31 Dec, #13270).
+        sys.exit(f"{', '.join(names)}: not one answer of pai-mind in it whose time can be read")
     return lines
 
 
@@ -372,6 +376,7 @@ def main(argv):
     asks.add_argument("runs", nargs="+")
     args = asks.parse_args(argv)
     told = [row for run in args.runs for row in slow.rows(run) if args.begins <= slow.clock(row[0])[:5] < args.ends]
+    print("\n".join(slow.missing(told, slow.WANTED)))
     said, silent = lay_out(told)
     if args.lines:
         wanted = lines_of(args.lines)
@@ -383,8 +388,10 @@ def main(argv):
     for name, some in groups(said):
         print("\n".join(tell(name, some)))
     print("\n".join(by_how(said)))
-    minds = journal(args.journal)
+    minds = journal(args.journal, told[-1][0] if told else None)
     laid = [(one, in_the_mind(one, minds[one["line"]])) for one in said if one["line"] in minds]
+    if args.journal and not laid:
+        print("**THE JOURNAL HAS NONE OF THESE ANSWERS: is it of the same minutes?**\n")
     if laid:
         print(f"## `words` in the mind, of the {len(laid)} answers whose journal is there\n\n| ms | " + " | ".join(IN_THE_MIND) + " |\n|---|" + "---:|" * len(IN_THE_MIND))
         for what, some in (("mean", None), ("the middle", 0.5), ("nine in ten", 0.9)):
@@ -451,6 +458,23 @@ def test():
         file.write(f"{(base + 24_500) / 1000:.3f} lamp pai-mind[1]: pai-mind: line c: whole; first words 400 ms, the end 1500 ms after it came; 0 acts; model 1: asked at 50 ms, begun at 300 ms, done at 900 ms\n")
         file.flush()
         assert [round(ms) for ms in in_the_mind(said[1], journal([file.name])["c"])] == [100, 50, 250, 100, 200]
+        # The same line under each date a journal may have; and one that has none of them stops the count.
+        behind, moment = "lamp pai-mind[1]: pai-mind: line c: whole; first words 400 ms, the end 1500 ms after it came; 0 acts; model 1: asked at 50 ms, begun at 300 ms, done at 900 ms\n", datetime.datetime.fromtimestamp((base + 24_500) / 1000, slow.ZONE)
+        for head, late in ((moment.isoformat(), 0), (moment.strftime("%Y-%m-%dT%H:%M:%S%z"), 500), (moment.strftime("%b %d %H:%M:%S"), 500), (moment.strftime("%b %d %H:%M:%S.%f"), 0)):
+            with tempfile.NamedTemporaryFile("w", suffix=".txt") as other:
+                other.write(f"{head} {behind}")
+                other.flush()
+                began = journal([other.name], base)["c"][0]
+                assert 0 <= base + 23_000 - began <= late + (base % 1000 + 1_000 if late else 1), (head, base + 23_000 - began)
+        with tempfile.NamedTemporaryFile("w", suffix=".txt") as other:
+            other.write(f"yesterday {behind}")
+            other.flush()
+            try:
+                journal([other.name], base)
+            except SystemExit as why:
+                assert "whose time can be read" in str(why)
+            else:
+                raise AssertionError("a journal without a date passed")
         file.write("1.0 lamp pai-mind[1]: pai-mind: reads for c: world 2 ms, memory 190 ms\n1.0 lamp pai-mind[1]: pai-mind: waits for c: the talk begun 0 ms, their answer 0 ms, the rest 3950 ms, not to be heard 0 ms\n")
         file.flush()
         named = by_name([file.name])
@@ -498,6 +522,8 @@ def test():
     # Of ten the ninth is the shortest that nine in ten don't exceed.
     assert slow.middle([3_900] * 9 + [5_100], 0.9) == 3_900 and slow.middle([3_900] * 8 + [5_100] * 2, 0.9) == 5_100 and slow.middle(list(range(58)), 0.9) == 52
     assert "| by the words, a first line | 1 |" in "\n".join(by_how([one]))
+    assert "NOT IN THIS RECORD: hearing/x" in slow.missing(told, ("hearing/line", "hearing/x"))[0] and slow.missing(told, ("hearing/line",)) == []
+    assert slow.when("Jan 1 00:00:01 lamp x", 1_798_736_300_000) - 1_798_736_401_000 == 0, slow.when("Jan 1 00:00:01 lamp x", 1_798_736_300_000)
     print("ok")
 
 
