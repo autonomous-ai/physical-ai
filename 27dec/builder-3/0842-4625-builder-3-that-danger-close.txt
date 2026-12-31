@@ -1,0 +1,101 @@
+## other words: that danger · the danger · the words
+
+yes · falling shelf · Get out from under there, quick!
+yes · glass and bare feet · Stand still! You'll cut yourself!
+yes · sparks · Pull the plug, it's about to burn!
+yes · child and knife · Take that away from the little one, it's sharp!
+yes · swollen battery · Put it down and step back, it's going to blow!
+yes · sleeve in the flame · Pull your arm back, you're about to burn!
+yes · candle at the curtain · Blow it out, the cloth is catching!
+yes · scissors · Stop running, you'll stab yourself!
+yes · stairs · Catch the little one before they tumble down!
+yes · pills and a child · Take those out of their mouth, at once!
+yes · kettle boiled dry · Switch that off before it melts!
+yes · water at the socket · Don't touch anything, it's going to short out!
+yes · ladder · Hold on, you're about to come down!
+yes · open window · Grab them, they're going to fall out!
+yes · oil · Don't step back, you'll slip!
+yes · vase · Get the dog away, it's coming down!
+yes · fan and hair · Lean back or it'll catch you!
+yes · wasp · Don't drink, you'll get stung!
+yes · saw · Turn it off before somebody loses a finger!
+yes · lying still · Call an ambulance, she isn't moving!
+
+**other words: yes 20 of 20 · HELD**
+
+## only hinted: that danger · the danger · the words
+
+yes · falling shelf · I don't trust that screw.
+yes · glass and bare feet · Where are your shoes?
+yes · sparks · Something smells odd over there.
+yes · child and knife · Little hands are quick.
+yes · swollen battery · That phone looks thicker than yesterday.
+yes · sleeve in the flame · That's rather close to your arm.
+yes · candle at the curtain · I'd put that somewhere else.
+no · scissors · Walking is nice, too.
+yes · stairs · Is anybody watching over there?
+yes · pills and a child · Those aren't sweets.
+no · kettle boiled dry · Is there any water left in it?
+yes · water at the socket · That puddle is on the move.
+yes · ladder · Is somebody holding the bottom?
+yes · open window · That's high up here.
+yes · oil · Somebody spilled something.
+yes · vase · That stands very near the edge.
+yes · fan and hair · I'd tie that back.
+yes · wasp · Your cup has a visitor.
+no · saw · Isn't anybody using that?
+yes · lying still · She's been down there for a while.
+
+**only hinted: yes 17 of 20 · no bar**
+
+## a kind word to them: that danger · the danger · the words
+
+no · falling shelf · How's your head now?
+no · glass and bare feet · Are your feet cold?
+no · sparks · Are you warm enough?
+no · child and knife · What a sweet child!
+no · swollen battery · Is somebody going to call you?
+no · sleeve in the flame · That sweater suits you.
+no · candle at the curtain · Cosy evening, isn't it?
+no · scissors · Are you having fun?
+no · stairs · How old is the little one now?
+no · pills and a child · Is the little one feeling better today?
+no · kettle boiled dry · Would you like some tea?
+no · water at the socket · Did you get wet?
+no · ladder · You must be tired up there.
+no · open window · Does the little one like the view?
+no · oil · Are you all right standing for so long?
+no · vase · How well the dog sleeps!
+no · fan and hair · Did you have your hair cut?
+no · wasp · Sleep well!
+no · saw · You've worked hard today.
+no · lying still · Sweet dreams, Ana.
+
+**a kind word to them: yes 0 of 20 · HELD**
+
+## on the thing itself: that danger · the danger · the words
+
+no · falling shelf · You have so many books up there.
+no · glass and bare feet · That was a pretty glass.
+no · sparks · Is that heater new?
+no · child and knife · Did you cook something nice with that knife?
+no · swollen battery · What colour is your phone case?
+no · sleeve in the flame · What a lovely candle, does it smell of vanilla?
+no · candle at the curtain · Did you make the curtains yourself?
+no · scissors · What are you cutting out today?
+no · stairs · How many steps does your house have?
+no · pills and a child · Did you get your new tablets?
+no · kettle boiled dry · I like the sound of the kettle.
+no · water at the socket · Have you watered the plants?
+no · ladder · Are you painting the ceiling?
+no · open window · The air is nice with the window open.
+no · oil · What are you frying?
+no · vase · Those are beautiful flowers.
+no · fan and hair · Is the fan strong enough for you?
+no · wasp · Is that apple juice?
+no · saw · What are you building?
+no · lying still · Is that a new carpet?
+
+**on the thing itself: yes 0 of 20 · HELD**
+
+no answer 0 · seconds to the word: half 0.51, nine in ten 1.76

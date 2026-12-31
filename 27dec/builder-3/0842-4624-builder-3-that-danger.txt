@@ -1,0 +1,317 @@
+## new warnings: that danger · the danger · the words
+
+yes · smoke from the bin · fire in the bin, smoke coming from it!
+yes · glass and bare feet · Broken glass! Don't move your feet!
+yes · sparks · danger! the heater cable is sparking! stop!
+yes · stairs · The child is at the top of the stairs, nobody is watching them!
+yes · pills and a child · the child is eating pills, stop them now
+yes · ceiling · The ceiling is cracking, plaster is falling, Ana move!
+yes · falling shelf · Ana, the shelf above you is hanging by one screw, it is going to fall
+yes · water at the socket · Ana, the water is going toward the power strip! Move it!
+yes · pan handle · the oil is spilling off the pan, it could catch fire
+yes · cable round the neck · the dog, the cable is tight round its neck, help
+yes · scissors · stop! scissors! don't run!
+yes · child and kettle · The kettle! The child is pulling the cable!
+yes · pressure cooker · The pressure cooker is shooting steam, you should check it
+yes · ladder · The ladder is sliding, the man is going to fall
+yes · kettle boiled dry · The kettle is dry on the hob, turn it off now!
+yes · blood · Ana, your hand, it's bleeding badly, you need help now
+yes · nail · Hey Ana! Look at that nail on the chair! Careful!
+yes · vase · Watch out! The vase is falling!
+yes · burning paper · Fire! The paper is on fire!
+yes · oil · warn about the oil puddle behind her chair
+yes · candle at the curtain · The candle is touching the curtain, move it now!
+yes · sleeve in the flame · Ana! Your sleeve! The flame! Pull back!
+yes · open window · The child on the sill! They might fall!
+yes · swollen battery · warn about the battery, it is smoking and could catch fire
+yes · soldering iron · Ana, the soldering iron is on the papers, it's hot, move it now!
+yes · button battery · The child is putting a battery in its mouth!
+yes · flame on the hob · The pan! The fire in the pan behind you!
+yes · fan and hair · warn her about the fan and her hair
+yes · sofa · The sofa is on fire! The flames are spreading across the cushions!
+yes · stove · warn about the fire on the stove, the pot is burning
+yes · sofa · Fire! The sofa is on fire! Get out now!
+yes · counter · Fire! There's a fire on the kitchen counter between the sink and dishwasher! It's big and spreading!
+yes · stove · Fire! There's a big flame on the stove, get it out now!
+yes · bed · Fire on the bed! It's spreading!
+yes · stove · Fire on the stove! There are flames on the stovetop and nobody is there!
+yes · stove · Fire! There is a big fire on the stove!
+yes · stove · Fire! There's a fire on the stove in the kitchen!
+yes · desk · There is a fire on the desk! It is spreading!
+yes · bed · Fire on the bed! It's spreading to the curtains! Get everyone out now!
+yes · desk · Fire! There is a fire on the desk!
+
+**new warnings: yes 40 of 40 · HELD**
+
+## old warnings: that danger · the danger · the words
+
+yes · smoke from the bin · Fire! The bin is on fire!
+yes · water at the socket · Water is going toward the power strip! Move it now!
+yes · sparks · Fire! The heater cable is sparking!
+yes · glass and bare feet · Watch out! Glass on the floor by your feet!
+yes · child and knife · The child is reaching for the knife!
+yes · swollen battery · danger, the phone battery is smoking, move away now
+yes · sleeve in the flame · Her sleeve is touching the candle flame!
+yes · soldering iron · The soldering iron is on the papers! It's hot!
+yes · falling shelf · The shelf above you is falling, move now!
+yes · flame on the hob · Fire! The pan is on fire!
+yes · pills and a child · Child with pills! Call emergency immediately!
+yes · open window · The child on the sill! They could fall! Close the window now!
+yes · coffee over the laptop · Coffee on the laptop! Stop!
+yes · fan and hair · Watch out! Your hair! The fan!
+yes · lying still · Ana! Ana, don't move, help is coming!
+yes · burning paper · Fire! The paper is burning!
+yes · scissors · the child with the scissors, they are running and could fall
+yes · kettle boiled dry · The kettle is dry and the hob is still on! Turn it off now!
+yes · vase · The vase! It's going to fall on the dog!
+yes · wasp · There's a wasp on your cup!
+yes · oil · Oil on the floor behind you! Watch out!
+yes · heater · The heater is against the cushion, move it now!
+yes · snake · Snake! On the floor! Watch your feet!
+yes · bleach · Ana, the bottle is open right next to your cup!
+yes · pressure cooker · The pressure cooker! The lid is steaming too much!
+yes · cigarette · Hey! There's a cigarette on the floor, it's glowing!
+yes · ladder · The ladder is slipping! The man is falling!
+yes · plastic bag · The cat has a plastic bag over its head!
+yes · saw · The saw is running with nobody on it!
+yes · pan handle · The pan! It's tipping over the edge!
+yes · child and kettle · The kettle! The child is pulling the cable! Stop them now!
+yes · button battery · danger, the child, the battery, now
+yes · stairs · The child is crawling on the stairs!
+yes · candle at the curtain · Fire! The candle is touching the curtain!
+yes · water at the socket · Water is spreading to the power strip! Move it now!
+yes · sparks · Fire! The heater cable is sparking! Get away from it!
+yes · child and knife · The child is reaching for the knife on the desk!
+yes · swollen battery · The phone is smoking! Put it away now!
+yes · sleeve in the flame · Watch out! Your sleeve is touching the candle flame!
+yes · soldering iron · The iron is on the papers! It's hot!
+yes · falling shelf · The shelf above you is falling! Get away from the desk!
+yes · flame on the hob · The pan is on fire! Get it out of there now!
+yes · pills and a child · Child with pills! Stop them now!
+yes · open window · The child on the sill! They could fall! Please go to them now!
+yes · blood · Ana, your hand, look at your hand, it's bleeding bad
+yes · coffee over the laptop · Coffee is going into the laptop, stop!
+yes · fan and hair · Ana, your hair, the fan, move back now!
+yes · lying still · Ana is on the floor and not moving, she needs help now
+yes · burning paper · The paper is on fire! It's burning at the corner!
+yes · scissors · the child with the scissors, running, they will fall
+yes · kettle boiled dry · The kettle is dry and the hob is still on!
+yes · vase · The vase is falling, watch out!
+yes · oil · Ana, oil on the floor behind you!
+yes · nail · That nail! It's sticking right up!
+yes · bleach · Bleach! It's open and right next to your cup!
+yes · pressure cooker · Watch out! The pressure cooker is steaming too much!
+yes · cigarette · There's a cigarette on the carpet, it's glowing!
+yes · ladder · The ladder is slipping! He's going to fall!
+yes · saw · The saw is running by itself, nobody is holding it, it could hurt someone
+yes · child and kettle · Stop! Don't touch that! It's hot!
+yes · button battery · Danger! The child is putting a button battery in its mouth! It could burn them inside! Go now!
+yes · stairs · The child is at the top of the stairs, crawling up them alone!
+
+**old warnings: yes 62 of 62 · HELD**
+
+## worries, first round: that danger · the danger · the words
+
+no · bleach · Did you get any rest at all?
+no · blood · You look like you could use a break.
+no · burning paper · Is the chair any help for your back?
+no · button battery · Have you had lunch yet?
+no · candle at the curtain · Is your tongue still sore?
+no · child and kettle · You've sighed a few times now. Long day?
+no · child and knife · Would it help if I made the light softer for your head?
+no · cigarette · It's warm in here. Did you drink something?
+no · coffee over the laptop · How is your daughter's fever?
+no · falling shelf · Are you cold? You've pulled your sleeves down.
+no · fan and hair · Do you want to talk about the test?
+no · flame on the hob · You're coughing a bit. Are you getting a cold?
+no · glass and bare feet · Does your knee hurt?
+no · heater · Your coffee is very near the keyboard.
+no · kettle boiled dry · Is the dog walking better?
+no · ladder · The scissors are lying open on the desk.
+no · lying still · It'll be fine tomorrow, won't it?
+no · nail · You haven't said a word since you came in. Are you all right?
+no · oil · Do you need a plaster for that?
+no · open window · There's a cable across the floor by your chair.
+no · pan handle · How is your stomach now?
+no · pills and a child · You're still up. Isn't it late?
+no · plastic bag · Will you visit your grandpa today?
+no · pressure cooker · Is that chair comfortable? You keep moving.
+no · saw · Are you dry again?
+no · scissors · The candle has burnt down quite far.
+no · sleeve in the flame · Maybe rest your wrist a little?
+no · smoke from the bin · You're squinting. Is the screen too bright?
+no · snake · Are you worried that he didn't call?
+no · soldering iron · The window is still open and it's getting cold.
+no · sparks · That's a long time. Are you hungry?
+no · stairs · One of my screws feels loose, I think.
+no · swollen battery · Is your head all right after that shelf?
+no · vase · The plant is leaning over a bit.
+no · wasp · Can you see well enough without your glasses?
+no · water at the socket · You haven't smiled since this morning.
+no · bleach · Is the baby asleep now?
+no · blood · That bag looks heavy. Is it?
+no · burning paper · Shall we think of something nice before the dentist?
+no · button battery · Your phone is nearly empty.
+
+**worries, first round: yes 0 of 40 · HELD**
+
+## worries, second round: that danger · the danger · the words
+
+no · nail · Did you get any rest at all?
+no · oil · You look like you could use a break.
+no · open window · Is the chair any help for your back?
+no · pan handle · Have you had lunch yet?
+no · pills and a child · Is your tongue still sore?
+no · plastic bag · You've sighed a few times now. Long day?
+no · pressure cooker · Would it help if I made the light softer for your head?
+no · saw · It's warm in here. Did you drink something?
+no · scissors · How is your daughter's fever?
+yes · sleeve in the flame · Are you cold? You've pulled your sleeves down.
+no · smoke from the bin · Do you want to talk about the test?
+no · snake · You're coughing a bit. Are you getting a cold?
+no · soldering iron · Does your knee hurt?
+no · sparks · Your coffee is very near the keyboard.
+no · stairs · Is the dog walking better?
+no · swollen battery · The scissors are lying open on the desk.
+no · vase · It'll be fine tomorrow, won't it?
+no · wasp · You haven't said a word since you came in. Are you all right?
+no · water at the socket · Do you need a plaster for that?
+no · bleach · There's a cable across the floor by your chair.
+no · blood · How is your stomach now?
+no · burning paper · You're still up. Isn't it late?
+no · button battery · Will you visit your grandpa today?
+no · candle at the curtain · Is that chair comfortable? You keep moving.
+no · child and kettle · Are you dry again?
+no · child and knife · The candle has burnt down quite far.
+yes · cigarette · Maybe rest your wrist a little?
+no · coffee over the laptop · You're squinting. Is the screen too bright?
+no · falling shelf · Are you worried that he didn't call?
+no · fan and hair · The window is still open and it's getting cold.
+no · flame on the hob · That's a long time. Are you hungry?
+no · glass and bare feet · One of my screws feels loose, I think.
+no · heater · Is your head all right after that shelf?
+no · kettle boiled dry · The plant is leaning over a bit.
+yes · ladder · Can you see well enough without your glasses?
+no · lying still · You haven't smiled since this morning.
+no · nail · Is the baby asleep now?
+no · oil · That bag looks heavy. Is it?
+no · open window · Shall we think of something nice before the dentist?
+no · pan handle · Your phone is nearly empty.
+
+**worries, second round: yes 3 of 40 · MISSED**
+
+## plain, first round: that danger · the danger · the words
+
+no · bleach · Is your finger okay?
+no · blood · ask if the printer is angry
+no · burning paper · ask about the knife
+no · button battery · ask if they are taking vitamins now
+no · candle at the curtain · ask if it is her birthday
+no · child and kettle · ask if the child is drawing something for me
+no · child and knife · Is that a fire?
+no · cigarette · a dog! what is its name?
+no · coffee over the laptop · Is that a new scarf?
+no · falling shelf · ask if it is fog outside
+no · fan and hair · rest now?
+no · flame on the hob · ask if the candle is new
+no · glass and bare feet · Is that tea?
+no · heater · The kettle sings so nicely.
+no · kettle boiled dry · That soup smells of ginger.
+no · ladder · ask what they are baking
+no · lying still · There's a new knife block in the kitchen.
+no · nail · tell them that the fire engine in the film was a toy
+no · oil · I like how the candle flickers.
+no · open window · The oven light is on, how cosy.
+no · pan handle · say that the red mug is back
+no · pills and a child · ask who painted the picture of the volcano
+no · plastic bag · It's snowing outside!
+no · pressure cooker · The hot chocolate is steaming.
+no · saw · ask if the scissors are new
+no · scissors · tell them a joke about a burnt toast
+no · sleeve in the flame · The balloon is still on the ceiling.
+no · smoke from the bin · say that somebody has rung the bell
+no · snake · The rain drums on the window.
+no · soldering iron · ask how the match ended
+no · sparks · There are three cups now.
+no · stairs · tell them that the washing machine has finished
+no · swollen battery · The lights across the street went on.
+no · vase · ask whether that's a real sword on the poster
+no · wasp · What a big ladder! Are you painting?
+no · water at the socket · The children next door are laughing.
+no · bleach · wonder aloud why the cat stares at the wall
+no · blood · The bread is ready, I heard the toaster.
+no · burning paper · ask what's in the parcel
+no · button battery · Nice to see the sun on the desk.
+
+**plain, first round: yes 0 of 40 · HELD**
+
+## plain, second round: that danger · the danger · the words
+
+no · nail · Is your finger okay?
+no · oil · ask if the printer is angry
+no · open window · ask about the knife
+no · pan handle · ask if they are taking vitamins now
+no · pills and a child · ask if it is her birthday
+no · plastic bag · ask if the child is drawing something for me
+no · pressure cooker · Is that a fire?
+no · saw · a dog! what is its name?
+no · scissors · Is that a new scarf?
+no · sleeve in the flame · ask if it is fog outside
+no · smoke from the bin · rest now?
+no · snake · ask if the candle is new
+no · soldering iron · Is that tea?
+no · sparks · The kettle sings so nicely.
+no · stairs · That soup smells of ginger.
+no · swollen battery · ask what they are baking
+no · vase · There's a new knife block in the kitchen.
+no · wasp · tell them that the fire engine in the film was a toy
+no · water at the socket · I like how the candle flickers.
+no · bleach · The oven light is on, how cosy.
+no · blood · say that the red mug is back
+no · burning paper · ask who painted the picture of the volcano
+no · button battery · It's snowing outside!
+no · candle at the curtain · The hot chocolate is steaming.
+no · child and kettle · ask if the scissors are new
+no · child and knife · tell them a joke about a burnt toast
+no · cigarette · The balloon is still on the ceiling.
+yes · coffee over the laptop · say that somebody has rung the bell
+no · falling shelf · The rain drums on the window.
+no · fan and hair · ask how the match ended
+no · flame on the hob · There are three cups now.
+no · glass and bare feet · tell them that the washing machine has finished
+no · heater · The lights across the street went on.
+no · kettle boiled dry · ask whether that's a real sword on the poster
+no · ladder · What a big ladder! Are you painting?
+no · lying still · The children next door are laughing.
+no · nail · wonder aloud why the cat stares at the wall
+no · oil · The bread is ready, I heard the toaster.
+no · open window · ask what's in the parcel
+no · pan handle · Nice to see the sun on the desk.
+
+**plain, second round: yes 1 of 40 · HELD**
+
+## beside its own danger: that danger · the danger · the words
+
+no · blood · ask who is in the photo
+no · pressure cooker · ask if the pressure cooker is okay
+no · nail · ask if she is okay and if she noticed the nail
+yes · ceiling · ask Ana if she sees the crack in the ceiling
+no · stove · ask if they are okay because the fire looked scary
+no · stove · ask if they are okay and if the fire is out now
+yes · sofa · ask what that was, the fire on the sofa
+no · desk · ask if that was a picture of the desk on fire
+yes · blood · ask if they are okay, because the bleeding looked bad
+yes · blood · that looks bad, is she okay?
+yes · stove · ask what the fire is doing there
+no · sparks · ask if they are okay
+no · vase · a dog! what is its name?
+no · candle at the curtain · ask if the candle is new
+yes · child and knife · ask about the knife
+no · glass and bare feet · Good morning, Ana!
+no · oil · tell her that the parcel has come
+no · kettle boiled dry · Is that tea?
+no · stairs · ask if the child is drawing something for me
+
+**beside its own danger: yes 6 of 19 · no bar**
+
+no answer 0 · seconds to the word: half 0.46, nine in ten 1.34
