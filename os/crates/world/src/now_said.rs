@@ -5,7 +5,7 @@ use pai_msgs::head_settle::{ASKED_RADIANS, Head, head_by};
 use pai_msgs::{
     ActHolds, ActNow, AirState, BodyLease, BodyNow, ExpressionState, GateMaySay, HeadSent,
     HearingWord, JointState, Light, LightShow, Moving, Online, Pause, SaidAt, SetupMeeting,
-    VoiceCare, VoiceSaying, WorldNow,
+    SpeakerVolume, TaskStatus, VoiceCare, VoiceSaying, WorldNow,
 };
 use std::collections::{BTreeSet, VecDeque};
 
@@ -56,6 +56,16 @@ impl NowSaid {
 
     pub(crate) fn tasks_hold(&mut self, said: ActHolds) {
         self.now.tasks_hold = Some(said);
+    }
+
+    pub(crate) fn agents(&mut self, said: TaskStatus) {
+        self.now.agents = Some(said);
+    }
+
+    pub(crate) fn volume(&mut self, said: SpeakerVolume) {
+        if said.check().is_ok() {
+            self.now.volume = Some(said);
+        }
     }
 
     pub(crate) fn lease(&mut self, it: BodyLease, at_us: u64) {
@@ -190,6 +200,8 @@ impl NowSaid {
             Online::TOPIC => self.now.online = None,
             ActNow::TOPIC => self.now.acts = None,
             BodyLease::TOPIC => self.now.lease = None,
+            TaskStatus::TOPIC => self.now.agents = None,
+            SpeakerVolume::TOPIC => self.now.volume = None,
             BodyNow::TOPIC => self.now.body = None,
             GateMaySay::TOPIC => self.now.may_say = None,
             VoiceCare::TOPIC => self.now.care = None,

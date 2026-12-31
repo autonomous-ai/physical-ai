@@ -37,7 +37,7 @@ Word recognition belongs to [hearing](pai-hear.md). Permission to capture comes 
 | `selftest/speaker` | – | `pai-selftest` |
 | `speaker/played` | – | `pai-cloud`, `pai-ears`, `pai-expression`, `pai-hear`, `pai-light`, `pai-mind`, `pai-name`, `pai-speak`, `pai-world` |
 | `speaker/state` | – | `pai-sound` |
-| `speaker/volume` | – | – |
+| `speaker/volume` | – | `pai-world` |
 | `speaker1/play` | – | – |
 
 ## Services and actions

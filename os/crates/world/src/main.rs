@@ -184,7 +184,10 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
     // reader: that is when each looks for its publishers and at the value kept for it.
     let mut ready: Option<pai_bus::Ready> = None;
     let mut all_at = Instant::now();
+    // Every program goes by this one: did it hang, systemd would end it and it would go on from its last word (contract 0.608).
+    let notify = pai_keeper::Notify::from_environment();
     while !stop.load(Ordering::Relaxed) {
+        notify.alive();
         if ready.is_none() || all_at.elapsed() >= bus.looks_every() {
             (ready, all_at) = (None, Instant::now());
         }
