@@ -40,7 +40,7 @@ from urllib.parse import urlsplit
 from websockets.exceptions import ConnectionClosed, ConnectionClosedOK, WebSocketException
 from websockets.sync.client import connect as _ws_connect
 
-from . import _compat, wire
+from . import _compat, _world, wire
 from ._version import DISTRIBUTION, __version__ as _OWN_VERSION
 from .errors import LampError, LampWarning, NotConnected, ServiceError, Timeout, UnknownService, UnknownTopic
 
@@ -343,6 +343,7 @@ class Lamp:
         self._glows: dict[str, Glow] = {}  # the newest light held of each owner (light()'s source)
         self._replacing = threading.Lock()  # one light() replacement at a time, whole
         self._glows_lock = threading.Lock()
+        self._world = _world.Kept()  # what pai.world listens to, from its first use
         self._outbox = _Outbox(_OUTBOX, _CONTROLS)
         _OPEN.add(self)
         self._ops: dict[str, Callable[[dict[str, Any]], None]] = {
@@ -917,6 +918,11 @@ class Lamp:
     @property
     def program(self) -> Program:
         return Program(lambda: self)
+
+    @property
+    def world(self) -> _world.World:
+        """What this robot knows of the moment, by parts: world.now(), world.me() and their like."""
+        return _world.World(lambda: self)
 
     def think_fast(
         self,

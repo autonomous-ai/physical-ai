@@ -1,0 +1,92 @@
+[
+ {
+  "name": "nothing said",
+  "state": null,
+  "now": {
+   "people_in_view": "unknown",
+   "someone_talking": "unknown",
+   "lamp_last_spoke_ms_ago": "unknown",
+   "here": "unknown",
+   "silent": "unknown"
+  }
+ },
+ {
+  "name": "no object",
+  "state": [
+   1
+  ],
+  "now": {
+   "people_in_view": "unknown",
+   "privacy": "unknown"
+  }
+ },
+ {
+  "name": "a robot that doesn't say what it can't tell",
+  "state": {
+   "people_in_view": 0,
+   "facing_lamp": 0,
+   "someone_talking": false,
+   "muted": false,
+   "privacy": "open",
+   "here": {
+    "someone": false
+   }
+  },
+  "now": {
+   "people_in_view": 0,
+   "someone_talking": false,
+   "here": {
+    "someone": false
+   },
+   "touch": "unknown",
+   "hold": "unknown",
+   "silent": "unknown",
+   "tasks_running": "unknown",
+   "lamp_last_spoke_ms_ago": null,
+   "lamp_last_spoke_kind": null
+  }
+ },
+ {
+  "name": "one that does",
+  "state": {
+   "people_in_view": 0,
+   "facing_lamp": 0,
+   "someone_talking": false,
+   "muted": false,
+   "privacy": "open",
+   "air": {
+    "feel": "fresh"
+   },
+   "silent": [
+    "people_in_view",
+    "air",
+    "touch"
+   ]
+  },
+  "now": {
+   "people_in_view": "unknown",
+   "facing_lamp": 0,
+   "air": "unknown",
+   "touch": "unknown",
+   "focus": null,
+   "people": [],
+   "hold": [],
+   "someone_talking": false
+  }
+ },
+ {
+  "name": "a field newer than this library",
+  "state": {
+   "people_in_view": 0,
+   "facing_lamp": 0,
+   "someone_talking": false,
+   "muted": false,
+   "privacy": "open",
+   "news": "The light went on."
+  },
+  "now": {
+   "news": "The light went on.",
+   "people_in_view": 0
+  }
+ }
+]

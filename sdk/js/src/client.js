@@ -6,6 +6,7 @@
 import { topics as installedNames } from "./bridge_names.js";
 import * as ops from "./operations.js";
 import * as wire from "./wire.js";
+import { world } from "./world.js";
 import { RobotError, NotConnected, ServiceError, Timeout, UnknownService, UnknownTopic } from "./errors.js";
 
 const legacyNames = new Map([...installedNames].map(([old, current]) => [current, old]));
@@ -390,6 +391,8 @@ export class Robot {
 
   get program() { return ops.programs(() => this); }
   get skill() { return ops.skills(() => this); }
+  /** What this robot knows of the moment, by parts: world.now(), world.me() and their like. */
+  get world() { return world(() => this); }
   say(text, { timeout = 35 } = {}) {
     if (typeof text !== "string" || !text.trim()) throw new TypeError("Provide text to say.");
     return this.call("voice/say", { text }, { timeout });

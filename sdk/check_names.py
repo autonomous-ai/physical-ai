@@ -29,7 +29,7 @@ def public(obj):
 
 def python_names():
     names = {n for n in pai.__all__ if inspect.isfunction(getattr(pai, n))}
-    for group in ("robot", "program", "env", "skill"):
+    for group in ("robot", "program", "env", "skill", "world"):
         names.update(group + "." + name for name in public(getattr(pai, group)))
     names.update("skills." + n for n in skills.__all__ if n != "skill_files")
     return names
@@ -40,7 +40,7 @@ def node_names():
     import * as pai from './src/index.js';
     const methods = o => Object.entries(o).filter(([k,v]) => typeof v === 'function' && /^[a-z]/.test(k)).map(([k]) => k);
     const names = methods(pai).map(n => "pai." + n);
-    for (const group of ['robot','program','skill','env']) {
+    for (const group of ['robot','program','skill','env','world']) {
       for (const name of methods(pai[group] || {})) names.push('pai.'+group+'.'+name);
     }
     for (const [name, desc] of Object.entries(Object.getOwnPropertyDescriptors(pai.Robot.prototype))) {
