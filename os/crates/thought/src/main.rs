@@ -943,6 +943,12 @@ fn view(bus: &Bus, known: &mut Known) -> View {
     view
 }
 
+/// What the thinking before this one had been told of the world's list, by the last that it said.
+fn told_before(bus: &Bus) -> Option<u64> {
+    let last = bus.latest(pai_msgs::MindState::TOPIC).ok().flatten()?;
+    last.parse::<pai_msgs::MindState>().ok()?.told
+}
+
 /// This start's mark in every step's id: the boot's id, short, and the wall clock in
 /// milliseconds, so ids don't repeat across restarts even before the clock is set.
 fn run_mark(boot: &str, wall_ms: u64) -> String {
@@ -1275,7 +1281,8 @@ fn run(args: Args) -> Result<(), String> {
             .marked(&run)
             .showing(args.pictures)
             .fetching_larger()
-            .only_for_what_it_waits_for();
+            .only_for_what_it_waits_for()
+            .goes_on_from(told_before(&bus));
         if let Some(chat) = &chat {
             let warmer = chat.clone().at_temperature(stream::THOUGHT_TEMPERATURE);
             stream = stream.thinking_with(Arc::new(warmer));
@@ -1299,6 +1306,8 @@ fn run(args: Args) -> Result<(), String> {
                 .inspect_err(|error| eprintln!("pai-thought: the day's descriptions: {error}"))
                 .ok()
         });
+        // Somebody has sat down by a look whose find is on its way through the world's list: when that picture was taken.
+        let mut sat_down: Option<u64> = None;
         if let Some(wall_ms) = pai_mind::clock::wall_ms()
             && let Some(kept) = seen.as_ref().and_then(|seen| seen.waited_for(wall_ms))
         {
@@ -1832,7 +1841,17 @@ fn run(args: Args) -> Result<(), String> {
                 fresh.noticed(&new);
             }
             fresh.look_answered |= faces.model_answered();
+            // What its looks found comes back by the world's list, like all that happens (contract 0.584): kept from there until a whole thought was told it.
+            for told in stream.takes_from_the_list(&view.world) {
+                if let Some(new) = pai_thought::describe::New::listed(&told) {
+                    fresh.saw(&new);
+                    if let Some(at_us) = sat_down.take_if(|at_us| *at_us == new.at_us) {
+                        fresh.sits_down(at_us);
+                    }
+                }
+            }
             if let (Some(seen), Some(wall_ms)) = (&mut seen, wall_ms) {
+                let mut listed = None;
                 let ended = describer.taken();
                 if let Some(look) = describer.looked_at()
                     && let Err(error) = looks_at.publish_json(now, &look)
@@ -1843,11 +1862,14 @@ fn run(args: Args) -> Result<(), String> {
                     Some(Ended::Written { at_ms, text, new }) => {
                         // Told in the next step, and never a change that starts one: the lamp's own look brought it.
                         if let Some(new) = new {
-                            fresh.saw(&new);
-                            if let Some(found) = new.found()
-                                && let Err(error) = finds.publish_json(now, &found)
-                            {
-                                eprintln!("pai-thought: {} not said: {error}", LookFound::TOPIC);
+                            match new.found().map(|found| finds.publish_json(now, &found)) {
+                                Some(Ok(_)) => listed = Some(new.at_us),
+                                // The world never hears of it: it is told all the same.
+                                Some(Err(error)) => {
+                                    eprintln!("pai-thought: {} not said: {error}", LookFound::TOPIC);
+                                    fresh.saw(&new);
+                                }
+                                None => fresh.saw(&new),
                             }
                         }
                         if let Some((at_us, pose)) = describer.met_a_place() {
@@ -1863,7 +1885,11 @@ fn run(args: Args) -> Result<(), String> {
                     None => Ok(()),
                 };
                 if let Some(at_us) = describer.sits_down() {
-                    fresh.sits_down(at_us);
+                    // Told with what that look found, or one who comes would begin two thoughts.
+                    match listed == Some(at_us) {
+                        true => sat_down = listed,
+                        false => fresh.sits_down(at_us),
+                    }
                 }
                 if let Err(error) = kept.and_then(|()| seen.tick(wall_ms)) {
                     eprintln!("pai-thought: the day's descriptions: {error}");
