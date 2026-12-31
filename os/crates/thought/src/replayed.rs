@@ -25,7 +25,7 @@ const USAGE: &str = "usage: pai-thought replay FILE --waits FILE [--looks FILE] 
   --wall            the wall clock at the first line, in ms since 1970, for hours like \"at 17:50\"; not needed where `at` is one\n\
   --skills          the names of skills it may pick, one a line, with its kinds behind a colon if it has some: how often it asks whether one fits is counted, and each answer is \"none\"\n\
   --record          a folder with no `day.*` in it yet: what it asks and is answered goes there as the lamp's own record has it, at the recording's times. People's words stand in it\n\
-  --answers         what the thoughts say, whole, each a JSON string on a line, in turn: with the notes, acts and what they attend to. Those after the last say nothing but what --waits has. A line {\"a question's name\": \"its answer\"} is for that other question, again and again";
+  --answers         what the thoughts say, whole, each a JSON string on a line, in turn: with the notes, acts and what they attend to. Those after the last say nothing but what --waits has. A line {\"a question's name\": \"its answer\"} is for that other question, its lines in turn";
 
 /// The record each thought comes back with, but for its line `waits for:`.
 const RECORD: &str = "seeing: nothing\nlistening: nothing\nthe people: nothing\nthe mood: still\nawareness: nothing\nthought: nothing\nattending: nothing\nhabits: nothing\naction selection: no action\nlearning: nothing\nmy notes: nothing\nwaits for: ";
@@ -293,9 +293,14 @@ impl Model for Answers {
             } else {
                 ask.what
             };
-            *asked.others.entry(what.to_owned()).or_default() += 1;
+            let nth = asked.others.entry(what.to_owned()).or_default();
+            *nth += 1;
+            let nth = *nth as usize - 1;
             // Of a skill it names none.
-            let given = self.others.get(what).cloned();
+            let given = self.others.get(what).map(|given| {
+                let in_turn: Vec<_> = given.lines().collect();
+                in_turn[nth % in_turn.len().max(1)].to_owned()
+            });
             given.unwrap_or_else(|| "none".to_owned())
         };
         let due = self.now_us.load(Ordering::Relaxed) + self.whole_after_us;
