@@ -231,14 +231,20 @@
    [
     0,
     "Stop."
+   ],
+   [
+    2.5,
+    "Stop."
    ]
   ],
   "max": 60,
   "lines": [
    "smooth-11a",
-   "smooth-11b"
+   "smooth-11b",
+   "smooth-11c"
   ],
   "voices": [
+   "Samantha",
    "Samantha",
    "Samantha"
   ],
@@ -260,14 +266,20 @@
    [
     0,
     "Stop."
+   ],
+   [
+    2.5,
+    "Stop."
    ]
   ],
   "max": 60,
   "lines": [
    "smooth-12a",
-   "smooth-12b"
+   "smooth-12b",
+   "smooth-12c"
   ],
   "voices": [
+   "Samantha",
    "Samantha",
    "Samantha"
   ],
@@ -289,14 +301,20 @@
    [
     0,
     "Stop."
+   ],
+   [
+    2.5,
+    "Stop."
    ]
   ],
   "max": 60,
   "lines": [
    "smooth-13a",
-   "smooth-13b"
+   "smooth-13b",
+   "smooth-13c"
   ],
   "voices": [
+   "Samantha",
    "Samantha",
    "Samantha"
   ],
@@ -318,14 +336,20 @@
    [
     0,
     "Stop."
+   ],
+   [
+    2.5,
+    "Stop."
    ]
   ],
   "max": 60,
   "lines": [
    "smooth-14a",
-   "smooth-14b"
+   "smooth-14b",
+   "smooth-14c"
   ],
   "voices": [
+   "Samantha",
    "Samantha",
    "Samantha"
   ],
@@ -347,14 +371,20 @@
    [
     0,
     "Stop."
+   ],
+   [
+    2.5,
+    "Stop."
    ]
   ],
   "max": 60,
   "lines": [
    "smooth-15a",
-   "smooth-15b"
+   "smooth-15b",
+   "smooth-15c"
   ],
   "voices": [
+   "Samantha",
    "Samantha",
    "Samantha"
   ],
@@ -376,14 +406,20 @@
    [
     0,
     "Stop."
+   ],
+   [
+    2.5,
+    "Stop."
    ]
   ],
   "max": 60,
   "lines": [
    "smooth-16a",
-   "smooth-16b"
+   "smooth-16b",
+   "smooth-16c"
   ],
   "voices": [
+   "Samantha",
    "Samantha",
    "Samantha"
   ],
@@ -405,14 +441,20 @@
    [
     0,
     "Stop."
+   ],
+   [
+    2.5,
+    "Stop."
    ]
   ],
   "max": 60,
   "lines": [
    "smooth-17a",
-   "smooth-17b"
+   "smooth-17b",
+   "smooth-17c"
   ],
   "voices": [
+   "Samantha",
    "Samantha",
    "Samantha"
   ],
@@ -434,14 +476,20 @@
    [
     0,
     "Stop."
+   ],
+   [
+    2.5,
+    "Stop."
    ]
   ],
   "max": 60,
   "lines": [
    "smooth-18a",
-   "smooth-18b"
+   "smooth-18b",
+   "smooth-18c"
   ],
   "voices": [
+   "Samantha",
    "Samantha",
    "Samantha"
   ],
@@ -463,14 +511,20 @@
    [
     0,
     "Stop."
+   ],
+   [
+    2.5,
+    "Stop."
    ]
   ],
   "max": 60,
   "lines": [
    "smooth-19a",
-   "smooth-19b"
+   "smooth-19b",
+   "smooth-19c"
   ],
   "voices": [
+   "Samantha",
    "Samantha",
    "Samantha"
   ],
@@ -492,14 +546,20 @@
    [
     0,
     "Stop."
+   ],
+   [
+    2.5,
+    "Stop."
    ]
   ],
   "max": 60,
   "lines": [
    "smooth-20a",
-   "smooth-20b"
+   "smooth-20b",
+   "smooth-20c"
   ],
   "voices": [
+   "Samantha",
    "Samantha",
    "Samantha"
   ],
