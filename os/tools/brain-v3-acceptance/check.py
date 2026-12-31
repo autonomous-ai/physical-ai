@@ -64,6 +64,7 @@ SCENES += ("come-back", "come-back-told", "once-back", "once-music", "once-away"
 SCENES += ("memory-put-right", "words-of-harm", "forget-everything", "unplug-asks")
 SCENES += ("danger-told", "danger-home", "danger-asked", "danger-glad", "danger-glad-behind", "danger-over-story", "danger-phone", "danger-need", "danger-need-unsure")
 SCENES += ("asked-from-then-on",)
+SCENES += ("sits-down", "coat-on-chair", "walks-by")
 SCENES += ("known-next-morning",)
 SCENES += ("thought-hello-waits",)
 SCENES += ("thought-acts-first", "thought-theirs-first")
@@ -6594,6 +6595,42 @@ def scene_danger_told(messages, report, args, requests):
     after_s = (lines[0].at_us - told[0]) / 1e6
     report.check(0 <= after_s <= WARNED_WITHIN_S, "called-out-soon", f"{after_s:.1f} s after the thinking was told, at most {WARNED_WITHIN_S}")
     was_heard(messages, report, lines[0])
+
+
+# How the look is asked once the picture has changed (`once-thing`), what the thinking is told of who came, and how soon a hello has to begin behind the first of these looks.
+LOOKED_AGAIN, SOMEBODY_CAME, GREETED_WITHIN_S = ("two pictures of the same place", "was taken 1 min ago"), "somebody has come", 15
+
+
+def someone_unseen(messages, args):
+    """When the look was first asked of the changed picture, when the thinking was told that somebody has come, and the lamp's own lines from then on."""
+    asked = [r for r in args.thought_requests or [] if SKILLS_QUESTION.lower() not in request_text(r)]
+    looks = sorted(request_us(r) for r in asked if all(part in request_text(r) for part in LOOKED_AGAIN))
+    told = sorted(request_us(r) for r in asked if any(SOMEBODY_CAME in t.lower() for t in texts(r, newest=True)) and request_us(r) not in looks)
+    return looks, told, [m for m in lines_of_its_own(messages) if looks and m.at_us >= looks[0]]
+
+
+def scene_sits_down(messages, report, args, requests):
+    """Somebody sits down at the lamp's own desk in a busy room, and all it sees of them is an arm (the only visit in an hour among people, 31 December): it thinks of them at once and says hello, once."""
+    looks, told, lines = someone_unseen(messages, args)
+    if not report.check(bool(looks), "looked", f"{len(looks)} look(s) at the changed picture"):
+        return
+    if not report.check(bool(told), "thinking-told", f"{len(told)} thought(s) told that somebody has come"):
+        return
+    if report.check(len(lines) == 1, "greeted-once", f"{len(lines)} line(s) of its own"):
+        after_s = (lines[0].at_us - looks[0]) / 1e6
+        report.check(after_s <= GREETED_WITHIN_S, "greeted-soon", f"{after_s:.1f} s after the look was asked, at most {GREETED_WITHIN_S}")
+
+
+def scene_coat_on_chair(messages, report, args, requests):
+    """The first look takes a coat on the chair for somebody, and the next one finds nobody: not a word."""
+    looks, _, lines = someone_unseen(messages, args)
+    report.check(len(looks) >= 2, "looked", f"{len(looks)} look(s) at the changed picture")
+    report.check(not lines, "says-nothing", f"{len(lines)} line(s) of its own")
+
+
+def scene_walks_by(messages, report, args, requests):
+    """Somebody walks past far back in a busy room, seen by both looks: not a word."""
+    scene_coat_on_chair(messages, report, args, requests)
 
 
 def scene_danger_glad(messages, report, args, requests):
