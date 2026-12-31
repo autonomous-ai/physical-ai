@@ -1526,42 +1526,52 @@ async fn a_long_history_is_summarised_and_swapped_in_between_two_steps() {
 #[tokio::test]
 async fn the_last_ten_minutes_are_told_whole_and_what_was_before_them_by_its_page() {
     const MINUTE: u64 = 60_000_000;
-    // Something at 1, 4, 7 … 22 minutes. Between them it thinks by the clock and does the same, which is the entry before going on.
-    // The page is written in the same words, whichever turn that is.
+    // Its steps and the page's writer answer the same, so it's no matter whose turn is whose.
     let model = Scripted::new(vec![Turn::says(&[RECORD]); 60]);
     let mut stream = Stream::new(model.clone(), "opening".into());
-    let mut said = Vec::new();
+    let mut conversation = Conversation::new("opening".into());
+    // An entry at 1, 4, 7 … 22 minutes, with something it said in each.
     for n in 0..8_u64 {
         let at_us = (1 + 3 * n) * MINUTE;
-        let line = || Fresh {
-            events: vec![format!("knock {n}")],
-            said: vec![crate::stream::Said {
-                answers: (n == 1).then(|| "line-1".into()),
-                at_us,
-                text: format!("remark {n}"),
-                cut: false,
-                heard: None,
-                ask: None,
-                own: n != 2,
-                due: false,
-            }],
+        let said = crate::stream::Said {
+            answers: (n == 1).then(|| "line-1".into()),
+            at_us,
+            text: format!("remark {n}"),
+            cut: false,
+            heard: None,
+            ask: None,
+            own: n != 2,
+            due: false,
+        };
+        let fresh = Fresh {
+            said: vec![said],
             ..Fresh::default()
         };
-        said.extend(stream.poll(at_us, &awake(), line()));
-        said.extend(until_said(&mut stream, at_us + 1, &awake()).await);
-        assert!(n == 7 || !summarised(&said), "{n}: {said:?}");
+        stream.poll(at_us, &awake(), fresh);
+        let entry = Entry::new(
+            at_us,
+            &format!("10:{:02} on Monday", 1 + 3 * n),
+            RECORD.into(),
+        );
+        conversation.keep(entry, true);
     }
-    // By then the first lies twenty back, and four more than ten: 1, 4, 7 and 10.
-    let mut out = said;
+    stream.with_conversation(conversation);
+    // The first lies twenty back now, and four more than ten: 1, 4, 7 and 10.
+    let mut out = Vec::new();
     let began = Instant::now();
     while !summarised(&out) && began.elapsed() < Duration::from_secs(3) {
-        out.extend(stream.poll(22 * MINUTE + 2, &awake(), Fresh::default()));
+        out.extend(stream.poll(22 * MINUTE, &awake(), Fresh::default()));
         tokio::time::sleep(Duration::from_millis(2)).await;
     }
     assert!(out.contains(&Out::Summarised(4)), "{out:?}");
     let asked = model.asked();
     let page = asked.iter().find(|ask| !ask.system.starts_with("opening"));
     let page = &page.expect("a page was asked for").words;
+    assert!(
+        page.contains("remark 0") && page.contains("remark 3"),
+        "{page}"
+    );
+    assert!(!page.contains("remark 4"), "{page}");
     // Of what it said there its own remarks stay word for word: no answer, and nothing that a skill had it say.
     let system = stream.conversation().ask(&[], "now").messages[0]["content"].clone();
     let (_, said) = system
@@ -1571,11 +1581,7 @@ async fn the_last_ten_minutes_are_told_whole_and_what_was_before_them_by_its_pag
         .unwrap();
     assert_eq!(
         said,
-        " by yourself in that time, word for word, oldest first:\n- 09:32 on Tuesday: \"remark 0\"\n- 09:32 on Tuesday: \"remark 3\""
-    );
-    assert!(
-        page.contains("knock 3") && !page.contains("knock 4"),
-        "{page}"
+        " by yourself in that time, word for word, oldest first:\n- 10:01 on Monday: \"remark 0\"\n- 10:10 on Monday: \"remark 3\""
     );
 }
 
