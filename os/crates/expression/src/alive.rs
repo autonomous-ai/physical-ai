@@ -178,7 +178,10 @@ const WORK_GATE: bool = false;
 /// wrote. It moved the head by a clock, and nothing the lamp saw, felt or
 /// thought was behind it. The breath goes on. The first idle film decides:
 /// then the drift's code goes, or this is `true` again and the PARKED
-/// (#12872) tests with it.
+/// (#12872) tests with it. Before that, `pai-body`: a drift holds the roll a
+/// little off, and a joint of which something is asked doesn't rest while the
+/// head breathes, so one that sticks short of it would be pushed at with no
+/// end again (Light on #13331, 31 December).
 const DRIFTS: bool = false;
 
 fn wrong(why: impl Into<String>) -> Error {
