@@ -25485,9 +25485,10 @@ fn a_forget_of_one_thing_lets_go_of_all_said_before_it() {
         .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
         .unwrap();
     let mut hears = |id: &str| {
-        let line = json!({"line": id, "final": true, "called": {"open": false}, "start_us": 1,
+        let now = crate::clock::now_us();
+        let line = json!({"line": id, "final": true, "called": {"open": false}, "start_us": now,
             "words": "the party is on Friday"});
-        heard.publish_json(crate::clock::now_us(), &line).unwrap();
+        heard.publish_json(now, &line).unwrap();
         tells();
     };
     let line = json!({"text": "Sounds fun!", "by": "lamp", "source": "reply", "cut": false});
