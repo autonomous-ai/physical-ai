@@ -5,7 +5,7 @@
     python3 -B -I same_as_the_source.py --find [--of TOPIC,...] [--day ... ] REC...
     python3 -B -I same_as_the_source.py --test [--program PAI_WORLD]
 
-REC: `pai-bus record-all`, plain, .gz or .xz, in the order it was recorded.
+REC: `pai-bus record-all`, plain, .gz or .xz, in the order it was recorded. Several files are taken as one record, by when each line was received: a day's parts, or a file for each topic.
 - **As it is:** each line of `facts.tsv` is a field of a topic and where `world/state` has it. How often the source's word changed, how often the world followed before the next change, how late (by both headers' own times), and what it never said. `a[].b` is any entry of a list, a `-` a fact the world lacks.
   A source silent for longer than it declared its word to last: how long the world went on telling it, unless it names the topic in `signals.now.silent`.
 - **`--program`:** the same through that build of `pai-world` (`replay`), asked anew right after each change. That shows whether it has the fact, not how soon it says so: how late is a live record's to say. Ten minutes at a time: it holds every answer in memory.
@@ -31,15 +31,28 @@ def opened(path):
 
 
 def lines(paths, window, wanted):
-    """The record's lines of the topics `wanted`, and those that aren't of a topic's message."""
-    for path in paths:
+    """The record's lines of the topics `wanted`, and those that aren't of a topic's message. Several files, a day's parts or one for each topic, become one in the order it was received in."""
+    def of(path):
+        at_us = 0
         with opened(path) as rows:
             for row in rows:
                 topic, when = NAMED.search(row, 0, 800), WHEN.search(row, 0, 800)
                 if topic and not wanted(topic[1]) or when and window and not window[0] <= int(when[1]) < window[1]:
                     continue
                 if row.strip():
-                    yield json.loads(row)
+                    one = json.loads(row)
+                    # What has no time of its own stays behind the line before it.
+                    at_us = one.get("recv_us", at_us) if "recording" not in one else 0
+                    yield at_us, one
+    made = None
+    for _, one in heapq.merge(*map(of, paths), key=lambda row: row[0]):
+        if "recording" in one:
+            if made and one["recording"].get("boot") != made.get("boot"):
+                sys.exit("No count: the lamp began anew between these files. One start at a time, please.")
+            if made:
+                continue
+            made = one["recording"]
+        yield one
 
 
 def body(one):
@@ -318,8 +331,8 @@ def made_up():
     says = {"robot/online": ({"online": True, "from": "voice"}, {"online": False, "from": "reach", "down_for_s": 3}), "robot/pause": ({"paused": False}, {"paused": True}),
             "act/holds/tasks": ({"asks": []}, {"asks": [ask]}), "body/lease": ({"state": "free", "since_us": 1}, {"state": "held", "since_us": 2}),
             "gate/may_say": ({"may": "all"}, {"may": "nothing", "ends_before_us": 5}), "hearing/word": ({"word_us": 1, "words": "one", **word}, {"word_us": 2, "words": "two", **word}),
-            "relay/near": ({"read_us": 1}, {"read_us": 2}), "voice/care": (care, {**care, "line": "another", "follows": True, "said": True, "still": True})}
-    who = {"robot/online": "health", "robot/pause": "keeper", "act/holds/tasks": "tasks", "body/lease": "body", "gate/may_say": "gate", "hearing/word": "hear", "relay/near": "cloud", "voice/care": "speak"}
+            "voice/care": (care, {**care, "line": "another", "follows": True, "said": True, "still": True})}
+    who = {"robot/online": "health", "robot/pause": "keeper", "act/holds/tasks": "tasks", "body/lease": "body", "gate/may_say": "gate", "hearing/word": "hear", "voice/care": "speak"}
     start, n = 1_000 * SECOND, 0
     yield {"recording": {"format": 1, "boot": None, "recv_us": start, "recv_unix_ms": 1_800_000_000_000}}
     for second in range(60):
@@ -366,6 +379,12 @@ def test(program=None):
     stands = [Fact("body/lease", "state", place, 0) for place in ("lease", "air.co2_ppm")]
     follow([rows[2], message(WORLD, SAID_BY, 20 * ms, talk(None, lease="held"))], stands)
     assert [fact.agrees for fact in stands] == [True, False] and "1 were passed over at least once or said otherwise, 0 had" in show(stands, 1, [], True)
+    # A file for each topic is one record.
+    with tempfile.TemporaryDirectory(prefix="same-as-the-source-") as folder:
+        paths = [pathlib.Path(folder) / name for name in ("voice", "others")]
+        for path, theirs in zip(paths, (lambda one: "header" not in one or one["header"]["topic"] == "voice/now", lambda one: "header" in one and one["header"]["topic"] != "voice/now")):
+            path.write_text("".join(json.dumps(one) + "\n" for one in [{"recording": {"boot": "b", "recv_us": 1, "recv_unix_ms": 1}}, *filter(theirs, rows)]))
+        assert [one for one in lines(reversed(paths), None, lambda topic: True) if "header" in one] == rows[1:]
     # Never followed to the record's end.
     left = Fact(*table[0])
     follow(rows[:6] + [message(WORLD, SAID_BY, 70 * ms, talk(None)), message(WORLD, SAID_BY, 90 * ms, talk(None))], [left])
@@ -386,8 +405,7 @@ def test(program=None):
         lasts = {one["header"]["topic"]: 0 for one in rows if "header" in one}
         known = [Fact(*row) for row in facts((HERE / "facts.tsv").read_text()) if row[0] in lasts]
         with tempfile.TemporaryDirectory(prefix="same-as-the-source-") as folder:
-            # Good for 3 s each, but for the relay's, which are for 30.
-            rows[1:1] = [{"topic": topic, "declaration": {"lifespan_ms": 30_000 if topic.startswith("relay") else 3_000}} for topic in lasts if topic not in ("robot/pause", "act/holds/tasks", "hearing/word")]
+            rows[1:1] = [{"topic": topic, "declaration": {"lifespan_ms": 3_000}} for topic in lasts if topic not in ("robot/pause", "act/holds/tasks", "hearing/word")]
             table = show(known, *follow(asked_anew(iter(rows), known, program, folder), known), False)
         print(table)
     print("ok")

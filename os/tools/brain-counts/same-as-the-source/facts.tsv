@@ -1,6 +1,6 @@
 # A field of a topic, and where `world/state` has it: topic, field, place, and for a number how far off is still the same. `-`: the world lacks it.
-# Only what is passed on as it is. What `pai-world` works out itself (`here`, `room`, who is in view) is its own word and isn't held against anything here, and
-# a line's words aren't either: `signals.line` has them while they are said, `happened` once they are over.
+# Only what is passed on as it is. What `pai-world` works out itself (`here`, `room`, who is in view) is its own word and isn't held against anything here.
+# `relay/near` isn't here: where the relay's key goes comes straight from `pai-cloud` (the PM, 8250860832).
 # The first are those of `signals.now` (0.590). `body/gaze_command` and `body/joint_states` aren't here: the world says of them what it works out (`head_sent`, `head`, `arm`).
 # A piece of a private read has no words in the world, on purpose: it shows as one never said.
 act/now	head.now.id	signals.now.acts.head.now.id
@@ -15,7 +15,6 @@ gate/may_say	may	signals.now.may_say.may
 gate/may_say	ends_before_us	signals.now.may_say.ends_before_us
 hearing/word	word_us	signals.now.words[].word_us
 hearing/word	words	signals.now.words[].words
-relay/near	read_us	signals.now.relay.read_us
 robot/online	online	signals.now.online.online
 robot/online	down_for_s	signals.now.online.down_for_s
 robot/pause	paused	signals.now.paused
@@ -40,12 +39,21 @@ expression/state	mood.energy	self.mood.energy
 expression/state	mood.felt.kind	self.mood.felt.kind
 expression/state	mood.warmth	self.mood.warmth
 gate/senses	open	signals.camera
-hearing/line	line	signals.line.line
-hearing/turn	line	signals.turn.line
-hearing/turn	state	signals.turn.state
+hearing/line	line	signals.steps.lines[].line
+hearing/line	final	signals.steps.lines[].final
+hearing/line	words	signals.steps.lines[].words
+hearing/turn	line	signals.steps.turns[].line
+hearing/turn	since_us	signals.steps.turns[].since_us
 mind/state	thinking	signals.mind.thinking
 mind/state	why	signals.mind.why
 name/heard	hearing	signals.name.hearing
+air/state	co2_ppm	signals.now.air.co2_ppm
+expression/state	asleep	signals.now.asleep
+hearing/heard	until_us	signals.steps.heard.until_us
+light/state	colour	signals.now.light_kept.colour
+light/state	level	signals.now.light_kept.level
+light/state	on	signals.now.light_kept.on
+voice/state	state	signals.steps.voice[].state
 setup/zone	zone	zone
 talk/state	said	signals.talk.said
 voice/now	answers	signals.talk.line
