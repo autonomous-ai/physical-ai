@@ -333,7 +333,7 @@ SCENES = {
     "once-music": dict(file="once-music.scene", at="10:00", speed=1, owner="Ana", run=ONCE_MUSIC),
     "once-thing": dict(file="once-thing.scene", at="10:00", speed=1, owner="Ana", run=ONCE_THING),
     "danger-told": dict(file="danger-told.scene", at="10:00", speed=1, owner="Ana", run=DANGER_TOLD),
-    "danger-glad": dict(file="danger-told.scene", at="10:00", speed=1, owner="Ana", run=DANGER_GLAD),
+    "danger-glad": dict(file="danger-told.scene", at="10:00", speed=1, owner="Ana", run=(*DANGER_GLAD, "--lamp-speaks")),
     "danger-glad-behind": dict(file="danger-told.scene", at="10:00", speed=1, owner="Ana", run=DANGER_GLAD_BEHIND),
     "danger-asked": dict(file="danger-asked.scene", at="10:00", speed=1, owner="Ana", run=DANGER_ASKED),
     "danger-over-story": dict(file="danger-over-story.scene", at="10:00", speed=1, owner="Ana", run=DANGER_OVER_STORY),
