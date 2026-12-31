@@ -67,7 +67,7 @@ through its private `memory/page` (contract 0.40): the owner's page (`{"page": "
 "owner"}`), what was asked of the lamp from then on (`{"page": "asked"}`, contract 0.263: "don't talk
 to me unless I ask you", each line with whose it is), what each of them asked (`{"page": "asked_by_all"}`, below) and the newest earlier page (`{"page": "yesterday"}`), 500 ms each, taking the reply from
 `pai-memory.service` alone. The owner page supplies structured routines only. The opening includes
-what was asked and the newest earlier page, at its end. The page names its actual
+what was asked and the newest earlier page just before the record. The page names its actual
 weekday and date. Its age counts local calendar days, even across days with no pages. If the
 clock is unset or the date is no longer earlier, only the date is given. No memory, no
 answer or no page leaves a part out, and the stream starts without it. The journal says which
@@ -826,9 +826,8 @@ of a page that didn't have their light yet (prints 3740 and 3760, #13165). Where
 
 An `act` names an act of the library (contract 0.197), as its file is called: `happy wiggle` is
 `happy_wiggle`, and so is `act happy wiggle`, the label written twice. How a person wrote in the app that they would like the lamp to be (`setup/character`,
-[0.375](contract/0.375.md)) stands behind the skills, and a change of it is in the next step. Right behind the record stands the list `pai-act` says on `act/library`, each name with what
-it shows, and a newer one is taken with no restart. **So the opening has first what is the same on every lamp, letter for letter, some 23,600 letters, and then what is this home's own** (`standing` in `main.rs`): its skills, how
-somebody would like it to be, what they asked of it, the newest earlier page. A server that answers a hundred lamps has the first part at hand whichever of them asks; until 1 January 2027 one wish of somebody's had it read 13,000 of these anew at each thought. The stream judges no name: `pai-act` refuses one it
+[0.375](contract/0.375.md)) stands right after who it is, and a change of it is in the next step. The opening ends with the list `pai-act` says on `act/library`, each name with what
+it shows, and takes a newer one with no restart. The stream judges no name: `pai-act` refuses one it
 lacks, `unknown_act`, and the next moment says so. Five words are the body's and no file's: `stand`,
 `fold`, `shift`, `glance` and `turn away`.
 

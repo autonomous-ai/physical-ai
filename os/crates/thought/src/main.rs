@@ -174,28 +174,36 @@ fn hand_over(bus: &Bus, ready: &moment::Ready) -> Result<(), String> {
     handed
 }
 
-/// The opening without the day: first all that is the same on every lamp, letter for letter, then what is this home's. A server that answers many lamps
-/// has the first part at hand whichever of them asks; behind the first word that is another one it reads everything anew (the product owner on #13392, 1 January).
-fn standing(
-    opening: &str,
-    acts: &pai_msgs::ActLibrary,
-    skills: Option<&str>,
-    character: Option<&str>,
-) -> String {
-    let alike = with_acts(opening, acts);
-    let homes = [skills, character].into_iter().flatten();
-    homes.fold(alike, |all, part| format!("{all}\n\n{part}"))
-}
-
 /// How a person would like the lamp to be, as the opening tells it.
 fn wished(me: Option<&pai_msgs::WorldMe>) -> Option<String> {
     me?.character.as_ref()?.told()
 }
 
+/// `opening` with how a person would like the lamp to be ([`SetupCharacter::told`]) right after who it
+/// is, as the talk has it.
+fn with_character(opening: &str, told: Option<&str>) -> String {
+    let Some(told) = told else {
+        return opening.to_owned();
+    };
+    let (who, rest) = match opening.strip_prefix(pai_mind::CHARACTER) {
+        Some(rest) => (pai_mind::CHARACTER, rest),
+        None => ("", opening),
+    };
+    format!("{who}{told}\n{rest}")
+}
+
 /// How long memory has to tell the list without what was taken back, before it is asked again.
 const TAKEN_BACK_WAIT: Duration = Duration::from_secs(1);
 
-/// The opening and the acts the lamp can do (contract 0.197): none adds
+/// The opening with the skills' list closing it, after the record: none adds nothing.
+fn with_skills(opening: &str, skills: Option<&str>) -> String {
+    match skills {
+        Some(skills) => format!("{opening}\n\n{skills}"),
+        None => opening.to_owned(),
+    }
+}
+
+/// The acts the lamp can do, closing the opening after the skills (contract 0.197): none adds
 /// nothing. No example in it does one that isn't there.
 fn with_acts(opening: &str, acts: &pai_msgs::ActLibrary) -> String {
     let opening = pai_thought::record::taught(opening, acts);
@@ -1093,11 +1101,12 @@ fn run(args: Args) -> Result<(), String> {
     // None until the world has said it: the opening takes it then, as it takes what a person changes.
     let mut character = wished(me.now().as_ref());
     let opening_alone = opening;
-    let mut base_opening = standing(
-        &opening_alone,
+    let mut base_opening = with_acts(
+        &with_skills(
+            &with_character(&opening_alone, character.as_deref()),
+            skills_told.told.as_deref(),
+        ),
         &acts_told,
-        skills_told.told.as_deref(),
-        character.as_deref(),
     );
     let (opening, first_day) = opening_with_day(&asks, &base_opening);
     // What the opening holds of the day now, for a skills' list that comes late.
@@ -1618,11 +1627,12 @@ fn run(args: Args) -> Result<(), String> {
                 }
             }
             // Behind all it is made of, so that the first thought after a start has its skills (Reviewer 5 on #13392).
-            let with = standing(
-                &opening_alone,
+            let with = with_acts(
+                &with_skills(
+                    &with_character(&opening_alone, character.as_deref()),
+                    skills_told.told.as_deref(),
+                ),
                 &acts_told,
-                skills_told.told.as_deref(),
-                character.as_deref(),
             );
             if with != base_opening {
                 base_opening = with;
@@ -2664,68 +2674,51 @@ mod tests {
         assert!(opening(&[dir.path().join("none")]).is_err());
     }
 
-    /// Two homes that have nothing in common but their lamp share all of the opening up to what is theirs, and nothing of either is lost.
+    /// How a person would like the lamp to be stands right after who it is, and is gone once cleared.
     #[test]
-    fn all_that_is_alike_on_every_lamp_stands_before_what_is_a_homes_own() {
-        let act = |name: &str| pai_msgs::NamedAct {
-            name: name.into(),
-            line: "Nods.".into(),
-            digest: "0".repeat(64),
-            open: false,
-            voice: None,
-            voice_only: false,
-            says: Vec::new(),
-            reflex: false,
-        };
-        let acts = pai_msgs::ActLibrary {
-            acts: vec![act("nod"), act("bow")],
-        };
-        let told = |words: &str| {
-            let words = Some(words.to_owned());
-            pai_msgs::SetupCharacter { words }.told().unwrap()
-        };
-        let opening = |skills: Option<&str>, character: Option<&str>, asked: Option<&str>| {
-            let standing = standing(DEFAULT_OPENING, &acts, skills, character);
-            pai_thought::day::with_day(&standing, asked)
-        };
-        let alike = with_acts(DEFAULT_OPENING, &acts);
-        assert!(alike.ends_with("nod: Nods.\nbow: Nods."), "{alike}");
-        assert_eq!(opening(None, None, None), alike);
-        let (calm, cheeky) = (told("calm"), told("a bit cheeky"));
-        for (skills, character, asked) in [
-            ("- find: Find a thing.", calm, "- Call me Captain."),
-            ("- mail: Read it out.", cheeky, "- Never sing."),
-        ] {
-            let whole = opening(Some(skills), Some(&character), Some(asked));
-            assert_eq!(
-                whole,
-                format!("{alike}\n\n{skills}\n\n{character}\n\n{asked}")
-            );
-            // A list given late, or a wish that is taken back, leaves the rest as it was.
-            assert_eq!(
-                opening(None, Some(&character), Some(asked)),
-                format!("{alike}\n\n{character}\n\n{asked}")
-            );
-            assert_eq!(
-                opening(Some(skills), None, None),
-                format!("{alike}\n\n{skills}")
-            );
-        }
-    }
-
-    /// The world's part has it as the app set it; with nothing said or nothing set there is none.
-    #[test]
-    fn how_a_person_would_like_it_comes_from_the_world() {
-        let wish = pai_msgs::SetupCharacter {
+    fn a_wished_character_stands_after_who_the_lamp_is() {
+        use pai_msgs::SetupCharacter;
+        let wish = SetupCharacter {
             words: Some("calm, a bit cheeky".into()),
         };
-        let by_world = |me| wished(pai_msgs::WorldMe::of(&me).as_ref());
+        let told = wish.told();
+        let with = with_character(DEFAULT_OPENING, told.as_deref());
+        let after = with.strip_prefix(pai_mind::CHARACTER).unwrap();
+        let rest = after.strip_prefix(told.as_deref().unwrap()).unwrap();
         assert_eq!(
-            by_world(serde_json::json!({"character": wish})),
-            wish.told()
+            format!(
+                "{}{}",
+                pai_mind::CHARACTER,
+                rest.strip_prefix('\n').unwrap()
+            ),
+            DEFAULT_OPENING
         );
+        assert_eq!(with_character(DEFAULT_OPENING, None), DEFAULT_OPENING);
+        // The world's part has it as the app set it; with nothing said or nothing set there is none.
+        let by_world = |me| wished(pai_msgs::WorldMe::of(&me).as_ref());
+        assert_eq!(by_world(serde_json::json!({"character": wish})), told);
         assert_eq!(by_world(serde_json::json!({})), None);
         assert_eq!(wished(None), None);
+        assert_eq!(with_character("own", Some("told")), "told\nown");
+    }
+
+    /// A list given late makes the same opening as one given at start, the day's parts kept.
+    #[test]
+    fn a_skills_list_given_late_closes_the_opening_as_one_given_at_start() {
+        let opening = format!(
+            "character\nmanners\n{}\nseeing: ...",
+            pai_thought::day::record_starts()
+        );
+        let skills = "- find: Find a thing.";
+        let day = Some("the person's page");
+        let at_start = pai_thought::day::with_day(&with_skills(&opening, Some(skills)), day);
+        // Without it first, then with it once given, the day's parts kept.
+        let without = pai_thought::day::with_day(&with_skills(&opening, None), day);
+        assert!(!without.contains(skills));
+        let late = pai_thought::day::with_day(&with_skills(&opening, Some(skills)), day);
+        assert_eq!(late, at_start);
+        assert!(late.ends_with(skills));
+        assert_eq!(with_skills(&opening, None), opening);
     }
 
     /// The duplicate ask in thought-skill-twice was refused without a task row.

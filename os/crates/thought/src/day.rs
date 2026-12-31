@@ -58,6 +58,14 @@ pub fn forgets_one(bus: &Bus, name: &str) -> std::io::Result<pai_bus::Subscriber
 /// Whose page the opening holds: the owner, as memory names them.
 pub const PERSON: &str = "owner";
 
+/// The record's first line: the day's parts go just before it.
+pub fn record_starts() -> &'static str {
+    include_str!("../../../deploy/robots/lamp/thought/record.md")
+        .lines()
+        .next()
+        .unwrap_or_default()
+}
+
 /// What memory gave for the opening.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Day {
@@ -209,11 +217,20 @@ pub fn due(routines: &[pai_msgs::routines::Routine], minute: u16, weekday: usize
         .collect()
 }
 
-/// `opening` with the day's parts at its end: what stands before them is the same on many lamps. No parts: the opening as it is.
+/// `opening` with the day's parts just before the record, or at its end when the opening has no
+/// record line. No parts: the opening as it is.
 pub fn with_day(opening: &str, day: Option<&str>) -> String {
-    match day.map(str::trim).filter(|day| !day.is_empty()) {
-        Some(day) => format!("{}\n\n{day}", opening.trim_end()),
-        None => opening.to_owned(),
+    let Some(day) = day.map(str::trim).filter(|day| !day.is_empty()) else {
+        return opening.to_owned();
+    };
+    let starts = record_starts();
+    match (!starts.is_empty()).then(|| opening.find(starts)).flatten() {
+        Some(at) => format!(
+            "{}\n\n{day}\n\n{}",
+            opening[..at].trim_end(),
+            &opening[at..]
+        ),
+        None => format!("{}\n\n{day}", opening.trim_end()),
     }
 }
 
@@ -409,8 +426,8 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn the_days_parts_go_to_the_openings_end_and_nothing_is_added_for_none() {
-        let opening = "character\nmanners\nrecord\n";
+    fn the_days_parts_go_before_the_record_and_nothing_is_added_for_none() {
+        let opening = format!("character\nmanners\n{}\nseeing: ...", record_starts());
         let day = Day {
             routines: Vec::new(),
             asked: "- the person you live with: Speak only when asked.\n".into(),
@@ -433,12 +450,14 @@ mod tests {
              - the person you live with: Speak only when asked.\n\n\
              Your most recent earlier page, Monday 21 December 2026, 1 day ago:\n# 2026-12-21\n\n- 09:05 a note"
         );
-        assert_eq!(
-            with_day(opening, Some(&told)),
-            format!("character\nmanners\nrecord\n\n{told}")
-        );
-        assert_eq!(with_day(opening, None), opening);
-        assert_eq!(with_day(opening, Some("  ")), opening);
+        let with = with_day(&opening, Some(&told));
+        assert!(with.starts_with("character\nmanners\n\nWhat they asked of you"));
+        assert!(with.ends_with(&format!(
+            "- 09:05 a note\n\n{}\nseeing: ...",
+            record_starts()
+        )));
+        assert_eq!(with_day(&opening, None), opening);
+        assert_eq!(with_day(&opening, Some("  ")), opening);
         assert_eq!(Day::default().told(), None);
         let empty = Day {
             routines: Vec::new(),
@@ -450,6 +469,8 @@ mod tests {
             answered: true,
         };
         assert_eq!(empty.told(), None);
+        // An opening with no record line takes the parts at its end.
+        assert_eq!(with_day("character", Some("day")), "character\n\nday");
     }
 
     /// Asked for a time, at 14:10 on Saturday 26 December 2026, for an hour.
@@ -587,6 +608,12 @@ mod tests {
             assert_eq!(told.len(), 1);
             assert_eq!(told[0].text.contains("party"), whole, "{people}");
         }
+    }
+
+    #[test]
+    fn the_shipped_opening_has_the_record_line() {
+        assert!(crate::stream::DEFAULT_OPENING.contains(record_starts()));
+        assert!(!record_starts().is_empty());
     }
 
     /// Through a real bus: memory's two answers become the opening's parts, asked as
