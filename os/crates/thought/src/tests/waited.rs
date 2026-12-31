@@ -2132,3 +2132,32 @@ async fn whoever_comes_in_the_place_of_another_begins_a_thought() {
         assert_eq!(began, begins, "by turns: {what}");
     }
 }
+
+/// Somebody takes back their yes to be seen at what they do: a find that says it goes from the world's list, and what the thinking has taken over of it goes with it. Another stays.
+#[tokio::test]
+async fn a_find_that_the_world_takes_back_is_told_no_more() {
+    let (model, mut stream) = waits("another person; again in 600").await;
+    let find = |n: u64, what: &str| json!({"n": n, "kind": "found", "at_us": n * 1_000_000, "since_us": 1_000_000, "found": {"what": what, "thing": true}});
+    let (drinks, cup) = (find(60, "they drink"), find(70, "gone, the cup"));
+    for happened in [
+        json!({"n": 70, "entries": [drinks, cup]}),
+        json!({"n": 71, "entries": [cup], "taken_back": [60]}),
+    ] {
+        let mut fresh = Fresh::default();
+        for told in stream.takes_from_the_list(&json!({"happened": happened})) {
+            fresh.saw(&crate::describe::New::listed(&told).unwrap());
+        }
+        thoughts_in(&mut stream, &model, (80, 5), &plain(), false, fresh).await;
+    }
+    let bang = Fresh {
+        events: vec!["arrived (t-1)".into()],
+        begins: true,
+        ..Fresh::default()
+    };
+    thoughts_in(&mut stream, &model, (120, 5), &plain(), false, bang).await;
+    let asked = model.asked();
+    let told = &asked.last().unwrap().words;
+    let all = json!(asked.last().unwrap().messages).to_string();
+    assert!(all.contains("gone, the cup"), "{told}");
+    assert!(!all.contains("they drink"), "{told}");
+}
