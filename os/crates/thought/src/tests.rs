@@ -4016,6 +4016,46 @@ async fn what_they_say_to_somebody_else_asks_whether_a_skill_fits() {
     }
 }
 
+/// With nobody at the lamp what others say across the room asks nothing by itself, however often they stop: a hint would have nobody to go to. It is all there in the question that is asked once
+/// somebody has come (Radio on #13331, 31 December: in an empty room each line of theirs began one).
+#[tokio::test]
+async fn with_nobody_here_what_others_say_waits_for_whoever_comes() {
+    use pai_msgs::SaidTo::{Person, Radio};
+    const S: u64 = 1_000_000;
+    for to in [Person, Radio] {
+        let skills = [skill("stand-up", "Somebody has sat for long.", &[], false)];
+        let (model, stream) = Picks::stream(&[], &skills);
+        let mut stream = stream.only_for_what_it_waits_for();
+        let empty = View {
+            nobody_here: true,
+            ..awake()
+        };
+        picked(&mut stream, 10 * S, &empty, Fresh::default()).await;
+        let before = model.asked().len();
+        for (n, at_s) in (20..=120).step_by(20).enumerate() {
+            let to = if n == 0 { Person } else { to };
+            let fresh = Fresh {
+                said_to: vec![(format!("line-{}", at_s * S), to)],
+                ..judged(at_s * S, &format!("I sat over it since {at_s}."))
+            };
+            picked(&mut stream, at_s * S, &empty, fresh).await;
+            picked(&mut stream, (at_s + 11) * S, &empty, Fresh::default()).await;
+        }
+        assert_eq!(model.asked().len(), before, "{to:?}: {:?}", model.asked());
+        picked(&mut stream, 140 * S, &awake(), Fresh::default()).await;
+        assert_eq!(
+            model.asked().len(),
+            before + 1,
+            "{to:?}: once, for whoever is there"
+        );
+        let told = model.asked().pop().unwrap();
+        assert!(
+            told.contains("since 20.") && told.contains("since 120."),
+            "{told}"
+        );
+    }
+}
+
 /// Somebody listens on the phone and a television talks on beside them: whether a skill fits what they said is asked once the eyes see no call any more, and not in the middle of it.
 #[tokio::test]
 async fn beside_a_television_a_call_still_waits_for_its_end() {

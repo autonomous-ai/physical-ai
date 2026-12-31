@@ -6882,7 +6882,9 @@ impl Stream {
             self.fit_passed();
             out.extend(self.fit_found(now_us, view));
             let rested = (self.quiet_us(view, now_us)).is_some_and(|us| us >= OTHERS_REST_US);
-            if rested && !self.is_on_a_call(now_us) {
+            // With nobody at the lamp a hint has nobody to go to: what others said across the room goes with the next question, behind a thought or as somebody is there (Radio on #13331,
+            // 31 December: in an empty room each line of theirs began a question).
+            if rested && !view.nobody_here && !self.is_on_a_call(now_us) {
                 self.fit_owed |= std::mem::take(&mut self.fit_rests);
             }
             self.fits(now_us, view);
@@ -7088,7 +7090,10 @@ impl Stream {
                     let rested_us = now_us.saturating_sub(self.theirs_us);
                     self.radio_alone = rested_us >= RADIO_ALONE_US;
                     // Whoever is on the phone beside it listens for longer than that.
-                    if rested_us >= OTHERS_REST_US && !self.is_on_a_call(now_us) {
+                    if rested_us >= OTHERS_REST_US
+                        && !view.nobody_here
+                        && !self.is_on_a_call(now_us)
+                    {
                         self.fit_owed |= std::mem::take(&mut self.fit_rests);
                     }
                 }
