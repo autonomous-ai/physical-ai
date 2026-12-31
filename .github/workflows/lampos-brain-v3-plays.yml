@@ -110,7 +110,7 @@ jobs:
               logs = max(glob.glob(os.path.expanduser("~/.p/rs-*")), key=os.path.getmtime)
               for path in glob.glob(logs + "/**/*.log", recursive=True):
                   for line in open(path, errors="replace"):
-                      if re.search(r"pai-call: .*(in time|the world tells nothing|are taken from the world|told otherwise)", line):
+                      if re.search(r"pai-call: .*(in time|the world tells nothing|are taken from the world|told otherwise)|, by the world", line):
                           print("BESIDE", os.path.basename(path), line.strip()[-150:], flush=True)
               over.set(); thread.join()
               for (name, pid), (cpu, at) in sorted(most.items()):
