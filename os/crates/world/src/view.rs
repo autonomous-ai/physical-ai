@@ -2527,6 +2527,7 @@ impl World {
     /// Memory forgot, as read at `at_us`: what was said before it goes. `told_us` is when memory
     /// told it, by which the view says which forget it knows of ([`WorldHappened::forgot_us`]).
     pub fn forget(&mut self, at_us: u64, told_us: u64) {
+        self.forget_told_us = told_us;
         self.grown.happened.forget(at_us);
         self.signals.lines_over(at_us);
         self.steps.forget(at_us);
@@ -2662,9 +2663,11 @@ impl World {
         self.grown.room.take_up(room, nothing_forgotten);
     }
 
-    /// Memory's mark of its newest forget, as it says it each second. Another one is a forget, also where its event was missed.
+    /// Memory's mark of its newest forget, as it says it each second. Another one is a forget, also where its event was missed. Was that told since the mark
+    /// was last said, it is the same forget: what was said behind it, till the mark came, stays.
     pub fn forgot_mark(&mut self, mark: &str, at_us: u64, told_us: u64) {
-        if self.grown.happened.marked(mark) {
+        let since_us = std::mem::replace(&mut self.marked_us, told_us);
+        if self.grown.happened.marked(mark) && self.forget_told_us <= since_us {
             self.forget(at_us, told_us);
         }
     }
