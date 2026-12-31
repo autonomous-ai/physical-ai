@@ -418,7 +418,7 @@ This checklist records the state on 26 December at 19:30. Build 7 meant
 | The code itself: `pai-control` and `pai-cloud` | `sounds/without-the-old-voice` `802b336d72` | 7 | Sounds |
 | The code itself: `pai-sim`, and the sentences that still name it as something that runs | `mood-2/sim-without-the-old-voice` `6317a64b62` | 7 | Mood 2 |
 | The code itself: `pai-voice-eval` | `echo/voice-eval-alone` `2f2920d103` | 7 | Echo |
-| Retire [`pai-records`](records.md), its service and its hourly timer with `pai-voice`. Keep the file helpers `pai-settings` uses. Leave existing sessions in `/var/lib/pai/voice/sessions` untouched. | [Final removal](https://github.com/autonomous-ai/physical-ai/issues/12992#issuecomment-8099447935) | last of all | dev.sh |
+| Retire [`pai-records`](records.md), its service and its hourly timer with `pai-voice`. Keep the file helpers `pai-settings` uses. Since 31 December, `pai-setup old-talks` removes old sessions after two weeks unless the keep file is there ([8242423670](https://github.com/autonomous-ai/physical-ai/issues/13331#issuecomment-8242423670)). | [Final removal](https://github.com/autonomous-ai/physical-ai/issues/12992#issuecomment-8099447935) | last of all | dev.sh |
 | The code itself: `pai-update`, and the bundle for developers | `quiet-update-without-voice` `47f059b4cb`, `quiet-bundle-with-the-new-voice` `163b772bf7` | no | Quiet |
 | Asking for the yes to what a skill from the store, an older one or a changed one may do, and having it written down | `welcome/skill-yes-7n-2` `c5f783f470` (0.385) | no | Welcome |
 | How many skills were made, by voice and in the app, in the daily reports: `pai-cloud` asks for `counts`, and `pai-tasks` has no such answer (`reports/skills.rs`) | being written | no | Customize |

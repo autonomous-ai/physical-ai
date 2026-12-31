@@ -1,6 +1,7 @@
 # The old voice's records of talks (`pai-setup old-talks`), on a lamp whose build no longer has the old voice:
 # what the owner had goes on, two weeks at most, then gone. Only /var/lib/pai/voice/sessions/<run> and
-# first-output/first-output-<run>.jsonl are removed. Nothing is sent anywhere: a waiting "forget" (history-forget.json) lies as it is.
+# first-output/first-output-<run>.jsonl are removed, and a marked moment (marked/<unix ms>-<session id>) after 7 days. Nothing is sent anywhere: a waiting "forget" (history-forget.json) lies as it is.
+# Nothing goes while the clock isn't synchronized.
 # Started only by pai-setup-old-talks.timer. Where the old voice still runs, it does nothing.
 [Unit]
 Description=lampOS, the old voice's records of talks, two weeks at most (pai-old-talks)

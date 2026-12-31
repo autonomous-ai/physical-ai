@@ -8,6 +8,10 @@
 > with `enabled: false`, for migration and rollback. An upgrade leaves
 > `/var/lib/pai/voice/sessions` intact. Keep those diagnostics unless the
 > owner explicitly agrees to their deletion. No reply means keep them.
+> Since 31 December 2026 this no longer holds: `pai-setup old-talks` removes them after two weeks, and a marked moment after 7 days,
+> unless `/var/lib/pai/voice/keep-talks` is there. Nothing goes while the clock isn't synchronized. Known: a talk from
+> the first minute after weeks without power can go early, as the lamp has no battery clock
+> ([8242423670](https://github.com/autonomous-ai/physical-ai/issues/13331#issuecomment-8242423670)).
 
 > The updater `lamp-update` keeps its original program name, paths and settings.
 

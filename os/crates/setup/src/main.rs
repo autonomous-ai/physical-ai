@@ -47,7 +47,8 @@ usage: pai-setup COMMAND [OPTIONS]
       them, its language, its voice. Without --enable, only printed.
   old-talks
       The old voice's records of talks, on a lamp whose build no longer has
-      the old voice: gone after two weeks, nothing sent anywhere
+      the old voice: gone after two weeks (a marked moment after 7 days),
+      nothing sent anywhere
       (pai-setup-old-talks.service, once a day).
   meeting --config FILE [--bus-root PATH] [--seconds N] [--clock-file FILE --boot-id ID] [--enable]
       What a new lamp has met (setup/meeting, kept): read from pai-world,
@@ -2006,7 +2007,8 @@ fn stop_on_terminate(
 /// ([`pai_setup::old_talks`]).
 fn old_talks() -> Result<bool, Box<dyn std::error::Error>> {
     use pai_setup::old_talks;
-    let ran = old_talks::run(Path::new("/"), std::time::SystemTime::now())?;
+    let synced = pai_ipc::clock_synced() == Some(true);
+    let ran = old_talks::run(Path::new("/"), std::time::SystemTime::now(), synced)?;
     match &ran.keep {
         Some(old_talks::Keep::There) => eprintln!(
             "pai-setup: old-talks: {} is there: no record of the old voice is removed",
@@ -2018,7 +2020,11 @@ fn old_talks() -> Result<bool, Box<dyn std::error::Error>> {
         ),
         None => {}
     }
-    if ran.keep.is_none() {
+    if ran.unset {
+        eprintln!(
+            "pai-setup: old-talks: the clock isn't synchronized: no record of the old voice is removed"
+        );
+    } else if ran.keep.is_none() {
         eprintln!(
             "pai-setup: old-talks: no keep file: {} of the old voice's records removed, {} kept, {} of them old but not removable",
             ran.removed, ran.left, ran.stuck

@@ -72,7 +72,7 @@ impl Lamp {
     }
 
     fn run(&self) -> Ran {
-        run(self.root.path(), self.now).unwrap()
+        run(self.root.path(), self.now, true).unwrap()
     }
 }
 
@@ -89,6 +89,46 @@ fn a_record_of_13_days_stays_and_one_of_15_goes() {
     assert!(!lamp.voice("first-output/first-output-1-1.jsonl").exists());
     assert!(lamp.voice(&format!("sessions/{NEW_RUN}")).exists());
     assert!(lamp.voice("first-output/first-output-2-2.jsonl").exists());
+}
+
+/// The folder a mark of `days` ago has, whatever the clock of its files says.
+fn mark(lamp: &Lamp, days: u64) -> String {
+    let made = lamp.now - Duration::from_secs(days * DAY);
+    let ms = made
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .unwrap()
+        .as_millis();
+    let folder = format!("marked/{ms}-{OLD_RUN}");
+    lamp.put(&format!("{folder}/events.jsonl"), "said", 0);
+    folder
+}
+
+#[test]
+fn a_marked_moment_is_gone_by_7_days_after_the_time_in_its_name() {
+    let lamp = Lamp::new();
+    let (young, old) = (mark(&lamp, 5), mark(&lamp, 7));
+    let ran = lamp.run();
+    assert_eq!((ran.removed, ran.left), (1, 1));
+    assert!(lamp.voice(&young).exists() && !lamp.voice(&old).exists());
+}
+
+#[test]
+fn the_keep_file_holds_a_marked_moment_however_old() {
+    let lamp = Lamp::new();
+    let old = mark(&lamp, 400);
+    lamp.put("keep-talks", "", 0);
+    let ran = lamp.run();
+    assert_eq!((ran.removed, ran.left), (0, 1));
+    assert!(lamp.voice(&old).exists());
+}
+
+#[test]
+fn while_the_clock_is_not_synchronized_nothing_goes() {
+    let lamp = Lamp::new();
+    lamp.session(&format!("sessions/{OLD_RUN}"), 400);
+    mark(&lamp, 400);
+    let ran = run(lamp.root.path(), lamp.now, false).unwrap();
+    assert_eq!((ran.removed, ran.left, ran.unset), (0, 2, true));
 }
 
 #[test]
@@ -112,6 +152,13 @@ fn anything_else_in_the_folder_stays() {
         "onboarding/done.json",
         "mute/record.json",
         "marked/copy.jsonl",
+        "marked/not-a-mark/events.jsonl",
+        "marked/1000000000000-/events.jsonl",
+        "marked/2026-10-15-notes/events.jsonl",
+        "marked/20261230-weird-answer/events.jsonl",
+        "marked/0-0123456789abcdef0123456789abcdef/events.jsonl",
+        "marked/1700000000-0123456789abcdef0123456789abcdef/events.jsonl",
+        "marked/1700000000000-saved-by-hand/events.jsonl",
         "sessions/notes.txt",
         "sessions/not-a-run/events-0.jsonl",
         "first-output/notes.txt",
@@ -192,7 +239,7 @@ fn no_right_to_ask_for_the_keep_file_keeps_every_record() {
     // Root may ask whatever the mode says.
     let barred = fs::symlink_metadata(lamp.voice("keep-talks"))
         .is_err_and(|error| error.kind() == io::ErrorKind::PermissionDenied);
-    let ran = run(lamp.root.path(), lamp.now);
+    let ran = run(lamp.root.path(), lamp.now, true);
     mode(0o700);
     if barred {
         let ran = ran.unwrap();
