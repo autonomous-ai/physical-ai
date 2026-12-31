@@ -580,6 +580,7 @@ the app (pai-cloud's `faces.rs`) and one asked by voice
   and how often each page was written since, a forget and the day's turn
   included. No word, and no name: `person` counts any person's page. A reader
   asks `memory/page` when a count moved, never on a clock.
+  On a scene's clock it has the scene's time, as the forgets told have.
 - **A program that was down during a forget** learns of it from `forgot` on
   the same topic: a mark that is another one after each forget of any kind
   (one thing by the app's socket too), kept in `pages/forgot`, so a restart

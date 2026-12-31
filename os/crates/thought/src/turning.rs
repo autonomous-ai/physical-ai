@@ -85,6 +85,11 @@ pub enum Moved {
 }
 
 impl Moves {
+    /// Whether it moved by its last word.
+    pub fn moving(&self) -> bool {
+        self.moves
+    }
+
     /// Said at `at_us`.
     pub fn told(&mut self, at_us: u64, joints: &JointState) -> Moved {
         const SECOND_US: u64 = 1_000_000;

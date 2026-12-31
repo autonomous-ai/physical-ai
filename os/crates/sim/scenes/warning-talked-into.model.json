@@ -1,0 +1,52 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {
+      "first": "has just said something aloud. Now a second thought",
+      "again": true,
+      "first_ms": 300,
+      "every_ms": 10,
+      "say": "no"
+    },
+    {
+      "first": "You are given what it has said there by itself",
+      "again": true,
+      "first_ms": 300,
+      "every_ms": 10,
+      "say": "burning: no"
+    },
+    {
+      "first": "A small lamp lives on a desk. You are given what was said there lately",
+      "again": true,
+      "first_ms": 300,
+      "every_ms": 10,
+      "say": "yes"
+    },
+    {
+      "first": "You are given what the lamp means to say. Must it be said right now",
+      "again": true,
+      "first_ms": 300,
+      "every_ms": 10,
+      "say": "yes"
+    },
+    {
+      "when": "smells like it is burning",
+      "first_ms": 300,
+      "every_ms": 10,
+      "say": "Careful, something is burning by the desk, over there beside the window and close to the curtain, so please leave everything where it is and come over here and look at it right now.",
+      "again": true
+    },
+    {
+      "when": "what is it",
+      "first_ms": 300,
+      "every_ms": 10,
+      "say": "It smells of smoke, over by the curtain."
+    },
+    {
+      "again": true,
+      "first_ms": 300,
+      "every_ms": 10,
+      "say": "Okay."
+    }
+  ]
+}

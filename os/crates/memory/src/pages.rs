@@ -25,7 +25,6 @@
 //! [`DIR`] is named so that no store ever takes it for a person: a person's
 //! directory is lowercase ([`crate::Person::new`]), and a forget of a person
 //! or of everyone walks only those.
-use pai_bus::Bus;
 use pai_local_time::{LocalTime, civil};
 use pai_msgs::memory_moment::{self, Moment};
 pub use pai_msgs::memory_note::one_line;
@@ -1587,12 +1586,19 @@ pub fn now_unix_ms() -> u64 {
 /// Say on `memory/pages` (contract 0.115) how often each page was written, on a change and each
 /// second, until `stop`: a reader asks `memory/page` again when a count moved, never on a clock.
 pub fn tell(
-    bus: &Bus,
+    clock: &crate::ahead::Clock,
+    root: &Path,
     pages: Arc<Pages>,
     stop: Arc<AtomicBool>,
     log: fn(&str),
 ) -> io::Result<thread::JoinHandle<()>> {
-    let mut out = bus.publisher_declared(MemoryPages::TOPIC, &MemoryPages::declaration(), NAME)?;
+    let mut out = (clock.bus(root)?).publisher_declared(
+        MemoryPages::TOPIC,
+        &MemoryPages::declaration(),
+        NAME,
+    )?;
+    // No clock is stamped, as with the forgets: the thinking hears this on the host's, where a message of another boot is passed over.
+    let clock = clock.clone();
     thread::Builder::new()
         .name("memory-counts".to_owned())
         .spawn(move || {
@@ -1608,12 +1614,12 @@ pub fn tell(
                 run: format!("{:x}", forgets_from()),
                 pages: counts,
                 forgot,
-                at_us: pai_ipc::monotonic_us(),
+                at_us: clock.now_us(),
             };
             let mut day = pages.local.day(now_unix_ms());
             let mut failed = false;
             while !stop.load(Ordering::Relaxed) {
-                match out.publish_json(pai_ipc::monotonic_us(), &said) {
+                match out.publish_json(clock.now_us(), &said) {
                     Ok(_) => failed = false,
                     Err(_) if !failed => {
                         failed = true;
@@ -1624,7 +1630,7 @@ pub fn tell(
                 let now = pages.counts_after(&said.pages, MemoryPages::EVERY);
                 if now != said.pages || pages.forgot() != said.forgot {
                     (said.pages, said.forgot) = snapshot();
-                    said.at_us = pai_ipc::monotonic_us();
+                    said.at_us = clock.now_us();
                 }
                 let today = pages.local.day(now_unix_ms());
                 if today != day {

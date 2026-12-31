@@ -4018,3 +4018,34 @@ fn whether_a_line_fits_is_asked_in_one_form() {
         assert!(of(bad).unwrap().is_err());
     }
 }
+
+/// Whoever takes a line out of the world's list has it as the ears said it, so nobody needs `hearing/line` beside it (contract 0.589).
+/// `HappenedLine::of` doesn't build with a field that has no place; this shows that each has its own.
+#[test]
+fn a_line_comes_out_of_the_list_as_it_was_heard() {
+    use pai_msgs::{Happened, HappenedLine, WorldEventKind};
+    let whole = json!({"line": "l-1", "final": true, "called": {"open": true, "why": "name"}, "who": 1, "face": "face-3",
+        "seen_by": "face", "faced": true, "start_us": 5, "words": "mấy giờ rồi", "words_before_name": true,
+        "sound": {"for_ms": 900, "voice": 2, "sure": 90}, "voices": [{"of": "l-0", "voice": 2, "sure": 80}],
+        "person_sure": 97, "opened": "person", "care": true, "harm": true, "again": "better", "language": "vi",
+        "other_reading": {"language": "en", "words": "Hey Lamp"}});
+    let nothing = json!({"line": "l-1", "final": true, "called": {"open": false}, "start_us": 5, "cut_answer": true,
+        "again": "none", "first_words": "and then she said", "not_by": [4], "seen_by": "nobody_in_view"});
+    let unread = json!({"line": "l-1", "final": true, "called": {"open": false}, "start_us": 5,
+        "words_unknown": true, "again": "coming"});
+    for said in [whole, nothing, unread] {
+        let line: HearingLine = serde_json::from_value(said).unwrap();
+        let entry = json!({"n": 1, "kind": WorldEventKind::Heard, "at_us": 9, "since_us": 5, "ref": "l-1",
+            "heard": HappenedLine::of(&line)});
+        let mut entry: Happened = serde_json::from_value(entry).unwrap();
+        assert_eq!(entry.line().unwrap(), line);
+        // What the mind made of it is its own word, and never comes back as the ears'.
+        let settled = if line.called.open {
+            json!({"open": false})
+        } else {
+            json!({"open": true, "why": "for_me"})
+        };
+        entry.heard.as_mut().unwrap().called = serde_json::from_value(settled).unwrap();
+        assert_eq!(entry.line().unwrap(), line);
+    }
+}

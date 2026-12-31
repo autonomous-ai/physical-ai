@@ -532,13 +532,15 @@ impl Mind {
     /// The model that answers without thinking first, for a question that a person's answer waits for. With none it is the
     /// one that thinks ([`Self::thinks_first_with`]).
     pub fn at_once_with(&self, model: Arc<dyn Model>) {
-        let _ = self.at_once.set(model);
+        let _ = self.at_once.set(Arc::new(crate::turn_door::Door(model)));
     }
 
     /// The model that thinks first, for the two questions of what was cut just now: an answer waits for them. With none it is the
     /// one for the questions nobody waits for ([`Self::thinks_first_with`]).
     pub fn thinks_of_a_rest_with(&self, model: Arc<dyn Model>) {
-        let _ = self.thinks_of_a_rest.set(model);
+        let _ = self
+            .thinks_of_a_rest
+            .set(Arc::new(crate::turn_door::Door(model)));
     }
 
     /// Asks whether `line` leaves them wanting one of `rests`; none where nothing is kept for them, for a program's note
