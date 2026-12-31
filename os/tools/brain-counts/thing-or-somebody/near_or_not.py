@@ -101,6 +101,11 @@ def is_near(text):
     return "yes" if re.match(r"yes\b", said) else "no" if re.match(r"no\b", said) else "?"
 
 
+def named(case, text):
+    """What `in_fields` makes of a pair. It knows no `near` and would throw the whole answer away for it, as the program did with `next` and `hurt` once."""
+    return {True: "YES", False: "no", None: "?"}[hurt.found(case, "\n".join(line for line in text.splitlines() if not re.match(r"^\W*near\W*?:", line, re.I)))]
+
+
 def run(jobs, ask):
     page, ended = {way: pages(way) for way in WAYS}, []
 
@@ -130,7 +135,7 @@ def run(jobs, ask):
             if what == "near":
                 mark = is_near(text)
             elif what == "pair":
-                mark = {True: "YES", False: "no", None: "?"}[hurt.found(kind, text)]
+                mark = named(kind, text)
             else:
                 mark = second.says(text)
             keep = r"\W*\w" if what == "near" else r"\W*(changed|near|thing|who|hurt)\b"
@@ -192,6 +197,11 @@ def test():
     one, two = pages("near")[1], pages("near")[2]
     assert "Answer in four lines" in one and "Answer in eight lines" in two and one.count("\nnear: ") == two.count("\nnear: ") == 1 and "still say near, next and hurt" in two and "near: " not in pages("today")[2]
     assert [is_near(f"x\n**Near:** {text}") for text in ("Yes", "no, nobody", "yes: a hand", "nobody", "")] == ["yes", "no", "yes", "?", "?"]
+
+    # A whole answer, as our Qwen gives it, is read alike with the new line and without.
+    whole = "changed: {}\nthing: {}\nwho: {}\ndoing: they type\nseen: A desk.\n{}next: they go on\nhurt: not at all"
+    for line in ("", "near: yes\n", "**near:** no\n"):
+        assert [named(case, whole.format(*its, line)) for case, its in (("moved", ("no", "", "")), ("gone", ("yes", "gone, a red cup at the left", "no")), ("moved", ("yes", "no", "came, somebody")))] == ["no", "YES", "YES"], line
 
     def near(arms=12, seen=8, nobody=0, far=0, forms=FORMS):
         return [f"near · {kind} · {kind}{n} · {form} · {'yes' if n < yes else 'no'} · 1.0 s · x" for form in forms for kind, yes in (("arms", arms), ("seen", seen), ("nobody", nobody), ("far", far)) for n in range(WANT["near"][kind])]
