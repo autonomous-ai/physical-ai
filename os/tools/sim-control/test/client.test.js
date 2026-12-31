@@ -253,7 +253,10 @@ test('the move rules are the body\'s and lamp-control\'s own', async (t) => {
   const shortest = numbers(bodyText.match(/const SHORTEST_US: u64 = ([0-9_]+);/)[1])[0];
   const longest = numbers(bodyText.match(/const LONGEST_US: u64 = ([0-9_]+);/)[1])[0];
   assert.deepEqual([shortest / 1000, longest / 1000], MOVE_LASTS_MS);
-  assert.deepEqual(numbers(bodyText.match(/if !\(([0-9_]+)\.\.=([0-9_]+)\)\.contains\(&file\.step_ms\)/)[0]).slice(0, 2), MOVE_STEP_MS);
+  // A move's shortest step is given to `check_ends`, which positions share with a shorter one; the longest is the same for both.
+  const least = bodyText.match(/check_ends\(file, ([0-9_]+), LONGEST_US\)/)[1];
+  const most = bodyText.match(/if !\(shortest_step_ms\.\.=([0-9_]+)\)\.contains\(&file\.step_ms\)/)[1];
+  assert.deepEqual([...numbers(least), ...numbers(most)], MOVE_STEP_MS);
   assert.deepEqual(numbers(doorText.match(/pub const STEP_MS: [^=]*= ([0-9_]+)\.\.=([0-9_]+);/)[0]).slice(-2), MOVE_STEP_MS);
   assert.equal(numbers(doorText.match(/pub const FRAMES_MIN: usize = ([0-9_]+);/)[1])[0], MOVE_FRAMES_MIN);
 });
