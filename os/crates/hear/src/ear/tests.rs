@@ -1355,6 +1355,7 @@ fn lines_are_heard_in_the_language_the_owner_chose_by_a_reader_that_can() {
     let mut names = bus
         .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")
         .unwrap();
+    room.clock = Some(monotonic_us());
     room.senses(true);
     let others = SetupLanguage::CODES
         .into_iter()
@@ -1369,24 +1370,29 @@ fn lines_are_heard_in_the_language_the_owner_chose_by_a_reader_that_can() {
         while let Ok(language) = room.better.try_recv() {
             better = language;
         }
+        let begins_us = room.clock.unwrap();
         room.hears(1_000, true);
-        // Something like its name in it has nobody ask the room's reader behind the other's back.
+        // Its sound is there before its name is told.
+        thread::sleep(Duration::from_millis(200));
+        // Something like its name opens the line. That piece is read by the room's reader where it can, and by nobody where it can't.
+        let now_us = room.clock.unwrap();
         let name = NameHeard {
-            hearing: monotonic_us(),
+            hearing: begins_us + 500_000,
             score: 0.6,
-            ago_ms: 0,
+            ago_ms: u32::try_from((now_us - begins_us - 500_000) / 1_000).unwrap(),
             rising: false,
             greeted: None,
         };
-        names.publish_json(monotonic_us(), &name).unwrap();
-        thread::sleep(Duration::from_millis(100));
+        names.publish_json(now_us, &name).unwrap();
+        thread::sleep(Duration::from_millis(300));
         room.hears(700, false);
         let line = room.over();
         let by = line.sound.unwrap().heard_by;
         assert_eq!(line.words.as_deref(), Some("words"), "{code}");
         if code == "en" {
             assert_eq!(by, Some(HeardBy::Parakeet));
-            assert_eq!(room.opens(), "en");
+            // For the piece, and for the next line.
+            assert_eq!([(); 2].map(|()| room.opens()), ["en", "en"]);
         } else {
             assert_eq!((by, better.as_str()), (Some(HeardBy::Nova), code));
             assert!(room.opened.try_recv().is_err(), "{code}: asked, and can't");
