@@ -8048,10 +8048,10 @@ def scene_made_skills(messages, report, args, requests):
         why = f"you do it now because: they said that {case['words'].lower()}"
         wrong += [] if not worded or any(why in t for r in worded for t in texts(r, newest=True)) else ["the talk was never told why it was picked"]
         # One that comes only while a fact is so isn't offered once it isn't: the air is clean again by the last question.
-        # The list stands behind the moment since 31 December, and before the day until then.
+        # When it was done stands behind the moment since 31 December, with those on offer, and until then beside its own sentence, before the day.
         whole = ["\n".join(texts(ask)) for ask in asks]
         last = next((text for text in reversed(whole) if f"\n- {skill}:" in text), whole[-1] if whole else "")
-        told = next((line for line in last.split("\n") if line.startswith(f"- {skill}:")), None)
+        told = next((line for line in reversed(last.split("\n")) if line.startswith(f"- {skill}:")), None)
         # Older recordings have a whole-run receipt. With parts, a finished
         # gesture or a light alone doesn't tell the next pick that we spoke.
         ran = told and ("speech completed" in told.split("last run ", 1)[1]
