@@ -375,9 +375,9 @@ impl Remembered {
         }
         for (id, one) in &self.people {
             if let Some(page) = one.under(mark) {
-                // That they are the owner is something, also with no name and no word of them yet.
-                let known =
-                    (page.owner || !page.nothing_known()).then(|| WorldKnown::from(page.clone()));
+                // That they are the owner, or may have set the lamp up, is something, also with no name and no word of them yet.
+                let known = (page.owner || page.may_have_set_up || !page.nothing_known())
+                    .then(|| WorldKnown::from(page.clone()));
                 let known = known.and_then(|known| serde_json::to_value(known).ok());
                 parts.push((WorldKnown::part(id), known));
             }
@@ -643,6 +643,14 @@ mod tests {
         rig.says(&ana, kind, 31, json!(owner));
         let parts = rig.until(&name, 32, Some(20));
         assert_eq!(parts[&name], Some(json!({"owner": true})));
+        // The first days with a new lamp: nobody is known to be its owner yet, and it may be them.
+        let may_be = MemoryOfPerson {
+            may_have_set_up: true,
+            ..of("", "180")
+        };
+        rig.says(&ana, kind, 41, json!(may_be));
+        let parts = rig.until(&name, 42, Some(20));
+        assert_eq!(parts[&name], Some(json!({"may_have_set_up": true})));
     }
 
     /// The skills are asked for as they say that something changed, and how one stands is no news of what it can do.
