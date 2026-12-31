@@ -8,8 +8,9 @@ HOUR: the recording as it was played, one JSON a line, {"t": topic, "at": ms, "b
 where a friend would act at once. **Prints kinds, counts and seconds: no words of anybody.**
 
 **What counts.** Each event of the world that began a thought today: that thought names it, and it came since the thought before. For each: how long until the thought that began first after it, today and in the new head.
-So does each thought today that began by a fact that is no event: somebody turned to it, another in one's place, somebody in need, a line, somebody there again, one who joined. Its moment is when that thought began,
-and a thought of the new head by the same word up to 3 s before is that one.
+So does each thought today that began by a word and no event of the recording: a hand, a talk that is over, their call, a timer, somebody turned to it, a line, one who joined. Its moment is when that thought began,
+and a thought of the new head by the same word up to 3 s before is that one. **Every word counts but the ones named in `GATHERED`,** so a new one is never forgotten (Quiet 2, 8260964219).
+What is gathered on purpose by the list of G (8260845283) began thoughts today and has no bar: it stands in a table of its own.
 An event that today was only told along with some other thought has no bar, as nobody made it soon on purpose; it stands in a table of its own. Each mark has today's wait as its bar, whatever began that thought.
 A find of a look (`--found` in the replay) may be gathered, but has to be told: in how many a thought came behind it at all.
 
@@ -21,8 +22,8 @@ An hour with fewer than ten such moments: no verdict on the first. Both replays 
 import argparse, bisect, collections, contextlib, io, json, pathlib, sys, tempfile  # noqa: E401
 
 MORE = 3_000
-# The words of a thought that began by a person and by no event (`cause` in `stream.rs`).
-PEOPLE = {"turned", "another", "need", "line", "no longer alone"}
+# What the list of G gathers: words of a thought (`stream.rs`) and kinds of events. `turned again`: with nobody arrived since the last turn. `let go before`: begun anew, its reason stands at the thought before it.
+GATHERED = {"clock", "gathered", "looked", "a place", "a look", "picture", "first", "own", "let go before", "turned again", "air", "room_quiet", "room_busy", "face_came", "face_gone", "facing", "facing_away"}
 
 
 def read(path):
@@ -30,7 +31,8 @@ def read(path):
     rows = [json.loads(line) for line in pathlib.Path(path).read_text(encoding="utf-8").splitlines() if line.startswith("{")]
     if not rows or "thoughts" not in rows[-1]:
         sys.exit(f"{path}: no last line, so the replay didn't end")
-    return [(row["at"], row["by"], row.get("events", [])) for row in rows[:-1] if "by" in row], rows[-1]
+    word = lambda row: "turned again" if row["by"] == "turned" and row.get("arrived_since_the_last") is False else row["by"]
+    return [(row["at"], word(row), row.get("events", [])) for row in rows[:-1] if "by" in row], rows[-1]
 
 
 def events(path):
@@ -55,14 +57,14 @@ def began_one(thoughts, at, kind):
     return n < len(thoughts) and kind in thoughts[n][2]
 
 
-def by_a_person(thoughts, kinds):
+def by_a_word(thoughts, kinds):
     """[(the word, when)] of the thoughts that no event of the recording stands for."""
     out = []
     for at, by, its in thoughts:
-        if by in PEOPLE:
+        if by != "event":
             out.append((by, at))
-        elif by == "event" and its and not set(its) & kinds:
-            out.append((its[0], at))
+        elif not set(its) & kinds:
+            out.append((its[0] if its else by, at))
     return out
 
 
@@ -114,9 +116,13 @@ def compare(hour, today_file, new_file, marks=None):
     happened = events(hour)
     for at, kind in happened:
         (by_it if began_one(today, at, kind) else along).append((kind, wait(today, at), wait(new, at)))
-    by_it += [(word, 0, wait_by(new, at, word)) for word, at in by_a_person(today, {kind for _, kind in happened})]
+    by_it += [(word, 0, wait_by(new, at, word)) for word, at in by_a_word(today, {kind for _, kind in happened})]
+    gathered = [one for one in by_it if one[0] in GATHERED]
+    by_it = [one for one in by_it if one[0] not in GATHERED]
     print("\n**What began a thought today**\n")
     late = table(by_it)
+    print("\n**What began one today and is gathered on purpose, no bar**\n")
+    table(gathered)
     print("\n**What was told along with another, no bar**\n")
     table(along)
     marked = []
@@ -152,7 +158,13 @@ def test():
             assert compare(hour, today, print_("one", lambda n: 9_000 if n == 2 else 100, told=None), marks) == (False, False, False)
             assert compare(hour, today, today) == (True, None, True)
         turned = [(10_000, "turned", []), (50_000, "event", ["joined"]), (70_000, "clock", []), (90_000, "event", ["arrived"])]
-        assert by_a_person(turned, {"arrived"}) == [("turned", 10_000), ("joined", 50_000)]
+        assert by_a_word(turned, {"arrived"}) == [("turned", 10_000), ("joined", 50_000), ("clock", 70_000)]
+        # A hand's thought names no event: later in the new head it has to be seen. The air may be later.
+        end = {"thoughts": 12, "an_hour": 48.0, "minutes": 15, "topics": {"world/events": {"read": 13, "unreadable": 0}}}
+        beside = lambda name, ms, word: put(name, [{"at": n * 60_000 + 100, "by": "event", "events": ["arrived"]} for n in range(1, 13)] + [{"at": 750_000 + ms, "by": word}, {"at": 800_000, "by": "clock"}, end])
+        for word, held in (("touch", False), ("a word nobody knows yet", False), ("own", True)):
+            with contextlib.redirect_stdout(io.StringIO()):
+                assert compare(hour, beside("a", 0, word), beside("b", 9_000, word))[0] is held, word
         assert wait_by([(8_000, "turned", []), (20_000, "clock", [])], 10_000, "turned") == 0 and wait_by([(8_000, "clock", []), (20_000, "clock", [])], 10_000, "turned") == 10_000
         try:
             with contextlib.redirect_stdout(io.StringIO()):
