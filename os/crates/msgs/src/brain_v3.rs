@@ -1439,7 +1439,8 @@ pub struct HearingLine {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub language: Option<String>,
     /// What the other of the two had of the same sound, for whoever judges the line: it can have the lamp's name where `words`
-    /// doesn't. A person said it, so whatever clears `words` clears it, and no memory and no list has it.
+    /// doesn't. A person said it, so whatever clears `words` clears it. No memory and no record has it. `world/state`'s
+    /// `happened` has it beside the words, as long as those (contract 0.589).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub other_reading: Option<OtherReading>,
     /// With `again: none` alone: what the first reader had written of the same sound, in which the better one found no word (contract

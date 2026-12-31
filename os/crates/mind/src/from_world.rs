@@ -208,6 +208,8 @@ fn due_facts(due: &ScheduleDue) -> Option<Value> {
 
 /// How long one way may be behind the other before it counts as not said.
 const APART_US: u64 = 3_000_000;
+/// How long a wait for any of the topics lasts before what is overdue is looked at.
+const READ_EVERY: std::time::Duration = std::time::Duration::from_millis(500);
 /// How often the count so far goes into the journal: that nothing differs is known only beside how much there was.
 const COUNT_EVERY_US: u64 = 600_000_000;
 
@@ -254,7 +256,7 @@ const SAID: &str = SaidLine::TOPIC;
 /// A line's fields but those the world knows better, as [`HearingLine::as_seen_in`] has them.
 fn line_facts(line: &HearingLine) -> (String, Value) {
     let mut fields = serde_json::to_value(line).unwrap_or_default();
-    for its_own in ["called", "who", "face", "seen_by", "not_by", "faced"] {
+    for its_own in ["who", "face", "seen_by", "not_by", "faced"] {
         fields[its_own] = Value::Null;
     }
     if fields["sound"].is_object() {
@@ -489,10 +491,7 @@ pub fn beside(bus: &pai_bus::Bus, stop: &std::sync::atomic::AtomicBool) -> std::
     let mut world = bus.subscribe(crate::WORLD_TOPIC, NAME)?;
     let mut two = Beside::new(crate::clock::now_us());
     while !stop.load(Ordering::SeqCst) {
-        let _ = pai_bus::wait(
-            [&lines, &said, &works, &dues, &voice, &world],
-            std::time::Duration::from_millis(500),
-        );
+        let _ = pai_bus::wait([&lines, &said, &works, &dues, &voice, &world], READ_EVERY);
         let mut told = Vec::new();
         while let Ok(Some(message)) = lines.recv(std::time::Duration::ZERO) {
             if let Ok(line) = message.parse() {

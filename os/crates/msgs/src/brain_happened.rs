@@ -374,6 +374,10 @@ pub struct HappenedLine {
     /// as `judged`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub called: Option<Called>,
+    /// By what the ears themselves took it for a call, whatever the mind has made of it since ([`HearingLine::called`], contract
+    /// 0.589). Absent where they heard none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub called_by: Option<crate::CalledWhy>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub opened: Option<OpenedBy>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -645,11 +649,11 @@ impl HappenedLine {
     /// build here until it has a place in the list, or a reason to have none.
     pub fn of(line: &HearingLine) -> Self {
         let HearingLine {
-            // The entry's own: `ref`, `since_us`. Whom it was for, who said it and where, the world says.
+            // The entry's own: `ref`, `since_us`.
             line: _,
             r#final: _,
             start_us: _,
-            called: _,
+            called: heard_as,
             seen_by,
             not_by,
             who,
@@ -685,6 +689,7 @@ impl HappenedLine {
             not_by,
             faced,
             called: None,
+            called_by: heard_as.why,
             opened,
             sound,
             care,
@@ -733,17 +738,17 @@ impl HappenedLine {
 }
 
 impl Happened {
-    /// The line of this entry as `hearing/line` said it, with what the world knows of who said it. `called` is the world's:
-    /// closed while nobody has settled it.
+    /// The line of this entry as `hearing/line` said it, with what the world knows of who said it. `called` is the ears' word, never
+    /// the mind's verdict on it.
     pub fn line(&self) -> Option<HearingLine> {
         let heard = self.heard.clone()?;
         Some(HearingLine {
             line: self.r#ref.clone()?,
             r#final: true,
-            called: heard.called.unwrap_or(Called {
-                open: false,
-                why: None,
-            }),
+            called: Called {
+                open: heard.called_by.is_some(),
+                why: heard.called_by,
+            },
             who: heard.who,
             face: heard.face,
             seen_by: heard.seen_by,

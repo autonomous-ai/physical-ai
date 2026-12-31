@@ -461,6 +461,10 @@ pub struct TasksFrom {
     pub store_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub since_us: Option<u64>,
+    /// Which run of that part said it, as the bus names its publisher: whoever waits for one of its ends asks the bus whether it is
+    /// still there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub boot: Option<String>,
 }
 
 impl WorldSelf {
