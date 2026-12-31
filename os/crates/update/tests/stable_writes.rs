@@ -360,7 +360,7 @@ fn added_digest(name: &str) -> Option<&'static str> {
         }
         // It no longer waits for `pai-mood.service`, retired (#12577).
         "product/pai-gate.service" => {
-            Some("9d4d9e9b4c0c685f30b087731aa16acb20c46e50f51bd128f7fc99f249fc539f")
+            Some("3bfe75b2ff9964d972442d3127982b0a57ec2a21363139f76f5e16c367b673e9")
         }
         "product/pai-attention.service" => {
             Some("9ae4862d228b34ddbcd4e2a9dfe4ce567ffee5f6d699703749376acba3c1b084")
@@ -416,7 +416,7 @@ fn added_digest(name: &str) -> Option<&'static str> {
             Some("558c74bb6cbfd9207d1f052f34e3dc6d077595986907a5ce6919d4c201e95afa")
         }
         "product/pai-speak.service" => {
-            Some("8c48d695ca18a2b3669952dd4d8602f862c143a397dbff443943141553aca589")
+            Some("95110cb8a7d61f56172394b556cb006368e62358d7242b37ef2e72459fbfdf47")
         }
         "product/pai-stop.service" => {
             Some("bb5ea0e75df2058aa69d558fc504cc7482f270fb4e86b71396a7ec1ddab6a437")
@@ -540,9 +540,10 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #13038: the night is the lamp's own, by its owner's quiet hours. The skill that had it leaves the bundle.
         // #13038: point-light's look finds the thing and turns to it once (`look.md`), and its page says that it looks itself.
         // #13110: stuffy-air is in the product's install again, alone of the optional nudges (the PM, 30 Dec, #13165).
+        // #13294: point-light is for aiming and lighting up as well, where they know where the thing is.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "e44964f50903fef822e1856d862134d93a7c29344b19689018db2090016c83f8",
+            "2665d334467f1df5cc4c95a3f0dfc891997759bba351b3da9683afa13f3b0dfa",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
@@ -832,7 +833,7 @@ const EDITED: &[(&str, &str, &str)] = &[
         "InaccessiblePaths=-/var/lib/pai-thought\n",
         "InaccessiblePaths=-/var/lib/pai-thought\n\
          # The lamp's own few lines as sound, in what may be a person's own voice (hear-and-speak.md).\n\
-         InaccessiblePaths=-/var/lib/pai-speak\n",
+         InaccessiblePaths=-/var/lib/pai-speak -/run/pai-speak\n",
     ),
     // pai-cloud's state folder closed to pai-skills, which asks the relay's
     // day used on cloud/day_used now (#10709 A43, the app team's P3 on #12156).

@@ -8,17 +8,17 @@ For voice issues, [identify the service](voice-path.md) before asking its owner.
 
 ## The owners
 
-As of 27 December 2026. The [lanes check](../tools/lanes/README.md) reads this table: a pull request names each team here whose program it touches, but for the PM's builders.
+As of 27 December 2026, with hearing and seeing as of 29 December ([the hand-over](https://github.com/autonomous-ai/physical-ai/issues/13122#issuecomment-8175330492)). The [lanes check](../tools/lanes/README.md) reads this table: a pull request names each team here whose program it touches, but for the PM's builders.
 
 | Programs | Team | Where to ask |
 |---|---|---|
-| `pai-name`, `pai-ears`, the ring of light (`pai-light`, `pai-ring-loop`) | the voice team (the Vision lead) | [#13122](https://github.com/autonomous-ai/physical-ai/issues/13122) |
-| `pai-eyes`, the camera and the detectors under them | the vision team (the Vision lead) | [#13122](https://github.com/autonomous-ai/physical-ai/issues/13122) |
+| the ring of light (`pai-light`, `pai-ring-loop`) | the voice team (the Vision lead) | [#13122](https://github.com/autonomous-ai/physical-ai/issues/13122) |
+| hearing and seeing: `pai-hear`, `pai-name`, `pai-stop`, `pai-sound`, `pai-ears`, `pai-eyes`, `pai-seen`, `pai-attention`, `pai-npu`, the camera and the detectors under them | the laptop team | [#13122](https://github.com/autonomous-ai/physical-ai/issues/13122) |
 | `pai-memory` | the memory team | [#13122](https://github.com/autonomous-ai/physical-ai/issues/13122) |
 | `pai-tasks` and the agents it runs | the agents team (the Lead) | [#13122](https://github.com/autonomous-ai/physical-ai/issues/13122) |
 | the SDK, the virtual lamp (`pai-sim`), the bridge, the Playground and its rooms | the laptop team | [#13122](https://github.com/autonomous-ai/physical-ai/issues/13122) |
 | `pai-cloud` and the app's side | the app team | [#13122](https://github.com/autonomous-ai/physical-ai/issues/13122) |
-| `pai-hear`, `pai-speak`, `pai-sound`, `pai-stop`, `pai-mind`, `pai-thought`, `pai-world`, `pai-act`, `pai-posture`, `pai-attention`, `pai-gate`, `pai-learn`, `pai-expression`, `pai-skills`, `pai-schedule`, `pai-search`, `pai-body`, `pai-controls`, `pai-air`, the bus, the message types (`pai_msgs`) and the updater | the PM's builders | [#13122](https://github.com/autonomous-ai/physical-ai/issues/13122) |
+| `pai-speak`, `pai-mind`, `pai-thought`, `pai-world`, `pai-act`, `pai-posture`, `pai-gate`, `pai-learn`, `pai-expression`, `pai-skills`, `pai-schedule`, `pai-search`, `pai-body`, `pai-controls`, `pai-air`, the bus, the message types (`pai_msgs`) and the updater | the PM's builders | [#13122](https://github.com/autonomous-ai/physical-ai/issues/13122) |
 
 A program that is not in this table belongs to the team that owned it on `main`. Ask on the issue before changing it.
 

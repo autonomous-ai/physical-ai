@@ -19,6 +19,10 @@ pub const AHEAD: u64 = (8 * BLOCK) as u64;
 /// What is in hand before the first of it goes: 350 ms, as the old voice has it
 /// (`--playout-start-ms`), so that a slow service doesn't break the first word.
 pub const LEAD: usize = 350 * A_MS;
+/// What of a later sentence is in hand before it begins, unless all of it is: 2 s. Its service sends it in bursts, and
+/// one begun on its first burst broke off inside a word while the rest came (Jade, 30 Dec: 6 of 7 gaps inside a piece,
+/// 0.3-1.6 s into it, #13224). Waiting at the sentence's beginning moves that wait between two sentences.
+pub const NEXT_LEAD: usize = 2_000 * A_MS;
 
 /// One message for `speaker/play`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -171,7 +175,11 @@ impl Way {
         if played.of.as_deref() != Some(&self.of) || self.ended.is_some() {
             return;
         }
-        self.heard = self.heard.max(played.to.min(self.sent));
+        // Whole is every sample. The end says no place of its own where its last stretch was told before it, and that may be lost.
+        self.heard = match played.ended {
+            Some(PlayedEnd::Whole) => self.sent,
+            _ => self.heard.max(played.to.min(self.sent)),
+        };
         self.ended = played.ended;
     }
 
@@ -199,7 +207,10 @@ impl Way {
 
     fn next(&self) -> Option<Block> {
         let begins = self.sent == 0;
-        if begins && !self.whole && self.hand.len() < LEAD {
+        // At a sentence's beginning all that came before is sent ([`Way::pause`]); once all of it is here, it is past.
+        let next_sentence = !begins && self.sent == self.at_once;
+        let lead = if begins { LEAD } else { NEXT_LEAD };
+        if (begins || next_sentence) && !self.whole && self.hand.len() < lead {
             return None;
         }
         let mut of_it = self.hand.len().min(BLOCK);

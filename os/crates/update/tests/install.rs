@@ -4734,10 +4734,7 @@ fn install_places_the_voices_recorded_lines_where_the_product_voice_reads_them()
         .find(|line| line.starts_with("ExecStart="))
         .unwrap();
     let folder = NOTICES.trim_end_matches('/');
-    assert!(
-        start.contains(&format!(" --recordings {folder} ")),
-        "{start}"
-    );
+    assert!(start.contains(&format!(" --notices {folder} ")), "{start}");
 }
 
 /// #2943: a lamp moved from V1 gets no `lamp-update install` and its

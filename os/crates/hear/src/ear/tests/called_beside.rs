@@ -144,6 +144,7 @@ impl WithRadio {
             score: 0.95,
             ago_ms: ((now_us - said_us) / 1_000) as u32,
             rising,
+            greeted: None,
         };
         self.names.publish_json(now_us, &name).unwrap();
     }
@@ -518,6 +519,7 @@ fn a_name_that_grows_sure_slowly_has_no_words_before_it() {
         score: 0.95,
         ago_ms: 0,
         rising: true,
+        greeted: None,
     };
     with.names.publish_json(sent_us, &name).unwrap();
     with.speaks(CALLER, 1_700);
@@ -1356,6 +1358,7 @@ fn a_name_told_ahead_of_its_sound_does_not_give_the_televisions_words() {
         score: 0.95,
         ago_ms: 0,
         rising: true,
+        greeted: None,
     };
     (with.names.publish_json(now_us + 1_000_000, &ahead)).unwrap();
     with.speaks(RADIO, 200);

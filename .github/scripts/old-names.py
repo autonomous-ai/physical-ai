@@ -36,6 +36,9 @@ KEPT_PREFIXES = (
     ".github/scripts/setting-reads",
     # Tasks' repair of a moved lamp's Harness records (#11635): it finds the old home to rewrite it.
     "os/crates/tasks/src/moved_home.rs",
+    # The B arm reads the updater's units and its record of placed skills, and the updater keeps its old folders.
+    "os/tools/brain-v3-arm/arm.py",
+    "os/tools/brain-v3-arm/barm-steps.sh.in",
     # The hardware kit's own amp unit's drop-in, as the hat-v2 part carries it byte for byte:
     # the kit's lamp-amp-auto reads LAMP_AMP_CARDS (#12862).
     "robots/lamp/overrides/hat-v2/rootfs/etc/systemd/system/lamp-amp-auto.service.d/",

@@ -19,16 +19,22 @@ required-features = ["prepare"]
 # protocol) turns default features off and so does not build lamp-update.
 [features]
 default = ["prepare"]
-prepare = ["dep:pai-update"]
+prepare = ["dep:pai-ipc", "dep:pai-update"]
 
 [dependencies]
 pai-env = { path = "../pai-env" }
 pai-bus = { path = "../bus" }
+# Its log lines never hold the program up (`log_relay`).
+pai-ipc = { path = "../ipc", optional = true }
 pai-msgs = { path = "../msgs" }
 pai-update = { path = "../update", optional = true }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
+
+[dev-dependencies]
+# A program run with a log that takes no more (`log_relay::ends_with_a_full_log`).
+pai-ipc = { path = "../ipc", features = ["test-seam"] }
 
 [lints]
 workspace = true

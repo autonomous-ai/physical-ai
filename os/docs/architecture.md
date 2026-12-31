@@ -270,7 +270,7 @@ flowchart TB
         deciding["WORLD AND DECIDING<br/>pai-thought · pai-act<br/>pai-world"]
         acting["ACTING<br/>pai-voice · pai-phonon · pai-body<br/>pai-expression · pai-waking · pai-play<br/>pai-schedule · pai-skills · apps (pai-app@, one per app)<br/>pai-tasks · pai-services"]
         memory["MEMORY AND IDENTITY<br/>pai-memory<br/>known faces, in pai-eyes<br/>voice prints, in pai-voice"]
-        life["THE LAMP'S OWN LIFE<br/>pai-setup · pai-cloud · lamp-update<br/>pai-health · pai-selftest · pai-records<br/>pai-control · pai-bridge<br/>systemd keeps them all: pai.target"]
+        life["THE LAMP'S OWN LIFE<br/>pai-setup · pai-cloud · lamp-update<br/>pai-health · pai-selftest<br/>pai-control · pai-bridge<br/>systemd keeps them all: pai.target"]
     end
     relay(["The company relay<br/>speech-to-text · chat · speech · Jev"])
     broker(["The company broker<br/>and the phone app"])
@@ -343,7 +343,6 @@ flowchart TB
 | lamp-update (+ apply, back, and region with its path unit) | over-the-air updates: signed builds from a channel, a switch that can go back, the region's servers | [updates.md](updates.md), [install.md](install.md) |
 | pai-health | one answer to "how is the lamp", from every part's report and the board's | [health.md](health.md) |
 | keeper (systemd, and the keeper crate's code) | how the parts are started, watched, paused and stopped as one. A product lamp runs no keeper program: systemd does it with `pai.target` and the pai slices, and the restart units `pai-keeper-restart.*` are left out of the install (#2193). The app's restart and shutdown go to setup's change helper, which answers with the keeper crate's code | [keeper.md](keeper.md) |
-| pai-records (+ timer) | keeps the lamp's own records within a bound | [records.md](records.md) |
 | pai-selftest (+ timer) | a passive check five minutes after start and every six hours | [selftest.md](selftest.md) |
 | pai-control | the developer door: paired computers, grants and leases | [control.md](control.md), [develop.md](develop.md) |
 | pai-bridge | the developer bridge for the PhysicalAI SDK, on after setup unless the owner turns the developer setting off in the app or CLI | [control.md](control.md) |
@@ -784,7 +783,7 @@ flowchart LR
 - **The self-test** ([selftest.md](selftest.md)) runs five minutes after the lamp starts and every six hours after. It checks whether each part works and says pass, fail, not fitted or not checked, each with one plain reason, on `robot/selftest`.
 - **Crash reports:** each part's unit runs `pai-cloud exit-note` when it stops, which records systemd's result: the unit, how it ended, its run time and its restarts.
 - **Reports to the company** ([cloud.md](cloud.md)): pai-cloud sends a health report every 15 minutes, and crash reports, at most 12 an hour, over its broker connection. They hold numbers, yes-or-no values and names from fixed lists, never words, sound or pictures. They are on by default; the person's no, in setup or by voice, stops them.
-- **pai-records** ([records.md](records.md)) runs hourly and keeps the voice's session records under 2 GB and 14 days.
+- **pai-records** ([records.md](records.md)), which kept the old voice's session records under 2 GB and 14 days, left with that voice on 26 December 2026. Sessions already on a lamp stay where they are.
 
 ## How quality is measured
 

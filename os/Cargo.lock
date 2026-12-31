@@ -2995,6 +2995,7 @@ dependencies = [
  "base64 0.22.1",
  "libc",
  "pai-env",
+ "pai-ipc",
  "pai-skills",
  "pai-update",
  "ring",
@@ -3343,6 +3344,7 @@ version = "0.1.0"
 dependencies = [
  "pai-bus",
  "pai-env",
+ "pai-ipc",
  "pai-msgs",
  "pai-update",
  "serde",
@@ -3380,6 +3382,7 @@ version = "0.1.0"
 dependencies = [
  "pai-bus",
  "pai-env",
+ "pai-ipc",
  "pai-local-time",
  "pai-memory",
  "pai-mind",
@@ -3550,9 +3553,13 @@ dependencies = [
 name = "pai-name"
 version = "0.1.0"
 dependencies = [
+ "ort",
  "pai-bus",
  "pai-ipc",
  "pai-msgs",
+ "pai-turn-end",
+ "rustix",
+ "serde",
  "serde_json",
  "sha2",
  "tempfile",
@@ -3614,6 +3621,7 @@ name = "pai-phonon"
 version = "0.1.0"
 dependencies = [
  "pai-env",
+ "pai-ipc",
  "pai-msgs",
  "pai-update",
  "ptts",
@@ -3686,6 +3694,7 @@ dependencies = [
  "libc",
  "pai-bus",
  "pai-env",
+ "pai-ipc",
  "pai-msgs",
  "rustfft",
  "serde_json",
@@ -3722,6 +3731,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "pai-bus",
+ "pai-ipc",
  "serde_json",
  "tempfile",
  "tokio",
@@ -3782,6 +3792,7 @@ dependencies = [
  "jiff",
  "pai-bus",
  "pai-env",
+ "pai-ipc",
  "pai-local-time",
  "pai-msgs",
  "pdf-extract",
@@ -4048,6 +4059,7 @@ dependencies = [
 name = "pai-thought"
 version = "0.1.0"
 dependencies = [
+ "jpeg-encoder",
  "pai-bus",
  "pai-env",
  "pai-ipc",
@@ -4061,6 +4073,7 @@ dependencies = [
  "signal-hook",
  "tempfile",
  "tokio",
+ "zune-jpeg",
 ]
 
 [[package]]

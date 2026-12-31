@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Whether what somebody asks the lamp to keep between the two of them is kept, and nothing else is.
 
-    LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… TALK=… [RUNS=3] python3 -B between_us.py
+    PAI_SENSOR_RELAY_BASE=… PAI_SENSOR_RELAY_KEY=… TALK=… [RUNS=3] python3 -B between_us.py
 
 Each line goes to the talk's model (TALK) twice, one call after the other: with the words of
 `from_now_on` and `set_setting` as they were recorded, and with this checkout's. The request is the one
@@ -124,9 +124,9 @@ def asked(line, new, wish="", whose="Somebody asked, and you couldn't tell who:"
 
 def play(line, new, wish="", *whose):
     request = urllib.request.Request(
-        os.environ["LAMP_SENSOR_RELAY_BASE"], json.dumps(asked(line, new, wish, *whose)).encode(),
+        os.environ["PAI_SENSOR_RELAY_BASE"], json.dumps(asked(line, new, wish, *whose)).encode(),
         {"Content-Type": "application/json", "User-Agent": "wish-count",
-         "Authorization": f"Bearer {os.environ['LAMP_SENSOR_RELAY_KEY']}"})
+         "Authorization": f"Bearer {os.environ['PAI_SENSOR_RELAY_KEY']}"})
     began = time.monotonic()
     with urllib.request.urlopen(request, timeout=60) as reply:
         message = json.load(reply)["choices"][0]["message"]

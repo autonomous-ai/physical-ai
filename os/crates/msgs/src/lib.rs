@@ -507,6 +507,9 @@ pub mod harness_hold;
 /// `camera/image` (#836, #10152).
 pub mod head_settle;
 
+/// Whether two pictures of the world differ in anything a thought is told: what `pai-thought` asks its model again for.
+pub mod world_differs;
+
 /// The safe shutdown's line (#3697, `docs/shutdown.md`): said by
 /// `pai-setup shutdown-now` and rendered ahead into the voice's speech
 /// cache, which is keyed by these exact words, so both take them from here.
@@ -1158,6 +1161,8 @@ impl OwnSound {
     /// How loud a sound with no words is, as RMS: the lamp's own, and at most a skill's or a paired computer's clip. On a
     /// lamp -30 was heard only with an ear at it, -25 faintly and -20 clearly (#849). Its speech is about 4 dB louder.
     pub const DBFS: f64 = -20.0;
+    /// How far its loudest sample goes at most.
+    pub const PEAK_DBFS: f64 = -12.0;
 }
 
 /// The sound that goes before the words of what a person set to be told of at its time, in the same talk: they look up
@@ -2483,13 +2488,18 @@ pub struct NameHeard {
     /// on each message of it. 0 from a writer before 0.342, which says each hearing once.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub hearing: u64,
-    /// How sure the listener is, from 0 to 1: the highest it reached so far.
+    /// How sure the listener is, from 0 to 1: the highest it reached so far, or 0 on the hearing's last word where a closer look has turned
+    /// it down (contract 0.570).
     pub score: f32,
     /// How long before this was sent the sound was that it is so sure of, in milliseconds.
     pub ago_ms: u32,
     /// It is still being said, and may get surer. Absent on the hearing's last word.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub rising: bool,
+    /// Whether the listener took the sound for a greeting with the name, "Good morning, Lamp" as "Hey Lamp" (contract 0.570). A strong sign
+    /// and no proof. Left out where it isn't known: while the hearing still rises, and from a listener that can't tell.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub greeted: Option<bool>,
 }
 
 impl NameHeard {
@@ -5535,6 +5545,7 @@ mod tests {
             score: 0.75,
             ago_ms: 640,
             rising: false,
+            greeted: None,
         };
         let text = "{\"score\":0.75,\"ago_ms\":640}";
         round_trip(&heard, text);

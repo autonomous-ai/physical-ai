@@ -3368,7 +3368,8 @@ Policy is said on this route as that route says one it lets run:
 Policy` (`worker::run_after`). With the switch, the bus and the route's
 rule (`PAI_ATTENTION`), this route holds those calls as Live does, by the
 Policy's decision about the turn. Its gate then says Live's own lines with
-the real wait ([attention.md](attention.md#on-the-second-route-1712)).
+the real wait. That switch and its hold are gone since 21 December
+([attention.md](attention.md#the-policy-held-the-lamps-actions-800-gone)).
 
 ## The first sound's start horizon (#2135; always on since 11 Dec)
 

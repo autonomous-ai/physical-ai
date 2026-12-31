@@ -135,9 +135,8 @@ fn play(due: u64, stop: bool, unbroken: bool, says: Says) {
         words.sound(n, &samples);
         words.sounded(n);
         expected.extend(samples);
-        if n > 0 {
-            breaks.push(expected.len());
-        }
+        // Every piece is a whole sentence: a break may follow each.
+        breaks.push(expected.len());
     }
     let mut heard = Vec::new();
     let mut ends = Vec::new();
@@ -518,7 +517,7 @@ fn an_ask_not_heard_by_its_time_is_over() {
     let mut room = Room::new();
     let written = |text| piece("t-a", 1, text, None);
     room.desk
-        .ask(ask("a"), written("One two three four "))
+        .ask(ask("a"), written("One two three four. "))
         .unwrap();
     room.desk.ask(waits("b"), line("t-b")).unwrap();
     room.steps(200);
@@ -526,7 +525,7 @@ fn an_ask_not_heard_by_its_time_is_over() {
     room.desk
         .more(piece("t-a", 2, "", Some(AnswerEnd::Failed)))
         .unwrap();
-    assert_eq!(room.steps(20).last().unwrap(), "a: Failed unavailable - 15");
+    assert_eq!(room.steps(20).last().unwrap(), "a: Failed unavailable - 16");
     let mut silent = Room::new();
     silent.desk.ask(ask("a"), written("One")).unwrap();
     assert_eq!(silent.steps(200), ["a: Dropped expired - 0"]);
@@ -954,7 +953,7 @@ fn spoken_over(at: &[usize], words: bool) -> (Vec<i16>, Vec<VoiceSaying>, Vec<u3
     use pai_msgs::SpeakerPlay;
     use pai_sound::player::Player;
     let (mut desk, mut player) = (Desk::default(), Player::default());
-    let text = "The owl woke up late. It snowed all night. The end.";
+    let text = "The owl woke. Up late. It snowed all night. The end.";
     let told = piece("t-a", 1, text, Some(AnswerEnd::Whole));
     desk.ask(answer("a"), told).unwrap();
     let talk = desk.words("a").unwrap();
@@ -1017,12 +1016,17 @@ fn at_of(lies: &[VoiceSaying], from: usize) -> u32 {
 /// ones before. A cough, or a break between two sentences, has nothing said twice.
 #[test]
 fn a_sentence_broken_by_words_is_begun_once_more() {
-    // "The owl woke up" and "late." are one sentence in two parts.
+    // Four parts, each a sentence: a sentence is begun again from its own start.
     let whole: Vec<i16> = (1..=4).flat_map(|n| [n; 20_000]).collect();
-    let letters = 41;
+    let letters = 42;
     let (cough, _, _) = spoken_over(&[50_000], false);
     assert!(cough == whole, "after a cough nothing is lost or repeated");
-    for (at, begins) in [(10_000, 0), (30_000, 0), (50_000, 40_000), (70_000, 60_000)] {
+    for (at, begins) in [
+        (10_000, 0),
+        (30_000, 20_000),
+        (50_000, 40_000),
+        (70_000, 60_000),
+    ] {
         let (heard, lies, characters) = spoken_over(&[at], true);
         let again = heard.len() - whole.len();
         let stopped = begins + again;
@@ -2498,6 +2502,62 @@ fn words_that_stand_still_for_a_maybe_stop_wait_for_its_verdict() {
             "a: Cut stopped person"
         };
         assert!(told[1].starts_with(end), "{told:?}");
+    }
+}
+
+/// "Lamp, stop." said over its words: they stand still while the gate holds for the word, and the mind's stop verdict may be
+/// read before the gate's stop. Settled, that line no longer keeps them quiet; until the gate's stop they must hand the
+/// speaker nothing more, or a piece of them is heard after the stop (Nova 31 Dec, E2 k3#1: "Hey, time to stretch!").
+/// An answer, a person's reminder and a remark of the lamp's own alike.
+#[test]
+fn words_stopped_by_the_minds_verdict_hand_nothing_before_the_gates_stop() {
+    let hold = GateHold {
+        scopes: vec!["move".to_owned()],
+        why: Some(GateHold::MAYBE_STOP.to_owned()),
+        word_us: Some(2 * S),
+        told_to_wait: None,
+    };
+    let long = "Hey, time to stretch! Stand up, roll your shoulders, and look away from the screen for a while.";
+    let reminder = Ask {
+        whose: ActFor::Person,
+        ..ask("a")
+    };
+    let remark = Ask {
+        own: true,
+        ..ask("a")
+    };
+    for (what, story) in [
+        ("answer", for_somebody("a")),
+        ("reminder", reminder),
+        ("remark", remark),
+    ] {
+        let mut room = Room::new();
+        let words = piece("t-a", 1, long, Some(AnswerEnd::Whole));
+        room.desk.ask(story, words).unwrap();
+        assert_eq!(room.steps(4), ["a: begun"], "{what}");
+        room.desk.hold(Some(hold.clone()));
+        room.desk
+            .talks(of_line("l-2", TurnState::Speaking, Some(true)));
+        room.steps(10);
+        room.desk
+            .talks(of_line("l-2", TurnState::Ended, Some(true)));
+        let heard = room.heard();
+        room.desk.judged(&CallVerdict {
+            kind: Some(CallKind::Stop),
+            ended_us: Some(3 * S),
+            ..verdict("l-2", false)
+        });
+        room.steps(20);
+        assert_eq!(room.heard(), heard, "{what}: nothing after the verdict");
+        room.desk.stop(&GateStop {
+            id: "l-2".to_owned(),
+            by: StopBy::Said,
+            at_us: 4 * S,
+            said_us: Some(3 * S),
+        });
+        let told = room.steps(20).to_vec();
+        assert_eq!(room.heard(), heard, "{what}: nothing after the stop");
+        assert!(told[1].starts_with("a: Cut"), "{what}: {told:?}");
     }
 }
 

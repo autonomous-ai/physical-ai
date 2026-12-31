@@ -1505,6 +1505,8 @@ Always on in the product's body (#4899, after lamp-52e6's runs on #4501;
   kind above (#4390) is said in the journal once and on its health, `the
   elbow pushed as hard as it may and didn't move` (`Glimpse::unlifted`),
   without waiting for two long rests. Its folded arm is let go as above.
+  It is over once a later stand has that joint further from where the stand
+  began than `Standing::UNLIFTED_SLACK`, or the lamp is let stand again.
 - **Heat caught early.** A joint 8 °C warmer within 5 min
   (`StrainGuard::CLIMB`, `CLIMB_WINDOW`; looked at every 10 s), while
   still under 55, is a warning, `elbow is warming fast: from 42 to 50
@@ -3500,7 +3502,14 @@ so they are the conversation's.
   whatever plays, as before.
 - A person's hand wins next: a gesture asked while a hand holds a joint
   where it gave way is dropped as `held by a hand`, and one asked of a
-  lamp that slumped is dropped as before.
+  lamp that slumped is dropped as before. So is one asked once that hold
+  has run out, while the joint is on its way back to its goal, for up to
+  two seconds (`back_from_hand`): a hand that only holds a joint still
+  reads no load, and it is the way back that meets it again and holds the
+  joint once more. Let go, the joint arrives and the next gesture plays
+  (lamp-b028, 31 Dec: a dance was taken 2.2 s after the hold, under the
+  hand). A lamp at rest lies where the hand left it and has no way back:
+  there the two seconds alone hold the next gesture off.
 - A gesture the body itself has to let go of (servo reads missed for a tenth of a
   second, a joint that can't keep up, an arm that has to sit down) goes home by the
   same ease as the next one, and no longer as fast as a gesture may go. While no read
@@ -4319,7 +4328,7 @@ The report is `ok` with no message, or a warning:
 | `warn` | `shoulder is warm: it reads 55, and the body stops at 69` | Any of the five joints reads 55 or more. The body ends its run, or sends the arm down, at its heat stop, 69; the number said is the body's own (`Limits::temperature`), not a fixed one |
 | `warn` | `its elbow pushed as hard as it may and did not move, in two long rests' tries: …` | Without the strain guard, after two long rests begun by a stand that never lifted (#4390) |
 | `warn` | `the elbow strained: it read a load of 500 too long while standing, and the lamp sat down to rest` | With the strain guard, while it rests from a long strain |
-| `warn` | `the elbow pushed as hard as it may and didn't move` | With the strain guard, from a stand that never lifted until it is let stand again |
+| `warn` | `the elbow pushed as hard as it may and didn't move` | With the strain guard, from a stand that never lifted until a later one has lifted that joint, or it is let stand again |
 | `warn` | `elbow is warming fast: from 42 to 50 within 5 min, and it is said warm at 55` | With the strain guard, a joint 8 °C warmer within 5 min while under 55 |
 | `warn` | `its arm sat down for a strain three times in half an hour: it rests folded and may rise again in N min` | Without the strain guard, during the long rest |
 | `warn` | `head_roll met resistance and stopped pushing, and has not moved since` | A joint of the head or the base gave way within the last minute and is still within 15 counts of where it did. Once it has moved it is well again; how often it gave way stays in the facts |

@@ -1170,6 +1170,52 @@ async fn a_closest_line_is_not_forgotten_without_their_yes() {
     assert_eq!(held[acts::CLOSEST], json!([fiat]), "{held}");
 }
 
+/// Memory leaves an exchange its words can't tell is about the thing as it was, and tells back its line
+/// (`unsure`; Nova, 30 Dec: "my pottery class is on Monday evenings", answered "... and yoga on
+/// Thursday", for [yoga, class]). The model is told it first among the closest, to ask them, and a forget
+/// of it at the same line is held for their yes, whether or not anything else went.
+#[tokio::test]
+async fn a_line_memory_cant_tell_is_asked_of_them_before_it_goes() {
+    let pottery = "Hey Lamp, my pottery class is on Monday evenings.";
+    for removed in [1, 0] {
+        let model = Scripted::new(vec![
+            Turn::says(&[]).calling("forget", json!({"words": ["yoga", "class"]})),
+            Turn::says(&[]).calling("forget", json!({"words": ["pottery", "class"]})),
+            Turn::says(&["Done."]),
+        ]);
+        let forgot = json!({"ok": true, "removed": removed, "unsure": [pottery]});
+        let stage = Arc::new(Stage::default().answering(acts::MEMORY_FORGET, Ok(forgot)));
+        let senses = Given {
+            world: Some(standing()),
+            recalled: vec![],
+            recall_wait: Duration::ZERO,
+        };
+        let mind = Mind::new(
+            model.clone(),
+            Arc::new(senses),
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        hear(&mind, line("l-9", "Forget about my yoga class")).await;
+        let asked: Vec<Value> = stage.asked().into_iter().map(|asked| asked.2).collect();
+        assert_eq!(
+            asked,
+            [json!({"op": "forget_about", "about": [["yoga", "class"]]})],
+            "{removed}"
+        );
+        let told = model.asked()[1].messages.last().unwrap()["content"].clone();
+        let told: Value = serde_json::from_str(told.as_str().unwrap()).unwrap();
+        assert_eq!(told["ok"], true, "{told}");
+        assert!(told[acts::UNSURE].is_null(), "{told}");
+        assert_eq!(told[acts::CLOSEST][0], pottery, "{told}");
+        assert_eq!(told["next"], acts::IF_CLOSEST, "{told}");
+        let held = model.asked()[2].messages.last().unwrap()["content"].clone();
+        let held: Value = serde_json::from_str(held.as_str().unwrap()).unwrap();
+        assert_eq!(held["why"], acts::ASK_FIRST, "{held}");
+        assert_eq!(held[acts::CLOSEST], json!([pottery]), "{held}");
+    }
+}
+
 /// A thing they named themselves is no guess: "forget the blue Volvo and the red Fiat", with both
 /// forgets in one turn, sends both, though the Fiat line came back as the Volvo's closest first.
 #[tokio::test]
@@ -1242,7 +1288,7 @@ impl crate::model::Model for SameThing {
 
 /// "Forget what I said about the interview", and its reminder rings all the same: the talk is told which of what stands
 /// for them is about that very thing, and of nothing else. Somebody else's isn't even asked about, nor any where nothing
-/// was forgotten.
+/// was forgotten, nor where memory only left a line to ask them about (`unsure`): the lamp asked, and forgot nothing yet.
 #[tokio::test]
 async fn a_forget_is_told_what_of_theirs_is_still_on() {
     let item = |id: u64, text: &str, person: Option<&str>| {
@@ -1273,7 +1319,15 @@ async fn a_forget_is_told_what_of_theirs_is_still_on() {
             false,
         ),
         (json!([]), gone(), "The interview", 0, false),
+        (
+            two(),
+            json!({"ok": true, "removed": 0, "unsure": ["My interview mate is called Sam."]}),
+            "The interview",
+            0,
+            false,
+        ),
     ] {
+        let unsure = answer[acts::UNSURE][0].clone();
         let model = Scripted::new(vec![
             Turn::says(&[]).calling("forget", json!({"words": ["interview"]})),
             Turn::says(&["It's forgotten."]),
@@ -1316,6 +1370,11 @@ async fn a_forget_is_told_what_of_theirs_is_still_on() {
                 .any(|one| one.to_string().contains(acts::STAYS))
         });
         assert_eq!(after, on);
+        if !unsure.is_null() {
+            let told = told_of(&model)[0].clone();
+            assert_eq!(told[acts::CLOSEST][0], unsure, "{told}");
+            assert_eq!(told["next"], acts::IF_CLOSEST, "{told}");
+        }
     }
 }
 
@@ -2708,7 +2767,16 @@ fn the_lines_memory_found_closest_say_so_wherever_they_stand_by_time() {
     );
     // The model is told what the mark means.
     let acts = pai_msgs::ActLibrary::default();
-    assert!(crate::prompt(&acts, None, None, &lines).contains("\"closest\""));
+    let prompt = crate::prompt(&acts, None, None, &lines);
+    assert!(prompt.contains("\"closest\""));
+    // And that asked which people, it names each of them, closest or not.
+    assert!(
+        prompt.contains(&format!(
+            "answer from those that answer it, and one that doesn't is no answer. {} What memory holds:\n- ",
+            crate::remembered::EVERY_NAME
+        )),
+        "{prompt}"
+    );
 }
 
 /// What memory says of the days asked for is told less what it gave of them.
@@ -4821,10 +4889,11 @@ async fn the_talker_is_told_what_the_stream_is_aware_of() {
             )),
             who_note("l-26", None, None, None)
         );
+        let told = format!(
+            "{told}{}",
+            care::note(false, Some(&mind.place_told()), true)
+        );
         assert!(system.contains(&told), "{system}");
-        // How to answer words of harm stands with who the lamp is, before what moves.
-        let care = care::note(false, Some(&mind.place_told()), true);
-        assert!(system[..model.asked()[0].stays].contains(&care), "{system}");
     }
 }
 
@@ -35843,56 +35912,21 @@ async fn the_front_of_the_talk_is_the_same_whoever_speaks() {
     );
 }
 
-/// The rules told at every line stand with who the lamp is, before the functions, so a service reads all of it once
-/// whoever speaks: behind what moves from line to line (what it remembers of the person, the room, the time) they and the
-/// functions were read anew at each line's first ask (30 Dec, Jade: 3.3k to 15k of 21k to 25k tokens known from before).
+/// The talk's system message is told in the journal by its parts' sizes, which together are all of it, in order.
 #[tokio::test]
-async fn the_rules_told_at_every_line_stand_before_what_moves() {
-    let says = |words: &'static str| Turn::says(&[words]);
-    let (mind, model, senses, _) = remembering(vec![says("Hi."), says("Hi.")], Stage::default());
+async fn the_talks_parts_are_all_of_what_it_is_told() {
+    let (mind, model, senses, _) = remembering(vec![Turn::says(&["Hi."])], Stage::default());
     senses.nobodys.store(true, Ordering::SeqCst);
-    for (n, (face, words)) in [("8", "Hello there."), ("7", "What is on my desk?")]
-        .into_iter()
-        .enumerate()
-    {
-        let line = format!("l-{n}");
-        hear(
-            &mind,
-            Line {
-                line,
-                ..from(face, words)
-            },
-        )
-        .await;
+    hear(&mind, from("8", "Hello there.")).await;
+    let asked = &model.asked()[0];
+    let names: Vec<&str> = asked.parts.iter().map(|(name, _)| *name).collect();
+    assert_eq!(names.first(), Some(&"who it is"), "{names:?}");
+    assert_eq!(asked.parts[0].1, asked.stays);
+    for name in ["remembered", "room", "recall", "aware"] {
+        assert!(names.contains(&name), "{name}: {names:?}");
     }
-    let asks = model.asked();
-    assert_eq!(asks.len(), 2);
-    // As the lamp's own service reads it: the part that stays, the functions, then what moves.
-    let read = |asked: &crate::model::Asked| {
-        let functions = serde_json::to_string(&asked.functions).unwrap();
-        let (stays, moves) = asked.system.split_at(asked.stays);
-        format!("{stays}{functions}{moves}")
-    };
-    let (first, next) = (read(&asks[0]), read(&asks[1]));
-    let same = (first.bytes().zip(next.bytes()))
-        .take_while(|(a, b)| a == b)
-        .count();
-    eprintln!(
-        "the same from the front: {same} of {} bytes; it stays: {} bytes",
-        next.len(),
-        asks[1].stays
-    );
-    let rules = [
-        crate::see::TOLD.trim(),
-        "If someone says they might harm themselves",
-    ];
-    for asked in &asks {
-        for rule in rules {
-            let at = asked.system.find(rule);
-            assert!(at.is_some_and(|at| at < asked.stays), "{rule}");
-        }
-    }
-    assert!(same >= asks[0].stays + serde_json::to_string(&asks[0].functions).unwrap().len() - 1);
+    let all: usize = asked.parts.iter().map(|(_, bytes)| bytes).sum();
+    assert_eq!(all, asked.system.len());
 }
 
 /// Who set the lamp up (contract 0.366): while nobody knows, the talk is told so and may ask whoever it

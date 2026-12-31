@@ -316,6 +316,92 @@ fn the_voices_record_is_carried_over_once() {
     assert_eq!(mute::load(&none, &voice), Mute::Open);
 }
 
+/// The voice ran unmuted and was killed, or the power went: the disk says "muted" and the guard's mark says that it was only the guard. A lamp updated then
+/// listens, as nobody had muted it. Whatever isn't just that stays what it was: a person's mute beside a mark left over, a sleep, a mark cut in half or
+/// longer, one of another boot, none, and a record that can't be read.
+#[test]
+fn a_mute_that_is_only_the_restart_guards_is_nobodys() {
+    let record = |more: &str| {
+        format!(r#"{{"version":1,"clock_id":"boot-7","muted":true,"through_us":53{more}}}"#)
+    };
+    let (plain, sleep) = (record(""), record(r#","reason":"sleep""#));
+    let no_time = r#"{"version":1,"clock_id":"boot-7","muted":true}"#.to_owned();
+    for (name, said, mark, wanted) in [
+        ("the guard's own", &plain, Some("boot-7\n53\n"), Mute::Open),
+        ("no mark", &plain, None, Mute::Muted),
+        ("the unit's blank", &plain, Some("\n"), Mute::Muted),
+        (
+            "a person's mute, moved on",
+            &plain,
+            Some("boot-7\n52\n"),
+            Mute::Muted,
+        ),
+        ("another boot's", &plain, Some("boot-6\n53\n"), Mute::Muted),
+        ("cut in the number", &plain, Some("boot-7\n5"), Mute::Muted),
+        ("cut in the name", &plain, Some("boot-7"), Mute::Muted),
+        (
+            "a line too many",
+            &plain,
+            Some("boot-7\n53\nmore\n"),
+            Mute::Muted,
+        ),
+        ("a sleep", &sleep, Some("boot-7\n53\n"), Mute::PutToSleep),
+        (
+            "a reason not known here",
+            &record(r#","reason":"other""#),
+            Some("boot-7\n53\n"),
+            Mute::Muted,
+        ),
+        (
+            "neither says when",
+            &no_time,
+            Some("boot-7\nnever\n"),
+            Mute::Muted,
+        ),
+        (
+            "no record at all",
+            &"{".to_owned(),
+            Some("boot-7\n53\n"),
+            Mute::Muted,
+        ),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let gate = dir.path().join("gate");
+        std::fs::create_dir(&gate).unwrap();
+        // As systemd hands both over, by their names in the unit.
+        let voice = dir.path().join(mute::VOICE_CREDENTIAL);
+        std::fs::write(&voice, said).unwrap();
+        if let Some(mark) = mark {
+            let beside = format!("{}{}", mute::VOICE_CREDENTIAL, mute::GUARD_MARK);
+            std::fs::write(dir.path().join(beside), mark).unwrap();
+        }
+        assert_eq!(mute::load(&gate, &voice), wanted, "{name}, before");
+        assert!(mute::carry_over(&gate, &voice).unwrap());
+        assert_eq!(mute::load(&gate, &voice), wanted, "{name}, carried over");
+    }
+    // The unit hands over just those two files, by names that stand beside each other.
+    let unit = include_str!("../../../deploy/product/pai-gate.service");
+    for (name, file) in [
+        (
+            mute::VOICE_CREDENTIAL.to_owned(),
+            mute::VOICE_RECORD.to_owned(),
+        ),
+        (
+            format!("{}{}", mute::VOICE_CREDENTIAL, mute::GUARD_MARK),
+            format!("{}{}", mute::VOICE_RECORD, mute::GUARD_MARK),
+        ),
+    ] {
+        assert!(
+            unit.contains(&format!("\nLoadCredential={name}:{file}\n")),
+            "{name}"
+        );
+        assert!(
+            unit.contains(&format!("\nSetCredential={name}:\\n\n")),
+            "{name}"
+        );
+    }
+}
+
 use pai_msgs::{
     CallKind, CallVerdict, Called, ControlGesture, ControlIntent, ControlSource, GateStop, Gesture,
     StopBy,
@@ -1217,6 +1303,7 @@ fn its_name_wakes_a_lamp_put_to_sleep_and_never_a_muted_one() {
         score,
         ago_ms,
         rising: false,
+        greeted: None,
     };
     const S: u64 = 1_000_000;
     for (mute, closed) in [
@@ -1406,6 +1493,7 @@ fn a_touch_and_its_name_in_one_sleep() {
         score: 0.95,
         ago_ms: 0,
         rising: false,
+        greeted: None,
     };
     let mut gate = touched_asleep();
     let _ = gate.may_say(9 * S);
@@ -1498,6 +1586,7 @@ fn like_its_name(score: f32, rising: bool) -> pai_msgs::NameHeard {
         score,
         ago_ms: 100,
         rising,
+        greeted: None,
     }
 }
 
@@ -1751,14 +1840,24 @@ fn a_name_hardly_heard_opens_its_ears_and_wakes_it_by_a_verdict_alone() {
     }
 }
 
-/// "Lamp? Lamp!", nearly heard and then surely, in one line that no reader could write: as much a call as the second alone.
+/// "Lamp? Lamp!", nearly heard and then surely, in one line that no reader could write: as much a call as the second alone. But not where the
+/// ear can tell that it was no greeting (contract 0.570).
 #[test]
 fn a_sure_name_behind_one_nearly_heard_is_a_call_without_a_word() {
-    for (again, wakes) in [(0.97, true), (0.85, false)] {
+    for (again, greeted, wakes) in [
+        (0.97, None, true),
+        (0.97, Some(true), true),
+        (0.97, Some(false), false),
+        (0.85, None, false),
+    ] {
         let mut gate = pricks_up_its_ears(0.85);
         gate.turn(&turn("l-1", "speaking", None), 11 * S);
         gate.listened(&listened(11 * S, Some("l-1")), 11 * S);
-        assert!(!gate.woken_by(&like_its_name(again, false), 11 * S, 11 * S));
+        let again = pai_msgs::NameHeard {
+            greeted,
+            ..like_its_name(again, false)
+        };
+        assert!(!gate.woken_by(&again, 11 * S, 11 * S));
         assert!(!gate.spoken_awake(), "they may go on");
         gate.turn(&turn("l-1", "ended", Some(false)), 11 * S + S / 2);
         assert_eq!(gate.spoken_awake(), wakes);
@@ -1855,4 +1954,40 @@ fn a_line_that_woke_it_wakes_no_later_sleep() {
     (verdict.name_read, verdict.settled) = (false, true);
     gate.verdict(&verdict, 20 * S);
     assert!(!gate.spoken_awake());
+}
+
+/// An ear that looks closer says a hearing twice: rising, however sure, and then its last word, no greeting or nothing at all (contract
+/// 0.570). Only that one is sure: behind a name nearly heard, and where no ear is there to listen.
+#[test]
+fn a_hearing_still_rising_wakes_nobody_before_its_last_word() {
+    for (last, greeted, wakes) in [
+        (0.97, Some(false), false),
+        (0.0, None, false),
+        (0.97, Some(true), true),
+        (0.97, None, true),
+    ] {
+        let rising = like_its_name(0.97, true);
+        let end = pai_msgs::NameHeard {
+            greeted,
+            ..like_its_name(last, false)
+        };
+        let case = format!("{last} {greeted:?}");
+        let mut gate = pricks_up_its_ears(0.85);
+        gate.turn(&turn("l-1", "speaking", None), 11 * S);
+        gate.listened(&listened(11 * S, Some("l-1")), 11 * S);
+        assert!(!gate.woken_by(&rising, 11 * S, 11 * S), "{case}");
+        let at = 11 * S + S / 5;
+        assert!(!gate.woken_by(&end, at, at), "{case}");
+        gate.turn(&turn("l-1", "ended", Some(false)), 11 * S + S / 2);
+        assert_eq!(gate.spoken_awake(), wakes, "{case}: without a word");
+
+        // The ear has said nothing for long.
+        let mut gate = pricks_up_its_ears(0.85);
+        let at = 60 * S;
+        gate.controls(&pressed(1, true), at);
+        let _ = gate.may_say(at);
+        assert!(!gate.woken_by(&rising, at, at), "{case}: it still rises");
+        let at = at + S / 5;
+        assert_eq!(gate.woken_by(&end, at, at), wakes, "{case}: no ear there");
+    }
 }

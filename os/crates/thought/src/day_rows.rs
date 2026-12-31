@@ -14,6 +14,8 @@ use serde_json::{Value, json};
 pub(crate) struct Given<'a> {
     pub cause: &'static str,
     pub cause_id: Option<&'a str>,
+    /// What was new, in one word ([`crate::stream::Stream::what_is_new`]).
+    pub new: &'static str,
     pub pictures: Vec<u64>,
     pub model: &'a str,
     /// The `world/state` its moment was worded from, whole; null when there was none.
@@ -39,6 +41,7 @@ pub(crate) fn given(about: &About, at_us: u64, given: &Given, ask: &Ask) {
         "pictures_kb": pictures_kb,
         "cause": given.cause,
         "cause_id": given.cause_id,
+        "new": given.new,
         "round": 1,
         "model": given.model,
         "pictures": given.pictures,

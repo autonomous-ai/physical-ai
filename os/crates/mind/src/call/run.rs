@@ -16,7 +16,7 @@ use pai_msgs::{
     ActNow, ActProgress, ActRequest, ActSort, ActStatus, Acting, AgainHad, BodyLease, BodyNow,
     BodyPosture, CallKind, CallOpen, CallPause, CallVerdict, Called, Diagnostic, Finished,
     GateHold, GateSenses, GateStop, HearingHeard, HearingLine, HearingTurn, HearingWord, Level,
-    LineSource, MindHearRequest, NameHeard, ReadAgain, SaidLine, SkillEvent, StopHeard,
+    LineSource, MindHearRequest, NameHeard, Online, ReadAgain, SaidLine, SkillEvent, StopHeard,
     StopSettled, StopWord, TouchEvent, TouchGesture, TouchSource, TurnState, VoiceState,
     WorldState, WorldView,
 };
@@ -73,6 +73,11 @@ fn take(
         }
     }
     any
+}
+
+/// Whether nobody writes `topic` any more under the name `of`. Nobody can say so while the bus can't be read.
+fn writer_gone(bus: &Bus, topic: &str, of: &str) -> bool {
+    (bus.publishers(topic)).is_ok_and(|writers| !writers.iter().any(|one| one.boot == of))
 }
 
 /// A tap: of the head, or a press of the main button let go under its
@@ -982,8 +987,11 @@ pub fn serve(
 ) -> std::io::Result<()> {
     let mut turns = bus.subscribe_typed(HearingTurn::TOPIC, SUBSCRIBER, HearingTurn::TYPE)?;
     let mut names = bus.subscribe_typed(NameHeard::TOPIC, SUBSCRIBER, NameHeard::TYPE)?;
+    // Who told of the name last.
+    let mut names_of = String::new();
     let mut touches = bus.subscribe_typed(TouchEvent::TOPIC, SUBSCRIBER, TouchEvent::TYPE)?;
     let mut senses = bus.subscribe_typed(GateSenses::TOPIC, SUBSCRIBER, GateSenses::TYPE)?;
+    let mut online = bus.subscribe_typed(Online::TOPIC, SUBSCRIBER, Online::TYPE)?;
     // Put to sleep since when, by the gate, and its name surely heard last: since when, and told when. By their own time: read late, a
     // name from before the sleep would be one that ended it.
     let (mut slept_us, mut ended_us, mut named_us) = (None, None, None);
@@ -1142,6 +1150,16 @@ pub fn serve(
                 _ => false,
             }
         });
+        // Before the turns: a line begun offline is judged by its sound alone.
+        any |= take(&mut online, &mut counts, |message| {
+            match message.parse::<Online>() {
+                Ok(said) if said.check().is_ok() => {
+                    call.online(said.online);
+                    true
+                }
+                _ => false,
+            }
+        });
         let now_us = clock_now();
         if acting.set_going(now_us) {
             call.acting(now_us);
@@ -1190,6 +1208,9 @@ pub fn serve(
                         heard.began_us(message.header.at_us),
                         heard.hearing,
                     );
+                    call.rises(heard.rising, heard.score);
+                    call.greeted(heard.greeted);
+                    names_of.clone_from(&message.header.boot);
                     if heard.score >= NameHeard::ITS_NAME {
                         let at_us = message.header.at_us;
                         named_us = Some((heard.first_us(at_us), at_us));
@@ -1199,6 +1220,10 @@ pub fn serve(
                 _ => false,
             }
         });
+        // From a listener that is gone no last word of a hearing comes.
+        if call.is_rising() && writer_gone(bus, NameHeard::TOPIC, &names_of) {
+            call.rises_no_more();
+        }
         // The gate says only that it is awake. A hand that woke it asks to listen by itself.
         if let (true, Some(slept), Some(named)) = (woke, ended_us.take(), named_us)
             && named.0 >= slept
@@ -1303,6 +1328,9 @@ pub fn serve(
                         heard.waits = for_me::waits(&seen, now_us, &world, so_far.as_deref());
                         Some(heard.room(&world))
                     });
+                    if let Some(why) = call.no_stop_at_a_pause() {
+                        eprintln!("pai-call: {why}");
+                    }
                     // The other reading's words change nothing in it.
                     let better = line.again == Some(ReadAgain::Better);
                     if line.r#final && better != call.goes_by_better(&line.line) {

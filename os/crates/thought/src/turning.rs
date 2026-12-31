@@ -7,8 +7,9 @@ use crate::describe::{SAME_PLACE, same_place};
 use crate::stream::{Frame, View};
 use pai_bus::{Bus, Header, Subscriber, Writer};
 use pai_msgs::body_command::{GAZE_TOPIC, GAZE_TYPE};
-use pai_msgs::head_settle::{Head, Pose, SETTLE_AT_MOST_US, head_by};
+use pai_msgs::head_settle::{ASKED_RADIANS, Head, Pose, SETTLE_AT_MOST_US, head_by};
 use pai_msgs::{JointState, Place};
+use std::collections::VecDeque;
 
 /// Who sends the head to what the stream attends to. The bridge writes the same topic, for a computer's aims.
 pub const SENDERS: &[Writer] = &[Writer::new("pai-attention.service", "pai")];
@@ -63,6 +64,44 @@ impl Aim {
     /// Since when it stands, or that it turns; none where the body hasn't said so lately.
     pub fn stands(&self, now_us: u64) -> Option<Option<u64>> {
         self.stands.filter(|_| now_us <= self.good_until_us)
+    }
+}
+
+/// Whether its body moves so that somebody in the room sees it, by what it says of all its joints (`body/joint_states`): one of them stands
+/// elsewhere than within the last second, by as much as makes a move of the head ([`ASKED_RADIANS`], some six degrees). How it breathes is under that. It
+/// doesn't matter who moved it, nor whether an act was behind it.
+#[derive(Default)]
+pub struct Moves {
+    second: VecDeque<(u64, Vec<f64>)>,
+    moves: bool,
+}
+
+/// What the body's newest word says of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Moved {
+    Begins,
+    GoesOn,
+    Stands,
+}
+
+impl Moves {
+    /// Said at `at_us`.
+    pub fn told(&mut self, at_us: u64, joints: &JointState) -> Moved {
+        const SECOND_US: u64 = 1_000_000;
+        self.second.retain(|(was_us, was)| {
+            at_us.saturating_sub(*was_us) <= SECOND_US && was.len() == joints.position.len()
+        });
+        let elsewhere = |(_, was): &(u64, Vec<f64>)| {
+            let mut each = was.iter().zip(&joints.position);
+            each.any(|(was, is)| (is - was).abs() >= ASKED_RADIANS)
+        };
+        let moves = self.second.iter().any(elsewhere);
+        self.second.push_back((at_us, joints.position.clone()));
+        match (std::mem::replace(&mut self.moves, moves), moves) {
+            (false, true) => Moved::Begins,
+            (true, true) => Moved::GoesOn,
+            (_, false) => Moved::Stands,
+        }
     }
 }
 

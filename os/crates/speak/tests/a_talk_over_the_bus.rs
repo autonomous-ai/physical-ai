@@ -20,12 +20,13 @@ use pai_speak::{
 };
 use serde_json::{Value, json};
 use std::{
+    cell::Cell,
     io::{Read, Write},
     net::{TcpListener, TcpStream},
     path::Path,
     sync::{
-        Arc, Mutex,
-        atomic::{AtomicBool, AtomicU16, Ordering},
+        Arc, Condvar, Mutex,
+        atomic::{AtomicBool, AtomicU16, AtomicU64, Ordering},
     },
     thread,
     time::{Duration, Instant},
@@ -143,7 +144,7 @@ fn speaker(
     bus: &Bus,
     over: Arc<AtomicBool>,
     deaf: Arc<AtomicBool>,
-) -> (Heard, thread::JoinHandle<()>) {
+) -> (Heard, Arc<AtomicU64>, thread::JoinHandle<()>) {
     let mut play = bus
         .subscribe_typed(SpeakerPlay::TOPIC, "sound", SpeakerPlay::TYPE)
         .unwrap();
@@ -153,11 +154,15 @@ fn speaker(
         .unwrap();
     let heard = Heard::default();
     let out = heard.clone();
+    let stood_still = Arc::new(AtomicU64::new(0));
+    let stood = stood_still.clone();
     // pai-sound's own player, with a card that takes 20 ms at a time.
     let on = thread::spawn(move || {
         let (mut player, mut block) = (pai_sound::player::Player::default(), [0; 480]);
         let mut next = Instant::now();
+        let mut looked = Instant::now();
         while !over.load(Ordering::Relaxed) {
+            looks(&mut looked, &stood);
             while let Some(message) = play.recv(Duration::ZERO).unwrap() {
                 let (header, sound) = SpeakerPlay::split(&message.payload).unwrap();
                 let samples = sound.chunks_exact(2);
@@ -182,7 +187,13 @@ fn speaker(
             thread::sleep(next.saturating_duration_since(Instant::now()));
         }
     });
-    (heard, on)
+    (heard, stood_still, on)
+}
+
+/// Another look of a loop, and how long it was since the one before.
+fn looks(looked: &mut Instant, stood: &AtomicU64) {
+    let since = std::mem::replace(looked, Instant::now()).elapsed();
+    stood.fetch_max(since.as_millis() as u64, Ordering::Relaxed);
 }
 
 struct Lamp {
@@ -190,6 +201,8 @@ struct Lamp {
     unit: &'static str,
     bus: Bus,
     heard: Heard,
+    /// The longest that the program or its speaker stood still, in ms. The speaker looks every 20.
+    stood_still: Arc<AtomicU64>,
     client: Client,
     outcomes: pai_ipc::act_ends::Ends,
     lines: Subscriber,
@@ -207,6 +220,7 @@ struct Lamp {
     /// The program itself, and the speaker.
     speak: Option<thread::JoinHandle<()>>,
     sound: Option<thread::JoinHandle<()>>,
+    _place: Place,
     _dir: tempfile::TempDir,
 }
 
@@ -231,13 +245,14 @@ impl Lamp {
         services: Vec<String>,
         folder: Option<std::path::PathBuf>,
     ) -> Self {
+        let place = Place::free();
         // A socket's path is short, and a Mac's own folder for such files is not.
         let short = Some(std::env::temp_dir()).filter(|at| at.as_os_str().len() < 32);
         let dir = tempfile::tempdir_in(short.unwrap_or("/tmp".into())).unwrap();
         let bus = Bus::new(dir.path()).unwrap();
         let over = Arc::<AtomicBool>::default();
         let deaf = Arc::<AtomicBool>::default();
-        let (heard, sound) = speaker(&bus, over.clone(), deaf.clone());
+        let (heard, stood_still, sound) = speaker(&bus, over.clone(), deaf.clone());
         let is = Arc::new(Mutex::new(Diagnostic::ok(NAME)));
         let mut lamp = Self {
             client: Client::asking_private(&bus, SAY, "pai_msgs/Say", "act").unwrap(),
@@ -254,9 +269,11 @@ impl Lamp {
             unit,
             services,
             folder,
+            stood_still,
             killed: Arc::default(),
             speak: None,
             sound: Some(sound),
+            _place: place,
             _dir: dir,
         };
         lamp.starts();
@@ -268,6 +285,7 @@ impl Lamp {
         let (killed, told) = (Arc::<AtomicBool>::default(), self.is.clone());
         self.killed = killed.clone();
         let (unit, folder) = (self.unit, self.folder.clone());
+        let stood = self.stood_still.clone();
         let (ready, is_ready) = std::sync::mpsc::channel();
         self.speak = Some(thread::spawn(move || {
             let mut serve = serve(&root, unit, services);
@@ -275,7 +293,9 @@ impl Lamp {
                 serve = serve.keeping(Keep::at(folder), own_lines);
             }
             ready.send(()).unwrap();
+            let mut looked = Instant::now();
             while !killed.load(Ordering::Relaxed) {
+                looks(&mut looked, &stood);
                 serve.step().unwrap();
                 *told.lock().unwrap() = serve.is();
             }
@@ -332,6 +352,45 @@ impl Drop for Lamp {
         self.dies();
         self.over.store(true, Ordering::Relaxed);
         let _ = self.sound.take().map(thread::JoinHandle::join);
+        if thread::panicking() {
+            let ms = self.stood_still.load(Ordering::Relaxed);
+            eprintln!("the program or its speaker had stood still for {ms} ms");
+        }
+    }
+}
+
+/// How many tests may still have a lamp now. Each lamp is some threads that look every few milliseconds, and what it says of its sound
+/// goes by the clock: sixteen at once held each other up for a second and more, and tests went red that had nothing wrong (30 Dec).
+static AT_ONCE: (Mutex<usize>, Condvar) = (Mutex::new(4), Condvar::new());
+
+thread_local! {
+    /// The lamps of this test. Its second waits for nobody: it would wait for one that waits for it.
+    static HELD: Cell<usize> = const { Cell::new(0) };
+}
+
+/// A lamp's place among them, given back as it goes: also where the lamp couldn't be made, or the rest would wait for ever.
+struct Place;
+
+impl Place {
+    /// A lamp more for this test, once there is room for it.
+    fn free() -> Self {
+        if HELD.get() == 0 {
+            let (room, left) = &AT_ONCE;
+            let room = left.wait_while(room.lock().unwrap(), |room| *room == 0);
+            *room.unwrap() -= 1;
+        }
+        HELD.set(HELD.get() + 1);
+        Self
+    }
+}
+
+impl Drop for Place {
+    fn drop(&mut self) {
+        HELD.set(HELD.get() - 1);
+        if HELD.get() == 0 {
+            *AT_ONCE.0.lock().unwrap() += 1;
+            AT_ONCE.1.notify_one();
+        }
     }
 }
 
@@ -358,6 +417,7 @@ fn serve(root: &Path, unit: &'static str, services: Vec<String>) -> Serve {
     Serve::on(&bus, doors, move || voices.clone())
         .unwrap()
         .playing(vec![root.to_owned()])
+        .with_notices(vec![root.join("notices")])
 }
 
 /// Waits until the sound of each part of them is in `folder`.
@@ -937,6 +997,42 @@ fn a_recording_is_played_as_it_is() {
     assert_eq!(*lamp.heard.lock().unwrap(), [7]);
     lamp.goal("c-2", ring("none.wav")).unwrap();
     assert_eq!(lamp.outcome().outcome, pai_msgs::Went::Failed);
+}
+
+/// A clip somebody asked for is as loud as its file, a song say. One that a skill or a computer plays by itself is no louder than the
+/// lamp's own sounds, and the lamp's own recorded words are as loud as it speaks, though nobody asked for them.
+#[test]
+fn a_clip_is_as_loud_as_its_file_only_for_a_person_who_asked() {
+    let mut lamp = Lamp::new();
+    let folder = lamp._dir.path().to_owned();
+    std::fs::create_dir(folder.join("notices")).unwrap();
+    let spec = hound::WavSpec {
+        channels: 1,
+        sample_rate: 24_000,
+        bits_per_sample: 16,
+        sample_format: hound::SampleFormat::Int,
+    };
+    for name in ["song.wav", "notices/wifi.wav"] {
+        let mut file = hound::WavWriter::create(folder.join(name), spec).unwrap();
+        for _ in 0..3_000 {
+            file.write_sample(7_000_i16).unwrap();
+        }
+        file.finalize().unwrap();
+    }
+    let its_own = (f64::from(i16::MAX) * 10_f64.powf(pai_msgs::OwnSound::DBFS / 20.0)) as i16;
+    for (id, name, priority, loud) in [
+        ("c-1", "song.wav", "person", 7_000),
+        ("c-2", "song.wav", "skill", its_own),
+        ("c-3", "notices/wifi.wav", "skill", 7_000),
+    ] {
+        lamp.heard.lock().unwrap().clear();
+        let claim = json!({"source": "pai-act", "priority": priority, "until_us": monotonic_us() + 9_000_000,
+            "clock_id": pai_bus::kernel_boot_id().unwrap_or("here")});
+        let body = json!({"file": folder.join(name), "expires_in_ms": 5_000, "cause": "l-1", "claim": claim});
+        lamp.goal(id, body).unwrap();
+        assert_eq!(lamp.outcome().outcome, pai_msgs::Went::Did, "{id}");
+        assert_eq!(*lamp.heard.lock().unwrap(), [loud], "{id}");
+    }
 }
 
 /// Taken back while it sounds, it is quiet at once.
@@ -1791,4 +1887,17 @@ fn it_speaks_though_nothing_it_tells_can_be_kept() {
         assert!(began.elapsed() < Duration::from_secs(20), "{:?}", find());
         thread::sleep(Duration::from_millis(50));
     }
+}
+
+/// Were its place kept by a lamp that couldn't be made, the fifth would wait for ever.
+#[test]
+fn a_lamp_that_cannot_be_made_gives_its_place_back() {
+    for _ in 0..5 {
+        let made = thread::spawn(|| {
+            let _place = Place::free();
+            panic!("no room on the disk");
+        });
+        made.join().unwrap_err();
+    }
+    drop(Place::free());
 }

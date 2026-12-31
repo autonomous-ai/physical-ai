@@ -39,7 +39,7 @@ No fixed bus service or action called.
 
 - Start in [`os/crates/search/src/main.rs`](../../../os/crates/search/src/main.rs).
 - **On a lamp:** `os/deploy/product/pai-search.service`
-- **Tests:** beside the code
+- **Tests:** beside the code and in `os/crates/search/tests/full_log.rs`
 - From `os/` run `cargo test --locked -p pai-search`.
 - **Scenes that check a topic it writes:** none
 

@@ -1346,7 +1346,7 @@ by the voice:
 - **Where it lives.** The installer places `wifi-lost.en-US.wav` and
   its manifest under `/opt/pai/speak/notices` as listed in
   [models.json](../deploy/product/models.json). The [speech unit](../deploy/product/pai-speak.service)
-  includes that folder in its `--recordings` paths.
+  names that folder as its `--notices`: the lamp's own words, as loud as it speaks.
 - **Rendered** by `tools/render-wifi-line.sh SECOND.json NEW_FOLDER [production|test] [lost|recovering]`
   (`lost` by default; `recovering` is the recovery hotspot's line, below):
   the voice's own route, model and voice, the line as one request to that

@@ -118,6 +118,8 @@ struct Lamp {
     /// Oct (#4390): it never moves, and reads this load while its goal is
     /// past where it is, 20 otherwise. Servo, load.
     pinned: Option<(usize, u16)>,
+    /// From when until when `pinned` turns after all.
+    turns_again: Option<(Duration, Duration)>,
     /// A temperature to put back once it has been read once.
     blip: Option<(usize, u8)>,
     /// Temperatures one servo reads from a given time: when, servo, degrees.
@@ -276,6 +278,7 @@ fn folded(cancel_at: Duration) -> (Lamp, Clock) {
             strains: Vec::new(),
             unstrained: None,
             pinned: None,
+            turns_again: None,
             blip: None,
             heats: Vec::new(),
             flicker: None,
@@ -412,6 +415,7 @@ impl Lamp {
             }
             if let Some((stuck, load)) = self.pinned
                 && stuck == index
+                && !(self.turns_again).is_some_and(|(from, until)| (from..until).contains(&now))
             {
                 let pushing = servo.torque == 1 && f32::from(servo.goal) > servo.position + 4.0;
                 servo.load = if pushing { load } else { 20 };
@@ -3542,6 +3546,105 @@ fn under_the_strain_guard_an_elbow_that_cannot_lift_is_said_at_once_and_seats_on
     // Each sit-down let the folded arm go, and it rests pushing at nothing.
     assert_eq!(report.arm_releases, 2);
     assert_eq!(lamp.servos[2].load, 20);
+}
+
+/// What a lamp whose servo `index` cannot lift, but for the time `turns_again`, says of it at each step: when,
+/// how far it stood, the joint it says, where that joint read. Spoken to until 80 s and from 250 s on, so it
+/// folds by itself between.
+fn cannot_lift_but(
+    index: usize,
+    turns_again: Option<(Duration, Duration)>,
+    sinks: Option<(Duration, usize, Event)>,
+) -> Vec<(Duration, f32, Option<&'static str>, u16)> {
+    let (mut lamp, mut clock) = folded(Duration::from_secs(300));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 3;
+    lamp.pinned = Some((index, 990));
+    lamp.turns_again = turns_again;
+    lamp.event = sinks;
+    let time = clock.time.clone();
+    let now = time.clone();
+    let news = move || {
+        let spoken_to = !(80..250).contains(&now.get().as_secs());
+        spoken_to.then_some((Mood::Listening, 100))
+    };
+    let mut seen = Vec::new();
+    let report = run_standing(
+        &mut lamp,
+        &mut clock,
+        Limits {
+            strain_guard: Some(StrainGuard {
+                load: StrainGuard::LOAD,
+                seconds: StrainGuard::SECONDS,
+                cools: false,
+                rest_cools: false,
+            }),
+            ..Limits::FOLDED
+        },
+        Some(HOME),
+        Some(standing(100, 60)),
+        news,
+        |glimpse| {
+            seen.push((
+                time.get(),
+                glimpse.stand,
+                glimpse.unlifted,
+                glimpse.arm_positions[index - 1],
+            ));
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert_eq!(report.cannot_lift, None);
+    seen
+}
+
+/// The test lamp, 29 Dec (#13158): one stand did not lift, the next did, and for six hours more it said its elbow
+/// had not moved. It is said until a later stand has lifted that joint, and again if one after that does not.
+#[test]
+fn a_joint_that_did_not_lift_is_said_until_a_later_stand_has_lifted_it() {
+    let secs = Duration::from_secs;
+    for (index, name) in [(1, "base_pitch"), (2, "elbow_pitch")] {
+        let seen = cannot_lift_but(index, Some((secs(30), secs(230))), None);
+        let first = seen.iter().find(|one| one.2.is_some()).expect("said");
+        assert!(first.0 < secs(10) && first.2 == Some(name), "{first:?}");
+        let well = (seen.iter())
+            .find(|one| one.0 > first.0 && one.2.is_none())
+            .expect("well again");
+        // Through its rest too, and no sooner than the joint has moved; long before the stand is done.
+        assert!(well.0 > secs(60) && well.0 < secs(80), "{name}: {well:?}");
+        let begun = (seen.iter()).rfind(|one| one.0 < well.0 && one.1 == 0.0);
+        let from = begun.expect("folded before it").3;
+        assert!(
+            well.3.abs_diff(from) > Standing::UNLIFTED_SLACK && well.1 < 0.9,
+            "{name}: {from} {well:?}"
+        );
+        let stood = |one: &&(Duration, f32, Option<&str>, u16)| one.0 < secs(250) && one.1 > 0.99;
+        assert!(seen.iter().any(|one| stood(&one)), "{name}: it stood");
+        assert!(
+            (seen.iter())
+                .filter(|one| one.0 >= well.0 && one.0 < secs(250))
+                .all(|one| one.2.is_none()),
+            "{name}: said while it was well"
+        );
+        assert_eq!(seen.last().map(|one| one.2), Some(Some(name)), "again");
+    }
+}
+
+/// The arm of a stand that failed is let go, and may sink: that is no lifting, and neither is a second try that
+/// fails too.
+#[test]
+fn an_arm_that_sinks_as_it_is_let_go_has_not_lifted() {
+    // While it still sits down from the first, before its next try.
+    let plain = cannot_lift_but(2, None, None);
+    let said = plain.iter().find(|one| one.2.is_some()).expect("said").0;
+    let sinks = said + Duration::from_millis(100);
+    let seen = cannot_lift_but(2, None, Some((sinks, 2, Event::Fall(12.0))));
+    let sunk = (seen.iter()).find(|one| one.0 > sinks + Duration::from_millis(60));
+    assert!(sunk.is_some_and(|one| one.1 > 0.0), "{sunk:?}");
+    let first = seen.iter().position(|one| one.2.is_some()).expect("said");
+    let (was, is) = (seen[first].3, seen.last().expect("steps").3);
+    assert!(was.abs_diff(is) > Standing::UNLIFTED_SLACK, "{was} {is}");
+    assert!(seen[first..].iter().all(|one| one.2 == Some("elbow_pitch")));
 }
 
 /// What each step of [`hot_elbow`] said: when, how far it stood, the seat
@@ -15489,6 +15592,95 @@ fn a_gesture_waiting_when_the_lamp_is_put_to_sleep_is_dropped() {
     assert_eq!(fates, [("nod", "dropped: asleep")]);
     assert!(steps.iter().all(|s| s.2.is_none()));
     assert_eq!(steps.last().unwrap().1, 0.0);
+}
+
+/// A hand that pushed the head's roll and then only holds it there (Finn,
+/// lamp-b028, 31 Dec 08:54, E19): the joint gave way where the hand put it,
+/// so its goal is where it is, it reads no load and the hold runs out after
+/// two seconds. A gesture asked then must not play under the hand: the
+/// joint's way back to its pose goal is what finds the hand still there.
+#[test]
+fn a_hand_still_on_the_head_after_its_hold_drops_the_next_gesture() {
+    let ms = Duration::from_millis;
+    // Inside the roll's window (30 from home), and farther than a joint at
+    // rest wakes for (`WAKE_COUNTS`).
+    let held_at = f32::from(HOME[1]) - 28.0;
+    let (report, fates, steps) = skill_run(
+        14,
+        standing(100, 60),
+        giving_way(GiveWay::Return),
+        |lamp| {
+            // The push: the hand takes the roll 28 counts down, pressing.
+            lamp.hand = Some((ms(6_000), ms(7_000), ROLL, held_at));
+            lamp.strains = vec![(ms(6_000), ms(7_000), ROLL, 300)];
+            // The hold: from then on the hand keeps the roll where it is,
+            // read as a load only while its goal pushes up into the hand.
+            lamp.pinned = Some((ROLL, 400));
+            // Let go before the run ends: its way home there is not judged.
+            lamp.turns_again = Some((ms(12_500), ms(60_000)));
+        },
+        // Awake: a lamp at rest lies where a hand left it, and has no way back.
+        || Some((Mood::Listening, 100)),
+        // Asked again and again, as a dance asks its figures.
+        |now| Asked {
+            gesture: (ms(7_500)..ms(12_000))
+                .contains(&now)
+                .then_some(&crate::clips::NOD),
+            ..Asked::default()
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert!(report.stood, "{report:?}");
+    assert!(report.eased[1] >= 2, "{report:?}");
+    assert!(steps.iter().all(|step| step.2.is_none()), "{fates:?}");
+    assert_eq!(report.gestures, 0, "{fates:?}");
+    assert!(
+        fates
+            .iter()
+            .all(|fate| *fate == ("nod", "dropped: a hand holds it")),
+        "{fates:?}"
+    );
+}
+
+/// The same hand let go as its hold ends: the way back reaches its goal and
+/// the next gesture plays; nothing waits for a hand that is gone.
+#[test]
+fn a_hand_let_go_after_its_hold_lets_the_next_gesture_play() {
+    let ms = Duration::from_millis;
+    let held_at = f32::from(HOME[1]) - 28.0;
+    let (report, fates, steps) = skill_run(
+        14,
+        standing(100, 60),
+        giving_way(GiveWay::Return),
+        |lamp| {
+            lamp.hand = Some((ms(6_000), ms(7_000), ROLL, held_at));
+            lamp.strains = vec![(ms(6_000), ms(7_000), ROLL, 300)];
+        },
+        || Some((Mood::Listening, 100)),
+        |now| Asked {
+            gesture: (ms(7_500)..ms(12_000))
+                .contains(&now)
+                .then_some(&crate::clips::NOD),
+            ..Asked::default()
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert!(report.eased[1] >= 1, "{report:?}");
+    // Taken soon after the hold runs out, never held off for good.
+    let first = steps
+        .iter()
+        .find(|step| step.2.is_some())
+        .map(|step| step.0);
+    assert!(
+        first.is_some_and(|at| at <= ms(10_000)),
+        "{first:?} {fates:?}"
+    );
+    assert!(
+        !fates
+            .iter()
+            .any(|fate| fate.1 == crate::moves::ENDED_BY_HAND),
+        "{fates:?}"
+    );
 }
 
 /// Held by a hand where it gave way, a folded lamp that may stand is asked

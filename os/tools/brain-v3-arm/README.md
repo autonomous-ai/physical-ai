@@ -25,7 +25,13 @@ change, the updater resumes. If it stops after the switch begins, use `back` and
   Before contacting the lamp, both paths require the build and your checkout to carry the same
   [list of withheld dances](../../acts/later.json). All regular moves remain available.
 - The computer checks the build's source tree, binary hashes and any missing models it downloads from
-  the build's `models.json`. The first switch saves the lamp's settings and data on the lamp in
+  the build's `models.json`. It keeps the artifact and source of the build being armed in
+  `~/.cache/lampos-brain-v3-arm/<sha>/` (or `$ON_MY_LAMP_CACHE`), so the next lamp on the same build
+  downloads nothing, and removes any other build there. Models are kept once, by SHA-256, in `models/`,
+  for every build that lists them; models the build doesn't list are removed. A cached file that fails
+  its check is downloaded again. It removes only what it made, and refuses a non-empty folder without its
+  `.lampos-brain-v3-arm-cache` marker. A second arm started meanwhile names the first one's pid and waits for it.
+  The first switch saves the lamp's settings and data on the lamp in
   `/var/backups/pai-brain-v3/before.tar`. This is private, may contain credentials and is never uploaded.
   Later trials keep this first copy. The archive includes user-created skills, sign-ins and agent state.
   It skips reinstallable runtimes and program trees. The agent (Hermes or
@@ -69,7 +75,7 @@ Run it from a checkout at the artifact's commit, or name one with `--root`: the 
 | what is stopped | the units the build no longer has, `RETIRED` in `install.rs` |
 
 **What stays the lamp's own.** Each exception has its reason, and the script says both at its top:
-- the updater and what it runs (`/opt/lampOS`, `/usr/local`): it looks after A;
+- the updater and what it runs ([its folder kept its old name](../../docs/renamed-build.md); `/usr/local`): it looks after A;
 - `pai-body`, unless `--take pai-body` asks for it (`ASKED`). One that didn't run when `on` began, also after a fault, is held off, by a mask in the same folder, before systemd reads the units again: the lamp's target would start it otherwise. `back` leaves it held off, a reboot ends it;
 - whatever `--leave UNIT=REASON` names. What starts the same program stays with it;
 - a unit the lamp's owner masked. One they turned off isn't started, and is the build's if something starts it;
