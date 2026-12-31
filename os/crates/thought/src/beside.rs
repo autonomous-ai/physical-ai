@@ -70,6 +70,8 @@ pub struct Beside {
     early: Option<CallVerdict>,
     sign_in: Option<TaskSignIn>,
     pairs: BTreeMap<(&'static str, String), Pair>,
+    /// When each line was settled, by its own topic: a call that was settled as it was made stands in the list alone.
+    settled: std::collections::VecDeque<(String, u64)>,
     same: u64,
     differ: u64,
 }
@@ -121,6 +123,10 @@ impl Told {
 
     fn what(&self) -> String {
         match self {
+            // The world tells a whole act, and lets go of what it is made of.
+            Self::Ended(end) if end.cause.is_some() => {
+                format!(" of {}, asked by another act", end.what)
+            }
             Self::Ended(end) => format!(" of {}", end.what),
             _ => String::new(),
         }
@@ -248,6 +254,18 @@ impl Beside {
 
     /// `told` was said by its own topic, or by the world's list.
     pub fn says(&mut self, told: &Told, by_list: bool, now_us: u64) {
+        if let Told::Judged(verdict) = told {
+            // A word that settles nothing and calls nobody is a sign for the light alone.
+            if !verdict.settled && !verdict.called.open {
+                return;
+            }
+            if verdict.settled && !by_list {
+                if self.settled.len() == pai_msgs::WorldHappened::ENTRIES_MOST {
+                    self.settled.pop_front();
+                }
+                self.settled.push_back((verdict.line.clone(), now_us));
+            }
+        }
         let pair = self.pairs.entry(told.key()).or_insert_with(|| Pair {
             since_us: now_us,
             what: told.what(),
@@ -265,7 +283,12 @@ impl Beside {
     pub fn differs(&mut self, now_us: u64) -> Vec<String> {
         let due = |_: &_, pair: &mut Pair| now_us.saturating_sub(pair.since_us) >= BOTH_US;
         let mut lines = Vec::new();
-        for ((kind, _), pair) in self.pairs.extract_if(.., due) {
+        for ((kind, id), pair) in self.pairs.extract_if(.., due) {
+            // Settled in the same look as it was made: only the settled word was ever there to be read.
+            let at_once = |(line, us): &(String, u64)| *line == id && *us == pair.since_us;
+            if kind == "early" && self.settled.iter().any(at_once) {
+                continue;
+            }
             let what = &pair.what;
             let said = match (&pair.topic, &pair.list) {
                 (Some(topic), Some(list)) => {
