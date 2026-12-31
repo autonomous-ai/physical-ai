@@ -780,15 +780,28 @@ fn words_that_came_while_the_mind_was_asked_are_asked_about_with_its_answer() {
         assert!(!line.since_name, "one question at a time: {line:?}");
     }
     with.says(&first, Finished::No, None);
-    let again = with.told_quietly(|line| line.since_name);
+    let mut again = with.told_quietly(|line| line.since_name);
     assert!(again.until_us > first.until_us, "{first:?} {again:?}");
     assert_eq!(again.line, first.line);
-    // Of the same words nothing is asked twice.
-    with.says(&again, Finished::No, None);
-    thread::sleep(Duration::from_millis(700));
-    while let Some(message) = with.room.lines.recv(Duration::ZERO).unwrap() {
-        let line: HearingLine = message.parse().unwrap();
-        assert!(!line.since_name, "asked again of the same: {line:?}");
+    // Of the same words nothing is asked twice. The reader may have had only some of them by then: each question reaches further than
+    // the one before.
+    loop {
+        with.says(&again, Finished::No, None);
+        thread::sleep(Duration::from_millis(700));
+        let mut next = None;
+        while let Some(message) = with.room.lines.recv(Duration::ZERO).unwrap() {
+            let line: HearingLine = message.parse().unwrap();
+            if line.since_name {
+                assert!(
+                    line.until_us > again.until_us,
+                    "asked again of the same: {line:?}"
+                );
+                assert!(next.is_none(), "one question at a time: {line:?}");
+                next = Some(line);
+            }
+        }
+        let Some(next) = next else { break };
+        again = next;
     }
 }
 
