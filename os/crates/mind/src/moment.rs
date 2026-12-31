@@ -264,6 +264,13 @@ words and ask if you should."
     }
 }
 
+/// Behind a `line` of the lamp's own, that it wasn't said to who is there now: a hello to one is none to the next. What
+/// somebody asked to be told is theirs, whoever stands there.
+fn to_others(line: &crate::lately::Line, talk: &Talk) -> String {
+    let others = line.others.filter(|_| talk.asked.is_none());
+    others.map_or_else(String::new, |others| format!(" ({others})"))
+}
+
 /// The model's ask for a `talk`: what to say, and the person's words when it answers them.
 /// `can`: the lamp has an agent for the work it offers, if any. `saying`: the lamp is
 /// still saying an answer, which the model is told. Told that this would come right after it, the
@@ -297,9 +304,10 @@ pub fn talk_ask(
         text.push_str(&format!("\nWhat your eyes have just seen: {hurts}"));
     }
     if let Some(since) = since {
-        let said = since.said.iter().map(|line| (line.ago, line.told.as_str()));
+        let told = |line: &crate::lately::Line| format!("{}{}", line.told, to_others(line, talk));
+        let said = since.said.iter().map(|line| (line.ago, told(line)));
         let mut all: Vec<_> = said.collect();
-        all.push((since.chosen, "this came to your mind"));
+        all.push((since.chosen, "this came to your mind".to_owned()));
         all.sort_by_key(|(ago, _)| std::cmp::Reverse(*ago));
         text.push_str(
             "\nThe last of what was said, and when this came to your mind, oldest first:",
@@ -390,10 +398,7 @@ impl Mind {
                 }
                 false => format!("the lamp said: \"{}\"", line.words),
             };
-            // Whether it was said to who is there now: a hello to one is none to the next. What somebody asked to be told
-            // is theirs, whoever stands there.
-            let others = line.others.filter(|_| talk.asked.is_none());
-            let others = others.map_or_else(String::new, |others| format!(" ({others})"));
+            let others = to_others(line, talk);
             format!("{}, {what}{others}\n", crate::ago(line.ago))
         });
         let can = self.tasks.is_some();
