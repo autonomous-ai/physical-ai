@@ -554,6 +554,8 @@ pub struct Fresh {
     pub things: bool,
     /// One of them wasn't here before, by the look's own word ([`crate::describe::New::first`]).
     pub firsts: bool,
+    /// The room's memory saw something as well where a look had found a thing gone or moved ([`crate::beside::Beside::saw_it_too`]).
+    pub saw_it_too: bool,
     /// Its look has found something and has somebody at the desk, sure or not, or has seen somebody come or go while some sense knows of somebody about: with nobody there by the senses that begins one at once, told as unsure.
     pub perhaps: bool,
     /// Which events begin one ([`Self::begins`]), for the record alone: the kind of each, or that one was lost on the way.
@@ -2667,7 +2669,7 @@ pub struct Stream {
     pass_waits: bool,
     /// The same of a thing ([`Fresh::things`]).
     thing_waits: bool,
-    /// One that wasn't here before is among them.
+    /// One that wasn't here before is among them, or one gone or moved that the room's memory saw too.
     first_waits: bool,
     /// The same of somebody who may have come or gone ([`Fresh::perhaps`]).
     perhaps_waits: bool,
@@ -7539,7 +7541,8 @@ impl Stream {
         self.find_waits |= fresh.finds;
         self.pass_waits |= fresh.passes;
         self.thing_waits |= fresh.things;
-        self.first_waits |= fresh.firsts;
+        // Unless a thought was told of that find meanwhile.
+        self.first_waits |= fresh.firsts || self.thing_waits && fresh.saw_it_too;
         self.perhaps_waits |= fresh.perhaps;
         self.has_its_head = view.has_its_head();
         if changed && fresh.cause_id.is_some() {
@@ -8509,8 +8512,9 @@ impl Stream {
         if !gathers && self.look_waits.is_some_and(|ended| newest > Some(ended)) {
             return Some(A_LOOK);
         }
-        // A look has seen somebody come or go, sit down, smile or look at it, also where no sense has them; or, with somebody there, a thing that wasn't here before. One that
-        // was moved or changed, a place its head came by and what somebody is seen to do begin none by themselves: whichever of them it wants to know of it waits for by its
+        // A look has seen somebody come or go, sit down, smile or look at it, also where no sense has them; or, with somebody there, a thing that wasn't here before. So does one
+        // gone or moved, once the room's memory saw something there too: whoever moves the cup before its eyes sees it noticed (core-loop-m2 and the PM on #13392, 1 January). One by the
+        // look's word alone, one that was changed, a place its head came by and what somebody is seen to do begin none by themselves: whichever of them it wants to know of it waits for by its
         // name. Of 57 thoughts that a find or a place had begun and that two readers found needless, 26 did again what one or two thoughts before had done, and of 21 that
         // fitted 1 (Quiet 2 on #13331, 31 December). Nor does somebody of whom the eyes know as well while others are there: whoever comes to the lamp had an event for it
         // already, and who passes, passes. In an hour at a desk 24 of the 53 that were left began by such a look, and the senses knew of 8 who came or went (#13392, 1 January).
