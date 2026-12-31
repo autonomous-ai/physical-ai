@@ -7189,6 +7189,7 @@ def scene_made_world_anew(messages, report, args, requests):
         done = [m for m in on(messages, "memory/forgot") if asks and m.at_us > asks.at_us - 1_000_000]
         behind = [r for r in [*(args.thought_requests or []), *(requests or [])] if asks and request_us(r) > asks.at_us + 5_000_000]
         back = [r for r in behind if case["forgotten"] in request_text(r).lower()]
+        gone_from_the_world(messages, report, case["forgotten"], max((m.at_us for m in on(messages, "memory/forgot_one")), default=0))
         report.check(bool(behind) and not back, "stays-forgotten", f"{len(back)} of {len(behind)} requests from five seconds behind the forget on still have it")
     talk = [r for r in requests or [] if case["asks"] in " ".join(texts(r, newest=True)).lower()]
     report.check(bool(talk) and "ana's birthday on friday" in request_text(talk[0]).lower(), "talk-knows", "the talk has what they said" if talk else "the talk was never asked")
@@ -9258,15 +9259,36 @@ def scene_forget_everything(messages, report, args, requests):
         report.check(not bad, "record-lets-go", f"{bad} of {len(kept)} lines of the record still have it")
 
 
+def gone_from_the_world(messages, report, word, forgot_us):
+    """The world as the one truth keeps people's words in more than one place (`happened`, since 0.604 the steps): once something is forgotten none of
+    its topics has them, whether `pai-world` heard of that forget or has begun anew since. Told are the fields, never the words."""
+    def fields(value, at):
+        if isinstance(value, dict):
+            return {found for name, one in value.items() for found in fields(one, f"{at}.{name}")}
+        if isinstance(value, list):
+            return {found for one in value for found in fields(one, at + "[]")}
+        return {at} if isinstance(value, str) and word in value.lower() else set()
+    its = [m for m in messages if m.topic.startswith("world/") and isinstance(m.payload, dict)]
+    before = {found for m in its if m.at_us <= forgot_us for found in fields(m.payload, m.topic)}
+    behind = {found for m in its if m.at_us > forgot_us + 1_000_000 for found in fields(m.payload, m.topic)}
+    report.check(bool(before) and not behind, "gone-from-the-world", f"it stood in {len(before)} field(s) before, a second behind the forget in {len(behind)}: {sorted(behind)}")
+
+
 def world_begun(messages, report, times):
     """Whether `pai-world` really ended and began anew so often: else the play shows nothing."""
     lived = len(lives(messages, "world/state"))
     report.check(lived == times + 1, "begun-anew", f"the world had {lived} lives, {times + 1} wanted")
 
 
+def everything_gone_from_the_world(messages, report):
+    at = max((m.at_us for m in on(messages, "memory/forgot") if m.payload.get("person")), default=0)
+    gone_from_the_world(messages, report, "picnic", at)
+
+
 def scene_forget_everything_anew(messages, report, args, requests):
     """The same with the world killed right behind it."""
     world_begun(messages, report, 1)
+    everything_gone_from_the_world(messages, report)
     scene_forget_everything(messages, report, args, requests)
 
 
@@ -9277,6 +9299,7 @@ def scene_forget_everything_meanwhile(messages, report, args, requests):
     at = max((m.at_us for m in gone if m.payload.get("person")), default=0)
     around = [(a, b) for a, b in zip(worlds, worlds[1:]) if a < at < b and b - a > 2_000_000]
     report.check(bool(around), "forgot-meanwhile", "it went while the world was silent" if around else "the world was there as it went: this play doesn't show the case")
+    everything_gone_from_the_world(messages, report)
     scene_forget_everything(messages, report, args, requests)
 
 
