@@ -2582,9 +2582,9 @@ impl World {
         self.grown.happened.tells(kind, of)
     }
 
-    /// Whether the line `of` stands in the list with just these words.
-    pub(crate) fn tells_line(&self, of: &str, words: Option<&str>) -> bool {
-        self.grown.happened.tells_line(of, words)
+    /// Whether `line` stands in the list just as it is told.
+    pub(crate) fn tells_line(&self, line: &pai_msgs::HearingLine) -> bool {
+        self.grown.happened.tells_line(line)
     }
 
     /// `happened` alone, as [`World::view`] gives it.
