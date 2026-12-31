@@ -3773,6 +3773,27 @@ impl Stream {
         self.let_go_of_step("stopped")
     }
 
+    /// What a look had called a danger was none by the next one, or is over (`safe`). What was told of it says so from then on, and it begins no thought; one that is under way with it is let go, with whatever it
+    /// would have called out.
+    fn is_no_danger(&mut self, safe: &[String]) -> Option<Out> {
+        for past in &mut self.past {
+            if let What::Looked(text, hurts) = &mut past.what
+                && hurts.as_ref().is_some_and(|told| safe.contains(told))
+            {
+                text.push_str(" You looked there once more: nobody would be hurt.");
+                *hurts = None;
+            }
+        }
+        let since_us = self.conversation.until_us();
+        let is_new = |past: &Happening| since_us.is_none_or(|after| past.came_us > after);
+        self.danger_waits &= safe.is_empty()
+            || (self.past.iter())
+                .any(|past| is_new(past) && matches!(past.what, What::Looked(_, Some(_))));
+        let running = self.running.as_ref()?;
+        let gone = (running.hurts.as_ref()).is_some_and(|told| safe.contains(told));
+        gone.then(|| self.let_go_of_step("no_danger"))?
+    }
+
     /// Lets the step under way go at once, for `why`: its moment's words and events are kept for the
     /// next one.
     fn let_go_of_step(&mut self, why: &'static str) -> Option<Out> {
@@ -7150,6 +7171,7 @@ impl Stream {
         }
         // It may be cut where it stands with what was kept ([`brings_the_danger`]).
         let safe = std::mem::take(&mut fresh.safe);
+        out.extend(self.is_no_danger(&safe));
         let is_over = |say: &pai_msgs::ActRequest| {
             let of = say.action.args.get(pai_msgs::MindTalk::HURTS);
             let of = of.and_then(Value::as_str);

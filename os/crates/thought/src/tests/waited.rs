@@ -2166,6 +2166,53 @@ async fn whoever_comes_in_the_place_of_another_begins_a_thought() {
     }
 }
 
+/// The next look says that nobody would be hurt, while the thought of the danger is still being written: nothing of it is said, and the one behind it is told so. Of another danger than that it goes on.
+#[tokio::test]
+async fn what_was_no_danger_is_not_called_out() {
+    let hurt = |next: &str| crate::describe::Hurt {
+        at_us: 900_000,
+        next: next.into(),
+        who: String::new(),
+        anew: true,
+    };
+    let (wok, stove) = (hurt("the wok burns"), hurt("the stove burns"));
+    for (safe, cut) in [(wok.told(), true), (stove.told(), false)] {
+        let warns = "listening: nobody spoke\nthought: x\nactions:\n- talk: Fire! The wok!\n";
+        let turns = vec![
+            Turn::says(&[warns]).every(Duration::from_millis(60)),
+            Turn::says(&[RECORD]),
+            Turn::says(&[RECORD]),
+        ];
+        let model = Scripted::new(turns);
+        let mut stream = Stream::new(model.clone(), "opening".into()).marked("run");
+        let mut fresh = Fresh::default();
+        fresh.hurts(&wok);
+        let mut out = stream.poll(1_000_000, &awake(), fresh);
+        let safe = Fresh {
+            safe: vec![safe],
+            ..Fresh::default()
+        };
+        // It is being written by then.
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        out.extend(stream.poll(1_010_000, &awake(), safe));
+        assert_eq!(out.iter().any(|out| matches!(out, Out::Cut(_))), cut);
+        for later in 0..20 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+            out.extend(stream.poll(1_100_000 + later, &awake(), Fresh::default()));
+        }
+        let warned = out.iter().any(|out| {
+            matches!(out, Out::Step(step, _) if step.actions.iter().any(|action| action.what.contains("Fire!")))
+        });
+        assert_eq!(warned, !cut);
+        let told = json!(model.asked().pop().unwrap().messages).to_string();
+        assert_eq!(
+            told.contains("You looked there once more: nobody would be hurt."),
+            cut,
+            "{told}"
+        );
+    }
+}
+
 /// She has asked something just as the look sees it. The warning is no answer to that and is no line's: it goes out, whether the thought takes her words as for the lamp or not, and where a television
 /// has spoken; and it waits for nobody to turn to the lamp. Without a danger her words stay the talk's.
 #[tokio::test]
