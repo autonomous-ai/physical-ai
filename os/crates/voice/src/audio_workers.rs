@@ -3948,8 +3948,8 @@ mod speaker_chunk_tests {
                 rig.blocks.lock().unwrap().len() > had
             });
         };
-        // Nobody speaks for half a second, and it goes off.
-        for _ in 0..60 {
+        // Nobody speaks for two seconds after the start, and it goes off.
+        for _ in 0..210 {
             step(&mut rig);
         }
         assert_eq!(changes.lock().unwrap().len(), 2);
