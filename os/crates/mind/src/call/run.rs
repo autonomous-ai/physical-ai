@@ -1,7 +1,6 @@
 //! The judge as `pai-mind` runs it, on a thread of its own: reads the lines a person begins
 //! (`hearing/turn`), the lamp's name heard (`name/heard`), taps of its head and presses of its main
-//! button (`controls/touch`), whether it speaks (`voice/state`; a line that never shows there begins
-//! on `voice/line` and ends on `act/progress`), and says once for each line, on `call/verdict`,
+//! button (`controls/touch`), whether it speaks (`voice/state`), and says once for each line, on `call/verdict`,
 //! whether it was called and why (`docs/call.md`). A line no name and no hand called it asks a model
 //! about ([`for_me`]), and goes on judging the others meanwhile; with no model it calls none of
 //! those, and still hears a stop.
@@ -16,11 +15,11 @@ use crate::model::Model;
 use crate::{Line, Mind, aloud};
 use pai_bus::{Bus, Message, Publisher, Subscriber};
 use pai_msgs::{
-    ActNow, ActProgress, ActRequest, ActSort, ActStatus, Acting, AgainHad, BodyNow, BodyPosture,
-    CallKind, CallOpen, CallPause, CallVerdict, Called, Diagnostic, Finished, GateHold, GateSenses,
-    GateStop, HearingLine, HearingWord, Level, LineSource, MindHearRequest, NameHeard, ReadAgain,
-    SaidLine, SkillEvent, Step, StopHeard, StopSettled, StopWord, TouchEvent, TouchGesture,
-    TouchSource, TurnState, VoiceState, WorldState, WorldView,
+    ActNow, ActRequest, Acting, AgainHad, BodyNow, BodyPosture, CallKind, CallOpen, CallPause,
+    CallVerdict, Called, Diagnostic, Finished, GateHold, GateSenses, GateStop, HearingLine,
+    HearingWord, Level, MindHearRequest, NameHeard, ReadAgain, SkillEvent, Step, StopHeard,
+    StopSettled, StopWord, TouchEvent, TouchGesture, TouchSource, TurnState, VoiceState,
+    WorldState, WorldView,
 };
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -1012,8 +1011,6 @@ pub fn serve(
     // name from before the sleep would be one that ended it.
     let (mut slept_us, mut ended_us, mut named_us) = (None, None, None);
     let mut heard_asleep = false;
-    let mut said_lines = bus.subscribe_typed(SaidLine::TOPIC, SUBSCRIBER, SaidLine::TYPE)?;
-    let mut ends = pai_ipc::act_ends::subscribe(bus, SUBSCRIBER)?;
     let mut posture = bus.subscribe_typed(BodyPosture::TOPIC, SUBSCRIBER, BodyPosture::TYPE)?;
     let mut body = of_the_body(bus, BodyNow::TOPIC, BodyNow::TYPE)?;
     let mut skills = bus.subscribe_typed(SkillEvent::TOPIC, SUBSCRIBER, SkillEvent::TYPE)?;
@@ -1060,8 +1057,7 @@ pub fn serve(
     let mut reach = (0, true);
     let mut counts = Counts::default();
     let mut said_at: Option<u64> = None;
-    // Which start of the voice, and of the hearing, told last.
-    let mut voice_of = String::new();
+    // Which start of the hearing told last.
     let mut heard_of = String::new();
     // Until when what the voice said last holds.
     let mut voice_until: Option<Instant> = None;
@@ -1082,41 +1078,12 @@ pub fn serve(
         counts.unreadable += unreadable;
         let mut any = told > 0;
         for state in hears.voice() {
-            // Another start of it.
-            if !voice_of.is_empty() && state.boot != voice_of {
-                call.new_voice(state.at_us);
-            }
-            voice_of = state.boot;
             call.voice(state.it.with_what_it_holds(), state.at_us);
             voice_until = Some(Instant::now() + VoiceState::LASTS);
         }
         if voice_until.take_if(|by| *by <= Instant::now()).is_some() {
             call.voice_gone();
         }
-        // Which ask a line is said for, never its words. Read before the ends: it is told first.
-        any |= take(&mut said_lines, &mut counts, |message| {
-            match message.parse::<SaidLine>() {
-                Ok(line) => {
-                    if line.source != LineSource::Reply {
-                        call.unshown(line.ask.as_deref(), message.header.at_us);
-                    }
-                    true
-                }
-                Err(_) => false,
-            }
-        });
-        any |= take(&mut ends, &mut counts, |message| {
-            match message.parse::<ActProgress>() {
-                Ok(act) => {
-                    let goes_on = matches!(act.status, ActStatus::Waits | ActStatus::Started);
-                    if act.kind == ActSort::Speech && !goes_on {
-                        call.said(&act.id, act.at_us);
-                    }
-                    true
-                }
-                Err(_) => false,
-            }
-        });
         any |= take(&mut posture, &mut counts, |message| {
             match message.parse::<BodyPosture>() {
                 Ok(body) if body.check().is_ok() => {
