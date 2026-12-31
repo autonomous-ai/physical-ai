@@ -110,7 +110,8 @@ def script(answers):
     # `again`: to every question of its kind from then on.
     others = [{"first": first, **due(one), **({"again": True} if one.get("again") else {"whole": True}), "first_ms": took(one), "every_ms": 1, "say": one["text"]}
               for by, first in (("them", THEM), ("thought", STEP)) for one in sorted((one for one in answers if one["by"] == by), key=lambda one: one["at"])]
-    news.sort(key=lambda turn: "when" not in turn)
+    # Those for a second look at a find ("The older one was taken") come newest first: one that was never wanted answers for no later find.
+    news.sort(key=lambda turn: (0, -turn["from_s"]) if "when" in turn else (1, 0))
     others.sort(key=lambda turn: "when" not in turn)
     return news + firsts + others + [
         {"first": AGAIN, "again": True, "first_ms": 500, "every_ms": 1, "say": NOTHING_NEW},
@@ -230,6 +231,8 @@ def test():
     assert ever[0]["again"] and "whole" not in ever[0] and ever[0]["first"] == STEP, ever[:1]
     twice = script([{"by": "look", "at": 5, "text": "changed: yes\nhurt: badly"}, {"by": "look", "at": 6, "when": "The older one was taken", "text": "changed: yes\nhurt: not at all"}])
     assert [turn.get("when") for turn in twice[:2]] == ["The older one was taken", None] and twice[0]["from_s"] == 26, twice[:2]
+    second = script([{"by": "look", "at": at, "when": "The older one was taken", "text": f"changed: yes\nthing: new, {at}"} for at in (5, 9)] + [{"by": "look", "at": 5, "text": "changed: yes\nthing: new, 5"}])
+    assert [turn["from_s"] for turn in second[:3]] == [FILM_S + 9, FILM_S + 5, FILM_S + 5] and "when" not in second[2], second[:3]
     assert turns[0]["whole"] and not any("changed: no" == turn["say"] for turn in turns) and turns[-2]["first"] == STEP and turns[-1] == {"again": True, "first_ms": 500, "every_ms": 1, "say": NOTHING}
     assert [(one["from"], one["until"], one["kind"]) for one in moments_of({"left": [7, 21], "came": [1, [15, 16]], "note": "x"})] == [(1.0, 7.0, "came"), (7.0, 15.0, "left"), (15.0, 21.0, "came"), (21.0, None, "left")] and moments_of("not written yet") == []
     assert is_new("**changed:** yes") and not is_new("changed: no\nseen: yes")
