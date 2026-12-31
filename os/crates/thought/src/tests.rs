@@ -1452,44 +1452,35 @@ async fn long_records_put_nothing_on_the_page() {
     assert!(stream.conversation().exchanges() >= 9);
 }
 
-/// Few thoughts tell of much each. What stays goes by its length, or each new one would have a page written: here at most every third.
+/// Few thoughts tell of much each. What stays goes by its length, or each new one would have a page written: of twelve, half a minute apart, every third has one at the most.
 #[tokio::test]
 async fn long_entries_have_a_page_written_for_several_at_once() {
     let mut stream = Stream::new(
-        Scripted::new(vec![Turn::says(&[RECORD]); 60]),
+        Scripted::new(vec![Turn::says(&[RECORD]); 400]),
         "opening".into(),
     );
     let mut said = Vec::new();
-    let steps = |said: &[Out]| {
-        said.iter()
-            .filter(|out| matches!(out, Out::Step(..)))
-            .count()
-    };
-    let began = Instant::now();
-    let mut knocks = 0;
-    while steps(&said) < 12 && began.elapsed() < Duration::from_secs(5) {
-        let fresh = if knocks > steps(&said) {
-            Fresh::default()
-        } else {
-            knocks += 1;
+    // A second goes by from poll to poll: what happens is gathered for a while before it's thought about.
+    for second in 0..12 * 30 {
+        let fresh = if second % 30 == 0 {
             Fresh {
-                events: vec![format!("{knocks}{}", "x".repeat(2_300))],
+                events: vec![format!("{second}{}", "x".repeat(2_300))],
                 new: true,
                 ..Fresh::default()
             }
+        } else {
+            Fresh::default()
         };
-        said.extend(stream.poll(1_000 + knocks as u64, &awake(), fresh));
+        said.extend(stream.poll((second + 1) * 1_000_000, &awake(), fresh));
         tokio::time::sleep(Duration::from_millis(2)).await;
     }
-    let took: Vec<usize> = (said.iter())
-        .filter_map(|out| match out {
-            Out::Summarised(older) => Some(*older),
-            _ => None,
-        })
-        .collect();
+    let steps = said.iter().filter(|out| matches!(out, Out::Step(..)));
+    let steps = steps.count();
+    let pages = said.iter().filter(|out| matches!(out, Out::Summarised(_)));
+    let pages = pages.count();
     assert!(
-        !took.is_empty() && took.iter().all(|older| *older >= 3),
-        "{took:?}"
+        steps >= 11 && (2..=4).contains(&pages),
+        "{pages} pages, {steps} thoughts"
     );
 }
 
