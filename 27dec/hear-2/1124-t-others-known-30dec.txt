@@ -1,0 +1,12 @@
+6af8ee6aa1, others_known.py, 30 Dec, the day
+
+109 lines with the live hearing, 29 of them with 4 pauses and more behind it, 336 pauses in these; better words told at a pause, in all lines: 244, of them in lines without the live hearing 199
+
+| known by then | at so many of the pauses | of 100 | better words told behind it | of 100 | |
+|---|---:|---:|---:|---:|---|
+| another voice | 46 | 14 | 4 | 2 | missed |
+| others' words | 59 | 18 | 24 | 10 | missed |
+| before the call | 182 | 54 | 9 | 4 | held |
+| any of the three | 244 | 73 | 31 | 13 | missed |
+
+**held by: before the call**

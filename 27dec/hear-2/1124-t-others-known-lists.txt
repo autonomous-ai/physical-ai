@@ -1,0 +1,13 @@
+6af8ee6aa1, others_known.py, 14 of 15 plays of loud12-tv, loud12-many, among-30
+
+t1230w-loud12-many.jsonl.gz: no call/pause, call/verdict, hearing/line, hearing/turn: NOT COUNTED
+93 lines with the live hearing, 23 of them with 4 pauses and more behind it, 209 pauses in these; better words told at a pause, in all lines: 201, of them in lines without the live hearing 157
+
+| known by then | at so many of the pauses | of 100 | better words told behind it | of 100 | |
+|---|---:|---:|---:|---:|---|
+| another voice | 28 | 13 | 7 | 3 | missed |
+| others' words | 67 | 32 | 59 | 29 | missed |
+| before the call | 157 | 75 | 19 | 9 | held |
+| any of the three | 162 | 78 | 65 | 32 | missed |
+
+**held by: before the call**

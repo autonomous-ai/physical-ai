@@ -1,0 +1,12 @@
+6af8ee6aa1, others_known.py, the night
+
+60 lines with the live hearing, 3 of them with 4 pauses and more behind it, 20 pauses in these; better words told at a pause, in all lines: 239, of them in lines without the live hearing 212
+
+| known by then | at so many of the pauses | of 100 | better words told behind it | of 100 | |
+|---|---:|---:|---:|---:|---|
+| another voice | 3 | 15 | 1 | 0 | missed |
+| others' words | 4 | 20 | 14 | 6 | missed |
+| before the call | 14 | 70 | 4 | 2 | held |
+| any of the three | 14 | 70 | 18 | 8 | held |
+
+**under 20 lines: no verdict (3)**
