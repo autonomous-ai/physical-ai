@@ -36,6 +36,11 @@ pub struct WorldHappened {
     /// gave way to newer ones, and is as true as it was.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub taken_back: Vec<u64>,
+    /// What the lamp was to say and nobody heard to its end, as it was written, the newest [`Self::UNHEARD_KEPT`] (contract
+    /// 0.589): each the entry it was before the cut, with `ended`. Its own entry has the words that were heard, or is gone where none
+    /// were. For the talk, which goes on where it was cut: nobody heard these, so they are no part of what happened.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unheard: Vec<Happened>,
     /// Which forget of memory's this knows of (contract 0.238), by when memory told it: the header
     /// time of its `memory/forgot` or `memory/forgot_one`, the newest `pai-world` was told of. A
     /// `pai-world` begun after it says when it began. Nothing said by then is in the list, or in
@@ -519,6 +524,7 @@ impl WorldHappened {
     pub const WORDS_MOST: usize = 32 * 1024;
     /// The newest finds stay whatever else comes, as many as one thought is told: what is gone from the desk is asked about minutes later.
     pub const FOUND_KEPT: usize = 12;
+    pub const UNHEARD_KEPT: usize = 8;
 
     /// Whether the line of `entry` was for the lamp, by the last word on it, which may stand in an entry of its own.
     /// None while nobody has said. A line that opened nothing, from a `pai-world` that didn't say more, may have been a
@@ -555,6 +561,16 @@ impl WorldHappened {
             .any(|n| *n > self.n || self.entries.iter().any(|one| one.n == *n))
         {
             return invalid("taken_back has an entry's number that is none any more".into());
+        }
+        if self.unheard.len() > Self::UNHEARD_KEPT {
+            return invalid(format!("at most {} unheard", Self::UNHEARD_KEPT));
+        }
+        if self
+            .unheard
+            .iter()
+            .any(|one| one.said.as_ref().is_none_or(|said| said.ended.is_none()))
+        {
+            return invalid("unheard is of words that were cut".into());
         }
         self.entries.iter().try_for_each(Happened::check)
     }

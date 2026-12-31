@@ -195,10 +195,6 @@ pub struct WorldSignals {
     /// stands still, and how much of it was heard. Absent once the voice has said nothing for [`crate::VoiceNow::GOOD_FOR`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub voice: Option<crate::VoiceNow>,
-    /// The owner's consents (`consent/state`, contract 0.589). Absent once setup has said nothing for
-    /// [`crate::ConsentState::LASTS`]: then every one of them is a no.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub consent: Option<crate::ConsentState>,
     /// The rest of `schedule/due` (contract 0.589), beside `due` and `told`. Absent as they are once the schedule says nothing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub schedule: Option<ScheduleStands>,
