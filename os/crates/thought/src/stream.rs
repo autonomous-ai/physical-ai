@@ -5413,8 +5413,8 @@ impl Stream {
     /// Between two thoughts, which may be minutes where nothing is new: once a second the thing it attends to is held against the newest picture. If
     /// it is still there its place is told with that one's time, as the body turns back to it only by a place a few seconds old. And a question that
     /// brought no answer is asked again, after the wait of a thought that failed; and so is one that no thought with a picture will ask: of a thing that was
-    /// named without one, and where something is different at its place, once nothing moves. No thought need begin for any of these. While something
-    /// moves there, or the head has turned away from it, nothing is said, and the last time it was seen there stands.
+    /// named without one. No thought need begin for either. While something
+    /// is different there, or the head has turned away from it, nothing is said, and the last time it was seen there stands: the next thought asks.
     fn keeps_in_sight(&mut self, view: &View, now_us: u64) {
         if !self.only_new
             || !self.attends_to_a_thing()
@@ -5443,8 +5443,9 @@ impl Stream {
             Some((times, last_us)) => {
                 now_us.saturating_sub(last_us) >= failed_wait(times).as_micros() as u64
             }
-            // Something is different there: once nothing moves any more. And one that a thought named without a picture was never looked for.
-            None => self.asked_in.is_none() || self.views.is_still(),
+            // One that a thought named without a picture was never looked for. That something is different where it lies waits for the next thought, as all that nobody waits for does: a hand or a light
+            // there had it asked again and again in between (the PM on #13331, 31 December).
+            None => self.asked_in.is_none() && self.first_found.is_none(),
         };
         if let Some(newest) = self.recent.back().filter(|_| asks) {
             let then = crate::find::Then {

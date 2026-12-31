@@ -326,9 +326,9 @@ fn told(stream: &Stream) -> (Option<u32>, u64) {
     (x, on.seen_at_us.unwrap_or_default() / 1_000_000)
 }
 
-/// A hand goes over the mug and stays: it is looked for once nothing moves any more, by itself, and not again and again.
+/// A hand goes over the mug and stays: nobody waits to be told where it is now, so that is asked with the next thought, once.
 #[tokio::test]
-async fn what_is_different_where_it_lies_is_asked_about_without_a_thought() {
+async fn what_is_different_where_it_lies_is_asked_about_with_the_next_thought() {
     let (model, mut stream) = finds(&[THERE, ELSEWHERE], &["the mug"; 1]);
     thinks(&model, &mut stream, 10, DESK, &awake()).await;
     // Somebody moves there all the time: it isn't asked, and the last time it was seen stands.
@@ -347,7 +347,16 @@ async fn what_is_different_where_it_lies_is_asked_about_without_a_thought() {
     looks(&mut stream, 21..60, hand).await;
     assert_eq!(
         (model.where_is.lock().unwrap().len(), told(&stream)),
-        (2, (Some(600), 59))
+        (1, (Some(169), 10))
+    );
+    let goes_on = RECORD.replace("actions:", "attending: thing, the mug\nactions:");
+    model.records.lock().unwrap().push_back(goes_on);
+    let got = thinks(&model, &mut stream, 60, hand, &awake()).await;
+    assert_eq!(got, (2, Some((600, 820, 60))));
+    looks(&mut stream, 61..70, hand).await;
+    assert_eq!(
+        (model.where_is.lock().unwrap().len(), told(&stream)),
+        (2, (Some(600), 69))
     );
 }
 
@@ -378,9 +387,9 @@ async fn a_thing_named_without_a_picture_is_looked_for() {
     );
 }
 
-/// A picture that can't be told from another one, as it can't be read, is no reason to ask each second: it waits longer each time (Look-up).
+/// A picture that can't be told from another one, as it can't be read, is no reason to ask each second (Look-up): it has its place, and the next thought asks.
 #[tokio::test]
-async fn with_nothing_to_hold_it_against_it_is_asked_seldom() {
+async fn with_nothing_to_hold_it_against_it_is_asked_with_the_next_thought() {
     let (model, mut stream) = finds(&[THERE; 200], &["the mug"; 1]);
     let mut fresh = Fresh {
         events: vec!["arrived (track-1)".into()],
@@ -393,6 +402,5 @@ async fn with_nothing_to_hold_it_against_it_is_asked_seldom() {
         stream.poll(at_s * 1_000_000, &awake(), std::mem::take(&mut fresh));
         let_pass(3).await;
     }
-    let asked = model.where_is.lock().unwrap().len();
-    assert!((3..=9).contains(&asked), "{asked}");
+    assert_eq!(model.where_is.lock().unwrap().len(), 1);
 }

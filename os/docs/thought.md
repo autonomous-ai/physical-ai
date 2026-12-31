@@ -1088,9 +1088,9 @@ the head pointed (`pai-body`, `placed.rs`), and with an older time a head that s
 It is asked all the same once something is different there, the head has turned, it is named otherwise, whoever was in that picture has gone, or the last question brought no answer.
 **Nobody asks while the head couldn't go there** (`View::has_its_head`, 31 December): in a talk it is with whoever talks, and folded it goes to no thing. Only the head goes by a thing's place. As the way gets free the thing is looked for, a second later at the most, with no thought.
 **Between two thoughts it is kept in sight** (`Stream::keeps_in_sight`): in a still room none begins for minutes, so once a second the newest picture says that it is still there, and
-nobody is asked. By itself it is asked again where no thought with a picture will: once nothing moves any more and something is different at its place, of a thing that a thought named without
+nobody is asked. By itself it is asked only of a thing that a thought named without
 a picture, and after a question that brought no answer, then after the wait of a thought that failed (`failed_wait`: five seconds, up to a minute).
-That the thing isn't in the picture is an answer: it is asked again once anything in it is different. **What it can't tell:** a thing as bright as what it lies on, or a small one, a key on a table, moved without a hand in the picture, keeps its old place: a cell counts as different
+**Something different at its place waits for the next thought,** as all that nobody waits for does (31 December): a hand or a light there had it asked again and again in between. *What this costs:* a thing that somebody moves is followed with the next thought and not at once. That the thing isn't in the picture is an answer: with the next thought it is asked again if anything in it is different. **What it can't tell:** a thing as bright as what it lies on, or a small one, a key on a table, moved without a hand in the picture, keeps its old place: a cell counts as different
 from 8 levels of 255 in the mean of its hundred points.
 
 **What it noticed** (`Stream::noticed`, 0.162), for the talk: `aware`, the newest step's awareness that said
