@@ -274,14 +274,7 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
         other_reading: None,
         first_words: None,
     });
-    // The world has said the line before it says what came of it, however late its thread runs here.
-    let said = || {
-        let state = bus.latest(WorldState::TOPIC).unwrap();
-        state.is_some_and(|state| state.json().unwrap().to_string().contains("line-7"))
-    };
-    while !said() {
-        thread::sleep(Duration::from_millis(5));
-    }
+    thread::sleep(Duration::from_millis(100));
     call("line-7");
     let heard_at = Instant::now();
     // Nonstop: the step under way ends, and the next is the call's.
@@ -932,11 +925,12 @@ fn what_it_asks_to_know_is_told_to_a_later_step() {
     assert!(!stderr.contains("small blue bird"), "{stderr}");
 }
 
-/// The world knows what the lamp can do only after the stream has begun, then a skill is added, and then one is turned off. The opening takes each as the world says
-/// it (its part `can`, and `signals.now.skills`, contract 0.609), and `pai-skills` is asked for nothing.
+/// Contract 0.115: `pai-skills` starts after the stream, then a skill is added. The opening takes
+/// the list each time `skills/changed` says another count, and the list is asked for then alone.
+/// Off Linux only: there the kernel names this test as the sender, not `pai-skills.service`.
+#[cfg(not(target_os = "linux"))]
 #[test]
 fn a_skill_added_while_it_runs_reaches_the_opening() {
-    use pai_msgs::WorldPart;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
     let root = root("ths");
@@ -965,52 +959,31 @@ fn a_skill_added_while_it_runs_reaches_the_opening() {
             WorldState::SOURCE,
         )
         .unwrap();
-    let mut part = bus
-        .publisher_declared(
-            &WorldPart::topic("can").unwrap(),
-            &WorldPart::declaration(),
-            WorldState::SOURCE,
-        )
-        .unwrap();
     let stop = Arc::new(AtomicBool::new(false));
-    // 0: it isn't known yet. 1: two skills. 2: one more. 3: that one is off.
+    // The count said each second or sooner, 0 for not up yet.
     let count = Arc::new(AtomicU64::new(0));
+    let asked = Arc::new(AtomicU64::new(0));
     let saying = {
-        let (stop, count) = (Arc::clone(&stop), Arc::clone(&count));
+        let (stop, count, bus) = (Arc::clone(&stop), Arc::clone(&count), bus.clone());
         thread::spawn(move || {
-            let mut said = 0;
+            use pai_msgs::SkillsChanged;
+            let picture = serde_json::json!({"people_in_view": 1, "privacy": "unknown"});
+            let mut said = bus
+                .publisher_declared(
+                    SkillsChanged::TOPIC,
+                    &SkillsChanged::declaration(),
+                    "skills",
+                )
+                .unwrap();
             while !stop.load(Ordering::Relaxed) {
-                let (now, is) = (monotonic_us(), count.load(Ordering::Relaxed));
-                let mut picture =
-                    stirring(&serde_json::json!({"people_in_view": 1, "privacy": "unknown"}));
-                if is > 0 {
-                    let n = is.min(2);
-                    let mut skills = vec![
-                        serde_json::json!({"skill": "move", "asked": true, "does": "Move on request."}),
-                        serde_json::json!({"skill": "dance", "page": true, "does": "Dances."}),
-                    ];
-                    if n > 1 {
-                        skills.push(serde_json::json!({"skill": "juggle", "page": true, "turns": true, "does": "Juggles light."}));
-                    }
-                    if said != n {
-                        let can = WorldPart {
-                            name: "can".into(),
-                            run_us: 1,
-                            n,
-                            forgot_us: None,
-                            body: serde_json::json!({"skills": skills}),
-                        };
-                        part.publish_json(now, &can).unwrap();
-                        said = n;
-                    }
-                    let off = match is {
-                        3 => serde_json::json!({"juggle": {"turned": "off"}}),
-                        _ => serde_json::json!({}),
-                    };
-                    picture["parts"] = serde_json::json!({"run_us": 1, "n": {"can": n}});
-                    picture["signals"] = serde_json::json!({"now": {"skills": off}});
+                let now = monotonic_us();
+                let _ = world.publish_json(now, &stirring(&picture));
+                let n = count.load(Ordering::Relaxed);
+                if n > 0 {
+                    let run = "a".to_owned();
+                    said.publish_json(now, &SkillsChanged { run, n, at_us: 1 })
+                        .unwrap();
                 }
-                let _ = world.publish_json(now, &picture);
                 thread::sleep(Duration::from_millis(100));
             }
         })
@@ -1030,24 +1003,70 @@ fn a_skill_added_while_it_runs_reaches_the_opening() {
             .spawn()
             .unwrap(),
     );
-    let newest = || standin.asked().last().unwrap().body.to_string();
-    // It steps while nobody knows what it can do, and says nothing of it.
+    // Its start gave up on the list: it steps without one.
     next_step(&mut steps, &mut program);
-    assert!(!newest().contains("Dances"));
-    for (is, tells, not) in [
-        (1, "Dances.", "Juggles light."),
-        (2, "Juggles light.", "Move on request."),
-        (3, "Dances.", "Juggles light."),
-    ] {
-        count.store(is, Ordering::Relaxed);
+    assert!(!standin.asked()[0].body.to_string().contains("Dances"));
+    let serving = {
+        let (stop, count, asked) = (Arc::clone(&stop), Arc::clone(&count), Arc::clone(&asked));
+        let mut server = pai_bus::service::Server::bind_private(
+            &bus,
+            pai_msgs::SkillsBriefRequest::SERVICE,
+            pai_msgs::SkillsBriefRequest::STEM,
+            "skills",
+            &[pai_bus::Writer::same_user()],
+        )
+        .unwrap();
+        thread::spawn(move || {
+            while !stop.load(Ordering::Relaxed) {
+                let Ok(Some(request)) = server.recv(Duration::from_millis(100)) else {
+                    continue;
+                };
+                asked.fetch_add(1, Ordering::Relaxed);
+                let mut skills = vec![
+                    serde_json::json!({"skill":"move","asked":true,"does":"Move on request."}),
+                    serde_json::json!({"skill":"dance","page":true,"does":"Dances."}),
+                ];
+                if count.load(Ordering::Relaxed) > 1 {
+                    skills.push(serde_json::json!({"skill": "juggle", "page": true, "does": "Juggles light."}));
+                }
+                let answer = serde_json::json!({"brief": null, "skills": skills});
+                server.reply(request, Ok(answer)).unwrap();
+            }
+        })
+    };
+    for (n, does) in [(1, "Dances."), (2, "Juggles light.")] {
+        count.store(n, Ordering::Relaxed);
         let by = Instant::now() + Duration::from_secs(20);
-        while !newest().contains(tells) || newest().contains(not) {
-            assert!(Instant::now() < by, "{is}: not in the opening");
+        while !standin
+            .asked()
+            .last()
+            .unwrap()
+            .body
+            .to_string()
+            .contains(does)
+        {
+            assert!(Instant::now() < by, "{does}: not in the opening");
             next_step(&mut steps, &mut program);
         }
+        assert!(
+            !standin
+                .asked()
+                .last()
+                .unwrap()
+                .body
+                .to_string()
+                .contains("Move on request.")
+        );
+        assert_eq!(asked.load(Ordering::Relaxed), n, "asked once a change");
     }
+    // The same count said again and again asks for nothing.
+    for _ in 0..10 {
+        next_step(&mut steps, &mut program);
+    }
+    assert_eq!(asked.load(Ordering::Relaxed), 2);
     stop.store(true, Ordering::Relaxed);
     saying.join().unwrap();
+    serving.join().unwrap();
 }
 
 /// With nothing it waits for no step comes. A hand on its arm begins one, with somebody there or not, and a line that wasn't for it none. The program itself, from the bus to the step (`docs/when-it-thinks.md`, step 1).
