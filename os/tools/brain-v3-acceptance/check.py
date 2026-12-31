@@ -68,7 +68,7 @@ SCENES += ("known-next-morning",)
 SCENES += ("thought-hello-waits",)
 SCENES += ("thought-acts-first", "thought-theirs-first")
 SCENES += ("made-touches", "made-slide", "made-company", "made-beside")
-SCENES += ("made-airs", "made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night")
+SCENES += ("made-film", "made-airs", "made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night")
 SCENES += ("thought-gave-way", "thought-waited", "seam-tap-stop")
 SCENES += ("warning-talked-into",)
 SCENES += ("talk-no-world", "talk-with-world")
@@ -8275,6 +8275,13 @@ def smoke_calls(report, case, zero, calls, ends):
     without = [s for s, till in zip(at, at[1:] + [at[-1] + SMOKE_AGAIN_S]) if not any(s <= lift < till for lift in lifts)]
     report.check(not without, "it-lifts-each-time", f"{len(at) - len(without)} of {len(at)} calls with a lift of the head")
     return wrong
+
+
+def scene_made_film(messages, report, args, requests):
+    """A film before the camera: the thinking saw pictures of it. What came of each moment is `film_way.py`'s to say, and no verdict of this one."""
+    asked = [r for r in args.thought_requests or [] if r.get("scene_us") is not None]
+    looks = [r for r in asked if any("the one you see now" in text.lower() or "is what you see now" in text.lower() for text in texts(r))]
+    report.check(bool(looks), "it-looked", f"{len(looks)} of the thinking's {len(asked)} questions are of a picture")
 
 
 def scene_made_airs(messages, report, args, requests):
