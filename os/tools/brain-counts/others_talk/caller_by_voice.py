@@ -18,7 +18,7 @@ Bar for that, set before its first run: of those told, "another" in at least 4 o
 Last: does "the same", told where it's wrong, keep a line open? Of the questions of the first kind, whose caller is done by the list, how often did the mind say "they may go on" (`call/pause`, `no`), by what it was told of the voice.
 Bar for that, set before its first run, where others are in the caller's piece: told "the same", at least 10 of 100 oftener than told nothing: it does harm. Else it does none that shows. Under 20 answered in either: no verdict.
 Under 30 questions of the first kind, or 30 told of the third: NOT COUNTED."""
-import collections, contextlib, gzip, json, os, re, statistics, sys, tempfile
+import collections, contextlib, gzip, io, json, os, re, statistics, sys, tempfile
 
 LONG_MS, CALL = 1_800, re.compile(r"\blamps?\b", re.I)
 
@@ -31,7 +31,7 @@ def opened(folder, name):
 
 
 def lines_of(run):
-    cases, asks, over, offs, answered, pauses = [], collections.defaultdict(list), {}, [], {}, collections.defaultdict(set)
+    cases, asks, over, offs, answered, pauses, began = [], collections.defaultdict(list), {}, [], {}, collections.defaultdict(set), {}
     with opened(run, "cases.jsonl") as file:
         for text in file:
             said = [one for one in json.loads(text).get("said") or [] if one.get("from") and one.get("to") and one.get("voice")]
@@ -44,6 +44,8 @@ def lines_of(run):
                 continue
             row = json.loads(text)
             topic, at, body = row["t"], row["at"], row["b"]
+            if topic == "hearing/line" and body.get("start_us"):
+                began.setdefault(body["line"], body["start_us"] / 1_000)
             if topic.startswith("call/"):
                 if body.get("at_us"):
                     offs.append(at - body["at_us"] / 1_000)
@@ -66,6 +68,11 @@ def lines_of(run):
         if not case:
             continue
         call, said, last = case
+        # A call that went well is over by the time the next one speaks: a line begun only after the caller's last sound is somebody
+        # else's (hear-m2 on #13392, 8264261127: 15 of 18 lines "with no pause" were such ones).
+        if began.get(line, 0) + off > last:
+            print("left out: a line begun only after the caller had finished", file=sys.stderr)
+            continue
         others = [one for one in said if one["voice"] != call["voice"]]
         within = lambda some: sum(max(0, min(one["to"], call["from"] + LONG_MS) - max(one["from"], call["from"])) for one in some)
         theirs = within(others)
@@ -141,6 +148,12 @@ def test():
         put("cases.jsonl", [{"said": [say(0, 3_000, "A", "Hey Lamp, one"), say(1_000, 8_000, "B", "well")]}, {"said": [say(30_000, 31_000, "A", "Hey Lamp"), say(32_000, 38_000, "B", "well")]}])
         put("bus.jsonl", [{"t": "call/pause", "at": start, "b": {"at_us": 1}}, ask(7_000, 6_500, False), {**ask(37_000, 36_000, True), "b": {**ask(37_000, 36_000, True)["b"], "line": "y"}}])
         assert [line["first"] for line in lines_of(run)] == ["others are in it", "the caller too short"]
+    with tempfile.TemporaryDirectory() as run:
+        put("cases.jsonl", [{"said": [say(0, 3_000, "A", "Hey Lamp, one"), say(5_000, 9_000, "B", "well")]}])
+        begun = lambda name, at, row: {**row, "b": {**row["b"], "line": name, "start_us": at * 1_000}}
+        put("bus.jsonl", [{"t": "call/pause", "at": start, "b": {"at_us": 1}}, begun("own", 100, ask(3_300, 2_900, None)), begun("next", 5_100, ask(8_000, 7_500, None))])
+        with contextlib.redirect_stderr(io.StringIO()):
+            assert len(list(lines_of(run))) == 1
     good = {"first": "clean", "kinds": [("the caller alone", False, 0), ("others, long", True, 2_000)], "over": 5_000}
     wrong, blind = {"first": "clean", "kinds": [("the caller alone", True, 0)], "over": 5_000}, {"first": "clean", "kinds": [("others, long", None, 2_000)], "over": 5_000}
     unknown = {"first": "clean", "kinds": [("the caller alone", None, 0)], "over": 5_000}
