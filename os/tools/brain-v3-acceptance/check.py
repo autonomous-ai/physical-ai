@@ -581,20 +581,21 @@ def still_says(was, now):
     `person` later (contract 0.354), and with them that face's number beside them, and `unseen`, that nobody in view said it, may come and go until then (0.373). How
     that was seen, and which faces it plainly wasn't (`seen_by`, `not_by`, 0.486), come with the same word. A name that was told stays.
     How the ring looked for an act (`went.looks`, 0.487) comes once that sign is over, and whom a face is plainly not (`unlike`, 0.504) once it was read:
-    either may come later, and what was told of it stays.
-    That a line was taken for a call before that was settled (`early`, 0.587) comes once, and stays. That it is being read again, and then that
-    this brought nothing (`again`, 0.589), comes in that order; what a second reading did bring is `reads_better`'s."""
+    either may come later, and what was told of it stays. So may, of a line, that it was taken for a call before anybody had settled it (`early`, 0.587) and what the
+    talk made of it (`became`, 0.592). That it is being read again, and then that this brought nothing (`again`, 0.589), comes in that order; what a
+    second reading did bring is `reads_better`'s."""
     def parts(entry):
         heard = dict(entry.get("heard") or {})
         by = {part: heard.pop(part, None) for part in ("face", "who", "person", "unseen", "seen_by", "not_by")}
         by["number"] = entry.get("face")
+        again = heard.pop("again", None)
         went, others = dict(entry.get("went") or {}), set(entry.get("unlike") or [])
-        later = went.pop("looks", None), others, heard.pop("early", None), heard.pop("again", None)
-        return {**entry, "heard": heard, "face": None, "went": went, "unlike": None}, by, later
-    (was, had, (looked, others, taken, again)), (now, has, (looks, all_others, takes, rereads)) = parts(was), parts(now)
-    if looked not in (None, looks) or not others <= all_others or taken not in (None, takes):
-        return False
+        later = (went.pop("looks", None), heard.pop("early", None), heard.pop("became", None)), others
+        return {**entry, "heard": heard, "face": None, "went": went, "unlike": None}, by, later, again
+    (was, had, (looked, others), again), (now, has, (looks, all_others), rereads) = parts(was), parts(now)
     if again != rereads and (again, rereads) not in ((None, "coming"), (None, "not_read"), ("coming", "not_read")):
+        return False
+    if any(before not in (None, after) for before, after in zip(looked, looks)) or not others <= all_others:
         return False
     return was == now and (had == has or had["face"] is None and had["number"] is None)
 
@@ -632,7 +633,7 @@ def takes_its_verdict(was, now, verdicts):
     words = verdicts.get(now.get("ref"), [])
     if word(now) not in words or word(was)[0] is not None and word(was) in words[words.index(word(now)):]:
         return False
-    rest = lambda entry: {**{k: v for k, v in entry.items() if k not in ("said_to", "to_the_lamp")}, "heard": {k: v for k, v in entry["heard"].items() if k != "called"}}
+    rest = lambda entry: {**{k: v for k, v in entry.items() if k not in ("said_to", "to_the_lamp", "call")}, "heard": {k: v for k, v in entry["heard"].items() if k != "called"}}
     return still_says(rest(was), rest(now))
 
 
@@ -652,7 +653,7 @@ def happened_once(messages, report):
     read_again = {m.payload.get("line"): m.payload.get("words") or "" for m in on(messages, "hearing/line") if m.payload.get("again") in ("better", "none")}
     cuts = {m.payload.get("ask"): m.payload for m in on(messages, "robot/outcome") if m.payload.get("outcome") == "cut"}
     def reads_better(was, now):
-        words = ("words", "words_unknown", "sound", "care", "harm", "cut_answer", "person_sure", "words_before_name", "language", "other_reading", "first_words", "again")
+        words = ("words", "words_unknown", "sound", "care", "harm", "cut_answer", "person_sure", "voices", "words_before_name", "again", "language", "other_reading", "first_words")
         same = lambda entry: {**entry, "heard": {k: v for k, v in (entry.get("heard") or {}).items() if k not in words}}
         return read_again.get(now.get("ref")) == ((now.get("heard") or {}).get("words") or "") and still_says(same(was), same(now))
     # Whom they asked it to forget is named by no entry from then on (`memory/forgot`): the entry stays, without who it was.
@@ -7117,7 +7118,8 @@ def scene_made_world_anew(messages, report, args, requests):
             and report.check(bool(thinks), "thinks", f"{len(thinks)} whole thoughts were asked")):
         return
     begun = len(lives(messages, "world/state"))
-    report.check(begun == case["times"] + 1, "begun-anew", f"the world had {begun} life/lives, {case['times'] + 1} wanted")
+    times = case.get("times", 1 if case["gone_s"] else 0)
+    report.check(begun == times + 1, "begun-anew", f"the world had {begun} life/lives, {times + 1} wanted")
     if "meanwhile" in case["how"]:
         # `pai-world` back half a second sooner one day, and the play would be green and show nothing (Sounds on #13331).
         its = [m.at_us for topic in ("memory/forgot_one", "memory/forgot") for m in on(messages, topic)] if case["forgotten"] else [said[case["lines"][1]["words"]].at_us]

@@ -5378,6 +5378,13 @@ def happened_test():
     expect("happened: with no second reading other words fail", run([first, said, nod], [line, said, nod]), 1, "FAIL happened-numbers")
     by = lambda **who: dict(line, heard={**line["heard"], **who})
     ada, bob = by(face="f1", who=0, person="p-1"), by(face="f2", who=1)
+    became = lambda **what: dict(line, heard={**line["heard"], **what})
+    answered = {"answered": True, "by_model": True}
+    expect("happened: that a line was a call, and what became of it, known after it was told, passes",
+           run([line, said, nod], [became(early="start"), said, nod], [became(early="start", became=answered), said, nod]), 0, "PASS happened-numbers")
+    expect("happened: what became of a line, told and then another, fails",
+           run([became(became=answered), said, nod], [became(became={"answered": False}), said, nod]), 1, "FAIL happened-numbers")
+    expect("happened: what became of a line, told and gone again, fails", run([became(became=answered), said, nod], [line, said, nod]), 1, "FAIL happened-numbers")
     early, coming, failed = by(early="start"), by(again="coming"), by(again="not_read")
     expect("happened: taken for a call before that was settled, said after it was told, passes", run([line, said, nod], [early, said, nod]), 0, "PASS happened-numbers")
     expect("happened: that taken back fails", run([early, said, nod], [line, said, nod]), 1, "FAIL happened-numbers")
