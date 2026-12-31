@@ -11,13 +11,15 @@ Of each line in which others speak behind the caller, one of these, by the quest
   asked, no answer      others' words, or a cut, came first
   never asked there     no question had just those words: one was still out, or the reader told them only together with others' words
 Beside it how soon the others began, and how long the line stayed open. No model, never a word.
-Bar, set on 1 January before any run: whichever makes at least 1 of 3 of the lines that stayed open for 3 s and longer behind the caller is where the next piece goes. None does: no piece. Under 30 such lines: NOT COUNTED."""
+Bar, set on 1 January before any run: whichever makes at least 1 of 3 of the lines that stayed open for 3 s and longer behind the caller is where the next piece goes. None does: no piece. Under 30 such lines: NOT COUNTED.
+Then the lines open so long that were never asked there, once more: could they be asked at all? By how long nobody spoke behind the caller's last sound, by the list.
+Bar for that, set before its first run: at least 1 of 3 had 0.2 s and more, which is what `pai-hear` takes for a pause (`ASKED_AT`): then it's a piece of its own, when it asks. Fewer: others spoke over their last word, no question comes too late there, and only the ear could part them."""
 import collections, os, statistics, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import caller_by_voice
 
-NEAR_MS, OPEN_MS = 400, 3_000
+NEAR_MS, OPEN_MS, PAUSE_MS = 400, 3_000, 200
 ROWS = ("done, and dropped", '"they may go on"', "asked, no answer", "never asked there")
 
 
@@ -36,6 +38,15 @@ def report(lines, out=print):
     for row in ROWS:
         its = [line for line in stayed if row_of(line) == row]
         out(f"| {row} | {sum(row_of(line) == row for line in some)} | {count[row]} | {100 * count[row] / max(1, len(stayed)):.0f} | {middle([line['others'] for line in its])} | {middle([line['over'] for line in its])} |")
+    never = [line for line in stayed if row_of(line) == ROWS[3]]
+    gaps = (("none, others spoke over their last word", lambda gap: gap <= 0), ("under 0.2 s", lambda gap: 0 < gap < PAUSE_MS), ("0.2 to 0.5 s", lambda gap: PAUSE_MS <= gap < 500), ("0.5 s and more", lambda gap: gap >= 500))
+    out("\n| never asked there: nobody spoke for | lines | of 100 | the first question behind it, s | the line was over, s |\n|---|---:|---:|---:|---:|")
+    for name, fits in gaps:
+        its = [line for line in never if fits(line["others"])]
+        behind = [min(end for end in line["ends"] if end > NEAR_MS) for line in its if any(end > NEAR_MS for end in line["ends"])]
+        out(f"| {name} | {len(its)} | {100 * len(its) / max(1, len(never)):.0f} | {middle(behind)} | {middle([line['over'] for line in its])} |")
+    could = sum(line["others"] >= PAUSE_MS for line in never)
+    out(f"\na pause to ask at: {could} of {len(never)}: " + ("no verdict, under 30" if len(never) < 30 else "a piece of its own, when it asks" if 3 * could >= len(never) else "no question's any more, the ear's"))
     where = [row for row in ROWS if 3 * count[row] >= len(stayed)]
     out("\n**" + (f"NOT COUNTED, {len(stayed)} lines" if len(stayed) < 30 else "the next piece: " + " · ".join(where) if where else "no piece") + "**")
 
@@ -52,6 +63,10 @@ def test():
     assert "NOT COUNTED, 10" in said[-1]
     report([yes] * 10 + [no] * 10 + [none] * 10 + [never] * 10, said.append)
     assert said[-1] == "\n**no piece**"
+    for gap, wanted in ((-300, "0 of 40: no question's"), (250, "40 of 40: a piece of its own"), (150, "0 of 40: no question's")):
+        report([line([-900, 900], ["yes", "yes"], others=gap)] * 40, said.append)
+        assert wanted in said[-2], said[-2]
+    assert "| under 0.2 s | 40 | 100 | 0.9 | 6.0 |" in said
     caller_by_voice.test()
 
 
