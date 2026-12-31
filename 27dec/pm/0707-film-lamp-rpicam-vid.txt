@@ -1,0 +1,19 @@
+#!/usr/bin/python3 -I
+"""A film in the camera's place, on our own test lamp only. pai-eyes starts it as it would start a Pi camera's program (robot.toml, driver = "rpicam") and reads one JPEG behind the other from it.
+The film runs by the clock: it holds its first picture for `lead_s`, plays once at its own pace, and holds its last one. A camera that is shut and opened again goes on where the film is by then."""
+import json, os, struct, sys, time
+D = "/var/lib/pai-film/"; MARK = os.environ.get("PAI_FILM_MARK", "/run/pai-eyes/film-began")
+if len(sys.argv) > 1 and sys.argv[1] == "--test": D = sys.argv[2] + "/"
+about = json.load(open(D + "film.json")); fps, lead = about["fps"], about.get("lead_s", 20)
+index = open(D + "film.idx", "rb").read(); at = struct.unpack(f"<{len(index) // 8}Q", index); n = len(at) - 1
+try: began = float(open(MARK).read())
+except (OSError, ValueError):
+    began = time.time(); part = f"{MARK}.{os.getpid()}"
+    with open(part, "w") as f: f.write(repr(began))
+    os.replace(part, MARK)
+film = open(D + "film.mjpeg", "rb", buffering=0); out = 1; tick = 1 / about.get("out_fps", 15); due = time.time()
+while True:
+    k = min(n - 1, max(0, int((time.time() - began - lead) * fps)))
+    picture = memoryview(os.pread(film.fileno(), at[k + 1] - at[k], at[k]))
+    while picture: picture = picture[os.write(out, picture):]
+    due = max(due + tick, time.time()); time.sleep(max(0, due - time.time()))
