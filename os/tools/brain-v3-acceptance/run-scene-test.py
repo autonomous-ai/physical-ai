@@ -132,6 +132,8 @@ class Table(unittest.TestCase):
                  "made-forgets-restarted", "made-forgets-nothing", "made-gate", "made-settings", "made-settings-more", "made-wishes",
                  "made-new-lamp", "made-world-anew", "made-world-gap", "made-one-gone", "made-room", "made-room-night", "made-airs", "made-skill-lines",
                  "made-touches", "made-slide", "made-company", "made-stops", "made-beside", "made-promises"),
+            "played over each step of the one truth (#13331, 31 December): four at a time, with the build of that step":
+                ("forget-everything-anew", "forget-everything-meanwhile", "asked-from-then-on-anew"),
             "the update waits for the product owner's word": ("made-updates",),
         }
         with open(against.WORKFLOW) as text:
