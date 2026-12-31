@@ -1,0 +1,16 @@
+2c1418c738, head_to_whats_new.py, 31 Dec 9:45 to 10:45, build 9e87092e1f
+
+206 looks answered, 24 found a thing that came, moved or is another now, 0 one that's gone, 0 weren't sure
+
+| behind a look that found one | times | of 100 | the thing named is the one found |
+|---|---:|---:|---:|
+| no thought | 7 | 29 |  |
+| the thought failed | 0 | 0 |  |
+| it named nothing | 0 | 0 |  |
+| it named a person | 4 | 17 |  |
+| it named a thing, and the head stayed | 1 | 4 | 0 |
+| the head was sent there | 12 | 50 | 2 |
+
+in the middle: the look itself 2.0 s · from its answer to a thought's beginning 0.2 s, to its end 5.2 s, **to the head 6.6 s**
+
+**it looks where something is new: yes · slow**
