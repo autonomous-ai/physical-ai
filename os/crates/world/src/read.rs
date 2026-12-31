@@ -719,6 +719,7 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
         Input::Work => message.parse::<TasksProgress>().map(|v| {
             if v.check().is_ok() {
                 world.work(v);
+                world.work_by(&message.header.boot);
             }
         }),
         Input::SignIn => message.parse::<TaskSignIn>().map(|v| {

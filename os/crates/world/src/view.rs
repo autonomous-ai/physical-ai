@@ -292,6 +292,7 @@ pub(crate) struct Grown {
     timers: Option<(u64, pai_msgs::ScheduleNext)>,
     /// The work `pai-tasks` last said it has.
     work: Option<Vec<pai_msgs::TaskWork>>,
+    work_from: Option<pai_msgs::TasksFrom>,
     /// The newest sign-in of a person's computer, as `pai-tasks` last said it.
     sign_in: Option<pai_msgs::TaskSignIn>,
     /// When the lamp's account was last said to be signed out, and since when it is.
@@ -1957,12 +1958,25 @@ impl World {
             Some((line.clone(), known.or_else(|| happened.voice_of(line))?))
         });
         self.grown.happened.task_voices = voices.collect();
+        self.grown.work_from = Some(pai_msgs::TasksFrom {
+            store_id: said.store_id,
+            since_us: said.since_us,
+            boot: None,
+        });
         self.grown.work = Some(said.tasks);
+    }
+
+    /// Which run of `pai-tasks` said it.
+    pub(crate) fn work_by(&mut self, boot: &str) {
+        if let Some(from) = &mut self.grown.work_from {
+            from.boot = Some(boot.to_owned());
+        }
     }
 
     /// `pai-tasks` is gone: how its work stands nobody knows until it says so again.
     pub fn tasks_gone(&mut self) {
         self.grown.work = None;
+        self.grown.work_from = None;
     }
 
     /// `account/state`, from `pai-cloud`. It says how long, in whole seconds: since when is one time
@@ -2852,6 +2866,7 @@ impl World {
                     .filter(|(at, _)| fresh(*at, TIMERS_US))
                     .map(|(_, said)| said.clone()),
                 tasks: grown.work.clone(),
+                tasks_from: grown.work_from.clone(),
                 ready: Some(ready),
                 ready_us,
                 meeting,

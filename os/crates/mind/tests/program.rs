@@ -474,9 +474,9 @@ fn request_for(case: &serde_json::Value) -> serde_json::Value {
 /// (`name/heard`) or a touch, with `for_ms` of speech.
 fn call_without_words(bus: &Bus, case: &serde_json::Value, for_ms: u64) {
     use pai_msgs::{HearingLine, NameHeard};
-    // The judge, inside the mind, reads both.
+    // The judge, inside the mind, reads both. The fourth that reads the lines holds them against the world (`from_world`).
     let deadline = Instant::now() + Duration::from_secs(10);
-    while bus.subscribers(HearingLine::TOPIC).unwrap().len() < 3
+    while bus.subscribers(HearingLine::TOPIC).unwrap().len() < 4
         || bus.subscribers(NameHeard::TOPIC).unwrap().is_empty()
     {
         assert!(Instant::now() < deadline, "the judge never listened");
