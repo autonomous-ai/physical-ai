@@ -2361,6 +2361,46 @@ async fn a_warning_that_was_not_said_stays_open() {
     }
 }
 
+/// The warning came while the lamp was answering them, and nobody could tell in time whether it is one: it gave way, and has its turn as the answer is over. One
+/// that another door kept back waits until nobody has spoken for a while.
+#[tokio::test]
+async fn a_warning_that_gave_way_to_an_answer_comes_right_behind_it() {
+    let mut asked_at = Vec::new();
+    for gave_way in [true, false] {
+        let hurt = crate::describe::Hurt {
+            at_us: 900_000,
+            next: "the plaster comes down".into(),
+            who: String::new(),
+            anew: true,
+        };
+        let mut turns = vec![Turn::says(&[WONDERS])];
+        turns.extend((0..12).map(|_| Turn::says(&[RECORD])));
+        let mut stream =
+            Stream::new(Scripted::new(turns), "opening".into()).only_for_what_it_waits_for();
+        let mut fresh = Fresh::default();
+        fresh.hurts(&hurt);
+        stream.poll(1_000_000, &among(true), fresh);
+        until_said(&mut stream, 2_000_000, &among(true)).await;
+        // As the program tells it: unsaid, and by its reason that it gave way.
+        let mut fresh = no_room("1-0");
+        fresh.unsaid = std::mem::take(&mut fresh.no_room);
+        if gave_way {
+            fresh.gave_way.clone_from(&fresh.unsaid);
+        }
+        stream.poll(3_000_000, &among(true), fresh);
+        let mut again = None;
+        for at_s in 4..40 {
+            let asked = goes_on(&mut stream, at_s, &among(false)).await;
+            if again.is_none() && asked.iter().any(|ask| ask.id.starts_with("1-0-again")) {
+                again = Some(at_s);
+            }
+        }
+        asked_at.push(again.expect("it stays open"));
+    }
+    assert!(asked_at[0] <= 5, "{asked_at:?}");
+    assert!(asked_at[1] >= 13, "{asked_at:?}");
+}
+
 /// There is one place for what found no room. A remark that comes behind a warning doesn't take it, and a warning takes a newer remark's.
 #[tokio::test]
 async fn a_warning_that_waits_for_room_gives_way_to_no_remark() {
