@@ -21,6 +21,7 @@ use pai_msgs::{
     RequestedAudioContext, RequestedAudioOperation, RobotOutcome, RoomPresence, SeenBy, SkillEvent,
     SkillStage, SkillsRunRequest, Speech, Undone, Voice, VoiceState, Went,
 };
+use pai_skills::facts;
 use pai_skills::glow::{Glow, Glows};
 use pai_skills::impulses::{RunCut, RunWent};
 use pai_skills::requested_audio::{self, Authority};
@@ -1050,7 +1051,11 @@ const CONSENT_SUBSCRIBER: &str = "skills_consent";
 /// The light shown now, if the ring's owner has said within 3 s (as the
 /// actions part counts it).
 fn light_now(bus: &Bus) -> Option<Light> {
-    said_lately(bus, Light::TOPICS[1])
+    let light = said_lately(bus, Light::TOPICS[1]);
+    let world = facts::world(bus);
+    facts::beside(facts::LIGHT, light, world.as_ref(), |world| {
+        facts::light(world, clock::now_us(), 3_001_000)
+    })
 }
 
 /// The newest value of `topic`, if it was said within 3 s: on the host's
@@ -1478,6 +1483,14 @@ fn serve(
     // The character's energy level, read as the body reads it (#6893): a
     // `lively` trigger's cooldown and rearm follow it.
     let mut energy = Some(pai_body::energy_in::EnergyIn::on(bus.clone()));
+    // Who the lamp is, by the world (contract 0.593), beside the settings' own topics for one build: they still decide.
+    let _me = {
+        use pai_ipc::world_parts::{Me, Setting};
+        const BESIDE: &[Setting] = &[Setting::Language, Setting::Energy];
+        let log = |line: &str| eprintln!("pai-skills: {line}");
+        Me::beside(&bus, "skills_me", "skills", BESIDE, log)
+            .map_err(|error| eprintln!("pai-skills: who it is, by the world: {error}"))
+    };
     // A made skill's read told once that its service isn't linked (#5288's
     // fallback): kept in the state folder, so a restart never tells it
     // again. Nowhere to keep it, nothing is told.
@@ -1734,6 +1747,7 @@ fn serve(
         "pai-skills: skills from {}, a skill's moment picked by the stream, run on skills/run, a skill's light asked of pai-act",
         dir.display(),
     );
+    let mut facts_told_us = pai_ipc::monotonic_us();
     loop {
         // Pending Policy answers and queued runs must see loss of clock
         // trust before they can start scheduled output.
@@ -2065,6 +2079,7 @@ fn serve(
         if let Some(changed) = &mut changed {
             changed.say(Instant::now());
         }
+        facts::each_hour(&mut facts_told_us);
         let now_us = clock::now_us();
         // Anchor the wall sample before reading it or checking trust. Slow
         // clock/zone work must not move a routine's window deadline later.
@@ -3118,12 +3133,12 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
             _ => does.clone(),
         });
         // One trigger, one run: there is nothing to choose.
-        let on = match skill.triggers.len() {
+        let names = |of: Vec<&str>| match skill.triggers.len() {
             1 => Vec::new(),
-            _ => (engine.kinds_on(skill, now_us).into_iter())
-                .map(str::to_owned)
-                .collect(),
+            _ => of.into_iter().map(str::to_owned).collect(),
         };
+        let on = names(engine.kinds_on(skill, now_us));
+        let steps = names(engine.kinds(skill));
         let kinds = (skill.was.iter())
             .filter(|(_, old)| !engine.taken(skill, old))
             .map(|(on, old)| {
@@ -3158,6 +3173,7 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
             turned: pai_skills::package::cannot_turn_off(&skill.name, &skill.permissions)
                 .is_none()
                 .then(|| engine.turned(&skill.name, now_us)),
+            steps,
             on,
             kinds,
             // Its words are a manifest's, whose line breaks the contract refuses: on one line, so a
@@ -3211,6 +3227,7 @@ fn skills_brief_callers() -> Vec<pai_bus::Writer> {
         pai_bus::Writer::new("pai-schedule.service", "pai"),
         pai_bus::Writer::new("pai-mind.service", "pai"),
         pai_bus::Writer::new("pai-thought.service", "root"),
+        pai_bus::Writer::new("pai-world.service", "pai"),
     ])
 }
 
@@ -3408,9 +3425,9 @@ fn as_presence(message: &pai_bus::Message) -> Option<pai_bus::Message> {
     let world = message.parse::<pai_msgs::WorldView>().ok()?;
     let here = world.here?;
     let gone_us = (here.last_sign_us).or((!here.someone).then_some(here.since_us));
-    // With somebody else in view, that one is seen. A hand on it is neither a face nor a voice: whoever
-    // it was, they were at the lamp, and not only heard near it.
-    let by = match (here.felt_us, here.heard_us) {
+    // With somebody else in view, that one is seen. A hand on it is neither a face nor a voice, nor is an arm
+    // that its own look saw: whoever it was, they were at the lamp, and not only heard near it.
+    let by = match (here.felt_us.or(here.looked_us), here.heard_us) {
         _ if world.state.people_in_view > 0 => Some(SeenBy::Face),
         (Some(_), _) => None,
         (None, Some(_)) => Some(SeenBy::Voice),
@@ -4896,7 +4913,10 @@ fn tool_call(
         let stands =
             said_within::<pai_msgs::BodyLimits>(&runner.bus, pai_msgs::BodyLimits::TOPIC, 30_000)
                 .map(|limits| limits.stands);
-        if let Some(why) = pai_skills::body_down(health.as_ref(), stands) {
+        let world = facts::world(&runner.bus);
+        let down = pai_skills::body_down(health.as_ref(), None);
+        let down = facts::beside(facts::BODY, down, world.as_ref(), facts::body_down);
+        if let Some(why) = down.or_else(|| pai_skills::body_down(None, stands)) {
             eprintln!("pai-skills: {name} with {args} not run: the body can't move: {why}");
             return refuse(&format!("{} {why}", pai_skills::CANNOT_MOVE));
         }
@@ -7286,8 +7306,17 @@ fn body_stopped(bus: &Bus) -> Option<Stopped> {
 
 /// Whether the voice is listening to someone now: a person speaks.
 fn voice_listening(bus: &Bus) -> bool {
-    said_lately::<VoiceState>(bus, VoiceState::TOPIC).map(|now| now.with_what_it_holds())
-        == Some(Voice::Listening)
+    voice_now(bus) == Some(Voice::Listening)
+}
+
+/// What the voice is at, said within 3 s: speaking also while it holds the rest of its line.
+fn voice_now(bus: &Bus) -> Option<Voice> {
+    let said = said_lately::<VoiceState>(bus, VoiceState::TOPIC);
+    let said = said.map(|now| now.with_what_it_holds());
+    let world = facts::world(bus);
+    facts::beside(facts::VOICE, said, world.as_ref(), |world| {
+        facts::voice(world, clock::now_us(), 3_001_000)
+    })
 }
 
 /// Waits for the end of the move `sent`, for the run's next. Why the next is not asked: that one
@@ -7326,8 +7355,7 @@ fn spoken(bus: &Bus, said_us: Option<u64>) -> (String, bool) {
     // Subscribed before the line: words heard over it are kept for the cut.
     // Only its words are read here ([`SearchStop::words`]).
     let mut heard = SearchStop::new(bus, Stops::for_run("", said_us));
-    let state =
-        || said_lately::<VoiceState>(bus, VoiceState::TOPIC).map(|now| now.with_what_it_holds());
+    let state = || voice_now(bus);
     let asked = clock::now();
     let elapsed = |since: Instant| clock::now().saturating_duration_since(since);
     loop {
@@ -9236,7 +9264,15 @@ impl pai_skills::service_read::Room for LampRoom {
         // The eyes' list said whole within 3 s: the faces in view.
         let faces = said_lately::<pai_msgs::Faces>(&self.bus, pai_msgs::Faces::TOPIC)
             .filter(|faces| faces.check().is_ok())
-            .map(|faces| faces.faces.len());
+            .map(|faces| faces.faces);
+        let world = facts::world(&self.bus);
+        facts::beside(
+            facts::FACES,
+            faces.as_deref().map(facts::who_is_there),
+            world.as_ref(),
+            |world| facts::faces(world, clock::now_us(), 3_001_000),
+        );
+        let faces = faces.map(|faces| faces.len());
         // The eyes' known face at the lamp, fresh, asked now: the owner's
         // own.
         // The owner's name, asked of memory the first time, only with the
@@ -9281,10 +9317,12 @@ impl pai_skills::service_read::Room for LampRoom {
             || pai_local_time::quiet_window().is_some() || self.quiet.is_some(),
             |local| {
                 let minute = local.minute_of_day(clock::wall_ms());
-                pai_local_time::quiet_hours(minute)
-                    || self.quiet.is_some_and(|(from, to)| {
-                        pai_local_time::QuietWindow { from, to }.contains(minute)
-                    })
+                let quiet = pai_local_time::quiet_hours(minute);
+                facts::beside(facts::QUIET, quiet, world.as_ref(), |world| {
+                    world.state.quiet_hours
+                }) || self.quiet.is_some_and(|(from, to)| {
+                    pai_local_time::QuietWindow { from, to }.contains(minute)
+                })
             },
         );
         let quiet = pai_skills::lines::quiet_holds(quiet, self.quiet_lifted, now_ms);
@@ -15390,6 +15428,35 @@ mod tests {
         assert_eq!(on.turned, Some(SkillTurn::On));
         assert!(on.rest.is_none());
         assert!(json!(on).get("rest").is_none());
+    }
+
+    /// Somebody turns off what "stand up" was as a skill of its own. What the skill can do stays as it is, with its steps in its author's order, since whoever
+    /// picks it starts from the first; how it stands says which of them is off, and the two together are the steps that may come now.
+    #[test]
+    fn what_a_skill_can_do_keeps_its_authors_order_with_a_part_of_it_off() {
+        use pai_msgs::{SkillNow, SkillTurn, SkillsTurnRequest, WorldCan};
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+        let of = |name: &str| pai_skills::load_with(&root.join(name), true).unwrap();
+        let mut engine = Engine::new(vec![of("stand-up"), of("pose")]);
+        let can = WorldCan::of(&listed(&engine));
+        let steps = |name: &str| {
+            let one = can.skills.iter().find(|one| one.skill == name);
+            one.unwrap().steps.clone()
+        };
+        assert_eq!(steps("stand-up"), ["stand_up", "stretch", "pause"]);
+        assert_eq!(steps("pose"), [""; 0]);
+        let ask = SkillsTurnRequest {
+            skills: vec!["stretch-break".into()],
+            to: Some(SkillTurn::Off),
+        };
+        engine.turn(&ask, clock::now_us()).unwrap();
+        let list = listed(&engine);
+        assert_eq!(WorldCan::of(&list), can);
+        let off = &SkillNow::of(&list)["stand-up"].kinds;
+        let mut on = steps("stand-up");
+        on.retain(|step| !off.contains_key(step));
+        let row = list.iter().find(|one| one.skill == "stand-up").unwrap();
+        assert_eq!((&on, on.len()), (&row.on, 2));
     }
 
     /// The stream's list says what a skill takes in `args`, and each thing it says is taken: a

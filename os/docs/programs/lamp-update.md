@@ -31,7 +31,7 @@ The check command reports the proposed change without installing it.
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `skills/folder` | – | `lamp-update`, `pai-skills` |
+| `skills/folder` | – | `lamp-update`, `pai-skills`, `pai-world` |
 | `update/status` | – | `pai-cloud`, `pai-eyes`, `pai-light`, `pai-world` |
 
 ## Services and actions

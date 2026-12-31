@@ -481,6 +481,7 @@ fn tell(lines: &Mutex<Publisher>, asked: &Value, ask: Option<&str>, at_us: u64) 
         .and_then(Value::as_bool)
         == Some(true);
     let line = SaidLine {
+        withheld: None,
         private_read,
         text: if private_read {
             String::new()
@@ -519,6 +520,7 @@ fn tell_worded(lines: &Mutex<Publisher>, asked: &Value, ask: Option<&str>, at_us
         return;
     }
     let line = SaidLine {
+        withheld: None,
         private_read: false,
         text: text.to_owned(),
         by: LineBy::Lamp,
@@ -1317,6 +1319,7 @@ mod tests {
         assert_eq!(
             line,
             SaidLine {
+                withheld: None,
                 private_read: false,
                 text: "Hello there.".to_owned(),
                 by: LineBy::Computer,
