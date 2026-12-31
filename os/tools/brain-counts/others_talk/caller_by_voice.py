@@ -77,7 +77,7 @@ def lines_of(run):
             since = sum(max(0, min(one["to"], until) - max(one["from"], call["from"])) for one in others)
             kind = "others, long" if behind >= LONG_MS else "others, short" if behind > 200 else "the caller alone" if since <= 200 else "in turns"
             kinds.append((kind, another, at - last))
-        yield {"first": first, "kinds": kinds, "went": went, "ends": ends, "others": min((one["from"] - last for one in others if one["to"] > last), default=None), "over": over[line] - last if line in over else None}
+        yield {"line": line, "last_us": (last - off) * 1_000, "first": first, "kinds": kinds, "went": went, "ends": ends, "others": min((one["from"] - last for one in others if one["to"] > last), default=None), "over": over[line] - last if line in over else None}
 
 
 def report(lines, out=print):
@@ -128,7 +128,7 @@ def test():
         put("cases.jsonl", [{"id": 1, "said": [say(0, 2_000, "B", "well"), say(3_000, 6_000, "A", "Hey Lamp, now"), say(6_500, 12_000, "B", "and then")]}])
         ask = lambda at, until, another: {"t": "hearing/line", "at": start + at, "b": {"line": "x", "since_name": True, "until_us": until * 1_000 + 5_000, "name_in_line": {"word": 1, **({} if another is None else {"after_other": another})}}}
         put("bus.jsonl", [{"t": "call/pause", "at": start + 100, "b": {"at_us": 105_000}}, ask(5_500, 5_000, None), ask(7_500, 7_000, False), ask(9_500, 9_000, True), {"t": "call/pause", "at": start + 9_900, "b": {"line": "x", "until_us": 9_005_000, "finished": "no", "at_us": 9_905_000}}, {"t": "hearing/turn", "at": start + 13_000, "b": {"line": "x", "state": "ended"}}])
-        got = list(lines_of(run))
+        got = [{key: value for key, value in one.items() if key not in ("line", "last_us")} for one in lines_of(run)]
     assert [(one.pop("ends"), one.pop("others")) for one in got] == [([-1_000, 1_000, 3_000], 500)]
     assert got == [{"first": "clean", "kinds": [("the caller alone", None, -500), ("others, short", False, 1_500), ("others, long", True, 3_500)], "went": [None, None, "no"], "over": 7_000}], got
     with tempfile.TemporaryDirectory() as run:
