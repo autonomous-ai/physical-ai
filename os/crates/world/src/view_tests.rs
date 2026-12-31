@@ -5419,6 +5419,41 @@ fn a_breath_held_unknown_keeps_since_when_it_is_stuffy() {
     assert_eq!(played(AIR_HELD_US / (5 * S) + 2), (None, None));
 }
 
+/// Since when it is dusty: from its first dusty reading, however stuffy it is beside that, through readings without one and a new start; over with the first that
+/// isn't; and unknown where nobody heard it begin.
+#[test]
+fn since_when_it_is_dusty_goes_on_through_a_new_start() {
+    let feed = |run: &mut Replay, n: u64, dust: Option<&str>, feel: &str| {
+        let air = json!({ "pm1_0": null, "pm2_5": dust.map(|_| 40.0), "pm4_0": null, "pm10": null, "humidity": 40.0, "temperature": 24.0,
+                          "co2_ppm": 700, "feel": feel, "dust": dust });
+        run.feed(Input::Air, "air", T0 + n * 5 * S, air);
+        assert_eq!(run.counts.unreadable, 0);
+        let view = run.world.view(T0 + n * 5 * S, false);
+        let since = view.air.as_ref().unwrap().dusty_since_us;
+        (since.map(|since| (since - T0) / (5 * S)), view)
+    };
+    let mut run = Replay::new();
+    assert_eq!(
+        feed(&mut run, 0, Some("dusty"), "fresh").0,
+        None,
+        "it was so before"
+    );
+    assert_eq!(feed(&mut run, 1, Some("not_elevated"), "fresh").0, None);
+    assert_eq!(feed(&mut run, 2, Some("dusty"), "unknown").0, Some(2));
+    assert_eq!(
+        feed(&mut run, 3, None, "stuffy").0,
+        None,
+        "no word of it now"
+    );
+    let (since, left) = feed(&mut run, 4, Some("dusty"), "stuffy");
+    assert_eq!(since, Some(2));
+    let mut anew = Replay::new();
+    anew.world.takes_up(left, None, T0 + 22 * S);
+    assert_eq!(feed(&mut anew, 5, Some("dusty"), "stuffy").0, Some(2));
+    assert_eq!(feed(&mut anew, 6, Some("not_elevated"), "stuffy").0, None);
+    assert_eq!(feed(&mut anew, 7, Some("dusty"), "stuffy").0, Some(7));
+}
+
 /// A reading that hangs about a mark is no other air each time: worse it is at once, and better once the reading is under the mark by more than the sensor may
 /// be off. Since when it is stuffy goes on with it, and what the reading is stays told.
 #[test]

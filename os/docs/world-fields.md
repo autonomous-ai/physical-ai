@@ -24,6 +24,7 @@
 | `happened` | what came to pass, each thing once and with its number | 9 |
 | `apps` | what developers' programs tell | not yet |
 | `now` | what is so at this moment | 147 |
+| `now` | what is so at this moment | 150 |
 
 ## `me`: who the lamp is
 
@@ -132,6 +133,7 @@
 | `air.inside_warm_lamp_base_humidity_percent` | The humidity inside the lamp's own base, not the room's | `air/state` | 712 | yes | yes |
 | `air.since_us` | Since when it has felt so | `air/state` | 712 | yes | yes |
 | `air.stuffy_since_us` | Since when it has been stuffy | `air/state` | 712 | yes | yes |
+| `air.dusty_since_us` | Since when it has been dusty | `air/state` | 712 | yes | yes |
 | `air_unavailable` | Why there is no reading of the air | `air/state` | – | yes | yes |
 | `hold` | What keeps it still now: a stop, a hand, being asked to wait | `gate/hold` | 4 | yes | yes |
 | `focus` | What it attends to | `attention/focus` | 376 | in part | in part |
