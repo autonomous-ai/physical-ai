@@ -14,7 +14,6 @@ use std::sync::Mutex;
 
 /// Each fact that is held beside its source, by the name it has in the journal.
 pub const FACES: &str = "the faces, for reading aloud";
-pub const WAKES: &str = "a wake-up call is due";
 pub const DESK: &str = "the desk, in a rest";
 pub const BODY: &str = "why the body can't move";
 pub const QUIET: &str = "the quiet hours";
@@ -23,7 +22,6 @@ pub const VOICE_AT_REST: &str = "the voice, in a rest";
 #[rustfmt::skip]
 const ALL: &[&str] = &[
     FACES,
-    WAKES,
     DESK,
     BODY,
     QUIET,
