@@ -720,7 +720,7 @@ pub struct WorldTurn {
 /// `world/state` with Brain v3's additions: today's [`WorldState`], and
 /// beside it the people, whether someone is here, their line, the lamp itself, the touch, the air
 /// and the holds, each absent until `pai-world` fills it. The same topic,
-/// type and declaration as [`WorldState`]. The words are in `happened` and `signals.line` alone, which
+/// type and declaration as [`WorldState`]. The words are in `happened`, `signals.line` and `signals.steps` alone, which
 /// stay on the lamp, as `signals` does.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorldView {
