@@ -72,7 +72,7 @@ SCENES += ("made-airs", "made-skills", "made-skill-lines", "made-moments", "made
 SCENES += ("thought-gave-way", "thought-waited", "seam-tap-stop")
 SCENES += ("warning-talked-into",)
 SCENES += ("talk-no-world", "talk-with-world")
-SCENES += ("thought-no-room", "thought-wish-stands", "thought-wish-told")
+SCENES += ("thought-no-room", "thought-wish-stands", "thought-wish-stays", "thought-wish-told")
 SCENES += ("door-hand", "door-pat", "door-still", "door-said", "door-kept", "door-phone", "door-hour", "door-anew", "door-cut", "door-nod")
 SCENES += ("due-no-model", "rings-on-the-phone", "news-on-the-phone", "held-at-the-last", "made-unnamed")
 SCENES += ("skill-light-scenes", "skill-point-light", "skill-light-out")
@@ -4837,6 +4837,8 @@ def wish_that_stands(messages, report, args):
     offered = [r for r in args.thought_requests or [] if any(f"- {WISH}: " in text for text in texts(r))]
     behind = [r for r in offered if request_us(r) > asked[0].at_us]
     report.check(not behind, "asked-for-once", f"on offer in {len(offered)} question(s), {len(behind)} of them behind its pick")
+    others = [r for r in args.thought_requests or [] if request_us(r) > asked[0].at_us and any("these are your skills, each with what it is for" in text for text in texts(r))]
+    report.say("INFO", "asked-without-it", f"{len(others)} skill question(s) behind the pick, none with it on offer" if not behind else f"{len(others)} behind the pick")
     waits = [m for m in on(messages, "mind/state") if any(wish.get("skill") == WISH for wish in m.payload.get("waits") or [])]
     report.check(bool(waits), "stands-in-the-world", f"it waited in {len(waits)} word(s) of `mind/state`")
     dust = [m for m in on(messages, "voice/line") if "dusty" in (m.payload.get("text") or "").lower()]
@@ -4858,6 +4860,17 @@ def scene_thought_wish_stands(messages, report, args, requests):
         back = [m for m in events(messages, "arrived") if m.at_us > theirs[-1].at_us]
         if need(report, back, "somebody-is-back", "`world/events` arrived behind their talk"):
             report.check(dust[0].at_us > back[0].at_us, "to-somebody", f"{(dust[0].at_us - back[0].at_us) / 1e6:.1f} s after somebody came back")
+
+
+def scene_thought_wish_stays(messages, report, args, requests):
+    """The same with two in view, and only one goes: whoever stays is told as they are through."""
+    found = wish_that_stands(messages, report, args)
+    if not found:
+        return
+    theirs, dust = found
+    if report.check(len(dust) == 1, "said-once", f"it was heard {len(dust)} time(s)"):
+        after_s = (dust[0].at_us - theirs[-1].at_us) / 1e6
+        report.check(after_s > 0, "as-they-are-through", f"{after_s:.1f} s after their last line")
 
 
 def scene_thought_wish_told(messages, report, args, requests):
