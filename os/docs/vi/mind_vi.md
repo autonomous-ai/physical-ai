@@ -455,10 +455,9 @@ một kết nối riêng, cũng được mở sẵn trước câu nói. Khi ở 
 (`NEAR_HEAD_WITHIN`: trên Nova, p90 lúc bắt đầu trả lời của mô hình trò chuyện là 1181 ms; với 4 s, một máy chủ chết
 đã giữ phần đầu câu trả lời đến 5812 ms, #13112; lần mở sẵn kết nối vẫn có 4 s, vì nó còn phải kết nối), không kết nối
 được, hoặc trả về 5xx hay 401, 403, 404, chính lần hỏi ấy được gửi đến địa chỉ của relay. Nếu nó bỏ dở một câu
-trả lời đã bắt đầu thì mất câu đó. Khi không kết nối được
-hoặc bị từ chối, nó được để yên cho đến khi relay được hỏi lại. Khi nó ngừng giữa một câu trả lời thì nó giữ
-chỗ: nó đã bắt đầu, nên nó vẫn ở đó. Khi nó im lặng thì chỉ cho đến khi nó trả lời lại một câu hỏi: có thể chính mô hình đứng sau cả hai địa chỉ đang im lặng. Các câu hỏi tiếp theo đi thẳng đến địa chỉ của relay, và
-song song máy chủ gần hơn được hỏi cùng câu ấy, mỗi lần một câu; nếu nó đã trả lời một câu khác kể từ lúc đó thì không câu nào bỏ qua nó. Chỉ địa chỉ của chính relay được thay: không bao giờ là mô hình của người
+trả lời đã bắt đầu thì mất câu đó. Khi nó ngừng giữa một câu trả lời thì nó giữ
+chỗ: nó đã bắt đầu, nên nó vẫn ở đó. Khi không kết nối được, bị từ chối hay im lặng, nó chỉ bị bỏ qua cho đến khi nó trả lời lại một câu hỏi. Các câu hỏi tiếp theo đi thẳng đến địa chỉ của relay, và
+song song máy chủ gần hơn được hỏi cùng câu ấy, mỗi lần một câu; nếu nó đã trả lời một câu khác kể từ lúc đó thì không câu nào bỏ qua nó. Trước đây, một lần mất kết nối đã đưa 296 câu hỏi trong chín phút rưỡi đi đường dài hơn (31/12, #13392). Chỉ địa chỉ của chính relay được thay: không bao giờ là mô hình của người
 dùng, hay một địa chỉ khác mà cài đặt đã ghim.
 
 **Mô hình riêng của người dùng trước** (`--own-keys`, unit đưa các credential của nó, chép từ
