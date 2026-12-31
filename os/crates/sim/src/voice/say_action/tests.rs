@@ -669,6 +669,38 @@ fn a_talk_that_answers_no_line_is_a_remark() {
     let _ = std::fs::remove_dir_all(root);
 }
 
+/// "Hi!" and a wiggle, as the mind asks for a remark: a line said as written. Its marked phrase is told under its own ask as that word
+/// begins, and then how it ended, as `pai-speak` has it (`Ask::speech`): `pai-act` plays the wiggle by it. Without a mark nothing is told.
+#[test]
+fn a_mark_in_a_line_said_as_written_is_told_at_its_word() {
+    let (root, bus, mut mind) = door("marked-line");
+    let mut phrases = bus
+        .subscribe_typed(VoicePhrase::TOPIC, "test", VoicePhrase::TYPE)
+        .unwrap();
+    let mut lines = bus
+        .subscribe_typed(SaidLine::TOPIC, "test", SaidLine::TYPE)
+        .unwrap();
+    let wait = Duration::from_secs(10);
+    let plain = minds_words("d-3", minds_claim("skill", 20_000_000), 8_000_000);
+    first_goal(&mut mind, "d-3-s1", &plain).unwrap();
+    assert!(lines.recv(wait).unwrap().is_some());
+    let mut marked = minds_words("d-4", minds_claim("skill", 20_000_000), 8_000_000);
+    marked["marks"] = json!([{"id": "d-4-s1-m1", "at": 8}]);
+    first_goal(&mut mind, "d-4-s1", &marked).unwrap();
+    let mut told = || -> VoicePhrase { phrases.recv(wait).unwrap().unwrap().parse().unwrap() };
+    let (its, over) = (told(), told());
+    assert_eq!(
+        (its.of.as_str(), its.mark.as_deref(), its.ended),
+        ("d-4-s1", Some("d-4-s1-m1"), None)
+    );
+    assert_eq!(
+        (over.of.as_str(), over.mark, over.ended),
+        ("d-4-s1", None, Some(pai_msgs::PhrasesEnd::Done))
+    );
+    assert!(its.at_us < over.at_us);
+    let _ = std::fs::remove_dir_all(root);
+}
+
 /// `voice/now` names a line from its settled verdict until its talk ends.
 #[test]
 fn the_line_answered_is_told_from_its_verdict_to_its_talks_end() {

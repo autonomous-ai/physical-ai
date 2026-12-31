@@ -400,11 +400,12 @@ fn speak(
     tell(&voices.lines, body, ask.map(|ask| ask.id.as_str()), at_us);
     let stopped = match (ask, body["text"].as_str()) {
         (Some(ask), Some(words)) if body["exact"] == true && body["skill"].is_string() => {
+            let marks = Vec::<pai_msgs::WordMark>::deserialize(&body["marks"]).unwrap_or_default();
             crate::brain::exact_sound(
                 &voices.bus,
-                words,
+                (words, &marks),
                 &ask.id,
-                &voices.talks.sound,
+                (&voices.talks.phrases, &voices.talks.sound),
                 body[pai_msgs::ActRequest::PRIVATE_READ] == true,
                 |begun| uttered(body, cancelled, voices, begun, None),
             )
