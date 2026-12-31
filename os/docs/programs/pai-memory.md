@@ -51,7 +51,7 @@ Everything the lamp remembers from one day to the next, on its own disk. No othe
 | `memory/person` | `pai-skills` |
 | `memory/recall` | `pai-control`, `pai-learn`, `pai-mind`, `pai-thought` |
 | `memory/record` | `pai-act`, `pai-mind`, `pai-thought` |
-| `memory/remember` | `pai-learn`, `pai-mind`, `pai-thought` |
+| `memory/remember` | `pai-learn`, `pai-mind`, `pai-skills`, `pai-thought` |
 | `memory/routines` | `pai-tasks` |
 
 | It asks | Answered by |

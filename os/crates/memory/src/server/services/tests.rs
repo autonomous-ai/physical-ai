@@ -397,6 +397,22 @@ fn the_mind_recalls_keeps_journals_and_forgets_one_thing_alone() {
         LEARN.unit,
         &json!({"op":"append","heard":"h","said":"s"})
     ));
+    // What was off and is no skill any more is one wish of the room's, and `pai-skills` writes nothing else.
+    let wish = json!({"op":"asked","at_unix_ms":1,"text":"Don't greet anybody who comes back."});
+    assert!(says(SKILLS.unit, &wish) && !says(LEARN.unit, &wish) && !says(THOUGHT.unit, &wish));
+    for (field, more) in [
+        ("person", json!("p-0123456789abcdef")),
+        ("secret", json!(true)),
+        ("no_start", json!(true)),
+        ("until_unix_ms", json!(9)),
+        ("takes", json!({"op":"asked_back","id":1})),
+        ("op", json!("append")),
+        ("op", json!("remember")),
+    ] {
+        let mut other = wish.clone();
+        other[field] = more;
+        assert!(!says(SKILLS.unit, &other), "{field}");
+    }
     let about = json!({"op":"forget_about","about":[["tea"]]});
     assert!(
         Operation::Forget

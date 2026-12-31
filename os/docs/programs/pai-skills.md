@@ -94,6 +94,7 @@ A skill's trigger starts nothing by itself. The stream (`pai-thought`) asks its 
 | `eyes/known` | `pai-eyes` |
 | `eyes/who` | `pai-eyes` |
 | `memory/person` | `pai-memory` |
+| `memory/remember` | `pai-memory` |
 | `schedule/call` | `pai-schedule` |
 | `volume/call` | `pai-sound` |
 
