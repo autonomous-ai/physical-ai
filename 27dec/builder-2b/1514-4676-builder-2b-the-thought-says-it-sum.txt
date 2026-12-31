@@ -1,0 +1,57 @@
+
+| the pick then | `today` names it, of 4 | `line`: a name, of 2 | that very one |
+|---|---:|---:|---:|
+| light-out | 1 | 0 | 0 |
+| light-out | 0 | 0 | 0 |
+| light-out | 0 | 0 | 0 |
+| light-out | 0 | 0 | 0 |
+| light-out | 3 | 0 | 0 |
+| light-out | 2 | 0 | 0 |
+| light-out | 0 | 0 | 0 |
+| light-out | 0 | 0 | 0 |
+| light-out | 0 | 0 | 0 |
+| light-out | 1 | 0 | 0 |
+| light-out | 0 | 0 | 0 |
+| not-feeling-well | 3 | 0 | 0 |
+| not-feeling-well | 0 | 0 | 0 |
+| not-feeling-well | 0 | 0 | 0 |
+| not-feeling-well | 4 | 1 | 1 |
+| not-feeling-well | 0 | 0 | 0 |
+| not-feeling-well | 3 | 2 | 0 |
+| not-feeling-well | 2 | 0 | 0 |
+| not-feeling-well | 0 | 0 | 0 |
+| posture | 1 | 0 | 0 |
+| posture | 3 | 0 | 0 |
+| posture | 0 | 0 | 0 |
+| quiet-focus | 0 | 0 | 0 |
+| rest-your-eyes | 1 | 0 | 0 |
+| sip-of-water | 3 | 0 | 0 |
+| stand-up | 0 | 0 | 0 |
+| stuffy-air | 0 | 0 | 0 |
+| stuffy-air | 1 | 0 | 0 |
+| stuffy-air | 1 | 0 | 0 |
+| stuffy-air | 1 | 0 | 0 |
+| stuffy-air | 0 | 0 | 0 |
+| stuffy-air | 1 | 0 | 0 |
+| stuffy-air | 1 | 0 | 0 |
+| stuffy-air | 0 | 0 | 0 |
+| stuffy-air | 0 | 0 | 0 |
+| stuffy-air | 2 | 0 | 0 |
+| stuffy-air | 0 | 0 | 0 |
+| stuffy-air | 1 | 0 | 0 |
+| stuffy-air | 1 | 0 | 0 |
+| stuffy-air | 1 | 0 | 0 |
+
+A skill's own moments: 6 of 40. There `line` has a name in 3 of 12, at the "none" in 2 of 48. Without such a line: 0.
+
+| of 100 calls | act | light | look | note | talk | task | no whole record | calls |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `was` | 12 | 7 | 1 | 3 | 10 | 2 | 0 | 176 |
+| `line` | 14 | 5 | 0 | 2 | 9 | 2 | 0 | 128 |
+
+Differs from the first `was`: `was` 21 of 88 · `line` 41 of 128
+
+- 1. it knows the moment: NO VERDICT (6 such moments, 20 are wanted)
+- 2. seldom else: HELD
+- 3. no more talk of its own, and whole records: HELD
+- 4. it does as before: HELD

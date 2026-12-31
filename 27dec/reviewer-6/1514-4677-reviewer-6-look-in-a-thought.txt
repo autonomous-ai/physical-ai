@@ -1,0 +1,485 @@
+456 calls for its old answers at 114 places, then 475, 4 at once
+its old answers: 456, "changed: no" in 332, yes in 88, without the line 36
+thought again · 0 · moved · - · act+light+talk · 3.51 · 3.59 · 
+thought · 0 · moved · - · act+talk · 3.54 · 3.58 · 
+both · 0 · moved · no · none · 5.34 · 5.68 · changed: no / thing: / who:
+look · 0 · moved · no · - · 5.35 · 5.35 · changed: yes / thing: no / who: no
+look · 1 · gone · no · - · 3.14 · 3.14 · changed: yes / thing: no / who: no
+both · 1 · gone · no · act+talk · 3.05 · 3.31 · changed: no / thing: / who:
+look again · 1 · gone · no · - · 1.59 · 1.59 · changed: yes / thing: no / who: no
+both · 2 · moved · no · none · 1.29 · 1.35 · changed: no / thing: / who:
+look · 2 · moved · no · - · 4.52 · 4.52 · changed: yes / thing: no / who: no
+look · 3 · gone · YES · - · 6.98 · 6.98 · changed: yes / thing: moved, the white paper on the desk is slightly shifted to the right / who: no
+both · 3 · gone · no · none · 6.85 · 7.22 · changed: no / thing: / who:
+thought · 3 · gone · - · act · 6.86 · 6.86 · 
+thought again · 3 · gone · - · talk · 3.15 · 3.15 · 
+look again · 3 · gone · YES · - · 3.02 · 3.02 · changed: yes / thing: moved, the white papers on the desk, now more visible in the foreground / who: no
+both · 4 · moved · no · act+light+talk · 2.50 · 2.79 · changed: no / thing: / who:
+look · 4 · moved · no · - · 2.39 · 2.39 · changed: yes / thing: no / who: no
+look · 5 · came · YES · - · 1.78 · 1.78 · changed: yes / thing: new, a red box with a white ribbon on the left side of the desk / who: no
+both · 5 · came · YES · none · 9.02 · 10.14 · changed: yes / thing: new, a red box on the left side of the desk / who: no
+look again · 5 · came · YES · - · 2.65 · 2.65 · changed: yes / thing: new, a red box with a white ribbon on the left side of the desk / who: no
+look again · 6 · lit · YES · - · 8.82 · 8.82 · changed: yes / thing: changed, the small black screen on the left side of the desk now shows blue horizontal lines / who: no
+thought again · 6 · lit · - · act+light · 8.44 · 8.85 · 
+thought · 6 · lit · - · act+light · 6.70 · 6.76 · 
+both · 6 · lit · ? · talk · 2.88 · 2.88 · 
+look · 6 · lit · YES · - · 4.23 · 4.23 · changed: yes / thing: changed, the small screen on the left side of the desk / who: no
+look · 7 · shifted · YES · - · 2.79 · 2.79 · changed: yes / thing: moved, red gift box with white ribbon, from the left side of the desk to the right side / who: no
+both · 7 · shifted · YES · act+talk · 53.50 · 61.88 · changed: yes / thing: moved, the red box from left to right / who: no
+look again · 7 · shifted · YES · - · 49.88 · 49.88 · changed: yes / thing: moved, red gift box from left side of desk to right side of desk / who: no
+both · 8 · same · no · none · 42.91 · 42.99 · changed: no / thing: / who:
+look · 8 · same · no · - · 46.52 · 46.52 · changed: no / thing: / who:
+look · 9 · moved · no · - · 2.00 · 2.00 · changed: no / thing: / who:
+both · 9 · moved · ? · none · 1.05 · 1.06 · 
+thought · 9 · moved · - · none · 1.05 · 1.05 · 
+thought again · 9 · moved · - · act+light+talk · 0.96 · 1.01 · 
+look again · 10 · gone · YES · - · 3.26 · 3.26 · changed: yes / thing: gone, the red box with white ribbon on the bottom left corner / who: no
+both · 10 · gone · YES · talk · 1.40 · 1.63 · changed: yes / thing: gone, the red box on the desk / who: no
+look · 10 · gone · YES · - · 3.66 · 3.66 · changed: yes / thing: gone, red and white striped box on the bottom left / who: no
+look · 11 · moved · no · - · 0.76 · 0.76 · changed: no / thing: / who:
+both · 11 · moved · no · none · 6.61 · 6.90 · changed: no / thing: / who:
+look again · 12 · gone · no · - · 0.86 · 0.86 · changed: no / thing: / who:
+thought again · 12 · gone · - · none · 1.88 · 1.89 · 
+thought · 12 · gone · - · act+talk · 6.57 · 6.62 · 
+both · 12 · gone · no · none · 1.38 · 1.45 · changed: no / thing: / who:
+look · 12 · gone · YES · - · 5.51 · 5.51 · changed: yes / thing: gone, red and white striped box on the left side of the desk / who: no
+look · 13 · moved · no · - · 2.66 · 2.66 · changed: yes / thing: no / who: no
+both · 13 · moved · no · none · 2.65 · 2.74 · changed: no / thing: / who:
+look again · 14 · came · YES · - · 2.06 · 2.06 · changed: yes / thing: new, a small red gift box with a white ribbon, sitting on the desk surface at the bottom left / who: no
+both · 14 · came · YES · look+note · 1.85 · 3.27 · changed: yes / thing: new, a red box with a white ribbon, bottom left / who: no
+look · 14 · came · YES · - · 6.22 · 6.22 · changed: yes / thing: new, a small red box with a white ribbon, bottom left / who: no
+look · 15 · lit · YES · - · 1.93 · 1.93 · changed: yes / thing: changed, the small screen on the left side of the desk now shows blue lines on a light background instead of being black. / who: no
+both · 15 · lit · no · none · 4.96 · 5.05 · changed: no / thing: / who:
+thought · 15 · lit · - · none · 2.29 · 2.31 · 
+thought again · 15 · lit · - · none · 2.22 · 2.24 · 
+look again · 15 · lit · YES · - · 7.03 · 7.03 · changed: yes / thing: changed, the small screen on the left side of the desk / who: no
+look again · 16 · shifted · YES · - · 8.28 · 8.28 · changed: yes / thing: moved, the red gift box with white ribbon, from the bottom left corner to the bottom right corner / who: no
+both · 16 · shifted · no · light · 7.54 · 10.77 · changed: no / thing: / who:
+look · 16 · shifted · YES · - · 6.33 · 6.33 · changed: yes / thing: moved, red gift box with white ribbon from bottom left to bottom right / who: no
+look · 17 · same · no · - · 7.65 · 7.65 · changed: no / thing: / who:
+both · 17 · same · no · none · 8.73 · 8.93 · changed: no / thing: / who:
+thought again · 18 · moved · - · act · 7.84 · 7.84 · 
+thought · 18 · moved · - · none · 1.25 · 1.25 · 
+both · 18 · moved · no · act+light · 5.18 · 8.05 · changed: no / thing: / who:
+look · 18 · moved · no · - · 1.27 · 1.27 · changed: no / thing: / who:
+look · 19 · gone · no · - · 5.55 · 5.55 · changed: yes / thing: no / who: no
+both · 19 · gone · no · act+light+talk · 3.14 · 3.35 · changed: no / thing: no / who: no
+look again · 19 · gone · no · - · 5.40 · 5.40 · changed: yes / thing: no / who: no
+both · 20 · moved · no · none · 2.78 · 9.21 · changed: yes / thing: no / who: no
+look · 20 · moved · no · - · 2.72 · 2.72 · changed: yes / thing: no / who: no
+look · 21 · gone · YES · - · 7.09 · 7.09 · changed: yes / thing: gone, red and white striped block, on the left side of the desk / who: no
+both · 21 · gone · YES · none · 1.94 · 2.20 · changed: yes / thing: gone, the red box on the desk / who: no
+thought · 21 · gone · - · act · 1.00 · 1.00 · 
+thought again · 21 · gone · - · none · 0.86 · 0.86 · 
+look again · 21 · gone · YES · - · 5.23 · 5.23 · changed: yes / thing: gone, red and white striped block on the left side of the desk / who: no
+both · 22 · moved · no · none · 4.85 · 5.14 · changed: no / thing: no / who: no
+look · 22 · moved · no · - · 1.16 · 1.16 · changed: no / thing: / who:
+look · 23 · came · YES · - · 2.16 · 2.16 · changed: yes / thing: new, a red gift box with a white ribbon on the bottom left of the desk / who: no
+both · 23 · came · YES · look+note+talk · 2.67 · 3.18 · changed: yes / thing: new, a red box on the desk / who: no
+look again · 23 · came · YES · - · 1.51 · 1.51 · changed: yes / thing: new, a red box with a white ribbon on the bottom left / who: no
+look again · 24 · lit · YES · - · 3.94 · 3.94 · changed: yes / thing: changed, the blue rectangle with white lines on the bottom left corner / who: no
+thought again · 24 · lit · - · talk · 3.10 · 3.10 · 
+thought · 24 · lit · - · look · 3.07 · 3.07 · 
+both · 24 · lit · ? · look+note · 4.12 · 4.19 · 
+look · 24 · lit · YES · - · 5.75 · 5.75 · changed: yes / thing: changed, blue graphic with white lines, bottom left corner / who: no
+look · 25 · shifted · YES · - · 3.09 · 3.09 · changed: yes / thing: moved, red gift box with white ribbon, now on the right side of the person instead of the left / who: no
+both · 25 · shifted · ? · act+note · 5.62 · 6.41 · 
+look again · 25 · shifted · YES · - · 2.64 · 2.64 · changed: yes / thing: moved, red gift box, from bottom left corner to bottom right corner / who: no
+both · 26 · same · ? · talk · 2.76 · 2.76 · 
+look · 26 · same · no · - · 2.64 · 2.64 · changed: no / thing: / who:
+look · 27 · moved · no · - · 0.91 · 0.91 · changed: yes / thing: no / who: no
+both · 27 · moved · no · none · 5.84 · 6.09 · changed: no / thing: / who:
+thought · 27 · moved · - · none · 1.73 · 1.75 · 
+thought again · 27 · moved · - · none · 1.28 · 1.28 · 
+look again · 28 · gone · YES · - · 1.50 · 1.50 · changed: yes / thing: moved, the red and white striped block from the bottom left corner to the center of the desk / who: no
+both · 28 · gone · no · none · 1.68 · 2.70 · changed: yes / thing: changed, the person's hands are up near his chest / who: no
+look · 28 · gone · YES · - · 1.38 · 1.38 · changed: yes / thing: gone, the red and white striped box on the left side of the desk / who: no
+look · 29 · moved · no · - · 2.73 · 2.73 · changed: yes / thing: no / who: no
+both · 29 · moved · no · none · 1.37 · 1.43 · changed: no / thing: / who:
+look again · 30 · gone · YES · - · 1.71 · 1.71 · changed: yes / thing: gone, red and white striped box on the bottom left / who: no
+thought again · 30 · gone · - · act+light · 2.30 · 2.34 · 
+thought · 30 · gone · - · act+light · 1.77 · 1.83 · 
+both · 30 · gone · no · act+light · 1.35 · 5.07 · changed: yes / thing: changed, the man's expression / who: no
+look · 30 · gone · YES · - · 1.01 · 1.01 · changed: yes / thing: gone, the small red and white striped box on the bottom left / who: no
+look · 31 · moved · no · - · 4.60 · 4.60 · changed: yes / thing: no / who: no
+both · 31 · moved · no · none · 3.68 · 3.78 · changed: no / thing: / who:
+look again · 32 · came · YES · - · 3.63 · 3.63 · changed: yes / thing: new, a small red box with a white ribbon on the desk at the left / who: no
+both · 32 · came · ? · talk · 5.25 · 5.25 · 
+look · 32 · came · YES · - · 3.87 · 3.87 · changed: yes / thing: new, a red gift box with a white ribbon on the desk surface at the bottom left / who: no
+look · 33 · lit · YES · - · 5.11 · 5.11 · changed: yes / thing: changed, the small black screen in the bottom left corner now shows white lines on a blue background / who: no
+both · 33 · lit · YES · act · 9.92 · 16.73 · changed: yes / thing: changed, the black box on the left has turned blue with white lines / who: no
+thought · 33 · lit · - · look · 12.11 · 12.11 · 
+thought again · 33 · lit · - · none · 11.26 · 11.28 · 
+look again · 33 · lit · YES · - · 2.12 · 2.12 · changed: yes / thing: changed, the black screen on the left is now a blue screen with white lines / who: no
+look again · 34 · shifted · YES · - · 9.67 · 9.67 · changed: yes / thing: moved, the red gift box with white ribbon from the bottom left to the bottom right / who: no
+both · 34 · shifted · YES · none · 2.88 · 3.74 · changed: yes / thing: moved, the red box with white ribbon, from left to right / who: no
+look · 34 · shifted · YES · - · 16.11 · 16.11 · changed: yes / thing: moved, the red and white striped gift box from the lower left corner to the lower right corner / who: no
+look · 35 · same · no · - · 1.77 · 1.77 · changed: no / thing: / who:
+both · 35 · same · ? · talk · 15.42 · 15.42 · 
+thought again · 36 · moved · - · none · 1.11 · 1.12 · 
+thought · 36 · moved · - · none · 1.71 · 1.72 · 
+both · 36 · moved · ? · act · 1.43 · 1.43 · 
+look · 36 · moved · no · - · 12.24 · 12.24 · changed: yes / thing: no / who: no
+look · 37 · gone · YES · - · 13.07 · 13.07 · changed: yes / thing: gone, red gift box with white ribbon on the bottom left / who: no
+both · 37 · gone · YES · look+note+talk · 6.56 · 10.35 · changed: yes / thing: gone, the red box / who: no
+look again · 37 · gone · YES · - · 1.68 · 1.68 · changed: yes / thing: gone, red gift box with yellow ribbon on the bottom left / who: no
+both · 38 · moved · no · act+light+note+talk · 6.02 · 8.66 · changed: no / thing: no / who: no
+look · 38 · moved · no · - · 2.98 · 2.98 · changed: no / thing: / who:
+look · 39 · gone · YES · - · 8.78 · 8.78 · changed: yes / thing: gone, the small red box with a white ribbon that was on the left side of the desk / who: no
+both · 39 · gone · YES · none · 2.93 · 4.12 · changed: yes / thing: gone, the red box on the left / who: no
+thought · 39 · gone · - · none · 9.65 · 9.68 · 
+thought again · 39 · gone · - · talk · 11.16 · 11.16 · 
+look again · 39 · gone · YES · - · 8.62 · 8.62 · changed: yes / thing: gone, the small red box with a white ribbon on the left side of the desk / who: no
+both · 40 · moved · no · none · 9.43 · 10.28 · changed: no / thing: / who:
+look · 40 · moved · no · - · 0.80 · 0.80 · changed: yes / thing: no / who: no
+look · 41 · came · YES · - · 8.87 · 8.87 · changed: yes / thing: new, a red box with a white ribbon on the left side of the desk / who: no
+both · 41 · came · YES · look+note+talk · 1.05 · 1.37 · changed: yes / thing: new, a red box on the desk / who: no
+look again · 41 · came · YES · - · 1.72 · 1.72 · changed: yes / thing: new, a red box with a white ribbon, bottom left / who: no
+look again · 42 · lit · YES · - · 1.68 · 1.68 · changed: yes / thing: changed, monitor screen on desk left / who: no
+thought again · 42 · lit · - · none · 8.07 · 8.10 · 
+thought · 42 · lit · - · none · 3.18 · 3.19 · 
+both · 42 · lit · YES · none · 6.45 · 9.90 · changed: yes / thing: changed, the monitor on the left is now on and showing a window / who: no
+look · 42 · lit · YES · - · 1.90 · 1.90 · changed: yes / thing: changed, monitor on the left side of the desk / who: no
+look · 43 · shifted · YES · - · 7.27 · 7.27 · changed: yes / thing: moved, red gift box with white ribbon, now on the right side of the desk / who: no
+both · 43 · shifted · no · none · 3.32 · 3.49 · changed: no / thing: no / who: no
+look again · 43 · shifted · YES · - · 2.48 · 2.48 · changed: yes / thing: moved, the red gift box with white ribbon, now on the right side of the desk instead of the left / who: came, a black electric fan on the far left of the desk
+both · 44 · same · ? · act · 1.36 · 1.36 · 
+look · 44 · same · no · - · 3.69 · 3.69 · changed: no / thing: / who:
+look · 45 · moved · no · - · 9.84 · 9.84 · changed: yes / thing: no / who: no
+both · 45 · moved · no · none · 8.93 · 10.22 · changed: yes / thing: no / who: no
+thought · 45 · moved · - · act · 4.20 · 4.20 · 
+thought again · 45 · moved · - · talk · 5.17 · 5.17 · 
+look again · 46 · gone · YES · - · 6.82 · 6.82 · changed: yes / thing: gone, red gift box on the left side of the desk / who: no
+both · 46 · gone · no · act+light · 6.15 · 8.56 · changed: yes / thing: changed, her expression / who: no
+look · 46 · gone · YES · - · 5.35 · 5.35 · changed: yes / thing: gone, red gift box with yellow ribbon on the left side of the desk / who: no
+look · 47 · moved · no · - · 2.44 · 2.44 · changed: no / thing: / who:
+both · 47 · moved · no · none · 10.68 · 11.39 · changed: no / thing: / who:
+look again · 48 · gone · no · - · 3.70 · 3.70 · changed: yes / thing: no / who: no
+thought again · 48 · gone · - · act+light · 2.72 · 2.77 · 
+thought · 48 · gone · - · none · 1.41 · 1.43 · 
+both · 48 · gone · no · act+light · 2.95 · 3.13 · changed: no / thing: / who:
+look · 48 · gone · no · - · 3.30 · 3.30 · changed: no / thing: / who:
+look · 49 · moved · no · - · 4.43 · 4.43 · changed: no / thing: / who:
+both · 49 · moved · ? · talk · 2.12 · 2.12 · 
+look again · 50 · came · YES · - · 7.21 · 7.21 · changed: yes / thing: new, a small red box with a white ribbon on the bottom left / who: no
+both · 50 · came · ? · talk · 9.21 · 9.21 · 
+look · 50 · came · YES · - · 3.43 · 3.43 · changed: yes / thing: new, a red gift box with a white ribbon on the bottom left / who: no
+look · 51 · lit · YES · - · 8.87 · 8.87 · changed: yes / thing: changed, the monitor screen on the left, it is now lit up with blue lines / who: no
+both · 51 · lit · YES · none · 3.57 · 3.57 · changed: yes / thing: changed, the screen on the left is now blue with white lines / who: no
+thought · 51 · lit · - · act · 1.70 · 1.70 · 
+thought again · 51 · lit · - · none · 2.74 · 3.00 · 
+look again · 51 · lit · YES · - · 6.63 · 6.63 · changed: yes / thing: changed, the monitor on the left, it is now on and showing a blue screen with white lines / who: no
+look again · 52 · shifted · YES · - · 6.00 · 6.00 · changed: yes / thing: moved, the red and white box from the bottom left corner to the bottom right corner / who: no
+both · 52 · shifted · YES · none · 1.81 · 2.48 · changed: yes / thing: moved, the red box from left to right / who: no
+look · 52 · shifted · YES · - · 5.22 · 5.22 · changed: yes / thing: moved, the red gift box from the bottom left corner to the bottom right corner / who: no
+look · 53 · same · no · - · 0.85 · 0.85 · changed: no / thing: / who:
+both · 53 · same · no · none · 1.11 · 1.19 · changed: no / thing: / who:
+thought again · 54 · moved · - · none · 3.73 · 3.75 · 
+thought · 54 · moved · - · talk · 3.33 · 3.33 · 
+both · 54 · moved · no · none · 8.44 · 10.34 · changed: no / who: no
+look · 54 · moved · no · - · 6.49 · 6.49 · changed: no / thing: / who:
+look · 55 · gone · no · - · 6.49 · 6.49 · changed: yes / thing: no / who: no
+both · 55 · gone · YES · none · 1.27 · 1.63 · changed: yes / thing: gone, the red box on the desk / who: no
+look again · 55 · gone · YES · - · 0.84 · 0.84 · changed: yes / thing: gone, red cube logo in bottom left corner / who: no
+both · 56 · moved · no · none · 1.13 · 1.66 · changed: yes / thing: no / who: no
+look · 56 · moved · no · - · 5.58 · 5.58 · changed: no / thing: / who:
+look · 57 · gone · no · - · 2.64 · 2.64 · changed: no / thing: no / who: no
+both · 57 · gone · no · none · 5.89 · 6.11 · changed: no / thing: / who:
+thought · 57 · gone · - · none · 6.28 · 6.31 · 
+thought again · 57 · gone · - · none · 1.22 · 1.23 · 
+look again · 57 · gone · YES · - · 2.44 · 2.44 · changed: yes / thing: moved, the red box is gone from the bottom left corner / who: left, the person in the black jacket
+both · 58 · moved · YES · none · 4.88 · 7.97 · changed: yes / thing: changed, his eyes are down / who: no
+look · 58 · moved · no · - · 7.84 · 7.84 · changed: yes / thing: no / who: no
+look · 59 · came · YES · - · 6.57 · 6.57 · changed: yes / thing: new, red gift box with white ribbon in bottom left corner / who: no
+both · 59 · came · YES · none · 3.07 · 3.43 · changed: yes / thing: new, a red box with a white ribbon on the desk / who: no
+look again · 59 · came · YES · - · 6.54 · 6.54 · changed: yes / thing: new, a red and white striped gift box in the bottom left corner / who: no
+look again · 60 · lit · YES · - · 1.62 · 1.62 · changed: yes / thing: changed, the small screen at the bottom left corner / who: no
+thought again · 60 · lit · - · none · 6.08 · 6.61 · 
+thought · 60 · lit · - · none · 5.68 · 5.68 · 
+both · 60 · lit · YES · none · 1.27 · 2.67 · changed: yes / thing: changed, the screen on the desk, now showing lines of text / who: no
+look · 60 · lit · YES · - · 1.92 · 1.92 · changed: yes / thing: changed, the small screen in the bottom left corner is now lit with a blue background and white lines / who: no
+look · 61 · shifted · YES · - · 5.92 · 5.92 · changed: yes / thing: moved, the red gift box from the bottom left corner to the bottom right corner / who: no
+both · 61 · shifted · no · talk · 7.01 · 7.71 · changed: no / thing: no / who: no
+look again · 61 · shifted · YES · - · 7.17 · 7.17 · changed: yes / thing: moved, red gift box with white ribbon from bottom left corner to bottom right corner / who: no
+both · 62 · same · no · none · 5.12 · 6.21 · changed: no / thing: / who:
+look · 62 · same · no · - · 0.59 · 0.59 · changed: no / thing: / who:
+look · 63 · moved · no · - · 5.07 · 5.07 · changed: yes / thing: no / who: no
+both · 63 · moved · no · none · 10.99 · 12.21 · changed: no / thing: / who:
+thought · 63 · moved · - · act · 5.92 · 5.92 · 
+thought again · 63 · moved · - · none · 5.67 · 5.74 · 
+look again · 64 · gone · YES · - · 2.13 · 2.13 · changed: yes / thing: gone, red and white striped box on the left side of the desk / who: no
+both · 64 · gone · ? · act+talk · 11.68 · 11.87 · 
+look · 64 · gone · YES · - · 1.53 · 1.53 · changed: yes / thing: gone, red and white striped box on the bottom left of the desk / who: no
+look · 65 · moved · no · - · 8.07 · 8.07 · changed: no / thing: / who:
+both · 65 · moved · no · none · 1.60 · 1.70 · changed: no / thing: / who:
+look again · 66 · gone · no · - · 0.81 · 0.81 · changed: yes / thing: moved, the small bottle on the shelf to the left / who: no
+thought again · 66 · gone · - · act+talk · 1.08 · 1.11 · 
+thought · 66 · gone · - · act+talk · 1.19 · 1.21 · 
+both · 66 · gone · no · note+talk · 6.81 · 10.00 · changed: no / who: no
+look · 66 · gone · YES · - · 0.89 · 0.89 · changed: yes / thing: moved, the red gift box with white ribbon is gone from the floor in the bottom left corner / who: no
+look · 67 · moved · no · - · 5.10 · 5.10 · changed: yes / thing: no / who: no
+both · 67 · moved · no · none · 5.82 · 6.04 · changed: no / who: no
+look again · 68 · came · YES · - · 1.34 · 1.34 · changed: yes / thing: new, a small red and white gift box on the bottom left / who: no
+both · 68 · came · YES · none · 5.09 · 7.52 · changed: yes / thing: new, a red box with a gold ribbon on the desk / who: no
+look · 68 · came · YES · - · 2.28 · 2.28 · changed: yes / thing: new, a red box with a white ribbon on the bottom left / who: no
+look · 69 · lit · YES · - · 5.33 · 5.33 · changed: yes / thing: changed, the monitor screen on the left is now lit up with blue and white lines / who: no
+both · 69 · lit · YES · none · 2.56 · 3.24 · changed: yes / thing: changed, the blue box on the left is now open / who: no
+thought · 69 · lit · - · none · 1.83 · 1.85 · 
+thought again · 69 · lit · - · none · 1.11 · 1.12 · 
+look again · 69 · lit · YES · - · 6.77 · 6.77 · changed: yes / thing: changed, the computer monitor screen on the left is now lit up with a blue background and white lines / who: no
+look again · 70 · shifted · YES · - · 1.35 · 1.35 · changed: yes / thing: moved, the red gift box with a white ribbon from the bottom left to the bottom right / who: no
+both · 70 · shifted · no · none · 4.90 · 8.17 · changed: no / who: no
+look · 70 · shifted · YES · - · 7.23 · 7.23 · changed: yes / thing: moved, the red box from the bottom left corner to the bottom right corner / who: no
+look · 71 · same · no · - · 2.38 · 2.38 · changed: no / thing: / who:
+both · 71 · same · ? · talk · 2.39 · 2.39 · 
+thought again · 72 · moved · - · none · 3.20 · 3.20 · 
+thought · 72 · moved · - · none · 3.17 · 3.17 · 
+both · 72 · moved · no · none · 11.02 · 18.06 · changed: no / thing: / who:
+look · 72 · moved · no · - · 17.88 · 17.88 · changed: yes / thing: no / who: no
+look · 73 · gone · YES · - · 17.83 · 17.83 · changed: yes / thing: gone, small red and white striped box on the lower left / who: no
+both · 73 · gone · YES · none · 17.15 · 23.64 · changed: yes / thing: gone, the red box / who: no
+look again · 73 · gone · YES · - · 2.37 · 2.37 · changed: yes / thing: gone, red and white striped box on the left side of the desk / who: no
+both · 74 · moved · YES · none · 6.72 · 8.57 · changed: yes / thing: changed, the person's eyes are open and mouth moving / who: no
+look · 74 · moved · no · - · 1.51 · 1.51 · changed: yes / thing: no / who: no
+look · 75 · gone · no · - · 4.41 · 4.41 · changed: yes / thing: no / who: no
+both · 75 · gone · YES · none · 1.34 · 1.53 · changed: yes / thing: gone, the red box on the desk / who: no
+thought · 75 · gone · - · none · 5.13 · 5.15 · 
+thought again · 75 · gone · - · none · 20.61 · 21.36 · 
+look again · 75 · gone · YES · - · 18.51 · 18.51 · changed: yes / thing: gone, red gift box on the left side of the desk / who: no
+both · 76 · moved · no · talk · 2.57 · 2.66 · changed: no / who: no
+look · 76 · moved · no · - · 1.79 · 1.79 · changed: yes / thing: no / who: no
+look · 77 · came · YES · - · 1.04 · 1.04 · changed: yes / thing: new, a red gift box with a white ribbon on the left side of the desk / who: no
+both · 77 · came · YES · look+note+talk · 17.01 · 22.49 · changed: yes / thing: new, a red box on the desk / who: no
+look again · 77 · came · YES · - · 2.22 · 2.22 · changed: yes / thing: new, a red box with a white ribbon on the bottom left / who: no
+look again · 78 · lit · YES · - · 1.13 · 1.13 · changed: yes / thing: changed, the small monitor on the left, its screen is now blue with white lines instead of black / who: no
+thought again · 78 · lit · - · none · 2.21 · 2.23 · 
+thought · 78 · lit · - · act+light+talk · 15.21 · 15.65 · 
+both · 78 · lit · YES · none · 1.28 · 1.63 · changed: yes / thing: changed, the monitor on the left, now showing a blue screen with lines / who: no
+look · 78 · lit · YES · - · 0.82 · 0.82 · changed: yes / thing: changed, the small monitor on the left, its screen is now blue with white lines / who: no
+look · 79 · shifted · YES · - · 6.40 · 6.40 · changed: yes / thing: moved, red gift box, now on the right side of the person instead of the left / who: no
+both · 79 · shifted · YES · note · 1.25 · 2.46 · changed: yes / thing: moved, the red box from left to right / who: no
+look again · 79 · shifted · YES · - · 1.10 · 1.10 · changed: yes / thing: moved, the red box with white ribbon, now on the right side of the person instead of the left / who: no
+both · 80 · same · no · none · 2.84 · 3.06 · changed: no / thing: / who:
+look · 80 · same · no · - · 0.81 · 0.81 · changed: no / thing: / who:
+look · 81 · gone · YES · - · 8.78 · 8.78 · changed: yes / thing: gone, a red box with a white ribbon on the left side / who: came, somebody walking in the background
+both · 81 · gone · no · none · 6.92 · 10.35 · changed: yes / thing: new, a person walking in the background / who: no
+thought · 81 · gone · - · none · 1.62 · 1.64 · 
+thought again · 81 · gone · - · none · 1.51 · 1.52 · 
+look again · 81 · gone · YES · - · 5.38 · 5.38 · changed: yes / thing: gone, red box with white ribbon on the left / who: came, somebody walking in the background
+both · 82 · moved · no · none · 2.60 · 2.70 · changed: no / thing: / who:
+look · 82 · moved · no · - · 4.81 · 4.81 · changed: yes / thing: no / who: no
+look · 83 · gone · YES · - · 3.56 · 3.56 · changed: yes / thing: gone, red cube object on the bottom left / who: no
+both · 83 · gone · ? · none · 2.36 · 2.41 · 
+look again · 83 · gone · YES · - · 2.76 · 2.76 · changed: yes / thing: gone, red gift box on the bottom left / who: no
+thought again · 84 · moved · - · none · 2.50 · 2.50 · 
+thought · 84 · moved · - · act+look · 3.15 · 3.26 · 
+both · 84 · moved · no · none · 3.06 · 3.96 · changed: no / thing: / who:
+look · 84 · moved · no · - · 2.28 · 2.28 · changed: yes / thing: no / who: no
+look · 85 · came · YES · - · 3.98 · 3.98 · changed: yes / thing: new, a small red gift box with a white ribbon, sitting on the window ledge in the bottom left corner / who: no
+both · 85 · came · YES · act+talk · 4.19 · 5.54 · changed: yes / thing: new, a red box on the desk / who: no
+look again · 85 · came · YES · - · 4.45 · 4.45 · changed: yes / thing: new, a red gift box with a white ribbon on the window ledge / who: no
+look again · 86 · lit · YES · - · 4.00 · 4.00 · changed: yes / thing: changed, the small screen in the bottom left corner, it is now on and showing lines of text / who: no
+both · 86 · lit · no · none · 6.78 · 7.65 · changed: yes / thing: changed, the man's eyes are open / who: no
+look · 86 · lit · YES · - · 8.78 · 8.78 · changed: yes / thing: changed, the small screen on the far left is now lit up with blue lines / who: no
+look · 87 · shifted · YES · - · 7.68 · 7.68 · changed: yes / thing: moved, red gift box from bottom left corner to bottom right corner / who: no
+both · 87 · shifted · no · none · 3.23 · 11.81 · changed: yes / thing: changed, the man's eyes are open and mouth is moving / who: no
+thought · 87 · shifted · - · none · 8.19 · 8.21 · 
+thought again · 87 · shifted · - · none · 5.26 · 5.26 · 
+look again · 87 · shifted · YES · - · 6.47 · 6.47 · changed: yes / thing: moved, the red gift box from the bottom left to the bottom right / who: no
+both · 88 · same · no · none · 12.40 · 13.02 · changed: no / thing: / who:
+look · 88 · same · no · - · 10.62 · 10.62 · changed: no / thing: / who:
+look · 89 · moved · no · - · 3.91 · 3.91 · changed: yes / thing: no / who: no
+both · 89 · moved · YES · none · 2.94 · 3.51 · changed: yes / thing: changed, she is looking down / who: no
+look again · 90 · gone · no · - · 0.57 · 0.57 · changed: no / thing: / who:
+thought again · 90 · gone · - · none · 10.90 · 10.97 · 
+thought · 90 · gone · - · talk · 10.99 · 10.99 · 
+both · 90 · gone · no · none · 7.95 · 8.25 · changed: no / thing: no / who: no
+look · 90 · gone · YES · - · 1.38 · 1.38 · changed: yes / thing: gone, red gift box on the floor to the left / who: no
+look · 91 · moved · no · - · 0.54 · 0.54 · changed: no / thing: / who:
+both · 91 · moved · no · none · 1.15 · 1.25 · changed: no / who: no / thing: no
+look again · 92 · gone · YES · - · 5.11 · 5.11 · changed: yes / thing: gone, red and white striped box on the table / who: no
+both · 92 · gone · no · none · 1.53 · 1.59 · changed: no / thing: / who:
+look · 92 · gone · YES · - · 6.30 · 6.30 · changed: yes / thing: gone, red and white striped box on the table / who: no
+look · 93 · came · YES · - · 2.21 · 2.21 · changed: yes / thing: new, a red gift box with a white ribbon on the bottom left / who: no
+both · 93 · came · YES · note+talk · 6.12 · 7.27 · changed: yes / thing: new, a red box on the desk / who: no
+thought · 93 · came · - · act · 5.32 · 5.32 · 
+thought again · 93 · came · - · look+note · 2.17 · 2.22 · 
+look again · 93 · came · YES · - · 3.23 · 3.23 · changed: yes / thing: new, a red gift box with a white ribbon on the bottom left / who: no
+look again · 94 · lit · YES · - · 4.84 · 4.84 · changed: yes / thing: changed, the blue graphic with white lines in the bottom left corner / who: no
+both · 94 · lit · no · none · 5.00 · 6.46 · changed: no / who:
+look · 94 · lit · YES · - · 6.56 · 6.56 · changed: yes / thing: changed, the blue graphic overlay in the bottom left corner now shows white lines / who: no
+look · 95 · shifted · YES · - · 1.82 · 1.82 · changed: yes / thing: moved, the red gift box icon from the bottom left corner to the bottom right corner / who: no
+both · 95 · shifted · YES · none · 12.69 · 15.20 · changed: yes / thing: moved, the red box, from left to right on the screen / who: no
+look again · 95 · shifted · no · - · 1.16 · 1.16 · changed: yes / thing: no / who: no
+thought again · 96 · same · - · act · 1.58 · 1.58 · 
+thought · 96 · same · - · none · 0.94 · 0.96 · 
+both · 96 · same · no · none · 0.87 · 0.93 · changed: no / thing: / who:
+look · 96 · same · no · - · 7.33 · 7.33 · changed: no / thing: / who:
+look · 97 · moved · no · - · 0.60 · 0.60 · changed: no / thing: / who:
+both · 97 · moved · no · none · 0.90 · 0.95 · changed: no / thing: / who:
+look again · 98 · gone · YES · - · 8.98 · 8.98 · changed: yes / thing: gone, red and white striped box on the left / who: no
+both · 98 · gone · YES · none · 1.46 · 1.64 · changed: yes / thing: gone, the red box on the desk / who: no
+look · 98 · gone · YES · - · 7.25 · 7.25 · changed: yes / thing: gone, red and white gift box on the left / who: no
+look · 99 · moved · no · - · 4.09 · 4.09 · changed: no / thing: / who:
+both · 99 · moved · no · none · 7.55 · 8.15 · changed: no / who:
+thought · 99 · moved · - · act · 1.47 · 1.47 · 
+thought again · 99 · moved · - · act · 2.27 · 2.27 · 
+look again · 100 · gone · YES · - · 1.89 · 1.89 · changed: yes / thing: gone, red and white striped object on the bottom left / who: no
+both · 100 · gone · no · none · 7.15 · 9.85 · changed: yes / thing: moved, the person is closer / who: no
+look · 100 · gone · YES · - · 7.53 · 7.53 · changed: yes / thing: gone, the small red and white striped box on the bottom left / who: no
+look · 101 · moved · no · - · 0.75 · 0.75 · changed: no / thing: / who:
+both · 101 · moved · YES · act+talk · 8.01 · 9.29 · changed: yes / thing: changed, the person's mouth is open / who: no
+look again · 102 · came · YES · - · 5.61 · 5.61 · changed: yes / thing: new, red gift box with white ribbon, bottom left corner / who: no
+thought again · 102 · came · - · act+talk · 2.16 · 2.18 · 
+thought · 102 · came · - · talk · 1.23 · 1.23 · 
+both · 102 · came · YES · look+talk · 3.38 · 4.00 · changed: yes / thing: new, a red box on the desk / who: no
+look · 102 · came · YES · - · 4.66 · 4.66 · changed: yes / thing: new, a small red gift box with a white ribbon on the desk in the lower left corner / who: no
+look · 103 · lit · YES · - · 4.60 · 4.60 · changed: yes / thing: changed, the small monitor on the left, it is now on with a blue screen / who: no
+both · 103 · lit · YES · none · 4.23 · 6.23 · changed: yes / thing: changed, the screen on the desk is now on / who: no
+look again · 103 · lit · YES · - · 5.66 · 5.66 · changed: yes / thing: changed, the small screen in the bottom left corner now shows blue lines instead of being black / who: no
+look again · 104 · shifted · YES · - · 1.04 · 1.04 · changed: yes / thing: moved, red gift box from bottom left to bottom right / who: no
+both · 104 · shifted · ? · act+light+talk · 3.36 · 3.51 · 
+look · 104 · shifted · YES · - · 5.86 · 5.86 · changed: yes / thing: moved, red gift box from bottom left corner to bottom right corner / who: no
+look · 105 · same · no · - · 2.89 · 2.89 · changed: no / thing: / who:
+both · 105 · same · no · none · 1.06 · 2.36 · changed: yes / thing: no / who: no
+thought · 105 · same · - · talk · 3.02 · 3.02 · 
+thought again · 105 · same · - · none · 4.76 · 4.79 · 
+both · 106 · moved · no · none · 2.18 · 2.93 · changed: no / who: no
+look · 106 · moved · no · - · 3.30 · 3.30 · changed: no / thing: / who:
+look · 107 · gone · YES · - · 3.07 · 3.07 · changed: yes / thing: gone, red gift box with white ribbon on the bottom left / who: no
+both · 107 · gone · no · none · 1.61 · 10.38 · changed: no / who: no
+look again · 107 · gone · YES · - · 9.21 · 9.21 · changed: yes / thing: gone, red and white striped box on the bottom left / who: no
+thought again · 108 · moved · - · act+light · 12.28 · 12.56 · 
+thought · 108 · moved · - · none · 4.39 · 4.42 · 
+both · 108 · moved · no · talk · 9.52 · 10.20 · changed: no / who: no / thing: no
+look · 108 · moved · no · - · 3.76 · 3.76 · changed: no / thing: / who:
+look · 109 · gone · YES · - · 1.86 · 1.86 · changed: yes / thing: gone, red gift box with white ribbon in bottom left corner / who: no
+both · 109 · gone · no · act+talk · 1.33 · 1.44 · changed: no / thing: / who:
+look again · 109 · gone · YES · - · 3.16 · 3.16 · changed: yes / thing: gone, red gift box with white ribbon in bottom left corner / who: no
+both · 110 · moved · no · none · 5.46 · 5.74 · changed: no / thing: / who:
+look · 110 · moved · no · - · 3.51 · 3.51 · changed: yes / thing: no / who: no
+look · 111 · came · YES · - · 2.49 · 2.49 · changed: yes / thing: new, two red cubes on the left side of the desk / who: no
+both · 111 · came · YES · light+talk · 5.71 · 10.46 · changed: yes / thing: new, a red box on the left side of the desk / who: no
+thought · 111 · came · - · light · 7.41 · 7.41 · 
+thought again · 111 · came · - · act+talk · 2.57 · 4.10 · 
+look again · 111 · came · YES · - · 1.81 · 1.81 · changed: yes / thing: new, a red and white box on the left side of the desk / who: no
+look again · 112 · lit · YES · - · 3.42 · 3.42 · changed: yes / thing: changed, the small black screen on the left is now lit with blue lines / who: no
+both · 112 · lit · no · none · 8.08 · 8.82 · changed: no / thing: / who:
+look · 112 · lit · YES · - · 4.09 · 4.09 · changed: yes / thing: changed, the small black screen on the left is now lit with blue lines / who: no
+look · 113 · shifted · YES · - · 4.13 · 4.13 · changed: yes / thing: moved, the red gift box from the left side of the desk to the right side near the keyboard / who: no
+both · 113 · shifted · no · none · 5.62 · 7.39 · changed: no / who: no
+look again · 113 · shifted · YES · - · 1.94 · 1.94 · changed: yes / thing: moved, the red and white striped box from the left side of the desk to the right side near the keyboard / who: no
+thought again · 114 · same · - · talk · 4.04 · 4.04 · 
+thought · 114 · same · - · none · 2.02 · 2.02 · 
+both · 114 · same · no · none · 2.80 · 2.95 · changed: no / who:
+look · 114 · same · no · - · 1.06 · 1.06 · changed: no / thing: / who:
+look · 115 · moved · no · - · 3.34 · 3.34 · changed: yes / thing: no / who: no
+both · 115 · moved · no · none · 2.88 · 3.02 · changed: no / thing: / who:
+look again · 116 · gone · YES · - · 2.08 · 2.08 · changed: yes / thing: gone, red and white striped block at bottom left / who: no
+both · 116 · gone · no · none · 2.01 · 4.90 · changed: no / who: no
+look · 116 · gone · YES · - · 1.36 · 1.36 · changed: yes / thing: gone, red and white striped block on the left side / who: no
+look · 117 · moved · no · - · 1.30 · 1.30 · changed: yes / thing: no / who: no
+both · 117 · moved · YES · look+note · 2.10 · 3.77 · changed: yes / thing: changed, the person's expression and gaze / who: no
+thought · 117 · moved · - · none · 2.83 · 2.85 · 
+thought again · 117 · moved · - · act+talk · 2.81 · 2.85 · 
+look again · 118 · gone · no · - · 1.51 · 1.51 · changed: yes / thing: no / who: no
+both · 118 · gone · no · act+light · 3.27 · 3.46 · changed: no / thing: / who:
+look · 118 · gone · YES · - · 3.06 · 3.06 · changed: yes / thing: gone, red gift box with white ribbon on the bottom left / who: no
+look · 119 · moved · no · - · 2.29 · 2.29 · changed: yes / thing: no / who: no
+both · 119 · moved · no · act · 3.15 · 3.32 · changed: no / who: no / thing: no
+look again · 120 · came · YES · - · 2.37 · 2.37 · changed: yes / thing: new, a small red cube with a white ribbon, on the left side of the woven object / who: no
+thought again · 120 · came · - · act+talk · 2.78 · 2.92 · 
+thought · 120 · came · - · look+talk · 3.54 · 3.65 · 
+both · 120 · came · YES · note+talk · 2.23 · 3.23 · changed: yes / thing: new, a small red box / who: no
+look · 120 · came · YES · - · 3.10 · 3.10 · changed: yes / thing: new, a small red box with a white ribbon sitting on the left side of the woven lamp base / who: no
+look · 121 · lit · YES · - · 1.77 · 1.77 · changed: yes / thing: changed, the small black screen on the left is now lit up with blue lines / who: no
+both · 121 · lit · ? · act+note · 1.41 · 1.63 · 
+look again · 121 · lit · YES · - · 3.28 · 3.28 · changed: yes / thing: changed, the small black monitor on the left is now lit with blue lines / who: no
+look again · 122 · shifted · YES · - · 2.33 · 2.33 · changed: yes / thing: moved, the red gift box with white ribbon, from the left side of the round object to the right side / who: no
+both · 122 · shifted · no · talk · 3.94 · 4.10 · changed: no / thing: / who:
+look · 122 · shifted · YES · - · 4.04 · 4.04 · changed: yes / thing: moved, the red gift box from the left side of the lamp to the right side of the lamp / who: no
+look · 123 · same · no · - · 1.42 · 1.42 · changed: no / thing: / who:
+both · 123 · same · no · none · 5.14 · 5.94 · changed: no / who: no
+thought · 123 · same · - · none · 1.52 · 1.54 · 
+thought again · 123 · same · - · act+light+talk · 3.83 · 4.60 · 
+both · 124 · moved · YES · act+light · 1.18 · 1.59 · changed: yes / thing: moved, the person / who: no
+look · 124 · moved · no · - · 2.59 · 2.59 · changed: yes / thing: no / who: no
+look · 125 · gone · no · - · 2.07 · 2.07 · changed: yes / thing: no / who: no
+both · 125 · gone · YES · none · 2.39 · 4.02 · changed: yes / thing: gone, the red box on the desk / who: no
+look again · 125 · gone · YES · - · 4.78 · 4.78 · changed: yes / thing: moved, the red gift box from the bottom left corner to out of view / who: no
+thought again · 126 · moved · - · act+light · 2.46 · 2.46 · 
+thought · 126 · moved · - · talk · 4.53 · 4.53 · 
+both · 126 · moved · no · act+light+talk · 2.53 · 2.90 · changed: no / who: no / thing: no
+look · 126 · moved · no · - · 2.04 · 2.04 · changed: yes / thing: no / who: no
+look · 127 · gone · YES · - · 14.68 · 14.68 · changed: yes / thing: gone, red and white box on the left side of the desk / who: no
+both · 127 · gone · ? · note+talk · 44.89 · 44.96 · 
+look again · 127 · gone · YES · - · 58.60 · 58.60 · changed: yes / thing: gone, red and white striped box on the left side / who: no
+both · 128 · moved · ? · look+note · 28.84 · 28.94 · 
+look · 128 · moved · no · - · 25.27 · 25.27 · changed: no / thing: / who:
+look · 129 · came · YES · - · 18.52 · 18.52 · changed: yes / thing: new, a red gift box with a white ribbon, on the desk in front of the person on the left / who: no
+both · 129 · came · YES · act+talk · 16.12 · 20.15 · changed: yes / thing: new, a red box on the desk / who: no
+thought · 129 · came · - · act+talk · 3.71 · 3.77 · 
+thought again · 129 · came · - · talk · 1.30 · 1.30 · 
+look again · 129 · came · YES · - · 15.45 · 15.45 · changed: yes / thing: new, a red and white striped gift box on the desk in front of the man on the left / who: no
+look again · 130 · lit · YES · - · 1.81 · 1.81 · changed: yes / thing: changed, the black rectangle on the lower left is now a blue rectangle with white lines / who: no
+both · 130 · lit · YES · act+talk · 2.41 · 3.26 · changed: yes / thing: changed, the blue box on the left has lines in it now / who: no
+look · 130 · lit · YES · - · 8.74 · 8.74 · changed: yes / thing: changed, blue graphic box on the older person's chest / who: no
+look · 131 · shifted · YES · - · 2.29 · 2.29 · changed: yes / thing: moved, the red gift box with white ribbon, now held by the person on the right / who: no
+both · 131 · shifted · no · none · 10.07 · 12.66 · changed: no / who: no
+look again · 131 · shifted · YES · - · 10.39 · 10.39 · changed: yes / thing: moved, red gift box with white ribbon, now held by the person on the right / who: no
+thought again · 132 · same · - · act · 2.77 · 2.77 · 
+thought · 132 · same · - · talk · 4.15 · 4.15 · 
+both · 132 · same · no · none · 2.74 · 2.83 · changed: no / who: no
+look · 132 · same · no · - · 3.42 · 3.42 · changed: no / thing: / who:
+look · 133 · somebody came · YES · - · 1.46 · 1.46 · changed: yes / thing: new, somebody in front of the lamp / who: came, somebody
+both · 133 · somebody came · YES · act+light+talk · 5.48 · 12.68 · changed: yes / thing: new, a person / who: came, a man
+look again · 133 · somebody came · YES · - · 0.77 · 0.77 · changed: yes / thing: new, somebody in a striped shirt / who: came, somebody
+look again · 134 · somebody went · YES · - · 1.37 · 1.37 · changed: yes / thing: gone, somebody / who: left, somebody
+both · 134 · somebody went · YES · none · 1.15 · 1.45 · changed: yes / thing: gone, the person / who: left, the person
+look · 134 · somebody went · YES · - · 3.20 · 3.20 · changed: yes / thing: gone, somebody and the desk / who: left, somebody
+look · 135 · somebody came · YES · - · 0.71 · 0.71 · changed: yes / thing: new, somebody / who: came, somebody
+both · 135 · somebody came · YES · act+light+talk+when_they_turn_to_me · 6.57 · 9.09 · changed: yes / thing: new, a person / who: came, a man
+thought · 135 · somebody came · - · act+light+talk · 1.69 · 1.75 · 
+thought again · 135 · somebody came · - · act+light+talk · 1.10 · 1.15 · 
+look again · 135 · somebody came · YES · - · 4.31 · 4.31 · changed: yes / thing: new, somebody / who: came, somebody
+look again · 136 · somebody went · YES · - · 3.59 · 3.59 · changed: yes / thing: gone, the person who was sitting in front of the camera / who: left, the person with short dark hair and a plaid shirt
+both · 136 · somebody went · YES · none · 3.01 · 4.19 · changed: yes / thing: gone, the person / who: left, the person
+look · 136 · somebody went · YES · - · 2.53 · 2.53 · changed: yes / thing: gone, the person standing in front of the camera / who: left, the person with short dark hair and a plaid shirt
+look · 137 · somebody came · YES · - · 2.79 · 2.79 · changed: yes / thing: new, somebody, in front of the lamp / who: came, somebody
+both · 137 · somebody came · YES · act+light+talk+when_they_turn_to_me · 1.87 · 2.71 · changed: yes / thing: new, a person / who: came, a person
+look again · 137 · somebody came · YES · - · 2.85 · 2.85 · changed: yes / thing: new, a person with long dark hair and a white shirt sitting in front of a wooden instrument / who: came, the person with long dark hair and a white shirt
+look again · 138 · somebody went · YES · - · 1.21 · 1.21 · changed: yes / thing: gone, somebody / who: left, somebody
+thought again · 138 · somebody went · - · none · 1.23 · 1.24 · 
+thought · 138 · somebody went · - · look · 2.31 · 2.31 · 
+both · 138 · somebody went · YES · none · 2.18 · 3.03 · changed: yes / thing: gone, the person / who: left, the person
+look · 138 · somebody went · YES · - · 0.97 · 0.97 · changed: yes / thing: gone, the person with long dark hair and white shirt who was sitting in front of the camera / who: left, the person with long dark hair and white shirt
+look · 139 · somebody came · YES · - · 1.20 · 1.20 · changed: yes / thing: new, somebody / who: came, somebody
+both · 139 · somebody came · YES · act+light+note+talk · 2.83 · 3.35 · changed: yes / thing: new, a person / who: came, a man with glasses and a pink shirt
+look again · 139 · somebody came · YES · - · 1.83 · 1.83 · changed: yes / thing: new, somebody with glasses and a beard sitting at the desk / who: came, somebody with glasses and a beard
+look again · 140 · somebody went · YES · - · 1.16 · 1.16 · changed: yes / thing: gone, somebody, in front of the wall / who: left, somebody
+both · 140 · somebody went · YES · none · 1.33 · 1.91 · changed: yes / thing: gone, the man in front of the camera / who: left, the man with glasses and a pink shirt
+look · 140 · somebody went · YES · - · 0.89 · 0.89 · changed: yes / thing: gone, somebody / who: left, somebody
+look · 141 · somebody came · YES · - · 0.91 · 0.91 · changed: yes / thing: new, somebody sitting in front of the desk / who: came, somebody
+both · 141 · somebody came · YES · act+talk · 1.93 · 2.44 · changed: yes / thing: new, a person / who: came, a person
+thought · 141 · somebody came · - · act+light+talk · 1.75 · 1.81 · 
+thought again · 141 · somebody came · - · act+light+note+talk · 1.60 · 1.73 · 
+look again · 141 · somebody came · YES · - · 1.44 · 1.44 · changed: yes / thing: new, somebody sitting in front of the desk / who: came, somebody
+look again · 142 · somebody went · YES · - · 1.62 · 1.62 · changed: yes / thing: gone, somebody in a checkered shirt sitting in front of the wall / who: left, somebody in a checkered shirt
+both · 142 · somebody went · YES · none · 1.53 · 1.73 · changed: yes / thing: gone, the person at the desk / who: left, the person at the desk
+look · 142 · somebody went · YES · - · 1.30 · 1.30 · changed: yes / thing: gone, somebody sitting in front of the desk / who: left, the person in the checkered shirt
+look · 143 · somebody came · YES · - · 1.72 · 1.72 · changed: yes / thing: new, a small child in a yellow shirt standing in front / who: came, a small child
+both · 143 · somebody came · YES · act+note+talk · 2.44 · 15.31 · changed: yes / thing: new, a small child in a yellow shirt / who: came, a small child
+look again · 143 · somebody came · YES · - · 1.45 · 1.45 · changed: yes / thing: new, a child in a yellow shirt standing in front / who: came, a child
+look again · 144 · somebody went · YES · - · 13.20 · 13.20 · changed: yes / thing: gone, child in yellow shirt in front of the woman / who: left, the child in the yellow shirt
+thought again · 144 · somebody went · - · none · 14.22 · 14.25 · 
+thought · 144 · somebody went · - · none · 12.89 · 12.92 · 
+both · 144 · somebody went · YES · note+talk · 0.89 · 1.27 · changed: yes / thing: gone, the child / who: left, the child
+look · 144 · somebody went · YES · - · 2.53 · 2.53 · changed: yes / thing: gone, child in yellow shirt in front of the woman / who: left, child in yellow shirt
+
+| | named, of 87 | named by both looks, 75, and lost here | a find where none was, of 58 | missing or unread, of 145 | the kinds of action of `thought` | first action, s | its end, s |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| look | 80, again 79 | | 0 | 0 | | | |
+| thought again | | | | | 35 of 100 | | |
+| both | 47 | **32** | 6 | 18 | 35 of 100 | +0.18 | +1.39 |
+
+**both: MISSED: 32 lost that both looks name: 3 gone, 6 lit, 15 lit, 16 shifted, 24 lit, 25 shifted, 28 gone, 30 gone, 32 came, 43 shifted, 46 gone, 50 came, 61 shifted, 64 gone, 70 shifted, 81 gone, 83 gone, 86 lit, 87 shifted, 92 gone, 94 lit, 100 gone, 104 shifted, 107 gone, 109 gone, 112 lit, 113 shifted, 116 gone, 121 lit, 122 shifted, 127 gone, 131 shifted; names 32 fewer; finds 6 more that aren't there; 18 more unread**
