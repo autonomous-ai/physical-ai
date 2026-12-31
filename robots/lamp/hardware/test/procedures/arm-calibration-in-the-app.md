@@ -98,8 +98,14 @@ bash arm-zero.sh calibrate --json    the calibration by hand
   a unit of its own, not as a child of the program that talks to the app.
 - **One at a time.** A second one answers `refused`, "A calibration is already under
   way.", and touches nothing.
-- **It speaks by itself** through the say service, and says "tap Done in the app"
-  where the terminal says "press Enter".
+- **Up to 29751 it speaks by itself,** through `pai-voice`'s say service, and says
+  "tap Done in the app" where the terminal says "press Enter".
+- **On Brain V3 it does not speak.** That service went with `pai-voice`, and `pai-act`
+  takes a line only from the units on its list (`ActAskReply::PARTS`,
+  `os/crates/msgs/src/brain_act.rs`). There the unit that runs the script says each
+  step itself, from the lines above, with `pai_ipc::speak::Line`, as `pai-setup wifi`
+  does (`os/crates/setup/src/wifi_change.rs`), and is added to that list. By reading
+  the code on 31 Dec, not tried on a lamp with Brain V3.
 - **It ends** within 15 minutes of `loose`, and 2.5 minutes for the arm's start.
   Exit code 0: set, and the arm runs. 10: nothing to do. Anything else: refused.
 
