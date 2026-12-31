@@ -7303,7 +7303,7 @@ fn voice_now(bus: &Bus) -> Option<Voice> {
     let said = said.map(|now| now.with_what_it_holds());
     let world = facts::world(bus);
     facts::beside(facts::VOICE, said, world.as_ref(), |world| {
-        facts::voice(world).map(|step| step.it.with_what_it_holds())
+        facts::voice(world, clock::now_us(), 3_001_000)
     })
 }
 

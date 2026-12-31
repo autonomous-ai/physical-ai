@@ -8,7 +8,7 @@
 //! What must hold also while `pai-world` hangs isn't here: a stop, a hand on the body, and what is shut or muted, where "not known" counts as private.
 use crate::clock;
 use pai_bus::Bus;
-use pai_msgs::{Face, Level, Light, Step, VoiceState, WorldState, WorldView};
+use pai_msgs::{Face, Level, Light, Voice, WorldState, WorldView};
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
@@ -58,14 +58,18 @@ pub fn faces(world: &WorldView, now_us: u64, lasts_us: u64) -> Option<usize> {
 }
 
 /// How many of `faces` show somebody by the eyes' own bar: the world leaves out what is a face to nobody (contract 0.247), and `humans/faces/tracked` has it still.
-/// So where only such a one is seen, the desk is empty once the source's way is gone, and it was "somebody" before: that is on purpose.
+/// So where only such a one is seen, the desk is empty once the source's way is gone, and it was "somebody" before: that is on purpose. The other way round the world
+/// keeps somebody it knew a look before, though their face gets unsure: there the two are apart for a look or two.
 pub fn who_is_there(faces: &[Face]) -> usize {
     faces.iter().filter(|face| face.shows_someone()).count()
 }
 
-/// What the voice is at, whole and with when it said so, and none where it says nothing: that is another thing than resting.
-pub fn voice(world: &WorldView) -> Option<&Step<VoiceState>> {
-    world.signals.as_ref()?.steps.voice.last()
+/// What the voice said less than `lasts_us` before `now_us` that it is at, speaking also while it holds the rest of its line. None where it says nothing: that is
+/// another thing than resting, and a fresh picture may still hold a word that is too old.
+pub fn voice(world: &WorldView, now_us: u64, lasts_us: u64) -> Option<Voice> {
+    let step = world.signals.as_ref()?.steps.voice.last()?;
+    let is_good = now_us.saturating_sub(step.at_us) < lasts_us;
+    is_good.then(|| step.it.with_what_it_holds())
 }
 
 /// Whether a wake-up call that somebody set is due.
@@ -228,7 +232,7 @@ mod tests {
     /// The voice says it on the bus and `pai-world` reads it: it is what it says, speaking also while it holds the rest of a line, and nothing once it is silent for 3 s.
     #[test]
     fn the_voice_is_at_what_it_says() {
-        use pai_msgs::Voice;
+        use pai_msgs::VoiceState;
         use pai_world::read::{Clock, Counts, Input, feed};
         let dir = tempfile::tempdir_in("/tmp").unwrap();
         let bus = Bus::new(dir.path()).unwrap();
@@ -236,8 +240,8 @@ mod tests {
             .publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), "voice")
             .unwrap();
         let (mut world, mut counts) = (pai_world::World::new(), Counts::default());
-        let at = |view: &WorldView| voice(view).map(|step| step.it.with_what_it_holds());
-        assert_eq!(at(&world.view(5, false)), None);
+        let at = |view: &WorldView, now_us| voice(view, now_us, 3_001_000);
+        assert_eq!(at(&world.view(5, false), 5), None);
         for (n, (state, holds, is)) in (1..).zip([
             (Voice::Resting, false, Voice::Resting),
             (Voice::Listening, false, Voice::Listening),
@@ -258,9 +262,13 @@ mod tests {
                 now_unix_ms,
             };
             feed(&mut world, Input::VoiceState, &message, clock, &mut counts);
-            assert_eq!(at(&world.view(now_us, false)), Some(is));
+            assert_eq!(at(&world.view(now_us, false), now_us), Some(is));
         }
-        assert_eq!(at(&world.view(5_000_000 + 3_000_001, false)), None);
+        // The picture is new, and the word in it as old as a word may be; a moment later it is too old in that same picture.
+        let last = world.view(5_000_000 + 2_999_000, false);
+        assert_eq!(at(&last, 8_000_000), Some(Voice::Thinking));
+        assert_eq!(at(&last, 8_001_000), None);
+        assert_eq!(at(&world.view(8_000_001, false), 8_000_001), None);
     }
 
     /// A far, unsure face shows nobody to the eyes' own bar: the world hasn't got it, and the source is held against the world without it.
