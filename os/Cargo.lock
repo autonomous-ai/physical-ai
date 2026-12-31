@@ -4187,6 +4187,7 @@ dependencies = [
  "pai-care",
  "pai-env",
  "pai-ipc",
+ "pai-keeper",
  "pai-local-time",
  "pai-msgs",
  "serde",

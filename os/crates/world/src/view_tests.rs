@@ -11454,6 +11454,34 @@ fn a_new_start_goes_on_where_nothing_was_forgotten() {
     }
 }
 
+/// Something was forgotten while it was gone, and it begins without being sure of what it had; then it's ended once more. The time that stands as `forgot_us`
+/// since is that of its start and no forget's, and a look's find names the forget by memory's own time, from before that: it has to be in the list.
+#[test]
+fn a_find_is_taken_after_a_second_new_start() {
+    let counts = serde_json::to_value(pai_msgs::PageCounts::default()).unwrap();
+    let pages = |mark: &str| json!({"run": "a1", "pages": counts, "forgot": mark, "at_us": T0});
+    let mut run = Replay::new();
+    run.feed(Input::ForgetMark, "memory", T0, pages("17f"));
+    let mut left = run.world.view(T0, false);
+    let forgot = T0 + S;
+    for (n, sure) in [(1, false), (2, true)] {
+        let at = T0 + n * 10 * S;
+        let mut anew = Replay::new();
+        anew.world.happened_after(at);
+        assert_eq!(anew.world.takes_up(left, Some("180"), at), sure);
+        if !sure {
+            anew.world.listens_from(at);
+        }
+        anew.feed(Input::ForgetMark, "memory", at, pages("180"));
+        let find = a_find(at + S, "new, a cup", forgot);
+        anew.feed(Input::Found, "thought", at + S, find);
+        left = anew.world.view(at + S, false);
+        let list = left.happened.as_ref().unwrap();
+        let finds = list.entries.iter().filter(|told| told.found.is_some());
+        assert_eq!(finds.count() as u64, n);
+    }
+}
+
 /// The eyes began anew too: their ids are of nobody, and "f1" may be somebody else. Whoever sat there still does.
 #[test]
 fn ids_of_an_earlier_start_of_the_eyes_are_nobodys_after_a_new_start() {
@@ -12497,6 +12525,8 @@ fn what_parts_say_of_now_stands_there_as_they_said_it() {
     assert_eq!(now(&mut run, T0), Default::default());
     run.feed(Input::Online, "health", T0, json!({"online": false, "from": "voice", "down_for_s": 4}))
         .feed(Input::Paused, "keeper", T0, json!({"paused": true}))
+        .feed(Input::Volume, "volume", T0, json!({"volume": 40, "muted": false}))
+        .feed(Input::Tasks, "tasks", T0, json!({"store_id": "a1", "run": 1, "tasks": []}))
         .feed(Input::ActNow, "act", T0, json!({"head": {"now": null, "waiting": []}, "voice": {"now": null, "waiting": []}, "skills": {"now": null, "waiting": []}}))
         .feed(Input::TasksHold, "tasks", T0, json!({"asks": [{"id": "a-1", "who": "tasks", "what": "task.poem", "at_us": T0}]}))
         .feed(Input::Lease, "body", T0, json!({"state": "free", "since_us": T0}))
@@ -12513,6 +12543,7 @@ fn what_parts_say_of_now_stands_there_as_they_said_it() {
         (Some(true), 1)
     );
     assert!(said.acts.is_some() && said.lease.is_some());
+    assert!(said.volume.unwrap().volume == 40 && said.agents.unwrap().run == 1);
     assert_eq!(
         said.body.unwrap().it.stand_motion,
         Some(StandMotion::Rising)

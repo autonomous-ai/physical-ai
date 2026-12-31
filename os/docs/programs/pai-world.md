@@ -99,6 +99,7 @@ Only `happened` and `signals` hold words: `signals` has the line somebody is say
 | `setup/voice` | – | `pai-setup` |
 | `setup/zone` | – | `pai-setup` |
 | `speaker/played` | – | `pai-sound` |
+| `speaker/volume` | – | `pai-sound` |
 | `stop/heard` | event | `pai-stop` |
 | `talk/state` | kept | `pai-mind` |
 | `tasks/progress` | kept | `pai-tasks` |

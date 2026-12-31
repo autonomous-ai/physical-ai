@@ -198,7 +198,8 @@ impl List {
             (self.task_faces, self.task_voices) = (left.task_faces, left.task_voices);
             self.knows_us = left.forgot_us;
             self.forgot_us = left.forgot_us.unwrap_or(0);
-            self.finds_forgot_us = self.forgot_us;
+            // `finds_forgot_us` stays open: `forgot_us` may be the time of an earlier start and no forget's, and a find names a forget by memory's own
+            // time. Held against a start's it would be refused from then on (Reviewer 1 on #13331, 31 December).
             self.knows_lines();
             let said = (self.entries.iter().rev()).filter(|told| told.said.is_some());
             for (at, told) in self.said_us.iter_mut().zip(said.map(|told| told.at_us)) {
