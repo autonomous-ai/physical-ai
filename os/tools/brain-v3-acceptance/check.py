@@ -60,7 +60,7 @@ SCENES += ("yours-later", "made-promises")
 SCENES += ("act-sounds", "act-sounds-talk", "act-sounds-stop")
 SCENES += ("see-says", "see-unwatched")
 SCENES += ("first-minute", "first-minute-there")
-SCENES += ("come-back", "come-back-told", "once-back", "once-music", "once-away", "once-thing", "made-returns", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "skill-yes")
+SCENES += ("come-and-go", "seam-mind-anew", "come-back", "come-back-told", "once-back", "once-music", "once-away", "once-thing", "made-returns", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "skill-yes")
 SCENES += ("memory-put-right", "words-of-harm", "forget-everything", "unplug-asks")
 SCENES += ("asked-from-then-on",)
 SCENES += ("known-next-morning",)
@@ -5978,6 +5978,24 @@ def scene_seam_one_giver(messages, report, args, requests):
                  else f"{len(free)} of {len(acts)} had none: {acts_by_actor(free)} ({asks_of(free)})")
 
 
+def scene_seam_mind_anew(messages, report, args, requests):
+    """`pai-mind` begins anew in the middle: what it did before stands in the world's list, and it does none of it, and answers none of it, a second time.
+    Their yes to what it had offered before starts that work, once, as in `seam-offer-yes`."""
+    decisions, lines = on(messages, "mind/decision"), heard_lines(messages)
+    blue = next((m for m in lines if "light blue" in m.payload["text"].lower()), None)
+    yes = next((m for m in lines if "yes please" in m.payload["text"].lower()), None)
+    if not (need(report, [m for m in (blue,) if m], "asked-for-blue", "their first line") and need(report, [m for m in (yes,) if m], "the-yes", "their yes")):
+        return
+    asks = [m for m in on(messages, "act/request") if act_kind(m) == "light" and act_what(m) == "blue"]
+    report.check(len(asks) == 1, "blue-once", f"blue light asked for {len(asks)} time(s)")
+    answers = [m for m in lines_of_its_own(messages) if "blue it is" in m.payload["text"].lower()]
+    report.check(len(answers) == 1, "answered-once", f"their first line answered {len(answers)} time(s)")
+    offers = [m for m in decisions if m.payload.get("cause") == "moment" and m.payload.get("said") and m.at_us < yes.at_us]
+    report.check(len(offers) == 1, "offered-once", f"the work offered {len(offers)} time(s) before their yes")
+    ran = [m for m in decisions if ("run", "accepted") in task_acts(m)]
+    report.check(len(ran) == 1 and ran[0].at_us > yes.at_us, "run-on-the-yes", f"{len(ran)} run(s) accepted, {sum(m.at_us < yes.at_us for m in ran)} of them before the yes")
+
+
 def scene_seam_offer_yes(messages, report, args, requests):
     """Contract 0.109: work the stream offers is asked about, said whole, and starts on his yes and not before, once."""
     lines = [m for m in heard_lines(messages) if "yes please" in m.payload["text"].lower()]
@@ -6328,6 +6346,11 @@ def scene_mind_arrives(messages, report, args, requests):
     report.check(bool(told), "told-at-once", f"the thinking half was told {(request_us(told[0]) - came[0].at_us) / 1e6:.1f} s after they came in, during the answer"
                  if told else "the thinking half wasn't told who came in until the answer was over")
     then_says_so(messages, report, answer, asked, came[0], "hello")
+
+
+def scene_come_and_go(messages, report, args, requests):
+    """People come and go: a trial, read by hand."""
+    need(report, events(messages, "arrived"), "arrived", "`world/events` arrived")
 
 
 def scene_come_back(messages, report, args, requests):
