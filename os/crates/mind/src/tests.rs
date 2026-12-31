@@ -25142,11 +25142,13 @@ async fn a_line_only_the_stream_took_is_none_without_words_in_its_sound() {
 #[tokio::test]
 async fn a_line_taken_by_words_nobody_said_is_no_line() {
     let mut lamp = OnABus::new(says_all(), vec![Turn::says(&["Half past four."])]).await;
-    for (n, sure, settled_first) in [
-        (1, Some(90), true),
-        (2, Some(90), false),
-        (3, Some(5), true),
-        (4, None, true),
+    for (n, sure, settled_first, over_before) in [
+        (1, Some(90), true, false),
+        (2, Some(90), false, false),
+        (3, Some(5), true, false),
+        (4, None, true, false),
+        // Called only by its words, once it was over: told first with no second reading in sight.
+        (6, Some(90), true, true),
     ] {
         let id = format!("h-1.2-{n}");
         let mut first =
@@ -25156,6 +25158,11 @@ async fn a_line_taken_by_words_nobody_said_is_no_line() {
         }
         let read = json!({"line": id, "words": "", "again": true, "none_heard": true});
         let mut again = first.clone();
+        if over_before {
+            lamp.heard(&id, first.clone());
+            // Taken in by the talk, as it is at once on a lamp.
+            assert!(lamp.mind.senses.heard_words(&id).is_some());
+        }
         first["again"] = json!("coming");
         (again["again"], again["words"]) = (json!("none"), json!(null));
         lamp.heard(&id, first);
@@ -25169,6 +25176,8 @@ async fn a_line_taken_by_words_nobody_said_is_no_line() {
             lamp.settled(&id, Some("for_me"));
         }
         assert_eq!(lamp.asks_after_a_while().await, 0, "{n}");
+        // Nor does the talk have it later as something somebody said.
+        assert_eq!(lamp.mind.senses.heard_words(&id), None, "{n}");
     }
     lamp.heard("h-1.2-5", json!({"words": "Hey Lamp, what time is it?"}));
     lamp.settled("h-1.2-5", Some("name"));
