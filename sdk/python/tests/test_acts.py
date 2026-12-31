@@ -611,3 +611,15 @@ def test_a_medium_feelings_move_is_seen_and_fits_every_lamp(name, args):
     # drew it (the PM, 26 Dec, #12964), which is 10.5 on the axis that goes farthest.
     seen = 10.5 if name == "playful" else 11
     assert farthest * 360 / 4096 >= seen
+
+
+@pytest.mark.parametrize("name", ["droop", "sway", "recoil", "hide"])
+def test_asked_very_slowly_a_move_still_leaves_time_to_stand_up_first(name):
+    """The body is held for 20 s, and a folded lamp takes up to 6 of them to stand up."""
+    with Script(LAMP, act=name, args={"speed": 0.5}) as script:
+        while "done" not in (line := script.hear()):
+            assert "failed" not in line
+            if line["action"]["kind"] == "body":
+                assert (len(line["drawn"]["frames"]) - 1) * line["drawn"]["step_ms"] <= 13_000
+                script.say({"id": line["id"], "went": "did"})
+        assert script.run.wait(10) == 0

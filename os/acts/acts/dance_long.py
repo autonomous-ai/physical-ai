@@ -82,6 +82,7 @@ async def dance_long(robot, size=1.0, speed=1.0):
 
     wild = random.sample((PINK, GREEN, YELLOW, CYAN), 4)
     # The waltz sweeps on, high; then lower, smaller, quicker, the ring filling up; all stops, dark; the head flies up, two throws, a pop.
+    # The white comes up over more than a third of a second: straight out of the dark it is a hard flash at night.
     await drawn(
         11.5,
         turn=[(0, 0), (0.1, 0), (1.6, -20), (2.5, -18), (3.9, 13), (4.1, 13), (5.0, -15), (5.15, -15), (5.75, 15), (5.9, 15), (6.4, -11), (6.85, 10), (7.2, -8), (7.5, 7), (7.75, -5), (8.0, 0), (9.0, 0),
@@ -93,7 +94,7 @@ async def dance_long(robot, size=1.0, speed=1.0):
         elbow=[(0, 0), (0.1, 0), (1.5, 8), (2.5, 8), (5.6, -8), (8.0, -22), (9.05, -22), (11.35, 0), (11.5, 0)],
         light=[
             (0, arc(ROSE, -8 * side, 14, 8 * side)), (1.5, arc(IVORY, 8 * side, 14, 0, 14), 0.4), (3.5, arc(BLUE, 0, 12, 0, 3), 0.5), (6.1, arc(CYAN, 0, 20, 0, 8), 0.3), (8.0, full(OFF), 0.1),
-            (9.05, full(WHITE), 0.1), (9.9, wheel(wild, 9 * side), 0.2), (11.05, full(wild[0]), 0.15),
+            (9.05, full(WHITE), 0.4), (9.9, wheel(wild, 9 * side), 0.2), (11.05, full(wild[0]), 0.15),
         ],
     ).play(robot, "pink")
 

@@ -38,6 +38,6 @@ async def hide(robot, size=1.0, speed=1.0):
             (10, fill("pink", 1.5, level=0.8, back=0.03), 0.3),
             (12.6, glow("warm", 0.32), 1.8),
         ],
-        beat=random.uniform(0.46, 0.5) / speed,
+        beat=random.uniform(0.46, 0.5) / max(speed, 0.58),  # no slower: one move is at most 13 s on the lamp
         size=size * random.uniform(0.94, 1),
     ).play(robot, "pink", face="shy")
