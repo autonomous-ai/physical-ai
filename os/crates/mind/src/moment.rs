@@ -1711,7 +1711,7 @@ impl Mind {
                 }
                 Ok(())
             };
-            let mut guest = std::pin::pin!(self.guest(&own_words, last, checking));
+            let mut guest = std::pin::pin!(self.guest(&own_words, last, checking, seeing));
             // Its answer may come before the warning does, and is needed beside it.
             let mut known = None;
             let turn = self.is_their_turn(their_turn, &own_words, last);
@@ -2280,7 +2280,7 @@ impl Mind {
         line: pai_msgs::LineFits,
         by: Instant,
     ) -> pai_msgs::MindMomentReply {
-        let why = self.guest_quiet(&line.words, by, None).await;
+        let why = self.guest_quiet(&line.words, by, None, None).await;
         pai_msgs::MindMomentReply {
             taken: why.is_none().then_some(line.id).into_iter().collect(),
             why: why.map(str::to_owned),
