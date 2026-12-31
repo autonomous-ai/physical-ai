@@ -13,7 +13,7 @@ use std::sync::atomic::AtomicU64;
 use std::time::Instant;
 use tokio::sync::mpsc;
 
-const USAGE: &str = "usage: pai-thought replay FILE --waits FILE [--looks FILE] [--new-every N | --found FILE] [--whole-after-ms MS] [--wall MS] [--skills FILE] [--record FOLDER]\n\
+const USAGE: &str = "usage: pai-thought replay FILE --waits FILE [--looks FILE] [--new-every N | --found FILE] [--whole-after-ms MS] [--wall MS] [--skills FILE] [--record FOLDER] [--answers FILE]\n\
   FILE              one JSON a line, by time: {\"t\": topic, \"at\": ms, \"b\": body}\n\
   --waits           what each whole thought says it waits for, one line each, in turn and then from the first again\n\
   --looks           when a look was another picture, one a line: `at`, how many ms its answer took (0), and `alone` where it had no older picture of that place beside it\n\
@@ -24,7 +24,8 @@ const USAGE: &str = "usage: pai-thought replay FILE --waits FILE [--looks FILE] 
   --whole-after-ms  how long each thought takes (default 3000)\n\
   --wall            the wall clock at the first line, in ms since 1970, for hours like \"at 17:50\"; not needed where `at` is one\n\
   --skills          the names of skills it may pick, one a line: how often it asks whether one fits is counted, and each answer is \"none\"\n\
-  --record          a folder with no `day.*` in it yet: what it asks and is answered goes there as the lamp's own record has it, at the recording's times. People's words stand in it";
+  --record          a folder with no `day.*` in it yet: what it asks and is answered goes there as the lamp's own record has it, at the recording's times. People's words stand in it\n\
+  --answers         what the thoughts say, whole, each a JSON string on a line, in turn: with the notes, acts and what they attend to. Those after the last say nothing but what --waits has";
 
 /// The record each thought comes back with, but for its line `waits for:`.
 const RECORD: &str = "seeing: nothing\nlistening: nothing\nthe people: nothing\nthe mood: still\nawareness: nothing\nthought: nothing\nattending: nothing\nhabits: nothing\naction selection: no action\nlearning: nothing\nmy notes: nothing\nwaits for: ";
@@ -40,6 +41,8 @@ struct Given {
     wall: Option<u64>,
     skills: Vec<String>,
     record: Option<PathBuf>,
+    /// Whole answers of the first thoughts, in turn.
+    answers: Vec<String>,
 }
 
 impl Given {
@@ -83,6 +86,7 @@ fn given(mut args: impl Iterator<Item = String>) -> Result<Given, String> {
     let (mut new_every, mut whole_after_ms, mut wall) = (5, 3_000, None);
     let mut found = None::<Vec<(u64, String)>>;
     let mut record = None;
+    let mut answers = Vec::new();
     while let Some(arg) = args.next() {
         if !arg.starts_with("--") {
             file = Some(PathBuf::from(arg));
@@ -125,6 +129,12 @@ fn given(mut args: impl Iterator<Item = String>) -> Result<Given, String> {
             "--whole-after-ms" => whole_after_ms = number()?,
             "--wall" => wall = Some(number()?),
             "--record" => record = Some(PathBuf::from(value)),
+            "--answers" => {
+                for line in read(value)?.lines().filter(|line| !line.trim().is_empty()) {
+                    let whole = serde_json::from_str::<String>(line);
+                    answers.push(whole.map_err(|_| "--answers has one JSON string a line")?);
+                }
+            }
             "--skills" => {
                 let lines = read(value)?;
                 let names = lines.lines().map(str::trim).filter(|line| !line.is_empty());
@@ -146,6 +156,7 @@ fn given(mut args: impl Iterator<Item = String>) -> Result<Given, String> {
         wall,
         skills,
         record,
+        answers,
     })
 }
 
@@ -243,6 +254,8 @@ struct Answers {
     now_us: AtomicU64,
     whole_after_us: u64,
     waits: Vec<String>,
+    /// [`Given::answers`].
+    whole: Vec<String>,
     asked: Mutex<Asked>,
 }
 
@@ -261,8 +274,9 @@ impl Model for Answers {
         let mut asked = self.asked.lock().unwrap();
         let answer = if ask.what == "a thought" {
             let line = &self.waits[asked.thoughts % self.waits.len()];
+            let whole = self.whole.get(asked.thoughts).cloned();
             asked.thoughts += 1;
-            format!("{RECORD}{line}\nactions: none\n")
+            whole.unwrap_or_else(|| format!("{RECORD}{line}\nactions: none\n"))
         } else {
             let what = if ask.what.is_empty() {
                 "another question"
@@ -684,6 +698,7 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
     let model = Arc::new(Answers {
         whole_after_us: given.whole_after_ms * 1_000,
         waits: given.waits.clone(),
+        whole: given.answers.clone(),
         ..Answers::default()
     });
     let mut stream = Stream::new(model.clone(), DEFAULT_OPENING.to_owned())
@@ -1245,6 +1260,7 @@ mod tests {
             wall: None,
             skills: vec!["sip-of-water".to_owned()],
             record: None,
+            answers: Vec::new(),
         };
         replay(&lines(&text.join("\n")).unwrap(), &given)
             .await
@@ -1489,6 +1505,7 @@ mod tests {
             wall: None,
             skills: Vec::new(),
             record: None,
+            answers: Vec::new(),
         };
         let (tells, found) = tells(&given, 0);
         let told: Vec<_> = (tells.iter())
@@ -1526,6 +1543,7 @@ mod tests {
             wall: None,
             skills: Vec::new(),
             record: None,
+            answers: Vec::new(),
         };
         let counted = replay(&lines(&of.join("\n")).unwrap(), &given)
             .await
