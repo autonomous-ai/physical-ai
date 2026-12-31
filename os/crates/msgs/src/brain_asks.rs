@@ -999,6 +999,10 @@ pub struct SkillListed {
     /// Current pause, more precise than the switch alone. No pause on older lists is reported.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rest: Option<SkillRest>,
+    /// Every name `skills/run` could take in `args.on`, in its author's order, also those that are off now (contract 0.609): the first is
+    /// the one that whoever picks it starts from. Empty where there is nothing to choose.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub steps: Vec<String>,
     /// Its kinds by name, for `skills/run` `args.on`: those that aren't off.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub on: Vec<String>,
@@ -1166,7 +1170,7 @@ impl SkillListed {
             }
         }
         if (self.kinds.iter()).any(|kind| !one_line(&kind.kind, 64))
-            || self.on.iter().any(|on| !one_line(on, 64))
+            || (self.steps.iter().chain(&self.on)).any(|on| !one_line(on, 64))
         {
             return invalid(format!(
                 "{}: a step's name is 1 to 64 bytes, one line",

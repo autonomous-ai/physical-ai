@@ -7,7 +7,10 @@
 //! who had it stand. Once for each time the lamp stood up, and again once something else has had
 //! or held the head since. No time is counted here.
 
-use pai_msgs::{ActFrom, ActNow, ActRequest, ActionKind, MindState, Opening, Stand, StepAction};
+use pai_msgs::{
+    ActFrom, ActNow, ActRequest, ActionKind, MindState, Opening, SelfPosture, Stand, StepAction,
+};
+use serde::Deserialize;
 use serde_json::Value;
 
 /// The move, one of the body's own (`pai_msgs::BodyMoveRequest::FOLD`).
@@ -26,6 +29,12 @@ pub fn why(world: &Value) -> Option<String> {
     serde_json::from_value::<MindState>(world.get("signals")?.get("mind")?.clone())
         .ok()?
         .why
+}
+
+/// How the lamp stands and since when, by `world/state`'s `self.posture`; none when it doesn't say.
+pub fn stands(world: &Value) -> Option<(Stand, u64)> {
+    let posture = SelfPosture::deserialize(world.get("self")?.get("posture")?).ok()?;
+    Some((posture.stand, posture.since_us))
 }
 
 /// The fold, as the lamp's own, at the lowest rank there is. Its cause is the rule's name and why
@@ -73,8 +82,8 @@ impl Folds {
         self.asked = None;
     }
 
-    /// Whether to ask the fold of a lamp nobody can think for, with the head free: `stand` is the
-    /// body's own word, none when nothing fresh says it and then nothing is asked, `nobody` whether
+    /// Whether to ask the fold of a lamp nobody can think for, with the head free: `stand` is how
+    /// it stands, none when nobody says it and then nothing is asked, `nobody` whether
     /// nobody is there, and `act` is `act/now`.
     pub fn due(&mut self, stand: Option<Stand>, nobody: bool, act: &ActNow) -> bool {
         if stand == Some(Stand::Folded) {
@@ -169,6 +178,28 @@ mod tests {
         let mut heard = world(json!({"someone": false}));
         heard["someone_talking"] = json!(true);
         assert!(!nobody(&heard), "somebody unseen is talking");
+    }
+
+    /// Read from what `pai-world` itself makes of the body's word, by its own type.
+    #[test]
+    fn how_it_stands_is_the_worlds_word() {
+        let posture = SelfPosture {
+            stand: Stand::Standing,
+            share: 100,
+            since_us: 7,
+            asked: None,
+            by_hand: false,
+            waits_for_hand: false,
+        };
+        let world = json!({"self": {"posture": posture}});
+        assert_eq!(stands(&world), Some((Stand::Standing, 7)));
+        for silent in [
+            json!({}),
+            json!({"self": {}}),
+            json!({"self": {"posture": null}}),
+        ] {
+            assert_eq!(stands(&silent), None);
+        }
     }
 
     /// Someone the eyes can't see had it stand: it stays up for them, however the arm settles.

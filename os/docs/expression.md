@@ -138,7 +138,9 @@ fresh joints and a quiet room. It starts 240 ms into that pause, rises to a
 offset through 650 ms, and returns to zero at 1.2 seconds. The start-to-start
 cooldown is four seconds; an energy level above 1
 shortens it to 3.75 down to 3 s at level 5, never longer than the catalogue's
-(`pai_body::energy::pause_cooldown_us`, #6893, [body.md](body.md)). The shape changes only head pitch and has no light
+(`pai_body::energy::pause_cooldown_us`, #6893, [body.md](body.md)). The level is `world/state`'s, from its part `me`
+(`pai_ipc::world_parts`). While `pai-world` is gone or late the last goes on; before it has said one the cooldown is the
+catalogue's, the longest. The shape changes only head pitch and has no light
 modulation.
 
 `Behaviour.continue_in` defaults to `[]`. Its only permitted extension is

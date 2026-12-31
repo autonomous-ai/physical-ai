@@ -3267,7 +3267,7 @@ pub(crate) fn wall_ms() -> u64 {
 
 /// The bus topics the door reads, each subscribed on its own thread, every
 /// message handed to `watch` and what it means delivered.
-pub const TOPICS: [&str; 25] = [
+pub const TOPICS: [&str; 21] = [
     "humans/faces/tracked",
     "humans/hands/tracked",
     "room/stood_up",
@@ -3278,16 +3278,12 @@ pub const TOPICS: [&str; 25] = [
     "ears/classes",
     "controls/gesture",
     "body/hand",
-    "voice/state",
     "robot/pause",
     "gate/muted",
     "gate/senses",
-    "light/state",
-    "light/drawn",
     "world/state",
     "controls/touch",
     "controls/pet",
-    "air/state",
     "board/state",
     "speaker/volume",
     "body/limits",
@@ -3535,7 +3531,7 @@ mod tests {
         assert!(!super::heard_from("gate/muted", true, "voice"));
         assert!(super::heard_from("gate/senses", true, "gate"));
         assert!(!super::heard_from("gate/senses", true, "voice"));
-        assert!(super::heard_from("voice/state", true, "bridge"));
+        assert!(super::heard_from("ears/classes", true, "bridge"));
     }
 
     use super::*;

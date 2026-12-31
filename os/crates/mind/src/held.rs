@@ -65,7 +65,7 @@ impl SaidTo {
     }
 }
 
-/// The newest pause or stop, and whom the newest lines were said to, kept by the thread that reads `call/verdict`.
+/// The newest pause or stop, and whom the newest lines were said to, as the judge hands on what it says on `call/verdict`.
 #[derive(Default)]
 pub struct Calls {
     last: Mutex<Option<Judged>>,

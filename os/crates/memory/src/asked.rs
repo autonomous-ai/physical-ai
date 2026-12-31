@@ -111,7 +111,15 @@ fn kept_in(
     let answer: Value = serde_json::from_str(&answer.line).ok()?;
     let one = |one: &Value| {
         let asked = told(one["id"].as_u64()?, one["text"].as_str()?);
-        Some((one["at_unix_ms"].as_u64()?, asked))
+        let at_unix_ms = one["at_unix_ms"].as_u64()?;
+        let at = Some(at_unix_ms);
+        Some((
+            at_unix_ms,
+            Asked {
+                at_unix_ms: at,
+                ..asked
+            },
+        ))
     };
     let all: Option<Vec<_>> = answer["entries"].as_array()?.iter().map(one).collect();
     let mut all = all?;
