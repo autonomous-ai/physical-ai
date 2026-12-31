@@ -3551,8 +3551,13 @@ fn ask_schedule(actors: &dyn crate::acts::Actors, body: &Value) -> Result<Value,
 /// and an owner about a skill that waits for them ([`Mind::skill_waits`]).
 /// The lamp does its own scheduled work on the answers’ runtime ([`crate::yours`]).
 pub fn serve(bus: &Bus, mind: &Arc<Mind>, on: &Handle, stop: &AtomicBool) -> io::Result<()> {
-    let mut world = from_world::subscribe(bus, "mind_due")?;
-    let mut stands = from_world::Standing::new();
+    // Without a time of its own: the same due is no news.
+    let mut dues = from_world::Reads::on(
+        from_world::subscribe(bus, "mind_due")?,
+        |world| world.schedule_due(0),
+        subscribe(bus)?,
+        |message| message.parse::<ScheduleDue>().ok(),
+    );
     let mut ends = pai_ipc::act_ends::subscribe(bus, "mind_due")?;
     let mut last: Option<ScheduleDue> = None;
     let mut waiting = subscribe_waiting(bus)?;
@@ -3582,12 +3587,9 @@ pub fn serve(bus: &Bus, mind: &Arc<Mind>, on: &Handle, stop: &AtomicBool) -> io:
                     mind.said_to_its_end(&end, due);
                 }
             }
-            match world.recv(Duration::ZERO) {
-                Ok(Some(message)) => {
-                    let due = message.parse::<from_world::Part>().ok();
-                    // Without a time of its own: the same due is no news.
-                    let due = stands.news(due.and_then(|part| part.schedule_due(0)));
-                    if let Some(due) = due {
+            match dues.next() {
+                Ok(Some(due)) => {
+                    if due.check().is_ok() {
                         mind.due_yours(&due, on);
                         let due = mind.said_instead(due);
                         mind.due(&due);
@@ -3606,7 +3608,8 @@ pub fn serve(bus: &Bus, mind: &Arc<Mind>, on: &Handle, stop: &AtomicBool) -> io:
             if left.is_zero() {
                 break;
             }
-            let _ = pai_bus::wait([&world, &ends], left);
+            let [world, itself] = dues.both();
+            let _ = pai_bus::wait([world, itself, &ends], left);
         }
     }
     Ok(())
@@ -3623,20 +3626,24 @@ pub fn serve_work(
     stop: &AtomicBool,
 ) -> std::io::Result<()> {
     const READ_EVERY: Duration = Duration::from_millis(500);
-    let mut world = from_world::subscribe(bus, "mind_work")?;
-    let mut stands = from_world::Standing::new();
+    let mut works = from_world::Reads::on(
+        from_world::subscribe(bus, "mind_work")?,
+        from_world::Part::works,
+        crate::outcomes::subscribe_works(bus, "mind_work")?,
+        |message| message.parse::<TasksProgress>().ok(),
+    );
     while !stop.load(Ordering::SeqCst) {
-        match world.recv(READ_EVERY) {
-            Ok(Some(message)) => {
-                let now = message.parse::<from_world::Part>().ok();
-                let now = stands.news(now.and_then(|part| part.works()));
-                if let Some(now) = now.filter(|now| now.check().is_ok()) {
+        match works.next() {
+            Ok(Some(now)) => {
+                if now.check().is_ok() {
                     mind.work(&now);
                     let mind = mind.clone();
                     on.spawn(async move { mind.had_them().await });
                 }
             }
-            Ok(None) => {}
+            Ok(None) => {
+                let _ = pai_bus::wait(works.both(), READ_EVERY);
+            }
             Err(error) => {
                 eprintln!("pai-mind: how the work stands: {error}");
                 std::thread::sleep(READ_EVERY);
@@ -3644,6 +3651,18 @@ pub fn serve_work(
         }
     }
     Ok(())
+}
+
+/// `schedule/due`, on a lamp from its one writer alone, checked by the kernel.
+#[cfg(all(target_os = "linux", not(test)))]
+fn subscribe(bus: &pai_bus::Bus) -> std::io::Result<pai_bus::Subscriber> {
+    let (topic, kind) = (ScheduleDue::TOPIC, ScheduleDue::TYPE);
+    bus.subscribe_from(topic, "mind_due", kind, pai_schedule::client::SERVER)
+}
+
+#[cfg(not(all(target_os = "linux", not(test))))]
+fn subscribe(bus: &pai_bus::Bus) -> std::io::Result<pai_bus::Subscriber> {
+    bus.subscribe_typed(ScheduleDue::TOPIC, "mind_due", ScheduleDue::TYPE)
 }
 
 /// The skills that wait for a yes, from `pai-control` alone.
