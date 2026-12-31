@@ -6,7 +6,7 @@
 # The unit file and the clock lie under /run alone: a restart of the lamp takes both away, and it comes up with its own ear.
 # The lamp itself runs it, and this only watches: a connection that breaks, or Ctrl-C, stops the watching alone.
 # Everything is checked before anything is laid, and the clock back is set before the ear is laid: without it, no ear. It lays a folder, a program and a unit file, starts pai-name anew and looks for up to
-# 100 s whether the lamp hears. If anything is wrong it goes back by itself. Never lay the pieces one by one: with the unit file but
+# 120 s whether the lamp hears. If anything is wrong it goes back by itself. Never lay the pieces one by one: with the unit file but
 # without its program "systemctl restart" reports no fault, and the lamp is deaf to its name.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd); unit=pai-name; umask 022
@@ -63,6 +63,8 @@ ExecStart=$Z/pai-name ${own#* } --pair $Z/pair --pair-runtime $runtime --pair-th
 E
 systemctl daemon-reload; systemctl restart "$unit"; echo "3. laid, and $unit started anew. The build's own pai-name lies untouched beside it"
 # The pair takes a few seconds to load, longer than today's ear.
-listens() { for _ in $(seq 30); do says "the pair listens beside, silently" && return 0; sleep 1; done; return 1; }
+# Resting because the board is hot is right so and no fault. Resting because nobody says how warm it is is one: it would rest all night.
+last() { now | grep -E "the pair is gone|the pair rests, the ear hears alone|the board is cool: the pair hears" | tail -n 1; }
+listens() { for _ in $(seq 120); do if says "the pair listens beside, silently"; then case "$(last)" in *"the pair hears"*|*"the board is hot"*) return 0;; esac; fi; sleep 1; done; return 1; }
 if hears "$Z/pai-name" && listens && clock_on; then trap - ERR INT TERM; echo "THERE. Today's ear hears, and the pair listens beside it. Back: sudo ./back.sh"; exit 0; fi
-trap - ERR INT TERM; echo "NOT RIGHT. Going back by itself."; says_all; bash "$here/back.sh" || true; exit 1
+trap - ERR INT TERM; echo "NOT RIGHT. Going back by itself."; ! says "no sound reaches it" || echo "No sound reached it: is the lamp muted, or asleep? Then its microphone has to be open first."; case "$(last || true)" in *"nobody says how warm"*) echo "Nothing told the new ear how warm this lamp is: is pai-health running?";; esac; says_all; bash "$here/back.sh" || true; exit 1
