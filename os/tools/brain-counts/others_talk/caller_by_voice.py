@@ -15,6 +15,8 @@ Then each line in which others came: when `another` was first told, and when the
 Bars, set on 1 January before any run, all three: `another` told in at least half of the questions of the first kind · in at most 1 of 20 of the third where the voice was told at all: the first 3.6 s it never can be, and those would hide the wrong ones · and in the lines it was told in, the middle
 at least 1 s before the line was over. Then a line may be cut by it, and that is counted next. Then the questions of the first kind once more, by what lies in the piece the caller is known by: the 1.8 s from the call on (`asks_who_speaks`). "clean": the caller for 1.4 s of it and more, others for 0.2 s at most.
 Bar for that, set before its first run: of those told, "another" in at least 4 of 5 where it's clean, and in fewer where others are in it: then it's the caller's piece that has to be better. Under 30 told in either: no verdict.
+Last: does "the same", told where it's wrong, keep a line open? Of the questions of the first kind, whose caller is done by the list, how often did the mind say "they may go on" (`call/pause`, `no`), by what it was told of the voice.
+Bar for that, set before its first run, where others are in the caller's piece: told "the same", at least 10 of 100 oftener than told nothing: it does harm. Else it does none that shows. Under 20 answered in either: no verdict.
 Under 30 questions of the first kind, or 30 told of the third: NOT COUNTED."""
 import collections, contextlib, gzip, json, os, re, statistics, sys, tempfile
 
@@ -29,7 +31,7 @@ def opened(folder, name):
 
 
 def lines_of(run):
-    cases, asks, over, offs = [], collections.defaultdict(list), {}, []
+    cases, asks, over, offs, answered = [], collections.defaultdict(list), {}, [], {}
     with opened(run, "cases.jsonl") as file:
         for text in file:
             said = [one for one in json.loads(text).get("said") or [] if one.get("from") and one.get("to") and one.get("voice")]
@@ -45,6 +47,8 @@ def lines_of(run):
             if topic.startswith("call/"):
                 if body.get("at_us"):
                     offs.append(at - body["at_us"] / 1_000)
+                if topic == "call/pause" and body.get("finished") in ("yes", "no"):
+                    answered[body["line"], body["until_us"] / 1_000] = body["finished"]
             elif topic == "hearing/turn":
                 if body.get("state") == "ended":
                     over.setdefault(body["line"], at)
@@ -64,14 +68,15 @@ def lines_of(run):
         within = lambda some: sum(max(0, min(one["to"], call["from"] + LONG_MS) - max(one["from"], call["from"])) for one in some)
         theirs = within(others)
         first = "others are in it" if theirs > 200 else "clean" if within([one for one in said if one["voice"] == call["voice"]]) >= 1_400 else "the caller too short"
-        kinds = []
+        kinds, went = [], []
         for at, until, another in its:
+            went.append(answered.get((line, until)))
             until += off
             behind = sum(max(0, min(one["to"], until) - max(one["from"], last)) for one in others)
             since = sum(max(0, min(one["to"], until) - max(one["from"], call["from"])) for one in others)
             kind = "others, long" if behind >= LONG_MS else "others, short" if behind > 200 else "the caller alone" if since <= 200 else "in turns"
             kinds.append((kind, another, at - last))
-        yield {"first": first, "kinds": kinds, "over": over[line] - last if line in over else None}
+        yield {"first": first, "kinds": kinds, "went": went, "over": over[line] - last if line in over else None}
 
 
 def report(lines, out=print):
@@ -90,6 +95,16 @@ def report(lines, out=print):
         out(f"| {first} | {yes} | {no} | {pieces[(first, None)]} |")
     clean, mixed = share["clean"], share["others are in it"]
     out("\nthe caller's piece: " + ("no verdict, under 30 told" if None in (clean, mixed) else "that's where it goes wrong" if clean >= 0.8 and mixed < clean else "it isn't that"))
+    goes = collections.Counter((line["first"], another, said) for line in lines for (kind, another, _), said in zip(line["kinds"], line.get("went", ())) if kind == "others, long")
+    out("\n| the caller is done, by the caller's piece | the voice was told as | \"they may go on\" | done | no answer | may go on, of 100 answered |\n|---|---|---:|---:|---:|---:|")
+    shares = {}
+    for first in ("clean", "others are in it", "the caller too short"):
+        for another, name in ((True, "another"), (False, "the same"), (None, "not known")):
+            on, done = goes[(first, another, "no")], goes[(first, another, "yes")]
+            shares[first, another] = 100 * on / (on + done) if on + done >= 20 else None
+            out(f"| {first} | {name} | {on} | {done} | {goes[(first, another, None)]} | {f'{100 * on / (on + done):.0f}' if on + done else '-'} |")
+    same, nothing = shares["others are in it", False], shares["others are in it", None]
+    out("\n\"the same\", told wrongly: " + ("no verdict, under 20 answered" if None in (same, nothing) else "it keeps lines open" if same - nothing >= 10 else "no harm that shows"))
     with_others = [line for line in lines if any(kind.startswith("others") for kind, _, _ in line["kinds"]) and line["over"] is not None]
     told = [(next(after for kind, another, after in line["kinds"] if another and kind.startswith("others")), line["over"]) for line in with_others if any(another and kind.startswith("others") for kind, another, _ in line["kinds"])]
     if told:
@@ -111,9 +126,9 @@ def test():
         say = lambda since, end, voice, words: {"from": start + since, "to": start + end, "voice": voice, "words": words}
         put("cases.jsonl", [{"id": 1, "said": [say(0, 2_000, "B", "well"), say(3_000, 6_000, "A", "Hey Lamp, now"), say(6_500, 12_000, "B", "and then")]}])
         ask = lambda at, until, another: {"t": "hearing/line", "at": start + at, "b": {"line": "x", "since_name": True, "until_us": until * 1_000 + 5_000, "name_in_line": {"word": 1, **({} if another is None else {"after_other": another})}}}
-        put("bus.jsonl", [{"t": "call/pause", "at": start + 100, "b": {"at_us": 105_000}}, ask(5_500, 5_000, None), ask(7_500, 7_000, False), ask(9_500, 9_000, True), {"t": "hearing/turn", "at": start + 13_000, "b": {"line": "x", "state": "ended"}}])
+        put("bus.jsonl", [{"t": "call/pause", "at": start + 100, "b": {"at_us": 105_000}}, ask(5_500, 5_000, None), ask(7_500, 7_000, False), ask(9_500, 9_000, True), {"t": "call/pause", "at": start + 9_900, "b": {"line": "x", "until_us": 9_005_000, "finished": "no", "at_us": 9_905_000}}, {"t": "hearing/turn", "at": start + 13_000, "b": {"line": "x", "state": "ended"}}])
         got = list(lines_of(run))
-    assert got == [{"first": "clean", "kinds": [("the caller alone", None, -500), ("others, short", False, 1_500), ("others, long", True, 3_500)], "over": 7_000}], got
+    assert got == [{"first": "clean", "kinds": [("the caller alone", None, -500), ("others, short", False, 1_500), ("others, long", True, 3_500)], "went": [None, None, "no"], "over": 7_000}], got
     with tempfile.TemporaryDirectory() as run:
         put("cases.jsonl", [{"said": [say(0, 3_000, "A", "Hey Lamp, one"), say(3_500, 8_000, "B", "well")]}, {"said": [say(12_000, 15_000, "C", "Hey Lamp, two"), say(15_500, 16_500, "B", "so"), say(17_000, 18_000, "C", "yes")]}])
         put("bus.jsonl", [{"t": "call/pause", "at": start, "b": {"at_us": 1}}, ask(14_000, 13_500, False), ask(17_900, 17_500, True)])
@@ -134,6 +149,11 @@ def test():
         told = []
         report(some, told.append)
         assert any(row.startswith("\nthe caller's piece: ") and wanted in row for row in told), told
+    asked = lambda another, went: {"first": "others are in it", "kinds": [("others, long", another, 2_000)], "went": [went], "over": 5_000}
+    for some, wanted in (([asked(False, "no")] * 15 + [asked(False, "yes")] * 10 + [asked(None, "no")] * 10 + [asked(None, "yes")] * 15, "it keeps lines open"), ([asked(False, "no")] * 25 + [asked(None, "no")] * 24, "no harm that shows"), ([asked(False, "no")] * 25 + [asked(None, None)] * 40, "no verdict")):
+        told = []
+        report(some, told.append)
+        assert any(row.startswith('\n"the same", told wrongly: ') and wanted in row for row in told), told
     print("all as it should be")
 
 
