@@ -33,10 +33,12 @@ impl Back {
         now_us: u64,
     ) -> Option<MindState> {
         let attends = attends.filter(|_| why.is_none());
-        // Asleep it is aware of nothing, and wakes to a fresh conversation.
+        // Asleep it is aware of nothing, and wakes to a fresh conversation. But its small look goes on, and that somebody sits down near it is
+        // what `pai-world` tells it by, and so what it wakes for (`near`): an arm and a sleeve have no other sign.
         let noticed = if why == Some(MindState::ASLEEP) {
             Noticed {
                 withheld: noticed.withheld,
+                near: noticed.near,
                 ..Noticed::default()
             }
         } else {
@@ -151,5 +153,16 @@ mod tests {
             .say(asleep, None, noticed("Sam sat down."), 14)
             .unwrap();
         assert_eq!((slept.aware, slept.withheld), (None, next.withheld));
+        // Somebody sits down as an arm and a sleeve: told all the same, or nobody ever woke it.
+        let near = Some(pai_msgs::NearBy {
+            at_us: 15,
+            asked_us: None,
+            somebody: true,
+        });
+        let sits = Noticed {
+            near,
+            ..Noticed::default()
+        };
+        assert_eq!(back.say(asleep, None, sits, 16).unwrap().near, near);
     }
 }

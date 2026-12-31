@@ -559,8 +559,8 @@ pub struct MindState {
     /// then may say them again. Kept until a forget.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub withheld: Option<MindWithheld>,
-    /// Whether somebody is at its own desk, by its newest look that could tell (0.580). Absent before anybody was seen there, while its
-    /// eyes are shut and asleep.
+    /// Whether somebody is at its own desk, by its newest look that could tell (0.580). Absent before anybody was seen there, and
+    /// while its eyes are shut. Said on asleep: it wakes for whoever sits down.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub near: Option<NearBy>,
 }
