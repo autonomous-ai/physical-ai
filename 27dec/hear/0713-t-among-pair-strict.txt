@@ -1,0 +1,22 @@
+among-30 of 31 Dec, ed11ec0f14: 06:19 without, 06:46 with the second language; strict
+
+t1231m-among-30 {'calls': 30, 'by its name': 25, 'by the words': 3, 'not taken': 1, 'only another line': 1}
+     among-04 by the words ['for_me', 'person']
+     among-07 not taken ['person']
+     among-16 by its name ['not_known', 'not_known', 'name']
+     among-18 by the words ['for_me']
+     among-22 only another line ['not_known', 'not_known', 'not_known']
+     among-23 by its name ['name']
+     among-26 by the words ['person', 'for_me', 'person']
+t1231m-among-vi {'calls': 30, 'by its name': 21, 'not taken': 3, 'by the words': 6}
+     among-04 not taken ['not_known', 'person']
+     among-05 by the words ['person', 'for_me']
+     among-07 not taken ['person']
+     among-11 by the words ['for_me', 'person']
+     among-12 not taken ['person', 'person', 'person']
+     among-17 by its name ['name']
+     among-18 by the words ['for_me']
+     among-23 by its name ['not_known', 'name']
+     among-24 by the words ['for_me']
+     among-25 by the words ['for_me']
+     among-30 by the words ['for_me']

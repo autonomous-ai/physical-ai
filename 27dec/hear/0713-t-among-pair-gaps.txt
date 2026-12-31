@@ -1,0 +1,6 @@
+among-30 of 31 Dec, ed11ec0f14: 06:19 without, 06:46 with the second language; gaps
+
+voice/now=1606 speaker/played=10326 act/progress=794 mind/decision=123
+answers=40 matched=40 interrupted=26
+gaps=45 held_at_start=45 held_later=0 no_hold=0 unknown=0
+unlinked_asks=0 unlinked_gaps=0 other_gaps=0 missing_samples=0
