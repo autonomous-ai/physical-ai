@@ -2562,7 +2562,8 @@ fn the_persona_gives_work_that_takes_a_while_to_the_agent() {
     let speaking = PERSONA.strip_prefix(CHARACTER).unwrap();
     assert!(speaking.contains(&format!(
         "Longer work they give you, like writing something up, looking into something for them that \
-         takes a while, comparing options in a write-up or making a file, is your agent's: when {} is \
+         takes a while, comparing options in a write-up, making a file or keeping something up over a span \
+         they set, is your agent's: when {} is \
          there you hand it over with all they asked, and tell them what it answers.",
         tasks::START_TASK
     )));
@@ -2574,6 +2575,12 @@ fn the_persona_gives_work_that_takes_a_while_to_the_agent() {
     let does = start["function"]["description"].as_str().unwrap();
     assert!(does.contains("Say what its answer says."));
     assert!(does.contains(&format!("once it has begun: \"{AGENT_ON_IT}")));
+    // A job asked for over a span of time is the agent's too: told only of kinds of work, the talk
+    // answered such a job itself and handed nothing over (Jade, 31 Dec 04:05, G3; #13309).
+    assert!(
+        does.contains("a job kept up over a span they set"),
+        "{does}"
+    );
 }
 
 /// What the talk would say of work handed over, which only the function's text holds.

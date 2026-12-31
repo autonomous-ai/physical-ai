@@ -337,8 +337,10 @@ When the judge settles a line for someone else, `call/verdict.said_to` carries i
    asked nothing: it turns to them, and says "Mm-hm?" or "Yeah?" (26 December). What goes on out in the world it looks up, and when that
    brings nothing it wonders about it with the person ("Can't tell from my desk. Is it raining?"). Longer work a person gives
    it (writing something up, looking into something for them that takes a while, comparing options in a write-up, making a
-   file) is its agent's: where `start_agent_task` is offered it hands the work over and tells them what that answers. A
-   question answered in a sentence or two stays its own. With the agent named nowhere in the persona and a look
+   file, keeping something up over a span they set) is its agent's: where `start_agent_task` is offered it hands the work over and tells them what that answers. A
+   question answered in a sentence or two stays its own. `start_agent_task`'s text names that kind too, a job kept up over
+   a span they set, beyond reminding them: told only of write-ups, files and code, the talk answered a ten-minute job
+   itself and handed nothing over (Jade, 31 December, G3; #13309). With the agent named nowhere in the persona and a look
    on the web "at once", the talk looked jobs up and answered them itself: one of four went to the agent (Jade, 29
    December). The persona is the same for every line (#13151), so it says "when start_agent_task is there"; the example of
    the hand-off in words ("Okay, my agent's on it") stands in `start_agent_task`'s own text, so a lamp whose agent takes no
