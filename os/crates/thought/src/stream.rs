@@ -6270,6 +6270,20 @@ impl Stream {
             .collect()
     }
 
+    /// Said once, it is said until it clears: the skill without the kinds of it that were told already, and none where that leaves nothing of it.
+    fn left_to_tell(&self, mut skill: crate::fits::Skill) -> Option<crate::fits::Skill> {
+        let had = !skill.steps.is_empty();
+        let told = |kind: &String| {
+            (self.said_of.iter()).any(|said| said.skill == skill.name && said.kind == *kind)
+        };
+        let steps: Vec<String> = (skill.steps.iter())
+            .filter(|kind| !told(kind))
+            .cloned()
+            .collect();
+        skill.steps = steps;
+        (!had || !skill.steps.is_empty()).then_some(skill)
+    }
+
     /// The skills it can be asked about now. One whose maker's own numbers aren't met isn't: that was said already.
     pub(crate) fn offered(
         &self,
@@ -6296,23 +6310,7 @@ impl Stream {
                 !(waits || tried && under_way)
             })
             .filter_map(|skill| skill.as_it_is(&view.world))
-            // Said once, it is said until it clears.
-            .filter_map(|mut skill| {
-                let had = !skill.steps.is_empty();
-                let said = |kind: &String| {
-                    let its =
-                        |said: &pai_msgs::MindSaid| said.skill == skill.name && said.kind == *kind;
-                    self.said_of.iter().any(its)
-                };
-                let steps: Vec<String> = skill
-                    .steps
-                    .iter()
-                    .filter(|kind| !said(kind))
-                    .cloned()
-                    .collect();
-                skill.steps = steps;
-                (!had || !skill.steps.is_empty()).then_some(skill)
-            })
+            .filter_map(|skill| self.left_to_tell(skill))
             .map(|mut skill| {
                 // What `pai-skills` tells of the parts is of the run before this one.
                 if own.contains_key(&skill.name) {
@@ -6539,11 +6537,13 @@ impl Stream {
     /// own from now on, so that neither a step nor the next question asks for it again. Picked for facts that have changed since, or before something happened, it is
     /// asked anew at once, and so it is behind a "none": once, with all that has come meanwhile, however much that was. So nothing that has changed or happened goes unasked, and no question is thrown away for it.
     fn fit_found(&mut self, now_us: u64, view: &View) -> Option<Out> {
-        let asking = self.fitting.as_mut()?;
-        if asking.picked.is_none() {
+        if self.fitting.as_ref()?.picked.is_none() {
+            // As it was asked: asked about for its dust alone, the air had "stuffy" among its kinds once more, which was told an hour ago (tests-9674 on #13392, 1 January).
             let skills: Vec<_> = (self.skills.0.iter())
                 .filter_map(|skill| skill.as_it_is(&view.world))
+                .filter_map(|skill| self.left_to_tell(skill))
                 .collect();
+            let asking = self.fitting.as_mut()?;
             let (picked, said) = match asking.fitting.taken(&self.picks, &skills) {
                 crate::fits::Fits::Waits => return None,
                 crate::fits::Fits::Asks(ask) => {
