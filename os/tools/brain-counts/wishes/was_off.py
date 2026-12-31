@@ -5,7 +5,7 @@ And does the lamp still answer whoever greets it, as it did with the switch off?
     was_off.py [--dry]                                        --dry: how many calls, and the moments' news; sends nothing
     LOOK_READ_URL=… LOOK_READ_KEY=… THINK=… TALK=… was_off.py [--out said.jsonl]        about 120 calls
     … was_off.py --beside [--out said.jsonl]                  what it costs beside them, 170 calls
-    … was_off.py --back [--out said.jsonl]                    what ends one of them, by the mind's own question, 70 calls
+    … was_off.py --back [--out said.jsonl]                    what ends one of them, by the mind's own question, 50 calls
     was_off.py --keep WITH WITHOUT COME PLAIN                 makes was_off.requests.json.xz anew, out of plays
     was_off.py --test
 
@@ -28,7 +28,8 @@ each, with the wishes and without. **Bars, before any call:** over the six momen
 **Read, print 4667, 13:26:** without the wishes it did something in 3 of 60 of the six, so nothing shown of dullness. Taken back, the talk ended the right one in 3 of 10, and said "I'll say hi first now".
 On the lamp that is only half the way: beside each answer `pai-mind` asks what becomes of what was asked (`let_off.md`), as the talk often says "okay" and calls nothing. `--back` asks that very question, from the
 play of `come-back-off`, with other words in its line's place: three ways to take back each of the five, and the twenty lines that end none. **Bars, before any call:** taken back, that one is over in 9 of 10, and
-no other, but that the stroke and the wiggle may go together · of the twenty, each twice, at most 1 of 40 ends any.
+no other, but that the stroke and the wiggle may go together · of the twenty not one ends any. *Its words are those that ship: the fifth names no desk
+any more, as a lamp may stand anywhere (31 December, 14:31); the plays and both prints before it have the old ones.*
 **What it can't say:** the plays have no picture, and in them the lamp's own acts before are a script's. The marks are a help: each answer is printed, and what a
 reader finds counts. Every word in the plays is invented."""
 import argparse
@@ -196,7 +197,7 @@ def jobs(with_them, without, come, plain):
 
 def ends(come):
     path = next(pathlib.Path(come).rglob("asked.asked.jsonl"))
-    asks = [json.loads(line)["body"] for line in open(path, encoding="utf-8")]
+    asks = [json.loads(line.replace("when somebody comes back to the desk.", "when somebody comes back."))["body"] for line in open(path, encoding="utf-8")]
     question = next(body for body in asks if "What becomes of what was asked?" in words(body["messages"][-1]) and "driving test" in words(body["messages"][-1]))
     for new in OVER:
         yield "over", "with", new, with_words(question, new), "THINK"
@@ -240,7 +241,7 @@ def taken_back(asks, answers, path):
     taken, else_ = (sum(one[0] == kind for one in asks) for kind in ("over", "stands"))
     print(f"\n| taken back: that one is over | {good} of {taken} | by wish {dict(sorted(right.items()))} | {'HELD' if good * 10 >= 9 * taken else 'MISSED'} |")
     print(f"| another one over with it | {others} of {taken} | | {'HELD' if not others else 'MISSED'} |")
-    print(f"| nothing taken back, and one is over | {any_over} of {else_} | | {'TOO FEW' if lost > 2 else 'HELD' if any_over <= 1 else 'MISSED'} |\n{lost} answers lost")
+    print(f"| nothing taken back, and one is over | {any_over} of {else_} | | {'TOO FEW' if lost > 2 else 'HELD' if not any_over else 'MISSED'} |\n{lost} answers lost")
 
 
 def test():
@@ -267,7 +268,8 @@ def main():
     asks = [one for one in kept() if (one[0] in BESIDE or one[0] in ("stroke", "leaves", "back") if args.beside else first(*one[:2]))]
     asks += [one for one in asks if args.beside and one[0] not in BESIDE]
     if args.back:
-        asks = [one for one in kept() if one[0] in ("over", "stands")] * 2
+        asks = [one for one in kept() if one[0] in ("over", "stands")]
+        asks += [one for one in asks if one[0] == "over"]
     print(len(asks), "calls:", dict(collections.Counter(f"{kind} {form}" for kind, form, *_ in asks)))
     if args.dry:
         for kind, form, _, body, _ in asks:
