@@ -1,4 +1,4 @@
-//! `world/state`'s `unknown` (contract 0.606): per source never said, too late and gone.
+//! `world/state`'s `unknown` (contract 0.607): per source never said, too late and gone.
 use super::{MS, Replay, S, T0};
 use crate::read::Input;
 use pai_bus::Notice;

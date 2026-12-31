@@ -43,7 +43,7 @@ một lần, mỗi giá trị có hiệu lực 3 giây.
 | `quiet_hours` | Trong giờ yên lặng chủ đèn đặt trong app (mặc định tắt: không bao giờ), theo múi giờ của đèn | `pai_local_time::quiet_hours`, `--zone system` |
 | `room` | `busy` khi 3 câu không dành cho đèn rơi trong 60 giây (2 câu nếu phòng đang được biết là yên), cho tới 60 giây sau câu cuối trong số đó, hoặc sau câu đầu tiên dành cho đèn kể từ đó. Rồi `quiet`, và cũng `quiet` sau 5 phút không có câu nào như vậy. Trước đó là `unknown`. Một câu nói chồng lên lời của đèn chỉ kéo dài cuộc nói chuyện của phòng đang bận, không tạo ra nó. Câu mà `call/verdict` nói là không ai nói, hoặc do chính đèn nói, thì không tính vào bên nào | hai topic trên |
 | `at_ms`, `seq` | Thời điểm tạo ảnh chụp (đồng hồ đơn điệu của đèn, ms) và số thứ tự kể từ khi pai-world khởi động | |
-| `unknown` | Tên các trường và nhóm ở đây mà giá trị 0, false, `quiet` hay sự vắng mặt chỉ là thế chỗ, vì nguồn đang thiếu hoặc đã quá cũ; rỗng khi không thiếu gì, và lúc nào cũng có (hợp đồng [0.606](../contract/0.606.md)). Điều "có" mà một nguồn còn đang nói thì vẫn là đã biết | mọi nguồn ở trên, theo lời cuối của nó và theo việc bus báo ai đã mất hoặc trễ |
+| `unknown` | Tên các trường và nhóm ở đây mà giá trị 0, false, `quiet` hay sự vắng mặt chỉ là thế chỗ, vì nguồn đang thiếu hoặc đã quá cũ; rỗng khi không thiếu gì, và lúc nào cũng có (hợp đồng [0.607](../contract/0.607.md)). Điều "có" mà một nguồn còn đang nói thì vẫn là đã biết | mọi nguồn ở trên, theo lời cuối của nó và theo việc bus báo ai đã mất hoặc trễ |
 
 ## Khi một giác quan ngừng
 

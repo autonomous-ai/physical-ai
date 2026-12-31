@@ -1,4 +1,4 @@
-//! `world/state`'s `unknown` (contract 0.606): the names of its public fields and groups whose 0, false or absence
+//! `world/state`'s `unknown` (contract 0.607): the names of its public fields and groups whose 0, false or absence
 //! only stands in, since what would say otherwise is missing or too old. A value that a source still carries is known:
 //! `someone_talking: true` stays known whatever else is silent. Names alone: no topic and no reason, which
 //! `signals.now.silent` has for the lamp's own programs.
