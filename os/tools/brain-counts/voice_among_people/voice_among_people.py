@@ -4,7 +4,7 @@ drowned by the room, and does its sound have holes?
 
     python3 -B -I voice_among_people.py [--from HH:MM] [--to HH:MM] RUN...
 
-RUN: a folder with bus.jsonl[.gz] or day.*.jsonl[.gz], or such a file; {"t": topic, "at": unix ms, "b": body} a line, or `pai-bus record`'s own. It wants
+RUN: a folder with bus.jsonl[.gz|.xz] or day.*.jsonl[.gz|.xz], or such a file; {"t": topic, "at": unix ms, "b": body} a line, or `pai-bus record`'s own. It wants
 act/progress, call/verdict, hearing/line, hearing/turn, mind/decision, speaker/played, voice/saying, and for the room ears/level, speaker/volume.
 No model, no sound. It prints counts, clocks and ids, and no word of anybody's, the lamp's neither.
 
@@ -18,7 +18,7 @@ The bars, written before any run, for a day among people:
   4. at the lamp's own microphone louder than the room was right before by 6 dB: 19 of 20. That is the lamp's side: whoever sits further
      away hears it softer against the room, so missed here it is certainly drowned, and held here it needn't be heard
   5. a hole of a tenth of a second and more in a sentence, with nobody holding it: at most 1 in 50"""
-import argparse, base64, bisect, collections, datetime, glob, gzip, json, os, re, sys
+import argparse, base64, bisect, collections, datetime, glob, gzip, json, lzma, os, re, sys
 
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 TOPICS = ("act/progress", "call/verdict", "hearing/line", "hearing/turn", "mind/decision", "speaker/played", "voice/saying", "ears/level", "speaker/volume")
@@ -64,6 +64,19 @@ def rows(name):
     print(f"left out: {len(left['its'])} times it answered the other lamp, {len(left['perhaps'])} times what may have been a scrap of it")
 
 
+def opened(name):
+    """A record, plain or packed, told by its first bytes and not by its name. Packed in a way unknown here it ends the count: read as text it would look like an hour in which nothing was said."""
+    with open(name, "rb") as file:
+        first = file.read(6)
+    if first[:2] == b"\x1f\x8b":
+        return gzip.open(name, "rt", encoding="utf-8", errors="replace")
+    if first == b"\xfd7zXZ\x00":
+        return lzma.open(name, "rt", encoding="utf-8", errors="replace")
+    if first[:3] == b"BZh" or first[:4] in (b"\x28\xb5\x2f\xfd", b"\x04\x22\x4d\x18", b"PK\x03\x04") or b"\0" in first:
+        sys.exit(f"{os.path.basename(name)}: packed in a way this doesn't know: NOT COUNTED")
+    return open(name, encoding="utf-8", errors="replace")
+
+
 def messages(name):
     names, seen = [name], set()
     if os.path.isdir(name):
@@ -71,7 +84,7 @@ def messages(name):
         names = sorted(glob.glob(os.path.join(name, "**", "*.jsonl*"), recursive=True))
     for name in names:
         here = set()
-        with (gzip.open if name.endswith(".gz") else open)(name, "rt", encoding="utf-8", errors="replace") as file:
+        with opened(name) as file:
             for text in file:
                 if not any(topic in text[:600] for topic in TOPICS):
                     continue
