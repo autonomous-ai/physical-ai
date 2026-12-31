@@ -61,11 +61,11 @@ One line for each step, in the manner of `wifi.set`: the app starts it with a
 
 | `event` | Fields | For a person it says |
 |---|---|---|
-| `loose` | | "The arm is loose now. …" |
+| `loose` | `arm`: where the shoulder and the elbow lie now, for whoever keeps the arm program off; the app needs no more than the event | "The arm is loose now. …" |
 | `done` | `joint`, `left` | "base: done" |
 | `waiting` | `left` | "still to move, to both ends: …" |
-| `all_done` | | "Every joint is done. …" |
-| `again` | `why`: `not_done` (with `left`), `moving`, `not_folded` and `not_straight` (both with `joint`, a list) | the owner corrects it and finishes again |
+| `all_done` | said again while nothing happens, like `waiting`: at most 200 s apart | "Every joint is done. …" |
+| `again` | `why`: `not_done` (with `left`), `moving`, `not_folded` and `not_straight` (both with `joint`, a list) | the owner corrects it and finishes again. Said again, too, while nobody is at the lamp |
 | `set` | `joint`, `was`, `now` | "The shoulder read 1057. It reads 2067 again, …" |
 | `numbers` | `text`: "For support: …" | the same line. Once: after `set`, else just before the last line. Not when it is refused before it has read the arm |
 | `starting` | | "Now the lamp starts its arm." |
@@ -98,6 +98,8 @@ bash arm-zero.sh calibrate --json    the calibration by hand
   a unit of its own, not as a child of the program that talks to the app.
 - **One at a time.** A second one answers `refused`, "A calibration is already under
   way.", and touches nothing.
+- **`/run/arm-zero.loose` is there while the arm may be in somebody's hands**, with
+  where it lay before. While it is there, nothing else may start `pai-body` either.
 - **Up to 29751 it speaks by itself,** through `pai-voice`'s say service, and says
   "tap Done in the app" where the terminal says "press Enter".
 - **On Brain V3 it does not speak.** That service went with `pai-voice`, and `pai-act`
@@ -159,13 +161,22 @@ A calibration by hand, as a program reads it:
    is more than 120, 300 and 100 counts off. A joint that reads right is left
    alone.
 8. Writes the new zero with the torque off: register 55 to 0, register 31 (two
-   bytes, 0x800 for a minus), register 55 to 1. Reads both back. If they don't
-   fit within 8 counts, it writes the old number again.
+   bytes, 0x800 for a minus), register 55 to 1. The 0 is read back first: a servo
+   that is still locked would read the new number right only until the power goes,
+   so none is written to it. Then reads the zero and the position back. If they
+   don't fit within 8 counts, it writes the old number again.
 9. Starts `pai-body`.
 
 The quick repair leaves out 4 to 6. It goes on only when the head lies within 150
-counts of its folded place, one of shoulder and elbow reads a quarter turn off
-(1,024 counts, 57 more or less), and the other one is right within 80.
+counts of its folded place, one of shoulder and elbow reads a quarter turn under
+its fold (1,024 counts, 57 more or less), and the other one is right within 80. No
+arm can lie a quarter turn under its fold, so the number is wrong. One that reads
+as much over it may just as well stand up: that is for the calibration by hand.
+
+After a calibration by hand that was cut short, the arm may still be held up. The
+quick repair then goes on only where the arm lies as it lay before that one,
+within 80 counts, whatever it reads. Otherwise it is `refused` with `loose: true`,
+and `pai-body` stays off.
 
 `lamp.env` and the servos' limits are never touched. The numbers before are kept.
 
@@ -175,8 +186,9 @@ counts of its folded place, one of shoulder and elbow reads a quarter turn off
   shoulder a quarter turn off, an arm held upright reads as folded, and the
   program would start from there. So when the user cancels, closes the app,
   loses the connection or takes longer than 15 minutes, the arm stays loose and
-  `pai-body` stays off until the arm is folded and the calibration is run again,
-  or the lamp is switched off and on.
+  `pai-body` stays off until a calibration, the quick one too, has seen the arm
+  lie folded again, or the lamp is switched off and on. Cancelled before `loose`,
+  the arm was in nobody's hands, and `pai-body` starts again.
 - Nothing is written before all five joints are done and the arm lies folded and
   still.
 - Never two programs on the servo port.
@@ -192,4 +204,9 @@ sentences came from recordings there. Through lampOS's own voice, one sentence h
 been tried as the script sends it (the say service, `/run/lampos-say/say.sock`, build
 21233): taken, and spoken in the lamp's voice. A customer has done the quick repair on
 their own lamp, on build 28786. The rule that a joint is done only at the end of its
-way has run on simulated servos only, and so has `--json`.
+way has run on simulated servos only. On 31 Dec, through lampOS from the app's own
+channel on two lamps with Hardware V2: the quick repair on both, and once by hand to
+the last joint. That one was refused at the end, most likely because the arm lay a
+little higher than at the start; since then the lower of the two counts, and `again`
+names the joint. What holds `pai-body` off after a calibration cut short has run on
+simulated servos only.
