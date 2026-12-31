@@ -57,8 +57,19 @@ jobs:
           path: ${{ runner.temp }}
           run-id: ${{ needs.plan.outputs.build_run }}
           github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: brain-v3-virtual-lamp
+          path: ${{ runner.temp }}/today
+          run-id: 52927797134
+          github-token: ${{ github.token }}
       - name: unpack the virtual lamp
         run: |
+          mkdir -p "$HOME/builds/today" "$HOME/builds/new"
+          tar -xzf "$RUNNER_TEMP/today/virtual-lamp.tgz" -C "$HOME/builds/today"
+          tar -xzf "$RUNNER_TEMP/virtual-lamp.tgz" -C "$HOME/builds/new"
+          sudo apt-get update -q >/dev/null; sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q linux-tools-common "linux-tools-$(uname -r)" >/dev/null || true
+          perf --version || true; lscpu | grep 'Model name'
           mkdir -p os/target/release && tar -xzf "$RUNNER_TEMP/virtual-lamp.tgz" -C os/target/release
           # Short: a private service's socket holds 103 bytes with its folder, and `tasks/remote_default_clear`'s didn't fit in ~/.lampsim.
           mkdir -m 700 -p "$HOME/.p"
@@ -73,8 +84,11 @@ jobs:
           python3 -I - <<'PY'
           import json, os, subprocess, sys
           plan = json.load(open("os/tools/brain-v3-acceptance/plays.json"))
-          for scene, seed, gone in plan["plays"][int(os.environ["MACHINE"])::int(plan["machines"])]:
-              print(f"::group::{scene}, number {seed}, without {gone or 'nothing'}", flush=True)
+          import shutil
+          for scene, seed, gone, build in plan["plays"][int(os.environ["MACHINE"])::int(plan["machines"])]:
+              shutil.rmtree("os/target/release"); shutil.copytree(os.path.expanduser("~/builds/" + build), "os/target/release")
+              perf, open_perf = {}, []
+              print(f"::group::{scene}, number {seed}, build {build}", flush=True)
               os.environ["BRAIN_V3_RESULTS"] = os.path.expanduser("~/.p/results.jsonl")
               import threading, time
               over, most = threading.Event(), {}
@@ -85,6 +99,9 @@ jobs:
                           try: text = open(f"/proc/{pid}/stat").read()
                           except OSError: continue
                           name, rest = text[text.index("(") + 1:text.rindex(")")], text[text.rindex(")") + 2:].split()
+                          if name in ("pai-world", "pai-mind") and pid not in perf and time.monotonic() - began > 20:
+                              perf[pid] = (name, f"/tmp/{build}-{scene}-{name}-{pid}.data")
+                              open_perf.append(subprocess.Popen(["sudo", "perf", "record", "-q", "-F", "49", "-e", "cpu-clock", "--call-graph", "dwarf,4096", "-p", pid, "-o", perf[pid][1]], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
                           if name.startswith("pai-"): most[name, pid] = ((int(rest[11]) + int(rest[12])) / hz, time.monotonic())
               began = time.monotonic(); thread = threading.Thread(target=looks); thread.start()
               subprocess.run([sys.executable, "-B", "-I", "os/tools/brain-v3-acceptance/run-scene.py", scene, "--seed", str(seed)]
@@ -97,7 +114,20 @@ jobs:
                           print("BESIDE", os.path.basename(path), line.strip()[-150:], flush=True)
               over.set(); thread.join()
               for (name, pid), (cpu, at) in sorted(most.items()):
-                  if name in ("pai-mind", "pai-world", "pai-thought", "pai-act"): print(f"COST {scene} {seed} {name} {cpu:.2f} s of {at - began:.0f}", flush=True)
+                  if name in ("pai-mind", "pai-world", "pai-thought", "pai-act"): print(f"COST {build} {scene} {seed} {name} {cpu:.2f} s of {at - began:.0f}", flush=True)
+              for one in open_perf:
+                  try: one.wait(20)
+                  except Exception: print("perf goes on", flush=True)
+              for pid, (name, data) in perf.items():
+                  out = subprocess.run(["sudo", "timeout", "240", "perf", "report", "-i", data, "--stdio", "--children", "--no-inline", "-g", "none", "--percent-limit", "1.5"], capture_output=True, text=True).stdout
+                  for line in [l for l in out.splitlines() if l.strip() and not l.startswith("#")][:70]: print(f"PERF {build} {scene} {name} {line.strip()[:210]}", flush=True)
+              for path in glob.glob(logs + "/**/rec.jsonl", recursive=True):
+                  n, size = {}, {}
+                  for line in open(path, errors="replace"):
+                      try: row = json.loads(line)
+                      except ValueError: continue
+                      t = (row.get("header") or {}).get("topic"); n[t] = n.get(t, 0) + 1; size[t] = size.get(t, 0) + len(row.get("payload_b64") or "") * 3 // 4
+                  for t in sorted((t for t in n if t), key=lambda t: -size[t])[:14]: print(f"SAID {build} {scene} {t} {n[t]} times, {size[t] // n[t]} bytes each", flush=True)
               print("::endgroup::", flush=True)
           PY
       - name: keep the logs and the recordings
