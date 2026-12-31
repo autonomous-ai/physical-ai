@@ -198,6 +198,19 @@ def stood_still_test():
         look = [row for row in r.rows if row.get("header", {}).get("topic") == "humans/faces/tracked"][3]
         look["payload_b64"] = base64.b64encode(json.dumps({"faces": []}).encode()).decode()
         return r.run("line")
+    def at_a_thing(aims_every, count=12, looking=True):
+        """Nobody in view, and the head at a thing: an aim with it each `aims_every`th look of a quarter of a second."""
+        r = line_scene()
+        for k in range(count):
+            t = 0.6 + k * 0.25
+            if looking:
+                r.add(t, "humans/faces/tracked", {"faces": []}, source="eyes")
+            if k % aims_every == 0:
+                r.add(t + 0.01, "body/gaze_command", {"face": None, "thing": {"x": 0.1, "y": 0.0, "age_ms": 900, "look": 1}}, source="attention")
+        return r.run("line")
+    expect("a thing: an aim a second holds the head there", at_a_thing(4), 0, "PASS stays-at-the-thing: 2 aims with a thing, the longest gap behind one 1000 ms of 1500")
+    expect("a thing: none for longer than the body waits fails", at_a_thing(7), 1, "FAIL stays-at-the-thing: 1 of 1")
+    expect("a thing: with the eyes shut nobody is to aim", at_a_thing(7, looking=False), 0, "PASS stays-at-the-thing")
     expect("nobody: the first look without them has its aim at once", left(), 1, "FAIL aim-each-look: 1 of 8")
 
     def jumps(look=3, stops=False, hours=2):
