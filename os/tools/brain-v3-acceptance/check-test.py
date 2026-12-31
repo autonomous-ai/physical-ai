@@ -5194,6 +5194,7 @@ def signals_test():
     expect("signals-as-said: one lost before that, with the time to come in, fails", run(hours=9, lose="verdict"), 1, "1 of `call/verdict` never came")
     expect("signals-as-said: an end that ran out before the world looked again is said, and is no red", run(unread=(500, (0.6, 1.0))), 0, "WARN signals-ran-out: 1 of `hearing/turn` ran out before `pai-world` looked again")
     expect("signals-as-said: the world spoke while it was good and left it out, fails", run(unread=(500, (0.3, 1.0))), 1, "1 of `hearing/turn` never came")
+    expect("signals-as-said: the bus still gave it, 30 ms past its time, and the world left it out, fails", run(unread=(500, (0.53, 1.0))), 1, "1 of `hearing/turn` never came")
     expect("signals-as-said: one that never runs out can't be too old, fails", run(unread=(None, (0.6, 1.0))), 1, "1 of `hearing/turn` never came")
     expect("signals-as-said: a verdict never told fails", run(lose="verdict"), 1, "1 of `call/verdict` never came")
     expect("signals-as-said: a turn told otherwise fails", run(change=True), 1, "of `hearing/turn` never came")
