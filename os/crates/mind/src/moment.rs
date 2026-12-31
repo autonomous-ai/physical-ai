@@ -1890,7 +1890,9 @@ impl Mind {
                     // What nobody could tell is no reason to keep what its eyes saw, or to let the first word of anybody end it: with no
                     // clear no it is a warning to the voice (Sounds on #13270, 31 Dec).
                     of_another = hurts.is_some() && tells == Some(Some(false));
-                    danger = gives_way(quiet, tells.flatten())
+                    // A hello came into their talk as a hello alone: their talk holds it as a warning still, until a clear yes.
+                    let held = quiet.or(guest.greets.then_some(quiet::OTHERS_TALK));
+                    danger = gives_way(held, tells.flatten())
                         || guest.cant_wait
                             && quiet.is_none()
                             && self.may_hurt(&guest, &own_words, until).await;
