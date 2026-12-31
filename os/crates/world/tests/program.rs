@@ -759,3 +759,221 @@ fn whose_a_face_is_comes_from_the_eyes_by_memorys_id_and_never_a_name() {
     *knows.lock().unwrap() = (None, 7);
     until([None, None]);
 }
+
+/// Who the lamp is, the part `me`: what its settings had said before `pai-world` was up stands in it, each as its own topic has it.
+/// Its number rises only as one of them changes, however often the energy is said again. Ended hard and begun anew it says the
+/// same once more. That whoever began later is given it: `parts.rs`, as no kernel names a caller off Linux.
+#[test]
+fn who_the_lamp_is_is_a_part_said_only_as_a_setting_changes() {
+    use pai_msgs::{
+        Energy, PartsHeld, SetupCharacter, SetupLanguage, SetupPlace, WorldMe, WorldPart,
+    };
+    use serde_json::{Value, json};
+    let root = root("wbm");
+    let bus = Bus::new(root.path()).unwrap();
+    let says = |topic: &str, declaration: pai_bus::Declaration, name: &str| {
+        bus.publisher_declared(topic, &declaration, name).unwrap()
+    };
+    let mut character = says(
+        SetupCharacter::TOPIC,
+        SetupCharacter::declaration(),
+        "setup",
+    );
+    let mut language = says(SetupLanguage::TOPIC, SetupLanguage::declaration(), "setup");
+    let mut energy = says(Energy::TOPIC, Energy::declaration(), "cloud");
+    let mut place = says(SetupPlace::TOPIC, SetupPlace::declaration(), "setup");
+    let begin = || {
+        Running(
+            Command::new(env!("CARGO_BIN_EXE_pai-world"))
+                .env_clear()
+                .args(["--zone", "UTC", "--bus-root"])
+                .arg(root.path())
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap(),
+        )
+    };
+    // As every program reads a part (contract 0.600).
+    let wants = |held: &mut PartsHeld,
+                 heard: &mut pai_bus::Subscriber,
+                 states: &mut pai_bus::Subscriber,
+                 whole: &Value| {
+        let until = Instant::now() + Duration::from_secs(20);
+        loop {
+            while let Some(message) = heard.recv(Duration::ZERO).unwrap() {
+                assert_eq!(message.header.source, pai_world::PUBLISHER);
+                held.part(message.parse().unwrap());
+            }
+            if let Some(state) = states.recv(Duration::from_millis(50)).unwrap() {
+                held.world(
+                    state.parse::<pai_msgs::WorldView>().unwrap().parts,
+                    u64::MAX,
+                );
+            }
+            if held.told(WorldMe::PART, 1) == Some(whole) {
+                return;
+            }
+            assert!(Instant::now() < until, "never so: {whole}, {held:?}");
+        }
+    };
+    let now = pai_bus::monotonic_us;
+    let words = json!({"words": "calm, a bit cheeky"});
+    character.publish_json(now(), &words).unwrap();
+    (language.publish_json(now(), &json!({"language": "vi"}))).unwrap();
+    let lively = json!({"level": 4, "chosen": true});
+    energy.publish_json(now(), &lively).unwrap();
+    let mut whole = json!({"character": words, "energy": lively, "language": {"language": "vi"}});
+
+    let topic = WorldPart::topic(WorldMe::PART).unwrap();
+    let mut heard = (bus.subscribe_typed(&topic, "test_me", WorldPart::TYPE)).unwrap();
+    let mut states = (bus.subscribe_typed(WorldState::TOPIC, "test_me", WorldState::TYPE)).unwrap();
+    let mut held = PartsHeld::default();
+    let first = begin();
+    wants(&mut held, &mut heard, &mut states, &whole);
+    for _ in 0..5 {
+        energy.publish_json(now(), &lively).unwrap();
+        thread::sleep(Duration::from_millis(100));
+    }
+    assert!(
+        heard.recv(Duration::from_millis(300)).unwrap().is_none(),
+        "the same is no news"
+    );
+    language
+        .publish_json(now(), &json!({"language": null}))
+        .unwrap();
+    (place.publish_json(now(), &json!({"name": "Thao Dien, Thu Duc"}))).unwrap();
+    whole["language"] = json!({"language": null});
+    whole["place"] = json!({"name": "Thao Dien, Thu Duc"});
+    wants(&mut held, &mut heard, &mut states, &whole);
+    let me = WorldMe::of(held.told(WorldMe::PART, 1).unwrap()).unwrap();
+    assert_eq!(
+        me.language,
+        Some(SetupLanguage::default()),
+        "none chosen is known"
+    );
+    assert_eq!(me.voice, None, "nobody has said a voice");
+
+    drop(first);
+    let _again = begin();
+    held = PartsHeld::default();
+    wants(&mut held, &mut heard, &mut states, &whole);
+}
+
+/// Ended hard in the middle and begun anew, with nothing forgotten in between: what had happened is there with its words, each under its number. Where memory
+/// has forgotten something meanwhile it's without them (contract 0.608). Off Linux alone: there the kernel names who may say memory's mark.
+#[cfg(not(target_os = "linux"))]
+#[test]
+fn ended_hard_and_begun_anew_it_goes_on_with_what_had_happened() {
+    use pai_msgs::{HearingLine, MemoryPages, PageCounts, WorldHappened, WorldView};
+    use serde_json::json;
+    let root = root("wba");
+    let bus = Bus::new(root.path()).unwrap();
+    let mut pages = bus
+        .publisher_declared(MemoryPages::TOPIC, &MemoryPages::declaration(), "memory")
+        .unwrap();
+    let mut lines = bus
+        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "hear")
+        .unwrap();
+    let mut states = (bus.subscribe_typed(WorldState::TOPIC, "test", WorldState::TYPE)).unwrap();
+    let mut marks = |mark: &str| {
+        let said = MemoryPages {
+            run: "a1".into(),
+            pages: PageCounts::default(),
+            forgot: mark.into(),
+            at_us: 1,
+        };
+        pages.publish_json(pai_bus::monotonic_us(), &said).unwrap();
+    };
+    let begin = || {
+        Running(
+            Command::new(env!("CARGO_BIN_EXE_pai-world"))
+                .env_clear()
+                .args(["--zone", "UTC", "--bus-root"])
+                .arg(root.path())
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap(),
+        )
+    };
+    let mut until = |what: &str, so: &dyn Fn(&WorldHappened) -> bool| -> WorldHappened {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        loop {
+            if let Some(state) = states.recv(Duration::from_millis(50)).unwrap()
+                && let Some(list) = state.parse::<WorldView>().unwrap().happened
+                && so(&list)
+            {
+                return list;
+            }
+            assert!(Instant::now() < deadline, "never: {what}");
+        }
+    };
+    let anew = |list: &WorldHappened| {
+        let kind = pai_msgs::WorldEventKind::Anew;
+        list.entries.iter().filter(|one| one.kind == kind).count()
+    };
+    let heard = |list: &WorldHappened| -> Vec<(u64, Option<String>)> {
+        let heard = list
+            .entries
+            .iter()
+            .filter_map(|one| Some((one.n, one.heard.as_ref()?)));
+        heard.map(|(n, line)| (n, line.words.clone())).collect()
+    };
+    marks("17f");
+    let first = begin();
+    until("memory's mark", &|list| {
+        list.forgot_mark.as_deref() == Some("17f")
+    });
+    let now = pai_bus::monotonic_us();
+    let line = json!({"line": "l-1", "final": true, "called": {"open": false}, "start_us": now, "opened": "person",
+        "words": "The code is 4711.", "sound": {"for_ms": 700}});
+    lines.publish_json(now, &line).unwrap();
+    let before = heard(&until("the line", &|list| !heard(list).is_empty()));
+    // The bus sends a message before it keeps it: the second one behind the line, and it's kept. Whoever said the line holds it as long (0.606).
+    for _ in 0..2 {
+        until("said once more", &|_| true);
+    }
+    drop(first);
+    let second = begin();
+    assert_eq!(heard(&until("begun anew", &|list| anew(list) == 1)), before);
+    for _ in 0..2 {
+        until("said once more", &|_| true);
+    }
+    drop(second);
+    marks("180");
+    let _third = begin();
+    let list = until("begun anew again", &|list| anew(list) == 2);
+    assert!(heard(&list).is_empty() && list.taken_back.contains(&before[0].0));
+}
+
+/// It tells systemd that its loop turns, so that one that hangs is ended (`WatchdogSec` in its unit).
+#[test]
+fn it_says_that_its_loop_turns() {
+    let root = root("wbw");
+    let path = root.path().join("notify");
+    let systemd = std::os::unix::net::UnixDatagram::bind(&path).unwrap();
+    systemd
+        .set_read_timeout(Some(Duration::from_secs(20)))
+        .unwrap();
+    let _world = Running(
+        Command::new(env!("CARGO_BIN_EXE_pai-world"))
+            .env_clear()
+            .env("NOTIFY_SOCKET", &path)
+            .env("WATCHDOG_USEC", "400000")
+            .args(["--zone", "UTC", "--bus-root"])
+            .arg(root.path().join("bus"))
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    for _ in 0..3 {
+        let mut said = [0; 64];
+        let long = systemd.recv(&mut said).unwrap();
+        assert_eq!(&said[..long], b"WATCHDOG=1");
+    }
+}

@@ -78,6 +78,8 @@ pai-setup = { path = "../setup" }
 # The ring's own loop, so a preview is tried against its arbitration
 # (tests/it/ring.rs, the reviewer on #1464).
 pai-light = { path = "../light" }
+# The world's own list, so what the app's try page takes from it is what it says (src/onboarding_page.rs).
+pai-world = { path = "../world" }
 pai-ring-loop = { path = "../ring-loop" }
 # How long a wish its maker takes (`make_skill`'s tests).
 pai-tasks = { path = "../tasks" }

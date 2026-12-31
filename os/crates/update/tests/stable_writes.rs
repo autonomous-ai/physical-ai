@@ -1240,6 +1240,13 @@ const EDITED: &[(&str, &str, &str)] = &[
         "RestartSec=10s\n",
         "RestartSec=2s\n",
     ),
+    // One that hangs is ended too (#13331).
+    (
+        "product/pai-world.service",
+        "Restart=on-failure\n",
+        "# One that hangs, there and silent, is ended and begun anew: it says each turn of its loop that it turns, as the body does.\n\
+         NotifyAccess=main\nWatchdogSec=5\nRestart=on-failure\n",
+    ),
     (
         "product/pai-health.service",
         " --expect air",

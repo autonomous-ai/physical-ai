@@ -5,7 +5,10 @@
 //! whether it was called and why (`docs/call.md`). A line no name and no hand called it asks a model
 //! about ([`for_me`]), and goes on judging the others meanwhile; with no model it calls none of
 //! those, and still hears a stop.
-use super::{Answer, AtAPause, Call, PUBLISHER, Question, SUBSCRIBER, opens_with, saying::Saying};
+use super::{
+    Answer, AtAPause, Call, PUBLISHER, Question, SUBSCRIBER, opens_with, saying::Saying,
+    two_ways::TwoWays,
+};
 use crate::bus_door::as_seen;
 use crate::clock::now_us as clock_now;
 use crate::for_me::{self, AtPause, Heard, NoAnswer, Room, Sounds};
@@ -929,6 +932,19 @@ impl Asking {
     }
 }
 
+/// Says `verdict` on `call/verdict`, and hands it to the talk inside this program, which reads no topic of its own.
+fn tell_verdict(
+    out: &mut Publisher,
+    answering: Option<&Answering>,
+    verdict: &CallVerdict,
+    now_us: u64,
+) {
+    let _ = out.publish_json(now_us, verdict);
+    if let Some((mind, _)) = answering {
+        mind.has_judged(verdict);
+    }
+}
+
 /// Says `said` on `call/pause`. Whom the words are for, the talk goes by as well.
 fn tell_pause(pauses: &mut Publisher, asking: Option<&Asking>, said: &CallPause, now_us: u64) {
     let talk = asking.and_then(|asking| asking.talk.as_ref());
@@ -1034,6 +1050,7 @@ pub fn serve(
     let mut lines = bus.subscribe_typed(HearingLine::TOPIC, SUBSCRIBER, HearingLine::TYPE)?;
     // The lines just over, until the look they came in has asked about them.
     let mut over: Vec<HearingLine> = Vec::new();
+    let mut ways = TwoWays::on(bus, clock_now())?;
     let mut settled = Settled::default();
     let (told, answers) = mpsc::channel::<Told>();
     let questions = Questions {
@@ -1082,6 +1099,7 @@ pub fn serve(
         let mut any = take(&mut voice, &mut counts, |message| {
             match message.parse::<VoiceState>() {
                 Ok(state) => {
+                    ways.told(VoiceState::TOPIC, message, &state, clock_now());
                     // Its count begins again with the program.
                     if message.header.seq < voice_seq {
                         call.new_voice(message.header.at_us);
@@ -1183,6 +1201,7 @@ pub fn serve(
         any |= take(&mut turns, &mut counts, |message| {
             match message.parse::<HearingTurn>() {
                 Ok(turn) if turn.check().is_ok() => {
+                    ways.told(HearingTurn::TOPIC, message, &turn, now_us);
                     call.turn(&turn.line, turn.state, turn.since_us);
                     if turn.state != TurnState::Ended {
                         call.still_open(&turn.line, message.header.at_us);
@@ -1275,6 +1294,7 @@ pub fn serve(
         any |= take(&mut lines, &mut counts, |message| {
             match message.parse::<HearingLine>() {
                 Ok(line) if line.check().is_ok() => {
+                    ways.told(HearingLine::TOPIC, message, &line, clock_now());
                     settled.comes(&line, &message.header.boot);
                     if let Some(read) = aloud::how_it_went(&line)
                         && call.knows(&line.line)
@@ -1592,6 +1612,7 @@ pub fn serve(
         any |= take(&mut heard, &mut counts, |message| {
             match message.parse::<HearingHeard>() {
                 Ok(heard) if heard.check().is_ok() => {
+                    ways.told(HearingHeard::TOPIC, message, &heard, now_us);
                     // The lines it had open are lost with the program that began again.
                     if message.publisher_restarted {
                         let open = heard.line.as_ref().map(|line| line.id.as_str());
@@ -1618,6 +1639,7 @@ pub fn serve(
             call.words_in(&line, now_us, |_| None);
             over.push(line);
         }
+        ways.look(clock_now());
         if heard.source_gone() {
             heard_to = None;
             call.nobody_listens(None, now_us);
@@ -1821,7 +1843,7 @@ pub fn serve(
         settled.writers_gone(bus, &mut call, answering);
         over.clear();
         for had in settled.had.drain(..) {
-            let _ = out.publish_json(now_us, &had);
+            tell_verdict(&mut out, answering, &had, now_us);
         }
         let mut read_early = Vec::new();
         for mut verdict in verdicts {
@@ -1890,7 +1912,7 @@ pub fn serve(
             {
                 tell_what_it_leaves(&mut pauses, answering, &line, now_us);
             }
-            let _ = out.publish_json(now_us, &verdict);
+            tell_verdict(&mut out, answering, &verdict, now_us);
         }
         for read in read_early {
             settled.read_again(read, answering);

@@ -29,6 +29,8 @@ not decide who should answer or whether to stop the speaker.
 | `relay/near` | `pai-cloud` | where the relay has a nearer server for speech to text (contract 0.309, below) |
 | `setup/language` | `pai-setup` | the language the owner chose: every line from the next on is heard in it, with no new start, and in any but English by Nova alone ("How a line goes", 2). None chosen, or English: what the settings file names (`stt_language`), or English. A second one spoken in the home stands in the settings file for now (`stt_also`): a line that is read whole is then read in both side by side, and the surer reading, by the mean over its own words, is the line; at a tie the first. The other goes along as `other_reading` for whoever judges it, and words of self-harm count in either. A line nobody calls is read once, as ever |
 
+**The language stands in the world too** (its part `me`, [0.593](contract/0.593.md)), and for one build `pai-hear` reads both (`pai_ipc::world_parts`): the setting's own topic decides, and the journal says how the two stand to each other, and how long after the start the world's word came.
+
 ## What it says
 
 | Topic | When |
@@ -36,6 +38,7 @@ not decide who should answer or whether to stop the speaker.
 | `hearing/turn` | each 100 ms while a line is open, and once as it ends. Speech that is the lamp's own opens none (below), so whoever a turn is of, it isn't the lamp |
 | `hearing/line` | as it opens, each time its words so far grow, at a pause (`until_us`), once final, and once more when it was read again (below) |
 | `hearing/heard` | each 100 ms, and at once when the line is another: up to which moment of the sound it is decided whose it was, and the line whose last message is still to come. With no line that is 0.3 s behind the sound, as a line takes along what was said just before it is noticed. On a mute, or when no more sound comes, it goes to the end of all there was. `pai-mind` settles by it a "stop" that nobody said |
+| `world/missed` | as `pai-world` has begun anew: each line that was over and that it can't have heard, for it alone ([0.606](contract/0.606.md)). They are held until it has said two more `world/state`; while it is gone, 32 messages at most. A mute, the slide or a silent gate lets go of them, also when the lamp was asleep before; being put to sleep doesn't, as "good night" is one of them |
 | `diagnostics` | that it runs, and what is wrong |
 
 `--beside` is a comparison option. It redirects the turn and line to

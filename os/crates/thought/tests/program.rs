@@ -4,8 +4,8 @@
 //! each step in the journal, and stops on SIGTERM.
 use pai_bus::{Bus, monotonic_us};
 use pai_msgs::{
-    Called, CalledWhy, HearingLine, LineBy, LineSource, MemoryForgot, MemoryForgotOne, MemoryPages,
-    PageCounts, SaidLine, StepCause as Cause, ThoughtStep, WorldEvent, WorldEventKind, WorldState,
+    Called, CalledWhy, HearingLine, MemoryForgot, MemoryForgotOne, MemoryPages, PageCounts,
+    StepCause as Cause, ThoughtStep, WorldEvent, WorldEventKind, WorldState,
 };
 use std::io::Read;
 use std::os::unix::fs::PermissionsExt;
@@ -78,6 +78,36 @@ fn next_step(steps: &mut pai_bus::Subscriber, program: &mut Running) -> ThoughtS
     }
 }
 
+/// The world's list of what happened, as `pai-world` keeps it in each `world/state`: the thinking takes a line, a judgment and the lamp's words from there alone.
+/// It lets nothing go at a forget, like a world that hasn't heard of it yet.
+#[derive(Default)]
+struct List(std::sync::Mutex<Vec<serde_json::Value>>);
+
+impl List {
+    fn tells(&self, kind: &str, id: Option<&str>, since_us: u64, what: serde_json::Value) {
+        let mut entries = self.0.lock().unwrap();
+        let mut told = serde_json::json!({"n": entries.len() + 1, "kind": kind, "at_us": monotonic_us(), "since_us": since_us, "ref": id});
+        told[kind] = what;
+        entries.push(told);
+    }
+
+    fn hears(&self, line: &HearingLine) {
+        let heard = serde_json::to_value(pai_msgs::HappenedLine::of(line)).unwrap();
+        self.tells("heard", Some(&line.line), line.start_us, heard);
+    }
+
+    /// `picture` with the list in it.
+    fn on(&self, picture: &serde_json::Value) -> serde_json::Value {
+        let entries = self.0.lock().unwrap();
+        let mut picture = picture.clone();
+        picture["happened"] = serde_json::json!({"n": entries.len(), "entries": *entries});
+        let list: pai_msgs::WorldHappened =
+            serde_json::from_value(picture["happened"].clone()).unwrap();
+        list.check().unwrap();
+        picture
+    }
+}
+
 /// `picture` with somebody else turned to the lamp every 0.3 s, for a test that wants one thought after the other: with nothing it waits for none begins (the
 /// product owner, 30 December).
 fn stirring(picture: &serde_json::Value) -> serde_json::Value {
@@ -134,9 +164,6 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
             WorldState::SOURCE,
         )
         .unwrap();
-    let mut lines = bus
-        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
-        .unwrap();
     let mut events = bus
         .publisher_declared(
             WorldEvent::TOPIC,
@@ -161,14 +188,19 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
     let picture = serde_json::json!({
         "people_in_view": 1, "muted": false, "quiet_hours": false, "privacy": "open"
     });
-    world.publish_json(monotonic_us(), &picture).unwrap();
+    let list = std::sync::Arc::new(List::default());
+    world
+        .publish_json(monotonic_us(), &list.on(&picture))
+        .unwrap();
     let stop_world = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let saying = {
         let stop = std::sync::Arc::clone(&stop_world);
+        let list = std::sync::Arc::clone(&list);
         thread::spawn(move || {
             while !stop.load(std::sync::atomic::Ordering::Relaxed) {
-                thread::sleep(Duration::from_millis(200));
-                let _ = world.publish_json(monotonic_us(), &picture);
+                // At once as something happens, as it says it: soon enough for this.
+                thread::sleep(Duration::from_millis(20));
+                let _ = world.publish_json(monotonic_us(), &list.on(&picture));
             }
         })
     };
@@ -210,43 +242,38 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
 
     // A line heard, then the world's call for it: a step at once, well before the clock's 5 s.
     let now = monotonic_us();
-    lines
-        .publish_json(
-            now,
-            &HearingLine {
-                name_in_line: None,
-                words_before_name: false,
-                since_name: false,
-                another_voice: false,
-                line: "line-7".into(),
-                r#final: true,
-                called: Called {
-                    open: true,
-                    why: Some(CalledWhy::Window),
-                },
-                who: None,
-                face: None,
-                seen_by: None,
-                not_by: Vec::new(),
-                faced: true,
-                start_us: now - 1_000_000,
-                words: Some("what time is it".into()),
-                until_us: None,
-                voices: Vec::new(),
-                person_sure: None,
-                sound: None,
-                opened: None,
-                care: false,
-                harm: false,
-                cut_answer: false,
-                words_unknown: false,
-                again: None,
-                language: None,
-                other_reading: None,
-                first_words: None,
-            },
-        )
-        .unwrap();
+    list.hears(&HearingLine {
+        name_in_line: None,
+        words_before_name: false,
+        since_name: false,
+        another_voice: false,
+        line: "line-7".into(),
+        r#final: true,
+        called: Called {
+            open: true,
+            why: Some(CalledWhy::Window),
+        },
+        who: None,
+        face: None,
+        seen_by: None,
+        not_by: Vec::new(),
+        faced: true,
+        start_us: now - 1_000_000,
+        words: Some("what time is it".into()),
+        until_us: None,
+        voices: Vec::new(),
+        person_sure: None,
+        sound: None,
+        opened: None,
+        care: false,
+        harm: false,
+        cut_answer: false,
+        words_unknown: false,
+        again: None,
+        language: None,
+        other_reading: None,
+        first_words: None,
+    });
     thread::sleep(Duration::from_millis(100));
     call("line-7");
     let heard_at = Instant::now();
@@ -346,27 +373,12 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
         }
         // The reply to a line from before it may name what was forgotten: it isn't told. The lamp's
         // next words are.
-        let mut line = bus
-            .publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), "voice")
-            .unwrap();
         for (text, answers) in [
             ("I let the party go", Some("line-7".to_owned())),
             ("Look, a bird", None),
         ] {
-            let said = SaidLine {
-                private_read: false,
-                text: text.into(),
-                by: LineBy::Lamp,
-                source: LineSource::Reply,
-                app: None,
-                request: None,
-                cut: false,
-                scope: None,
-                ask: None,
-                own: None,
-                answers,
-            };
-            line.publish_json(monotonic_us(), &said).unwrap();
+            let said = serde_json::json!({"text": text, "by": "lamp", "source": "reply", "answers": answers});
+            list.tells("said", None, monotonic_us(), said);
         }
         let told = |words: &str| {
             let asked = standin.asked();
@@ -408,7 +420,7 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
     let mut forgets = bus
         .publisher_declared(MemoryForgot::TOPIC, &MemoryForgot::declaration(), "memory")
         .unwrap();
-    let mut say = |line: &str| {
+    let say = |line: &str| {
         let now = monotonic_us();
         let said = HearingLine {
             name_in_line: None,
@@ -442,7 +454,7 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
             other_reading: None,
             first_words: None,
         };
-        lines.publish_json(now, &said).unwrap();
+        list.hears(&said);
     };
     for round in 0..if forgets_taken { 10 } else { 0 } {
         // At a different point of the program's 50 ms look each time.
@@ -591,13 +603,6 @@ fn steps_go_back_to_back_while_something_comes() {
         };
         events.publish_json(event.at_us, &event).unwrap();
     };
-    let mut said = bus
-        .publisher_declared(
-            pai_msgs::SaidLine::TOPIC,
-            &pai_msgs::SaidLine::declaration(),
-            "voice",
-        )
-        .unwrap();
     let mut world = bus
         .publisher_declared(
             WorldState::TOPIC,
@@ -606,6 +611,7 @@ fn steps_go_back_to_back_while_something_comes() {
         )
         .unwrap();
     // Muted, with the slide unknown: thinking goes on.
+    let list = List::default();
     let picture = serde_json::json!({"people_in_view": 1, "muted": true, "privacy": "unknown"});
     // Said again and again, as pai-world says it: a kept state that runs out.
     let stop_world = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -616,6 +622,7 @@ fn steps_go_back_to_back_while_something_comes() {
                 let _ = world.publish_json(monotonic_us(), &stirring(&picture));
                 thread::sleep(Duration::from_millis(200));
             }
+            (world, picture)
         })
     };
     let mut program = Running::new(
@@ -640,7 +647,7 @@ fn steps_go_back_to_back_while_something_comes() {
         last = next_step(&mut steps, &mut program);
     }
     stop_world.store(true, std::sync::atomic::Ordering::Relaxed);
-    saying.join().unwrap();
+    let (mut world, picture) = saying.join().unwrap();
     // What the step feels, then its one act, the record's glance, went to `pai-act` on `act/request`.
     let deadline = Instant::now() + Duration::from_secs(5);
     let mut next_act = || loop {
@@ -664,7 +671,11 @@ fn steps_go_back_to_back_while_something_comes() {
     assert_eq!(act.action.what, "glance");
     // A line the lamp says is told in the moments after it, with how long ago.
     let line = serde_json::json!({"text": "Oh, you're back!", "by": "lamp", "source": "reply"});
-    said.publish_json(monotonic_us(), &line).unwrap();
+    list.tells("said", None, monotonic_us(), line);
+    // The same picture as before with that in it, and not with somebody new: nothing else begins a thought.
+    world
+        .publish_json(monotonic_us(), &list.on(&picture))
+        .unwrap();
     bang();
     let deadline = Instant::now() + Duration::from_secs(5);
     while !standin.asked().iter().any(|asked| {
@@ -675,6 +686,9 @@ fn steps_go_back_to_back_while_something_comes() {
         assert!(Instant::now() < deadline, "the lamp's own line never told");
         // It may have come behind the bang.
         thread::sleep(Duration::from_millis(300));
+        world
+            .publish_json(monotonic_us(), &list.on(&picture))
+            .unwrap();
         bang();
     }
     // What came of the act it asked for is told in the moments after it.
@@ -741,9 +755,6 @@ fn a_lines_better_words_take_the_first_ones_place() {
     );
     let models = files.path().join("models");
     private(&models, "pai-thought qwen/qwen4-35b-a3b\n");
-    let mut lines = bus
-        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
-        .unwrap();
     let mut world = bus
         .publisher_declared(
             WorldState::TOPIC,
@@ -771,6 +782,15 @@ fn a_lines_better_words_take_the_first_ones_place() {
         let asked = standin.asked().into_iter();
         (asked.map(|asked| asked.body["messages"].to_string())).collect()
     };
+    let list = List::default();
+    // It has begun to listen before anybody speaks.
+    while asked().is_empty() {
+        world
+            .publish_json(monotonic_us(), &list.on(&picture))
+            .unwrap();
+        thread::sleep(Duration::from_millis(50));
+    }
+    thread::sleep(Duration::from_millis(500));
     let began_us = monotonic_us();
     let mut until = |again: &str, words: &str, told: &dyn Fn(&[String]) -> bool| {
         let deadline = Instant::now() + Duration::from_secs(20);
@@ -781,9 +801,13 @@ fn a_lines_better_words_take_the_first_ones_place() {
             });
             let line = serde_json::json!({"line": "l-1", "final": true, "called": {"open": false},
                 "start_us": began_us, "words": words, "again": again});
-            lines.publish_json(monotonic_us(), &line).unwrap();
+            // The entry keeps its number, and says its better words from then on.
+            let line: HearingLine = serde_json::from_value(line).unwrap();
+            let entry = serde_json::json!({"n": 1, "kind": "heard", "at_us": began_us, "since_us": began_us, "ref": "l-1",
+                "heard": pai_msgs::HappenedLine::of(&line)});
+            *list.0.lock().unwrap() = vec![entry];
             world
-                .publish_json(monotonic_us(), &stirring(&picture))
+                .publish_json(monotonic_us(), &stirring(&list.on(&picture)))
                 .unwrap();
             thread::sleep(Duration::from_millis(100));
         }
@@ -1079,13 +1103,7 @@ fn a_hand_begins_a_step_and_a_line_from_behind_none() {
     let mut events = bus
         .publisher_declared(WorldEvent::TOPIC, &WorldEvent::declaration(), source)
         .unwrap();
-    let mut lines = bus
-        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
-        .unwrap();
-    let topic = pai_msgs::CallVerdict::TOPIC;
-    let mut verdicts = bus
-        .publisher_declared(topic, &pai_msgs::CallVerdict::declaration(), "mind")
-        .unwrap();
+    let list = List::default();
     let (stop, there) = (AtomicBool::new(false), AtomicBool::new(false));
     // A hand was on its head for half a second, as last told then; before the first there is none.
     let touched_us = std::sync::atomic::AtomicU64::new(0);
@@ -1104,7 +1122,7 @@ fn a_hand_begins_a_step_and_a_line_from_behind_none() {
             world["signals"] =
                 serde_json::json!({"touch": touch, "head": {"hand": !off, "since_us": since_us}});
         }
-        world
+        list.on(&world)
     };
     world.publish_json(monotonic_us(), &picture(false)).unwrap();
     thread::scope(|scope| {
@@ -1168,12 +1186,11 @@ fn a_hand_begins_a_step_and_a_line_from_behind_none() {
                     let line = serde_json::json!({"line": id, "final": true,
                         "called": {"open": false}, "faced": false, "start_us": now - 1_000_000, "words": format!("is anybody in, says {id}")});
                     let line: HearingLine = serde_json::from_value(line).unwrap();
-                    lines.publish_json(now, &line).unwrap();
+                    list.hears(&line);
                     // Not said to it for all it knows: that one is told with the next.
-                    let verdict = serde_json::json!({"line": line.line, "called": {"open": false}, "said_to": "not_known",
-                        "score": 0.0, "settled": true, "at_us": now, "waited_ms": 0});
-                    let verdict: pai_msgs::CallVerdict = serde_json::from_value(verdict).unwrap();
-                    verdicts.publish_json(now, &verdict).unwrap();
+                    list.tells("judged", Some(id), now, serde_json::json!({"open": false}));
+                    let mut entries = list.0.lock().unwrap();
+                    entries.last_mut().unwrap()["said_to"] = "not_known".into();
                 }
                 // One thought for the hand that its pads feel, with somebody there as well, begun once it is off and told of it; none for the
                 // line, nor for a hand that the arm alone feels: that is its own move as often as not.

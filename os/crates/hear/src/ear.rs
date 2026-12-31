@@ -19,11 +19,12 @@ use crate::{
     word::OverVoice,
 };
 use pai_bus::{Bus, Message, Publisher, Subscriber, Writer, monotonic_us};
+use pai_ipc::world_parts::{Me, Setting};
 use pai_msgs::{
     Audio, CallKind, CallPause, CallVerdict, Diagnostic, Finished, GateSenses, HeardBy,
-    HearingHeard, HearingLine, HearingTurn, HearingWord, Level, MicrophoneSound, NameHeard,
-    OpenLine, OpenedBy, RoomSound, SetupLanguage, SpeakerPlayed, StopHeard, VoiceNow, VoiceOf,
-    WhoseVoice, WorldHappened, WorldState,
+    HearingHeard, HearingLine, HearingTurn, HearingWord, Level, MicrophoneSound, Missed, NameHeard,
+    OpenLine, OpenedBy, RoomSound, SetupLanguage, SpeakerPlayed, StopHeard, Untaken, VoiceNow,
+    VoiceOf, WhoseVoice, WorldHappened, WorldState,
 };
 use std::{
     collections::VecDeque,
@@ -311,6 +312,9 @@ struct Ear {
     told: mpsc::UnboundedReceiver<(String, Heard)>,
     turns: Publisher,
     says: Publisher,
+    /// Its lines that are over, each until the world has read it, and where the world is told those it can't have heard.
+    untaken: Untaken,
+    missed: Publisher,
     turn_said: Instant,
     /// Until when it has heard the microphone.
     heard_us: u64,
@@ -417,6 +421,18 @@ impl Ear {
     }
 
     fn say_line(&mut self, line: &HearingLine) {
+        let (at_us, line) = self.tell_line(line);
+        if line.r#final
+            && let Ok(line) = serde_json::to_value(line)
+        {
+            // Under another name it is a line being compared: the world never hears of it.
+            let missed = self.untaken.said(self.topics.line, at_us, line);
+            self.tell_missed(missed);
+        }
+    }
+
+    /// Tells a line, once more for whoever hasn't said that they have it too. When, and as it went out.
+    fn tell_line(&mut self, line: &HearingLine) -> (u64, HearingLine) {
         let mut line = line.clone();
         if !line.since_name
             && let Some(words) = &line.words
@@ -432,9 +448,11 @@ impl Ear {
         }
         line.voices = std::mem::take(&mut self.known_since);
         self.care.mark(&mut line);
-        if let Err(error) = self.says.publish_json(monotonic_us(), &line) {
+        let at_us = monotonic_us();
+        if let Err(error) = self.says.publish_json(at_us, &line) {
             log(&format!("{}: {error}", self.topics.line));
         }
+        let told = line.clone();
         if let Some(until_us) = line.until_us {
             let without = !line.since_name
                 && line
@@ -452,6 +470,26 @@ impl Ear {
         {
             // It has been told: this goes with the next one, and what is known of it later still finds it.
             self.known_better(known);
+        }
+        (at_us, told)
+    }
+
+    /// `world/state` came. Has `pai-world` begun anew, it is told the lines it can't have heard (`world/missed`, contract 0.606).
+    fn world_is_there(&mut self, world: &Message) {
+        let forgot_us = || {
+            let world = world.parse::<serde_json::Value>().ok()?;
+            world["happened"]["forgot_us"].as_u64()
+        };
+        let header = &world.header;
+        let missed = self.untaken.world(&header.boot, header.at_us, forgot_us);
+        self.tell_missed(missed);
+    }
+
+    fn tell_missed(&mut self, missed: impl IntoIterator<Item = Missed>) {
+        for missed in missed {
+            if let Err(error) = self.missed.publish_json(monotonic_us(), &missed) {
+                log(&format!("{}: {error}", Missed::TOPIC));
+            }
         }
     }
 
@@ -1619,6 +1657,10 @@ pub fn serve(
     let mut talk_until: Option<Instant> = None;
     // Kept, and said by programs that end once they have: nobody there to check.
     let mut language = bus.subscribe_typed(SetupLanguage::TOPIC, NAME, SetupLanguage::TYPE)?;
+    // Which language its owner chose, by the world too: beside its own topic for one build, which still decides.
+    let _me = (topics.line == HearingLine::TOPIC)
+        .then(|| Me::beside(bus, "hear_me", NAME, &[Setting::Language], log))
+        .transpose()?;
     let whole = Whole::new(&services.whole)?.and_in(services.also.as_deref());
     let (tells, told) = mpsc::unbounded_channel();
     let somebody = {
@@ -1695,6 +1737,8 @@ pub fn serve(
         told,
         turns,
         says,
+        untaken: Untaken::default(),
+        missed: bus.publisher_declared(Missed::TOPIC, &Missed::declaration(), NAME)?,
         turn_said: Instant::now(),
         heard_us: 0,
         listens,
@@ -1725,6 +1769,10 @@ pub fn serve(
                     if says.name && !slept {
                         ear.slept_us = Some(message.header.at_us);
                     }
+                    // Muted while asleep: the senses were shut already, so nothing below runs again.
+                    if slept && !says.name {
+                        ear.untaken.shut();
+                    }
                     slept = says.name;
                 }
             }
@@ -1737,6 +1785,7 @@ pub fn serve(
             }
         }
         while let Some(message) = world.recv(Duration::ZERO)? {
+            ear.world_is_there(&message);
             if let Ok(state) = message.parse::<WorldState>() {
                 let until = Instant::now() + WorldState::LASTS;
                 talk_until = (state.conversation_open && !message.expired).then_some(until);
@@ -1771,6 +1820,10 @@ pub fn serve(
                 ear.ready();
             } else {
                 ear.shut();
+                // Behind a mute or the slide no word waits here for a world that is gone. Put to sleep it is by words the world has to know of.
+                if !slept {
+                    ear.untaken.shut();
+                }
             }
         }
         ear.services.door.look(open);
@@ -1871,7 +1924,7 @@ pub fn serve(
             // Who reads its lines sees that it still runs, and that a second reading still comes.
             let _ = ear.says.alive();
             for line in ear.again.told().cloned().collect::<Vec<_>>() {
-                ear.say_line(&line);
+                ear.tell_line(&line);
             }
         }
         while let Some(message) = pauses.recv(Duration::ZERO)? {

@@ -2528,7 +2528,10 @@ fn the_talker_is_not_told_the_signals_the_list_or_its_motors() {
         let mut with = without.clone();
         with["signals"] = json!({"mind": {"at_us": 9, "thinking": true, "since_us": 3}});
         with["happened"] = json!({"n": 1, "entries": []});
+        with["parts"] = json!({"run_us": 4, "forgot_us": 4, "n": {"room": 3, "me": 1}});
+        with["unknown"] = json!(["people_in_view", "muted"]);
         with["focus"]["line"] = json!("line-7");
+        with["self"]["tasks_from"] = json!({"store_id": "s-1", "since_us": 4, "boot": "b-1"});
         with["self"]["motors"] = json!({"folds_at_c": 69, "motors": [{"name": "elbow"}]});
         let told = |world: &Value| prompt(&library::todays(), Some(world), None, &[]);
         assert_eq!(told(&with), told(&without));
@@ -2536,6 +2539,98 @@ fn the_talker_is_not_told_the_signals_the_list_or_its_motors() {
     // A view with no body in it has nothing to take out.
     let bare = json!({"room": "quiet", "self": null});
     assert!(prompt(&library::todays(), Some(&bare), None, &[]).contains(&bare.to_string()));
+}
+
+/// Whatever comes new into `world/state` goes to the talk's model, unless [`NOT_TOLD`] names it: so the parts' numbers and whose the
+/// work's are came into each question (31 December). Each field of the world stands here or isn't told, and a new one turns this red until
+/// somebody has said which.
+#[test]
+fn each_field_of_the_world_is_told_on_purpose_or_not_at_all() {
+    // Where it stands, the struct it stands in, and what of that the model is told.
+    let told_on_purpose = [
+        (
+            "",
+            "WorldState",
+            "people_in_view known_in_view facing_lamp someone_talking talking_to voices_recent lamp_last_spoke_ms_ago \
+             lamp_last_spoke_kind conversation_open window_left_ms tasks_running privacy muted quiet_hours room at_ms seq",
+        ),
+        ("", "WorldView", "air_unavailable watching_s"),
+        ("hold", "WorldHold", "scope why"),
+        (
+            "people",
+            "WorldPerson",
+            "track known familiar near facing speaking here_s",
+        ),
+        ("here", "WorldHere", "someone"),
+        (
+            "heard",
+            "WorldHeard",
+            "laughed_ms_ago music_playing_s music_stopped_ms_ago music_style_guess_best_first spoke_ms_ago called_ms_ago",
+        ),
+        ("seen", "WorldSeen", "raised_hand_ms_ago face_ms_ago"),
+        ("seen/face_at", "WorldPlace", "x y"),
+        ("focus", "WorldFocus", "track why"),
+        // How the dust stands to its mark is told in words of its own ([`now::air_for_model`]).
+        (
+            "air",
+            "WorldAir",
+            "feel co2_ppm pm2_5_ug_m3 dust inside_warm_lamp_base_celsius inside_warm_lamp_base_humidity_percent",
+        ),
+        ("self", "WorldSelf", ""),
+        (
+            "self/passed",
+            "LastAct",
+            "ask cause act outcome why by by_ask heard",
+        ),
+        ("self/waiting", "Waiting", "kind since_us"),
+        ("self/mood", "Mood", "energy warmth"),
+    ];
+    // Those that hold others: what is in them is looked at by itself.
+    let holds = |place: &str, field: &str| {
+        let at = format!("{place}/{field}");
+        let at = at.trim_start_matches('/');
+        ["state", "lamp"].contains(&at) || told_on_purpose.iter().any(|(place, ..)| *place == at)
+    };
+    let lists = ["people", "hold", "self/passed", "self/waiting"];
+    let sources = [
+        include_str!("../../msgs/src/world.rs"),
+        include_str!("../../msgs/src/brain_world.rs"),
+        include_str!("../../msgs/src/mood.rs"),
+    ];
+    let mut wrong = Vec::new();
+    for (place, name, told) in told_on_purpose {
+        let begins = format!("pub struct {name} {{");
+        let (_, of) = (sources.iter())
+            .find_map(|text| text.split_once(&begins))
+            .unwrap_or_else(|| panic!("{name}"));
+        let fields: Vec<&str> = (of.split("\n}").next().unwrap().lines())
+            .filter_map(|line| line.trim().strip_prefix("pub ")?.split_once(':'))
+            .map(|(field, _)| field.trim_start_matches("r#"))
+            .filter(|field| !holds(place, field))
+            .collect();
+        for field in &fields {
+            let mut world = json!({ *field: "it is told" });
+            if lists.contains(&place) {
+                world = json!([world]);
+            }
+            for above in place.rsplit('/').filter(|above| !above.is_empty()) {
+                world = json!({ above: world });
+            }
+            let reaches = told_world(&world).to_string().contains("it is told");
+            if reaches != told.split_whitespace().any(|one| one == *field) {
+                wrong.push(format!("{name}.{field}"));
+            }
+        }
+        let gone = |one: &&str| !fields.contains(one);
+        wrong.extend(
+            (told.split_whitespace().filter(gone))
+                .map(|one| format!("{name}.{one}, which is no more")),
+        );
+    }
+    assert_eq!(
+        wrong, [""; 0],
+        "is it told to the talk's model on purpose, or is its place in NOT_TOLD?"
+    );
 }
 
 /// A said line has memory's number as a kept one has, and both are what a correction may name: a
@@ -3421,31 +3516,25 @@ fn on_the_bus_the_talk_says_what_it_is_answering_until_a_forget() {
     }
 }
 
-/// Nobody asks whom a line was said to for more lines than a reader's queue holds: of the last one it is still
-/// known. By its id alone, as `pai-hear` gives a line no number; a stop was said to the lamp and gets no answer; and
+/// Nobody asks whom a line was said to for a long time: of the last lines it is still known. By its id alone, as `pai-hear` gives a line no number; a stop was said to the lamp and gets no answer; and
 /// nothing is known before it is settled.
 #[test]
-fn on_the_bus_what_came_in_a_quiet_spell_is_known_at_the_next_line() {
+fn what_came_in_a_quiet_spell_is_known_at_the_next_line() {
     use held::SaidTo;
     use pai_msgs::CallVerdict;
-    // Far more than a queue holds, at a pace that a reader who reads as they come keeps up with.
+    // Far more than are kept.
     const LINES: u64 = 700;
     let root = bus_root();
     let bus = pai_bus::Bus::new(root.path()).unwrap();
     let senses = bus_door::BusSenses::new(bus.clone());
-    let kind = CallVerdict::declaration();
-    let mut judge = bus
-        .publisher_declared(CallVerdict::TOPIC, &kind, "mind")
-        .unwrap();
-    let mut says = |line: &str, more: Value| {
+    let says = |line: &str, more: Value| {
         let mut verdict = json!({"line": line, "at_us": clock::now_us(), "waited_ms": 0,
             "called": {"open": false}, "settled": true});
         let fields = more.as_object().unwrap().clone();
         verdict.as_object_mut().unwrap().extend(fields);
         let verdict: CallVerdict = serde_json::from_value(verdict).unwrap();
         assert_eq!(verdict.check(), Ok(()));
-        judge.publish_json(clock::now_us(), &verdict).unwrap();
-        std::thread::sleep(Duration::from_millis(5));
+        senses.judges(&verdict);
     };
     for n in 1..=LINES {
         says(&format!("l-{n}"), json!({}));
@@ -3453,10 +3542,6 @@ fn on_the_bus_what_came_in_a_quiet_spell_is_known_at_the_next_line() {
     says("l-stop", json!({"kind": "stop"}));
     says("l-mine", json!({"called": {"open": true, "why": "for_me"}}));
     says("l-open", json!({"settled": false}));
-    let until = std::time::Instant::now() + Duration::from_secs(5);
-    while senses.said_to("l-mine").is_none() && std::time::Instant::now() < until {
-        std::thread::sleep(Duration::from_millis(5));
-    }
     let last = format!("l-{LINES}");
     let known = [&last, "l-stop", "l-mine", "l-open"].map(|line| senses.said_to(line));
     let want = [SaidTo::Others, SaidTo::ToHalt, SaidTo::TheLamp].map(Some);
@@ -5839,7 +5924,8 @@ fn what_the_thinking_noticed_is_told_by_its_age_until_a_forget() {
             .extend(more.as_object().unwrap().clone());
         serde_json::from_value(mind).unwrap()
     };
-    let told = |more: Value, forgot_us: u64| awareness(&mind(more), 49_000_000, forgot_us);
+    let told =
+        |more: Value, forgot_us: u64| awareness(Some(&mind(more)), "", 49_000_000, forgot_us);
     let back = json!({"at_us": 10_000_000, "what": "Sam is back.", "forgot_us": 7});
     let vase =
         json!({"at_us": 9_000_000, "what": "A vase of flowers on the desk.", "forgot_us": 6});
@@ -5871,9 +5957,21 @@ flowers on the desk.";
     assert!(!after.contains("vase") && after.contains("Sam"), "{after}");
     assert_eq!(told(json!({"aware": back, "saw": vase}), 8), None);
     let long = "é".repeat(MOST_AWARE_CHARS + 5);
-    let note = aware_note(&long);
-    assert!(note.ends_with(&format!("{} (cut)", "é".repeat(MOST_AWARE_CHARS))));
+    let long = json!({"at_us": 49_000_000, "what": long, "forgot_us": 7});
+    let long = mind(json!({"aware": long}));
+    let cut = awareness(Some(&long), "", 49_000_000, 0).unwrap();
+    assert_eq!(cut.chars().count(), MOST_AWARE_CHARS + " (cut)".len());
+    assert!(cut.starts_with("0 s ago: éé") && cut.ends_with("é (cut)"));
     assert!(aware_note("short").ends_with(":\nshort"));
+    // What its looks have found stands below, whole, also when the thinking has said nothing yet.
+    let found = "What your own quick looks found:\n- 10 s ago";
+    let with = awareness(Some(&long), found, 49_000_000, 0).unwrap();
+    assert_eq!(with, format!("{cut}\n{found}"));
+    assert_eq!(
+        awareness(None, found, 49_000_000, 0).as_deref(),
+        Some(found)
+    );
+    assert_eq!(awareness(None, "", 49_000_000, 0), None);
 }
 
 /// An act goes to `pai-act` by the name the model called, whatever it is: which acts there are is
@@ -16853,21 +16951,14 @@ fn judged_as(line: &str, kind: pai_msgs::CallKind) -> pai_msgs::CallVerdict {
     }
 }
 
-/// `call/verdict` reaches the mind off the bus.
+/// The judge's own word reaches the talk inside the program.
 #[test]
-fn a_pause_on_the_bus_reaches_the_mind() {
+fn a_pause_the_judge_tells_of_reaches_the_mind() {
     let root = std::path::Path::new("/tmp").join(format!("mind-pause-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
     let bus = pai_bus::Bus::new(&root).unwrap();
     let senses = crate::bus_door::BusSenses::new(bus.clone());
-    let mut call = bus
-        .publisher_declared(
-            pai_msgs::CallVerdict::TOPIC,
-            &pai_msgs::CallVerdict::declaration(),
-            "call",
-        )
-        .unwrap();
     assert!(senses.judged().is_none());
     let verdict = pai_msgs::CallVerdict {
         line: String::new(),
@@ -16890,12 +16981,7 @@ fn a_pause_on_the_bus_reaches_the_mind() {
         again: None,
         care: false,
     };
-    call.publish_json(pai_bus::monotonic_us(), &verdict)
-        .unwrap();
-    let until = std::time::Instant::now() + Duration::from_secs(10);
-    while senses.judged().is_none() && std::time::Instant::now() < until {
-        std::thread::sleep(Duration::from_millis(10));
-    }
+    senses.judges(&verdict);
     assert_eq!(
         senses.judged().map(|j| j.kind),
         Some(pai_msgs::CallKind::Pause)
@@ -23618,13 +23704,14 @@ async fn a_stop_and_a_wait_have_a_decision_too() {
     );
     let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let serving = {
-        let (bus, stop) = (bus.clone(), Arc::clone(&stop));
+        let (mind, stop) = (Arc::clone(&mind), Arc::clone(&stop));
         let handle = tokio::runtime::Handle::current();
-        std::thread::spawn(move || aloud::serve(&bus, mind, handle, &stop))
+        std::thread::spawn(move || aloud::serve(mind, handle, &stop))
     };
-    let mut call = bus
-        .publisher_declared(CallVerdict::TOPIC, &CallVerdict::declaration(), "call")
-        .unwrap();
+    let judges = |verdict: &Value| {
+        let verdict: CallVerdict = serde_json::from_value(verdict.clone()).unwrap();
+        mind.has_judged(&verdict);
+    };
     let by = std::time::Instant::now() + Duration::from_secs(5);
     let not_called = json!({"line": "h-1", "called": {"open": false}, "waited_ms": 9, "at_us": 9,
         "settled": true});
@@ -23653,16 +23740,16 @@ async fn a_stop_and_a_wait_have_a_decision_too() {
     while kept.all().len() < 2 {
         assert!(std::time::Instant::now() < by, "{:?}", kept.all());
         for verdict in [&not_called, &stop_said, &pause_said] {
-            call.publish_json(crate::clock::now_us(), verdict).unwrap();
+            judges(verdict);
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     let mut again = stop_said.clone();
     again["again"] = json!("had");
-    call.publish_json(crate::clock::now_us(), &again).unwrap();
+    judges(&again);
     tokio::time::sleep(Duration::from_millis(200)).await;
     stop.store(true, Ordering::SeqCst);
-    serving.join().unwrap().unwrap();
+    serving.join().unwrap();
     let mut told: Vec<_> = (kept.all().into_iter())
         .map(|one| (one.cause_id, one.said, one.quiet.unwrap()))
         .collect();
@@ -23691,15 +23778,12 @@ async fn the_settled_verdict_starts_the_answer_with_the_words_that_were_heard() 
         );
         let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let serving = {
-            let (bus, stop) = (bus.clone(), Arc::clone(&stop));
+            let (mind, stop) = (Arc::clone(&mind), Arc::clone(&stop));
             let handle = tokio::runtime::Handle::current();
-            std::thread::spawn(move || aloud::serve(&bus, mind, handle, &stop))
+            std::thread::spawn(move || aloud::serve(mind, handle, &stop))
         };
         let mut voice = bus
             .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
-            .unwrap();
-        let mut call = bus
-            .publisher_declared(CallVerdict::TOPIC, &CallVerdict::declaration(), "call")
             .unwrap();
         for (n, (id, words)) in [("h-1.2-3", "hello there"), ("h-1.2-4", "guess what")]
             .into_iter()
@@ -23709,14 +23793,15 @@ async fn the_settled_verdict_starts_the_answer_with_the_words_that_were_heard() 
             "start_us": n + 1, "words": words});
             voice.publish_json(crate::clock::now_us(), &line).unwrap();
         }
-        let mut settled = |id: &str, why: &str| {
+        let settled = |id: &str, why: &str| {
             let called = match why {
                 "" => json!({"open": false}),
                 why => json!({"open": true, "why": why}),
             };
             let verdict =
                 json!({"line": id, "called": called, "waited_ms": 9, "at_us": 9, "settled": true});
-            call.publish_json(crate::clock::now_us(), &verdict).unwrap();
+            let verdict: CallVerdict = serde_json::from_value(verdict).unwrap();
+            mind.has_judged(&verdict);
         };
         // Said again until the reader has begun: a kept topic holds the newest only.
         let by = std::time::Instant::now() + Duration::from_secs(5);
@@ -23727,7 +23812,7 @@ async fn the_settled_verdict_starts_the_answer_with_the_words_that_were_heard() 
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
         stop.store(true, Ordering::SeqCst);
-        serving.join().unwrap().unwrap();
+        serving.join().unwrap();
         let asked: Vec<String> = model.asked().into_iter().map(|ask| ask.words).collect();
         assert_eq!(asked, ["guess what"]);
         assert_eq!(stage.said.lock().unwrap()[0].1, "What is it? ");
@@ -23743,7 +23828,6 @@ struct OnABus {
     decided: Arc<Kept>,
     stage: Arc<Stage>,
     voice: pai_bus::Publisher,
-    call: pai_bus::Publisher,
     stop: Arc<std::sync::atomic::AtomicBool>,
 }
 
@@ -23754,7 +23838,7 @@ impl OnABus {
 
     /// `harm`: with the reader of the words of harm.
     async fn with(stage: Stage, turns: Vec<Turn>, harm: bool) -> Self {
-        use pai_msgs::{CallVerdict, HearingLine, MindHearRequest};
+        use pai_msgs::{HearingLine, MindHearRequest};
         let root = bus_root();
         let bus = pai_bus::Bus::new(root.path()).unwrap();
         let (model, stage) = (Scripted::new(turns), Arc::new(stage));
@@ -23767,9 +23851,8 @@ impl OnABus {
         let (name, stem) = (MindHearRequest::SERVICE, MindHearRequest::STEM);
         let server = pai_bus::service::Server::bind_private(&bus, name, stem, "mind", &me).unwrap();
         {
-            let (bus, mind, handle, stop) =
-                (bus.clone(), mind.clone(), handle.clone(), stop.clone());
-            std::thread::spawn(move || aloud::serve(&bus, mind, handle, &stop));
+            let (mind, handle, stop) = (mind.clone(), handle.clone(), stop.clone());
+            std::thread::spawn(move || aloud::serve(mind, handle, &stop));
         }
         if harm {
             let lines = aloud::harm_lines(&bus).unwrap();
@@ -23784,9 +23867,6 @@ impl OnABus {
         let voice = bus
             .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
             .unwrap();
-        let call = bus
-            .publisher_declared(CallVerdict::TOPIC, &CallVerdict::declaration(), "call")
-            .unwrap();
         // The readers have begun once each topic has its own.
         tokio::time::sleep(Duration::from_millis(300)).await;
         Self {
@@ -23797,7 +23877,6 @@ impl OnABus {
             decided,
             stage,
             voice,
-            call,
             stop,
         }
     }
@@ -23826,9 +23905,8 @@ impl OnABus {
             "waited_ms": 9, "at_us": 9});
         let more = more.as_object().unwrap().clone();
         verdict.as_object_mut().unwrap().extend(more);
-        self.call
-            .publish_json(crate::clock::now_us(), &verdict)
-            .unwrap();
+        let verdict: pai_msgs::CallVerdict = serde_json::from_value(verdict).unwrap();
+        self.mind.has_judged(&verdict);
     }
 
     /// The end of `id`'s second reading, as the voice tells it.

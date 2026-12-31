@@ -113,10 +113,15 @@ impl Sense {
                             opened: line.opened,
                             care: line.care,
                             words_unknown: line.words_unknown,
+                            early: None,
+                            harm: false,
+                            cut_answer: false,
+                            first_words: None,
                             ..HappenedLine::default()
                         }),
                         said_to: None,
                         to_the_lamp: None,
+                        call: None,
                         judged: None,
                         said: None,
                         went: None,
@@ -125,6 +130,7 @@ impl Sense {
                         rights: None,
                         turned: None,
                         touched: None,
+                        found: None,
                     });
                 }
                 RoomPresence::TOPIC => {

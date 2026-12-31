@@ -80,13 +80,55 @@ pub struct New {
     pub others: bool,
     /// Whether another picture, taken since, was said to show it too that somebody came ([`Describer::asks_who_came`]).
     pub twice: bool,
+    /// Whether the look has somebody at its own desk, if only by an arm: also on one picture's word alone ([`Near::Maybe`]).
+    pub near: bool,
     /// When the newer picture was taken.
     pub at_us: u64,
     /// Since it last looked there, also where that look found nothing new: longer ago it wasn't.
     pub within_us: u64,
+    /// The newest forget known as it was asked.
+    pub forgot_us: u64,
 }
 
 impl New {
+    /// The same as the world's list has it: none for another entry.
+    pub fn listed(told: &pai_msgs::Happened) -> Option<Self> {
+        let find = told.found.as_ref()?;
+        Some(Self {
+            what: find.what.clone(),
+            thing: find.thing,
+            who: find.who,
+            anybody: !find.nobody_between,
+            others: !find.unseen,
+            twice: find.twice,
+            // Not on the list: the thinking takes its own finds as it makes them, and only what one before it left behind comes from there.
+            near: false,
+            at_us: told.at_us,
+            within_us: told.at_us.saturating_sub(told.since_us),
+            forgot_us: 0,
+        })
+    }
+
+    /// For the world's list, as facts: what is said of them in words is whoever's who tells it on. None where it has no words.
+    pub fn found(&self) -> Option<pai_msgs::LookFound> {
+        let mut what = self.what.trim().to_owned();
+        what.truncate(what.floor_char_boundary(pai_msgs::ThoughtStep::TEXT_MOST));
+        let found = pai_msgs::LookFound {
+            at_us: self.at_us,
+            since_us: self.at_us.saturating_sub(self.within_us),
+            find: pai_msgs::HappenedFind {
+                what,
+                thing: self.thing,
+                who: self.who,
+                nobody_between: !self.anybody,
+                unseen: self.who && !self.others,
+                twice: self.who && self.twice,
+            },
+            forgot_us: Some(self.forgot_us),
+        };
+        found.check().is_ok().then_some(found)
+    }
+
     /// As the stream is told it, once, as something that happened: also what left is different. How long lay between the
     /// two looks stays true however long it is told.
     pub fn told(&self) -> String {
@@ -370,6 +412,8 @@ struct Running {
     /// Whether anything moved as it was taken, and when it was asked of.
     moving: bool,
     asked_us: u64,
+    /// As [`New::forgot_us`].
+    forgot_us: u64,
     /// What the first question said, once that is asked again beside the still picture ([`Describer::once_more`]).
     /// The first answer, while the second is asked, and [`Still::told`].
     first: Option<(Said, bool)>,
@@ -617,8 +661,12 @@ pub struct Describer {
     asked: Option<(Ask, Vec<u64>, bool)>,
     /// The light of its own as the world last told it.
     shines: Shines,
+    /// The newest forget the lamp's programs know of.
+    forgot_us: u64,
     /// What was another in it than at the last look there ([`Self::what_differs`]).
     differed: Vec<String>,
+    /// The look that has just ended, for the room ([`Self::looked_at`]).
+    looked: Option<pai_msgs::LookAt>,
     /// The look just asked has no older picture of its place beside it: when its picture was taken, and how the lamp stood ([`Self::meets_a_place`]); and the same once it is written down.
     meets: Option<(u64, Option<Pose>)>,
     met: Option<(u64, Option<Pose>)>,
@@ -654,9 +702,11 @@ impl Describer {
             newest: None,
             asked: None,
             shines: Shines::default(),
+            forgot_us: 0,
             differed: Vec::new(),
             meets: None,
             met: None,
+            looked: None,
             near: None,
             sat_down: None,
             unwritten: Vec::new(),
@@ -706,6 +756,7 @@ impl Describer {
     ///
     /// Whether a look is wished for by that just now.
     pub fn turns(&mut self, view: &View, now_us: u64) -> bool {
+        self.forgot_us = view.forgot_us();
         self.shines = Shines::of(&view.world);
         let senses = Senses::look(self.senses.take(), view, now_us);
         let kept = self.places.iter_mut().map(|place| &mut place.sight);
@@ -831,6 +882,7 @@ impl Describer {
             // One that was kept for later isn't the newest: nobody knows it to be still.
             moving: held.is_some() || !self.views.is_still(),
             asked_us: now_us,
+            forgot_us: self.forgot_us,
             first: None,
             again: false,
             coming: None,
@@ -1085,6 +1137,7 @@ impl Describer {
             lit,
             beside,
             moving,
+            forgot_us,
             ..
         } = self.running.take()?;
         let took = asked.elapsed();
@@ -1126,6 +1179,20 @@ impl Describer {
             && was_near.was_empty()
             && (came_there || !self.anybody_since(since_us));
         self.sat_down = sits_down.then_some(frame.at_us);
+        let looked = answer.as_ref().ok().map(|said| {
+            let mut thing = said.thing.as_deref().unwrap_or_default().trim().to_owned();
+            thing.truncate(thing.floor_char_boundary(pai_msgs::ThoughtStep::TEXT_MOST));
+            pai_msgs::LookAt {
+                at_us: frame.at_us,
+                since_us: beside.map(|beside| beside.of_us),
+                pose: frame.pose,
+                // A no is a no, and a picture alone has nothing to be another than.
+                thing: Some(thing).filter(|thing| {
+                    !thing.is_empty() && said.changed != Some(false) && beside.is_some()
+                }),
+                forgot_us: Some(forgot_us),
+            }
+        });
         let ended = match (answer, beside) {
             (Err(why), _) => Ended::Failed(why),
             // A no is a no, whatever stands beside it; a picture alone has nothing to be the same as.
@@ -1210,13 +1277,16 @@ impl Describer {
                         anybody,
                         others,
                         twice,
+                        near: matches!(near, Near::Maybe { .. } | Near::Somebody),
                         at_us,
                         within_us: beside.within_us,
+                        forgot_us,
                     }),
                 }
             }
             (Ok(_), _) => Ended::Failed("no line that says what is seen".to_owned()),
         };
+        self.looked = looked.filter(|_| !matches!(ended, Ended::Failed(_)));
         match ended {
             Ended::Written { .. } => self.cost.written += 1,
             Ended::Same { .. } => self.cost.same += 1,
@@ -1224,6 +1294,11 @@ impl Describer {
         }
         self.cost.longest_ms = self.cost.longest_ms.max(took.as_millis() as u64);
         Some(ended)
+    }
+
+    /// Where the look that has just ended looked, and the thing it found another there, once: for the room (contract 0.601). None of one that failed.
+    pub fn looked_at(&mut self) -> Option<pai_msgs::LookAt> {
+        self.looked.take().filter(|look| look.check().is_ok())
     }
 
     /// Whether the look it has just asked for has no older picture to hold its own against, once: it won't be able to say what is new there, so all of it is, to the lamp. As it is asked and
@@ -1435,6 +1510,31 @@ mod tests {
         (asked, known)
     }
 
+    /// What the world is told of a find is always one that it takes: cut at a letter's end, with the facts and no sentence made of them.
+    #[test]
+    fn a_find_is_told_the_world_as_facts() {
+        let new = |what: &str, who: bool| New {
+            what: what.into(),
+            thing: !who,
+            who,
+            anybody: false,
+            others: false,
+            twice: true,
+            near: false,
+            at_us: 70,
+            within_us: 20,
+            forgot_us: 5,
+        };
+        let cup = new("gone, the cup", false).found().unwrap();
+        assert_eq!((cup.at_us, cup.since_us, cup.forgot_us), (70, 50, Some(5)));
+        assert!(cup.find.thing && cup.find.nobody_between && !cup.find.unseen && !cup.find.twice);
+        let somebody = new("came, somebody", true).found().unwrap().find;
+        assert!(somebody.who && somebody.unseen && somebody.twice && !somebody.thing);
+        let long = new(&"một cái cốc đỏ ".repeat(80), false).found().unwrap();
+        assert!((470..=480).contains(&long.find.what.len()));
+        assert!(new(" ", false).found().is_none());
+    }
+
     /// "left, ..." is the look's label for whoever has gone, and no place in the picture.
     #[test]
     fn who_came_or_went_is_told_in_whole_words() {
@@ -1633,6 +1733,35 @@ mod tests {
         let told = [(15, "new, a cup"), (25, "gone, a cup"), (35, "new, a cup")];
         assert_eq!(news, told.map(|(at_s, what)| (at_s, what.to_owned())));
         assert_eq!(model.asked.lock().unwrap().len(), 5);
+    }
+
+    /// The room hears of each look that has its answer, once: of the first at a place, which has nothing beside it, and of one that found nothing too. Not of one that failed.
+    #[tokio::test]
+    async fn the_room_is_told_where_each_look_looked() {
+        let (_model, mut describer) = describer(&[
+            "thing: new, a desk\nseen: A desk.",
+            "changed: yes\nthing: new, a cup, at the left\nwho: no\nseen: A cup.",
+            "changed: no\nthing: gone, the cup",
+            "I can't tell.",
+        ]);
+        let mut told = Vec::new();
+        for at_s in [10, 20, 30, 40] {
+            let hand = (at_s >= 30).then_some(at_s as usize);
+            let picture = desk(at_s * S, 0, at_s >= 20, hand);
+            assert!(describer.show(&picture, at_s * S, at_s * 1_000), "{at_s}");
+            ended(&mut describer).await;
+            let look = describer.looked_at();
+            assert!(describer.looked_at().is_none());
+            told.extend(look.map(|look| {
+                let since = look.since_us.map(|since| since / S);
+                (look.at_us / S, since, look.thing)
+            }));
+        }
+        let cup = Some("new, a cup, at the left".to_owned());
+        assert_eq!(
+            told,
+            [(10, None, None), (20, Some(10), cup), (30, Some(20), None)]
+        );
     }
 
     /// Beside somebody who never rests a cup is put down, and then a pen. The still picture is from before both, so the second answer may name the cup alone,
@@ -2390,7 +2519,7 @@ mod tests {
             let mut fresh = crate::stream::Fresh::default();
             fresh.saw(&found);
             assert_eq!(
-                (fresh.finds, fresh.looked.len()),
+                (fresh.finds || fresh.things, fresh.looked.len()),
                 (borne_out.0 || borne_out.1, 1),
                 "{n}"
             );

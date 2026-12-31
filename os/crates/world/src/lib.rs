@@ -10,13 +10,18 @@ mod happened;
 mod here;
 pub mod known;
 mod listening;
+mod me;
+mod now_said;
 mod open_line;
+pub mod parts;
 pub mod read;
 pub mod replay;
+mod room;
 mod said;
 mod same_body;
 mod signals;
 mod speaker;
+mod steps;
 mod talk;
 mod turned;
 pub mod under_way;
@@ -25,7 +30,7 @@ mod view;
 pub use changes::{GONE_US, HELD_US, SLOW_US};
 pub use view::{
     AIR_US, ARRIVED_US, CONSENT_US, DOING_US, DoingCadence, HEALTH_US, NEAR_SHARE, ViewCadence,
-    same_view, wire,
+    happened_same, same_view, wire,
 };
 
 /// The bus name pai-world publishes `world/state` and its diagnostics
@@ -95,6 +100,8 @@ struct Playback {
 /// What the senses said, kept as times and counts.
 #[derive(Debug, Default)]
 pub struct World {
+    /// Who the lamp is and where it lives, as the settings say it.
+    pub me: me::Me,
     /// When it gave its first view.
     begun_at: Option<u64>,
     faces: Option<(u64, u8, u8)>,
@@ -158,6 +165,8 @@ pub struct World {
     open_lines: open_line::OpenLines,
     /// The mouths the eyes saw, and who said each of the newest lines by them.
     mouths: speaker::Mouths,
+    /// What parts of the lamp say of how things stand now, and who is silent (contract 0.590).
+    pub(crate) now_said: now_said::NowSaid,
     /// Which start of the hearing said the newest turn.
     hearing_boot: String,
     /// Whether the newest judged one was for the lamp, and when that was said.
@@ -170,6 +179,10 @@ pub struct World {
     /// Brain v3's added parts of the moment ([`view`]).
     grown: view::Grown,
     signals: signals::Signals,
+    steps: steps::Steps,
+    /// When memory last told of a forget, and when it last said its mark of the newest one.
+    forget_told_us: u64,
+    marked_us: u64,
 }
 
 impl World {

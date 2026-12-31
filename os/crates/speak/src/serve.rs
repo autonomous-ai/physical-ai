@@ -17,9 +17,9 @@ use pai_bus::{
 use pai_ipc::{act_ends::ActEnds, act_in::ActIn, near::Near};
 use pai_msgs::{
     ActHeldAsk, ActProgress, ActRequest, ActSort, Actor, Audio, CallPause, CallVerdict, Diagnostic,
-    GateHold, GateMaySay, GateStop, Happened, HearingTurn, Level, MindDecision, PhrasesEnd, Ring,
-    RobotOutcome, SaidLine, SpeakerPlay, SpeakerPlayed, TurnState, VoiceNow, VoicePhrase,
-    VoiceSaying, VoiceState, Went, WorldHappened, WorldState,
+    GateHold, GateMaySay, GateStop, Happened, HearingTurn, Level, MindDecision, Missed, PhrasesEnd,
+    Ring, RobotOutcome, SaidLine, SpeakerPlay, SpeakerPlayed, TurnState, Untaken, VoiceNow,
+    VoicePhrase, VoiceSaying, VoiceState, Went, WorldHappened, WorldState,
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -195,6 +195,9 @@ pub struct Serve {
     phrases: Publisher,
     sayings: Publisher,
     ends: ActEnds,
+    /// Its own words, each until the world has read it.
+    untaken: Untaken,
+    missed: Publisher,
     lines: Publisher,
     now: Publisher,
     /// `voice/now` as it was last said.
@@ -281,6 +284,8 @@ impl Serve {
                 NAME,
             )?,
             ends: ActEnds::on(bus, NAME)?,
+            untaken: Untaken::default(),
+            missed: bus.publisher_declared(Missed::TOPIC, &Missed::declaration(), NAME)?,
             lines: bus.publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), NAME)?,
             now: bus.publisher_declared(VoiceNow::TOPIC, &VoiceNow::declaration(), NAME)?,
             answered: None,
@@ -310,6 +315,7 @@ impl Serve {
             &mut self.phrases,
             &mut self.sayings,
             &mut self.lines,
+            &mut self.missed,
             &mut self.now,
             &mut self.state,
         ] {
@@ -623,6 +629,29 @@ impl Serve {
         }
     }
 
+    /// One of the lamp's lines is told.
+    fn says(&mut self, now_us: u64, line: &SaidLine) {
+        told_or_not(SaidLine::TOPIC, self.lines.publish_json(now_us, line));
+        let line = serde_json::to_value(line).ok();
+        // Said this very moment: never one of the time before the world that is there.
+        let _ = line.and_then(|line| self.untaken.said(SaidLine::TOPIC, now_us, line));
+    }
+
+    /// `world/state` came. Has `pai-world` begun anew, it is told what it can't have heard of this program's.
+    fn world_is_there(&mut self, world: &Message) {
+        let forgot_us = || {
+            let world = world.parse::<serde_json::Value>().ok()?;
+            world["happened"]["forgot_us"].as_u64()
+        };
+        let header = &world.header;
+        for missed in self.untaken.world(&header.boot, header.at_us, forgot_us) {
+            let told = self
+                .missed
+                .publish_json(self.bus.now().monotonic_us, &missed);
+            told_or_not(Missed::TOPIC, told);
+        }
+    }
+
     /// The services of the voices as they are set now. One that is set as before stays, with its
     /// open connection.
     fn voices(&mut self) -> Arc<Vec<Arc<Service>>> {
@@ -821,7 +850,12 @@ impl Serve {
             self.desk.talks(None);
         }
         // Looked at while something rings alone: whoever sits up without a word is awake too.
-        let world = waiting(&mut self.doors.world).last();
+        // Each of them counts for what it has read by then, the newest tells how it is.
+        let mut world = None;
+        for state in waiting(&mut self.doors.world).collect::<Vec<_>>() {
+            self.world_is_there(&state);
+            world = Some(state);
+        }
         if self.desk.rings_on()
             && let Some(world) = world.as_ref()
             && let Ok(world) = world.parse::<serde_json::Value>()
@@ -939,13 +973,16 @@ impl Serve {
         for tell in self.desk.tell(now_us) {
             match tell {
                 Tell::Begun { ask, at_us } => {
+                    if !self.open.contains_key(&ask.id) {
+                        continue;
+                    }
+                    if let Some(line) = ask.line.as_ref().filter(|line| !of_a_talk(line)) {
+                        self.says(now_us, line);
+                    }
+                    let begun = json!({"event": "begun", "at_us": at_us});
                     let Some(open) = self.open.get(&ask.id) else {
                         continue;
                     };
-                    if let Some(line) = ask.line.as_ref().filter(|line| !of_a_talk(line)) {
-                        told_or_not(SaidLine::TOPIC, self.lines.publish_json(now_us, line));
-                    }
-                    let begun = json!({"event": "begun", "at_us": at_us});
                     let begun = self.doors.goals.feedback(&open.goal, &begun);
                     told_or_not("that it has begun", begun);
                     let took_ms = at_us.saturating_sub(ask.asked_us) / 1_000;
@@ -991,7 +1028,7 @@ impl Serve {
             .as_ref()
             .filter(|line| of_a_talk(line) && heard);
         if let Some(line) = line.filter(|line| !line.text.trim().is_empty()) {
-            told_or_not(SaidLine::TOPIC, self.lines.publish_json(now_us, line));
+            self.says(now_us, line);
         }
         // One given up before its first word has no phrase: the end of its ask is the end of what was
         // marked in it (contract 0.254), and a newer answer to that line keeps its own.
