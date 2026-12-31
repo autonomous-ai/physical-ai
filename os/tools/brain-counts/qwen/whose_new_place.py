@@ -6,11 +6,11 @@ So why did they? From the lamp's own record; no model is asked, and no word of a
     whose_new_place.py --test
 
 Counted is each thought begun by "a place", with the small look before it, that had no older picture beside it (`new: never seen`, its picture taken at most 5 s before the thought was asked). For each:
-- **the last move before that picture,** by `act/progress` (`move.*`, `look.*`; the thinking's own by its id, which is the thought's with a number behind it, any other by `from`): still going on, or how long ago it had ended. Longer ago than 30 s: no move brought it.
+- **the last move before that picture,** by `act/progress` (`move.*`, `look.*`; the thinking's own by its id, which is the thought's with a number behind it, a skill's that it had begun by its `cause`; any other by `from`): still going on, or how long ago it had ended. Longer ago than 30 s: no move brought it.
 - **is it a look by the program's word** (`is_a_look`: an aim at a place, or a look round)? Any other move turns the head as well, and isn't taken for its own.
 - **how far is that place from the nearest at which it had looked in the ten minutes before,** as the program has it (`Pose::moved`, new from 5 % on).
 
-**What it's for, written before any run (Quiet 2, 31 December, 11:35):** of those that a move of the *thinking's* brought, half and more
+**What it's for, written before any run (Quiet 2, 31 December, 11:35):** of those that a move of the *thinking's* brought (since 11:45, with the first print read: or of a skill that it had begun), half and more
 by a move that is no look: the program doesn't know its own moves · 10 to 30 s behind a look: its time is too short · neither: another cause. **And beside it: half and more of all of them less than 10 % from a place it knew: it takes the same place for a new one.**
 Under twenty: no verdict."""
 import bisect, collections, json, math, pathlib, sys, tempfile  # noqa: E401
@@ -26,7 +26,7 @@ NAMES = ("base_yaw", "head_pitch", "shoulder", "elbow", "head_roll")
 WIDE, HIGH = (2 * counts * 2 * math.pi / 4096 for counts in (760, 555))
 BEHIND = ("still going on", "up to 10 s behind", "10 to 30 s behind", "none")
 FAR = ((0.05, "under 5 %: its picture had been let go"), (0.10, "5 to 10 %"), (0.20, "10 to 20 %"), (math.inf, "20 % and more"))
-THINKING, NOBODY = "the thinking", "another part"
+THINKING, ITS_SKILL, NOBODY = "the thinking", "a skill that it had begun", "another part"
 NOWHERE, UNPLACED = "nowhere looked at before", "no joints"
 LOOKED_MS, MOVE_MS, KNOWN_MS, FEW = 5_000, 30_000, 600_000, 20
 
@@ -42,6 +42,11 @@ def moved(was, now):
     return max(abs(was["base_yaw"] - now["base_yaw"]) / WIDE, abs(aim(was) - aim(now)) / HIGH, *(abs(was[name] - now[name]) / HIGH for name in NAMES[1:]))
 
 
+def step_of(ask):
+    """An ask's id is its thought's with a number behind it, and a skill's act has the ask that began the skill as its `cause`."""
+    return str(ask).rpartition("-")[0]
+
+
 def read(files, steps):
     """([[began, ended or None, what, who asked]] in order, [when], [pose]); `steps` are the ids of the record's thoughts."""
     real_talk.WANTED = ("act/progress", "body/joint_states")
@@ -53,7 +58,7 @@ def read(files, steps):
                 joints.append((at, pose))
         elif str(body.get("what", "")).startswith(("move.", "look.")):
             if body.get("status") == "started":
-                open_[body.get("id")] = move = [at, None, body["what"], THINKING if str(body.get("id")).rpartition("-")[0] in steps else body.get("from") or NOBODY]
+                open_[body.get("id")] = move = [at, None, body["what"], THINKING if step_of(body.get("id")) in steps else ITS_SKILL if step_of(body.get("cause")) in steps else body.get("from") or NOBODY]
                 moves.append(move)
             elif body.get("status") in ("done", "stopped", "failed") and body.get("id") in open_:
                 open_.pop(body["id"])[1] = at
@@ -112,13 +117,13 @@ def tell(found):
     print("\nThe moves: " + (" · ".join(f"{who} {what} {n}" for (who, what), n in collections.Counter((one[1], one[2]) for one in found if one[1]).most_common(14)) or "none"))
     far = collections.Counter(one[4] for one in found)
     print("\n| how far from the nearest place it had looked at in ten minutes | |\n|---|---:|\n" + "\n".join(f"| {name} | {far[name]} |" for name in (*(name for _, name in FAR), NOWHERE, UNPLACED)))
-    own = [one for one in found if one[1] == THINKING]
+    own = [one for one in found if one[1] in (THINKING, ITS_SKILL)]
     if len(found) < FEW:
         words = ("no verdict, too few",) * 2
     else:
         cause = "ITS OWN MOVES AREN'T KNOWN" if own and 2 * sum(not one[3] for one in own) >= len(own) else "ITS TIME IS TOO SHORT" if own and 2 * sum(one[3] and one[0] == BEHIND[2] for one in own) >= len(own) else "another cause"
         words = cause, "THE SAME PLACE IS TAKEN FOR A NEW ONE" if 2 * (far[FAR[0][1]] + far[FAR[1][1]]) >= len(found) else "they are other places"
-    print(f"\n**{len(own)} of {len(found)} behind a move of the thinking's: {words[0]} · {words[1]}**")
+    print(f"\n**{len(own)} of {len(found)} behind a move of the thinking's or of a skill it had begun: {words[0]} · {words[1]}**")
     return words
 
 
@@ -136,7 +141,7 @@ def test():
                 rows.append({"by": "stream", "id": f"s-{n}", "what": "asked", "at_ms": at * 1_000 + 900, "at_us": 0, "facts": {"cause": "clock", "round": 1, "new": "a place"}})
             if move:
                 name, who, began, ended = move
-                act = {"id": f"s-{n}-2" if who == THINKING else f"m-{n}", "what": name, "asked_by": "l-1", **({} if who in (THINKING, NOBODY) else {"from": who})}
+                act = {"id": f"s-{n}-2" if who == THINKING else f"m-{n}", "what": name, "asked_by": "l-1", **({"cause": f"s-{n}-1"} if who == ITS_SKILL else {} if who in (THINKING, NOBODY) else {"from": who})}
                 bus.append((began, "act/progress", {**act, "status": "started"}))
                 if ended is not None:
                     bus.append((ended, "act/progress", {**act, "status": "done"}))
@@ -155,6 +160,7 @@ def test():
     many = lambda name, behind, step: [(1_000 + i * 60, True, True, (name, THINKING, 990 + i * 60 - behind, 1_000 + i * 60 - behind), (i % 2) * step) for i in range(20)]  # noqa: E731
     assert tell(play(many("move.listening", 3, 0.07))) == ("ITS OWN MOVES AREN'T KNOWN", "THE SAME PLACE IS TAKEN FOR A NEW ONE")
     assert tell(play(many("move.aim_desk", 12, 0.0)))[0] == "ITS TIME IS TOO SHORT" and tell(play(many("move.aim_desk", 3, 0.0)))[0] == "another cause" and tell(play(many("move.nod", 3, 0.0)[:19])) == ("no verdict, too few",) * 2
+    assert [one[1] for one in play([(100, True, True, ("move.drawn", ITS_SKILL, 90, 95), 0.0), (200, True, True, ("move.drawn", NOBODY, 190, 195), 0.0)])] == [ITS_SKILL, NOBODY]
     assert tell(play([(1_000 + i * 60, True, True, None, i * 0.3) for i in range(20)])) == ("another cause", "they are other places")
     assert len(play(many("move.nod", 3, 0.0), lambda at: at >= 1_600_000)) == 10
     print("test: green")
