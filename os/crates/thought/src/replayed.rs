@@ -1408,6 +1408,49 @@ mod tests {
         assert_eq!((counted.looks_alone.n, counted.by_a_place.n), (1, 1));
     }
 
+    /// The same place, come to while the lamp's own act has the head: by a skill nobody asked for it begins none, and by one they asked for it does.
+    #[tokio::test]
+    async fn a_place_its_own_act_brought_it_to_begins_none() {
+        let at = |at_s: u64| 1_798_000_000_000 + at_s * 1_000;
+        for (asked_by, thoughts) in [(None, 0), (Some("l-1"), 1)] {
+            let of = (0..200).flat_map(|at_s| {
+                let mut act = pai_msgs::ActNow::default();
+                act.at_us = (500_000 + at_s * 1_000) * 1_000;
+                if (95..105).contains(&at_s) {
+                    act.head.now = Some(pai_msgs::ActHeld {
+                        id: "act-1".into(),
+                        from: pai_msgs::ActFrom::Skill,
+                        kind: None,
+                        asked_by: asked_by.map(str::to_owned),
+                        cause: None,
+                        what: None,
+                        since_us: (500_000 + 95_000) * 1_000,
+                        beat: None,
+                    });
+                }
+                let act = json!({"t": "act/now", "at": at(at_s), "b": act});
+                [world(at_s, "fresh", false).to_string(), act.to_string()]
+            });
+            let given = Given {
+                file: PathBuf::new(),
+                waits: vec!["nothing".to_owned()],
+                looks: vec![Look::read(&format!("{} 4000 alone", at(100))).unwrap()],
+                new_every: 5,
+                found: Some(Vec::new()),
+                whole_after_ms: 3_000,
+                wall: None,
+                skills: Vec::new(),
+            };
+            let of: Vec<_> = of.collect();
+            let counted = replay(&lines(&of.join("\n")).unwrap(), &given)
+                .await
+                .unwrap();
+            let by = began(&counted);
+            let places = by.iter().filter(|(_, word)| *word == "a place").count();
+            assert_eq!(places, thoughts, "{asked_by:?}: {by:?}, {:?}", counted.took);
+        }
+    }
+
     /// Whoever came into the picture is told as somebody, and all else as a thing, as the program does where a look doesn't say.
     #[test]
     fn a_find_is_of_the_kind_its_line_says() {
