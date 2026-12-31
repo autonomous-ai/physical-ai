@@ -1833,9 +1833,7 @@ fn run(args: Args) -> Result<(), String> {
             if let Some(new) = faces.taken() {
                 fresh.noticed(&new);
             }
-            if let Some(lies) = describer.lies() {
-                eprintln!("pai-thought: {lies}");
-            }
+            fresh.look_answered |= faces.model_answered();
             if let (Some(seen), Some(wall_ms)) = (&mut seen, wall_ms) {
                 let kept = match describer.taken() {
                     Some(Ended::Written { at_ms, text, new }) => {
@@ -1860,9 +1858,11 @@ fn run(args: Args) -> Result<(), String> {
                     fresh.hurts(&hurt);
                 }
                 fresh.safe.extend(describer.sees_no_more());
+                fresh.none.extend(describer.sees_none());
                 if let Err(error) = kept.and_then(|()| seen.tick(wall_ms)) {
                     eprintln!("pai-thought: the day's descriptions: {error}");
                 }
+                fresh.look_answered |= describer.model_answered();
             }
             while let Ok((id, came)) = came.try_recv() {
                 let id: String = id;
@@ -2113,13 +2113,16 @@ fn run(args: Args) -> Result<(), String> {
                 if cost.asked + cost.written + cost.same + cost.failed + cost.unasked > 0 {
                     eprintln!(
                         "pai-thought: descriptions in the last minute: {} asked, {} written, {} \
-                         the same, {} failed, {} as somebody turned to it, {} once more beside a still picture, {} of a place it kept no picture of, {} with no word of how it stood, the longest \
+                         the same, {} failed, {} as somebody turned to it, {} before their time as much had changed, {} at a danger once more of {} told of, {} once more beside a still picture, {} of a place it kept no picture of, {} with no word of how it stood, the longest \
                          {} ms, {} not asked as nothing else was there",
                         cost.asked,
                         cost.written,
                         cost.same,
                         cost.failed,
                         cost.turned,
+                        cost.at_once,
+                        cost.doubted,
+                        cost.dangers,
                         cost.once_more,
                         cost.new_place,
                         cost.unplaced,

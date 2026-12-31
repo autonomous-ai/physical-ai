@@ -8,8 +8,7 @@
 //! It is asked only of a picture that is another one than the last it was asked of in that place, which the lamp tells by itself
 //! ([`crate::another`]): the cheap question goes by the finest measure, any cell once nothing moves, as a cup is one cell, and what
 //! it finds begins a thought (the product owner and the PM on #13196, 30 December).
-use crate::another::{Grey, Pictures};
-use crate::laying::{Laying, Numbers};
+use crate::another::{Grey, MUCH, Pictures};
 use crate::record::labelled;
 use crate::stream::{Call, Frame, View, Who, ago, for_how_long, quoted, with_pictures};
 use pai_mind::model::{Ask, Model};
@@ -24,6 +23,10 @@ pub const PROMPT: &str = include_str!("../../../deploy/robots/lamp/thought/descr
 pub const AGAIN: &str = include_str!("../../../deploy/robots/lamp/thought/describe-again.md");
 /// The least time between two descriptions' starts.
 pub const EVERY: Duration = Duration::from_secs(10);
+/// But at once where half of a place is another picture than when it was last asked of ([`MUCH`]), so long behind the last look at the earliest. A flame of four seconds fell between two looks: on film such a
+/// look has each fire that flares up, for 1.4 times the looks. A fall changes 20 to 42 of 100 cells, as sitting down does, and is seen with the next. From ten cells on it was 2.6 times the looks,
+/// whenever somebody moved (the PM, Look-up, Radio, Quiet 2 and Quiet on #13270, 31 December; `tools/brain-counts/films/when_to_look.py`).
+const SOONEST: Duration = Duration::from_secs(2);
 /// A description not whole in this long is let go.
 pub const WITHIN: Duration = Duration::from_secs(20);
 
@@ -187,6 +190,11 @@ pub struct Cost {
     pub new_place: u32,
     /// Of those asked, looks at a face that had turned to it ([`Describer::turns`]).
     pub turned: u32,
+    /// Of those asked, looks before their time as much had changed ([`SOONEST`]).
+    pub at_once: u32,
+    /// Dangers told of, and those looked at once more ([`Describer::looks_once_more`]): not where the head had gone on.
+    pub dangers: u32,
+    pub doubted: u32,
     /// Of those asked, a thing asked of again beside a still picture ([`Describer::once_more`]).
     pub once_more: u32,
     /// Not asked, once in [`EVERY`]: the place showed nothing else than when it was last asked.
@@ -210,8 +218,9 @@ pub struct Said {
     /// badly 28 to 36 (the PM on #13270, 31 December). Only what begins with "badly" counts, so that nobody has to tell a no from its words.
     pub next: String,
     pub hurt: Option<String>,
-    /// It says of that, and it isn't badly.
+    /// It says of that, and it isn't badly; and that nobody would be hurt at all.
     pub harmless: bool,
+    pub not_at_all: bool,
     pub seen: Option<String>,
 }
 
@@ -276,6 +285,8 @@ pub fn read(answer: &str) -> Said {
             "hurt" => {
                 said.hurt = behind_badly(rest);
                 said.harmless = said.hurt.is_none() && first_word(rest).is_some();
+                let words = rest.trim_matches(|c: char| !c.is_alphanumeric());
+                said.not_at_all = words.to_ascii_lowercase().starts_with("not at all");
             }
             "who" => said.who = in_its_form(rest, &["came", "left"]),
             "thing" => {
@@ -320,8 +331,27 @@ fn is_new(thing: &str) -> bool {
 }
 
 /// Who came or went, said in whole words. As the label it is asked for it was taken for a place: told "left, the person with long hair" the stream greeted somebody who
-/// had just gone, 5 of 5 ("You're back!", the PM on #13270, 31 December).
+/// had just gone, 5 of 5 ("You're back!", the PM on #13270, 31 December). One goes and another comes between two looks, and both stand in the line, "left, ...; came, ...":
+/// 11 of 78 on films, the same day. So each of them; but behind a ";" only where the word stands as the label: "left hand in his pocket" is nobody who went (first-hey).
 fn come_or_gone(who: &str) -> String {
+    let each = who.split(';').map(str::trim).enumerate();
+    let each: Vec<_> = each
+        .map(|(n, one)| match n == 0 || is_label(one) {
+            true => one_who(one),
+            false => one.to_owned(),
+        })
+        .collect();
+    each.join("; ")
+}
+
+/// Whether a comma, a colon or nothing stands behind its first word.
+fn is_label(who: &str) -> bool {
+    let behind = first_word(who).and_then(|word| who.split_once(word));
+    let behind = behind.map(|(_, behind)| behind.trim_matches(|c: char| c == '*' || c == ' '));
+    behind.is_some_and(|behind| matches!(behind.chars().next(), None | Some(',' | ':' | '.')))
+}
+
+fn one_who(who: &str) -> String {
     let Some(word) = first_word(who) else {
         return String::new();
     };
@@ -393,8 +423,9 @@ struct Running {
     grey: Option<Grey>,
     who: Who,
     somebody: bool,
-    /// As [`Place::sight`].
+    /// As [`Place::sight`], and [`Place::lit`].
     sight: Option<Sight>,
+    lit: Shines,
     /// The one last written down of the same place, if it was shown that beside it.
     beside: Option<Beside>,
     /// Whether anything moved as it was taken, and when it was asked of.
@@ -406,6 +437,17 @@ struct Running {
     again: bool,
     /// What was said, while another picture is asked of for who came in it ([`Describer::asks_who_came`]).
     coming: Option<Said>,
+    /// It looks once more at a danger, told in these words ([`Describer::looks_once_more`]).
+    doubted: Option<String>,
+}
+
+/// A danger that a look has just told of for the first time, in these words: looked at once more.
+struct Doubt {
+    told: String,
+    at_us: u64,
+    pose: Option<Pose>,
+    /// The picture it was held against, and who was in it.
+    older: Option<(Frame, Who)>,
 }
 
 #[derive(Clone, Copy)]
@@ -427,6 +469,9 @@ struct Place {
     /// The last one the model gave an answer to, small and grey: what it said of that holds until the place shows something else. None if that
     /// couldn't be read, and then each is asked of.
     answered: Option<Grey>,
+    /// How the lamp stood at that one, and the light of its own that was on it.
+    stood: Option<Pose>,
+    lit: Shines,
     who: Who,
     /// Whether anybody was in it at all, also by their body alone, whom `who` doesn't know.
     somebody: bool,
@@ -445,6 +490,38 @@ struct Place {
     /// The one written down before in which nothing moved, and who was in it, if something did in this one. Not just any such picture: what the model hasn't
     /// been asked of may show a thing that nobody has been told of.
     still: Option<Still>,
+}
+
+/// What the lamp's ring shows by the world's word: its light, how that moves, and the sign over it.
+#[derive(Clone, Default, PartialEq)]
+struct Shines {
+    light: Value,
+    pattern: Value,
+    sign: Value,
+    /// What it feels breathes in a light that it chose, and the world tells that light as chosen, with no pattern (contract 0.459).
+    feels: bool,
+}
+
+impl Shines {
+    fn of(world: &Value) -> Self {
+        let lamp = &world["self"];
+        let light = &lamp["light"];
+        Self {
+            light: json!([light["on"], light["colour"], light["level"]]),
+            pattern: light["pattern"].clone(),
+            sign: json!([lamp["sign"]["what"], lamp["sign"]["looks"]]),
+            feels: light["whose"] == "lamp" && !lamp["mood"]["felt"].is_null(),
+        }
+    }
+
+    /// Whether it lies on the room as `was` did. A light that breathes never does, though it is called the same.
+    fn is_as(&self, was: &Self) -> bool {
+        let moves = &self.sign[1]["moves"];
+        self == was
+            && self.pattern.is_null()
+            && !self.feels
+            && (moves.is_null() || moves == "still")
+    }
 }
 
 struct Still {
@@ -553,6 +630,8 @@ impl Senses {
 /// Describes the newest picture, one at a time.
 pub struct Describer {
     model: Arc<dyn Model>,
+    /// Whether the model has answered since [`Self::model_answered`] was last asked.
+    model_answered: bool,
     running: Option<Running>,
     cost: Cost,
     began_us: Option<u64>,
@@ -583,20 +662,23 @@ pub struct Describer {
     /// What was called a danger, each with how the lamp stood, until a look at that place no longer finds one; and those of which one no longer has ([`Self::sees_no_more`]).
     dangers: Vec<(Option<Pose>, String)>,
     safe: Vec<String>,
+    none: Vec<String>,
+    doubt: Option<Doubt>,
     /// Places that were met and aren't written down yet, and who was there: a look that fails keeps no picture, and the next one would meet them anew.
     unwritten: Vec<(Option<Pose>, Who, bool)>,
     /// The places it has written down, the last one written last.
     places: Vec<Place>,
-    /// One of these beside the newest picture, for the journal's numbers alone ([`Self::lies`]).
-    laying: Laying,
     /// [`WITHIN`], shorter in a test.
     within: Duration,
+    /// What its own ring shows now.
+    shines: Shines,
 }
 
 impl Describer {
     pub fn new(model: Arc<dyn Model>) -> Self {
         Self {
             model,
+            model_answered: false,
             running: None,
             cost: Cost::default(),
             began_us: None,
@@ -616,9 +698,11 @@ impl Describer {
             hurt: None,
             dangers: Vec::new(),
             safe: Vec::new(),
+            none: Vec::new(),
+            doubt: None,
+            shines: Shines::default(),
             unwritten: Vec::new(),
             places: Vec::new(),
-            laying: Laying::default(),
             within: WITHIN,
         }
     }
@@ -655,7 +739,14 @@ impl Describer {
                     || still.who.gave_way_plainly_to(&who, &view.world)
             });
         }
-        self.lays_only_what_is_kept();
+        // The same of the one a danger is looked at beside once more.
+        if let Some(doubt) = &mut self.doubt {
+            doubt.older.take_if(|(_, was)| {
+                view.nobody_here && !somebody
+                    || was.gave_way_by_name_to(&who)
+                    || was.gave_way_plainly_to(&who, &view.world)
+            });
+        }
         (self.unwritten).retain(|(_, who, somebody)| !who.has_gone(*somebody, view));
         // Whoever is back is there as before, and may leave anew.
         for place in &mut self.places {
@@ -670,6 +761,7 @@ impl Describer {
     ///
     /// Whether a look is wished for by that just now.
     pub fn turns(&mut self, view: &View, now_us: u64) -> bool {
+        self.shines = Shines::of(&view.world);
         let senses = Senses::look(self.senses.take(), view, now_us);
         let kept = self.places.iter_mut().map(|place| &mut place.sight);
         for sight in kept
@@ -723,6 +815,13 @@ impl Describer {
             }
             Some(_) => {}
         }
+        if self.running.is_none()
+            && let Some(doubt) = self.doubt.take_if(|doubt| frame.at_us > doubt.at_us)
+            && same_place(doubt.pose, frame.pose)
+        {
+            self.looks_once_more(doubt, frame, now_us, at_ms);
+            return true;
+        }
         let due = self
             .began_us
             .is_none_or(|began| now_us.saturating_sub(began) >= EVERY.as_micros() as u64);
@@ -745,7 +844,14 @@ impl Describer {
             Some(held) => (&held.frame, held.at_ms, held.who.clone(), held.somebody),
             None => (frame, at_ms, self.who.clone(), self.somebody),
         };
-        if self.running.is_some() || !due && !turned {
+        let soon = self.running.is_none()
+            && !due
+            && !turned
+            && (self.began_us)
+                .is_some_and(|began| now_us.saturating_sub(began) >= SOONEST.as_micros() as u64)
+            && seen
+            && self.is_much_else(frame);
+        if self.running.is_some() || !due && !turned && !soon {
             return false;
         }
         if !turned && self.is_known(frame, seen, now_us, at_ms) {
@@ -768,13 +874,6 @@ impl Describer {
                 with_pictures("What you see now:", &[&frame.data_url()]),
             ),
         };
-        // Alone though one is kept from a little beside it: how well that would lie on this one is measured, and nobody is asked or shown otherwise by it.
-        let near = (self.places.iter())
-            .filter_map(|place| Some((place, place.frame.pose?.moved(&frame.pose?))))
-            .min_by(|a, b| a.1.total_cmp(&b.1));
-        if let (None, Some((near, _))) = (last, near) {
-            (self.laying).begin(&near.frame, frame, [near.somebody, somebody]);
-        }
         let pictures = (beside.iter().map(|beside| beside.of_us))
             .chain([frame.at_us])
             .collect();
@@ -792,6 +891,7 @@ impl Describer {
             who,
             somebody,
             sight: self.senses.as_ref().map(|senses| Sight::of(&senses.now)),
+            lit: self.shines.clone(),
             beside,
             // One that was kept for later isn't the newest: nobody knows it to be still.
             moving: held.is_some() || !self.views.is_still(),
@@ -799,6 +899,7 @@ impl Describer {
             first: None,
             again: false,
             coming: None,
+            doubted: None,
         });
         self.cost.asked += 1;
         self.cost.turned += u32::from(turned);
@@ -815,7 +916,29 @@ impl Describer {
                 .push((frame.pose, self.who.clone(), self.somebody));
         }
         self.began_us = Some(now_us);
+        self.cost.at_once += u32::from(soon);
         true
+    }
+
+    /// Whether the newest picture shows so much else than the one last asked of at that place that it's looked at now ([`SOONEST`]).
+    /// Not where its own head may be what makes the difference.
+    /// Nor where its own light may: in low light the ring breathes, and lit half as bright again and back a still room was looked at 25 times a minute, not 2 (Reviewer 6 on #13270, 31 December).
+    fn is_much_else(&self, frame: &Frame) -> bool {
+        // Of a place it comes back to the daylight alone may have made another. And two pictures are laid on each other across and down, but not turned: a roll of its own head by three degrees
+        // is ten cells with nothing moving in the room (Touch on #13270, 31 December).
+        let holds = |place: &&Place| {
+            let fresh = frame.at_us.saturating_sub(place.looked_us) < EVERY.as_micros() as u64;
+            fresh
+                && !crate::both::has_rolled(place.stood, frame.pose)
+                && self.shines.is_as(&place.lit)
+        };
+        let mut places = self.places.iter().rev();
+        let place = places.find(|place| same_place(place.frame.pose, frame.pose));
+        let answered = place
+            .filter(holds)
+            .and_then(|place| place.answered.as_ref());
+        (answered.zip(self.views.newest()))
+            .is_some_and(|(answered, newest)| newest.differs(answered) >= MUCH)
     }
 
     /// Whether the model needn't be asked of this one, `seen` among those that are told apart. What it said last of the place holds while
@@ -942,12 +1065,56 @@ impl Describer {
         None
     }
 
+    /// Looks once more at a danger it has just told of, beside the same older picture, while the thought of it is under way and without a wait for it: both false alarms of 22 films had a next look that said
+    /// "not at all", ten seconds later (the PM on #13331, 31 December). Only that is taken of the answer.
+    fn looks_once_more(&mut self, doubt: Doubt, frame: &Frame, now_us: u64, at_ms: u64) {
+        let ask = match &doubt.older {
+            Some((older, _)) => asks_beside("The older one", older, frame, now_us),
+            None => asks(
+                PROMPT,
+                with_pictures("What you see now:", &[&frame.data_url()]),
+            ),
+        };
+        let pictures = (doubt.older.iter().map(|(older, _)| older.at_us))
+            .chain([frame.at_us])
+            .collect();
+        self.asked = Some((ask.clone(), pictures, false));
+        self.running = Some(Running {
+            about: None,
+            call: Call::start(&self.model, ask, self.within),
+            frame: frame.clone(),
+            at_ms,
+            asked: Instant::now(),
+            grey: None,
+            who: Who::default(),
+            somebody: false,
+            sight: None,
+            lit: Shines::default(),
+            beside: None,
+            moving: false,
+            asked_us: now_us,
+            first: None,
+            again: false,
+            coming: None,
+            doubted: Some(doubt.told),
+        });
+        self.cost.asked += 1;
+        self.cost.doubted += 1;
+    }
+
+    /// Whether the model has answered a look since this was last asked: not where a place showed nothing else and none was asked. It is the one the thoughts
+    /// ask, so the way to it is open ([`crate::stream::Fresh::look_answered`]).
+    pub fn model_answered(&mut self) -> bool {
+        std::mem::take(&mut self.model_answered)
+    }
+
     /// The description under way, once it has ended, or that a place showed nothing else and none was needed.
     pub fn taken(&mut self) -> Option<Ended> {
         if let Some(unasked) = self.unasked.take() {
             return Some(unasked);
         }
         let answer = self.running.as_mut()?.call.taken()?;
+        self.model_answered |= answer.is_ok();
         if let Some(about) = self.running.as_ref()?.about.as_ref() {
             let running = self.running.as_ref()?;
             let took = (
@@ -961,6 +1128,22 @@ impl Describer {
             crate::day_rows::came_back(about, pai_mind::clock::now_us(), took, how, text, why);
         }
         let answer = answer.map(|answer| read(&answer));
+        if let Some(told) = self.running.as_mut()?.doubted.take() {
+            let pose = self.running.take()?.frame.pose;
+            // Badly once more, a little, or no answer: it stands.
+            if answer.is_ok_and(|said| said.not_at_all) {
+                self.dangers.retain(|(_, danger)| *danger != told);
+                let mut places = self.places.iter_mut().rev();
+                if let Some(place) = places.find(|place| same_place(place.frame.pose, pose)) {
+                    place.hurts = false;
+                    // And looked at in its time though nothing changes there: was that no wrong, whoever lies there still would never be asked of again (Mirror PM on #13331).
+                    place.answered = None;
+                }
+                self.none.push(told.clone());
+                self.safe.push(told);
+            }
+            return None;
+        }
         let answer = match self.running.as_mut()?.first.take() {
             Some((first, told)) => Ok(first.with(answer.ok(), told)),
             None => answer,
@@ -985,6 +1168,7 @@ impl Describer {
             who,
             somebody,
             sight,
+            lit,
             beside,
             moving,
             ..
@@ -992,7 +1176,14 @@ impl Describer {
         let took = asked.elapsed();
         let pose = frame.pose;
         self.hurt = None;
+        let older = beside.and_then(|beside| {
+            let mut places = self.places.iter();
+            places.find(|place| place.frame.at_us == beside.of_us)
+        });
+        let older = older.map(|place| (place.frame.clone(), place.who.clone()));
+        let at_us = frame.at_us;
         let harmless = answer.as_ref().is_ok_and(|said| said.harmless);
+        let not_at_all = answer.as_ref().is_ok_and(|said| said.not_at_all);
         let ended = match (answer, beside) {
             (Err(why), _) => Ended::Failed(why),
             // A no is a no, whatever stands beside it; a picture alone has nothing to be the same as.
@@ -1009,6 +1200,7 @@ impl Describer {
                 if let Some(place) = (self.places.iter_mut()).find(|one| one.frame.at_us == of_us) {
                     place.looked_us = frame.at_us;
                     place.answered = grey;
+                    (place.stood, place.lit) = (frame.pose, lit);
                     // But for this: what the look before had overlooked is as dangerous where nothing has changed since.
                     if let Some(who) = hurt {
                         // Who has heard of it once isn't told anew each time they were out for a moment.
@@ -1066,6 +1258,7 @@ impl Describer {
                     still.told |= said.names_new();
                     Some(still)
                 });
+                let stands = frame.pose;
                 self.places.push(Place {
                     frame: Frame {
                         large: None,
@@ -1075,6 +1268,8 @@ impl Describer {
                     still,
                     at_ms,
                     answered: grey,
+                    stood: stands,
+                    lit,
                     who,
                     somebody,
                     left: false,
@@ -1106,6 +1301,13 @@ impl Describer {
         };
         if let Some(hurt) = self.hurt.as_ref().filter(|hurt| hurt.anew) {
             self.dangers.push((pose, hurt.told()));
+            self.cost.dangers += 1;
+            self.doubt = Some(Doubt {
+                told: hurt.told(),
+                at_us,
+                pose,
+                older,
+            });
             if self.dangers.len() > MOST_PLACES {
                 self.dangers.remove(0);
             }
@@ -1114,7 +1316,11 @@ impl Describer {
         if harmless && matches!(ended, Ended::Written { .. }) {
             let gone = |(at, _): &mut (Option<Pose>, String)| same_place(*at, pose);
             let gone = self.dangers.extract_if(.., gone);
-            self.safe.extend(gone.map(|(_, told)| told));
+            let gone: Vec<_> = gone.map(|(_, told)| told).collect();
+            if not_at_all {
+                self.none.extend(gone.iter().cloned());
+            }
+            self.safe.extend(gone);
         }
         match ended {
             Ended::Written { .. } => self.cost.written += 1,
@@ -1122,20 +1328,7 @@ impl Describer {
             Ended::Failed(_) => self.cost.failed += 1,
         }
         self.cost.longest_ms = self.cost.longest_ms.max(took.as_millis() as u64);
-        self.lays_only_what_is_kept();
         Some(ended)
-    }
-
-    /// How the older picture lies on the newest one, once that is known ([`crate::laying`]).
-    pub fn lies(&mut self) -> Option<Numbers> {
-        self.laying.taken()
-    }
-
-    /// A picture that is let go here is let go there.
-    fn lays_only_what_is_kept(&mut self) {
-        let kept = (self.places.iter().map(|place| &place.frame))
-            .chain(self.running.as_ref().map(|running| &running.frame));
-        (self.laying).only_of(|at_us| kept.clone().any(|frame| frame.at_us == at_us));
     }
 
     /// Whether the look it has just asked for has no older picture to hold its own against, once: it won't be able to say what is new there, so all of it is, to the lamp. As it is asked and
@@ -1157,6 +1350,11 @@ impl Describer {
     /// The dangers that a look at their place no longer found, each as it had been told ([`Hurt::told`]), once.
     pub fn sees_no_more(&mut self) -> Vec<String> {
         std::mem::take(&mut self.safe)
+    }
+
+    /// Those of them by which nobody would be hurt at all, by its word, once: a little is less, and not nothing.
+    pub fn sees_none(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.none)
     }
 
     /// The world isn't known just now: whoever comes and goes meanwhile, nobody will have told. So what it knew of before holds for no older picture any more.
@@ -1204,7 +1402,6 @@ impl Describer {
         self.asked = None;
         self.running = None;
         self.places.clear();
-        self.laying.let_go();
         self.views.forget();
         self.unasked = None;
         self.turned.clear();
@@ -1215,6 +1412,8 @@ impl Describer {
         self.hurt = None;
         self.dangers.clear();
         self.safe.clear();
+        self.none.clear();
+        self.doubt = None;
         self.unwritten.clear();
     }
 }
@@ -1280,6 +1479,8 @@ mod tests {
     async fn ended(describer: &mut Describer) -> Ended {
         for _ in 0..200 {
             if let Some(ended) = describer.taken() {
+                // That a danger is looked at once more is another test's.
+                describer.doubt = None;
                 return ended;
             }
             tokio::time::sleep(Duration::from_millis(5)).await;
@@ -1365,6 +1566,40 @@ mod tests {
                 Some("somebody has gone, and isn't here any more: the one on the left."),
             ),
             ("left", Some("somebody has gone, and isn't here any more")),
+            (
+                "left, the woman; came, the man with short hair",
+                Some(
+                    "somebody has gone, and isn't here any more: the woman; somebody has come: the man with short hair",
+                ),
+            ),
+            (
+                "came, somebody with a vest; left, somebody in white",
+                Some(
+                    "somebody has come: somebody with a vest; somebody has gone, and isn't here any more: somebody in white",
+                ),
+            ),
+            (
+                "came, a man; he waves",
+                Some("somebody has come: a man; he waves"),
+            ),
+            (
+                "came, a man; left hand in his pocket",
+                Some("somebody has come: a man; left hand in his pocket"),
+            ),
+            (
+                "came, a woman; left of the desk",
+                Some("somebody has come: a woman; left of the desk"),
+            ),
+            (
+                "came, a man; **left:** a woman",
+                Some(
+                    "somebody has come: a man; somebody has gone, and isn't here any more: a woman",
+                ),
+            ),
+            (
+                "came, a man; left",
+                Some("somebody has come: a man; somebody has gone, and isn't here any more"),
+            ),
             ("no", None),
         ] {
             let said = read(&format!(
@@ -1395,6 +1630,11 @@ mod tests {
         assert_eq!(gone, (vec![100], vec![110, 120]), "it overlooks that");
         let cost = describer.take_cost();
         assert_eq!((cost.asked, cost.same, cost.unasked), (5, 3, 8));
+        // That the model is there is told once behind its answers, and not of a place that was the same without asking it.
+        assert!(describer.model_answered() && !describer.model_answered());
+        let unasked = looks(&mut describer, 125..145, false, false).await;
+        assert_eq!(unasked, (vec![], vec![130, 140]));
+        assert!(!describer.model_answered());
         // Beside the picture it wrote down, as before.
         let asked = model.asked.lock().unwrap();
         assert!(asked[3].contains(&desk(80 * S, 2, true, None).data_url()));
@@ -2180,26 +2420,164 @@ mod tests {
     #[tokio::test]
     async fn a_danger_is_over_once_its_place_shows_none() {
         let burns = "next: the curtain burns\nhurt: badly, who sits there\nseen: A candle.";
-        let out = "changed: yes\nthing: gone, the candle\nwho: no\nnext: nothing\nhurt: not at all\nseen: A curtain.";
-        let (_model, mut describer) = describer(&[
-            burns,
-            "no answer",
-            "changed: no",
-            "seen: A candle.",
-            out,
-            out,
-        ]);
-        let mut over = Vec::new();
-        for n in 0..6 {
-            assert!(describer.show(&frame(n * 60 * S, n as u8), n * 60 * S, n));
-            ended(&mut describer).await;
-            over.push(describer.sees_no_more());
+        // By a little it is less, and nobody is told that there was none.
+        for (hurt, is_none) in [("not at all", true), ("a little, his hand", false)] {
+            let out: &'static str = format!(
+                "changed: yes\nthing: gone, the candle\nwho: no\nnext: nothing\nhurt: {hurt}\nseen: A curtain."
+            ).leak();
+            let (_model, mut describer) = describer(&[
+                burns,
+                "no answer",
+                "changed: no",
+                "seen: A candle.",
+                out,
+                out,
+            ]);
+            let mut over = Vec::new();
+            for n in 0..6 {
+                assert!(describer.show(&frame(n * 60 * S, n as u8), n * 60 * S, n));
+                ended(&mut describer).await;
+                over.push((describer.sees_no_more(), describer.sees_none()));
+            }
+            let told = "What may well happen there next: the curtain burns. Somebody would be hurt by it badly: who sits there.";
+            let mut expected = vec![(Vec::new(), Vec::new()); 6];
+            expected[4].0 = vec![told.to_owned()];
+            if is_none {
+                expected[4].1 = vec![told.to_owned()];
+            }
+            assert_eq!(over, expected, "{hurt}");
         }
-        let told = "What may well happen there next: the curtain burns. Somebody would be hurt by it badly: who sits there.";
-        let none = Vec::<String>::new();
-        let mut expected = vec![none; 6];
-        expected[4] = vec![told.to_owned()];
-        assert_eq!(over, expected);
+    }
+
+    /// A danger it has just told of is looked at once more with the next picture, beside the older one it was held against, and not in ten seconds. "Not at all" takes it back, and a third look may find it anew;
+    /// by anything else it stands.
+    #[tokio::test]
+    async fn a_danger_is_looked_at_once_more_at_once() {
+        let burns = "changed: yes\nthing: no\nwho: no\nnext: the wok burns\nhurt: badly, the cook\nseen: A wok.";
+        for (again, over) in [
+            (
+                "changed: yes\nnext: he tosses noodles\nhurt: not at all\nseen: A cook.",
+                true,
+            ),
+            (
+                "changed: no\nnext: he tosses noodles\nhurt: **Not at all**, nobody",
+                true,
+            ),
+            (
+                "changed: yes\nnext: it spits\nhurt: a little, his hand\nseen: A cook.",
+                false,
+            ),
+            (burns, false),
+            ("I can't tell.", false),
+        ] {
+            let (model, mut describer) =
+                describer(&["seen: A kitchen.", burns, again, burns, "I can't tell."]);
+            let mut looked = Vec::new();
+            let mut told = Vec::new();
+            for at_s in [0, 10, 11, 12, 21, 22] {
+                if describer.show(&frame(at_s * S, at_s as u8), at_s * S, at_s) {
+                    looked.push(at_s);
+                    while describer.taken().is_none() && describer.running.is_some() {
+                        tokio::time::sleep(Duration::from_millis(5)).await;
+                    }
+                }
+                let anew = describer.sees_hurt().map(|hurt| hurt.anew);
+                told.push((anew, describer.sees_no_more().len()));
+            }
+            let third = if over {
+                vec![0, 10, 11, 21, 22]
+            } else {
+                vec![0, 10, 11, 21]
+            };
+            assert_eq!(looked, third, "{again}");
+            assert_eq!(
+                told[1..4],
+                [(Some(true), 0), (None, usize::from(over)), (None, 0)],
+                "{again}"
+            );
+            assert_eq!(told[4], (Some(over), 0), "{again}");
+            // Beside the picture from before the danger.
+            let asked = model.asked.lock().unwrap();
+            assert!(
+                asked[2].contains(&frame(0, 0).data_url())
+                    && asked[2].contains(&frame(11 * S, 11).data_url())
+            );
+        }
+    }
+
+    /// Somebody lies there and nothing moves. The second look says "not at all", and is wrong: that place is looked at again in its time though it shows nothing else, and the danger is told anew.
+    #[tokio::test]
+    async fn a_danger_taken_back_is_looked_for_again_where_nothing_moves() {
+        for (again, looks) in [
+            ("not at all", vec![0, 10, 11, 20]),
+            ("badly, she", vec![0, 10, 11]),
+        ] {
+            let lies = "changed: yes\nthing: no\nwho: no\nnext: she lies there\nhurt: badly, she\nseen: A floor.";
+            let again: &'static str =
+                format!("changed: no\nnext: she sleeps\nhurt: {again}").leak();
+            let (_model, mut describer) = describer(&[
+                "seen: A floor.",
+                lies,
+                again,
+                "changed: no\nnext: she lies there\nhurt: badly, she",
+            ]);
+            let (mut looked, mut told) = (Vec::new(), 0);
+            for at_s in 0..30 {
+                if describer.show(&desk(at_s * S, 0, at_s >= 10, None), at_s * S, at_s) {
+                    looked.push(at_s);
+                }
+                while describer.running.is_some() {
+                    describer.taken();
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+                describer.taken();
+                told += describer.sees_hurt().filter(|hurt| hurt.anew).iter().len();
+            }
+            assert_eq!(looked[..looks.len()], looks, "{again}");
+            assert_eq!(
+                (looked.len(), told),
+                if looks.len() == 4 { (5, 2) } else { (3, 1) },
+                "{again}"
+            );
+        }
+    }
+
+    /// Ana sat in the older picture. Has she given way to Ben by the second look at the danger, or is the room empty, it is asked of the new picture alone.
+    #[tokio::test]
+    async fn a_second_look_shows_nobody_beside_another() {
+        let one = |n: u8, person: &str| View {
+            people: 1,
+            world: json!({"people": [{"face": {"n": n}, "person": person}]}),
+            ..View::default()
+        };
+        let empty = View {
+            nobody_here: true,
+            ..View::default()
+        };
+        for (then, beside) in [
+            (one(5, "ana"), true),
+            (one(6, "ben"), false),
+            (empty, false),
+        ] {
+            let burns = "changed: yes\nthing: no\nwho: no\nnext: the wok burns\nhurt: badly, the cook\nseen: A wok.";
+            let (model, mut describer) = describer(&["seen: A kitchen.", burns, "I can't tell."]);
+            describer.in_view(&one(4, "ana"));
+            for at_s in [0, 10] {
+                assert!(describer.show(&frame(at_s * S, at_s as u8), at_s * S, at_s));
+                while describer.taken().is_none() {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+            }
+            describer.in_view(&then);
+            assert!(describer.show(&frame(11 * S, 11), 11 * S, 11));
+            while describer.running.is_some() {
+                describer.taken();
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            let asked = model.asked.lock().unwrap();
+            assert!(asked[2].contains(&frame(11 * S, 11).data_url()));
+            assert_eq!(asked[2].contains(&frame(0, 0).data_url()), beside);
+        }
     }
 
     /// A place with a danger in it hides no other one: whoever comes and whatever is new counts anew. That somebody there does something doesn't, or the candle beside them would be called out at every look.
@@ -2782,6 +3160,183 @@ mod tests {
         }
     }
 
+    /// Where half of the place is another picture it's looked at at once, two seconds behind the last look. A cup waits for its time, and so does whoever only moves at the desk; and where the lamp's
+    /// own head has rolled meanwhile, or its body doesn't say how it stands, everything does.
+    #[tokio::test]
+    async fn where_half_of_it_has_changed_it_looks_at_once() {
+        let pose = |roll: f64| Pose {
+            base_yaw: 0.0,
+            shoulder: 0.0,
+            elbow: 0.0,
+            head_roll: roll,
+            head_pitch: 0.2,
+        };
+        let stands = Some(pose(0.0));
+        // `high`: how much of the picture burns, from its lower rim.
+        let picture = |at_s: u64, high: usize, pose: Option<Pose>| Frame {
+            pose,
+            ..drawn(at_s * S, 0, move |_, y| {
+                (high > 0 && y + high >= 120).then_some(235)
+            })
+        };
+        for (what, later, pose, looks) in [
+            ("nothing", vec![(4, 0), (11, 0)], stands, vec![0]),
+            (
+                "a cup's worth",
+                vec![(4, 12), (9, 12), (11, 12)],
+                stands,
+                vec![0, 11],
+            ),
+            (
+                "a third of it",
+                vec![(4, 40), (9, 40), (11, 40)],
+                stands,
+                vec![0, 11],
+            ),
+            (
+                "a flame",
+                vec![(1, 90), (4, 90), (5, 90), (8, 90)],
+                stands,
+                vec![0, 4],
+            ),
+            (
+                "which goes, and comes again",
+                vec![(4, 90), (7, 0), (8, 90), (10, 90)],
+                stands,
+                vec![0, 4, 7, 10],
+            ),
+            (
+                "its head has rolled",
+                vec![(4, 90), (7, 90), (10, 90)],
+                Some(pose(0.05)),
+                vec![0, 10],
+            ),
+            (
+                "nobody knows how it stands",
+                vec![(4, 90), (7, 90), (10, 90)],
+                None,
+                vec![0, 10],
+            ),
+        ] {
+            let (_model, mut describer) = describer(&["seen: A desk."; 9]);
+            let mut looked = Vec::new();
+            let first = pose.and(stands);
+            for (at_s, high, pose) in std::iter::once((0, 0, first))
+                .chain(later.into_iter().map(|(at_s, high)| (at_s, high, pose)))
+            {
+                if describer.show(&picture(at_s, high, pose), at_s * S, at_s) {
+                    ended(&mut describer).await;
+                    looked.push(at_s);
+                }
+            }
+            assert_eq!(looked, looks, "{what}");
+        }
+    }
+
+    /// Its own light makes another picture of a still room: in low light the ring breathes with what it feels, for minutes. Then it looks when it's time and not at once, and so it does behind a light that has
+    /// gone on or a sign over it. In a light that stands a flame is looked at at once, whatever the light is.
+    #[tokio::test]
+    async fn its_own_light_is_nothing_new_in_the_room() {
+        // Half of it lit by what is `more` than the light at rest, or by a flame.
+        let picture = |at_s: u64, more: u8| Frame {
+            pose: Some(Pose {
+                base_yaw: 0.0,
+                shoulder: 0.0,
+                elbow: 0.0,
+                head_roll: 0.0,
+                head_pitch: 0.2,
+            }),
+            ..drawn(at_s * S, 0, |_, y| (y < 90).then_some(60 + more))
+        };
+        let view = |light: Value, sign: Value| View {
+            world: json!({"self": {"light": light, "sign": sign}}),
+            ..View::default()
+        };
+        let low = |pattern: Option<&str>| json!({"on": true, "colour": "warm", "level": 2, "pattern": pattern, "since_us": 7, "whose": "mood"});
+        let (off, on) = (
+            json!({"on": false, "colour": "warm", "level": 2}),
+            low(None),
+        );
+        let (none, thinks) = (
+            Value::Null,
+            json!({"what": "thinks", "looks": {"moves": "round"}}),
+        );
+        let muted = json!({"what": "muted", "looks": {"moves": "still", "colour": "red"}});
+        let breathes = low(Some("breathe"));
+        for (what, was, now, looks) in [
+            (
+                "a light that stands",
+                (&on, &none),
+                (&on, &none),
+                vec![0, 4],
+            ),
+            ("no light", (&off, &none), (&off, &none), vec![0, 4]),
+            ("nobody says", (&none, &none), (&none, &none), vec![0, 4]),
+            (
+                "a sign that stands",
+                (&on, &muted),
+                (&on, &muted),
+                vec![0, 4],
+            ),
+            (
+                "it breathes",
+                (&breathes, &none),
+                (&breathes, &none),
+                vec![0, 10],
+            ),
+            ("it goes on", (&off, &none), (&on, &none), vec![0, 10]),
+            (
+                "it begins to breathe",
+                (&on, &none),
+                (&breathes, &none),
+                vec![0, 10],
+            ),
+            ("a sign comes", (&on, &none), (&on, &thinks), vec![0, 10]),
+            (
+                "a sign that goes round",
+                (&on, &thinks),
+                (&on, &thinks),
+                vec![0, 10],
+            ),
+        ] {
+            let (_model, mut describer) = describer(&["seen: A desk."; 9]);
+            let mut looked = Vec::new();
+            for (at_s, more, (light, sign)) in
+                [(0, 0, was), (4, 90, now), (7, 90, now), (10, 90, now)]
+            {
+                describer.turns(&view(light.clone(), sign.clone()), at_s * S);
+                if describer.show(&picture(at_s, more), at_s * S, at_s) {
+                    ended(&mut describer).await;
+                    looked.push(at_s);
+                }
+            }
+            assert_eq!(looked, looks, "{what}");
+        }
+        // One that it chose, in which what it feels breathes; and somebody's own, in which nothing does.
+        for (whose, felt, looks) in [
+            ("lamp", true, vec![0, 10]),
+            ("lamp", false, vec![0, 4]),
+            ("person", true, vec![0, 4]),
+        ] {
+            let felt = felt.then(|| json!({"kind": "content", "since_us": 1}));
+            let world = json!({"self": {"light": {"on": true, "colour": "warm", "level": 2, "whose": whose}, "mood": {"felt": felt}}});
+            let view = View {
+                world,
+                ..View::default()
+            };
+            let (_model, mut describer) = describer(&["seen: A desk."; 9]);
+            let mut looked = Vec::new();
+            for (at_s, more) in [(0, 0), (4, 90), (7, 90), (10, 90)] {
+                describer.turns(&view, at_s * S);
+                if describer.show(&picture(at_s, more), at_s * S, at_s) {
+                    ended(&mut describer).await;
+                    looked.push(at_s);
+                }
+            }
+            assert_eq!(looked, looks, "{whose}, feels: {felt:?}");
+        }
+    }
+
     /// Nothing in the picture is another than at the last look, but somebody looks at the lamp now, for a second: it looks once, at once, and not again while they go on looking.
     /// A glance across it asks nothing, nor does whoever has turned away before a picture came.
     #[tokio::test]
@@ -2936,94 +3491,5 @@ mod tests {
         assert!(describer.show(&frame(0, 1), 0, 1));
         assert!(matches!(ended(&mut describer).await, Ended::Failed(_)));
         assert!(describer.show(&frame(30 * S, 1), 30 * S, 2));
-    }
-
-    /// Where the newest picture is asked of alone though one is kept from a little beside it, the two are laid on each other for the journal's numbers, and the question
-    /// is the same to the letter as with no such picture. Of the same place, from too far off, or with no word of how it stood nothing is laid.
-    #[tokio::test]
-    async fn an_older_picture_from_a_little_beside_is_measured_and_not_shown() {
-        for (share, says, lays) in [
-            (0.1, true, true),
-            (0.19, true, true),
-            (0.03, true, false),
-            (0.3, true, false),
-            (0.1, false, false),
-        ] {
-            let [older, newest] = crate::laid::tests::two_looks(share);
-            let look = |at_us, (jpeg, pose): (Vec<u8>, Pose)| Frame {
-                jpeg,
-                pose: says.then_some(pose),
-                ..frame(at_us, 0)
-            };
-            let (older, newest) = (look(0, older), look(20 * S, newest));
-            let (model, mut describer) = describer(&["seen: A desk.", "seen: A desk."]);
-            assert!(describer.show(&older, 0, 1));
-            ended(&mut describer).await;
-            assert!(describer.show(&newest, 20 * S, 2), "{share}");
-            assert_eq!(describer.laying.is_under_way(), lays, "{share} {says}");
-            if share == 0.1 && says {
-                let (alone, mut other) = self::describer(&["seen: A desk."]);
-                assert!(other.show(&newest, 20 * S, 2));
-                ended(&mut other).await;
-                ended(&mut describer).await;
-                let asked = model.asked.lock().unwrap();
-                assert_eq!(asked[1], alone.asked.lock().unwrap()[0]);
-            }
-            let mut lies = None;
-            for _ in 0..2_000 {
-                lies = lies.or_else(|| describer.lies());
-                if lies.is_some() || !lays {
-                    break;
-                }
-                tokio::time::sleep(Duration::from_millis(5)).await;
-            }
-            assert_eq!(lies.is_some(), lays, "{share} {says}");
-            if let Some(lies) = lies {
-                let (before, after) = (lies.before.unwrap(), lies.laid.unwrap().1.unwrap());
-                assert!(after * 3 <= before, "{lies}");
-                assert!((lies.moved - share).abs() < 0.001, "{lies}");
-                assert_eq!(lies.apart_us, 20 * S);
-                assert!(describer.lies().is_none(), "told once");
-            }
-        }
-    }
-
-    /// Neither picture is kept longer for it: whatever lets one go here ends that work too, and no number of it is told.
-    #[tokio::test]
-    async fn what_is_let_go_is_not_laid_either() {
-        let there = |person: &str| {
-            let mut view = View {
-                people: 1,
-                ..View::default()
-            };
-            view.world = json!({"people": [{"face": {"n": person.len()}, "person": person}]});
-            view
-        };
-        for how in ["kept", "let go", "somebody else", "no answer"] {
-            let [older, newest] = crate::laid::tests::two_looks(0.1);
-            let look = |at_us, (jpeg, pose): (Vec<u8>, Pose)| Frame {
-                jpeg,
-                pose: Some(pose),
-                ..frame(at_us, 0)
-            };
-            let (_, mut describer) = describer(&["seen: A desk."]);
-            describer.in_view(&there("ana"));
-            assert!(describer.show(&look(0, older), 0, 1));
-            ended(&mut describer).await;
-            describer.in_view(&there("ana"));
-            if how == "no answer" {
-                describer.within = Duration::from_millis(5);
-            }
-            assert!(describer.show(&look(20 * S, newest), 20 * S, 2));
-            assert!(describer.laying.is_under_way());
-            match how {
-                // The newest one is written down nowhere then.
-                "no answer" => assert!(matches!(ended(&mut describer).await, Ended::Failed(_))),
-                "let go" => describer.let_go(),
-                "somebody else" => describer.in_view(&there("benjamin")),
-                _ => describer.in_view(&there("ana")),
-            }
-            assert_eq!(describer.laying.is_under_way(), how == "kept", "{how}");
-        }
     }
 }

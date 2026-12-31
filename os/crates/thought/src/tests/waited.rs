@@ -2063,6 +2063,166 @@ async fn a_warning_brings_along_what_the_look_said() {
     }
 }
 
+/// One goes and another comes into their place before the world has the place empty: nobody "arrives", and there are no more than before. By the eyes' word that it's plainly another face that begins a thought,
+/// once, also where that word comes some looks later. Two who sit there both and are seen by turns are none, though each is plainly not the other. The same face lost and found begins none, nor one of whom the eyes can't say; and whoever turns to it then hasn't turned to it before.
+#[tokio::test]
+async fn whoever_comes_in_the_place_of_another_begins_a_thought() {
+    let there = |faces: &[u64], unlike: &[(u64, u64)]| {
+        let mut view = plain();
+        let people: Vec<_> = (faces.iter())
+            .map(|n| json!({"track": format!("t-{n}"), "visit": {"id": format!("v-{n}")}, "face": {"n": n}, "facing": false}))
+            .collect();
+        let entries: Vec<_> = (unlike.iter())
+            .map(|(n, other)| json!({"face": {"n": n}, "unlike": [other]}))
+            .collect();
+        view.world["people"] = json!(people);
+        view.world["here"] = json!({"someone": true});
+        view.world["happened"] = json!({"entries": entries});
+        view
+    };
+    let (model, mut stream) = waits("nothing; again in 60").await;
+    let empty = View {
+        nobody_here: true,
+        ..there(&[], &[])
+    };
+    for (n, (what, view, begins)) in [
+        (
+            "the first, whose coming is told by itself",
+            there(&[1], &[]),
+            0,
+        ),
+        ("lost for a moment", there(&[], &[]), 0),
+        ("and found, by another number", there(&[2], &[]), 0),
+        ("they go", there(&[], &[]), 0),
+        ("somebody comes, not known yet who", there(&[3], &[]), 0),
+        ("it's plainly another", there(&[3], &[(3, 2)]), 1),
+        ("it is once", there(&[3], &[(3, 2)]), 0),
+        (
+            "one more in their place, at once",
+            there(&[4], &[(3, 2), (4, 3), (4, 2)]),
+            1,
+        ),
+        (
+            "somebody beside them is lost and found",
+            there(&[4, 5], &[(4, 3)]),
+            1,
+        ),
+        ("by another number", there(&[4, 6], &[(4, 3)]), 0),
+        ("all have left", empty, 0),
+        (
+            "whoever comes then arrives",
+            there(&[7], &[(7, 4), (7, 6)]),
+            0,
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        // Joining is told by an event of the world's.
+        let fresh = Fresh {
+            came: Vec::from_iter(
+                (what == "somebody beside them is lost and found")
+                    .then_some(crate::waits::On::Another),
+            ),
+            ..Fresh::default()
+        };
+        let at = (100 + 20 * n as u64, 5);
+        let began = thoughts_in(&mut stream, &model, at, &view, false, fresh).await;
+        assert_eq!(began, begins, "{what}");
+    }
+    // Two who sit there both, and the lamp turns from one to the other (Mirror PM on #13270, 31 December); then a third.
+    let back = || {
+        let mut view = there(&[3], &[(2, 1), (3, 2)]);
+        view.world["people"][0]["face"]["was"] = json!([1]);
+        view
+    };
+    let (model, mut stream) = waits("nothing; again in 60").await;
+    for (n, (what, view, begins)) in [
+        ("the first", there(&[1], &[]), 0),
+        ("the other", there(&[2], &[(2, 1)]), 1),
+        ("the first again", there(&[1], &[(2, 1)]), 0),
+        ("the other again", there(&[2], &[(2, 1)]), 0),
+        (
+            "the first by a new number, only told from the other yet",
+            there(&[3], &[(2, 1), (3, 2)]),
+            0,
+        ),
+        ("and known again", back(), 0),
+        ("the other", there(&[2], &[(2, 1), (3, 2)]), 0),
+        (
+            "a third, told from one of them",
+            there(&[4], &[(2, 1), (4, 2)]),
+            0,
+        ),
+        ("and from both", there(&[4], &[(2, 1), (4, 2), (4, 1)]), 1),
+        ("the other", there(&[2], &[(2, 1), (4, 2), (4, 1)]), 0),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let at = (100 + 20 * n as u64, 5);
+        let began = thoughts_in(&mut stream, &model, at, &view, false, Fresh::default()).await;
+        assert_eq!(began, begins, "by turns: {what}");
+    }
+}
+
+/// The next look says that nobody would be hurt, while the thought of the danger is still being written: nothing of it is said, and the one behind it is told so. Of another danger than that it goes on.
+#[tokio::test]
+async fn what_was_no_danger_is_not_called_out() {
+    let hurt = |next: &str| crate::describe::Hurt {
+        at_us: 900_000,
+        next: next.into(),
+        who: String::new(),
+        anew: true,
+    };
+    let (wok, stove) = (hurt("the wok burns"), hurt("the stove burns"));
+    // The last: only less, and that lets no thought go.
+    for (safe, is_none, cut) in [
+        (wok.told(), true, true),
+        (stove.told(), true, false),
+        (wok.told(), false, false),
+    ] {
+        let warns = "listening: nobody spoke\nthought: x\nactions:\n- talk: Fire! The wok!\n";
+        let turns = vec![
+            Turn::says(&[warns]).every(Duration::from_millis(60)),
+            Turn::says(&[RECORD]),
+            Turn::says(&[RECORD]),
+        ];
+        let model = Scripted::new(turns);
+        let mut stream = Stream::new(model.clone(), "opening".into()).marked("run");
+        let mut fresh = Fresh::default();
+        fresh.hurts(&wok);
+        let mut out = stream.poll(1_000_000, &awake(), fresh);
+        let safe = Fresh {
+            none: if is_none {
+                vec![safe.clone()]
+            } else {
+                Vec::new()
+            },
+            safe: vec![safe],
+            ..Fresh::default()
+        };
+        // It is being written by then.
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        out.extend(stream.poll(1_010_000, &awake(), safe));
+        assert_eq!(out.iter().any(|out| matches!(out, Out::Cut(_))), cut);
+        for later in 0..20 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+            out.extend(stream.poll(1_100_000 + later, &awake(), Fresh::default()));
+        }
+        let warned = out.iter().any(|out| {
+            matches!(out, Out::Step(step, _) if step.actions.iter().any(|action| action.what.contains("Fire!")))
+        });
+        assert_eq!(warned, !cut);
+        let told = json!(model.asked().pop().unwrap().messages).to_string();
+        assert_eq!(
+            told.contains("You looked there once more, and nobody would be hurt now."),
+            cut,
+            "{told}"
+        );
+    }
+}
+
 /// She has asked something just as the look sees it. The warning is no answer to that and is no line's: it goes out, whether the thought takes her words as for the lamp or not, and where a television
 /// has spoken; and it waits for nobody to turn to the lamp. Without a danger her words stay the talk's.
 #[tokio::test]

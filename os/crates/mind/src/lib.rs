@@ -19,6 +19,7 @@ pub mod app_tools;
 mod asked_before;
 pub mod asked_first;
 mod asked_for;
+mod before_whom;
 mod begun;
 mod behind;
 pub mod bus_door;
@@ -1355,6 +1356,8 @@ pub struct Mind {
     held: held::Held,
     /// The talks a moment said, newest last ([`moment::SAID_KEPT`]): one is said once.
     said_talks: std::sync::Mutex<std::collections::VecDeque<String>>,
+    /// Whom it had in view as it said each of its lines ([`before_whom`]).
+    before_whom: before_whom::BeforeWhom,
     /// The lines written down for a face nobody knew, until the eyes know it ([`Unnamed`]).
     unnamed: Arc<std::sync::Mutex<Vec<Unnamed>>>,
     /// The lines heard lately, newest last ([`LINES_KEPT`]): a stream's
@@ -2029,6 +2032,7 @@ impl Mind {
             spoken: repair::Spoken::default(),
             held: held::Held::default(),
             said_talks: std::sync::Mutex::default(),
+            before_whom: before_whom::BeforeWhom::default(),
             unnamed: Arc::default(),
             lines: std::sync::Mutex::default(),
             named: std::sync::Mutex::default(),
