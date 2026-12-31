@@ -745,6 +745,10 @@ to make every nod a large one. At the reach used without `--reach` the
 lift for listening is 18 counts and does not happen either; the tilt, the
 look away and the way back do.
 
+Also while the head breathes (`--rest-glance on`): a joint of which Expression asks nothing, mostly the roll and the base, stays at rest there when the
+arm has got up or lain down meanwhile. Until 31 Dec each step of a breath woke it again, and a roll that stuck 17 counts short of its place was asked there and given up
+over and over for as long as nobody came (`a_head_that_breathes_comes_to_rest_again_behind_a_move_of_its_arm`, #13331).
+
 ### A long thinking wanders
 
 A thinking that goes on past its deep pose (0.8 s of glance and 4 s of

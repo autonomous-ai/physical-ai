@@ -9599,7 +9599,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 glance_from.get_or_insert(commanded);
             }
             resting_steps = 0;
-            asleep = [false; 3];
+            // The arm getting up or lying down takes that place away, and it is found again only as another glance begins: while a breath goes on, never. A joint of which nothing is asked
+            // stays at rest meanwhile. The test lamp's roll was pushed at, 17 counts short of its place, all through an empty hour (31 Dec, #13331).
+            let asked = asked_now.expression.unwrap_or_default();
+            for (asleep, asked) in asleep.iter_mut().zip(asked) {
+                *asleep &= glance_from.is_none() && asked == 0.0;
+            }
         }
         glanced = glance;
         // A held look takes the head from a glance already under way too: `glance_from` would keep the pitch's goal at

@@ -34585,3 +34585,73 @@ fn a_lamp_sitting_low_plays_every_recording_with_the_arm_it_has_room_for() {
         }
     });
 }
+
+/// A lamp at rest breathes with its head for as long as Expression asks, and its arm goes a little lower meanwhile. A joint that stands short of its place by its own friction comes
+/// to rest there all the same, and the head breathes on. On the test lamp the roll's goal ran out to 17 counts and back to the joint, over and over, all through an empty hour (31 December, #13331).
+#[test]
+fn a_head_that_breathes_comes_to_rest_again_behind_a_move_of_its_arm() {
+    for sinks in [false, true] {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(80));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let at = [HOME[2], 2_650, 2_600, HOME[1] - 17, HOME[0]];
+        for (servo, at) in lamp.servos.iter_mut().zip(at) {
+            servo.position = f32::from(at);
+            servo.goal = at;
+        }
+        lamp.costs = Some((ROLL, 0.0, 0.0));
+        lamp.sticks = Some((30.0, 3.0));
+        let limits = Limits {
+            rest_glance: true,
+            wake: true,
+            stand_roll: 170.0,
+            give_way: giving_way(GiveWay::Return).give_way,
+            ..Limits::folded_with(Tuning {
+                reach: [150, 15, 1, 250],
+                speed: 300,
+                servo_speed: 1_000,
+                servo_acceleration: 60,
+            })
+            .unwrap()
+        };
+        let (time, asked_at) = (clock.time.clone(), clock.time.clone());
+        let mut seen = Vec::new();
+        let report = run_alive(
+            &mut lamp,
+            &mut clock,
+            limits,
+            Some(HOME),
+            Some(standing(100, 80)),
+            None,
+            move || Some((Mood::Resting, 60)),
+            move || {
+                let at = asked_at.get().as_secs_f32();
+                let up = 0.5 - 0.5 * (at * std::f32::consts::TAU / 5.2).cos();
+                Asked {
+                    still: false,
+                    paused: false,
+                    stand_share: (sinks && at > 20.0).then_some(0.8),
+                    expression: Some([-19.0 * up, 0.0, 0.0]),
+                    ..Asked::PAUSED
+                }
+            },
+            |glimpse| {
+                if time.get() > Duration::from_secs(40) && time.get() < Duration::from_secs(75) {
+                    seen.push((glimpse.goals, glimpse.positions));
+                }
+            },
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{sinks}: {report:?}");
+        let pushed = seen
+            .iter()
+            .filter(|(goals, at)| goals[1].abs_diff(at[1]) > STALL_SLACK)
+            .count();
+        assert_eq!(pushed, 0, "{sinks}: of {} steps", seen.len());
+        let pitch = seen.iter().map(|(goals, _)| goals[0]);
+        let (least, most) = (pitch.clone().min().unwrap(), pitch.max().unwrap());
+        assert!(
+            most - least >= 15,
+            "{sinks}: it breathes on, {least} to {most}"
+        );
+    }
+}
