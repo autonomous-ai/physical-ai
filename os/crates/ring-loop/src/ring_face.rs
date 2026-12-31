@@ -595,8 +595,8 @@ impl Face {
     /// red ([`saturated_red`]), whatever its brightness. Resting frames and speech with a feeling
     /// share this bound, so a computer's pixels
     /// alternating with a named light are held too (Thirteen's P2s on #4943).
-    /// The lamp's own light never swings three times a second, so only a
-    /// computer's blink is ever held. It comes out at that pace at most,
+    /// Of the lamp's own light only the sign that goes with a voice swings three
+    /// times a second; that and a computer's blink are held. They come out at that pace at most,
     /// never faster; a change too small to be a swing is drawn at once, and
     /// so is a fade that only goes one way.
     fn flash_safe(
@@ -1850,6 +1850,52 @@ mod tests {
             assert!(
                 ring[PIXEL_COUNT / 2] > 0 && ring[0] == 0,
                 "{level}: {ring:?}"
+            );
+        }
+    }
+
+    /// Somebody's syllables, from two to eight a second and as loud as can be: the ring goes with them and never flashes
+    /// more than three times in a second, two swings to a flash.
+    #[test]
+    fn a_voice_never_makes_the_sign_of_a_call_flash_faster_than_the_bound() {
+        for (level, a_second) in (1..=5).flat_map(|level| (2..=8).map(move |hz| (level, hz))) {
+            let sign = (pai_msgs::Light::new(true, "warm", level).unwrap()).answering_call(false);
+            let mut face = Face::new();
+            face.light(Lit::of(true, &sign.colour, sign.level).unwrap());
+            let (mut turn, mut extreme) = (None, 0.0f32);
+            let mut swings = Vec::new();
+            for frame in 0..200u64 {
+                face.voice(Some(if frame * a_second / 25 % 2 == 0 {
+                    255
+                } else {
+                    0
+                }));
+                let drawn = face.render(Mood::Resting, 0, 4_000_000_000 + frame * 20_000, 48);
+                let share = brightness_share(&drawn, 48);
+                let from = *turn.get_or_insert(share);
+                let onward = if extreme >= from {
+                    share >= extreme
+                } else {
+                    share <= extreme
+                };
+                if frame == 0 || onward {
+                    extreme = share;
+                } else if (share - extreme).abs() >= SWING_SHARE {
+                    (turn, extreme) = (Some(extreme), share);
+                    swings.push(frame);
+                }
+            }
+            let most = (swings.iter())
+                .map(|at| {
+                    swings
+                        .iter()
+                        .filter(|other| (*at..at + 50).contains(*other))
+                        .count()
+                })
+                .max();
+            assert!(
+                most.unwrap_or(0) <= usize::from(FLASHES_A_SECOND) * 2,
+                "light {level}, {a_second} a second: {most:?}"
             );
         }
     }

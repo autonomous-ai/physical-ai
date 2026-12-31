@@ -179,7 +179,7 @@ fn while_muted(ring: bool, root: Option<&Path>, keep: Option<&str>) -> Option<Ri
     match RingLight::on_keeping(root?, keep) {
         Ok((light, _)) => Some(light),
         Err(error) => {
-            eprintln!("pai-voice: the person's light is not said while muted: {error}");
+            eprintln!("pai-light: the person's light is not said while muted: {error}");
             None
         }
     }
@@ -295,6 +295,8 @@ pub struct RingLight {
     /// How loud somebody speaks to the lamp, as `pai-hear` says it, and until when that is so.
     voice: Option<Subscriber>,
     heard: (u8, u64),
+    /// Whether the sign held now has gone with a voice already ([`RingLight::voice`]).
+    went: bool,
 }
 
 /// A shown request's pattern, and its asker and light, so that only a new
@@ -324,6 +326,19 @@ struct Reaching {
     renewed: bool,
 }
 
+/// How loud somebody speaks to the lamp, as `pai-hear` alone may say it. Without it the ring lights as ever.
+fn hears_voice(bus: &Bus) -> Option<Subscriber> {
+    let by = VoiceLevel::WRITERS;
+    (bus.subscribe_from(VoiceLevel::TOPIC, SOURCE, VoiceLevel::TYPE, by))
+        .inspect_err(|error| {
+            eprintln!(
+                "pai-light ring: {} is not heard: {error}",
+                VoiceLevel::TOPIC
+            );
+        })
+        .ok()
+}
+
 impl RingLight {
     /// The ring's light on the bus under `root`, and the light to begin
     /// with: the one last asked for, if the bus keeps one that there is,
@@ -340,7 +355,7 @@ impl RingLight {
         let show = show
             .inspect_err(|error| {
                 eprintln!(
-                    "pai-voice ring: {} is not heard, so no light asked for that lapses is shown: \
+                    "pai-light ring: {} is not heard, so no light asked for that lapses is shown: \
                      {error}",
                     LightShow::TOPIC
                 )
@@ -362,10 +377,7 @@ impl RingLight {
         let mut shown = bus.publisher_declared(state, &Light::declaration(), SOURCE)?;
         shown.expires_after(Some(STATE_LASTS));
         let tests = bus.subscribe_typed(TEST_TOPIC, SOURCE, Light::TYPE)?;
-        let (level, by) = (VoiceLevel::TOPIC, VoiceLevel::WRITERS);
-        let voice = (bus.subscribe_from(level, SOURCE, VoiceLevel::TYPE, by))
-            .inspect_err(|error| eprintln!("pai-light ring: {level} is not heard: {error}"))
-            .ok();
+        let voice = hears_voice(&bus);
         let mut drawn = bus.publisher_declared(DRAWN_TOPIC, &Light::declaration(), SOURCE)?;
         drawn.expires_after(Some(STATE_LASTS));
         let kept = bus
@@ -408,6 +420,7 @@ impl RingLight {
                 reaching: None,
                 voice,
                 heard: (0, 0),
+                went: false,
                 keep: keep.map(|path| Keep {
                     path: path.to_owned(),
                     written,
@@ -442,7 +455,7 @@ impl RingLight {
             Err(error) => {
                 if !keep.failing {
                     eprintln!(
-                        "pai-voice ring: the person's light is not kept across a restart: {error}"
+                        "pai-light ring: the person's light is not kept across a restart: {error}"
                     );
                 }
                 keep.failing = true;
@@ -557,14 +570,25 @@ impl RingLight {
                 self.heard = (said.level, now_us + lasts_us);
             }
         }
+        self.went = self.listens() && (self.went || now_us < self.heard.1);
     }
 
-    /// How loud they are, while the light held now is the sign that the lamp listens to them: it was called, or a touch
-    /// opened its ear. None as it thinks, and for a line that may be somebody else's.
+    /// Whether the light held now is the sign that the lamp listens to somebody: it was called, or a touch opened its ear.
+    fn listens(&self) -> bool {
+        self.sign()
+            .is_some_and(|sign| matches!(sign.what, SignWhat::Called | SignWhat::Touched))
+    }
+
+    /// How loud they are, while the light held now is the sign that the lamp listens to them. None as it thinks, and for a
+    /// line that may be somebody else's. Once the sign has gone with a voice, nobody saying how loud it is means that they
+    /// are silent, for as long as the sign stands: their line is over, and the whole ring would light up as they fell silent.
     pub fn voice(&self, now_us: u64) -> Option<u8> {
         let (level, until_us) = self.heard;
-        let sign = self.sign().filter(|_| now_us < until_us)?;
-        matches!(sign.what, SignWhat::Called | SignWhat::Touched).then_some(level)
+        self.listens().then_some(())?;
+        if now_us < until_us {
+            return Some(level);
+        }
+        self.went.then_some(0)
     }
 
     /// Take the person's `light/command` where `pai-light` does not.
@@ -776,7 +800,7 @@ impl RingLight {
             if self.pulses.iter().any(|(asker, _)| *asker == moving.source) {
                 since_us = drawn_at_us.saturating_sub(u64::from(moving.pattern.period_ms) * 1_000);
                 eprintln!(
-                    "pai-voice: ring: a second pulse from {} within a minute is not played",
+                    "pai-light: ring: a second pulse from {} within a minute is not played",
                     moving.source
                 );
             } else if self.pulses.len() < MOST_PULSES {
@@ -1448,7 +1472,8 @@ mod tests {
         assert_eq!(ring.held(), None, "given back");
     }
 
-    /// The light goes with a voice only in the sign that the lamp listens to it, and only while it is said how loud that is.
+    /// The light goes with a voice only in the sign that the lamp listens to it, and stays down as they fall silent until that
+    /// sign ends.
     #[test]
     fn only_the_sign_of_a_call_or_a_touch_goes_with_the_voice() {
         use pai_msgs::ActRequest;
@@ -1490,8 +1515,18 @@ mod tests {
             at += STEP_US;
             ring.tick(at);
             assert_eq!(ring.voice(at), goes.then_some(90), "{cause:?}");
+            // Their line is over: silent, and no whole ring, for as long as the sign stands.
             at += 250_000;
-            assert_eq!(ring.voice(at), None, "{cause:?}: nobody says it now");
+            assert_eq!(ring.voice(at), goes.then_some(0), "{cause:?}: silent now");
+            ring.tick(at);
+            assert_eq!(ring.voice(at), goes.then_some(0), "{cause:?}: still");
+            // Another sign is another beginning.
+            let mut next = request(&source, priority, 10_000_000, "blue");
+            (next.id, next.cause) = (Some("l-2".into()), Some(ActRequest::THINKS.to_owned()));
+            asks.publish_json(1, &next).unwrap();
+            assert_eq!(taken(&mut ring, &mut at), Lit::of(true, "blue", 4));
+            ring.tick(at + STEP_US);
+            assert_eq!(ring.voice(at + STEP_US), None, "{cause:?}: it thinks");
         }
     }
 
