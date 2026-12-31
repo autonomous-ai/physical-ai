@@ -27744,6 +27744,49 @@ async fn a_remark_from_before_a_forget_is_not_said_behind_it() {
     }
 }
 
+/// The thinking's reason for a skill it picked goes with each line of the run, with the forget its step knew of. Behind a newer one the skill's lines are
+/// said all the same, to the end of the run, and nobody is told that reason any more.
+#[tokio::test]
+async fn a_skill_goes_on_behind_a_forget_without_its_old_reason() {
+    for (newest, reason) in [(3, true), (7, false)] {
+        let room = Arc::new(Room::default());
+        *room.world.lock().unwrap() = Some(json!({"happened": {"n": 0, "entries": []}}));
+        room.forgot_us.store(newest, Ordering::SeqCst);
+        let stage = Arc::new(Stage {
+            says_end: Some(Went::Did),
+            ..Stage::default()
+        });
+        let model = Arc::new(ForgetsAt("never", room.clone(), Default::default()));
+        let mind = Mind::new(
+            model.clone(),
+            room.clone(),
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        for id in ["s-7-1", "s-7-2"] {
+            let talk = json!({"id": id, "what": "say that the tea is ready", "forgot_us": 3,
+                "args": {"source": "skill:tea", (pai_msgs::MindTalk::WHY): "they wait for a letter from Paris"}});
+            let talk: pai_msgs::MindTalk = serde_json::from_value(talk).unwrap();
+            let by = std::time::Instant::now() + Duration::from_secs(3);
+            let decision = mind.talk_by(mind.talk_of(&talk), by, |_| {}).await;
+            assert!(decision.said, "{newest}, {id}: {:?}", decision.quiet);
+        }
+        let asks = model.2.lock().unwrap();
+        let worded: Vec<_> = (asks.iter())
+            .filter(|ask| ask.contains("What to say: say that the tea"))
+            .collect();
+        assert_eq!(worded.len(), 2, "{newest}");
+        for ask in asks.iter() {
+            assert!(reason || !ask.contains("letter from Paris"), "{ask}");
+        }
+        assert!(
+            worded
+                .iter()
+                .all(|ask| ask.contains("letter from Paris") == reason)
+        );
+    }
+}
+
 /// A remark better left unsaid: nothing is said, it is answered taken so it isn't asked again, and
 /// a move left without words goes at once.
 #[tokio::test]
