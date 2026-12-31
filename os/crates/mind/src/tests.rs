@@ -3423,31 +3423,25 @@ fn on_the_bus_the_talk_says_what_it_is_answering_until_a_forget() {
     }
 }
 
-/// Nobody asks whom a line was said to for more lines than a reader's queue holds: of the last one it is still
-/// known. By its id alone, as `pai-hear` gives a line no number; a stop was said to the lamp and gets no answer; and
+/// Nobody asks whom a line was said to for a long time: of the last lines it is still known. By its id alone, as `pai-hear` gives a line no number; a stop was said to the lamp and gets no answer; and
 /// nothing is known before it is settled.
 #[test]
-fn on_the_bus_what_came_in_a_quiet_spell_is_known_at_the_next_line() {
+fn what_came_in_a_quiet_spell_is_known_at_the_next_line() {
     use held::SaidTo;
     use pai_msgs::CallVerdict;
-    // Far more than a queue holds, at a pace that a reader who reads as they come keeps up with.
+    // Far more than are kept.
     const LINES: u64 = 700;
     let root = bus_root();
     let bus = pai_bus::Bus::new(root.path()).unwrap();
     let senses = bus_door::BusSenses::new(bus.clone());
-    let kind = CallVerdict::declaration();
-    let mut judge = bus
-        .publisher_declared(CallVerdict::TOPIC, &kind, "mind")
-        .unwrap();
-    let mut says = |line: &str, more: Value| {
+    let says = |line: &str, more: Value| {
         let mut verdict = json!({"line": line, "at_us": clock::now_us(), "waited_ms": 0,
             "called": {"open": false}, "settled": true});
         let fields = more.as_object().unwrap().clone();
         verdict.as_object_mut().unwrap().extend(fields);
         let verdict: CallVerdict = serde_json::from_value(verdict).unwrap();
         assert_eq!(verdict.check(), Ok(()));
-        judge.publish_json(clock::now_us(), &verdict).unwrap();
-        std::thread::sleep(Duration::from_millis(5));
+        senses.judges(&verdict);
     };
     for n in 1..=LINES {
         says(&format!("l-{n}"), json!({}));
@@ -3455,10 +3449,6 @@ fn on_the_bus_what_came_in_a_quiet_spell_is_known_at_the_next_line() {
     says("l-stop", json!({"kind": "stop"}));
     says("l-mine", json!({"called": {"open": true, "why": "for_me"}}));
     says("l-open", json!({"settled": false}));
-    let until = std::time::Instant::now() + Duration::from_secs(5);
-    while senses.said_to("l-mine").is_none() && std::time::Instant::now() < until {
-        std::thread::sleep(Duration::from_millis(5));
-    }
     let last = format!("l-{LINES}");
     let known = [&last, "l-stop", "l-mine", "l-open"].map(|line| senses.said_to(line));
     let want = [SaidTo::Others, SaidTo::ToHalt, SaidTo::TheLamp].map(Some);
@@ -16868,21 +16858,14 @@ fn judged_as(line: &str, kind: pai_msgs::CallKind) -> pai_msgs::CallVerdict {
     }
 }
 
-/// `call/verdict` reaches the mind off the bus.
+/// The judge's own word reaches the talk inside the program.
 #[test]
-fn a_pause_on_the_bus_reaches_the_mind() {
+fn a_pause_the_judge_tells_of_reaches_the_mind() {
     let root = std::path::Path::new("/tmp").join(format!("mind-pause-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
     let bus = pai_bus::Bus::new(&root).unwrap();
     let senses = crate::bus_door::BusSenses::new(bus.clone());
-    let mut call = bus
-        .publisher_declared(
-            pai_msgs::CallVerdict::TOPIC,
-            &pai_msgs::CallVerdict::declaration(),
-            "call",
-        )
-        .unwrap();
     assert!(senses.judged().is_none());
     let verdict = pai_msgs::CallVerdict {
         line: String::new(),
@@ -16905,12 +16888,7 @@ fn a_pause_on_the_bus_reaches_the_mind() {
         again: None,
         care: false,
     };
-    call.publish_json(pai_bus::monotonic_us(), &verdict)
-        .unwrap();
-    let until = std::time::Instant::now() + Duration::from_secs(10);
-    while senses.judged().is_none() && std::time::Instant::now() < until {
-        std::thread::sleep(Duration::from_millis(10));
-    }
+    senses.judges(&verdict);
     assert_eq!(
         senses.judged().map(|j| j.kind),
         Some(pai_msgs::CallKind::Pause)
@@ -23633,13 +23611,14 @@ async fn a_stop_and_a_wait_have_a_decision_too() {
     );
     let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let serving = {
-        let (bus, stop) = (bus.clone(), Arc::clone(&stop));
+        let (mind, stop) = (Arc::clone(&mind), Arc::clone(&stop));
         let handle = tokio::runtime::Handle::current();
-        std::thread::spawn(move || aloud::serve(&bus, mind, handle, &stop))
+        std::thread::spawn(move || aloud::serve(mind, handle, &stop))
     };
-    let mut call = bus
-        .publisher_declared(CallVerdict::TOPIC, &CallVerdict::declaration(), "call")
-        .unwrap();
+    let judges = |verdict: &Value| {
+        let verdict: CallVerdict = serde_json::from_value(verdict.clone()).unwrap();
+        mind.has_judged(&verdict);
+    };
     let by = std::time::Instant::now() + Duration::from_secs(5);
     let not_called = json!({"line": "h-1", "called": {"open": false}, "waited_ms": 9, "at_us": 9,
         "settled": true});
@@ -23668,16 +23647,16 @@ async fn a_stop_and_a_wait_have_a_decision_too() {
     while kept.all().len() < 2 {
         assert!(std::time::Instant::now() < by, "{:?}", kept.all());
         for verdict in [&not_called, &stop_said, &pause_said] {
-            call.publish_json(crate::clock::now_us(), verdict).unwrap();
+            judges(verdict);
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     let mut again = stop_said.clone();
     again["again"] = json!("had");
-    call.publish_json(crate::clock::now_us(), &again).unwrap();
+    judges(&again);
     tokio::time::sleep(Duration::from_millis(200)).await;
     stop.store(true, Ordering::SeqCst);
-    serving.join().unwrap().unwrap();
+    serving.join().unwrap();
     let mut told: Vec<_> = (kept.all().into_iter())
         .map(|one| (one.cause_id, one.said, one.quiet.unwrap()))
         .collect();
@@ -23706,15 +23685,12 @@ async fn the_settled_verdict_starts_the_answer_with_the_words_that_were_heard() 
         );
         let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let serving = {
-            let (bus, stop) = (bus.clone(), Arc::clone(&stop));
+            let (mind, stop) = (Arc::clone(&mind), Arc::clone(&stop));
             let handle = tokio::runtime::Handle::current();
-            std::thread::spawn(move || aloud::serve(&bus, mind, handle, &stop))
+            std::thread::spawn(move || aloud::serve(mind, handle, &stop))
         };
         let mut voice = bus
             .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
-            .unwrap();
-        let mut call = bus
-            .publisher_declared(CallVerdict::TOPIC, &CallVerdict::declaration(), "call")
             .unwrap();
         for (n, (id, words)) in [("h-1.2-3", "hello there"), ("h-1.2-4", "guess what")]
             .into_iter()
@@ -23724,14 +23700,15 @@ async fn the_settled_verdict_starts_the_answer_with_the_words_that_were_heard() 
             "start_us": n + 1, "words": words});
             voice.publish_json(crate::clock::now_us(), &line).unwrap();
         }
-        let mut settled = |id: &str, why: &str| {
+        let settled = |id: &str, why: &str| {
             let called = match why {
                 "" => json!({"open": false}),
                 why => json!({"open": true, "why": why}),
             };
             let verdict =
                 json!({"line": id, "called": called, "waited_ms": 9, "at_us": 9, "settled": true});
-            call.publish_json(crate::clock::now_us(), &verdict).unwrap();
+            let verdict: CallVerdict = serde_json::from_value(verdict).unwrap();
+            mind.has_judged(&verdict);
         };
         // Said again until the reader has begun: a kept topic holds the newest only.
         let by = std::time::Instant::now() + Duration::from_secs(5);
@@ -23742,7 +23719,7 @@ async fn the_settled_verdict_starts_the_answer_with_the_words_that_were_heard() 
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
         stop.store(true, Ordering::SeqCst);
-        serving.join().unwrap().unwrap();
+        serving.join().unwrap();
         let asked: Vec<String> = model.asked().into_iter().map(|ask| ask.words).collect();
         assert_eq!(asked, ["guess what"]);
         assert_eq!(stage.said.lock().unwrap()[0].1, "What is it? ");
@@ -23758,7 +23735,6 @@ struct OnABus {
     decided: Arc<Kept>,
     stage: Arc<Stage>,
     voice: pai_bus::Publisher,
-    call: pai_bus::Publisher,
     stop: Arc<std::sync::atomic::AtomicBool>,
 }
 
@@ -23769,7 +23745,7 @@ impl OnABus {
 
     /// `harm`: with the reader of the words of harm.
     async fn with(stage: Stage, turns: Vec<Turn>, harm: bool) -> Self {
-        use pai_msgs::{CallVerdict, HearingLine, MindHearRequest};
+        use pai_msgs::{HearingLine, MindHearRequest};
         let root = bus_root();
         let bus = pai_bus::Bus::new(root.path()).unwrap();
         let (model, stage) = (Scripted::new(turns), Arc::new(stage));
@@ -23782,9 +23758,8 @@ impl OnABus {
         let (name, stem) = (MindHearRequest::SERVICE, MindHearRequest::STEM);
         let server = pai_bus::service::Server::bind_private(&bus, name, stem, "mind", &me).unwrap();
         {
-            let (bus, mind, handle, stop) =
-                (bus.clone(), mind.clone(), handle.clone(), stop.clone());
-            std::thread::spawn(move || aloud::serve(&bus, mind, handle, &stop));
+            let (mind, handle, stop) = (mind.clone(), handle.clone(), stop.clone());
+            std::thread::spawn(move || aloud::serve(mind, handle, &stop));
         }
         if harm {
             let lines = aloud::harm_lines(&bus).unwrap();
@@ -23799,9 +23774,6 @@ impl OnABus {
         let voice = bus
             .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
             .unwrap();
-        let call = bus
-            .publisher_declared(CallVerdict::TOPIC, &CallVerdict::declaration(), "call")
-            .unwrap();
         // The readers have begun once each topic has its own.
         tokio::time::sleep(Duration::from_millis(300)).await;
         Self {
@@ -23812,7 +23784,6 @@ impl OnABus {
             decided,
             stage,
             voice,
-            call,
             stop,
         }
     }
@@ -23841,9 +23812,8 @@ impl OnABus {
             "waited_ms": 9, "at_us": 9});
         let more = more.as_object().unwrap().clone();
         verdict.as_object_mut().unwrap().extend(more);
-        self.call
-            .publish_json(crate::clock::now_us(), &verdict)
-            .unwrap();
+        let verdict: pai_msgs::CallVerdict = serde_json::from_value(verdict).unwrap();
+        self.mind.has_judged(&verdict);
     }
 
     /// The end of `id`'s second reading, as the voice tells it.

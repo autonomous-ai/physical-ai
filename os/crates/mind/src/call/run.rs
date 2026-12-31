@@ -932,6 +932,19 @@ impl Asking {
     }
 }
 
+/// Says `verdict` on `call/verdict`, and hands it to the talk inside this program, which reads no topic of its own.
+fn tell_verdict(
+    out: &mut Publisher,
+    answering: Option<&Answering>,
+    verdict: &CallVerdict,
+    now_us: u64,
+) {
+    let _ = out.publish_json(now_us, verdict);
+    if let Some((mind, _)) = answering {
+        mind.has_judged(verdict);
+    }
+}
+
 /// Says `said` on `call/pause`. Whom the words are for, the talk goes by as well.
 fn tell_pause(pauses: &mut Publisher, asking: Option<&Asking>, said: &CallPause, now_us: u64) {
     let talk = asking.and_then(|asking| asking.talk.as_ref());
@@ -1830,7 +1843,7 @@ pub fn serve(
         settled.writers_gone(bus, &mut call, answering);
         over.clear();
         for had in settled.had.drain(..) {
-            let _ = out.publish_json(now_us, &had);
+            tell_verdict(&mut out, answering, &had, now_us);
         }
         let mut read_early = Vec::new();
         for mut verdict in verdicts {
@@ -1899,7 +1912,7 @@ pub fn serve(
             {
                 tell_what_it_leaves(&mut pauses, answering, &line, now_us);
             }
-            let _ = out.publish_json(now_us, &verdict);
+            tell_verdict(&mut out, answering, &verdict, now_us);
         }
         for read in read_early {
             settled.read_again(read, answering);
