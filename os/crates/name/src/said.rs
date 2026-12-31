@@ -278,6 +278,54 @@ impl Stops {
 mod tests {
     use super::*;
 
+    /// `pai-hear` has a way for a last word of 0 and one for a greeting (contract 0.570). Today's ear reaches neither: what it tells, by
+    /// whatever scores, gaps and cuts, is at least the least that is told, so more than 0, and says nothing of a greeting. It is all that
+    /// `name/heard` gets from this program (`main` sets the hearing's number and ages `ago_ms`), and nobody else may write the topic.
+    #[test]
+    fn todays_ear_never_says_that_a_name_was_turned_down_or_was_a_greeting() {
+        let mut state = 0x9e37_79b9_u32;
+        let mut next = move |of: u32| {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            state % of
+        };
+        // The bounds of `--least`, and the unit's own.
+        for least in [0.05, 0.5, 1.0] {
+            let (mut telling, mut news) = (Telling::new(least), Vec::new());
+            let (mut now, mut said) = (Instant::now(), 0);
+            for _ in 0..100_000 {
+                now += Duration::from_millis(u64::from(next(9)) * 80);
+                let at = now - Duration::from_millis(u64::from(next(20)) * 80);
+                // Nothing, the most, no number, over the most, and all between.
+                let score = match next(12) {
+                    0 => 0.0,
+                    1 => 1.0,
+                    2 => f32::NAN,
+                    3 => 1.5,
+                    _ => next(1_001) as f32 / 1_000.0,
+                };
+                match next(20) {
+                    0 => telling.cut(now, &mut news),
+                    1 => telling.tick(now, &mut news),
+                    _ => telling.score_of(score, at, now, &mut news),
+                }
+                for name in news.drain(..) {
+                    assert!(
+                        name.score >= least && name.score <= 1.0,
+                        "{name:?} at {least}"
+                    );
+                    assert_eq!(name.greeted, None, "{name:?}");
+                    said += u32::from(!name.rising);
+                }
+            }
+            assert!(
+                said > 100,
+                "{said} hearings at {least}: the test hears too little"
+            );
+        }
+    }
+
     /// A one-step dip below the name bar still belongs to the same call.
     #[test]
     fn issue_6114_a_dip_inside_a_call_still_says_the_name_once() {
