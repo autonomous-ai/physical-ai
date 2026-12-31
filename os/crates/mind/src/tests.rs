@@ -29754,6 +29754,80 @@ async fn the_first_words_of_a_visit_can_be_a_warning() {
     }
 }
 
+/// Answers of each danger by itself whether the lamp tells of it. `None` never comes.
+struct OfEach {
+    says: Vec<(&'static str, Option<&'static str>)>,
+    asked: std::sync::Mutex<Vec<String>>,
+}
+
+impl model::Model for OfEach {
+    fn ask(&self, ask: model::Ask) -> mpsc::Receiver<model::Piece> {
+        let part = |n: usize| ask.messages[n]["content"].as_str().unwrap_or_default();
+        assert_eq!(part(0), include_str!("that_danger.md").trim_end());
+        self.asked.lock().unwrap().push(part(1).to_owned());
+        let of = self
+            .says
+            .iter()
+            .find(|(danger, _)| part(1).contains(danger));
+        let answer = of.expect("a danger it saw").1;
+        let (tx, rx) = mpsc::channel(2);
+        tokio::spawn(async move {
+            let Some(answer) = answer else {
+                return tokio::time::sleep(Duration::from_secs(60)).await;
+            };
+            let _ = tx.send(model::Piece::Text(answer.to_owned())).await;
+            let _ = tx.send(model::Piece::Done).await;
+        });
+        rx
+    }
+}
+
+/// A thought was told of two dangers, and warns of the older one: with both in one question it had a no in 3 of 10 (print 4630). Each is
+/// asked of by itself. One yes is enough and waits for no other answer, and a no is one only with a no from each.
+#[tokio::test]
+async fn of_several_dangers_each_is_asked_of_by_itself() {
+    let (yes, no) = (Some("yes"), Some("no"));
+    for (shelf, vase, tells) in [
+        (no, yes, Some(true)),
+        (yes, no, Some(true)),
+        (None, yes, Some(true)),
+        (no, no, Some(false)),
+        (None, no, None),
+        (no, None, None),
+    ] {
+        let model = Arc::new(OfEach {
+            says: vec![("the shelf falls", shelf), ("the vase falls", vase)],
+            asked: std::sync::Mutex::default(),
+        });
+        let mind = Mind::new(
+            model.clone(),
+            Arc::new(Room::default()),
+            Arc::new(Kept::default()),
+            Arc::new(Stage::default()),
+        );
+        let hurts = "What may well happen there next: the shelf falls.\nWhat may well happen there next: the vase falls.";
+        let began = std::time::Instant::now();
+        let until = began + Duration::from_millis(300);
+        let answer = mind.is_that_danger(hurts, "The vase!", until).await;
+        assert_eq!(answer, tells, "{shelf:?}, {vase:?}");
+        if tells == Some(true) {
+            assert!(
+                began.elapsed() < Duration::from_millis(250),
+                "{shelf:?}, {vase:?}"
+            );
+        }
+        let asked = model.asked.lock().unwrap().clone();
+        assert_eq!(asked.len(), 2);
+        for one in asked {
+            assert_eq!(one.lines().count(), 2, "one danger, and the words: {one}");
+            assert!(
+                one.ends_with(r#"The lamp means to say: "The vase!""#),
+                "{one}"
+            );
+        }
+    }
+}
+
 /// Words a warning, or doesn't, and answers whether the wish and its words tell of the danger its eyes saw. `None` never comes.
 struct Unwilling {
     wish: Option<&'static str>,
