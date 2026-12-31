@@ -1,0 +1,21 @@
+b08843ef5d, how_long_to_say_done.py --held, the night's journal of pai-mind and 0916-t-why-still-open-night
+
+| have they finished? | answers | ms, the middle | nine in ten | the longest | 0.7 s and more |
+|---|---:|---:|---:|---:|---:|
+| all | 1346 | 386 | 663 | 2876 | 92 |
+| said Yes | 845 | 384 | 656 | 2876 | 52 |
+| said No | 496 | 390 | 680 | 1478 | 39 |
+| said NotKnown | 5 | 407 | 989 | 989 | 1 |
+| the first in a silence | 930 | 380 | 659 | 2876 | 62 |
+| asked again in the same silence | 416 | 401 | 671 | 1643 | 30 |
+
+the judge's own model was asked instead: 2; no answer: 5
+
+| longest part of the held line | lines | in the journal | silence as asked, the middle, ms | the word took, the middle, ms | 0.7 s and more |
+|---|---:|---:|---:|---:|---:|
+| "not finished" | 33 | 33 | 525 | 336 | 1 |
+| asked | 24 | 23 | 867 | 638 | 6 |
+| by its sound | 5 | 0 | 0 | 0 | 0 |
+| the words | 2 | 2 | 952 | 670 | 0 |
+
+**"asked": asked too late, and not answered too slowly**
