@@ -249,6 +249,9 @@ pub(crate) struct Reads<T> {
     stands: Standing<T>,
     /// When the world last told it, or this began.
     told: std::time::Instant,
+    /// The newest that its own topic said and nobody was given. How the work stands is said only as it changes: let go of in the moment
+    /// before the world counts as silent, an agent that is done would be told of never.
+    held: Option<T>,
 }
 
 impl<T: Clone + PartialEq> Reads<T> {
@@ -265,6 +268,7 @@ impl<T: Clone + PartialEq> Reads<T> {
             of_itself,
             stands: Standing::new(),
             told: std::time::Instant::now(),
+            held: None,
         }
     }
 
@@ -292,12 +296,12 @@ impl<T: Clone + PartialEq> Reads<T> {
             }
         }
         // Read all the while, so that nothing old stands there once it is asked.
-        let mut itself = None;
         while let Some(message) = self.itself.recv(at_once)? {
-            itself = (self.of_itself)(&message).filter(|_| !message.expired);
+            self.held = (self.of_itself)(&message).filter(|_| !message.expired);
         }
         let silent = self.told.elapsed() > pai_msgs::WorldState::LASTS;
-        match (itself.filter(|_| silent), failed) {
+        let itself = silent.then(|| self.held.take()).flatten();
+        match (itself, failed) {
             (None, Some(error)) => Err(error),
             (itself, _) => Ok(itself),
         }
@@ -424,6 +428,11 @@ mod tests {
         // The world tells it, and so it's the world's word alone.
         assert_eq!(reads.next().unwrap(), Some(works("by the world")));
         assert_eq!(reads.next().unwrap(), None);
+        // Said once, as the world has just gone: it waits until the world counts as silent.
+        says("changed");
+        assert_eq!(reads.next().unwrap(), None);
+        reads.told -= pai_msgs::WorldState::LASTS * 2;
+        assert_eq!(reads.next().unwrap(), Some(works("changed")));
         // Silent for longer than its word is good for.
         reads.told -= pai_msgs::WorldState::LASTS * 2;
         says("itself");
