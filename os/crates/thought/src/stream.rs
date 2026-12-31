@@ -683,8 +683,8 @@ impl Fresh {
         let (thing, who) = new.borne_out();
         self.new |= thing && !who;
         self.passed |= who;
-        self.finds |= who && !new.others;
-        self.passes |= who && new.others;
+        self.finds |= who && !new.known;
+        self.passes |= who && new.known;
         self.things |= thing;
         self.perhaps |= new.near || new.who && new.anybody;
         self.firsts |= thing && new.first;

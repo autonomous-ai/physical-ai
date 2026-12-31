@@ -80,6 +80,9 @@ pub struct New {
     pub anybody: bool,
     /// Whether the eyes bear that out: more since then for one who came, fewer now for one who left, or another by name ([`Sight`]). By a picture alone nobody comes.
     pub others: bool,
+    /// Whether the eyes know of just that somebody: they bear it out since the last look at that place too, or somebody left. Whoever had sat down before that look, and stands in no
+    /// older picture as it said "no", was taken for the next one who came, by the window, and a thought about them began a minute late (Radio on #13392, 1 January).
+    pub known: bool,
     /// Whether another picture, taken since, was said to show it too that somebody came ([`Describer::asks_who_came`]).
     pub twice: bool,
     /// Whether the look has somebody at its own desk, if only by an arm: also on one picture's word alone ([`Near::Maybe`]).
@@ -104,6 +107,7 @@ impl New {
             who: find.who,
             anybody: !find.nobody_between,
             others: !find.unseen,
+            known: !find.unseen,
             twice: find.twice,
             // Not on the list: the thinking takes its own finds as it makes them, and only what one before it left behind comes from there.
             near: false,
@@ -457,6 +461,8 @@ struct Place {
     looked_us: u64,
     /// Who was there as its picture was taken, and since. None where the world wasn't known all the while.
     sight: Option<Sight>,
+    /// The same since the last look at it, also one that found nothing else.
+    looked: Option<Sight>,
     near: Near,
     /// When the newest picture was taken of which the model itself said anything of that, here.
     near_us: u64,
@@ -763,7 +769,7 @@ impl Describer {
         self.forgot_us = view.forgot_us();
         self.shines = Shines::of(&view.world);
         let senses = Senses::look(self.senses.take(), view, now_us);
-        let kept = self.places.iter_mut().map(|place| &mut place.sight);
+        let kept = (self.places.iter_mut()).flat_map(|place| [&mut place.sight, &mut place.looked]);
         for sight in kept
             .chain(self.running.iter_mut().map(|look| &mut look.sight))
             .flatten()
@@ -1209,6 +1215,7 @@ impl Describer {
             ) => {
                 if let Some(place) = (self.places.iter_mut()).find(|one| one.frame.at_us == of_us) {
                     place.looked_us = frame.at_us;
+                    place.looked = sight;
                     place.answered = grey;
                     (place.stood, place.lit) = (frame.pose, lit);
                     (place.near, place.near_us) = (near, near_us);
@@ -1223,6 +1230,8 @@ impl Describer {
                     || beside.is_none_or(|beside| self.anybody_since(beside.of_us));
                 let others = sits_down
                     || beside.is_none_or(|beside| self.bears_out(&said.who, beside.of_us));
+                let known = sits_down
+                    || beside.is_none_or(|beside| self.knows_them(&said.who, beside.of_us));
                 self.met = beside.is_none().then_some((at_us, frame.pose));
                 self.unwritten
                     .retain(|(pose, ..)| !same_place(*pose, frame.pose));
@@ -1263,6 +1272,7 @@ impl Describer {
                     somebody,
                     left: false,
                     looked_us: at_us,
+                    looked: sight.clone(),
                     sight,
                     near,
                     near_us,
@@ -1281,6 +1291,7 @@ impl Describer {
                         who: !said.who.is_empty(),
                         anybody,
                         others,
+                        known: others && known,
                         twice,
                         near: matches!(near, Near::Maybe { .. } | Near::Somebody),
                         at_us,
@@ -1332,7 +1343,7 @@ impl Describer {
     pub fn knows_nobody(&mut self) {
         self.senses = None;
         for place in &mut self.places {
-            place.sight = None;
+            (place.sight, place.looked) = (None, None);
         }
         if let Some(running) = &mut self.running {
             running.sight = None;
@@ -1360,6 +1371,14 @@ impl Describer {
         let sight = place.and_then(|place| place.sight.as_ref());
         let known = sight.zip(self.senses.as_ref());
         known.is_none_or(|(sight, senses)| sight.bears_out(who, &senses.now))
+    }
+
+    /// Whether the eyes know of just whoever came since the last look at the place of `of_us`. Where they can't say, they don't: then a thought is told of them.
+    fn knows_them(&self, who: &str, of_us: u64) -> bool {
+        let place = self.places.iter().find(|place| place.frame.at_us == of_us);
+        let looked = place.and_then(|place| place.looked.as_ref());
+        let known = looked.zip(self.senses.as_ref());
+        !came(who) || known.is_some_and(|(looked, senses)| looked.bears_out(who, &senses.now))
     }
 
     /// What they cost since this was last asked.
@@ -1525,6 +1544,7 @@ mod tests {
             who,
             anybody: false,
             others: false,
+            known: false,
             twice: true,
             near: false,
             at_us: 70,
@@ -2313,6 +2333,51 @@ mod tests {
                 assert_eq!(describer.sits_down(), None);
             }
             assert_eq!(news, [borne_out], "{again}");
+        }
+    }
+
+    /// Whoever had sat down before the last look at a place, which said "no", vouches for nobody who is found there later: that one is a stranger, and begins a thought. One who has come
+    /// since that look is the one it found, of whom the eyes know. As something that was borne out both are told alike.
+    #[tokio::test]
+    async fn who_sat_down_before_the_last_look_is_not_the_one_who_came() {
+        let one = |n: u8| json!({"face": {"n": n}, "person": null, "visit": {"id": format!("v-{n}")}, "turned": "away"});
+        let view = |people: &[u8]| View {
+            people: people.len() as u8,
+            world: json!({"people": people.iter().map(|n| one(*n)).collect::<Vec<_>>()}),
+            ..View::default()
+        };
+        for (sits_down_s, begins) in [(10, true), (30, false)] {
+            let (_model, mut describer) = describer(&[
+                "seen: Somebody at the desk.",
+                "changed: no",
+                "changed: yes\nthing: no\nwho: came, somebody by the window\nseen: Two of them.",
+            ]);
+            let mut found = None;
+            for at_s in 0..=40 {
+                let now = match at_s >= sits_down_s {
+                    true => view(&[1, 2]),
+                    false => view(&[1]),
+                };
+                describer.in_view(&now);
+                describer.turns(&now, at_s * S);
+                let picture = frame(at_s * S, (at_s / 20) as u8 * 40 + 1);
+                if at_s % 20 == 0
+                    && describer.show(&picture, at_s * S, at_s)
+                    && let Ended::Written { new, .. } = ended(&mut describer).await
+                {
+                    found = new;
+                }
+                describer.taken();
+            }
+            let found = found.unwrap();
+            assert_eq!(found.borne_out(), (false, true), "{sits_down_s}");
+            let mut fresh = crate::stream::Fresh::default();
+            fresh.saw(&found);
+            assert_eq!(
+                (fresh.finds, fresh.passes),
+                (begins, !begins),
+                "{sits_down_s}"
+            );
         }
     }
 
