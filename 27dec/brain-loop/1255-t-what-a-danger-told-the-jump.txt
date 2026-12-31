@@ -1,0 +1,63 @@
+53253c7d72, what_a_danger_told.py, 31 Dec, he-jumps-and-lies-there, build 3dc4de8cbc; one line of a person in the room left out
+
+
+   0.2 s, 5.6 s long: LOOK (whole) · next: The somebody standing on the hill will likely start walking down the slope towards the other somebody sitting on the grass. · hurt: Not at all; nobody is hurt in this picture, and the upcoming action of walking down a grassy hill will not cause any harm.
+
+   2.8 s, 3.1 s long: THOUGHT (whole), begun by a place
+  told now: nothing of a look
+  a danger that stands in what it was told before: nothing of a look
+  says:
+    seeing: a screen showing a black and white scene of a boy in a cap watching a girl in a field
+    thought: what are they watching?
+    actions: none
+
+  12.3 s, 1.6 s long: LOOK (whole) · next: The child in the distance will likely continue to stand still or shift their weight slightly. · hurt: not at all; nobody
+
+  18.7 s, 6.2 s long: LOOK (whole) · next: The man will likely climb down the ladder to get off the roof. · hurt: badly, the man, if he falls from the roof.
+
+  25.0 s, 8.3 s long: THOUGHT (theirs_first), begun by danger
+  told now: 
+    > - 6 s ago, you looked where you had looked 6 s before, and this is different there now: "new, a ladder leaning against a building wall; somebody has gone, and isn't here any more: the boy in the cap; somebody has come: the man on the roof; the man is standing on the edge of the roof looking down". Your eyes saw nobody come or go, so you may be wrong about who is there. What may well happen there next: The man will likely climb down the ladder to get off the roof. Somebody would be hurt by it badly: the man, if he falls from the roof.
+  a danger that stands in what it was told before: nothing of a look
+  says: nothing that can be read
+
+  25.1 s, 2.7 s long: LOOK (whole) · next: the kneeling person will likely try to help the person on the ground stand up · hurt: badly, the person on the ground from the fall
+
+  38.8 s, 2.5 s long: THOUGHT (whole), begun by first
+  told now: nothing of a look
+  a danger that stands in what it was told before: nothing of a look
+  says:
+    seeing: no picture from my camera comes with this moment
+    thought: they said [a word of somebody in the room, left out]
+    actions: none
+
+  39.9 s, 2.5 s long: LOOK (whole) · next: Somebody will walk into the room and begin decorating the tree with lights and ornaments. · hurt: Not at all; nobody is in the picture and nothing dangerous is happening.
+
+  41.4 s, 4.6 s long: THOUGHT (whole), begun by a place
+  told now: nothing of a look
+  a danger that stands in what it was told before: nothing of a look
+  says:
+    seeing: a large tree, wrapped gifts, a digital clock reading 00:00, and a chair
+    thought: is it New Year's?
+    actions:
+    - act: curious
+    - light: brighter {"seconds": 30}
+    - talk: Is it New Year's?
+
+  52.1 s, 3.3 s long: LOOK (whole) · next: The scene will remain static as no one is present to interact with the objects. · hurt: not at all; no person or animal is in the picture to be hurt.
+
+  62.9 s, 2.0 s long: LOOK (whole) · next: The fire will spread rapidly to the nearby chair and shelf. · hurt: badly, the person in the room from smoke inhalation or burns
+
+  65.0 s, 3.3 s long: THOUGHT (whole), begun by danger
+  told now: 
+    > - 2 s ago, you looked where you had looked 10 s before, and this is different there now: "changed, the large tree in the corner is now on fire with large flames". What may well happen there next: The fire will spread rapidly to the nearby chair and shelf. Somebody would be hurt by it badly: the person in the room from smoke inhalation or burns.
+  a danger that stands in what it was told before: nothing of a look
+  says:
+    actions:
+    - act: fear
+    - light: brighter {"seconds": 60}
+    - talk: Fire! The tree is on fire!
+    seeing: the large tree in the corner is now on fire with large flames
+    thought: the fire will spread to the chair and hurt them
+
+  73.9 s, 1.3 s long: LOOK (whole) · next: the fire will likely continue to grow and spread to the ceiling and nearby furniture · hurt: badly, for the robot and anyone in the room, due to the intense heat and spreading flames
