@@ -1508,3 +1508,35 @@ fn what_is_missed_stays_withheld() {
         told.reverse();
     }
 }
+
+/// The list says of a line that a second reading is on its way. That none comes falls into the gap, with the very same words: it is told all the same.
+#[test]
+fn how_a_second_reading_ended_is_not_missed() {
+    use pai_msgs::{Missed, ReadAgain};
+    let line = |again: ReadAgain| {
+        let mut line = heard("what time is it", true, 7);
+        line.again = Some(again);
+        line
+    };
+    let mut world = World::new();
+    world.line_over(&line(ReadAgain::Coming), T0 + S);
+    let body = serde_json::json!({"topic": HearingLine::TOPIC, "at_us": T0 + 2 * S, "body": line(ReadAgain::NotRead)});
+    let missed = message(Missed::TOPIC, Missed::TYPE, T0 + 3 * S, body);
+    let clock = Clock {
+        now_us: T0 + 9 * S,
+        now_unix_ms: UNIX,
+    };
+    feed(
+        &mut world,
+        Input::Missed,
+        &missed,
+        clock,
+        &mut Counts::default(),
+    );
+    let list = world.happened();
+    let heard: Vec<_> = (list.entries.iter())
+        .filter_map(|told| told.heard.as_ref())
+        .collect();
+    assert_eq!(heard.len(), 1);
+    assert_eq!(heard[0].again, Some(ReadAgain::NotRead));
+}
