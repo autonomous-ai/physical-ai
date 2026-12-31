@@ -358,7 +358,8 @@ impl Mind {
 
     /// Whether the lamp's own `words`, all of them, may be said beside somebody in need: they are of a danger, and
     /// tell nothing of anybody. Without both answers by `until` they are kept, as all else of its own is then. Did its eyes see that
-    /// somebody will be hurt (`hurts`), and nobody can tell whether they are about that, only the other one keeps them.
+    /// somebody will be hurt (`hurts`), the first is whether they tell of that ([`crate::that_danger`]), and no answer to it is a yes:
+    /// only the other one keeps them.
     pub(crate) async fn fits_beside_somebody_in_need(
         &self,
         words: &str,
@@ -366,11 +367,12 @@ impl Mind {
         until: Instant,
     ) -> Result<(), NoDanger> {
         let means = format!("The lamp means to say: {}", quoted(words));
-        let (of_danger, somebody) = tokio::join!(self.of_a_danger(words, hurts, until), async {
-            Self::guest_word(self.guest_ask(ABOUT_SOMEBODY, means), until).await
-        });
-        let none = NoDanger(of_danger == [Some(false); 2]);
-        let danger = matches!(of_danger, [Some(true) | None, _] | [_, Some(true)]);
+        let (danger, somebody) = tokio::join!(
+            Self::guest_word(self.ask_of_a_danger(words, hurts), until),
+            Self::guest_word(self.guest_ask(ABOUT_SOMEBODY, means), until)
+        );
+        let none = NoDanger(danger.as_deref() == Some("no"));
+        let danger = danger.map_or(hurts.is_some(), |danger| danger == "yes");
         let fits = danger && somebody.as_deref() == Some("no");
         eprintln!(
             "pai-mind: beside somebody in need its own words are {}",
@@ -390,48 +392,20 @@ impl Mind {
     ) -> bool {
         let halfway = Instant::now() + until.saturating_duration_since(Instant::now()) / 2;
         for until in [halfway, until] {
-            let of_danger = self.of_a_danger(words, hurts, until).await;
-            if of_danger.contains(&Some(true)) {
-                return true;
-            }
-            if of_danger == [Some(false); 2] {
-                return false;
+            let ask = self.ask_of_a_danger(words, hurts);
+            if let Some(danger) = Self::guest_word(ask, until).await {
+                return danger == "yes";
             }
         }
         eprintln!("pai-mind: nobody can tell whether its words warn of a danger: they are said");
         true
     }
 
-    /// Whether its own `words` are of the danger its eyes saw (`hurts`, clearly not where they saw none), and whether they are of any
-    /// in the room. Both are asked at once, and one yes is enough and waits for no other answer: what the eyes saw speaks for the words
-    /// and never against them, as they may warn of another danger (Reviewer 5 on #13331, 31 Dec).
-    async fn of_a_danger(
-        &self,
-        words: &str,
-        hurts: Option<&str>,
-        until: Instant,
-    ) -> [Option<bool>; 2] {
-        let that = async {
-            let tells = match hurts {
-                Some(hurts) => self.is_that_danger(hurts, words, until).await,
-                None => Some(false),
-            };
-            if tells == Some(true) {
-                return Err([tells, None]);
-            }
-            Ok(tells)
-        };
-        let any = async {
-            let ask = self.guest_ask(IN_DANGER, means_to_say(words));
-            let any = Self::guest_word(ask, until).await.map(|any| any == "yes");
-            if any == Some(true) {
-                return Err([Some(false), any]);
-            }
-            Ok(any)
-        };
-        match tokio::try_join!(that, any) {
-            Ok((that, any)) => [that, any],
-            Err(yes) => yes,
+    /// Whether its own `words` are of a danger: of the one its eyes saw, where they did (`hurts`), else of any in the room.
+    fn ask_of_a_danger(&self, words: &str, hurts: Option<&str>) -> Answer {
+        match hurts {
+            Some(hurts) => self.ask_that_danger(hurts, words),
+            None => self.guest_ask(IN_DANGER, means_to_say(words)),
         }
     }
 
