@@ -1,0 +1,13 @@
+known of 30: today 10, whole 20, ten 13; stands on today's page 18, on the page in pieces 30, which has 3351 letters, the whole day 10027
+  08:22: not known 3 today, 0 whole, 2 ten; not on today's page 1, not on the pieces 0, of 3
+  08:47: not known 2 today, 2 whole, 3 ten; not on today's page 1, not on the pieces 0, of 3
+  09:12: not known 1 today, 0 whole, 0 ten; not on today's page 1, not on the pieces 0, of 3
+  09:37: not known 3 today, 2 whole, 3 ten; not on today's page 1, not on the pieces 0, of 3
+  10:07: not known 2 today, 3 whole, 3 ten; not on today's page 2, not on the pieces 0, of 3
+  10:42: not known 1 today, 0 whole, 0 ten; not on today's page 1, not on the pieces 0, of 3
+  11:17: not known 3 today, 0 whole, 2 ten; not on today's page 1, not on the pieces 0, of 3
+  11:52: not known 3 today, 0 whole, 1 ten; not on today's page 2, not on the pieces 0, of 3
+  12:57: not known 1 today, 3 whole, 3 ten; not on today's page 1, not on the pieces 0, of 3
+  13:37: not known 1 today, 0 whole, 0 ten; not on today's page 1, not on the pieces 0, of 3
+
+**it shows nothing: the whole day doesn't make it known either**
