@@ -1680,8 +1680,9 @@ impl Who {
     }
 }
 
-/// Of how many before them the world can say that somebody is another: it keeps sixteen, and they are one of these (`pai_world`, `TRACKS_KEPT`; contract 0.504).
-const FACES_KNOWN: usize = 15;
+/// Of how many the world can say that somebody is plainly another, and themselves: it keeps sixteen (`pai_world`, `TRACKS_KEPT`; contract 0.504). With one fewer the first to be dropped was just the
+/// one in doubt, whom no word names, and a colleague who was back was somebody new (Reviewer 5 on #13270, 31 December).
+const FACES_KNOWN: usize = 16;
 
 /// Whose faces were seen since nobody was here, each with every number they had and memory's id: who is known to have been here, whoever may be somebody new, who was in view last, and of
 /// which numbers the eyes have ever said that it is plainly another than one more.
