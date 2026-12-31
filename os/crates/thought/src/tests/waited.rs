@@ -1841,6 +1841,51 @@ async fn who_joins_has_come_before_the_event_says_so() {
     assert!(!told.contains("another person"), "{told}");
 }
 
+/// They look at the lamp for a second while a thought about something else is under way, and away again: the next begins as that one ends, and is about it. Looked at by the one who was
+/// turned to it as that thought began, none does.
+#[tokio::test]
+async fn a_glance_while_a_thought_runs_begins_the_next() {
+    for (before, thoughts) in [(false, 1), (true, 0)] {
+        let slow = Turn::says(&["seeing: a", " man\n", RECORD]).every(Duration::from_millis(60));
+        let model = Scripted::new(vec![
+            waiting("the air; again in 600"),
+            slow,
+            waiting("the air; again in 600"),
+            waiting("the air; again in 600"),
+        ]);
+        let mut stream = Stream::new(model.clone(), "opening".into())
+            .marked("run")
+            .only_for_what_it_waits_for();
+        let sits = |facing: bool| {
+            desk(json!({"people": [{"track": "t-1", "visit": {"id": "v-1"}, "facing": facing}]}))
+        };
+        thoughts_in(
+            &mut stream,
+            &model,
+            (10, 5),
+            &sits(false),
+            false,
+            Fresh::default(),
+        )
+        .await;
+        let asked = model.asked().len();
+        stream.poll(20_000_000, &sits(before), a_bang());
+        for (ms, facing) in [(200, true), (400, true), (600, false)] {
+            stream.poll(20_000_000 + ms * 1_000, &sits(facing), Fresh::default());
+        }
+        for step in 0..60_u64 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+            stream.poll(21_000_000 + step * 100_000, &sits(false), Fresh::default());
+        }
+        assert_eq!(
+            model.asked().len() - asked,
+            1 + thoughts,
+            "{:?}",
+            stream.take_news()
+        );
+    }
+}
+
 /// It waited for another person, and the program starts anew with two at the desk: nobody has come. The third who joins them has.
 #[tokio::test]
 async fn whoever_sits_there_at_a_new_start_is_not_who_it_waited_for() {

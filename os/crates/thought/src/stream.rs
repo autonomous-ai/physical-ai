@@ -2599,6 +2599,9 @@ pub struct Stream {
     touch_told: Option<Contact>,
     /// Who a whole thought was told had turned to it since somebody arrived ([`turns_anew`]).
     turned_told: Vec<(String, Option<String>)>,
+    /// Whoever has turned to it anew since the last thought began. A look at it lasts a second, and one while a thought ran began none: the next came up to 83 s later
+    /// (Builder 2b and tests-9674 on #13392, 1 January).
+    turned_waits: Vec<(String, Option<String>)>,
     /// An event that begins a thought ([`crate::weigh::always`]) has come since.
     event_waits: bool,
     /// When the slide was opened, until a picture from after that was thought about: "it is open" by itself began one before there was anything to see (Radio on #13196, 30 December).
@@ -2996,6 +2999,7 @@ impl Stream {
             touch_waits: None,
             touch_told: None,
             turned_told: Vec::new(),
+            turned_waits: Vec::new(),
             event_waits: false,
             talk_waits: false,
             deed_waits: None,
@@ -3410,6 +3414,7 @@ impl Stream {
         self.waits_for.forget();
         self.came_since.clear();
         self.turned_told.clear();
+        self.turned_waits.clear();
         self.most_together = (0, 0);
         self.faces = Faces::default();
         self.views.forget();
@@ -6905,7 +6910,15 @@ impl Stream {
         let came = self.waits_for.begins(self.come(view), now_us);
         self.running = Some(Running {
             came: (came, self.came_since.len()),
-            turned: turned_to_it(&view.world),
+            turned: {
+                let mut turned = turned_to_it(&view.world);
+                for one in std::mem::take(&mut self.turned_waits) {
+                    if !turned.iter().any(|(visit, _)| *visit == one.0) {
+                        turned.push(one);
+                    }
+                }
+                turned
+            },
             world: view.world.clone(),
             shown: places,
             asked_of: asked.then(|| self.weigh.now()),
@@ -7420,6 +7433,7 @@ impl Stream {
         }
         if fresh.arrived {
             self.turned_told.clear();
+            self.turned_waits.clear();
             if let Some(running) = &mut self.running {
                 running.turned.clear();
             }
@@ -7449,6 +7463,7 @@ impl Stream {
                 .collect();
             (self.turned_told).retain(|(visit, _)| there.contains(&visit.as_str()));
         }
+        self.turns_wait(view);
         self.begun_by.append(&mut fresh.begun_by);
         keep_newest(&mut self.begun_by, MOST_KEPT);
         fresh.came.extend(self.they_stopped(view));
@@ -8314,6 +8329,24 @@ impl Stream {
             .collect()
     }
 
+    /// Keeps who turns to it anew until a thought has begun: whoever the one under way began with is none.
+    fn turns_wait(&mut self, view: &View) {
+        let mut told = self.turned_told.clone();
+        if let Some(running) = &self.running {
+            are_told(&mut told, running.turned.clone(), &running.world);
+        }
+        if !turns_anew(&view.world, &told) {
+            return;
+        }
+        for one in turned_to_it(&view.world) {
+            let known = |(visit, _): &(String, Option<String>)| *visit == one.0;
+            if !told.iter().any(known) && !self.turned_waits.iter().any(known) {
+                self.turned_waits.push(one);
+            }
+        }
+        keep_newest(&mut self.turned_waits, MOST_KEPT);
+    }
+
     /// A step asks for `words`: is it a look, what it sees by that is its own doing.
     fn moves(&mut self, ask: &str, words: &str, now_us: u64) {
         if is_a_look(words) && !self.own_moves.iter().any(|own| own.ask == ask) {
@@ -8427,7 +8460,7 @@ impl Stream {
         if is_ready(&view.world) && !self.was_ready {
             return Some("ready");
         }
-        if turns_anew(&view.world, &self.turned_told) {
+        if !self.turned_waits.is_empty() {
             return Some("turned");
         }
         // What it had looked up of its own accord it wonders about, also with nobody there.
