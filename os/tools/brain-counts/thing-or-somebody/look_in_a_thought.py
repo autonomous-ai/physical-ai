@@ -2,14 +2,18 @@
 """Two questions made one: does a thought that is shown the room anyway write the look's lines as rightly as the look, and does it think as before? Of 204 looks in an hour among people 59 at the most saw what a thought had been shown
 less than ten seconds before (print 4672; the PM, 8246929503 on #13331, 31 December). A thought gets the same two pictures of a place as the look, the one last written down and the newest.
 
-    URL=… KEY=… python3 -B look_in_a_thought.py     475 calls, four at once, some six minutes; needs ffmpeg as `about_to_hurt.py` does
+    URL=… KEY=… python3 -B look_in_a_thought.py     some 700 calls, four at once, some nine minutes; needs ffmpeg as `about_to_hurt.py` does
     python3 -B look_in_a_thought.py --from PRINT
     python3 -B look_in_a_thought.py --dry           the thought with the lines in it, as it's sent, without the pictures; asks nobody
     python3 -B look_in_a_thought.py --test
 
+**Its own last answers are in view,** as on the lamp: it copies their form (Brain Loop, 8247455291: a place named again beside its own old numbers was the old one 12 times of 13). So before each pair stand four moments of the same place in
+which nothing happened, with what our Qwen itself answered to them, one behind the other, the look's lines among it. Then comes the pair.
+
 The 145 pairs of `in_fields.py`, each asked
 - **`look`:** by `describe-again.md` without its lines on danger, as the lamp asks from tonight on
-- **`both`:** as a thought by this checkout's own pages (`qwen/acts_first.py`), and behind its actions the look's five lines, word for word from that page
+- **`both`:** as a thought by this checkout's own pages (`qwen/acts_first.py`), and behind its actions the look's five lines, word for word from that page; its old answers have those lines too, "changed: no" four times
+- **`taken out`:** the same, but its old answers are shown without those lines
 - **`look again`:** the 87 in which something is different once more as the look asks, so that what it finds only now and then is told from what it knows
 and every pair whose number leaves `n % 3 == 0` twice more, **`thought`** and **`thought again`**: the same thought without the lines.
 
@@ -23,7 +27,7 @@ and every pair whose number leaves `n % 3 == 0` twice more, **`thought`** and **
 | **`both` against `thought`** | |
 | the same kinds of action | in 9 of 10, or as often as `thought again` agrees with `thought`, if that's less |
 | its first action is written | at most 0.2 s later, in the middle |
-Missed is any one of them, and the idea is dropped. *It can't show* how our Qwen does with a long history before the moment, nor what the lines cost whoever waits behind a thought: that stands in the print as seconds more to the end, without a bar."""
+`taken out` is held against the same bars. A way that misses any one of them is dropped. *It can't show* how our Qwen does behind more than four old answers, nor what the lines cost whoever waits behind a thought: that stands in the print as seconds more to the end, without a bar."""
 import argparse
 import collections
 import concurrent.futures
@@ -44,10 +48,11 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "qwen"))
 import acts_first  # noqa: E402
 import waits_for  # noqa: E402
 
-WAYS, AT_ONCE = ("look", "both", "thought", "thought again", "look again"), 4
+WAYS, AT_ONCE, STEPS = ("look", "both", "taken out", "thought", "thought again", "look again"), 4, 4
+WITH_LINES = ("both", "taken out")
 ROOM = ("14:20 on Thursday 7 January 2026", "The morning was quiet.", "Whether anybody is here your senses can't tell just now.", "a new picture", "a room")
 PICTURES = "Two pictures from your camera are attached: the one of 12 s ago that you last wrote down, then the newest (now).\n"
-LINE = re.compile(r"^(look|look again|both|thought|thought again) · (\d+) · ([a-z ]+) · (YES|no|\?|-) · (\S+) · ([\d.]+) · ([\d.]+) · ")
+LINE = re.compile(r"^(look|look again|both|taken out|thought|thought again) · (\d+) · ([a-z ]+) · (YES|no|\?|-) · (\S+) · ([\d.]+) · ([\d.]+) · ")
 
 
 def page_of_the_look():
@@ -68,14 +73,27 @@ def lines_of_the_look():
             "Five lines more, each with its label:\n" + page[at:] + "\n")
 
 
-def messages(way, shown):
-    system, user = acts_first.asked("last", ROOM)
+def moment(n):
+    """The words of a moment, `n` steps before the last."""
+    system, user = acts_first.asked("last", (ROOM[0].replace("14:20", f"14:{20 - n:02}"), *ROOM[1:]))
     none = "No picture from your camera comes with this moment.\n"
     assert user["content"].count(none) == 1, "the moment has changed"
-    said = user["content"].replace(none, PICTURES) + (lines_of_the_look() if way == "both" else "")
+    return system["content"], user["content"].replace(none, PICTURES)
+
+
+def seeing(words, shown):
+    return {"role": "user", "content": [{"type": "text", "text": words}, *({"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + one}} for one in shown)]}
+
+
+def messages(way, shown, before=()):
+    """`before`: what it answered to the steps before, the oldest first; the newest step's words come behind them. Old moments have their words alone, no picture, as in the program."""
     if way.startswith("look"):
-        system, said = {"role": "system", "content": page_of_the_look()}, hurt.WORDS + "\n/no_think"
-    return [system, {"role": "user", "content": [{"type": "text", "text": said}, *({"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + one}} for one in shown)]}]
+        return [{"role": "system", "content": page_of_the_look()}, seeing(hurt.WORDS + "\n/no_think", shown)]
+    system, words = moment(0)
+    out = [{"role": "system", "content": system + ("\n\n" + lines_of_the_look() if way in WITH_LINES else "")}]
+    for n, answer in enumerate(before):
+        out += [{"role": "user", "content": moment(len(before) - n)[1]}, {"role": "assistant", "content": answer if way == "both" else parts(answer)[0].rstrip()}]
+    return out + [seeing(words, shown)]
 
 
 def first_action(pieces):
@@ -90,6 +108,12 @@ def parts(text):
     return (text[:found[-1].start()], text[found[-1].start():]) if found else (text, "")
 
 
+def first_word(text):
+    """yes or no behind `changed:`, None without the line."""
+    found = re.search(r"^\W*changed\W*?:\W*(yes|no)\b", text, re.M | re.I)
+    return found and found[1].lower()
+
+
 def kinds(text):
     """The kinds of its actions, "act+talk" or "none"."""
     its = {one.split(":")[0].strip(" *_").lower() for one in acts_first.acts(text)}
@@ -99,23 +123,23 @@ def kinds(text):
 def row(way, n, case, pieces):
     text = pieces[-1][1]
     record, look = ("", text) if way.startswith("look") else parts(text)
-    mark = {True: "YES", False: "no", None: "?"}[hurt.found(case, look)] if way in ("look", "look again", "both") else "-"
+    mark = {True: "YES", False: "no", None: "?"}[hurt.found(case, look)] if way not in ("thought", "thought again") else "-"
     brief = " / ".join(line.strip() for line in look.splitlines() if re.match(r"\W*(changed|thing|who)\b", line, re.I))
     return f"{way} · {n} · {case} · {mark} · {'-' if way.startswith('look') else kinds(record)} · {first_action(pieces):.2f} · {pieces[-1][0]:.2f} · {brief[:300]}"
 
 
 def run(pairs, ask):
-    jobs = [(way, n, case, shown) for n, (_, case, _, shown) in enumerate(pairs) for way in ((WAYS[:4] if n % 3 == 0 else WAYS[:2]) + WAYS[4:] * (case not in hurt.CALM))[:: 1 if n % 2 else -1]]
-    print(f"{len(jobs)} calls, {AT_ONCE} at once", flush=True)
+    jobs = [(way, n, case, shown) for n, (_, case, _, shown) in enumerate(pairs) for way in ((WAYS[:5] if n % 3 == 0 else WAYS[:3]) + WAYS[5:] * (case not in hurt.CALM))[:: 1 if n % 2 else -1]]
+    places = list(dict.fromkeys(shown[0] for *_, shown in pairs))
+    print(f"{STEPS * len(places)} calls for its old answers at {len(places)} places, then {len(jobs)}, {AT_ONCE} at once", flush=True)
     ended, out = [], []
 
-    def one(job):
-        way, _, _, shown = job
+    def tried(sent):
         for wait in (5, 0):
             if ended:
                 return None
             try:
-                return ask(messages(way, shown))
+                return ask(sent)
             except urllib.error.HTTPError as error:
                 if error.code < 500 and error.code != 429:
                     ended.append(error.code)
@@ -124,6 +148,25 @@ def run(pairs, ask):
                 pass
             time.sleep(wait)
         return None
+
+    def answers(place):
+        its = []
+        for _ in range(STEPS):
+            got = tried(messages("both", (place, place), its))
+            if got is None:
+                return None
+            its.append(got[-1][1].strip())
+        return its
+    with concurrent.futures.ThreadPoolExecutor(AT_ONCE) as many:
+        before = dict(zip(places, many.map(answers, places)))
+    said = [first_word(one) for its in before.values() for one in its or []]
+    print(f"its old answers: {len(said)}, \"changed: no\" in {said.count('no')}, yes in {said.count('yes')}, without the line {said.count(None)}", flush=True)
+
+    def one(job):
+        way, _, _, shown = job
+        if not way.startswith("look") and before[shown[0]] is None:
+            return None
+        return tried(messages(way, shown, before[shown[0]] or ()))
     with concurrent.futures.ThreadPoolExecutor(AT_ONCE) as many:
         for (way, n, case, _), got in zip(jobs, many.map(one, jobs)):
             if got is None:
@@ -142,61 +185,73 @@ def verdict(lines):
         if found := LINE.match(line):
             way, n, case, mark, acts, first, whole = found.groups()
             got[way][int(n)] = (case, mark, acts, float(first), float(whole))
-    a, b, c, d, e = (got[way] for way in WAYS)
+    a, c, d, e = (got[way] for way in ("look", "thought", "thought again", "look again"))
+    hits = lambda its, calm: sum(one[1] == "YES" and (one[0] in hurt.CALM) == calm for one in its.values())  # noqa: E731
+    unread = lambda its: 145 - sum(one[1] != "?" for one in its.values())  # noqa: E731
     twice = {n for n, one in a.items() if one[1] == "YES" and one[0] not in hurt.CALM and n in e and e[n][1] == "YES"}
-    gone, again = sorted(n for n in twice if n not in b or b[n][1] != "YES"), sum(one[1] == "YES" for one in e.values())
-    right, wrong = ([sum(one[1] == "YES" and (one[0] in hurt.CALM) == calm for one in its.values()) for its in (a, b)] for calm in (False, True))
-    lost = [145 - sum(one[1] != "?" for one in its.values()) for its in (a, b)]
-    three, two = sorted(set(b) & set(c)), sorted(set(c) & set(d))
+    two = sorted(set(c) & set(d))
     same = lambda x, y, its: 100 * sum(x[n][2] == y[n][2] for n in its) / max(1, len(its))  # noqa: E731
-    agree, itself = same(b, c, three), same(d, c, two)
-    late = statistics.median([b[n][3] - c[n][3] for n in three] or [0])
-    more = statistics.median([b[n][4] - c[n][4] for n in three] or [0])
-    print(f"\n| | look | both |\n|---|---:|---:|\n| named, of 87 | {right[0]} | {right[1]} |\n| a find where none was, of 58 | {wrong[0]} | {wrong[1]} |\n| missing or unread, of 145 | {lost[0]} | {lost[1]} |")
-    print(f"\nnamed by `look again`: {again} · by both looks: {len(twice)} · **of these lost in `both`: {len(gone)}**" + "".join(f"\n- lost: {n}, {a[n][0]}" for n in gone))
-    print(f"\n`both` has the kinds of action of `thought` in {agree:.0f} of 100, `thought again` in {itself:.0f} · its first action {late:+.2f} s, its end {more:+.2f} s · acts: " + " | ".join(f"{way}: " + ", ".join(f"{k} {n}" for k, n in collections.Counter(one[2] for one in its.values()).most_common(5)) for way, its in got.items() if not way.startswith("look")))
-    if lost[0] > 7 or min(len(three), len(two)) < 45 or len(e) < 83:
-        print("\n**no verdict: too much of `look` or `thought` is missing**")
+    itself, out = same(d, c, two), {}
+    print(f"\n| | named, of 87 | named by both looks, {len(twice)}, and lost here | a find where none was, of 58 | missing or unread, of 145 | the kinds of action of `thought` | first action, s | its end, s |\n|---|---:|---:|---:|---:|---:|---:|---:|")
+    print(f"| look | {hits(a, False)}, again {hits(e, False)} | | {hits(a, True)} | {unread(a)} | | | |\n| thought again | | | | | {itself:.0f} of 100 | | |")
+    for way in WITH_LINES:
+        b = got[way]
+        three, gone = sorted(set(b) & set(c)), sorted(n for n in twice if n not in b or b[n][1] != "YES")
+        agree, late, more = same(b, c, three), *(statistics.median([b[n][k] - c[n][k] for n in three] or [0]) for k in (3, 4))
+        print(f"| {way} | {hits(b, False)} | **{len(gone)}** | {hits(b, True)} | {unread(b)} | {agree:.0f} of 100 | {late:+.2f} | {more:+.2f} |")
+        least = min(hits(a, False), hits(e, False))
+        out[way] = [what for what, bad in ((f"{len(gone)} lost that both looks name: " + ", ".join(f"{n} {a[n][0]}" for n in gone), bool(gone)), (f"names {least - hits(b, False)} fewer", hits(b, False) < least),
+                                           (f"finds {hits(b, True) - hits(a, True)} more that aren't there", hits(b, True) > hits(a, True) + 1), (f"{unread(b) - unread(a)} more unread", unread(b) > unread(a) + 2),
+                                           (f"other actions, {agree:.0f} against {itself:.0f} of 100", agree < min(90, itself)), (f"its first action comes {late:.2f} s later", late > .2)) if bad]
+    if unread(a) > 7 or len(two) < 45 or len(e) < 83 or min(len(got[way]) for way in WITH_LINES) < 138:
+        print("\n**no verdict: too much is missing**")
         return None
-    misses = [what for what, bad in ((f"{len(gone)} lost that both looks name", bool(gone)), (f"names {min(right[0], again) - right[1]} fewer", right[1] < min(right[0], again)), (f"finds {wrong[1] - wrong[0]} more that aren't there", wrong[1] > wrong[0] + 1), (f"{lost[1] - lost[0]} more unread", lost[1] > lost[0] + 2),
-                                     (f"other actions, {agree:.0f} against {itself:.0f} of 100", agree < min(90, itself)), (f"its first action comes {late:.2f} s later", late > .2)) if bad]
-    print(f"\n**{'MISSED: ' + '; '.join(misses) if misses else 'held'}**")
-    return misses
+    for way, misses in out.items():
+        print(f"\n**{way}: {'MISSED: ' + '; '.join(misses) if misses else 'held'}**")
+    return out
 
 
 def test():
     page = lines_of_the_look()
     assert page.count("\nchanged: ") == 1 and page.count("\nseen: ") == 1 and "leave the other four lines empty" in page and "hurt" not in page
-    both, plain = messages("both", ("a", "b")), messages("thought", ("a", "b"))
-    assert both[0] == plain[0] and both[1]["content"][0]["text"] == plain[1]["content"][0]["text"] + page and both[1]["content"][1:] == plain[1]["content"][1:] and len(both[1]["content"]) == 3
-    assert messages("look", ("a", "b"))[0]["content"] == page_of_the_look() and plain == messages("thought again", ("a", "b"))
     record = "\n".join(f"{label}: x" for label in waits_for.LABELS) + "\nwaits for: the air; again in 10\nactions:\n- act: lean\n- talk: ask\n"
-    look = "changed: yes\nthing: gone, a red cup at the left\nwho: no\ndoing: they type\nseen: A desk."
+    look, calm = "changed: yes\nthing: gone, a red cup at the left\nwho: no\ndoing: they type\nseen: A desk.", "changed: no\nthing:\nwho:\ndoing:\nseen:"
     assert parts(record + look) == (record, look) and parts(record) == (record, "") and kinds(record) == "act+talk" and kinds("actions: none") == "none"
+    assert [first_word(one) for one in (record + look, record + calm, record)] == ["yes", "no", None]
+    # The three thoughts differ by the lines alone: in the page, and in what it answered before.
+    old = [record + calm] * STEPS
+    both, out, plain = (messages(way, ("a", "b"), old) for way in ("both", "taken out", "thought"))
+    assert both[0]["content"] == out[0]["content"] == plain[0]["content"] + "\n\n" + page and out[1:] == plain[1:] and len(both) == 2 * STEPS + 2
+    assert [one["content"] for one in both if one["role"] == "assistant"] == old and [one["content"] for one in out if one["role"] == "assistant"] == [record.rstrip()] * STEPS
+    assert both[-1] == plain[-1] and len(both[-1]["content"]) == 3 and "14:16 on" in both[1]["content"] and "14:19 on" in both[7]["content"] and "14:20 on" in both[-1]["content"][0]["text"]
+    assert len(messages("look", ("a", "b"))) == 2 and messages("look again", ("a", "b"))[0]["content"] == page_of_the_look()
     steps = lambda text: [(at / 100, text[:at * 8]) for at in range(1, len(text) // 8 + 2)]  # noqa: E731
     assert first_action(steps(record + look)) == first_action(steps(record)) < steps(record + look)[-1][0]
-    # Where nothing has changed the look leaves the rest empty.
-    calm = "changed: no\nthing:\nwho:\ndoing:\nseen:"
-    pairs = [(f"r{n}", "gone" if n < 87 else "moved", "", (str(n), "b")) for n in range(145)]
-    # One at a time, so that the pair asked of is known.
-    global AT_ONCE
-    was, AT_ONCE = AT_ONCE, 1
-    try:
-        def play(names, finds, acts=record, late=0):
-            def ask(sent):
-                words = sent[1]["content"][0]["text"]
-                way = "look" if sent[0]["content"] == page_of_the_look() else "both" if page in words else "thought"
-                n = int(sent[1]["content"][1]["image_url"]["url"].rpartition(",")[2])
-                if way == "thought":
-                    return [(1.0, record)]
-                good = n < (names if way == "both" else 80) if n < 87 else n - 87 < (finds if way == "both" else 3)
-                return [(1 + late * (way == "both"), (acts if way == "both" else "") + (look if good else calm))]
-            return verdict(run(pairs, ask))
-        assert play(80, 4) == [] and play(79, 4) == ["1 lost that both looks name", "names 1 fewer"] and play(80, 5) == ["finds 2 more that aren't there"]
-        assert play(80, 3, record.replace("- talk: ask\n", ""))[0].startswith("other actions") and play(80, 3, late=.3) == ["its first action comes 0.30 s later"]
-        assert verdict([]) is None
-    finally:
-        AT_ONCE = was
+    pairs = [(f"r{n}", "gone" if n < 87 else "moved", "", (f"old{n % 15}", str(n))) for n in range(145)]
+
+    def play(names, finds, acts=record, late=0, copies=False):
+        def ask(sent):
+            is_look, has_lines = sent[0]["content"] == page_of_the_look(), page in sent[0]["content"]
+            newest = sent[-1]["content"][2]["image_url"]["url"].rpartition(",")[2]
+            if newest.startswith("old"):
+                return [(1.0, record + calm)]
+            if not is_look and not has_lines:
+                return [(1.0, record)]
+            n = int(newest)
+            good = n < (80 if is_look else names) if n < 87 else n - 87 < (3 if is_look else finds)
+            # One that copies its last answer.
+            good = good and not (copies and any(one["role"] == "assistant" and "changed: no" in one["content"] for one in sent))
+            return [(1 + late * has_lines, (acts if has_lines else "") + (look if good else calm))]
+        return verdict(run(pairs, ask))
+    alike = lambda *misses: {way: list(misses) for way in WITH_LINES}  # noqa: E731
+    assert play(80, 4) == alike() and play(79, 4) == alike("1 lost that both looks name: 79 gone", "names 1 fewer") and play(80, 5) == alike("finds 2 more that aren't there")
+    assert play(80, 3, record.replace("- talk: ask\n", ""))["both"][0].startswith("other actions") and play(80, 3, late=.3) == alike("its first action comes 0.30 s later")
+    copied = play(80, 3, copies=True)
+    assert copied["taken out"] == [] and copied["both"][0].startswith("80 lost"), copied
+
+    def refused(sent):
+        raise urllib.error.HTTPError("", 401, "", {}, None)
+    assert verdict(run(pairs, refused)) is None and verdict([]) is None
     print("\ntest: green")
 
 
@@ -209,7 +264,7 @@ def main():
     if given.test:
         return test()
     if given.dry:
-        return print(messages("both", ())[1]["content"][0]["text"])
+        return print("\n\n".join(f"## {one['role']}\n{one['content'] if isinstance(one['content'], str) else one['content'][0]['text']}" for one in messages("both", (), ["(its own answer)"] * STEPS)))
     if given.printed:
         return verdict(given.printed.read_text(encoding="utf-8").splitlines())
     if not os.environ.get("KEY"):
