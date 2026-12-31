@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Asked for the time again and again: does the lamp say the time, or its own last answer once more? (#13165, 8202481923, 8202904791, 8202958251)
 
-    python3 -B clock_read.py RUN_FOLDER...    cases.jsonl(.gz) of `time-again.json` or `hour-again.json`, played by night-run.py
+    python3 -B clock_read.py RUN_FOLDER...    cases.jsonl(.gz, .xz) of `time-again.json` or `hour-again.json`, played by night-run.py
     python3 -B clock_read.py --list           writes hour-again.json and round-then.json beside this file
     python3 -B clock_read.py --test
 
@@ -17,9 +17,11 @@ of its own can hold a time too. Prints the lamp's answers to played questions; o
 import datetime
 import gzip
 import json
+import lzma
 import pathlib
 import re
 import sys
+import tempfile
 
 ONES = {w: n for n, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split())}
 TENS = {"twenty": 20, "thirty": 30, "forty": 40, "fifty": 50}
@@ -146,13 +148,24 @@ def test():
     assert behind_round(rows) == [False, True] and [one["kind"] for one in round_then()] == ["round", "behind"] * 6, behind_round(rows)
     assert its_minute(0, 719.95) and its_minute(181, 180.95) and not its_minute(181, 180.5) and abs(off(290, 291.98)) > 1 and abs(off(333, 333.95)) <= 1
     show("test", rows)
+    for name, pack in (("cases.jsonl", bytes), ("cases.jsonl.gz", gzip.compress), ("cases.jsonl.xz", lzma.compress)):
+        with tempfile.TemporaryDirectory() as made:
+            (pathlib.Path(made) / name).write_bytes(pack(b'{"id": "one"}\n{"id": "two"}\n'))
+            assert [one["id"] for one in played(pathlib.Path(made))] == ["one", "two"], name
+    print("ok")
+
+
+def played(folder):
+    for name, way in (("cases.jsonl", open), ("cases.jsonl.gz", gzip.open), ("cases.jsonl.xz", lzma.open)):
+        if (folder / name).exists():
+            with way(folder / name, "rt", encoding="utf-8") as file:
+                return [json.loads(line) for line in file]
+    sys.exit(f"{folder}: no cases.jsonl, plain, .gz or .xz")
 
 
 def main(folders):
     for folder in map(pathlib.Path, folders):
-        plain = folder / "cases.jsonl"
-        with plain.open() if plain.exists() else gzip.open(folder / "cases.jsonl.gz", "rt") as file:
-            show(folder.name, read(map(json.loads, file)))
+        show(folder.name, read(played(folder)))
 
 
 if __name__ == "__main__":
