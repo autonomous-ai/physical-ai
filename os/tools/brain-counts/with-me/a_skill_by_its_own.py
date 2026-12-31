@@ -15,6 +15,10 @@ No model is asked, no word is printed but the names of skills, nothing is writte
 **A pick isn't lost by it but late:** it's held to come with the next question that way asks, if it is asked with that skill still on offer; how much later stands by its name. Is there none till the end of the stretch, it is lost.
 **What it can't say:** whether a question asked at another moment says the same, as one and the same moment asked five times gave the same skill 36 times in 175 (30 December, #13196). So a pick kept is one that could have come, and none that must.
 
+**Let to its end:** a question that is out when a fact changes is let go today, and the next is asked at once. Let it come to its end instead: a "none" stands, and what has changed is asked about behind the next thought, as any change; a pick is held against the
+facts as they are by then, and only that one is asked again. In the replay the one asked within five seconds of such a letting go is spared, and a pick of it is held to come with the next one. *The most that can be late:* the one that was let go might have picked it itself.
+**Its bars, set on 31 December, 10:18, with 141 of 607 let go that way known and nothing of this row:** it spares at least 15 of 100 questions, and at most 1 in 10 picks comes over a minute late or not at all.
+
 **Bars, set on 31 December, 9:50, before any run:** a way is worth building if it asks at most two thirds as often as today, and of the picks at most 1 in 10 is lost or over a minute late. Under twenty picks: no verdict."""
 import argparse, collections, datetime, json, pathlib, re, sys, tempfile  # noqa: E401
 
@@ -93,6 +97,31 @@ def replay(found, way):
     return asks, spared, late + [(name, None) for _, name in waits]
 
 
+CHANGED, AT_ONCE_MS = "over_facts_changed", 5_000
+
+
+def to_its_end(found):
+    """(how many are asked, which facts read otherwise in the one asked behind it, [(skill, ms later or None)]) where a changed fact lets none go."""
+    asks, facts, late, waits, open_since = 0, collections.Counter(), [], [], None
+    for n, (at, state, how, skill) in enumerate(found):
+        if open_since is not None and at - open_since <= AT_ONCE_MS:
+            before = found[n - 1][1]
+            for one in again.why(before, state):
+                facts[one] += 1
+            if how == again.PICK:
+                waits.append((at, skill))
+            # That one was let go in its turn, for the same: it was never asked, so the next isn't either.
+            open_since = at if how == again.LET_GO and skill == CHANGED else None
+            continue
+        asks += 1
+        late += [(name, at - since if name in state[0] else None) for since, name in waits]
+        waits = []
+        if how == again.PICK:
+            late.append((skill, 0))
+        open_since = at if how == again.LET_GO and skill == CHANGED else None
+    return asks, facts, late + [(name, None) for _, name in waits]
+
+
 def show(found, hours):
     whole = [one for one in found if one[2] != again.LET_GO]
     came = collections.Counter(how for _, _, how, _ in found)
@@ -113,6 +142,11 @@ def show(found, hours):
             print(f"| {why} | {len(next_)} | {sum(ms <= 5_000 for ms in next_)} |")
     base, picks = len(found), came[again.PICK]
     print("\n| asked only where there is a reason: | an hour | of today's | a \"none\" behind a \"none\" spared | picks at once | up to a minute late | later | lost |\n|---|---:|---:|---:|---:|---:|---:|---:|")
+    asks, facts, late = to_its_end(found)
+    bad = sum(ms is None or ms > MINUTE_MS for _, ms in late)
+    end = f"\n**let to its end when a fact changes:** {asks / hours:.0f} an hour, {100 * asks / base:.0f} % of today's; of {len(late)} picks {bad} over a minute late or lost" + "".join(f" · {skill} {'lost' if ms is None else f'{ms / 1000:.0f} s'}" for skill, ms in late if ms != 0)
+    end += (": " + ("HELD" if 100 * asks <= 85 * base and 10 * bad <= len(late) else "missed")) if picks >= FEW else ""
+    end += "\nwhat read otherwise in the one asked behind it: " + (" · ".join(f"{one} {n}" for one, n in facts.most_common()) or "none")
     names = {}
     for name, way in WAYS.items():
         asks, spared, late = replay(found, way)
@@ -126,6 +160,7 @@ def show(found, hours):
                 by[skill].append("lost" if ms is None else f"{ms / 1000:.0f} s")
         if by:
             print(f"\n{name}: " + " · ".join(f"{skill} {', '.join(each)}" for skill, each in sorted(by.items())))
+    print(end)
     print(f"\n{picks} picks" + (f": under {FEW}, so no verdict by this stretch" if picks < FEW else ""))
     for name, late in list(names.items())[1:]:
         bad, asks = sum(ms is None or ms > MINUTE_MS for _, ms in late), replay(found, WAYS[name])[0]
@@ -158,6 +193,11 @@ def test():
     assert replay([(0, a, N, None), (1_000, state(40, (1, "facing (f)")), N, None), (41_000, state(41, (1, "touch (head)")), P, "stand-up")], WAYS["nor does a slight thing"]) == (2, 1, [("stand-up", 0)])
     # One let go is no pick, and why it was stands apart.
     assert replay([(0, a, N, None), (1_000, pat, again.LET_GO, "over_it_happened"), (2_000, pat, N, None)], WAYS["as today"])[2] == []
+    # A fact changes twice while one is out, and the third says "stand-up": one question and not three, and the pick comes with the next, 30 s on. Something that happened lets one go as today.
+    dark = state(40, view="In view (left): Ben, for 3 s.")
+    cut = [(0, a, again.LET_GO, CHANGED), (1_000, dark, again.LET_GO, CHANGED), (2_500, a, P, "stand-up"), (32_500, pat, again.LET_GO, "over_it_happened"), (33_000, pat, N, None)]
+    assert to_its_end(cut)[::2] == (3, [("stand-up", 30_000)]) and to_its_end(cut)[1]["fact: who is in view"] == 2
+    assert to_its_end([(0, a, again.LET_GO, CHANGED), (9_000, dark, P, "stand-up")])[::2] == (2, [("stand-up", 0)])
     # The lamp's own light is no change.
     lit = "In view (left): Ana, for 3 s.\nYour light now: warm at level "
     assert again.why(state(40, view=lit + "2 of 5"), state(40, view=lit.replace("warm", "red") + "4 of 5")) == {NOTHING}
