@@ -1282,8 +1282,22 @@ async fn the_entries_name_a_day_once_and_the_next_one_when_it_comes() {
         conversation.keep(entry, true);
     }
     let mut stream = Stream::new(Scripted::new(vec![Turn::says(&[RECORD])]), "opening".into());
-    // Heard in the third one's time.
-    stream.poll(3, &awake(), worded(3, "good night"));
+    // Said in the third one's time.
+    let said = crate::stream::Said {
+        answers: None,
+        at_us: 3,
+        text: "good night".into(),
+        cut: false,
+        heard: None,
+        ask: None,
+        own: true,
+        due: false,
+    };
+    let fresh = Fresh {
+        said: vec![said],
+        ..Fresh::default()
+    };
+    stream.poll(3, &awake(), fresh);
     stream.with_conversation(conversation);
     let told: Vec<String> = (stream.history().into_iter())
         .map(|(words, _)| words.replace(" nothing new, and you did nothing.", ""))
@@ -1293,7 +1307,7 @@ async fn the_entries_name_a_day_once_and_the_next_one_when_it_comes() {
         [
             "At 23:50 on Monday:",
             "At 23:51, 3 moments alike, the last at 23:55:",
-            "At 23:58:\n  - they said: \"good night\"\n  - then nothing new for 1 moment, the last at 00:02 on Tuesday",
+            "At 23:58:\n  - you said: \"good night\"\n  - then nothing new for 1 moment, the last at 00:02 on Tuesday",
             "At 00:04 on Tuesday:",
             "At 00:06, 2 moments alike, the last at 00:07:",
         ]
@@ -6777,7 +6791,7 @@ async fn both_sides_of_a_talk_are_told_with_how_long_ago() {
         words.contains(
             "At 09:32 on Tuesday:\n  - they said to you: \"a long 'day'\"\n  \
              - you said: \"Is it nearly done?\"\n\
-             At 09:32 on Tuesday:\n  - heard in the room: \"pass the salt\"\n"
+             At 09:32:\n  - heard in the room: \"pass the salt\"\n"
         ),
         "{words}"
     );
