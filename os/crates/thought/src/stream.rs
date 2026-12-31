@@ -4567,7 +4567,7 @@ impl Stream {
                 && after_us.is_none_or(|after| past.came_us > after)
                 && !self.is_left(&past.what)
         };
-        let mut all: Vec<(bool, Line)> = Vec::new();
+        let mut all: Vec<(bool, bool, Line)> = Vec::new();
         for (n, past) in (self.past.iter().enumerate()).filter(|(_, past)| within(past)) {
             let news = past.is_news();
             let line = |what: String| Line::of(past.at_us, what);
@@ -4626,14 +4626,16 @@ impl Stream {
                     ..line(format!("your talk: {}", quoted(what)))
                 },
             };
-            all.push((news, told));
+            // The cup goes, comes back and goes again: three finds, and the last is none of the first (Reviewer 5 on #13331, 31 December).
+            let each = news || matches!(past.what, What::Looked(_));
+            all.push((news, each, told));
         }
-        all.sort_by_key(|(_, line)| line.at_us);
+        all.sort_by_key(|(.., line)| line.at_us);
         let mut told: Vec<Line> = Vec::new();
         // Where the lamp's own doing since the last news begins.
         let mut own = 0;
-        for (news, line) in all {
-            let again = (own..told.len()).find(|n| !news && told[*n].what == line.what);
+        for (news, each, line) in all {
+            let again = (own..told.len()).find(|n| !each && told[*n].what == line.what);
             let line = match again {
                 Some(n) => {
                     let mut known = told.remove(n);
