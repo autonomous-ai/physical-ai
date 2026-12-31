@@ -2,7 +2,8 @@
 //! truth for all programs). **The source still decides.** The journal says once whether the two agree, and again when that changes; then the source's way goes.
 use pai_bus::Bus;
 use pai_msgs::{
-    AirState, Light, MutedBy, SetupMeeting, VoiceMute, WorldNow, WorldState, WorldView,
+    ActNow, AirState, Light, MutedBy, SetupMeeting, Voice, VoiceMute, VoiceState, WorldNow,
+    WorldState, WorldView,
 };
 use std::collections::BTreeMap;
 use std::sync::Mutex;
@@ -46,6 +47,34 @@ pub const MUTE: Fact<(bool, Option<MutedBy>)> = Fact {
         Some((mute.muted, mute.muted_by))
     },
 };
+
+/// Whether a dance has the head now, for the page that waits until it is over. Without anybody to say what the lamp does, nobody knows.
+pub const DANCE: Fact<bool> = Fact {
+    name: "a dance under way",
+    source: |bus| good(bus, ActNow::TOPIC).map(|acts| dances(&acts)),
+    world: |world| Some(dances(&now(world)?.acts.as_ref()?.it)),
+};
+
+/// Whether the voice rests, for a report that waits until a talk is over: with all it holds, so a sentence that stands still is no rest.
+pub const VOICE_RESTS: Fact<bool> = Fact {
+    name: "the voice at rest",
+    source: |bus| good(bus, VoiceState::TOPIC).map(|voice| rests(&voice)),
+    world: |world| {
+        let steps = &world.signals.as_ref()?.steps;
+        steps.voice.last().map(|step| rests(&step.it))
+    },
+};
+
+/// Whether what has the head is one of the library's dances.
+pub fn dances(acts: &ActNow) -> bool {
+    let what = acts.head.now.as_ref().and_then(|act| act.what.as_deref());
+    what.is_some_and(crate::onboarding_page::is_dance)
+}
+
+/// Whether the voice is in the middle of nothing.
+pub fn rests(voice: &VoiceState) -> bool {
+    voice.with_what_it_holds() == Voice::Resting
+}
 
 fn now(world: &WorldView) -> Option<&WorldNow> {
     Some(&world.signals.as_ref()?.now)
@@ -120,11 +149,16 @@ mod tests {
     use super::*;
     use serde_json::{Value, json};
 
-    /// The four parts' own words, each as its writer says it.
+    /// The parts' own words, each as its writer says it.
     const LIGHT_SAID: &str = r#"{"on": true, "colour": "green", "level": 7}"#;
     const MET: &str = r#"{"began_ms": 1, "ended_ms": 9, "greeted_ms": 2, "seen_ms": 2, "face_ms": 4, "petted_ms": 3, "called_ms": 5, "updating": false}"#;
     const AIR_SAID: &str = r#"{"pm1_0": 1.5, "pm2_5": 3.0, "pm4_0": 4.0, "pm10": 5.0, "humidity": 41.0, "temperature": 30.0, "co2_ppm": 700, "feel": "fresh"}"#;
     const MUTED: &str = r#"{"muted": true, "muted_by": "button"}"#;
+
+    const DANCING: &str = r#"{"head": {"now": {"id": "a2", "from": "talk", "what": "music_jazz", "since_us": 1}, "waiting": []},
+        "voice": {"now": null, "waiting": []}, "skills": {"now": null, "waiting": []}}"#;
+    /// It lets somebody talk, and has more to say.
+    const HOLDS: &str = r#"{"state": "listening", "holds": true}"#;
 
     fn say(bus: &Bus, topic: &str, kind: &pai_bus::Declaration, said: &Value) {
         let mut part = bus.publisher_declared(topic, kind, "part").unwrap();
@@ -147,10 +181,12 @@ mod tests {
                 MEETING.agree(bus),
                 AIR.agree(bus),
                 MUTE.agree(bus),
+                DANCE.agree(bus),
+                VOICE_RESTS.agree(bus),
             ]
         };
         // Nobody says anything: neither knows it.
-        assert_eq!(all(&bus), [true; 4]);
+        assert_eq!(all(&bus), [true; 6]);
         say(
             &bus,
             Light::TOPICS[1],
@@ -175,7 +211,14 @@ mod tests {
             &VoiceMute::declaration(),
             &of(MUTED),
         );
-        assert_eq!(all(&bus), [false; 4]);
+        say(&bus, ActNow::TOPIC, &ActNow::declaration(), &of(DANCING));
+        say(
+            &bus,
+            VoiceState::TOPIC,
+            &VoiceState::declaration(),
+            &of(HOLDS),
+        );
+        assert_eq!(all(&bus), [false; 6]);
 
         let mut view = pai_world::World::new().view(5_000_000, false);
         let signals = view.signals.as_mut().unwrap();
@@ -189,6 +232,16 @@ mod tests {
             at_us: 5_000_000,
             it: of(AIR_SAID),
         });
+        signals.now.acts = Some(pai_msgs::SaidAt {
+            at_us: 5_000_000,
+            it: of(DANCING),
+        });
+        signals.steps.voice = vec![pai_msgs::Step {
+            n: 1,
+            at_us: 5_000_000,
+            boot: String::new(),
+            it: of(HOLDS),
+        }];
         let told = |view: &WorldView| {
             say(
                 &bus,
@@ -198,15 +251,18 @@ mod tests {
             )
         };
         told(&view);
-        assert_eq!(all(&bus), [true; 4]);
+        assert_eq!(all(&bus), [true; 6]);
 
-        // Another light, a first start left out once all of it is met, one number less, and a mute that is nobody's.
+        // Another light, a first start left out once all of it is met, one number less, a mute that is nobody's, a head that
+        // nothing has, and a voice at rest.
         let signals = view.signals.as_mut().unwrap();
         signals.now.light_kept.as_mut().unwrap().it.colour = "red".into();
         signals.now.meeting = None;
         signals.now.air.as_mut().unwrap().it.pm10 = None;
         signals.mute.as_mut().unwrap().muted_by = None;
+        signals.now.acts.as_mut().unwrap().it.head.now = None;
+        signals.steps.voice[0].it = VoiceState::of(Voice::Resting);
         told(&view);
-        assert_eq!(all(&bus), [false; 4]);
+        assert_eq!(all(&bus), [false; 6]);
     }
 }
