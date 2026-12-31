@@ -38,7 +38,7 @@ A line is *wrong* only where the sensor plainly says otherwise, with a second an
 the eyes on a thing, the picture's description and what is told of memory are checked nowhere here.
 
 **Bars, before any run:** each line wrong in at most 5 of 100, from 50 checks on. Pages with at least one wrong line: at most 1 in 5."""
-import argparse, base64, bisect, collections, datetime, functools, gzip, json, math, pathlib, re, sys  # noqa: E401
+import argparse, base64, bisect, collections, datetime, functools, gzip, json, lzma, math, pathlib, re, sys  # noqa: E401
 
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 TOPICS = ("humans/faces/tracked", "call/verdict", "hearing/line", "hearing/turn", "speaker/played", "voice/saying", "body/posture", "light/drawn", "light/show", "gate/senses", "ears/level",
@@ -74,8 +74,10 @@ def turned_to_it(face):
 def rows(paths, glob):
     for file in [file for path in paths for file in (sorted(path.glob(glob)) if path.is_dir() else [path])]:
         with open(file, "rb") as plain:
-            packed = plain.read(2) == b"\x1f\x8b"
-        with (gzip.open if packed else open)(file, "rb") as lines:
+            first = plain.read(6)
+        # The lamp packs its closed records as xz since 31 December: read as plain, a day was one without a line.
+        way = gzip.open if first[:2] == b"\x1f\x8b" else lzma.open if first == b"\xfd7zXZ\0" else open
+        with way(file, "rb") as lines:
             while True:
                 try:
                     line = lines.readline()
@@ -921,6 +923,11 @@ def show(name, mine, bus, shift):
 
 
 def test():
+    import tempfile
+    with tempfile.TemporaryDirectory() as folder:
+        for name, packed in (("1.jsonl", b"a\nb\n"), ("2.jsonl.gz", gzip.compress(b"a\nb\n")), ("3.jsonl.xz", lzma.compress(b"a\nb\n"))):
+            pathlib.Path(folder, name).write_bytes(packed)
+        assert list(rows([pathlib.Path(folder)], "*.jsonl*")) == [b"a\n", b"b\n"] * 3
     bus, t = Bus(), 1_798_435_020_000
     send = lambda s, topic, **body: bus.take(json.dumps({"t": topic, "at": t + int(s * 1000), "b": body}).encode())
     face = {"confidence": 0.9, "ymin": 0.2, "ymax": 0.5}
