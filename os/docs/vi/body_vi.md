@@ -33,8 +33,44 @@ Hai loại tải là của chính thân đèn, không bao giờ là tay người
   nó đọc 292 dù không có ai gần, và đèn đã tưởng đó là một bàn tay (28/12). Tính theo tốc độ thật, không theo tốc độ
   được yêu cầu: tay làm đế chậm lại thì phần còn dư càng lớn. Khi đế bị xoay ra xa đích thì không trừ gì.
 - **Trọng lượng của chính đầu đèn.** Trục gật kết thúc động tác **đi lên** khi còn thiếu khoảng 32 count, tải đọc được khoảng 130. Khi
-  đầu ở dưới đích không quá 50 (`WAKE_SETTLE`), dưới ngưỡng tải, và không có gì kéo đầu ra xa đích, đầu nghỉ ở đó (`rests_short`)
-  và không bị coi là có tay. Nếu bị dừng trên đường đi xuống, nơi trọng lượng giúp nó đi, thì đó là tay. Tay chỉ chặn đầu tại chỗ, không làm nó dịch chuyển, được báo khi đầu thiếu hơn 50 hoặc tải vượt ngưỡng.
+  đầu ở dưới đích không quá 50 (`WAKE_SETTLE`), dưới ngưỡng tải, và không có tay theo phép thử chung (`hand_on`, bên dưới), đầu nghỉ ở đó (`rests_short`)
+  và không bị coi là có tay. Nếu bị dừng trên đường đi xuống, nơi trọng lượng giúp nó đi, thì đó là tay. Tay chỉ chặn đầu tại chỗ, không làm nó dịch chuyển, được báo khi tải vượt ngưỡng (#13165).
+
+**Một khớp đang tự chuyển động có bị tay giữ hay không là một phép thử duy nhất (`hand_on`, #13165).** Khớp chỉ bị coi là có
+tay nếu, kể từ lần cuối nó tiến về phía đích, nó bị đẩy lùi ngược hướng chuyển động (ra xa đích) hơn 6 count (`STALL_SLACK`),
+hoặc nó dịch chuyển trong khi đích đứng yên. Khớp chỉ chậm sau đích hay dừng thiếu đích thì không có tay, dù thiếu bao xa và
+tải bao nhiêu dưới ngưỡng; khớp đang tiến dần về một đích đứng yên cũng không (đó là phần trễ đang khép lại). Luật bám đích
+(tracking: khớp lệch đích quá ngưỡng trong lúc đẩy thì được bảo ngừng đẩy) và luật kẹt (stall rule, `Stall::step`) đều chỉ hỏi
+phép thử này: khớp được bảo ngừng đẩy mà không có tay thì được giữ tại chỗ và không báo là tay (`alone`). Với `--wake on`, khớp không có tay mà
+chậm sau đích ít hơn mức trễ tối đa của một khớp (`WAKE_TRACKING`, 100) cũng không bị tính vào điểm dừng bám đích (tracking
+stop): đích chờ nó. Trên đèn thử ngày
+29 và 30/12, không có ai ở gần, trục gật trễ 47 đến 51 count khi đi lên (quá mức 50 mà trọng lượng được phép giữ thiếu) và
+trục nghiêng trễ 34 đến 38 count gần đỉnh, và bị báo là tay 7 lần, mỗi lần đến 21 giây (Touch trên #13165). Các bài phát lại
+của những trường hợp đó đều ra "không có tay"; đẩy ngược hướng chuyển động và dịch chuyển khi đích đứng yên đều ra "có tay".
+Tải vượt ngưỡng của chính khớp là một luật riêng và không đổi. Tay giữ khớp **đứng yên** trong khi đích đi tiếp thì không có
+tay theo phép thử này, nhưng khớp không bị đẩy vào tay: luật bám đích vẫn bảo khớp ngừng đẩy (lệch đích sáu bước với tải trên
+ngưỡng kẹt và không xoay về phía đích), và ngưỡng tải bắt cú giữ mạnh hơn. Đầu bị giữ đứng yên khi đang nâng lên trong một động
+tác, tải tăng 160, 200, rồi 200 hoặc 300, được nhường sau 497 ms kể từ lúc bị giữ, giống hệt trước thay đổi này với cùng chuỗi
+(`a_hand_that_holds_the_head_still_while_its_goal_goes_on_is_given_way_to_as_before`).
+Khớp được bảo ngừng đẩy mà không có tay (`alone`) lấy đúng chỗ nó **đang ở** làm đích, kể cả khi chỗ đó nằm ngoài tầm của
+tư thế đứng còn đang nâng lên; lần giữ bắt đầu từ đó và chỉ được kéo dài khi có tay hoặc tải vượt ngưỡng. Trước đây đích
+bị giữ ở mép tầm đó và nằm quá tay 59 count suốt thời gian tay còn giữ nhẹ một cái đầu bị trễ
+(`a_heads_goal_does_not_stay_beyond_a_hand_that_holds_it_gently`). Tay như vậy được nhường nhưng không được báo: với động
+cơ, đầu bị rít cũng cho số đọc giống hệt, còn cảm ứng trên đầu mới cho biết có ai ở đó. Dừng hai lần ở cùng một chỗ thì
+khớp nhớ đó là mức nó đi được (`reach_stops`), rồi thử lại sau một khoảng dài bằng thời gian nó đã đứng ở đó: giây 2, 5, 9,
+17, 33 và cứ thế, tối đa năm phút. Nhờ vậy một bàn tay giữ bảy giây rồi buông thì khoảng 7 giây sau đầu lại đi tiếp
+(`a_head_held_and_let_go_comes_back_soon`), còn một điểm chặn thật chỉ bị đẩy 5 lần trong phút đầu
+(`a_head_that_cannot_lift_to_its_pose_tries_it_ever_more_rarely`).
+
+**Khớp bị trượt cũng không phải là có tay (`slips_on`).** Khớp bị rít trên đường đi, như trục nghiêng đầu của đèn thử, sẽ bật ra đúng lúc được bảo ngừng
+đẩy, do lực căng còn lại: 11 đến 33 count trong 0,2 giây, về phía đích nó đang đẩy tới. Trong lúc được giữ, khớp nhớ đích đó; trên đường tới đó và không
+quá đó thì không bị báo là tay, còn điểm nhường và đích của khớp đi theo, để nó không bị kéo ngược lại. Bị quay ngược lại hoặc bị đưa quá đích đó thì là
+có tay (`a_joint_turned_back_or_carried_past_its_goal_as_it_is_held_is_in_a_hand`). Điều này đúng dù trước đó nó đẩy mạnh đến đâu: khi tải vượt ngưỡng,
+chỉ là có tay nếu tải vẫn ở đó sau khi đích đã về chỗ nó đứng. **Vì vậy tay chỉ chặn khớp, dù chặt đến đâu, được nhường nhưng không được báo:** không
+còn gì đẩy vào nó nữa, và động cơ không phân biệt được với một khớp bị rít. Khớp đang trong tay có đích ở đúng chỗ tay giữ, dù ngoài tầm (khi được bảo ở
+yên chỗ được đặt thì vẫn trong tầm); hết lần giữ thì nó bắt đầu lại từ đầu: việc từng bị tay xoay không phải lý do để báo có tay ở lần dừng sau
+(`a_joint_a_hand_has_turned_back_and_let_go_is_in_no_hand_for_long`). Ngày 30/12, 9 trong 10 lần báo có tay còn sót lại trong hai giờ, khi không ai chạm cảm ứng,
+là những cú trượt như vậy.
 
 ## Tư thế đứng thấp (lamp body v2)
 
@@ -577,7 +613,8 @@ lời của bộ não cũ đã rời khỏi giọng nói, và động tác hợp
 Khi một khớp đầu hoặc đế dừng trước đích của chính nó hai lần trong một
 phút tại cùng một chỗ, thân đèn ghi nhớ điểm dừng đó. Đích của khớp ở lại
 phía bên này cho đến khi khớp được thấy đã vượt qua, cánh tay di chuyển,
-hoặc năm phút trôi qua (#11876). Điểm dừng đó có thể không có thật: ngày
+hoặc hết thời gian ghi nhớ: dài bằng thời gian nó đã đứng ở đó, tối đa năm
+phút (nếu nó đã bị tay xoay thì năm phút ngay từ đầu; #11876). Điểm dừng đó có thể không có thật: ngày
 23/12, đầu của đèn thử nghiệm bị giữ ở 1.736 suốt năm phút và mười lần
 `perk_up` liên tiếp không nhúc nhích, dù tối đó đầu đã lên tới 1.694.
 
@@ -588,7 +625,7 @@ cầu lúc đó vẫn chạy từ vị trí hiện tại của đầu. Trong hai
 
 Vì vậy, chuyển động đầu tiên muốn vượt qua điểm dừng được thử một lần, dù
 là của đèn hay của ứng dụng. Nếu vượt qua được, điểm dừng bị quên. Nếu gặp
-lại, nó được ghi nhớ ngay thêm năm phút và không chuyển động nào khác thử
+lại, nó được ghi nhớ ngay và trong thời gian đó không chuyển động nào khác thử
 nữa. Các tư thế của chính đèn (tâm trạng, hướng nhìn) không thử. Ứng dụng
 đang giữ thân đèn được thử một lần với mỗi hướng nhìn hoặc tư thế mới, chứ
 không phải với tư thế đang giữ. Khi đèn đang kết thúc phiên chạy, hướng nhìn của ứng dụng không còn được tính: đầu trở về cùng lúc cánh tay gập.

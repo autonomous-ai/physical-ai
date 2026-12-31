@@ -856,8 +856,8 @@ struct Publishing {
     resisted: Vec<Instant>,
     resisted_in_all: [u16; 3],
     /// Where and when each head and base joint last met resistance, until
-    /// it is seen to have moved from there or [`RESISTANCE_SAID_FOR`] is
-    /// over: at rest nothing asks it to move, so that it hasn't says nothing.
+    /// it is seen to have moved from there, is where its pose wants it, or
+    /// [`RESISTANCE_SAID_FOR`] is over.
     stopped: [Option<(u16, Instant)>; 3],
     /// `body/limits`: the body's own, and when last said.
     limits: Publisher,
@@ -964,8 +964,15 @@ impl Publishing {
                 self.resisted.push(now);
                 *stopped = Some((is, now));
             }
-            *stopped =
-                stopped.filter(|(at, when)| at.abs_diff(is) <= crate::HAND_MOVED && lately(*when));
+            // One that stands where its pose wants it, a move that plays laid over it, has nothing to move for: that it
+            // hasn't is no trouble.
+            let wanted = glimpse.moving[index].unwrap_or(glimpse.wanted[index]);
+            // Nor has the head's pitch where its own weight keeps it a little under what it was lifted to: it rests there.
+            let hangs = index == 0 && is > wanted && is - wanted <= crate::body::WAKE_SETTLE;
+            let wanted_elsewhere = wanted.abs_diff(is) > crate::HAND_MOVED && !hangs;
+            *stopped = stopped.filter(|(at, when)| {
+                wanted_elsewhere && at.abs_diff(is) <= crate::HAND_MOVED && lately(*when)
+            });
         }
         self.resisted_in_all = glimpse.eased;
         self.resisted.retain(|at| lately(*at));
@@ -1300,6 +1307,7 @@ mod tests {
             // Pitch, roll, yaw.
             goals: [1_968, 2_069, 2_015],
             wanted: [1_968, 2_069, 2_015],
+            moving: [None; 3],
             positions: [1_950, 2_043, 2_015],
             loads: [120, 0, 40],
             temperatures: [38, 36, 41],
@@ -1783,6 +1791,8 @@ mod tests {
         };
         let mut seen = glimpse(0);
         assert_eq!(told(&seen).0, Level::Ok);
+        // Its pose wants the head well past there.
+        seen.wanted[1] = seen.positions[1] + 60;
         seen.eased = [0, 1, 0];
         let stuck = "head_roll met resistance and stopped pushing, and has not moved since";
         assert_eq!(told(&seen), (Level::Warn, stuck.into(), "1".into()));
@@ -1795,6 +1805,68 @@ mod tests {
         // Back at that place by its own move, it isn't stuck there.
         seen.positions[1] -= crate::HAND_MOVED + 1;
         assert_eq!(told(&seen).0, Level::Ok);
+        drop(publishing);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// The test lamp, 30 Dec (#13196): behind a start it told somebody that its head was stuck, with nothing asking the head to
+    /// move. Said while it is held short of where it is wanted, and no longer once that is where it stands.
+    #[test]
+    fn a_joint_that_stands_where_it_is_wanted_is_not_said_to_be_stuck() {
+        let root = std::path::PathBuf::from(format!("/tmp/lb-not-stuck-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut publishing = Publishing::on(&bus).unwrap();
+        let mut reports = bus
+            .subscribe_typed(Diagnostic::TOPIC, "test", Diagnostic::TYPE)
+            .unwrap();
+        let mut told = |glimpse: &Glimpse| {
+            publishing.since_report = None;
+            publishing.step(glimpse, false, Instant::now());
+            let said = reports.recv(Duration::from_secs(5)).unwrap();
+            let said: Diagnostic = said.expect("a report").parse().unwrap();
+            said.level
+        };
+        let mut seen = glimpse(0);
+        let is = seen.positions[0];
+        assert_eq!(told(&seen), Level::Ok);
+        seen.eased = [1, 0, 0];
+        seen.wanted[0] = is - 60;
+        assert_eq!(told(&seen), Level::Warn, "held short of where it is wanted");
+        seen.wanted[0] = is + crate::HAND_MOVED;
+        assert_eq!(told(&seen), Level::Ok, "nothing asks it to move");
+        // Wanted elsewhere again it sets out anew, and is said once it meets something anew.
+        seen.wanted[0] = is - 60;
+        assert_eq!(told(&seen), Level::Ok);
+        seen.eased = [2, 0, 0];
+        assert_eq!(told(&seen), Level::Warn);
+        // Its own weight keeps the pitch up to 50 counts under what it was lifted to (15:43 on 30 December: 37, told for 28 s), and no other joint, nor
+        // the pitch above its goal.
+        for (joint, wanted, level) in [
+            (0, is - 37, Level::Ok),
+            (0, is + 37, Level::Warn),
+            (1, seen.positions[1] - 37, Level::Warn),
+        ] {
+            let mut one = glimpse(0);
+            one.eased = seen.eased;
+            one.wanted = one.positions;
+            assert_eq!(told(&one), Level::Ok);
+            one.wanted[joint] = wanted;
+            one.eased[joint] += 1;
+            assert_eq!(told(&one), level, "{joint} {wanted}");
+            seen.eased = one.eased;
+        }
+        seen.wanted = seen.positions;
+        assert_eq!(told(&seen), Level::Ok);
+        // Blocked where its pose has it, in a nod that comes to nothing: said while the nod wants it elsewhere.
+        seen.wanted[0] = is;
+        assert_eq!(told(&seen), Level::Ok);
+        seen.moving[0] = Some(is + 60);
+        seen.eased[0] += 1;
+        assert_eq!(told(&seen), Level::Warn, "a nod that comes to nothing");
+        seen.moving[0] = None;
+        assert_eq!(told(&seen), Level::Ok);
         drop(publishing);
         std::fs::remove_dir_all(root).unwrap();
     }
