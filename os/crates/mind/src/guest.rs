@@ -106,6 +106,8 @@ pub(crate) struct Guest {
     said: String,
     /// The same with whoever has come, as "can it wait?" was told it.
     beside: String,
+    /// Somebody has come to whom it has said nothing yet: its words may be a hello, which can't wait and warns of nothing.
+    came: bool,
     /// What the thought behind them saw.
     saw: Option<Seen>,
     /// Asked of the wish alone: the finished words can still change the answer.
@@ -365,6 +367,7 @@ impl Mind {
             can_wait,
             said,
             beside,
+            came: !newcomers(&world).is_empty(),
             saw: saw.cloned(),
             of_wish: asked_of_wish,
             ..Guest::default()
@@ -462,10 +465,15 @@ impl Mind {
 
     /// The other way round: they can't wait. Over what others say goes only what may hurt somebody as well, by the finished
     /// `words`: "The light over there flickers." couldn't wait either. Each of the two alone called one remark in sixty a
-    /// warning, both together none of 240 (Builder 4's count, 28 Dec). Without an answer by `until` it is a warning.
+    /// warning, both together none of 240 (Builder 4's count, 28 Dec). Without an answer by `until` it is a warning, but where somebody
+    /// has just come: there "Hi!" can't wait either, and nobody is greeted with an alarm.
     pub(crate) async fn may_hurt(&self, guest: &Guest, words: &str, until: Instant) -> bool {
         let hurt = self.may_be_hurt(&guest.said, words, until).await;
-        !matches!(hurt, Ok(Some(word)) if word == "no")
+        match hurt {
+            Ok(Some(word)) => word != "no",
+            Ok(None) => !guest.came,
+            Err(_) => true,
+        }
     }
 
     /// Whether the lamp's own `words`, all of them, may be said beside somebody in need: they are of a danger, and
