@@ -578,7 +578,7 @@ struct Seen {
 /// Who was there as an older picture was taken, and what the eyes have seen since. Not whether their number has changed at all: whoever sits at a desk looks down and up again some
 /// 360 times an hour, and by each of these "somebody came" was borne out (Reviewer 6 on #13270, 31 December).
 #[derive(Clone)]
-struct Sight {
+pub struct Sight {
     then: Seen,
     /// More were in view at once since then than there had been; or anybody, once the room had been empty in between.
     more: bool,
@@ -1366,7 +1366,7 @@ impl Describer {
     }
 
     /// Whether anybody has been here since `at_us`. Where it hasn't known all the while: yes.
-    fn anybody_since(&self, at_us: u64) -> bool {
+    pub fn anybody_since(&self, at_us: u64) -> bool {
         let known = self.senses.as_ref().filter(|now| now.from_us <= at_us);
         known.is_none_or(|now| now.anybody_us.is_some_and(|last| last >= at_us))
     }
@@ -1385,6 +1385,25 @@ impl Describer {
         let since = place.and_then(|place| place.since.as_ref());
         let known = since.zip(self.senses.as_ref());
         known.is_some_and(|(since, senses)| since.bears_out(who, &senses.now))
+    }
+
+    /// For a replay, which has no pictures: who is there now, as a look is taken; what the eyes see from then on; and whether that bears out `who`. Where it isn't said which of the two, either.
+    pub fn sight(&self) -> Option<Sight> {
+        self.senses.as_ref().map(|senses| Sight::of(&senses.now))
+    }
+
+    pub fn sees(&self, sight: &mut Option<Sight>) {
+        if let (Some(sight), Some(senses)) = (sight, &self.senses) {
+            sight.sees(&senses.now);
+        }
+    }
+
+    pub fn bears_out_by(&self, sight: &Sight, who: &str) -> bool {
+        let said = |word: &str| first_word(who).is_some_and(|one| one.eq_ignore_ascii_case(word));
+        self.senses.as_ref().is_none_or(|senses| {
+            let is = |who: &str| sight.bears_out(who, &senses.now);
+            (!said("left") && is("came")) || (!said("came") && is("left"))
+        })
     }
 
     /// What they cost since this was last asked.
