@@ -11980,6 +11980,7 @@ impl Senses for Offered {
     }
     fn remembered(&self, _: Option<&str>) -> crate::remembered::Remembered {
         let wish = |id, text: &str, secret| pai_msgs::memory_asked::Asked {
+            at_unix_ms: None,
             id,
             text: text.into(),
             secret,
@@ -32722,6 +32723,7 @@ impl Senses for Remembers {
         // Memory counts each one's from 1, so both have the same number.
         let asked = |text: &str| {
             vec![pai_msgs::memory_asked::Asked {
+                at_unix_ms: None,
                 id: 1,
                 text: text.into(),
                 until_unix_ms: None,
@@ -33874,6 +33876,7 @@ async fn two_wishes_of_one_answer_are_two() {
             };
             let page = pai_msgs::memory_told::MemoryOfPerson {
                 asked: vec![pai_msgs::memory_asked::Asked {
+                    at_unix_ms: None,
                     id: 1,
                     text: text.into(),
                     until_unix_ms: None,
@@ -35092,6 +35095,7 @@ impl Senses for AskedOnce {
     }
     fn remembered(&self, person: Option<&str>) -> crate::remembered::Remembered {
         let asked = pai_msgs::memory_asked::Asked {
+            at_unix_ms: None,
             id: 7,
             text: "When I'm back: call the bank".into(),
             until_unix_ms: None,
