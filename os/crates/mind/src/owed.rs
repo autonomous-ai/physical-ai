@@ -3628,7 +3628,7 @@ pub fn serve_work(
     const READ_EVERY: Duration = Duration::from_millis(500);
     let mut works = from_world::Reads::on(
         from_world::subscribe(bus, "mind_work")?,
-        from_world::Part::works,
+        from_world::WhatStands::works,
         crate::outcomes::subscribe_works(bus, "mind_work")?,
         |message| message.parse::<TasksProgress>().ok(),
     );
