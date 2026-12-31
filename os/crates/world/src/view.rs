@@ -2582,6 +2582,11 @@ impl World {
         self.grown.happened.tells(kind, of)
     }
 
+    /// Whether the line `of` stands in the list with just these words.
+    pub(crate) fn tells_line(&self, of: &str, words: Option<&str>) -> bool {
+        self.grown.happened.tells_line(of, words)
+    }
+
     /// `happened` alone, as [`World::view`] gives it.
     #[cfg(test)]
     pub fn happened(&mut self) -> WorldHappened {
