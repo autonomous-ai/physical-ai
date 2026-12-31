@@ -241,12 +241,6 @@ impl PartsHeld {
         (now_us < *until_us).then_some(&part.body)
     }
 
-    /// Whether `world/state` names the part `name` at `now_us`, held here or not. None while nobody says how the world stands.
-    pub fn names(&self, name: &str, now_us: u64) -> Option<bool> {
-        let (now, until_us) = self.now.as_ref()?;
-        (now_us < *until_us).then(|| now.n.contains_key(name))
-    }
-
     /// What to ask for, of the parts that `reads` names: each that `world/state` has another of.
     pub fn wanted(&self, reads: impl Fn(&str) -> bool) -> WorldAsked {
         let Some((now, _)) = &self.now else {

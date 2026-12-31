@@ -20,14 +20,15 @@ const NAMES: usize = 16;
 struct Had {
     /// When the world's word is over.
     until_us: u64,
-    /// Each part that is read, by its name: none where the world has no such part.
-    parts: BTreeMap<String, Option<Value>>,
+    parts: BTreeMap<String, Value>,
 }
 
 /// Its thread ends with it.
 pub struct Parts {
     had: Arc<Mutex<Had>>,
     also: SyncSender<String>,
+    /// Whether each was last taken from the world, for the journal.
+    by_world: Mutex<BTreeMap<&'static str, bool>>,
 }
 
 impl Parts {
@@ -39,11 +40,16 @@ impl Parts {
         std::thread::Builder::new()
             .name("mind-parts".into())
             .spawn(move || keeps(parts, &names, &kept, &log))?;
-        Ok(Self { had, also })
+        Ok(Self {
+            had,
+            also,
+            by_world: Mutex::default(),
+        })
     }
 
-    /// The part `name`: `Some(None)` where the world says that there is none, and none where nobody can say just now, as of one first asked for.
-    pub(crate) fn told<T: DeserializeOwned>(&self, name: &str) -> Option<Option<T>> {
+    /// The part `name`; none where the world can't say it now. That it names no such part is no word that nothing is known: `pai-world` may have
+    /// just begun, and of somebody memory only tells whoever asks, as of one who may have set the lamp up, it never gets one.
+    pub(crate) fn told<T: DeserializeOwned>(&self, name: &str) -> Option<T> {
         let had = self.had.lock().unwrap_or_else(PoisonError::into_inner);
         let Some(part) = had.parts.get(name) else {
             let _ = self.also.try_send(name.to_owned());
@@ -52,9 +58,19 @@ impl Parts {
         if monotonic_us() >= had.until_us {
             return None;
         }
-        match part {
-            Some(part) => <T as serde::Deserialize>::deserialize(part).ok().map(Some),
-            None => Some(None),
+        <T as serde::Deserialize>::deserialize(part).ok()
+    }
+
+    /// Tells the journal once it is another that `what` is taken from: the world, or whoever has it.
+    pub(crate) fn taken(&self, what: &'static str, by_world: bool) {
+        let mut before = self.by_world.lock().unwrap_or_else(PoisonError::into_inner);
+        if before.insert(what, by_world) != Some(by_world) {
+            let from = if by_world {
+                "the world"
+            } else {
+                "whoever has them"
+            };
+            eprintln!("pai-mind: {what} are taken from {from}");
         }
     }
 }
@@ -93,17 +109,12 @@ fn keeps(mut parts: Reader, names: &Receiver<String>, had: &Mutex<Had>, log: &im
         let lasts_us = u64::try_from(WorldState::LASTS.as_micros()).unwrap_or(u64::MAX);
         had.until_us = monotonic_us() + lasts_us;
         for name in &read {
-            match (parts.names(name), parts.told(name)) {
-                (Some(false), _) => {
-                    had.parts.insert(name.clone(), None);
+            match parts.told(name) {
+                Some(part) if had.parts.get(name) == Some(part) => {}
+                Some(part) => {
+                    had.parts.insert(name.clone(), part.clone());
                 }
-                (_, Some(part)) => {
-                    if had.parts.get(name).and_then(Option::as_ref) != Some(part) {
-                        had.parts.insert(name.clone(), Some(part.clone()));
-                    }
-                }
-                // There is one, and it isn't here yet.
-                _ => {
+                None => {
                     had.parts.remove(name);
                 }
             }
@@ -122,8 +133,8 @@ mod tests {
     const ANA: &str = "p-0123456789abcdef";
     const BEN: &str = "p-fedcba9876543210";
 
-    /// What the world names is here soon after it is first asked for, one it has no part of is known to be nobody it knows, and with the world silent
-    /// nobody can say.
+    /// What the world names is here soon after it is first asked for. Of one it names no part of it can't say, and with the world silent of nobody:
+    /// then memory itself is asked.
     #[test]
     fn a_part_is_here_once_asked_for_and_goes_with_the_worlds_word() {
         let root = tempfile::Builder::new()
@@ -156,17 +167,14 @@ mod tests {
         let told = loop {
             known.publish_json(monotonic_us(), &part).unwrap();
             (state.publish_json(monotonic_us(), &json!({"parts": names}))).unwrap();
-            if let (Some(ana), Some(ben)) = (
-                parts.told::<WorldKnown>(&ana),
-                parts.told::<WorldKnown>(&ben),
-            ) {
-                break (ana, ben);
+            if let Some(ana) = parts.told::<WorldKnown>(&ana) {
+                break ana;
             }
             assert!(began.elapsed() < Duration::from_secs(10), "never here");
             std::thread::sleep(Duration::from_millis(20));
         };
-        assert_eq!(told.0.unwrap().about, "- likes tea");
-        assert_eq!(told.1, None, "nobody it knows");
+        assert_eq!(told.about, "- likes tea");
+        assert_eq!(parts.told::<WorldKnown>(&ben), None, "it names none");
         let had = |person| Remembered::by_world(&parts, person);
         assert_eq!(had(Some(ANA)), None, "today isn't said");
         names.n.insert(WorldToday::PART.to_owned(), 1);
@@ -178,19 +186,20 @@ mod tests {
         let topic = WorldPart::topic(WorldToday::PART).unwrap();
         let mut today =
             (bus.publisher_declared(&topic, &WorldPart::declaration(), "world")).unwrap();
-        let had = loop {
+        let ana_too = loop {
             today.publish_json(monotonic_us(), &day).unwrap();
             (state.publish_json(monotonic_us(), &json!({"parts": names}))).unwrap();
-            if let (Some(ana), Some(ben)) = (had(Some(ANA)), had(Some(BEN))) {
-                break (ana, ben);
+            if let Some(ana) = had(Some(ANA)) {
+                break ana;
             }
             assert!(began.elapsed() < Duration::from_secs(10), "never here");
             std::thread::sleep(Duration::from_millis(20));
         };
-        assert_eq!(had.0.today.unwrap().text, "- 08:00 rain");
-        assert_eq!(had.0.week.unwrap().days.len(), 1);
-        assert_eq!(had.0.person.unwrap().about, "- likes tea");
-        assert!(had.1.person.unwrap().nothing_known());
+        assert_eq!(ana_too.today.unwrap().text, "- 08:00 rain");
+        assert_eq!(ana_too.week.unwrap().days.len(), 1);
+        assert_eq!(ana_too.person.unwrap().about, "- likes tea");
+        assert_eq!(had(Some(BEN)), None, "memory may know who that is");
+        assert!(had(None).is_some());
         std::thread::sleep(WorldState::LASTS + Duration::from_millis(100));
         assert_eq!(parts.told::<WorldKnown>(&ana), None, "the world is silent");
     }

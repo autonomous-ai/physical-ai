@@ -32,17 +32,17 @@ pub struct Remembered {
 }
 
 impl Remembered {
-    /// By the parts of the world; none while one that is needed isn't known. Of somebody of whom nothing is known there is no part.
+    /// By the parts of the world; none while one that is needed isn't here: then memory itself is asked.
     pub(crate) fn by_world(parts: &crate::parts_had::Parts, person: Option<&str>) -> Option<Self> {
         use pai_msgs::{WorldKnown, WorldToday};
         let person = match person {
             Some(id) => {
-                let known: Option<WorldKnown> = parts.told(&WorldKnown::part(id))?;
-                Some(known.unwrap_or_default().into())
+                let known: WorldKnown = parts.told(&WorldKnown::part(id))?;
+                Some(known.into())
             }
             None => None,
         };
-        let (today, week) = parts.told::<WorldToday>(WorldToday::PART)??.pages();
+        let (today, week) = parts.told::<WorldToday>(WorldToday::PART)?.pages();
         Some(Self {
             week: Some(week),
             person,
