@@ -2053,6 +2053,21 @@ async fn alone_it_gathers_what_happens_for_the_next_thought() {
         fresh.meets(60_000_000, pose(0.8));
         fresh
     };
+    let looked_up = || Fresh {
+        found: vec![crate::lookup::Found {
+            at_us: 60_000_000,
+            ask: crate::lookup::Ask {
+                id: "run-1-0".into(),
+                words: "small blue bird".into(),
+                line: None,
+                withheld: false,
+            },
+            came: Ok(vec![
+                "A web page (birds.example) says: \"Kingfisher\"".into(),
+            ]),
+        }],
+        ..Fresh::default()
+    };
     let left = || Fresh {
         events: vec!["left".into()],
         begins: true,
@@ -2069,6 +2084,7 @@ async fn alone_it_gathers_what_happens_for_the_next_thought() {
         ("a bang", empty(), bang(), 0),
         ("its act cut", empty(), an_end("run-1-0", "cut, a hand"), 0),
         ("everybody left", empty(), left(), 1),
+        ("what it had looked up", empty(), looked_up(), 1),
         (
             "somebody, by a look alone",
             empty(),

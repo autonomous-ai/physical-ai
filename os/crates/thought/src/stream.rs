@@ -8321,7 +8321,12 @@ impl Stream {
         if turns_anew(&view.world, &self.turned_told) {
             return Some("turned");
         }
-        if self.broke != of.broke && !gathers {
+        // What it had looked up of its own accord it wonders about, also with nobody there.
+        let answered = || {
+            self.untold()
+                .any(|past| matches!(past.what, What::Found(_)))
+        };
+        if self.broke != of.broke && (!gathers || answered()) {
             return Some("own");
         }
         if !view.world["signals"]["due"]["id"].is_null()
