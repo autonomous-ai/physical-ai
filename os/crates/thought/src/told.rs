@@ -109,13 +109,22 @@ impl FromTheWorld {
             }
         }
         let entries = self.entries.take().unwrap_or_default();
+        let failed = |ask: &str| {
+            (entries.values())
+                .any(|entry| entry["ref"] == ask && entry["went"]["outcome"] == "failed")
+        };
         for (n, entry) in &entries {
             let before = was.get(n);
             if before != Some(entry)
                 && let Some(told) = read::<Happened>(entry).filter(|told| told.at_us > forgot_us)
             {
                 let was = before.and_then(read::<Happened>);
-                self.news(was.as_ref(), &told, &mut out);
+                let mut new = Vec::new();
+                self.news(was.as_ref(), &told, &mut new);
+                // Words that the voice failed to go on with say how much of them was heard too. That they weren't cut, but failed, says an entry of its own.
+                let is_none = |(_, told): &(u64, Told)| matches!(told, Told::Ended(end) if end.outcome == Went::Cut && failed(&end.ask));
+                new.retain(|told| !is_none(told));
+                out.append(&mut new);
             }
         }
         self.entries = Some(entries);
@@ -406,6 +415,19 @@ mod tests {
         for want in [vec!["ended"], vec![]] {
             assert_eq!(kinds(&from.takes(&whole, 0, 0)), want);
         }
+    }
+
+    /// Words the voice failed in the middle of are told as failed, as their own topic says it, and not as cut by somebody.
+    #[test]
+    fn words_that_failed_are_not_told_as_cut() {
+        let mut from = listening();
+        let said = json!({"n": 2, "kind": "said", "at_us": 200, "since_us": 200, "ref": "a-1",
+            "said": {"text": "one two", "by": "lamp", "source": "exact", "cut": true, "ended": {"heard": 3}}});
+        let went = json!({"n": 3, "kind": "outcome", "at_us": 210, "since_us": 200, "ref": "a-1",
+            "went": {"who": "voice", "what": "say", "outcome": "failed", "heard": 3}});
+        let told = from.takes(&world(&json!([said, went])), 0, 0);
+        assert_eq!(kinds(&told), ["said", "ended"]);
+        assert!(matches!(&told[1].1, Told::Ended(end) if end.outcome == Went::Failed));
     }
 
     /// A thinking that begins anew goes on behind what the one before it was told; one that knows of none before it takes nothing old for new. No world is no list.
