@@ -34938,8 +34938,8 @@ async fn a_newer_moment_does_not_end_what_was_asked_for_once() {
     }
 }
 
-/// A hello to one is none to the next: the question whether its words did it already is told that who is there now wasn't as
-/// they were said. With the same one still there it is asked what it always was.
+/// A hello to one is none to the next: the question whether its words did it already, and the wording, are told that who is
+/// there now wasn't as they were said. With the same one still there it is asked what it always was.
 #[tokio::test]
 async fn a_hello_is_told_with_whether_who_is_there_heard_it() {
     struct Asks(mpsc::UnboundedSender<(model::Ask, mpsc::Sender<model::Piece>)>);
@@ -34983,22 +34983,22 @@ async fn a_hello_is_told_with_whether_who_is_there_heard_it() {
             said.map(line).into_iter().collect()
         }
     }
-    /// Runs `of` to its end, each question answered as it comes. Whether it did it, as that was asked.
+    /// Runs `of` to its end, each question answered as it comes. Whether it did it, and its words, as they were asked for.
     async fn run<T>(
         of: impl Future<Output = T>,
         asks: &mut mpsc::UnboundedReceiver<(model::Ask, mpsc::Sender<model::Piece>)>,
-    ) -> (T, Option<String>) {
-        let mut told = None;
+    ) -> (T, [Option<String>; 2]) {
+        let mut told = [None, None];
         tokio::pin!(of);
         loop {
             let (ask, tx) = tokio::select! {
                 done = &mut of => return (done, told),
                 Some(next) = asks.recv() => next,
             };
-            if ask.what == "whether it did it" {
-                told = Some(ask.messages.last().unwrap()["content"].to_string());
-            }
             let words = ask.what == "a moment's words";
+            if words || ask.what == "whether it did it" {
+                told[usize::from(words)] = Some(json!(ask.messages).to_string());
+            }
             let answer = if words { "Hello there!" } else { "no" };
             tx.try_send(model::Piece::Text(answer.into())).unwrap();
             tx.try_send(model::Piece::Done).unwrap();
@@ -35048,13 +35048,12 @@ async fn a_hello_is_told_with_whether_who_is_there_heard_it() {
         let mut talk = mind.talk_of(&talk);
         talk.chosen_us = Some(chosen_us);
         let (decision, told) = run(mind.talk_by(talk, by(), |_| {}), &mut asks).await;
-        let told = told.unwrap_or_else(|| panic!("{case:?} not asked: {:?}", decision.quiet));
-        assert!(told.contains("Hello there!"), "{case:?} {told}");
-        assert_eq!(
-            told.contains("The one in view now"),
-            others,
-            "{case:?} {told}"
-        );
+        for told in told {
+            let told = told.unwrap_or_else(|| panic!("{case:?} not asked: {:?}", decision.quiet));
+            assert!(told.contains("Hello there!"), "{case:?} {told}");
+            let named = told.contains("The one in view now wasn't in view then.");
+            assert_eq!(named, others, "{case:?} {told}");
+        }
     }
 }
 
