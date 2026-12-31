@@ -1,0 +1,53 @@
+9cd83d0b88, same_beginning.py --bar skills=80, 31 Dec 9:45 to 10:45, build 9e87092e1f
+
+480 asks to our Qwen; 0 left out, as a part of theirs isn't in the record
+
+| kind | asks | letters, the middle | **the same from the first letter on, today** | any of five minutes | by order alone | the order costs |
+|---|---:|---:|---:|---:|---:|---:|
+| look | 206 | 1,863 | **84** | 97 | 84 | 0 |
+| skills | 160 | 16,054 | **46** | 51 | 83 | 37 **look** |
+| thought | 94 | 37,557 | **85** | 85 | 90 | 5 |
+| face | 20 | 704 | **100** | 100 | 100 | 0 (few) |
+
+**look**, what breaks it:
+
+| message | piece | times, of 205 | at, of 100 of the ask | |
+|---:|---|---:|---:|---|
+| 2 | a line without a label of ours | 61 | 98 | a number: a time or a count |
+| 1 | a line without a label of ours | 31 | 5 |  |
+| 2 | a line without a label of ours | 25 | 97 |  |
+
+**skills**, what breaks it:
+
+| message | piece | times, of 159 | at, of 100 of the ask | |
+|---:|---|---:|---:|---|
+| 2 | "The picture" | 38 | 86 | a number: a time or a count |
+| 1 | "light-out" | 27 | 2 | a number: a time or a count |
+| 1 | "stuffy-air" | 22 | 10 | a number: a time or a count |
+| 1 | "tomorrows-plan" | 13 | 8 |  |
+| 1 | "stuffy-air" | 11 | 7 |  |
+| 2 | under "Now" | 9 | 78 | a number: a time or a count |
+| 2 | under "said to somebody else" | 7 | 81 |  |
+| 2 | under "your act" | 6 | 80 |  |
+
+**thought**, what breaks it:
+
+| message | piece | times, of 93 | at, of 100 of the ask | |
+|---:|---|---:|---:|---|
+| 2 | "your act" | 23 | 85 |  |
+| 2 | under "your act" | 17 | 86 |  |
+| 2 | "said to somebody else" | 9 | 86 |  |
+| 2 | under "nobody spoke" | 7 | 83 |  |
+| 2 | under "said to somebody else" | 6 | 85 |  |
+| 1 | under "yawn" | 5 | 72 | a number: a time or a count |
+| 2 | "nobody spoke" | 4 | 85 |  |
+| 2 | "facing" | 3 | 88 |  |
+
+**skills: 46 of 100, bar 80: MISSED**
+
+The same words in another order (reckoned over the same asks, no model):
+160 asks, 13 skills in all; on offer, middle 13.0
+as it is | 46 of 100 | read anew, letters: 8,852 | in all 16,250 | asks with 80 and more: 56 of 159
+A: when each last ran, and what holds now, at the very end | 65 of 100 | read anew, letters: 5,927 | in all 16,265 | asks with 80 and more: 72 of 159
+B: the whole list at the very end | 66 of 100 | read anew, letters: 5,254 | in all 16,251 | asks with 80 and more: 1 of 159
+C: every skill in front, always; on offer and last run at the very end | 77 of 100 | read anew, letters: 3,689 | in all 16,455 | asks with 80 and more: 84 of 159
