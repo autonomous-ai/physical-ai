@@ -35444,10 +35444,10 @@ async fn a_newer_moment_does_not_end_what_was_asked_for_once() {
     }
 }
 
-/// A hello to one is none to the next: the question whether its words did it already, and the wording, are told that who is
-/// there now wasn't as they were said. With the same one still there it is asked what it always was.
+/// A hello to one is none to the next: whether its words did it already is asked only where somebody who is there now was so as
+/// they were said. The wording is told of them each time.
 #[tokio::test]
-async fn a_hello_is_told_with_whether_who_is_there_heard_it() {
+async fn a_hello_to_one_is_none_to_the_next() {
     struct Asks(mpsc::UnboundedSender<(model::Ask, mpsc::Sender<model::Piece>)>);
     impl model::Model for Asks {
         fn ask(&self, ask: model::Ask) -> mpsc::Receiver<model::Piece> {
@@ -35554,12 +35554,9 @@ async fn a_hello_is_told_with_whether_who_is_there_heard_it() {
         let mut talk = mind.talk_of(&talk);
         talk.chosen_us = Some(chosen_us);
         let (decision, told) = run(mind.talk_by(talk, by(), |_| {}), &mut asks).await;
-        for told in told {
-            let told = told.unwrap_or_else(|| panic!("{case:?} not asked: {:?}", decision.quiet));
-            assert!(told.contains("Hello there!"), "{case:?} {told}");
-            let named = told.contains("The one in view now wasn't in view then.");
-            assert_eq!(named, others, "{case:?} {told}");
-        }
+        let [did_it, words] = told.map(|told| told.is_some_and(|it| it.contains("Hello there!")));
+        let quiet = decision.quiet;
+        assert_eq!((did_it, words), (!others, true), "{case:?} {quiet:?}");
     }
 }
 

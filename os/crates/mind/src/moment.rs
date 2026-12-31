@@ -264,13 +264,6 @@ words and ask if you should."
     }
 }
 
-/// Behind a `line` of the lamp's own, that it wasn't said to who is there now: a hello to one is none to the next. What
-/// somebody asked to be told is theirs, whoever stands there.
-fn to_others(line: &crate::lately::Line, talk: &Talk) -> String {
-    let others = line.others.filter(|_| talk.asked.is_none());
-    others.map_or_else(String::new, |others| format!(" ({others})"))
-}
-
 /// The model's ask for a `talk`: what to say, and the person's words when it answers them.
 /// `can`: the lamp has an agent for the work it offers, if any. `saying`: the lamp is
 /// still saying an answer, which the model is told. Told that this would come right after it, the
@@ -299,10 +292,9 @@ pub fn talk_ask(
     text.push_str(&talk.with);
     text.push_str(&its_work(talk, can));
     if let Some(since) = since {
-        let told = |line: &crate::lately::Line| format!("{}{}", line.told, to_others(line, talk));
-        let said = since.said.iter().map(|line| (line.ago, told(line)));
+        let said = since.said.iter().map(|line| (line.ago, line.told.as_str()));
         let mut all: Vec<_> = said.collect();
-        all.push((since.chosen, "this came to your mind".to_owned()));
+        all.push((since.chosen, "this came to your mind"));
         all.sort_by_key(|(ago, _)| std::cmp::Reverse(*ago));
         text.push_str(
             "\nThe last of what was said, and when this came to your mind, oldest first:",
@@ -384,8 +376,14 @@ impl Mind {
     /// Start this beside recall. Its answer decides whether to speak, so
     /// the wording may begin before it comes back.
     fn ask_did_it(&self, talk: &Talk, since: Option<&Since>) -> Option<mpsc::Receiver<Piece>> {
-        let since = since.filter(|since| since.said.iter().any(|line| !line.theirs))?;
-        let said = since.said.iter().map(|line| {
+        let since = since?;
+        // A hello to one is none to the next. What somebody asked to be told is theirs, whoever stands there by then.
+        let is_theirs = talk.asked.is_some() || talk.task.is_some();
+        let said = || since.said.iter().filter(|line| is_theirs || !line.others);
+        if said().all(|line| line.theirs) {
+            return None;
+        }
+        let said = said().map(|line| {
             let what = match line.theirs {
                 true => line.told.clone(),
                 false if line.cut && talk.asked.is_some() => {
@@ -393,8 +391,7 @@ impl Mind {
                 }
                 false => format!("the lamp said: \"{}\"", line.words),
             };
-            let others = to_others(line, talk);
-            format!("{}, {what}{others}\n", crate::ago(line.ago))
+            format!("{}, {what}\n", crate::ago(line.ago))
         });
         let can = self.tasks.is_some();
         let thought = format!("{}{}", what_to_say(talk, can), its_work(talk, can));
