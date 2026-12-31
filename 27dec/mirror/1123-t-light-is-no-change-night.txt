@@ -1,0 +1,10 @@
+c920685b87, light_is_no_change.py, 31 Dec, asked 0:30 to 6:00; the thinking's record begins 1:11
+
+322 looks beside an older picture · 0 of them the world says too little of · 20 without a yes or a no · 0 lines not read
+| | the ring | looks | "changed: yes" |
+|---|---|---:|---:|
+| nobody there | moves | 184 | 62 (34 %) |
+| nobody there | stands still | 6 | 2 (33 %) |
+| somebody there | moves | 131 | 100 (76 %) |
+| somebody there | stands still | 1 | 0 (0 %) |
+nobody there, the ring moves: 62 of 184 · **MISSED**

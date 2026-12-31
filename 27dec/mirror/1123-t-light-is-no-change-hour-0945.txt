@@ -1,0 +1,10 @@
+c920685b87, light_is_no_change.py, 31 Dec 9:45 to 10:45, build 9e87092e1f
+
+154 looks beside an older picture · 0 of them the world says too little of · 1 without a yes or a no · 0 lines not read
+| | the ring | looks | "changed: yes" |
+|---|---|---:|---:|
+| nobody there | moves | 6 | 5 (83 %) |
+| nobody there | stands still | 97 | 18 (19 %) |
+| somebody there | moves | 7 | 6 (86 %) |
+| somebody there | stands still | 44 | 23 (52 %) |
+nobody there, the ring moves: 5 of 6 · **no verdict: under 30**
