@@ -989,7 +989,7 @@ impl Mind {
                 None => None,
             }
         };
-        let (world, told) = tokio::join!(self.world(), told);
+        let (mut world, told) = tokio::join!(self.world(), told);
         if talk.id.starts_with(pai_msgs::ArmSeat::NOTICE) && !seat_current(&talk.id, world.as_ref())
         {
             return self
@@ -1127,12 +1127,18 @@ impl Mind {
             && let Some(why) =
                 Self::is_for_nobody(asked, by.checked_sub(TO_WORD_IT).unwrap_or(by)).await
         {
-            // Taken: the stream is told why, and isn't asked for it again.
-            let kept = Taken {
-                taken: vec![talk.id.clone()],
-                ..Taken::default()
-            };
-            return self.quiet(&mut reply, kept, decide(false, Some(why))).await;
+            // It was asked of an empty room. Whoever has come since is there for it, and it is worded for the room as it is now:
+            // a hello was lost to each who came back while it was asked (Rooms A on #13270, 31 Dec).
+            let now = self.world().await;
+            if !now.as_ref().is_some_and(crate::now::somebody_there) {
+                // Taken: the stream is told why, and isn't asked for it again.
+                let kept = Taken {
+                    taken: vec![talk.id.clone()],
+                    ..Taken::default()
+                };
+                return self.quiet(&mut reply, kept, decide(false, Some(why))).await;
+            }
+            world = now;
         }
         if !ahead && matches!(owed, Some(Owed::SoundOnly)) {
             return self.alert(ids, by, decide(true, None), &mut reply).await;

@@ -2,9 +2,10 @@
 //! asked how to say it, and only at the end told that it may stay silent: of 68 remarks to an office where nobody was with it, it
 //! put every one into words. Asked this alone, it kept 62 to itself (our Qwen on #13038, 28 Dec).
 //!
-//! It is asked only while nobody is there by the world's own word ([`pai_msgs::WorldHere::someone`]): somebody seen, a hand on it, or
+//! It is asked only while nobody is there by the world's own word ([`now::nobody_there`]): somebody seen, a hand on it, or
 //! one who has just talked with it unseen, as whoever cooks behind it. With them there the model lost remarks that were theirs, and
-//! that they are there is no question. While the eyes can't tell, nobody asks either.
+//! that they are there is no question. While the eyes can't tell, nobody asks either. Until 31 December it went by the visit, which is
+//! held for a minute after they go: a guessing game began for a man who had left the hallway 4 s before (#13270).
 //!
 //! A danger is for everybody who can hear it, and that is a question of its own beside it, of the wish alone: what comes of it if nobody
 //! hears it. In the first one's words it took nine dangers of ten away, and asked whether something is going wrong at this moment it
@@ -29,7 +30,7 @@ pub(crate) struct Asked {
 /// Who is with it, what was said lately, and `wish`. None where somebody is there, or nobody can say.
 fn told(wish: &str, lately: &str, world: &Value) -> Option<String> {
     // Somebody in view is in view, also across the room, where they haven't come to the lamp (contract 0.539).
-    if world["here"]["someone"] != false || world["people_in_view"].as_u64().unwrap_or(0) > 0 {
+    if !now::nobody_there(world) || world["people_in_view"].as_u64().unwrap_or(0) > 0 {
         return None;
     }
     let with = now::nobody_with_it(world);
