@@ -32,6 +32,7 @@ import signal
 import socket
 import subprocess
 import sys
+import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -904,7 +905,7 @@ def run(arguments):
                         ignore=shutil.ignore_patterns("tests"))
     environment = child_environment(release_dir) | spec.get("env", {})
     recording = os.path.join(folder, "rec.jsonl")
-    pids = Pids(folder)
+    pids, hanging = Pids(folder), None
     loads = [os.getloadavg()[0]]
     say(f"{scene}: folder {folder}, at {spec['at']}, speed {speed:g}, load average {loads[0]:.1f}")
     try:
@@ -945,6 +946,9 @@ def run(arguments):
                                     env=environment, capture_output=True, text=True)
             if listed.returncode != 0:
                 raise Failed("the script beside the scene is not on the table of parts: " + listed.stderr.strip())
+        if arguments.hangs:
+            hanging = hang(lamp, arguments.hangs, GONE_FROM_S / speed)
+            hanging.start()
         with open(os.path.join(folder, "scene.log"), "w") as scene_log:
             played = subprocess.run([sim, "scene", scene_file, folder, "--speed", f"{speed:g}"], env=environment,
                                     stdout=scene_log, stderr=subprocess.STDOUT, timeout=arguments.timeout)
@@ -952,12 +956,16 @@ def run(arguments):
         write_drops(os.path.join(release_dir, "pai-bus"), folder, environment)
         pids.stop("beside")
         pids.stop("recorder")
+        if hanging and not hanging.hung:
+            raise Failed(f"{arguments.hangs} was not there to hang")
+        go_on(hanging)
         pids.stop("lamp")
         if played.returncode != 0:
             raise Failed("the scene did not play: " + read(folder, "scene.log").strip().splitlines()[-1])
     except subprocess.TimeoutExpired:
         raise Failed(f"the scene did not end in {arguments.timeout:g} s")
     finally:
+        go_on(hanging)
         pids.stop_all()
     loads.append(os.getloadavg()[0])
     return check(arguments, scene, folder, recording, speed, load_note(loads, os.cpu_count() or 1))
@@ -981,6 +989,33 @@ def without(scene_file, program, folder):
     with open(path, "w") as out:
         out.write("\n".join(lines) + "\n")
     return path
+
+
+def go_on(hanging):
+    """What hung hears its end again."""
+    if hanging:
+        hanging.cancel()
+        while hanging.hung:
+            try:
+                os.kill(hanging.hung.pop(), signal.SIGCONT)
+            except ProcessLookupError:
+                pass
+
+
+def hang(lamp, program, seconds):
+    """After so long the program stands still, as one that hangs: it is there, its connections are open, and it says and answers nothing.
+    Returns the timer, whose `hung` has the processes it stopped."""
+    def stop():
+        listed = subprocess.run(["ps", "-A", "-o", "pid=,comm="], capture_output=True, text=True).stdout.split("\n")
+        names = {int(pid): os.path.basename(name.strip()) for pid, _, name in (line.strip().partition(" ") for line in listed) if pid}
+        for pid in in_session(lamp.pid):
+            if names.get(pid) == program:
+                os.kill(pid, signal.SIGSTOP)
+                timer.hung.append(pid)
+    timer = threading.Timer(seconds, stop)
+    timer.hung = []
+    timer.daemon = True
+    return timer
 
 
 def play_and_cut(arguments, before, command, pids, environment, folder):
@@ -1149,6 +1184,7 @@ def main(argv):
     parser.add_argument("--no-build", action="store_true", help="take the programs already built there")
     parser.add_argument("--seed", default="1", help="which one of a made scene (made-scene.py)")
     parser.add_argument("--without", metavar="PROGRAM", help="this program gone from the tenth second on, as pai-world")
+    parser.add_argument("--hangs", metavar="PROGRAM", help="this program hangs from the tenth second on: it is there and does nothing")
     parser.add_argument("--lamp-speaks", action="store_true",
                         help="pai-speak itself says the lamp's lines, not the stand-in voice (crates/sim/src/lamp_speaks.rs); at real time")
     parser.add_argument("--film", action="store_true",
