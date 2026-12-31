@@ -225,7 +225,7 @@ pai-skills	gate/senses	kept	a permission: it comes from whoever has the say, and
 pai-skills	hearing/line	kept	a promise to developers: the words for skills that name `voice/heard`; its other two uses are a stop and a permission (Mood 2)
 pai-skills	humans/faces/tracked	open	a fact: to be taken from `world/state`
 pai-skills	light/show	back	when they asked for the most light: by `signals.now`, and by this only while the world is silent: `limits.rs` (Mood 2)
-pai-skills	light/state	back	by `signals.now`, and by this only while the world is silent: `main.rs` (Mood 2)
+pai-skills	light/state	kept	a skill's glow is built on it: right behind somebody's "off" the ring's own word is the newest (Mood 2, Rooms A)
 pai-skills	robot/health	open	a fact: to be taken from `world/state`
 pai-skills	robot/pause	kept	a stop: it ends a move and forbids reading aloud (Mood 2)
 pai-skills	room/activity	open	a fact, but only while a skill has a `[rest]` in its file, and none of ours has: it goes with the first that does (Mood 2)

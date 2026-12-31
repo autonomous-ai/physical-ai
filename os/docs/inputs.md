@@ -8,7 +8,7 @@ A new one that is taken twice turns the check red (`inputs.py --check`), and so 
 
 | Program | Topics it reads | Reads the world | Taken twice, to be mended | Only as the way back | Taken twice on purpose |
 |---|---|---|---|---|---|
-| `pai-skills` | 37 | yes | 5 | 4 | 13 |
+| `pai-skills` | 37 | yes | 5 | 3 | 14 |
 | `pai-act` | 33 | yes | 3 | 0 | 17 |
 | `pai-light` | 25 | yes | 3 | 0 | 10 |
 | `pai-thought` | 16 | yes | 3 | 0 | 8 |
@@ -41,7 +41,7 @@ A new one that is taken twice turns the check red (`inputs.py --check`), and so 
 | `pai-bus` | 1 | – | 0 | 0 | 0 |
 | `pai-health` | 4 | – | 0 | 0 | 0 |
 | `pai-memory` | 2 | yes | 0 | 0 | 0 |
-| **all** |  |  | **18** | **24** | **209** |
+| **all** |  |  | **18** | **23** | **210** |
 
 Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-apps-manage`, `lamp-update`, `pai-bridge`.
 
@@ -78,7 +78,6 @@ Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-
 | the talk goes by `signals.now`, and by this only while the world has none (Builder 4, the PM) | `pai-mind` | `speaker/volume` `tasks/status` |
 | the talk goes by `signals.voice`, and by this only while the world has none, else a long answer would be broken off (Builder 4, the PM) | `pai-mind` | `voice/now` |
 | when they asked for the most light: by `signals.now`, and by this only while the world is silent: `limits.rs` (Mood 2) | `pai-skills` | `light/show` |
-| by `signals.now`, and by this only while the world is silent: `main.rs` (Mood 2) | `pai-skills` | `light/state` |
 | whether a wake-up call is due: by the world, and by this only while it is silent: `limits.rs` (Mood 2) | `pai-skills` | `schedule/due` |
 | by the part `me`, and by this only until the world has said it: `main.rs` (Mood 2) | `pai-skills` | `setup/language` |
 
@@ -187,6 +186,7 @@ Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-
 | a reflex: a hand ends a skill's move at once (Mood 2) | `pai-skills` | `body/hand` |
 | which Expression or body it talks to, by the sender and its start: a copy can't say that (Mood 2) | `pai-skills` | `body/now` `expression/state` |
 | a promise to developers: the words for skills that name `voice/heard`; its other two uses are a stop and a permission (Mood 2) | `pai-skills` | `hearing/line` |
+| a skill's glow is built on it: right behind somebody's "off" the ring's own word is the newest (Mood 2, Rooms A) | `pai-skills` | `light/state` |
 | a stop: it ends a move and forbids reading aloud (Mood 2) | `pai-skills` | `robot/pause` |
 | a promise to developers: told from `world/state` already, by its old name (Mood 2) | `pai-skills` | `room/presence` |
 | whether `pai-act` is there at all, by its own word | `pai-speak` | `act/now` |
