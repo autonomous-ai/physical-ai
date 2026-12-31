@@ -132,7 +132,8 @@ already uses (a score of 0.9 for one step):
   `f376e964711a7460d248f8b48b2c0f07b03f73c5adf270a67536e68b04202030`. It
   has the shape of the current `name.onnx` and replaces it with no code
   change; run inside `hear.rs` under tract 0.23.8 it gives training's
-  scores to within 6e-6 (Mac and Linux ARM64).
+  scores to within 6e-6 (Mac and Linux ARM64). No build places this file:
+  lamps fetch another by `deploy/product/models.json` ([name.md](name.md)).
 - **Proposed**: try it in place of the current file at 0.9, as a sign for
   the policy and not a gate, and first run `pai-name check` with it over
   the lamp's own recordings of calls. The lamp's current file could not be

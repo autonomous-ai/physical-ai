@@ -317,6 +317,7 @@ fn each_name_its_model_finds_is_told_once_and_at_once_and_its_own_never() {
     let folder =
         |name: &str| PathBuf::from(std::env::var(name).unwrap_or_else(|_| panic!("{name}")));
     let (models, clips) = (folder("PAI_NAME_MODELS"), clips(&folder("PAI_NAME_CLIPS")));
+    // The repository's model, which no lamp runs (its SOURCE.md): what is counted here is the program's telling, not the hearing.
     let model = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../../models/name/name.onnx")
         .canonicalize()

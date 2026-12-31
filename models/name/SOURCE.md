@@ -1,5 +1,12 @@
 # name.onnx
 
+**No lamp runs this file.** Lamps fetch the name model
+`d09ea533d033a688f02ba625dce295bb93c66bf6f1707f77990df3a2697ecc35`
+(heylamp-7) by [`os/deploy/product/models.json`](../../os/deploy/product/models.json),
+from the release `models-2026-12-01`, with its own source and credit lines
+beside it there (`name.SOURCE.md`). A count of what a lamp hears takes that
+file, never this one. What follows is about this one.
+
 A name model for `pai-name` that hears "Hey Lamp", "Lamp ơi" and a bare
 "Lamp" at the start of a sentence ([docs/bare-name.md](../../os/docs/bare-name.md)).
 Ours: trained for lampOS on 2026-10-14. It has the shape of the name model
