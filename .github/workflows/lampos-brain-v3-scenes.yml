@@ -38,7 +38,7 @@ on:
       - '.github/workflows/lampos-brain-v3-scenes.yml'
   push:
     # `tests-9674/run-*`: several PRs joined on a branch and played with no PR of their own (PM 23:28).
-    branches: ['first/brain-v3', 'tests-9674/run-*']
+    branches: ['third/run-virt', 'third/run-virt-3']
     # The same as a pull request's: its scenes are held against the branch's own last run, so each change there needs one.
     paths:
       - 'os/crates/thought/**'
