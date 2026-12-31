@@ -144,6 +144,8 @@ A question answered, then the slide closed. `gate/muted` is muted for sleep (`as
 
 **A warning that somebody talks into: `warning-talked-into`.** The lamp calls out that something is burning, and into that somebody asks it "what is it?" (`their-line`). The warning is said to its end (`warned-whole`), and their answer comes behind it (`answered`, `answer-behind-it`). A line to the lamp ends whatever else it says of its own. Said by the lamp's own `pai-speak` (`--lamp-speaks`); both models are scripted.
 
+**A talk with the world gone: `talk-no-world`.** `pai-world` is gone for half a minute in the middle of a talk (`world-gone`). The same question is asked before, meanwhile and after, and each is answered aloud within 2.5 s (`first-word-before-ms`, `first-word-while-gone-ms`, `first-word-after-ms`). Somebody talks over the lamp's story: it falls silent within half a second (`stands-still`) and goes on (`goes-on`). A "stop" said while the world is gone has it quiet within a second (`stop-holds`). `talk-with-world` is the same with nothing gone, to hold the times against. The lamp's own `pai-speak` says it.
+
 **An alarm called off during the good night: `asleep-called-off`.** They speak into it, so the lamp stays awake (`stays-awake`), and the alarm never sounds (`called-off`). Then a hand wakes the sleeping lamp one second before the next is due: told once (`rings-once`).
 
 **It closes while the lamp looks for them: `slide-look`.** Once before the lamp has the picture and once with the picture at the model (`case-at-the-model`). No picture goes to the model behind the slide (`no-picture-closed`), neither question is answered (`cut-stays-cut`), and once it is open the lamp looks and answers again (`looks-again`).
