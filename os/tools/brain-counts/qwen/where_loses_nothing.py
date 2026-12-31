@@ -8,7 +8,7 @@
 - **a:** the joints say how much further over it lies, and nobody is asked, unless the arm has gone up or down
 - **b:** it is asked, as today
 **New** is a place that lies 5 % of the picture and more from where the last one would be now (`why_it_asks_where.py`; no record knows how large the thing is, and most are larger). Had a look said "moved" since its place was last found as it was, or does the next one within ten seconds, the rule asks as well: not
-left out, and how much later stands beside it. An answer of which nobody knows how the lamp stood counts as new.
+left out, and how much later stands beside it. An answer of which nobody knows how the lamp stood counts as new. How far each lay off stands behind its time: 5 to 10 % may be the answer that wavers, as a thing is about as wide.
 The program believes a look only if its picture is newer than the one asked in and taken from the same stand; the script goes by when it answered. So each new one that only a look's word saves is printed with its time as well (Mirror PM, 8247278847): **a 0 is one only if they all stand.**
 **What it can't see:** an answer "it isn't there" and a failed one leave no trace on the bus."""
 import json
@@ -43,18 +43,18 @@ def looks(folder):
 
 
 def judged(answers, moved, by_joints):
-    """[("asked" | "later" | "left out", whether it held something new, how much later in ms, when, whether only a look's word has it asked)]"""
+    """[("asked" | "later" | "left out", whether it held something new, how much later in ms, when, whether only a look's word has it asked, how far off)]"""
     out = []
     for one in answers:
         asks = one["why"] in (why.ANOTHER, why.OTHER_WORDS, why.FIRST) or one["why"] == why.TURNED and not (by_joints and one["arm_stands"])
         said = [at for at in moved if (one["since"] or 0) < at <= one["at"] + SOON]
         new = one["new"] is not False
         if asks or any(at <= one["at"] for at in said):
-            out.append(("asked", new, 0, one["at"], not asks))
+            out.append(("asked", new, 0, one["at"], not asks, one.get("off")))
         elif said:
-            out.append(("later", new, said[0] - one["at"], one["at"], True))
+            out.append(("later", new, said[0] - one["at"], one["at"], True, one.get("off")))
         else:
-            out.append(("left out", new, None, one["at"], False))
+            out.append(("left out", new, None, one["at"], False, one.get("off")))
     return out
 
 
@@ -71,8 +71,12 @@ def tell(answers, moved):
         verdicts.append((name, lost, max((one[2] for one in many["later"] if one[1]), default=0), len(many["left out"]), [one for one in each if one[1] and one[4]]))
     for name, lost, late, out, by_look in verdicts:
         verdict = "NO VERDICT, nothing left out" if not out else "HELD" if not lost else "MISSED"
-        print(f"\n**{name}: {verdict}**; the latest that was new comes {late / 1_000:.1f} s later" + "".join(f"\n- new and left out: {time_of(one[3])}" for one in lost) + "".join(f"\n- new, and asked only by a look's word, to be looked up: {time_of(one[3])}" for one in by_look))
+        print(f"\n**{name}: {verdict}**; the latest that was new comes {late / 1_000:.1f} s later" + "".join(f"\n- new and left out: {time_of(one[3])}, {far(one[5])}" for one in lost) + "".join(f"\n- new, and asked only by a look's word, to be looked up: {time_of(one[3])}, {far(one[5])}" for one in by_look))
     return [(len(lost), out) for _, lost, _, out, _ in verdicts]
+
+
+def far(off):
+    return "nobody knows how far off" if off is None else f"{100 * off:.0f} % of the picture off"
 
 
 def time_of(at_ms):
