@@ -113,6 +113,34 @@ fn what_was_said_before_its_ears_opened_begins_the_line_and_stays_here() {
     assert!(line.words.is_some_and(|words| words.contains("words")));
 }
 
+/// Nor in a language that only the better reader can: asleep it is given nothing, and the room's own looks for the name alone.
+#[test]
+fn a_sleeping_lamp_in_another_language_gives_the_better_reader_nothing() {
+    let (mut room, _says) = asleep("name-vi");
+    let bus = Bus::new(&room.root).unwrap();
+    let mut setup = bus
+        .publisher_declared(SetupLanguage::TOPIC, &SetupLanguage::declaration(), "setup")
+        .unwrap();
+    let set = SetupLanguage::of_text(Some("vi"));
+    setup.publish_json(monotonic_us(), &set).unwrap();
+    let until_us = room.pricks_up(0.6);
+    while room.better.try_recv().is_ok() {}
+    room.slept_through(until_us, &[(None, 900), (Some(1), 1_100)])
+        .unwrap();
+    room.hears(700, true);
+    let line = room.over_in_quiet();
+    assert_eq!(line.sound.unwrap().heard_by, Some(HeardBy::Parakeet));
+    thread::sleep(Duration::from_millis(400));
+    assert!(room.better.try_recv().is_err(), "heard outside");
+    assert!(room.asked.try_recv().is_err(), "read outside");
+    // It was for the lamp: now it's read by who can.
+    room.called(&line.line);
+    let again = room
+        .runtime
+        .block_on(async { tokio::time::timeout(Duration::from_secs(3), room.asked.recv()).await });
+    assert_eq!(again.unwrap().unwrap().1, "vi");
+}
+
 /// The same line, and nobody has said yet whom it was for: no sound of it was sent to be read whole, also where the room's own reader
 /// breaks off. Once it was for the lamp, it is.
 #[test]
