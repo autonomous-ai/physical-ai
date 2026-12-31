@@ -1291,6 +1291,7 @@ fn run(args: Args) -> Result<(), String> {
         }
         let mut describer = Describer::new(Arc::clone(&model));
         let mut faces = Faces::new(Arc::clone(&model));
+        let mut beside = pai_thought::beside::Beside::default();
         // How many looks it has asked for, for their names in the day's record.
         let mut looks = 0;
         // What the last step said it felt, for the day's descriptions.
@@ -1507,6 +1508,7 @@ fn run(args: Args) -> Result<(), String> {
                 learned.forget();
                 glimpses.forget();
                 describer.let_go();
+                beside.let_go();
                 faces.let_go();
                 if let Some(change) = scope {
                     moments.forget_about(change);
@@ -1716,6 +1718,7 @@ fn run(args: Args) -> Result<(), String> {
             }
             if shut {
                 describer.let_go();
+                beside.let_go();
                 faces.let_go();
                 moments.let_go();
             }
@@ -1737,7 +1740,10 @@ fn run(args: Args) -> Result<(), String> {
                     // The wall clock when it was taken, not when it came.
                     let wall_ms = wall_ms.map(|wall_ms| wall_ms.saturating_sub(now.saturating_sub(frame.at_us) / 1_000));
                     if let (Some(_), Some(at_ms)) = (&seen, wall_ms) {
-                        describer.show(&frame, now, at_ms);
+                        beside.sees(frame.at_us, &frame.jpeg, frame.pose, &view.world);
+                        if describer.show(&frame, now, at_ms) {
+                            beside.is_asked(frame.at_us);
+                        }
                         if let Some((at_us, pose)) = describer.meets_a_place() {
                             fresh.meets(at_us, pose);
                         }
@@ -1778,6 +1784,10 @@ fn run(args: Args) -> Result<(), String> {
             }
             if let (Some(seen), Some(wall_ms)) = (&mut seen, wall_ms) {
                 let ended = describer.taken();
+                // Nothing goes by it: today's look beside what the room's memory would have said, for the journal.
+                for line in ended.iter().flat_map(|ended| beside.compares(ended, now)) {
+                    eprintln!("pai-thought: {line}");
+                }
                 if let Some(look) = describer.looked_at()
                     && let Err(error) = looks_at.publish_json(now, &look)
                 {

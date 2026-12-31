@@ -41,7 +41,7 @@ fn main() {
     for grey in all.chunks_exact(high * wide) {
         let people = boxes.get(seen as usize).map_or(&[][..], Vec::as_slice);
         let began = std::time::Instant::now();
-        let told = room.sees(seen * ms as u64 * 1_000, grey, people);
+        let told = room.sees(seen * ms as u64 * 1_000, grey, people, None);
         let took = began.elapsed().as_micros();
         (spent, longest) = (spent + took, longest.max(took));
         if let Some(spot) = told {
