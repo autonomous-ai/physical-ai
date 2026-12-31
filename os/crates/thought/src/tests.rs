@@ -12919,7 +12919,7 @@ async fn a_skill_that_waits_for_room_is_let_go_once_its_reason_is_gone() {
         let mut fresh = Fresh::default();
         match what {
             "stopped" => {
-                fresh.is_over(64_000_000, "they stopped you");
+                fresh.is_hushed(64_000_000, "they stopped you");
             }
             "off" => stream.may_pick(&[], None),
             "forgot" => {
@@ -12941,6 +12941,59 @@ async fn a_skill_that_waits_for_room_is_let_go_once_its_reason_is_gone() {
         )
         .await;
         assert!(later.is_empty(), "{what}: {later:?}");
+    }
+}
+
+/// While it waits, somebody asks the lamp the time and is answered, or it remarks on something: the air is as stale as before, so the skill goes on waiting. It
+/// doesn't begin between their question and its answer. A stop and a "wait" end it.
+#[tokio::test]
+async fn a_skill_that_waits_for_room_outlasts_whatever_is_said_meanwhile() {
+    let mut asking = stale(false, "stuffy");
+    asking.world["signals"] =
+        json!({"line": {"line": "line-1", "since_us": 64_000_000, "text": "what time is it?"}});
+    for (what, waits) in [
+        ("an answer", true),
+        ("a remark", true),
+        ("a stop", false),
+        ("a wait", false),
+    ] {
+        let (_, mut stream) = air_found_no_room().await;
+        let kind = match what {
+            "a stop" => Some("stop"),
+            "a wait" => Some("pause"),
+            _ => None,
+        };
+        let mut verdict = json!({"line": "line-1", "called": {"open": kind.is_none()}, "waited_ms": 9, "at_us": 64_000_000, "settled": true});
+        match kind {
+            Some(kind) => verdict["kind"] = kind.into(),
+            None => verdict["called"]["why"] = "for_me".into(),
+        }
+        let mut fresh = Fresh::default();
+        if what != "a remark" {
+            fresh.judged(serde_json::from_value(verdict).unwrap());
+        }
+        let mut begins = picked(&mut stream, 65_000_000, &asking, fresh).await;
+        begins.extend(picked(&mut stream, 110_000_000, &asking, Fresh::default()).await);
+        assert!(begins.is_empty(), "{what}: their line comes first");
+        let answers = (what == "an answer").then_some("line-1");
+        let said = match kind {
+            None => it_said(111_000_000, "It's ten past ten.", answers),
+            Some(_) => Fresh::default(),
+        };
+        let mut begins = picked(&mut stream, 111_000_000, &stale(false, "stuffy"), said).await;
+        for at_s in [130, 160, 190] {
+            let view = stale(false, "stuffy");
+            begins.extend(picked(&mut stream, at_s * 1_000_000, &view, Fresh::default()).await);
+        }
+        let ids: Vec<_> = begins
+            .iter()
+            .map(|fit| fit.act_request().unwrap().id)
+            .collect();
+        assert_eq!(ids.len(), usize::from(waits), "{what}: {ids:?}");
+        assert!(
+            ids.iter().all(|id| id.ends_with("-fits-0-again-1")),
+            "{what}: {ids:?}"
+        );
     }
 }
 
