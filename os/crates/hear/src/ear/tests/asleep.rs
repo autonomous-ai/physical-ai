@@ -117,33 +117,52 @@ fn what_was_said_before_its_ears_opened_begins_the_line_and_stays_here() {
 /// the lamp, it is read by who can.
 #[test]
 fn a_sleeping_lamp_in_another_language_hears_its_name_and_gives_the_better_reader_nothing() {
-    let (mut room, _says) = asleep("name-vi");
-    let bus = Bus::new(&room.root).unwrap();
-    let mut setup = bus
-        .publisher_declared(SetupLanguage::TOPIC, &SetupLanguage::declaration(), "setup")
+    for awake_first in [false, true] {
+        let (mut room, _says) = asleep(if awake_first {
+            "name-vi-awake"
+        } else {
+            "name-vi"
+        });
+        let bus = Bus::new(&room.root).unwrap();
+        let mut setup = bus
+            .publisher_declared(SetupLanguage::TOPIC, &SetupLanguage::declaration(), "setup")
+            .unwrap();
+        let set = SetupLanguage::of_text(Some("vi"));
+        setup.publish_json(monotonic_us(), &set).unwrap();
+        if awake_first {
+            // As a home goes: the better reader has heard a line, its connections stand ready, and then the lamp falls asleep.
+            room.senses.lock().unwrap().open = Some(true);
+            gate(&room.senses);
+            thread::sleep(Duration::from_millis(300));
+            room.hears(1_000, true);
+            assert_eq!(
+                room.over_in_quiet().sound.unwrap().heard_by,
+                Some(HeardBy::Nova)
+            );
+            room.senses(false);
+            thread::sleep(Duration::from_millis(300));
+        }
+        let until_us = room.pricks_up(0.6);
+        while room.better.try_recv().is_ok() {}
+        room.slept_through(
+            until_us,
+            &[(None, 900), (Some(ITS_NAME), 1_050), (Some(1), 50)],
+        )
         .unwrap();
-    let set = SetupLanguage::of_text(Some("vi"));
-    setup.publish_json(monotonic_us(), &set).unwrap();
-    let until_us = room.pricks_up(0.6);
-    while room.better.try_recv().is_ok() {}
-    room.slept_through(
-        until_us,
-        &[(None, 900), (Some(ITS_NAME), 1_050), (Some(1), 50)],
-    )
-    .unwrap();
-    room.hears(700, true);
-    let line = room.over_in_quiet();
-    // Asleep no word is told of a line without the name.
-    assert!(line.words.is_some(), "its name wasn't found: {line:?}");
-    assert_eq!(line.sound.unwrap().heard_by, Some(HeardBy::Parakeet));
-    thread::sleep(Duration::from_millis(400));
-    assert!(room.better.try_recv().is_err(), "heard outside");
-    assert!(room.asked.try_recv().is_err(), "read outside");
-    room.called(&line.line);
-    let again = room
-        .runtime
-        .block_on(async { tokio::time::timeout(Duration::from_secs(3), room.asked.recv()).await });
-    assert_eq!(again.unwrap().unwrap().1, "vi");
+        room.hears(700, true);
+        let line = room.over_in_quiet();
+        // Asleep no word is told of a line without the name.
+        assert!(line.words.is_some(), "its name wasn't found: {line:?}");
+        assert_eq!(line.sound.unwrap().heard_by, Some(HeardBy::Parakeet));
+        thread::sleep(Duration::from_millis(400));
+        assert!(room.better.try_recv().is_err(), "heard outside");
+        assert!(room.asked.try_recv().is_err(), "read outside");
+        room.called(&line.line);
+        let again = room.runtime.block_on(async {
+            tokio::time::timeout(Duration::from_secs(3), room.asked.recv()).await
+        });
+        assert_eq!(again.unwrap().unwrap().1, "vi");
+    }
 }
 
 /// The same line, and nobody has said yet whom it was for: no sound of it was sent to be read whole, also where the room's own reader
