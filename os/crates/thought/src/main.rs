@@ -1833,9 +1833,7 @@ fn run(args: Args) -> Result<(), String> {
             if let Some(new) = faces.taken() {
                 fresh.noticed(&new);
             }
-            if let Some(lies) = describer.lies() {
-                eprintln!("pai-thought: {lies}");
-            }
+            fresh.look_answered |= faces.model_answered();
             if let (Some(seen), Some(wall_ms)) = (&mut seen, wall_ms) {
                 let kept = match describer.taken() {
                     Some(Ended::Written { at_ms, text, new }) => {
@@ -1855,6 +1853,9 @@ fn run(args: Args) -> Result<(), String> {
                     }
                     None => Ok(()),
                 };
+                if let Some(at_us) = describer.sits_down() {
+                    fresh.sits_down(at_us);
+                }
                 // Behind what it found, which it is told with; and also of a place where nothing has changed.
                 if let Some(hurt) = describer.sees_hurt() {
                     fresh.hurts(&hurt);
@@ -1863,6 +1864,7 @@ fn run(args: Args) -> Result<(), String> {
                 if let Err(error) = kept.and_then(|()| seen.tick(wall_ms)) {
                     eprintln!("pai-thought: the day's descriptions: {error}");
                 }
+                fresh.look_answered |= describer.model_answered();
             }
             while let Ok((id, came)) = came.try_recv() {
                 let id: String = id;
@@ -1955,8 +1957,12 @@ fn run(args: Args) -> Result<(), String> {
             let said = stream.poll(now, &view, fresh);
             macro_rules! say_back {
                 () => {
+                    let noticed = pai_thought::back::Noticed {
+                        near: describer.near(),
+                        ..stream.noticed()
+                    };
                     if let Some(state) =
-                        told_back.say(thinking.why(known), stream.attends(), stream.noticed(), now)
+                        told_back.say(thinking.why(known), stream.attends(), noticed, now)
                         && let Err(error) = back.publish_json(now, &state)
                     {
                         eprintln!("pai-thought: {} not said: {error}", pai_msgs::MindState::TOPIC);
@@ -2113,18 +2119,25 @@ fn run(args: Args) -> Result<(), String> {
                 if cost.asked + cost.written + cost.same + cost.failed + cost.unasked > 0 {
                     eprintln!(
                         "pai-thought: descriptions in the last minute: {} asked, {} written, {} \
-                         the same, {} failed, {} as somebody turned to it, {} once more beside a still picture, {} of a place it kept no picture of, {} with no word of how it stood, the longest \
+                         the same, {} failed, {} as somebody turned to it, {} before their time as much had changed, {} once more beside a still picture, {} of a place it kept no picture of, {} with no word of how it stood, the longest \
                          {} ms, {} not asked as nothing else was there",
                         cost.asked,
                         cost.written,
                         cost.same,
                         cost.failed,
                         cost.turned,
+                        cost.at_once,
                         cost.once_more,
                         cost.new_place,
                         cost.unplaced,
                         cost.longest_ms,
                         cost.unasked
+                    );
+                }
+                if cost.lit > 0 {
+                    eprintln!(
+                        "pai-thought: its own light in the last minute: {} seconds in which that alone kept it from a look before its time, half of the picture another in {} of them",
+                        cost.lit, cost.lit_much
                     );
                 }
                 seen_said = std::time::Instant::now();

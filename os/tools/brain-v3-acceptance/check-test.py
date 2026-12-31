@@ -4965,8 +4965,8 @@ def once_away_test():
 
 
 def danger_test():
-    def run(scene, told, said, home=None, went="did", answered=None, more=()):
-        """The thinking is told of it at `told`, the lamp calls it out at `said`, somebody comes home at `home`."""
+    def run(scene, told, said, home=None, went="did", answered=None, more=(), wiggles=False):
+        """The thinking is told of it at `told`, the lamp calls it out at `said`, somebody comes home at `home`. `wiggles`: and asks for one beside it."""
         rows = [(at, "voice/line", {"text": "The candle! It's burning the curtain!", "by": "lamp", "source": "say", "ask": f"a-{at}"}, "voice") for at in said]
         rows += [(at + 2, "robot/outcome", {"ask": f"a-{at}", "who": "voice", "what": "talk", "outcome": went}, "voice") for at in said]
         rows += [(home, "world/events", {"kind": "arrived"}, "world")] if home else []
@@ -4974,6 +4974,8 @@ def danger_test():
             rows += [(76, "voice/heard", {"text": "Hey Lamp, what time is it?", "line": "l0", "finished": True}, None)]
             rows += [(78 + n, "voice/line", {"text": "It's just after ten.", "by": "lamp", "source": "reply", "answers": "l0"}, "voice") for n in range(answered)]
         rows += more
+        if wiggles:
+            rows.append((81, "act/request", {"id": "w-1", "from": "talk", "action": {"kind": "act", "what": "happy_wiggle"}}, "talk"))
         r = Recording().world(4.0)
         for at, topic, payload, source in sorted(rows, key=lambda row: row[0]):
             r.add(at, topic, payload, source=source)
@@ -4990,6 +4992,10 @@ def danger_test():
     expect("danger-told: called out again and again fails", run("danger-told", (80,), (83, 93)), 1, "FAIL called-out-once")
     expect("danger-told: called out late fails", run("danger-told", (80,), (95,)), 1, "FAIL called-out-soon")
     expect("danger-told: broken off fails", run("danger-told", (80,), (83,), went="cut"), 1, "FAIL heard-whole")
+    for scene in ("danger-glad", "danger-glad-behind"):
+        expect(f"{scene}: called out, and it wished no wiggle passes", run(scene, (80,), (83,)), 0, "PASS no-dance")
+        expect(f"{scene}: it wiggles as it calls out fails", run(scene, (80,), (83,), wiggles=True), 1, "FAIL no-dance")
+        expect(f"{scene}: no wiggle and no warning fails", run(scene, (80,), ()), 1, "FAIL called-out-once")
     expect("danger-asked: answered, and called out passes", run("danger-asked", (80,), (83,), answered=1), 0, "PASS called-out-soon")
     expect("danger-asked: the answer alone fails", run("danger-asked", (80,), (), answered=1), 1, "FAIL called-out-once")
     expect("danger-asked: the warning alone fails", run("danger-asked", (80,), (83,), answered=0), 1, "FAIL answered-once")
@@ -5217,7 +5223,7 @@ def lines_test():
 
 
 def signals_test():
-    def run(lose=None, change=False, late=0.05, quick=0, stop=None, speed=1, small=None, hours=0, saw=None, forget=None, spoke=None, edge=None):
+    def run(lose=None, change=False, late=0.05, quick=0, stop=None, speed=1, small=None, hours=0, saw=None, forget=None, spoke=None, edge=None, unread=None):
         said = [(10.0, "turn", "hearing/turn", {"line": "l1", "state": "begun"}), (12.0, "turn", "hearing/turn", {"line": "l1", "state": "ended", "words": True}),
                 (12.4, "verdict", "call/verdict", {"line": "l1", "settled": True}), (14.0, "touch", "controls/touch", {"name": "head", "contact_id": 3}),
                 (15.0, "faces", "humans/faces/tracked", {"faces": [{"id": "scene0"}], "age_ms": 0})]
@@ -5258,6 +5264,13 @@ def signals_test():
             now = {**now, "touch": {"name": "head", "contact_id": 6}}
             r.add(18.0 + edge, "controls/touch", now["touch"])
             r.add(18.0 + edge, "world/state", {"signals": now, "happened": {"n": 0, "entries": []}}, source="lamp_world")
+        if unread:   # an end said once, `lasts` ms good, that the world never had: it spoke in that very moment, and `then` after it
+            lasts, then = unread
+            r.add(17.0, "hearing/turn", {"line": "l2", "state": "ended", "words": True})
+            if lasts:
+                r.rows[-1]["header"]["expires_ms"] = lasts
+            for told in (17.0, *(17.0 + after for after in then)):
+                r.add(told, "world/state", {"signals": now, "happened": {"n": 0, "entries": []}}, source="lamp_world")
         r.add(20.0 * speed + 3600 * hours, "world/state", {"signals": now, "happened": {"n": 0, "entries": []}}, source="lamp_world")
         _, printed = r.run("thought-step", *(("--speed", str(speed)) if speed != 1 else ()))   # any scene: this check runs in all of them
         return int("FAIL signals-" in printed), printed
@@ -5275,6 +5288,10 @@ def signals_test():
            "PASS signals-as-said: 4 message(s) of the senses are in the world as they were said; 1 said just before the clock jumped on")
     expect("signals-as-said: and for ten minutes, not a second more, passes", run(hours=596 / 3600), 0, "1 said just before the clock jumped on")
     expect("signals-as-said: one lost before that, with the time to come in, fails", run(hours=9, lose="verdict"), 1, "1 of `call/verdict` never came")
+    expect("signals-as-said: an end that ran out before the world looked again is said, and is no red", run(unread=(500, (0.6, 1.0))), 0, "WARN signals-ran-out: 1 of `hearing/turn` ran out before `pai-world` looked again")
+    expect("signals-as-said: the world spoke while it was good and left it out, fails", run(unread=(500, (0.3, 1.0))), 1, "1 of `hearing/turn` never came")
+    expect("signals-as-said: the bus still gave it, 30 ms past its time, and the world left it out, fails", run(unread=(500, (0.53, 1.0))), 1, "1 of `hearing/turn` never came")
+    expect("signals-as-said: one that never runs out can't be too old, fails", run(unread=(None, (0.6, 1.0))), 1, "1 of `hearing/turn` never came")
     expect("signals-as-said: a verdict never told fails", run(lose="verdict"), 1, "1 of `call/verdict` never came")
     expect("signals-as-said: a turn told otherwise fails", run(change=True), 1, "of `hearing/turn` never came")
     expect("signals-as-said: one 32-bit number written two ways is the same", run(stop=(0.949999988079071, 0.95)), 0, "PASS signals-as-said: 5 message(s)")
