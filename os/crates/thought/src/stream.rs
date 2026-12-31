@@ -1680,22 +1680,31 @@ pub struct Entry {
 struct Began {
     at_us: u64,
     day_s: u64,
+    /// From when to when nobody was there and what happened was gathered ([`Stream::gathers`]). Only that says its own minute: with somebody there a thought is told of it within seconds.
+    alone: (u64, u64),
 }
 
 impl Began {
     const DAY_S: u64 = 24 * 60 * 60;
 
-    fn of(view: &View, at_us: u64) -> Option<Self> {
+    /// None where nothing was gathered for it, or the lamp has no clock.
+    fn of(view: &View, at_us: u64, alone: Option<(u64, u64)>) -> Option<Self> {
+        let alone = alone?;
         let ((minute, _), wall_ms) = view.clock.zip(view.wall_ms)?;
         let day_s = u64::from(minute) * 60 + wall_ms / 1_000 % 60;
-        Some(Self { at_us, day_s })
+        Some(Self {
+            at_us,
+            day_s,
+            alone,
+        })
     }
 
     /// The minute in which something was that a step was told of later, as "09:58" or "the day before, 23:00", where the step began in another: gathered alone over a night, all of it had else happened
     /// at the minute of the thought that told it (tests-9674 on #13331, 31 December).
     fn minute_of(&self, at_us: u64) -> Option<String> {
         let before_s = self.at_us.checked_sub(at_us)?.div_ceil(1_000_000);
-        if before_s <= self.day_s % 60 {
+        let alone = self.alone.0 <= at_us && at_us <= self.alone.1;
+        if !alone || before_s <= self.day_s % 60 {
             return None;
         }
         let day_s = (self.day_s + Self::DAY_S - before_s % Self::DAY_S) % Self::DAY_S;
@@ -2548,6 +2557,8 @@ pub struct Stream {
     thought_of: Option<ThoughtOf>,
     /// It asks its model only for what is always waited for and what a thought said it waits for ([`Self::what_it_waited_for`]).
     only_waited: bool,
+    /// Since the last whole thought began, from when to when it was alone and gathered what happened ([`Began::alone`]).
+    alone_us: Option<(u64, u64)>,
     /// What its thoughts wait for, and what of that has come since.
     waits_for: WaitsFor,
     came_since: Vec<On>,
@@ -2938,6 +2949,7 @@ impl Stream {
             only_new: false,
             thought_of: None,
             only_waited: false,
+            alone_us: None,
             waits_for: WaitsFor::default(),
             came_since: Vec::new(),
             touch_waits: None,
@@ -6657,7 +6669,7 @@ impl Stream {
             at_us: now_us,
             began,
             when: view.time.clone(),
-            began_at: Began::of(view, now_us),
+            began_at: Began::of(view, now_us, self.alone_us),
             acts_first,
             early: None,
             for_them,
@@ -7123,6 +7135,10 @@ impl Stream {
             self.finding = None;
             self.let_fitting_go("nothing known now");
             self.waiting = None;
+        }
+        if self.gathers(view) {
+            let from = self.alone_us.map_or(now_us, |(from, _)| from);
+            self.alone_us = Some((from, now_us));
         }
         // A bang in an empty room is gathered with the rest ([`Self::gathers`]).
         let gathered = self.gathers(view) && only_heard(&fresh.begun_by);
@@ -7768,6 +7784,10 @@ impl Stream {
                                     .begun(running.began_at),
                                 new,
                             );
+                            // What came while it ran waits for the next.
+                            self.alone_us = (self.alone_us)
+                                .filter(|(_, until)| *until > running.at_us)
+                                .map(|(from, until)| (from.max(running.at_us), until));
                             if noted_before_left {
                                 self.conversation.lets_go_of_notes();
                             }
@@ -8908,6 +8928,7 @@ mod stream_state {
         let began = Began {
             at_us: 1_000_000 * 1_000_000,
             day_s: 9 * 3_600 + 30,
+            alone: (0, u64::MAX),
         };
         let ago = |before_s: u64| began.minute_of((1_000_000 - before_s) * 1_000_000);
         for (before_s, says) in [
@@ -8922,6 +8943,11 @@ mod stream_state {
         ] {
             assert_eq!(ago(before_s).as_deref(), says, "{before_s} s");
         }
+        let alone = (900_000 * 1_000_000, 990_000 * 1_000_000);
+        let began = Began { alone, ..began };
+        let says = |at_s: u64| began.minute_of(at_s * 1_000_000).is_some();
+        assert!(says(900_000) && says(990_000));
+        assert!(!says(899_999) && !says(990_001), "with somebody there");
     }
 
     #[test]
