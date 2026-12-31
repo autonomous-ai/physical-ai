@@ -86,6 +86,7 @@
 /run/pai-services/tools	move	calls
 /run/pai-services/tools/call.sock	move	calls
 /run/pai-setup-change	own	a folder
+/run/pai-setup-change/arm-loose	own	the setup helper's mark that the arm may be in somebody's hands, for pai-body.service's condition alone (asked of the PM on #13226)
 /run/pai-setup-change/change.sock	keep	a root helper's socket (setup change)
 /run/pai-setup-keys	own	a folder
 /run/pai-setup-keys/keys.sock	keep	a root helper's socket (keys setup)

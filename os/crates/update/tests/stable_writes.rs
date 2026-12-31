@@ -1382,6 +1382,34 @@ const EDITED: &[(&str, &str, &str)] = &[
         "#  Both words are taken only from pai-voice.service, as the kernel names each message's sender.\n",
         "#  Both words are taken only from pai-gate.service, as the kernel names each message's sender.\n",
     ),
+    // The arm calibrated from the app (#13226): done by the helper for changes, and no body while the arm may be in
+    // somebody's hands.
+    (
+        "product/pai-setup-change@.service",
+        "# answered first, then pai.target restarted (this instance is not part of it) or pai-setup\n\
+         # shutdown started.\n",
+        "# answered first, then pai.target restarted (this instance is not part of it) or pai-setup\n\
+         # shutdown started.\n\
+         # And the arm calibrated from the app (#13226, \"The arm calibrated from the app\"), minutes long: under\n\
+         # lamp-update's lock pai-body stops, its own tool sets the zeros that read wrong, as the body's user, and\n\
+         # pai-body starts again. While the arm may be in somebody's hands, /run/pai-setup-change/arm-loose holds\n\
+         # pai-body.service back. By hand each step is said through pai-act.\n",
+    ),
+    (
+        "product/pai-setup-change@.service",
+        "ReadWritePaths=/etc /run/pai-bus -/var/lib/lampos-update -/var/lib/pai/consent -/var/lib/pai/light\n",
+        "# The arm's calibration (#13226): the body's own lock on the servo port, and arm-loose.\n\
+         ReadWritePaths=/etc /run/pai-bus -/var/lib/lampos-update -/var/lib/pai/consent -/var/lib/pai/light\n\
+         ReadWritePaths=-/run/pai-locks -/run/pai-setup-change\n",
+    ),
+    (
+        "product/pai-body.service",
+        "ConditionPathExists=/var/lib/pai-setup/done\n",
+        "ConditionPathExists=/var/lib/pai-setup/done\n\
+         # Nor while its arm may be in somebody's hands: a calibration from the app was cut short (#13226,\n\
+         # lampOS/docs/setup.md, \"The arm calibrated from the app\"). A lamp started anew has no such mark.\n\
+         ConditionPathExists=!/run/pai-setup-change/arm-loose\n",
+    ),
 ];
 
 // `text` with each `(old, new)` made, each `old` found exactly once.

@@ -422,18 +422,21 @@ impl ActAskReply {
         pai_bus::Writer::new(Self::PARTS[2], "root"),
         pai_bus::Writer::new(Self::PARTS[3], "root"),
         pai_bus::Writer::new(Self::PARTS[4], "root"),
+        pai_bus::Writer::new(Self::PARTS[5], "root"),
         // As a person's Update now is about to start the lamp again.
         pai_bus::Writer::new(Self::UPDATER, "root"),
         // The eyes' promise: what they look for, said before they look.
         pai_bus::Writer::new("pai-seen.service", "pai"),
     ];
-    /// Set-up's own: a changed Wi-Fi, the hotspot, the pinhole, the wipe and the shutdown.
-    pub const PARTS: [&str; 5] = [
+    /// Set-up's own: a changed Wi-Fi, the hotspot, the pinhole, the wipe, the shutdown and the changes after it, the arm
+    /// calibrated by hand among them.
+    pub const PARTS: [&str; 6] = [
         "pai-setup-wifi@.service",
         "pai-setup-recover.service",
         "pai-setup-reset.service",
         "pai-setup-wipe.service",
         "lamp-setup-shutdown.service",
+        "pai-setup-change@.service",
     ];
     pub const UPDATER: &str = "lamp-update.service";
     const TALKER: &str = "pai-mind.service";

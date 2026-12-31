@@ -1098,6 +1098,17 @@ pub fn reply_sent(out: &mut impl io::Write, reply: &Value) -> bool {
     writeln!(out, "{reply}").is_ok() && out.flush().is_ok()
 }
 
+/// The asker's one line, read a byte at a time: what follows it is another reader's, the tool's that calibrates the arm
+/// ([`crate::arm`]).
+pub fn asked_line(from: &mut impl io::Read) -> io::Result<String> {
+    let mut line = Vec::new();
+    let mut byte = [0];
+    while line.len() <= LINE_MOST && line.last() != Some(&b'\n') && from.read(&mut byte)? == 1 {
+        line.push(byte[0]);
+    }
+    String::from_utf8(line).map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
+}
+
 /// What the mind (`keys::MIND_UNIT`) may ask the helper: the person's town gone, exactly as the
 /// app sends it for none, and the kept logs gone. It can't set a town.
 pub fn mind_asker_may(line: &str) -> bool {

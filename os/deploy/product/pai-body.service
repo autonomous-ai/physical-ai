@@ -14,6 +14,9 @@ ConditionPathExists=|/etc/pai/parts/body
 PartOf=pai.target
 # Not before setup has finished (#806). The target's own condition holds back none of its parts.
 ConditionPathExists=/var/lib/pai-setup/done
+# Nor while its arm may be in somebody's hands: a calibration from the app was cut short (#13226,
+# lampOS/docs/setup.md, "The arm calibrated from the app"). A lamp started anew has no such mark.
+ConditionPathExists=!/run/pai-setup-change/arm-loose
 After=pai-speak.service
 StartLimitIntervalSec=600
 StartLimitBurst=3

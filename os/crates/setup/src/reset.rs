@@ -1575,7 +1575,11 @@ impl Effects for System {
         for folder in VOLATILE {
             wipe(&under_system_root(folder))?;
         }
-        Ok(())
+        // Whoever held the arm loose has pressed the reset since (#13226).
+        match fs::remove_file(under_system_root(crate::arm::LOOSE)) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+            _ => Ok(()),
+        }
     }
     fn forget(&mut self, argv: &[String]) -> io::Result<()> {
         run_within(argv, crate::wifi::QUERY_TIMEOUT)

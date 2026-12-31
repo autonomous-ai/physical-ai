@@ -78,6 +78,11 @@ usage: pai-setup COMMAND [OPTIONS]
       The app's restart and shutdown too (#2193, #3697), refused while an
       update installs: answered first, then pai.target is restarted once
       the voice rests (45 s at most), or `shutdown` is started.
+      And the arm calibrated from the app (#13226), which takes minutes: one
+      line a step, and the lines \"finish\" and \"cancel\" in. Under the
+      updater's lock the body stops, its own tool does it (pai-body-measure
+      calibrate), and the body starts again, except while the arm may be in
+      somebody's hands. By hand each step is said aloud.
       Without --enable every request is refused.
   forget-journal
       Remove the logs the image keeps past a restart, with their links, and
@@ -755,8 +760,9 @@ fn recover(config: pai_setup::serve::Config) -> Result<bool, Box<dyn std::error:
 /// `change`: one request from `pai-cloud`, on the socket systemd hands
 /// over as standard input and output (`pai-setup-change@.service`).
 fn change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::error::Error>> {
-    use pai_setup::change;
-    use std::io::{BufRead, Write};
+    use pai_setup::{arm, change};
+    use std::io::Write;
+    use std::os::fd::AsFd;
     let (mut options, enabled) = options(given)?;
     let config_path = PathBuf::from(options.remove("--config").ok_or("--config is required")?);
     let bus_root = options.remove("--bus-root");
@@ -781,11 +787,9 @@ fn change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::erro
         );
         return Ok(true);
     }
-    let mut line = String::new();
-    io::stdin()
-        .lock()
-        .take(change::LINE_MOST as u64 + 1)
-        .read_line(&mut line)?;
+    // Not by the buffered standard input, which reads ahead of the line.
+    let mut asked = File::from(io::stdin().as_fd().try_clone_to_owned()?);
+    let line = change::asked_line(&mut asked)?;
     if turn_off_only && !change::turn_off_asker_may(&line) {
         let mut out = io::stdout().lock();
         writeln!(out, "{}", serde_json::json!({"refused": NOT_THE_CLOUD}))?;
@@ -876,6 +880,16 @@ fn change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::erro
                 Ok(true)
             }
         };
+    }
+    if let Some(way) = arm::Way::of(&line) {
+        let bus = match bus_root {
+            Some(root) => Bus::new(root),
+            None => Bus::from_environment(),
+        };
+        let bus = bus.inspect_err(|why| eprintln!("pai-setup: change: no bus: {why}"));
+        eprintln!("pai-setup: change: the arm's calibration asked: {way:?}");
+        arm::run(way, enabled, &mut arm::Lamp::named(host_name(), bus.ok()));
+        return Ok(true);
     }
     // The consent folder's revisions in place before anything (#5500).
     if enabled && let Err(why) = change::consent_boundary(&config) {

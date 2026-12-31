@@ -2,8 +2,9 @@
 //!
 //! Opening an unqualified USB adapter can change modem lines in the kernel.
 //! No modem, break or reset operations exist. Torque is written only by the
-//! body's own code: [`run_body`], and [`let_go_once`] (off, to a lamp found
-//! down, before the power goes, #3697). The
+//! body's own code: [`run_body`], [`let_go_once`] (off, to a lamp found
+//! down, before the power goes, #3697), and [`zero_once`] (off, before a
+//! person moves the joints, #13226), which sets a joint's zero too. The
 //! separate motion adapter exposes only the guarded finite position-control API.
 //! All deadlines are observed between syscalls, not kernel preemption guarantees.
 
@@ -433,6 +434,60 @@ pub fn let_go_once(
     port.cleanup = owner.finish(origin, false);
     port.elapsed_us = micros(origin);
     LetGoResult { port, let_go }
+}
+
+/// How the servo port was taken and given back around one calibration, and
+/// what became of it (`crate::body::zero`).
+#[derive(Debug, Serialize)]
+pub struct ZeroResult {
+    pub port: InspectionResult,
+    pub end: Option<crate::body::zero::End>,
+}
+
+/// Own the servo port once, after the body has stopped, and set the arm's
+/// zero again (#13226, [`crate::body::zero`]): torque off on all five, and the
+/// zero of the joints that read wrong. Nothing moves.
+#[must_use]
+pub fn zero_once(
+    config: &InspectionConfig,
+    folded: crate::body::zero::Folded,
+    way: crate::body::zero::Way,
+    lay: Option<[u16; 2]>,
+    word: &mut dyn FnMut() -> Option<crate::body::zero::Word>,
+    say: &mut dyn FnMut(crate::body::zero::Said),
+    mut cancelled: impl FnMut() -> io::Result<bool>,
+) -> ZeroResult {
+    let origin = Instant::now();
+    let mut port = empty_result(config);
+    let mut owner = Owner::default();
+    let mut end = None;
+    match owner.prepare(config, None, &mut port, origin, &mut cancelled) {
+        Ok(()) => {
+            port.prepared_us = Some(micros(origin));
+            let mut runtime = HostRuntime {
+                origin,
+                cancelled: &mut cancelled,
+                recovery_inhibited: None,
+                notify: None,
+            };
+            let mut io = LinuxPort {
+                fd: owner.fd.as_ref().expect("prepared tty"),
+            };
+            end = Some(crate::body::zero::run(
+                &mut io,
+                &mut runtime,
+                folded,
+                way,
+                lay,
+                word,
+                say,
+            ));
+        }
+        Err(error) => port.preparation_error = Some(error),
+    }
+    port.cleanup = owner.finish(origin, false);
+    port.elapsed_us = micros(origin);
+    ZeroResult { port, end }
 }
 
 fn inspect_once_with(

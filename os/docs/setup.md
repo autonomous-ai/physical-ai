@@ -1394,6 +1394,60 @@ the fixed folder. The earlier Software V2 checks (`crates/voice/src/say.rs`,
 sound, one not provisioned is refused with why, and only known names are taken.
 Not run on a lamp.
 
+## The arm calibrated from the app (#13226)
+
+For a lamp whose servos are fine and whose stored zero doesn't fit the arm any
+more: it reads its folded arm as bent back too far, so the body asks for an arm
+that lies folded to be folded, and never starts. "Calibrate arm" in the app's
+Lamp health sets that right (`arm.calibrate.start`, `cloud.md`), without a
+computer.
+
+**Root's helper is the one for changes after setup** (`pai-setup change` on
+`pai-setup-change.socket`, above; the calibration in `crates/setup/src/arm.rs`),
+so there is no new way in: only `pai-cloud` may ask, one unit for each
+connection, and one that outlives `pai-cloud`. One line in, `{"arm": "quick" |
+"calibrate"}`, then the app's `finish` and `cancel`, a line each; one JSON line
+out for each step, as `cloud.md` lists them. The app is offered the button only
+on a lamp with an arm (`/etc/pai/parts/body`) and its own `lamp.env`.
+
+1. **lamp-update's lock,** kept to the end: no round, and no restart or
+   shutdown from the app, starts or stops the body meanwhile. Waited for 12 s,
+   and refused while an update installs. It makes the calibration one at a time,
+   too.
+2. `pai-body` stops, and folds as it does.
+3. The body's own tool does the rest as the body's user, `pai-body-measure
+   calibrate` ([body.md](body.md), "The arm's zero"). It reads `finish` and
+   `cancel` from the app's own line. That the line ends is neither: the app may
+   be closed while the arm is in somebody's hands, and the tool then waits
+   until its 15 minutes are up.
+4. `pai-body` starts again, **but never while the arm may be in somebody's
+   hands.** With a wrong zero an arm held upright can read as folded, and the
+   body would swing it from there. So before its joints let go,
+   `/run/pai-setup-change/arm-loose` keeps where the arm lies (`SHOULDER,ELBOW`),
+   and `pai-body.service` doesn't start while it is there, whoever asks: this
+   helper, the updater, or the servo port that comes back. It goes once the tool
+   has seen the lamp lie folded and still: by hand at a good end, and on a later
+   quick run where the arm lies as it lay then or lower, whatever it reads.
+   Cancelled, refused or cut short, the arm stays loose until such a calibration,
+   or until the lamp is started anew or reset: neither leaves the file. Cancelled
+   before the word `loose` with the arm still lying there, the body starts again. A
+   helper killed in a quick run leaves the body off, as any stopped part: the app's
+   restart brings it back.
+5. After a zero was set: `starting`, and `up` once the body has run for 8 s
+   without asking for a hand (`body/hand`), within 150 s; else `refused`, which
+   says that the number is set all the same.
+
+**By hand each step is said aloud,** in the lamp's language
+(`crates/setup/src/arm/lines.rs`), since both hands are on the lamp then: which
+joint is done, which are left, what to put right. The lines are asked of
+`pai-act` as a part's own (`part:arm`), one after the other, and only the newest
+waits: a step of a while ago needs no words any more. The quick way is silent.
+
+Tests: the helper's order on a lamp of paper (`arm::tests`), `every_language_has_every_line`,
+and the tool against five pretend servos (`body::zero::tests`). **Not run on a
+lamp yet.** The languages other than English have not been read by anyone who
+speaks them at home.
+
 ## On a lamp
 
 For a builder with a lamp other than lamp-4ace (#806 asks for one), from #817's

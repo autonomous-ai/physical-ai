@@ -7,6 +7,10 @@
 # follow them on consent/state, said by pai-setup-settings.service. The app's restart and shutdown too (#2193, #3697):
 # answered first, then pai.target restarted (this instance is not part of it) or pai-setup
 # shutdown started.
+# And the arm calibrated from the app (#13226, "The arm calibrated from the app"), minutes long: under
+# lamp-update's lock pai-body stops, its own tool sets the zeros that read wrong, as the body's user, and
+# pai-body starts again. While the arm may be in somebody's hands, /run/pai-setup-change/arm-loose holds
+# pai-body.service back. By hand each step is said through pai-act.
 [Unit]
 Description=lampOS changes after setup: one change
 CollectMode=inactive-or-failed
@@ -36,7 +40,9 @@ ProtectSystem=strict
 # and room sounds yeses from the app (#5500, root:lampos 0640 in the 0750 folder pai.conf makes),
 # which pai-setup-settings.service says on consent/state; the privacy light's look
 # from the app (#8696, root's 0600 in the 0700 light folder pai.conf makes), only from pai-cloud.
+# The arm's calibration (#13226): the body's own lock on the servo port, and arm-loose.
 ReadWritePaths=/etc /run/pai-bus -/var/lib/lampos-update -/var/lib/pai/consent -/var/lib/pai/light
+ReadWritePaths=-/run/pai-locks -/run/pai-setup-change
 ProtectHome=yes
 PrivateTmp=yes
 PrivateNetwork=yes
