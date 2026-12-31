@@ -570,9 +570,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
-          # Cargo and packaging; a program of its own; the crates whose own-harness tests run there; CI.
+          # Cargo and packaging; a program of its own; the crates whose own-harness tests run there, the updater's publication rehearsal among them (#13258); CI.
           DUE: >-
-            (^|/)(Cargo\.(toml|lock)|build\.rs)$|^os/(deploy|\.cargo)/|^os/tools/(unit-smoke/|package-binaries)|^os/crates/[^/]+/src/bin/|^os/crates/(ipc|turn-end-wire)/|^\.github/(workflows/lampos-arm64\.yml$|scripts/)
+            (^|/)(Cargo\.(toml|lock)|build\.rs)$|^os/(deploy|\.cargo)/|^os/tools/(unit-smoke/|package-binaries)|^os/crates/[^/]+/src/bin/|^os/crates/(ipc|turn-end-wire|update)/|^\.github/(workflows/lampos-arm64\.yml$|scripts/)
         run: |
           # A list that can't be read builds it.
           files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100" \

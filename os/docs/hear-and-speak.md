@@ -29,7 +29,7 @@ It says what it is given, at once, stops when told, and tells what was heard.
 |---|---|
 | `speak/say` (it serves it; `pai-act` asks, and `pai-mind` with the words of a talk `pai-act` gave its turn; nobody else may) | The words: a line, a talk in pieces as they are written, with marks, or a recording by its file. What a skill, a paired computer, set-up, the eyes or the app has to say comes through `pai-act` |
 | `gate/hold`, scope `speak` or `all` | The gate says no: it ends its words and takes none |
-| `gate/may_say` | What it may say (0.367). `nothing`: a mute or a closed slide. `set`: put to sleep, only what a person set to sound at its time, an alarm, a timer, a reminder, and a warning. What was asked before `ends_before_us` ends (`shut`), whoever's words they are. For as long as it stands, all that is kept silent is so by `person`; without it, in a fault, by `pai-gate`; words the mind takes back for a "stop" or a "wait" are that person's too, when that is here before the gate's stop; in a fault there is none, and what sounds goes to its end. It stands until the gate says otherwise, also for what is asked after it: a recording or a sound of its own never begins either |
+| `gate/may_say` | What it may say (0.367). `nothing`: a mute or a closed slide. `set`: put to sleep, only what a person set to sound at its time, an alarm, a timer, a reminder, and a warning. What was asked before `ends_before_us` ends (`shut`), whoever's words they are. For as long as it stands, all that is kept silent is so by `person`; without it, in a fault, by `pai-gate`; words the mind takes back for a "stop" or a "wait" are that person's too, when that is here before the gate's stop, and end there and then: nothing more of them sounds before the gate's stop is read (Nova 31 Dec, E2 k3#1); in a fault there is none, and what sounds goes to its end. It stands until the gate says otherwise, also for what is asked after it: a recording or a sound of its own never begins either |
 | `act/request`, a stop, from `pai-gate` | Somebody said or pressed stop, or laid a hand on its head while it speaks: it ends its words |
 | `hearing/turn` | Somebody begins a line: the connection to its voice is opened, and from then on it is silent, until it is known what the line was. A line without words was nothing, and it goes on |
 | `call/verdict` | Whom that line was for. For the lamp: its words are over, and the mind answers; until that is heard it thinks. For somebody else: it goes on, and begins the sentence that was broken off once more ([0.476](contract/0.476.md)) A call that isn't settled holds what it was saying, in each part of a parted line. If the bus says that a verdict was lost before this one (`gap`), or that another mind sends it than before, it waits for none of those before: that may have been the last word on it. A mind that wasn't there before never heard a line that was over by then, so what stood still for one goes on as soon as the bus lists it, though nobody speaks any more. A word lost on the way is taken from `world/state`, where `pai-world` keeps it with the line (`happened`), once a second |
@@ -135,17 +135,17 @@ owed and with the answer itself, and has no memory of its own: a newer line said
 behind an answer that was over before the verdict came nothing is owed. The mind offers what rings again behind it. What ends says `user_interrupted`, as by any line, and nothing here tells more. Where
 that verdict is lost, `world/state` tells the line once a second, and `in_need_us` with it: what rings then ends as well.
 
-**How an answer is cut** (`cut.rs`). Each piece is made into sound by itself, two at a time. A piece ends with its sentence. Only the
-first may end sooner, behind its fourth word, so that it is heard while the rest is written. The words behind it are held until
-their sentence ends, or until their writer says that they are whole for now (`whole_so_far`, [0.554](contract/0.554.md)): it stops to look
-something up, and "Let me check the weather" is said to its end meanwhile. Until 30 December "weather" waited for the find: 19 of 21
-silences in the middle of a sentence, in 460 answers of one night on a real lamp (#13196).
+**How an answer is cut** (`cut.rs`). Each piece is made into sound by itself, two at a time, and ends with its sentence, the first
+too (#13228). Until 30 December the first ended behind its fourth word, to be heard sooner, and what came late behind it broke the
+sentence. What isn't a whole sentence yet is held until it ends, or until its writer says that the words are whole for now
+(`whole_so_far`, [0.554](contract/0.554.md)): it stops to look something up, and "Let me check the weather" is said to its end meanwhile.
+Until 30 December "weather" waited for the find: 19 of 21 silences in the middle of a sentence, in 460 answers of one night on a real
+lamp (#13196).
 
 **A voice that breaks off within a sentence** ends the answer as failed. What had come of that sentence is still said, and what they
 heard of it is told (`heard`, `voice/line`), so `pai-mind` says that the rest is lost, and not that it has no answer. A sentence that
 broke off before its turn isn't said at all.
-
-**A piece that comes late** leaves a pause, as the sentence before it has ended. If the talk's writer is gone, its end
+**A piece that comes late** leaves a pause, as the sentence before it has ended. A later sentence begins only once all its sound is here, or 2 s of it (`NEXT_LEAD`): its service sends it in bursts, and one begun on its first burst broke off inside a word while the rest came (#13224). The first words after a timer's or reminder's ring are such a later sentence too, so they may follow the ring after a breath. If the talk's writer is gone, its end
 is told as failed.
 
 **The relay's nearer server:** while `pai-cloud` names one, the lamp's own voice is asked there, in the same voice and

@@ -52,7 +52,7 @@ No fixed bus service or action called.
 
 - Start in [`os/crates/sound/src/main.rs`](../../../os/crates/sound/src/main.rs).
 - **On a lamp:** `os/deploy/product/pai-sound.service`
-- **Tests:** beside the code and in `os/crates/sound/tests/as_it_was.rs`
+- **Tests:** beside the code and in `os/crates/sound/tests/as_it_was.rs`, `os/crates/sound/tests/full_log.rs`
 - From `os/` run `cargo test --locked -p pai-sound`.
 - **Scenes that check a topic it writes:** `act-two-marks`, `light-at-its-lowest`, `skill-light-out`, `story-due`, `story-talked-into`, `task-long-talk`, `thought-acts-first`, `thought-gave-way`, `thought-no-room`, `thought-pale`
 
