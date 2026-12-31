@@ -1,15 +1,15 @@
 //! What the app is shown of the lamp, as `world/state` has it (the product owner, 31 December, #13331: one source of truth for all programs). **The world says it**
-//! ([`Fact::known`]). A part's own topic is asked only for as long as the world says nothing of it, as while `pai-world` begins anew: nobody's word then is no "not
-//! muted", and no lamp that was never set up.
+//! ([`Fact::known`]). A part's own topic is asked only for as long as the world says nothing of it, as while `pai-world` begins anew: nobody's word then is no lamp
+//! that was never set up.
 //!
-//! The person's light isn't among them: the app builds its next change on it, and the "try" page asks whether it changed since it was opened. For that the ring's own
-//! word is needed, in its order: a world that is one word behind and catches up looks like a change (Rooms A, #13331).
+//! The person's light and the mute aren't among them: the app changes both and looks at them right after, builds its next light on the last one, and the "try" page
+//! asks whether the light changed since it was opened. For that the ring's and the gate's own word is needed, in its order: a world that is one word behind would show
+//! somebody who has just unmuted it "muted", or take its catching up for a change (Rooms A and Reviewer 6, 31 December).
 //!
 //! Two are still held beside their source for one build ([`Fact::beside`]): there the source decides, and the journal says once whether the two agree.
 use pai_bus::{Bus, StampClock};
 use pai_msgs::{
-    ActNow, AirState, SaidAt, SetupMeeting, Voice, VoiceMute, VoiceState, WorldNow, WorldState,
-    WorldView,
+    ActNow, AirState, SaidAt, SetupMeeting, Voice, VoiceState, WorldNow, WorldState, WorldView,
 };
 use std::collections::BTreeMap;
 use std::sync::Mutex;
@@ -48,13 +48,6 @@ pub const AIR: Fact<SaidAt<AirState>> = Fact {
         })
     },
     world: |world| now(world)?.air.clone(),
-};
-
-/// The mute as the gate said it last, also of a gate that is gone.
-pub const MUTE: Fact<VoiceMute> = Fact {
-    name: "the mute",
-    source: |bus| bus.latest(VoiceMute::GATE_TOPIC).ok()??.parse().ok(),
-    world: |world| world.signals.as_ref()?.mute,
 };
 
 /// Whether a dance has the head now, for the page that waits until it is over. Without anybody to say what the lamp does, nobody knows.
@@ -171,7 +164,6 @@ mod tests {
     /// The parts' own words, each as its writer says it.
     const MET: &str = r#"{"began_ms": 1, "ended_ms": 9, "greeted_ms": 2, "seen_ms": 2, "face_ms": 4, "petted_ms": 3, "called_ms": 5, "updating": false}"#;
     const AIR_SAID: &str = r#"{"pm1_0": 1.5, "pm2_5": 3.0, "pm4_0": 4.0, "pm10": 5.0, "humidity": 41.0, "temperature": 30.0, "co2_ppm": 700, "feel": "fresh"}"#;
-    const MUTED: &str = r#"{"muted": true, "muted_by": "button"}"#;
 
     const DANCING: &str = r#"{"head": {"now": {"id": "a2", "from": "talk", "what": "music_jazz", "since_us": 1}, "waiting": []},
         "voice": {"now": null, "waiting": []}, "skills": {"now": null, "waiting": []}}"#;
@@ -194,8 +186,7 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let bus = Bus::new(folder.path()).unwrap();
         assert!(MEETING.known(Some(&bus)).is_none());
-        assert!(AIR.known(Some(&bus)).is_none() && MUTE.known(Some(&bus)).is_none());
-        assert!(MUTE.known(None).is_none());
+        assert!(AIR.known(Some(&bus)).is_none() && AIR.known(None).is_none());
         say(
             &bus,
             SetupMeeting::TOPIC,
@@ -208,12 +199,6 @@ mod tests {
             &AirState::declaration(),
             &of(AIR_SAID),
         );
-        say(
-            &bus,
-            VoiceMute::GATE_TOPIC,
-            &VoiceMute::declaration(),
-            &of(MUTED),
-        );
         let told = |view: &WorldView| {
             say(
                 &bus,
@@ -225,21 +210,16 @@ mod tests {
         let shown = || {
             let bus = Some(&bus);
             let air = AIR.known(bus).unwrap();
-            (
-                MEETING.known(bus).unwrap().ended_ms,
-                air.it.pm10,
-                MUTE.known(bus).unwrap().muted,
-            )
+            (MEETING.known(bus).unwrap().ended_ms, air.it.pm10)
         };
-        let by_their_topics = (Some(9), Some(5.0), true);
+        let by_their_topics = (Some(9), Some(5.0));
         assert_eq!(shown(), by_their_topics);
-        // A world that has just begun has none of it yet: no lamp without a mute or a first start.
+        // A world that has just begun has none of it yet: no lamp without a first start.
         let mut view = pai_world::World::new().view(5_000_000, false);
         told(&view);
         assert_eq!(shown(), by_their_topics);
 
         let signals = view.signals.as_mut().unwrap();
-        signals.mute = Some(of(r#"{"muted": false}"#));
         signals.now.meeting = Some(SetupMeeting {
             ended_ms: Some(7),
             ..of(MET)
@@ -252,7 +232,7 @@ mod tests {
             },
         });
         told(&view);
-        assert_eq!(shown(), (Some(7), Some(6.0), false));
+        assert_eq!(shown(), (Some(7), Some(6.0)));
         assert_eq!(AIR.known(Some(&bus)).unwrap().at_us, 5_000_000);
     }
 
