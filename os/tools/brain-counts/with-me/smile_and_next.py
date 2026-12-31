@@ -24,18 +24,19 @@ import real_talk  # noqa: E402
 import with_me  # noqa: E402
 from what_it_sees import moment_of  # noqa: E402
 
-EVERY, LATE, LATEST, GAP = 10_000, 1_500, 5_000, 30_000
+EVERY, LATE, LATEST, GAP, MINUTE = 10_000, 1_500, 5_000, 30_000, 60_000
 HAPPENS = ("arrived", "laughed", "sudden_sound")
 
 
 def asked(folder, since, until):
-    """When it asked how somebody seems, and when a thought was asked."""
+    """When it asked how somebody seems, and when a thought was asked: that a minute longer, as what happened at the end of the hour has its thought behind it (dev.sh, 8240783037)."""
     faces, thoughts = [], []
     for row in with_me.rows(folder):
-        if row.get("what") != "asked" or not since <= row["at_ms"] < until:
+        if row.get("what") != "asked" or not since <= row["at_ms"] < until + MINUTE:
             continue
         if str(row.get("id", "")).endswith("-face"):
-            faces.append(row["at_ms"])
+            if row["at_ms"] < until:
+                faces.append(row["at_ms"])
         elif row.get("by") == "stream" and with_me.of(row, "facts", "round") == 1 and with_me.of(row, "facts", "cause") in ("clock", "change"):
             # Whatever began it, it is told what has happened.
             thoughts.append(row["at_ms"])
@@ -84,16 +85,18 @@ def turns(spells, faces):
     return might, skipped, longest
 
 
-def waited(happened, thoughts, rounds):
-    """[(ms until its thought, whether a look round was under way)] of each thing that happened; None where none began within a minute. Two within a second are one: they have one thought."""
+def waited(happened, thoughts, rounds, known):
+    """[(ms until its thought, whether a look round was under way)] of each thing that happened; None where none began within a minute. Two within a second are one: they have one thought.
+    Left out where nobody knows: none was seen, and the record ends at `known`, before the five seconds were over."""
     out, last = [], None
     for at in sorted(happened):
         if last is not None and at - last < 1_000:
             continue
         last = at
-        first = next((one for one in thoughts if one >= at), None)
-        late = first - at if first is not None and first - at <= 60_000 else None
-        out.append((late, any(begin < (first or at + 60_000) and end > at for begin, end in rounds)))
+        first = next((one for one in thoughts if at <= one <= at + MINUTE), None)
+        if first is None and known - at < LATEST:
+            continue
+        out.append((None if first is None else first - at, any(begin < (first or at + MINUTE) and end > at for begin, end in rounds)))
     return out
 
 
@@ -110,7 +113,7 @@ def look_rounds(told):
     return out + [(at, at + 15_000) for at in begun.values()]
 
 
-def tell(worlds, faces, thoughts, happened, rounds, until):
+def tell(worlds, faces, thoughts, happened, rounds, known, until):
     if not worlds:
         return "NOT COUNTED: no `world/state` in that time"
     spells = near(worlds, until)
@@ -118,7 +121,7 @@ def tell(worlds, faces, thoughts, happened, rounds, until):
     print(f"1. somebody near for {sum(end - begin for begin, end in spells) / 60_000:.1f} min; asked {len(faces)} times; turns {might}, skipped {skipped}, {100 * skipped / max(1, might):.0f} of 100; the longest time without {longest:.0f} s")
     verdict = "no verdict, under twenty turns" if might < 20 else "WORTH A MEND" if 4 * skipped >= might else "not worth one"
     print(f"   **{verdict}**")
-    each = waited(happened, thoughts, rounds)
+    each = waited(happened, thoughts, rounds, known)
     late = sorted(one for one, _ in each if one is not None)
     over = [(one, under) for one, under in each if one is None or one > LATEST]
     held = "no verdict, under ten" if len(each) < 10 else "WORTH A MEND" if 10 * len(over) >= len(each) else "not worth one"
@@ -143,7 +146,11 @@ def test():
         spells = [(0, 10_000), (11_000, last * 1_000)]
         times = [0, *(at * 1_000 for n, at in enumerate(range(11, last, 10)) if n not in {17 - k for k in asks})]
         assert turns(spells, times)[:2] == right, (last, asks, turns(spells, times))
-    assert waited([0, 500, 100_000, 200_000, 300_000], [800, 112_000, 201_000], [(99_000, 111_000)]) == [(800, False), (12_000, True), (1_000, False), (None, False)]
+    far = 10**9
+    assert waited([0, 500, 100_000, 200_000, 300_000], [800, 112_000, 201_000], [(99_000, 111_000)], far) == [(800, False), (12_000, True), (1_000, False), (None, False)]
+    # A look round behind the minute held nothing, whether a thought came at last or not; and where the record ends too soon nobody knows.
+    assert waited([0], [90_000], [(70_000, 80_000)], far) == waited([0], [], [(70_000, 80_000)], far) == [(None, False)]
+    assert waited([0], [], [], 4_999) == [] and waited([0], [], [], 5_000) == [(None, False)] and waited([0], [2_000], [], 2_000) == [(2_000, False)]
     assert look_rounds([(0, {"id": "a-1", "what": "scanning", "status": "waits"}), (1, {"id": "a-1", "what": "scanning", "status": "started"}), (2, {"id": "a-2", "what": "nod", "status": "started"}), (9, {"id": "a-1", "what": "scanning", "status": "did"})]) == [(1, 9)]
     base = 1_800_000_000_000
     with tempfile.TemporaryDirectory() as folder:
@@ -152,18 +159,26 @@ def test():
         pathlib.Path(folder, "day.1.jsonl").write_text("\n".join(map(json.dumps, rows)))
         assert asked(folder, base, base + 600_000) == ([base], [base + 3_000])
         bus = pathlib.Path(folder, "bus.jsonl")
-        rows = [("world/state", at, one) for at, one in still] + [("world/events", 1_000 + 60_000 * n, {"kind": "arrived"}) for n in range(9)] + [("world/events", 2_500, {"kind": "said"}), ("world/events", 580_000, {"kind": "laughed"})]
-        bus.write_text("\n".join(json.dumps({"t": topic, "at": base + at, "b": one}) for topic, at, one in rows))
+        its = [("world/state", at, one) for at, one in still] + [("world/events", 1_000 + 60_000 * n, {"kind": "arrived"}) for n in range(9)] + [("world/events", 2_500, {"kind": "said"}), ("world/events", 580_000, {"kind": "laughed"})]
+        bus.write_text("\n".join(json.dumps({"t": topic, "at": base + at, "b": one}) for topic, at, one in its))
+        # `laughed` stands 20 s before the end of the hour, and nothing is known behind it.
         assert tell(*read(folder, [str(bus)], base, base + 600_000)) == ("WORTH A MEND", 60, 59, "WORTH A MEND", 10, 9)
+        # One second before the end, its thought one second behind it: in time, by the same recording.
+        late = [{**rows[1], "id": f"run-{n + 10}", "at_ms": base + 1_100 + 60_000 * n} for n in range(9)] + [{**rows[1], "id": "run-30", "at_ms": base + 601_000}]
+        pathlib.Path(folder, "day.1.jsonl").write_text("\n".join(map(json.dumps, late)))
+        its = [("world/state", at, one) for at, one in [*still, (640_000, world(1))]] + [("world/events", 1_000 + 60_000 * n, {"kind": "arrived"}) for n in range(9)] + [("world/events", 599_000, {"kind": "arrived"}), ("world/events", 600_000, {"kind": "arrived"})]
+        bus.write_text("\n".join(json.dumps({"t": topic, "at": base + at, "b": one}) for topic, at, one in its))
+        assert tell(*read(folder, [str(bus)], base, base + 600_000))[3:] == ("not worth one", 10, 0)
     print("test: green")
 
 
 def read(folder, files, since, until):
     real_talk.WANTED = ("world/state", "world/events", "act/progress")
-    rows = sorted(((at, topic, body) for name in files for at, topic, body in real_talk.rows(name) if since <= at < until), key=lambda one: one[0])
-    of = lambda topic: [(at, body) for at, one, body in rows if one == topic]  # noqa: E731
+    rows = sorted(((at, topic, body) for name in files for at, topic, body in real_talk.rows(name) if since <= at < until + MINUTE), key=lambda one: one[0])
+    of = lambda topic, end=until: [(at, body) for at, one, body in rows if one == topic and at < end]  # noqa: E731
     happened = [at for at, one in of("world/events") if one.get("kind") in HAPPENS]
-    return of("world/state"), *asked(folder, since, until), happened, look_rounds(of("act/progress")), until
+    known = rows[-1][0] if rows else since
+    return of("world/state"), *asked(folder, since, until), happened, look_rounds(of("act/progress", until + MINUTE)), known, until
 
 
 if __name__ == "__main__":
