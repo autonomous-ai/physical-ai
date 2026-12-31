@@ -25,6 +25,15 @@ pub enum Told {
 /// What of a verdict makes it another one.
 type Judged = (Called, Option<SaidTo>, Option<CallKind>, bool);
 
+fn judged(verdict: &CallVerdict) -> Judged {
+    (
+        verdict.called,
+        verdict.said_to,
+        verdict.kind,
+        verdict.name_confirmed,
+    )
+}
+
 /// How far it has come in what the world tells.
 #[derive(Debug, Default)]
 pub struct FromTheWorld {
@@ -89,6 +98,16 @@ impl FromTheWorld {
                 .filter(|(n, _)| old(*n))
                 .collect()
         });
+        if !began {
+            // What was judged before is known: its line's entry may say it once more, minutes later.
+            for verdict in was
+                .values()
+                .filter_map(read::<Happened>)
+                .filter_map(|told| told.as_verdict())
+            {
+                self.is_judged(&verdict);
+            }
+        }
         let entries = self.entries.take().unwrap_or_default();
         for (n, entry) in &entries {
             let before = was.get(n);
@@ -104,6 +123,18 @@ impl FromTheWorld {
         out
     }
 
+    /// `verdict` is its line's last judgment from now on. The one before it, if any was known.
+    fn is_judged(&mut self, verdict: &CallVerdict) -> Option<Judged> {
+        let known = (self.judged.iter()).position(|(line, _)| *line == verdict.line);
+        let before = known.and_then(|at| self.judged.remove(at));
+        if self.judged.len() == WorldHappened::ENTRIES_MOST {
+            self.judged.pop_front();
+        }
+        self.judged
+            .push_back((verdict.line.clone(), judged(verdict)));
+        before.map(|(_, before)| before)
+    }
+
     /// What is new in `told` beside `was`, the same entry as it stood before.
     fn news(&mut self, was: Option<&Happened>, told: &Happened, out: &mut Vec<(u64, Told)>) {
         let at_us = told.at_us;
@@ -114,21 +145,10 @@ impl FromTheWorld {
             say(Told::Line(Box::new(line)));
         }
         if let Some(mut verdict) = told.as_verdict() {
-            let is = (
-                verdict.called,
-                verdict.said_to,
-                verdict.kind,
-                verdict.name_confirmed,
-            );
-            let known = (self.judged.iter()).position(|(line, _)| *line == verdict.line);
-            let before = known.and_then(|at| self.judged.remove(at));
+            let before = self.is_judged(&verdict);
             // Its better words said something else than its first ones.
-            verdict.again = before.as_ref().map(|_| AgainHad::Had);
-            if self.judged.len() == WorldHappened::ENTRIES_MOST {
-                self.judged.pop_front();
-            }
-            self.judged.push_back((verdict.line.clone(), is));
-            if before.is_none_or(|(_, before)| before != is) {
+            verdict.again = before.map(|_| AgainHad::Had);
+            if before != Some(judged(&verdict)) {
                 say(Told::Judged(Box::new(verdict)));
             }
         }
@@ -303,6 +323,32 @@ mod tests {
         entry["heard"]["words"] = json!("the bread cup");
         entry["heard"]["again"] = json!("better");
         assert_eq!(kinds(&from.takes(&world(&json!([entry])), 0, 0)), ["line"]);
+    }
+
+    /// What was judged before it began isn't judged anew as something else of that line changes: who said it, what became of it, or that its judgment gives way (Reviewer
+    /// 5 on #13331).
+    #[test]
+    fn an_old_judgment_is_none_of_now_after_a_new_start() {
+        let mut entry = line(1, "l-0");
+        entry["heard"]["called"] = json!({"open": true, "why": "name"});
+        entry["to_the_lamp"] = json!(true);
+        let judged = json!({"n": 3, "kind": "judged", "at_us": 320, "since_us": 320, "ref": "l-1", "judged": {"open": false},
+            "said_to": "person", "to_the_lamp": false});
+        for told in [None, Some(3)] {
+            let mut from = FromTheWorld::from(told);
+            let (mut entry, mut other) = (entry.clone(), line(2, "l-1"));
+            assert!(
+                from.takes(&world(&json!([entry, other, judged])), 0, 0)
+                    .is_empty()
+            );
+            entry["heard"]["face"] = json!("f-1");
+            for field in ["said_to", "to_the_lamp"] {
+                other[field] = judged[field].clone();
+            }
+            other["heard"]["called"] = judged["judged"].clone();
+            let told = from.takes(&world(&json!([entry, other])), 0, 0);
+            assert!(told.is_empty(), "{told:?}");
+        }
     }
 
     /// By its better words the line was for somebody else after all: that is said as the word that puts the first one right.
