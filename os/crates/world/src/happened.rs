@@ -1085,6 +1085,12 @@ impl List {
             if told.check().is_ok() {
                 self.n = told.n;
                 self.entries.push_back(told);
+            } else {
+                // Its kind alone: why it was refused may quote what it says. A fact that is lost has to show somewhere.
+                eprintln!(
+                    "pai-world: an entry of what happened was refused: {:?}",
+                    told.kind
+                );
             }
         }
         let words =
