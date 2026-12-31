@@ -11751,7 +11751,10 @@ fn what_a_look_found_stays_in_the_list_whatever_else_comes() {
     let kept = |run: &mut Replay| -> Vec<String> {
         let list = run.world.happened();
         list.check().unwrap();
-        assert!(list.entries.len() <= WorldHappened::ENTRIES_MOST);
+        let finds = (list.entries.iter())
+            .filter(|told| told.found.is_some())
+            .count();
+        assert!(list.entries.len() - finds <= WorldHappened::ENTRIES_MOST);
         let finds = list.entries.into_iter().filter_map(|told| told.found);
         finds.map(|found| found.what).collect()
     };
@@ -11802,6 +11805,13 @@ fn what_a_look_found_stays_in_the_list_whatever_else_comes() {
     }
     // Others are still there beside them.
     let list = run.world.happened();
+    let others = (list.entries.iter())
+        .filter(|told| told.found.is_none())
+        .count();
+    assert!(
+        others > WorldHappened::ENTRIES_MOST - WorldHappened::FOUND_KEPT,
+        "the finds take no place of theirs: {others}"
+    );
     assert!(
         list.entries.iter().any(|told| told.heard.is_some())
             && list.entries.iter().any(|told| told.went.is_some())
@@ -11981,7 +11991,10 @@ fn what_is_taken_back_is_named_and_what_gave_way_is_not() {
     let list = run.world.happened();
     assert_eq!(
         (list.entries.len(), &*list.taken_back),
-        (WorldHappened::ENTRIES_MOST, &[1][..])
+        (
+            WorldHappened::ENTRIES_MOST + WorldHappened::FOUND_KEPT,
+            &[1][..]
+        )
     );
     // A forget takes the finds, and each of them is named. What an act came to stays.
     let finds: Vec<u64> = (list.entries.iter())
@@ -12007,4 +12020,34 @@ fn what_is_taken_back_is_named_and_what_gave_way_is_not() {
         run.world.happened().taken_back.len(),
         WorldHappened::ENTRIES_MOST
     );
+}
+
+/// What somebody at the desk was found doing goes with the yes to see that, as what they were seen at does. A thing that came and somebody who left stay.
+#[test]
+fn what_a_look_found_somebody_doing_goes_with_the_yes_to_see_it() {
+    let mut run = Replay::new();
+    run.world.view(T0, false);
+    let find = |at: u64, thing: bool, who: bool| {
+        let mut find = a_find(at, "they lean on one hand", 0);
+        (find["thing"], find["who"]) = (json!(thing), json!(who));
+        find
+    };
+    run.feed(Input::Found, "thought", T0 + S, find(T0 + S, true, false));
+    run.feed(
+        Input::Found,
+        "thought",
+        T0 + 2 * S,
+        find(T0 + 2 * S, false, false),
+    );
+    run.feed(
+        Input::Found,
+        "thought",
+        T0 + 3 * S,
+        find(T0 + 3 * S, false, true),
+    );
+    assert_eq!(run.world.happened().entries.len(), 3);
+    run.world.grown.happened.doing_gone();
+    let list = run.world.happened();
+    assert_eq!(list.taken_back, [2]);
+    assert!(list.entries.iter().all(|told| told.n != 2) && list.entries.len() == 2);
 }

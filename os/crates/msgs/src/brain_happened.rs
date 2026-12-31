@@ -485,7 +485,7 @@ impl From<&RobotOutcome> for HappenedAct {
 }
 
 impl WorldHappened {
-    /// The most entries kept: a reader that starts again catches up from them.
+    /// The most entries kept beside the finds ([`Self::FOUND_KEPT`]): a reader that starts again catches up from them.
     pub const ENTRIES_MOST: usize = 64;
     /// The most bytes of words kept, the newest entry's always.
     pub const WORDS_MOST: usize = 32 * 1024;
@@ -508,8 +508,11 @@ impl WorldHappened {
     }
 
     pub fn check(&self) -> Result<(), Invalid> {
-        if self.entries.len() > Self::ENTRIES_MOST {
-            return invalid(format!("at most {} entries", Self::ENTRIES_MOST));
+        if self.entries.len() > Self::ENTRIES_MOST + Self::FOUND_KEPT {
+            return invalid(format!(
+                "at most {} entries, and the finds",
+                Self::ENTRIES_MOST
+            ));
         }
         if self.entries.windows(2).any(|two| two[0].n >= two[1].n) {
             return invalid("the numbers don't grow".into());

@@ -764,7 +764,12 @@ impl List {
 
     /// The yes to see what somebody does at the desk is gone, and what they were seen at with it.
     pub(crate) fn doing_gone(&mut self) {
-        let seen_at = |told: &Happened| told.turned.is_some_and(|turned| turned.fact.is_seen_at());
+        // A find that is of no thing and of nobody who came or left says what somebody there does.
+        let of_doing = |found: &pai_msgs::HappenedFind| !found.thing && !found.who;
+        let seen_at = |told: &Happened| {
+            told.turned.is_some_and(|turned| turned.fact.is_seen_at())
+                || told.found.as_ref().is_some_and(of_doing)
+        };
         self.entries.retain(|told| !seen_at(told));
         self.new.retain(|told| !seen_at(told));
     }
@@ -887,7 +892,10 @@ impl List {
         }
         let words =
             |entries: &VecDeque<Happened>| entries.iter().map(Happened::words).sum::<usize>();
-        while self.entries.len() > WorldHappened::ENTRIES_MOST {
+        // The finds that stay have places of their own: what was said reaches as far back as without them.
+        let finds = self.entries.iter().filter(|told| told.found.is_some());
+        let most = WorldHappened::ENTRIES_MOST + finds.count().min(WorldHappened::FOUND_KEPT);
+        while self.entries.len() > most {
             self.one_gives_way();
         }
         while self.entries.len() > 1 && words(&self.entries) > WorldHappened::WORDS_MOST {
