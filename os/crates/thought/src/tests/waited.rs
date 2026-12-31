@@ -830,6 +830,46 @@ async fn air_waits_for_room() -> (std::sync::Arc<Picks>, Stream) {
     (model, stream)
 }
 
+/// A lamp that hears people and sees no face takes the room for empty. Nobody has gone there, so what they talked over is kept and begins once they
+/// pause: let go as "they went", it was thought of anew 19 times in an hour (#13331, 31 December). Did somebody come meanwhile and go, they have gone.
+#[tokio::test]
+async fn where_nobody_was_seen_nobody_went() {
+    let view = |speaking, nobody| View {
+        nobody_here: nobody,
+        ..stale(speaking, "stuffy")
+    };
+    for (came, kept) in [(false, true), (true, false)] {
+        let air = skill(
+            "stuffy-air",
+            "Says that the air is stale.",
+            &["stuffy"],
+            false,
+        );
+        let (_, mut stream) = Picks::stream(&["stuffy-air: they yawn"], &[air]);
+        let quiet = view(false, true);
+        let picks = picked(&mut stream, 60_000_000, &quiet, Fresh::default()).await;
+        assert_eq!(picks.len(), 1);
+        let mut fresh = no_room(&picks[0].act_request().unwrap().id);
+        fresh.did[0].what = "stuffy-air".into();
+        let none = picked(&mut stream, 62_000_000, &view(true, true), fresh).await;
+        assert!(none.is_empty());
+        for (at_s, nobody) in [(70, true), (130, !came), (190, true)] {
+            let none = picked(
+                &mut stream,
+                at_s * 1_000_000,
+                &view(true, nobody),
+                Fresh::default(),
+            )
+            .await;
+            assert!(none.is_empty(), "{at_s}");
+        }
+        let again = picked(&mut stream, 240_000_000, &quiet, Fresh::default()).await;
+        let same = |fit: &crate::stream::Fit| fit.act_request().unwrap().id.ends_with("-again-1");
+        assert_eq!(again.iter().any(same), kept, "{again:?}");
+        assert!(again.iter().all(same), "thought of anew: {again:?}");
+    }
+}
+
 /// Nobody was there for a moment, and somebody is again, with no word of anybody who came: no thought. Whoever does come has one.
 #[tokio::test]
 async fn that_somebody_is_there_again_begins_none() {
