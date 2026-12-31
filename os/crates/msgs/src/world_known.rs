@@ -56,6 +56,30 @@ impl From<MemoryOfPerson> for WorldKnown {
     }
 }
 
+impl From<WorldKnown> for MemoryOfPerson {
+    fn from(of: WorldKnown) -> Self {
+        let WorldKnown {
+            name,
+            owner,
+            may_have_set_up,
+            about,
+            week,
+            last,
+            asked,
+        } = of;
+        Self {
+            name,
+            owner,
+            may_have_set_up,
+            about,
+            week,
+            last,
+            asked,
+            forgot: String::new(),
+        }
+    }
+}
+
 /// `today`: the lamp's own page of the day, what the room asked of it, and its pages of the days before.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorldToday {
@@ -89,6 +113,23 @@ impl WorldToday {
             days: week.days,
             earlier: week.earlier,
         }
+    }
+
+    /// Memory's two pages again, without its mark of a forget.
+    pub fn pages(self) -> (MemoryToday, MemoryWeek) {
+        let forgot = String::new;
+        let today = MemoryToday {
+            day: self.day,
+            text: self.text,
+            asked: self.asked,
+            forgot: forgot(),
+        };
+        let week = MemoryWeek {
+            days: self.days,
+            earlier: self.earlier,
+            forgot: forgot(),
+        };
+        (today, week)
     }
 }
 

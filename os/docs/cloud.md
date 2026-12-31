@@ -207,11 +207,15 @@ face the lamp knows, and any installed or made-here skill, one another
 person made by voice at the lamp included (`skills.remove`); nothing at the
 lamp says so.
 
-**One source of truth.** The person's light, what a new lamp has met, the air and
-the mute stand in `world/state` too (`signals.now`, `signals.mute`). For one build
-each part's own word still decides, and `by_the_world` holds the world's beside it
-each time the app asks: the journal says once whether the two agree, never what
-they said. Then the app is told by the world alone.
+**One source of truth.** What a new lamp has met and the air come from
+`world/state` (`signals.now`). Their own topics are
+asked only while the world has no word of them, as in the moment `pai-world` begins anew: so no lamp
+is taken for one that was never set up because nobody spoke (`by_the_world::Fact::known`).
+A dance under way and the voice at rest are held beside their sources for one build: there the source
+decides, and the journal says once whether the two agree, never what they said.
+The person's light and the mute stay with the ring's and the gate's own word: the app changes both and looks right
+after, builds its next light on the last one, and the "try" page asks whether the light changed since it opened. A world
+that is one word behind would show the state before.
 
 | `cmd` / `kind` | Answer |
 |---|---|
@@ -3314,12 +3318,9 @@ says `onboarding_page_supported: true` then, and `onboarding_page_version:
   app." A turn said to the lamp (`call/verdict`, settled and open; never its words)
   that changes no light within 8 s gets, once per Try page: "Want to try a
   skill? Say turn blue.", never while a dance plays (`act/now`). Ends and turns
-  are events, of which the bus keeps no last value, so the page subscribes
-  to both as it opens and lets go as it ends (`onboarding_page::Heard`).
-  `world/state` has both in its list of what happened, each once and with its
-  time. For one build the page asks it as well: once a page, for a dance and for a turn, the
-  journal says whether `world/state` tells it as its source does. The sources
-  still decide; then the page takes both from `world/state` alone.
+  come from `world/state`'s list of what happened, each once and with its
+  number and time: what came after the page opened counts
+  (`onboarding_page::Heard`).
 - **add.** One message per tap, `{"page": "add", "added": ["<id>"]}`. The
   lamp says the skill by its own name from its installed skills (the
   `title` `skills.list` gives, never the app's words): the page's first

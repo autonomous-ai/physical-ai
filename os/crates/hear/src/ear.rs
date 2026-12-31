@@ -19,7 +19,7 @@ use crate::{
     word::OverVoice,
 };
 use pai_bus::{Bus, Message, Publisher, Subscriber, Writer, monotonic_us};
-use pai_ipc::world_parts::{Me, Setting};
+use pai_ipc::world_parts::Me;
 use pai_msgs::{
     Audio, CallKind, CallPause, CallVerdict, Diagnostic, Finished, GateSenses, HeardBy,
     HearingHeard, HearingLine, HearingTurn, HearingWord, Level, MicrophoneSound, Missed, NameHeard,
@@ -1657,9 +1657,10 @@ pub fn serve(
     let mut talk_until: Option<Instant> = None;
     // Kept, and said by programs that end once they have: nobody there to check.
     let mut language = bus.subscribe_typed(SetupLanguage::TOPIC, NAME, SetupLanguage::TYPE)?;
-    // Which language its owner chose, by the world too: beside its own topic for one build, which still decides.
-    let _me = (topics.line == HearingLine::TOPIC)
-        .then(|| Me::beside(bus, "hear_me", NAME, &[Setting::Language], log))
+    let mut its_topic: Option<SetupLanguage> = None;
+    // Who the lamp is, by the world (contract 0.593): its owner's language.
+    let me = (topics.line == HearingLine::TOPIC)
+        .then(|| Me::beside(bus, "hear_me", NAME, &[], log))
         .transpose()?;
     let whole = Whole::new(&services.whole)?.and_in(services.also.as_deref());
     let (tells, told) = mpsc::unbounded_channel();
@@ -1779,11 +1780,17 @@ pub fn serve(
             }
         }
         while let Some(message) = language.recv(Duration::ZERO)? {
-            if let Ok(set) = message.parse::<SetupLanguage>()
-                && set.check().is_ok()
-            {
-                ear.speaks(&set)?;
+            if let Ok(set) = message.parse::<SetupLanguage>() {
+                its_topic = Some(set);
             }
+        }
+        // The world decides, also that none is set; the setting's own topic for as long as the world knows no language: a part `me` can come
+        // without it, as the world has just begun. What neither knows changes nothing: read as none, a home that speaks Vietnamese would
+        // get the English reader.
+        let by_the_world = me.as_ref().and_then(Me::now).and_then(|me| me.language);
+        let known = by_the_world.or_else(|| its_topic.clone());
+        if let Some(known) = known.filter(|known| known.check().is_ok()) {
+            ear.speaks(&known)?;
         }
         while let Some(message) = world.recv(Duration::ZERO)? {
             ear.world_is_there(&message);

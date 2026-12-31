@@ -613,8 +613,7 @@ impl Real {
 
     /// What a new lamp has met (contract 0.212), kept on the bus: none on one set up before it.
     fn met(&self) -> Option<pai_msgs::SetupMeeting> {
-        crate::by_the_world::MEETING.beside(self.bus.as_ref());
-        self.latest(pai_msgs::SetupMeeting::TOPIC)?.parse().ok()
+        crate::by_the_world::MEETING.known(self.bus.as_ref())
     }
 
     /// Asks `pai-act` for one act of the person's, as `id`: its part's own answer.
@@ -805,12 +804,12 @@ impl Lamp for Real {
     }
 
     fn mic(&mut self) -> Result<Mic, String> {
-        crate::by_the_world::MUTE.beside(self.bus.as_ref());
         let senses = self
             .latest(pai_msgs::GateSenses::TOPIC)
             .filter(|message| !message.expired)
             .and_then(|message| message.parse::<pai_msgs::GateSenses>().ok())
             .filter(|senses| senses.check().is_ok());
+        // The gate's own word, as the slide beside it: whoever has just muted or unmuted looks here right after.
         let mute = self
             .latest(pai_msgs::VoiceMute::GATE_TOPIC)
             .and_then(|message| message.parse::<pai_msgs::VoiceMute>().ok())
@@ -838,7 +837,7 @@ impl Lamp for Real {
     }
 
     fn light(&mut self) -> Result<Light, String> {
-        crate::by_the_world::LIGHT.beside(self.bus.as_ref());
+        // The ring's own word, in its order: the next change is built on it, and the "try" page asks what changed.
         self.latest(Light::TOPICS[1])
             .filter(|message| !message.expired)
             .ok_or(NO_RING)?
@@ -889,19 +888,11 @@ impl Lamp for Real {
     }
 
     fn air(&mut self) -> Result<Value, String> {
-        crate::by_the_world::AIR.beside(self.bus.as_ref());
         let bus = self.bus.as_ref().ok_or("the lamp's bus is not open")?;
         let now = bus.now();
-        let reading = self.latest(pai_msgs::AirState::TOPIC).and_then(|message| {
-            let age_ms = match message.header.stamp_clock(&now) {
-                pai_bus::StampClock::Monotonic => {
-                    now.monotonic_us.saturating_sub(message.header.at_us) / 1_000
-                }
-                pai_bus::StampClock::OtherBoot => return None,
-                pai_bus::StampClock::Wall => now.unix_ms.saturating_sub(message.header.at_unix_ms),
-            };
-            let air = message.parse::<pai_msgs::AirState>().ok()?;
-            Some((air, message.header.at_unix_ms, age_ms))
+        let reading = crate::by_the_world::AIR.known(Some(bus)).map(|air| {
+            let age_ms = now.monotonic_us.saturating_sub(air.at_us) / 1_000;
+            (air.it, now.unix_ms.saturating_sub(age_ms), age_ms)
         });
         let health = self
             .latest(pai_msgs::Health::TOPIC)
@@ -1021,7 +1012,7 @@ impl Lamp for Real {
         let opened = pages.open(data, seen, |id| {
             crate::onboarding_page::name_in(catalogue.as_ref()?, id)
         })?;
-        pages.listen(self.bus.as_ref());
+        pages.listen();
         Ok(opened)
     }
 
@@ -2052,6 +2043,103 @@ mod tests {
         assert_eq!(now["sample"]["co2_ppm"], 812.0);
         assert!(now["age_s"].as_f64().is_some_and(|age| age < 15.0), "{now}");
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// Whoever has just muted or unmuted it sees that, though the world still has the word before (Reviewer 6's cases).
+    #[test]
+    fn the_mute_is_the_gates_newest_word_whatever_the_world_still_says() {
+        let (places, root) = places("mute-order");
+        let dir = tempfile::tempdir().unwrap();
+        let bus = Bus::new(dir.path()).unwrap();
+        let mut lamp = bare(places, Some(bus.clone()), "812+460a1a1aa2b3");
+        let mute = |muted: bool| -> pai_msgs::VoiceMute {
+            serde_json::from_value(json!({"muted": muted})).unwrap()
+        };
+        let mut gate = bus
+            .publisher_declared(
+                pai_msgs::VoiceMute::GATE_TOPIC,
+                &pai_msgs::VoiceMute::declaration(),
+                "gate",
+            )
+            .unwrap();
+        let (topic, kind) = (
+            pai_msgs::WorldState::TOPIC,
+            pai_msgs::WorldState::declaration(),
+        );
+        let mut world = bus.publisher_declared(topic, &kind, "lamp_world").unwrap();
+        for now in [false, true] {
+            let at_us = pai_ipc::monotonic_us();
+            let mut view = pai_world::World::new().view(at_us, false);
+            view.signals.as_mut().unwrap().mute = Some(mute(!now));
+            world.publish_json(at_us, &view).unwrap();
+            gate.publish_json(at_us, &mute(now)).unwrap();
+            assert_eq!(lamp.mic().unwrap().muted, now);
+        }
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// What the "try" page counts is what the ring did, in its order (Rooms A's cases): a world that is a word behind as the page
+    /// opens, and catches up, is no light that somebody turned on; and a light turned after it opened is one, whatever the world
+    /// says yet.
+    #[test]
+    fn the_try_page_sees_what_the_ring_did_and_not_the_world_catching_up() {
+        let light = |colour: &str| Light {
+            on: true,
+            colour: colour.into(),
+            level: 5,
+        };
+        for (ring_before, ring_after, world_at_open, world_after, is_done) in [
+            ("blue", None, "red", "blue", false),
+            ("blue", Some("blue"), "red", "blue", false),
+            ("red", Some("blue"), "blue", "blue", true),
+            ("red", Some("blue"), "red", "red", true),
+            ("blue", Some("blue"), "blue", "blue", false),
+        ] {
+            let (places, root) = places("try-order");
+            let dir = tempfile::tempdir().unwrap();
+            let bus = Bus::new(dir.path()).unwrap();
+            let mut lamp = bare(places, Some(bus.clone()), "812+460a1a1aa2b3");
+            let mut ring = bus
+                .publisher_declared(Light::TOPICS[1], &Light::declaration(), "ring")
+                .unwrap();
+            let (topic, kind) = (
+                pai_msgs::WorldState::TOPIC,
+                pai_msgs::WorldState::declaration(),
+            );
+            let mut world = bus.publisher_declared(topic, &kind, "lamp_world").unwrap();
+            let mut says = |colour: &str| {
+                let at_us = pai_ipc::monotonic_us();
+                let mut view = pai_world::World::new().view(at_us, false);
+                let it = light(colour);
+                view.signals.as_mut().unwrap().now.light_kept =
+                    Some(pai_msgs::SaidAt { at_us, it });
+                world.publish_json(at_us, &view).unwrap();
+            };
+            let mut shows =
+                |colour: &str| ring.publish_json(pai_ipc::monotonic_us(), &light(colour));
+            shows(ring_before).unwrap();
+            says(world_at_open);
+            let mut pages = crate::onboarding_page::Pages::default();
+            let shown = lamp.light().unwrap();
+            let seen = crate::onboarding_page::Seen {
+                light: Some(&shown),
+                ..Default::default()
+            };
+            pages.open(&json!({"page": "try"}), seen, |_| None).unwrap();
+            pages.listen();
+            if let Some(colour) = ring_after {
+                shows(colour).unwrap();
+            }
+            says(world_after);
+            let shown = lamp.light().unwrap();
+            let due = pages.due(Some(&shown), Some(&bus));
+            assert_eq!(
+                due.is_some(),
+                is_done,
+                "{ring_before} {ring_after:?} {world_at_open} {world_after}"
+            );
+            let _ = std::fs::remove_dir_all(root);
+        }
     }
 
     /// #8884: the app's About (`firmware`, and `build` beside it) names the

@@ -151,7 +151,7 @@ if they want it.\n";
 
 /// A time in which nobody is with the lamp ([`View::with_it`]): since when, how often its body has moved in it, by whoever's wish,
 /// and when last. Told, or it doesn't know how restless it has been: on 28 December it moved some 1,900 times among people who were
-/// busy with each other. A glance ends that time, and the count with it. A move is one that its joints tell of ([`crate::turning::Moves`]), whoever made it. Until
+/// busy with each other. A glance ends that time, and the count with it. A move is one that its joints tell of ([`crate::turning::ArmMoves`]), whoever made it. Until
 /// 30 December it was an act that had ended, or its base come to rest elsewhere: a head that nodded for somebody's face and a lamp that got up were none,
 /// and of 743 pages that said it hadn't moved 83 were wrong, on a morning on which it took itself for stuck (#13196).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -279,7 +279,7 @@ pub struct View {
     pub voice: Option<(u64, Vec<String>)>,
     /// The same of the head.
     pub head: Option<(u64, Vec<String>)>,
-    /// Since when the camera's aim stands by the body's word, or that it turns ([`crate::turning::Aim`]). None while no body is heard, or it
+    /// Since when the camera's aim stands by the body's word, or that it turns (`signals.now.head`). None while no body is heard, or it
     /// doesn't say how fast it turns.
     pub stands: Option<Option<u64>>,
     /// The talk its voice is in now (`world/state`'s `signals.talk`, contract 0.162).
@@ -701,10 +701,9 @@ impl Fresh {
         self.meets.push((at_us, pose));
     }
 
-    /// What such a look saw there, once it has answered.
+    /// What such a look saw there, once it has answered, as long as it is to be told ([`crate::describe::Describer::saw_there`]).
     pub fn met(&mut self, at_us: u64, pose: Option<pai_msgs::head_settle::Pose>, seen: &str) {
-        self.met
-            .push((at_us, pose, seen.chars().take(SAID_CHARS).collect()));
+        self.met.push((at_us, pose, seen.to_owned()));
     }
 
     /// Takes what it noticed of whoever is there ([`crate::face`]). It is a reason in a busy room too: it is of who is near, and not of who passes.
@@ -6849,7 +6848,9 @@ impl Stream {
                 own.moved += fresh.moved.len() as u32;
             }
             own.last_us = own.last_us.max(fresh.moved.iter().max().copied());
-            if !fresh.moved.is_empty() || fresh.moves_us.is_some() {
+            // What ended as the act began, or before, is no move of the act's.
+            let goes_on = fresh.moves_us.is_some_and(|at_us| Some(at_us) > act_us);
+            if !fresh.moved.is_empty() || goes_on {
                 own.in_act_us = act_us;
             }
             // It was under way already as this time began.
@@ -8106,7 +8107,7 @@ impl Stream {
             if !shown {
                 let told = format!(
                     "you looked at a place for the first time, or for the first time since somebody else was here, and saw: \"{}\"",
-                    quoted(&seen)
+                    seen.replace('"', "'").replace(['\n', '\r'], " ")
                 );
                 self.happens(now_us, at_us, What::Looked(told));
             }

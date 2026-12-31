@@ -183,6 +183,94 @@ async fn learned_lists_are_read_by_speaker_over_the_bus() {
     served.join().unwrap();
 }
 
+/// The world has the day and names nobody: that isn't that nobody is known. Whoever memory knows as the owner is told as that, by memory itself.
+#[test]
+fn whom_the_world_does_not_name_is_asked_of_memory() {
+    use pai_bus::service::{Caller, Server};
+    use pai_msgs::memory_page::{SERVICE, TYPE};
+    use pai_msgs::memory_told::{MemoryOfPerson, MemoryToday, MemoryTold};
+    use pai_msgs::{WorldPart, WorldState, WorldToday};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let caller = Caller {
+        pid: std::process::id(),
+        uid: 0,
+        unit: Some("pai-test.service".into()),
+    };
+    let callers = [pai_bus::Writer::new("pai-test.service", "root")];
+    let mut memory =
+        Server::bind_private_for_test(&bus, SERVICE, TYPE, "memory", &callers, caller).unwrap();
+    let stop = Arc::new(AtomicBool::new(false));
+    let served = std::thread::spawn({
+        let stop = stop.clone();
+        move || {
+            while !stop.load(Ordering::SeqCst) {
+                let Some(request) = memory.recv(Duration::from_millis(50)).unwrap() else {
+                    continue;
+                };
+                let whom = MemoryTold::asked(&request.body).unwrap();
+                let told = MemoryTold {
+                    person: whom.map(|_| MemoryOfPerson {
+                        owner: true,
+                        ..Default::default()
+                    }),
+                    today: MemoryToday {
+                        text: "by memory".into(),
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                };
+                memory.reply(request, Ok(json!(told))).unwrap();
+            }
+        }
+    });
+    let parts = parts_had::Parts::begin(&bus, |_| ()).unwrap();
+    let senses = bus_door::BusSenses::new(bus.clone()).with_parts(Some(parts));
+    let mut state = bus
+        .publisher_declared(WorldState::TOPIC, &WorldState::declaration(), "world")
+        .unwrap();
+    let topic = WorldPart::topic(WorldToday::PART).unwrap();
+    let mut today = bus
+        .publisher_declared(&topic, &WorldPart::declaration(), "world")
+        .unwrap();
+    let part = json!({"name": "today", "run_us": 1, "n": 1, "body": {"day": "2026-12-31", "text": "by the world"}});
+    let names = json!({"parts": {"run_us": 1, "n": {"today": 1}}});
+    let mut says = || {
+        let now_us = pai_bus::monotonic_us();
+        today.publish_json(now_us, &part).unwrap();
+        state.publish_json(now_us, &names).unwrap();
+    };
+    let of = |person| {
+        let had = senses.remembered(person);
+        let owner = had.person.is_some_and(|person| person.owner);
+        (had.today.map(|today| today.text), owner)
+    };
+    let began = std::time::Instant::now();
+    while of(None).0.as_deref() != Some("by the world") {
+        assert!(began.elapsed() < Duration::from_secs(10), "never here");
+        says();
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    // The first line of theirs, and one behind the world's next word: it still names nobody.
+    for _ in 0..2 {
+        assert_eq!(of(Some(ANA)), (Some("by memory".to_owned()), true));
+        says();
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    assert_eq!(of(None), (Some("by the world".to_owned()), false));
+    // Behind a write of its own the talk asks memory, whatever the world has, and hears nothing older while it is away.
+    let by_memory = || Some(senses.remembered_by_memory(None)?.today?.text);
+    assert_eq!(by_memory().as_deref(), Some("by memory"));
+    stop.store(true, Ordering::SeqCst);
+    served.join().unwrap();
+    assert_eq!(by_memory(), None);
+    // Memory is away: who they are nobody can say, but the day the world has is told.
+    says();
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(of(Some(ANA)), (Some("by the world".to_owned()), false));
+}
+
 /// Senses whose world view changes as it is read: each read takes the next, and the last stays.
 struct Changing(Mutex<Vec<Value>>);
 
@@ -32829,6 +32917,8 @@ const ANA: &str = "p-0123456789abcdef";
 /// A lamp that remembers: its pages, what it finds, and what it was asked to find.
 #[derive(Default)]
 struct Remembers {
+    /// Their one wish as memory itself has it by now, where the world is behind.
+    changed: Mutex<Option<&'static str>>,
     /// The newest line of the voice's, and what the ears heard.
     newer: Mutex<Option<pai_msgs::HearingTurn>>,
     heard: Mutex<Vec<pai_msgs::HearingLine>>,
@@ -32923,6 +33013,15 @@ impl Senses for Remembers {
             not_told: 0,
             brought: 1,
         }
+    }
+    fn remembered_by_memory(&self, person: Option<&str>) -> Option<crate::remembered::Remembered> {
+        let mut had = self.remembered(person);
+        if let (Some(now), Some(person)) = (*self.changed.lock().unwrap(), &mut had.person) {
+            for one in &mut person.asked {
+                one.text = now.into();
+            }
+        }
+        Some(had)
     }
     fn remembered(&self, person: Option<&str>) -> crate::remembered::Remembered {
         // Memory counts each one's from 1, so both have the same number.
@@ -35911,6 +36010,26 @@ async fn what_changed_since_it_was_told_is_told_and_not_kept_twice() {
     }
 }
 
+/// Where memory has just changed the list, the world still has the one from before: the talk is told memory's own.
+#[tokio::test]
+async fn right_behind_a_change_the_list_is_memorys_own() {
+    let changed = Err(pai_msgs::memory_asked::CHANGED_SINCE.to_owned());
+    let args = json!({"text": "Call them Captain.", "number": 1});
+    let turns = vec![
+        Turn::says(&[]).calling(acts::FROM_NOW_ON, args),
+        Turn::says(&["Hm."]),
+    ];
+    let stage = Stage::default().answering(acts::MEMORY_REMEMBER, changed);
+    let (mind, model, senses, _) = remembering(turns, stage);
+    *senses.changed.lock().unwrap() = Some("Call them Doctor.");
+    hear(&mind, from("7", "no, Captain")).await;
+    let result = model.asked()[1].messages.last().unwrap()["content"].clone();
+    let result: Value = serde_json::from_str(result.as_str().unwrap()).unwrap();
+    let now = result["on_your_list_now"].as_str().unwrap();
+    assert!(now.contains("(1) Call them Doctor."), "{result}");
+    assert!(!now.contains("Speak only when asked."), "{result}");
+}
+
 /// A correction kept in nobody's place says so.
 #[test]
 fn a_correction_in_nothings_place_put_nothing_aside() {
@@ -35943,7 +36062,7 @@ async fn a_note_corrects_nothing() {
     assert!(!tools.iter().any(|name| theirs.contains(&name.as_str())));
 }
 
-/// Over the real bus: what it remembers is memory's own answer, asked once, of a person by their
+/// Over the real bus, with a world that can't say: what it remembers is memory's own answer, of a person by their
 /// id; while memory is away nothing is told.
 #[test]
 fn what_it_remembers_is_memorys_own_answer() {
@@ -35988,13 +36107,8 @@ fn what_it_remembers_is_memorys_own_answer() {
         told.contains("08:00 rain") && !told.contains("likes tea"),
         "{told}"
     );
-    // Nobody serves it now: it is held.
-    assert_eq!(senses.remembered(Some(ANA)).told(), told);
-    let nobody = senses.remembered(None).told();
-    assert!(
-        nobody.contains("08:00 rain") && !nobody.contains("tea"),
-        "{nobody}"
-    );
+    // Neither the world nor memory is there now, and nothing is held of what it once said.
+    assert_eq!(senses.remembered(Some(ANA)).told(), "");
 }
 
 #[tokio::test]

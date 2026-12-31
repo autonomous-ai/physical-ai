@@ -17,6 +17,7 @@
 //! - **State,** for `get`: presence (counts, never who), the light, the
 //!   inner state, and the lamp's own.
 
+use pai_msgs::VoiceState;
 use serde_json::{Value, json};
 
 use crate::{
@@ -223,8 +224,13 @@ impl Hand {
     }
 }
 
-/// Whether the lamp talks, by `world/state`: its voice does something. None where nothing is said of the lamp.
+/// Whether the lamp talks, by `world/state`: its voice does something. None where nothing is said of the lamp, or its voice is
+/// silent as a program: then nobody knows it.
 fn talks(world: &Value) -> Option<bool> {
+    let silent = world["signals"]["now"]["silent"].as_array();
+    if silent.is_some_and(|silent| silent.iter().any(|topic| topic == VoiceState::TOPIC)) {
+        return None;
+    }
     let lamp = world["self"].as_object()?;
     let doing = lamp.get("doing").and_then(Value::as_array);
     Some(doing.is_some_and(|doing| doing.iter().any(|one| one["who"] == "voice")))
@@ -236,64 +242,32 @@ fn loudness(said: &Value) -> Option<Value> {
     Some(json!({"level": level, "muted": said["muted"].as_bool()?}))
 }
 
-/// What a computer is shown that `world/state` has too, by its name in the journal.
-const SHOWN: [&str; 5] = [
-    "whether the lamp talks",
-    "the person's light",
-    "what the ring shows",
-    "the air",
-    "how loud it is",
-];
-
-/// Each of [`SHOWN`] by `world/state`, in the words of its source's reading ([`Watch::take`]). None where the world doesn't know it.
-fn shown(world: &Value) -> [Option<Value>; 5] {
-    let now = &world["signals"]["now"];
-    let air = &now["air"];
-    let light = |field: &str| {
-        let light = now.get(field).filter(|light| light.is_object())?;
-        Watch::kept_of("light/state", light)
-    };
-    [
-        talks(world).map(Value::from),
-        light("light_kept"),
-        light("light_drawn"),
-        air.is_object().then(|| air_reading(air)),
-        loudness(&now["volume"]),
-    ]
+/// A light as a computer is told it: on or off, its colour and its level.
+fn a_light(said: &Value) -> Option<Value> {
+    (said.is_object())
+        .then(|| json!({"on": said["on"], "colour": said["colour"], "level": said["level"]}))
 }
 
-/// A fact as `world/state` says it, held beside its source for one build: then it's taken from there alone.
-#[derive(Debug, Default)]
-struct Beside {
-    /// What the world said last, and when it was heard.
-    world: Option<(Value, u64)>,
-    /// Since when the two say the same, or something else.
-    since: Option<(bool, u64)>,
-    /// What the journal was told last.
-    told: Option<bool>,
+/// What a computer is shown that `world/state` says, and nobody else is asked for.
+#[derive(Debug, Default, serde::Serialize)]
+struct Shown {
+    talking: Option<bool>,
+    light: Option<Value>,
+    /// What the ring shows, also where a computer or a sign lies over the light.
+    ring: Option<Value>,
+    air: Option<Value>,
 }
 
-impl Beside {
-    /// Whether the world agrees with `source`, when that is news: it was so for longer than the world takes to say itself
-    /// anew. A world that isn't heard any more says nothing, and is no other opinion.
-    fn news(&mut self, source: &Value, now_us: u64) -> Option<bool> {
-        let lasts = pai_msgs::WorldState::LASTS.as_micros() as u64;
-        let heard = (self.world.as_ref()).filter(|(_, at)| now_us.saturating_sub(*at) < lasts);
-        let Some((world, _)) = heard else {
-            self.since = None;
-            return None;
-        };
-        let agrees = world == source;
-        if self.since.is_none_or(|(did, _)| did != agrees) {
-            self.since = Some((agrees, now_us));
+impl Shown {
+    /// By `world`. Each is none where the world doesn't know it.
+    fn by(world: &Value) -> Self {
+        let now = &world["signals"]["now"];
+        Self {
+            talking: talks(world),
+            light: a_light(&now["light_kept"]),
+            ring: a_light(&now["light_drawn"]),
+            air: (now["air"].is_object()).then(|| air_reading(&now["air"])),
         }
-        let (_, since) = self.since?;
-        let every = pai_msgs::WorldState::EVERY.as_micros() as u64;
-        let is_news = now_us.saturating_sub(since) > every && self.told != Some(agrees);
-        is_news.then(|| {
-            self.told = Some(agrees);
-            agrees
-        })
     }
 }
 
@@ -312,8 +286,6 @@ pub struct Watch {
     seen_us: Option<u64>,
     present: bool,
     talking: bool,
-    /// The same by `world/state`, the light a person set, what the ring shows, the air and how loud it is: beside their sources for one build.
-    beside: [Beside; 5],
     paused: bool,
     private: bool,
     /// Whether the gate has said, lately ([`MUTE_LAPSE_US`]), that the
@@ -459,20 +431,11 @@ impl Watch {
                 payload["muted"] == true && payload["muted_by"] == "restart_guard",
                 payload["muted"] == false
             ])),
-            // Whether it is talking: any state but resting.
-            "voice/state" => Some(json!(
-                payload["state"]
-                    .as_str()
-                    .is_some_and(|state| state != "resting")
-            )),
-            "light/state" | "light/drawn" => Some(
-                json!({"on": payload["on"], "colour": payload["colour"], "level": payload["level"]}),
-            ),
             // What it feels stays on the lamp: the app is told its numbers.
             "world/state" => {
                 let mood = &payload["self"]["mood"];
                 Some(
-                    json!({"energy": mood["energy"], "warmth": mood["warmth"], "talking": talks(payload)}),
+                    json!({"energy": mood["energy"], "warmth": mood["warmth"], "shown": Shown::by(payload)}),
                 )
             }
             _ => None,
@@ -601,9 +564,9 @@ impl Watch {
                 self.pet_told = told;
                 vec![Out::Event(EventKind::Touch, json!({"kind": "pet"}))]
             }
-            // Every change is said by the voice, the speaker's only
-            // writer: told when it differs from the one before, so the first
-            // heard (the one kept on the bus) is state, not news.
+            // The speaker's own word, not the world's: a computer that changes it is answered with the level that left, and must not be told
+            // the one before as it asks right after. Told when it differs from the one before, so the first heard (the one kept
+            // on the bus) is state, not news.
             "speaker/volume" => {
                 let Some(now) = loudness(payload) else {
                     return Vec::new();
@@ -639,17 +602,6 @@ impl Watch {
             "body/hand" if payload["pushed"] == true => {
                 vec![Out::Lose(Some(Part::Body), LeaseWhy::Hand)]
             }
-            "voice/state" => {
-                // A talk takes no lease: the SDK ranks above speaking, which takes only the voice (the PM, 23 Dec,
-                // #12464).
-                let talking = Self::kept_of(topic, payload) == Some(json!(true));
-                let mut out = Vec::new();
-                if talking != self.talking {
-                    self.talking = talking;
-                    out.push(self.lamp_changed());
-                }
-                out
-            }
             "robot/pause" => self.flag(
                 Self::kept_of(topic, payload) == Some(json!(true)),
                 |watch| &mut watch.paused,
@@ -674,25 +626,10 @@ impl Watch {
                 let private = Self::kept_of(topic, payload) == Some(json!(true));
                 self.flag(private, |watch| &mut watch.private, LeaseWhy::Private)
             }
-            "light/state" => {
-                self.light = Self::kept_of(topic, payload).unwrap_or_default();
-                Vec::new()
-            }
-            "light/drawn" => {
-                self.shows = Self::kept_of(topic, payload);
-                Vec::new()
-            }
             "world/state" => {
                 let mood = &payload["self"]["mood"];
                 self.mood = json!({"energy": mood["energy"], "warmth": mood["warmth"]});
-                for (beside, says) in self.beside.iter_mut().zip(shown(payload)) {
-                    beside.world = says.map(|says| (says, now_us));
-                }
-                Vec::new()
-            }
-            "air/state" => {
-                self.air = Some((air_reading(payload), now_us));
-                self.air_news(now_us)
+                self.is_shown(Shown::by(payload), now_us)
             }
             "board/state" => {
                 self.device = Some((device_reading(payload), now_us));
@@ -700,6 +637,24 @@ impl Watch {
             }
             _ => Vec::new(),
         }
+    }
+
+    /// What the world says of what is shown. What it doesn't know stays as it was last known, but for the air: a reading that
+    /// is too old isn't shown any more.
+    fn is_shown(&mut self, said: Shown, now_us: u64) -> Vec<Out> {
+        let mut out = Vec::new();
+        // A talk takes no lease: the SDK ranks above speaking, which takes only the voice (the PM, 23 Dec, #12464).
+        if said.talking.is_some_and(|talking| talking != self.talking) {
+            self.talking = !self.talking;
+            out.push(self.lamp_changed());
+        }
+        if let Some(light) = said.light {
+            self.light = light;
+        }
+        self.shows = said.ring.or(self.shows.take());
+        self.air = said.air.map(|air| (air, now_us));
+        out.extend(self.air_news(now_us));
+        out
     }
 
     /// Whether the bus thread may pass over a state message whose key is
@@ -738,23 +693,6 @@ impl Watch {
             .is_none_or(|heard| now_us.saturating_sub(heard) >= FACES_STALE_US)
         {
             self.seen = false;
-        }
-        let air = self.air.as_ref().map(|(air, _)| air.clone());
-        let source = [
-            json!(self.talking),
-            self.light.clone(),
-            json!(self.shows),
-            json!(air),
-            json!(self.volume),
-        ];
-        for ((beside, source), name) in self.beside.iter_mut().zip(&source).zip(SHOWN) {
-            if let Some(agrees) = beside.news(source, now_us) {
-                let how = match agrees {
-                    true => "says it as its source does",
-                    false => "says something else than its source",
-                };
-                eprintln!("pai-control: {name}: world/state {how}");
-            }
         }
         let mut out = self.hand_news(now_us);
         out.extend(self.air_news(now_us));
@@ -1053,6 +991,33 @@ pub fn phrases_in<'a>(heard: &str, phrases: &'a [String]) -> Vec<&'a str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What `topic` said, as the bus brings it to the door: what is shown comes in `world/state`.
+    fn comes(topic: &str, said: &Value) -> (String, Value) {
+        let now = |field: &str| json!({"signals": {"now": {field: said}}});
+        let world = match topic {
+            "voice/state" if said["state"] == "resting" => json!({"self": {"doing": []}}),
+            "voice/state" => json!({"self": {"doing": [{"who": "voice", "what": said["state"]}]}}),
+            "light/state" => now("light_kept"),
+            "light/drawn" => now("light_drawn"),
+            "air/state" => now("air"),
+            _ => return (topic.to_owned(), said.clone()),
+        };
+        ("world/state".to_owned(), world)
+    }
+
+    fn kept(topic: &str, said: &Value) -> Option<Value> {
+        let (topic, said) = comes(topic, said);
+        Watch::kept_of(&topic, &said)
+    }
+
+    impl Watch {
+        /// As [`Watch::take`], of what `topic` said.
+        pub(crate) fn hears(&mut self, topic: &str, said: &Value, now_us: u64) -> Vec<Out> {
+            let (topic, said) = comes(topic, said);
+            self.take(&topic, &said, now_us)
+        }
+    }
     use crate::protocol::StateKind;
 
     /// lamp-75c9, 9 Nov: the recognizer's own spelling still matches.
@@ -1167,14 +1132,14 @@ mod tests {
             watch.lapse(10 * S).is_empty(),
             "nothing said yet: nothing lapses"
         );
-        assert!(watch.take("gate/senses", &open, 10 * S).is_empty());
+        assert!(watch.hears("gate/senses", &open, 10 * S).is_empty());
         assert!(watch.lapse(10 * S + PRIVACY_LAPSE_US - 1).is_empty());
         let out = watch.lapse(10 * S + PRIVACY_LAPSE_US);
         assert_eq!(out[0], Out::Lose(None, LeaseWhy::Private));
         assert_eq!(watch.state(StateKind::Lamp)["private"], true);
         assert!(watch.lapse(20 * S).is_empty(), "lost once, not every tick");
         assert_eq!(
-            kinds(&watch.take("gate/senses", &open, 20 * S)),
+            kinds(&watch.hears("gate/senses", &open, 20 * S)),
             [EventKind::LampChanged]
         );
         assert_eq!(watch.state(StateKind::Lamp)["private"], false);
@@ -1191,16 +1156,16 @@ mod tests {
         let mut watch = Watch::new();
         assert_eq!(watch.arrival_now(), None, "nothing seen yet");
         let face = json!({"ymin": 0.2, "ymax": 0.5});
-        watch.take("humans/faces/tracked", &json!({"faces": [face]}), 2 * S);
+        watch.hears("humans/faces/tracked", &json!({"faces": [face]}), 2 * S);
         assert_eq!(watch.arrival_now(), Some(json!({"count": 1, "near": 0.3})));
         watch.lapse(2 * S + FACES_STALE_US - 1);
         assert!(watch.arrival_now().is_some(), "still fresh");
         watch.lapse(2 * S + FACES_STALE_US);
         assert_eq!(watch.arrival_now(), None, "the camera stopped: a frozen 1");
         // Back, and then nobody in a fresh message.
-        watch.take("humans/faces/tracked", &json!({"faces": [face]}), 6 * S);
+        watch.hears("humans/faces/tracked", &json!({"faces": [face]}), 6 * S);
         assert!(watch.arrival_now().is_some());
-        watch.take("humans/faces/tracked", &json!({"faces": []}), 7 * S);
+        watch.hears("humans/faces/tracked", &json!({"faces": []}), 7 * S);
         assert_eq!(watch.arrival_now(), None, "nobody, seen");
     }
 
@@ -1211,16 +1176,16 @@ mod tests {
         watch.lapse(S);
         assert_eq!(watch.room(), None);
         let face = json!({"ymin": 0.2, "ymax": 0.5});
-        watch.take("humans/faces/tracked", &json!({"faces": [face]}), 2 * S);
+        watch.hears("humans/faces/tracked", &json!({"faces": [face]}), 2 * S);
         assert_eq!(watch.room(), Some(1));
         watch.lapse(2 * S + FACES_STALE_US - 1);
         assert_eq!(watch.room(), Some(1), "still fresh");
         watch.lapse(2 * S + FACES_STALE_US);
         assert_eq!(watch.room(), None, "a frozen 1 is unknown");
         let both = json!({"faces": [face, face]});
-        watch.take("humans/faces/tracked", &both, 5 * S);
+        watch.hears("humans/faces/tracked", &both, 5 * S);
         assert_eq!(watch.room(), Some(2));
-        watch.take("humans/faces/tracked", &json!({"faces": []}), 6 * S);
+        watch.hears("humans/faces/tracked", &json!({"faces": []}), 6 * S);
         assert_eq!(watch.room(), Some(0), "nobody, seen");
     }
 
@@ -1237,18 +1202,18 @@ mod tests {
         let mut watch = Watch::new();
         let topic = "humans/hands/tracked";
         assert_eq!(
-            told(&watch.take(topic, &hand(0.3, true), S)),
+            told(&watch.hears(topic, &hand(0.3, true), S)),
             json!({"seen": true, "x": 0.3, "y": 0.5, "size": 0.2, "open": true, "confidence": 0.9})
         );
         // Still, or nearly: nothing, at camera rate.
-        assert!(watch.take(topic, &hand(0.31, true), S + 33_000).is_empty());
+        assert!(watch.hears(topic, &hand(0.31, true), S + 33_000).is_empty());
         // Moved, but too soon: held back, and told at the next check.
-        assert!(watch.take(topic, &hand(0.5, true), S + 66_000).is_empty());
+        assert!(watch.hears(topic, &hand(0.5, true), S + 66_000).is_empty());
         assert!(watch.lapse(S + HAND_EVERY_US - 1).is_empty());
         assert_eq!(told(&watch.lapse(S + HAND_EVERY_US))["x"], 0.5);
         assert!(watch.lapse(S + 2 * HAND_EVERY_US).is_empty(), "told once");
         // Closed: news.
-        let closed = told(&watch.take(topic, &hand(0.5, false), 2 * S));
+        let closed = told(&watch.hears(topic, &hand(0.5, false), 2 * S));
         assert_eq!(closed["open"], false);
         // Not a hand: out of the picture, unsure, or no `open`.
         for payload in [
@@ -1256,7 +1221,7 @@ mod tests {
             json!({"x": 0.9, "y": 0.5, "size": 0.2, "open": true, "confidence": 0.2}),
             json!({"x": 0.9, "y": 0.5, "size": 0.2, "confidence": 0.9}),
         ] {
-            assert!(watch.take(topic, &payload, 3 * S).is_empty(), "{payload}");
+            assert!(watch.hears(topic, &payload, 3 * S).is_empty(), "{payload}");
         }
         // Silence: gone after HAND_GONE_US from the last message, once.
         assert!(watch.lapse(2 * S + HAND_GONE_US - 1).is_empty());
@@ -1266,7 +1231,7 @@ mod tests {
         );
         assert!(watch.lapse(10 * S).is_empty());
         assert_eq!(
-            told(&watch.take(topic, &hand(0.5, false), 11 * S))["seen"],
+            told(&watch.hears(topic, &hand(0.5, false), 11 * S))["seen"],
             true
         );
         assert_eq!(EventKind::Hand.needs(), Some(crate::protocol::Grant::Look));
@@ -1344,12 +1309,8 @@ mod tests {
         ];
         for (topic, first, same, other) in pairs {
             let mut watch = Watch::new();
-            watch.take(topic, &first, S);
-            assert_eq!(
-                Watch::kept_of(topic, &first),
-                Watch::kept_of(topic, &same),
-                "{topic}"
-            );
+            watch.hears(topic, &first, S);
+            assert_eq!(kept(topic, &first), kept(topic, &same), "{topic}");
             let state = |watch: &Watch| {
                 (
                     watch.private,
@@ -1362,13 +1323,9 @@ mod tests {
                 )
             };
             let before = state(&watch);
-            assert!(watch.take(topic, &same, 2 * S).is_empty(), "{topic}");
+            assert!(watch.hears(topic, &same, 2 * S).is_empty(), "{topic}");
             assert_eq!(state(&watch), before, "{topic}");
-            assert_ne!(
-                Watch::kept_of(topic, &first),
-                Watch::kept_of(topic, &other),
-                "{topic}"
-            );
+            assert_ne!(kept(topic, &first), kept(topic, &other), "{topic}");
         }
         for topic in [
             "humans/faces/tracked",
@@ -1397,7 +1354,7 @@ mod tests {
         let guard = json!({"muted": true, "reason": "software", "muted_by": "restart_guard"});
         let mut watch = Watch::new();
         assert_eq!(watch.state(StateKind::Lamp), lamp(false, false));
-        let out = watch.take("gate/muted", &guard, S);
+        let out = watch.hears("gate/muted", &guard, S);
         assert_eq!(kinds(&out), [EventKind::LampChanged], "{out:?}");
         assert!(
             out.iter().all(|out| !matches!(out, Out::Lose(..))),
@@ -1413,7 +1370,7 @@ mod tests {
         assert_eq!(watch.state(StateKind::Lamp), lamp(false, true));
         // The voice says it every second: nothing new, nothing sent, and the
         // bus thread passes the repeat over before it reaches here.
-        assert!(watch.take("gate/muted", &guard, 2 * S).is_empty());
+        assert!(watch.hears("gate/muted", &guard, 2 * S).is_empty());
         assert_eq!(
             Watch::kept_of("gate/muted", &guard),
             Watch::kept_of(
@@ -1422,7 +1379,7 @@ mod tests {
             )
         );
         // The owner unmutes: it is false again, by its edge.
-        let out = watch.take("gate/muted", &json!({"muted": false}), 3 * S);
+        let out = watch.hears("gate/muted", &json!({"muted": false}), 3 * S);
         assert_eq!(
             out,
             vec![Out::Event(
@@ -1452,15 +1409,15 @@ mod tests {
             (json!({"muted": false}), false),
         ] {
             let mut watch = Watch::new();
-            watch.take("gate/muted", &other, S);
+            watch.hears("gate/muted", &other, S);
             assert_eq!(watch.state(StateKind::Lamp), lamp(asleep, false), "{other}");
         }
         // The guard's mute under a sleep or the other way round keeps both
         // readings (sleep is a reason, the guard a muted_by: a record has one
         // of each), and a change of either is news.
         let mut watch = Watch::new();
-        watch.take("gate/muted", &guard, S);
-        let out = watch.take(
+        watch.hears("gate/muted", &guard, S);
+        let out = watch.hears(
             "gate/muted",
             &json!({"muted": true, "reason": "sleep", "muted_by": "sleep"}),
             2 * S,
@@ -1481,25 +1438,25 @@ mod tests {
         let one = json!({"faces": [face(0.2, 0.5, false)]});
         let none = json!({"faces": []});
         assert_eq!(
-            kinds(&watch.take("humans/faces/tracked", &one, S)),
+            kinds(&watch.hears("humans/faces/tracked", &one, S)),
             [EventKind::PersonArrived]
         );
-        assert!(watch.take("humans/faces/tracked", &one, 2 * S).is_empty());
+        assert!(watch.hears("humans/faces/tracked", &one, 2 * S).is_empty());
         // A dropout shorter than the leaving time is nobody leaving.
-        assert!(watch.take("humans/faces/tracked", &none, 4 * S).is_empty());
-        assert!(watch.take("humans/faces/tracked", &one, 5 * S).is_empty());
+        assert!(watch.hears("humans/faces/tracked", &none, 4 * S).is_empty());
+        assert!(watch.hears("humans/faces/tracked", &one, 5 * S).is_empty());
         assert_eq!(
-            kinds(&watch.take("humans/faces/tracked", &none, 11 * S)),
+            kinds(&watch.hears("humans/faces/tracked", &none, 11 * S)),
             [EventKind::PersonLeft]
         );
         // Back at once after leaving is no new arrival until away long enough.
         assert_eq!(
-            kinds(&watch.take("humans/faces/tracked", &one, 12 * S)),
+            kinds(&watch.hears("humans/faces/tracked", &one, 12 * S)),
             [EventKind::PersonArrived]
         );
         let turned = json!({"faces": [face(0.2, 0.5, true)]});
         assert_eq!(
-            kinds(&watch.take("humans/faces/tracked", &turned, 13 * S)),
+            kinds(&watch.hears("humans/faces/tracked", &turned, 13 * S)),
             [EventKind::PersonFacing]
         );
         assert_eq!(
@@ -1514,7 +1471,7 @@ mod tests {
     fn the_pairing_cue_takes_the_persons_own_light_and_none_when_a_cue_is_out_of_place() {
         let mut watch = Watch::new();
         assert!(watch.cue_light().is_none(), "no light known yet");
-        watch.take(
+        watch.hears(
             "light/state",
             &json!({"on": true, "colour": "warm", "level": 1}),
             S,
@@ -1523,14 +1480,14 @@ mod tests {
             watch.cue_light().is_none(),
             "a light below a pulse's least level is a dim room: no cue, never raised"
         );
-        watch.take(
+        watch.hears(
             "light/state",
             &json!({"on": true, "colour": "warm", "level": 2}),
             S,
         );
         let cue = watch.cue_light().unwrap();
         assert_eq!((cue.colour.as_str(), cue.level, cue.on), ("warm", 2, true));
-        watch.take(
+        watch.hears(
             "light/state",
             &json!({"on": true, "colour": "pink", "level": 4}),
             S,
@@ -1538,13 +1495,13 @@ mod tests {
         let cue = watch.cue_light().unwrap();
         assert_eq!((cue.colour.as_str(), cue.level), ("pink", 4));
         // The ring draws that same light: still a cue; another light over it: none.
-        watch.take(
+        watch.hears(
             "light/drawn",
             &json!({"on": true, "colour": "pink", "level": 4}),
             S,
         );
         assert!(watch.cue_light().is_some());
-        watch.take(
+        watch.hears(
             "light/drawn",
             &json!({"on": true, "colour": "red", "level": 3}),
             S,
@@ -1553,25 +1510,25 @@ mod tests {
             watch.cue_light().is_none(),
             "a computer's or a skill's light is never taken over"
         );
-        watch.take(
+        watch.hears(
             "light/drawn",
             &json!({"on": true, "colour": "pink", "level": 4}),
             S,
         );
         // The light off, or a colour that is not one of the ten: none.
-        watch.take(
+        watch.hears(
             "light/state",
             &json!({"on": false, "colour": "pink", "level": 4}),
             S,
         );
         assert!(watch.cue_light().is_none());
-        watch.take(
+        watch.hears(
             "light/state",
             &json!({"on": true, "colour": "mauve", "level": 4}),
             S,
         );
         assert!(watch.cue_light().is_none());
-        watch.take(
+        watch.hears(
             "light/state",
             &json!({"on": true, "colour": "pink", "level": 4}),
             S,
@@ -1600,147 +1557,131 @@ mod tests {
                 json!({"state": "resting"}),
             ),
         ] {
-            watch.take(topic, &on, S);
+            watch.hears(topic, &on, S);
             assert!(watch.cue_light().is_none(), "{topic}: no cue");
-            watch.take(topic, &off, S);
+            watch.hears(topic, &off, S);
             assert!(watch.cue_light().is_some(), "{topic}: a cue again");
         }
     }
 
-    /// By `pai-world` itself: the lamp talks whenever its voice does anything, as by `voice/state`.
+    /// By `pai-world` itself: the lamp talks whenever its voice does anything but rest. With the voice gone nobody knows it,
+    /// and what was known stays.
     #[test]
-    fn the_world_says_whether_it_talks_as_the_voice_does() {
-        for state in ["resting", "listening", "thinking", "speaking"] {
-            let said = json!({"state": state, "at_us": S});
+    fn the_lamp_talks_as_the_world_says_of_its_voice() {
+        for (state, talking) in [
+            ("resting", false),
+            ("listening", true),
+            ("thinking", true),
+            ("speaking", true),
+        ] {
             let mut world = pai_world::World::new();
-            world.voice_state(&serde_json::from_value(said.clone()).unwrap(), S);
-            let world = serde_json::to_value(world.view(S, false)).unwrap();
-            let by_the_voice = Watch::kept_of("voice/state", &said).unwrap();
-            assert_eq!(
-                talks(&world).map(Value::from),
-                Some(by_the_voice),
-                "{state}"
-            );
+            let said = json!({"state": state, "at_us": S});
+            world.voice_state(&serde_json::from_value(said).unwrap(), S);
+            let mut world = serde_json::to_value(world.view(S, false)).unwrap();
+            assert_eq!(talks(&world), Some(talking), "{state}");
+            world["signals"]["now"]["silent"] = json!(["voice/state"]);
+            assert_eq!(talks(&world), None, "{state}");
         }
         assert_eq!(talks(&json!({"seq": 1})), None);
     }
 
-    /// The light and the air by the world's own fields, read as from their sources.
+    /// Whoever has just changed the volume is told that one, though the world still has the one before.
     #[test]
-    fn the_world_shows_the_light_and_the_air_as_their_sources_do() {
+    fn the_volume_is_the_speakers_newest_word_whatever_the_world_still_says() {
+        let mut watch = Watch::new();
+        watch.take("speaker/volume", &json!({"volume": 40, "muted": false}), S);
+        let told = watch.take(
+            "speaker/volume",
+            &json!({"volume": 60, "muted": false}),
+            2 * S,
+        );
+        assert_eq!(told.len(), 1);
+        let mut view = pai_world::World::new().view(S, false);
+        let before = json!({"volume": 40, "muted": false});
+        view.signals.as_mut().unwrap().now.volume = Some(serde_json::from_value(before).unwrap());
+        let world = serde_json::to_value(&view).unwrap();
+        assert!(watch.take("world/state", &world, 2 * S + 1).is_empty());
+        assert_eq!(watch.state(StateKind::Volume)["level"], 60);
+    }
+
+    /// By the world's own fields and types. What it stops knowing stays as it was, but for the air.
+    #[test]
+    fn what_is_shown_comes_from_the_worlds_own_fields() {
         let light = json!({"on": true, "colour": "green", "level": 7});
         let drawn = json!({"on": true, "colour": "red", "level": 3});
         let air = json!({"pm1_0": 1.5, "pm2_5": 3.25, "pm4_0": 4.0, "pm10": 5.0, "humidity": 41.0,
             "temperature": 30.0, "co2_ppm": 700, "feel": "fresh"});
+        let said = |of: &Value| pai_msgs::SaidAt {
+            at_us: S,
+            it: serde_json::from_value(of.clone()).unwrap(),
+        };
         let mut view = pai_world::World::new().view(S, false);
         let nobody = serde_json::to_value(&view).unwrap();
-        assert_eq!(shown(&nobody)[1..], [None, None, None, None]);
         let now = &mut view.signals.as_mut().unwrap().now;
-        now.light_kept = Some(pai_msgs::SaidAt {
+        (now.light_kept, now.light_drawn) = (Some(said(&light)), Some(said(&drawn)));
+        now.air = Some(pai_msgs::SaidAt {
             at_us: S,
-            it: serde_json::from_value(light.clone()).unwrap(),
+            it: serde_json::from_value(air).unwrap(),
         });
-        now.light_drawn = Some(pai_msgs::SaidAt {
-            at_us: S,
-            it: serde_json::from_value(drawn.clone()).unwrap(),
-        });
-        let it = serde_json::from_value(air.clone()).unwrap();
-        now.air = Some(pai_msgs::SaidAt { at_us: S, it });
-        let loud = json!({"volume": 40, "muted": false});
-        now.volume = Some(serde_json::from_value(loud.clone()).unwrap());
         let mut watch = Watch::new();
-        watch.take("speaker/volume", &loud, S);
-        watch.take("light/state", &light, S);
-        watch.take("light/drawn", &drawn, S);
-        watch.take("air/state", &air, S);
-        let [_, by_light, by_ring, by_air, by_volume] =
-            shown(&serde_json::to_value(&view).unwrap());
-        assert_eq!(by_light, Some(watch.light.clone()));
-        assert_eq!(by_ring, watch.shows.clone());
-        assert_eq!(by_volume, watch.volume.clone());
-        assert_eq!(by_volume.unwrap()["level"], 40);
-        assert_eq!(by_air, watch.air.as_ref().map(|(air, _)| air.clone()));
-        assert_eq!(by_air.unwrap()["pm10"], 5.0);
-        // One of the two is another: told once it has lasted, and the other one agrees.
-        watch.light["colour"] = json!("red");
-        for beside in &mut watch.beside {
-            beside.told = None;
-        }
-        for at in 0..12 {
-            let now_us = S + at * S / 4;
-            watch.take("world/state", &serde_json::to_value(&view).unwrap(), now_us);
-            watch.lapse(now_us);
-        }
-        assert_eq!(watch.beside[1].told, Some(false));
-        assert_eq!(watch.beside[2].told, Some(true));
-        assert_eq!(watch.beside[3].told, Some(true));
-        assert_eq!(watch.beside[4].told, Some(true));
-    }
-
-    /// Told once as they agree and once as they don't, never while the world is on its way or isn't heard.
-    #[test]
-    fn a_fact_beside_its_source_is_told_once() {
-        let mut beside = Beside::default();
-        assert_eq!(beside.news(&json!(true), S), None);
-        let mut at = |world: bool, source: bool, now: u64| {
-            beside.world = Some((json!(world), now));
-            beside.news(&json!(source), now)
-        };
-        assert_eq!(at(false, false, 2 * S), None);
-        assert_eq!(at(false, false, 4 * S), Some(true));
-        assert_eq!(at(false, true, 5 * S), None);
-        assert_eq!(at(true, true, 5 * S + S / 2), None);
-        assert_eq!(at(true, false, 6 * S), None);
-        assert_eq!(at(true, false, 8 * S), Some(false));
-        assert_eq!(at(true, false, 9 * S), None);
-        // Not heard for as long as one is good for: no opinion.
-        assert_eq!(beside.news(&json!(true), 13 * S), None);
+        watch.take("world/state", &serde_json::to_value(&view).unwrap(), S);
+        let shown = |watch: &Watch| (watch.light.clone(), watch.shows.clone());
+        let all = (light, Some(drawn));
+        assert_eq!(shown(&watch), all);
+        assert_eq!(watch.state(StateKind::Air)["pm10"], 5.0);
+        assert!(watch.take("world/state", &nobody, 2 * S).is_empty());
+        assert_eq!(shown(&watch), all);
+        assert_eq!(watch.state(StateKind::Air), json!({"known": false}));
+        assert_ne!(
+            Watch::kept_of("world/state", &nobody),
+            Watch::kept_of("world/state", &serde_json::to_value(&view).unwrap())
+        );
     }
 
     #[test]
     fn talking_touches_no_lease_and_the_lamps_own_flags_lose_them() {
         let mut watch = Watch::new();
         for state in ["listening", "thinking", "speaking", "resting"] {
-            let out = watch.take("voice/state", &json!({"state": state}), S);
+            let out = watch.hears("voice/state", &json!({"state": state}), S);
             assert!(
                 out.iter().all(|o| matches!(o, Out::Event(..))),
                 "{state}: {out:?}"
             );
         }
         assert_eq!(
-            watch.take("body/hand", &json!({"pushed": true, "since_us": 1}), S),
+            watch.hears("body/hand", &json!({"pushed": true, "since_us": 1}), S),
             [Out::Lose(Some(Part::Body), LeaseWhy::Hand)]
         );
         assert!(
             watch
-                .take("body/hand", &json!({"pushed": false, "since_us": 1}), S)
+                .hears("body/hand", &json!({"pushed": false, "since_us": 1}), S)
                 .is_empty()
         );
         assert_eq!(
-            watch.take("robot/pause", &json!({"paused": true}), S)[0],
+            watch.hears("robot/pause", &json!({"paused": true}), S)[0],
             Out::Lose(None, LeaseWhy::Paused)
         );
         assert_eq!(
-            kinds(&watch.take("robot/pause", &json!({"paused": false}), S)),
+            kinds(&watch.hears("robot/pause", &json!({"paused": false}), S)),
             [EventKind::LampChanged]
         );
         assert_eq!(
-            watch.take("gate/senses", &json!({"open": false, "why": "slide"}), S)[0],
+            watch.hears("gate/senses", &json!({"open": false, "why": "slide"}), S)[0],
             Out::Lose(None, LeaseWhy::Private)
         );
         // Said again each second: only its edge counts.
         assert!(
             watch
-                .take("gate/senses", &json!({"open": false, "why": "slide"}), S)
+                .hears("gate/senses", &json!({"open": false, "why": "slide"}), S)
                 .is_empty()
         );
         assert_eq!(
-            watch.take("gate/muted", &json!({"muted": true, "reason": "sleep"}), S)[0],
+            watch.hears("gate/muted", &json!({"muted": true, "reason": "sleep"}), S)[0],
             Out::Lose(None, LeaseWhy::Asleep)
         );
         assert!(
             watch
-                .take(
+                .hears(
                     "gate/muted",
                     &json!({"muted": true, "reason": "software"}),
                     S
@@ -1753,12 +1694,12 @@ mod tests {
             json!({"talking": false, "paused": false, "private": true, "asleep": false, "muted_after_fault": false})
         );
         let stop = json!({"enabled": true, "gesture": "tap", "intent": "stop"});
-        let out = watch.take("controls/gesture", &stop, S);
+        let out = watch.hears("controls/gesture", &stop, S);
         assert_eq!(out[0], Out::Lose(None, LeaseWhy::StopHeard));
         assert_eq!(kinds(&out), [EventKind::Touch]);
         assert!(
             watch
-                .take(
+                .hears(
                     "controls/gesture",
                     &json!({"enabled": false, "gesture": "tap", "intent": "stop"}),
                     S
@@ -1785,13 +1726,13 @@ mod tests {
     fn a_head_tap_on_controls_touch_is_a_touch_tap_and_a_contact_still_down_is_not() {
         let mut watch = Watch::new();
         let touching = head_touch("touch", 23, None);
-        assert!(watch.take("controls/touch", &touching, S).is_empty());
+        assert!(watch.hears("controls/touch", &touching, S).is_empty());
         assert!(
             watch
-                .take("controls/touch", &head_touch("stroke", 23, None), S)
+                .hears("controls/touch", &head_touch("stroke", 23, None), S)
                 .is_empty()
         );
-        let out = watch.take(
+        let out = watch.hears(
             "controls/touch",
             &head_touch("tap", 24, Some(417374761802)),
             S,
@@ -1801,10 +1742,10 @@ mod tests {
         // A shadow (not enabled) reading and another's source say nothing.
         let mut shadow = head_touch("tap", 25, Some(1));
         shadow["enabled"] = json!(false);
-        assert!(watch.take("controls/touch", &shadow, 2 * S).is_empty());
+        assert!(watch.hears("controls/touch", &shadow, 2 * S).is_empty());
         let mut strip = head_touch("tap", 26, Some(1));
         strip["source"] = json!("strip");
-        assert!(watch.take("controls/touch", &strip, 2 * S).is_empty());
+        assert!(watch.hears("controls/touch", &strip, 2 * S).is_empty());
     }
 
     #[test]
@@ -1816,7 +1757,7 @@ mod tests {
                 "began_us": 1, "petted_us": 2, "observed_us": 3, "swaps": swaps,
                 "swaps_per_second": 4.0, "resting": false, "ended": ended})
         };
-        let first = watch.take("controls/pet", &pet(30, 3, false), S);
+        let first = watch.hears("controls/pet", &pet(30, 3, false), S);
         assert_eq!(
             first,
             vec![Out::Event(EventKind::Touch, json!({"kind": "pet"}))]
@@ -1824,22 +1765,22 @@ mod tests {
         // Told again while it lasts and at its end: not news.
         assert!(
             watch
-                .take("controls/pet", &pet(30, 5, false), 2 * S)
+                .hears("controls/pet", &pet(30, 5, false), 2 * S)
                 .is_empty()
         );
         assert!(
             watch
-                .take("controls/pet", &pet(30, 5, true), 3 * S)
+                .hears("controls/pet", &pet(30, 5, true), 3 * S)
                 .is_empty()
         );
         // The next pet, its own contact, is.
         assert_eq!(
-            kinds(&watch.take("controls/pet", &pet(31, 3, false), 6 * S)),
+            kinds(&watch.hears("controls/pet", &pet(31, 3, false), 6 * S)),
             [EventKind::Touch]
         );
         let mut shadow = pet(32, 3, false);
         shadow["enabled"] = json!(false);
-        assert!(watch.take("controls/pet", &shadow, 9 * S).is_empty());
+        assert!(watch.hears("controls/pet", &shadow, 9 * S).is_empty());
     }
 
     /// Thirteen's P2-2 on the `speech` design: a line the lamp said goes
@@ -1847,7 +1788,7 @@ mod tests {
     #[test]
     fn a_line_the_lamp_said_goes_only_where_it_may() {
         let mut watch = Watch::new();
-        let mut said = |payload: Value| watch.take("voice/line", &payload, S);
+        let mut said = |payload: Value| watch.hears("voice/line", &payload, S);
         // A fixed phrase: to everyone who reads what the lamp says.
         assert_eq!(
             said(json!({"text": "Going to sleep now.", "by": "lamp", "source": "cached"})),
@@ -1897,10 +1838,10 @@ mod tests {
     fn words_never_leave_only_phrases_match_and_sounds_rise_past_the_bar() {
         let mut watch = Watch::new();
         let mut line = json!({"line":"l-1","words":"Lights please!", "final":false,"start_us":1,"called":{"open":false}});
-        assert!(watch.take("hearing/line", &line, S).is_empty());
+        assert!(watch.hears("hearing/line", &line, S).is_empty());
         line["final"] = json!(true);
-        assert!(watch.take("hearing/line", &line, S).is_empty());
-        assert_eq!(watch.take("call/verdict",&json!({"line":"l-1","settled":true,"called":{"open":true,"why":"name"},"at_us":1,"waited_ms":0}),S),[Out::Heard("Lights please!".into())]);
+        assert!(watch.hears("hearing/line", &line, S).is_empty());
+        assert_eq!(watch.hears("call/verdict",&json!({"line":"l-1","settled":true,"called":{"open":true,"why":"name"},"at_us":1,"waited_ms":0}),S),[Out::Heard("Lights please!".into())]);
         let phrases = vec!["lights please".to_owned(), "good night lamp".to_owned()];
         assert_eq!(phrases_in("Lights please!", &phrases), ["lights please"]);
         assert_eq!(
@@ -1909,7 +1850,7 @@ mod tests {
         );
         assert!(phrases_in("the lights pleased him", &phrases).is_empty());
         let music = json!({"scores": {"speech": 0.9, "music": 0.8, "laughter": 0.1, "door": 0.0, "footsteps": 0.0}});
-        let out = watch.take("ears/classes", &music, S);
+        let out = watch.hears("ears/classes", &music, S);
         assert_eq!(
             out,
             [Out::Event(
@@ -1918,15 +1859,15 @@ mod tests {
             )]
         );
         assert!(
-            watch.take("ears/classes", &music, S).is_empty(),
+            watch.hears("ears/classes", &music, S).is_empty(),
             "held, not again"
         );
-        watch.take("ears/classes", &json!({"scores": {"music": 0.1}}), S);
+        watch.hears("ears/classes", &json!({"scores": {"music": 0.1}}), S);
         assert_eq!(
-            kinds(&watch.take("ears/classes", &music, S)),
+            kinds(&watch.hears("ears/classes", &music, S)),
             [EventKind::SoundHeard]
         );
-        watch.take(
+        watch.hears(
             "light/state",
             &json!({"on": true, "colour": "warm", "level": 3}),
             S,
@@ -1945,12 +1886,12 @@ mod tests {
         let mut watch = Watch::new();
         assert_eq!(watch.state(StateKind::Light), Value::Null, "nothing heard");
         let red = json!({"on": true, "colour": "red", "level": 3, "source": "ring"});
-        watch.take("light/drawn", &red, S);
+        watch.hears("light/drawn", &red, S);
         assert_eq!(
             watch.state(StateKind::Light),
             json!({"shows": {"on": true, "colour": "red", "level": 3}})
         );
-        watch.take(
+        watch.hears(
             "light/state",
             &json!({"on": true, "colour": "warm", "level": 1}),
             S,
@@ -1967,7 +1908,7 @@ mod tests {
             json!({"on": true, "colour": "red", "level": 3})
         );
         // The request lapses: the ring draws the person's light again.
-        watch.take(
+        watch.hears(
             "light/drawn",
             &json!({"on": true, "colour": "warm", "level": 1}),
             2 * S,
@@ -2000,7 +1941,7 @@ mod tests {
         let red = json!({"on": true, "colour": "red", "level": 3});
         let warm = json!({"on": true, "colour": "warm", "level": 1});
         // Drawn, nothing held: `shows` is the ring's own words.
-        watch.take("light/drawn", &red, S);
+        watch.hears("light/drawn", &red, S);
         assert_eq!(
             watch.state(StateKind::Light)["shows"],
             json!({"on": true, "colour": "red", "level": 3})
@@ -2011,10 +1952,10 @@ mod tests {
         assert_eq!(shows["pixels"], json!(expected), "{shows}");
         assert_eq!(shows["colour"], "red");
         // The ring draws the person's light again: no pixels.
-        watch.take("light/drawn", &warm, 2 * S);
+        watch.hears("light/drawn", &warm, 2 * S);
         assert!(watch.state(StateKind::Light)["shows"]["pixels"].is_null());
         // And back to the held light: they show again.
-        watch.take("light/drawn", &red, 3 * S);
+        watch.hears("light/drawn", &red, 3 * S);
         assert!(watch.state(StateKind::Light)["shows"]["pixels"].is_array());
         // Another computer's own pixels of another light: the one drawn wins.
         let blue = pai_msgs::Light {
@@ -2027,7 +1968,7 @@ mod tests {
             watch.state(StateKind::Light)["shows"]["pixels"][0],
             "#ff0000"
         );
-        watch.take(
+        watch.hears(
             "light/drawn",
             &json!({"on": true, "colour": "blue", "level": 2}),
             4 * S,
@@ -2039,7 +1980,7 @@ mod tests {
         // Its hold ends (a plain light of its own, or its stop): no pixels.
         watch.release_pixels("c_2");
         assert!(watch.state(StateKind::Light)["shows"]["pixels"].is_null());
-        watch.take("light/drawn", &red, 5 * S);
+        watch.hears("light/drawn", &red, 5 * S);
         watch.release_pixels("c_1");
         assert!(watch.state(StateKind::Light)["shows"]["pixels"].is_null());
         // A hold that lapsed shows none, though the ring still draws that light.
@@ -2047,12 +1988,12 @@ mod tests {
         assert!(watch.state(StateKind::Light)["shows"]["pixels"].is_null());
         // The same field is in `body.state`'s light.
         watch.hold_pixels("c_1", &light, &pixels, later);
-        watch.take(
+        watch.hears(
             "body/limits",
             &json!({"joints": [{"name": "base_yaw", "min": 1975, "max": 2055, "home": 2015}], "speed": 50.0}),
             6 * S,
         );
-        let out = watch.take(
+        let out = watch.hears(
             "body/joint_states",
             &json!({"name": ["base_yaw"], "position": [0.0]}),
             6 * S,
@@ -2079,7 +2020,7 @@ mod tests {
     fn the_air_is_told_when_it_moves_at_most_every_five_seconds() {
         let mut watch = Watch::new();
         assert_eq!(watch.state(StateKind::Air), json!({"known": false}));
-        let first = watch.take("air/state", &air(12.3, 640, "fresh"), 0);
+        let first = watch.hears("air/state", &air(12.3, 640, "fresh"), 0);
         assert_eq!(
             first,
             [Out::Event(
@@ -2091,16 +2032,16 @@ mod tests {
         // Under every step: nothing, however late.
         assert!(
             watch
-                .take("air/state", &air(14.0, 680, "fresh"), 6_000_000)
+                .hears("air/state", &air(14.0, 680, "fresh"), 6_000_000)
                 .is_empty()
         );
         // Past a step but within 5 s of the last told: held back, then told
         // by the check, with the newest reading.
         let mut watch = Watch::new();
-        watch.take("air/state", &air(12.3, 640, "fresh"), 0);
+        watch.hears("air/state", &air(12.3, 640, "fresh"), 0);
         assert!(
             watch
-                .take("air/state", &air(12.3, 900, "fine"), 2_000_000)
+                .hears("air/state", &air(12.3, 900, "fine"), 2_000_000)
                 .is_empty()
         );
         assert!(watch.lapse(4_000_000).is_empty());
@@ -2126,13 +2067,13 @@ mod tests {
     #[test]
     fn an_air_value_that_comes_or_goes_or_a_new_feel_is_news() {
         let mut watch = Watch::new();
-        watch.take(
+        watch.hears(
             "air/state",
             &json!({"pm2_5": null, "co2_ppm": null, "feel": "unknown"}),
             0,
         );
         assert_eq!(
-            kinds(&watch.take(
+            kinds(&watch.hears(
                 "air/state",
                 &json!({"pm2_5": 4.0f32, "co2_ppm": null, "feel": "unknown"}),
                 5_000_000
@@ -2140,7 +2081,7 @@ mod tests {
             [EventKind::AirChanged]
         );
         assert_eq!(
-            kinds(&watch.take(
+            kinds(&watch.hears(
                 "air/state",
                 &json!({"pm2_5": 4.0f32, "co2_ppm": 790, "feel": "fresh"}),
                 10_000_000
@@ -2157,7 +2098,7 @@ mod tests {
         assert_eq!(watch.state(StateKind::Device), json!({"known": false}));
         let board = json!({"temperature_c": {"cpu_thermal": 61.5}, "cpu_load": 0.42, "memory_used": 0.55,
                            "disk_free": 0.71, "uptime_s": 3600, "wifi_dbm": -52, "clock_synced": true});
-        assert!(watch.take("board/state", &board, 1_000_000).is_empty());
+        assert!(watch.hears("board/state", &board, 1_000_000).is_empty());
         assert_eq!(
             watch.state(StateKind::Device),
             json!({"temperature_c": {"cpu_thermal": 61.5}, "cpu_load": 0.42, "memory_used": 0.55,
@@ -2174,7 +2115,7 @@ mod tests {
         // The one kept on the bus, heard at the start: state, not news.
         assert!(
             watch
-                .take("speaker/volume", &volume(40, false), S)
+                .hears("speaker/volume", &volume(40, false), S)
                 .is_empty()
         );
         assert_eq!(
@@ -2183,19 +2124,19 @@ mod tests {
         );
         assert!(
             watch
-                .take("speaker/volume", &volume(40, false), 2 * S)
+                .hears("speaker/volume", &volume(40, false), 2 * S)
                 .is_empty()
         );
         // The person says "louder", the app mutes it: each is told.
         assert_eq!(
-            watch.take("speaker/volume", &volume(60, false), 3 * S),
+            watch.hears("speaker/volume", &volume(60, false), 3 * S),
             [Out::Event(
                 EventKind::VolumeChanged,
                 json!({"level": 60, "muted": false})
             )]
         );
         assert_eq!(
-            watch.take("speaker/volume", &volume(0, true), 4 * S),
+            watch.hears("speaker/volume", &volume(0, true), 4 * S),
             [Out::Event(
                 EventKind::VolumeChanged,
                 json!({"level": 0, "muted": true})
@@ -2204,14 +2145,14 @@ mod tests {
         // Not a volume: nothing, and the state stands.
         assert!(
             watch
-                .take(
+                .hears(
                     "speaker/volume",
                     &json!({"volume": 101, "muted": false}),
                     5 * S
                 )
                 .is_empty()
         );
-        assert!(watch.take("speaker/volume", &json!({}), 5 * S).is_empty());
+        assert!(watch.hears("speaker/volume", &json!({}), 5 * S).is_empty());
         assert_eq!(
             watch.state(crate::protocol::StateKind::Volume),
             json!({"level": 0, "muted": true})
@@ -2230,14 +2171,14 @@ mod tests {
         let mut watch = Watch::new();
         let limits = json!({"joints": [{"name": "base_yaw", "min": 1975, "max": 2055, "home": 2015}], "speed": 50.0});
         let joints = json!({"name": ["base_yaw"], "position": [0.0]});
-        watch.take("body/limits", &limits, S);
-        watch.take("body/joint_states", &joints, S);
+        watch.hears("body/limits", &limits, S);
+        watch.hears("body/joint_states", &joints, S);
         assert_eq!(
             watch.state(StateKind::Body)["joints"]["yaw"]["counts"],
             2_048.0
         );
         // Limits said again every 10 s; the positions stop.
-        watch.take("body/limits", &limits, 10 * S);
+        watch.hears("body/limits", &limits, 10 * S);
         watch.lapse(S + READING_STALE_US - 1);
         assert_eq!(
             watch.state(StateKind::Body)["joints"]["yaw"]["counts"],
@@ -2260,7 +2201,7 @@ mod tests {
     fn the_names_score_goes_with_name_heard() {
         let mut watch = Watch::new();
         let heard = |watch: &mut Watch, payload: Value| match watch
-            .take("name/heard", &payload, S)
+            .hears("name/heard", &payload, S)
             .as_slice()
         {
             [Out::Event(EventKind::NameHeard, fields)] => fields.clone(),
@@ -2285,7 +2226,7 @@ mod tests {
             json!({"score": 0.95, "rising": true}),
             json!({"score": 0.89}),
         ] {
-            assert!(watch.take("name/heard", &less, S).is_empty(), "{less}");
+            assert!(watch.hears("name/heard", &less, S).is_empty(), "{less}");
         }
     }
 
@@ -2298,20 +2239,20 @@ mod tests {
         let unmuted = json!({"muted": false});
         let mut watch = Watch::new();
         assert!(watch.voice_muted() && watch.slide_shut());
-        watch.take("gate/senses", &open, S);
+        watch.hears("gate/senses", &open, S);
         assert!(watch.voice_muted() && !watch.slide_shut());
         let mut watch = Watch::new();
-        watch.take("gate/muted", &unmuted, S);
+        watch.hears("gate/muted", &unmuted, S);
         assert!(!watch.voice_muted() && watch.slide_shut());
-        watch.take("gate/senses", &open, S);
+        watch.hears("gate/senses", &open, S);
         assert!(!watch.voice_muted() && !watch.slide_shut());
         watch.lapse(S + PRIVACY_LAPSE_US - 1);
         assert!(!watch.slide_shut() && !watch.voice_muted());
         watch.lapse(S + PRIVACY_LAPSE_US.max(MUTE_LAPSE_US));
         assert!(watch.slide_shut() && watch.voice_muted(), "stale words");
-        watch.take("gate/muted", &unmuted, S + MUTE_LAPSE_US);
+        watch.hears("gate/muted", &unmuted, S + MUTE_LAPSE_US);
         assert!(!watch.voice_muted());
-        watch.take("gate/muted", &json!({}), S + MUTE_LAPSE_US);
+        watch.hears("gate/muted", &json!({}), S + MUTE_LAPSE_US);
         assert!(watch.voice_muted(), "a message that doesn't say");
     }
 }

@@ -38,8 +38,6 @@ pub(crate) fn as_seen(bus: &Bus, line: pai_msgs::HearingLine) -> pai_msgs::Heari
         _ => line,
     }
 }
-/// The count `pai-skills` last said (`skills/changed`, contract 0.115), with its run.
-type SkillsMark = Option<(String, u64)>;
 /// `pai-skills`, the one server whose list is taken.
 pub const SKILLS: Writer = Writer::new("pai-skills.service", "pai");
 /// How long `pai-skills` has to list its skills: off the answer's path only by being kept.
@@ -67,7 +65,7 @@ pub struct BusSenses {
     page: Mutex<Option<Client>>,
     /// `memory/page`'s client, for all that memory tells before the talk.
     told: Mutex<Option<Client>>,
-    /// The same as memory says each change of it since.
+    /// The learned lists, held until memory says that one changed.
     pages: Arc<Mutex<crate::pages::Pages>>,
     /// `search/ask`'s client, made at the first search.
     search: Mutex<Option<Client>>,
@@ -84,9 +82,6 @@ pub struct BusSenses {
     calls: AtomicU64,
     /// `skills/brief`'s client.
     skills: Mutex<Option<Client>>,
-    /// The skills the agent does by their page and those a person can turn off, and the mark they were listed at.
-    listed: Mutex<(SkillsMark, Listed)>,
-    skills_mark: Arc<Mutex<SkillsMark>>,
     /// `act/library`, the newest.
     library: crate::library::Library,
     /// `call/verdict`'s last pause or stop, read by a thread of its own as they come: there is
@@ -97,53 +92,7 @@ pub struct BusSenses {
     /// Who the lamp is, by the world (contract 0.593).
     me: Option<Me>,
     /// Memory's pages and the skills by the world, held against their own word for one build.
-    beside: Option<crate::pages_beside::Beside>,
-}
-
-/// `skills/changed`, from its one writer, checked by the kernel on a lamp.
-#[cfg(all(target_os = "linux", not(test)))]
-fn subscribe_skills(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
-    use pai_msgs::SkillsChanged;
-    let (topic, kind) = (SkillsChanged::TOPIC, SkillsChanged::TYPE);
-    bus.subscribe_from(topic, "mind", kind, SkillsChanged::WRITERS)
-}
-
-/// Off Linux no kernel names a writer: typed only.
-#[cfg(not(all(target_os = "linux", not(test))))]
-fn subscribe_skills(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
-    use pai_msgs::SkillsChanged;
-    bus.subscribe_typed(SkillsChanged::TOPIC, "mind", SkillsChanged::TYPE)
-}
-
-/// The skills' newest count, kept by a thread of its own for as long as anyone holds it.
-fn keep_skills_mark(bus: &Bus) -> Arc<Mutex<SkillsMark>> {
-    let mark = Arc::new(Mutex::new(None));
-    let held = Arc::downgrade(&mark);
-    let reading = subscribe_skills(bus).and_then(|mut said| {
-        std::thread::Builder::new()
-            .name("mind-skills".into())
-            .spawn(move || {
-                while let Some(mark) = held.upgrade() {
-                    match said.recv(pai_msgs::SkillsChanged::EVERY) {
-                        Ok(Some(message)) => {
-                            if let Ok(now) = message.parse::<pai_msgs::SkillsChanged>()
-                                && let Ok(mut mark) = mark.lock()
-                            {
-                                *mark = Some((now.run, now.n));
-                            }
-                        }
-                        Ok(None) => {}
-                        Err(_) => std::thread::sleep(pai_msgs::SkillsChanged::EVERY),
-                    }
-                }
-            })
-    });
-    if let Err(error) = reading {
-        eprintln!(
-            "pai-mind: skills/changed is not read, and the skills are listed anew each time: {error}"
-        );
-    }
-    mark
+    parts: Option<crate::parts_had::Parts>,
 }
 
 /// A person's stops on `act/request`, from their one sender (`pai-gate.service`), checked by the
@@ -772,10 +721,10 @@ impl BusSenses {
         self
     }
 
-    /// With memory's pages held against the world's parts, for as long as these are there.
+    /// With the parts of the world the talk goes by.
     #[must_use]
-    pub fn with_pages_beside(mut self, beside: Option<crate::pages_beside::Beside>) -> Self {
-        self.beside = beside;
+    pub fn with_parts(mut self, parts: Option<crate::parts_had::Parts>) -> Self {
+        self.parts = parts;
         self
     }
 
@@ -823,24 +772,22 @@ impl BusSenses {
             consents,
             calls: AtomicU64::new(0),
             skills: Mutex::default(),
-            listed: Mutex::default(),
-            skills_mark: keep_skills_mark(&asks),
             library,
             judged,
             asks,
             me: None,
-            beside: None,
+            parts: None,
         }
     }
 
-    /// `pai-skills`' list, asked again only once `skills/changed` says another count.
+    /// What the lamp can do and how that stands, by the world (contract 0.609); from `pai-skills` itself while the world can't say.
     fn listed(&self) -> Listed {
-        let mark = self.skills_mark.lock().ok().and_then(|mark| mark.clone());
-        let Ok(mut kept) = self.listed.lock() else {
-            return Listed::default();
-        };
-        if mark.is_some() && kept.0 == mark {
-            return kept.1.clone();
+        let by_world = self.listed_by_the_world();
+        if let Some(parts) = &self.parts {
+            parts.taken("the skills", by_world.is_some());
+        }
+        if let Some(listed) = by_world {
+            return listed;
         }
         let Ok(mut client) = self.skills.lock() else {
             return Listed::default();
@@ -854,15 +801,16 @@ impl BusSenses {
                 .call(&crate::new_id("listed"), &ask, BRIEF_LIMIT)
                 .ok()
         });
-        let Some(reply) = asked else {
-            return Listed::default();
-        };
-        let listed = Listed::of(&reply);
-        if let Some(beside) = &self.beside {
-            beside.listed(&listed);
-        }
-        *kept = (mark, listed);
-        kept.1.clone()
+        asked.map_or_else(Listed::default, |reply| Listed::of(&reply))
+    }
+
+    fn listed_by_the_world(&self) -> Option<Listed> {
+        use pai_msgs::{SkillNow, WorldCan};
+        let can: WorldCan = self.parts.as_ref()?.told(WorldCan::PART)?;
+        let mut world = self.world()?;
+        let now: std::collections::BTreeMap<String, SkillNow> =
+            serde_json::from_value(world["signals"]["now"]["skills"].take()).ok()?;
+        Some(Listed::of(&json!({"skills": can.listed(&now)})))
     }
 
     /// On the host's clock, as `recall`: `pai-skills` judges a request's time on its own.
@@ -1960,30 +1908,38 @@ impl Senses for BusSenses {
         self.found_for(asked, Recalling::ThinkingBack, THINK_WITHIN, &|_| ())
     }
 
-    /// As memory last said it ([`crate::pages`]): asked only for what isn't held.
+    /// By the world ([`crate::parts_had`]); from memory itself while that can't say, as of somebody first heard.
     fn remembered(&self, person: Option<&str>) -> Remembered {
-        use pai_msgs::memory_page::{SERVICE, TYPE};
-        let ask = || {
-            let told = lent(
-                &self.told,
-                || self.memory(SERVICE, TYPE),
-                |client| {
-                    let ask = pai_msgs::MemoryTold::ask(person);
-                    client.call(&crate::new_id("told"), &ask, RECALL_LIMIT)
-                },
-            );
-            serde_json::from_value(told?.ok()?).ok()
-        };
-        // The newest forget there is by now, not the one last read off the queue.
-        let forgot_us = self.knows_us();
-        let pages = self.pages.lock().ok();
-        let had = pages.map_or_else(Remembered::default, |mut pages| {
-            pages.told(person, forgot_us, ask)
+        let by_world = self.parts.as_ref().map(|parts| {
+            let (had, all) = Remembered::by_world(parts, person);
+            parts.taken("memory's pages", all);
+            (had, all)
         });
-        if let Some(beside) = &self.beside {
-            beside.took(person, &had);
-        }
-        had
+        let had = match by_world {
+            Some((had, true)) => return had,
+            Some((had, false)) => had,
+            None => Remembered::default(),
+        };
+        // Memory is away or busy: what the world has of it is told all the same.
+        self.remembered_by_memory(person).unwrap_or(had)
+    }
+
+    fn remembered_by_memory(&self, person: Option<&str>) -> Option<Remembered> {
+        use pai_msgs::memory_page::{SERVICE, TYPE};
+        let told = lent(
+            &self.told,
+            || self.memory(SERVICE, TYPE),
+            |client| {
+                let ask = pai_msgs::MemoryTold::ask(person);
+                client.call(&crate::new_id("told"), &ask, RECALL_LIMIT)
+            },
+        );
+        let told: pai_msgs::MemoryTold = serde_json::from_value(told?.ok()?).ok()?;
+        Some(Remembered {
+            week: Some(told.week),
+            person: told.person,
+            today: Some(told.today),
+        })
     }
 }
 

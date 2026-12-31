@@ -232,29 +232,25 @@ fn end(limits: &Limits, local: &LocalTime, now: u64) -> Option<u64> {
 /// When somebody last asked for the most light there is (`light/show`, contract 0.510).
 fn more_light_at(root: &Path) -> Option<u64> {
     let bus = pai_bus::Bus::new(root).ok()?;
-    let show = bus.latest(LightShow::TOPIC).ok().flatten();
-    let asked_ms = show.and_then(|show| show.parse::<LightShow>().ok()?.more_at_ms);
-    let world = facts::world(&bus);
-    facts::beside(
-        facts::MOST_LIGHT,
-        asked_ms,
-        world.as_ref(),
-        facts::most_light_ms,
-    )
+    facts::by_world(&bus, facts::most_light_ms, || {
+        let show = bus.latest(LightShow::TOPIC).ok()??;
+        show.parse::<LightShow>().ok()?.more_at_ms
+    })
 }
 
 /// Whether a wake-up call that somebody set is due, and nobody has been told of it yet.
 fn wakes_somebody(root: &Path) -> bool {
+    let Ok(bus) = pai_bus::Bus::new(root) else {
+        return false;
+    };
     let due = || {
-        let bus = pai_bus::Bus::new(root).ok()?;
         let due = bus.latest(ScheduleDue::TOPIC).ok()??;
         let due = (!due.expired).then(|| due.parse::<ScheduleDue>().ok())??;
         due.oldest
     };
-    let wakes = due().is_some_and(|notice| notice.wake);
-    let world = pai_bus::Bus::new(root).ok();
-    let world = world.and_then(|bus| facts::world(&bus));
-    facts::beside(facts::WAKES, wakes, world.as_ref(), facts::wakes)
+    facts::by_world(&bus, facts::wakes, || {
+        due().is_some_and(|notice| notice.wake)
+    })
 }
 
 /// `limits` as they hold now: their newest word wins, so a limit they asked past in this very window (`more_light_ms`) is

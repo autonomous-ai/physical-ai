@@ -57,15 +57,11 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `memory/forgot` | – | `pai-memory` |
 | `memory/forgot_one` | – | `pai-memory` |
 | `memory/pages` | kept | `pai-memory` |
-| `memory/people/<person>` | – | `pai-memory` |
-| `memory/today` | kept | `pai-memory` |
-| `memory/week` | kept | `pai-memory` |
 | `name/heard` | – | `pai-name` |
 | `relay/near` | kept | `pai-cloud` |
 | `robot/online` | – | `pai-health` |
 | `robot/pause` | – | `pai-keeper` |
 | `schedule/due` | – | `pai-schedule` |
-| `skills/changed` | kept | `pai-skills` |
 | `skills/events` | – | `pai-skills` |
 | `speaker/played` | – | `pai-sound` |
 | `stop/heard` | event | `pai-stop` |
@@ -88,9 +84,9 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `apps/trigger` | – | `pai-control`, `pai-world` |
 | `call/open` | kept | `pai-gate`, `pai-world` |
 | `call/pause` | event | `pai-hear`, `pai-speak`, `pai-world` |
-| `call/verdict` | kept | `pai-act`, `pai-body`, `pai-cloud`, `pai-gate`, `pai-hear`, `pai-name`, `pai-speak`, `pai-tasks`, `pai-thought`, `pai-world` |
+| `call/verdict` | kept | `pai-act`, `pai-body`, `pai-gate`, `pai-hear`, `pai-name`, `pai-speak`, `pai-tasks`, `pai-thought`, `pai-world` |
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
-| `hearing/line` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-memory`, `pai-mind`, `pai-name`, `pai-skills`, `pai-thought`, `pai-world` |
+| `hearing/line` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-name`, `pai-skills`, `pai-thought`, `pai-world` |
 | `mind/decision` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-speak`, `pai-thought`, `pai-world` |
 | `stop/settled` | kept | `pai-gate`, `pai-world` |
 | `talk/state` | kept | `pai-mind`, `pai-world` |

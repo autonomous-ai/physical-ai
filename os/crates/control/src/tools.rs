@@ -16,6 +16,7 @@ use crate::task_yes::{self, NOT_IN_SKILL};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use pai_body::bus_out::JOINTS;
 use pai_bus::{Bus, service::Calls};
+use pai_ipc::world_parts::Me;
 use pai_msgs::{
     ActAskReply, ActFrom, ActRequest, ActionKind, ConsentState, GateSenses, JointState,
     ReportsState, RobotOutcome, RobotTool, ScheduleAsker, ScheduleCaller, ServicesChangeReply,
@@ -107,6 +108,8 @@ pub struct Tools {
     /// asked for, with what was replied (`None` while under way): the same change asked again gets that
     /// reply, and the person isn't asked for a second yes.
     made: Arc<Mutex<Vec<Made>>>,
+    /// Who the lamp is, by the world.
+    me: Option<Arc<Me>>,
 }
 
 /// A kept change: its work, what the agent asked for, and what came of it (`None`: under way).
@@ -171,7 +174,7 @@ fn ask_tasks(calls: &Calls, request: Value) -> Result<Value, String> {
 }
 
 impl Tools {
-    pub fn new(bus: &Bus, state: &std::path::Path) -> std::io::Result<Self> {
+    pub fn new(bus: &Bus, state: &std::path::Path, me: Option<Arc<Me>>) -> std::io::Result<Self> {
         let mut tools = Self::with_calls(
             Acts::new(bus),
             Calls::new_private_from(bus, SEARCH.0, SEARCH.1, SOURCE, SEARCH_SERVER),
@@ -217,6 +220,7 @@ impl Tools {
                 .map(|(name, kind)| Calls::new_private_from(bus, name, kind, SOURCE, TASKS)),
         );
         tools.state = state.to_owned();
+        tools.me = me;
         let mut work =
             bus.subscribe_from(TasksProgress::TOPIC, SOURCE, TasksProgress::TYPE, TASKS)?;
         let told = tools.clone();
@@ -301,6 +305,7 @@ impl Tools {
             lit: Arc::default(),
             work: Arc::default(),
             made: Arc::default(),
+            me: None,
         }
     }
 
@@ -463,6 +468,9 @@ impl Tools {
             let said = calls.call_attached(&new_id(), &ask, None, 0, STATUS_WAIT);
             said.map(|(said, _)| said)
         };
+        // What the world hasn't said since it began comes from the setting's own topic.
+        let me = self.me.as_ref().and_then(|me| me.now());
+        let me = me.unwrap_or_default();
         let mut told = match of {
             status::REPORTS => {
                 let now = SystemTime::now().duration_since(UNIX_EPOCH);
@@ -471,8 +479,10 @@ impl Tools {
             }
             status::SETTINGS => status::settings(
                 self.kept(SpeakerVolume::TOPIC).as_ref(),
-                self.kept(SetupLanguage::TOPIC).as_ref(),
-                self.kept(SetupVoice::TOPIC).as_ref(),
+                (me.language)
+                    .or_else(|| self.kept(SetupLanguage::TOPIC))
+                    .as_ref(),
+                (me.voice).or_else(|| self.kept(SetupVoice::TOPIC)).as_ref(),
                 self.kept::<GateSenses>(GateSenses::TOPIC)
                     .is_some_and(|gate| gate.open),
                 self.kept(ConsentState::TOPIC).as_ref(),

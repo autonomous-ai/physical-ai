@@ -9183,29 +9183,48 @@ async fn a_moment_says_whose_time_it_is_and_how_often_it_has_moved() {
     }
 }
 
+/// The arm's moves as `pai-world` has them from the body's joints (`pai_world`'s `now_said.rs`): it moves while one of them stands elsewhere than within the last second.
+#[derive(Default)]
+struct Arm {
+    second: std::collections::VecDeque<(u64, Vec<f64>)>,
+    arm: Option<pai_msgs::Moving>,
+    moves: crate::turning::ArmMoves,
+}
+
+impl Arm {
+    fn told(&mut self, at_us: u64, joints: &[f64], fresh: &mut Fresh) {
+        use pai_msgs::head_settle::ASKED_RADIANS;
+        (self.second).retain(|(was_us, _)| at_us.saturating_sub(*was_us) <= 1_000_000);
+        let moves = self.second.iter().any(|(_, was)| {
+            let mut each = was.iter().zip(joints);
+            each.any(|(was, is)| (is - was).abs() >= ASKED_RADIANS)
+        });
+        self.second.push_back((at_us, joints.to_vec()));
+        if self.arm.is_none_or(|arm| arm.moves != moves) {
+            self.arm = Some(pai_msgs::Moving {
+                moves,
+                since_us: at_us,
+            });
+        }
+        for (at_us, moved) in self.moves.told("a", at_us, self.arm) {
+            fresh.body_says(at_us, moved);
+        }
+    }
+}
+
 /// That it moved is what its joints say, whoever made it: a nod of the head and a lamp that gets up as well as a turn of the base, once each, and to
 /// its end. A breath is none, nor where it stands after a silence of the body's. By its acts and its base alone 83 of 743 pages said "you haven't
 /// moved" of a lamp that had (the test lamp, 30 Dec, #13196).
 #[tokio::test]
 async fn what_its_joints_did_is_a_move_whoever_made_it() {
-    use crate::turning::Moves;
     const S: u64 = 1_000_000;
-    let joints = |at: [f64; 5]| pai_msgs::JointState {
-        name: ["base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"]
-            .map(String::from)
-            .to_vec(),
-        position: at.to_vec(),
-        velocity: vec![],
-        effort: vec![],
-        commanded: vec![],
-    };
     let model = Scripted::new(vec![Turn::says(&[RECORD]); 40]);
     let mut stream = Stream::new(model.clone(), "opening".into());
     let still = View {
         nobody_here: true,
         ..awake()
     };
-    let mut moves = Moves::default();
+    let mut arm = Arm::default();
     let mut at = [0.0; 5];
     // From when to when, which joint, and how far it turns in that time; and what the moment says at the end of it.
     for (from_s, to_s, joint, by, told) in [
@@ -9225,7 +9244,7 @@ async fn what_its_joints_did_is_a_move_whoever_made_it() {
         for step in 1..=steps {
             at[joint] += by / steps as f64;
             let at_us = from_s * S + step * S / 10;
-            fresh.body_says(at_us, moves.told(at_us, &joints(at)));
+            arm.told(at_us, &at, &mut fresh);
         }
         stream.poll(to_s * S, &still, fresh);
         until_said(&mut stream, to_s * S, &still).await;
@@ -9273,7 +9292,7 @@ async fn a_gesture_that_holds_still_in_its_middle_is_one_move() {
     let long_us = fear.last().unwrap().0;
     let model = Scripted::new(vec![Turn::says(&[RECORD]); 10]);
     let mut stream = Stream::new(model.clone(), "opening".into());
-    let mut moves = crate::turning::Moves::default();
+    let mut arm = Arm::default();
     let still = View {
         nobody_here: true,
         ..awake()
@@ -9291,15 +9310,8 @@ async fn a_gesture_that_holds_still_in_its_middle_is_one_move() {
         }
         let before = begun;
         for (at_us, position) in &fear {
-            let joints = pai_msgs::JointState {
-                name: ["a", "b", "c", "d", "e"].map(String::from).to_vec(),
-                position: position.clone(),
-                velocity: vec![],
-                effort: vec![],
-                commanded: vec![],
-            };
             let mut fresh = Fresh::default();
-            fresh.body_says(from_us + at_us, moves.told(from_us + at_us, &joints));
+            arm.told(from_us + at_us, position, &mut fresh);
             begun += fresh.moved.len();
             stream.poll(from_us + at_us, &view, fresh);
         }
@@ -9319,35 +9331,29 @@ async fn a_gesture_that_holds_still_in_its_middle_is_one_move() {
     }
 }
 
-/// A body that was silent for longer than a second, and stands elsewhere: when it went there nobody knows, and it is no move that anybody saw.
+/// What the world says of its arm, look by look: a move begins when the world says, standing since another time is none, and what it had moved before
+/// a world begun anew, or as nobody knew, is no move that begins.
 #[test]
-fn where_it_stands_after_a_silence_of_its_body_is_no_move() {
-    use crate::turning::{Moved, Moves};
-    let at = |yaw: f64| pai_msgs::JointState {
-        name: vec!["base_yaw".into()],
-        position: vec![yaw],
-        velocity: vec![],
-        effort: vec![],
-        commanded: vec![],
-    };
-    let mut moves = Moves::default();
-    let said = [
-        (0, 0.0),
-        (100, 0.0),
-        (1_500, 0.9),
-        (1_600, 0.9),
-        (1_700, 1.1),
-        (1_800, 1.1),
-        (2_800, 1.1),
-    ];
-    let told: Vec<_> = said
-        .map(|(ms, yaw)| moves.told(ms * 1_000, &at(yaw)))
-        .to_vec();
-    use Moved::{Begins, GoesOn, Stands};
-    assert_eq!(
-        told,
-        [Stands, Stands, Stands, Stands, Begins, GoesOn, Stands]
-    );
+fn a_move_of_its_arm_is_told_once_by_the_worlds_word() {
+    use crate::turning::ArmMoves;
+    use crate::turning::Moved::{Begins, GoesOn, Stands};
+    let arm = |moves, since_us| Some(pai_msgs::Moving { moves, since_us });
+    let mut moves = ArmMoves::default();
+    for (boot, made_us, said, told) in [
+        ("a", 100, arm(false, 90), vec![(100, Stands)]),
+        ("a", 200, arm(true, 150), vec![(150, Begins), (200, GoesOn)]),
+        ("a", 300, arm(true, 150), vec![(300, GoesOn)]),
+        ("a", 400, arm(false, 350), vec![(350, GoesOn)]),
+        ("a", 500, arm(false, 350), vec![(500, Stands)]),
+        ("a", 600, arm(false, 580), vec![(600, Stands)]),
+        ("a", 700, None, vec![]),
+        ("a", 800, arm(false, 790), vec![(800, Stands)]),
+        ("b", 900, arm(false, 890), vec![(900, Stands)]),
+        ("c", 950, arm(true, 940), vec![(950, GoesOn)]),
+        ("c", 990, arm(true, 980), vec![(980, Begins), (990, GoesOn)]),
+    ] {
+        assert_eq!(moves.told(boot, made_us, said), told, "{made_us}");
+    }
 }
 
 /// The body's posture in words, so the lamp knows it is sitting low (the PM's 18:08 on #12464,
@@ -15123,7 +15129,7 @@ async fn turns_and_waits(
     // Each picture here is another one, as none can be read: something is new at every turn, and the waiting is all that holds a thought back.
     let mut stream = Stream::new(model.clone(), "opening".into()).only_when_something_is_new();
     let (mut began, mut act) = (Vec::new(), None);
-    let mut aim = crate::turning::Aim::default();
+    let mut head: Option<Option<u64>> = None;
     for turn in 1..=until {
         let now_us = turn * 500_000;
         let mut now = Turn500 {
@@ -15134,10 +15140,9 @@ async fn turns_and_waits(
         now.view.head = Some((now_us, Vec::from_iter(act.clone())));
         now.fresh.sent = vec![(now_us - 100_000, None)];
         at(turn, act.as_deref(), &mut now);
-        if let Some(turns) = now.turns {
-            aim.told(now_us, 500_000, &joints(if turns { 0.5 } else { 0.0 }));
-        }
-        now.view.stands = aim.stands(now_us);
+        // As the world has it: since when it stands, or that it turns, and nothing with no word of the body's.
+        head = (now.turns).map(|turns| (!turns).then(|| head.flatten().unwrap_or(now_us)));
+        now.view.stands = head;
         let before = model.records.lock().unwrap().len();
         for out in stream.poll(now_us, &now.view, now.fresh) {
             let Out::Step(step, _) = out else { continue };
@@ -15150,80 +15155,6 @@ async fn turns_and_waits(
         }
     }
     (began, stream.take_waits().told())
-}
-
-/// Its base turns at `speed`, in radians a second.
-fn joints(speed: f64) -> pai_msgs::JointState {
-    pai_msgs::JointState {
-        name: vec!["base_yaw".into()],
-        position: vec![0.0],
-        velocity: vec![speed],
-        effort: vec![],
-        commanded: vec![],
-    }
-}
-
-/// Since when the aim stands, by each word of the body's: a short turn between two looks begins it anew. A word is good for as long as the body
-/// says, and one that tells no speeds is none.
-#[test]
-fn the_aim_stands_since_its_last_turn_ended() {
-    let mut aim = crate::turning::Aim::default();
-    assert_eq!(aim.stands(0), None);
-    for (at_us, speed) in [(100, 0.0), (180, 0.0), (260, 0.5), (340, 0.0), (420, 0.0)] {
-        aim.told(at_us, 500, &joints(speed));
-        let since = match at_us {
-            ..200 => Some(100),
-            260 => None,
-            _ => Some(340),
-        };
-        assert_eq!(aim.stands(at_us), Some(since), "{at_us}");
-    }
-    assert_eq!((aim.stands(920), aim.stands(921)), (Some(Some(340)), None));
-    // Silent for so long, it may have turned meanwhile.
-    aim.told(1_000, 500, &joints(0.0));
-    assert_eq!(aim.stands(1_000), Some(Some(1_000)));
-    let silent = pai_msgs::JointState {
-        velocity: vec![],
-        ..joints(0.0)
-    };
-    aim.told(1_080, 500, &silent);
-    assert_eq!(aim.stands(1_080), None);
-}
-
-/// The body counts its `at_us` from its own start, 20 s behind the lamp's here, and names no clock: only the wall clock says when it was. Its word,
-/// 80 ms old, is good on ours, and the aim stands since then. Who names the clock is taken at its word, and in a scene nobody else is.
-#[test]
-fn what_the_body_says_is_told_on_the_lamps_clock() {
-    use crate::turning::{Aim, said_at_us};
-    let (now_us, wall_ms) = (90_000_000, 1_766_000_000_000);
-    let header = |at_us, clock: Option<&str>| pai_bus::Header {
-        topic: pai_msgs::JointState::TOPIC.into(),
-        kind: pai_bus::Kind::Latest,
-        enc: pai_bus::JSON.into(),
-        type_name: None,
-        source: "body".into(),
-        boot: "0123456789abcdef".into(),
-        seq: 1,
-        at_us,
-        at_unix_ms: wall_ms - 80,
-        expires_ms: Some(1_000),
-        clock: clock.map(str::to_owned),
-    };
-    let from_its_start = header(69_920_000, None);
-    let at_us = said_at_us(&from_its_start, now_us, Some(wall_ms), false).unwrap();
-    assert_eq!(at_us, now_us - 80_000);
-    let mut aim = Aim::default();
-    aim.told(at_us, 1_000_000, &joints(0.0));
-    assert_eq!(aim.stands(now_us), Some(Some(at_us)));
-    assert_eq!(
-        said_at_us(&from_its_start, now_us, Some(wall_ms), true),
-        None
-    );
-    assert_eq!(said_at_us(&from_its_start, now_us, None, false), None);
-    for other in [false, true] {
-        let named = said_at_us(&header(7, Some("a-boot")), now_us, Some(wall_ms), other);
-        assert_eq!(named, Some(7), "{other}");
-    }
 }
 
 /// A picture of just before `now_us`, its base turned by `yaw`.

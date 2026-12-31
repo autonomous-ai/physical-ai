@@ -1431,6 +1431,19 @@ def first_minute_test():
     expect("talk-no-world: a story that was over before the stop shows nothing, fails", talked(over=47.0), 1, "FAIL stop-holds: the story was over 5000 ms before the stop")
     expect("talk-no-world: a slow answer while it's gone fails", talked(slow=4.0), 1, "FAIL first-word-while-gone-ms")
     expect("talk-no-world: no answer while it's gone fails", talked(unanswered=True), 1, "FAIL answered-while-gone")
+    def aims_with_the_world_gone(name="talk-no-world", until=14.0):
+        """Somebody in view all the while; the world is silent from 10 to 14 s, and another one begins. Aims come but for 10 to `until`."""
+        r = aimed_scene(count=80)
+        for at in range(1, 21):
+            if not 10 < at < 14:
+                r.add(float(at), "world/state", {"seq": at}, source="lamp_world")
+                r.rows[-1]["header"]["boot"] = "one" if at <= 10 else "two"
+        r.rows = [row for row in r.rows if row.get("header", {}).get("topic") != "body/gaze_command" or not 10 * S < row["recv_us"] < until * S]
+        printed = r.run(name)[1]
+        return int("FAIL aim-each-look" in printed), printed
+    expect("talk-no-world: no aim while the world is gone on purpose isn't judged", aims_with_the_world_gone(), 0, "looks while the scene had `pai-world` gone: not judged")
+    expect("talk-no-world: none in the first second behind it either, fails", aims_with_the_world_gone(until=15.0), 1, "FAIL aim-each-look")
+    expect("talk-with-world: in any other scene it is judged, fails", aims_with_the_world_gone("talk-with-world"), 1, "FAIL aim-each-look")
     expect("talk-with-world: the same with nothing gone passes", talked("talk-with-world", gone=False), 0, "PASS world-there")
     expect("talk-with-world: a world that goes isn't the case", talked("talk-with-world"), 1, "FAIL world-there")
     expect("warning-talked-into: never answered fails", talked_into_scene(answers=0), 1, "FAIL answered")
