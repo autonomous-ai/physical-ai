@@ -23,6 +23,7 @@ pub mod moment;
 pub mod needed;
 pub mod now_beside;
 pub mod once;
+pub mod parts_beside;
 pub mod people;
 pub mod record;
 mod round;
