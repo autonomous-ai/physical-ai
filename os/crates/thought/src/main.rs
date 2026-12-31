@@ -679,6 +679,26 @@ struct Told {
     first: Option<String>,
 }
 
+/// What of a heard line the model is told, by name: a field that the line or the world's list gets anew is told to nobody until it stands here (Reviewer 5 on #13331,
+/// 31 December: from the list came whether the eyes saw who said it, and the numbers of those who didn't). `faced` and `first_words` are told under other names. Not here:
+/// `face`, an id for programs, as the times are; `again`, a word between programs; `person_sure`, the position of the name and what the less sure reader of two languages
+/// had, which are for the mind.
+const TOLD_OF_A_LINE: &[&str] = &[
+    "line",
+    "called",
+    "who",
+    "words",
+    "sound",
+    "voices",
+    "opened",
+    "care",
+    "harm",
+    "cut_answer",
+    "words_unknown",
+    "faced",
+    "first_words",
+];
+
 /// A heard line as the moment tells it: every field `hearing/line` carries (its id, who, and the
 /// words and how they sounded once piece 4 adds them), its times left out. Whether it called the
 /// lamp is `pai-call`'s word, which the stream puts in as it tells the line. The voice's own "not
@@ -699,22 +719,7 @@ fn line_told(line: HearingLine, world: Option<&Value>, now_us: u64) -> Option<To
     if let Some(who) = line.who {
         fields.insert("who".to_owned(), who.into());
     }
-    // Its `face` is an id for programs, as the times are, and `again` is a word between programs. `person_sure` is for
-    // the mind, as is the position of the name, and what the less sure reader of two languages had. Its verdict is what is told here.
-    for not_told in [
-        "start_us",
-        "end_us",
-        "at_us",
-        "final",
-        "face",
-        "again",
-        "person_sure",
-        "words_before_name",
-        "language",
-        "other_reading",
-    ] {
-        fields.remove(not_told);
-    }
+    fields.retain(|field, _| TOLD_OF_A_LINE.contains(&field.as_str()));
     if !line.called.open {
         fields.remove("called");
     }
@@ -2275,6 +2280,55 @@ mod tests {
         assert_eq!(told("asking", "asking"), None);
         assert_eq!(told("starting", "code"), None);
         assert!(told("answered", "done").unwrap().contains("connected"));
+    }
+
+    /// A line out of the world's list reads letter for letter as the hearing's own, whatever the world knows of it besides. Told of a line is what stands here, in full.
+    #[test]
+    fn a_line_from_the_worlds_list_reads_as_the_hearings_own() {
+        let full = serde_json::json!({"line": "l-1", "final": true, "called": {"open": true, "why": "name"}, "start_us": 1, "faced": true,
+            "words": "Play some jazz.", "sound": {"for_ms": 900, "heard_by": "parakeet", "voice": 4, "sure": 90}, "opened": "computer",
+            "voices": [{"of": "l-0", "voice": 4, "sure": 90}], "person_sure": 80, "words_before_name": true, "care": true, "harm": true,
+            "again": "better", "language": "en", "other_reading": {"language": "vi", "words": "Bờ lây xăm chát"}});
+        let sound = serde_json::json!({"line": "l-2", "final": true, "called": {"open": false}, "start_us": 1, "cut_answer": true});
+        let vain = serde_json::json!({"line": "l-3", "final": true, "called": {"open": false}, "start_us": 1, "again": "none", "first_words": "Play some jazz."});
+        let unread = serde_json::json!({"line": "l-4", "final": true, "called": {"open": false}, "start_us": 1, "words_unknown": true});
+        let mut fields = std::collections::BTreeSet::new();
+        for said in [full, sound, vain, unread] {
+            let line: HearingLine = serde_json::from_value(said).unwrap();
+            line.check().unwrap();
+            let mut heard = pai_msgs::HappenedLine::of(&line);
+            // What the world has besides.
+            heard.seen_by = Some(pai_msgs::SpeakerSeen::NobodyInView);
+            heard.not_by = vec![7];
+            heard.called = Some(pai_msgs::Called {
+                open: false,
+                why: None,
+            });
+            let entry = serde_json::json!({"n": 1, "kind": "heard", "at_us": 9, "since_us": 1, "ref": line.line, "heard": heard});
+            let entry: pai_msgs::Happened = serde_json::from_value(entry).unwrap();
+            let own = line_told(line, None, 9).unwrap().told;
+            assert_eq!(line_told(entry.line().unwrap(), None, 9).unwrap().told, own);
+            let own: serde_json::Map<String, Value> = serde_json::from_str(&own).unwrap();
+            fields.extend(own.into_iter().map(|(field, _)| field));
+        }
+        let told: Vec<&str> = fields.iter().map(String::as_str).collect();
+        assert_eq!(
+            told,
+            [
+                "called",
+                "care",
+                "cut_answer",
+                "harm",
+                "line",
+                stream::ONE_READER_ALONE,
+                "opened",
+                stream::TURNED_TO_YOU,
+                "sound",
+                "voices",
+                "words",
+                "words_unknown"
+            ]
+        );
     }
 
     /// That a line is read a second time and in two languages, and how sure the ears are of a person in it, is between programs: the model is
