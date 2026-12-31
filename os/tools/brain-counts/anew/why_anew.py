@@ -8,7 +8,7 @@ in the end: the same person, somebody else, or a face that was none.
 Reads one topic, `world/state`, whole: a line `{"t", "at", "b"}` or a recorder's `{"header", "payload_b64"}`. Prints counts alone: no name, no id, no time.
 A visit that begins with nobody there, or once the last face was gone for a minute (`STAY_US`), is a coming and is not counted.
 """
-import argparse, base64, collections, datetime, glob, gzip, json, sys
+import argparse, base64, collections, datetime, glob, gzip, json, lzma, sys
 
 STAY = 60_000_000  # `STAY_US` in `pai-world`
 BRIEF = 2_000_000  # `GONE_US`: a face held no longer than this is never told as somebody who came
@@ -33,11 +33,12 @@ ENDS = {
 }
 
 
-def read(paths, topics, start=None, end=None):
-    """Each message of `topics` in the order of the files: its topic and its body."""
+def read(paths, topics, start=None, end=None, *, timed=False):
+    """Each message of `topics` in the order of the files: its topic and its body, optionally preceded by bus ms."""
     marks = [f'"{topic}"' for topic in topics]
     for path in paths:
-        opened = gzip.open(path, "rt") if path.endswith(".gz") else open(path)
+        opener = gzip.open if path.endswith(".gz") else lzma.open if path.endswith(".xz") else open
+        opened = opener(path, "rt")
         with opened as lines:
             try:
                 for line in lines:
@@ -56,7 +57,8 @@ def read(paths, topics, start=None, end=None):
                         at /= 1000
                     if start and (not at or not start <= at / 1000 < end):
                         continue
-                    yield topic, json.loads(base64.b64decode(one["payload_b64"])) if coded else one.get("b") or {}
+                    body = json.loads(base64.b64decode(one["payload_b64"])) if coded else one.get("b") or {}
+                    yield (at, topic, body) if timed else (topic, body)
             except EOFError:
                 pass  # still being written
 
