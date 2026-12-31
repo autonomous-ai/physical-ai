@@ -2896,6 +2896,8 @@ struct Asking {
     events: Vec<u64>,
     /// The moment it was asked for ([`Stream::changed`]).
     moment: String,
+    /// How often a skill's own numbers had been met by then ([`Stream::numbers_met`]).
+    met: u64,
     withheld: Option<Withheld>,
     forgot_us: u64,
     about: Option<About>,
@@ -6392,6 +6394,7 @@ impl Stream {
             began: Instant::now(),
             asked_us: now_us,
             moment,
+            met: self.met.1,
             withheld: self.withheld,
             forgot_us,
             about,
@@ -6399,9 +6402,10 @@ impl Stream {
         });
     }
 
-    /// Lets the question go once the moment it was asked for is over: something [changed](Self::changed),
-    /// somebody spoke ("stop", "no more of that"), or something happened in the room: a skill for a pat or
-    /// a laugh waited out whatever was still thought about. It is asked anew at once, with that. Time that passed
+    /// Lets the question go once the moment it was asked for is over: a skill's own numbers are met, somebody spoke ("stop", "no more of that"), or something happened in the room: a skill for a pat or
+    /// a laugh waited out whatever was still thought about. It is asked anew at once, with that. Any other fact that [changed](Self::changed) meanwhile
+    /// ends a pick, once there is one, and no question: 94 in 100 are answered "none", and 139 of 607 were thrown away by a fact and asked again within 5 s (tests-9674 on #13331,
+    /// 31 December). It is asked about behind the next thought or line, as one that changes behind the answer is. Time that passed
     /// changes nothing, so an answer that takes long still counts while all is as it was. Nor does what is nothing new to weigh
     /// ([`crate::weigh::is_new`]): that a head turned to the lamp or away. The next question has it, and comes once this one is answered. With
     /// each ending it, somebody at a desk who looked up every few seconds had 50 of 73 questions cut off before a word, in air that had long
@@ -6433,10 +6437,19 @@ impl Stream {
             !asking.events.contains(at_us) && !self.is_slight(*at_us, what)
         };
         let over = over.or_else(|| self.waiting_news().any(waits).then_some("over_it_happened"));
-        let changed = || self.changed(view, asking.asked_us) != asking.moment;
+        let changed = || match asking.picked {
+            // While nothing is picked: only one that a skill waits for, as it is on offer now and wasn't.
+            None => self.met.1 != asking.met,
+            Some(_) => self.is_another_moment(asking, view),
+        };
         if let Some(why) = over.or_else(|| changed().then_some("over_facts_changed")) {
             self.let_fitting_go(why);
         }
+    }
+
+    /// Whether a fact is another than as `asking` went out.
+    fn is_another_moment(&self, asking: &Asking, view: &View) -> bool {
+        self.changed(view, asking.asked_us) != asking.moment
     }
 
     /// Whether it is out by now.
@@ -6498,6 +6511,11 @@ impl Stream {
         let asked_us = self.fitting.as_ref()?.asked_us;
         let unread = |past: &Happening| past.came_us > asked_us && self.not_judged_yet(past);
         if line_under_way(&view.world) || self.past.iter().any(unread) {
+            return None;
+        }
+        // Whom it was picked for may have gone meanwhile.
+        if self.is_another_moment(self.fitting.as_ref()?, view) {
+            self.let_fitting_go("over_facts_changed");
             return None;
         }
         let mut asking = self.fitting.take()?;

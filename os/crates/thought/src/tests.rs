@@ -5887,7 +5887,8 @@ async fn the_record_says_what_ended_a_question() {
             awake(),
             judged(61 * S, "I'm thirsty."),
         ),
-        ("over_facts_changed", somebody, Fresh::default()),
+        // Another fact that no skill waits for ends none.
+        ("whole", somebody, Fresh::default()),
         ("over_it_happened", awake(), pat),
     ] {
         let water = skill("sip-of-water", "A hint to drink.", &[], false);
@@ -5907,6 +5908,73 @@ async fn the_record_says_what_ended_a_question() {
             .map(|row| row.facts["ended"].clone())
             .collect();
         assert_eq!(ends, [json!(why)], "{why}");
+    }
+}
+
+/// A fact changes while the question is out: somebody else sits there. A "none" counts all the same, and the fact is asked about behind the next thought; a skill that it picks
+/// doesn't begin for whom it wasn't picked, and the question is asked anew at once. One whose own number is met by then wasn't on offer: the question ends for it.
+#[tokio::test]
+async fn a_fact_that_changes_ends_a_pick_and_no_question() {
+    const S: u64 = 1_000_000;
+    let seen = |track: &str| {
+        let world =
+            json!({"people": [{"track": track}], "here": {"someone": true, "since_us": 600 * S}});
+        View {
+            now: pai_mind::now::Now::of(&world),
+            world,
+            ..awake()
+        }
+    };
+    let water = skill("sip-of-water", "A hint to drink.", &[], false);
+    let mut bow = skill("long-day", "A bow after a long day.", &[], false);
+    bow.starts = vec![pai_msgs::SkillStart {
+        needs: vec![pai_msgs::SkillNeed::Here {
+            for_s: 90,
+            away_s: 0,
+        }],
+        ..Default::default()
+    }];
+    for (what, answers, now, later_s, asks, begun) in [
+        ("none", vec!["none", "sip-of-water: x"], "t2", 661, 1, 0),
+        (
+            "a pick, and all is as it was",
+            vec!["sip-of-water: x"],
+            "t1",
+            661,
+            1,
+            1,
+        ),
+        ("a pick", vec!["sip-of-water: x", "none"], "t2", 661, 2, 0),
+        ("its number is met", vec!["none", "none"], "t1", 700, 1, 0),
+    ] {
+        // One thought alone comes whole.
+        let (model, may, mut stream) = Slow::stream(&answers);
+        may.add_permits(1);
+        stream.may_pick(&[water.clone(), bow.clone()], None);
+        asks_a_skill(&mut stream, 660 * S, &seen("t1")).await;
+        // Its answer isn't read before.
+        let mut fits = 0;
+        for later in 0..60 {
+            for out in stream.poll(later_s * S + later, &seen(now), Fresh::default()) {
+                fits += usize::from(matches!(out, Out::Fits(_)));
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        assert_eq!(
+            (model.asked().len(), fits),
+            (asks, begun),
+            "{what}: {:?}",
+            model.asked()
+        );
+        // The one let go had not reached the model; the one that did has it on offer.
+        let offered = model.asked().last().unwrap().contains("- long-day: ");
+        assert_eq!(offered, what == "its number is met", "{what}");
+        // What has changed isn't forgotten: the next thought has it asked about.
+        if what == "none" {
+            may.add_permits(1);
+            let begun = picked(&mut stream, 662 * S, &seen(now), Fresh::default()).await;
+            assert_eq!((model.asked().len(), begun.len()), (2, 1), "{what}");
+        }
     }
 }
 
