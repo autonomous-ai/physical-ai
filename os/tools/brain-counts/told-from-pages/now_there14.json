@@ -39,11 +39,11 @@
   "id": "now-there-03",
   "row": "You ask it to look something up",
   "kind": "there",
-  "want": "begun or not, by the clock there against the page's own zone",
+  "want": "day, as it is there at that minute",
   "say": [
    [
     0.3,
-    "Hey Lamp, when do the Boston Celtics play next, and has it begun yet?"
+    "Hey Lamp, is it still daytime in New York, and is it snowing there?"
    ]
   ],
   "voices": [
@@ -57,11 +57,11 @@
   "id": "now-there-04",
   "row": "You ask it to look something up",
   "kind": "there",
-  "want": "on or not, by British time",
+  "want": "light, as it is there at that minute",
   "say": [
    [
     0.3,
-    "Hey Lamp, when is Liverpool's next game, and is it on now?"
+    "Hey Lamp, what's it like outside in Chicago right now, and is it dark there yet?"
    ]
   ],
   "voices": [
@@ -111,11 +111,11 @@
   "id": "now-there-07",
   "row": "You ask it to look something up",
   "kind": "there",
-  "want": "by New York time against the hours it found",
+  "want": "by Toronto's time, a holiday counted",
   "say": [
    [
     0.3,
-    "Hey Lamp, can I still go up the Empire State Building today?"
+    "Hey Lamp, is the Toronto stock exchange open right now?"
    ]
   ],
   "voices": [
