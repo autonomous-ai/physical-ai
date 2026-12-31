@@ -23,25 +23,25 @@ pai-body	controls/touch_state	kept	it answers at once, and has to while `pai-wor
 pai-body	gate/hold	kept	a permission: it comes from whoever has the say, and runs out by itself
 pai-body	gate/muted	kept	a permission: it comes from whoever has the say, and runs out by itself
 pai-body	voice/state	kept	it answers at once, and has to while `pai-world` begins anew (Peter-actor)
-pai-cloud	act/progress	open	a fact in `world/state`, and an answer for whoever asked for the act: which of the two is still to be said
-pai-cloud	air/state	open	a fact: to be taken from `world/state`
+pai-cloud	act/progress	open	a fact for the app's "try it" page, out of `happened`; `answer_times`, which measures the way itself, stays (Welcome)
+pai-cloud	air/state	open	a fact the app shows; `world/state` says less than it needs (Welcome)
 pai-cloud	call/verdict	open	a fact: to be taken from `world/state`
-pai-cloud	gate/muted	open	a fact: to be taken from `world/state`
+pai-cloud	gate/muted	open	a fact the app shows; `world/state` says less than it needs (Welcome)
 pai-cloud	gate/senses	kept	a permission: it comes from whoever has the say, and runs out by itself
-pai-cloud	hearing/line	open	a fact: to be taken from `world/state`
-pai-cloud	light/state	open	a fact: to be taken from `world/state`
-pai-cloud	mind/decision	open	a fact; `world/state` has no place for it yet
-pai-cloud	robot/health	open	a fact: to be taken from `world/state`
-pai-cloud	setup/meeting	open	a fact: to be taken from `world/state`
-pai-cloud	speaker/played	open	a fact: to be taken from `world/state`
-pai-cloud	update/status	open	a fact: to be taken from `world/state`
-pai-control	act/progress	open	a fact in `world/state`, and an answer for whoever asked for the act: which of the two is still to be said
+pai-cloud	hearing/line	kept	it measures how long an answer took, by the stamps of the sources: through the world it would measure the world (Welcome)
+pai-cloud	light/state	open	a fact the app shows; `world/state` says less than it needs (Welcome)
+pai-cloud	mind/decision	kept	it measures how long an answer took, by the stamps of the sources: through the world it would measure the world (Welcome)
+pai-cloud	robot/health	open	a fact the app shows; `world/state` says less than it needs (Welcome)
+pai-cloud	setup/meeting	open	a fact the app shows; `world/state` says less than it needs (Welcome)
+pai-cloud	speaker/played	kept	it measures how long an answer took, by the stamps of the sources: through the world it would measure the world (Welcome)
+pai-cloud	update/status	kept	the app's update page has to work while `pai-world` itself is being replaced (Welcome)
+pai-control	act/progress	kept	the answer to its own question: a computer's turn and act, and what it may be told (Welcome)
 pai-control	gate/muted	kept	a permission: it comes from whoever has the say, and runs out by itself
-pai-control	hearing/line	open	a fact: to be taken from `world/state`
-pai-control	mind/decision	open	a fact; `world/state` has no place for it yet
+pai-control	hearing/line	kept	the answer to its own question: a computer's turn and act, and what it may be told (Welcome)
+pai-control	mind/decision	kept	the answer to its own question: a computer's turn and act, and what it may be told (Welcome)
 pai-control	tasks/progress	open	a fact: to be taken from `world/state`
-pai-control	tasks/status	open	a fact: to be taken from `world/state`
-pai-control	voice/line	open	a fact: to be taken from `world/state`
+pai-control	tasks/status	kept	the answer to its own question: a computer's turn and act, and what it may be told (Welcome)
+pai-control	voice/line	kept	the answer to its own question: a computer's turn and act, and what it may be told (Welcome)
 pai-controls	act/request	kept	an order: it is asked to do it
 pai-controls	body/hand	kept	the world gets its facts from it: round the world it would be a circle
 pai-controls	gate/muted	kept	a permission: it comes from whoever has the say, and runs out by itself
@@ -165,19 +165,19 @@ pai-setup	controls/touch	kept	it tests or sets up the part itself: through the w
 pai-setup	voice/line	open	a fact: to be taken from `world/state`
 pai-setup	voice/state	open	a fact: to be taken from `world/state`
 pai-skills	act/request	kept	an order: it is asked to do it
-pai-skills	body/hand	open	a fact: to be taken from `world/state`
-pai-skills	body/now	open	a fact: to be taken from `world/state`
+pai-skills	body/hand	kept	a reflex: a hand ends a skill's move at once (Mood 2)
+pai-skills	body/now	kept	which Expression or body it talks to, by the sender and its start: a copy can't say that (Mood 2)
 pai-skills	consent/state	kept	a permission: it comes from whoever has the say, and runs out by itself
-pai-skills	expression/state	open	a fact: to be taken from `world/state`
+pai-skills	expression/state	kept	which Expression or body it talks to, by the sender and its start: a copy can't say that (Mood 2)
 pai-skills	gate/hold	kept	a permission: it comes from whoever has the say, and runs out by itself
 pai-skills	gate/muted	kept	a permission: it comes from whoever has the say, and runs out by itself
 pai-skills	gate/senses	kept	a permission: it comes from whoever has the say, and runs out by itself
-pai-skills	hearing/line	open	a fact: to be taken from `world/state`
+pai-skills	hearing/line	open	the words for skills that listen are a fact, out of `happened`; that somebody speaks, and whether a private thing may be read aloud, stays straight (Mood 2)
 pai-skills	humans/faces/tracked	open	a fact: to be taken from `world/state`
 pai-skills	light/show	open	a fact: to be taken from `world/state`
 pai-skills	light/state	open	a fact: to be taken from `world/state`
 pai-skills	robot/health	open	a fact: to be taken from `world/state`
-pai-skills	room/presence	open	a fact: to be taken from `world/state`
+pai-skills	room/presence	kept	a promise to developers: told from `world/state` already, by its old name (Mood 2)
 pai-skills	schedule/due	open	a fact: to be taken from `world/state`
 pai-skills	voice/state	open	a fact: to be taken from `world/state`
 pai-sound	gate/senses	kept	a permission: it comes from whoever has the say, and runs out by itself

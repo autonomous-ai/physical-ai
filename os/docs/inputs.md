@@ -9,10 +9,9 @@ A new one that is taken twice turns the check red (`inputs.py --check`), and so 
 | Program | Topics it reads | Reads the world | Taken twice, to be mended | Taken twice on purpose |
 |---|---|---|---|---|
 | `pai-mind` | 48 | yes | 14 | 8 |
-| `pai-skills` | 34 | yes | 11 | 5 |
-| `pai-cloud` | 21 | – | 11 | 1 |
 | `pai-thought` | 26 | yes | 8 | 3 |
-| `pai-control` | 19 | yes | 6 | 1 |
+| `pai-skills` | 34 | yes | 7 | 9 |
+| `pai-cloud` | 21 | – | 7 | 5 |
 | `pai-act` | 34 | yes | 5 | 9 |
 | `pai-seen` | 10 | yes | 5 | 2 |
 | `pai-light` | 25 | yes | 3 | 9 |
@@ -20,6 +19,7 @@ A new one that is taken twice turns the check red (`inputs.py --check`), and so 
 | `pai-tasks` | 7 | yes | 2 | 2 |
 | `pai-setup` | 7 | yes | 2 | 1 |
 | `pai-posture` | 5 | – | 2 | 0 |
+| `pai-control` | 19 | yes | 1 | 6 |
 | `pai-memory` | 2 | yes | 1 | 0 |
 | `pai-selftest` | 15 | – | 0 | 10 |
 | `pai-gate` | 14 | – | 0 | 9 |
@@ -41,7 +41,7 @@ A new one that is taken twice turns the check red (`inputs.py --check`), and so 
 | `pai-bus` | 1 | – | 0 | 0 |
 | `pai-health` | 4 | – | 0 | 0 |
 | `pai-schedule` | 1 | – | 0 | 0 |
-| **all** |  |  | **73** | **106** |
+| **all** |  |  | **60** | **119** |
 
 Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-apps-manage`, `lamp-update`, `pai-bridge`.
 
@@ -50,8 +50,8 @@ Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-
 | What becomes of it | Program | Topics |
 |---|---|---|
 | a fact: to be taken from `world/state` | `pai-act` | `body/posture` `light/show` `light/state` `voice/line` |
-|  | `pai-cloud` | `air/state` `call/verdict` `gate/muted` `hearing/line` `light/state` `robot/health` `setup/meeting` `speaker/played` `update/status` |
-|  | `pai-control` | `hearing/line` `tasks/progress` `tasks/status` `voice/line` |
+|  | `pai-cloud` | `call/verdict` |
+|  | `pai-control` | `tasks/progress` |
 |  | `pai-eyes` | `hearing/turn` `update/status` `voice/state` |
 |  | `pai-light` | `expression/state` `humans/faces/tracked` `update/status` |
 |  | `pai-memory` | `hearing/line` |
@@ -59,17 +59,16 @@ Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-
 |  | `pai-posture` | `body/hand` `body/now` |
 |  | `pai-seen` | `expression/state` `humans/faces/tracked` `room/activity` `room/presence` `room/stood_up` |
 |  | `pai-setup` | `voice/line` `voice/state` |
-|  | `pai-skills` | `body/hand` `body/now` `expression/state` `hearing/line` `humans/faces/tracked` `light/show` `light/state` `robot/health` `room/presence` `schedule/due` `voice/state` |
+|  | `pai-skills` | `humans/faces/tracked` `light/show` `light/state` `robot/health` `schedule/due` `voice/state` |
 |  | `pai-tasks` | `call/verdict` `schedule/due` |
 |  | `pai-thought` | `act/request` `call/verdict` `hearing/line` `tasks/progress` `tasks/sign_in` `voice/line` |
 | a fact; `world/state` has no place for it yet | `pai-act` | `mind/decision` |
-|  | `pai-cloud` | `mind/decision` |
-|  | `pai-control` | `mind/decision` |
 |  | `pai-thought` | `mind/decision` |
-| a fact in `world/state`, and an answer for whoever asked for the act: which of the two is still to be said | `pai-cloud` | `act/progress` |
-|  | `pai-control` | `act/progress` |
-|  | `pai-mind` | `act/progress` |
+| a fact for the app's "try it" page, out of `happened`; `answer_times`, which measures the way itself, stays (Welcome) | `pai-cloud` | `act/progress` |
+| a fact the app shows; `world/state` says less than it needs (Welcome) | `pai-cloud` | `air/state` `gate/muted` `light/state` `robot/health` `setup/meeting` |
+| a fact in `world/state`, and an answer for whoever asked for the act: which of the two is still to be said | `pai-mind` | `act/progress` |
 |  | `pai-thought` | `act/progress` |
+| the words for skills that listen are a fact, out of `happened`; that somebody speaks, and whether a private thing may be read aloud, stays straight (Mood 2) | `pai-skills` | `hearing/line` |
 
 ## Taken twice on purpose
 
@@ -109,6 +108,9 @@ Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-
 |  | `pai-gate` | `controls/touch` `name/heard` `stop/heard` |
 |  | `pai-hear` | `name/heard` `stop/heard` |
 |  | `pai-mind` | `controls/touch` `name/heard` `stop/heard` |
+| it measures how long an answer took, by the stamps of the sources: through the world it would measure the world (Welcome) | `pai-cloud` | `hearing/line` `mind/decision` `speaker/played` |
+| the app's update page has to work while `pai-world` itself is being replaced (Welcome) | `pai-cloud` | `update/status` |
+| the answer to its own question: a computer's turn and act, and what it may be told (Welcome) | `pai-control` | `act/progress` `hearing/line` `mind/decision` `tasks/status` `voice/line` |
 | the world gets its facts from it: round the world it would be a circle | `pai-controls` | `body/hand` |
 |  | `pai-gate` | `call/open` `call/verdict` `controls/state` `hearing/heard` `hearing/turn` `voice/state` |
 | whether the sound just now was its own: it is held against the sound as it comes (Hearing) | `pai-ears` | `speaker/played` `voice/state` |
@@ -123,6 +125,9 @@ Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-
 |  | `pai-seen` | `memory/forgot` |
 |  | `pai-tasks` | `memory/forgot` `memory/forgot_one` |
 |  | `pai-thought` | `memory/forgot` `memory/forgot_one` |
+| a reflex: a hand ends a skill's move at once (Mood 2) | `pai-skills` | `body/hand` |
+| which Expression or body it talks to, by the sender and its start: a copy can't say that (Mood 2) | `pai-skills` | `body/now` `expression/state` |
+| a promise to developers: told from `world/state` already, by its old name (Mood 2) | `pai-skills` | `room/presence` |
 
 ## Not in `world/state`: what the thinking and the talk take beside it
 
