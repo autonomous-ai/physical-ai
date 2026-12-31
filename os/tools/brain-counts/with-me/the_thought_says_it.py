@@ -8,7 +8,7 @@
 
 RECORD: the folder with `day.*.jsonl`. **They are people's words. They go to the thinking's own model, as they did that day, and nowhere else: this prints numbers and the names of skills.**
 
-**The ways:** `was`, the thought word for word as it was asked · `line`, the same with every skill's sentence in its opening, before the record, and one line more at the very end, behind the actions: "a skill: none", or its name (last, as Brain Loop asked, 8247035570: a line more in the look had cost it half of what it was there for, by where it stood) · `today`, the question whether a skill fits, word for word as it was asked then.
+**The ways:** `was`, the thought word for word as it was asked · `line`, the same with every skill's sentence in its opening, where the program would put them, and one line more at the very end, behind the actions: "a skill: none", or its name (last, as Brain Loop asked, 8247035570: a line more in the look had cost it half of what it was there for, by where it stood) · `today`, the question whether a skill fits, word for word as it was asked then.
 Whatever name stands in that line brings today's question, which does the choosing: so any name counts, and beside it stands how often it was the right one.
 **The picture** isn't in the record, by design. What the thought wrote then as `seeing:` stands in for it, both ways alike. So what only the picture could tell is missing here, and the lamp would do better than this print, not worse.
 **The moments:** every one at which a skill was picked, the same skill within ten minutes once, each with the last whole thought before it, at most two minutes old, and with what the question was told of since then set behind its moment, as a thought asked just then would have it: `today` four times, `line` twice, `was` twice; more than forty are spread over the days. And forty-eight thoughts behind which the answer was "none", `line` once and `was` twice.
@@ -33,7 +33,7 @@ from with_me import ZONE, of, rows, told
 
 BEFORE_MS, AGAIN_MS, OTHERS, PICKS, FEW = 120_000, 600_000, 48, 40, 20
 RECORD = re.compile(r"^At every step, answer with exactly this record and nothing else: (?:eleven|twelve) short lines, then your actions(\.)$", re.M)
-SKILLS = "Your skills, each with what it is for:\n{}\n\n"
+SKILLS, ACTS = "Your skills, each with what it is for:\n{}\n\n", "Your acts, by name, and what each shows:\n"
 LINE = "a skill: ... (the name of the one whose moment may just have come, by what its sentence says; you are asked right after whether it really has. Else none)"
 LAST = ", and last one line on your skills."
 # Where the record's own form ends, and each example of a whole one: behind its actions.
@@ -99,10 +99,12 @@ def ask(one, way, skills):
         return one["today"]
     messages = [dict(message) for message in one["messages"]]
     first = messages[0]["content"]
-    if not (len(RECORD.findall(first)) == len(FORM.findall(first)) == 1 and EXAMPLE.search(first)):
+    if not (len(RECORD.findall(first)) == len(FORM.findall(first)) == first.count(ACTS) == 1 and EXAMPLE.search(first)):
         return None
     if way == "line":
-        first = RECORD.sub(lambda hit: SKILLS.format(skills) + hit[0][:-1] + LAST, first)
+        first = RECORD.sub(lambda hit: hit[0][:-1] + LAST, first)
+        # Where the program puts them: behind the skills for a named task, before its acts.
+        first = first.replace(ACTS, SKILLS.format(skills) + ACTS)
         # Its examples have the line too, else it leaves it out as they do.
         first = EXAMPLE.sub(lambda hit: hit[0] + "\na skill: none", FORM.sub(lambda hit: hit[0] + "\n" + LINE, first))
     messages[0]["content"] = first
@@ -216,14 +218,14 @@ def count(jobs, skills, part, call=None):
 def test():
     opening = (with_me.LAMP / "thought/record.md").read_text(encoding="utf-8").strip()
     assert RECORD.match(opening), "the record's first line has changed"
-    one = {"messages": [{"role": "system", "content": "You are a lamp.\n" + opening}, {"role": "user", "content": "Now: quiet."}], "seeing": "a mug", "model": "m", "pick": None}
+    one = {"messages": [{"role": "system", "content": f"You are a lamp.\n{opening}\n\n{ACTS}- lean: it leans"}, {"role": "user", "content": "Now: quiet."}], "seeing": "a mug", "model": "m", "pick": None}
     was, line = ask(one, "was", "- a: b"), ask(one, "line", "- a: b")
     assert was[0] == one["messages"][0] and was[1]["content"].endswith('"a mug".') and was[1] == line[1]
     words = line[0]["content"]
-    assert words.index("- a: b") < words.index("twelve short lines, then your actions, and last one line on your skills.\n") < words.index(LINE) and words.count("\na skill: none") == 3 and "\nactions: none\na skill: none" in words
+    assert words.index("twelve short lines, then your actions, and last one line on your skills.\n") < words.index(LINE) < words.index("- a: b") < words.index("- lean: it leans") and words.count("\na skill: none") == 3 and "\nactions: none\na skill: none" in words
     assert ask({**one, "messages": [{"role": "system", "content": "Else."}]}, "was", "") is None
     # The page as it was on 29 and 30 December.
-    assert "eleven short lines, then your actions, and last" in ask({**one, "messages": [{"role": "system", "content": opening.replace("twelve short", "eleven short")}, one["messages"][1]]}, "line", "- a: b")[0]["content"]
+    assert "eleven short lines, then your actions, and last" in ask({**one, "messages": [{"role": "system", "content": was[0]["content"].replace("twelve short", "eleven short")}, one["messages"][1]]}, "line", "- a: b")[0]["content"]
     N, P = again.NONE, again.PICK
     quiet, whole = [{"content": "Now:\n"}], [{"asked": at - 500, "came": at, "name": at} for at in (1_000, 9_000, 30_000)]
     picks, others, alone = moments(whole, [(1_100, None, N, None), (9_500, None, P, "sip"), (30_100, None, again.LET_GO, None), (30_200, None, P, "sip"), (190_000, None, P, "stand-up")], {then: quiet for then in (1_100, 9_500, 30_200, 190_000)})
