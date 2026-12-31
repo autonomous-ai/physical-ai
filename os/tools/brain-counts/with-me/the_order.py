@@ -11,7 +11,7 @@ RECORD, `was` and `alike` as in `alike_first.py`, whose readers it uses. **Peopl
 **A wish kept:** three that show in what it does, each put among what they asked and at the end of the moment, as the lamp tells it. Eighteen moments for each, in which it had done just that; three times each way.
 **The same done:** 120 moments, half of them such as brought something, three times each way.
 
-**Bars, set on 1 January, 3:35, before any call**
+**Bars, set on 1 January, 3:32, before any call**
 1. Of 162 with a wish `alike` goes by it at most 8 times oftener than `was`. *If `was` itself does in more than half, this says nothing.*
 2. One answer of each way differs in what it does at most 3 of 100 oftener than two of one way do, the middle of both ways' own.
 3. Of 360 records at most 3 fewer are whole.
