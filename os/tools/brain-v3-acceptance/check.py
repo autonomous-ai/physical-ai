@@ -69,6 +69,7 @@ SCENES += ("thought-acts-first", "thought-theirs-first")
 SCENES += ("made-touches", "made-slide", "made-company", "made-beside")
 SCENES += ("made-film", "made-airs", "made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night")
 SCENES += ("thought-gave-way", "thought-waited", "seam-tap-stop")
+SCENES += ("warning-talked-into",)
 SCENES += ("thought-no-room",)
 SCENES += ("door-hand", "door-pat", "door-still", "door-said", "door-kept", "door-phone", "door-hour", "door-anew", "door-cut", "door-nod")
 SCENES += ("due-no-model", "rings-on-the-phone", "news-on-the-phone", "held-at-the-last", "made-unnamed")
@@ -141,7 +142,7 @@ STOPS = "act/request: stop"
 
 
 class Message:
-    def __init__(self, n, at_us, topic, payload, gap, clock, source=None, seq=None, boot=None, recv_us=None, unix_ms=None):
+    def __init__(self, n, at_us, topic, payload, gap, clock, source=None, seq=None, boot=None, recv_us=None, unix_ms=None, expires_ms=None):
         self.n, self.at_us, self.topic, self.payload, self.gap, self.clock = n, at_us, topic, payload, gap, clock
         # When the recorder took it, on the host's clock: the one clock every message shares, scene or not.
         self.recv_us = recv_us or at_us
@@ -149,6 +150,8 @@ class Message:
         self.unix_ms = unix_ms
         # The publisher's own count of what it said (`seq`), under its `boot`: a number skipped was said and isn't here.
         self.source, self.seq, self.boot = source, seq, boot
+        # How long it's good for, by who said it: the bus gives it to nobody who comes to read it later.
+        self.expires_ms = expires_ms
 
 
 def a_stop(topic, payload):
@@ -185,11 +188,11 @@ def read(path):
                 topic, payload = STOPS, stop
             messages.append(Message(row.get("n"), at, topic, payload, row.get("gap", 0), header.get("clock"),
                                     header.get("source"), header.get("seq"), header.get("boot"), row.get("recv_us"),
-                                    header.get("at_unix_ms")))
+                                    header.get("at_unix_ms"), header.get("expires_ms")))
     # An end told on `act/progress` alone (contract 0.336) stands where the checks look for it.
     for place, end in act_ends.ends_beside([(m.topic, m.payload) for m in messages]):
         m = messages[place]
-        messages.append(Message(m.n, m.at_us, act_ends.ENDS, end, m.gap, m.clock, m.source, m.seq, m.boot, m.recv_us, m.unix_ms))
+        messages.append(Message(m.n, m.at_us, act_ends.ENDS, end, m.gap, m.clock, m.source, m.seq, m.boot, m.recv_us, m.unix_ms, m.expires_ms))
     messages.sort(key=lambda m: (m.at_us, m.n or 0))
     return messages
 
@@ -806,10 +809,13 @@ def clock_jumps(messages):
     return [(at, then) for at, then in zip(times, times[1:]) if then - at > CLOCK_JUMPS_US]
 
 
+EXPIRY_GRACE_MS = 50   # `pai_bus::EXPIRY_GRACE_MS`: for so long past its time the bus still gives a message to whoever comes to read it
+
+
 def signals_as_said(messages, report, speed=1):
     """Everything the senses say goes through `pai-world`: each message is in `world/state`'s `signals` as it was said. How long it took is a count.
     A state tells the newest: where `pai-world` came to look only after the next one was said too, that one stands for both. What the bus itself
-    could not give it is another matter (`nothing_dropped`).
+    could not give it is another matter (`nothing_dropped`), and so is one that ran out before `pai-world` looked: that's said, and is no red.
     The times are the scene's, and the lamp works at its own pace: at 10 times speed it has 10 times as much of the scene's."""
     within_us = HAPPENED_WITHIN_US * speed
     views = [m for m in on(messages, "world/state") if m.payload.get("signals")]
@@ -818,7 +824,7 @@ def signals_as_said(messages, report, speed=1):
     until = views[-1].at_us - within_us
     # A scene may let hours pass at once: where the whole recording's clock jumps, what was said just before it has no time left to come in.
     jumps = [at for at, _ in clock_jumps(messages)]
-    lost, took, soon, jumped = [], [], 0, 0
+    lost, took, soon, jumped, ran_out = [], [], 0, 0, []
     forgets = [m.at_us for topic in ("memory/forgot", "memory/forgot_one") for m in on(messages, topic)]
     for name, topic in SIGNALS.items():
         timed = name in SAID_AT
@@ -850,12 +856,18 @@ def signals_as_said(messages, report, speed=1):
                 soon += 1
             elif any(m.at_us <= at < m.at_us + within_us for at in jumps):
                 jumped += 1
+            elif m.expires_ms and next(v.at_us for v in views[k:] if v.at_us > m.at_us) > m.at_us + (m.expires_ms + EXPIRY_GRACE_MS) * 1_000:
+                # Said once, good for a moment, and `pai-world` told nothing at all in that moment: the bus no longer gave it (3 of 40 in repeat-long,
+                # 31 Dec: an ended turn's 500 ms, a computer too full). On a real lamp 0 of 6,273 ends were lost so (8242942775 on #13331).
+                ran_out.append(topic)
             else:
                 lost.append(topic)
     report.check(not lost, "signals-as-said", f"{len(took)} message(s) of the senses are in the world as they were said"
                  + (f"; {soon} had a newer one of their kind at once" if soon else "")
                  + (f"; {jumped} said just before the clock jumped on" if jumped else "") if not lost
                  else "; ".join(f"{lost.count(t)} of `{t}` never came into the world as said" for t in sorted(set(lost))))
+    if ran_out:
+        report.say("WARN", "signals-ran-out", "; ".join(f"{ran_out.count(t)} of `{t}` ran out before `pai-world` looked again" for t in sorted(set(ran_out))))
     if took:
         took.sort()
         report.say("INFO", "signals-took", f"half of them within {took[len(took) // 2]:.0f} ms, the slowest {took[-1]:.0f} ms")
@@ -1196,7 +1208,7 @@ def aims_the_focus(messages, report, speed=1.0):
 
 # The small questions the mind asks beside a talk, of the same model: each quotes their words, so a count of the talks isn't a
 # count of what holds their line. The virtual lamp answers them itself (`SMALL_QUESTIONS`, crates/sim/src/brain.rs).
-SMALL_QUESTIONS = ("waits_new", "waits_over", "waits_still", "may_be_hurt", "same_again", "guest", "guest-wait", "counts_on", "says_it_looks",
+SMALL_QUESTIONS = ("waits_new", "waits_over", "waits_still", "may_be_hurt", "same_again", "guest", "guest-wait", "guest-hello", "counts_on", "says_it_looks",
                    "rest", "rest_first", "rest_later", "rest_turns_away", "same_job", "still_on", "own_words", "own_word", "stop_word",
                    "turn-belongs", "turn-now", "turn-still", "asked_for", "a_no", "is_for", "harm", "answers", "talks_on",
                    "taken_back", "unheard", "goes_on", "reminded")
@@ -4612,6 +4624,41 @@ def scene_thought_gave_way(messages, report, args, requests):
                  else "the thinking was never told why its words weren't said")
     if report.check(len(remark) == 1, "said-after", f"the remark was heard {len(remark)} time(s) after his question"):
         report.check(True, "said-after-s", f"{(remark[0].at_us - asked[0].at_us) / 1e6:.1f} s after his question was heard")
+
+
+def scene_warning_talked_into(messages, report, args, requests):
+    """Somebody asks the lamp something into its warning: the warning is said to its end, and the answer comes behind it."""
+    lines = [m for m in on(messages, "voice/line") if m.payload.get("by") in ("lamp", "skill")]
+    warned = [m for m in lines if GAVE_WAY in (m.payload.get("text") or "").lower() and not m.payload.get("answers")]
+    if not need(report, warned, "warned", "the warning, told once it is over"):
+        return
+
+    def played(line):
+        return [m.payload for m in on(messages, "speaker/played") if line.payload.get("ask") and m.payload.get("of") == line.payload["ask"]
+                and m.payload.get("to", 0) > m.payload.get("from", 0)]
+    call = played(warned[0])
+    if not report.check(bool(call), "warning-sounds", f"{len(call)} pieces of the warning sounded"):
+        return
+    begun, over = call[0]["start_us"], call[-1]["end_us"]
+    judged = [m for m in on(messages, "call/verdict") if m.payload.get("settled") and (m.payload.get("called") or {}).get("open")
+              and m.payload.get("ended_us")]
+    # Its line is told whole either way: how it ended the voice says on `act/progress`.
+    ended = [m.payload for m in on(messages, "act/progress") if m.payload.get("id") == warned[0].payload.get("ask")][-1:]
+    whole = any(e.get("status") == "done" for e in ended)
+    # What counts is that it was said into it. One that broke the warning off may itself be over a moment later; behind a whole one it was said into nothing.
+    into = [m for m in judged if begun < m.payload["ended_us"] and (m.payload["ended_us"] < over or not whole)]
+    if not need(report, into, "their-line", "a line of theirs to the lamp, over once the warning had begun"):
+        return
+    spoke = (into[0].payload["ended_us"] - begun) / 1e6
+    how = " ".join(str(e.get(what)) for e in ended for what in ("status", "why", "by") if e.get(what)) or "nobody says how"
+    report.check(whole, "warned-whole",
+                 f"{(over - begun) / 1e6:.1f} s of it, their line over {spoke:.1f} s into it; it ended: {how}")
+    answers = [m for m in lines if m.payload.get("answers") == into[0].payload.get("line")]
+    if not report.check(bool(answers), "answered", f"{len(answers)} answer(s) to their line"):
+        return
+    behind = played(answers[0])
+    report.check(bool(behind) and behind[0]["start_us"] >= over, "answer-behind-it",
+                 f"{(behind[0]['start_us'] - over) / 1e6:.1f} s behind it" if behind else "it never sounded")
 
 
 NO_ROOM = "green umbrella"   # the remark of thought-no-room

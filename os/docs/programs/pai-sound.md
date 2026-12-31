@@ -54,7 +54,7 @@ No fixed bus service or action called.
 - **On a lamp:** `os/deploy/product/pai-sound.service`
 - **Tests:** beside the code and in `os/crates/sound/tests/as_it_was.rs`, `os/crates/sound/tests/full_log.rs`
 - From `os/` run `cargo test --locked -p pai-sound`.
-- **Scenes that check a topic it writes:** `act-two-marks`, `door-phone`, `door-said`, `light-at-its-lowest`, `skill-light-out`, `story-due`, `story-talked-into`, `task-long-talk`, `thought-acts-first`, `thought-gave-way`, `thought-no-room`, `thought-pale`
+- **Scenes that check a topic it writes:** `act-two-marks`, `door-phone`, `door-said`, `light-at-its-lowest`, `skill-light-out`, `story-due`, `story-talked-into`, `task-long-talk`, `thought-acts-first`, `thought-gave-way`, `thought-no-room`, `thought-pale`, `warning-talked-into`
 
 <!-- /facts -->
 
