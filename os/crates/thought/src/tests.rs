@@ -15835,7 +15835,7 @@ async fn what_is_new_waits_until_it_has_seen_and_a_line_for_the_lamp_does_not() 
         now.fresh.said = vec![words];
     }
     type Case = (&'static str, fn(u64, &mut Turn500), bool, &'static [u64]);
-    let cases: [Case; 7] = [
+    let cases: [Case; 8] = [
         ("nothing", |_, _| {}, false, &[1]),
         (
             "the room",
@@ -15891,6 +15891,21 @@ async fn what_is_new_waits_until_it_has_seen_and_a_line_for_the_lamp_does_not() 
         (
             "in need",
             |turn, now| now.view.in_need_us = (turn == 4).then_some(1),
+            false,
+            &[1, 4],
+        ),
+        (
+            "a look of its own has seen a danger",
+            |turn, now| {
+                if turn == 4 {
+                    now.fresh.hurts(&crate::describe::Hurt {
+                        at_us: 1_900_000,
+                        next: "the tree burns down".into(),
+                        who: "whoever sits beside it".into(),
+                        anew: true,
+                    });
+                }
+            },
             false,
             &[1, 4],
         ),
