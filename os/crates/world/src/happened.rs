@@ -256,6 +256,14 @@ impl List {
             .any(|told| told.kind == kind && told.r#ref.as_deref() == Some(of))
     }
 
+    /// Whether the line `of` stands there with just these words.
+    pub(crate) fn tells_line(&self, of: &str, words: Option<&str>) -> bool {
+        (self.entries.iter().chain(&self.new)).any(|told| {
+            told.r#ref.as_deref() == Some(of)
+                && (told.heard.as_ref()).is_some_and(|heard| heard.words.as_deref() == words)
+        })
+    }
+
     pub(crate) fn picture(&mut self, at_us: u64) {
         self.picture = Some(WorldPicture { at_us });
     }
@@ -711,7 +719,10 @@ impl List {
             withheld: if line.private_read {
                 Some(Withheld::PrivateRead)
             } else {
-                why_withheld(&self.withheld, line.answers.as_ref(), line.ask.as_ref())
+                // The line says it itself. Beside it stands what the mind decided, which may come sooner or later.
+                (line.withheld).or_else(|| {
+                    why_withheld(&self.withheld, line.answers.as_ref(), line.ask.as_ref())
+                })
             },
         };
         let mut told = Happened {
