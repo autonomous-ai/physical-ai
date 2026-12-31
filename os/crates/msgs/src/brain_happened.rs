@@ -485,6 +485,12 @@ impl WorldHappened {
     /// The newest finds stay whatever else comes, as many as one thought is told: what is gone from the desk is asked about minutes later.
     pub const FOUND_KEPT: usize = 12;
 
+    /// How far back the list tells what happened, by its oldest entry: what isn't there and is older had its time. A find stays longer than the
+    /// others ([`Self::FOUND_KEPT`]), so one in front says nothing of what left behind it.
+    pub fn reaches_back_to(&self) -> Option<&Happened> {
+        self.entries.iter().find(|entry| entry.found.is_none())
+    }
+
     /// Whether the line of `entry` was for the lamp, by the last word on it, which may stand in an entry of its own.
     /// None while nobody has said. A line that opened nothing, from a `pai-world` that didn't say more, may have been a
     /// stop, and is none too, unless it says whom else it was for.
