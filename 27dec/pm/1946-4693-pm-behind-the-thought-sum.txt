@@ -1,0 +1,42 @@
+parts: 4 whole: 4
+
+| way | seconds, each | the lamp's own pick named | another skill there | a skill among the others |
+|---|---:|---:|---:|---:|
+| `today` | 5.0 | 33 of 108 | 11 | 1 of 48 |
+| `again` | 5.0 | 33 of 108 | 10 | 0 of 48 |
+| `behind` | 3.8 | 14 of 108 | 3 | 0 of 48 |
+| `behind, no thinking` | 2.0 | 2 of 108 | 0 | 0 of 48 |
+
+| the lamp's pick, moment by moment | today | again | behind | behind, no thinking |
+|---|---:|---:|---:|---:|
+| light-out | 0 | 0 | 0 | 0 |
+| light-out | 0 | 0 | 0 | 0 |
+| light-out | 0 | 0 | 0 | 0 |
+| light-out | 0 | 0 | 0 | 0 |
+| meal-check | 0 | 1 | 0 | 0 |
+| not-feeling-well | 0 | 0 | 4 | 2 |
+| not-feeling-well | 4 | 2 | 0 | 0 |
+| not-feeling-well | 2 | 2 | 0 | 0 |
+| not-feeling-well | 1 | 0 | 0 | 0 |
+| posture | 0 | 0 | 0 | 0 |
+| quiet-focus | 1 | 2 | 0 | 0 |
+| quiet-focus | 0 | 0 | 0 | 0 |
+| quiet-focus | 0 | 0 | 0 | 0 |
+| quiet-focus | 0 | 0 | 0 | 0 |
+| rest-your-eyes | 2 | 4 | 4 | 0 |
+| rest-your-eyes | 3 | 4 | 0 | 0 |
+| rest-your-eyes | 4 | 3 | 0 | 0 |
+| rest-your-eyes | 0 | 3 | 1 | 0 |
+| sip-of-water | 2 | 3 | 2 | 0 |
+| sip-of-water | 4 | 3 | 0 | 0 |
+| stand-up | 2 | 1 | 0 | 0 |
+| stand-up | 0 | 0 | 0 | 0 |
+| stand-up | 1 | 0 | 0 | 0 |
+| stuffy-air | 0 | 0 | 0 | 0 |
+| stuffy-air | 3 | 1 | 1 | 0 |
+| stuffy-air | 3 | 2 | 2 | 0 |
+| stuffy-air | 1 | 2 | 0 | 0 |
+
+sure moments, 6 of 8 and more: 5
+- `behind`: no sure moment lost **MISSED** (4 of 5) · the pick no less often **MISSED** (14, at least 30) · not oftener among the others **HELD** (0, at most 3)
+- `behind, no thinking`: no sure moment lost **MISSED** (5 of 5) · the pick no less often **MISSED** (2, at least 30) · not oftener among the others **HELD** (0, at most 3)
