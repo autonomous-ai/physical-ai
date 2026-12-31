@@ -35444,6 +35444,122 @@ async fn a_newer_moment_does_not_end_what_was_asked_for_once() {
     }
 }
 
+/// A hello to one is none to the next: whether its words did it already is asked only where somebody who is there now was so as
+/// they were said. The wording is told of them each time.
+#[tokio::test]
+async fn a_hello_to_one_is_none_to_the_next() {
+    struct Asks(mpsc::UnboundedSender<(model::Ask, mpsc::Sender<model::Piece>)>);
+    impl model::Model for Asks {
+        fn ask(&self, ask: model::Ask) -> mpsc::Receiver<model::Piece> {
+            let (tx, rx) = mpsc::channel(2);
+            self.0.send((ask, tx)).unwrap();
+            rx
+        }
+    }
+    #[derive(Default)]
+    struct Hallway {
+        face: AtomicU64,
+        said: Mutex<Option<String>>,
+    }
+    impl Senses for Hallway {
+        fn world(&self) -> Option<Value> {
+            let mut world = standing();
+            let n = self.face.load(Ordering::SeqCst);
+            world["people"] = json!([{"track": "f1", "face": {"n": n, "ids": ["f1"]}}]);
+            // The eyes have read them both by now.
+            world["happened"] = json!({"n": 1, "entries": [
+                {"n": 1, "kind": "face_came", "at_us": 1, "since_us": 1, "face": {"n": 2}, "unlike": [1]}]});
+            Some(world)
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn own_lines(&self) -> Vec<Own> {
+            let said = self.said.lock().unwrap().clone();
+            let line = |ask| Own {
+                ago: Duration::from_secs(20),
+                theirs: false,
+                by: Sayer::default(),
+                text: "Hello there!".into(),
+                cut: false,
+                as_is: false,
+                of: vec![ask],
+                unheard: String::new(),
+            };
+            said.map(line).into_iter().collect()
+        }
+    }
+    /// Runs `of` to its end, each question answered as it comes. Whether it did it, and its words, as they were asked for.
+    async fn run<T>(
+        of: impl Future<Output = T>,
+        asks: &mut mpsc::UnboundedReceiver<(model::Ask, mpsc::Sender<model::Piece>)>,
+    ) -> (T, [Option<String>; 2]) {
+        let mut told = [None, None];
+        tokio::pin!(of);
+        loop {
+            let (ask, tx) = tokio::select! {
+                done = &mut of => return (done, told),
+                Some(next) = asks.recv() => next,
+            };
+            let words = ask.what == "a moment's words";
+            if words || ask.what == "whether it did it" {
+                told[usize::from(words)] = Some(json!(ask.messages).to_string());
+            }
+            let answer = if words { "Hello there!" } else { "no" };
+            tx.try_send(model::Piece::Text(answer.into())).unwrap();
+            tx.try_send(model::Piece::Done).unwrap();
+        }
+    }
+    let hello = |id: &str, ago_us: u64| {
+        let talk = json!({"id": id, "what": "say hello"});
+        (
+            serde_json::from_value::<pai_msgs::MindTalk>(talk).unwrap(),
+            clock::now_us() - ago_us,
+        )
+    };
+    // The first hello as a remark of its own, and as its answer to theirs.
+    for (answered, next, others) in [
+        (false, 2, true),
+        (false, 1, false),
+        (true, 2, true),
+        (true, 1, false),
+    ] {
+        let case = (answered, next);
+        let (tx, mut asks) = mpsc::unbounded_channel();
+        let senses = Arc::new(Hallway::default());
+        senses.face.store(1, Ordering::SeqCst);
+        let mind = Mind::new(
+            Arc::new(Asks(tx)),
+            senses.clone(),
+            Arc::new(Kept::default()),
+            Arc::new(says_all()),
+        );
+        let by = || std::time::Instant::now() + Duration::from_secs(3);
+        let first = if answered {
+            let theirs = mind.hear_aloud(said_ago("h-1.2-3", "hi there", 2));
+            let heard = run(theirs, &mut asks).await.0.expect("answered");
+            format!("{}-s1", heard.decision.id)
+        } else {
+            let (talk, chosen_us) = hello("s-1-1", 1_000_000);
+            let mut talk = mind.talk_of(&talk);
+            talk.chosen_us = Some(chosen_us);
+            let decision = run(mind.talk_by(talk, by(), |_| {}), &mut asks).await.0;
+            assert!(decision.said, "{case:?} {:?}", decision.quiet);
+            decision.says[0].clone()
+        };
+        *senses.said.lock().unwrap() = Some(first);
+        senses.face.store(next, Ordering::SeqCst);
+        // Its thought is older than those words.
+        let (talk, chosen_us) = hello("s-2-1", 30_000_000);
+        let mut talk = mind.talk_of(&talk);
+        talk.chosen_us = Some(chosen_us);
+        let (decision, told) = run(mind.talk_by(talk, by(), |_| {}), &mut asks).await;
+        let [did_it, words] = told.map(|told| told.is_some_and(|it| it.contains("Hello there!")));
+        let quiet = decision.quiet;
+        assert_eq!((did_it, words), (!others, true), "{case:?} {quiet:?}");
+    }
+}
+
 /// Whether a reminder was given already has a question of its own, which says that a promise isn't one, and is told
 /// where the lamp was cut off. A no lets it be said, a yes doesn't; a remark is asked today's question.
 #[tokio::test]

@@ -376,8 +376,19 @@ impl Mind {
     /// Start this beside recall. Its answer decides whether to speak, so
     /// the wording may begin before it comes back.
     fn ask_did_it(&self, talk: &Talk, since: Option<&Since>) -> Option<mpsc::Receiver<Piece>> {
-        let since = since.filter(|since| since.said.iter().any(|line| !line.theirs))?;
-        let said = since.said.iter().map(|line| {
+        let since = since?;
+        // A hello to one is none to the next. What somebody asked to be told is theirs, whoever stands there by then.
+        let is_theirs = talk.asked.is_some() || talk.task.is_some();
+        let said = || {
+            since
+                .said
+                .iter()
+                .filter(move |line| is_theirs || !line.others)
+        };
+        if said().all(|line| line.theirs) {
+            return None;
+        }
+        let said = said().map(|line| {
             let what = match line.theirs {
                 true => line.told.clone(),
                 false if line.cut && talk.asked.is_some() => {
@@ -2189,12 +2200,16 @@ impl Mind {
             chars: text.chars().count(),
             rings_s: to.ring().map_or(0, Ring::at_most_s),
         };
-        let taken = tokio::task::spawn_blocking(move || {
+        let senses = self.senses.clone();
+        let (taken, world) = tokio::task::spawn_blocking(move || {
             let to = owed.unwrap_or(SaidFor::answering(line.as_deref()));
-            actors.say(&call_id, &cause, &text, &marks, to, within)
+            let taken = actors.say(&call_id, &cause, &text, &marks, to, within);
+            (taken, senses.world())
         })
         .await
-        .unwrap_or_else(|_| Err("failed".to_owned()));
+        .unwrap_or_else(|_| (Err("failed".to_owned()), None));
+        // Also where the voice gave no answer: it may be saying them.
+        self.before_whom.said(&said.ask, world.as_ref());
         match &taken {
             Ok(_) => {
                 if let Ok(mut last) = self.last_say.lock() {
