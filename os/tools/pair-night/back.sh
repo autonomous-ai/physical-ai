@@ -3,23 +3,23 @@
 # --by-clock: as there.sh sets it for the morning. Does nothing where somebody has gone back already.
 # The unit file goes FIRST: a pai-name that doesn't know the pair wouldn't start with it, and the lamp would be deaf to its name.
 set -uo pipefail
-here=$(cd "$(dirname "$0")" && pwd); unit=pai-name; N=/opt/pai/name; U=/etc/systemd/system/$unit.service.d
+here=$(cd "$(dirname "$0")" && pwd); unit=pai-name; N=/opt/pai/name; U=/run/systemd/system/$unit.service.d; E=/etc/${U#/run/}   # E: where it lay in earlier nights
 [ "$(id -u)" = 0 ] || { echo "as root, please: sudo ./back.sh"; exit 2; }
 if [ "${1:-}" = --by-clock ] && [ ! -e "$U/pair.conf" ]; then echo "The pair is off this lamp already. Nothing done."; exit 0; fi
-systemctl stop pair-back.timer 2>/dev/null
 . "$here/hears.sh"
 # What the build had before the night, as there.sh wrote it down. We never touch it; this is the proof.
 before=$(cat "$N/trial/before" 2>/dev/null)
 # Without our unit file and not running: somebody has put it off, and it stays off.
-off=; [ -e "$U/pair.conf" ] || systemctl is-active --quiet "$unit" || off=yes
-rm -f "$U/pair.conf"; rmdir "$U" 2>/dev/null
+off=; [ -e "$U/pair.conf" ] || [ -e "$E/pair.conf" ] || systemctl is-active --quiet "$unit" || off=yes
+rm -f "$U/pair.conf" "$E/pair.conf"; rmdir "$U" "$E" 2>/dev/null
+systemctl stop pair-back.timer 2>/dev/null
 systemctl daemon-reload
 if [ "$off" ]; then echo "1. $unit was off and stays off"; else systemctl restart "$unit"; echo "1. $unit started anew, as the build has it"; fi
 # What was laid, by its own sheet, and nothing else.
 sed 's/^[0-9a-f]*  //' "$N/models/pair/SHA256SUMS" 2>/dev/null | while read -r f; do case "$f" in */*|.*) ;; *) rm -f "$N/models/pair/$f";; esac; done
 rm -f "$N/models/pair/SHA256SUMS" "$N/trial/pai-name" "$N/trial/before"
 rmdir "$N/models/pair" "$N/trial" 2>/dev/null
-for x in "$N/models/pair" "$N/trial" "$U/pair.conf"; do [ ! -e "$x" ] || echo "STILL THERE, look at it: $x"; done
+for x in "$N/models/pair" "$N/trial" "$U/pair.conf" "$E/pair.conf"; do [ ! -e "$x" ] || echo "STILL THERE, look at it: $x"; done
 echo "2. folder, program and unit file are gone. The fetched folder is still there: please delete it after the night, and wherever else it lay"
 if [ -z "$before" ]; then echo "3. what the build had before was not written down, so it can't be compared"
 elif [ "$before" = "$(builds_own)" ]; then echo "3. the build's own pai-name and its unit are what they were before the night, by their sums"
