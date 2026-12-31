@@ -39,6 +39,7 @@
 //! (contract 0.114): what the line was, for good. A line a paired computer
 //! opened has that one alone.
 mod asked;
+mod beside_others;
 pub mod run;
 mod saying;
 pub(crate) use asked::{address, from_the_call, opening, within};
@@ -571,6 +572,8 @@ pub struct Call {
     no_talk: bool,
     /// It is known that a talk with the lamp is open ([`Pause::is_let_go`]).
     in_a_talk: bool,
+    /// Why the last pause over what the lamp says or does was told as no stop, for the journal ([`Self::no_stop_at_a_pause`]).
+    no_stop: Option<String>,
 }
 
 impl Call {
@@ -998,10 +1001,12 @@ impl Call {
     /// eleven stops were told as said to others, so the voice spoke on (Reviewer 1 on #13080, 29 Dec). If they go on, the whole
     /// line has the last word.
     fn stops_at_a_pause(&mut self, heard: &HearingLine, now_us: u64) {
+        self.no_stop = None;
+        let spoken = is_spoken(heard) && !heard.since_name;
         let kind = (heard.words.as_deref())
-            .filter(|_| is_spoken(heard) && !heard.since_name)
+            .filter(|_| spoken)
             .and_then(asked::stop_or_pause);
-        let Some((kind, until_us)) = kind.zip(heard.until_us) else {
+        let Some(until_us) = heard.until_us else {
             return;
         };
         let Some(index) = self.lines.iter().position(|line| line.id == heard.line) else {
@@ -1009,15 +1014,42 @@ impl Call {
         };
         let line = &self.lines[index];
         let pause = (line.pause.as_ref()).filter(|pause| pause.until_us == until_us);
-        let Some(up_to_us) = pause.map(|pause| pause.listened_us) else {
-            return;
-        };
         let told = line.stops()
-            && matches!(line.asked, Some(asked) if asked == kind || asked == CallKind::Stop);
-        if line.heard || told || !(line.over_words || line.over_a_move) || self.speaks_anew(index) {
-            return;
-        }
-        self.known_in(index, up_to_us, Answer::Asks(kind), now_us);
+            && matches!((line.asked, kind), (Some(asked), Some(kind)) if asked == kind || asked == CallKind::Stop);
+        let over = line.over_words || line.over_a_move;
+        let anew = self.speaks_anew(index);
+        let why = match (kind, pause) {
+            _ if !over => "nothing to stop",
+            _ if line.heard => "the line is over",
+            _ if told || (kind.is_none() && line.stops()) => return,
+            (None, _) if !spoken => "not spoken, or read since the name",
+            (None, _) => "not a stop or a wait alone",
+            (_, None) => "no pause at that point",
+            _ if anew => "the lamp speaks anew",
+            (Some(kind), Some(pause)) => {
+                let up_to_us = pause.listened_us;
+                self.known_in(index, up_to_us, Answer::Asks(kind), now_us);
+                return;
+            }
+        };
+        // How many words and which flags, never which words: a stop missed at a pause told nothing of why (k3#2, k3#6, 31 Dec).
+        let words = heard.words.as_deref().unwrap_or_default();
+        self.no_stop = over.then(|| {
+            format!(
+                "line {} paused with {} words, no stop: {why} (over its words {}, over a move {}, speaks anew {anew}, since the name {})",
+                heard.line,
+                words.split_whitespace().count(),
+                line.over_words,
+                line.over_a_move,
+                heard.since_name
+            )
+        });
+    }
+
+    /// Why the pause just read, over what the lamp says or does, was no stop: once, for the journal. None where it was one, or
+    /// there was nothing to stop.
+    pub fn no_stop_at_a_pause(&mut self) -> Option<String> {
+        self.no_stop.take()
     }
 
     /// Whether the lamp has begun to say something since the line at `index` began, and no stop was heard in that line before.

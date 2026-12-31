@@ -1,3 +1,5 @@
+sound/amp.rs QUIET	plumbing	how long nothing but silence is written before the amplifier is switched off (#13268): as the board's own service had it, longer than a pause between two sentences; nobody hears a difference in what is said
+sound/amp.rs WAKES	plumbing	the amplifier's turn-on time by its data sheet (TPA3138D2, SLOS993): the first sound waits for it
 sound/card.rs FIRST	plumbing	the two blocks of silence a card is given before it starts, as the old voice's (ClockPrimed)
 sound/card.rs LOOK	plumbing	how often the speaker's thread looks at the card; a block lasts 10 ms
 sound/lib.rs AGAIN	plumbing	how often a device that isn't there is tried again

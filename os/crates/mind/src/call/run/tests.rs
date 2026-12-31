@@ -456,6 +456,12 @@ async fn the_judge_tells_a_name_call_from_a_request_and_from_a_real_person() {
     ]);
     let talker = Scripted::new(vec![Turn::says(&["Yes?"]), Turn::says(&["Sure."])]);
     let mut lamp = Lamp::with_talker("address", Some(model.clone()), Some(talker.clone()));
+    let (topic, told) = (
+        pai_msgs::NameHeard::TOPIC,
+        pai_msgs::NameHeard::declaration(),
+    );
+    let mut names = lamp.bus.publisher_declared(topic, &told, "name").unwrap();
+    heard_the_name(&mut names).await;
     lamp.room();
     let other = "Hey Lynn, can you pass me that?";
     lamp.says("l-1", other);
@@ -469,6 +475,7 @@ async fn the_judge_tells_a_name_call_from_a_request_and_from_a_real_person() {
         ("l-2", "Hey Lynn", CalledWhy::ForMe, true, "Hey Lamp"),
         ("l-3", "Hey, play.", CalledWhy::ForMe, false, "Hey, play."),
     ] {
+        heard_the_name(&mut names).await;
         lamp.says(id, words);
         let verdict = lamp.settled(id).await;
         assert_eq!(verdict.called.why, Some(why));
@@ -482,10 +489,21 @@ async fn the_judge_tells_a_name_call_from_a_request_and_from_a_real_person() {
     assert_eq!(talker.asked().len(), 2);
 }
 
+/// People greet each other all day. Where the ear had nothing like its name, whether "Lynn" is it is asked of nobody, and the line stays
+/// as it was read, whoever it was for (14 of 15 such questions an hour came to nothing, #13331, 31 Dec).
 #[tokio::test]
-async fn twenty_calls_by_sound_and_twenty_by_words_reach_the_talk_and_the_next_turn() {
-    twenty_calls("sound", true).await;
-    twenty_calls("words", false).await;
+async fn with_nothing_like_its_name_in_the_sound_no_word_is_asked_about() {
+    let model = Scripted::new(vec![Turn::says(&["person"]), Turn::says(&["lamp"])]);
+    let talker = Scripted::new(vec![Turn::says(&["Sure."])]);
+    let mut lamp = Lamp::with_talker("unlike", Some(model.clone()), Some(talker));
+    let words = "Hey Lynn, what time is it?";
+    for (id, open, asked) in [("l-1", false, 1), ("l-2", true, 2)] {
+        lamp.room();
+        lamp.says(id, words);
+        let settled = lamp.settled(id).await;
+        assert_eq!((settled.called.open, settled.name_confirmed), (open, false));
+        assert_eq!(model.asked().len(), asked, "{id}");
+    }
 }
 
 async fn heard_the_name(names: &mut pai_bus::Publisher) {
@@ -520,7 +538,8 @@ async fn a_line_waits_for_no_ear_that_is_gone() {
 }
 
 /// Its name is written as somebody else's: whether they meant the lamp is asked, however sure its sound was.
-async fn twenty_calls(room: &str, sounded: bool) {
+#[tokio::test]
+async fn twenty_calls_by_sound_reach_the_talk_and_the_next_turn() {
     let mut answers = Vec::new();
     for _ in 0..20 {
         answers.push(Turn::says(&["lamp"]));
@@ -528,7 +547,7 @@ async fn twenty_calls(room: &str, sounded: bool) {
     }
     let model = Scripted::new(answers);
     let talker = Scripted::new((0..20).map(|_| Turn::says(&["Yes?"])).collect());
-    let mut lamp = Lamp::with_talker(room, Some(model.clone()), Some(talker.clone()));
+    let mut lamp = Lamp::with_talker("sound", Some(model.clone()), Some(talker.clone()));
     let mut names = lamp
         .bus
         .publisher_declared(
@@ -551,9 +570,7 @@ async fn twenty_calls(room: &str, sounded: bool) {
         ] {
             n += 1;
             let id = format!("l-{n}");
-            if sounded {
-                heard_the_name(&mut names).await;
-            }
+            heard_the_name(&mut names).await;
             lamp.room();
             lamp.says(&id, &words);
             let verdict = lamp.settled(&id).await;
@@ -3066,6 +3083,49 @@ async fn beside_a_radio_the_voice_is_told_which_words_are_the_callers() {
     assert!(asked.iter().all(|ask| ask.words.contains(words)));
 }
 
+/// People who talk with each other, and a word of theirs sounded like its name: told again and again in the same words, that nobody called is
+/// asked once. A word more is asked about, and so is each time whoever called and may go on.
+#[tokio::test]
+async fn that_nobody_called_among_others_is_asked_once_of_the_same_words() {
+    let turn = |theirs: &str, finished: bool| {
+        let answer = json!({"theirs": theirs, "finished": finished});
+        Turn::says(&[&answer.to_string()])
+    };
+    let model = Scripted::new(vec![
+        turn("", false),
+        turn("the lamp shop", false),
+        turn("the lamp shop is shut", true),
+    ]);
+    let mut lamp = Lamp::new("nobody-called", Some(model.clone()));
+    let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
+    let (short, long) = ("the lamp shop", "the lamp shop is shut");
+    for (words, finished, theirs, asked) in [
+        (short, Finished::No, None, 1),
+        (short, Finished::No, None, 1),
+        (short, Finished::No, None, 1),
+        (long, Finished::No, None, 2),
+        (long, Finished::Yes, Some((0, 5)), 3),
+    ] {
+        lamp.room();
+        let until_us = monotonic_us();
+        let line = json!({"line": "l-1", "final": false, "called": {"open": false}, "start_us": until_us - 9_000_000,
+            "words": words, "until_us": until_us, "since_name": true, "another_voice": true, "name_in_line": {"word": 1}});
+        lamp.lines.publish_json(monotonic_us(), &line).unwrap();
+        let by = Instant::now() + Duration::from_secs(10);
+        let answer: CallPause = loop {
+            assert!(Instant::now() < by, "never answered");
+            if let Some(message) = pauses.recv(Duration::from_millis(1)).unwrap() {
+                break message.parse().unwrap();
+            }
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        };
+        answer.check().unwrap();
+        assert_eq!((answer.line.as_str(), answer.until_us), ("l-1", until_us));
+        assert_eq!((answer.finished, answer.theirs), (finished, theirs));
+        assert_eq!(model.asked().len(), asked, "{words}");
+    }
+}
+
 /// The radio stays on after the first answer. No voice can be identified
 /// on the next call. Both requests have exactly the same words.
 #[tokio::test]
@@ -3639,6 +3699,7 @@ async fn a_call_whose_words_are_lost_silences_nobody() {
         rings: true,
         ring: None,
         warns: false,
+        beside_talk: false,
         between: false,
         speech: true,
     };
