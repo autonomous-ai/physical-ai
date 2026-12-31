@@ -12,4 +12,6 @@
 
 The order is that of the text, and the letters add up to all that was sent (contract 0.603). `ours` is the lamp's own page and the ask itself. What is told in one breath from two places names both. `pai-thought, its own list` is what the thinking keeps of the day, whichever way it came. `not said` stands for a question that isn't put together here yet: how something looks, how somebody seems, and what was asked for once.
 
+The talk's questions have it too (`sources.rs` in `pai-mind`), by the parts it counts of its system message, the last line, and what stands between; the questions beside a line say `not said`.
+
 A test holds both lists against the text as `pai-thought` wrote it by hand before, letter for letter, over a full world, one with each of its fields gone, and two thousand drawn by lot.

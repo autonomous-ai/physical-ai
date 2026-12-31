@@ -173,7 +173,7 @@ impl Telling {
         }
         self.row(
             "asked",
-            json!({"round": self.rounds, "model": model.name()}),
+            json!({"round": self.rounds, "model": model.name(), "from": crate::sources::of(ask)}),
             words,
             parts,
         );
