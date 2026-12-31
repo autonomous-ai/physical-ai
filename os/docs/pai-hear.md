@@ -60,7 +60,9 @@ not decide who should answer or whether to stop the speaker.
 
 ## How a line goes
 
-1. **It begins** when the speech detector hears speech, and takes the 300 ms before that along.
+1. **It begins** when the speech detector hears speech, and takes the 300 ms before that along. While the lamp may be
+   heard (until 300 ms after its last sound) or the voice has an answer in hand (`voice/now`), only sure speech begins one:
+   six blocks in a row at 0.80, as in `pai-voice`. Softer speech begins one only with the lamp silent (#13224).
 2. **Speech to text** gets the sound as it comes. The room's lines go to Parakeet, a talk's lines to Nova, from their
    first sound, on a connection kept open while the talk is (the product owner's split; `world/state`'s
    `conversation_open` as the line begins). A room's line that is called is read again whole by Nova (contract 0.265).

@@ -3,7 +3,9 @@
 //! same sound.
 //!
 //! **Begin:** 60 ms of sure speech, or as much of the softer kind within the last 300 ms, which is kept and comes with
-//! it. **End:** after 200 ms of quiet Smart Turn is asked whether the person is done. Its yes ends the line at 400 ms,
+//! it. The softer kind counts only while the lamp is silent, as in `pai-voice` (`activity.rs`, "Keep the stricter overlap
+//! test while the lamp may be audible"): over its voice, or with an answer in hand, only sure speech begins a line
+//! (#13224). **End:** after 200 ms of quiet Smart Turn is asked whether the person is done. Its yes ends the line at 400 ms,
 //! its no at 1.5 s, and one between at 1.2 s. With no judgement, or too little speech to ask about, 600 ms do. What
 //! the mind says of a pause ([`Turn::judged`]) comes before all of these, also that it is asking: for as long as it says so
 //! the line waits for the answer (contract 0.377). A mind that says nothing at all holds a pause no longer than the sound
@@ -24,6 +26,8 @@ const BEGINS: u32 = 6;
 /// A block scored this is speech; scored [`SURE`], surely so.
 const SPEECH: f32 = 0.35;
 const SURE: f32 = 0.80;
+/// For so long after its last sound the lamp may still be heard, as `pai-voice`'s `clear_after_blocks`.
+pub(crate) const AUDIBLE_US: u64 = 30 * BLOCK_US;
 
 /// Quiet blocks after which Smart Turn is asked.
 const ASKED_AT: u16 = 20;
@@ -46,9 +50,11 @@ const ASKS_FOR: u16 = (CallPause::LASTS.as_micros() as u64 / BLOCK_US) as u16;
 const LONGEST: usize = 12_000 * BLOCK;
 
 /// Whether somebody speaks in the last 300 ms, by their scores. A soft syllable or a gap between two doesn't begin the
-/// count again.
-fn speaks(scores: impl DoubleEndedIterator<Item = f32> + Clone) -> bool {
-    let speech = scores.clone().filter(|score| *score >= SPEECH).count();
+/// count again. Soft speech counts only in the last `silent` blocks, those heard with the lamp silent.
+fn speaks(scores: impl DoubleEndedIterator<Item = f32> + Clone, silent: usize) -> bool {
+    let speech = (scores.clone().rev().take(silent))
+        .filter(|score| *score >= SPEECH)
+        .count();
     let sure = scores.rev().take_while(|score| *score >= SURE).count();
     speech.max(sure) as u32 >= BEGINS
 }
@@ -148,6 +154,10 @@ pub struct Turn {
     spoke: usize,
     utterance: u64,
     generation: u64,
+    /// Whether the next block is heard with the lamp audible ([`Turn::lamp_audible`]).
+    audible: bool,
+    /// Blocks heard with the lamp silent, up to the newest.
+    silent: usize,
 }
 
 impl Turn {
@@ -160,7 +170,15 @@ impl Turn {
             spoke: 0,
             utterance: 0,
             generation: 0,
+            audible: false,
+            silent: LEAD,
         }
+    }
+
+    /// Whether the next block is heard with the lamp audible: its sound may still reach the microphone, or the voice
+    /// has an answer in hand, sounding or standing still. Only for the next block; unsaid, it was silent.
+    pub fn lamp_audible(&mut self, audible: bool) {
+        self.audible = audible;
     }
 
     /// Whether a line is open.
@@ -364,6 +382,11 @@ impl Turn {
     }
 
     fn scored(&mut self, at_us: u64, block: &[i16; BLOCK], score: f32) -> Step {
+        self.silent = if std::mem::take(&mut self.audible) {
+            0
+        } else {
+            (self.silent + 1).min(LEAD)
+        };
         if self.open.is_some() {
             self.goes(at_us, block, score)
         } else {
@@ -377,7 +400,7 @@ impl Turn {
         }
         self.before.push_back((at_us, *block, score));
         let scores = self.before.iter().map(|(_, _, score)| *score);
-        if !speaks(scores.clone()) {
+        if !speaks(scores.clone(), self.silent) {
             return Step::Quiet;
         }
         let speaks: Vec<bool> = scores.map(|score| score >= SPEECH).collect();
@@ -648,6 +671,45 @@ mod tests {
             assert_eq!(alone.turn.open(), spoke > 0, "{gap}");
             assert_eq!((spoken(0, 100), spoken(300, 400)), (100, 0));
         }
+    }
+
+    /// Over the lamp's voice, or with an answer in hand, only sure speech begins a line, as in `pai-voice`: a room's
+    /// scrap scored softly begins none, and so holds no answer still (Finn, 31 Dec, #13224). Soft speech begins one again
+    /// once the lamp has been silent for as long as it takes, counted from there.
+    #[test]
+    fn over_the_lamps_voice_only_sure_speech_begins_a_line() {
+        let audible = |heard: &mut Heard, blocks: usize, score: f32| {
+            (0..blocks)
+                .flat_map(|_| {
+                    heard.turn.lamp_audible(true);
+                    heard.hears(1, score)
+                })
+                .collect::<Vec<_>>()
+        };
+        // Soft over its voice: nothing, however long.
+        let mut heard = Heard::new(None);
+        assert_eq!(audible(&mut heard, 100, 0.5), []);
+        assert!(!heard.turn.open());
+        // The same soft sound with the lamp silent begins a line, as before.
+        let mut alone = Heard::new(None);
+        assert!(matches!(alone.hears(6, 0.5)[..], [(6, Step::Began { .. })]));
+        // Sure speech over its voice, a person's or a stop, begins one at once.
+        let mut sure = Heard::new(None);
+        assert!(matches!(
+            audible(&mut sure, 6, 0.9)[..],
+            [(1, Step::Began { .. })]
+        ));
+        // Soft blocks heard while it sounded don't count once it is silent: six silent ones are needed.
+        let mut after = Heard::new(None);
+        audible(&mut after, 25, 0.5);
+        assert_eq!(after.hears(5, 0.5), []);
+        assert!(matches!(after.hears(1, 0.5)[..], [(1, Step::Began { .. })]));
+        // A line already open goes on by soft speech over its voice.
+        let mut open = Heard::new(None);
+        open.hears(6, 0.9);
+        assert!(open.turn.open());
+        audible(&mut open, 100, 0.5);
+        assert!(open.turn.open());
     }
 
     /// A knock begins the line, the mind holds it open, and the voice comes three seconds later.
