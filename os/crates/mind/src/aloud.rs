@@ -2156,14 +2156,20 @@ impl Mind {
         let (cause, answers) = (talk.id.to_owned(), talk.answers.to_owned());
         let call_id = crate::moment::say_id(&piece.talk, piece.n);
         let mut may_tell = self.told_in(&answers);
-        let senses = (piece.n == 1).then(|| self.senses.clone());
-        let taken = tokio::task::spawn_blocking(move || {
+        let first = (piece.n == 1).then(|| call_id.clone());
+        let senses = first.as_ref().map(|_| self.senses.clone());
+        let (taken, world) = tokio::task::spawn_blocking(move || {
             let world = senses.and_then(|senses| senses.world());
             may_tell.extend((world.iter()).flat_map(pai_msgs::WorldVisit::without_a_word));
-            actors.say_piece(&call_id, &cause, &piece, &answers, &may_tell)
+            let taken = actors.say_piece(&call_id, &cause, &piece, &answers, &may_tell);
+            (taken, world)
         })
         .await
-        .unwrap_or_else(|_| Err("failed".to_owned()));
+        .unwrap_or_else(|_| (Err("failed".to_owned()), None));
+        // An answer greets as well, and it is by its first piece that its line is looked up.
+        if let Some(first) = first {
+            self.before_whom.said(&first, world.as_ref());
+        }
         if let Err(why) = &taken {
             eprintln!("pai-mind: {}: no more of it is taken: {why}", talk.id);
         }

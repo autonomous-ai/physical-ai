@@ -3,8 +3,8 @@
 //! "Hello!" was said to one who had come, and half a minute later, to two others, the same thought was "done already":
 //! the question asks "for the same person?", and nothing told it who that had been (films before a real lamp, 31 Dec,
 //! #13270). The world's list doesn't say it either: who comes within a minute of one who was lost is taken for that one
-//! until the eyes can tell the two apart, with no event till then. So it goes by the number of each face, which no other
-//! gets, and says no more of it than the eyes know.
+//! until the eyes can tell the two apart. So it goes by the number of each face, which no other gets, and says no more of it
+//! than the eyes know.
 use crate::moment::SAID_KEPT;
 use crate::{Mind, Sayer};
 use pai_msgs::WorldView;
@@ -51,40 +51,32 @@ fn was_there(one: &Value, then: &[Sayer], world: &Value) -> Option<bool> {
     all.iter().all(|is| *is == Some(false)).then_some(false)
 }
 
-/// What is to be said of who is in view in `world`, where `then` were in view: none when it is the same ones, or nobody
-/// was seen at one of the two times.
+/// What is to be said of who is in view in `world`, where `then` were in view: only what the eyes are sure of. None when it
+/// is the same ones, when nobody was seen at one of the two times, and while a new face may be one of them: told that, the
+/// question would get the same words for a stranger and for who turned away and is back (Reviewer 1, 31 Dec, #13270).
 fn told(then: &[Sayer], world: &Value) -> Option<&'static str> {
     let now = people(world);
     let numbered = |one: &Sayer| one.face_n.is_some();
     // With as many as the world tells of there may have been more.
     let all_told = then.len() < WorldView::PEOPLE_MOST;
-    if then.is_empty() || now.is_empty() || !all_told || !then.iter().all(numbered) {
+    if then.is_empty() || !all_told || !then.iter().all(numbered) {
         return None;
     }
     if !now.iter().map(Sayer::in_view).all(|one| numbered(&one)) {
         return None;
     }
-    let there: Vec<Option<bool>> = now.iter().map(|one| was_there(one, then, world)).collect();
-    let others = there.iter().filter(|there| **there == Some(false)).count();
-    if there.iter().all(|there| *there == Some(true)) {
-        return None;
-    }
-    Some(match now.len() {
-        1 if others == 1 => "The one in view now wasn't in view then.",
-        1 => {
-            "The one in view now came into view after that. The lamp's eyes can't tell whether it is somebody who was \
-             in view then."
+    let isnt = |one: &&Value| was_there(one, then, world) == Some(false);
+    match (now.iter().filter(isnt).count(), now.len()) {
+        (1, 1) => Some("The one in view now wasn't in view then."),
+        (others, all) if others > 0 && others == all => {
+            Some("None of those in view now was in view then.")
         }
-        all if others == all => "None of those in view now was in view then.",
         // More than there were: one at least is new, whichever it is.
-        all if others > 0 || all > then.len() => {
-            "At least one of those in view now wasn't in view then."
+        (others, all) if others > 0 || all > then.len() => {
+            Some("At least one of those in view now wasn't in view then.")
         }
-        _ => {
-            "Of those in view now, somebody came into view after that. The lamp's eyes can't tell whether it is \
-             somebody who was in view then."
-        }
-    })
+        _ => None,
+    }
 }
 
 impl BeforeWhom {
@@ -142,14 +134,14 @@ mod tests {
         told(&kept[0].1, now)
     }
 
-    /// The world takes the second for the first, with one track and no event: the number alone is another.
+    /// A number alone says nothing yet: the eyes' print, a name, or more than there were do.
     #[test]
     fn who_wasnt_there_is_told_as_far_as_the_eyes_know() {
         let none = json!([]);
         let to = |faces: &[Value]| since(&[face(1)], &view(faces, none.clone()));
         assert_eq!(to(&[face(1)]), None);
         assert_eq!(to(&[]), None);
-        assert!(to(&[face(2)]).unwrap().contains("can't tell"));
+        assert_eq!(to(&[face(2)]), None, "it may be the same one, back");
         let apart = json!([{"kind": "face_came", "face": {"n": 2}, "unlike": [1]}]);
         let plain = since(&[face(1)], &view(&[face(2)], apart));
         assert_eq!(plain, Some("The one in view now wasn't in view then."));
@@ -169,7 +161,7 @@ mod tests {
         assert_eq!(to(named(2, ANA)), None);
         let other = Some("The one in view now wasn't in view then.");
         assert_eq!(to(named(2, BEN)), other);
-        assert!(to(face(2)).unwrap().contains("can't tell"));
+        assert_eq!(to(face(2)), None);
         let both = [named(3, BEN), named(4, "p-0000000000000014")];
         let all = Some("None of those in view now was in view then.");
         assert_eq!(since(&[named(1, ANA)], &view(&both, none.clone())), all);
