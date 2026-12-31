@@ -28993,6 +28993,14 @@ async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
             None,
         ),
         (
+            "comes back, and a yes",
+            gone.clone(),
+            &chosen,
+            Some("yes"),
+            true,
+            None,
+        ),
+        (
             "comes back, and no answer",
             nobody.clone(),
             &chosen,
@@ -29074,7 +29082,7 @@ async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
         });
         let comes = what.starts_with("comes back");
         // The one who comes back had said something before they went.
-        let spoke = what == "comes back, and a no";
+        let spoke = matches!(what, "comes back, and a no" | "comes back, and a yes");
         if spoke {
             room.told.lock().unwrap().push(Own {
                 ago: Duration::from_secs(12),

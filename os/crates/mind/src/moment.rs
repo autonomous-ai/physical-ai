@@ -1123,32 +1123,31 @@ impl Mind {
                 .quiet(&mut reply, kept, decide(false, Some(quiet::ALREADY_SAID)))
                 .await;
         }
-        if let Some(asked) = whom.into_inner().flatten()
-            && let Some(why) =
-                Self::is_for_nobody(asked, by.checked_sub(TO_WORD_IT).unwrap_or(by)).await
-        {
-            // It was asked of an empty room. Whoever has come since is there for it, and it is worded for the room as it is now:
-            // a hello was lost to each who came back while it was asked (Rooms A on #13270, 31 Dec).
+        if let Some(asked) = whom.into_inner().flatten() {
+            let why = Self::is_for_nobody(asked, by.checked_sub(TO_WORD_IT).unwrap_or(by)).await;
+            // It was asked of an empty room. Whoever has come since is there for it, whatever was answered, and it is worded for
+            // the room as it is now: a hello was lost to each who came back while it was asked (Rooms A on #13270, 31 Dec).
             let now = self.world().await;
-            if !now.as_ref().is_some_and(crate::now::somebody_there) {
+            if now.as_ref().is_some_and(crate::now::somebody_there) {
+                world = now;
+                // Whose each line was is told by who is there: whoever came back had said theirs as "someone".
+                here = Sayer::alone(world.as_ref());
+                since = self.said_since(&own, talk.chosen_us, &here, world.as_ref());
+                lately = self.lately(
+                    &own,
+                    &here,
+                    (world.as_ref(), &crate::stays::Names::new()),
+                    &[],
+                    false,
+                );
+            } else if why.is_some() {
                 // Taken: the stream is told why, and isn't asked for it again.
                 let kept = Taken {
                     taken: vec![talk.id.clone()],
                     ..Taken::default()
                 };
-                return self.quiet(&mut reply, kept, decide(false, Some(why))).await;
+                return self.quiet(&mut reply, kept, decide(false, why)).await;
             }
-            world = now;
-            // Whose each line was is told by who is there: whoever came back had said theirs as "someone".
-            here = Sayer::alone(world.as_ref());
-            since = self.said_since(&own, talk.chosen_us, &here, world.as_ref());
-            lately = self.lately(
-                &own,
-                &here,
-                (world.as_ref(), &crate::stays::Names::new()),
-                &[],
-                false,
-            );
         }
         if !ahead && matches!(owed, Some(Owed::SoundOnly)) {
             return self.alert(ids, by, decide(true, None), &mut reply).await;
