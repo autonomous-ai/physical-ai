@@ -332,10 +332,23 @@ fn is_new(thing: &str) -> bool {
 
 /// Who came or went, said in whole words. As the label it is asked for it was taken for a place: told "left, the person with long hair" the stream greeted somebody who
 /// had just gone, 5 of 5 ("You're back!", the PM on #13270, 31 December). One goes and another comes between two looks, and both stand in the line, "left, ...; came, ...":
-/// 11 of 78 on films, the same day. So each of them.
+/// 11 of 78 on films, the same day. So each of them; but behind a ";" only where the word stands as the label: "left hand in his pocket" is nobody who went (first-hey).
 fn come_or_gone(who: &str) -> String {
-    let each: Vec<_> = who.split(';').map(|one| one_who(one.trim())).collect();
+    let each = who.split(';').map(str::trim).enumerate();
+    let each: Vec<_> = each
+        .map(|(n, one)| match n == 0 || is_label(one) {
+            true => one_who(one),
+            false => one.to_owned(),
+        })
+        .collect();
     each.join("; ")
+}
+
+/// Whether a comma, a colon or nothing stands behind its first word.
+fn is_label(who: &str) -> bool {
+    let behind = first_word(who).and_then(|word| who.split_once(word));
+    let behind = behind.map(|(_, behind)| behind.trim_matches(|c: char| c == '*' || c == ' '));
+    behind.is_some_and(|behind| matches!(behind.chars().next(), None | Some(',' | ':' | '.')))
 }
 
 fn one_who(who: &str) -> String {
@@ -1580,6 +1593,24 @@ mod tests {
             (
                 "came, a man; he waves",
                 Some("somebody has come: a man; he waves"),
+            ),
+            (
+                "came, a man; left hand in his pocket",
+                Some("somebody has come: a man; left hand in his pocket"),
+            ),
+            (
+                "came, a woman; left of the desk",
+                Some("somebody has come: a woman; left of the desk"),
+            ),
+            (
+                "came, a man; **left:** a woman",
+                Some(
+                    "somebody has come: a man; somebody has gone, and isn't here any more: a woman",
+                ),
+            ),
+            (
+                "came, a man; left",
+                Some("somebody has come: a man; somebody has gone, and isn't here any more"),
             ),
             ("no", None),
         ] {
