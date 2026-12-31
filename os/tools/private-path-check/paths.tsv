@@ -125,7 +125,6 @@
 /run/pai-voice/spoken-asks.json	moved	retired with pai-voice, no remaining user
 /run/pai-voice/task-asked.json	moved	retired with pai-voice, no remaining user
 /run/pai-voice/thread.json	move	voice
-/run/pai-voice/typed.sock	moved	gone from the code: a typed line goes to the mind, on /run/pai-mind/typed.sock (contract 0.272)
 /run/pai-voice/watches.json	moved	retired with pai-voice, no remaining user
 /run/pai-waking	own	a folder
 /run/pai-waking/release.sock	move	voice
