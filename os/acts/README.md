@@ -195,7 +195,7 @@ Leave these as they are.
 | `hide` | shy, hides its face | bows low, ashamed or tenderly sorry · goes shy, hides its face, peeks back · shy, bashful, bows its head | 7.7 |
 | `startle` | startled | startled, snaps upright, alert surprise · alarmed, stretches up and stares · startled, stares up, then relaxes | 5.0 |
 | `tilt` | a questioning tilt | quick curious head tilt, "hm?" · brief "hm?" head tilt · curious little head tilt | 5.3 |
-| `peek` | peeks out shyly from hiding | bows shyly, peeks up, then perks up · bows bashfully, peeks up, hides again, then brightens · bows low, peeks up shyly, then perks up | 6.6 | drawn anew; ten AI viewers of a film of a real lamp, 31 December, ten of ten a peek |
+| `peek` | peeks out shyly from hiding | bows shyly, peeks up, then perks up · bows bashfully, peeks up, hides again, then brightens · bows low, peeks up shyly, then perks up (drawn anew; ten AI viewers of a film of a real lamp, 31 December, ten of ten a peek) | 6.6 |
 | `shrink` | afraid, makes itself small | shy, ducks its head aside, peeking down · flinches down, ashamed or disappointed · flinches, cowers, ducks again, recovers | 7.3 |
 | `bob` | three glad little bounces | bobs up and down, eager, excited · two little hops, excited or calling me · eagerly nodding yes, pleased | 5.3 |
 | `dance_skeleton` | dances | dancing happily to music · sweet, flirty little dance · joyful wiggly dance | 7.0 |
