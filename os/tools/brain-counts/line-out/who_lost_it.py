@@ -78,6 +78,26 @@ def report(some, out=print):
     out("\n**" + ("under 4 gaps: no verdict" if len(long) < 4 else "the line out, or the relay's door" if 2 * several >= len(long) else "the speech service" if 4 * several <= len(long) else "between the bars: no verdict") + f": two programs and more in {several} of {len(long)}**")
 
 
+def journals(given):
+    """All of them, merged by their time. In a folder what holds no program's line is passed over and named; a file given by its name ends the count."""
+    every = []
+    for one in given:
+        folder = os.path.isdir(one)
+        for name in sorted(os.path.join(one, inside) for inside in os.listdir(one)) if folder else [one]:
+            if os.path.isdir(name):
+                continue
+            with changed.opened(name) as file:
+                told = list(rows(file))
+            if not told and not folder:
+                sys.exit(f"{os.path.basename(name)}: no line of a pai- program with a time in it: NOT COUNTED")
+            if not told:
+                print(f"{os.path.basename(name)}: no program's line in it, passed over", file=sys.stderr)
+            every += told
+    if not every:
+        sys.exit("no program's line in any of them: NOT COUNTED")
+    return sorted(every, key=lambda row: row[0])
+
+
 def test():
     line = lambda clock, program, what: f"{'Dec 31' if clock[0] != '0' else 'Jan  1'} {clock} lamp {program}[12]: {program}: {what}\n"
     near, none = "the relay's nearer server failed (x): its own address is asked", "speech to text: no connection in time"
@@ -106,14 +126,7 @@ def main():
         return test()
     if not sys.argv[1:]:
         sys.exit(__doc__)
-    every = []
-    for name in (path for given in sys.argv[1:] for path in (sorted(os.path.join(given, one) for one in os.listdir(given)) if os.path.isdir(given) else [given])):
-        with changed.opened(name) as file:
-            told = list(rows(file))
-        if not told:
-            sys.exit(f"{os.path.basename(name)}: no line of a pai- program with a time in it: NOT COUNTED")
-        every += told
-    report(gaps(sorted(every, key=lambda row: row[0])))
+    report(gaps(journals(sys.argv[1:])))
 
 
 if __name__ == "__main__":
