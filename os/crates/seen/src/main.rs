@@ -275,13 +275,19 @@ impl Inputs {
         let Some((since_us, stood_us, said_us)) = self.world_says else {
             return;
         };
-        let desk_said = (self.sitting_s)
-            .is_some_and(|(_, at)| lately(at, RoomActivity::LASTS.as_micros() as u64));
+        let desk_said =
+            (self.sitting_s).filter(|(_, at)| lately(*at, RoomActivity::LASTS.as_micros() as u64));
         // Of a world that has fallen silent, or eyes that have, nothing is to be compared.
-        if !lately(said_us, pai_seen::watch::WORLD_LAST_US) || !desk_said {
+        let Some((sitting_s, at_us)) =
+            desk_said.filter(|_| lately(said_us, pai_seen::watch::WORLD_LAST_US))
+        else {
             return;
-        }
-        let topic_us = self.arrived_us(now_us);
+        };
+        // Counted back from when the eyes said it: from now, a word of theirs that comes late would seem a difference by itself (30 December, 34 times).
+        let topic_us = match sitting_s {
+            0 => now_us,
+            _ => at_us.saturating_sub(u64::from(sitting_s).saturating_mul(1_000_000)),
+        };
         let apart = self.beside.sitting(topic_us, since_us.unwrap_or(now_us));
         let missed = self.beside.stood_up(self.stood_up_us, stood_us, now_us);
         for told in apart.into_iter().chain(missed) {
