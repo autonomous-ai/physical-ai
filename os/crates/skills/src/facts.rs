@@ -1,7 +1,7 @@
 //! What is so now, out of the one picture (`world/state`), and not asked of its source a second time (the product owner, 31 December, #13331: "one single source of truth
 //! for all programs").
 //!
-//! **For one build both are read.** The source still decides, and where the world says something else for longer than it takes to say itself anew, one line in the
+//! **For one build both are read.** The source still decides, and where the world says something else, one line in the
 //! journal names the fact and nothing of what it was. Then the source's way goes.
 //!
 //! What must hold also while `pai-world` hangs isn't here: a stop, a hand on the body, and what is shut or muted, where "not known" counts as private.
@@ -46,21 +46,36 @@ pub fn body_down(world: &WorldView) -> Option<String> {
 /// Since when the world has said something else than the source, by the fact, and whether that was told.
 static APART: Mutex<BTreeMap<&str, (u64, bool)>> = Mutex::new(BTreeMap::new());
 
-/// `source`, as before; and one line where the world's word for the same is another.
+/// `source`, as before; and one line, once until both agree again, where the world's word for the same is another.
 pub fn beside<T: PartialEq>(fact: &'static str, source: T, world: Option<T>) -> T {
+    told_if_apart(fact, source, world, 0)
+}
+
+/// The same for what is asked all the time: only once it has stood apart for longer than the world takes to say itself anew, as it is always a moment behind.
+pub fn beside_always<T: PartialEq>(fact: &'static str, source: T, world: Option<T>) -> T {
+    told_if_apart(fact, source, world, WorldState::EVERY.as_micros())
+}
+
+fn told_if_apart<T: PartialEq>(
+    fact: &'static str,
+    source: T,
+    world: Option<T>,
+    least_us: u128,
+) -> T {
     let apart = world.is_none_or(|world| world != source);
     let mut all = APART.lock().unwrap_or_else(|all| all.into_inner());
-    if is_new(&mut all, fact, apart, pai_ipc::monotonic_us()) {
+    if is_new(&mut all, fact, apart, least_us, pai_ipc::monotonic_us()) {
         eprintln!("pai-skills: world/state says something else than the source: {fact}");
     }
     source
 }
 
-/// Whether `fact` has now stood apart for longer than the world takes to say itself anew, for the first time since both last agreed.
+/// Whether `fact` has now stood apart for `least_us`, for the first time since both last agreed.
 fn is_new(
     all: &mut BTreeMap<&'static str, (u64, bool)>,
     fact: &'static str,
     apart: bool,
+    least_us: u128,
     now_us: u64,
 ) -> bool {
     if !apart {
@@ -68,7 +83,7 @@ fn is_new(
         return false;
     }
     let (since, told) = all.entry(fact).or_insert((now_us, false));
-    let long = u128::from(now_us.saturating_sub(*since)) > WorldState::EVERY.as_micros();
+    let long = u128::from(now_us.saturating_sub(*since)) >= least_us;
     long && !std::mem::replace(told, long || *told)
 }
 
@@ -121,11 +136,15 @@ mod tests {
 
     #[test]
     fn it_is_told_once_and_not_while_the_world_is_on_its_way() {
-        let every = WorldState::EVERY.as_micros() as u64;
+        let every = WorldState::EVERY.as_micros();
+        let us = every as u64;
         let mut all = BTreeMap::new();
-        let mut at = |apart, us| is_new(&mut all, "faces", apart, us);
-        assert!(!at(true, 10) && !at(true, 10 + every) && at(true, 11 + every));
-        assert!(!at(true, 9 * every) && !at(false, 10 * every));
-        assert!(!at(true, 11 * every) && at(true, 13 * every));
+        let mut at = |apart, at_us| is_new(&mut all, "the desk", apart, every, at_us);
+        assert!(!at(true, 10) && !at(true, 9 + us) && at(true, 10 + us));
+        assert!(!at(true, 9 * us) && !at(false, 10 * us));
+        assert!(!at(true, 11 * us) && at(true, 13 * us));
+        // One that is asked now and then is told at the first.
+        let mut at = |apart, at_us| is_new(&mut all, "their own light", apart, 0, at_us);
+        assert!(at(true, 5) && !at(true, 9 * us) && !at(false, 10 * us) && at(true, 11 * us));
     }
 }

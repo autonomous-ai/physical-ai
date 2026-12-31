@@ -1050,7 +1050,10 @@ const CONSENT_SUBSCRIBER: &str = "skills_consent";
 /// The light shown now, if the ring's owner has said within 3 s (as the
 /// actions part counts it).
 fn light_now(bus: &Bus) -> Option<Light> {
-    said_lately(bus, Light::TOPICS[1])
+    let light = said_lately(bus, Light::TOPICS[1]);
+    let world = pai_skills::facts::world(bus);
+    let world = world.map(|world| world.signals.and_then(|now| now.own_light));
+    pai_skills::facts::beside("their own light", light, world)
 }
 
 /// The newest value of `topic`, if it was said within 3 s: on the host's
