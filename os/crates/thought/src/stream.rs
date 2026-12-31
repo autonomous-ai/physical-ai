@@ -6393,8 +6393,8 @@ impl Stream {
         let asked_about = kinds_of(&offered);
         let (fitting, ask) = crate::fits::Fitting::ask(
             &self.picks,
+            crate::fits::asked(&crate::fits::opening(skills, page), &told),
             page,
-            &told,
             text,
             public,
             n,
