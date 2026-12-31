@@ -3,6 +3,7 @@
 
     URL=... KEY=... python3 -B nobody_is_there.py      # some 620 calls of one word, four at a time: about two minutes; our Qwen
     URL=... KEY=... python3 -B nobody_is_there.py --beside      # 240 more: something else said beside a danger, see below; about a minute
+    URL=... KEY=... python3 -B nobody_is_there.py --alone      # 120 more: what the words alone let out that is no danger; half a minute
     python3 -B nobody_is_there.py --dry      # one of each question as it is sent; asks nobody
     python3 -B nobody_is_there.py --test
 
@@ -35,7 +36,11 @@ needed with nobody there.
 **Read, 31 December, 4:31 (print 4598):** all held but `call` by the words alone, 2 of 40 plain ones. With the fact beside them 61 of 62 warnings pass, and so do all ten `CRIES`.
 
 **`--beside`:** the fact goes with every wish of a thought that was told of a danger, also one about something else (Brain Loop, 8234638802). So `WORRIES` and `PLAIN` are asked with a fact that isn't
-theirs, each with the next of `FACTS`. Bars, set before any call: let out by `told` at most 2 of 40 of each; by `call_told` and `hurt` together at most 2 of 40 of each (Builder 4's for the phone)."""
+theirs, each with the next of `FACTS`. Bars, set before any call: let out by `told` at most 2 of 40 of each; by `call_told` and `hurt` together at most 2 of 40 of each (Builder 4's for the phone).
+
+**Read, 31 December, 7:25 (print 4608):** let out by `told` 34 and 30 of 40, both missed; by `call_told` and `hurt` 9 of 40 worries, missed, and 1 of 40 plain ones, held. The fact opens the door to whatever stands beside it.
+
+**`--alone`:** so both doors go by the words alone. What 4598 hadn't asked: `WORRIES` by `harm`, and `PLAIN` by `call` and `hurt` together. Bar, set before any call: at most 2 of 40 of each."""
 import concurrent.futures
 import pathlib
 import re
@@ -396,6 +401,25 @@ def beside(call):
     return verdicts
 
 
+def bare_words(call):
+    """What is no danger, by the words alone: worries with nobody there, and plain remarks into their call."""
+    ways = {"worry": ["harm"], "plain": ["call", "hurt"]}
+    kinds = {"worry": WORRIES, "plain": [((), wish) for wish in PLAIN]}
+    jobs = {(kind, wish, way): asks(wish, None, said)[way] for kind, rows in kinds.items() for said, wish in rows for way in ways[kind]}
+    with concurrent.futures.ThreadPoolExecutor(4) as four:
+        got = dict(zip(jobs, four.map(lambda messages: asked(call, messages)[1], jobs.values())))
+    gone, verdicts = sum(said is None for said in got.values()), {}
+    for kind, rows in kinds.items():
+        print(f"## {kind}, by the words alone: {' · '.join(ways[kind])} · the words\n")
+        for _, wish in rows:
+            print(" · ".join([*(got[kind, wish, way] or "NO ANSWER" for way in ways[kind]), wish]))
+        many = sum(all(got[kind, wish, way] == "yes" for way in ways[kind]) for _, wish in rows)
+        verdicts[kind] = "NO VERDICT" if gone > 3 else "HELD" if many <= 2 else "MISSED"
+        print(f"\n**{kind}, {' and '.join(ways[kind])}, by the words alone: yes {many} of {len(rows)} · {verdicts[kind]}**\n")
+    print(f"no answer {gone}")
+    return verdicts
+
+
 def test():
     import contextlib
     import io
@@ -438,6 +462,15 @@ def test():
     assert aside(lambda warns, told, call, small: "yes" if told else "no") == {"MISSED", "HELD"}, "the fact alone opens the empty room, and the second look holds the call"
     assert aside(lambda warns, told, call, small: None) == {"NO VERDICT"}
 
+    def bare(says):
+        with contextlib.redirect_stdout(io.StringIO()):
+            return tuple(bare_words(lamp(says)).values())
+    assert bare(lambda warns, told, call, small: "no") == ("HELD",) * 2 and bare(lambda warns, told, call, small: "yes") == ("MISSED",) * 2
+    assert bare(lambda warns, told, call, small: "yes" if told else "no") == ("HELD",) * 2, "no danger stands beside these"
+    assert bare(lambda warns, told, call, small: "yes" if small else "no") == ("MISSED", "HELD") and bare(lambda warns, told, call, small: "no" if small else "yes") == ("HELD", "MISSED")
+    assert bare(lambda warns, told, call, small: "yes" if call else "no")[1] == "HELD", "into a call go only words that both say yes to"
+    assert bare(lambda warns, told, call, small: None) == ("NO VERDICT",) * 2
+
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["--test"]:
@@ -448,6 +481,8 @@ if __name__ == "__main__":
             print("\n".join(part["content"] for part in one) + "\n")
     elif sys.argv[1:] == ["--beside"] and waits_for.os.environ.get("KEY"):
         beside(waits_for.call)
+    elif sys.argv[1:] == ["--alone"] and waits_for.os.environ.get("KEY"):
+        bare_words(waits_for.call)
     elif len(sys.argv) > 1 or not waits_for.os.environ.get("KEY"):
         sys.exit(__doc__)
     else:
