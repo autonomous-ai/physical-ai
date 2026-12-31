@@ -72,6 +72,7 @@ pub mod tasks;
 mod their_turn;
 pub mod time;
 pub mod timers;
+mod turn_door;
 pub mod typed;
 pub mod undone;
 mod unheard;
@@ -1993,7 +1994,7 @@ impl Mind {
             });
         Arc::new_cyclic(|me| Self {
             me: me.clone(),
-            model,
+            model: Arc::new(turn_door::Door(model)),
             place: {
                 let senses = Arc::clone(&senses);
                 pai_care::Care::reading(pai_care::CareLines::installed(), move || senses.place())

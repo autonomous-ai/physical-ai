@@ -27670,27 +27670,31 @@ async fn a_stage_direction_is_said_in_no_line() {
     assert_eq!(words.trim(), "Is that coffee?");
 }
 
-/// Memory forgets as the lamp's own remark is worded, or as anything else is asked about it.
-struct ForgetsAt(&'static str, Arc<Room>, std::sync::Mutex<Vec<String>>);
+/// Memory forgets as the lamp's own remark is worded, as somebody is asked whether there is anybody it is for, or as anything else is
+/// asked about it; and each ask, with whether that was behind the forget.
+struct ForgetsAt(
+    &'static str,
+    Arc<Room>,
+    std::sync::Mutex<Vec<(bool, String)>>,
+);
 
 impl model::Model for ForgetsAt {
     fn ask(&self, ask: model::Ask) -> mpsc::Receiver<model::Piece> {
         let of = |n: usize| ask.messages[n]["content"].as_str().unwrap_or_default();
         let all: String = ask.messages.iter().map(|one| one.to_string()).collect();
-        let worded = all.contains("What to say: ");
-        self.2.lock().unwrap().push(all);
-        if self.0 == if worded { "wording" } else { "question" } {
-            self.1
-                .forgot_us
-                .store(crate::clock::now_us(), Ordering::SeqCst);
-        }
-        let word = if worded {
-            "Is the letter from Paris here?"
-        } else if of(0).contains("Answer with one word") {
-            "no"
+        let (kind, word) = if all.contains("What to say: ") {
+            ("wording", "Is the letter from Paris here?")
+        } else if of(0).contains("Is there somebody here it is for?") {
+            ("is it for them", "yes")
         } else {
-            "none"
+            ("question", "no")
         };
+        let mut asks = self.2.lock().unwrap();
+        let behind = self.1.forgot_us.load(Ordering::SeqCst) > 7;
+        asks.push((behind, all));
+        if self.0 == kind {
+            (self.1.forgot_us).store(crate::clock::now_us(), Ordering::SeqCst);
+        }
         Scripted::new(vec![Turn::says(&[word])]).ask(ask)
     }
 }
@@ -27711,12 +27715,17 @@ async fn a_remark_from_before_a_forget_is_not_said_behind_it() {
         ("question", &own, true, superseded),
         ("question", &own, false, superseded),
         ("wording", &own, true, superseded),
+        ("is it for them", &own, true, ended),
+        ("is it for them", &own, false, ended),
         ("before", &saw, true, said),
         ("wording", &saw, true, said),
     ] {
         let what = format!("{when}, {args}, {knew}");
         let room = Arc::new(Room::default());
-        *room.world.lock().unwrap() = Some(json!({"happened": {"n": 0, "entries": []}}));
+        // Whom it is for is only asked in an empty room.
+        let here = json!({"someone": when != "is it for them", "since_us": 1});
+        *room.world.lock().unwrap() =
+            Some(json!({"at_ms": 100_000, "here": here, "happened": {"n": 0, "entries": []}}));
         room.told.lock().unwrap().push(Own {
             ago: Duration::from_secs(12),
             theirs: true,
@@ -27752,7 +27761,8 @@ async fn a_remark_from_before_a_forget_is_not_said_behind_it() {
             Ordering::SeqCst,
         );
         let mut again = None;
-        for _ in 0..2 {
+        // One that doesn't say which forget it knew of is held against those since it was asked for; the thinking's own always say.
+        for _ in 0..if knew { 2 } else { 1 } {
             let (tell, told) = std::sync::mpsc::channel();
             let by = std::time::Instant::now() + Duration::from_secs(3);
             let decision = mind
@@ -27771,11 +27781,14 @@ async fn a_remark_from_before_a_forget_is_not_said_behind_it() {
         }
         let heard = stage.said.lock().unwrap().len();
         assert!(heard == 0 || quiet.is_none(), "{what}: {heard}");
+        let asks = model.2.lock().unwrap();
         if when == "before" && quiet.is_some() {
-            assert!(
-                model.2.lock().unwrap().is_empty(),
-                "{what}: nobody is asked"
-            );
+            assert!(asks.is_empty(), "{what}: nobody is asked");
+        }
+        // And no model is told of the wish behind the forget, nor of the words that were made of it.
+        let told = |ask: &&(bool, String)| ask.0 && ask.1.contains("letter from Paris");
+        if when != "never" && quiet.is_some() {
+            assert_eq!(asks.iter().find(told), None, "{what}");
         }
     }
 }
@@ -27808,11 +27821,11 @@ async fn a_skill_goes_on_behind_a_forget_without_its_old_reason() {
             assert!(decision.said, "{newest}, {id}: {:?}", decision.quiet);
         }
         let asks = model.2.lock().unwrap();
-        let worded: Vec<_> = (asks.iter())
+        let worded: Vec<_> = (asks.iter().map(|ask| &ask.1))
             .filter(|ask| ask.contains("What to say: say that the tea"))
             .collect();
         assert_eq!(worded.len(), 2, "{newest}");
-        for ask in asks.iter() {
+        for (_, ask) in asks.iter() {
             assert!(reason || !ask.contains("letter from Paris"), "{ask}");
         }
         assert!(
