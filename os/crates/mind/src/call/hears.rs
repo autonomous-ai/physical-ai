@@ -440,6 +440,8 @@ mod tests {
         source: Publisher,
         world: Publisher,
         root: std::path::PathBuf,
+        /// From when on the judge hears.
+        began_us: u64,
     }
 
     fn line(words: &str) -> HearingLine {
@@ -456,7 +458,8 @@ mod tests {
                 std::path::PathBuf::from(format!("/tmp/phears-{}-{name}", std::process::id()));
             let _ = std::fs::remove_dir_all(&root);
             let bus = Bus::new(&root).unwrap();
-            let hears = Hears::on(&bus, now_us() - S).unwrap();
+            let began_us = now_us() - S;
+            let hears = Hears::on(&bus, began_us).unwrap();
             let source = bus
                 .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "hear")
                 .unwrap();
@@ -469,6 +472,7 @@ mod tests {
                 source,
                 world,
                 root,
+                began_us,
             }
         }
 
@@ -577,7 +581,7 @@ mod tests {
     fn what_the_world_still_holds_from_before_it_began_is_no_news() {
         let mut desk = Desk::new("before");
         let t = now_us();
-        desk.world(&[(7, t - 2 * S, "What"), (8, t, "What time")]);
+        desk.world(&[(7, desk.began_us - S, "What"), (8, t, "What time")]);
         assert_eq!(desk.words(t), ["What time"]);
     }
 
