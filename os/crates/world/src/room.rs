@@ -104,7 +104,9 @@ impl Kept {
     fn finds(&mut self, how: How, what: &str, lies: &str, place: u32, wall_ms: u64) {
         let gone = how == How::Gone;
         let same = (self.room.things.iter())
-            .rposition(|thing| self.overlap(thing.place, place) && is_same(&thing.what, what));
+            .rposition(|thing| self.overlap(thing.place, place) && is_same(&thing.what, what))
+            // What stands there can't be new: "a box" beside the red box is a second one, and said to be the first it would be hidden. One that had gone is back.
+            .filter(|at| how != How::New || self.room.things[*at].gone);
         let Some(at) = same else {
             let n = self.room.things.last().map_or(1, |thing| thing.n + 1);
             self.room.things.push(RoomThing {
@@ -324,6 +326,27 @@ mod tests {
             looks.push(other);
             assert_eq!(things(&after(&looks)).len(), 2, "{other:?}");
         }
+    }
+
+    /// A second box is put beside the first. Once one of them goes, the newest that its name fits is the one.
+    #[test]
+    fn what_is_new_beside_one_that_stands_there_is_another() {
+        let mut looks = vec![
+            (1, 0.0, ""),
+            (2, 0.0, "new, a red box, at the left"),
+            (3, 0.0, "new, a box, at the right"),
+        ];
+        let both = [("a red box", false, true), ("a box", false, true)];
+        assert_eq!(things(&after(&looks)), both);
+        looks.push((4, 0.0, "moved, the box, to the middle"));
+        looks.push((5, 0.0, "gone, the box"));
+        looks.push((6, 0.0, "new, a box, at the right"));
+        let kept = after(&looks);
+        assert_eq!(
+            things(&kept),
+            [("a red box", false, true), ("a box", false, false)]
+        );
+        assert_eq!(kept.room.things[1].since_ms, 3_000);
     }
 
     /// What was there before anybody spoke of it isn't new because it is spoken of.
