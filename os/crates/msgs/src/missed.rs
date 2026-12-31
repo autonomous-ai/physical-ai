@@ -17,6 +17,10 @@ pub struct Missed {
     pub topic: String,
     /// When, on the lamp's clock.
     pub at_us: u64,
+    /// The name its publisher had there, as in its messages' `boot`: whoever waits for a line's better words sees by it whether anybody is there to
+    /// say them. Only of `hearing/line`, and absent from an older one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub boot: Option<String>,
     /// What was said there, whole.
     pub body: serde_json::Value,
 }
@@ -78,9 +82,22 @@ impl Untaken {
     /// behind the first word of the next.
     #[must_use]
     pub fn said(&mut self, topic: &str, at_us: u64, body: serde_json::Value) -> Option<Missed> {
+        self.said_by(topic, at_us, body, None)
+    }
+
+    /// [`Self::said`], by the publisher that is `boot` on `topic`: for `hearing/line`.
+    #[must_use]
+    pub fn said_by(
+        &mut self,
+        topic: &str,
+        at_us: u64,
+        body: serde_json::Value,
+        boot: Option<&str>,
+    ) -> Option<Missed> {
         let missed = Missed {
             topic: topic.to_owned(),
             at_us,
+            boot: boot.map(str::to_owned),
             body,
         };
         if missed.check().is_err() {

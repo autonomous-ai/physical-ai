@@ -12,6 +12,10 @@ use pai_msgs::{
 };
 use serde_json::{Value, json};
 
+/// `world/state`'s `unknown`.
+#[path = "unknown_tests.rs"]
+mod unknown;
+
 const S: u64 = 1_000_000;
 const MS: u64 = 1_000;
 /// The lamp's monotonic clock at the start of every sequence.
@@ -5753,12 +5757,13 @@ fn act(ask: &str, what: &str, outcome: &str, at: u64) -> Value {
 
 /// The view without what happened, as it is sent.
 fn beside_the_list(mut view: WorldView) -> String {
-    // The words of a line stand there too, for a moment.
+    // `unknown` has names of fields only, such as `focus`: no words. The words of a line stand in the steps too, for a moment.
     if let Some(signals) = &mut view.signals {
         signals.steps = pai_msgs::WorldSteps::default();
     }
     serde_json::to_string(&WorldView {
         happened: None,
+        unknown: Vec::new(),
         ..view
     })
     .unwrap()
