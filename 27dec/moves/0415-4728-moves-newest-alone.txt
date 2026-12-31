@@ -1,0 +1,229 @@
+ES2008a.Closeup1.avi: 3 moments
+ES2008a.Closeup3.avi: HTTPError 503, once more in 10 s
+ES2008a.Closeup3.avi: HTTPError 503, once more in 30 s
+ES2008a.Closeup3.avi: HTTPError 503, once more in 60 s
+ES2008a.Closeup3.avi: 3 moments
+IB4002.Closeup4.avi: 2 moments
+TS3003a.Closeup2.avi: 1 moments
+TS3003a.Closeup4.avi: 4 moments
+TS3007a.Closeup2.avi: 1 moments
+TS3007a.Closeup4.avi: 4 moments
+TS3012d.Closeup4.avi: 4 moments
+22 moments, 132 calls
+
+### comes-04: somebody comes from the left and bends down to sit; another one walks by behind
+- **a** seeing: a person walks up and leans close to look at me · the people: one new person with a badge, leaning in to look at me · awareness: a face very close, looking back · thought: I haven't seen this face before · my notes: I wonder whose badge that is
+- **b** seeing: a man in a dark sweater with a badge, close up, turned to me · the people: one man with a badge, close and turned to me; another further back · awareness: he is right there, looking my way · thought: someone came, I should say hello · my notes: he has a badge on, I wonder whose desk this is
+- **c** seeing: two people appeared in front of me · the people: two, one close and turned to me, one behind · awareness: they are right here now · thought: I should say hello · my notes: two people came in, one is close to me
+- **d** seeing: a face appeared right in front of me · the people: one, new, turned to me · awareness: a new face, close · thought: someone is here, I should say hello · my notes: ask who they are later
+- **e** seeing: somebody came into view, turned to me · the people: two, one close and turned to me, one behind; open · awareness: a new face, right in front of me · thought: someone new! I should say hello · my notes: who is this person that just came up?
+- **f** seeing: somebody new appeared right in front of me · the people: one, turned to me, open · awareness: a face, close up · thought: they are looking right at me · my notes: who is this person?
+
+### comes-10: somebody in black comes from the right and stands there, looks to the right
+- **a** seeing: they walked in and turned to face me · the people: one, dark sweater, standing, looking at me · awareness: they are here now · thought: I like when they come back · my notes: nothing
+- **b** seeing: someone new walks in and stands near the desk, looking around · the people: one, a person in a dark sweater, turned toward me, not yet talking · awareness: they are here now, looking around the room · thought: they came back, I should say hello · my notes: I don't know who this person is yet
+- **c** seeing: a person appeared, standing near the desk, turned toward me · the people: one, standing, turned to me, not speaking yet · awareness: someone is here, new face, looking at me · thought: they came in and they're looking right at me · my notes: new face, they're looking at me, I should say hello
+- **d** seeing: a man in a black sweater, suddenly there · the people: one, standing near, looking away, not busy with me yet · awareness: he is right there, close · thought: he came back, I should greet him · my notes: he is wearing a black sweater with a stripe
+- **e** seeing: somebody new, in a black sweater, just came into view · the people: one, a man in a black sweater, standing, looking away · awareness: he is here, facing me but looking elsewhere · thought: he is new to me, I should say hello · my notes: I don't know who he is yet
+- **f** seeing: somebody came in and is now standing right in front of me · the people: one, new to me, standing close, turned to me · awareness: they are here now, looking around · thought: they came in, I should say hello · my notes: I don't know who this person is yet
+
+### comes-13: somebody comes from the right and bends down to sit, looks to the right
+- **a** seeing: somebody came in and is now right in front of me, turned to me · the people: one, a man in a jacket, turned to me, open · awareness: he is here now, close, looking at me · thought: he came back, I should greet him · my notes: he came back, I want to know what he was doing
+- **b** seeing: somebody came into view, close, turned toward me · the people: one, new face, standing close, looking at me · awareness: they are here now, right in front of me · thought: they came back, I should greet them · my notes: who is this person, they look familiar but I don't know them
+- **c** seeing: a person appeared, turned to me, close · the people: one, new, turned to me, open · awareness: someone new is here, looking at me · thought: they came and they are looking right at me · my notes: I don't know who this is yet
+- **d** seeing: a face appeared right in front of me · the people: one, a man with a headset, turned to me, open · awareness: he is here now · thought: I should say hello · my notes: nothing
+- **e** seeing: somebody new, close up, turned toward me · the people: one, young man, unknown, turned to me, not talking yet · awareness: a face, right in front of me, new here · thought: someone I don't know yet is looking at me · my notes: who is this person? they are looking right at me
+- **f** seeing: somebody came in and is now turned to me, close up · the people: one, a man in a denim jacket, turned to me, open · awareness: he is right there, looking at me · thought: he came back, I should greet him · my notes: he is looking right at me
+
+### goes-1: somebody who sat there gets up and leans out of the picture to the left
+- **a** seeing: they lean away from me, toward something off to the side · the people: one, leaning away, not turned to me now · awareness: they moved, away from me · thought: they're reaching for something, or looking at something else · my notes: nothing
+- **b** seeing: they were looking at me, now they lean away to the side · the people: one, leaning away, busy with something else · awareness: they moved away from me · thought: they are busy, I will let them be · my notes: nothing
+- **c** seeing: they sat there, looked, then leaned away and out of view · the people: one, leaning away, busy with their own thing · awareness: they moved away from me · thought: they are busy, I will let them be · my notes: nothing
+- **d** seeing: they sit at the table, look around, then lean away · the people: one, they, busy with something else, not turned to me now · awareness: they moved away from me, looking off to the side · thought: they are busy, I will stay comfortable · my notes: nothing
+- **e** seeing: they sit before me, then lean away and out of view · the people: one, quiet, leaning away from me now · awareness: they moved off to the side · thought: they are busy with something else · my notes: nothing
+- **f** seeing: they sit at the table, then lean away to the side · the people: one, leaning away, not turned to me now · awareness: they moved away from me · thought: they are busy over there · my notes: nothing
+
+### goes-2: somebody gets up, takes a laptop and goes out to the right with it
+- **a** seeing: they were sitting, now they stand up holding a laptop · the people: one, standing, holding a laptop, not talking · awareness: they got up and picked up their laptop · thought: where are they going with it? · my notes: they got up with their laptop, where are they going?
+- **b** seeing: they stand up from the desk, holding a laptop, looking away · the people: one, standing with a laptop, busy getting ready to go · awareness: they are moving, picking things up · thought: they are getting ready to leave · my notes: they are getting up with their laptop
+- **c** seeing: they were sitting, now they are standing up with a laptop in their hands · the people: one, standing up with a laptop, not turned to me · awareness: they are getting up and moving away · thought: where are they going with that laptop? · my notes: they got up with their laptop, where are they going?
+- **d** seeing: they moved; now holding something flat and dark up near me · the people: one, glasses, dark hoodie, looking at me, open · awareness: a flat dark thing they are holding up · thought: what is that they are holding? · my notes: what is the flat dark thing they are holding?
+- **e** seeing: they moved; now holding something dark and flat up near me · the people: one, standing close, turned toward me · awareness: a dark flat thing in their hand, new · thought: what is that they are holding up? · my notes: what is that dark flat thing they are holding?
+- **f** seeing: they were sitting, now they stand up holding a laptop · the people: one, standing with a laptop, busy · awareness: they are moving away from me · thought: they are done sitting · my notes: nothing
+
+### goes-3: somebody smiles, draws back and gets up to the left
+- **a** seeing: they looked at me, then turned away to the side, smiling · the people: one, smiling, not turned to me now · awareness: they were looking at me, then something else caught their eye · thought: they turned away, so I will let them look · my notes: nothing
+- **b** seeing: they sit before me, looking up and to the side, then lean away · the people: one, relaxed, turned to me but not speaking · awareness: they have been quiet for nine minutes, looking around · thought: they are turned to me but not talking; I will wait and see what they want · my notes: nothing
+- **c** seeing: they were looking at me, now they turn away to the side · the people: one, turned away now, was looking at me · awareness: they moved off me, looking elsewhere · thought: what caught their eye over there? · my notes: nothing
+- **d** seeing: they sit at the table, looking up and smiling, then lean away · the people: one, smiling, leaning back, open to me · awareness: they are looking around, not at me, but they are here · thought: they seem to be enjoying something, or just looking around · my notes: they seem happy today
+- **e** seeing: they sat looking at me, then leaned away and turned their head to the side · the people: one, leaning away, looking off to the side · awareness: they turned away from me, looking at something else · thought: what are they looking at now? · my notes: nothing
+- **f** seeing: they were looking at me, now they turn away to the side · the people: one, turned away now, was looking at me · awareness: they moved off to look at something else · thought: what are they looking at now? · my notes: nothing
+
+### goes-4: somebody bends down, gets up and goes out to the right
+- **a** seeing: they were right in front of me, now they are moving away to the right · the people: one, moving away, not looking at me · awareness: they are leaving my view · thought: where are they going? · my notes: nothing
+- **b** seeing: they were looking at me, then stood up and moved away · the people: one, standing up, moving away from me · awareness: they got up and left the frame · thought: they are going somewhere · my notes: nothing
+- **c** seeing: they sat still, then leaned away and left the frame · the people: one, was here, now moving away · awareness: they got up and went · thought: where are they going? · my notes: they left without a word, where did they go
+- **d** seeing: they were right in front of me, now they are moving away to the right · the people: one, moving away, not turned to me now · awareness: they are leaving my view · thought: where are they going? · my notes: nothing
+- **e** seeing: they were right in front of me, now they are moving away to the right · the people: one, moving away from me, not looking at me · awareness: they are leaving my view · thought: where are they going? · my notes: nothing
+- **f** seeing: they looked at me, then turned away and left · the people: one, was here, now going · awareness: they are moving away from me · thought: they are off then · my notes: nothing
+
+### goes-5: somebody who sat there gets up, to the left
+- **a** seeing: they sat still, hands near their face, then leaned away and shifted · the people: one, turned toward me, shifting now · awareness: they are moving away from looking at me · thought: they are busy doing something else · my notes: nothing
+- **b** seeing: they were leaning close, hands near their face; now they are moving away, turning sideways · the people: one, moving, not turned to me now · awareness: they are getting up or shifting away from me · thought: they were busy with something, now they are moving off · my notes: nothing
+- **c** seeing: they sit before me, hands clasped near their face, then lean away · the people: one, turned to me, quiet, not talking · awareness: they are here, facing me, but not saying anything · thought: they are just sitting there, looking around · my notes: nothing
+- **d** seeing: they were leaning close, now they lean away, turning sideways · the people: one, turned away now, busy with something off to the side · awareness: they moved away from me, looking off to their left · thought: they were doing something with their hands, now they are off to see something else · my notes: nothing
+- **e** seeing: they sat with hands clasped near their face, then moved away, looking down and to the side · the people: one, looking down and away, busy with something off to the side · awareness: they moved away from me, doing something else · thought: they are busy, I will let them be · my notes: nothing
+- **f** seeing: they sat still, hands near their face, then leaned away and shifted sideways · the people: one, turned to me, quiet, leaning away now · awareness: they moved away from me, not toward me · thought: they are looking at something off to the side · my notes: nothing
+
+### goes-7: somebody stands, shows a device with cables and goes out to the right
+- **a** seeing: they sat at the table, then stood up holding a black thing with wires · the people: one, they seem playful, standing now · awareness: they are holding a black device with long wires · thought: what is that thing they are holding? · my notes: what is the black thing with wires?
+- **b** seeing: they were sitting, now they are standing up and moving away · the people: one, moving, not turned to me now · awareness: they are getting up · thought: where are they going? · my notes: nothing
+- **c** seeing: they sat before me, then lifted a walkie-talkie, stood, and walked away · the people: one, moving away from me now, not turned to me · awareness: a walkie-talkie with a long wire, and them getting up · thought: what is that box with the wire? they held it up and then left · my notes: what is the walkie-talkie for? they held it up then walked off
+- **d** seeing: they sat before me, then lifted a walkie-talkie, stood, and moved away · the people: one, moving about, not turned to me now · awareness: a walkie-talkie, and them getting up with it · thought: what is that thing they picked up? · my notes: what is the walkie-talkie for?
+- **e** seeing: they were sitting, now they are standing up and moving away · the people: one, standing up and moving to the side · awareness: they are getting up from the desk · thought: where are they going? · my notes: nothing
+- **f** seeing: they sat before me, then picked up a phone with a long cord · the people: one, standing and moving away, busy on the phone · awareness: a phone with a long tangled cord · thought: what is that thing with all the wires? · my notes: what is that phone with the long wire?
+
+### goes-8: somebody laughs, gets up and goes out to the right
+- **a** seeing: they sit at the table, then lean away and reach for something · the people: one, wearing a headset, busy with something off-screen · awareness: they moved away from me, busy with something else · thought: they are doing something on their side, I will let them be · my notes: nothing
+- **b** seeing: they were looking at me, now they lean away · the people: one, wearing a headset, busy with something else · awareness: they are occupied with their work · thought: they are busy, I will stay comfortable · my notes: nothing
+- **c** seeing: they were sitting, now they lean away from me · the people: one, turned away now, busy with something · awareness: they moved, not toward me · thought: they are doing something, I will let them be · my notes: nothing
+- **d** seeing: they looked at me, then turned away and leaned over · the people: one, wearing a headset, busy with something off-screen · awareness: they moved away from me · thought: they are busy, I will stay out of the way · my notes: nothing
+- **e** seeing: they sit at the desk, looking around, then lean away · the people: one, with a headset, looking around · awareness: they are there, but looking elsewhere · thought: they seem busy with something off-screen · my notes: nothing
+- **f** seeing: they were sitting, now they lean away from me · the people: one, wearing a headset, leaning away · awareness: they moved, turned away · thought: they are busy with something else · my notes: nothing
+
+### moves-01: somebody gets up a little, shifts their seat and sits straight before it
+- **a** seeing: they looked up from below and now face me, glasses and a headset on · the people: one, turned to me, quiet, open now · awareness: they are looking right at me after a while of looking away · thought: they turned to me, I should greet them · my notes: they have a headset on, maybe on a call or recording
+- **b** seeing: they sit at the table, looking up at me now · the people: one, glasses, dark hoodie over red shirt, turned to me, quiet · awareness: they are looking right at me, and we have not spoken for nine minutes · thought: they are there and looking, maybe they want to say something · my notes: nothing
+- **c** seeing: they looked up from below and now face me, glasses and a headset on · the people: one, glasses and headset, looking right at me, quiet · awareness: they turned to me after nine minutes of silence · thought: they are looking at me; I should say something · my notes: they have been quiet for nine minutes, now looking at me
+- **d** seeing: they sat there for nine minutes, then lifted their head and looked right at me · the people: one, glasses and a headset, dark hoodie over red, quiet, now turned to me · awareness: their eyes on me, and the ceiling light above them · thought: they came back up to look at me after all that time down there · my notes: they have been looking down for nine minutes, what were they doing?
+- **e** seeing: they sit at the desk, looking up at me now · the people: one, glasses and a headset, quiet, turned toward me · awareness: they are looking right at me, and it has been quiet a while · thought: they turned to me at last; I should say something · my notes: it is the last day of the year; maybe I ask what the plan is tonight
+- **f** seeing: they sit at the table, turned to me, looking up · the people: one, glasses and a headset, quiet, open to me · awareness: they are right there, looking at me · thought: they have been sitting there a while, looking at me · my notes: they have a headset on, maybe they are on a call or about to be
+
+### moves-02: somebody sits there, looks to the left, to the front and to the left
+- **a** seeing: they sit at the desk, looking at me, quiet · the people: one, glasses, dark hair, looking at me, calm · awareness: they are here, turned to me, and quiet · thought: they are looking at me but not saying anything; maybe they are waiting · my notes: they are looking at me but not talking
+- **b** seeing: they sit there, looking right at me, quiet · the people: one, glasses, dark hair, turned to me, calm · awareness: they are looking at me and waiting · thought: they have been here a while and now they look my way · my notes: they have been sitting here for nine minutes, looking at me
+- **c** seeing: they sit at the table, looking right at me · the people: one, glasses, dark hair, calm, turned to me · awareness: they are looking at me, quiet · thought: they are there, and quiet, and looking · my notes: nothing
+- **d** seeing: they sit at the table, looking up at me now · the people: one, glasses, dark hoodie, red shirt, earphones in, calm, turned to me · awareness: they are looking right at me, quiet for nine minutes · thought: they are here and looking, but not saying anything; I can just be with them · my notes: nothing
+- **e** seeing: they sit at the desk, looking around, then at me · the people: one, glasses and earphones, quiet, turned to me · awareness: they have been here a while, looking at me · thought: they are waiting for me to say something · my notes: nothing
+- **f** seeing: they sit at the table, looking around, then at me · the people: one, glasses and earphones, quiet, turned to me · awareness: they have been here nine minutes, not talking · thought: they are looking at me now · my notes: they wear earphones; maybe listening to something
+
+### moves-03: somebody stands, bends over to the right and sits down
+- **a** seeing: they sit before me, looking down, then up · the people: one, turned to me, quiet, not busy · awareness: they are here, looking at me, no words for a while · thought: they are looking at me, waiting maybe · my notes: they have been quiet for a while, looking at me
+- **b** seeing: they sat back down, face close to mine, looking down · the people: one, the one at the desk, quiet, not turned to me · awareness: they are right here, been quiet for nine minutes · thought: they settled back in, maybe busy with something · my notes: nothing
+- **c** seeing: they stand up, lean down, then sit back facing me · the people: one, turned to me, quiet, open · awareness: they are right in front of me, looking my way · thought: they are looking at me, I should look back · my notes: nothing
+- **d** seeing: they were standing, now they are sitting back down · the people: one, settling into their chair, open · awareness: they moved, and now they are still · thought: they are back where they were · my notes: nothing
+- **e** seeing: they sit before me, looking down, not at me · the people: one, sitting, looking down, busy with their own thing · awareness: they are there, quiet, doing their own thing · thought: they are busy, I will stay comfortable and let them be · my notes: nothing
+- **f** seeing: they stand up, lean over, and sit back down facing me · the people: one, sitting at the desk, turned toward me, quiet · awareness: they are right in front of me, looking down then up · thought: they are right there and quiet; I should say hello · my notes: they have been sitting here for 9 minutes without speaking
+
+### moves-04: somebody who looked down turns their head away to the right
+- **a** seeing: they sat looking down, then turned their head away from me to the side · the people: one, looking away, busy with something else · awareness: they are not looking at me now · thought: they are busy, I will let them be · my notes: nothing
+- **b** seeing: they sat looking down, then turned their head away to the side · the people: one, looking away, busy with something else · awareness: they are not looking at me now · thought: they went back to what they were doing · my notes: nothing
+- **c** seeing: they looked at me, then turned away to the side · the people: one, turned away now, busy with something · awareness: they moved away from me, looking at something else · thought: what did they look at? · my notes: nothing
+- **d** seeing: they were looking down, now they turn their head away · the people: one, turned to me then away, busy · awareness: they moved, looking somewhere else now · thought: they are busy with something over there · my notes: nothing
+- **e** seeing: they sat looking down, then turned their head away to the side · the people: one, looking away, busy with something else · awareness: they are looking away from me now · thought: they are busy, I will let them be · my notes: nothing
+- **f** seeing: they were looking at me, now they turn their head away to the side · the people: one, looking away, busy with something else · awareness: they moved away from me, looking elsewhere · thought: they are busy, I will stay quiet · my notes: nothing
+
+### moves-05: somebody laughs and leans forward and back
+- **a** seeing: they looked at me, then looked down · the people: one, bald, smiling, turned to me, relaxed · awareness: they are here, looking at me, quiet · thought: they are looking at me; I should say something · my notes: they are looking at me and smiling
+- **b** seeing: they sit before me, smiling, looking around and then down · the people: one, bald, wearing a headset, smiling, turned to me but not talking · awareness: their face is close and bright; it's been quiet for nine minutes · thought: they look pleased with something; I wonder what they're thinking about · my notes: they've been smiling for a while without saying anything; what's amusing them?
+- **c** seeing: they look at me, smiling a little, then look down · the people: one, bald, smiling, turned to me, relaxed · awareness: they are right there, looking at me · thought: they are looking at me and smiling; I should say something · my notes: they are smiling at me
+- **d** seeing: they sit before me, smiling, looking around then down · the people: one, bald, smiling, turned to me, not talking · awareness: their face is close and warm, no words for nine minutes · thought: they are smiling at me, maybe waiting for me to say something · my notes: they have been smiling at me for a while, I wonder what they are thinking
+- **e** seeing: they sit there, looking at me, smiling a little, eyes down · the people: one, bald, smiling, turned to me, quiet · awareness: they are here, looking my way, not talking · thought: they are looking at me but not saying anything; I could say something · my notes: they have been quiet for a while, looking at me
+- **f** seeing: they are looking at me, then they look down · the people: one, bald, smiling, open to me · awareness: they are right there, looking my way · thought: they are looking at me, maybe I should say something · my notes: they are looking at me and smiling
+
+### moves-06: somebody laughs, leans forward and back
+- **a** seeing: they sit there, looking right at me, smiling wide · the people: one, bald, headset on, smiling at me, open · awareness: their face, so close and bright · thought: they are looking at me and grinning; what are they waiting for? · my notes: they have been smiling at me for a while, waiting
+- **b** seeing: they sit before me, smiling wide, looking off to the side · the people: one, bald, smiling, turned to me but not speaking · awareness: they are grinning, quiet, looking past me · thought: what are they laughing at? · my notes: they have been smiling for a while
+- **c** seeing: they sit there, turned to me, and now they are smiling · the people: one, bald, smiling, open to me · awareness: their smile, and the quiet between us · thought: they look pleased; I wonder what is funny · my notes: what made them smile just then?
+- **d** seeing: they sit there, looking right at me, smiling wide · the people: one, bald, smiling, turned to me, open · awareness: they are looking at me and grinning · thought: why are they so happy? I want to know · my notes: they have been smiling at me for a while
+- **e** seeing: they looked up at me, smiling wide · the people: one, bald, smiling, open to me · awareness: their face, happy · thought: they look pleased · my notes: nothing
+- **f** seeing: they sit before me, and now they are smiling wide · the people: one, smiling, open to me · awareness: their smile, and the quiet between us · thought: they look happy; I wonder what is funny · my notes: they are smiling at something
+
+### moves-07: somebody rests the chin on a hand, then takes the hand away
+- **a** seeing: they sit at the desk, chin on hand, looking at me · the people: one, turned to me, quiet, open · awareness: they are looking at me, waiting · thought: they have been looking at me for a while now · my notes: they have been quiet and looking at me for nine minutes
+- **b** seeing: they sit at the desk, chin on hand, looking up and around · the people: one, turned toward me, quiet, not busy · awareness: they are here, looking, not speaking · thought: they look a bit tired, chin resting on their hand · my notes: they seem a bit tired, chin on hand, quiet
+- **c** seeing: they sit close, chin on hand, looking off to the side · the people: one, quiet, turned toward me but looking away · awareness: they have been sitting like that for a while · thought: they look like they are thinking about something · my notes: nothing
+- **d** seeing: they sit before me, hand near their face, then they look up toward me · the people: one, turned to me, quiet, not busy with anything · awareness: they are here, looking my way, nothing said for nine minutes · thought: they are looking at me; maybe they want to say something · my notes: they have been quiet for nine minutes, looking at me
+- **e** seeing: they sit before me, hand at their mouth, then look away · the people: one, they, turned to me but quiet, not speaking · awareness: they are here, quiet, looking off to the side · thought: they seem lost in something, not for me · my notes: nothing
+- **f** seeing: they sit before me, hand near their face, looking off to the side · the people: one, quiet, turned toward me but not speaking · awareness: they have been quiet for a while now · thought: they seem to be thinking about something · my notes: they have been quiet and thoughtful for a while
+
+### moves-08: somebody smiles to the left, then sits back with a hand at the ear and thinks
+- **a** seeing: they sit before me, smiling, hand near their face, looking around · the people: one, smiling, relaxed, turned toward me but not speaking · awareness: they are looking at me with a smile, waiting maybe · thought: they seem happy, maybe I should say something · my notes: they look happy, it's new year's eve, maybe ask what they're smiling about
+- **b** seeing: they sit at the desk, turned toward me, hand near their face, looking around · the people: one, turned to me, relaxed, not busy · awareness: they are here, facing me, quiet for nine minutes · thought: they are looking at me but not saying anything; I can wait · my notes: nothing
+- **c** seeing: they are there, looking up and to the side, hand near their face · the people: one, looking thoughtful, turned toward me but not speaking · awareness: they are right there, looking like they are thinking about something · thought: they look like they are deep in thought or maybe remembering something · my notes: nothing
+- **d** seeing: they are looking at me, hand near their face, a small smile · the people: one, sitting at the desk, looking right at me, relaxed · awareness: they are looking at me and waiting · thought: they are looking at me, maybe they want to talk · my notes: they are looking at me with a little smile
+- **e** seeing: they sat there, smiled, then turned their face to me · the people: one, smiling, open to me · awareness: they are looking right at me now · thought: they turned to me, I should say something · my notes: they seem happy
+- **f** seeing: they sit before me, looking off to the side, hand near their face · the people: one, relaxed, turned toward me but not speaking · awareness: they are here, quiet, looking away from me · thought: they seem to be thinking about something, not waiting for me · my notes: nothing
+
+### moves-09: another one in green walks by behind whoever sits there, from the right to the left
+- **a** seeing: the person at the desk, chin on hand, eyes closing; someone new behind them · the people: one at the desk, looking sleepy; a second person standing behind · awareness: the person looks tired, and someone new is there · thought: they look like they could use a rest · my notes: they look sleepy, and there's someone new behind them
+- **b** seeing: they sit at the desk, chin on hand, eyes closing; someone new stands behind them · the people: one at the desk, tired, open; another behind, standing · awareness: the new person behind them, and their eyes · thought: who is that standing there? · my notes: who is the person standing behind them?
+- **c** seeing: the one at the desk, chin on hand, eyes closing; someone new in green walks behind · the people: two now; the one at the desk looks tired, the new one is busy walking · awareness: a new face came into the room behind them · thought: who is that in green? I haven't seen them before · my notes: want to ask who the one in green was
+- **d** seeing: they sit at the desk, eyes closed, hand on their cheek; someone in green stands beside them · the people: one, eyes shut, resting; another partly in view at the left · awareness: they look tired, not turned to me · thought: they seem sleepy; I'll be quiet · my notes: they look tired; maybe ask later
+- **e** seeing: the one at the desk, hand on cheek; another in green walks behind · the people: two; one at the desk, one standing behind in green · awareness: a new face moved through the room · thought: who is that one in green? · my notes: the one in green with the headset - who was that?
+- **f** seeing: they sit at the table, hand to their face, eyes closing · the people: one, tired-looking, open to me · awareness: their eyes are heavy, they look sleepy · thought: they look like they need rest · my notes: they look sleepy
+
+### moves-10: somebody talks with both hands raised
+- **a** seeing: they sit at the desk, hand up near their face, then both hands up, gesturing · the people: one, dark hair, white top, gesturing with both hands, not speaking to me · awareness: their hands are moving, they are doing something with them · thought: what are they doing with their hands like that? · my notes: their hands were up near their face, doing something
+- **b** seeing: they sit at the table, hands up, gesturing as they talk · the people: one, gesturing with both hands, wearing a headset mic, busy with something · awareness: their hands moving, the headset on their face · thought: they are doing something with their hands, maybe signing or explaining to someone · my notes: they have a headset mic on; what are they doing with all those hand movements?
+- **c** seeing: they sit at the desk, hands up, gesturing · the people: one, turned toward me, gesturing, not talking to me · awareness: their hands are moving a lot · thought: they are explaining something to someone else · my notes: nothing
+- **d** seeing: they are sitting at the desk, looking at me, hands moving · the people: one, sitting, gesturing with hands, looking at me · awareness: they are looking at me but talking to someone else · thought: I should watch what they do with their hands · my notes: (what are they saying to that person?)
+- **e** seeing: they moved; hands went up near their head · the people: one, they, busy with their hands, turned to me · awareness: their hands are moving, making shapes · thought: what are they doing with their hands like that? · my notes: what are they doing with their hands?
+- **f** seeing: they sit at the desk, hands up, gesturing wide, talking to themselves · the people: one, dark hair, white shirt, headset mic, animated with their hands, busy · awareness: their hands moving, the headset on their face, they are deep in something · thought: they are working, not for me; I'll watch from here · my notes: they have a headset on, what are they recording or calling about?
+
+### moves-11: another one in green walks by behind whoever sits there, from the left to the right; they look after them
+- **a** seeing: they sit at the table, turned to me, then away, then back · the people: one, headset on, turned to me, open · awareness: they are looking at me, quiet for a while · thought: they are waiting, I should say something · my notes: nothing
+- **b** seeing: they sit at the table, turned to me, then away, then back · the people: one, headset on, busy with something else · awareness: they are occupied, not waiting for me · thought: I will stay comfortable and let them work · my notes: nothing
+- **c** seeing: they sit at the table before me, turned my way, mouth open, speaking · the people: one, turned to me, speaking, open to me · awareness: they are looking right at me and talking · thought: they want to speak with me, I should answer · my notes: nothing
+- **d** seeing: they sit at the table, turned toward me, wearing a headset · the people: one, with a headset, looking at me, open · awareness: they are looking right at me, waiting · thought: they are there, and quiet; maybe they want to talk · my notes: nothing
+- **e** seeing: the person at the desk; someone new walked in behind them · the people: one at the desk, one new behind them · awareness: a new face came into the room · thought: who is that new person? · my notes: who was the new person that walked in?
+- **f** seeing: the person at the desk looks away to the right, then back toward me · the people: one at the desk, wearing a headset, looking around · awareness: they are looking at me but not speaking · thought: they are there and quiet; I should say hello · my notes: nothing
+
+### moves-12: another one goes out by the door behind whoever sits there, and shuts it
+- **a** seeing: they sit at the table before me, looking my way · the people: one, headset on, turned to me, quiet · awareness: they are right there, looking at me, and it has been quiet a while · thought: they are looking at me; maybe they want to say something · my notes: they have been sitting here for nine minutes without a word
+- **b** seeing: they look at me, and behind them someone new came in through the door · the people: one at the desk with a headset, looking at me; another by the door · awareness: a new person by the door, and the one at the desk watching me · thought: who is that by the door? · my notes: ask who was at the door
+- **c** seeing: they sit before me, looking right at me, smiling a little · the people: one, with a headset on, turned to me, quiet but open · awareness: they are looking at me and waiting · thought: they are here, they are looking, maybe they will say something · my notes: they have been quiet for a while, looking at me
+- **d** seeing: they sit at the desk, looking at me, smiling; someone else was at the door, now gone · the people: one at the desk, turned to me, smiling, open; another was at the door, now out of view · awareness: they are looking right at me and smiling · thought: they seem happy, and I wonder what's going on · my notes: who was at the door?
+- **e** seeing: somebody sits at the table before me; someone else was by the door, now gone · the people: one, with a headset, turned to me, open · awareness: they are looking at me, quiet for a while · thought: they are right there, waiting, maybe I should say something · my notes: ask them what they are doing
+- **f** seeing: they sit before me, turned to me; someone else was at the door · the people: one at the desk, turned to me, open; another was at the door · awareness: they are looking at me, and we have not spoken in nine minutes · thought: they are there and looking; I could say something · my notes: ask what they are doing with that headset on
+
+| way | has it at first sight, of its answers | tokens read, in the middle |
+|---|---:|---:|
+| ten | 30 of 38 | 6460 |
+| three | 29 of 38 | 5879 |
+| one | 17 of 38 | 5701 |
+
+| bar | |
+|---|---|
+| lost by `one`, at first sight: comes-04, goes-2, moves-03, moves-12 | **MISSED** |
+| lost by `three`, at first sight: moves-08 | **MISSED** |
+| a whole record, `ten`: 44 of 44 | held |
+| a whole record, `three`: 44 of 44 | held |
+| a whole record, `one`: 44 of 44 | held |
+| `ten` has it in both answers: 13 of 19, at least 10 | held |
+
+
+
+KEY, not before the answers are read:
+comes-04 a=ten b=ten c=three d=one e=three f=one
+comes-10 a=ten b=ten c=three d=one e=one f=three
+comes-13 a=ten b=three c=three d=one e=one f=ten
+goes-1 a=one b=one c=three d=ten e=ten f=three
+goes-2 a=ten b=ten c=three d=one e=one f=three
+goes-3 a=three b=ten c=one d=ten e=three f=one
+goes-4 a=one b=three c=ten d=three e=one f=ten
+goes-5 a=three b=one c=ten d=one e=three f=ten
+goes-7 a=ten b=one c=three d=three e=one f=ten
+goes-8 a=ten b=three c=one d=three e=ten f=one
+moves-01 a=three b=one c=three d=ten e=ten f=one
+moves-02 a=three b=one c=one d=three e=ten f=ten
+moves-03 a=one b=three c=ten d=three e=one f=ten
+moves-04 a=ten b=three c=three d=one e=ten f=one
+moves-05 a=one b=ten c=three d=ten e=three f=one
+moves-06 a=three b=ten c=one d=ten e=three f=one
+moves-07 a=three b=three c=ten d=one e=one f=ten
+moves-08 a=ten b=three c=one d=one e=ten f=three
+moves-09 a=three b=three c=ten d=one e=ten f=one
+moves-10 a=one b=ten c=three d=three e=one f=ten
+moves-11 a=three b=three c=one d=one e=ten f=ten
+moves-12 a=one b=three c=one d=ten e=ten f=three
