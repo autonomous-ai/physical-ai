@@ -217,6 +217,19 @@ fn run(args: Args) -> Result<(), String> {
         pai_mind::clock::run_on(reading, boot).map_err(|error| format!("clock: {error}"))?;
         eprintln!("pai-mind: on the clock in {} (boot {boot})", file.display());
     }
+    // Who the lamp is, by the world (contract 0.593), beside the settings' own topics for one build: they still decide.
+    let _me = {
+        use pai_ipc::world_parts::{Me, Setting};
+        const BESIDE: &[Setting] = &[
+            Setting::Character,
+            Setting::Language,
+            Setting::Voice,
+            Setting::Place,
+        ];
+        let log = |line: &str| eprintln!("pai-mind: {line}");
+        Me::beside(&bus, "mind_me", pai_mind::bus_door::SOURCE, BESIDE, log)
+            .map_err(|error| eprintln!("pai-mind: who it is, by the world: {error}"))
+    };
     let before = pai_mind::bus_door::talk_before(&bus);
     let harm_lines =
         pai_mind::aloud::harm_lines(&bus).map_err(|error| format!("hearing/line: {error}"))?;
