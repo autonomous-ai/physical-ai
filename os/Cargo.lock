@@ -3161,6 +3161,7 @@ dependencies = [
  "pai-services",
  "pai-skills",
  "pai-speak",
+ "pai-world",
  "rcgen",
  "ring",
  "rustix",
