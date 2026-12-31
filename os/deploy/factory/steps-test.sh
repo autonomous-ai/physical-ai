@@ -22,7 +22,7 @@ mkdir -p "$T/bin"
 cat >"$T/bin/systemctl" <<'EOF'
 #!/usr/bin/env bash
 echo "systemctl $*" >>"$FAKE_LOG"
-[[ $1 == is-active && ($2 == pai-voice || $2 == pai-ears) ]] && { echo "${FAKE_VOICE_STATE:-inactive}"; [[ ${FAKE_VOICE_STATE:-inactive} == active ]]; exit; }
+[[ $1 == is-active && ($2 == pai-gate || $2 == pai-sound || $2 == pai-hear || $2 == pai-ears) ]] && { echo "${FAKE_VOICE_STATE:-inactive}"; [[ ${FAKE_VOICE_STATE:-inactive} == active ]]; exit; }
 [[ $1 == is-active && $2 == pai-expression ]] && { echo "${FAKE_EXPRESSION_STATE:-inactive}"; [[ ${FAKE_EXPRESSION_STATE:-inactive} == active ]]; exit; }
 # "start pai-body": active from then on, its mood socket opened unless
 # FAKE_BODY_NO_SOCKET.
@@ -36,7 +36,7 @@ fi
 [[ $1 == is-active && -e $FAKE_LOG.body-started ]] && { echo active; exit 0; }
 [[ $1 == is-active ]] && { echo "${FAKE_BODY_STATE:-inactive}"; [[ ${FAKE_BODY_STATE:-inactive} == active ]]; exit; }
 # The target's parts (FAKE_PARTS), and their stop refused with FAKE_PARTS_STOP_FAIL.
-[[ $1 == show && $3 == ConsistsOf ]] && { echo "${FAKE_PARTS-pai-voice.service pai-memory.service}"; exit 0; }
+[[ $1 == show && $3 == ConsistsOf ]] && { echo "${FAKE_PARTS-pai-speak.service pai-memory.service}"; exit 0; }
 [[ $1 == stop && $2 == pai.target && -n ${FAKE_PARTS_STOP_FAIL:-} ]] && exit 1
 exit 0
 EOF
@@ -237,7 +237,7 @@ check "a passed self-test runs the reset, an earlier pause cleared before the st
 # passed step 4 stops the path unit, then the target and each part by name,
 # and only then starts the reset.
 lamp; FAKE_BODY_STATE=active ASK_ANSWER=y run --write --from 4; status=$?
-check "the lamp is stopped, each part named, before the reset starts (lamp-29e7)" '[[ $status == 0 ]] && [[ $(grep "^systemctl stop pai\|^systemd-run" "$T/log" | sed "s/ --.*//" | tr "\n" "|") == "systemctl stop pai-setup-done.path|systemctl stop pai.target pai-voice.service pai-memory.service|systemd-run|" ]] && grep -q "every part finished: pai-voice.service pai-memory.service" "$T/out"'
+check "the lamp is stopped, each part named, before the reset starts (lamp-29e7)" '[[ $status == 0 ]] && [[ $(grep "^systemctl stop pai\|^systemd-run" "$T/log" | sed "s/ --.*//" | tr "\n" "|") == "systemctl stop pai-setup-done.path|systemctl stop pai.target pai-speak.service pai-memory.service|systemd-run|" ]] && grep -q "every part finished: pai-speak.service pai-memory.service" "$T/out"'
 lamp; FAKE_BODY_STATE=active FAKE_PARTS_STOP_FAIL=1 ASK_ANSWER=y run --write --from 4; status=$?
 check "a lamp that cannot be stopped is not reset, and step 4 fails" '[[ $status == 1 ]] && ! grep -q "^systemd-run" "$T/log" && grep -q "the lamp could not be stopped before the reset" "$T/out" && grep -q "step 4 (the self-test) failed" "$T/out"'
 lamp; FAKE_BODY_STATE=active FAKE_PARTS= ASK_ANSWER=y run --write --from 4; status=$?
@@ -277,13 +277,13 @@ line() { grep -n "$1" "$T/log" | "${2:-head}" -1 | cut -d: -f1; }
 # instead of passing an ordering check.
 before() { [[ -n $1 && -n $2 ]] && (( $1 < $2 )); }
 lamp; FAKE_VOICE_STATE=active ASK_ANSWER=y run --write --from 2 --update-key "$KEYFILE"; status=$?
-check "the voice and ears are stopped before Controls is, started after Controls is back, before the self-test" '[[ $status == 0 ]] && before "$(line "^systemctl stop pai-voice pai-ears$")" "$(line "^systemctl stop pai-controls$")" && before "$(line "pai-controls$" tail)" "$(line "^systemctl start pai-voice pai-ears$")" && before "$(line "^systemctl start pai-voice")" "$(line "^selftest")" && [[ $(grep -c "^systemctl \(start\|stop\) pai-voice" "$T/log") == 2 ]] && ! grep -q "^systemctl restart pai-voice" "$T/log"'
+check "the voice and ears are stopped before Controls is, started after Controls is back, before the self-test" '[[ $status == 0 ]] && before "$(line "^systemctl stop pai-gate pai-sound pai-hear pai-ears$")" "$(line "^systemctl stop pai-controls$")" && before "$(line "pai-controls$" tail)" "$(line "^systemctl start pai-gate pai-sound pai-hear pai-ears$")" && before "$(line "^systemctl start pai-gate")" "$(line "^selftest")" && [[ $(grep -c "^systemctl \(start\|stop\) pai-gate" "$T/log") == 2 ]] && ! grep -q "^systemctl restart pai-gate" "$T/log"'
 lamp; ASK_ANSWER=y run --write --from 2 --update-key "$KEYFILE"; status=$?
 # The voice as the first unit named: the reset's stop names it among the
 # target's parts.
 check "a voice and ears not running are neither stopped nor started" '[[ $status == 0 ]] && ! grep -q "^systemctl \(stop\|start\|restart\) pai-\(voice\|ears\)" "$T/log"'
 lamp; FAKE_VOICE_STATE=active FAKE_DISCOVERY_EXIT=1 ASK_ANSWER=y run --write --from 2 --update-key "$KEYFILE"; status=$?
-check "a failed touch step still starts the voice and ears again, after Controls" '[[ $status == 1 ]] && before "$(line "^systemctl start pai-controls$" tail)" "$(line "^systemctl start pai-voice pai-ears$")"'
+check "a failed touch step still starts the voice and ears again, after Controls" '[[ $status == 1 ]] && before "$(line "^systemctl start pai-controls$" tail)" "$(line "^systemctl start pai-gate pai-sound pai-hear pai-ears$")"'
 lamp; run --from 3 --to 2; status=$?
 check "--to before --from is refused" '[[ $status == 2 ]]'
 

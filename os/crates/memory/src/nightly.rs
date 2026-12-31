@@ -1743,6 +1743,12 @@ fn write(
     let day = Day::at(item.at, apply.local)
         .ok_or_else(|| Error::new("bad_time", "the timestamp is outside 1970 through 9999"))?
         .to_string();
+    // The night reads days already over, so an end day (a fact true "that
+    // day", an `ahead` to it) can be past when the item is written, and
+    // `expire` would erase it at the next request, before the summary, a
+    // search or a later pass that day read it: an end is never before the
+    // day it is written (Jerry M10, 30 Dec).
+    let expires = item.expires.map(|end| end.max(today));
     tx.execute(
         "INSERT INTO entries(person,id,kind,at_unix_ms,day,heard,said,text,category,used_unix_ms,active) VALUES(?1,?2,'observation',?3,?4,'','',?5,?6,?7,1)",
         params![person.as_str(), id, item.at, day, item.text, item.kind, now],
@@ -1778,7 +1784,7 @@ fn write(
             person.as_str(),
             item.kind,
             apply.night,
-            item.expires,
+            expires,
             item.detail.to_string()
         ],
     )?;
@@ -3265,6 +3271,59 @@ mod tests {
         assert_eq!(s.active(ids[0]), Some(true));
         assert_eq!(s.active(said), Some(true));
         assert_eq!(s.active(line), Some(true));
+    }
+
+    /// Jerry M10, 30 Dec: the night read a day three days late and kept "no
+    /// hot water that day" (`valid_until` that day) and an `ahead` to it; the
+    /// next request's expiry erased both before anything read them. An end
+    /// already past when the night writes the item counts from its writing
+    /// day: the item is there that day, then closes as any other.
+    #[test]
+    fn an_item_whose_end_is_past_when_written_lasts_its_writing_day() {
+        let mut s = Scratch::new("ended-when-written");
+        let then = NOW - 3 * DAY_MS;
+        let day = day_of(then);
+        let heard = s.say(
+            then,
+            "Our boiler stopped working, so no hot water today.",
+            "Oh no.",
+        );
+        let later = day_of(NOW + 2 * DAY_MS);
+        let input = s.prepare(then, NOW);
+        let got = s.apply(
+            &input["input"]["job"],
+            json!({
+                "facts":[
+                    {"kind":"event","claim":"Their boiler stopped working, so no hot water that day.","cites":[heard],"valid_until":day},
+                    {"kind":"other","claim":"The boiler repair is due.","cites":[heard],"valid_until":later}
+                ],
+                "ahead":[{"what":"event","text":"Waiting for hot water.","until":day,"cites":[heard]}]
+            }),
+            false,
+            NOW + 10,
+        );
+        assert_eq!(got["reasons"], json!({}), "{got}");
+        let [ended, live, ahead] = [0, 1, 2].map(|n| got["ids"][n].as_u64().unwrap());
+        // Any request runs the expiry.
+        s.ask(json!({"op":"status","person":MAI}), NOW + 20);
+        for id in [ended, ahead] {
+            assert_eq!(s.active(id), Some(true), "there on its writing day");
+        }
+        let found = s.ask(
+            json!({"op":"search","person":MAI,"query":"hot water","nightly":true}),
+            NOW + 30,
+        );
+        assert!(
+            (found["entries"].as_array().unwrap().iter()).any(|e| e["id"] == ended),
+            "{found}"
+        );
+        s.ask(json!({"op":"status","person":MAI}), NOW + DAY_MS);
+        for id in [ended, ahead] {
+            assert_eq!(s.active(id), None, "closed the day after");
+        }
+        assert_eq!(s.active(live), Some(true), "an end still to come is kept");
+        s.ask(json!({"op":"status","person":MAI}), NOW + 3 * DAY_MS);
+        assert_eq!(s.active(live), None, "and closes after it");
     }
 
     /// A plan closes after its end day (`expires`). The voice links each

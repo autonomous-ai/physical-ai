@@ -339,3 +339,33 @@ fn an_ask_is_kept_as_asked_and_answered_with_what_came_of_it() {
         Err("not_kept".into())
     );
 }
+
+/// 8138012060: the first starts of Brain v3 after an update, or after the way back and an update again. A kept no
+/// of each of the three stays the file it was, whatever the old setup says; a file that can't be read is no yes and
+/// is left as it is.
+#[test]
+fn a_start_leaves_every_kept_no_and_every_broken_file_off() {
+    let keys = [FACE_EXPRESSIONS, ROOM_SOUNDS, SEEN_ACTIVITY];
+    for by in [BY_VOICE, BY_APP] {
+        for broken in [false, true] {
+            let files = Files::new(&format!("nos-{by}-{broken}"));
+            files.kept(&[(FACE_EXPRESSIONS, "done", 9), (ROOM_SOUNDS, "done", 9)]);
+            let kept = keys.map(|key| {
+                let text = if broken {
+                    b"{".to_vec()
+                } else {
+                    no_bytes(key, 7, by)
+                };
+                std::fs::write(files.at(key), &text).unwrap();
+                text
+            });
+            for _ in 0..2 {
+                files.start(true);
+                for (key, text) in keys.iter().zip(&kept) {
+                    assert_eq!(&std::fs::read(files.at(key)).unwrap(), text, "{key}");
+                    assert!(!allowed(&files.at(key), key, true), "{key} reads as on");
+                }
+            }
+        }
+    }
+}

@@ -9,6 +9,12 @@
       "say": "[quiet]"
     },
     {
+      "when": "how was your day",
+      "first_ms": 300,
+      "every_ms": 10,
+      "say": "It was a good day. The sun came in early, the plants got their water, and I looked out of the window for most of the afternoon."
+    },
+    {
       "when": "no more stories",
       "first_ms": 300,
       "every_ms": 10,

@@ -116,6 +116,7 @@ pub(crate) fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Re
             .filter(|words| exact && !words.trim().is_empty())
             .ok_or("not_a_line")?;
         Some(TalkPiece {
+            whole_so_far: false,
             unbroken: false,
             talk: call.to_owned(),
             n: 1,

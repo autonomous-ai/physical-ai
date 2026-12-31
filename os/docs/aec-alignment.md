@@ -1,5 +1,7 @@
 # AEC alignment evidence
 
+> **Test record.** The commands and values below belong to the original directed-mode run. For Software V3, see [how the lamp handles microphone audio](programs/pai-sound.md).
+
 Directed mode still accepts VAD immediately. This change adds observations, not
 an echo classifier, an AEC tuning change or a verified full-duplex improvement.
 

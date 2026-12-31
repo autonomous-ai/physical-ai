@@ -440,7 +440,7 @@ pub struct TouchEvent {
     pub contact_id: u64,
     /// Gesture recognized during the contact.
     pub gesture: TouchGesture,
-    /// Action requested if the robot is speaking when it handles the gesture.
+    /// Action requested if the robot is speaking when it handles the gesture, or does an act it was told to do.
     pub when_speaking: TouchIntent,
     /// Action requested if the robot is awake and quiet when it handles the gesture.
     pub when_quiet: TouchIntent,

@@ -7,10 +7,9 @@ use pai_msgs::Somebody;
 use sha2::{Digest, Sha256};
 use std::{io, time::Duration};
 
-/// Keep a quiet line audible to the log-mel frontend. The same short word at
-/// half the level can otherwise look like a motor. Aim for -54 dBFS RMS (64
-/// in S16), lifting by at most 6 dB. Use one gain before padding so all the
-/// patches of a line agree. Leave normal levels and full-scale peaks alone.
+/// Keep what is quiet audible to the log-mel frontend, which hears how loud a sound is and not only what it is: people's
+/// sentences at -65 dBFS were a noise to the model in 74 of 80, and in 5 lifted as here (#13080, 29 Dec 2026).
+/// Aim for -54 dBFS RMS (64 in S16), however soft it is. Leave normal levels and full-scale peaks alone.
 fn input_gain(sound: &[i16]) -> f32 {
     let mut power = 0_u64;
     let mut peak = 0_u16;
@@ -23,13 +22,14 @@ fn input_gain(sound: &[i16]) -> f32 {
         return 1.0;
     }
     let rms = (power as f32 / sound.len() as f32).sqrt();
-    (64.0 / rms).clamp(1.0, 2.0).min(32768.0 / f32::from(peak))
+    (64.0 / rms).max(1.0).min(32768.0 / f32::from(peak))
 }
 
 /// The surest second in `sound`: a patch each half second from its begin, and the last one at its
 /// end, so that no part is left out. A sound shorter than a patch is heard at its end, in its
 /// middle and at its begin, with silence around it: where in the second a short word lies changes
-/// what the model makes of it.
+/// what the model makes of it. Each second is lifted by its own loudness ([`input_gain`]), so what follows in a line changes
+/// nothing of what was heard before it; what is shorter, by its own and not by the silence around it.
 pub fn surest(
     frontend: &Frontend,
     sound: &[i16],
@@ -38,27 +38,50 @@ pub fn surest(
     // Any patch but an era's first one: its samples are all real.
     let patch = bounds(PATCH_HOP);
     let long = patch.end_sample - patch.start_sample;
-    let silence = long.saturating_sub(sound.len());
-    let mut samples = vec![0.0; silence];
+    let mut samples = Vec::new();
+    let mut most: f32 = 0.0;
+    if sound.len() < long {
+        let silence = long - sound.len();
+        for before in [silence, silence / 2, 0] {
+            samples.resize(before, 0.0);
+            lifted(sound, &mut samples);
+            samples.resize(long, 0.0);
+            most = most.max(heard(frontend, &mut samples, &mut score)?);
+        }
+        return Ok(most);
+    }
+    let last = sound.len() - long;
+    let step = bounds(2 * PATCH_HOP).start_sample - patch.start_sample;
+    for from in (0..last).step_by(step).chain([last]) {
+        lifted(&sound[from..from + long], &mut samples);
+        most = most.max(heard(frontend, &mut samples, &mut score)?);
+    }
+    Ok(most)
+}
+
+/// `sound` behind `samples`, as loud as [`input_gain`] has it.
+fn lifted(sound: &[i16], samples: &mut Vec<f32>) {
     let scale = input_gain(sound) / 32768.0;
     samples.extend(sound.iter().map(|&x| f32::from(x) * scale));
-    samples.resize(samples.len() + silence, 0.0);
-    let last = samples.len() - long;
-    let step = if silence > 0 {
-        silence.div_ceil(2)
-    } else {
-        bounds(2 * PATCH_HOP).start_sample - patch.start_sample
-    };
-    let mut most: f32 = 0.0;
-    for from in (0..last).step_by(step).chain([last]) {
-        let mut features =
-            frontend.features(&samples[from..from + long], patch.start_sample, patch)?;
-        let sure = score(&features);
-        features.fill(0.0);
-        most = most.max(sure?);
-    }
+}
+
+/// One patch's `samples`, scored and then gone.
+fn heard(
+    frontend: &Frontend,
+    samples: &mut Vec<f32>,
+    score: &mut impl FnMut(&[f32]) -> Result<f32, String>,
+) -> Result<f32, String> {
+    let patch = bounds(PATCH_HOP);
+    let sure = frontend
+        .features(samples, patch.start_sample, patch)
+        .and_then(|mut features| {
+            let sure = score(&features);
+            features.fill(0.0);
+            sure
+        });
     samples.fill(0.0);
-    Ok(most)
+    samples.clear();
+    sure
 }
 
 /// What was heard of a line that goes on: asked again at its next pause, only what is new is
@@ -69,11 +92,10 @@ pub fn surest(
 pub struct Lately {
     /// Where the next patch that stays begins.
     next: usize,
-    /// How much of the line the patches before it heard, its digest, and the gain they were
-    /// heard at: another line, or another gain, and all of it is heard again.
+    /// How much of the line the patches before it heard, and its digest: another line, and all of
+    /// it is heard again.
     read: usize,
     digest: [u8; 32],
-    gain: f32,
     /// The surest of those patches.
     most: f32,
 }
@@ -120,9 +142,7 @@ impl Lately {
         }
         let step = bounds(2 * PATCH_HOP).start_sample - patch.start_sample;
         let last = sound.len() - long;
-        let gain = input_gain(sound);
         let goes_on = self.read > 0
-            && self.gain == gain
             && self.read <= sound.len()
             && self.next <= last + step
             && digest_of(&sound[..self.read]) == self.digest;
@@ -134,28 +154,21 @@ impl Lately {
         // An error leaves nothing to go on from.
         *self = Self::default();
         let mut samples = Vec::with_capacity(long);
-        let mut heard = |from: usize| -> Result<f32, String> {
-            samples.clear();
-            let scale = gain / 32768.0;
-            samples.extend((sound[from..from + long].iter()).map(|&x| f32::from(x) * scale));
-            let mut features = frontend.features(&samples, patch.start_sample, patch)?;
-            let sure = score(&features);
-            features.fill(0.0);
-            samples.fill(0.0);
-            sure
+        let mut heard_at = |from: usize| {
+            lifted(&sound[from..from + long], &mut samples);
+            heard(frontend, &mut samples, &mut score)
         };
         while from < last {
-            most = most.max(heard(from)?);
+            most = most.max(heard_at(from)?);
             from += step;
         }
-        let end = heard(last)?;
+        let end = heard_at(last)?;
         if from > 0 {
             let read = from - step + long;
             *self = Self {
                 next: from,
                 read,
                 digest: digest_of(&sound[..read]),
-                gain,
                 most,
             };
         }

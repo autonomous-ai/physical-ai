@@ -8,14 +8,16 @@ Hearing "stop", "wait" and "hold on" in the sound itself, so the lamp needn't wa
 - **Whether it was a person.** It drops a word the lamp is saying itself, and a sound with no speech in it.
 - **When it listens:** only while the lamp speaks, moves, runs a skill or shows an act somebody asked for, be it of light alone (`act/now`), and for 5 s after. With the lamp still there is nothing to stop.
 
-It can't tell "stop" from "wait": one score covers all three, so `word` is left empty. It says what the word was heard over: the lamp's words, a move, both or nothing (`over`). It keeps no sound.
+It can't tell "stop" from "wait": one score covers all three, so `word` is left empty. It says what the word was heard over: the lamp's words, a move, both or nothing (`over`).
+
+**Over the lamp's own voice it looks twice** (`stop/looked`). That voice hides a soft word, so there a score of 0.3 is a hint: it asks `pai-sound` for the last four seconds of the microphone and of what the speaker was given (`sound/pair`), takes the lamp's voice out of them, and lets the same model hear them again. It says what both looks gave, once for each hint, and nobody goes by it yet. For this it keeps four seconds of sound in memory while it listens, and writes none.
 
 ## What it never does
 
 - It does not decide that a person said stop. That is `pai-mind`, which reads the words, and `pai-gate` while `pai-mind` is away. Without `pai-stop` the lamp still stops, later, by the words.
 - It does not stop anything. `pai-gate` holds the motors as soon as it hears a word, and asks the stop on `act/request`; `pai-speak` cuts the speech, `pai-body` the move.
 - It does not hear the lamp's name. That is `pai-name`; the two share its listening code.
-- It does not hold the microphone, or take the lamp's own voice out of the sound. That is `pai-sound`.
+- It does not hold the microphone, or take the lamp's own voice out of the sound as it comes. That is `pai-sound`.
 
 <!-- facts: made by os/tools/program-pages/pages.py, not by hand -->
 
@@ -30,10 +32,7 @@ It can't tell "stop" from "wait": one score covers all three, so `word` is left 
 | `mic2/over_voice` | – | `pai-sound` |
 | `skills/events` | – | `pai-skills` |
 | `voice/line` | – | `pai-speak` |
-| `voice/playout` | – | – |
-| `voice/said` | – | – |
 | `voice/saying` | event | `pai-speak` |
-| `voice/sentence` | event | – |
 | `voice/state` | – | `pai-speak` |
 
 ## What it writes
@@ -42,6 +41,7 @@ It can't tell "stop" from "wait": one score covers all three, so `word` is left 
 |---|---|---|
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
 | `stop/heard` | event | `pai-gate`, `pai-hear`, `pai-mind`, `pai-world` |
+| `stop/looked` | event | – |
 
 ## Services and actions
 

@@ -23,7 +23,7 @@ def main(argv=None):
                      help="keep the virtual robot running after this terminal closes")
     sim.add_argument("--fast", action="store_true", help="answer at once, for unit tests (default: a robot's time)")
     sim.add_argument("--brain-demo", action="store_true", dest="brain_demo",
-                     help="play a scripted Brain v3 story on the bus (world/state's self, here and turn, skills/impulses, "
+                     help="play a scripted Brain v3 story on the bus (world/state's self, here and turn, "
                           "policy/decisions, mind/decision, act/progress), for a brain view")
     sim.add_argument("--drop", action="store_true",
                      help="drop every gesture and move, as a held lamp does: test your except pai.ServiceError")

@@ -473,6 +473,11 @@ pub struct SetAside {
     pub path: String,
     /// Its text, as it was.
     pub text: String,
+    /// A retired unit's file (#13093): whether the unit ran when it was set
+    /// aside, so a put-back starts it again only then. Absent from a journal
+    /// written before.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub active: bool,
 }
 
 /// A product skill's file as it was before a round wrote it.

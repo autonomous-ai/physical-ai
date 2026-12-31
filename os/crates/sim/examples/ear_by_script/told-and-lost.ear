@@ -1,0 +1,14 @@
+# Its name is read while they speak and lost at the end, and they ask for nothing: it was called all the same (Reviewer 4, 29 Dec).
+model person get the job
+line a
+wait 200
+sounds 0.80
+wait 300
+words Hey Lamp.
+wait 600
+pause Hey Lamp, I didn't get the job.
+wait 600
+over Hey, ma'am. I didn't get the job.
+wait 3000
+expect answered yes
+expect called yes

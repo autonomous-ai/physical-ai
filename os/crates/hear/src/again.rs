@@ -40,10 +40,11 @@ impl Again {
             self.called.swap_remove(at);
         }
         let by = line.sound.as_ref().and_then(|sound| sound.heard_by);
-        // The better reader had its words already, or nobody could read it. One in which it found none is kept: called by its
-        // name's sound, the mind is to know that no words come any more.
-        let had = by != Some(HeardBy::Parakeet) && line.words.is_some();
-        if by.is_none() || had || line.words_unknown || sound.is_empty() {
+        // The better reader had its words already, or couldn't read it either. One in which it found none is kept: called by its
+        // name's sound, the mind is to know that no words come any more. So is one that the quick reader alone couldn't read, as a
+        // sleeping lamp gives it to no other.
+        let had = by != Some(HeardBy::Parakeet) && (line.words.is_some() || line.words_unknown);
+        if by.is_none() || had || sound.is_empty() {
             let sound = Vec::new();
             return Coming { line, sound };
         }
@@ -145,6 +146,7 @@ impl Again {
             sound.early = false;
         }
         over.line.words = words;
+        over.line.words_unknown = false;
         crate::line::read_in(&mut over.line, of_two);
         Some(over.line.clone())
     }
@@ -342,6 +344,36 @@ mod tests {
             None
         );
         assert_eq!(again.judged(&verdict(2, true, true), false), None);
+    }
+
+    /// Nobody knows what was said in a line that the quick reader couldn't read and the better one never had, as a sleeping lamp keeps it from
+    /// that one: once it is called it is read again. One that the better reader couldn't read either is given up.
+    #[test]
+    fn a_line_that_the_quick_reader_alone_could_not_read_is_read_again() {
+        for (read, words) in [
+            (Read::Words("Hey Lamp, what time is it?".into()), true),
+            (Read::Nothing, false),
+            (Read::Failed, false),
+        ] {
+            let unread = |by| {
+                let mut unread = line(1, by, "x");
+                (unread.words, unread.words_unknown) = (None, true);
+                unread
+            };
+            let mut again = Again::default();
+            again.over(unread(HeardBy::Nova), vec![1; 160], false);
+            assert_eq!(again.judged(&verdict(1, true, true), false), None);
+            let out = again.over(unread(HeardBy::Parakeet), vec![1; 160], false);
+            assert_eq!((out.line.again, out.sound.len()), (None, 0));
+            let coming = again.judged(&verdict(1, true, true), false).unwrap();
+            assert_eq!(coming.line.again, Some(ReadAgain::Coming));
+            assert_eq!(coming.sound.len(), 160);
+            coming.line.check().unwrap();
+            let failed = read == Read::Failed;
+            let line = again.read("run-line-1", read, None).unwrap();
+            line.check().unwrap();
+            assert_eq!((line.words.is_some(), line.words_unknown), (words, failed));
+        }
     }
 
     /// Speech to text broke off, so its words were early ones. Read whole, they are not; not read, they are.

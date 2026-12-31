@@ -158,30 +158,55 @@ def test_the_real_bridge_serves_the_catalogs_services(host_bridge):
     assert set(conformance.REQUIRED_SERVICES) <= set(catalog["services"])
 
 
-def test_real_client_forwards_say_and_think_fast_to_private_producers(host_bridge):
-    client, speech, fast, _, _ = host_bridge
-    assert client.call("voice/say", {"text": "Hello"}, timeout=3) == {"outcome": "spoken"}
+def test_real_client_forwards_think_fast_to_its_private_producer(host_bridge):
+    client, _, fast, _, _ = host_bridge
     assert client.think_fast("Reply OK", timeout=3) == "OK"
-    assert speech.requests[-1]["text"] == "Hello"
-    assert speech.requests[-1]["expires_in_ms"] > 0
     assert fast.requests[-1]["prompt"] == "Reply OK"
 
 
+def test_words_to_say_reach_pai_act_and_its_answer_comes_back(host_bridge):
+    client, speech, _, tasks, _ = host_bridge
+    # Built with the bridge's own tests (sdk/bridge/examples/act_stand_in.rs).
+    stand_in = Path(os.environ["PAI_BRIDGE_BIN"]).parent / "examples/act_stand_in"
+    assert stand_in.is_file(), "cargo test -p lamp-bridge builds the stand-in"
+    bus = tasks.path.parent.parent.parent / "bus"
+    with subprocess.Popen([str(stand_in), str(bus)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as act:
+        try:
+            assert act.stdout.readline() == "ready\n"
+            answer = client.call("voice/say", {"text": "Hello"}, timeout=3)
+            ask = json.loads(act.stdout.readline())
+        finally:
+            act.stdin.close()
+            act.wait(timeout=5)
+    assert answer == {"outcome": "refused", "why": "the lamp is muted"}
+    assert ask["from"] == "program"
+    assert ask["action"]["what"] == "say"
+    assert ask["piece"]["text"] == "Hello"
+    assert speech.requests == []
+
+
+def test_words_to_say_with_no_pai_act_are_told_as_not_said(host_bridge):
+    client, speech, _, _, _ = host_bridge
+    with pytest.raises(importlib.import_module("pai").ServiceError, match="the voice is not on the bus"):
+        client.call("voice/say", {"text": "Hello"}, timeout=3)
+    assert speech.requests == []
+
+
 def test_real_missing_producers_cannot_pass_full_conformance(host_bridge):
-    client, _, fast, tasks, _ = host_bridge
+    client, speech, fast, tasks, _ = host_bridge
     fast.response = {"error": "PRIVATE_PRODUCER_ERROR"}
     lines = []
     result = conformance.run(client, observe_seconds=0.03, timeout=3, slow_timeout=3, emit=lines.append)
     assert not result["passed"]
     rows = {r["check"]: r for r in result["rows"]}
     assert rows["publish/readback"]["status"] == "PASS"
-    assert rows["service/voice/say"]["status"] == "PASS"
     assert rows["service/tasks/call"]["status"] == "PASS"
     assert rows["service/robot/socket"]["status"] == "PASS"
     # tasks/call, slow-task preflight, and robot/socket each read the private status.
     assert tasks.requests == [{"op": "status"}] * 3
-    for service in ("memory/call", "think/fast", "think/slow"):
+    for service in ("voice/say", "memory/call", "think/fast", "think/slow"):
         assert rows["service/" + service]["status"] == "FAIL"
+    assert speech.requests == []
     assert "PRIVATE_PRODUCER_ERROR" not in "\n".join(lines) + json.dumps(result)
 
 

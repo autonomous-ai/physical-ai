@@ -189,9 +189,11 @@ pub const ROBOT_TOOLS: [RobotTool; 21] = [
                 "What is in front of you now, with no move, and where your head points. A move \
                 such as look_left brings your head back: to see another place, use look."
             }
-            // What there is to look at is told: without it it was seldom called (core-loop-m2, #12964, 25 Dec).
+            // What there is to look at is told: without it it was seldom called (core-loop-m2, #12964, 25 Dec). And that the call
+            // speaks for the model, as with `web_search`, or it says that it looks in words of its own, which hold its answer up.
             ToolCaller::Talk => {
-                "Take a picture and look: the room, the desk, somebody, what they wear, do or show you."
+                "Take a picture and look: the room, the desk, somebody, what they wear, do or show you. \
+                The few words that go with this call are its `say`, which they hear while you look, so you write none beside it."
             }
             ToolCaller::Thinking => "What is in front of you now, with no move.",
         },
@@ -402,7 +404,7 @@ pub const ROBOT_TOOLS: [RobotTool; 21] = [
                 that can work."
             }
         },
-        parts: &["pai-services", "pai-tasks", "pai-control", "pai-voice"],
+        parts: &["pai-services", "pai-tasks", "pai-control"],
         answers: ToolAnswers::Result,
         callers: ALL,
         inputs: |caller| {
@@ -478,7 +480,7 @@ pub const ROBOT_TOOLS: [RobotTool; 21] = [
     RobotTool {
         name: "set_setting",
         line: |_| "Change one of your settings. Only when asked.",
-        parts: &["pai-voice", "pai-control", "pai-tasks", "pai-eyes"],
+        parts: &["pai-control", "pai-tasks", "pai-eyes"],
         answers: ToolAnswers::Result,
         callers: ASKED,
         inputs: |_| {
@@ -487,8 +489,10 @@ pub const ROBOT_TOOLS: [RobotTool; 21] = [
                     "name": {"type": "string", "enum": ["volume", "language", "voice", crate::SPEECH_SPEED, "usage_reports", "watching_desk",
                                                         crate::QUIET_AT_NIGHT, "work_goes_to", "tell_others_i_was_here", "ask_my_name"]},
                     "value": {"type": ["string", "integer"],
-                        "description": "volume: louder or quieter for a step, 0 to 100 when they say a number, mute or \
-                                        unmute. language: what you hear and speak from then on, by its name. voice: \
+                        "description": "volume: louder or quieter for a step, louder when they want to hear you \
+                                        better (\"turn it up\", \"I can barely hear you\"); 0 to 100 when they say a \
+                                        number; unmute; mute and 0 silence you, so only when they ask for silence, \
+                                        never for up. language: what you hear and speak from then on, by its name. voice: \
                                         its name. speech_speed: slow, normal or fast. usage_reports: off; back on is done in the app. watching_desk: on \
                                         or off; off when they don't want to be looked at or watched, as your camera \
                                         stays on when you only turn your head away. quiet_at_night: two times as \

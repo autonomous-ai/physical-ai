@@ -20,6 +20,16 @@ sau 3 phút, rồi cứ 5 phút một lần, bộ điều khiển thử gập l�
 Khi có người nhấc tay đèn, khớp vẫn trở về mục tiêu nghỉ trước đó sau
 2 giây và tiếp tục nhường nếu còn lực cản. Tư thế đã lưu không thay đổi.
 
+Một bàn tay chỉ giữ yên khớp thì không tạo ra tải, nên hết 2 giây giữ,
+đèn chưa biết tay còn đó hay không. Vì vậy, trong lúc khớp đang trở về
+mục tiêu, tối đa thêm 2 giây (`back_from_hand`), mọi động tác được yêu
+cầu đều bị bỏ (`dropped: a hand holds it`). Nếu tay còn đó, đường về gặp
+lực cản, khớp nhường lần nữa và lại được giữ; nếu tay đã buông, khớp về
+tới mục tiêu và động tác tiếp theo được chạy (lamp-b028, 31/12: một điệu
+nhảy bắt đầu 2,2 giây sau lần giữ, khi tay vẫn còn trên đèn). Đèn đang
+nghỉ thì nằm yên ở chỗ tay để lại và không có đường về: khi đó chỉ còn
+2 giây chờ đó giữ động tác tiếp theo lại.
+
 Hai loại tải là của chính thân đèn, không bao giờ là tay người:
 
 - **Tải do tăng tốc.** Động cơ đọc cao nhất ngay khi bắt đầu, trước khi khớp chạy nhanh. Mỗi count/giây mà khớp tăng thêm trong một
@@ -108,7 +118,8 @@ và thân đèn giữ chúng trong ghi chú lúc dừng, `/run/pai-body/stop-not
 crash dưới tên `stop` ([cloud.md](../cloud.md), "Health and crash reports").
 Không bao giờ gửi nội dung lời từ chối. Thân đèn vẫn thoát với mã 1: việc khởi
 động lại và giới hạn khởi động giữ nguyên. Một lần dừng sau khi đã chạy (tải,
-nhiệt, bus …) chỉ có tên, không có dòng. Danh sách tên đầy đủ có trong tài liệu
+nhiệt, bus …) chỉ có tên, không có dòng. Một lần panic thì giữ nơi nó xảy ra
+(`pai_ipc::stop_note::on_panic`), không bao giờ giữ nội dung của nó. Danh sách tên đầy đủ có trong tài liệu
 tiếng Anh ([body.md](../body.md), "Why it stopped: its stop note").
 
 [Xem thêm tài liệu thân đèn bằng tiếng Anh](../body.md).

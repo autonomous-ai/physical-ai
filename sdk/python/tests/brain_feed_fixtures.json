@@ -170,23 +170,6 @@
    }
   }
  ],
- "skills/impulses": {
-  "impulses": [
-   {
-    "id": "L0-imp-1",
-    "skill": "reminders",
-    "kind": "owed",
-    "words": true,
-    "person": 1,
-    "since_us": 10000000,
-    "until_us": 30000000,
-    "facts": {
-     "minutes": 10
-    },
-    "plain": true
-   }
-  ]
- },
  "world/state": {
   "0": {
    "here": {
@@ -263,12 +246,7 @@
      "stand": "standing",
      "share": 100
     },
-    "waiting": [
-     {
-      "kind": "owed:reminders",
-      "since_us": 10000000
-     }
-    ]
+    "waiting": []
    }
   },
   "19": {
@@ -313,12 +291,7 @@
      "stand": "standing",
      "share": 100
     },
-    "waiting": [
-     {
-      "kind": "owed:reminders",
-      "since_us": 10000000
-     }
-    ]
+    "waiting": []
    }
   },
   "33": {

@@ -26,6 +26,7 @@ fn face_lost() -> Inputs {
 }
 
 static NOBODY: OnTrack = OnTrack {
+    unlike: Vec::new(),
     track: None,
     in_view: Vec::new(),
     whose: None,

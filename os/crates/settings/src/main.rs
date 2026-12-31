@@ -150,7 +150,7 @@ fn run() -> Result<bool, String> {
         // The same hardened bounded reader used by Records. A malformed or
         // unsafe declaration is rejected before the store is opened.
         let catalog: Catalog =
-            pai_records::json_file::read(&catalog, MAX_STATE_BYTES).map_err(|e| e.to_string())?;
+            pai_settings::json_file::read(&catalog, MAX_STATE_BYTES).map_err(|e| e.to_string())?;
         catalog.check()?;
         let store = FileStore::open(&dir).map_err(|e| e.to_string())?;
         let engine = Engine::open(store, catalog).map_err(|e| e.to_string())?;
@@ -204,7 +204,7 @@ fn run() -> Result<bool, String> {
         }
         "apply" => {
             let path = PathBuf::from(arguments.required("--file")?);
-            let mutation = pai_records::json_file::read(&path, MAX_REQUEST_BYTES)
+            let mutation = pai_settings::json_file::read(&path, MAX_REQUEST_BYTES)
                 .map_err(|e| e.to_string())?;
             Request::Set { mutation }
         }

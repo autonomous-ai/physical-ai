@@ -14,6 +14,10 @@ use std::time::Duration;
 
 /// How long memory is waited for, for each page: it answers from files.
 pub const WAIT: Duration = Duration::from_millis(500);
+
+/// How long each page is waited for right after a forget: it is asked beside the loop, and `pai-memory`
+/// answers nobody while it forgets, up to 1.6 s (#13080, 29 Dec).
+pub const WAIT_FORGETTING: Duration = Duration::from_secs(3);
 /// `memory/page`'s server: the reply is taken only from it, as `pai-mind` asks memory.
 pub const MEMORY: Writer = Writer::new("pai-memory.service", "pai-memory");
 /// `memory/forgot`'s one writer: a forget is taken from memory alone.
@@ -238,7 +242,7 @@ pub fn page_of(asked: &Page, answer: &serde_json::Value) -> Option<Answer> {
 
 /// Ask memory for the day's parts on `bus`, as `source`. Whatever fails is left out, and said
 /// as which page, never its words.
-pub fn ask(bus: &Bus, source: &str, log: &mut dyn FnMut(&str)) -> Day {
+pub fn ask(bus: &Bus, source: &str, within: Duration, log: &mut dyn FnMut(&str)) -> Day {
     match Client::new_private_from(
         bus,
         memory_page::SERVICE,
@@ -246,7 +250,7 @@ pub fn ask(bus: &Bus, source: &str, log: &mut dyn FnMut(&str)) -> Day {
         source,
         &[MEMORY],
     ) {
-        Ok(client) => ask_on(client, log),
+        Ok(client) => ask_on(client, within, log),
         Err(_) => {
             log("memory/page can't be asked: the opening has no day's parts");
             Day::default()
@@ -255,10 +259,10 @@ pub fn ask(bus: &Bus, source: &str, log: &mut dyn FnMut(&str)) -> Day {
 }
 
 /// [`ask`] on a client already open: a test names its server.
-pub fn ask_on(mut client: Client, log: &mut dyn FnMut(&str)) -> Day {
+pub fn ask_on(mut client: Client, within: Duration, log: &mut dyn FnMut(&str)) -> Day {
     let mut answered = true;
     let mut one = |page: Page, id: &str| -> Option<Answer> {
-        match client.call(id, &page.ask(), WAIT) {
+        match client.call(id, &page.ask(), within) {
             Ok(answer) => {
                 let got = page_of(&page, &answer);
                 if got.is_none() {
@@ -683,9 +687,9 @@ mod tests {
             .unwrap()
         };
         let mut logged = Vec::new();
-        let day = ask_on(client(), &mut |line| logged.push(line.to_owned()));
+        let day = ask_on(client(), WAIT, &mut |line| logged.push(line.to_owned()));
         // Asked again, it is answered anew: never the server's kept answer to the first ask.
-        let again = ask_on(client(), &mut |line| logged.push(line.to_owned()));
+        let again = ask_on(client(), WAIT, &mut |line| logged.push(line.to_owned()));
         let asked = memory.join().unwrap();
         let _ = std::fs::remove_dir_all(&root);
         assert_eq!(

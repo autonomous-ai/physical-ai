@@ -54,6 +54,7 @@ fn request(source: &str, priority: Priority, colour: &str, for_us: u64) -> Light
         drawn: None,
         id: None,
         cause: None,
+        gone: None,
     }
 }
 

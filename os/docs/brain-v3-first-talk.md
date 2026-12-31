@@ -2,7 +2,7 @@
 
 The page behind contract 0.212 (#12831). It adds no rule.
 
-**Today.** `pai-voice` leads setup itself: the walk (`crates/voice/src/onboarding.rs`, about 40,000 lines with its folder) keeps the steps, says fixed lines, waits by fixed times and reads answers by word lists in seven languages. Two of its steps ask the model for functions that `pai-mind` doesn't have, `setup_step` and `remember_my_face`. So since `pai-mind` answers the talk, a new lamp asks a person's name and keeps no face with it. (By reading the code; not tried on a lamp.)
+**Before the split.** In Software V2, `pai-voice` led setup itself. The walk (`crates/voice/src/onboarding.rs`, about 40,000 lines with its folder) keeps the steps, says fixed lines, waits by fixed times and reads answers by word lists in seven languages. Two of its steps ask the model for functions that `pai-mind` doesn't have, `setup_step` and `remember_my_face`. So since `pai-mind` answers the talk, a new lamp asks a person's name and keeps no face with it. (By reading the code; not tried on a lamp.)
 
 **What it becomes.** The lamp is told what it doesn't know yet, and `pai-mind` has the conversation. Nothing leads it through steps.
 

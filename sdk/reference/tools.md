@@ -119,7 +119,7 @@ Done by `pai-eyes`.
 
 For talk:
 
-Take a picture and look: the room, the desk, somebody, what they wear, do or show you.
+Take a picture and look: the room, the desk, somebody, what they wear, do or show you. The few words that go with this call are its `say`, which they hear while you look, so you write none beside it.
 
 - `say`: string. two to four words they hear meanwhile, no answer yet.
 
@@ -252,7 +252,7 @@ Hand over a skill, or longer work: research, writing, code.
 
 ## `status`
 
-Done by `pai-services`, `pai-tasks`, `pai-control`, `pai-voice`.
+Done by `pai-services`, `pai-tasks`, `pai-control`.
 
 For talk and thinking:
 
@@ -296,9 +296,9 @@ Ask the person who gave you this work something only they can tell you: a choice
 
 ## `set_setting`
 
-Done by `pai-voice`, `pai-control`, `pai-tasks`, `pai-eyes`.
+Done by `pai-control`, `pai-tasks`, `pai-eyes`.
 
 Change one of your settings. Only when asked.
 
 - `name`: `volume`, `language`, `voice`, `speech_speed`, `usage_reports`, `watching_desk`, `quiet_at_night`, `work_goes_to`, `tell_others_i_was_here`, `ask_my_name`.
-- `value`: string or integer. volume: louder or quieter for a step, 0 to 100 when they say a number, mute or unmute. language: what you hear and speak from then on, by its name. voice: its name. speech_speed: slow, normal or fast. usage_reports: off; back on is done in the app. watching_desk: on or off; off when they don't want to be looked at or watched, as your camera stays on when you only turn your head away. quiet_at_night: two times as 22:00-07:00, when your light and voice stay low and you don't speak first; or off. work_goes_to, who does their longer work: robot, that is you, or a computer's own name, as status tells it. Of the person who said it: tell_others_i_was_here, yes or no; ask_my_name, no.
+- `value`: string or integer. volume: louder or quieter for a step, louder when they want to hear you better ("turn it up", "I can barely hear you"); 0 to 100 when they say a number; unmute; mute and 0 silence you, so only when they ask for silence, never for up. language: what you hear and speak from then on, by its name. voice: its name. speech_speed: slow, normal or fast. usage_reports: off; back on is done in the app. watching_desk: on or off; off when they don't want to be looked at or watched, as your camera stays on when you only turn your head away. quiet_at_night: two times as 22:00-07:00, when your light and voice stay low and you don't speak first; or off. work_goes_to, who does their longer work: robot, that is you, or a computer's own name, as status tells it. Of the person who said it: tell_others_i_was_here, yes or no; ask_my_name, no.

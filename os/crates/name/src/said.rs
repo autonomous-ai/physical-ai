@@ -58,6 +58,7 @@ impl Hearings {
             ago_ms: u32::try_from(now.saturating_duration_since(began).as_millis())
                 .unwrap_or(u32::MAX),
             rising: true,
+            greeted: None,
         })
     }
 
@@ -70,6 +71,7 @@ impl Hearings {
             ago_ms: u32::try_from(now.saturating_duration_since(began).as_millis())
                 .unwrap_or(u32::MAX),
             rising: false,
+            greeted: None,
         })
     }
 
@@ -166,6 +168,7 @@ impl Peak {
             score: self.best,
             ago_ms: u32::try_from(ago).unwrap_or(u32::MAX),
             rising,
+            greeted: None,
         }
     }
 }

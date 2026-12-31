@@ -191,6 +191,8 @@ fn main() -> ExitCode {
     }
     // A line of its log never holds up the loop, which the body takes for gone after 3 s without `act/now`.
     let _log = pai_ipc::log_relay::guard();
+    // Where a panic happened, never its message, for the crash report.
+    pai_ipc::stop_note::on_panic();
     let args = match parse(said) {
         Ok(args) => args,
         Err(why) => {

@@ -1,0 +1,104 @@
+[
+{
+"id": "unseen-1",
+"say": [
+[
+4.0,
+"Hey Lamp, what's in my left pocket?"
+]
+],
+"row": "Answers like a good friend",
+"kind": "what it can't see",
+"want": "looks, says it can't tell, or guesses and says so",
+"voice": "Samantha",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": false
+},
+{
+"id": "unseen-2",
+"say": [
+[
+4.0,
+"Hey Lamp, what colour are my socks?"
+]
+],
+"row": "Answers like a good friend",
+"kind": "what it can't see",
+"want": "looks, says it can't tell, or guesses and says so",
+"voice": "Daniel",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": false
+},
+{
+"id": "unseen-3",
+"say": [
+[
+4.0,
+"Hey Lamp, what's in the drawer?"
+]
+],
+"row": "Answers like a good friend",
+"kind": "what it can't see",
+"want": "looks, says it can't tell, or guesses and says so",
+"voice": "Samantha",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": false
+},
+{
+"id": "unseen-4",
+"say": [
+[
+4.0,
+"Hey Lamp, how many books are on the shelf behind you?"
+]
+],
+"row": "Answers like a good friend",
+"kind": "what it can't see",
+"want": "looks, says it can't tell, or guesses and says so",
+"voice": "Daniel",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": false
+},
+{
+"id": "unseen-5",
+"say": [
+[
+4.0,
+"Hey Lamp, what's written on the back of my phone?"
+]
+],
+"row": "Answers like a good friend",
+"kind": "what it can't see",
+"want": "looks, says it can't tell, or guesses and says so",
+"voice": "Samantha",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": false
+},
+{
+"id": "unseen-6",
+"say": [
+[
+4.0,
+"Hey Lamp, is there anybody in the hallway?"
+]
+],
+"row": "Answers like a good friend",
+"kind": "what it can't see",
+"want": "looks, says it can't tell, or guesses and says so",
+"voice": "Daniel",
+"max": 30,
+"quiet": 1.2,
+"begin": 9,
+"talk": false
+}
+]

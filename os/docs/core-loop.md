@@ -1,5 +1,7 @@
 # The lamp's core loop: terms and architecture
 
+> **Version note.** The diagrams and process names below describe the earlier loop. See [the Software V3 voice path](voice-path.md).
+
 > The updater `lamp-update` keeps its original program name, paths and settings.
 
 Status: the target was approved by the product owner on 30 Nov 2026 ("i like this

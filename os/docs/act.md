@@ -14,6 +14,8 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
 
 ## On the lamp
 
+To make an act, from a video to viewers who aren't told its name: [the acts' own page](../acts/README.md).
+
 - **The library of acts** (contract 0.197). An act is one Python file, `acts/NAME.py`: an async function of the
   same name whose docstring's first line says what it shows. `kind: act` with that name plays it; a name no file
   has is refused, `unknown_act`. `act/library` says every name with its line, read from the files, told as
