@@ -1,0 +1,13 @@
+"""make.py NAME SOURCE [FROM TO] : a film as the test lamp's stand-in for its camera takes it: 1280x720 JPEGs one behind the other, where each begins, and what it is."""
+import sys,os,subprocess,json,struct,re
+name,src=sys.argv[1:3]; a,b=(float(x) for x in sys.argv[3:5]) if len(sys.argv)>4 else (0,None); os.makedirs(name,exist_ok=True); FPS=12
+c=['nice','-n','10','ffmpeg','-v','error','-y','-ss',str(a),'-i',src]+(['-t',str(b-a)] if b else [])+['-an','-vf',f'fps={FPS},scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720','-pix_fmt','yuvj420p','-q:v','5','-f','mjpeg',name+'/film.mjpeg']
+subprocess.run(c,check=True); d=open(name+'/film.mjpeg','rb').read(); at=[]; i=0
+while True:
+    s=d.find(b'\xff\xd8',i); 
+    if s<0: break
+    e=d.find(b'\xff\xd9',s); assert e>0; at.append(s); i=e+2
+    assert s==(at and s) and (len(at)<2 or True)
+ends=at[1:]+[i]; assert all(d[x-2:x]==b'\xff\xd9' for x in ends),'a picture without its end'
+open(name+'/film.idx','wb').write(struct.pack(f'<{len(at)+1}Q',*at,i)); json.dump({'film':name,'fps':FPS,'pictures':len(at),'seconds':len(at)/FPS,'from_s':a,'lead_s':20},open(name+'/film.json','w'))
+print(name,len(at),'pictures',round(len(d)/1e6),'MB',round(max(y-x for x,y in zip(at,ends))/1e3),'KB at most')
