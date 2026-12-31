@@ -69,10 +69,10 @@ fn on_a_scenes_clock_the_line_and_what_is_said_are_the_scenes() {
     let bus_root = root.join("b");
     let bus = clock.bus(&bus_root).unwrap();
     let mut said = bus.subscribe_typed(TOPIC, "observer", TYPE).unwrap();
-    let mut voice = bus
-        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
+    let mut world = bus
+        .publisher_declared(WorldState::TOPIC, &WorldState::declaration(), "lamp_world")
         .unwrap();
-    voice.stamp_monotonic_clock();
+    world.stamp_monotonic_clock();
     let stop = Arc::new(AtomicBool::new(false));
     let watcher = watch(
         &bus_root,
@@ -90,7 +90,10 @@ fn on_a_scenes_clock_the_line_and_what_is_said_are_the_scenes() {
         assert!(std::time::Instant::now() < deadline, "{heard_at:?}");
         at_us += 100_000;
         tick(at_us);
-        voice.publish_json(at_us, &heard("l-1", None)).unwrap();
+        let mut step = serde_json::to_value(heard("l-1", None)).unwrap();
+        (step["n"], step["at_us"], step["boot"]) = (json!(at_us), json!(at_us), json!("ear-1"));
+        let state = json!({"signals": {"steps": {"lines": [step]}}});
+        world.publish_json(at_us, &state).unwrap();
         while let Some(message) = said.recv(Duration::from_millis(30)).unwrap() {
             let ahead: MemoryAhead = message.parse().unwrap();
             assert_eq!(message.header.clock.as_deref(), Some(BOOT));
@@ -342,10 +345,9 @@ fn it_is_handed_over_only_while_the_eyes_still_know_the_same_person() {
     );
 }
 
-/// Each line that opens, by its own topic and by the world: both the same, the world a little later; one that only one of them tells of is said. What the
-/// world still has from before is no opening.
+/// Each line that opens, out of what the world tells. What it still has from before is no opening.
 #[test]
-fn the_world_tells_of_each_line_as_its_own_topic_does() {
+fn each_line_is_taken_once_from_the_world() {
     let root = PathBuf::from(format!("/tmp/pmw-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
@@ -374,20 +376,5 @@ fn the_world_tells_of_each_line_as_its_own_topic_does() {
     assert_eq!(says(&[old, one.clone()]), ["l-1"]);
     assert_eq!(says(&[one, two]), ["l-2"], "each once");
 
-    let mut beside = Beside::default();
-    assert!(beside.opened("l-1", false, 10_000).is_none());
-    let same = beside.opened("l-1", true, 33_000).unwrap();
-    assert!(
-        same.contains("1 the same by both, 0 by one alone, the world at most 23 ms behind"),
-        "{same}"
-    );
-    beside.opened("l-2", true, 40_000);
-    assert!(beside.left(50_000).is_none(), "the other may still come");
-    let left = beside.left(40_001 + 3_000_000).unwrap();
-    assert!(
-        left.contains("1 by one alone") && left.contains("1 of them by the world alone"),
-        "{left}"
-    );
-    assert!(beside.left(9_000_000).is_none(), "said once");
     let _ = std::fs::remove_dir_all(&root);
 }

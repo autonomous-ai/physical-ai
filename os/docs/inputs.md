@@ -19,7 +19,6 @@ A new one that is taken twice turns the check red (`inputs.py --check`), and so 
 | `pai-body` | 20 | yes | 1 | 10 |
 | `pai-expression` | 19 | yes | 1 | 7 |
 | `pai-hear` | 13 | yes | 1 | 6 |
-| `pai-memory` | 3 | yes | 1 | 0 |
 | `pai-schedule` | 1 | – | 1 | 0 |
 | `pai-selftest` | 15 | – | 0 | 11 |
 | `pai-gate` | 14 | – | 0 | 10 |
@@ -41,7 +40,8 @@ A new one that is taken twice turns the check red (`inputs.py --check`), and so 
 | `pai-attention` | 1 | yes | 0 | 0 |
 | `pai-bus` | 1 | – | 0 | 0 |
 | `pai-health` | 4 | – | 0 | 0 |
-| **all** |  |  | **67** | **204** |
+| `pai-memory` | 2 | yes | 0 | 0 |
+| **all** |  |  | **66** | **204** |
 
 Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-apps-manage`, `lamp-update`, `pai-bridge`.
 
@@ -70,7 +70,6 @@ Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-
 |  | `pai-hear` | `setup/language` |
 |  | `pai-skills` | `character/energy` `setup/language` |
 |  | `pai-thought` | `setup/character` `setup/language` |
-| a line has begun, and by whom: `signals.line` has it whole (Hearing builds it, if Sounds says yes) | `pai-memory` | `hearing/line` |
 | a fact, out of `signals.steps`: the judge goes by the world, the talk itself still by this, whether somebody has just begun to speak | `pai-mind` | `hearing/turn` |
 | a fact, out of the parts `known/<id>` and `today`, whose number says when it is new | `pai-mind` | `memory/pages` `memory/people/<person>` `memory/today` `memory/week` |
 |  | `pai-thought` | `memory/pages` `memory/people/<person>` |
