@@ -80,6 +80,7 @@ Only `happened` and `signals` hold words: `signals` has the line somebody is say
 | `look/found` | event | `pai-thought` |
 | `memory/forgot` | – | `pai-memory` |
 | `memory/forgot_one` | – | `pai-memory` |
+| `memory/pages` | kept | `pai-memory` |
 | `mind/decision` | event | `pai-mind` |
 | `mind/state` | kept | `pai-thought` |
 | `name/heard` | – | `pai-name` |
