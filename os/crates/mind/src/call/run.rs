@@ -748,8 +748,8 @@ impl Asking {
         true
     }
 
-    /// Asks which words of `line` whoever called the lamp in it said, as others speak on beside them.
-    fn ask_whose_words(&self, line: &HearingLine, questions: &Questions) -> bool {
+    /// Asks which words of `line` whoever called the lamp in it said, as others speak on beside them. No word has been added to them for `still`.
+    fn ask_whose_words(&self, line: &HearingLine, still: Duration, questions: &Questions) -> bool {
         let (Some(until_us), Some(words), Some(name)) =
             (line.until_us, line.words.clone(), line.name_in_line)
         else {
@@ -760,11 +760,12 @@ impl Asking {
         self.runtime.spawn(async move {
             let began = Instant::now();
             let words: Vec<&str> = words.split_whitespace().collect();
-            let said = for_me::caller_words(&*model, &words, name).await;
+            let said = for_me::caller_words(&*model, &words, name, still).await;
             // How many words, never which.
             eprintln!(
-                "pai-call: line {line}, {} words in the line beside others: {} (asked, {} ms)",
+                "pai-call: line {line}, {} words in the line beside others, as they are for {} s: {} (asked, {} ms)",
                 words.len(),
+                still.as_secs(),
                 match &said {
                     Ok(Some((from, to))) => format!("{} are theirs", to - from),
                     Ok(None) => "they may go on".to_owned(),
@@ -1639,8 +1640,8 @@ pub fn serve(
                 })
         });
         questions.close(&mut call, reach.1, now_us);
-        for line in call.whose_words_to_ask() {
-            if !asking.is_some_and(|asking| asking.ask_whose_words(&line, &questions)) {
+        for (line, still) in call.whose_words_to_ask() {
+            if !asking.is_some_and(|asking| asking.ask_whose_words(&line, still, &questions)) {
                 let nobody = Err(NoAnswer("nobody to ask".into()));
                 let until_us = line.until_us.unwrap_or(now_us);
                 let _ = pauses.publish_json(now_us, &whose(line.line, until_us, nobody, now_us));

@@ -311,7 +311,8 @@ goes to the voice on `call/pause`: the line ends there, or stays open. Until tha
 `asked`, at once and each half second, and the line waits for it. Of words said to nobody here "no" isn't said: how it sounded decides. In a talk with the lamp that is open without this line too (`turn.talk_without_it`, contract 0.560) half a sentence said "to a person" is held all the same:
 the judge gave away the first half of a second question in 7 of 13 that were cut in the middle (29 Dec, #13165), so the whole of it is what counts. To nobody, by a radio or on the phone holds nothing, nor does anything with no talk open. It says "another" where a radio, or
 somebody who talks to others, has spoken on after whoever called: the voice is told "no" with `others_follow`, and has the
-caller's words cut out ([pai-hear.md](pai-hear.md), contract 0.450). That is said only of a line which is the lamp's, called or by its words
+caller's words cut out ([pai-hear.md](pai-hear.md), contract 0.450). Each time it is asked whose words they are, it is told for how long no word has been
+added while somebody spoke on: "Hey Lamp" just said and the same said twenty seconds ago were the same ask to the letter, and somebody was answered after 29.5 s (31 December). That is said only of a line which is the lamp's, called or by its words
 at that pause; where this is known only after it, it is said then. From then on it is asked whether they had finished by
 their own words alone, those of the pause before the others, and told how long they themselves have been silent; the others' half a sentence is no
 longer judged, and nobody is told that the model had said "middle" of it. Asked about all of it, a model said "no" 23 times while somebody waited 19.7 s

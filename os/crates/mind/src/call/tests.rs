@@ -2282,11 +2282,27 @@ fn words_since_the_name_call_no_line_that_was_open_before_it() {
     call.words(&heard, 107 * S);
     assert!(take(&mut call, 107 * S).is_empty());
     assert!(call.pauses_to_ask().is_empty());
-    assert_eq!(call.whose_words_to_ask(), [heard]);
+    assert_eq!(call.whose_words_to_ask(), [(heard.clone(), Duration::ZERO)]);
+    // Asked again with the same words, it is known for how long nothing came; also where the reader writes a mark otherwise. A new word begins it anew.
+    for (words, at_us, still) in [
+        ("Hey Lamp, who wrote Hamlet? for a third day", 109 * S, 2),
+        ("Hey Lamp who wrote Hamlet, for a third day", 115 * S, 8),
+        ("Hey Lamp, who wrote Hamlet? for a third day in", 117 * S, 0),
+        ("Hey Lamp, who wrote Hamlet? for a third day in", 120 * S, 3),
+    ] {
+        let again = HearingLine {
+            words: Some(words.into()),
+            until_us: Some(at_us),
+            ..heard.clone()
+        };
+        call.words(&again, at_us);
+        let asked = call.whose_words_to_ask();
+        assert_eq!(asked, [(again, Duration::from_secs(still))], "{words}");
+    }
     // Over, with a radio's words, it is a radio's.
-    words(&mut call, "l-1", "the oil price fell", 108 * S);
+    words(&mut call, "l-1", "the oil price fell", 121 * S);
     assert!(
-        !take(&mut call, 108 * S)
+        !take(&mut call, 121 * S)
             .iter()
             .any(|verdict| verdict.called.open)
     );

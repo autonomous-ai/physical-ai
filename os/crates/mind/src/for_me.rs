@@ -1241,11 +1241,13 @@ pub async fn finished_by_now(
 
 /// The caller's words in the exact reading hearing kept to cut. None while
 /// the caller may still be speaking. With no other words behind them they are theirs up to the last: hearing knows whether
-/// somebody goes on whom it can't make out.
+/// somebody goes on whom it can't make out. `still`: for how long no word has been added. Without it a name said just now and one said
+/// twenty seconds ago were the very same ask, and somebody waited 29.5 s for "they may go on", eleven times over (31 December).
 pub async fn caller_words(
     model: &dyn Model,
     words: &[&str],
     position: pai_msgs::NameInLine,
+    still: Duration,
 ) -> Result<Option<(u16, u16)>, NoAnswer> {
     #[derive(Deserialize)]
     struct Answer {
@@ -1270,13 +1272,21 @@ pub async fn caller_words(
         ),
         _ => format!("the latest voice is {}", voice(position.after_other)),
     };
-    let heard = format!(
+    let mut heard = format!(
         "Your name sounded near word {} (counting from one), {}.\nCompared with the caller, the first voice is {} and {compared}.\nHeard: {}",
         at + 1,
         quoted(word),
         voice(position.before_other),
         quoted(&words.join(" "))
     );
+    let still = still.as_secs();
+    if still > 0 {
+        let seconds = if still == 1 { "second" } else { "seconds" };
+        let _ = write!(
+            heard,
+            "\nNo word has been added for {still} {seconds}, while somebody spoke on."
+        );
+    }
     let ask =
         Ask::line(CALLER_WORDS.trim_end(), &heard, Vec::new()).of("whose words they are", 500);
     let mut pieces = model.ask(ask);
@@ -1309,12 +1319,14 @@ pub async fn caller_words(
     Ok(u16::try_from(from).ok().zip(u16::try_from(to).ok()))
 }
 
+/// A word by its letters and figures alone.
+pub(crate) fn bare(word: &str) -> String {
+    let kept = word.chars().filter(|c| c.is_alphanumeric());
+    kept.flat_map(char::to_lowercase).collect()
+}
+
 /// Where the `copied` words stand in `words`, by their letters and figures alone.
 fn where_they_stand(copied: &str, words: &[&str], name: usize) -> Result<(usize, usize), NoAnswer> {
-    let bare = |word: &str| -> String {
-        let kept = word.chars().filter(|c| c.is_alphanumeric());
-        kept.flat_map(char::to_lowercase).collect()
-    };
     let copied: Vec<String> = copied.split_whitespace().map(bare).collect();
     let copied: Vec<&String> = copied.iter().filter(|word| !word.is_empty()).collect();
     // A mark that stands alone among them is nobody's word.
@@ -1533,7 +1545,7 @@ mod tests {
             ("", Err("other words")),
         ] {
             let model = Scripted::new(vec![Turn::says(&[&said(copied, true)])]);
-            let answer = caller_words(&*model, &words, name).await;
+            let answer = caller_words(&*model, &words, name, Duration::ZERO).await;
             let theirs = theirs.map_err(|why: &str| NoAnswer(why.into()));
             assert_eq!(answer, theirs, "{copied}");
         }
@@ -1551,10 +1563,18 @@ mod tests {
         ] {
             let model = Scripted::new(vec![Turn::says(&[text])]);
             let theirs = theirs.map_err(|why: &str| NoAnswer(why.into()));
-            assert_eq!(caller_words(&*model, &words, name).await, theirs, "{text}");
+            assert_eq!(
+                caller_words(&*model, &words, name, Duration::ZERO).await,
+                theirs,
+                "{text}"
+            );
         }
         let cut = Scripted::new(vec![Turn::says(&["Hey Lamp,"]).ending(End::Failed)]);
-        assert!(caller_words(&*cut, &words, name).await.is_err());
+        assert!(
+            caller_words(&*cut, &words, name, Duration::ZERO)
+                .await
+                .is_err()
+        );
     }
 
     /// The comparison is evidence even when only one voice was identified.
@@ -1578,7 +1598,7 @@ mod tests {
                 let answer =
                     serde_json::json!({"theirs":"What's the weather, hey Lamp?", "finished":true});
                 let model = Scripted::new(vec![Turn::says(&[&answer.to_string()])]);
-                let found = caller_words(&*model, &words, name).await;
+                let found = caller_words(&*model, &words, name, Duration::ZERO).await;
                 assert_eq!(found, Ok(Some((1, 6))));
                 let asked = model.asked();
                 assert_eq!(asked.len(), 1);
@@ -1612,12 +1632,52 @@ mod tests {
                 after_words: of,
             };
             let model = Scripted::new(vec![Turn::says(&[r#"{"theirs":"","finished":false}"#])]);
-            assert_eq!(caller_words(&*model, &words, name).await, Ok(None));
+            assert_eq!(
+                caller_words(&*model, &words, name, Duration::ZERO).await,
+                Ok(None)
+            );
             assert!(
                 model.asked()[0].words.contains(told),
                 "{}",
                 model.asked()[0].words
             );
+        }
+    }
+
+    /// "Hey Lamp" just said, and the same said a while ago: only by the time told are they two asks.
+    #[tokio::test]
+    async fn for_how_long_no_word_has_been_added_is_told() {
+        let name = pai_msgs::NameInLine {
+            word: 1,
+            before_other: None,
+            after_other: None,
+            after_words: None,
+        };
+        for (still_ms, told) in [
+            (0, None),
+            (900, None),
+            (
+                1_200,
+                Some("No word has been added for 1 second, while somebody spoke on."),
+            ),
+            (
+                6_900,
+                Some("No word has been added for 6 seconds, while somebody spoke on."),
+            ),
+        ] {
+            let model = Scripted::new(vec![Turn::says(&[
+                r#"{"theirs":"Hey Lamp.","finished":true}"#,
+            ])]);
+            let still = Duration::from_millis(still_ms);
+            let found = caller_words(&*model, &["Hey", "Lamp."], name, still).await;
+            assert_eq!(found, Ok(Some((0, 2))));
+            let asked = &model.asked()[0].words;
+            assert_eq!(
+                asked.contains("No word has been added"),
+                told.is_some(),
+                "{asked}"
+            );
+            assert!(told.is_none_or(|told| asked.ends_with(told)), "{asked}");
         }
     }
 
@@ -1654,7 +1714,10 @@ mod tests {
             let words: Vec<_> = text.split_whitespace().collect();
             let answer = serde_json::json!({"theirs":copy, "finished":finished});
             let model = Scripted::new(vec![Turn::says(&[&answer.to_string()])]);
-            assert_eq!(caller_words(&*model, &words, name).await, result);
+            assert_eq!(
+                caller_words(&*model, &words, name, Duration::ZERO).await,
+                result
+            );
         }
     }
 

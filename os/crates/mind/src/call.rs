@@ -397,6 +397,8 @@ struct Line {
     at_the_sound: Option<String>,
     /// The newest sound of its name that those words came behind.
     sounded_us: Option<u64>,
+    /// The words told last as somebody spoke on beside whoever called, and since when they stand so.
+    stands: Option<(String, u64)>,
     /// Its words so far were said to somebody else, as was told last ([`Call::to_others`]).
     to_others: bool,
     /// The line as it was over, with its words: until it is settled, or, where only the model called it, until its better
@@ -563,8 +565,9 @@ pub struct Call {
     to_ask: Vec<String>,
     /// Lines whose pause to ask it about.
     pauses: Vec<String>,
-    /// Lines in which the lamp was called while somebody else spoke on, not yet asked about.
-    beside: Vec<HearingLine>,
+    /// Lines in which the lamp was called while somebody else spoke on, not yet asked about, each with for how long its words
+    /// have stood as they are.
+    beside: Vec<(HearingLine, Duration)>,
     /// Those read better since they were asked about.
     better: Vec<String>,
     /// No talk with the lamp is open, as the room said at the pause last asked about.
@@ -619,6 +622,7 @@ impl Call {
             for_it_so_far: false,
             at_the_sound: None,
             sounded_us: None,
+            stands: None,
             to_others: false,
             over: None,
             better_comes: false,
@@ -726,8 +730,8 @@ impl Call {
     }
 
     /// The open lines in which the lamp was called while somebody else spoke on, as they came, to ask the model whose words
-    /// are whose. Drained.
-    pub fn whose_words_to_ask(&mut self) -> Vec<HearingLine> {
+    /// are whose, and for how long no word has been added to them. Drained.
+    pub fn whose_words_to_ask(&mut self) -> Vec<(HearingLine, Duration)> {
         std::mem::take(&mut self.beside)
     }
 
@@ -885,11 +889,12 @@ impl Call {
     /// says that they are quiet still and it was another voice that spoke: a radio's.
     /// The one told last is the line's newest, though it be an earlier moment: beside a radio, what the
     /// asker said is told alone once their voice is gone, which can be before the line's last quiet.
-    fn paused(&mut self, heard: &HearingLine) {
+    fn paused(&mut self, heard: &HearingLine, now_us: u64) {
         // They open with the name, but the line is whoever's was speaking before it.
         if heard.since_name {
             self.turn(&heard.line, TurnState::Speaking, heard.start_us);
-            self.beside.push(heard.clone());
+            let still = self.stands(heard, now_us);
+            self.beside.push((heard.clone(), still));
             return;
         }
         self.opens_so_far(heard);
@@ -1082,6 +1087,25 @@ impl Call {
             line.name_read = opening.written && line.asks_behind_name;
             line.opens(opening);
         }
+    }
+
+    /// For how long the words of `heard` have stood as they are, while somebody spoke on beside whoever called: from when they were first
+    /// told so, not from the last word, as the reader is behind the voice and what it hasn't read yet isn't silence.
+    fn stands(&mut self, heard: &HearingLine, now_us: u64) -> Duration {
+        let Some(line) = self.lines.iter_mut().find(|line| line.id == heard.line) else {
+            return Duration::ZERO;
+        };
+        // By their letters and figures: a reader may write the same words with another mark.
+        let words = heard
+            .words
+            .as_deref()
+            .unwrap_or_default()
+            .split_whitespace();
+        let words: Vec<_> = words.map(crate::for_me::bare).collect();
+        let words = words.join(" ");
+        let known = line.stands.take().filter(|(known, _)| *known == words);
+        let (_, since_us) = line.stands.insert(known.unwrap_or((words, now_us)));
+        Duration::from_micros(now_us.saturating_sub(*since_us))
     }
 
     /// `heard`, a line still open, has new words, and they speak on.
@@ -1960,7 +1984,7 @@ impl Call {
         room: impl FnOnce(Sounds) -> Option<Room>,
     ) {
         if !heard.r#final {
-            self.paused(heard);
+            self.paused(heard, now_us);
             self.stops_at_a_pause(heard, now_us);
             let line = self.lines.iter_mut().find(|line| line.id == heard.line);
             if let Some(line) = line.filter(|_| heard.words.is_some()) {
