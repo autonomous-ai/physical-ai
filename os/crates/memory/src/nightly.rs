@@ -10,11 +10,12 @@
 //! person's own records count, a pattern needs two days, supersession keeps
 //! history, a plan expires 14 days after its latest source, an appointment
 //! closes after its day, the profile is at most 60 lines and 2 KiB, and one
-//! night changes at most a quarter of it (at least one line). What differs
-//! is the commit unit: Tiers applied a night whole or not at all, so one
-//! bad item threw the night away; here each item is checked alone, a bad
-//! one is dropped and counted by reason, and the good ones commit
-//! (`nightly_apply`).
+//! night changes at most a quarter of it. What differs is the commit unit:
+//! Tiers applied a night whole or not at all, so one bad item threw the
+//! night away; here each item is checked alone, a bad one is dropped and
+//! counted by reason, and the good ones commit (`nightly_apply`). The
+//! quarter differs too: here it is at least one line while the profile has
+//! any, which Tiers' strict quarter is not.
 //!
 //! Items are `entries` rows (`kind='observation'`, a category of
 //! [`KINDS`]), so search, provenance, replacements, forgetting and secure
