@@ -38,11 +38,13 @@ fn word(input: Input, at: u64) -> (&'static str, Value) {
             json!({"pm1_0": null, "pm2_5": null, "pm4_0": null, "pm10": null, "humidity": 40.0,
             "temperature": 24.0, "co2_ppm": 600, "feel": "fresh"}),
         ),
+        Input::HearingHeard => ("hear", json!({"until_us": at})),
         other => unreachable!("{other:?}"),
     }
 }
 
-const SOURCES: [Input; 11] = [
+const SOURCES: [Input; 12] = [
+    Input::HearingHeard,
     Input::Faces,
     Input::Familiar,
     Input::Presence,
@@ -85,6 +87,16 @@ fn hangs_on(input: Input) -> (&'static [&'static str], Option<u64>) {
         Input::Sound => (
             &["someone_talking", "voices_recent", "turn", "heard"],
             Some(3 * S),
+        ),
+        Input::HearingHeard => (
+            &[
+                "someone_talking",
+                "voices_recent",
+                "turn",
+                "heard",
+                "conversation_open",
+            ],
+            Some(S),
         ),
         Input::Hands => (&["touch"], Some(3 * S)),
         Input::Tasks => (&["tasks_running"], None),
