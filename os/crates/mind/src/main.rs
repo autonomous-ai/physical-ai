@@ -223,6 +223,9 @@ fn run(args: Args) -> Result<(), String> {
         pai_ipc::world_parts::Me::beside(&bus, "mind_me", pai_mind::bus_door::SOURCE, &[], log)
             .map_err(|error| eprintln!("pai-mind: who it is, by the world: {error}"))
     };
+    // Memory's pages by the world too (contract 0.609), beside memory's own for one build: those still decide.
+    let pages = pai_mind::pages_beside::Beside::begin(&bus, |line| eprintln!("pai-mind: {line}"))
+        .map_err(|error| eprintln!("pai-mind: memory's pages, by the world: {error}"));
     let before = pai_mind::bus_door::talk_before(&bus);
     let harm_lines =
         pai_mind::aloud::harm_lines(&bus).map_err(|error| format!("hearing/line: {error}"))?;
@@ -253,7 +256,11 @@ fn run(args: Args) -> Result<(), String> {
     let tasks = pai_mind::tasks::ActTasks::new(asks.clone(), Arc::clone(&outcomes));
     let mind = Mind::with_tasks(
         model,
-        Arc::new(BusSenses::reading(bus.clone(), asks.clone()).with_me(me.ok())),
+        Arc::new(
+            BusSenses::reading(bus.clone(), asks.clone())
+                .with_me(me.ok())
+                .with_pages_beside(pages.ok()),
+        ),
         decisions,
         Arc::new(BusActors::with_outcomes(asks.clone(), outcomes).with_skills(args.skills.clone())),
         Arc::new(tasks),
