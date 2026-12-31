@@ -125,8 +125,8 @@ stays at its lowest as they fall silent, until the sign ends: it would else
 light up whole just as nobody speaks any more.
 
 **While it isn't known whom a line is for**, the lamp shows that it hears somebody (`hears`), and no more: one pixel at the
-very foot of the light that stands goes out softly as they speak, and one on each side of it goes down with it, and out as they are louder. It comes back
-as they fall silent. No pixel gives more than that light, whoever's it is, and the ring as a whole gives more than nine
+very foot of the light that stands goes out softly as they speak, and one on each side of it goes down with it, further as they are louder. It comes back
+as they fall silent, within about half a second. No pixel gives more than that light, whoever's it is, and the ring as a whole gives more than nine
 tenths of it, as somebody may read by it; and it goes with their phrases and not with each syllable, since most
 lines beside a lamp are for somebody else. `pai-expression` asks for it (cause `hears`) from the line's beginning, whoever says it, until `call/verdict` settles it.
 It is no light and no act: `light/show` has its claim in a field of its own, `hears`, beside the light that stands, and its end is told

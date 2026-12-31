@@ -246,7 +246,7 @@ const LEVEL_RISE_US: f32 = 20_000.0;
 const LEVEL_FALL_US: f32 = 170_000.0;
 /// The foot of the ring goes with the phrases of a line, not with its syllables: people talk to each other beside the lamp for hours.
 const FOOT_OPENS_US: f32 = 80_000.0;
-const FOOT_CLOSES_US: f32 = 600_000.0;
+const FOOT_CLOSES_US: f32 = 250_000.0;
 /// How long the face takes to close and open again after a turn it let go.
 const LET_GO_US: u64 = 900_000;
 
@@ -1505,13 +1505,13 @@ fn listens(angle: f32, level: f32) -> f32 {
 }
 
 /// How much of its light the pixel at `angle` from the top gives while the lamp hears somebody and doesn't know yet whom
-/// their line is for: at the very foot of the ring one pixel goes out as they speak, and one on each side goes down with it, and
-/// out as they are louder. Somebody may read by this light, so the whole ring gives nearly what it gave, and no pixel ever gives more. In
+/// their line is for: at the very foot of the ring one pixel goes out as they speak, and one on each side goes down with it, further
+/// as they are louder. Somebody may read by this light, so the whole ring gives nearly what it gave, and no pixel ever gives more. In
 /// silence it is the light as it stands: the sign comes and goes by itself. The foot goes out and is not only dimmed for
 /// the reason [`listens`] gives.
 fn hears(angle: f32, foot: f32) -> f32 {
     let from_bottom = (angle - PI).abs() / TAU * PIXEL_COUNT as f32;
-    1.0 - ((1.8 * foot - from_bottom) / 0.6).clamp(0.0, 1.0)
+    1.0 - ((1.6 * foot - from_bottom) / 1.1).clamp(0.0, 1.0)
 }
 
 /// The wanted colour of one pixel, each channel as a share of the ceiling.
@@ -1921,6 +1921,7 @@ mod tests {
                 let mut moved = [false; PIXEL_COUNT];
                 let (mut half_us, mut out_us, mut least, mut whole) = (None, None, 1.0f32, 0.0f32);
                 let mut feet: Vec<f32> = Vec::new();
+                let mut swings = 0;
                 for at_us in (0..70_000_000).step_by(FRAME as usize) {
                     // A second in which nobody says how loud, a minute of talk, and nine seconds after it.
                     let said = (1_000_000..61_000_000).contains(&at_us);
@@ -1942,6 +1943,7 @@ mod tests {
                     whole += if said { share / 2_400.0 } else { 0.0 };
                     let foot = of(&is[PIXEL_COUNT / 2]) as f32 / of(&was[PIXEL_COUNT / 2]) as f32;
                     feet.push(foot);
+                    swings = swings.max(hears.swings.len());
                     let since = at_us.saturating_sub(1_000_000);
                     if foot <= 0.5 {
                         half_us.get_or_insert(since);
@@ -1978,7 +1980,10 @@ mod tests {
                 assert!(moved[PIXEL_COUNT / 2] && !moved[0] && many <= 5, "{many}");
                 assert!(least > 0.9, "{colour} {level}: {least}");
                 assert!(half_us.is_some_and(|us| us <= 200_000), "{half_us:?}");
-                assert_eq!(hears.swings.len(), stands.swings.len(), "no flash");
+                assert!(
+                    swings < 2,
+                    "{colour} {level}: a flash is two swings in a second"
+                );
             }
         }
     }
