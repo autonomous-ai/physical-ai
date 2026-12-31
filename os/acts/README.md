@@ -215,7 +215,7 @@ An animation designer made these recordings. `os/acts/acts/NAME.py` plays `os/ac
 
 `acknowledge` `confused` `curious` `excited` `fear` `goodbye` `greeting` `happy_wiggle` `headshake` `laugh` `listening` `music_chill` `music_classical` `music_groove` `music_hiphop` `music_hype` `music_jazz` `music_rock` `music_waltz` `nod` `playful` `sad` `scanning` `shock` `shy` `sleepy` `stretching` `sway`
 
-`sway` plays the recording called `idle`. `dance_long` is three of them in a row, for when somebody asks for a long dance.
+`sway` plays the recording called `idle`. `dance_long` is no recording: it is one dance in three parts of its own, for when somebody asks for a long dance.
 
 Five acts use sound alone. `whisper` and `drowsy` are ways to speak, `hm`, `waking` and `falling_asleep` are sounds.
 
