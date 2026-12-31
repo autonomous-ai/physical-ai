@@ -253,11 +253,12 @@ impl List {
             .any(|told| told.kind == kind && told.r#ref.as_deref() == Some(of))
     }
 
-    /// Whether the line `of` stands there with just these words.
-    pub(crate) fn tells_line(&self, of: &str, words: Option<&str>) -> bool {
+    /// Whether `line` stands there just as it is told: with its words, and how its second reading stands.
+    pub(crate) fn tells_line(&self, line: &HearingLine) -> bool {
         (self.entries.iter().chain(&self.new)).any(|told| {
-            told.r#ref.as_deref() == Some(of)
-                && (told.heard.as_ref()).is_some_and(|heard| heard.words.as_deref() == words)
+            told.r#ref.as_ref() == Some(&line.line)
+                && (told.heard.as_ref())
+                    .is_some_and(|heard| heard.words == line.words && heard.again == line.again)
         })
     }
 

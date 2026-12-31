@@ -889,7 +889,7 @@ fn missed(world: &mut World, missed: Missed) -> std::io::Result<()> {
             let mut seen: LineSeen = serde_json::from_value(body.clone())?;
             let mut line: HearingLine = serde_json::from_value(body)?;
             // Its better words come under the same name: only what says nothing else is known.
-            if line.check().is_ok() && !world.tells_line(&line.line, line.words.as_deref()) {
+            if line.check().is_ok() && !world.tells_line(&line) {
                 world.seen_said(&mut line, at);
                 seen.faced = line.faced;
                 world.hearing_line(&seen, at);
