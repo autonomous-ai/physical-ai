@@ -12,7 +12,7 @@ Each question asked in that hour is laid beside `world/state`'s `people[]` as it
 - "Looks" in an answer that is left out stands beside it: the program makes nothing of one unless the eyes have seen the turn, then as now. So it's no loss against today, but the PM's measure names it, and whoever judges should see it.
 - **How thin a 0 is:** the new smiles and laughs of all questions, kept or not. Of those left out without a reading, `none` had no answer (today it brings nothing either) and `unread` had one that `them.py` can't read; the times of the latter are printed, for the smile it may hide.
 - What the record can't say: a moment in which `world/state` is missing for more than five seconds. Such a question is counted apart, and with one of them there is no 0.
-- **Moments** need no question in the record, so a day before `face.rs` does too: what the eyes said in the ten seconds from each, the time in which the clock asks once. "Away" all along is one that the rule loses; with nobody near it wasn't asked before either.
+- **Moments** need no question in the record, so a day before `face.rs` does too: what the eyes said in the ten seconds from each, the time in which the clock asks once. "Away" all along is one that the rule loses; with nobody near it wasn't asked before either. That row says which: a face too small, nobody in `people[]`, or no `world/state` at all, of which nobody can say anything. Where the bus has `humans/faces/tracked`, the tallest face's part of the picture's height stands beside it (`near` begins at 14 of 100).
 It prints times and numbers and no word of an answer."""
 import argparse, bisect, datetime, json, os, pathlib, sys, tempfile  # noqa: E401
 
@@ -41,12 +41,15 @@ def shares(worlds, since, until):
     return out
 
 
-def moments(worlds, times):
-    """[(when, "lost", "asked" or "nobody near", the shares)] of the ten seconds from each"""
+def moments(worlds, times, heights=()):
+    """[(when, what the rule does, the shares, how many world/state, the tallest face in 100 of the picture or None)] of the ten seconds from each"""
     out = []
     for at in times:
         by = shares(worlds, at, at + 10_000)
-        out.append((at, "asked" if by["to"] + by["not told"] else "lost" if by["away"] else "nobody near", by))
+        views = [view.get("people") or [] for then, view in worlds if at <= then < at + 10_000]
+        tallest = max((100 * height for then, height in heights if at <= then < at + 10_000), default=None)
+        what = "asked" if by["to"] + by["not told"] else "lost" if by["away"] else "nobody can say" if not views else "too small" if any(views) else "nobody in view"
+        out.append((at, what, by, len(views), tallest))
     return out
 
 
@@ -121,12 +124,21 @@ def test():
     assert [seen(near(*turns)) for turns in ((), ("away",), ("away", None), ("away", "to"), ("away", "away"))] == [None, "away", "not told", "to", "away"]
     assert shares([(0, near("away")), (1_000, near("to")), (3_000, near()), (4_000, near("to")), (90_000, near("to"))], 0, 10**6) == {"to": 2.0, "not told": 0.0, "away": 1.0}
     worlds_ = [(n * 1_000, near("away")) for n in range(20)] + [(n * 1_000, near(None)) for n in range(20, 31)] + [(n * 1_000, near()) for n in range(31, 60)]
-    assert [what for _, what, _ in moments(worlds_, [0, 15_000, 40_000])] == ["lost", "asked", "nobody near"]
+    worlds_ += [(70_000, {"people": []})]
+    assert [(what, rows, tallest) for _, what, _, rows, tallest in moments(worlds_, [0, 15_000, 40_000, 65_000, 90_000], [(5_000, 0.25), (41_000, 0.08), (42_000, 0.05)])] == [("lost", 10, 25), ("asked", 10, None), ("too small", 10, 8), ("nobody in view", 1, None), ("nobody can say", 0, None)]
     with tempfile.TemporaryDirectory() as folder:
         name = pathlib.Path(folder) / "bus.jsonl"
         name.write_text("".join(json.dumps({"t": "world/state", "at": at, "b": body}) + "\n" for at, body in worlds), encoding="utf-8")
         assert read([str(name)]) == worlds
+        name.write_text(json.dumps({"t": "humans/faces/tracked", "at": 7, "b": {"faces": [{"ymin": 0.5, "ymax": 0.6}, {"ymin": 0.25, "ymax": 0.5}]}}) + "\n", encoding="utf-8")
+        assert tall([str(name)]) == [(7, 0.25)]
     print("\ntest: green")
+
+
+def tall(files):
+    """[(when, the tallest face's height as a part of the picture)] of the eyes' own looks"""
+    real_talk.WANTED = ("humans/faces/tracked",)
+    return [(at, max(one["ymax"] - one["ymin"] for one in body["faces"])) for name in files for at, _, body in real_talk.rows(name) if body.get("faces")]
 
 
 def read(files):
@@ -149,10 +161,10 @@ def main():
         return test()
     if given.moments:
         times = [int(datetime.datetime.fromisoformat(f"{given.day}T{line.strip()}").replace(tzinfo=faces.ZONE).timestamp() * 1000) for line in open(given.moments, encoding="utf-8") if line.strip()]
-        found = moments(read(given.bus), times)
-        print("| | the rule | to, s | not told, s | away, s |\n|---:|---|---:|---:|---:|")
-        print("\n".join(f"| {n} | {what} | {by['to']:.0f} | {by['not told']:.0f} | {by['away']:.0f} |" for n, (_, what, by) in enumerate(found, 1)))
-        return print(f"\n**{sum(what == 'lost' for _, what, _ in found)} of {len(found)} lost**")
+        found = moments(read(given.bus), times, tall(given.bus))
+        print("| | the rule | to, s | not told, s | away, s | rows | tallest face, of 100 |\n|---:|---|---:|---:|---:|---:|---:|")
+        print("\n".join(f"| {n} | {what} | {by['to']:.1f} | {by['not told']:.1f} | {by['away']:.1f} | {rows} | {'' if tallest is None else f'{tallest:.0f}'} |" for n, (_, what, by, rows, tallest) in enumerate(found, 1)))
+        return print(f"\n**{sum(one[1] == 'lost' for one in found)} of {len(found)} lost, {sum(one[1] == 'nobody can say' for one in found)} nobody can say**")
     since, until = (int(datetime.datetime.fromisoformat(f"{given.day}T{time}").replace(tzinfo=faces.ZONE).timestamp() * 1000) for time in (given.begin, given.to))
     worlds = read(given.bus)
     if not worlds:
