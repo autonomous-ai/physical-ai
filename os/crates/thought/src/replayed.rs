@@ -432,7 +432,7 @@ impl Alone {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct Found {
     at_ms: u64,
-    /// `new`, a thing that wasn't here before; `thing`, any other; `who`, somebody at the lamp's own desk; `passes`, elsewhere; and `them`.
+    /// `new`, a thing that wasn't here before; `thing`, any other; `who`, seen twice and no sense knows of them; `passes`, whom the eyes know too or who isn't borne out; and `them`.
     kind: &'static str,
     looked_ms: Option<u64>,
     thought_ms: Option<u64>,
@@ -946,6 +946,14 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
                     counted.finds_nobody_there += usize::from(!new.anybody && !begins);
                     counted.finds_by_the_look_alone +=
                         usize::from(new.anybody && new.who && !begins);
+                    if let Some(of) = tell.of.filter(|_| new.who) {
+                        // As [`Fresh::saw`] parts them: whom no sense knows of, seen twice, begins one; of all others the next is told.
+                        counted.found[of].kind = if new.twice && !new.others {
+                            "who"
+                        } else {
+                            "passes"
+                        };
+                    }
                     counted.things += u64::from(new.thing);
                     counted.things_new_here += u64::from(new.first);
                     fresh.saw(&new);
@@ -1126,7 +1134,6 @@ fn tells(given: &Given, from_ms: u64) -> (Vec<Tell>, Vec<Found>) {
             at_ms: *at_ms,
             kind: match (what.starts_with("them"), new.who, new.first) {
                 (true, ..) => "them",
-                (_, true, _) if new.near => "who",
                 (_, true, _) => "passes",
                 (.., true) => "new",
                 _ => "thing",
@@ -1181,7 +1188,7 @@ fn told_sooner(tells: &mut [Tell], given: &Given, found: &mut [Found], now_ms: u
     tells.sort_by_key(|tell| tell.at_ms);
 }
 
-/// At the end of a line of `--found`: the look has somebody at the lamp's own desk. Where a line doesn't say it, somebody passes, and is told with the next thought.
+/// At the end of a line of `--found`: the look has somebody at the lamp's own desk.
 const NEAR: &str = "[near]";
 
 /// What a look found, `thing …`, `who …` or `them …`, for the program's own [`Fresh::saw`]. `since_us`: how long it hadn't looked.
@@ -1427,15 +1434,14 @@ mod tests {
         }
     }
 
-    /// With somebody there, who comes to its desk begins one and who passes elsewhere is told with the next.
+    /// With somebody there, whom only a look has seen begins one, once it has seen them twice; of whom the eyes know too the next one is told.
     #[tokio::test]
-    async fn who_comes_to_its_desk_begins_one_and_who_passes_does_not() {
-        for (what, begins) in [("who came, a man [near]", true), ("who came, a man", false)] {
-            // A second one comes into view just before the look, as the eyes have it too.
+    async fn whom_only_a_look_has_seen_begins_one_and_whom_the_eyes_know_does_not() {
+        for (eyes_know, kind) in [(false, "who"), (true, "passes")] {
             let of: Vec<_> = (0..120)
                 .map(|at_s| {
                     let mut world = world(at_s, "fresh", false);
-                    if at_s >= 35 {
+                    if eyes_know && at_s >= 35 {
                         let second = json!({"track": "t-2", "visit": {"id": "v-2"}, "facing": false, "turned": "away"});
                         world["b"]["people"].as_array_mut().unwrap().push(second);
                         world["b"]["people_in_view"] = json!(2);
@@ -1444,9 +1450,11 @@ mod tests {
                 })
                 .collect();
             let looks = [20, 40, 60, 80, 100];
-            let counted = count_found_as(what, of, &["nothing"], &looks, Some(&[36])).await;
+            let counted =
+                count_found_as("who came, a man", of, &["nothing"], &looks, Some(&[36])).await;
             let looked = began(&counted).iter().any(|(_, word)| *word == "looked");
-            assert_eq!(looked, begins, "{what}: {:?}", began(&counted));
+            assert_eq!(looked, !eyes_know, "{:?}", began(&counted));
+            assert_eq!(counted.found[0].kind, kind);
         }
     }
 
