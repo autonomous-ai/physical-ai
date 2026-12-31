@@ -7,10 +7,10 @@ use crate::model::{End, Model, Scripted, Turn};
 use crate::{Decision, Mind, Senses, aloud};
 use pai_bus::{Bus, Subscriber, monotonic_us};
 use pai_msgs::{
-    ActProgress, ActRequest, CallKind, CallOpen, CallPause, CallVerdict, CalledWhy, Finished,
-    GateHold, GateMaySay, GateSenses, GateStop, HearingHeard, HearingLine, HearingTurn,
-    HearingWord, MaySay, NameHeard, OverWhat, SaidLine, SpeakerPlayed, StopBy, StopHeard,
-    StopSettled, TouchEvent, VoiceSaying, VoiceState, WorldState,
+    ActRequest, CallKind, CallOpen, CallPause, CallVerdict, CalledWhy, Finished, GateHold,
+    GateMaySay, GateSenses, GateStop, HearingHeard, HearingLine, HearingTurn, HearingWord, MaySay,
+    NameHeard, OverWhat, SpeakerPlayed, StopBy, StopHeard, StopSettled, TouchEvent, VoiceSaying,
+    VoiceState, WorldState,
 };
 use serde_json::json;
 use std::path::PathBuf;
@@ -1435,31 +1435,31 @@ async fn a_line_nobody_can_judge_is_not_called_and_holds_nothing_up() {
     assert!(!failing.settled("l-2").await.called.open, "no answer");
 }
 
-/// A hello never shows as speech on `voice/state`: `voice/line` tells the judge that it plays, and
-/// `act/progress` that it is over.
+/// A hello shows as speech on `voice/state`, by which the judge knows that it plays and that it is over.
 #[tokio::test]
 async fn a_stop_over_a_line_of_its_own_is_one_until_that_line_is_over() {
     let mut lamp = Lamp::new("hello", None);
     lamp.room();
-    let mut hellos = (lamp.bus)
-        .publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), "voice")
+    let mut voice = (lamp.bus)
+        .publisher_declared(
+            VoiceState::TOPIC,
+            &told_whole(VoiceState::declaration()),
+            "voice",
+        )
         .unwrap();
-    let mut ends = (lamp.bus)
-        .publisher_declared(ActProgress::TOPIC, &ActProgress::declaration(), "voice")
-        .unwrap();
-    let began = json!({"text": "Good morning.", "by": "skill", "source": "exact", "app": "mind", "ask": "hello-1"});
-    hellos.publish_json(monotonic_us(), &began).unwrap();
-    // Its first sound is no end of it.
-    let heard = json!({"id": "hello-1", "kind": "speech", "what": "say", "status": "started", "at_us": monotonic_us(), "took_ms": 1});
-    ends.publish_json(monotonic_us(), &heard).unwrap();
+    let mut is = |state: &str| {
+        voice
+            .publish_json(monotonic_us(), &json!({"state": state}))
+            .unwrap();
+    };
+    is("speaking");
     // Read first in each look: half a second is fifty of them, and one on a busy machine.
     tokio::time::sleep(Duration::from_millis(500)).await;
     lamp.says("l-1", "Hey Lamp, stop.");
     let over_it = lamp.settled("l-1").await;
     assert_eq!(over_it.kind, Some(CallKind::Stop));
     assert_eq!(over_it.over, [OverWhat::Words]);
-    let end = json!({"id": "hello-1", "kind": "speech", "what": "say", "status": "stopped", "at_us": monotonic_us(), "took_ms": 100});
-    ends.publish_json(monotonic_us(), &end).unwrap();
+    is("listening");
     tokio::time::sleep(Duration::from_millis(500)).await;
     lamp.says("l-2", "Hey Lamp, what time is it?");
     let after = lamp.settled("l-2").await;
