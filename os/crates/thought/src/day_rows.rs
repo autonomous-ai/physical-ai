@@ -23,9 +23,8 @@ pub(crate) struct Given<'a> {
     pub model: &'a str,
     /// The `world/state` its moment was worded from, whole; null when there was none.
     pub world: &'a Value,
-    /// What of the text before it isn't the lamp's own words, and where each piece of the newest message came from; empty where
-    /// the question doesn't say.
-    pub from: (&'a [(&'static str, String)], &'a [Source]),
+    /// Where each piece of the whole question came from ([`from`]); empty where the question doesn't say.
+    pub from: &'a [Source],
 }
 
 /// The rows for what a step was given at `at_us`: the world behind it, then the text as sent. All
@@ -52,13 +51,17 @@ pub(crate) fn given(about: &About, at_us: u64, given: &Given, ask: &Ask) {
         "round": 1,
         "model": given.model,
         "pictures": given.pictures,
-        "from": from(ask, given.from),
+        "from": match given.from {
+            [] => from(ask, &[], &[]),
+            from => from.to_vec(),
+        },
     });
     about.row("asked", at_us, facts, json!({"messages": messages}), parts);
 }
 
-/// Where each piece of the whole question came from and how many letters it has, in the order it was sent (contract 0.603).
-fn from(ask: &Ask, (fixed, newest): (&[(&'static str, String)], &[Source])) -> Vec<Source> {
+/// Where each piece of the whole question came from and how many letters it has, in the order it was sent (contract 0.603): `fixed` is what
+/// of the text before the newest message isn't the lamp's own words, `newest` that message's own pieces.
+pub(crate) fn from(ask: &Ask, fixed: &[(&'static str, String)], newest: &[Source]) -> Vec<Source> {
     let words = |message| words(message).as_str().unwrap_or_default();
     let Some((last, before)) = ask.messages.split_last() else {
         return Vec::new();
@@ -78,7 +81,7 @@ fn from(ask: &Ask, (fixed, newest): (&[(&'static str, String)], &[Source])) -> V
     from
 }
 
-fn all_of(from: &'static str, words: &str) -> Source {
+pub(crate) fn all_of(from: &'static str, words: &str) -> Source {
     Source {
         from,
         letters: words.chars().count(),
@@ -89,7 +92,7 @@ fn all_of(from: &'static str, words: &str) -> Source {
 const NOT_FOUND: &str = "ours, or a page not found in it";
 
 /// A page's pieces: where `others` stand in it word for word, and the lamp's own words between them.
-fn of_a_page(page: &str, others: &[(&'static str, String)]) -> Vec<Source> {
+pub(crate) fn of_a_page(page: &str, others: &[(&'static str, String)]) -> Vec<Source> {
     let stands = |(from, words): &(&'static str, String)| {
         let at = page.find(words.as_str()).filter(|_| !words.is_empty())?;
         Some((at, at + words.len(), *from))
@@ -206,7 +209,7 @@ mod tests {
         ];
         let lost = [("memory/page", "not in it".to_owned())];
         let told = |fixed: &[(&'static str, String)], newest: &[Source]| -> Vec<(&str, usize)> {
-            let pieces = from(&ask, (fixed, newest));
+            let pieces = from(&ask, fixed, newest);
             pieces.iter().map(|one| (one.from, one.letters)).collect()
         };
         assert_eq!(
