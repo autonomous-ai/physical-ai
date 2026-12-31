@@ -129,7 +129,7 @@ fn gone(run: &mut Replay, input: Input) {
     let topic = input.topic_and_type().0;
     run.world
         .now_said
-        .the_bus_says(topic, &[Notice::SourceGone]);
+        .the_bus_says(topic, Some(true), &[Notice::SourceGone]);
 }
 
 #[test]
@@ -186,23 +186,22 @@ fn a_source_the_bus_gives_up_on_takes_its_names() {
     }
 }
 
-/// What speaks only when something happens: the bus's word alone says that it is gone.
+/// Whether the hearing is there it says itself, ten times a second: that nobody says a line is only that nobody speaks.
 #[test]
-fn a_gone_source_of_events_takes_its_names() {
-    let lines = ["someone_talking", "voices_recent", "turn", "heard"];
+fn a_gone_source_takes_its_names() {
+    let hearing = [
+        "someone_talking",
+        "voices_recent",
+        "turn",
+        "heard",
+        "conversation_open",
+    ];
     for (input, names) in [
-        (Input::HearingLine, &lines[..]),
-        (
-            Input::HearingTurn,
-            &[
-                "someone_talking",
-                "voices_recent",
-                "turn",
-                "heard",
-                "conversation_open",
-            ][..],
-        ),
-        (Input::Played, &["window_left_ms"][..]),
+        (Input::HearingHeard, &hearing[..]),
+        (Input::HearingLine, &[]),
+        (Input::HearingTurn, &[]),
+        // Said only while something sounds.
+        (Input::Played, &[]),
     ] {
         let mut run = begun();
         says(&mut run, T0, None);
@@ -236,7 +235,7 @@ fn a_yes_stays_known_and_what_the_ears_tell_goes_by_their_being_there() {
     speech["scores"]["speech"] = json!(0.9);
     run.feed(Input::Sound, source, T0, speech);
     run.feed(Input::Mute, "gate", T0, json!({ "muted": true }));
-    gone(&mut run, Input::HearingLine);
+    gone(&mut run, Input::HearingHeard);
     gone(&mut run, Input::Mute);
     let names = unknown(&mut run, T0);
     assert!(!names.contains(&"muted".to_owned()), "{names:?}");
