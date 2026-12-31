@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 pub struct LookAt {
     /// When the picture was taken.
     pub at_us: u64,
-    /// When the lamp had last looked there; absent for the first look at a place, which has nothing to hold its own against.
+    /// When the older picture was taken that it was held against; absent for the first look at a place, which has none. What stood there then can't be new.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub since_us: Option<u64>,
     /// How the head stood. Absent for a body that doesn't say.

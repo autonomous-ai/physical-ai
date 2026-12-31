@@ -8,6 +8,7 @@
 //! - **Nobody stands in it.** What a look says of people it says to `happened`, beside what the senses have.
 //! - **A forget takes every thing,** as nobody can tell which has what was forgotten. The directions stay: there are no words in them.
 use pai_msgs::{LookAt, LookedLast, RoomKnown, RoomPlace, RoomThing};
+use std::collections::BTreeMap;
 
 /// As long as the thinking keeps its own descriptions of a day (`pai-thought`'s `seen::KEEPS_MS`): what no look has spoken of since goes.
 const KEEPS_MS: u64 = 24 * 60 * 60 * 1000;
@@ -26,6 +27,8 @@ pub(crate) struct Kept {
     now: Option<(u32, u64, u64)>,
     /// The newest forget memory told of, by its own time: a look asked before it says nothing here.
     forgot_us: u64,
+    /// Of each thing that stands there: the picture since which it does, by the look's own time.
+    stands_us: BTreeMap<u32, u64>,
 }
 
 impl Kept {
@@ -44,10 +47,12 @@ impl Kept {
         self.now = Some((place, look.at_us, wall_ms));
         if look.forgot_us.unwrap_or(0) >= self.forgot_us {
             for (how, what, lies) in look.thing.as_deref().into_iter().flat_map(parts) {
-                self.finds(how, what, lies, place, wall_ms);
+                self.finds(look, (how, what, lies), place, wall_ms);
             }
         }
         self.lets_go(wall_ms);
+        let known: Vec<u32> = self.room.things.iter().map(|thing| thing.n).collect();
+        self.stands_us.retain(|n, _| known.contains(n));
         self.changed(&before);
     }
 
@@ -56,6 +61,7 @@ impl Kept {
         let before = self.room.clone();
         self.forgot_us = self.forgot_us.max(told_us);
         self.room.things.clear();
+        self.stands_us.clear();
         self.changed(&before);
     }
 
@@ -101,14 +107,27 @@ impl Kept {
         }
     }
 
-    fn finds(&mut self, how: How, what: &str, lies: &str, place: u32, wall_ms: u64) {
+    fn finds(
+        &mut self,
+        look: &LookAt,
+        (how, what, lies): (How, &str, &str),
+        place: u32,
+        wall_ms: u64,
+    ) {
         let gone = how == How::Gone;
         let same = (self.room.things.iter())
             .rposition(|thing| self.overlap(thing.place, place) && is_same(&thing.what, what))
-            // What stands there can't be new: "a box" beside the red box is a second one, and said to be the first it would be hidden. One that had gone is back.
-            .filter(|at| how != How::New || self.room.things[*at].gone);
+            // What stood there in the older picture can't be new: "a box" beside the red box is a second one, and said to be the first it would be hidden. But a cup that
+            // came since that picture is new in each direction it is seen from, and still one cup. One that had gone is back.
+            .filter(|at| {
+                let thing = &self.room.things[*at];
+                let stood =
+                    |older: u64| (self.stands_us.get(&thing.n)).is_none_or(|since| *since <= older);
+                how != How::New || thing.gone || !look.since_us.is_some_and(stood)
+            });
         let Some(at) = same else {
             let n = self.room.things.last().map_or(1, |thing| thing.n + 1);
+            self.stands_us.insert(n, look.at_us);
             self.room.things.push(RoomThing {
                 n,
                 what: what.to_owned(),
@@ -122,6 +141,9 @@ impl Kept {
             return;
         };
         let thing = &mut self.room.things[at];
+        if thing.gone && !gone {
+            self.stands_us.insert(thing.n, look.at_us);
+        }
         // The shorter name is the thing's own: "moved, red box from the left to the right" has its way in it.
         if what.len() < thing.what.len() {
             thing.what = what.to_owned();
@@ -242,8 +264,13 @@ mod tests {
 
     fn after(looks: &[(u64, f64, &str)]) -> Kept {
         let mut kept = Kept::default();
-        for (second, widths, thing) in looks {
-            let look = look(*second, *widths, thing);
+        for (at, (second, widths, thing)) in looks.iter().enumerate() {
+            // As the thinking has it: the older picture is the last one of that direction.
+            let older = looks[..at].iter().rev().find(|(_, was, _)| was == widths);
+            let look = LookAt {
+                since_us: older.map(|(second, ..)| second * 1_000_000),
+                ..look(*second, *widths, thing)
+            };
             look.check().unwrap();
             kept.looked(&look, second * 1_000);
             kept.room.check().unwrap();
@@ -347,6 +374,21 @@ mod tests {
             [("a red box", false, true), ("a box", false, false)]
         );
         assert_eq!(kept.room.things[1].since_ms, 3_000);
+    }
+
+    /// A cup is put down, and the head has turned a little: the older picture there is from before the cup, so it's called new once more, and is the same.
+    #[test]
+    fn what_came_since_the_older_picture_is_one_from_wherever_it_is_seen() {
+        let mut looks = vec![
+            (1, 0.0, ""),
+            (2, 0.8, ""),
+            (3, 0.0, "new, a cup, in the middle"),
+            (4, 0.8, "new, a cup, at the left"),
+        ];
+        assert_eq!(things(&after(&looks)), [("a cup", false, false)]);
+        // From here on the older picture shows the first, so the next is another.
+        looks.push((5, 0.8, "new, a cup, at the right"));
+        assert_eq!(things(&after(&looks)).len(), 2);
     }
 
     /// What was there before anybody spoke of it isn't new because it is spoken of.
