@@ -7157,6 +7157,13 @@ def scene_made_world_anew(messages, report, args, requests):
         return
     begun = len(lives(messages, "world/state"))
     report.check(begun == (2 if case["gone_s"] else 1), "begun-anew", f"the world had {begun} life/lives")
+    if "meanwhile" in case["how"]:
+        # `pai-world` back half a second sooner one day, and the play would be green and show nothing (Sounds on #13331).
+        its = [m.at_us for topic in ("memory/forgot_one", "memory/forgot") for m in on(messages, topic)] if case["forgotten"] else [said[case["lines"][1]["words"]].at_us]
+        times = [m.at_us for m in worlds]
+        silent = [(a, b) for a, b in zip(times, times[1:]) if b - a > 1_200_000]
+        inside = [at for at in its if any(a < at < b for a, b in silent)]
+        report.check(bool(inside), "meanwhile", f"{len(inside)} of {len(its)} fell into its silence of {max((b - a for a, b in silent), default=0) / 1e6:.1f} s")
     # The scene's own seconds: its first line stands on the recording at the time the scene gives it.
     zero = said[case["lines"][0]["words"]].at_us - case["lines"][0]["at_s"] * 1_000_000
     news = [(n, at, row) for n, r in enumerate(thinks) for at, row in told_as_new(r)]
