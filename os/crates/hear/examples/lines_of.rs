@@ -1,4 +1,4 @@
-//! Which lines a recording opens, by the older detector alone or with Silero beside it: `lines_of FILE.raw [OWN.tsv [SILERO.onnx [scores]]]` (16 kHz, one channel, signed 16-bit little-endian). Prints
+//! Which lines a recording opens, by the older detector alone or with Silero beside it: `lines_of FILE.raw [OWN.tsv [SILERO.onnx [scores | said]]]` (16 kHz, one channel, signed 16-bit little-endian). Prints
 //! each line's begin, last speech and end in milliseconds from the recording's start. No words and no service: with
 //! no end-of-turn model beside it, a line ends after 600 ms of quiet.
 use pai_hear::{
@@ -41,17 +41,26 @@ fn main() -> std::io::Result<()> {
     let model = std::env::args().nth(3);
     let speech = model.map_or_else(|| Ok(Speech::older()), |model| Speech::both(model.as_ref()));
     let speech = speech.map_err(std::io::Error::other)?;
-    // With `scores`, how sure Silero is of each 10 ms and no lines.
+    // With `scores`, how sure Silero is of each 10 ms and no lines; with `said` also whether the older one hears speech, and whether the two
+    // together keep an open line open.
     let how = std::env::args().nth(4);
     let mut speech = speech;
-    if how.as_deref() == Some("scores") {
+    if let Some(how @ ("scores" | "said")) = how.as_deref() {
         for bytes in bytes.chunks_exact(BLOCK * 2) {
             let mut block = [0; BLOCK];
             for (sample, pair) in block.iter_mut().zip(bytes.chunks_exact(2)) {
                 *sample = i16::from_le_bytes([pair[0], pair[1]]);
             }
-            speech.of(&block);
-            println!("{:.2}", speech.sure());
+            let said = speech.of(&block);
+            match how {
+                "said" => println!(
+                    "{:.2} {} {}",
+                    speech.sure(),
+                    u8::from(said.older),
+                    u8::from(said.goes_on)
+                ),
+                _ => println!("{:.2}", speech.sure()),
+            }
         }
         return Ok(());
     }
