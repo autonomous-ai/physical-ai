@@ -67,7 +67,7 @@ def tell(a):
     print("| the call | read | the ear sure | Parakeet has the name | ear or Parakeet | saved by Parakeet | Nova has it, of those asked | **all three** | nobody |\n|---|---:|---:|---:|---:|---:|---:|---:|---:|")
     for at in [x for x in ("alone", "10", "5", "0") if x in R]:
         for k, f in [("all", lambda p: 1)] + [(x, lambda p, x=x: p["kind"] == x) for x in ("over their talk", "in a gap", "a film")] + [(x, lambda p, x=x: p["call"] == x) for x in ("Hey Lamp", "Hi Lamp", "Hello Lamp", "Good morning Lamp")]:
-            N = {n for n in R[at] if f(P[n])}; w = {n for n in N if name(R[at][n]["text"])}; s = {n for n in N if E[at][n][0]}; q = N & set(B[at]); b = {n for n in q if name(B[at][n]["text"])}
+            N = {n for n in R[at] if f(P[n])}; w = {n for n in N if name(R[at][n]["text"])}; s = {n for n in N if E[at][n][0]}; q = {n for n in N & set(B[at]) if E[at][n][1]} - w - s; b = {n for n in q if name(B[at][n]["text"])}
             print(f"| {at}: {k} | {len(N)} | {len(s)} | {len(w)} | {len(w | s)} | {len(w - s)} | {len(b)} of {len(q)} | **{len(w | s | b)}** | {len(N - w - s - b)} |")
         late = sorted(next(t for t, x, _ in r["told"] if name(x)) - BEFORE - P[n]["ends"] for n, r in R[at].items() if any(name(x) for _, x, _ in r["told"]))
         if late: print(f"\n{at}: the name first stands in Parakeet's text {late[len(late) // 2]:.2f} s behind the end of it in the middle, nine in ten within {late[int(len(late) * .9)]:.2f} s ({len(late)}); written once and taken back: {sum(any(name(x) for _, x, _ in r['told']) and not name(r['text']) for r in R[at].values())}; nothing written: {sum(not r['text'] for r in R[at].values())}; no end told: {sum(not r['ended'] for r in R[at].values())}\n")

@@ -3,6 +3,7 @@
 
     calls_mixed.py make OUT --ami DIR --words DIR --film WAV    the backgrounds, the calls and where each lies (macOS, `say` into a file; nothing is played)
     calls_mixed.py ear OUT MODELS [--jobs 8]                          MODELS: melspectrogram.onnx, embedding_model.onnx, name.onnx, as on the lamp
+                                                                     NOT models/name/name.onnx of this repository (f376e964…): the lamp has another, d09ea533…. `ear` prints the sum of the one it used
     calls_mixed.py pair OUT FOLDER PAIR_FILES.py [--jobs 8]           the laptop team's pair, by pair_files.py
     calls_mixed.py tell OUT RESULT.json
 
@@ -111,6 +112,7 @@ def one(j):
     return ["none", on, s], [[h[0] - back / RATE + s / RATE, h[1] and h[1] - back / RATE + s / RATE, h[2]] for h in hearings(scores(x)) if h[0] > back / RATE], 0
 def grounds(out): return sorted(f[:-4] for f in os.listdir(out) if f.endswith(".wav") and not (f[0] == "c" and f[1:-4].isdigit()))
 def ear(a):
+    import hashlib; print("name.onnx", hashlib.sha256(open(f"{a.models}/name.onnx", "rb").read()).hexdigest())
     P = json.load(open(f"{a.out}/places.json")); J = [("call", a.out, p, l) for p in P for l in LOUD]; hours = {}
     for on in grounds(a.out): n = len(pcm(f"{a.out}/{on}.wav")); hours[on] = n / RATE / 3600; J += [("none", a.out, on, s, 60 * RATE) for s in range(0, n, 60 * RATE) if not a.none]
     t = time.time(); R = []

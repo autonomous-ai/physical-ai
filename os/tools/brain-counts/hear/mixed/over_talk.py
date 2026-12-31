@@ -6,7 +6,8 @@
 
 Ten "Hey Lamp", five "Hi Lamp", five "Hello Lamp", five voices, four calls each. The two others begin 5 s before the call, talk without a gap over 0.3 s and go on for 5 s behind the question; at the lamp the caller is 10 dB louder than they are, speech against speech.
 What is asked has one answer, a fact. The others ask nobody for anything a lamp could do.
-BARS, before any play (31 Dec 2026, 11:30): the new ear: 16 of 20 taken and answered, at least 6 more than today's on the same evening; of the others' talk at most one line taken."""
+BARS, before any play (31 Dec 2026, 11:30): the new ear: 16 of 20 taken and answered, at least 6 more than today's on the same evening; of the others' talk at most one line taken.
+The "6 more" was set by a count with a wrong model file for today's ear; since 12:16 the PM's bar goes: over this list and soft20 together more calls taken and answered than with today's ear, and not more false ones."""
 import sys, os, json, subprocess, tempfile, wave
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import calls_mixed as c
