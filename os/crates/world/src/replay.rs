@@ -150,6 +150,8 @@ fn comparable(mut state: Value) -> Value {
         fields.remove("happened");
         // Named by the program once each part is out (contract 0.600).
         fields.remove("parts");
+        // By who the bus said is gone, and by what came before the recording's first line.
+        fields.remove("unknown");
         if let Some(Value::Array(people)) = fields.get_mut("people") {
             for person in people.iter_mut().filter_map(Value::as_object_mut) {
                 person.remove("person");

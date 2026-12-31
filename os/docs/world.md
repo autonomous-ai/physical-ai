@@ -45,6 +45,7 @@ second, each value good for 3 s.
 | `quiet_hours` | Inside the owner's quiet hours from the app (off by default: never), in the lamp's own zone | `pai_local_time::quiet_hours`, `--zone system` |
 | `room` | `busy` once 3 lines not for the lamp fall within 60 s (2 in a room known to be quiet), until 60 s after the last of them, or after the first line for the lamp since. `quiet` then, and after 5 minutes with none. `unknown` before. A line said over the lamp's own words goes on with a busy room's talk and makes none. One of which `call/verdict` says that nobody spoke, or the lamp itself, counts for neither | the same two |
 | `at_ms`, `seq` | When the snapshot was made (the lamp's monotonic clock, ms) and its number since pai-world began | |
+| `unknown` | The names of the fields and groups here whose 0, false, `quiet` or absence only stands in, since a source is missing or too old; empty when nothing is, and always there (contract [0.607](contract/0.607.md)). A yes a source still says stays known; `someone_talking`, `voices_recent` and `heard` go by whether the ears and the hearing are there | every source above, by its last word and by who the bus says is gone or late |
 
 ## When a sense stops
 
