@@ -9,7 +9,7 @@
 //! joint, so neither the body nor a skill tells of it: `act/now` does.
 use crate::{
     ActFrom, ActHeld, ActNow, BodyLease, BodyMoveRequest, BodyNow, BodyPosture, LeaseState,
-    SkillEvent, SkillStage, Stand,
+    SkillEvent, SkillStage, Stand, StandMotion,
 };
 use std::time::Duration;
 
@@ -49,6 +49,18 @@ impl Acting {
         self.posture = Some((posture.moving, now_us));
         let stands = matches!(posture.stand, Stand::Rising | Stand::Folding);
         self.stands = Some((stands, now_us));
+    }
+
+    /// What `world/state` has of the body, read at `now_us`: `body/now`, which says also whether it stands up or folds, and whether the
+    /// arm moves so that somebody sees it. `None` is unknown: whoever has the body may well move it.
+    pub fn by_world(&mut self, body: Option<&BodyNow>, arm_moves: Option<bool>, now_us: u64) {
+        if let Some(body) = body {
+            self.body(body, now_us);
+            let motion = body.stand_motion;
+            let stands = matches!(motion, Some(StandMotion::Rising | StandMotion::Folding));
+            self.stands = Some((stands, now_us));
+        }
+        self.posture = Some((arm_moves.unwrap_or(true), now_us));
     }
 
     /// `body/now`, read at `now_us`.
@@ -284,6 +296,25 @@ mod tests {
             why: None,
             since_us: 1,
         }
+    }
+
+    #[test]
+    fn by_the_world_it_stands_up_and_who_has_the_body_may_move_it() {
+        let mut acting = Acting::new();
+        let mut now = body(None, None, false);
+        now.stand_motion = Some(StandMotion::Still);
+        acting.by_world(Some(&now), Some(true), S);
+        assert!(!acting.set_going(S), "it breathes");
+        now.stand_motion = Some(StandMotion::Rising);
+        acting.by_world(Some(&now), Some(true), 2 * S);
+        assert!(acting.set_going(2 * S));
+        now.stand_motion = None;
+        acting.by_world(Some(&now), None, 3 * S);
+        assert!(!acting.set_going(3 * S));
+        acting.lease(&lease(LeaseState::Held), 3 * S);
+        assert!(acting.set_going(3 * S), "nobody says that it stands still");
+        acting.by_world(None, Some(false), 4 * S);
+        assert!(!acting.set_going(4 * S));
     }
 
     #[test]
