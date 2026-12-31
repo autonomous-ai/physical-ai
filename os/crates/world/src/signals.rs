@@ -587,6 +587,17 @@ impl Signals {
         self.forgot_us = self.forgot_us.max(at_us);
     }
 
+    /// What an earlier start had of what is said once and never again: each goes on until there is a newer one.
+    pub fn take_up(&mut self, left: WorldSignals) {
+        self.now.name = left.name;
+        self.now.stop = left.stop;
+        self.now.stop_heard = left.stop_heard;
+        self.now.touch = left.touch;
+        self.now.press = left.press;
+        self.now.sudden = left.sudden;
+        self.now.stood_up = left.stood_up;
+    }
+
     /// The signals that hold at `now_us`, by a pai-world that began at `begun_us`.
     pub fn at(&self, now_us: u64, begun_us: u64) -> WorldSignals {
         let holds = |at: u64, within: u64| now_us.saturating_sub(at) <= within;
