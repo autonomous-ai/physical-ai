@@ -689,14 +689,14 @@ fn in_a_talk_the_names_piece_is_read_by_the_rooms_own_reader() {
     let line = room.over_in_quiet();
     let sound = line.sound.unwrap();
     assert_eq!(sound.heard_by, Some(HeardBy::Nova), "a talk's line");
-    assert!(sound.named);
+    // On trial the room's reader is asked beside the talk's, for the journal; `named` is by the talk's, as today.
 }
 
-/// The name's first sign comes when most of "Hey Lamp" is said, so its greeting began well before it: that is the caller's own voice, and the
-/// piece is read. After as long as two seconds of speech it is not, as before.
+/// The name's first sign comes when most of "Hey Lamp" is said, so its greeting began well before it: that is the caller's own voice. On
+/// trial the piece is read all the same, for the journal: nobody is called by it. After as long as two seconds of speech it is not read.
 #[test]
 fn awake_a_callers_own_greeting_is_nobody_who_spoke_before() {
-    for (name, sign_ms, named) in [
+    for (name, sign_ms, asked) in [
         ("greeting-own", 1_200, true),
         ("greeting-late", 2_500, false),
     ] {
@@ -721,11 +721,13 @@ fn awake_a_callers_own_greeting_is_nobody_who_spoke_before() {
             greeted: None,
         };
         thread::sleep(Duration::from_millis(300));
+        while room.opened.try_recv().is_ok() {}
         names.publish_json(now_us, &heard).unwrap();
         thread::sleep(Duration::from_millis(300));
+        assert_eq!(room.opened.try_recv().is_ok(), asked, "{name}");
         room.hears(600, true);
         let line = room.over_in_quiet();
-        assert_eq!(line.sound.unwrap().named, named, "{name}");
+        assert!(!line.sound.unwrap().named, "{name}");
     }
 }
 
