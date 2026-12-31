@@ -1,29 +1,32 @@
 # A field of a topic, and where `world/state` has it: topic, field, place, and for a number how far off is still the same. `-`: the world lacks it.
 # Only what is passed on as it is. What `pai-world` works out itself (`here`, `room`, who is in view) is its own word and isn't held against anything here, and
 # a line's words aren't either: `signals.line` has them while they are said, `happened` once they are over.
-# The first twenty-two are the twelve topics that go into `now` (#13331, 31 December): each gets its place here in the commit that gives it one.
-act/now	head.now.id	-
-act/now	voice.now.id	-
-act/now	skills.now.id	-
-act/holds/tasks	asks	-
-body/gaze_command	*	-
-body/joint_states	position	-
-body/lease	state	-
-body/lease	why	-
-gate/may_say	may	-
-gate/may_say	ends_before_us	-
-hearing/word	word_us	-
-hearing/word	words	-
-relay/near	read_us	-
-robot/online	online	-
-robot/online	down_for_s	-
-robot/pause	paused	-
-voice/care	line	-
-voice/care	follows	-
-voice/care	said	-
-voice/care	still	-
-voice/saying	of	-
-voice/saying	words	-
+# The first are those of `signals.now` (0.590). `body/gaze_command` and `body/joint_states` aren't here: the world says of them what it works out (`head_sent`, `head`, `arm`).
+# A piece of a private read has no words in the world, on purpose: it shows as one never said.
+act/now	head.now.id	signals.now.acts.head.now.id
+act/now	voice.now.id	signals.now.acts.voice.now.id
+act/now	skills.now.id	signals.now.acts.skills.now.id
+act/now	head.waiting	signals.now.acts.head.waiting
+act/now	voice.waiting	signals.now.acts.voice.waiting
+act/holds/tasks	asks	signals.now.tasks_hold.asks
+body/lease	state	signals.now.lease.state
+body/lease	why	signals.now.lease.why
+gate/may_say	may	signals.now.may_say.may
+gate/may_say	ends_before_us	signals.now.may_say.ends_before_us
+hearing/word	word_us	signals.now.words[].word_us
+hearing/word	words	signals.now.words[].words
+relay/near	read_us	signals.now.relay.read_us
+robot/online	online	signals.now.online.online
+robot/online	down_for_s	signals.now.online.down_for_s
+robot/pause	paused	signals.now.paused
+voice/care	line	signals.now.care.line
+voice/care	follows	signals.now.care.follows
+voice/care	said	signals.now.care.said
+voice/care	still	signals.now.care.still
+voice/saying	of	signals.now.saying[].of
+voice/saying	words	signals.now.saying[].words
+voice/saying	from	signals.now.saying[].from
+voice/saying	to	signals.now.saying[].to
 attention/focus	line	focus.line
 attention/focus	why	focus.why
 body/now	sits_since_us	signals.sits_since_us

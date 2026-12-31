@@ -3,11 +3,11 @@
 
     python3 -B -I same_as_the_source.py [--day YYYY-MM-DD --from HH:MM --to HH:MM] [--program PAI_WORLD] REC...
     python3 -B -I same_as_the_source.py --find [--of TOPIC,...] [--day ... ] REC...
-    python3 -B -I same_as_the_source.py --test
+    python3 -B -I same_as_the_source.py --test [--program PAI_WORLD]
 
 REC: `pai-bus record-all`, plain, .gz or .xz, in the order it was recorded.
-- **As it is:** each line of `facts.tsv` is a field of a topic and where `world/state` has it. How often the source's word changed, how often the world followed before the next change, how late (by both headers' own times), and what it never said. A `-` is a fact the world lacks.
-  A source silent for longer than it declared its word to last: how long the world went on telling it, unless it names the topic in `silent`.
+- **As it is:** each line of `facts.tsv` is a field of a topic and where `world/state` has it. How often the source's word changed, how often the world followed before the next change, how late (by both headers' own times), and what it never said. `a[].b` is any entry of a list, a `-` a fact the world lacks.
+  A source silent for longer than it declared its word to last: how long the world went on telling it, unless it names the topic in `signals.now.silent`.
 - **`--program`:** the same through that build of `pai-world` (`replay`), asked anew right after each change. That shows whether it has the fact, not how soon it says so: how late is a live record's to say. Ten minutes at a time: it holds every answer in memory.
 - **`pai-world` began anew in the record** (its `boot` turned): which entries of `happened` are missing after it and weren't taken back or forgotten, which stand there twice under two numbers, whether the count went back.
 - **`--find`:** for each field of each topic, where in `world/state` its value stands within 1.5 s, and in how many of its changes. For whoever moves a reader to `world/state`: a field found nowhere is one it lacks. Few different values can agree by chance, so their number stands beside it.
@@ -50,6 +50,14 @@ def body(one):
     return json.loads(base64.b64decode(one["payload_b64"]))
 
 
+def held(state, path, value, off):
+    """Whether the world has the value at `a.b`, or in any entry of a list at `a[].b`."""
+    before, listed, behind = path.partition("[].")
+    if listed:
+        return value is None or any(same(value, at(one, behind), off) for one in at(state, before) or [])
+    return same(value, at(state, path), off)
+
+
 def at(value, path):
     """The value at `a.b`, None where there's none; `*` is the whole message."""
     for name in [] if path == "*" else path.split("."):
@@ -77,7 +85,7 @@ class Fact:
     def __init__(self, topic, field, path, off):
         self.topic, self.field, self.path, self.off = topic, field, path, off
         self.now, self.since, self.open, self.heard = None, None, False, None
-        self.changes, self.late, self.never, self.stale, self.known = 0, [], [], 0, False
+        self.changes, self.late, self.never, self.stale, self.known, self.agrees = 0, [], [], 0, False, None
 
     def said(self, value, when):
         self.heard = when
@@ -93,11 +101,14 @@ class Fact:
     def world(self, state, when, lasts):
         if not self.known or self.path == "-" or when < self.since:
             return
-        has = at(state, self.path)
-        if self.open and same(self.now, has, self.off):
+        if not self.changes and self.now not in (None, [], {}):
+            self.agrees = held(state, self.path, self.now, self.off)
+        if self.open and held(state, self.path, self.now, self.off):
             self.late.append(when - self.since)
             self.open = False
-        if lasts and when - self.heard > lasts and has not in (None, False, [], {}) and self.topic not in (state.get("silent") or []):
+        # A list of what was says when each was: it isn't of now.
+        silent = at(state, "signals.now.silent") or []
+        if lasts and when - self.heard > lasts and "[]" not in self.path and at(state, self.path) not in (None, False, [], {}) and self.topic not in silent:
             self.stale = max(self.stale, when - self.heard - lasts)
 
 
@@ -115,7 +126,7 @@ def anew(before, after):
 
 
 def follow(rows, known):
-    lasts, starts, last, boot, moments = {}, [], None, None, 0
+    lasts, starts, last, boot, moments, newest = {}, [], None, None, 0, 0
     by_topic = collections.defaultdict(list)
     for fact in known:
         by_topic[fact.topic].append(fact)
@@ -139,8 +150,14 @@ def follow(rows, known):
         else:
             for fact in by_topic[head["topic"]]:
                 fact.said(at(said, fact.field), head["at_us"])
+        if head["topic"] == WORLD:
+            newest = head["at_us"]
     if not moments:
         sys.exit("NOTHING READ: no world/state in that stretch")
+    for fact in known:
+        # The world has spoken since, and not of this.
+        if fact.open and fact.path != "-" and newest > fact.since:
+            fact.never.append(newest - fact.since)
     return moments, starts
 
 
@@ -192,6 +209,8 @@ def asked_anew(rows, known, program, folder):
         with open(out) as said:
             for one in map(json.loads, said):
                 yield {"header": {"topic": WORLD, "source": SAID_BY, "boot": "0" * 16, "at_us": one["at_us"]}, "said": one["replayed"]}
+    print(run.stderr.strip().split("; ", 1)[-1], "\n")
+
     # A change and the moment asked after it stand in the order of their times.
     when = lambda one: one["header"]["at_us"] if "header" in one else 0  # noqa: E731
     yield from heapq.merge(sorted(kept, key=when), answers(), key=when)
@@ -209,10 +228,12 @@ def show(known, moments, starts, live):
             out.append(f"| {name} | **not there** | {fact.changes} | | | | |")
             continue
         late = sorted(fact.late)
-        missed += bool(fact.never)
-        out.append(f"| {name} | `{fact.path}` | {fact.changes if fact.known else 'not in the record'} | {len(late)} | {f'{ms(late[len(late) // 2])} · {ms(late[-1])}' if late and live else '–'} "
+        stood = not fact.changes and fact.agrees is not None
+        missed += bool(fact.never) or stood and not fact.agrees
+        out.append(f"| {name} | `{fact.path}` | {fact.changes if fact.known else 'not in the record'} | {('stood, and the same' if fact.agrees else '**stood, and another**') if stood else len(late)} | {f'{ms(late[len(late) // 2])} · {ms(late[-1])}' if late and live else '–'} "
                    f"| {f'**{len(fact.never)}**, {ms(max(fact.never))}' if fact.never else 0} | {ms(fact.stale) if fact.stale else 0} |")
-    out += ["", f"**{lacks} facts aren't in the world, {missed} were passed over at least once, of {len(known)}**"]
+    still = sum(not fact.changes and fact.agrees is None for fact in known if fact.path != "-")
+    out += ["", f"**{lacks} facts aren't in the world, {missed} were passed over at least once or said otherwise, {still} had nothing in this record to go by, of {len(known)}**"]
     for n, (missing, twice, back, forgot) in enumerate(starts, 1):
         out += ["", f"**Begun anew, {n}: {missing} entries missing, {twice} there twice, the count {'WENT BACK' if back else 'goes on'}**" + (", something was forgotten meanwhile: the missing ones may be that" if forgot and missing else "")]
     return "\n".join(out)
@@ -289,7 +310,33 @@ def found(table):
     return "\n".join(out)
 
 
-def test():
+def made_up():
+    """The topics of `signals.now` that a quiet hour hardly has: each says one thing, ten seconds later another, and then nobody says anything for 40 s."""
+    ask = {"id": "x-1", "who": "tasks", "what": "work", "at_us": 1}
+    care = {"line": "a line", "at_us": 1}
+    word = {"from_us": 1, "until_us": 2}
+    says = {"robot/online": ({"online": True, "from": "voice"}, {"online": False, "from": "reach", "down_for_s": 3}), "robot/pause": ({"paused": False}, {"paused": True}),
+            "act/holds/tasks": ({"asks": []}, {"asks": [ask]}), "body/lease": ({"state": "free", "since_us": 1}, {"state": "held", "since_us": 2}),
+            "gate/may_say": ({"may": "all"}, {"may": "nothing", "ends_before_us": 5}), "hearing/word": ({"word_us": 1, "words": "one", **word}, {"word_us": 2, "words": "two", **word}),
+            "relay/near": ({"read_us": 1}, {"read_us": 2}), "voice/care": (care, {**care, "line": "another", "follows": True, "said": True, "still": True})}
+    who = {"robot/online": "health", "robot/pause": "keeper", "act/holds/tasks": "tasks", "body/lease": "body", "gate/may_say": "gate", "hearing/word": "hear", "relay/near": "cloud", "voice/care": "speak"}
+    start, n = 1_000 * SECOND, 0
+    yield {"recording": {"format": 1, "boot": None, "recv_us": start, "recv_unix_ms": 1_800_000_000_000}}
+    for second in range(60):
+        now = start + second * SECOND
+        for topic, both in says.items():
+            n += 1
+            if second < 20 and (topic != "hearing/word" or second % 10 == 0):
+                stamp = {"at_us": now + n % 8} if topic == "voice/care" else {}
+                yield {"n": n, "recv_us": now + n % 8, "header": {"topic": topic, "kind": "event" if topic == "hearing/word" else "latest", "enc": "json", "source": who[topic], "boot": "0" * 16, "seq": second + 1, "at_us": now + n % 8,
+                                                                    "at_unix_ms": 1_800_000_000_000 + second * 1000}, "payload_b64": base64.b64encode(json.dumps({**both[second >= 10], **stamp}).encode()).decode()}
+            if second == 20:
+                yield {"n": n, "recv_us": now + 9, "topic": topic, "notice": "source_gone"}
+        yield {"n": n, "recv_us": now + 10, "header": {"topic": "room/presence", "kind": "latest", "enc": "json", "source": "eyes", "boot": "0" * 16, "seq": second + 1, "at_us": now + 10, "at_unix_ms": 1_800_000_000_000 + second * 1000},
+               "payload_b64": base64.b64encode(json.dumps({"someone": False, "nobody_s": 300}).encode()).decode()}
+
+
+def test(program=None):
     def message(topic, source, now, said, boot="a"):
         return {"n": now, "recv_us": now, "header": {"topic": topic, "source": source, "boot": boot, "enc": "json", "at_us": now, "at_unix_ms": now}, "payload_b64": base64.b64encode(json.dumps(said).encode()).decode()}
     table = facts("# a note\nvoice/now\tanswers\tsignals.talk.line\nbody/lease\tstate\t-\nair/state\tco2_ppm\tair.co2_ppm\t5\n")
@@ -309,11 +356,20 @@ def test():
     line, lease, air = known
     assert (moments, starts, line.changes, line.late, line.never, line.stale) == (4, [], 3, [40 * ms, 4 * ms], [15 * ms], 100 * ms), vars(line)
     assert (lease.changes, air.changes, air.never, len(air.late)) == (1, 1, [], 1)
-    assert "**1 facts aren't in the world, 1 were passed over at least once, of 3**" in show(known, moments, starts, True)
+    assert "**1 facts aren't in the world, 1 were passed over at least once or said otherwise, 0 had nothing in this record to go by, of 3**" in show(known, moments, starts, True)
+    assert held({"a": {"b": [{"c": 1}, {"c": 2}]}}, "a.b[].c", 1, 0) and not held({"a": {}}, "a.b[].c", 1, 0)
     # Named as silent, it isn't told on.
     quiet = Fact(*table[0])
-    follow(rows[:-1] + [message(WORLD, SAID_BY, 295 * ms, talk("z", silent=["voice/now"]))], [quiet])
+    follow(rows[:-1] + [message(WORLD, SAID_BY, 295 * ms, {**talk("z"), "signals": {**talk("z")["signals"], "now": {"silent": ["voice/now"]}}})], [quiet])
     assert quiet.stale == 0
+    # One that stands all through the record is held against the world too.
+    stands = [Fact("body/lease", "state", place, 0) for place in ("lease", "air.co2_ppm")]
+    follow([rows[2], message(WORLD, SAID_BY, 20 * ms, talk(None, lease="held"))], stands)
+    assert [fact.agrees for fact in stands] == [True, False] and "1 were passed over at least once or said otherwise, 0 had" in show(stands, 1, [], True)
+    # Never followed to the record's end.
+    left = Fact(*table[0])
+    follow(rows[:6] + [message(WORLD, SAID_BY, 70 * ms, talk(None)), message(WORLD, SAID_BY, 90 * ms, talk(None))], [left])
+    assert (left.changes, left.late, left.never) == (1, [], [60 * ms]), vars(left)
     # Begun anew: one missing, one taken back, one there twice.
     entry = lambda n, ref: {"n": n, "kind": "heard", "ref": ref, "since_us": 1, "at_us": 2}  # noqa: E731
     before = {"happened": {"n": 4, "entries": [entry(1, "a"), entry(2, "b"), entry(3, "c"), entry(4, "d")]}}
@@ -325,6 +381,15 @@ def test():
     table = find(rows)
     assert table["voice/now", "answers"][2]["signals.talk.line"] == 2 and not table["body/lease", "state"][2], table
     assert [path for path, _ in leaves({"p_24d4": [{"at": 1}], "no": None})] == ["<name>[].at"]
+    if program:
+        rows = list(made_up())
+        lasts = {one["header"]["topic"]: 0 for one in rows if "header" in one}
+        known = [Fact(*row) for row in facts((HERE / "facts.tsv").read_text()) if row[0] in lasts]
+        with tempfile.TemporaryDirectory(prefix="same-as-the-source-") as folder:
+            # Good for 3 s each, but for the relay's, which are for 30.
+            rows[1:1] = [{"topic": topic, "declaration": {"lifespan_ms": 30_000 if topic.startswith("relay") else 3_000}} for topic in lasts if topic not in ("robot/pause", "act/holds/tasks", "hearing/word")]
+            table = show(known, *follow(asked_anew(iter(rows), known, program, folder), known), False)
+        print(table)
     print("ok")
 
 
@@ -339,7 +404,7 @@ def main():
     parser.add_argument("--test", action="store_true")
     args = parser.parse_args()
     if args.test:
-        return test()
+        return test(args.program)
     if not args.record:
         parser.error("REC, please")
     window = None
