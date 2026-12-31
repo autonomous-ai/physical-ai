@@ -121,8 +121,9 @@ pub struct Gate {
     /// The newest stop said's id ([`said_id`]): its verdict read again is
     /// no second stop, whatever came between.
     stopped_line: Option<(String, StopBy)>,
-    /// The "wait" said to the lamp, until somebody speaks to it or touches it.
-    told_to_wait: Option<ToldToWait>,
+    /// The "wait" said to the lamp, until somebody speaks to it or touches it: the newest, last, and any before it for as long as nobody
+    /// knows whether that newest was for the lamp. Said to somebody else, it takes none of the others along.
+    told_to_wait: Vec<ToldToWait>,
     /// The newest word heard that may be a stop ([`StopHeard::word_us`]), until it is known what it was.
     word_us: Option<u64>,
     /// What a person last let the lamp say, and since when that is less than before.
@@ -231,7 +232,7 @@ impl Gate {
         }
         // An id of its own: "wait, no, stop" is both in one line, and each is acted on once.
         let wait = asked(format!("wait-{line}"), by, said_us, now_us);
-        self.told_to_wait = Some(ToldToWait {
+        self.told_to_wait.push(ToldToWait {
             line,
             since_us: wait.said(),
         });
@@ -253,11 +254,21 @@ impl Gate {
             ajar.line = None;
             self.name_alone_shuts();
         }
-        let waits = verdict.kind == Some(CallKind::Pause);
-        self.told_to_wait.take_if(|told| {
-            let its_own = told.line == verdict.line;
-            let since = verdict.ended_us.unwrap_or(verdict.at_us) > told.since_us;
-            verdict.settled && !waits && (its_own || since && verdict.called.open)
+        if !verdict.settled {
+            return;
+        }
+        let its_own = |told: &ToldToWait| told.line == verdict.line;
+        if verdict.kind == Some(CallKind::Pause) {
+            // It was for the lamp: it stands in place of those before it.
+            if let Some(at) = self.told_to_wait.iter().position(its_own) {
+                self.told_to_wait.drain(..at);
+            }
+            return;
+        }
+        let said_us = verdict.ended_us.unwrap_or(verdict.at_us);
+        self.told_to_wait.retain(|told| {
+            let goes_on = verdict.called.open && said_us > told.since_us;
+            !its_own(told) && !goes_on
         });
     }
 
@@ -271,7 +282,7 @@ impl Gate {
     pub fn touched(&mut self, touch: &TouchEvent, now_us: u64) -> Option<GateStop> {
         let fresh = now_us.saturating_sub(touch.observed_us) < GateStop::FRESH.as_micros() as u64;
         self.told_to_wait
-            .take_if(|told| fresh && touch.enabled && touch.began_us > told.since_us);
+            .retain(|told| !(fresh && touch.enabled && touch.began_us > told.since_us));
         if self.mute == Some(Mute::PutToSleep)
             && self.slide_closed == Some(false)
             && fresh
@@ -332,7 +343,7 @@ impl Gate {
     /// still, and told to wait, it knows it still.
     pub fn held_before(&mut self, hold: &GateHold) {
         self.word_us = self.word_us.max(hold.word_us);
-        self.told_to_wait.clone_from(&hold.told_to_wait);
+        self.told_to_wait = hold.told_to_wait.iter().cloned().collect();
     }
 
     /// `pai-mind` knows what the words were (`stop/settled`): the lamp is let go once that has reached the
@@ -351,7 +362,7 @@ impl Gate {
 
     fn stopped(&mut self, id: String, by: StopBy, said_us: u64, now_us: u64) -> GateStop {
         let stop = asked(id, by, said_us, now_us);
-        self.told_to_wait = None;
+        self.told_to_wait.clear();
         self.stop = Some(stop.clone());
         stop
     }
@@ -691,7 +702,7 @@ impl Gate {
                 .collect(),
             why: why.map(str::to_owned),
             word_us: self.word_us,
-            told_to_wait: self.told_to_wait.clone(),
+            told_to_wait: self.told_to_wait.last().cloned(),
         }
     }
 }

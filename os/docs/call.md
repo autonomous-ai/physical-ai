@@ -139,7 +139,8 @@ for anybody else doesn't wait for it. Asked behind the first instead, it held a 
 
 **A "wait" beside a lamp that only moves** (`whose_wait_it_was`) halts it at once, whoever it was for: `call/verdict` says `kind: pause`, and nobody is
 asked. But it is also kept that somebody told the lamp to wait, until they say go on. So where it was over none of the lamp's words and no talk is open, the
-line's end is asked about as any other: whom was it for? Said to another, the settled verdict has no `kind`, and `pai-gate` lets go of it. To the lamp, or
+line's end is asked about as any other: whom was it for? Said to another, the settled verdict has no `kind`, and `pai-gate` lets go of it; a
+"wait" that was said to the lamp before it stands on. To the lamp, or
 with no answer, it stands. In an hour among people on 31 December two such words of theirs to each other stood as told to the lamp, and the next murmur was
 taken for the "go on". A "stop" is asked about nowhere here.
 
