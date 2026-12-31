@@ -3499,6 +3499,7 @@ dependencies = [
  "pai-local-time",
  "pai-model-standin",
  "pai-msgs",
+ "pai-robot-file",
  "pai-schedule",
  "pai-speak",
  "pai-volume",
