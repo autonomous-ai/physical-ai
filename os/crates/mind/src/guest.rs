@@ -69,12 +69,12 @@ impl Talk {
     /// The same for whether somebody is to be greeted: with whom it would be for in front, and which lines were theirs as far as it is known. None
     /// with nobody new.
     ///
-    /// One of them alone: whoever has said nothing in this talk before those who have, near before far, and who came last. Told of two, the lamp left whoever stood
+    /// One of them alone: near before far, whoever has said nothing in this talk before those who have, and who came last. Told of two, the lamp left whoever stood
     /// silent beside somebody who talks without a word, 24 of 24 (our Qwen, 31 December).
     fn with_newcomer(&self, world: &Value, now_us: u64) -> Option<String> {
         let spoke = |one: &Newcomer| self.0.iter().any(|line| one.said(line));
         let new = (newcomers(world, now_us).into_iter())
-            .min_by_key(|one| (spoke(one), !one.near, one.here_s))?;
+            .min_by_key(|one| (!one.near, spoke(one), one.here_s))?;
         let who = new.told(self, now_us);
         Some(format!(
             "Who is here:\n{who}Said:\n{}",
@@ -701,7 +701,7 @@ mod tests {
              - 6 s ago, to another person, by the one who came: \"I think so.\"\n\
              - 2 s ago, to another person: \"Then close it.\""
         );
-        // The one who is silent before the one who talks, near before far, and who came last.
+        // Near before far, the one who is silent before the one who talks, and who came last.
         let silent = "- somebody who came 4 s ago, close to the lamp and turned to it; the lamp has said nothing to them yet";
         let all = json!([
             talks,
@@ -710,6 +710,12 @@ mod tests {
             one(10, 4, true, false)
         ]);
         assert_eq!(who(of(all, json!({}))), silent);
+        // Somebody silent at the back of the room is none to greet, and doesn't stand before whoever came to the desk with a word to the others.
+        let spoke = "- somebody who came 9 s ago, close to the lamp and turned to it, who last spoke 6 s ago, to another person; the lamp has said nothing to them yet";
+        assert_eq!(
+            who(of(json!([talks, one(9, 480, false, false)]), json!({}))),
+            spoke
+        );
         // Whoever the look alone knows, by an arm at the desk: until the lamp has said a word, and only with nobody in view near it.
         let look = json!({"someone": true, "since_us": 97 * S, "looked_us": 98 * S});
         let far = one(9, 2, false, false);
