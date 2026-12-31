@@ -27,7 +27,7 @@ not decide who should answer or whether to stop the speaker.
 | `stop/heard` | `pai-stop` | a "stop" or "wait" over something of the lamp's: its sound is read by itself ([contract 0.356](contract/0.356.md)) |
 | `mic2/over_voice` | `pai-sound` | what is said over the lamp's voice (below), and the sound such a word was heard in |
 | `relay/near` | `pai-cloud` | where the relay has a nearer server for speech to text (contract 0.309, below) |
-| `setup/language` | `pai-setup` | the language the owner chose: every line from the next on is heard in it, with no new start. None chosen, or English: what the settings file names (`stt_language`), or English. A second one spoken in the home stands in the settings file for now (`stt_also`): a line that is read whole is then read in both side by side, and the surer reading, by the mean over its own words, is the line; at a tie the first. The other goes along as `other_reading` for whoever judges it, and words of self-harm count in either. A line nobody calls is read once, as ever |
+| `setup/language` | `pai-setup` | the language the owner chose: every line from the next on is heard in it, with no new start, and in any but English by Nova alone ("How a line goes", 2). None chosen, or English: what the settings file names (`stt_language`), or English. A second one spoken in the home stands in the settings file for now (`stt_also`): a line that is read whole is then read in both side by side, and the surer reading, by the mean over its own words, is the line; at a tie the first. The other goes along as `other_reading` for whoever judges it, and words of self-harm count in either. A line nobody calls is read once, as ever |
 
 ## What it says
 
@@ -67,6 +67,9 @@ not decide who should answer or whether to stop the speaker.
 2. **Speech to text** gets the sound as it comes. The room's lines go to Parakeet, a talk's lines to Nova, from their
    first sound, on a connection kept open while the talk is (the product owner's split; `world/state`'s
    `conversation_open` as the line begins). A room's line that is called is read again whole by Nova (contract 0.265).
+   **In a language that Parakeet can't read Nova hears the room's lines too,** as with a person's own key: told that it hears
+   Vietnamese, Parakeet writes English nonsense. That is every language but English until one is counted (`PARAKEET_READS` in
+   `ear.rs`). A sleeping lamp still gives Nova nothing: there Parakeet looks for the lamp's name alone.
 3. **At a pause** it asks speech to text for what it has, and says it with `until_us` once speech to text
    has listened as far as they spoke. An answer that stops short of that is asked for again: Nova is 0.5 to 1 s
    behind at times. If the next one goes no further, some of the sound never got there, and the line is read whole (6).
