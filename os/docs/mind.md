@@ -693,12 +693,11 @@ second one, is sent it whole.
 connection of its own, which the warming opens too. When it gives no answer's head in 2 s (`NEAR_HEAD_WITHIN`:
 on Nova the talk's heads came at 1181 ms p90; the warming keeps 4 s, as it connects too; with 4 s a dead one held a line's headers to 5812 ms, #13112), no
 connection, a 5xx, or a 401, 403 or 404, the same ask goes to the relay's own address. One that breaks
-off an answer it began loses that one. **With no connection, or refused, it is left alone until the relay has been asked again,** as
-that is the server's own doing. **After an answer that stopped midway it keeps its place:** it had begun, so it is there. **After silence it is left only until it answers one:** the model behind both
-addresses may be the one that is silent. The next questions go to the relay's own address, and beside them the nearer one is asked
-the same, one at a time, as with the next model below; and if it has answered another question since the silent one was asked, nothing goes past
-it. Given up for up to ten minutes at each silence, it sent 91 of 100 questions the longer way for two hours, and each answer took about twice as long
-(29 Dec 2026, #13122). Only the relay's own address gives way: never the person's
+off an answer it began loses that one. **After an answer that stopped midway it keeps its place:** it had begun, so it is there.
+**After no connection, a refusal or silence it is left only until it answers one:** the next questions go to the relay's own address, and
+beside them the nearer one is asked the same, one at a time, as with the next model below; and if it has answered another question since
+the silent one was asked, nothing goes past it. Given up for up to ten minutes at each silence, it sent 91 of 100 questions the longer way for two hours, and each answer took about twice as long
+(29 Dec 2026, #13122); at one lost connection, 296 questions in nine and a half minutes (31 Dec, #13392). Only the relay's own address gives way: never the person's
 model, nor an address the settings pin elsewhere.
 It stands for one route, the talk's, whose address ends `/deepseek`: a model on another of the relay's routes, as our Qwen, is
 asked at its own address (`near::is_the_talks`). The check at the start goes where an ask goes, and names the model behind too.
