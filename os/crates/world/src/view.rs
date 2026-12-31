@@ -3064,12 +3064,15 @@ pub fn same_view(a: &WorldView, b: &WorldView) -> bool {
         && happened_same(a.happened.as_ref(), b.happened.as_ref())
 }
 
-/// The same signals: the mind that says the same again is no change.
+/// The same signals: the mind or the voice that says the same again is no change.
 fn signals_same(a: Option<&WorldSignals>, b: Option<&WorldSignals>) -> bool {
     let without = |signals: Option<&WorldSignals>| {
         let mut signals = signals.cloned();
         if let Some(mind) = signals.as_mut().and_then(|signals| signals.mind.as_mut()) {
             mind.at_us = 0;
+        }
+        if let Some(voice) = signals.as_mut().and_then(|signals| signals.voice.as_mut()) {
+            voice.at_us = 0;
         }
         signals
     };
@@ -3093,7 +3096,9 @@ pub fn wire(mut view: WorldView) -> serde_json::Result<Vec<u8>> {
 /// A forget matters even when it took no entries. The camera clock alone is no news.
 fn happened_same(a: Option<&WorldHappened>, b: Option<&WorldHappened>) -> bool {
     match (a, b) {
-        (Some(a), Some(b)) => a.entries == b.entries && a.forgot_us == b.forgot_us,
+        (Some(a), Some(b)) => {
+            a.entries == b.entries && a.unheard == b.unheard && a.forgot_us == b.forgot_us
+        }
         (None, None) => true,
         _ => false,
     }
