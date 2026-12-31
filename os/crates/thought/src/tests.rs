@@ -2816,6 +2816,11 @@ fn a_listening_answer_says_whether_it_was_for_the_lamp() {
     use crate::stream::Listened::{ForMe, NotForMe};
     for (heard, said) in [
         ("for me: he asks the time", ForMe(vec![])),
+        ("for me:", ForMe(vec![])),
+        ("for me", ForMe(vec![])),
+        ("for me (2)", ForMe(vec![2])),
+        ("for me too", NotForMe),
+        ("not for me", NotForMe),
         // In quote marks, as the model wrote it when the opening showed it so.
         ("\"for me: he asks the time\"", ForMe(vec![])),
         ("\u{201c}For me: he asks the time\u{201d}", ForMe(vec![])),
