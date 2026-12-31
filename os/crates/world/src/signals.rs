@@ -405,6 +405,7 @@ impl Signals {
         let this_sitting = |since: u64| sitting_since_us.is_some_and(|sat| since >= sat);
         self.now.desk = Some(AtDesk {
             state: seen.state,
+            baseline: seen.baseline,
             since_us,
             sitting_since_us,
             sat_until_us: match sits {
