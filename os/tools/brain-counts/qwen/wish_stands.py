@@ -13,6 +13,9 @@ Here: that record alone (`said`). Twenty recorded thoughts with somebody with it
 and `again`: the same moment with nothing told, its own noise.
 **It prints no word of a moment and no wish.** "The same": at least half of the words with four letters and more of the shorter one are in the other.
 
+**Print 4702, 31 December, 20:56:** MISSED by all three: it writes one in 28, 24 and 27 of 30. But told that it stands it is the same one in 26 and another in 2, where with nothing told another is in 15 of 29: it holds on to its wish. So no
+fourth wording: the program takes another one only if it comes sooner (`waits.rs`), and the same once more, seven seconds later, is none.
+
 **Bars, set before any run, 31 December, 20:25:** a way holds if, with its wish standing, it says what for in at most 1 in 4, whether the same or another · records whole but for one · acts wished no more than 3 apart from `again`. Of more than one that hold, the one that writes the fewest; at the same number `in`, as it is built.
 Fewer than 12 asked: no verdict. *It can't show* whether another wish was a good one; so `another` is counted apart, and what it costs is told as wishes an hour at 207 thoughts."""
 import argparse
