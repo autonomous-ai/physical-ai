@@ -12,7 +12,8 @@ So does each thought today that began by a word and no event of the recording: a
 and a thought of the new head by the same word up to 3 s before is that one. **Every word counts but the ones named in `GATHERED`,** so a new one is never forgotten (Quiet 2, 8260964219).
 What is gathered on purpose by the list of G (8260845283) began thoughts today and has no bar: it stands in a table of its own.
 An event that today was only told along with some other thought has no bar, as nobody made it soon on purpose; it stands in a table of its own. Each mark has today's wait as its bar, whatever began that thought.
-A find of a look (`--found` in the replay) may be gathered, but has to be told: in how many a thought came behind it at all.
+A find of a look (`--found` in the replay) has the same bar where somebody came or left by it, or the thing wasn't here before; which it was the new replay says (`kind`). Any other may be gathered, but has to be told:
+in how many a thought came behind it at all.
 
 **Bars, set on 1 January, 0:35, before any new head:**
 1. none of the moments that began a thought today waits more than 3 s longer. 3 s is how long the replay has each question take, so a moment that falls into another question may move by that much and nothing is later;
@@ -23,7 +24,9 @@ import argparse, bisect, collections, contextlib, io, json, pathlib, sys, tempfi
 
 MORE = 3_000
 # What the list of G gathers: words of a thought (`stream.rs`) and kinds of events. `turned again`: with nobody arrived since the last turn. `let go before`: begun anew, its reason stands at the thought before it.
-GATHERED = {"clock", "gathered", "looked", "a place", "a look", "picture", "first", "own", "let go before", "turned again", "air", "room_quiet", "room_busy", "face_came", "face_gone", "facing", "facing_away"}
+GATHERED = {"clock", "gathered", "looked", "a place", "a look", "picture", "first", "let go before", "turned again", "air", "room_quiet", "room_busy", "face_came", "face_gone", "facing", "facing_away",
+            # The world's facts for the same, and what a thought said it waits for: in a replay that comes from a list, in turn, so with fewer thoughts another one waits.
+            "the air", "dark or light", "the light", "the room", "music", "looks up", "food or drink", "a stretch", "a thing that moves"}
 
 
 def read(path):
@@ -119,6 +122,13 @@ def compare(hour, today_file, new_file, marks=None):
     by_it += [(word, 0, wait_by(new, at, word)) for word, at in by_a_word(today, {kind for _, kind in happened})]
     gathered = [one for one in by_it if one[0] in GATHERED]
     by_it = [one for one in by_it if one[0] not in GATHERED]
+    ms = lambda s: None if s is None else round(s * 1000)
+    kinds = {"who": "a look: somebody came or left", "new": "a look: a thing that is new here"}
+    told_today = {one["at"]: one["thought_s"] for one in sum_today.get("found", {}).get("each", [])}
+    each = sum_new.get("found", {}).get("each", [])
+    if each and "kind" not in each[0]:
+        print("**the new replay doesn't say of which kind each find was, so somebody whom a look saw has no bar here**")
+    by_it += [(kinds[one["kind"]], ms(told_today[one["at"]]), ms(one["thought_s"])) for one in each if one.get("kind") in kinds and told_today.get(one["at"]) is not None]
     print("\n**What began a thought today**\n")
     late = table(by_it)
     print("\n**What began one today and is gathered on purpose, no bar**\n")
@@ -162,10 +172,16 @@ def test():
         # A hand's thought names no event: later in the new head it has to be seen. The air may be later.
         end = {"thoughts": 12, "an_hour": 48.0, "minutes": 15, "topics": {"world/events": {"read": 13, "unreadable": 0}}}
         beside = lambda name, ms, word: put(name, [{"at": n * 60_000 + 100, "by": "event", "events": ["arrived"]} for n in range(1, 13)] + [{"at": 750_000 + ms, "by": word}, {"at": 800_000, "by": "clock"}, end])
-        for word, held in (("touch", False), ("a word nobody knows yet", False), ("own", True)):
+        for word, held in (("touch", False), ("a word nobody knows yet", False), ("own", False), ("looks up", True)):
             with contextlib.redirect_stdout(io.StringIO()):
                 assert compare(hour, beside("a", 0, word), beside("b", 9_000, word))[0] is held, word
         assert wait_by([(8_000, "turned", []), (20_000, "clock", [])], 10_000, "turned") == 0 and wait_by([(8_000, "clock", []), (20_000, "clock", [])], 10_000, "turned") == 10_000
+        # Whom a look saw may not wait, a cup that was moved may.
+        def by_a_look(name, kind, told):
+            return put(name, [{"at": n * 60_000 + 100, "by": "event", "events": ["arrived"]} for n in range(1, 13)] + [{**end, "found": {"each": [{"at": 5, "kind": kind, "thought_s": told}]}}])
+        for kind, held in (("who", False), ("new", False), ("thing", True), ("them", True)):
+            with contextlib.redirect_stdout(io.StringIO()):
+                assert compare(hour, by_a_look("a", kind, 1.0), by_a_look("b", kind, 40.0))[::2] == (held, True), kind
         try:
             with contextlib.redirect_stdout(io.StringIO()):
                 compare(hour, today, print_("other", lambda n: 100, minutes=20))
