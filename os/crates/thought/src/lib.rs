@@ -21,6 +21,7 @@ pub mod list;
 pub mod lookup;
 pub mod moment;
 pub mod needed;
+pub mod now_beside;
 pub mod once;
 pub mod people;
 pub mod record;

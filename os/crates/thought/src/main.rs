@@ -915,7 +915,11 @@ fn on_a_call(bus: &Bus) -> bool {
 }
 
 /// The view from the newest world state and the online word. `made` is which `pai-world` said that state, and when.
-fn view(bus: &Bus, known: &mut Known, made: &mut Option<(String, u64)>) -> View {
+fn view(
+    bus: &Bus,
+    known: &mut Known,
+    made: &mut Option<(String, u64)>,
+) -> (View, Option<pai_msgs::ActNow>) {
     let world = (bus.latest(WorldState::TOPIC).ok().flatten()).filter(|world| !world.expired);
     *made = (world.as_ref()).map(|world| (world.header.boot.clone(), world.header.at_us));
     let world = world.and_then(|world| world.json().ok());
@@ -930,7 +934,9 @@ fn view(bus: &Bus, known: &mut Known, made: &mut Option<(String, u64)>) -> View 
     let act = (bus.latest(pai_msgs::ActNow::TOPIC).ok().flatten())
         .filter(|act| !act.expired)
         .and_then(|act| Some((act.header.at_us, act.parse::<pai_msgs::ActNow>().ok()?)));
-    if let Some((at_us, mut act)) = act.filter(|(_, act)| act.check().is_ok()) {
+    let act = act.filter(|(_, act)| act.check().is_ok());
+    let acts = act.as_ref().map(|(_, act)| act.clone());
+    if let Some((at_us, mut act)) = act {
         let voice = act.voice.now.iter().chain(&act.voice.waiting);
         view.voice = Some((at_us, voice.map(|held| held.id.clone()).collect()));
         let head = act.head.now.iter().chain(&act.head.waiting);
@@ -942,7 +948,7 @@ fn view(bus: &Bus, known: &mut Known, made: &mut Option<(String, u64)>) -> View 
         view.now.waits(&act);
     }
     view.works = pai_thought::told::works(&view.world);
-    view
+    (view, acts)
 }
 
 /// What the thinking before this one had been told of the world's list, by the last that it said.
@@ -1344,6 +1350,7 @@ fn run(args: Args) -> Result<(), String> {
         let mut skill_ends = SkillEnds::default();
         let mut from_world = pai_thought::told::FromTheWorld::from(told_before(&bus));
         let own = format!("{run}-");
+        let (mut now_beside, mut sent_for) = (pai_thought::now_beside::NowBeside::default(), None::<u32>);
         while !stop.load(Ordering::Relaxed) {
             tokio::time::sleep(TICK).await;
             well.turn();
@@ -1396,6 +1403,7 @@ fn run(args: Args) -> Result<(), String> {
                     let look = aim["thing"]["look"].as_u64();
                     let look = look.and_then(|look| u32::try_from(look).ok());
                     fresh.sent.push((message.header.at_us, look));
+                    sent_for = look;
                 }
             }
             for message in take(&mut went) {
@@ -1661,7 +1669,7 @@ fn run(args: Args) -> Result<(), String> {
                 ));
             }
             let was_made = made.clone();
-            let mut view = view(&bus, &mut known, &mut made);
+            let (mut view, acts_now) = view(&bus, &mut known, &mut made);
             // A `pai-world` that has begun anew is told what it can't have heard of its looks' finds (contract 0.606).
             if let Some((boot, made_us)) = made.as_ref().filter(|_| made != was_made) {
                 let forgot_us = || view.world["happened"]["forgot_us"].as_u64();
@@ -1732,6 +1740,27 @@ fn run(args: Args) -> Result<(), String> {
                 }
             }
             view.stands = aim.stands(read_us);
+            // The same by the world, held against it for one train (`now_beside.rs`).
+            if !view.world.is_null() {
+                use pai_thought::now_beside::{self as now_by, held};
+                let world = &view.world;
+                let turns = |stands: Option<Option<u64>>| serde_json::json!(stands.map(|since| since.is_none()));
+                let hold = |hold: Option<pai_msgs::ActHolds>| serde_json::to_value(hold).unwrap_or_default();
+                let waits = stream.awaiting_skills().next().is_some();
+                let tasks = (waits.then(|| pai_ipc::act_ends::held(&bus, "tasks").ok().flatten())).flatten();
+                for (fact, topic, by_world) in [
+                    ("online", known.online.into(), now_by::online(world).into()),
+                    ("acts", held(acts_now.as_ref()), held(now_by::acts(world).map(|(_, acts)| acts).as_ref())),
+                    ("head moves", turns(view.stands), turns(now_by::stands(world))),
+                    ("arm moves", serde_json::json!(view.stands.is_some() && moves.moving()), serde_json::json!(now_by::arm(world).is_some_and(|arm| arm.moves))),
+                    ("head sent for", sent_for.into(), now_by::sent(world).and_then(|sent| sent.look).into()),
+                    ("work's asks", hold(tasks), hold(now_by::tasks_hold(world).filter(|_| waits))),
+                ] {
+                    if let Some(other) = now_beside.holds(read_us, fact, &topic, &by_world) {
+                        eprintln!("pai-thought: {other}");
+                    }
+                }
+            }
             view.knows_us = knows_us;
             view.awake &= stepping;
             for message in take(&mut permits) {
