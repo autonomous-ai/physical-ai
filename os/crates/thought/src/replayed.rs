@@ -18,7 +18,7 @@ const USAGE: &str = "usage: pai-thought replay FILE --waits FILE [--looks FILE] 
   --waits           what each whole thought says it waits for, one line each, in turn and then from the first again\n\
   --looks           when a look was another picture, one a line: `at`, how many ms its answer took (0), and `alone` where it had no older picture of that place beside it\n\
   --new-every       each Nth of those looks found something new (default 5)\n\
-  --found           instead of each Nth: what a look would truly find, one line each: `at thing|who|them words`; `them`, of somebody there already, counts as a thing does, and so does one that doesn't say. The first of --looks\n\
+  --found           instead of each Nth: what a look would truly find, one line each: `at thing|who|them words`; `them`, of somebody there already, counts as a thing does, and so does one that doesn't say. A thing is new here where its words begin with the look's own \"new\": \"thing new, a cup\"; any other is gathered. The first of --looks\n\
                     from then on tells it, once it's answered; one `alone` tells `them` only, and begins a thought as it's asked, which sees the thing or somebody for itself, as the next look is held against that\n\
                     picture, where they are already. Without --looks it's told at that moment; how long each took to its thought stands in the last line\n\
   --whole-after-ms  how long each thought takes (default 3000)\n\
@@ -339,6 +339,9 @@ struct Counted {
     /// What looks found where nobody has been since the older picture, and who came or went by a look alone: told with the next thought, and begin none.
     finds_nobody_there: usize,
     finds_by_the_look_alone: usize,
+    /// Things that a look found, and of them the ones that weren't there before by its own word: only these begin a thought.
+    things: u64,
+    things_new_here: u64,
     /// The looks that were asked once more for who came by them.
     finds_asked_twice: usize,
     /// Of `--found`: when it was, when a look told it, and when the next thought began.
@@ -429,6 +432,8 @@ impl Alone {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct Found {
     at_ms: u64,
+    /// `new`, a thing that wasn't here before; `thing`, any other; `who` and `them`.
+    kind: &'static str,
     looked_ms: Option<u64>,
     thought_ms: Option<u64>,
     /// The first look from then on had no older picture beside it, and no later one can say it: the thought which that one begins sees it, or none does.
@@ -456,7 +461,7 @@ fn found_told(found: &[Found]) -> Value {
         "no_thought_behind_it": found.iter().filter(|one| one.thought_ms.is_none()).count(),
         "a_thought_within_5_s": waited.iter().filter(|s| **s <= 5.0).count(),
         "to_the_thought_s": {"half": of(5), "nine_in_ten": of(9)},
-        "each": found.iter().map(|one| json!({"at": one.at_ms, "look_s": after(one, one.looked_ms), "thought_s": after(one, one.thought_ms)})).collect::<Vec<_>>(),
+        "each": found.iter().map(|one| json!({"at": one.at_ms, "kind": one.kind, "look_s": after(one, one.looked_ms), "thought_s": after(one, one.thought_ms)})).collect::<Vec<_>>(),
     })
 }
 
@@ -578,6 +583,7 @@ fn print(counted: &Counted) {
         "nobody_was_there": counted.finds_nobody_there,
         "came_or_went_by_the_look_alone": counted.finds_by_the_look_alone,
     });
+    sum["things_found"] = json!({"n": counted.things, "of_them_new_here": counted.things_new_here});
     sum["looks_asked_twice"] = json!(counted.finds_asked_twice);
     if !counted.found.is_empty() {
         sum["found"] = found_told(&counted.found);
@@ -936,9 +942,12 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
                             sight.is_none_or(|sight| describer.bears_out_by(sight, &new.what));
                     }
                     new.twice = tell.twice && says_came(&tell.what);
-                    let begins = new.twice || new.anybody && (new.thing || new.others);
+                    let begins = new.twice || new.anybody && (new.first || new.who && new.others);
                     counted.finds_nobody_there += usize::from(!new.anybody && !begins);
-                    counted.finds_by_the_look_alone += usize::from(new.anybody && !begins);
+                    counted.finds_by_the_look_alone +=
+                        usize::from(new.anybody && new.who && !begins);
+                    counted.things += u64::from(new.thing);
+                    counted.things_new_here += u64::from(new.first);
                     fresh.saw(&new);
                 }
             }
@@ -1112,8 +1121,15 @@ fn tells(given: &Given, from_ms: u64) -> (Vec<Tell>, Vec<Found>) {
             }
             Some(look) => (Some(look.at_ms + look.took_ms), since_ms(n), false),
         };
+        let new = finds(what, 0, 0);
         found.push(Found {
             at_ms: *at_ms,
+            kind: match (what.starts_with("them"), new.who, new.first) {
+                (true, ..) => "them",
+                (_, true, _) => "who",
+                (.., true) => "new",
+                _ => "thing",
+            },
             looked_ms: tell,
             thought_ms: None,
             lost,
@@ -1177,6 +1193,7 @@ fn finds(what: &str, now_us: u64, since_us: u64) -> pai_thought::describe::New {
     };
     pai_thought::describe::New {
         what: what.to_owned(),
+        first: !who && (words.trim().is_empty() || pai_thought::describe::is_new(words)),
         thing: !who,
         who,
         at_us: now_us,
@@ -1231,7 +1248,7 @@ mod tests {
         looks: &[u64],
         found: Option<&[u64]>,
     ) -> Counted {
-        count_found_as("thing a cup", of, waits, looks, found).await
+        count_found_as("thing new, a cup", of, waits, looks, found).await
     }
 
     async fn count_found_as(
@@ -1525,12 +1542,13 @@ mod tests {
         assert!(Look::read("20000 soon").is_none());
     }
 
-    /// A look at a place it doesn't know begins a thought as it's asked, and that one sees the cup put there before.
+    /// A look at a place it doesn't know begins none by itself: the cup put there before is seen with the next thought.
     #[tokio::test]
-    async fn a_place_it_does_not_know_begins_a_thought_that_sees_what_is_there() {
-        let of: Vec<_> = (0..200)
+    async fn a_place_it_does_not_know_waits_for_the_next_thought() {
+        let mut of: Vec<_> = (0..200)
             .map(|at_s| world(at_s, "fresh", false).to_string())
             .collect();
+        of.push(event(150, "arrived").to_string());
         let at = |at_s: u64| 1_798_000_000_000 + at_s * 1_000;
         let given = Given {
             file: PathBuf::new(),
@@ -1549,9 +1567,9 @@ mod tests {
         let by: Vec<_> = (began(&counted).into_iter())
             .filter(|(at_s, _)| *at_s > 0)
             .collect();
-        assert_eq!(by, [(100, "a place")]);
-        assert!(counted.found[0].thought_ms.is_some_and(|ms| ms < at(102)));
-        assert_eq!((counted.looks_alone.n, counted.by_a_place.n), (1, 1));
+        assert_eq!(by, [(150, "event")]);
+        assert!(counted.found[0].thought_ms.is_some_and(|ms| ms >= at(150)));
+        assert_eq!((counted.looks_alone.n, counted.by_a_place.n), (1, 0));
     }
 
     /// Whoever came into the picture is told as somebody, and all else as a thing, as the program does where a look doesn't say.
@@ -1567,6 +1585,7 @@ mod tests {
             ("smiles at you".to_owned(), true, false)
         );
         assert_eq!(of("thing a cup"), ("a cup".to_owned(), true, false));
+        assert!(finds("thing new, a cup", 9, 5).first && !finds("thing moved, a cup", 9, 5).first);
         assert_eq!(of("two cups"), ("two cups".to_owned(), true, false));
         assert_eq!(of(""), ("something new here".to_owned(), true, false));
     }
