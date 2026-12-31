@@ -5350,6 +5350,15 @@ def happened_test():
     expect("happened: what became of a line, told and then another, fails",
            run([became(became=answered), said, nod], [became(became={"answered": False}), said, nod]), 1, "FAIL happened-numbers")
     expect("happened: what became of a line, told and gone again, fails", run([became(became=answered), said, nod], [line, said, nod]), 1, "FAIL happened-numbers")
+    early, coming, failed = by(early="start"), by(again="coming"), by(again="not_read")
+    expect("happened: that taken back fails", run([early, said, nod], [line, said, nod]), 1, "FAIL happened-numbers")
+    expect("happened: or made another fails", run([early, said, nod], [by(early="stop"), said, nod]), 1, "FAIL happened-numbers")
+    expect("happened: with it another word changed fails", run([line, said, nod], [by(early="start", words="I need"), said, nod]), 1, "FAIL happened-numbers")
+    expect("happened: a second reading coming and then failed passes", run([line, said, nod], [coming, said, nod], [failed, said, nod]), 0, "PASS happened-numbers")
+    expect("happened: coming again once it failed fails", run([failed, said, nod], [coming, said, nod]), 1, "FAIL happened-numbers")
+    expect("happened: a better reading that nobody read fails", run([line, said, nod], [by(again="better"), said, nod]), 1, "FAIL happened-numbers")
+    better = by(again="better", first_words="I need a focus")
+    expect("happened: a better reading, with the first words beside it, passes", run([dict(first, heard={**first["heard"], "again": "coming"}), said, nod], [better, said, nod], again="better"), 0, "PASS happened-numbers")
     expect("happened: who said a line, known after it was told, passes", run([line, said, nod], [ada, said, nod]), 0, "PASS happened-numbers")
     expect("happened: that nobody in view did, taken back and then a name, passes", run([by(unseen=True), said, nod], [line, said, nod], [ada, said, nod]), 0,
            "PASS happened-numbers")
@@ -6223,6 +6232,10 @@ def main():
     r = line_scene()
     r.add(1.1, "world/state", {"signals": {"turn": {"line": "Hey Lamp, what time is it?"}}})
     expect("line: words elsewhere in its signals fail", r.run("line"), 1, "FAIL no-words")
+    for part, passes in (("lines", True), ("turns", False), ("voice", False)):
+        r = line_scene()
+        r.add(1.1, "world/state", {"signals": {"steps": {part: [{"n": 1, "at_us": int(1.1 * S), "words": "Hey Lamp, what time is it?"}]}}})
+        expect(f"line: words in its steps' {part} (0.604)", r.run("line"), 0 if passes else 1, "PASS no-words" if passes else "FAIL no-words")
     r = line_scene()
     r.add(1.1, "robot/outcome", {"ask": "a1", "who": "body", "outcome": "did", "at_us": int(1.1 * S), "took_ms": 0})
     expect("an ask ended twice fails", r.run("line"), 1, "FAIL one-outcome-per-ask")
