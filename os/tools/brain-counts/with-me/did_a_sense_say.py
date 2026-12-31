@@ -20,7 +20,7 @@ pictures and lines, and may have missed it.
 
 **Bars, set before any run (30 Dec 2026):** a kind may begin a thought by the sense alone if at least 8 of 10 of its marks were told; from ten marks on, under that "too few".
 It can't say whether a laugh was one: the readers' mark is taken as it stands."""
-import argparse, gzip, json, re, time  # noqa: E401
+import argparse, gzip, json, lzma, re, time  # noqa: E401
 
 TOPICS = ("world/events", "world/state", "ears/classes")
 KINDS = ("laugh", "yawn", "stretch", "cheer")
@@ -29,10 +29,21 @@ SEEN = {kind: re.compile(rf'"{field}"\s*:\s*(\d+)') for kind, field in FIELD.ite
 NEAR_S, ABOVE, FEW = 5, 0.05, 10
 
 
+def opened(path):
+    """`path`'s lines, however it is packed, told by what is in it and not by its name. One packed in a way that isn't known here is said: read as plain
+    text it would be an empty hour, and an empty hour looks like a lamp that did nothing."""
+    with open(path, "rb") as plain:
+        first = plain.read(6)
+    way = gzip.open if first[:2] == b"\x1f\x8b" else lzma.open if first == b"\xfd7zXZ\x00" else open
+    if way is open and first and first[:1] not in b"{[ \t\r\n":
+        raise ValueError(f"{path}: packed in a way this doesn't know; unpack it first")
+    return way(path, "rt", encoding="utf-8", errors="replace")
+
+
 def rows(path):
     """(arrival in seconds, topic, its body as text)."""
     read, marks = json.JSONDecoder(), [f'"{topic}"' for topic in TOPICS]
-    with (gzip.open if path.endswith(".gz") else open)(path, "rt", errors="replace") as lines:
+    with opened(path) as lines:
         for line in lines:
             if not any(mark in line[:900] for mark in marks):
                 continue
