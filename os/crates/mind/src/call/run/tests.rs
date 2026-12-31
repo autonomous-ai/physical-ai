@@ -3083,6 +3083,49 @@ async fn beside_a_radio_the_voice_is_told_which_words_are_the_callers() {
     assert!(asked.iter().all(|ask| ask.words.contains(words)));
 }
 
+/// People who talk with each other, and a word of theirs sounded like its name: told again and again in the same words, that nobody called is
+/// asked once. A word more is asked about, and so is each time whoever called and may go on.
+#[tokio::test]
+async fn that_nobody_called_among_others_is_asked_once_of_the_same_words() {
+    let turn = |theirs: &str, finished: bool| {
+        let answer = json!({"theirs": theirs, "finished": finished});
+        Turn::says(&[&answer.to_string()])
+    };
+    let model = Scripted::new(vec![
+        turn("", false),
+        turn("the lamp shop", false),
+        turn("the lamp shop is shut", true),
+    ]);
+    let mut lamp = Lamp::new("nobody-called", Some(model.clone()));
+    let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
+    let (short, long) = ("the lamp shop", "the lamp shop is shut");
+    for (words, finished, theirs, asked) in [
+        (short, Finished::No, None, 1),
+        (short, Finished::No, None, 1),
+        (short, Finished::No, None, 1),
+        (long, Finished::No, None, 2),
+        (long, Finished::Yes, Some((0, 5)), 3),
+    ] {
+        lamp.room();
+        let until_us = monotonic_us();
+        let line = json!({"line": "l-1", "final": false, "called": {"open": false}, "start_us": until_us - 9_000_000,
+            "words": words, "until_us": until_us, "since_name": true, "another_voice": true, "name_in_line": {"word": 1}});
+        lamp.lines.publish_json(monotonic_us(), &line).unwrap();
+        let by = Instant::now() + Duration::from_secs(10);
+        let answer: CallPause = loop {
+            assert!(Instant::now() < by, "never answered");
+            if let Some(message) = pauses.recv(Duration::from_millis(1)).unwrap() {
+                break message.parse().unwrap();
+            }
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        };
+        answer.check().unwrap();
+        assert_eq!((answer.line.as_str(), answer.until_us), ("l-1", until_us));
+        assert_eq!((answer.finished, answer.theirs), (finished, theirs));
+        assert_eq!(model.asked().len(), asked, "{words}");
+    }
+}
+
 /// The radio stays on after the first answer. No voice can be identified
 /// on the next call. Both requests have exactly the same words.
 #[tokio::test]
