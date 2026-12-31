@@ -1094,6 +1094,7 @@ fn run(args: Args) -> Result<(), String> {
     // On the topics' clock, as every topic: on the asks' a scene's list would be dropped without a word.
     let library = pai_mind::library::Library::read(&bus, SOURCE);
     let mut acts_told = library.now();
+    let mut acts_words = pai_mind::library::told(&acts_told);
     // How a person would like the lamp to be, from the app: taken as they change it.
     let mut wishes = bus
         .subscribe_typed(SetupCharacter::TOPIC, SOURCE, SetupCharacter::TYPE)
@@ -1710,6 +1711,7 @@ fn run(args: Args) -> Result<(), String> {
                     now.acts.len()
                 );
                 acts_told = now;
+                acts_words = pai_mind::library::told(&acts_told);
             }
             if let Some(wish) = take(&mut wishes).pop()
                 && let Ok(wish) = wish.parse::<SetupCharacter>()
@@ -1934,6 +1936,12 @@ fn run(args: Args) -> Result<(), String> {
             let day_alone = view.nobody_here.then(|| newest_day.told_alone());
             let day_now = day_alone.as_ref().unwrap_or(&day_told);
             stream.may_pick(&skills_told.on, day_now.as_deref());
+            stream.stands_there(&[
+                ("setup/character", character.as_deref()),
+                ("memory/page", day_told.as_deref()),
+                ("skills/brief", skills_told.told.as_deref()),
+                (pai_msgs::ActLibrary::TOPIC, acts_words.as_deref()),
+            ]);
             if view.awake && !in_view.is_empty() {
                 view.linked = linked.follow(&asks, std::time::Instant::now()).await;
             }

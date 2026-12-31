@@ -4,6 +4,10 @@ use serde::Serialize;
 
 /// The world of now, which all facts are to come from.
 pub const WORLD: &str = "world/state";
+/// The lamp's own words: its pages and the ask itself.
+pub const OURS: &str = "ours";
+/// What `pai-thought` keeps itself of the day: what it was told, by whichever way, and what it did.
+pub const OWN_LIST: &str = "pai-thought, its own list";
 
 /// How many letters stand there from one source, in the text's order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -86,7 +90,7 @@ mod tests {
         world.push_str("");
         world.push_str("two\n");
         world.now_from("tasks/progress").push_str("three\n");
-        let mut text = Text::new("pai-thought");
+        let mut text = Text::new(OURS);
         text.push_str("Now:\n");
         text.append(&world);
         text.push_str("four");
@@ -96,12 +100,7 @@ mod tests {
         let told: Vec<_> = pieces.iter().map(|one| (one.from, one.letters)).collect();
         assert_eq!(
             told,
-            [
-                ("pai-thought", 5),
-                (WORLD, 10),
-                ("tasks/progress", 6),
-                ("pai-thought", 4)
-            ]
+            [(OURS, 5), (WORLD, 10), ("tasks/progress", 6), (OURS, 4)]
         );
         assert_eq!(told.iter().map(|(_, n)| n).sum::<usize>(), letters);
     }

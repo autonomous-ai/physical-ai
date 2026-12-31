@@ -49,7 +49,7 @@ use pai_world_text::facts::{
     Fact, Say, World, as_they_sit, of_the_desk, requested_when, stop_of, write,
 };
 pub use pai_world_text::facts::{Owed, OwedFrom, SAID_CHARS, Talk, picture};
-use pai_world_text::text::{Piece, Text};
+use pai_world_text::text::{OURS as OWN, OWN_LIST, Piece, Text};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
@@ -67,10 +67,6 @@ pub const STEP_WITHIN: Duration = Duration::from_secs(10);
 pub const WRITES_MOST: u32 = 1_000;
 /// The most the day-so-far summary may take: it writes more than a step, and no step waits on it.
 pub const SUMMARY_WITHIN: Duration = Duration::from_secs(30);
-/// Whose own words they are, in a question's record ([`Text`]).
-const OWN: &str = "pai-thought";
-/// The same of what it keeps itself of the day: what it was told, by whichever way, and what it did.
-const OWN_LIST: &str = "pai-thought, its own list";
 
 /// The history's size, in characters, past which the older exchanges are summarised.
 pub const LONG_CHARS: usize = 24_000;
@@ -2306,6 +2302,8 @@ pub struct Stream {
     /// beside a new picture, so the stream can tell what in it is new (the PM's 21:18 on #12464,
     /// item 1), and said with a step shown none (contract 0.123). With when that picture was taken.
     last_seeing: Option<pai_msgs::MindNotice>,
+    /// See [`Self::stands_there`].
+    stands_there: Vec<(&'static str, String)>,
     /// Who was there for the step just before, if that one looked: who its picture could tell apart, and whether anybody was in view.
     last_look: Option<(Who, bool)>,
     /// The picture its newest words on what it sees were first said of ([`Described`]).
@@ -2765,6 +2763,7 @@ impl Stream {
             notes: std::collections::VecDeque::new(),
             last_whole_us: None,
             last_seeing: None,
+            stands_there: Vec::new(),
             last_look: None,
             described: None,
             last_aware: None,
@@ -3072,6 +3071,30 @@ impl Stream {
 
     pub fn conversation(&self) -> &Conversation {
         &self.conversation
+    }
+
+    /// What of a question's fixed text isn't the lamp's own words, each with where it's from: for the day's record alone.
+    pub fn stands_there(&mut self, parts: &[(&'static str, Option<&str>)]) {
+        let parts =
+            (parts.iter()).filter_map(|(from, words)| Some((*from, words.as_ref()?.trim())));
+        let parts: Vec<_> = parts.filter(|(_, words)| !words.is_empty()).collect();
+        let same = |((from, words), part): (&(&str, String), &(&str, &str))| {
+            (*from, words.as_str()) == *part
+        };
+        if parts.len() != self.stands_there.len() || !self.stands_there.iter().zip(&parts).all(same)
+        {
+            self.stands_there = (parts.into_iter())
+                .map(|(from, words)| (from, words.to_owned()))
+                .collect();
+        }
+    }
+
+    /// The same with the day so far.
+    fn fixed(&self) -> Vec<(&'static str, String)> {
+        let page = self.conversation.summary.as_ref();
+        (self.stands_there.iter().cloned())
+            .chain(page.map(|page| (OWN_LIST, page.told())))
+            .collect()
     }
 
     /// Put `opening` in the place of the conversation's opening, keeping its history and the day so
@@ -5713,7 +5736,7 @@ impl Stream {
         cause: &'static str,
         view: &View,
         now_us: u64,
-        (ask, from): (&Ask, &[Piece]),
+        (ask, fixed, from): (&Ask, &[(&'static str, String)], &[Piece]),
     ) -> Option<About> {
         self.record.as_ref().map(|(record, model)| {
             let mut about = record.about(id);
@@ -5729,7 +5752,7 @@ impl Stream {
                 pictures: Vec::new(),
                 model,
                 world: &view.world,
-                from,
+                from: (fixed, from),
             };
             crate::day_rows::given(&about, now_us, &given, ask);
             about
@@ -5808,7 +5831,7 @@ impl Stream {
         let from_us = (self.once_asked_us.replace(now_us)).or(self.conversation.until_us());
         let ask = crate::once::ask(&of, moment.trim_end());
         self.waiting = Some(OnceAsking {
-            about: self.given(&self.once_id(n), "once", view, now_us, (&ask, &[])),
+            about: self.given(&self.once_id(n), "once", view, now_us, (&ask, &[], &[])),
             call: Call::start(&self.model, ask, STEP_WITHIN),
             n,
             began: Instant::now(),
@@ -6079,6 +6102,13 @@ impl Stream {
         let n = self.fitted.1;
         let asked_about = kinds_of(&offered);
         let (words, from) = text.into_parts();
+        let mut fixed = self.fixed();
+        fixed.extend(
+            offered
+                .iter()
+                .map(|skill| ("skills/brief", skill.when.clone())),
+        );
+        fixed.push(("memory/page", page.clone()));
         let (fitting, ask) = crate::fits::Fitting::ask(
             &self.picks,
             &told,
@@ -6089,7 +6119,13 @@ impl Stream {
             offered.into_iter().map(|skill| skill.name).collect(),
         );
         let forgot_us = view.forgot_us();
-        let about = self.given(&self.fit_id(n), "skills", view, now_us, (&ask, &from));
+        let about = self.given(
+            &self.fit_id(n),
+            "skills",
+            view,
+            now_us,
+            (&ask, &fixed, &from),
+        );
         let events = (self.past.iter()).filter(|past| matches!(past.what, What::World(_)));
         let events = events
             .map(|past| past.at_us)
@@ -6456,7 +6492,7 @@ impl Stream {
                     .collect(),
                 model,
                 world: &view.world,
-                from: &from,
+                from: (&self.fixed(), &from),
             };
             crate::day_rows::given(&about, now_us, &given, &ask);
             about
@@ -7796,7 +7832,7 @@ impl Stream {
             pictures,
             model,
             world: &Value::Null,
-            from: &[],
+            from: (&[], &[]),
         };
         crate::day_rows::given(&about, now_us, &given, ask);
         Some(about)
@@ -7822,7 +7858,7 @@ impl Stream {
             pictures: vec![at_us],
             model,
             world: &Value::Null,
-            from: &[],
+            from: (&[], &[]),
         };
         crate::day_rows::given(&about, now_us, &given, ask);
         Some(about)
