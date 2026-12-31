@@ -15,8 +15,8 @@ use crate::model::Model;
 use crate::{Line, Mind, aloud};
 use pai_bus::{Bus, Message, Publisher, Subscriber};
 use pai_msgs::{
-    ActNow, ActRequest, Acting, AgainHad, BodyNow, CallKind, CallOpen, CallPause, CallVerdict,
-    Called, Diagnostic, Finished, GateHold, GateSenses, GateStop, HearingLine, HearingWord, Level,
+    ActNow, ActRequest, Acting, AgainHad, CallKind, CallOpen, CallPause, CallVerdict, Called,
+    Diagnostic, Finished, GateHold, GateSenses, GateStop, HearingLine, HearingWord, Level,
     MindHearRequest, NameHeard, ReadAgain, SkillEvent, Step, StopHeard, StopSettled, StopWord,
     TouchEvent, TouchGesture, TouchSource, TurnState, VoiceState, WorldState, WorldView,
 };
@@ -154,7 +154,7 @@ fn held(bus: &Bus) -> std::io::Result<Subscriber> {
 /// lamp): it decides whether a stop has something to stop.
 #[cfg(target_os = "linux")]
 pub(super) fn of_the_body(bus: &Bus, topic: &str, type_name: &str) -> std::io::Result<Subscriber> {
-    bus.subscribe_from(topic, SUBSCRIBER, type_name, BodyNow::WRITERS)
+    bus.subscribe_from(topic, SUBSCRIBER, type_name, pai_msgs::BodyNow::WRITERS)
 }
 
 /// Off Linux no kernel names a sender: read by its type alone.
