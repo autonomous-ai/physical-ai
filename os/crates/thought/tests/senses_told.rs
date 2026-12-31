@@ -475,7 +475,6 @@ fn is_a_sense(input: Input) -> Result<(), &'static str> {
         | Input::Lease
         | Input::MaySay
         | Input::Care
-        | Input::RelayNear
         | Input::Saying
         | Input::Word
         | Input::HeadSent

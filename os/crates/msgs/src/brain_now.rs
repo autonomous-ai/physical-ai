@@ -1,8 +1,6 @@
 //! `world/state`'s `signals.now` (contract 0.590): what parts of the lamp say of how things stand now that the world had not, each as its part said it, and
 //! which parts have fallen silent. For programs alone: no model is told it and no skill is given it, as nothing of `signals` is.
-use crate::{
-    ActHolds, ActNow, BodyLease, BodyNow, GateMaySay, HearingWord, Invalid, Online, RelayNear,
-};
+use crate::{ActHolds, ActNow, BodyLease, BodyNow, GateMaySay, HearingWord, Invalid, Online};
 use crate::{AirState, Light, SaidAt, SetupMeeting, VoiceCare, VoiceSaying, invalid};
 use serde::{Deserialize, Serialize};
 
@@ -37,9 +35,6 @@ pub struct WorldNow {
     /// The voice's care line and its hold (`voice/care`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub care: Option<VoiceCare>,
-    /// The relay's nearer addresses (`relay/near`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub relay: Option<RelayNear>,
     /// The newest pieces of what the voice says (`voice/saying`), the oldest first, [`Self::PIECES_KEPT`] at most. One of a private read has no words here.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub saying: Vec<VoiceSaying>,
@@ -52,7 +47,10 @@ pub struct WorldNow {
     /// The light a person set last, as the ring keeps it (`light/state`), also while a feeling, a skill or the lamp itself has the ring: `self.light` is
     /// what has it now.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub light_kept: Option<Light>,
+    pub light_kept: Option<SaidAt<Light>>,
+    /// What the ring itself shows, by its own write (`light/drawn`), also where a computer or a sign lies over the light.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub light_drawn: Option<SaidAt<Light>>,
     /// When somebody last asked for the most light, on the wall clock (`light/show`'s `more_at_ms`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub most_light_asked_ms: Option<u64>,
@@ -119,6 +117,8 @@ impl WorldNow {
             now.body.as_mut().map(|one| &mut one.at_us),
             now.care.as_mut().map(|one| &mut one.at_us),
             now.air.as_mut().map(|one| &mut one.at_us),
+            now.light_kept.as_mut().map(|one| &mut one.at_us),
+            now.light_drawn.as_mut().map(|one| &mut one.at_us),
             // The head is sent anew with each look of the eyes, mostly to the same.
             now.head_sent.as_mut().map(|one| &mut one.at_us),
             now.room.as_mut().map(|one| &mut one.looked_us),
@@ -147,7 +147,6 @@ impl WorldNow {
         (self.body.as_ref()).map_or(Ok(()), |one| one.it.check())?;
         (self.may_say.as_ref()).map_or(Ok(()), GateMaySay::check)?;
         (self.care.as_ref()).map_or(Ok(()), VoiceCare::check)?;
-        (self.relay.as_ref()).map_or(Ok(()), RelayNear::check)?;
         (self.words.iter()).try_for_each(|word| word.it.check())
     }
 }

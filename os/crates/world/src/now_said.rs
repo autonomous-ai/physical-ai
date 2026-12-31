@@ -4,8 +4,8 @@ use pai_bus::Notice;
 use pai_msgs::head_settle::{ASKED_RADIANS, Head, head_by};
 use pai_msgs::{
     ActHolds, ActNow, AirState, BodyLease, BodyNow, ExpressionState, GateMaySay, HeadSent,
-    HearingWord, JointState, Light, LightShow, Moving, Online, Pause, RelayNear, SaidAt,
-    SetupMeeting, VoiceCare, VoiceSaying, WorldNow,
+    HearingWord, JointState, Light, LightShow, Moving, Online, Pause, SaidAt, SetupMeeting,
+    VoiceCare, VoiceSaying, WorldNow,
 };
 use std::collections::{BTreeSet, VecDeque};
 
@@ -16,8 +16,6 @@ pub(crate) struct NowSaid {
     gone: BTreeSet<&'static str>,
     late: BTreeSet<&'static str>,
     may_say_at: u64,
-    relay_at: u64,
-    light_at: u64,
     /// The asks whose words a forget took, and when it did: a piece comes a second time with its end, and a word is read some time after it was heard.
     forgotten: VecDeque<String>,
     forgot_us: u64,
@@ -84,14 +82,12 @@ impl NowSaid {
         }
     }
 
-    pub(crate) fn relay(&mut self, said: RelayNear, at_us: u64) {
-        if said.check().is_ok() {
-            (self.now.relay, self.relay_at) = (Some(said), at_us);
-        }
+    pub(crate) fn light_kept(&mut self, it: Light, at_us: u64) {
+        self.now.light_kept = Some(SaidAt { at_us, it });
     }
 
-    pub(crate) fn light_kept(&mut self, light: Light, at_us: u64) {
-        (self.now.light_kept, self.light_at) = (Some(light), at_us);
+    pub(crate) fn light_drawn(&mut self, it: Light, at_us: u64) {
+        self.now.light_drawn = Some(SaidAt { at_us, it });
     }
 
     pub(crate) fn most_light_asked(&mut self, at_ms: Option<u64>) {
@@ -197,7 +193,6 @@ impl NowSaid {
             BodyNow::TOPIC => self.now.body = None,
             GateMaySay::TOPIC => self.now.may_say = None,
             VoiceCare::TOPIC => self.now.care = None,
-            RelayNear::TOPIC => self.now.relay = None,
             VoiceSaying::TOPIC => self.now.saying.clear(),
             ExpressionState::TOPIC => self.now.asleep = None,
             LightShow::TOPIC => self.now.most_light_asked_ms = None,
@@ -224,11 +219,10 @@ impl NowSaid {
         now.body.take_if(|one| !holds(one.at_us, BodyNow::LASTS));
         let gate = holds(self.may_say_at, pai_msgs::GateSenses::LASTS);
         now.may_say.take_if(|_| !gate);
-        let relay = holds(self.relay_at, RelayNear::GOOD_FOR);
-        now.relay.take_if(|_| !relay);
         let within = std::time::Duration::from_micros;
-        let light = holds(self.light_at, within(crate::view::LIGHT_US));
-        now.light_kept.take_if(|_| !light);
+        for light in [&mut now.light_kept, &mut now.light_drawn] {
+            light.take_if(|one| !holds(one.at_us, within(crate::view::LIGHT_US)));
+        }
         now.air
             .take_if(|one| !holds(one.at_us, within(crate::view::AIR_US)));
         now
