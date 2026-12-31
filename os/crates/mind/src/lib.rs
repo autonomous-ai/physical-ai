@@ -2709,11 +2709,11 @@ impl Mind {
             let forgot = forgot_us != self.senses.forgot_us();
             let mut said_by = said_by;
             // A care turn and a note keep nothing, whatever becomes of their lines. Of the others, one let go of as said
-            // before a forget is never kept.
+            // before a forget is not kept where a newer line ended its answer, as before; else it is, as a heard one is.
             if unheard && !line.care && !line.is_note() {
                 said_by.retain(|one| match one.line.as_deref() {
                     Some(line) if self.owes_its_row(line) => false,
-                    Some(line) => !self.was_forgotten(line),
+                    Some(line) => !(ended == quiet::SUPERSEDED && self.was_forgotten(line)),
                     None => true,
                 });
             }

@@ -20774,6 +20774,29 @@ async fn a_forget_told_while_a_line_is_answered_leaves_the_line_kept() {
     );
 }
 
+/// "My keys are in the blue folder", its answer ended by a stop before a word was heard, while memory tells of a forget done since: it
+/// is kept as a line whose answer was heard is, with nobody named for it.
+#[tokio::test]
+async fn a_line_stopped_while_a_forget_is_told_is_kept() {
+    let turns = vec![Turn::says(&["", "", "", "Noted."]).every(Duration::from_millis(100))];
+    let (mind, _, room, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+    let tell = said_ago("l-1", "My keys are in the blue folder.", 3);
+    let ends = async {
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        room.forgot_us
+            .store(crate::clock::now_us(), Ordering::SeqCst);
+        room.judged.keep(&stop_said("l-s", 0));
+    };
+    tokio::join!(mind.hear_aloud(tell), ends);
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let rows = stage.journalled.lock().unwrap().clone();
+    let heard: Vec<_> = rows
+        .iter()
+        .map(|row| row["heard"].as_str().unwrap())
+        .collect();
+    assert_eq!(heard, ["My keys are in the blue folder."], "{rows:?}");
+}
+
 /// Somebody called with a question, and before a word of its answer is heard somebody says something else to the lamp. Only one
 /// more of theirs takes the answer along. Another's is answered behind it, and so is one of which nobody can tell whose it is
 /// (27 Dec, #13006: three such lines, and whoever had called heard nothing for 13 s).
