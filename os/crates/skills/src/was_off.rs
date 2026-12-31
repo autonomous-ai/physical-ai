@@ -25,20 +25,21 @@ const ASKS: [(&str, &str); 5] = [
     ),
     (
         "welcome-back",
-        "Don't greet anybody who comes back to the desk.",
+        "Don't be the first to say hello when somebody comes back to the desk.",
     ),
 ];
 
-/// Behind a skill's name in [`crate::CARRIED_FILE`]: memory has its wish.
-const ASKED: &str = "-asked";
+/// The skills whose wish memory has, one a line, beside [`crate::OFF_FILE`]. Only [`carry`] writes it: the engine writes
+/// [`crate::CARRIED_FILE`] in the same seconds, and one of two would lose what the other had just added (Reviewer 4 on #13331).
+const ASKED_FILE: &str = "asked";
 
 /// The wishes that memory hasn't got yet, by the files in `dir`: the skill's name, and the words.
 fn left(dir: &Path) -> std::io::Result<Vec<(&'static str, &'static str)>> {
     let off = crate::read_names(&dir.join(crate::OFF_FILE))?;
-    let carried = crate::read_names(&dir.join(crate::CARRIED_FILE))?;
+    let asked = crate::read_names(&dir.join(ASKED_FILE))?;
     Ok(ASKS
         .into_iter()
-        .filter(|(name, _)| off.contains(*name) && !carried.contains(&format!("{name}{ASKED}")))
+        .filter(|(name, _)| off.contains(*name) && !asked.contains(*name))
         .collect())
 }
 
@@ -68,10 +69,10 @@ fn ask(words: &str, now_unix_ms: u64) -> Option<Keep> {
 
 /// Memory has the wish of `name`: it is never asked again, so one that is taken back stays so.
 fn kept(dir: &Path, name: &str) -> std::io::Result<()> {
-    let file = dir.join(crate::CARRIED_FILE);
-    let mut carried = crate::read_names(&file)?;
-    carried.insert(format!("{name}{ASKED}"));
-    crate::keep_names(&file, &carried)
+    let file = dir.join(ASKED_FILE);
+    let mut asked = crate::read_names(&file)?;
+    asked.insert(name.to_owned());
+    crate::keep_names(&file, &asked)
 }
 
 #[cfg(test)]
@@ -104,6 +105,7 @@ mod tests {
             std::fs::read_to_string(dir.path().join(crate::OFF_FILE)).unwrap(),
             off
         );
+        assert!(!dir.path().join(crate::CARRIED_FILE).exists());
     }
 
     /// Each fits memory whole, and none is still a skill of the lamp's.

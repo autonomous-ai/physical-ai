@@ -8602,9 +8602,9 @@ Kiểm thử trong `crates/skills/tests/it/posture_carry.rs`.
 
 **Đã tắt, và không còn là skill.** Năm skill có sẵn trên mọi đèn đã chuyển vào phần suy nghĩ: `head-pat`, `head-pat-wiggle`,
 `music-sway`, `watch-you-leave` và `welcome-back`. Với mỗi tên có trong `DIR/off`, chương trình này nhờ bộ nhớ giữ một lần, như
-điều cả phòng muốn, rằng đèn đừng làm việc đó ("Don't greet anybody who comes back to the desk."):
+điều cả phòng muốn, rằng đèn đừng làm việc đó ("Don't be the first to say hello when somebody comes back to the desk."):
 `crates/skills/src/was_off.rs`, qua `memory/remember`. Phần nói và phần suy nghĩ đều được cho biết, và ai nói "you can do that
-again" thì điều đó được bỏ. `DIR/carried` có `NAME-asked` khi bộ nhớ đã giữ, nên không bao giờ nhờ lại. `DIR/off` giữ nguyên, cho
+again" thì điều đó được bỏ. `DIR/asked` có tên đó khi bộ nhớ đã giữ, nên không bao giờ nhờ lại. `DIR/off` giữ nguyên, cho
 đèn quay về bản cũ. Điều mong muốn thì nói cho mô hình nghe, còn công tắc trước đây là khóa hẳn.
 
 Khi `PAI_SEEN_BREAK_IS_STANDING=on` (#6543 bước 2, bật trong sản phẩm,

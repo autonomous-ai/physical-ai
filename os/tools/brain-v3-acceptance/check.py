@@ -6116,7 +6116,7 @@ def scene_come_back(messages, report, args, requests):
 
 
 # What was off, and is no skill any more: as `pai-skills` asks it of the lamp (`was_off.rs`).
-WAS_OFF = {"greets-nobody": "Don't greet anybody who comes back to the desk.", "sways-to-nothing": "Don't sway to music that plays in the room, unless somebody asks you to dance."}
+WAS_OFF = {"greets-nobody": "Don't be the first to say hello when somebody comes back to the desk.", "sways-to-nothing": "Don't sway to music that plays in the room, unless somebody asks you to dance."}
 
 
 def scene_come_back_off(messages, report, args, requests):
