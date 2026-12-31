@@ -1,7 +1,9 @@
 //! What is so now, out of the one picture (`world/state`), and not asked of its source a second time (the product owner, 31 December, #13331: "one single source of truth
 //! for all programs").
 //!
-//! **For one build both are read, and the source still decides.** The journal says of each fact whether the two are the same as it is first asked, each time they come
+//! **What has been held against its source, and was the same, is the world's alone** ([`by_world`]); the source is asked only while the world is silent.
+//!
+//! **Of the others both are read, and the source still decides** ([`beside`]). The journal says of each fact whether the two are the same as it is first asked, each time they come
 //! apart and are the same again, and once an hour how often each was asked and how often they were apart ([`each_hour`]): that nothing was said would prove nothing. It
 //! names the fact and never what it was. Then the source's way goes.
 //!
@@ -297,6 +299,27 @@ mod tests {
         let picture = world.view(3_999_000, false);
         assert_eq!(light(&picture, 4_000_000, 3_001_000), Some(low));
         assert_eq!(light(&picture, 4_001_000, 3_001_000), None);
+    }
+
+    /// The world says that nobody is to be woken, and the source that somebody is: the world's word counts as long as it speaks, and three seconds after its last
+    /// one the source is asked again.
+    #[test]
+    fn the_world_decides_and_its_source_only_while_it_is_silent() {
+        let dir = tempfile::tempdir_in("/tmp").unwrap();
+        let bus = Bus::new(dir.path()).unwrap();
+        let is = || by_world(&bus, wakes, || true);
+        assert!(is(), "no world yet");
+        let mut says = bus
+            .publisher_declared(
+                WorldState::TOPIC,
+                &WorldState::declaration(),
+                WorldState::SOURCE,
+            )
+            .unwrap();
+        says.publish_json(1, &view(json!({}))).unwrap();
+        assert!(!is());
+        std::thread::sleep(WorldState::LASTS + std::time::Duration::from_millis(50));
+        assert!(is(), "the world has fallen silent");
     }
 
     /// A far, unsure face shows nobody to the eyes' own bar: the world hasn't got it, and the source is held against the world without it.
