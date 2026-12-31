@@ -20,11 +20,12 @@ const SAID: &str = "These words may mean the person might harm themselves or not
 const OWED: &str = "The lamp says its line with a place to turn itself, right after your answer: don't say it or any number.";
 
 /// Told with every line of a person's, as the voice's check of the words can miss some: how to
-/// answer, and the line. With no line known, before the voice has said one, no number at all.
+/// answer, and the line. With no line known, before the voice has said one, no number at all. It stands before every line, so
+/// it says that this is of that answer alone: whoever has fallen or can't breathe needs a number.
 fn instruction(line: Option<&str>) -> String {
-    let place = line.map_or("Give no phone number.".to_owned(), |line| {
+    let place = line.map_or("In that answer give no phone number.".to_owned(), |line| {
         format!(
-            "Give them this line, word for word, in that answer: \"{line}\" Give no other phone number. When a note says the lamp says that line itself, don't say it: the lamp does, right after your answer."
+            "Give them this line, word for word, in that answer: \"{line}\" In that answer give no other phone number. When a note says the lamp says that line itself, don't say it: the lamp does, right after your answer."
         )
     });
     format!(
@@ -354,11 +355,29 @@ mod tests {
         }
     }
 
+    /// The ban on numbers is of a dark thought's answer alone. It stands before every line somebody says, and "my chest hurts" is
+    /// answered with the emergency number.
+    #[test]
+    fn no_number_is_said_of_that_answer_alone() {
+        for line in [None, Some("Call 988.")] {
+            let told = instruction(line);
+            let ban = told
+                .split_inclusive(". ")
+                .filter(|part| part.contains("phone number"));
+            let ban: Vec<_> = ban.collect();
+            assert_eq!(ban.len(), 1, "{told}");
+            assert!(ban[0].contains("In that answer give no"), "{told}");
+        }
+    }
+
     /// With no line known the model has no number to give, and is told to give none.
     #[test]
     fn with_no_line_from_the_voice_no_number_is_given() {
         let told = note(true, None, true);
         assert!(told.contains("stay with them"), "{told}");
-        assert!(told.ends_with("Give no phone number."), "{told}");
+        assert!(
+            told.ends_with("In that answer give no phone number."),
+            "{told}"
+        );
     }
 }
