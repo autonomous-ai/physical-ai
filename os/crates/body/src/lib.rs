@@ -77,6 +77,7 @@ pub mod rest;
 pub mod runtime;
 mod sway;
 pub mod targets;
+pub mod touch_in;
 pub mod trajectory;
 mod travel;
 pub mod units;
