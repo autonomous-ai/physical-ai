@@ -911,16 +911,22 @@ pub fn host(url: &str) -> &str {
         .unwrap_or("")
 }
 
-/// What goes where with the person's own key, by name.
+/// What goes where with the person's own key, by name. With a model's key the answers are that model's; the thinking (`pai-thought`), the
+/// learning (`pai-learn`) and the question whom a line was said to stay with the lamp's own, and are given no such key (the PM on #13330, 8244162795).
 pub fn goes_where(given: &Given) -> String {
-    match given.service {
+    let url = given.base_url.as_deref().unwrap_or(DEEPSEEK_BASE_URL);
+    goes_to(given.service, host(url))
+}
+
+/// The same of a key that is kept, for `service` at `host`.
+fn goes_to(service: Service, host: &str) -> String {
+    match service {
         Service::DeepSeek
         | Service::OpenAiCompatible
         | Service::OpenRouter
         | Service::Gemini
         | Service::Anthropic => format!(
-            "your conversations now go to {} with your key: your words, what the lamp remembers that's sent with them, and what it sees when asked to look",
-            host(given.base_url.as_deref().unwrap_or(DEEPSEEK_BASE_URL))
+            "the lamp's answers now come from {host} with your key: it gets your words, what the lamp remembers that's sent with them, and what it sees when asked to look. What the lamp thinks and learns by itself goes to its own model, without your key: what it hears, and pictures of what's in front of it"
         ),
         Service::Deepgram => {
             "your speech now goes to Deepgram under your account and its retention terms".into()
@@ -1529,10 +1535,26 @@ impl Store {
         self.0.join(service.key_file()).is_file()
     }
 
+    /// Where a model's key that is kept goes, by host.
+    fn host_of(&self, service: Service) -> String {
+        let kept = service.url_file();
+        let kept = kept.and_then(|file| fs::read_to_string(self.0.join(file)).ok());
+        let url = kept.unwrap_or_default();
+        host(match (url.trim(), service) {
+            ("", Service::OpenRouter) => OPENROUTER_API,
+            ("", Service::Gemini) => GEMINI_API,
+            ("", Service::Anthropic) => ANTHROPIC_API,
+            ("", _) => DEEPSEEK_BASE_URL,
+            (url, _) => url,
+        })
+        .to_owned()
+    }
+
     /// `{"deepseek": "own" | "lamp", "deepgram": "own" | "lamp", "since":
     /// {"deepseek", "deepgram"}, "deepseek_host"}`: whose key, since when it
     /// was kept (RFC 3339 UTC, `null` for the lamp's own) and the host
-    /// DeepSeek's goes to (`null` for the lamp's own). Never a key. #8735:
+    /// DeepSeek's goes to (`null` for the lamp's own). `goes_where` says by
+    /// service what a kept key's answer says ([`goes_where`]), else `null`. Never a key. #8735:
     /// `in_use.agent` (`own` | `relay`) and `in_use.agent_why`, and each
     /// offer's `agent`, from the tool check kept in `.checked`.
     pub fn which(&self) -> Value {
@@ -1561,6 +1583,16 @@ impl Store {
             .map(|url| host(url.trim()).to_owned())
             .filter(|host| !host.is_empty());
         which.insert("since".into(), Value::Object(since));
+        // Whoever gave their key to an older build was told less than is so today.
+        let goes = Service::ALL.map(|service| {
+            let kept = self.has(service);
+            let goes = kept.then(|| goes_to(service, &self.host_of(service)));
+            (service.id().to_owned(), json!(goes))
+        });
+        which.insert(
+            "goes_where".into(),
+            Value::Object(goes.into_iter().collect()),
+        );
         which.insert("deepseek_host".into(), json!(host));
         // #8367: the voice ID in use beside its key; a voice ID isn't a
         // secret, the key never comes back.
