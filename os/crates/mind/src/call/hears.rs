@@ -562,8 +562,8 @@ mod tests {
             .publisher_declared(Online::TOPIC, &Online::declaration(), "net")
             .unwrap();
         let reaches = |desk: &mut Desk| desk.hears.online().and_then(|says| says.online);
-        let says = |online: bool| json!({"online": online});
-        let mut world = |desk: &mut Desk, at_us: u64, online: bool| {
+        let says = |online: bool| json!({"online": online, "from": "reach"});
+        let world = |desk: &mut Desk, at_us: u64, online: bool| {
             let mut now = says(online);
             now["at_us"] = json!(at_us);
             let line = json!({"line": "l-1", "final": false, "called": {"open": false}, "start_us": 1,
