@@ -12,7 +12,10 @@ Counted is each thought begun by "a place", with the small look before it, that 
 
 **What it's for, written before any run (Quiet 2, 31 December, 11:35):** of those that a move of the *thinking's* brought (since 11:45, with the first print read: or of a skill that it had begun), half and more
 by a move that is no look: the program doesn't know its own moves · 10 to 30 s behind a look: its time is too short · neither: another cause. **And beside it: half and more of all of them less than 10 % from a place it knew: it takes the same place for a new one.**
-Under twenty: no verdict."""
+Under twenty: no verdict.
+
+**And what is left once its own acts begin none** (`ea54af3ce1`), since 13:45, 31 December, the prints of 11:39 and 12:05 read and this row not: of those still there, how many lie 5 to 10 % beside a place it knew. Bar: 6 and more in an hour are worth building
+that the older picture is laid under the newer; fewer, and it's left alone."""
 import bisect, collections, json, math, pathlib, sys, tempfile  # noqa: E401
 
 import what_it_sees as sees
@@ -28,7 +31,7 @@ BEHIND = ("still going on", "up to 10 s behind", "10 to 30 s behind", "none")
 FAR = ((0.05, "under 5 %: its picture had been let go"), (0.10, "5 to 10 %"), (0.20, "10 to 20 %"), (math.inf, "20 % and more"))
 THINKING, ITS_SKILL, NOBODY = "the thinking", "a skill that it had begun", "another part"
 NOWHERE, UNPLACED = "nowhere looked at before", "no joints"
-LOOKED_MS, MOVE_MS, KNOWN_MS, FEW = 5_000, 30_000, 600_000, 20
+LOOKED_MS, MOVE_MS, KNOWN_MS, FEW, WORTH = 5_000, 30_000, 600_000, 20, 6
 
 
 def is_a_look(what):
@@ -107,6 +110,24 @@ def count(looks, thoughts, moves, times, poses, inside):
     return out
 
 
+def is_left(one):
+    """Whether the thought would still begin with `ea54af3ce1`: not behind an act of the lamp's own, by the thinking or a skill of its, while that has the head and 10 s behind it, unless it turns to somebody."""
+    behind, who, what, *_ = one
+    at_somebody = (what or "").split(".")[-1] in ("aim_user", "look", "look_at_face")
+    return not (who in (THINKING, ITS_SKILL) and behind in BEHIND[:2] and not at_somebody)
+
+
+def left(found):
+    """How many an hour a second mend could spare: of those that are left the ones a little beside a place it knew, 5 to 10 %, where the older picture might be laid under the newer."""
+    still = [one for one in found if is_left(one)]
+    far = collections.Counter(one[4] for one in still)
+    beside = far[FAR[1][1]]
+    print(f"\n**Without what its own acts begin (`ea54af3ce1`): {len(still)} of {len(found)} are left**\n\n| how far of these | |\n|---|---:|\n" + "\n".join(f"| {name} | {far[name]} |" for name in (*(name for _, name in FAR), NOWHERE, UNPLACED)))
+    said = "BUILD IT" if beside >= WORTH else "leave it"
+    print(f"\n**{beside} of them 5 to 10 % beside a place it knew; {WORTH} an hour are worth a mend: {said}**")
+    return len(still), beside, said
+
+
 def tell(found):
     print(f"{len(found)} thoughts begun by \"a place\", each with its look")
     print("\n| the last move before that picture | " + " | ".join(BEHIND[:3]) + " |\n|---|---:|---:|---:|")
@@ -163,6 +184,11 @@ def test():
     assert [one[1] for one in play([(100, True, True, ("move.drawn", ITS_SKILL, 90, 95), 0.0), (200, True, True, ("move.drawn", NOBODY, 190, 195), 0.0)])] == [ITS_SKILL, NOBODY]
     assert tell(play([(1_000 + i * 60, True, True, None, i * 0.3) for i in range(20)])) == ("another cause", "they are other places")
     assert len(play(many("move.nod", 3, 0.0), lambda at: at >= 1_600_000)) == 10
+    known = lambda who, what, behind, far: (behind, who, what, False, far)  # noqa: E731
+    rows_ = [known(ITS_SKILL, "move.drawn", BEHIND[0], FAR[1][1]), known(THINKING, "move.fold", BEHIND[1], FAR[1][1]), known(THINKING, "move.fold", BEHIND[2], FAR[1][1]), known(THINKING, "move.aim_user", BEHIND[0], FAR[1][1]),
+             known(NOBODY, "move.look_at_face", BEHIND[0], FAR[2][1]), known(None, None, BEHIND[3], FAR[1][1])]
+    assert [is_left(one) for one in rows_] == [False, False, True, True, True, True]
+    assert left(rows_) == (4, 3, "leave it") and left(rows_ * 2) == (8, 6, "BUILD IT")
     print("test: green")
 
 
@@ -179,6 +205,7 @@ def main():
     found = count(looks, thoughts, moves, times, poses, lambda at: since <= at < until)
     print(f"{sum(since <= at < until for at in thoughts)} thoughts begun by \"a place\" in that time; ", end="")
     tell(found)
+    left(found)
 
 
 if __name__ == "__main__":
