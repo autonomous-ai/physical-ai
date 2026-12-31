@@ -2896,11 +2896,33 @@ struct Asking {
     events: Vec<u64>,
     /// The moment it was asked for ([`Stream::changed`]).
     moment: String,
+    /// The skills it was asked about, each with its kinds ([`kinds_of`]).
+    offered: std::collections::BTreeSet<(String, String)>,
     withheld: Option<Withheld>,
     forgot_us: u64,
     about: Option<About>,
     /// The skill it picked, until nobody is in the middle of a line.
     picked: Option<Box<crate::fits::Pick>>,
+}
+
+/// The runs of its own skills that the list doesn't have yet, by name ([`Stream::own_run`]).
+type OwnRuns = std::collections::BTreeMap<String, (u64, bool)>;
+
+/// How long ago a skill was last done or, under way, begun.
+fn since_us(own: &OwnRuns, skill: &crate::fits::Skill, view: &View) -> Option<u64> {
+    let own = own.get(&skill.name).map(|(ago, _)| *ago);
+    own.or_else(|| did_us(skill, view))
+}
+
+/// Each of `skills` with each of its kinds, and one without any by its name alone.
+fn kinds_of(skills: &[crate::fits::Skill]) -> std::collections::BTreeSet<(String, String)> {
+    let kinds = |skill: &crate::fits::Skill| {
+        let kinds = skill.steps.iter().cloned().chain([String::new()]);
+        kinds
+            .map(|kind| (skill.name.clone(), kind))
+            .collect::<Vec<_>>()
+    };
+    skills.iter().flat_map(kinds).collect()
 }
 
 /// Whether somebody is saying a line, or has said one that isn't read yet: `pai-hear` tells a line's end first, and
@@ -6225,6 +6247,36 @@ impl Stream {
         out
     }
 
+    fn own_runs(&self, view: &View, now_us: u64) -> OwnRuns {
+        (self.skills.0.iter())
+            .filter_map(|skill| Some((skill.name.clone(), self.own_run(skill, view, now_us)?)))
+            .collect()
+    }
+
+    /// The skills it can be asked about now. One whose maker's own numbers aren't met isn't: that was said already.
+    fn offered(&self, view: &View, now_us: u64, own: &OwnRuns) -> Vec<crate::fits::Skill> {
+        let facts = self.needed(view, now_us);
+        let can_be = |skill: &crate::fits::Skill| {
+            let did_s = since_us(own, skill, view).map(|us| us / 1_000_000);
+            facts.can_be(&skill.starts, did_s)
+        };
+        (self.skills.0.iter())
+            .filter(|&skill| can_be(skill) && !self.had.1.contains(&skill.name))
+            // It is picked already, and waits for room.
+            .filter(|skill| {
+                !(self.skill_waits.iter()).any(|kept| kept.fit.skill.name == skill.name)
+            })
+            .filter_map(|skill| skill.as_it_is(&view.world))
+            .map(|mut skill| {
+                // What `pai-skills` tells of the parts is of the run before this one.
+                if own.contains_key(&skill.name) {
+                    skill.did_parts.clear();
+                }
+                skill
+            })
+            .collect()
+    }
+
     /// Asks whether one of the skills fits ([`crate::fits`]), once something [changed](Self::changed) or happened since it was last asked, and either a thought has come whole or
     /// somebody has said something that wasn't for the lamp: by the measure of [`Self::a_line_counts`], at once where it was to themselves, and else as they have stopped. Such words
     /// begin no thought, and "I sat over those papers since nine" is just what a skill is for: behind thoughts alone 1 of 15 came (`made-skills`, 30 Dec, #13270).
@@ -6256,33 +6308,8 @@ impl Stream {
         if !knew(&self.had.0, &weighty) {
             self.had = (Some((moment.clone(), weighty)), Vec::new());
         }
-        // One whose maker's own numbers aren't met isn't asked about: that was said already.
-        let own: std::collections::BTreeMap<String, (u64, bool)> = (self.skills.0.iter())
-            .filter_map(|skill| Some((skill.name.clone(), self.own_run(skill, view, now_us)?)))
-            .collect();
-        // How long ago it was last done or, under way, begun.
-        let since_us = |skill: &crate::fits::Skill| {
-            let own = own.get(&skill.name).map(|(ago, _)| *ago);
-            own.or_else(|| did_us(skill, view))
-        };
-        let did_s = |skill: &crate::fits::Skill| since_us(skill).map(|us| us / 1_000_000);
-        let facts = self.needed(view, now_us);
-        let can_be = |skill: &crate::fits::Skill| facts.can_be(&skill.starts, did_s(skill));
-        let offered: Vec<crate::fits::Skill> = (self.skills.0.iter())
-            .filter(|&skill| can_be(skill) && !self.had.1.contains(&skill.name))
-            // It is picked already, and waits for room.
-            .filter(|skill| {
-                !(self.skill_waits.iter()).any(|kept| kept.fit.skill.name == skill.name)
-            })
-            .filter_map(|skill| skill.as_it_is(&view.world))
-            .map(|mut skill| {
-                // What `pai-skills` tells of the parts is of the run before this one.
-                if own.contains_key(&skill.name) {
-                    skill.did_parts.clear();
-                }
-                skill
-            })
-            .collect();
+        let own = self.own_runs(view, now_us);
+        let offered = self.offered(view, now_us, &own);
         if offered.is_empty() {
             return;
         }
@@ -6308,6 +6335,7 @@ impl Stream {
         self.fitted = (Some((moment.clone(), news)), self.fitted.1 + 1);
         let (skills, page) = &self.skills;
         let runs = |skill: &crate::fits::Skill| own.get(&skill.name).is_some_and(|(_, runs)| *runs);
+        let since_us = |skill: &crate::fits::Skill| since_us(&own, skill, view);
         let last = |skill: &crate::fits::Skill| {
             let ago = ago(since_us(skill)?);
             Some(match runs(skill) {
@@ -6317,7 +6345,8 @@ impl Stream {
         };
         let facts = self.needed(view, now_us);
         let now = |skill: &crate::fits::Skill| {
-            let told = facts.told(&skill.starts, did_s(skill))?;
+            let did_s = since_us(skill).map(|us| us / 1_000_000);
+            let told = facts.told(&skill.starts, did_s)?;
             Some(match runs(skill) {
                 true => format!("{told} That last run is still under way."),
                 false => told,
@@ -6369,6 +6398,7 @@ impl Stream {
         }
         let public = seen.occasion(&facts);
         let n = self.fitted.1;
+        let asked_about = kinds_of(&offered);
         let (fitting, ask) = crate::fits::Fitting::ask(
             &self.picks,
             &told,
@@ -6392,6 +6422,7 @@ impl Stream {
             began: Instant::now(),
             asked_us: now_us,
             moment,
+            offered: asked_about,
             withheld: self.withheld,
             forgot_us,
             about,
@@ -6399,10 +6430,11 @@ impl Stream {
         });
     }
 
-    /// Lets the question go once the moment it was asked for is over: something [changed](Self::changed),
+    /// Lets the question go once the moment it was asked for is over:
     /// somebody spoke ("stop", "no more of that"), or something happened in the room: a skill for a pat or
-    /// a laugh waited out whatever was still thought about. It is asked anew at once, with that. Time that passed
-    /// changes nothing, so an answer that takes long still counts while all is as it was. Nor does what is nothing new to weigh
+    /// a laugh waited out whatever was still thought about. It is asked anew at once, with that. A fact that [changed](Self::changed)
+    /// ends none, and is held against what it picks ([`Self::fit_found`]): 141 of 607 were let go by one, 139 of them asked again within 5 s, and
+    /// nine in ten say "none" (31 December, #13331). Nor does what is nothing new to weigh
     /// ([`crate::weigh::is_new`]): that a head turned to the lamp or away. The next question has it, and comes once this one is answered. With
     /// each ending it, somebody at a desk who looked up every few seconds had 50 of 73 questions cut off before a word, in air that had long
     /// been stuffy (Sixth on #13165, 30 Dec); one in five takes over ten seconds. Nor does a sentence for somebody else ([`Self::is_for_others`]): two thirds
@@ -6433,8 +6465,7 @@ impl Stream {
             !asking.events.contains(at_us) && !self.is_slight(*at_us, what)
         };
         let over = over.or_else(|| self.waiting_news().any(waits).then_some("over_it_happened"));
-        let changed = || self.changed(view, asking.asked_us) != asking.moment;
-        if let Some(why) = over.or_else(|| changed().then_some("over_facts_changed")) {
+        if let Some(why) = over {
             self.let_fitting_go(why);
         }
     }
@@ -6450,7 +6481,9 @@ impl Stream {
     }
 
     /// The answer of [`Self::fits`], once it has come: the skill it picked, told as an act of the lamp's
-    /// own from now on, so that neither a step nor the next question asks for it again.
+    /// own from now on, so that neither a step nor the next question asks for it again. Picked for facts that have changed since, it is
+    /// asked anew at once. With none of them what changed is asked about behind the next thought, as if nothing had been out; at once
+    /// where a skill or a kind came on offer that it wasn't asked about, as the air that turned stuffy while it was.
     fn fit_found(&mut self, now_us: u64, view: &View) -> Option<Out> {
         let asking = self.fitting.as_mut()?;
         if asking.picked.is_none() {
@@ -6485,7 +6518,9 @@ impl Stream {
                 self.fit_owed = true;
             }
             if asking.picked.is_none() {
-                self.fitting = None;
+                let asked = self.fitting.take()?;
+                let now = self.offered(view, now_us, &self.own_runs(view, now_us));
+                self.fit_owed |= !kinds_of(&now).is_subset(&asked.offered);
                 return match said {
                     Ok(text) if crate::fits::is_none(&text) => None,
                     Ok(_) => Some(Out::FitUnknown("no skill by that name".to_owned())),
@@ -6493,9 +6528,14 @@ impl Stream {
                 };
             }
         }
+        let asking = self.fitting.as_ref()?;
+        if self.changed(view, asking.asked_us) != asking.moment {
+            self.let_fitting_go("over_facts_changed");
+            return None;
+        }
         // What somebody is saying may take it back ([`Self::fit_passed`]), so it begins once that is read, and once it
         // is known whom it was for.
-        let asked_us = self.fitting.as_ref()?.asked_us;
+        let asked_us = asking.asked_us;
         let unread = |past: &Happening| past.came_us > asked_us && self.not_judged_yet(past);
         if line_under_way(&view.world) || self.past.iter().any(unread) {
             return None;
