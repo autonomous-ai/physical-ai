@@ -32,7 +32,13 @@ pub fn part(text: &str) -> (Part, Value) {
 
 /// `world` as a row has it, with each thing that happened as a [`Part`]: a thought is told the last few dozen of them,
 /// nearly all told to the one before it too, and written out each time they were most of the day's room (#13006, 28 Dec).
+///
+/// Without the steps of the hearing and the voice (contract 0.604): each line's words stand in the list once it is over, where
+/// a care turn's and a forgotten one's are taken out.
 pub fn world(mut world: Value) -> (Value, Vec<Part>) {
+    if let Some(signals) = world.get_mut("signals").and_then(Value::as_object_mut) {
+        signals.remove("steps");
+    }
     let entries = (world.pointer_mut("/happened/entries")).and_then(Value::as_array_mut);
     let parts = entries.into_iter().flatten().map(|entry| {
         let (once, named) = part(&entry.to_string());
@@ -206,6 +212,14 @@ mod tests {
         for bare in [Value::Null, json!({"people_in_view": 1})] {
             assert_eq!(world(bare.clone()), (bare, Vec::new()));
         }
+    }
+
+    /// What was heard stands in the list, where the words that stay with the lamp are taken out: no row has them a second time.
+    #[test]
+    fn no_row_has_the_steps_of_what_was_heard() {
+        let told =
+            json!({"signals": {"slide": 1, "steps": {"lines": [{"n": 1, "words": "a secret"}]}}});
+        assert_eq!(world(told), (json!({"signals": {"slide": 1}}), Vec::new()));
     }
 
     /// A care turn's words never leave the program: its rows have ids and times only, from the
