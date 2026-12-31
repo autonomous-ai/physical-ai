@@ -351,6 +351,34 @@ pub struct HappenedLine {
     /// What was said is not known (contract 0.165).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub words_unknown: bool,
+    /// From here on as `hearing/line` said it, so that whoever takes the line from here needs no second source
+    /// (contract 0.589): [`HearingLine::person_sure`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person_sure: Option<u8>,
+    /// [`HearingLine::harm`]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub harm: bool,
+    /// [`HearingLine::cut_answer`]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cut_answer: bool,
+    /// [`HearingLine::voices`]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub voices: Vec<crate::VoiceOf>,
+    /// [`HearingLine::words_before_name`]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub words_before_name: bool,
+    /// How its second reading stands, changed here as that ends, also where it brought no other words ([`HearingLine::again`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub again: Option<crate::ReadAgain>,
+    /// [`HearingLine::language`]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
+    /// [`HearingLine::other_reading`]: it goes as `words` go.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub other_reading: Option<crate::OtherReading>,
+    /// [`HearingLine::first_words`]: they go as `words` go.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_words: Option<String>,
 }
 
 /// What the lamp said, as `voice/line` said it.
@@ -565,6 +593,84 @@ impl<'a> SaidBy<'a> {
 }
 
 impl HappenedLine {
+    /// What `hearing/line` says of a line that is over, and nothing the world adds. A field somebody adds to the line doesn't
+    /// build here until it has a place in the list, or a reason to have none.
+    pub fn of(line: &HearingLine) -> Self {
+        let HearingLine {
+            // The entry's own: `ref`, `since_us`. Whom it was for, who said it and where, the world says.
+            line: _,
+            r#final: _,
+            start_us: _,
+            called: _,
+            seen_by,
+            not_by,
+            who,
+            face,
+            faced,
+            words,
+            // Of a line still open alone ([`HearingLine::check`]).
+            until_us: _,
+            name_in_line: _,
+            since_name: _,
+            another_voice: _,
+            words_before_name,
+            sound,
+            voices,
+            person_sure,
+            opened,
+            care,
+            harm,
+            cut_answer,
+            words_unknown,
+            again,
+            language,
+            other_reading,
+            first_words,
+        } = line.clone();
+        Self {
+            words,
+            who,
+            face,
+            person: None,
+            unseen: false,
+            seen_by,
+            not_by,
+            faced,
+            called: None,
+            opened,
+            sound,
+            care,
+            words_unknown,
+            person_sure,
+            harm,
+            cut_answer,
+            voices,
+            words_before_name,
+            again,
+            language,
+            other_reading,
+            first_words,
+        }
+    }
+
+    /// The line was read a second time: these are the words that count, and all that goes with them. Who said it, when, and
+    /// how it sounded stay.
+    pub fn read_again(&mut self, line: &HearingLine) {
+        let new = Self::of(line);
+        self.words = new.words;
+        self.words_unknown = new.words_unknown;
+        self.words_before_name = new.words_before_name;
+        self.language = new.language;
+        self.other_reading = new.other_reading;
+        self.first_words = new.first_words;
+        self.again = new.again;
+        self.sound = new.sound.or(self.sound);
+        self.person_sure = new.person_sure.or(self.person_sure);
+        self.care |= new.care;
+        self.harm |= new.harm;
+        self.cut_answer |= new.cut_answer;
+    }
+
     /// Who said it, as far as the eyes saw. `unseen` is the word of an older `pai-world`.
     pub fn said_by(&self) -> SaidBy<'_> {
         let older = self.unseen.then_some(crate::SpeakerSeen::NobodyInView);
@@ -577,10 +683,55 @@ impl HappenedLine {
 }
 
 impl Happened {
+    /// The line of this entry as `hearing/line` said it, with what the world knows of who said it. `called` is the world's:
+    /// closed while nobody has settled it.
+    pub fn line(&self) -> Option<HearingLine> {
+        let heard = self.heard.clone()?;
+        Some(HearingLine {
+            line: self.r#ref.clone()?,
+            r#final: true,
+            called: heard.called.unwrap_or(Called {
+                open: false,
+                why: None,
+            }),
+            who: heard.who,
+            face: heard.face,
+            seen_by: heard.seen_by,
+            not_by: heard.not_by,
+            faced: heard.faced,
+            start_us: self.since_us,
+            words: heard.words,
+            until_us: None,
+            words_before_name: heard.words_before_name,
+            name_in_line: None,
+            since_name: false,
+            another_voice: false,
+            sound: heard.sound,
+            voices: heard.voices,
+            person_sure: heard.person_sure,
+            opened: heard.opened,
+            care: heard.care,
+            harm: heard.harm,
+            cut_answer: heard.cut_answer,
+            words_unknown: heard.words_unknown,
+            again: heard.again,
+            language: heard.language,
+            other_reading: heard.other_reading,
+            first_words: heard.first_words,
+        })
+    }
+
     /// The bytes of words in it.
     pub fn words(&self) -> usize {
-        let heard = self.heard.as_ref().and_then(|line| line.words.as_ref());
-        heard.map_or(0, String::len)
+        let heard = self.heard.as_ref().map_or(0, |line| {
+            let other = line.other_reading.as_ref().map(|other| &other.words);
+            [line.words.as_ref(), line.first_words.as_ref(), other]
+                .into_iter()
+                .flatten()
+                .map(String::len)
+                .sum()
+        });
+        heard
             + self.said.as_ref().map_or(0, |said| said.text.len())
             + self.found.as_ref().map_or(0, |found| found.what.len())
     }

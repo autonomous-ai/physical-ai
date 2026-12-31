@@ -12051,3 +12051,75 @@ fn what_a_look_found_somebody_doing_goes_with_the_yes_to_see_it() {
     assert_eq!(list.taken_back, [2]);
     assert!(list.entries.iter().all(|told| told.n != 2) && list.entries.len() == 2);
 }
+
+/// Whoever waits for a line's second reading learns from its entry how that ended, also where it brought no other words
+/// (contract 0.589). Nothing is put right then: the number tells the same line.
+#[test]
+fn a_line_in_the_list_says_how_its_second_reading_ended() {
+    use pai_msgs::ReadAgain;
+    for (how, ended) in [
+        ("better", ReadAgain::Better),
+        ("none", ReadAgain::None),
+        ("not_read", ReadAgain::NotRead),
+    ] {
+        let mut run = Replay::new();
+        let words = Some("Add six").filter(|_| how != "none");
+        let first = reread("l-1", words, "coming");
+        run.feed(Input::HearingLine, "hear", T0, first);
+        let _ = run.world.happened();
+        let again = |list: &pai_msgs::WorldHappened| list.entries[0].heard.as_ref().unwrap().again;
+        assert_eq!(again(&run.world.happened()), Some(ReadAgain::Coming));
+        run.feed(
+            Input::HearingLine,
+            "hear",
+            T0 + S,
+            reread("l-1", words, how),
+        );
+        let list = run.world.happened();
+        assert_eq!(again(&list), Some(ended), "{how}");
+        assert_eq!(list.entries.len(), 1, "{how}");
+    }
+}
+
+/// What the talk takes whole stands in `signals` and in `self`, and goes as its source does (contract 0.589).
+#[test]
+fn the_voice_the_consents_the_schedule_and_whose_work_it_is_stand_in_the_world() {
+    let mut run = Replay::new();
+    let store = "a".repeat(32);
+    let yes = json!({"allowed": true});
+    let voice = json!({"answers": "l-1", "at_us": T0, "silent": true, "heard": 12});
+    let consent = json!({"face_expressions": yes, "room_sounds": yes, "seen_activity": yes});
+    let due = json!({"stamp": {"clock_id": "boot", "at_us": T0, "sequence": 1}, "store_id": store, "revision": 7,
+        "enabled": true, "ready": true, "pending": 0, "waiting_for_clock": 2, "missed_skill": true});
+    run.feed(Input::Answers, "voice", T0, voice)
+        .feed(Input::Consent, "setup", T0, consent.clone())
+        .feed(Input::Due, "schedule", T0, due)
+        .feed(
+            Input::Work,
+            "tasks",
+            T0,
+            json!({"store_id": store, "since_us": 4, "tasks": []}),
+        );
+    let view = run.world.view(T0 + S, false);
+    let signals = view.signals.unwrap();
+    let said = signals.voice.unwrap();
+    assert_eq!((said.silent, said.heard), (true, Some(12)));
+    assert_eq!(
+        serde_json::to_value(signals.consent.unwrap()).unwrap(),
+        consent
+    );
+    let stands = signals.schedule.unwrap();
+    assert_eq!((stands.store_id, stands.revision), (store.clone(), 7));
+    assert_eq!((stands.waiting_for_clock, stands.missed_skill), (2, true));
+    let from = view.lamp.unwrap().tasks_from.unwrap();
+    assert_eq!((from.store_id, from.since_us), (store, Some(4)));
+
+    let later = run.world.view(T0 + 4 * S, false).signals.unwrap();
+    assert_eq!(
+        (later.voice, later.consent, later.schedule),
+        (None, None, None)
+    );
+    crate::read::gone(&mut run.world, Input::Work, T0 + 4 * S);
+    let lamp = run.world.view(T0 + 4 * S, false).lamp.unwrap();
+    assert_eq!((lamp.tasks, lamp.tasks_from), (None, None));
+}

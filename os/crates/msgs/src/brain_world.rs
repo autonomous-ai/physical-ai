@@ -341,6 +341,9 @@ pub struct WorldSelf {
     /// (contract 0.184): absent until `pai-tasks` has said it, and empty when there is none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tasks: Option<Vec<crate::TaskWork>>,
+    /// Whose numbers those are (`tasks/progress`, contract 0.589). Absent as `tasks` is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tasks_from: Option<TasksFrom>,
     /// What a new lamp has not met yet (`setup/meeting`, contract 0.212): absent once all of it has
     /// happened, and on a lamp set up before it was told.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -449,6 +452,15 @@ impl LightOwner {
             _ => Self::Part,
         }
     }
+}
+
+/// Which store the numbers of `self.tasks` belong to, and since when that tasks part runs: an ask from before it that no work
+/// names was lost as the part before it ended.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TasksFrom {
+    pub store_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since_us: Option<u64>,
 }
 
 impl WorldSelf {
@@ -884,6 +896,8 @@ impl WorldView {
     pub const TIMERS: &str = "self.timers";
     /// The work under way and ended, and who asked for it (contract 0.184).
     pub const TASKS: &str = "self.tasks";
+    /// Whose numbers those are goes with them.
+    pub const TASKS_FROM: &str = "self.tasks_from";
     /// How far signing a person's computer in has come (contract 0.235).
     pub const SIGN_IN: &str = "self.sign_in";
     /// What is the matter with which of its parts, in words.
@@ -910,6 +924,7 @@ impl WorldView {
             Self::FOCUS_LINE,
             Self::TIMERS,
             Self::TASKS,
+            Self::TASKS_FROM,
             Self::SIGN_IN,
             Self::UNWELL,
             Self::SIGN,
