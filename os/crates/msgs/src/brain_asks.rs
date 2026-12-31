@@ -993,6 +993,11 @@ pub struct SkillListed {
     /// refused with `camera_not_allowed`. Absent is no.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub camera_waits: bool,
+    /// It reads or writes one of the owner's linked accounts (contract 0.578): its `[permissions]`
+    /// name a service. `pai-control` lets such work reach the account only with the person's line,
+    /// so it is started for what somebody said, never by the thinking alone. Absent is no.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub account: bool,
     /// How it stands (contract 0.296). Absent for one that is part of the robot itself, which nobody turns off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turned: Option<crate::SkillTurn>,

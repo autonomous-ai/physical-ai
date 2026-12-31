@@ -3164,6 +3164,7 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
                 .clone()
                 .filter(|_| !engine.stopped(&skill.name, now_us)),
             camera_waits: skill.looks() && engine.picture_refused(&skill.name).is_some(),
+            account: !skill.permissions.services.is_empty(),
             turned: pai_skills::package::cannot_turn_off(&skill.name, &skill.permissions)
                 .is_none()
                 .then(|| engine.turned(&skill.name, now_us)),
@@ -15704,6 +15705,18 @@ mod tests {
         let yes = kept.path().join(pai_skills::CAMERA_FILE);
         std::fs::write(yes, "look-for-things\n").unwrap();
         assert!(waits(&engine).is_empty());
+    }
+
+    /// The list says which skill reaches one of the owner's accounts: its `[permissions]` name a
+    /// service (contract 0.578). A page that only moves and lights, as acting something out, doesn't.
+    #[test]
+    fn the_list_says_which_skill_reaches_an_account() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+        let load = |name: &str| pai_skills::load_with(&root.join(name), true).unwrap();
+        let engine = Engine::new(vec![load("calendar"), load("mail"), load("act-it-out")]);
+        let reach = listed(&engine).into_iter().filter(|one| one.account);
+        let reach = reach.map(|one| one.skill).collect::<Vec<_>>();
+        assert_eq!(reach, ["calendar", "mail"]);
     }
 
     /// A function's run made for `skills/run` isn't marked as run until it starts: one refused
