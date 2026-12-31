@@ -86,6 +86,7 @@ class StopWhileLookingUp(unittest.TestCase):
 
         async def case():
             sing = app.App(lamp)
+            sing.singer.hears_done = True
             answer = await sing.answer_of("sing", {"song": "made up tune"})
             self.assertIn("looking_up", answer["result"])
             await asyncio.sleep(STOP_AT_S)
@@ -120,6 +121,7 @@ class StopWhileLookingUp(unittest.TestCase):
 
         async def case():
             sing = app.App(lamp)
+            sing.singer.hears_done = True
             sing.singer.start(sing.singer.sing(real_score(SONG)[0], {"id": "s1", "stream": "/s"}))
             while not lamp.played:
                 await asyncio.sleep(0.01)
@@ -136,6 +138,7 @@ class StopWhileLookingUp(unittest.TestCase):
 
         async def case():
             sing = app.App(lamp)
+            sing.singer.hears_done = True
             await sing.answer_of("sing", {"song": "made up tune"})
             await asyncio.sleep(STOP_AT_S)
             answer = await sing.answer_of("sing", {"song": "another tune"})
@@ -152,6 +155,7 @@ class StopWhileLookingUp(unittest.TestCase):
 
         async def case():
             sing = app.App(lamp)
+            sing.singer.hears_done = True
             await sing.answer_of("sing", {"song": "made up tune"})
             await asyncio.sleep(LOOKUP_S + 0.2)  # looked up, now being queued
             self.assertEqual(await sing.answer_of("stop_singing", {}), {"result": {"stopped": True}})
@@ -166,6 +170,7 @@ class StopWhileLookingUp(unittest.TestCase):
 
         async def case():
             sing = app.App(lamp)
+            sing.singer.hears_done = True
             call = asyncio.ensure_future(sing.answer_of("sing", {"song": "another tune"}))
             await asyncio.sleep(STOP_AT_S)
             self.assertEqual(await sing.answer_of("stop_singing", {}), {"result": {"stopped": True}})
@@ -180,6 +185,7 @@ class StopWhileLookingUp(unittest.TestCase):
 
         async def case():
             singer = app.Singer(lamp)
+            singer.hears_done = True
             singer.start(singer.sing(real_score(SONG)[0], {"id": "s1", "stream": "/s"}))
             while not singer.task.done():  # every line sent; no `done` came yet: they still wait or play
                 await asyncio.sleep(0.01)
@@ -189,6 +195,50 @@ class StopWhileLookingUp(unittest.TestCase):
 
         asyncio.run(case())
         self.assertEqual((len(lamp.played), lamp.stopped), (2, 1))
+
+
+    def sing_unanswered(self, hears_done, owed_s=app.LINE_OWED_S):
+        """A song sung whole whose lines get no `done`; then a stop. Returns (what the stop said, the lamp)."""
+        lamp = StandInLamp()
+        out = []
+
+        async def case():
+            singer = app.Singer(lamp)
+            singer.hears_done = hears_done
+            with mock.patch.object(app, "LINE_OWED_S", owed_s):
+                singer.start(singer.sing(real_score(SONG)[0], {"id": "s1", "stream": "/s"}))
+                while not singer.task.done():
+                    await asyncio.sleep(0.01)
+                await asyncio.sleep(0.6)  # the last line's own length
+                out.append(singer.stop("asked"))
+                await asyncio.sleep(0.05)
+
+        asyncio.run(case())
+        return out[0], lamp
+
+    def test_with_no_done_subscription_a_later_stop_sends_nothing(self):
+        stopped, lamp = self.sing_unanswered(hears_done=False)
+        self.assertEqual((stopped, lamp.stopped), (False, 0))
+
+    def test_a_done_that_never_comes_is_let_go(self):
+        stopped, lamp = self.sing_unanswered(hears_done=True, owed_s=0.0)
+        self.assertEqual((stopped, lamp.stopped), (False, 0))
+
+    def test_a_new_song_clears_the_last_ones_lines(self):
+        lamp = StandInLamp()
+
+        async def case():
+            singer = app.Singer(lamp)
+            singer.hears_done = True
+            singer.start(singer.sing(real_score(SONG)[0], {"id": "s1", "stream": "/s"}))
+            while not lamp.played:
+                await asyncio.sleep(0.01)
+            first = lamp.played[0][0]
+            singer.start(asyncio.sleep(0))
+            self.assertNotIn(first, singer.lines)
+            await asyncio.sleep(0.05)
+
+        asyncio.run(case())
 
 
 def real_score(song):
@@ -214,6 +264,17 @@ class FreeOrNot(unittest.TestCase):
         self.assertFalse(wiki.free("", ["Traditional pop songs"]))
         self.assertFalse(wiki.free("", ["Folk rock songs"]))
         self.assertTrue(wiki.free("", ["English folk songs"]))
+
+    def test_old_song_categories_are_signs_of_age(self):
+        for category in ("Child Ballads", "Traditional children's songs", "Sea shanties", "African-American spirituals",
+                         "Volkslied", "Volkslieder", "Kinderlied", "Kinderlieder", "Songs in the public domain",
+                         "Public domain music"):
+            self.assertTrue(wiki.free("", [category]), category)
+
+    def test_housekeeping_and_modern_folk_categories_are_not(self):
+        for category in ("Articles incorporating text from public domain works", "Contemporary folk songs",
+                         "Modern folk songs"):
+            self.assertFalse(wiki.free("", [category]), category)
 
     def test_the_latest_of_the_writers_years_decides(self):
         work = {"relations": [{"type": "composer", "begin": "1893"}, {"type": "lyricist", "begin": "1955"}]}
