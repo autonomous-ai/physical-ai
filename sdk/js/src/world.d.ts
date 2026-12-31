@@ -11,6 +11,9 @@ export type WorldNow = { [Field in keyof WorldState]-?: Exclude<WorldState[Field
   here: Group | null | Unknown; turn: Group | null | Unknown; touch: Group | null | Unknown; heard: Group | null | Unknown;
   seen: Group | null | Unknown; air: Group | null | Unknown; focus: Group | null | Unknown; self: Group | null | Unknown;
   people: Group[] | Unknown; hold: Group[] | Unknown;
+  news: string | null | Unknown; zone: string | null | Unknown; air_unavailable: string | null | Unknown;
+  /** For how many seconds the eyes have looked without a stop; "unknown" while they don't look. */
+  watching_s: number | Unknown;
   /** The names of what this robot can't tell just now; "unknown" on one that doesn't say. */
   unknown: string[] | Unknown;
 };

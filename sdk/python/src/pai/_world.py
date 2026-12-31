@@ -35,15 +35,17 @@ FIELDS = (
     "privacy", "muted", "quiet_hours", "room", "at_ms", "seq",
 )
 GROUPS = ("here", "people", "turn", "touch", "heard", "seen", "air", "hold", "focus", "self")
-# Left out by the robot when there is none: it hasn't spoken since it began.
-NONE_WHEN_ABSENT = ("lamp_last_spoke_ms_ago", "lamp_last_spoke_kind")
+# Single values beside those. Without ``watching_s`` the eyes aren't looking just now.
+BESIDE = ("news", "zone", "air_unavailable", "watching_s")
+# Left out by the robot when there is none: it hasn't spoken since it began, nothing changed, no zone was given.
+NONE_WHEN_ABSENT = ("lamp_last_spoke_ms_ago", "lamp_last_spoke_kind", "news", "zone", "air_unavailable")
 # world/state's list of the names whose value only stands in just now: the robot can't tell them.
 CANT_TELL = "unknown"
 
 
 def told(state: Any) -> dict[str, Any]:
     """``world/state`` as now() gives it; None, or what is no object, as a robot that says nothing."""
-    now: dict[str, Any] = dict.fromkeys((*FIELDS, *GROUPS, CANT_TELL), UNKNOWN)
+    now: dict[str, Any] = dict.fromkeys((*FIELDS, *GROUPS, *BESIDE, CANT_TELL), UNKNOWN)
     if not isinstance(state, dict):
         return now
     now.update(copy.deepcopy(state))  # the program may change its own

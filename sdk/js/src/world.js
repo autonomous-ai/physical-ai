@@ -15,7 +15,8 @@ const FIELDS = [
   "privacy", "muted", "quiet_hours", "room", "at_ms", "seq",
 ];
 const GROUPS = ["here", "people", "turn", "touch", "heard", "seen", "air", "hold", "focus", "self"];
-const NONE_WHEN_ABSENT = ["lamp_last_spoke_ms_ago", "lamp_last_spoke_kind"];
+const BESIDE = ["news", "zone", "air_unavailable", "watching_s"];
+const NONE_WHEN_ABSENT = ["lamp_last_spoke_ms_ago", "lamp_last_spoke_kind", "news", "zone", "air_unavailable"];
 // world/state's list of the names whose value only stands in just now: the robot can't tell them.
 const CANT_TELL = "unknown";
 const clock = () => performance.now();
@@ -23,7 +24,7 @@ const isObject = (value) => value !== null && typeof value === "object" && !Arra
 
 /** `world/state` as now() gives it; anything but an object, as a robot that says nothing. */
 export function told(state) {
-  const now = Object.fromEntries([...FIELDS, ...GROUPS, CANT_TELL].map((name) => [name, UNKNOWN]));
+  const now = Object.fromEntries([...FIELDS, ...GROUPS, ...BESIDE, CANT_TELL].map((name) => [name, UNKNOWN]));
   if (!isObject(state)) return now;
   Object.assign(now, structuredClone(state)); // the program may change its own
   for (const field of NONE_WHEN_ABSENT) if (!(field in state)) now[field] = null;
