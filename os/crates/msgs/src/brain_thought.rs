@@ -567,6 +567,64 @@ pub struct MindState {
     /// eyes are shut and asleep.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub near: Option<NearBy>,
+    /// What it would like to tell them and found no room for yet (contract 0.612), the longest waiting first. It goes by itself once it is said or is no longer so.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub waits: Vec<MindWish>,
+    /// What it has told them of that is so still (contract 0.612): said once, it is said until it clears. It goes as the world no longer says so.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub said: Vec<MindSaid>,
+}
+
+/// A kind of a skill, as a fact of the world tells of it, that the lamp has told them of.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MindSaid {
+    pub skill: String,
+    pub kind: String,
+    /// When it was said, on the thinking's clock.
+    pub at_us: u64,
+}
+
+impl MindSaid {
+    pub fn check(&self, now_us: u64) -> Result<(), Invalid> {
+        crate::check_skill(&self.skill)?;
+        check_id("said.kind", &self.kind)?;
+        if self.at_us == 0 || self.at_us > now_us {
+            return invalid("something was said at 0 or after at_us".into());
+        }
+        Ok(())
+    }
+}
+
+/// A skill that the thinking picked by itself and whose words found no room, as others were talking. Its words are made when it's said, by what is so then: there are
+/// none here.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MindWish {
+    pub skill: String,
+    /// Its kind, for a skill with several: "dusty".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    /// When it was picked, on the thinking's clock.
+    pub since_us: u64,
+    /// Whom it is for, by memory's ids. Empty: whoever is there, as for what is so of the room.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub people: Vec<String>,
+}
+
+impl MindWish {
+    /// Whether it may be said at `at_us`.
+    pub fn check(&self, at_us: u64) -> Result<(), Invalid> {
+        crate::check_skill(&self.skill)?;
+        if let Some(kind) = &self.kind {
+            check_id("waits.kind", kind)?;
+        }
+        for person in &self.people {
+            check_id("waits.people", person)?;
+        }
+        if self.since_us == 0 || self.since_us > at_us {
+            return invalid("a wish waits since 0 or after at_us".into());
+        }
+        Ok(())
+    }
 }
 
 impl MindState {
@@ -621,6 +679,8 @@ impl MindState {
             withheld: None,
             told: None,
             near: None,
+            waits: Vec::new(),
+            said: Vec::new(),
         }
     }
 
@@ -637,6 +697,13 @@ impl MindState {
         }
         for reason in &self.chose {
             check_id("chose.step", &reason.step)?;
+        }
+        (self.said.iter()).try_for_each(|said| said.check(self.at_us))?;
+        for (at, wish) in self.waits.iter().enumerate() {
+            wish.check(self.at_us)?;
+            if self.waits[..at].iter().any(|one| one.skill == wish.skill) {
+                return invalid("a skill waits once".into());
+            }
         }
         let one = [
             ("aware", &self.aware),

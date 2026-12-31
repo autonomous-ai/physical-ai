@@ -1,5 +1,7 @@
 # When does it think?
 
+**For the whole day, 1 January** (the product owner on #13392: 100 lamps on one card, nothing lost): with somebody there as well a thought begins for a reason that is a fact, and all else is gathered for it ([thought.md](thought.md), "A thought begins for a reason that is a fact").
+
 **Put otherwise, 31 December** (the product owner on #13331: "fewer calls with zero loss"): with nobody there hardly anything wakes it: it is gathered, and stands whole in the next thought. That comes as somebody comes, by what it said it waits for, by its own "again in", or as soon as as much waits as one thought is told
 ([thought.md](thought.md), "is gathered"). What somebody waits for or did wakes it as ever. *Of 1,009 questions in an hour at a desk 603 had been asked while nobody was there.* What stands below about every event waking it alone was so until then.
 

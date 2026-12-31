@@ -134,6 +134,12 @@ nhấn), khi quên, hoặc sau 10 phút. Câu trả lời bị cắt khi còn đ
 có phần đã viết: ghi chú chỉ được đưa một lần, và mô hình nói tiếp bằng lời của nó. Một điệu nhảy bị câu "chờ" dừng lại
 đi tiếp bằng dấu `[go_on]`, được dạy trong ghi chú đó, từ đầu: đó là động tác mà kết thúc của nó ghi tên lời yêu cầu của `pai-gate` (`by_ask`).
 
+**Điều chính đèn muốn nói với họ** (`src/its_wish.rs`, [0.612](../contract/0.612.md)): một kỹ năng mà dòng suy nghĩ đã chọn nhưng chưa có chỗ
+để nói, vì người khác đang nói chuyện, đợi trong `signals.mind.waits`. Cuộc trò chuyện được kể về nó ngay sau điều nó đang nhận biết, cùng với
+việc đèn tự làm ở đó; điều dành cho một người thì chỉ kể với người ấy, và không kể bên lời nói lúc cần giúp hay bên một câu hỏi đang đợi trả lời.
+`[told stuffy-air]`, được dạy trong ghi chú đó, đứng trước những lời nói về nó. Khi những lời ấy đã nói đến hết, `mind/decision` ghi tên kỹ năng
+trong `tells`, và dòng suy nghĩ thôi giữ điều muốn nói. Bị ngắt lời, mô hình dừng giữa chừng, hay sau dấu không có lời nào, thì nó đợi tiếp.
+
 Một câu được xác định là gọi đèn, bằng tên hoặc bằng cách chạm, mà không có lời nào đến được (0.198), cũng
 được trả lời. Mô hình được bảo rằng có người đã gọi, rằng không lời nào của họ đến được, và những gì biết về
 âm thanh đó; nó nhờ nói lại, hoặc im lặng và đèn chỉ nhìn. Nó không có hàm nào, vì không có gì đọc được để

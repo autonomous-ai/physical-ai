@@ -21,11 +21,12 @@ pub enum On {
     Air,
     Light,
     Music,
+    Thing,
     Room,
 }
 
 /// `os/deploy/robots/lamp/thought/record.md` lists them in this order.
-pub const NAMES: [(&str, On); 10] = [
+pub const NAMES: [(&str, On); 11] = [
     ("another person", On::Another),
     ("their call", On::Call),
     ("their talk", On::Talk),
@@ -35,6 +36,8 @@ pub const NAMES: [(&str, On); 10] = [
     ("the air", On::Air),
     ("the light", On::Light),
     ("music", On::Music),
+    // One that is moved, gone, lit or open now, by a look. One that wasn't there before is new here, and comes whether it is waited for or not.
+    ("a thing that moves", On::Thing),
     ("the room", On::Room),
 ];
 
@@ -91,7 +94,7 @@ impl On {
             Self::Music if heard["music_stopped_ms_ago"].is_u64() => vec![json!(false)],
             Self::Music => vec![Value::Null],
             Self::Room => vec![known(&world["room"])],
-            Self::Another | Self::Call | Self::Talk | Self::Laughter => vec![],
+            Self::Another | Self::Call | Self::Talk | Self::Laughter | Self::Thing => vec![],
         }
     }
 
@@ -327,7 +330,7 @@ impl Waits {
     /// What has come: of what the world holds by itself, of the rest where `came` says so.
     pub fn come(&self, world: &Value, came: impl Fn(On) -> bool) -> Vec<On> {
         let comes = |wait: &&Wait| match wait.on {
-            On::Another | On::Call | On::Talk | On::Laughter => came(wait.on),
+            On::Another | On::Call | On::Talk | On::Laughter | On::Thing => came(wait.on),
             on => {
                 let is = on.stands(world);
                 let mut parts = wait.stood.iter().zip(&is);
