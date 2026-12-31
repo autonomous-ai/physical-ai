@@ -417,6 +417,7 @@ fn serve(root: &Path, unit: &'static str, services: Vec<String>) -> Serve {
     Serve::on(&bus, doors, move || voices.clone())
         .unwrap()
         .playing(vec![root.to_owned()])
+        .with_notices(vec![root.join("notices")])
 }
 
 /// Waits until the sound of each part of them is in `folder`.
@@ -996,6 +997,42 @@ fn a_recording_is_played_as_it_is() {
     assert_eq!(*lamp.heard.lock().unwrap(), [7]);
     lamp.goal("c-2", ring("none.wav")).unwrap();
     assert_eq!(lamp.outcome().outcome, pai_msgs::Went::Failed);
+}
+
+/// A clip somebody asked for is as loud as its file, a song say. One that a skill or a computer plays by itself is no louder than the
+/// lamp's own sounds, and the lamp's own recorded words are as loud as it speaks, though nobody asked for them.
+#[test]
+fn a_clip_is_as_loud_as_its_file_only_for_a_person_who_asked() {
+    let mut lamp = Lamp::new();
+    let folder = lamp._dir.path().to_owned();
+    std::fs::create_dir(folder.join("notices")).unwrap();
+    let spec = hound::WavSpec {
+        channels: 1,
+        sample_rate: 24_000,
+        bits_per_sample: 16,
+        sample_format: hound::SampleFormat::Int,
+    };
+    for name in ["song.wav", "notices/wifi.wav"] {
+        let mut file = hound::WavWriter::create(folder.join(name), spec).unwrap();
+        for _ in 0..3_000 {
+            file.write_sample(7_000_i16).unwrap();
+        }
+        file.finalize().unwrap();
+    }
+    let its_own = (f64::from(i16::MAX) * 10_f64.powf(pai_msgs::OwnSound::DBFS / 20.0)) as i16;
+    for (id, name, priority, loud) in [
+        ("c-1", "song.wav", "person", 7_000),
+        ("c-2", "song.wav", "skill", its_own),
+        ("c-3", "notices/wifi.wav", "skill", 7_000),
+    ] {
+        lamp.heard.lock().unwrap().clear();
+        let claim = json!({"source": "pai-act", "priority": priority, "until_us": monotonic_us() + 9_000_000,
+            "clock_id": pai_bus::kernel_boot_id().unwrap_or("here")});
+        let body = json!({"file": folder.join(name), "expires_in_ms": 5_000, "cause": "l-1", "claim": claim});
+        lamp.goal(id, body).unwrap();
+        assert_eq!(lamp.outcome().outcome, pai_msgs::Went::Did, "{id}");
+        assert_eq!(*lamp.heard.lock().unwrap(), [loud], "{id}");
+    }
 }
 
 /// Taken back while it sounds, it is quiet at once.
