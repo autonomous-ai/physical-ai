@@ -80,7 +80,7 @@ the source: the desk, in a rest: not the same, by a world/state 4 ms old`). *The
 
 | | who decides |
 |---|---|
-| what the voice is at | the source, the world beside it |
+| what the voice is at | the world; its source only while the world is silent |
 | how many faces are in view | the source, the world beside it |
 | a wake-up call is due | the source, the world beside it |
 | the desk, in a rest | the source, the world beside it |
