@@ -1,5 +1,5 @@
 # The air turns dusty while people talk with each other, for ten minutes. The thinking picks the skill that says so, whenever it's asked and that is on offer. There is
-# no room for it, so it keeps it, and it stands (docs/thought.md, "A skill it picked waits in the same way"): one of them asks the lamp the time and is answered, one goes,
+# no room for it, so it keeps it, and it stands (docs/thought.md, "A skill it picked waits in the same way"): one of them asks the lamp the time, is answered and talks on, one goes,
 # and the others talk on. As they are through they are told of the dust, once. Then it is dusty still, and nobody is asked about it again. Contract 0.612.
 0:01 air co2_ppm=700 pm2_5=8
 0:05 arrive
@@ -20,9 +20,9 @@
 2:42 say fine by me then
 3:16 look back
 3:18 say Hey Lamp, what time is it?
-3:32 look away
-3:34 talk 4:20
-3:40 say so where were we
+3:24 look away
+3:25 talk 4:20
+3:27 say so where were we
 4:10 say at the people from the other office
 4:26 talk 5:30
 4:30 say right, they'd need two rooms
