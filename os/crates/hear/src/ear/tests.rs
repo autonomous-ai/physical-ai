@@ -103,6 +103,9 @@ const A_BLOCK_LATER: u8 = 25;
 /// "words" as everything, and "Wait." where the sound is cut off in it, as the room's own reader makes one of half a "Hey Lamp".
 const CUT_OFF: u8 = 13;
 
+/// A "stop", at every reader.
+const SOFT_STOP: u8 = 31;
+
 /// The word a loud block of this byte is part of, for voices that are told apart by their words: one each half second.
 fn word_of(byte: u8) -> Option<&'static str> {
     match byte {
@@ -303,6 +306,7 @@ async fn hearing(
                             true if all_from(OVER_ITS_VOICE) => "words over its voice",
                             true if all_from(A_CHAIR) && to - from > 3.0 => "",
                             true if all_from(ITS_NAME) => "Hey Lamp, what now?",
+                            true if all.contains(&SOFT_STOP) => "Stop.",
                             true => "words",
                             false => "",
                         };
@@ -363,6 +367,7 @@ async fn reading(listener: TcpListener, asked: mpsc::UnboundedSender<(usize, Str
                 let speech = &got[got.len() - spoken_in(&got)..];
                 let answer = match (language.as_str(), so_far(speech, true)) {
                     ("vi", _) => answer("mấy giờ rồi", 0.9),
+                    (_, _) if speech.contains(&SOFT_STOP) => answer("Stop.", 0.5),
                     (_, Some(said)) => read_whole(&said),
                     // Of talk that it can't write it has no word either.
                     (_, None) if speech.contains(&in_a_room::UNREAD) => answer("", 0.5),
@@ -1509,6 +1514,50 @@ fn lost_sound_ends_the_line_with_what_it_has() {
     let over = room.over();
     assert_eq!(over.line, "run-line-1");
     assert_eq!(over.words.as_deref(), Some("words"));
+}
+
+/// A "stop" said softly while the lamp sounds is a line as ever, told faint, so that the voice plays on; and its first word is
+/// told while it is open, which stands the voice still (#13224). Softly here: bursts of 40 ms, never 60 ms in a row.
+#[test]
+fn a_stop_begun_softly_while_the_lamp_sounds_is_told_faint_with_its_word() {
+    let mut room = Room::new("faint");
+    room.voice = SOFT_STOP;
+    let bus = Bus::new(&room.root).unwrap();
+    let mut played = bus
+        .publisher_declared(SpeakerPlayed::TOPIC, &SpeakerPlayed::declaration(), "test")
+        .unwrap();
+    room.clock = Some(monotonic_us());
+    room.senses(true);
+    let now = room.clock.unwrap();
+    let sounds = SpeakerPlayed {
+        of: Some("say-1".into()),
+        from: 0,
+        to: 48_000,
+        start_us: now,
+        end_us: now + 2_000_000,
+        level: 0.5,
+        coming: Vec::new(),
+        ended: None,
+    };
+    played.publish_json(monotonic_us(), &sounds).unwrap();
+    thread::sleep(Duration::from_millis(50));
+    for _ in 0..25 {
+        room.hears(40, true);
+        room.hears(20, false);
+    }
+    let worded = (0..60).find_map(|_| {
+        room.hears(20, false);
+        let message = room.turns.recv(Duration::from_millis(50)).unwrap()?;
+        let turn: HearingTurn = message.parse().unwrap();
+        assert!(turn.faint, "{turn:?}");
+        turn.words.filter(|words| *words).map(|_| turn.state)
+    });
+    assert!(
+        worded.is_some_and(|state| state != TurnState::Ended),
+        "its words, while it is open: {worded:?}"
+    );
+    room.hears(700, false);
+    assert_eq!(room.over().words.as_deref(), Some("Stop."));
 }
 
 /// Over the lamp's voice `mic2/audio` says that somebody speaks and `mic2/over_voice` what they say, from the line's first
