@@ -10,14 +10,16 @@ which of what both readers found fitting begins at once? From the lamp's own rec
 - *looked*, *a place*: which find, as `interested.py` has it. Its "no find by its record" is told apart: the look saw only what somebody does or who is near · it says that nothing changed · no look is in the record between the two thoughts · no joints for that place
 - *event*: which one, by `world/events` since the thought before was asked. Of several the first in `EVENTS`, so that each thought has one row. *Later builds would say it themselves; that day's didn't.*
 **Where:** `near`, somebody by the word of the world's `people` · `in view or heard`, a face, or somebody is taken to be here or has spoken within two minutes · `nobody`.
-**At once or gathered** is that list, word for word; what it doesn't name is `not in the list`, and is counted as at once.
+**At once or gathered** is that list, with what Brain Loop said of the open kinds (8261174685), as `151283e80c` has it. A thing that wasn't here before begins one by the look's own word `new`, whether or not an older look had such a thing. What nobody has named is `not in the list`, and is counted as at once.
 
 **Gathered thoughts begin one as well:** once twelve wait. So for every twelve reasons that wait with none at once between them one more is counted.
+
+**Somebody by a look:** 24 of the 53 at 13:30. For each: how long since a sense had last told that somebody came or left (`arrived`, `left`), whether that was in the thought just before, and whether anybody is near. *One whom the senses told of a moment ago is the same visit a second time; one of whom they told nothing passes by, or is only in the look.*
 
 **No bar of its own: it's to be seen where the 40 is won.** Told is whether 40 holds, for what's at once and for the full ones with it.
 
 *What it can't say:* whether a lamp that thinks less often would have had the same reasons, as a third of the places came by its own moves. Nor what comes between two thoughts that were asked close together: today the second one would often be told in the first."""
-import argparse, bisect, collections, csv, datetime, json, pathlib, sys, tempfile  # noqa: E401
+import argparse, bisect, collections, csv, datetime, json, pathlib, re, sys, tempfile  # noqa: E401
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "qwen")]
@@ -32,13 +34,15 @@ from with_me import MINUTE, ZONE, of, rows as record_rows  # noqa: E402
 WANTED, FULL = 40, 12
 AT_ONCE, GATHERED, UNNAMED = "at once", "gathered", "not in the list"
 WHERE = ("near", "in view or heard", "nobody")
+AGO = ((10_000, "under 10 s before"), (MINUTE, "under a minute"), (5 * MINUTE, "under five"), (float("inf"), "longer ago, or never"))
 DOES, NOTHING, NO_LOOK, NO_JOINTS = "only what somebody does, or who is near", "its look says that nothing changed", "no look between the two thoughts", "a place without its joints"
+FIRST = "a thing that wasn't here before"
 # The more a reason is somebody's, the earlier it stands: the first that is there names the thought.
 EVENTS = {**dict.fromkeys(("called", "arrived", "left", "known", "touch", "hand_on", "hand_off", "hand_raised", "conversation", "conversation_over", "laughed", "sudden_sound", "task_ended"), AT_ONCE),
-          **dict.fromkeys(("muted", "unmuted", "slide_shut", "slide_open", "quiet_hours", "quiet_hours_over", "health"), UNNAMED), **dict.fromkeys(("room_quiet", "room_busy", "air"), GATHERED)}
-FINDS = {"somebody": AT_ONCE, "a thing new to it": AT_ONCE, "a thing it knows": GATHERED, "moved or changed": GATHERED, "a place new to it": UNNAMED, "a place it knows": GATHERED, DOES: UNNAMED, NOTHING: UNNAMED, NO_LOOK: UNNAMED, NO_JOINTS: UNNAMED}
+          **dict.fromkeys(("muted", "unmuted", "slide_shut", "slide_open", "quiet_hours", "quiet_hours_over", "health"), AT_ONCE), **dict.fromkeys(("room_quiet", "room_busy", "air"), GATHERED)}
+FINDS = {"somebody": AT_ONCE, FIRST: AT_ONCE, "gone": GATHERED, "moved or changed": GATHERED, "a place new to it": GATHERED, "a place it knows": GATHERED, DOES: GATHERED, NOTHING: GATHERED, NO_LOOK: UNNAMED, NO_JOINTS: GATHERED}
 # What the record's word is by the list; any other is a thing that it had said it waits for, or a program's own word, and is told as it stands.
-WORDS = {"a look": GATHERED, "light": GATHERED, "the air": GATHERED, "gathered": AT_ONCE, "a page": UNNAMED, "ready": UNNAMED, "first": UNNAMED, "clock": UNNAMED, "asked for": UNNAMED, "first sight": UNNAMED}
+WORDS = {"light": GATHERED, "the air": GATHERED, "a feeling": GATHERED, "a meal": GATHERED, "music": GATHERED, "gathered": AT_ONCE, "first": UNNAMED, "clock": UNNAMED}
 
 
 def place(world):
@@ -64,11 +68,19 @@ def no_find(one, since, looks):
     return DOES if any(said.get("changed", "").lower().startswith("yes") for said in ended) else NOTHING
 
 
+def is_first(since, until, looks):
+    """Whether one of the finds between them wasn't here before by the look's own word (`names_new`); else all that wasn't there any more is gone."""
+    said = [interested.fields(look["text"]).get("thing", "") for look in looks if since < look["ended"] <= until]
+    return FIRST if any(re.match(r"(?i)\W*new\b", thing) for thing in said) else "gone"
+
+
 def reason(one, since, looks, times, poses, events):
     """(the record's word, more nearly, by the list)"""
     word = one["new"] or "not said"
     if word in ("looked", "a place"):
         kind = interested.why(one, since, looks, times, poses)
+        if word == "looked" and kind.startswith("a thing"):
+            kind = is_first(since, one["at"], looks)
         kind = no_find(one, since, looks) if kind == "no find by its record" else kind
         return word, kind, FINDS[kind]
     if word == "event":
@@ -121,6 +133,34 @@ def tell(rows):
     return named, open_, full
 
 
+def again(rows, events, looks):
+    """{(what the look says, how long since a sense told of anybody, where, whether the look has somebody at its desk): [thoughts, a thought begun by that came just before, did something]}"""
+    told = [at for at, kind in events if kind in ("arrived", "left")]
+    out = collections.defaultdict(lambda: [0, 0, 0])
+    for n, (one, word, more, _, where, did) in enumerate(rows):
+        if (word, more) != ("looked", "somebody"):
+            continue
+        since = rows[n - 1][0]["at"] if n else float("-inf")
+        said = [interested.fields(look["text"]).get("who", "").lower() for look in looks if since < look["ended"] <= one["at"]]
+        near = [interested.fields(look["text"]).get("near", "").lower() for look in looks if since < look["ended"] <= one["at"]]
+        near = "at its desk: yes" if any(word.startswith("yes") for word in near) else "at its desk: no" if any(near) else "not asked"
+        how = "came" if any(re.match(r"\W*came\b", who) for who in said) else "left"
+        last = bisect.bisect_right(told, one["at"]) - 1
+        ago = one["at"] - told[last] if last >= 0 else float("inf")
+        its = out[how, next(name for most, name in AGO if ago < most or most == float("inf")), where, near]
+        its[0] += 1
+        its[1] += bool(n) and rows[n - 1][2] in ("arrived", "left")
+        its[2] += did
+    return out
+
+
+def tell_again(found):
+    print("\n| a look found somebody | a sense had told of anybody coming or leaving | where | by the look itself | thoughts | right behind the thought that this began | did something |\n|---|---|---|---|---:|---:|---:|")
+    names = [name for _, name in AGO]
+    for (how, ago, where, near), its in sorted(found.items(), key=lambda one: (one[0][0], names.index(one[0][1]), WHERE.index(one[0][2]), one[0][3])):
+        print(f"| {how} | {ago} | {where} | {near} | " + " | ".join(map(str, its)) + " |")
+
+
 def tell_letters(rows, did, letter):
     """What both readers found fitting, by what had begun its thought."""
     known, by, strange = {row[0]["id"]: row for row in rows}, collections.Counter(), 0
@@ -141,20 +181,28 @@ def tell_letters(rows, did, letter):
 def test():
     pose = dict.fromkeys(whose.NAMES, 0.0)
     look = lambda at, changed, thing="no", who="no": {"taken": at, "at": at, "ended": at + 500, "new": "another", "text": f"changed: {changed}\nthing: {thing}\nwho: {who}\nseen: a desk"}  # noqa: E731
-    looks = [look(1_000, "yes", "moved, a cup"), look(10_000, "yes"), look(20_000, "no"), look(30_000, "yes", who="came, a man")]
-    given = [(2_000, "looked"), (11_000, "looked"), (21_000, "looked"), (25_000, "looked"), (31_000, "looked"), (40_000, "event"), (50_000, "event"), (60_000, "event"), (70_000, "a look"), (80_000, "their call"), (90_000, None)]
+    looks = [look(1_000, "yes", "moved, a cup"), look(10_000, "yes"), look(20_000, "no"), look(30_000, "yes", who="came, a man"), look(100_000, "yes", "new, a cup"), look(110_000, "yes", "gone, the cup")]
+    given = [(2_000, "looked"), (11_000, "looked"), (21_000, "looked"), (25_000, "looked"), (31_000, "looked"), (40_000, "event"), (50_000, "event"), (60_000, "event"), (70_000, "a look"), (80_000, "their call"), (90_000, None), (101_000, "looked"), (111_000, "looked")]
     thoughts = [{"id": f"r-{n}", "at": at, "new": new, "cause": "change", "text": "actions:\n- look: left" if n == 5 else "actions: none"} for n, (at, new) in enumerate(given)]
     events = sorted([(39_000, "facing"), (38_000, "laughed"), (39_500, "arrived"), (49_000, "room_quiet"), (59_000, "facing")])
     worlds = {"r-0": {"people": [{"near": True}]}, "r-1": {"people_in_view": 1, "people": [{"near": False}]}, "r-2": {"here": {"someone": True}}, "r-3": {"heard": {"spoke_ms_ago": 5_000}}, "r-4": {"heard": {"spoke_ms_ago": 500_000}}}
     rows = count(thoughts, looks, [0], [pose], events, worlds, lambda at: True)
-    assert [row[2] for row in rows] == ["moved or changed", DOES, NOTHING, NO_LOOK, "somebody", "arrived", "room_quiet", "none that begins one is in the record", "", "", ""], [row[2] for row in rows]
-    assert [row[3] for row in rows] == [GATHERED, UNNAMED, UNNAMED, UNNAMED, AT_ONCE, AT_ONCE, GATHERED, UNNAMED, GATHERED, AT_ONCE, AT_ONCE], [row[3] for row in rows]
+    assert [row[2] for row in rows] == ["moved or changed", DOES, NOTHING, NO_LOOK, "somebody", "arrived", "room_quiet", "none that begins one is in the record", "", "", "", FIRST, "gone"], [row[2] for row in rows]
+    assert [row[3] for row in rows] == [GATHERED, GATHERED, GATHERED, UNNAMED, AT_ONCE, AT_ONCE, GATHERED, UNNAMED, AT_ONCE, AT_ONCE, AT_ONCE, AT_ONCE, GATHERED], [row[3] for row in rows]
     assert [row[4] for row in rows][:6] == [WHERE[0], WHERE[1], WHERE[1], WHERE[1], WHERE[2], WHERE[2]] and [row[5] for row in rows].count(True) == 1
     assert full_ones([rows[0]] * 25) == 2 and full_ones(([rows[0]] * 11 + [rows[4]]) * 3) == 0
-    assert tell(rows) == (4, 4, 0) and tell(rows * 5)[0] == 20
+    assert tell(rows) == (6, 2, 0) and tell(rows * 5)[0] == 30
     did = [(100, "r-4", []), (200, "r-0-fits", []), (300, "r-1", []), (400, "x-9", []), (500, "r-5", [])]
     by = tell_letters(rows, did, {100: "fitting", 200: "fitting", 300: "needless", 400: "fitting", 500: "fitting"})
     assert by == {(AT_ONCE, "looked · somebody"): 1, (GATHERED, "looked · moved or changed"): 1, (AT_ONCE, "event · arrived"): 1}, by
+    # The look finds the one who arrived two seconds before, behind the thought which that had begun.
+    twice = [{**thoughts[5], "id": "s-1", "at": 28_500}, thoughts[4]]
+    found = again(count(twice, looks, [0], [pose], [(28_000, "arrived")], worlds, lambda at: True), [(28_000, "arrived")], looks)
+    assert found == {("came", AGO[0][1], WHERE[2], "not asked"): [1, 1, 0]}, found
+    assert {key: its[0] for key, its in again(rows, events, looks).items()} == {("came", AGO[3][1], WHERE[2], "not asked"): 1}
+    at_desk = [{**look, "text": look["text"] + "\nnear: yes"} for look in looks]
+    assert [key[3] for key in again(rows, events, at_desk)] == ["at its desk: yes"]
+    tell_again(found)
     with tempfile.TemporaryDirectory() as folder:
         record = [{"what": "facts", "at_ms": 1, "words": {"world": {"people_in_view": 2}}}]
         # The answer about a skill is no thought.
@@ -194,6 +242,7 @@ def main():
         sys.exit(f"NO COUNT: {len(rows)} thoughts, {len(times)} readings of the joints, {len(events)} events")
     print(f"{datetime.datetime.fromtimestamp(since / 1000, ZONE):%d %b, %H:%M} on; {sum(row[0]['id'] in worlds for row in rows)} of {len(rows)} thoughts with their world, {len(events)} events\n")
     tell(rows)
+    tell_again(again(rows, events, looks))
     if given.sheet:
         key = json.loads((given.sheet / "key.json").read_text())
         with open(given.sheet / "doings.csv", encoding="utf-8") as file:
