@@ -13,7 +13,7 @@ use std::sync::atomic::AtomicU64;
 use std::time::Instant;
 use tokio::sync::mpsc;
 
-const USAGE: &str = "usage: pai-thought replay FILE --waits FILE [--looks FILE] [--new-every N | --found FILE] [--whole-after-ms MS] [--wall MS] [--skills FILE]\n\
+const USAGE: &str = "usage: pai-thought replay FILE --waits FILE [--looks FILE] [--new-every N | --found FILE] [--near all] [--whole-after-ms MS] [--wall MS] [--skills FILE]\n\
   FILE              one JSON a line, by time: {\"t\": topic, \"at\": ms, \"b\": body}\n\
   --waits           what each whole thought says it waits for, one line each, in turn and then from the first again\n\
   --looks           when a look was another picture, one a line: `at`, how many ms its answer took (0), and `alone` where it had no older picture of that place beside it\n\
@@ -21,6 +21,7 @@ const USAGE: &str = "usage: pai-thought replay FILE --waits FILE [--looks FILE] 
   --found           instead of each Nth: what a look would truly find, one line each: `at thing|who|them words`; `them`, of somebody there already, counts as a thing does, and so does one that doesn't say. The first of --looks\n\
                     from then on tells it, once it's answered; one `alone` tells `them` only, and begins a thought as it's asked, which sees the thing or somebody for itself, as the next look is held against that\n\
                     picture, where they are already. Without --looks it's told at that moment; how long each took to its thought stands in the last line\n\
+  --near            `all`: each `who` that came sat down at its own desk, which begins a thought in a busy room too. The recorded looks weren't asked for that: it is the most it can cost\n\
   --whole-after-ms  how long each thought takes (default 3000)\n\
   --wall            the wall clock at the first line, in ms since 1970, for hours like \"at 17:50\"; not needed where `at` is one\n\
   --skills          the names of skills it may pick, one a line: how often it asks whether one fits is counted, and each answer is \"none\"";
@@ -35,6 +36,7 @@ struct Given {
     new_every: usize,
     /// What a look would truly find, by time: in place of `new_every`.
     found: Option<Vec<(u64, String)>>,
+    near: bool,
     whole_after_ms: u64,
     wall: Option<u64>,
     skills: Vec<String>,
@@ -80,6 +82,7 @@ fn given(mut args: impl Iterator<Item = String>) -> Result<Given, String> {
     let (mut file, mut waits, mut looks, mut skills) = (None, None, Vec::new(), Vec::new());
     let (mut new_every, mut whole_after_ms, mut wall) = (5, 3_000, None);
     let mut found = None::<Vec<(u64, String)>>;
+    let mut near = false;
     while let Some(arg) = args.next() {
         if !arg.starts_with("--") {
             file = Some(PathBuf::from(arg));
@@ -118,6 +121,7 @@ fn given(mut args: impl Iterator<Item = String>) -> Result<Given, String> {
                 of.sort();
                 found = Some(of);
             }
+            "--near" if value == "all" => near = true,
             "--new-every" => new_every = number()?.max(1) as usize,
             "--whole-after-ms" => whole_after_ms = number()?,
             "--wall" => wall = Some(number()?),
@@ -138,6 +142,7 @@ fn given(mut args: impl Iterator<Item = String>) -> Result<Given, String> {
         looks,
         new_every,
         found,
+        near,
         whole_after_ms,
         wall,
         skills,
@@ -829,6 +834,7 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
                             sight.is_none_or(|sight| describer.bears_out_by(sight, &new.what));
                     }
                     new.twice = tell.twice && says_came(&tell.what);
+                    new.near = given.near && says_came(&tell.what);
                     let begins = new.twice || new.anybody && (new.thing || new.others);
                     counted.finds_nobody_there += usize::from(!new.anybody && !begins);
                     counted.finds_by_the_look_alone += usize::from(new.anybody && !begins);
@@ -1044,6 +1050,7 @@ fn finds(what: &str, now_us: u64, since_us: u64) -> pai_thought::describe::New {
         anybody: true,
         others: true,
         twice: false,
+        near: false,
     }
 }
 
@@ -1114,6 +1121,7 @@ mod tests {
                 let at = |at_s: &u64| (1_798_000_000_000 + at_s * 1_000, what.to_owned());
                 found.iter().map(at).collect()
             }),
+            near: what.ends_with("sits down"),
             whole_after_ms: 3_000,
             wall: None,
             skills: vec!["sip-of-water".to_owned()],
@@ -1259,6 +1267,28 @@ mod tests {
         }
     }
 
+    /// In a busy room who comes begins none, but for `--near all`, by which they sat down at its desk; whoever left didn't.
+    #[tokio::test]
+    async fn in_a_busy_room_only_who_sits_down_begins_one() {
+        let busy = |at_s| {
+            let mut world = world(at_s, "fresh", false);
+            world["b"]["room"] = json!("busy");
+            world
+        };
+        let mut looked = Vec::new();
+        for what in [
+            "who a man",
+            "who a man sits down",
+            "who left, a man sits down",
+        ] {
+            let room = (0..120).map(busy).collect();
+            let looks = [20, 40, 60, 80, 100];
+            let counted = count_found_as(what, room, &["nothing"], &looks, Some(&[30])).await;
+            looked.push(began(&counted).iter().filter(|(at, _)| *at > 5).count());
+        }
+        assert_eq!(looked, [0, 1, 0]);
+    }
+
     /// Where nobody has been since the look before, a find begins none, and is counted. Once somebody has been there it does as ever.
     #[tokio::test]
     async fn a_find_in_a_room_where_nobody_was_begins_none() {
@@ -1357,6 +1387,7 @@ mod tests {
                 (50_000, "a book".to_owned()),
                 (70_000, "thing a pen".to_owned()),
             ]),
+            near: false,
             whole_after_ms: 3_000,
             wall: None,
             skills: Vec::new(),
@@ -1393,6 +1424,7 @@ mod tests {
             looks: vec![Look::read(&format!("{} 4000 alone", at(100))).unwrap()],
             new_every: 5,
             found: Some(vec![(at(90), "thing a cup".to_owned())]),
+            near: false,
             whole_after_ms: 3_000,
             wall: None,
             skills: Vec::new(),
