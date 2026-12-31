@@ -92,7 +92,7 @@ def test():
     assert kinds(different[1:2], [40_000, 111_000], True) == [("left out", True, None)]
     assert tell(different[:1], []) == [(0, 1), (0, 1)] and tell(different, []) == [(2, 3), (2, 3)] and tell([one(why.TURNED, True)], []) == [(1, 1), (0, 0)] and tell([], []).startswith("NOT")
     def state(at, place, seen_s, yaw=0):
-        return [(at - 500, "body/joint_states", {"name": list(why.NAMES), "position": [yaw, 0, 0, 0, 0]}), (at, "mind/state", {"at_us": at * 1_000, "attends": {"step": "s-1", "to": "thing", "at": {"x": place, "y": 0.5}, "seen_at_us": seen_s * 1_000_000}})]
+        return [(seen_s * 1_000, "body/joint_states", {"name": list(why.NAMES), "position": [yaw, 0, 0, 0, 0]}), (at, "mind/state", {"at_us": at * 1_000, "attends": {"step": "s-1", "to": "thing", "at": {"x": place, "y": 0.5}, "seen_at_us": seen_s * 1_000_000}})]
     # Found, said again of a newer picture, and then elsewhere: what a look said before that newer one is settled.
     rows = [(9_000, "thought/step", {"id": "s-1", "attends": {"to": "thing", "what": "the mug"}}), *state(10_000, 0.4, 9), *state(20_000, 0.4, 19), *state(30_000, 0.7, 29)]
     answers = why.count(rows)[0]
