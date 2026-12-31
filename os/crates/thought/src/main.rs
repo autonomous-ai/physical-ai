@@ -1852,6 +1852,9 @@ fn run(args: Args) -> Result<(), String> {
                     }
                     None => Ok(()),
                 };
+                if let Some(at_us) = describer.sits_down() {
+                    fresh.sits_down(at_us);
+                }
                 // Behind what it found, which it is told with; and also of a place where nothing has changed.
                 if let Some(hurt) = describer.sees_hurt() {
                     fresh.hurts(&hurt);

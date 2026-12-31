@@ -12238,25 +12238,15 @@ async fn what_it_saw_or_waited_for_is_new_and_its_own_doing_is_not() {
             anybody: true,
             others: true,
             twice: false,
-            near: false,
             at_us: 1,
             within_us: 1,
         });
         fresh
     };
-    let sits_down = |others: bool| {
-        let mut fresh = Fresh::default();
-        fresh.saw(&crate::describe::New {
-            what: "came, an arm in a grey sleeve".into(),
-            thing: false,
-            who: true,
-            anybody: true,
-            others,
-            twice: false,
-            near: true,
-            at_us: 1,
-            within_us: 1,
-        });
+    let sits_down = || {
+        let mut fresh = looked("came, an arm in a grey sleeve", false, false);
+        fresh.sits_down(1);
+        assert!(fresh.looked.len() == 1 && fresh.looked[0].1.contains("right here at your desk"));
         fresh
     };
     let moved = Fresh {
@@ -12300,15 +12290,9 @@ async fn what_it_saw_or_waited_for_is_new_and_its_own_doing_is_not() {
         ),
         (
             "somebody sits down at its desk in a busy room",
-            sits_down(true),
+            sits_down(),
             busy(),
             true,
-        ),
-        (
-            "by a look alone, and no other says so",
-            sits_down(false),
-            busy(),
-            false,
         ),
         (
             "somebody walks by in a busy room",
@@ -16107,7 +16091,6 @@ async fn it_asks_its_model_only_when_something_is_new() {
             anybody: true,
             others: true,
             twice: false,
-            near: false,
             at_us: 1,
             within_us: 1,
         });

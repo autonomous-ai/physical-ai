@@ -822,7 +822,7 @@ pub struct Fresh {
     pub slight: Vec<String>,
     /// Somebody came into its picture or went out of it ([`Self::saw`]).
     pub passed: bool,
-    /// Somebody who came is at its own desk now ([`crate::describe::New::sat_down`]).
+    /// Somebody has sat down at its own desk ([`Self::sits_down`]).
     pub sat_down: bool,
     /// The talks of its own that weren't said as others were talking, by their asks ([`Stream::kept_for_room`]).
     pub no_room: Vec<String>,
@@ -872,9 +872,19 @@ impl Fresh {
         let (thing, who) = new.borne_out();
         self.new |= thing && !who;
         self.passed |= who;
-        self.sat_down |= new.sat_down();
         self.finds |= thing || who;
         self.looked.push((new.at_us, new.told()));
+    }
+
+    /// Somebody has sat down at its own desk by the picture of `at_us`: a reason in a busy room too, as they don't pass, and told with what that look found.
+    pub fn sits_down(&mut self, at_us: u64) {
+        self.sat_down = true;
+        self.finds = true;
+        let told = "Somebody is right here at your desk now, and nobody was before";
+        match (self.looked.last_mut()).filter(|(looked_us, _)| *looked_us == at_us) {
+            Some((_, found)) => found.push_str(&format!(". {told}")),
+            None => self.looked.push((at_us, told.to_owned())),
+        }
     }
 
     /// Takes what a look says is about to hurt somebody: told with what it found there, and a reason of its own the first time, whoever the senses have there. Who lies on the floor may be seen by nothing else.
