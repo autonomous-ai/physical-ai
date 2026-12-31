@@ -12,7 +12,9 @@ places in a text alone; `--each` writes the lines themselves, for its owner's ey
 - **stands:** the same letters, and its moment and numbers as near as two plays can have them (`near`)
 - **another number:** the same line with a number that's further off. *No loss by itself; many of one name are a fault to look at*
 - **told before:** an event told to the second, or a line by its id, that one of the five questions before it had already, and that stands in no fewer questions than it did. *No loss; named apart.*
+- **another minute:** a happening told by the minute, that stands in the new text as often, under a minute further off. A thought's rows of the day so far all stand under the thought's own minute, so another thought is another minute. *No fact gone; whether the time is the right one this can't say. Each needs one of its own.*
 - **missing:** none of these. By its name: where it stood
+**Told in addition:** the fields that stand in the new questions of a kind and in none of the old. *No loss; what the model is told more is somebody's to want.*
 **A question without a partner** isn't asked any more. What had happened (each line with a moment) must then stand in a later one of its kind, and it's said how much later. What only was so just then (the light, who's in view) is told by the next one as it is by then: not judged, and the count of such questions is printed.
 **Bar, set before any run (31 December): 0 missing,** of every kind that was asked `FEW` times or more before. If such a kind has fewer than `FEW` pairs, or pairs for less than half of what the new head asks of it, or isn't asked at all any more, the whole is NOT COUNTED WHOLE and never HELD; nor is it where a piece of the older text isn't in the record.
 **What is so now** has no moment, and has to stand in the newest moment of the new text or in front of the first: in a text that goes on, an older moment's "your light is warm" doesn't stand for the newest one's (Reviewer 6, 31 December). A kind that was asked less often is named: nothing is said of it.
@@ -232,6 +234,9 @@ def count(before, after, zeros, ms):
             if k not in pools:
                 pools[k] = Pool(theirs[k][0] + zeros[1], theirs[k][1], zeros[1])
             return pools[k]
+        fields = [{name for _, texts in its for text in texts for _, _, name in facts_of(text) if name.startswith("field ")} for its in (mine, theirs)]
+        for name in fields[1] - fields[0] if mine and theirs else ():
+            names[kind, "told in addition", name] = sum(any(name == its for text in texts for _, _, its in facts_of(text)) for _, texts in theirs)
         times = [at for at, _ in theirs]
         done, mines = {}, {}
 
@@ -250,10 +255,13 @@ def count(before, after, zeros, ms):
             facts = Pool(at + zeros[0], texts, zeros[0]).all
             if n in partner:
                 other, used = pool(partner[n]), set()
-                for says, when, place in facts:
-                    how = other.has(says, when, used)
+                hows = [other.has(says, when, used) for says, when, _ in facts]
+                for (says, when, place), how in zip(facts, hows):
                     if how == "missing" and told_before(says, when, partner[n]):
                         how = "told before"
+                    elif how == "missing" and when and when[1] >= 60 and (free := [i for i in range(len(other.exact.get(says, ()))) if (says, i) not in used and other.exact[says][i]]):
+                        used.add((says, min(free, key=lambda i: abs(other.exact[says][i][0] - when[0]))))
+                        how = "another minute"
                     c[how] += 1
                     c["facts"] += 1
                     if how != "stands":
@@ -300,10 +308,12 @@ def show(sums, names, later, out=print, short=0):
     for kind, c in sums.items():
         wait = sorted(later.get(kind, []))
         out(f"| {kind} | {c['asked before']}, {c['asked now']} | {c['pairs']} | {c['facts']} | {c['stands']} | {c['another number']} | **{c['missing']}** | {c['of questions no longer asked: happenings']}, **{c['missing later']}**" + (f", {wait[len(wait) // 2]:.0f}, {wait[-1]:.0f}" if wait else "") + (f"; {c['not due yet']} with none behind them" if c["not due yet"] else "") + " |")
-    for how in ("missing", "missing later", "told before", "another number"):
+    for how in ("missing", "missing later", "another minute", "told before", "another number"):
         its = [(n, kind, place) for (kind, h, place), n in names.items() if h == how]
         if its:
             out(f"\n{how}, by where it stood: " + " · ".join(f"{kind}: {place} {n}" for n, kind, place in sorted(its, reverse=True)[:25]) + (f" · and {len(its) - 25} names more" if len(its) > 25 else ""))
+    more = [(n, kind, place) for (kind, h, place), n in names.items() if h == "told in addition"]
+    out("\ntold in addition, in how many questions: " + (" · ".join(f"{kind}: {place} {n}" for n, kind, place in sorted(more, reverse=True)) or "no field"))
     word, _ = verdict(sums, short)
     out(f"\n**The same facts: {word}**")
 
@@ -365,6 +375,14 @@ def test():
     word, sums, *_ = run(bang({6}), bang({5}))
     assert word == "HELD" and sums["thought"]["told before"] == 1, (word, sums)
     assert run(bang({6, 7}), bang({5}))[0] == "MISSED, 2 lost" and run(bang({5}), bang({6}))[0] == "MISSED, 1 lost"
+    # A row of the day under another thought's minute is there still, one for one; and a field nobody was told before is named.
+    day = lambda minute, rows=2: [(at, "clock", f"At {minute} on Thursday 31 December 2026:\n" + "  - bang\n" * rows + "\n" + text(at)) for at in times]  # noqa: E731
+    word, sums, *_ = run(day("09:03"), day("09:12"))
+    assert word == "HELD" and sums["thought"]["another minute"] == 24, (word, sums)
+    assert run(day("09:03"), day("09:12", rows=1))[0] == "MISSED, 12 lost"
+    assert run(day("09:12"), [(at, cause, words.replace("  - bang", "  - 09:03: bang")) for at, cause, words in day("09:12")])[0] == "HELD"
+    *_, names, _ = run(same, [(at, cause, words.replace('"said_to"', '"seen_by":"f1","said_to"')) for at, cause, words in same])
+    assert names["thought", "told in addition", "field seen_by of a line heard"] == 12, names
     times = [30 + 10 * n for n in range(24)]
     fresh = [(at, "clock", text(at, heard=at - 1)) for at in times]
     late = [(at, "clock", text(at, heard=at - 1) + ("\n" + "\n".join(text(at, heard=times[n - 1] - 1).split("\n")[1:3]) if n else "")) for n, at in enumerate(times)]
