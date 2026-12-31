@@ -1,0 +1,26 @@
+# People come and go at the desk, one after the other, and nobody says a word (#13331, `world/state` as the one truth): each coming and going stands in
+# the world once, each is told to a thought as new once, and how many are there is the same in both. The thinking's script only thinks, so nothing the lamp does gets
+# in between. In turn: somebody comes and sits down · is gone for some minutes · is back · a second one joins further back, and goes · the first goes · somebody the
+# lamp doesn't know comes · is out of sight for half a minute, which the world rightly doesn't call gone · goes · somebody is in view for three seconds · nobody. The knock
+# at the end begins one more thought, so that whatever is still to be told is told. Run it with
+# `pai-sim run DIR --kit --full --brain --thought-script come-and-go.thought.json`.
+0:04 arrive left
+0:08 sit
+0:40 leave
+0:46 pass 476
+8:00 arrive
+8:25 another arrives
+8:50 another leaves
+10:00 leave
+10:06 pass 1036
+17:20 face new
+17:20 arrive
+17:45 leave
+18:15 arrive
+18:35 leave
+18:41 pass 1551
+25:55 arrive
+25:58 leave
+26:04 pass 1994
+33:18 knock
+33:38 end
