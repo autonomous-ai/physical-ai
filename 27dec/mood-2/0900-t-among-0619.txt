@@ -1,0 +1,177 @@
+2a75ab540b, among.py --journal, the among-30 of 6:19 (clock times of the single answers taken out)
+
+
+34 answers said aloud, 0 of them to a line whose yes was taken back later; not answered aloud: 3 for the lamp to the end, 0 taken back; by topic: {'world/state': 13170, 'call/verdict': 515, 'hearing/turn': 4762, 'hearing/line': 893, 'act/progress': 636, 'call/pause': 451, 'mind/decision': 99}
+
+
+a second lamp in the room: 0 lines by their words, none of them answered
+
+## all: 34 answers, the middle 3.6 s, nine in ten 6.0 s, over 4 s: 14
+another voice known in the line: 3; acted before a word: 0; since their first pause: the middle 4.1 s, nine in ten 6.8 s
+
+| part | mean, ms | share | in how many over 0.5 s | the largest in | without it: middle, s | nine in ten | over 4 s |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| talk on | 0 | 0% | 0 | 0 | 3.6 | 6.0 | 14 |
+| line over | 1307 | 34% | 33 | 15 | 2.5 | 4.8 | 5 |
+| read again | 79 | 2% | 2 | 0 | 3.6 | 5.8 | 14 |
+| for it? | 418 | 11% | 5 | 3 | 3.1 | 5.2 | 10 |
+| read again, waited | 178 | 5% | 6 | 1 | 3.4 | 6.0 | 13 |
+| first act | 0 | 0% | 0 | 0 | 3.6 | 6.0 | 14 |
+| acts | 0 | 0% | 0 | 0 | 3.6 | 6.0 | 14 |
+| words | 756 | 20% | 23 | 5 | 3.0 | 5.0 | 6 |
+| others talk | 522 | 14% | 12 | 10 | 2.5 | 5.1 | 9 |
+| voice | 562 | 15% | 18 | 0 | 3.0 | 5.4 | 7 |
+
+| gone together | the middle, s | nine in ten | over 4 s |
+|---|---:|---:|---:|
+| others talk, both ways | 2.5 | 5.1 | 9 |
+| the better reading, both ways | 3.4 | 5.8 | 13 |
+| both of these | 2.4 | 4.9 | 8 |
+| all but the line's end and the voice | 1.4 | 2.1 | 1 |
+| the line over 0.27 s sooner, if nothing waited for the reading | 3.34 | 5.75 | 9 |
+| the same, but not where the reading was waited for | 3.40 | 6.02 | 9 |
+
+the reading was waited for, 0.05 s or more, in 15 of 34; the whole wait to a hundredth: 3.61, 6.02
+
+## somebody else talked meanwhile: 18 answers, the middle 4.6 s, nine in ten 6.8 s, over 4 s: 12
+another voice known in the line: 3; acted before a word: 0; since their first pause: the middle 4.6 s, nine in ten 8.5 s
+
+| part | mean, ms | share | in how many over 0.5 s | the largest in | without it: middle, s | nine in ten | over 4 s |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| talk on | 0 | 0% | 0 | 0 | 4.6 | 6.8 | 12 |
+| line over | 1678 | 34% | 17 | 5 | 3.3 | 5.3 | 5 |
+| read again | 125 | 3% | 2 | 0 | 4.3 | 6.8 | 12 |
+| for it? | 656 | 13% | 4 | 2 | 4.2 | 6.3 | 9 |
+| read again, waited | 134 | 3% | 3 | 0 | 4.3 | 6.8 | 11 |
+| first act | 0 | 0% | 0 | 0 | 4.6 | 6.8 | 12 |
+| acts | 0 | 0% | 0 | 0 | 4.6 | 6.8 | 12 |
+| words | 700 | 14% | 10 | 1 | 3.7 | 6.8 | 6 |
+| others talk | 985 | 20% | 12 | 10 | 2.9 | 6.8 | 7 |
+| voice | 629 | 13% | 14 | 0 | 3.9 | 6.3 | 7 |
+
+| gone together | the middle, s | nine in ten | over 4 s |
+|---|---:|---:|---:|
+| others talk, both ways | 2.9 | 6.8 | 7 |
+| the better reading, both ways | 4.3 | 6.8 | 11 |
+| both of these | 2.7 | 6.8 | 6 |
+| all but the line's end and the voice | 1.6 | 3.7 | 1 |
+| the line over 0.27 s sooner, if nothing waited for the reading | 4.32 | 6.54 | 9 |
+| the same, but not where the reading was waited for | 4.59 | 6.54 | 9 |
+
+the reading was waited for, 0.05 s or more, in 6 of 18; the whole wait to a hundredth: 4.59, 6.81
+
+## nobody else talked: 16 answers, the middle 2.4 s, nine in ten 4.1 s, over 4 s: 2
+another voice known in the line: 0; acted before a word: 0; since their first pause: the middle 3.4 s, nine in ten 4.3 s
+
+| part | mean, ms | share | in how many over 0.5 s | the largest in | without it: middle, s | nine in ten | over 4 s |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| talk on | 0 | 0% | 0 | 0 | 2.4 | 4.1 | 2 |
+| line over | 891 | 34% | 16 | 10 | 1.5 | 3.2 | 0 |
+| read again | 27 | 1% | 0 | 0 | 2.4 | 4.1 | 2 |
+| for it? | 150 | 6% | 1 | 1 | 2.2 | 3.4 | 1 |
+| read again, waited | 227 | 9% | 3 | 1 | 2.1 | 4.1 | 2 |
+| first act | 0 | 0% | 0 | 0 | 2.4 | 4.1 | 2 |
+| acts | 0 | 0% | 0 | 0 | 2.4 | 4.1 | 2 |
+| words | 819 | 31% | 13 | 4 | 1.6 | 2.5 | 0 |
+| others talk | 0 | 0% | 0 | 0 | 2.4 | 4.1 | 2 |
+| voice | 486 | 19% | 4 | 0 | 2.0 | 3.6 | 0 |
+
+| gone together | the middle, s | nine in ten | over 4 s |
+|---|---:|---:|---:|
+| others talk, both ways | 2.4 | 4.1 | 2 |
+| the better reading, both ways | 2.1 | 4.1 | 2 |
+| both of these | 2.1 | 4.1 | 2 |
+| all but the line's end and the voice | 1.4 | 1.7 | 0 |
+| the line over 0.27 s sooner, if nothing waited for the reading | 2.11 | 3.86 | 0 |
+| the same, but not where the reading was waited for | 2.26 | 3.86 | 0 |
+
+the reading was waited for, 0.05 s or more, in 9 of 16; the whole wait to a hundredth: 2.38, 4.13
+
+| how the line was the lamp's | answers | the middle, s | nine in ten | over 4 s | of these nobody else talked | their middle, s |
+|---|---:|---:|---:|---:|---:|---:|
+| by its name, or a hand | 26 | 3.2 | 5.1 | 9 | 15 | 2.3 |
+| by the words, within 25 s of its own | 6 | 4.6 | 6.8 | 3 | 0 | 0.0 |
+| by the words, a first line | 2 | 5.8 | 5.8 | 2 | 1 | 4.2 |
+
+the journal's clock is 495 ms ahead of the record's, by when the voice was asked; put right below
+
+## `words` in the mind, of the 34 answers whose journal is there
+
+| ms | before it begins | reads | the model | to its first words | to the voice |
+|---|---:|---:|---:|---:|---:|
+| mean | 97 | 596 | 14 | 32 | 17 |
+| the middle | 14 | 596 | 0 | 35 | 15 |
+| nine in ten | 25 | 1056 | 1 | 83 | 31 |
+
+  - words 3551: before it begins 2782, reads 638   9cbc05-line-77
+  - words 2793: reads 2731   cbc05-line-101
+  - words 1669: reads 1588   cbc05-line-138
+
+## before the model is asked, by the program's own names, of 34 answers
+
+| | mean, ms | nine in ten | the longest | in how many over 0.5 s |
+|---|---:|---:|---:|---:|
+| wait: the rest | 289 | 895 | 2705 | 8 |
+| wait: not to be heard | 196 | 541 | 738 | 7 |
+| wait: the same request | 64 | 0 | 1015 | 2 |
+| read: memory | 61 | 78 | 144 | 0 |
+
+  - reads 2731: wait: the rest 2705   cbc05-line-101
+  - reads 1588: wait: the rest 1577   cbc05-line-138
+
+settled, and not begun for 3 s and more: 0 of 34; of these 0 to a line older than one that was settled before it
+
+what was under way while the mind held one back, 2.5 s and more:
+  - words 3551   9cbc05-line-77
+      -0.9 s  line 1 settled for the lamp, name
+      +0.0 s  from here on it could have begun
+      +0.0 s  this settled for the lamp, for_me
+      +0.2 s  this leaves the answer to line 1 as it is
+      +0.3 s  answer to line 1: said
+      +0.5 s  this leaves the answer to line 1 as it is
+      +0.7 s  it speaks to line 1: started
+      +2.8 s  it speaks to line 1: done
+      +2.8 s  answer to line 1: said, over whole
+      +2.8 s  the mind begins with this one
+      +3.5 s  answer to this: said
+  - words 2793   cbc05-line-101
+      +0.0 s  from here on it could have begun
+      +0.0 s  this settled for the lamp, name
+      +0.0 s  the mind begins with this one
+      +2.8 s  answer to this: said
+
+each answer, the parts over 0.2 s:
+  - 1.8 s (1.8 at most), 0 in view   line over 780, read again, waited 731, voice 271   69cbc05-line-1
+  - 5.1 s (7.6 at most), 0 in view   line over 215, read again 677, for it? 3694, voice 425   69cbc05-line-6
+  - 2.3 s (2.3 at most), 0 in view   line over 718, read again, waited 358, words 742, voice 418   9cbc05-line-11
+  - 4.6 s (6.5 at most), 0 in view   line over 705, read again 258, for it? 632, words 704, others talk 1604, voice 695   9cbc05-line-18
+  - 1.9 s (3.7 at most), 0 in view   line over 768, words 526, voice 427   9cbc05-line-26
+  - 1.8 s (4.2 at most), 0 in view   line over 1214, voice 475   9cbc05-line-33
+  - 4.0 s (4.0 at most), 0 in view   line over 724, read again, waited 636, words 821, others talk 1220, voice 564   9cbc05-line-43
+  - 2.0 s (2.0 at most), 0 in view   line over 882, words 641, voice 476   9cbc05-line-48
+  - 3.8 s (3.8 at most), 0 in view   line over 971, words 364, others talk 1662, voice 750   9cbc05-line-57
+  - 1.2 s (2.3 at most), 0 in view, another voice in it   line over 656, voice 407   9cbc05-line-61
+  - 1.8 s (1.8 at most), 0 in view   line over 834, words 513, voice 440   9cbc05-line-64
+  - 3.4 s (3.4 at most), 0 in view   line over 1025, read again, waited 593, words 865, voice 894   9cbc05-line-71
+  - 4.2 s (4.2 at most), 0 in view, another voice in it   line over 1311, words 400, others talk 1752, voice 712   9cbc05-line-74
+  - 4.9 s (4.9 at most), 0 in view, another voice in it   line over 3273, words 1138, voice 419   9cbc05-line-76
+  - 6.6 s (6.6 at most), 0 in view   line over 1306, for it? 319, words 3551, others talk 688, voice 748   9cbc05-line-77
+  - 1.9 s (3.7 at most), 0 in view   line over 770, read again, waited 345, words 408, voice 406   9cbc05-line-82
+  - 6.8 s (6.8 at most), 0 in view   line over 987, for it? 5214, voice 555   9cbc05-line-85
+  - 2.4 s (2.4 at most), 0 in view   line over 1143, words 866, voice 430   9cbc05-line-87
+  - 13.5 s (13.5 at most), 0 in view   line over 12272, words 558, voice 614   9cbc05-line-96
+  - 4.1 s (4.1 at most), 0 in view   line over 891, words 2793, voice 412   cbc05-line-101
+  - 5.8 s (5.8 at most), 0 in view   line over 1759, for it? 400, words 1208, others talk 1433, voice 960   cbc05-line-108
+  - 4.3 s (4.3 at most), 0 in view   line over 988, words 991, others talk 1336, voice 917   cbc05-line-113
+  - 4.3 s (4.3 at most), 0 in view   line over 874, words 937, others talk 1757, voice 673   cbc05-line-117
+  - 2.1 s (2.1 at most), 0 in view   line over 984, words 690, voice 337   cbc05-line-122
+  - 3.2 s (5.8 at most), 0 in view   line over 766, read again, waited 422, words 1669, voice 350   cbc05-line-138
+  - 2.4 s (4.3 at most), 0 in view   line over 767, read again, waited 237, words 966, voice 393   cbc05-line-145
+  - 6.0 s (8.5 at most), 0 in view   line over 1008, read again 1278, for it? 850, words 711, others talk 1599, voice 575   cbc05-line-150
+  - 4.2 s (4.2 at most), 0 in view   line over 805, for it? 2083, words 712, voice 622   cbc05-line-153
+  - 3.6 s (3.6 at most), 0 in view   line over 804, for it? 485, words 541, others talk 1153, voice 626   cbc05-line-155
+  - 3.0 s (3.0 at most), 0 in view   line over 1189, read again 439, words 932, voice 427   cbc05-line-160
+  - 4.6 s (4.6 at most), 0 in view   line over 727, read again, waited 1029, others talk 2125, voice 647   cbc05-line-167
+  - 2.8 s (2.8 at most), 0 in view   line over 801, read again, waited 760, words 660, voice 588   cbc05-line-175
+  - 2.2 s (2.2 at most), 0 in view   line over 701, read again, waited 731, voice 688   cbc05-line-182
+  - 3.4 s (3.4 at most), 0 in view   line over 833, words 425, others talk 1382, voice 756   cbc05-line-184
