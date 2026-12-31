@@ -106,7 +106,7 @@ def test():
     kinds = [kind for kind, *_ in told]
     assert [kinds.count(kind) for kind in ("gone", "bye", "danger", "after", "room")] == [18, 8, 8, 8, 3] and len({text for _, text, _ in told}) == 45
     # Told as the program tells it.
-    source = (MIND / "is_for.rs").read_text(encoding="utf-8")
+    source = "".join((MIND / name).read_text(encoding="utf-8") for name in ("is_for.rs", "guest.rs"))
     for part in ("Who is with it:", "What was said lately, oldest first:", "It wishes to say: ", "The lamp means to say: "):
         assert part in source, part
     assert "You see no face now. The last one you saw was" in (MIND / "lib.rs").read_text(encoding="utf-8")
