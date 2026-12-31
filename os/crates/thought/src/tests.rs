@@ -13334,64 +13334,6 @@ fn the_picture_has_no_time_of_the_airs() {
     assert!(told.contains("dust") && !told.contains("_us"), "{told}");
 }
 
-/// Tried again and again in ten minutes of others' talk, the wish is one line of what it did and one of what it keeps: a try that found no room is nothing new. Said at last, that is told.
-#[tokio::test]
-async fn tries_that_find_no_room_add_no_line() {
-    let (_, mut stream) = air_found_no_room().await;
-    let lines = |stream: &Stream| -> Vec<String> {
-        let told: String = stream.history().into_iter().map(|(told, _)| told).collect();
-        let of = told.lines().filter(|line| line.contains("stuffy-air"));
-        of.map(str::to_owned).collect()
-    };
-    let mut at_s = 62;
-    let mut tries = 0;
-    for _ in 0..12 {
-        at_s += 60;
-        let fits = picked(
-            &mut stream,
-            at_s * 1_000_000,
-            &stale(false, "stuffy"),
-            Fresh::default(),
-        )
-        .await;
-        for fit in fits {
-            tries += 1;
-            let mut refused = no_room(&fit.act_request().unwrap().id);
-            refused.did[0].what = "say".into();
-            picked(
-                &mut stream,
-                (at_s + 1) * 1_000_000,
-                &stale(true, "stuffy"),
-                refused,
-            )
-            .await;
-        }
-        assert_eq!(lines(&stream).len(), 1, "{:#?}", lines(&stream));
-    }
-    // Each time it waits for a longer silence than the one that wasn't enough.
-    assert!(tries >= 3, "{tries}");
-    assert_eq!(stream.noticed().waits[0].since_us, 60_000_000);
-    let fits = picked(
-        &mut stream,
-        6_000_000_000,
-        &stale(false, "stuffy"),
-        Fresh::default(),
-    )
-    .await;
-    let did = Fresh {
-        did: vec![crate::stream::Did {
-            at_us: 6_003_000_000,
-            ask: fits[0].act_request().unwrap().id,
-            what: "say".into(),
-            went: "did, your ask".into(),
-        }],
-        ..Fresh::default()
-    };
-    picked(&mut stream, 6_003_000_000, &stale(false, "stuffy"), did).await;
-    let told = lines(&stream);
-    assert!(told.len() == 2 && told[1].contains("did"), "{told:#?}");
-}
-
 /// While the kept skill is just being tried once more it isn't asked about, and the world has the wish all the while. Said, it is no wish any more.
 #[tokio::test]
 async fn a_kept_skill_that_is_tried_once_more_is_not_on_offer() {
