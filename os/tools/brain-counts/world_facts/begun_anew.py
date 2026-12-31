@@ -1,0 +1,223 @@
+#!/usr/bin/env python3
+"""`pai-world` begins anew: what stood in `world/state` right before, and doesn't stand there after?
+
+    python3 -B -I begun_anew.py [--from HH:MM] [--to HH:MM] [--each] FILE...        begun_anew.py --test
+
+FILE: a record with `world/state`, plain, gz or xz, a row `{"t", "at", "b"}` or as `pai-bus record` has it; a scene's messages as well. No model. It prints paths, counts and seconds, and no value: no word and no name.
+
+It began anew where the state's own number `seq` falls. The last state before is laid beside the first at or after 1, 10 and 60 s behind the first new one, field by field:
+  kept     the field is there with the same value
+  other    it is there with another value
+  gone     it isn't there, or is null, an empty list or an empty text
+Of a list each entry is a field of its own, found again by what names it (NAMED), wherever it stands in the list. Whatever only tells how long ago something was, or counts up, is left out (AGES): it is another value each time.
+
+**The control.** Much changes within a minute by itself: somebody stops talking, an old entry falls out of a list. So the same is done where nothing began anew, every ten minutes, with the same time between. **Lost by the
+restart is only what goes oftener than there.** Each path stands with both shares, and is named as lost where 60 s behind the restart it is gone in at least two restarts and in twice as large a share as in the control.
+
+**The bar, for "begins anew without losing one" (the PM, 8250042919): no path is lost.** `other` stands beside it and is for a reader: a `since_us` that begins anew says that somebody has only just come."""
+import argparse, base64, bisect, collections, datetime, gzip, json, lzma, os, re, sys, tempfile
+
+ZONE = datetime.timezone(datetime.timedelta(hours=7))
+AFTER = (1, 10, 60)
+EVERY_S, AWAY_S = 600, 180
+SEQ = re.compile(rb'"seq":(\d+)')
+# What names an entry of a list, the first of these that it has.
+NAMED = (("face", "n"), ("ref",), ("ask",), ("id",), ("track",), ("person",), ("name",), ("app",), ("skill",), ("line",), ("what",), ("kind",))
+AGES = re.compile(r"(_ago|_ago_s|_ago_ms|_left_ms|_left_s|^at_ms|^seq|^stamp|^here_s|^away_s|^age_s|^for_s|^n_since)$")
+UNSET = (None, "", [], {})
+
+
+def opened(path):
+    with open(path, "rb") as file:
+        first = file.read(6)
+    return (gzip.open if first[:2] == b"\x1f\x8b" else lzma.open if first == b"\xfd7zXZ\x00" else open)(path, "rb")
+
+
+def states(path):
+    """(ms, the state's bytes) of each `world/state`, unparsed: a day of them is large."""
+    with opened(path) as rows:
+        for row in rows:
+            if b'"world/state"' not in row[:900]:
+                continue
+            try:
+                one = json.loads(row)
+            except ValueError:
+                continue
+            if "header" in one:
+                if one["header"].get("topic") == "world/state":
+                    yield one["header"]["at_unix_ms"], base64.b64decode(one["payload_b64"])
+            elif (one.get("t") or one.get("topic")) == "world/state":
+                body = one.get("b", one.get("payload"))
+                yield one.get("at") or one["at_us"] // 1000, json.dumps(body, separators=(",", ":")).encode()
+
+
+def number(raw):
+    found = SEQ.findall(raw)
+    if len(found) == 1:
+        return int(found[0])
+    return json.loads(raw).get("seq", 0)
+
+
+def name_of(entry):
+    for way in NAMED:
+        value = entry
+        for key in way:
+            value = value.get(key) if isinstance(value, dict) else None
+        if value not in UNSET:
+            when = entry.get("at_us") or entry.get("since_us") if way[-1] in ("what", "kind") else ""
+            return f"{way[-1]}={value}@{when}"
+    return json.dumps(entry, sort_keys=True)
+
+
+def fields(value, path="", shown=""):
+    """{path with each entry's name: (path as printed, value)}"""
+    out = {}
+    if isinstance(value, dict):
+        for key, one in value.items():
+            if not AGES.search(key):
+                out.update(fields(one, f"{path}.{key}", f"{shown}.{key}"))
+    elif isinstance(value, list) and value and all(isinstance(one, dict) for one in value):
+        for one in value:
+            its = f"{path}[{name_of(one)}]"
+            out[its] = (f"{shown}[]", True)
+            out.update(fields(one, its, f"{shown}[]"))
+    elif value not in UNSET:
+        out[path] = (shown, json.dumps(value, sort_keys=True))
+    return {key.lstrip("."): (name.lstrip("."), one) for key, (name, one) in out.items()}
+
+
+def beside(before, after):
+    """{path as printed: [kept, other, gone]}"""
+    was, now, out = fields(json.loads(before)), fields(json.loads(after)), collections.defaultdict(lambda: [0, 0, 0])
+    lost = [key for key in was if key.endswith("]") and key not in now]
+    for key, (name, value) in was.items():
+        # An entry that is gone is one thing gone, and not each of its fields as well.
+        if any(key.startswith(one + ".") for one in lost):
+            continue
+        out[name][2 if key not in now else 0 if now[key][1] == value else 1] += 1
+    return out
+
+
+def looked(path, since, until):
+    """[(restart or control, ms of the last before, [the state at each of AFTER])]"""
+    all_, last = [], None
+    clock = lambda at: datetime.datetime.fromtimestamp(at / 1000, ZONE).strftime("%H:%M")
+    restarts, controls, waiting, next_control = [], [], [], None
+    for at, raw in states(path):
+        if (since and clock(at) < since) or (until and clock(at) >= until):
+            continue
+        seq = number(raw)
+        if last and seq < last[2]:
+            one = {"before": last[1], "at": last[0], "from": at, "gap": (at - last[0]) / 1000, "after": []}
+            restarts.append(one)
+            waiting = [other for other in waiting if other in restarts] + [one]
+            next_control = at + AWAY_S * 1000
+        elif last and (next_control is None or at >= next_control):
+            one = {"before": last[1], "at": last[0], "from": at, "gap": (at - last[0]) / 1000, "after": []}
+            controls.append(one)
+            waiting.append(one)
+            next_control = at + EVERY_S * 1000
+        for one in waiting:
+            while len(one["after"]) < len(AFTER) and at >= one["from"] + AFTER[len(one["after"])] * 1000:
+                one["after"].append(raw)
+        waiting = [one for one in waiting if len(one["after"]) < len(AFTER)]
+        last = (at, raw, seq)
+    # A second restart within the minute, or the record's end: that one can't be told.
+    whole = lambda some: [one for one in some if len(one["after"]) == len(AFTER)]
+    starts = [one["from"] for one in restarts]
+    clean = lambda one: not any(one["from"] < at <= one["from"] + AFTER[-1] * 1000 for at in starts)
+    return [one for one in whole(restarts) if clean(one)], [one for one in whole(controls) if clean(one)], len(restarts)
+
+
+def summed(some):
+    """{path: at each of AFTER [kept, other, gone], in how many of `some` it was gone at the last}"""
+    out = collections.defaultdict(lambda: [[0, 0, 0] for _ in AFTER] + [0])
+    for one in some:
+        for nth, raw in enumerate(one["after"]):
+            for path, counts in beside(one["before"], raw).items():
+                for at in range(3):
+                    out[path][nth][at] += counts[at]
+                out[path][len(AFTER)] += nth == len(AFTER) - 1 and counts[2] > 0
+    return out
+
+
+def share(counts, which):
+    return counts[which] / sum(counts) if sum(counts) else 0.0
+
+
+def table(restarts, controls):
+    was, quiet = summed(restarts), summed(controls)
+    rows, lost = [], []
+    for path, (one, ten, minute, many) in was.items():
+        control = quiet.get(path, [[0, 0, 0]] * len(AFTER))[len(AFTER) - 1]
+        gone, usual = share(minute, 2), share(control, 2)
+        is_lost = many >= min(2, len(restarts)) and gone > 0 and gone >= 2 * usual
+        lost += [path] * is_lost
+        same = not any(each[1] or each[2] for each in (one, ten, minute))
+        rows.append((not is_lost, -gone, path, same, f"| {'**' + path + '**' if is_lost else path} | {sum(minute)} | " + " | ".join(f"{100 * share(each, 2):.0f}" for each in (one, ten, minute))
+                     + f" | {100 * usual:.0f} | {100 * share(minute, 1):.0f} | {100 * share(control, 1):.0f} |"))
+    head = "| field | stood before | gone after 1 s, of 100 | 10 s | 60 s | *the same with no restart* | another value after 60 s | *the same with no restart* |\n|---|---:|---:|---:|---:|---:|---:|---:|"
+    changed = [row[4] for row in sorted(rows) if not row[3]]
+    return "\n".join([head, *changed]), lost, len(rows) - len(changed)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--from", dest="since"), parser.add_argument("--to", dest="until"), parser.add_argument("--each", action="store_true"), parser.add_argument("files", nargs="+")
+    asked = parser.parse_args()
+    restarts, controls, many = [], [], 0
+    for path in asked.files:
+        its, usual, all_ = looked(path, asked.since, asked.until)
+        restarts, controls, many = restarts + its, controls + usual, many + all_
+    print(f"it began anew {many} times, {len(restarts)} of them with a whole minute behind; {len(controls)} moments without")
+    if not restarts:
+        print("NO VERDICT: no restart to look at")
+        return
+    if asked.each:
+        for one in restarts:
+            print(f"  {datetime.datetime.fromtimestamp(one['at'] / 1000, ZONE):%H:%M:%S}, nothing said for {one['gap']:.1f} s")
+    text, lost, same = table(restarts, controls)
+    print(text)
+    print(f"{same} more fields stood there each time as before.")
+    if not controls:
+        print("NO VERDICT: no moment without a restart to hold it against; a field that is gone may have gone by itself")
+    elif lost:
+        print(f"MISSED: {len(lost)} lost by beginning anew: {', '.join(sorted(lost))}")
+    else:
+        print("held: nothing is lost by beginning anew" + ("" if len(restarts) >= 10 else f", over {len(restarts)} restarts: fewer than ten, no verdict yet"))
+
+
+def test():
+    def state(seq, people, said, **more):
+        return {"at_ms": seq, "seq": seq, "here": {"someone": bool(people), "since_us": more.get("since", 5)}, "people": [{"track": f"f{n}", "face": {"n": n}, "here_s": seq, "visit": {"id": f"v-{n}"}} for n in people],
+                "happened": {"entries": [{"ref": ref, "kind": "heard", "at_us": 7} for ref in said]}, "room": "busy" if seq > 5 else None}
+
+    def written(rows):
+        file = tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False)
+        file.write("\n".join(json.dumps({"t": "world/state", "at": at, "b": body}) for at, body in rows))
+        file.close()
+        return file.name
+    # One state a second for an hour. Whatever stands there stays, but each old entry falls out by itself; at two moments it begins anew without its people and with its room unknown.
+    rows, seq = [], 100
+    for second in range(3_600):
+        seq += 1
+        anew = second in (1_200, 2_400)
+        seq = 1 if anew else seq
+        since_anew = min((second - at for at in (1_200, 2_400) if second >= at), default=9_999)
+        rows.append((1_767_160_000_000 + second * 1000 + (4_000 if second >= 1_200 else 0), state(seq, [] if since_anew < 90 else [1, 2], ["h-1", "h-2"] if since_anew > 5 else [], since=9 if second >= 1_200 else 5)))
+    path = written(rows)
+    restarts, controls, many = looked(path, None, None)
+    assert (len(restarts), many) == (2, 2) and len(controls) >= 4, (len(restarts), many, len(controls))
+    text, lost, _ = table(restarts, controls)
+    assert sorted(lost) == ["people[]"], (lost, text)       # its lines are back within 10 s, its room within 5
+    assert "| happened.entries[] | 4 | 100 | 0 | 0 |" in text, text
+    assert "here.since_us" in text and "| 50 |" in text, text  # another since, the first time alone
+    # With none begun anew there is nothing to say, and what is gone in both is not the restart's.
+    os.unlink(path)
+    one = fields({"a": [{"what": "x", "at_us": 1, "b": None}], "seq": 4, "left_ms": 1, "c": {"spoke_ms_ago": 3, "d": 0}})
+    assert set(one) == {"a[what=x@1]", "a[what=x@1].what", "a[what=x@1].at_us", "left_ms", "c.d"}, one
+    print("test: green")
+
+
+if __name__ == "__main__":
+    test() if sys.argv[1:] == ["--test"] else main()
