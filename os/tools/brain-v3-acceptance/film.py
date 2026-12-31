@@ -143,7 +143,7 @@ def fetch(films, name, answers, folder):
         with open(film, "rb") as file:
             if hashlib.sha256(file.read()).hexdigest() != its["sha256"]:
                 sys.exit(f"{name}: another film stands at its address")
-        make(film, its["truth_s"], answers, folder, its.get("from_s") or 0, its.get("to_s"), bool(its.get("somebody")), its.get("says"))
+        make(film, its["truth_s"], answers, folder, its.get("from_s") or 0, its.get("to_s"), bool(its.get("somebody")), its.get("says"), its.get("does"))
 
 
 def moments_of(truth):
@@ -158,7 +158,7 @@ def moments_of(truth):
     return sorted(({"from": float(first(at)), "until": until(kind, at), "kind": named.get(kind, (kind, []))[0], "act": "either", "what": kind, "words": named.get(kind, (kind, []))[1]} for kind, its in truth.items() if isinstance(its, list) for at in its), key=lambda one: one["from"])
 
 
-def make(film, sheet, answers, folder, from_s=0, to_s=None, somebody=False, says=None):
+def make(film, sheet, answers, folder, from_s=0, to_s=None, somebody=False, says=None, does=None):
     name = os.path.splitext(os.path.basename(film))[0]
     os.makedirs(folder)
     long_s = pictures(film, os.path.join(folder, "pictures"), from_s, to_s)
@@ -167,12 +167,12 @@ def make(film, sheet, answers, folder, from_s=0, to_s=None, somebody=False, says
         its = [one for one in map(json.loads, filter(str.strip, file)) if os.path.splitext(one.get("film", ""))[0] == name and "text" in one]
     if not its:
         sys.exit(f"no answer to {name} in {answers}")
-    put(folder, name, long_s, told, its, somebody, says)
+    put(folder, name, long_s, told, its, somebody, says, does)
 
 
-def put(folder, name, long_s, told, answers, somebody=False, says=None):
+def put(folder, name, long_s, told, answers, somebody=False, says=None, does=None):
     with open(os.path.join(folder, "film.json"), "w", encoding="utf-8") as out:
-        json.dump({"film": name, "long_s": long_s, "somebody": somebody, "says": says or [], "moments": told, "answers": answers}, out, indent=1)
+        json.dump({"film": name, "long_s": long_s, "somebody": somebody, "says": says or [], "does": does or [], "moments": told, "answers": answers}, out, indent=1)
 
 
 def scene(folder):
@@ -187,7 +187,9 @@ def scene(folder):
         words = [(2, "arrive")]
     events = [(0, "camera film " + os.path.join(folder, "pictures")), (0, "camera open"), *words, (round(FILM_S + film["long_s"] + BEHIND_S, 1), "end")]
     # `says`: [second of the film, words], somebody talks there, and not to the lamp.
-    events = sorted([*events, *((round(FILM_S + at, 1), "say " + words) for at, words in film.get("says") or [])], key=lambda event: event[0])
+    events = sorted([*events, *((round(FILM_S + at, 1), "say " + words) for at, words in film.get("says") or []),
+                     # `does`: [second of the film, any word of a scene], as "restart pai-world 3".
+                     *((round(FILM_S + at, 1), word) for at, word in film.get("does") or [])], key=lambda event: event[0])
     # What it wishes to say is said as the thinking wrote it: how the talk would word it is a count's to say.
     wishes = dict.fromkeys(wish.strip() for one in film["answers"] if one["by"] == "thought" for wish in re.findall(r"^\W*talk\W*?:[ *]*(.+)$", one["text"], re.I | re.M))
     # What the talk's side asks before it says one: `by` "mind", with words of the question's beginning in `first`.
@@ -246,6 +248,8 @@ def test():
         put(folder, "a", 30.0, told, answers)
         events, _, cases, _, _ = scene(folder)
         assert events[1] == (0, "camera open") and events[0][1].startswith("camera film /") and events[-1] == (95.0, "end") and cases[0]["not_shown"] == 2 and cases[0]["people"] == "the sheet"
+        put(folder, "a", 30.0, [], answers, says=[[4, "Later."]], does=[[5, "restart pai-world 3"]])
+        assert [one for one in scene(folder)[0] if one[1].startswith(("say", "restart"))] == [(FILM_S + 4.0, "say Later."), (FILM_S + 5.0, "restart pai-world 3")]
         put(folder, "a", 30.0, [], answers, True)
         assert (2, "arrive") in scene(folder)[0]
         put(folder, "a", 30.0, told, answers)
