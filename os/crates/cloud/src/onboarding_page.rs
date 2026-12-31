@@ -13,9 +13,9 @@
 //!   with the colour set ([`COLOUR_NAMES`]), else [`TRY_DONE`], and the
 //!   page is done, once. A turn said to the lamp (`call/verdict`, open)
 //!   with no light change [`NUDGE_WAIT`] after it gets [`TRY_NUDGE`], once
-//!   a page, and never over a dance (`act/now`). Turns and outcomes are events,
-//!   of which the bus keeps no last value, so the page listens to them while it
-//!   is open (`Heard`).
+//!   a page, and never over a dance (`act/now`). Turns and outcomes are events:
+//!   `world/state` has each once, with its number and its time (`happened`), and the page
+//!   counts those since it was opened (`Heard`).
 //! - **add:** one message a tap, `"added": [id]`: the skill's own name
 //!   from the lamp's installed skills (`skills.list`'s `title`, never the
 //!   app's words) in [`ADDED_FIRST`] for the page's first, [`ADDED_MORE`]
@@ -35,7 +35,7 @@
 //! `onboarding_page_supported: true` and [`VERSION`] in `system.info`. No
 //! words heard.
 use pai_ipc::speak::{self, Line, Says};
-use pai_msgs::{ActNow, ActProgress, ActStatus, CallVerdict, Light, MindHearRequest};
+use pai_msgs::{ActNow, Light, MindHearRequest, Went, WorldState, WorldView};
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::sync::Mutex;
@@ -122,8 +122,8 @@ impl Page {
     }
 }
 
-/// A bus message's key: its publisher's boot and seq.
-pub type Key = (String, u64);
+/// The number `world/state` gives a thing that happened.
+pub type Key = u64;
 
 /// What the lamp showed as a page opened, and what it read later.
 #[derive(Clone, Copy, Default)]
@@ -138,72 +138,59 @@ pub struct Seen<'a> {
     pub dancing: bool,
 }
 
-/// The names `pai-cloud` takes the open Try page's two topics under.
-const ACTS_NAME: &str = "cloud_page_acts";
-const TURNS_NAME: &str = "cloud_page_turns";
-
-/// What an open Try page hears. An act's end and a turn's verdict are
-/// events: the bus keeps no last one to look up, so they are listened to
-/// from the page's opening to its end, and nothing from before it counts.
+/// What an open Try page has heard of, by the numbers `world/state` gives each thing that happened: from the page's opening to
+/// its end, and nothing from before it counts. What was seen once stays, also when the world's list has gone on.
 #[derive(Default)]
 struct Heard {
-    acts: Option<pai_bus::Subscriber>,
-    turns: Option<pai_bus::Subscriber>,
     danced: Option<Key>,
     turn: Option<Key>,
+    /// From when on what happened counts, on this boot's clock.
+    from_us: Option<u64>,
 }
 
 impl Heard {
-    /// Listens on `bus` where it does not yet; one that fails is tried
-    /// again on the next tick.
-    fn listen(&mut self, bus: &pai_bus::Bus) {
-        if self.acts.is_none() {
-            self.acts = pai_ipc::act_ends::subscribe(bus, ACTS_NAME).ok();
-        }
-        if self.turns.is_none() {
-            self.turns = bus
-                .subscribe_typed(CallVerdict::TOPIC, TURNS_NAME, CallVerdict::TYPE)
-                .ok();
+    /// From now on it counts.
+    fn begins(&mut self) {
+        self.from_us.get_or_insert_with(pai_ipc::monotonic_us);
+    }
+
+    /// What `pai-world` says on `bus` now. Where it says nothing, nobody knows of anything new.
+    fn take_in(&mut self, bus: &pai_bus::Bus) {
+        let world = bus.latest(WorldState::TOPIC).ok().flatten();
+        if let Some(world) = world.and_then(|message| message.parse().ok()) {
+            self.of(&world);
         }
     }
 
-    /// Takes in what has come since the last tick, waiting for nothing.
-    fn take_in(&mut self) {
-        if let Some(acts) = self.acts.as_mut() {
-            while let Ok(Some(message)) = acts.recv(Duration::ZERO) {
-                if message.parse::<ActProgress>().is_ok_and(|act| {
-                    act.status == ActStatus::Done
-                        && act.what.strip_prefix("act.").is_some_and(is_dance)
-                }) {
-                    self.danced = Some((message.header.boot.clone(), message.header.seq));
-                }
+    fn of(&mut self, world: &WorldView) {
+        let from_us = self.from_us.unwrap_or_default();
+        let happened = world.happened.iter().flat_map(|happened| &happened.entries);
+        for one in happened.filter(|one| one.at_us > from_us) {
+            if one.went.as_ref().is_some_and(|went| {
+                went.outcome == Went::Did && went.what.strip_prefix("act.").is_some_and(is_dance)
+            }) {
+                self.danced = Some(one.n);
             }
-        }
-        if let Some(turns) = self.turns.as_mut() {
-            while let Ok(Some(message)) = turns.recv(Duration::ZERO) {
-                if message
-                    .parse::<CallVerdict>()
-                    .is_ok_and(|verdict| verdict.settled && verdict.called.open)
-                {
-                    self.turn = Some((message.header.boot.clone(), message.header.seq));
-                }
+            let called = (one.heard.as_ref().and_then(|line| line.called)).or(one.judged);
+            if called.is_some_and(|called| called.open) {
+                self.turn = Some(one.n);
             }
         }
     }
 }
 
 /// Whether the act `name` is one of the library's dances, by the names they have (`os/acts/acts`).
-fn is_dance(name: &str) -> bool {
+pub(crate) fn is_dance(name: &str) -> bool {
     name.starts_with("dance_") || name.starts_with("music_")
 }
 
 /// Whether `pai-act` says on `bus` that a dance plays now.
 fn dancing(bus: &pai_bus::Bus) -> bool {
+    crate::by_the_world::DANCE.beside(Some(bus));
     let said = bus.latest(ActNow::TOPIC).ok().flatten();
     let now = said.filter(|message| !message.expired);
     let now = now.and_then(|message| message.parse::<ActNow>().ok());
-    let plays = now.and_then(|now| now.head.now).and_then(|act| act.what);
-    plays.is_some_and(|name| is_dance(&name))
+    now.is_some_and(|now| crate::by_the_world::dances(&now))
 }
 
 /// The page open, and what the lamp showed as it opened.
@@ -346,22 +333,21 @@ impl Pages {
         self.open.is_some()
     }
 
-    /// Has an open Try page listen on `bus`: called as the page opens, so
-    /// what is said from then on is heard.
-    pub fn listen(&mut self, bus: Option<&pai_bus::Bus>) {
-        if let (Some(open), Some(bus)) = (self.open.as_mut(), bus)
-            && open.page == Page::Try
-        {
-            open.heard.listen(bus);
+    /// Called as a Try page opens: what happens from then on counts.
+    pub fn listen(&mut self) {
+        if let Some(open) = self.open.as_mut().filter(|open| open.page == Page::Try) {
+            open.heard.begins();
         }
     }
 
     /// [`Self::done`] with the `light` shown now and what the page heard on
     /// `bus` since it opened.
     pub fn due(&mut self, light: Option<&Light>, bus: Option<&pai_bus::Bus>) -> Option<Due> {
-        self.listen(bus);
+        self.listen();
         let mut heard = std::mem::take(&mut self.open.as_mut()?.heard);
-        heard.take_in();
+        if let Some(bus) = bus {
+            heard.take_in(bus);
+        }
         let due = self.done(Seen {
             light,
             danced: heard.danced.as_ref(),
@@ -553,7 +539,7 @@ mod tests {
     #[test]
     fn try_names_the_colour_set_once() {
         let warm = light(true, "warm");
-        let before: Key = ("b".into(), 4);
+        let before: Key = 4;
         let mut pages = Pages::default();
         let opened = Seen {
             light: Some(&warm),
@@ -589,7 +575,7 @@ mod tests {
         assert_eq!(data, Some(json!({"page": "try", "how": "light"})));
         assert_eq!(line, TRY_DONE);
         pages.open(&json!({"page": "try"}), opened, none).unwrap();
-        let danced: Key = ("b".into(), 5);
+        let danced: Key = 5;
         let (data, line) = pages
             .done(Seen {
                 danced: Some(&danced),
@@ -606,7 +592,7 @@ mod tests {
     #[test]
     fn try_nudges_once_after_a_turn_with_no_light_change() {
         let warm = light(true, "warm");
-        let before: Key = ("b".into(), 1);
+        let before: Key = 1;
         let mut pages = Pages::default();
         let opened = Seen {
             light: Some(&warm),
@@ -624,7 +610,7 @@ mod tests {
         assert!(pages.done(opened).is_none());
         back(&mut pages);
         assert!(pages.done(opened).is_none());
-        let asked: Key = ("b".into(), 2);
+        let asked: Key = 2;
         let after = Seen {
             turn: Some(&asked),
             ..opened
@@ -634,7 +620,7 @@ mod tests {
         back(&mut pages);
         assert_eq!(pages.done(after), Some((None, TRY_NUDGE.to_owned())));
         // Once a page, whatever is said after.
-        let again: Key = ("b".into(), 3);
+        let again: Key = 3;
         let later = Seen {
             turn: Some(&again),
             ..opened
@@ -650,38 +636,60 @@ mod tests {
         );
     }
 
-    /// On a real bus, which keeps no last value of an end or a turn: a dance played to its end after
-    /// the page opened does it. One from before it, one that only began or was cut short,
-    /// and a move that is no dance don't. The nudge owed to the turn that asked for the dance isn't said over it.
+    /// By `pai-world`'s own list, over a real bus: a dance played to its end after the page opened does it. One from before it,
+    /// one that only began or was cut short, and a move that is no dance don't, nor does a line that was for somebody else. The
+    /// nudge owed to the turn that asked for the dance isn't said over it.
     #[test]
-    fn try_hears_a_dance_on_the_bus_and_holds_its_nudge() {
+    fn try_hears_of_a_dance_by_the_world_and_holds_its_nudge() {
         let folder = tempfile::tempdir().unwrap();
         let bus = pai_bus::Bus::new(folder.path()).unwrap();
-        let ends = || {
-            bus.publisher_declared(ActProgress::TOPIC, &ActProgress::declaration(), "act")
-                .unwrap()
+        let mut world = pai_world::World::new();
+        let (topic, kind) = (WorldState::TOPIC, WorldState::declaration());
+        let mut says = bus.publisher_declared(topic, &kind, "lamp_world").unwrap();
+        let mut told = |world: &mut pai_world::World| {
+            let now_us = pai_ipc::monotonic_us();
+            says.publish_json(now_us, &world.view(now_us, false))
+                .unwrap();
         };
-        let end = |ends: &mut pai_bus::Publisher, what: &str, status: &str| {
-            let end = json!({"id": "a1", "kind": "move", "what": what, "status": status,
-                "at_us": 1, "took_ms": 1});
-            ends.publish_json(1, &end).unwrap();
+        let mut n = 0;
+        let mut end = |world: &mut pai_world::World, what: &str, status: &str| {
+            n += 1;
+            let at_us = pai_ipc::monotonic_us();
+            let act = json!({"id": format!("a{n}"), "kind": "move", "what": what, "status": status,
+                "at_us": at_us, "took_ms": 1, "began": true});
+            world.act_goes(&serde_json::from_value(act).unwrap());
         };
-        end(&mut ends(), "act.music_waltz", "done");
+        let line = |world: &mut pai_world::World, id: &str, open: bool| {
+            let at_us = pai_ipc::monotonic_us();
+            let said = json!({"line": id, "start_us": at_us - 2, "until_us": at_us - 1, "words": "hello",
+                "called": {"open": false}, "final": true});
+            world.line_over(&serde_json::from_value(said).unwrap(), at_us);
+            let called = match open {
+                true => json!({"open": true, "why": "for_me"}),
+                false => json!({"open": false}),
+            };
+            let verdict = json!({"line": id, "called": called, "waited_ms": 0, "at_us": at_us, "settled": true});
+            world.verdict(&serde_json::from_value(verdict).unwrap(), at_us);
+        };
+        end(&mut world, "act.music_waltz", "done");
+        told(&mut world);
         let warm = light(true, "warm");
         let mut pages = Pages::default();
         pages
             .open(&json!({"page": "try", "walk_id": 7}), lit(&warm), none)
             .unwrap();
-        pages.listen(Some(&bus));
+        pages.listen();
         assert!(pages.due(Some(&warm), Some(&bus)).is_none());
+        line(&mut world, "l-2", false);
+        told(&mut world);
+        assert!(pages.due(Some(&warm), Some(&bus)).is_none());
+        assert!(
+            pages.open.as_ref().unwrap().heard_at.is_none(),
+            "it was for somebody else"
+        );
 
-        let verdict = json!({"line": "l-3", "called": {"open": true, "why": "for_me"}, "waited_ms": 0,
-            "at_us": 1, "settled": true});
-        bus.publisher_declared(CallVerdict::TOPIC, &CallVerdict::declaration(), "mind")
-            .unwrap()
-            .publish_json(1, &verdict)
-            .unwrap();
-        let mut ends = ends();
+        line(&mut world, "l-3", true);
+        told(&mut world);
         let mut now = bus
             .publisher_declared(ActNow::TOPIC, &ActNow::declaration(), "act")
             .unwrap();
@@ -702,11 +710,13 @@ mod tests {
             ("act.light_show_music", "done"),
             ("move.music_sway", "done"),
         ] {
-            end(&mut ends, what, status);
+            end(&mut world, what, status);
+            told(&mut world);
             assert!(pages.due(Some(&warm), Some(&bus)).is_none(), "{what}");
         }
 
-        end(&mut ends, "act.music_jazz", "done");
+        end(&mut world, "act.music_jazz", "done");
+        told(&mut world);
         assert_eq!(
             pages.due(Some(&warm), Some(&bus)),
             Some((
@@ -714,9 +724,6 @@ mod tests {
                 TRY_DONE.to_owned()
             ))
         );
-        // The page over, it listens no more.
-        assert!(bus.subscribers(ActProgress::TOPIC).unwrap().is_empty());
-        assert!(bus.subscribers(CallVerdict::TOPIC).unwrap().is_empty());
     }
 
     /// The library's dances are the acts whose own line calls them a dance.

@@ -40,6 +40,7 @@
 //!   kept. Heard to there and no further, they aren't begun again: the model's words tell the rest, when the
 //!   internet is back, knowing what they heard.
 use crate::acts::{Actors, FROM_NOW_ON, SCHEDULE_CALL, WORK_TOLD, WORK_WORD};
+use crate::from_world;
 use crate::held::{RestIs, SaidTo, goes_on_from, split};
 use crate::model::{A_WORD, Ask};
 use crate::skill_yes;
@@ -3545,12 +3546,18 @@ fn ask_schedule(actors: &dyn crate::acts::Actors, body: &Value) -> Result<Value,
     Err(reply["error"].as_str().unwrap_or("refused").to_owned())
 }
 
-/// Reads `schedule/due` until `stop`, has what was looked up told ([`crate::looked`]), and lets go of what
+/// Reads what is due (`signals.schedule`, `signals.due`) until `stop`, has what was looked up told ([`crate::looked`]), and lets go of what
 /// waits for a yes once its talk is over ([`Mind::talk_over`]), and somebody from a photo asked ([`Mind::photo`]),
 /// and an owner about a skill that waits for them ([`Mind::skill_waits`]).
 /// The lamp does its own scheduled work on the answers’ runtime ([`crate::yours`]).
 pub fn serve(bus: &Bus, mind: &Arc<Mind>, on: &Handle, stop: &AtomicBool) -> io::Result<()> {
-    let mut dues = subscribe(bus)?;
+    // Without a time of its own: the same due is no news.
+    let mut dues = from_world::Reads::on(
+        from_world::subscribe(bus, "mind_due")?,
+        |world| world.schedule_due(0),
+        subscribe(bus)?,
+        |message| message.parse::<ScheduleDue>().ok(),
+    );
     let mut ends = pai_ipc::act_ends::subscribe(bus, "mind_due")?;
     let mut last: Option<ScheduleDue> = None;
     let mut waiting = subscribe_waiting(bus)?;
@@ -3580,20 +3587,19 @@ pub fn serve(bus: &Bus, mind: &Arc<Mind>, on: &Handle, stop: &AtomicBool) -> io:
                     mind.said_to_its_end(&end, due);
                 }
             }
-            match dues.recv(Duration::ZERO) {
-                Ok(Some(message)) => {
-                    let due = message.parse::<ScheduleDue>().ok();
-                    if let Some(due) = due.filter(|due| due.check().is_ok()) {
+            match dues.next() {
+                Ok(Some(due)) => {
+                    if due.check().is_ok() {
                         mind.due_yours(&due, on);
                         let due = mind.said_instead(due);
                         mind.due(&due);
                         last = Some(due);
+                        break;
                     }
-                    break;
                 }
                 Ok(None) => {}
                 Err(error) => {
-                    eprintln!("pai-mind: schedule/due: {error}");
+                    eprintln!("pai-mind: what is due: {error}");
                     std::thread::sleep(READ_EVERY);
                     break;
                 }
@@ -3602,7 +3608,8 @@ pub fn serve(bus: &Bus, mind: &Arc<Mind>, on: &Handle, stop: &AtomicBool) -> io:
             if left.is_zero() {
                 break;
             }
-            let _ = pai_bus::wait([&dues, &ends], left);
+            let [world, itself] = dues.both();
+            let _ = pai_bus::wait([world, itself, &ends], left);
         }
     }
     Ok(())
@@ -3611,7 +3618,7 @@ pub fn serve(bus: &Bus, mind: &Arc<Mind>, on: &Handle, stop: &AtomicBool) -> io:
 /// How long what is due is waited for at most, before all else that is owed is looked at.
 const READ_EVERY: Duration = Duration::from_millis(500);
 
-/// Reads `tasks/progress` until `stop`. `on`: where the model is asked whether they have had it.
+/// Reads how the work stands (`self.tasks`) until `stop`. `on`: where the model is asked whether they have had it.
 pub fn serve_work(
     bus: &pai_bus::Bus,
     mind: &Arc<Mind>,
@@ -3619,37 +3626,31 @@ pub fn serve_work(
     stop: &AtomicBool,
 ) -> std::io::Result<()> {
     const READ_EVERY: Duration = Duration::from_millis(500);
-    let mut works = subscribe_work(bus)?;
+    let mut works = from_world::Reads::on(
+        from_world::subscribe(bus, "mind_work")?,
+        from_world::WhatStands::works,
+        crate::outcomes::subscribe_works(bus, "mind_work")?,
+        |message| message.parse::<TasksProgress>().ok(),
+    );
     while !stop.load(Ordering::SeqCst) {
-        match works.recv(READ_EVERY) {
-            Ok(Some(message)) => {
-                let now = message.parse::<TasksProgress>().ok();
-                if let Some(now) = now.filter(|now| now.check().is_ok()) {
+        match works.next() {
+            Ok(Some(now)) => {
+                if now.check().is_ok() {
                     mind.work(&now);
                     let mind = mind.clone();
                     on.spawn(async move { mind.had_them().await });
                 }
             }
-            Ok(None) => {}
+            Ok(None) => {
+                let _ = pai_bus::wait(works.both(), READ_EVERY);
+            }
             Err(error) => {
-                eprintln!("pai-mind: tasks/progress: {error}");
+                eprintln!("pai-mind: how the work stands: {error}");
                 std::thread::sleep(READ_EVERY);
             }
         }
     }
     Ok(())
-}
-
-/// `tasks/progress`, on a lamp from its one writer alone, checked by the kernel.
-#[cfg(all(target_os = "linux", not(test)))]
-fn subscribe_work(bus: &pai_bus::Bus) -> std::io::Result<pai_bus::Subscriber> {
-    let (topic, kind) = (TasksProgress::TOPIC, TasksProgress::TYPE);
-    bus.subscribe_from(topic, "mind_work", kind, TasksProgress::WRITERS)
-}
-
-#[cfg(not(all(target_os = "linux", not(test))))]
-fn subscribe_work(bus: &pai_bus::Bus) -> std::io::Result<pai_bus::Subscriber> {
-    bus.subscribe_typed(TasksProgress::TOPIC, "mind_work", TasksProgress::TYPE)
 }
 
 /// `schedule/due`, on a lamp from its one writer alone, checked by the kernel.
@@ -4313,6 +4314,7 @@ mod tests {
             let says = |topic: &str, of: &pai_bus::Declaration, who: &str| {
                 bus.publisher_declared(topic, of, who).unwrap()
             };
+            let mut world = from_world::InTheWorld::on(&bus);
             let mut dues = says(ScheduleDue::TOPIC, &ScheduleDue::declaration(), "schedule");
             let act = pai_msgs::ActProgress::declaration();
             let mut acts = says(pai_msgs::ActProgress::TOPIC, &act, "voice");
@@ -4323,13 +4325,14 @@ mod tests {
                 }
                 assert!(done());
             };
-            until(&|| !bus.subscribers(ScheduleDue::TOPIC).unwrap().is_empty());
+            until(&|| !bus.subscribers(crate::WORLD_TOPIC).unwrap().is_empty());
             until(&|| {
                 !bus.subscribers(pai_msgs::ActProgress::TOPIC)
                     .unwrap()
                     .is_empty()
             });
             dues.publish_json(clock::now_us(), &one(1)).unwrap();
+            world.tells();
             until(&|| !room.asked.lock().unwrap().is_empty());
             let ask = room.asked.lock().unwrap()[0].clone();
             assert!(worded(&mind, &ask).await.said);

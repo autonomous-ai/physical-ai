@@ -20,6 +20,35 @@ rồi tiếp tục cập nhật. Nếu có lỗi khác khiến kỹ năng đang 
 bản cũ không được miễn kiểm tra. Tên bộ phận không xác định mà đèn không
 đáp ứng vẫn chặn cập nhật dù đứng sau tên cảm biến bị thiếu.
 
+## `pai-skills` lấy điều đang có từ đâu
+
+Điều `pai-skills` tự cần biết về lúc này đến từ `world/state` (`facts.rs`). *Bên cạnh*: nguồn cũ vẫn quyết định, và nhật ký ghi khi mỗi điều được hỏi lần đầu,
+mỗi lần khác nhau và giống lại, và mỗi giờ một lần, hai bên có giống nhau không, kể cả điều chưa bao giờ được hỏi (`world/state beside the source: the desk, in a
+rest: not the same, by a world/state 4 ms old`). *Thế giới*: chỉ nó quyết định, khi nhật ký của một chiếc đèn đã nói rằng hai bên giống nhau.
+
+| | ai quyết định |
+|---|---|
+| giọng nói đang làm gì | thế giới; nguồn cũ chỉ khi thế giới im lặng |
+| có bao nhiêu khuôn mặt trong khung nhìn | nguồn cũ, thế giới bên cạnh |
+| có lời gọi thức dậy đã đến giờ | thế giới; nguồn cũ chỉ khi thế giới im lặng |
+| bàn, khi đang nghỉ | nguồn cũ, thế giới bên cạnh |
+| ánh sáng do người đặt | chỉ nguồn của nó: ánh sáng của kỹ năng dựa trên đó |
+| vì sao thân đèn không cử động được | nguồn cũ, thế giới bên cạnh |
+| lần cuối có người xin sáng nhất | thế giới; nguồn cũ chỉ khi thế giới im lặng |
+| giờ yên tĩnh của chủ | nguồn cũ, thế giới bên cạnh |
+| ngôn ngữ | thế giới (`me`); `setup/language` khi nó chưa biết |
+| giọng nói, khi đang nghỉ | nguồn cũ, thế giới bên cạnh |
+| mức sôi nổi của đèn | thế giới (`me`); khi chưa biết, mức cuối vẫn dùng tiếp |
+
+Thế giới giữ lần nhìn cuối của mắt trong 5 giây, còn với kỹ năng khuôn mặt chỉ có giá trị 2 hoặc 3 giây, nên thời điểm riêng của lần nhìn được so với mức đó; mắt
+không nói gì là bàn không rõ, không phải bàn trống. **Điều này thay đổi có chủ ý khi nguồn cũ không còn:** khuôn mặt không cho thấy ai theo mức của chính đôi mắt
+(hợp đồng 0.247) là có người trong `humans/faces/tracked`, và không là ai trong thế giới; và thế giới giữ người mà nó đã biết ở lần nhìn trước, dù khuôn mặt họ
+không còn rõ khi quay đi. Vì vậy đôi khi bàn khác nhau trong một hai lần nhìn (khoảng 1 trên 340 lần, 31/12, 13:30), và đó không phải lỗi.
+
+**Không bao giờ lấy từ thế giới:** lệnh dừng, và cùng với nó là việc có ai đang được nghe khi một lần tìm hay một màn trình diễn đang chạy; bàn tay trên thân đèn; và
+những gì đang tắt tiếng hay đóng. Chúng phải giữ cả khi `pai-world` treo, và qua thế giới một lời vừa đổi đến chậm một chút. **Cả ánh sáng mà
+kỹ năng dựa vào cũng không:** có người nói "tắt" đúng lúc một kỹ năng bắt đầu, nên nó theo lời mới nhất của vòng đèn.
+
 ## Nhật ký khi nạp
 
 Mỗi thư mục kỹ năng hoặc được nạp, hoặc bị từ chối kèm lý do, hoặc được ghi
@@ -8575,6 +8604,7 @@ một giờ sau cái kia lại nhắc. Vì vậy giờ đây cái này là một
   là, không kèm các loại khác, là `stand-up-alone`.
 - **Một loại chỉ được đưa ra khi có dữ kiện của nó** (`[seen]`): cổ, lưng, vai và cẳng tay của Posture theo `signals.desk.posture.region` trong `world/state`. Không có
   số đo đó thì chỉ còn việc chồm tới gần, và nếu việc ấy cũng tắt thì không hỏi tới Posture.
+  Skill chỉ có một loại cũng có dữ kiện theo cách đó: Not feeling well theo `self.condition`, Light out theo `self.light_for`.
 - **Thư mục cũ nhường chỗ** khi kỹ năng mới cũng có trên đèn, và ở lại khi không có. Kỹ năng do chính người dùng tạo mà trùng tên đó thì vẫn ở lại,
   với công tắc của riêng nó, và loại kia nhường lượt cho nó.
 - **Một loại đến cùng bản cập nhật** của một kỹ năng đang tắt, mà trước đó chưa có trên đèn, thì bắt đầu ở trạng thái tắt. Phần riêng của một
