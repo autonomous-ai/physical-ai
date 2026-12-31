@@ -10,37 +10,69 @@ env:
   COUNT: 4f2f553451b6616646fd995bcdaee826bb6592fe
   TODAY: 1f13cbfccb5b4d23aca794707b3c3cb115a14ade
   TRAIN: 10702a1780141ee3a131940484126e8d19dcb3fe
-  TRAIN2: ad94643fe21f471e09907393ebc2257383b14b62
+  TRAIN2: d783057612dc00417584864f7b12a298e7d82b1c
 jobs:
-  replay:
+  build:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        which: [TODAY, TRAIN, TRAIN2]
+    steps:
+      - name: whose program
+        id: head
+        env:
+          WHICH: ${{ matrix.which }}
+        run: echo "is=${!WHICH}" >> "$GITHUB_OUTPUT"
+      # A head's program doesn't change: once built it is kept, and a new count only plays.
+      - uses: actions/cache@v4
+        id: had
+        with:
+          path: program
+          key: each-fact-once-pai-thought-${{ steps.head.outputs.is }}
+      - uses: actions/checkout@v4
+        if: steps.had.outputs.cache-hit != 'true'
+        with:
+          ref: ${{ steps.head.outputs.is }}
+          path: src
+          persist-credentials: false
+      - name: build
+        if: steps.had.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          sudo timeout -k 10 180 apt-get update || true
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends build-essential pkg-config clang libclang-dev libasound2-dev
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.96.0
+          export PATH="$HOME/.cargo/bin:$PATH" CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0
+          (cd src/os && cargo build --locked -p pai-thought --target-dir "$RUNNER_TEMP/target")
+          mkdir -p program && cp "$RUNNER_TEMP/target/debug/pai-thought" "program/pai-thought"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: program-${{ matrix.which }}
+          path: program/
+          retention-days: 1
+  replay:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: system packages
-        run: |
-          sudo timeout -k 10 180 apt-get update || true
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends build-essential pkg-config clang libclang-dev libasound2-dev
-      - name: Rust 1.96.0
-        run: |
-          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.96.0
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: program-*
+          path: ${{ runner.temp }}/programs
       - name: the made-up record
         run: |
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2t64 > /dev/null || true
+          for which in TODAY TRAIN TRAIN2; do
+            install -m 755 "$RUNNER_TEMP/programs/program-$which/pai-thought" "$RUNNER_TEMP/thought-$which"
+          done
           cp -r os/tools/brain-counts/each-fact-once "$RUNNER_TEMP/tool"
           python3 -B -I "$RUNNER_TEMP/tool/each_fact_once.py" --test
           python3 -B -I "$RUNNER_TEMP/tool/each_fact_once.py" "$RUNNER_TEMP/made"
-      - name: each head's own program
-        run: |
-          set -euo pipefail
-          for which in TODAY TRAIN TRAIN2; do
-            git fetch -q --depth 1 origin "${!which}"
-            git checkout -q --force "${!which}"
-            (cd os && cargo build --locked -p pai-thought --target-dir "$RUNNER_TEMP/target")
-            cp "$RUNNER_TEMP/target/debug/pai-thought" "$RUNNER_TEMP/thought-$which"
-          done
       - name: the record through it, twice
         env:
           TZ: Asia/Ho_Chi_Minh
