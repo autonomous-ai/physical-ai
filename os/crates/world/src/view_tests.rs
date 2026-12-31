@@ -3513,6 +3513,33 @@ fn a_reader_of_todays_world_state_reads_the_grown_one_as_before() {
     assert_eq!(back, view);
 }
 
+/// How far up it is moves with each gesture, and nobody waits for it: it comes with the next word. That it folds comes at once.
+#[test]
+fn how_far_up_it_is_comes_with_the_next_word_and_that_it_folds_at_once() {
+    let mut run = Replay::new();
+    let mut cadence = ViewCadence::default();
+    let mut said = |at: u64, stand: &str, share: u8| -> Option<(Stand, u8)> {
+        let now = json!({ "stand": stand, "share": share, "aim": { "yaw_rad": 0.1, "pitch_rad": -0.2 },
+            "moving": true, "at_us": at, "since_us": T0 - 5 * S });
+        run.feed(Input::Posture, "posture", at, now);
+        let view = cadence.take(run.world.view(at, false), at, false)?;
+        let posture = view.lamp?.posture?;
+        Some((posture.stand, posture.share))
+    };
+    assert_eq!(said(T0, "standing", 100), Some((Stand::Standing, 100)));
+    assert_eq!(said(T0 + 200 * MS, "standing", 97), None);
+    assert_eq!(said(T0 + 400 * MS, "standing", 94), None);
+    assert_eq!(
+        said(T0 + 600 * MS, "folding", 90),
+        Some((Stand::Folding, 90))
+    );
+    assert_eq!(said(T0 + 800 * MS, "folding", 70), None);
+    assert_eq!(
+        said(T0 + 1_600 * MS, "folding", 40),
+        Some((Stand::Folding, 40))
+    );
+}
+
 #[test]
 fn a_view_is_said_at_once_on_a_change_and_each_second() {
     let mut run = Replay::new();
