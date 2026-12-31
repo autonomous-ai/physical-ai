@@ -8,7 +8,7 @@
 //! What must hold also while `pai-world` hangs isn't here: a stop, a hand on the body, and what is shut or muted, where "not known" counts as private.
 use crate::clock;
 use pai_bus::Bus;
-use pai_msgs::{Face, Level, Voice, WorldState, WorldView};
+use pai_msgs::{Face, Level, Light, Voice, WorldState, WorldView};
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
@@ -20,8 +20,9 @@ pub const VOICE_AT_REST: &str = "the voice, in a rest";
 pub const WAKES: &str = "a wake-up call is due";
 pub const BODY: &str = "why the body can't move";
 pub const QUIET: &str = "the quiet hours";
+pub const LIGHT: &str = "their own light";
 pub const MOST_LIGHT: &str = "when they asked for the most light";
-const ALL: [&str; 8] = [
+const ALL: [&str; 9] = [
     FACES,
     DESK,
     VOICE,
@@ -29,6 +30,7 @@ const ALL: [&str; 8] = [
     WAKES,
     BODY,
     QUIET,
+    LIGHT,
     MOST_LIGHT,
 ];
 
@@ -85,6 +87,12 @@ pub fn body_down(world: &WorldView) -> Option<String> {
         return Some(crate::BODY_NOT_STARTED.into());
     }
     crate::body_unwell(body.level, &body.says)
+}
+
+/// The light a person set, as the ring said it less than `lasts_us` before `now_us`; none where it says nothing.
+pub fn light(world: &WorldView, now_us: u64, lasts_us: u64) -> Option<Light> {
+    let said = world.signals.as_ref()?.now.light_kept.as_ref()?;
+    (now_us.saturating_sub(said.at_us) < lasts_us).then(|| said.it.clone())
 }
 
 /// When somebody last asked for the most light there is, on the wall clock.
@@ -262,6 +270,35 @@ mod tests {
         assert_eq!(at(&last, 8_000_000), Some(Voice::Thinking));
         assert_eq!(at(&last, 8_001_000), None);
         assert_eq!(at(&world.view(8_000_001, false), 8_000_001), None);
+    }
+
+    /// The ring says its light through the real `pai-world`: the same up to and with three seconds behind its word, also in a picture that is newer than that.
+    #[test]
+    fn their_light_is_as_old_as_the_rings_word() {
+        use pai_world::read::{Clock, Counts, Input, feed};
+        let dir = tempfile::tempdir_in("/tmp").unwrap();
+        let bus = Bus::new(dir.path()).unwrap();
+        let mut ring = bus
+            .publisher(Light::TOPICS[1], pai_bus::Kind::Latest, "ring")
+            .unwrap();
+        let low = Light::new(true, "warm", 2).unwrap();
+        ring.publish_json(1_000_000, &low).unwrap();
+        let message = bus.latest(Light::TOPICS[1]).unwrap().unwrap();
+        let clock = Clock {
+            now_us: 1_000_000,
+            now_unix_ms: message.header.at_unix_ms,
+        };
+        let mut world = pai_world::World::new();
+        feed(
+            &mut world,
+            Input::LightState,
+            &message,
+            clock,
+            &mut Counts::default(),
+        );
+        let picture = world.view(3_999_000, false);
+        assert_eq!(light(&picture, 4_000_000, 3_001_000), Some(low));
+        assert_eq!(light(&picture, 4_001_000, 3_001_000), None);
     }
 
     /// A far, unsure face shows nobody to the eyes' own bar: the world hasn't got it, and the source is held against the world without it.
