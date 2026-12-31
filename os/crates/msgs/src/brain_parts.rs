@@ -202,8 +202,8 @@ impl PartsHeld {
             return;
         }
         let now = self.now.as_ref().map(|(now, _)| now);
-        // Of a `pai-world` begun anew: its word comes behind its parts, and says which forget it knows of.
-        if now.is_some_and(|now| now.run_us == part.run_us) {
+        // Also by a `pai-world` begun anew, whose word is still to come; what one from before says is over.
+        if now.is_some_and(|now| now.run_us <= part.run_us) {
             self.forgot_us = self.forgot_us.max(part.forgot_us);
         }
         let some = self.held.entry(part.name.clone()).or_default();
@@ -363,6 +363,11 @@ mod tests {
         assert_eq!(held.told("today", 80), Some(&json!("today 5.6")));
         held.world(now(9, None, &[("today", 1)]), 100);
         assert_eq!(held.told("today", 80), Some(&json!("today 9.1")));
+        // One that does tells of it by its part already.
+        held.part(part("today", 11, 1, Some(90)));
+        assert_eq!(held.told("today", 95), None);
+        held.world(now(11, Some(90), &[("today", 1)]), 100);
+        assert_eq!(held.told("today", 95), Some(&json!("today 11.1")));
     }
 
     #[test]
