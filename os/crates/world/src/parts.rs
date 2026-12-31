@@ -26,6 +26,10 @@ struct Held {
     gone_n: u64,
     /// Those that have changed, or were gone through for a forget, since they were last said.
     unsaid: Vec<String>,
+    /// The last word on each that is gone: the bus keeps what was said on a topic last, and that was about somebody.
+    over: Vec<WorldPart>,
+    /// The persons' parts that an earlier start of this program left there, and none of this one has taken the place of.
+    left: Vec<String>,
 }
 
 impl Parts {
@@ -37,6 +41,8 @@ impl Parts {
             now: BTreeMap::new(),
             gone_n: 0,
             unsaid: Vec::new(),
+            over: Vec::new(),
+            left: Vec::new(),
         })))
     }
 
@@ -64,6 +70,8 @@ impl Parts {
             return false;
         }
         held.now.insert(name.to_owned(), part);
+        held.over.retain(|over| over.name != name);
+        held.left.retain(|left| left != name);
         if !held.unsaid.iter().any(|unsaid| unsaid == name) {
             held.unsaid.push(name.to_owned());
         }
@@ -83,13 +91,28 @@ impl Parts {
         }
     }
 
-    /// There is no part `name` any more: somebody whom memory was told to forget.
+    /// Persons' parts that the bus still keeps from an earlier start: whoever isn't known any more is taken out of theirs ([`Self::gone`]).
+    pub fn left(&self, names: Vec<String>) {
+        self.held().left = names;
+    }
+
+    /// There is no part `name` any more: somebody whom memory was told to forget. Its topic is said once more, empty.
     pub fn gone(&self, name: &str) {
         let held = &mut *self.held();
-        if let Some(gone) = held.now.remove(name) {
-            held.gone_n = held.gone_n.max(gone.n);
-        }
+        let was = held.now.remove(name);
+        let left = held.left.iter().any(|left| left == name);
         held.unsaid.retain(|unsaid| unsaid != name);
+        held.left.retain(|left| left != name);
+        if was.is_some() || left {
+            held.gone_n = held.gone_n.max(was.map_or(0, |was| was.n)) + 1;
+            held.over.push(WorldPart {
+                name: name.to_owned(),
+                run_us: held.run_us,
+                n: held.gone_n,
+                forgot_us: held.forgot_us,
+                body: Value::Null,
+            });
+        }
     }
 
     /// The newest forget the world knows of. A part that wasn't gone through for it since is told to nobody.
@@ -102,8 +125,8 @@ impl Parts {
     pub fn unsaid(&self) -> Vec<WorldPart> {
         let held = &mut *self.held();
         let names = std::mem::take(&mut held.unsaid);
-        (names.iter())
-            .filter_map(|name| held.now.get(name).cloned())
+        let over = std::mem::take(&mut held.over).into_iter();
+        over.chain(names.iter().filter_map(|name| held.now.get(name).cloned()))
             .collect()
     }
 
@@ -265,9 +288,13 @@ mod tests {
         parts.gone("today");
         assert_eq!(parts.answer(&asked).nothing_new, ["today"]);
         assert!(parts.named().is_none());
+        // Its topic is emptied, as the bus keeps the last word of one.
+        let over = parts.unsaid();
+        assert!(over.len() == 1 && over[0].body.is_null() && over[0].n == 2);
+        assert!(parts.unsaid().is_empty());
         // A reader may still hold number 1 of it, and this is another.
         parts.is("today", json!("another day"), None);
-        assert_eq!(parts.unsaid()[0].n, 2);
+        assert_eq!(parts.unsaid()[0].n, 3);
     }
 
     /// The list is said as it changes, and a new picture is no change of it. One too long for a message says the newest all the same.

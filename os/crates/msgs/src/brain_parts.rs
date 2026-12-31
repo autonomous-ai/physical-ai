@@ -53,8 +53,10 @@ impl WorldPart {
     pub const WRITERS: &[Writer] = &[Writer::new("pai-world.service", "pai")];
     /// Every part is a topic below this one, and none of them leaves the lamp.
     pub const TOPICS: &str = "world/part";
-    /// Those there is one of. A person's is `people/<id>`.
-    pub const NAMES: [&str; 7] = ["me", "can", "today", "room", "happened", "apps", "raw"];
+    /// Those there is one of. Whom it knows is `known/<id>` ([`Self::KNOWN`]).
+    pub const NAMES: [&str; 6] = ["me", "can", "today", "room", "happened", "apps"];
+    /// In front of a person's id: `people` are those in view, in `world/state`.
+    pub const KNOWN: &str = "known/";
     /// The most bytes of one, as JSON: what a message of the bus takes, less its header. A longer one isn't sent at all.
     pub const BYTES_MOST: usize = pai_bus::MOST_BYTES - 2_000;
 
@@ -63,7 +65,7 @@ impl WorldPart {
     }
 
     pub fn is_name(name: &str) -> bool {
-        Self::NAMES.contains(&name) || name.strip_prefix("people/").is_some_and(is_person_id)
+        Self::NAMES.contains(&name) || name.strip_prefix(Self::KNOWN).is_some_and(is_person_id)
     }
 
     /// The topic the part `name` is said on; none if there is no such part.
@@ -71,9 +73,9 @@ impl WorldPart {
         if Self::NAMES.contains(&name) {
             return Some(format!("{}/{name}", Self::TOPICS));
         }
-        let person = person_topic(name.strip_prefix("people/")?)?;
+        let person = person_topic(name.strip_prefix(Self::KNOWN)?)?;
         let person = person.strip_prefix(PEOPLE_TOPICS)?;
-        Some(format!("{}/people{person}", Self::TOPICS))
+        Some(format!("{}/known{person}", Self::TOPICS))
     }
 
     /// Whether `topic` is a part's, or anything else at or below [`Self::TOPICS`].
@@ -259,7 +261,7 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    const BEN: &str = "people/p-0123456789abcdef";
+    const BEN: &str = "known/p-0123456789abcdef";
 
     fn part(name: &str, run_us: u64, n: u64, forgot_us: Option<u64>) -> WorldPart {
         WorldPart {
@@ -441,7 +443,7 @@ mod tests {
             let topic = WorldPart::topic(name).unwrap();
             assert!(crate::stays_on_the_lamp(&topic), "{topic}");
         }
-        for none in ["now", "people", "people/ben", "world/me", ""] {
+        for none in ["now", "raw", "known", "known/ben", "world/me", ""] {
             assert!(!WorldPart::is_name(none) && WorldPart::topic(none).is_none());
         }
         assert!(!crate::stays_on_the_lamp("world/parted"));

@@ -977,3 +977,69 @@ fn it_says_that_its_loop_turns() {
         assert_eq!(&said[..long], b"WATCHDOG=1");
     }
 }
+
+/// Whom memory knows is a part of its own, from the program itself; forgotten while the program was gone, the part that the bus still keeps is emptied by the
+/// next one. Not on Linux: there it takes memory's topics from memory's own unit alone, which a test isn't.
+#[cfg(not(target_os = "linux"))]
+#[test]
+fn whom_it_knows_is_a_part_and_somebody_forgotten_meanwhile_has_none() {
+    use pai_msgs::{MemoryOfPerson, MemoryPages, PageCounts, WorldKnown, WorldPart};
+    const ANA: &str = "p-0123456789abcdef";
+    let root = root("wbk");
+    let bus = Bus::new(root.path()).unwrap();
+    let mut pages = bus
+        .publisher_declared(MemoryPages::TOPIC, &MemoryPages::declaration(), "memory")
+        .unwrap();
+    let topic = pai_msgs::person_topic(ANA).unwrap();
+    let mut person = bus
+        .publisher_declared(&topic, &MemoryOfPerson::declaration(), "memory")
+        .unwrap();
+    let mut knows = |about: &str, mark: &str| {
+        let page = MemoryOfPerson {
+            about: about.into(),
+            forgot: mark.into(),
+            ..MemoryOfPerson::default()
+        };
+        person.publish_json(pai_bus::monotonic_us(), &page).unwrap();
+    };
+    let part = WorldPart::topic(&WorldKnown::part(ANA)).unwrap();
+    // Each second memory says its mark, until the part is as it should be.
+    let mut until = |mark: &str, so: &dyn Fn(&WorldPart) -> bool| {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        loop {
+            let said = MemoryPages {
+                run: "a1".into(),
+                pages: PageCounts::default(),
+                forgot: mark.into(),
+                at_us: 1,
+            };
+            pages.publish_json(pai_bus::monotonic_us(), &said).unwrap();
+            let kept = bus.latest(&part).unwrap();
+            if kept.is_some_and(|kept| so(&kept.parse().unwrap())) {
+                return;
+            }
+            assert!(Instant::now() < deadline, "never under {mark}");
+            thread::sleep(Duration::from_millis(50));
+        }
+    };
+    let begin = || {
+        Running(
+            Command::new(env!("CARGO_BIN_EXE_pai-world"))
+                .env_clear()
+                .args(["--zone", "UTC", "--bus-root"])
+                .arg(root.path())
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .unwrap(),
+        )
+    };
+    knows("likes tea", "17f");
+    let first = begin();
+    until("17f", &|part| part.body["about"] == "likes tea");
+    drop(first);
+    knows("", "180");
+    let _next = begin();
+    until("180", &|part| part.body.is_null());
+}

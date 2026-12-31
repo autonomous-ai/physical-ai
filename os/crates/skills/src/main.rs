@@ -3211,6 +3211,7 @@ fn skills_brief_callers() -> Vec<pai_bus::Writer> {
         pai_bus::Writer::new("pai-schedule.service", "pai"),
         pai_bus::Writer::new("pai-mind.service", "pai"),
         pai_bus::Writer::new("pai-thought.service", "root"),
+        pai_bus::Writer::new("pai-world.service", "pai"),
     ])
 }
 
