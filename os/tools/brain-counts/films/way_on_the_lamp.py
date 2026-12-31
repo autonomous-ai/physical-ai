@@ -43,7 +43,8 @@ def read(name):
             if row["by"] not in (*ANSWERS, *BESIDE) or not isinstance(row.get("text"), str) or not math.isfinite(row["at"]) or row["by"] in ANSWERS and not row["at"] <= row["came"]:
                 raise SystemExit(f"NO RESULT: line {n}: by {row['by']!r}, at {row['at']}, came {row.get('came')}")
             if row["by"] == "them" and "them" not in told.parsed(row["text"]):
-                row["text"] = "them: " + row["text"]  # The page ends with this label, and the model goes on behind it.
+                # The model often leaves the label out, and the lamp then takes the last line whole (`face.rs`, `read`).
+                row["text"] = "them: " + next((one.strip() for one in reversed(row["text"].splitlines()) if one.strip() and not one.strip().startswith("```")), "")
             plays[key].append(row)
     return films, plays
 
@@ -217,7 +218,7 @@ def test():
         end = {**came, "from": 58.0, "until": math.inf}
         assert play(long, look(65, 66, "came, a man"), moments=(end,))[0]["named"] == 8.0 and play(line(long=60), look(65, 66, "came, a man"), look(1, 2), moments=(end,))[0]["named"] is None
         smile = {**came, "kind": "smiles"}
-        one, printed, _ = play(long, line(at=12, came=13, by="them", text="smiles at you"), line(at=11, came=12, by="them", text="them: no"), thought(13, 14, hello + "\nactions:" + hello), moments=(smile,))
+        one, printed, _ = play(long, line(at=12, came=13, by="them", text="I look.\nsmiles at you\n"), line(at=11, came=12, by="them", text="them: no"), thought(13, 14, hello + "\nactions:" + hello), moments=(smile,))
         assert one["named"] == 3.0 and printed.count("talk: hello") == 1
         # Three plays are three, and Quiet 2's reader gets one of them at most.
         three = [{**row, "play": n} for n in (1, 2, 3) for row in (base if n < 3 else [long, look(12, 13)])]
