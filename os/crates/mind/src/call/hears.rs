@@ -74,6 +74,8 @@ struct Ears<T> {
     source: Subscriber,
     /// The world names its writer's start.
     has_boot: bool,
+    /// Only the newest counts, as of whatever stands now: an older one is of the past once a later one was taken. Else each does.
+    newest_alone: bool,
     waits_us: u64,
     /// What the source told and the world hasn't yet, each with when it was read.
     held: VecDeque<(u64, Step<T>)>,
@@ -93,6 +95,7 @@ impl<T: DeserializeOwned + Clone + PartialEq> Ears<T> {
         Self {
             source,
             has_boot: true,
+            newest_alone: false,
             waits_us,
             held: VecDeque::new(),
             taken: 0,
@@ -107,6 +110,7 @@ impl<T: DeserializeOwned + Clone + PartialEq> Ears<T> {
     fn of_now(source: Subscriber, past_us: u64) -> Self {
         Self {
             has_boot: false,
+            newest_alone: true,
             ..Self::on(source, WAITS_US, past_us)
         }
     }
@@ -118,6 +122,11 @@ impl<T: DeserializeOwned + Clone + PartialEq> Ears<T> {
         self.had.push_back(step.at_us);
         self.last = Some(step.clone());
         self.new.push(step);
+    }
+
+    /// Whether a later one was taken already, and only the newest counts.
+    fn is_past(&self, step: &Step<T>) -> bool {
+        self.newest_alone && (self.last.as_ref()).is_some_and(|last| last.at_us >= step.at_us)
     }
 
     /// Whether it says once more what was taken last.
@@ -165,7 +174,7 @@ impl<T: DeserializeOwned + Clone + PartialEq> Ears<T> {
                 },
                 it,
             };
-            if self.had.contains(&step.at_us) {
+            if self.had.contains(&step.at_us) || self.is_past(&step) {
                 continue;
             }
             if silent {
@@ -179,10 +188,7 @@ impl<T: DeserializeOwned + Clone + PartialEq> Ears<T> {
             && (silent || now_us.saturating_sub(*read_us) > self.waits_us)
             && let Some((_, step)) = self.held.pop_front()
         {
-            // How far it has listened is of the past once a later one was taken; and what was said again is the same.
-            let is_past = self.waits_us > WAITS_US
-                && (self.last.as_ref()).is_some_and(|last| last.at_us >= step.at_us);
-            if !is_past && !self.is_said_again(&step) {
+            if !self.is_past(&step) && !self.is_said_again(&step) {
                 late += 1;
                 self.take(step);
             }
@@ -218,11 +224,15 @@ impl Hears {
             told: None,
             silent: true,
             turns: Ears::on(of(HearingTurn::TOPIC, HearingTurn::TYPE)?, WAITS_US, now_us),
-            heard: Ears::on(
-                of(HearingHeard::TOPIC, HearingHeard::TYPE)?,
-                HEARD_WAITS_US,
-                now_us,
-            ),
+            // How far it has listened: a later one says all that an older one did.
+            heard: Ears {
+                newest_alone: true,
+                ..Ears::on(
+                    of(HearingHeard::TOPIC, HearingHeard::TYPE)?,
+                    HEARD_WAITS_US,
+                    now_us,
+                )
+            },
             voice: Ears::on(of(VoiceState::TOPIC, VoiceState::TYPE)?, WAITS_US, now_us),
             // How things stand holds from before the judge began, too.
             online: Ears::of_now(of(Online::TOPIC, Online::TYPE)?, 0),
@@ -230,7 +240,11 @@ impl Hears {
             lease: Ears::of_now(of_the_body(bus, BodyLease::TOPIC, BodyLease::TYPE)?, 0),
             body: Ears::of_now(of_the_body(bus, BodyNow::TOPIC, BodyNow::TYPE)?, 0),
             arm: None,
-            words: Ears::of_now(word_reads(bus)?, now_us),
+            // Of these each counts: a stop read a moment before another sound is one still.
+            words: Ears {
+                newest_alone: false,
+                ..Ears::of_now(word_reads(bus)?, now_us)
+            },
             lines: Ears::on(of(HearingLine::TOPIC, HearingLine::TYPE)?, WAITS_US, now_us),
         })
     }
@@ -623,5 +637,32 @@ mod tests {
             None,
             "nobody says whether the arm moves"
         );
+    }
+
+    /// Two words of a source within one look of the world, which then tells the second alone: the first isn't late, it's of the past, and mustn't
+    /// put back what stood before.
+    #[test]
+    fn what_stood_before_is_not_put_back_by_its_own_topic() {
+        let mut desk = Desk::new("back");
+        let t = now_us();
+        let mut net = desk
+            .bus
+            .publisher_declared(Online::TOPIC, &Online::declaration(), "net")
+            .unwrap();
+        let says = |online: bool| json!({"online": online, "from": "reach"});
+        net.publish_json(t, &says(false)).unwrap();
+        net.publish_json(t + 1, &says(true)).unwrap();
+        let line = json!({"line": "l-1", "final": false, "called": {"open": false}, "start_us": 1,
+            "n": 1, "at_us": t, "boot": "ear-1"});
+        let mut now = says(true);
+        now["at_us"] = json!(t + 1);
+        let view = json!({"signals": {"steps": {"lines": [line]}, "now": {"online": now}}});
+        desk.world.publish_json(now_us(), &view).unwrap();
+        let mut told = Vec::new();
+        for at_us in [t + 2, t + WAITS_US + 3, t + S] {
+            desk.hears.look(at_us);
+            told.extend(desk.hears.online().and_then(|says| says.online));
+        }
+        assert_eq!(told, [true]);
     }
 }
