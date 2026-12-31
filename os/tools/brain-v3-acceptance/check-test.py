@@ -6129,9 +6129,10 @@ def nobody_test():
     expect("seam-nobody-told: the talker never asked fails", run(nobody_scene(asked=False)), 1, "FAIL talker-asked")
 
 
-def stand_scene(asked="folded, 0%", low=0, whose=", because a person asked you to", own="because you chose to", raised=False, sinks=False, cause="unanswered",
-                twice=False, last="did", early=False):
-    """Asked down at 21 s, a knock at 55 s has it stand, he is gone at 157 s, and with no model it is asked down at 160 s."""
+def stand_scene(asked="folded, 0%", low=0, whose=", because a person asked you to", own="because you chose to", raised=False, sinks=False, cause="gone",
+                twice=False, last="did", early=False, failing=True, fails_s=40, gone=True, folds_while_it_fails=False):
+    """Asked down at 21 s, a knock at 55 s has it stand, he is gone at 157 s, its model fails from 158 s for `fails_s`,
+    and with the stream gone it is asked down 2 s later."""
     r = Recording().world(4.0)
     r.add(20.0, "voice/heard", {"text": "Hey Lamp, please sit down"})
     pose = lambda at, stand, share=None: r.add(at, "body/posture", {"stand": stand, "share": (0 if stand == "folded" else 100) if share is None else share})
@@ -6148,12 +6149,22 @@ def stand_scene(asked="folded, 0%", low=0, whose=", because a person asked you t
     for at in (63.0, 100.0, 156.0):
         pose(at, "folding" if at == 63.0 else "folded" if sinks and at == 156.0 else "standing")
     r.add(157.0, "world/events", {"kind": "left", "at_us": 157 * S})
-    r.add(150.0 if early else 160.0, "act/turns", {"id": "act-fold-1", "turn": "given", "kind": "body", "from": "expression"})
-    end(166.0, "act-fold-1", "move.fold", last, "nobody-can-choose-" + cause)
-    pose(167.0, "folded")
+    mind = lambda at, why: r.add(at, "world/state", {"here": {"someone": False}, "signals": {"mind": {"thinking": False, "why": why}}})
+    over = 158.0 + fails_s
+    if failing:
+        mind(158.0, "unanswered")
+        mind(over - 1, "unanswered")
+    if gone:
+        mind(over, "gone")
+    asked_at = 150.0 if early else 160.0 if folds_while_it_fails else over + 2
+    for at in (159.5, over - 0.5):
+        pose(at, "folded" if at > asked_at + 6 else "standing")
+    r.add(asked_at, "act/turns", {"id": "act-fold-1", "turn": "given", "kind": "body", "from": "expression"})
+    end(asked_at + 6, "act-fold-1", "move.fold", last, "nobody-can-choose-" + cause)
+    pose(over + 9, "folded")
     if twice:
-        end(180.0, "act-fold-2", "move.fold", "did", "nobody-can-choose-" + cause)
-    r.world(200.0, stand="folded")
+        end(over + 20, "act-fold-2", "move.fold", "did", "nobody-can-choose-" + cause)
+    r.world(over + 40, stand="folded")
     r.files = {"thought.jsonl": stream_asked([ask(35, "Your body: " + asked + " up, for 8 s" + whose + "."), ask(90, "Your body: standing, 100% up, for 28 s, " + own + ".")])}
     return r
 
@@ -6169,7 +6180,12 @@ def stand_test():
     expect("seam-stand-fold: it stays as tall fails", run(stand_scene(asked="standing, 60%", low=60)), 1, "FAIL asked-down")
     expect("seam-stand-fold: told it is tall while it sits fails", run(stand_scene(asked="standing, 66%")), 1, "FAIL told-low")
     expect("seam-stand-fold: not told it chose fails", run(stand_scene(own="high")), 1, "FAIL told-its-own")
-    expect("seam-stand-fold: another reason fails", run(stand_scene(cause="gone")), 1, "FAIL says-why")
+    expect("seam-stand-fold: another reason fails", run(stand_scene(cause="offline")), 1, "FAIL says-why")
+    expect("seam-stand-fold: folded while its model fails fails", run(stand_scene(folds_while_it_fails=True, cause="unanswered")), 1, "FAIL stands-while-it-fails")
+    expect("seam-stand-fold: asked down while its model fails fails", run(stand_scene(folds_while_it_fails=True)), 1, "FAIL not-while-it-asks")
+    expect("seam-stand-fold: a model that never failed is no case", run(stand_scene(failing=False)), 1, "FAIL case-model-fails")
+    expect("seam-stand-fold: a model that failed once is no case", run(stand_scene(fails_s=5)), 1, "FAIL case-fails-for-long")
+    expect("seam-stand-fold: a stream that was never gone is no case", run(stand_scene(gone=False)), 1, "FAIL case-stream-gone")
     expect("seam-stand-fold: asked down twice fails", run(stand_scene(twice=True)), 1, "FAIL asked-once")
     expect("seam-stand-fold: a fold that failed fails", run(stand_scene(last="failed")), 1, "FAIL nobody-chooses-did")
     expect("seam-stand-fold: asked down before he left fails", run(stand_scene(early=True)), 1, "FAIL not-before-he-left")
