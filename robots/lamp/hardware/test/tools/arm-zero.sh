@@ -30,7 +30,8 @@ import hashlib, json, os, socket, subprocess, time
 
 class Voice:
     """One sentence after the other, the newest next, and nothing ever waits for it. The lamp's voice program says it word for word in
-    its own voice (its say service). Where that does not run, a recording is played if the lamp has one, named by the sentence's SHA-1."""
+    its own voice (its say service), at priority 8: below that it waits a minute after any talk. Where that does not run, a recording
+    is played if the lamp has one, named by the sentence's SHA-1."""
 
     def __init__(self, root, on):
         self.root, self.on, self.next, self.line, self.play, self.said, self.until = root, on, None, None, None, (), 0
@@ -65,7 +66,7 @@ class Voice:
             c = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); c.settimeout(1)
             try:
                 c.connect("%s/run/%s-say/say.sock" % (self.root, name))
-                c.sendall((json.dumps({"skill": "arm-calibrate", "text": " ".join(self.said), "exact": True, "priority": 5, "expires_in_ms": 12000}) + "\n").encode())
+                c.sendall((json.dumps({"skill": "arm-calibrate", "text": " ".join(self.said), "exact": True, "priority": 8, "expires_in_ms": 12000}) + "\n").encode())
                 c.setblocking(False); self.line, self.until = c, time.time() + 25; return
             except OSError:
                 c.close()
@@ -276,7 +277,7 @@ def read(i, addr, n):
 
 
 def write(i, addr, *vals):
-    for _ in range(3):
+    for _ in range(6):
         if ask(i, 3, [addr] + list(vals), 0) is not None:
             return True
     return False
@@ -406,16 +407,18 @@ def by_hand():
         if any(abs(way[i] - rest[i]) > 6 for i in NAME):
             say("Something still moves. Take your hands off the lamp and press Enter again.", "again", why="moving"); voice.say("Something still moves.", HANDS_OFF); continue
         seen.update({i: "%d%s (zero %d)" % (last[i], " for %d" % {**FOLD, 5: REST}[i] if i in (2, 3, 5) else "", zero[i]) for i in NAME})
-        if any(lo[i] < -120 for i in FOLD):
-            leave("the arm did not lie all the way down at the start. Lay it down and run it again.")
-        bad = [i for i in FOLD if abs(way[i]) > FOLDED]                                 # folded twice by hand it lies the same within 77; one tooth of the shaft is 164
-        if bad:
+        # All the way down is the lower of its two rests, at the start and now: of 77 factory calibrations nine in ten hands found it again
+        # within 22 counts, and all but three within 73. One tooth of the shaft is 164, and a hand presses an arm up to 66 lower than it lies.
+        down = {i: min(0, way[i]) for i in FOLD}
+        up = [i for i in FOLD if way[i] - down[i] > FOLDED or way[i] - lo[i] > 120]
+        if up:
             short += 1
-            if short == 3:
-                leave("the %s does not come back to its number: %d at the start, %d now." % (NAME[bad[0]], now[bad[0]], last[bad[0]]))
-            say("The arm does not lie as it did at the start. Lay it all the way down, take your hands off and press Enter again.", "again", why="not_folded")
-            voice.say("My arm does not lie as it did at the start.", "Turn my base and my head straight, and lay my arm all the way down.", HANDS_OFF); continue
-        off = {i: apart(last[i], FOLD[i]) for i in FOLD}; off = {i: v for i, v in off.items() if abs(v) > FOLDED}
+            if short == 5:
+                leave("the %s does not come back to its number: %d at the start, %d now." % (NAME[up[0]], now[up[0]], last[up[0]]))
+            which = "%s %s not all the way down." % (names(up), "is" if len(up) == 1 else "are")
+            say("The arm does not lie as it did at the start: the %s Lay it down, take your hands off and press Enter again." % which, "again", why="not_folded", joint=[NAME[i] for i in up])
+            voice.say("My " + which, "Turn my base and my head straight, and lay my arm all the way down.", HANDS_OFF); continue
+        off = {i: apart(now[i] + down[i], FOLD[i]) for i in FOLD}; off = {i: v for i, v in off.items() if abs(v) > FOLDED}
         for i, (a, b) in ends.items():
             low, high = apart(now[i] + lo[i], a), apart(now[i] + hi[i], b); gap = apart(high, low)
             if abs(gap) > 2 * END[i]:

@@ -241,12 +241,14 @@ CASES = {
     "by hand: nothing off": dict(reads={}, hand=video),
     "by hand: base turned 74 at the start": dict(reads={1: 2099, 2: 1057}, hand=lambda b, e: video(b, e, start={1: 74}, end={1: 74})),
     "by hand: bad line": dict(reads={2: 1057}, fault="bad line", hand=video),
-    "by hand: not folded at the start": dict(reads={2: 1057 + 300}, hand=lambda b, e: video(b, e, start={2: 300}, end={2: 300})),
+    "by hand: not folded at the start, nor at the end": dict(reads={2: 1057 + 300}, hand=lambda b, e: (video(b, e, start={2: 300}, end={2: 300}), time.sleep(5), move(b, 2, -300), e())),
+    "by hand: folded at the end only": dict(reads={2: 1057 + 300}, hand=lambda b, e: video(b, e, start={2: 300}, end={2: 0})),
+    "by hand: nothing off, folded a little less well both times": dict(reads={2: 2067 + 70}, hand=lambda b, e: video(b, e, start={2: 70}, end={2: 75})),
     "by hand: head never moved": dict(reads={2: 1057}, seconds="14", hand=lambda b, e: video(b, e, joints=(3, 2, 1, 4))),
     "by hand: Enter too early, then all": dict(reads={2: 1057}, hand=lambda b, e: (video(b, e, joints=(3, 2)), time.sleep(1), video(b, e, joints=(1, 4, 5)))),
     "by hand: arm not folded at the end": dict(reads={2: 1057}, hand=lambda b, e: (video(b, e, end={2: 400}), time.sleep(5), move(b, 2, 0), e())),
     "by hand: base left to the side": dict(reads={2: 1057}, hand=lambda b, e: (video(b, e, end={1: 700}), time.sleep(5), move(b, 1, 0), e())),
-    "by hand: the shoulder slips": dict(reads={2: 1057}, hand=lambda b, e: (video(b, e, before_enter=lambda b: setattr(b, "slip", 164)), time.sleep(5), e(), time.sleep(5), e())),
+    "by hand: the shoulder slips": dict(reads={2: 1057}, hand=lambda b, e: (video(b, e, before_enter=lambda b: setattr(b, "slip", 164)), [(time.sleep(5), e()) for _ in range(4)])),
     "by hand: the shoulder's number jumps": dict(reads={2: 1057}, hand=lambda b, e: (b.asked.wait(60), time.sleep(1), setattr(b, "slip", 1024), video(b, e))),
     "by hand: base 100 short of its second end": dict(reads={2: 1057}, seconds="16", hand=lambda b, e: ends(b, e, [(3, 1250), (2, 2225), (1, ENDS[1][1]), (1, ENDS[1][0] + 100), (4, ENDS[4][1]), (4, ENDS[4][0]), (5, ENDS[5][1]), (5, ENDS[5][0])])),
     "by hand: base 40 short, and resting there": dict(reads={2: 1057}, hand=lambda b, e: (ends(b, lambda: 0, [(1, ENDS[1][1]), (1, ENDS[1][0] + 40)] + [(1, ENDS[1][0] + 40)] * 3), video(b, e, joints=(3, 2, 4, 5)))),
@@ -301,7 +303,7 @@ r = R["by hand: shoulder a quarter turn off"]; check("calibrating by hand: only 
 r = R["by hand: it speaks"]; words = [h["text"] for h in r["heard"]]
 check("by hand: the lamp says what to do, what is done and what is left, and the end", quarter(r) and words[0] == "My arm is loose now. Hold my head all the time, and move every joint slowly to both ends, until I say that it is done." and any("Still to move: " in w and "base" in w for w in words)
       and "Every joint is done. Turn my base and my head straight, and lay my arm all the way down. Then take your hands off, and press Enter." in words and words[-2:] == ["My arm reads right again. Keep your hands away, I start it now.", "Done. I can move my arm again."], {**r, "out": "\n".join(words)})
-check("by hand: asked word for word, as the say service takes it", all(h["skill"] == "arm-calibrate" and h["exact"] is True and h["priority"] == 5 and 0 < h["expires_in_ms"] <= 3600000 and len(h["text"]) <= 900 and set(h) == {"skill", "text", "exact", "priority", "expires_in_ms"} for h in r["heard"]), r)
+check("by hand: asked word for word, as the say service takes it", all(h["skill"] == "arm-calibrate" and h["exact"] is True and h["priority"] == 8 and 0 < h["expires_in_ms"] <= 3600000 and len(h["text"]) <= 900 and set(h) == {"skill", "text", "exact", "priority", "expires_in_ms"} for h in r["heard"]), r)
 for k in ("muted", "the voice hangs"): check(f"by hand, {k}: silent, and all the same", quarter(R["by hand: " + k]), R["by hand: " + k])
 r = R["by hand: from recordings"]; check("by hand: without a voice program it plays the recordings it has", quarter(r) and r["played"][:2] == ["My arm is loose now.", "Hold my head all the time, and move every joint slowly to both ends, until I say that it is done."] and r["played"][-2:] == ["Done.", "I can move my arm again."] and "Every joint is done." not in r["played"], {**r, "out": "\n".join(r["played"])})
 r = R["one line, with a voice"]; check("the first way stays silent", r["code"] == 0 and r["heard"] == [], r)
@@ -315,7 +317,10 @@ r = R["by hand: bad line"]; check("by hand: a third of the answers lost or chang
 r = R["by hand: Enter too early, then all"]; check("by hand: Enter too early is said, and it goes on", quarter(r) and "not yet. Still to move, to both ends: base, wrist, head" in r["out"], r)
 r = R["by hand: arm not folded at the end"]; check("by hand: the arm has to be folded again at the end", quarter(r) and "does not lie as it did at the start" in r["out"], r)
 r = R["by hand: base left to the side"]; check("by hand: the base has to be straight at the end", quarter(r) and "The base is turned to the side" in r["out"], r)
-for k, why in (("not folded at the start", "did not lie all the way down at the start"), ("head never moved", "the time is up"), ("the shoulder slips", "does not come back to its number"), ("the shoulder's number jumps", "jumped from"), ("a hand still on it", "the time is up")):
+r = R["by hand: not folded at the start, nor at the end"]; check("by hand: an arm that went lower than it lies is not folded, as at the start", quarter(r) and r["out"].count("the shoulder is not all the way down") == 1, r)
+r = R["by hand: folded at the end only"]; check("by hand: how the arm lay at the start is no matter, once it is folded", quarter(r) and "all the way down. Lay it down" not in r["out"], r)
+r = R["by hand: nothing off, folded a little less well both times"]; check("by hand: an arm folded a little less well the second time is not set to that", r["code"] == 10 and r["eeprom"] == [], r)
+for k, why in (("head never moved", "the time is up"), ("the shoulder slips", "does not come back to its number"), ("the shoulder's number jumps", "jumped from"), ("a hand still on it", "the time is up")):
     r = R["by hand: " + k]; check(f"by hand, {k}: nothing changed, it says why, and the arm stays loose", loose(r) and r["code"] == 2 and "Nothing was changed" in r["out"] and why in r["out"], r)
 r = R["by hand: slowly, one end after the other"]; w = r["when"]; at = lambda n, i: w.get("%s: done" % n, {}).get(i, 1e9)
 check("by hand: 'done' is said at the end of the way: base, wrist and head at their second end, the shoulder laid over, the elbow straight", quarter(r) and all(abs(at(NAMES[i], i) - ENDS[i][0]) <= 60 for i in (1, 4, 5)) and at("shoulder", 2) >= 2150 and at("elbow", 3) >= 1200, {**r, "out": r["out"] + repr({n: w.get(n + ": done") for n in NAMES.values()})})
@@ -345,7 +350,7 @@ check("for a program: the lamp speaks of Done in the app, not of Enter or the sc
 r = R["for a program: by hand, nothing off"]; check("for a program: by hand, nothing off", r["code"] == 10 and events(r)[-3:] == ["all_done", "numbers", "nothing_to_do"] and again(r), r)
 r = R["for a program: finish too early"]; check("for a program: finish too early names what is left, and it goes on", put_right(r) and {"event": "again", "why": "not_done", "left": ["base", "wrist", "head"]} in r["bus"].said, r)
 r = R["for a program: not folded, then to the side, then right"]; w = [{k: v for k, v in e.items() if k != "event"} for e in r["bus"].said if e["event"] == "again"]
-check("for a program: not folded and not straight are said, and it goes on", put_right(r) and w == [{"why": "not_folded"}, {"why": "not_straight", "joint": ["base"]}], r)
+check("for a program: not folded and not straight are said, and it goes on", put_right(r) and w == [{"why": "not_folded", "joint": ["shoulder"]}, {"why": "not_straight", "joint": ["base"]}], r)
 for k, code in (("cancel", 2), ("cancel while it looks", 2), ("SIGTERM", 130)):
     r = R["for a program: " + k]; check(f"for a program, {k}: nothing written, the arm stays loose and the body off", held(r) and r["code"] == code and last(r) == {"event": "refused", "why": "cancelled.", "loose": True}, r)
 r = R["for a program: it is gone"]; check("for a program: it is gone with the arm in the hands: no finish, no cancel, and the body stays off when the time is up", held(r) and r["code"] == 2, r)

@@ -65,7 +65,7 @@ One line for each step, in the manner of `wifi.set`: the app starts it with a
 | `done` | `joint`, `left` | "base: done" |
 | `waiting` | `left` | "still to move, to both ends: …" |
 | `all_done` | | "Every joint is done. …" |
-| `again` | `why`: `not_done` (with `left`), `moving`, `not_folded`, `not_straight` (with `joint`, a list) | the owner corrects it and finishes again |
+| `again` | `why`: `not_done` (with `left`), `moving`, `not_folded` and `not_straight` (both with `joint`, a list) | the owner corrects it and finishes again |
 | `set` | `joint`, `was`, `now` | "The shoulder read 1057. It reads 2067 again, …" |
 | `numbers` | `text`: "For support: …" | the same line. Once: after `set`, else just before the last line. Not when it is refused before it has read the arm |
 | `starting` | | "Now the lamp starts its arm." |
@@ -146,10 +146,13 @@ A calibration by hand, as a program reads it:
 
    In counts, 4,096 a turn. The stored width is register 11 less register 9,
    less 40, as the factory stores the ends 20 counts wider than it finds them.
-6. On `finish`: hands off for 3.5 seconds. The shoulder and the elbow must lie
-   within 80 counts of where they lay at the start, and the base and the wrist
-   point straight ahead within 250. If the arm lies otherwise three times, it
-   stops: something slips there, and a number would not repair that.
+6. On `finish`: hands off for 3.5 seconds. Then the arm must lie all the way
+   down. That is the lower of its two rests, at the start and now: the shoulder
+   and the elbow within 80 counts of it, and within 120 of the lowest they went
+   while they were moved. How it lay at the start is no matter otherwise. The
+   base and the wrist must point straight ahead within 250. `again` names the
+   joint that is not down. After five times it stops: something slips there, and
+   a number would not repair that.
 7. Works out what is wrong. The shoulder and the elbow by their folded numbers
    (`--folded-arm` in `lamp.env`), when they are more than 80 counts off. The
    base, the wrist and the head by the middle between their two ends, when that
