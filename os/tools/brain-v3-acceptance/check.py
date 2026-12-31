@@ -583,16 +583,17 @@ def still_says(was, now):
     How the ring looked for an act (`went.looks`, 0.487) comes once that sign is over, and whom a face is plainly not (`unlike`, 0.504) once it was read:
     either may come later, and what was told of it stays.
     That a line was taken for a call before that was settled (`early`, 0.587) comes once, and stays. That it is being read again, and then that
-    this brought nothing (`again`, 0.589), comes in that order; what a second reading did bring is `reads_better`'s."""
+    this brought nothing (`again`, 0.589), comes in that order; what a second reading did bring is `reads_better`'s. What the talk made of a line (`became`, 0.592)
+    comes once as well, and stays."""
     def parts(entry):
         heard = dict(entry.get("heard") or {})
         by = {part: heard.pop(part, None) for part in ("face", "who", "person", "unseen", "seen_by", "not_by")}
         by["number"] = entry.get("face")
         went, others = dict(entry.get("went") or {}), set(entry.get("unlike") or [])
-        later = went.pop("looks", None), others, heard.pop("early", None), heard.pop("again", None)
+        later = went.pop("looks", None), others, heard.pop("early", None), heard.pop("became", None), heard.pop("again", None)
         return {**entry, "heard": heard, "face": None, "went": went, "unlike": None}, by, later
-    (was, had, (looked, others, taken, again)), (now, has, (looks, all_others, takes, rereads)) = parts(was), parts(now)
-    if looked not in (None, looks) or not others <= all_others or taken not in (None, takes):
+    (was, had, (looked, others, taken, made, again)), (now, has, (looks, all_others, takes, makes, rereads)) = parts(was), parts(now)
+    if looked not in (None, looks) or not others <= all_others or taken not in (None, takes) or made not in (None, makes):
         return False
     if again != rereads and (again, rereads) not in ((None, "coming"), (None, "not_read"), ("coming", "not_read")):
         return False
@@ -625,14 +626,14 @@ def tells_its_end(was, now, cuts):
 def takes_its_verdict(was, now, verdicts):
     """Whether `now` is `was` with the word on whom that line was for, as an entry of its own had it: in a full list that entry gives way and the line's says it from
     then on (`one_gives_way`). A line judged twice has two such entries, and each gives way in its turn: a newer word may take the place of an older one, and never the
-    other way round. `verdicts`: what those entries told, by line, the oldest first."""
+    other way round. What the call was (`call`) goes along with it, as that entry had it. `verdicts`: what those entries told, by line, the oldest first."""
     if not (was.get("heard") and now.get("heard")):
         return False
-    word = lambda entry: (entry["heard"].get("called"), entry.get("said_to"), entry.get("to_the_lamp"))
+    word = lambda entry: (entry["heard"].get("called"), entry.get("said_to"), entry.get("to_the_lamp"), entry.get("call"))
     words = verdicts.get(now.get("ref"), [])
     if word(now) not in words or word(was)[0] is not None and word(was) in words[words.index(word(now)):]:
         return False
-    rest = lambda entry: {**{k: v for k, v in entry.items() if k not in ("said_to", "to_the_lamp")}, "heard": {k: v for k, v in entry["heard"].items() if k != "called"}}
+    rest = lambda entry: {**{k: v for k, v in entry.items() if k not in ("said_to", "to_the_lamp", "call")}, "heard": {k: v for k, v in entry["heard"].items() if k != "called"}}
     return still_says(rest(was), rest(now))
 
 
@@ -669,7 +670,7 @@ def happened_once(messages, report):
         for e in entries:
             if e.get("judged") is not None:
                 its = verdicts.setdefault(e.get("ref"), [])
-                if (word := (e["judged"], e.get("said_to"), e.get("to_the_lamp"))) not in its:
+                if (word := (e["judged"], e.get("said_to"), e.get("to_the_lamp"), e.get("call"))) not in its:
                     its.append(word)
         for e in entries:
             before = told.get(e.get("n"), e)
