@@ -3083,6 +3083,9 @@ fn signals_same(a: Option<&WorldSignals>, b: Option<&WorldSignals>) -> bool {
         if let Some(mind) = signals.as_mut().and_then(|signals| signals.mind.as_mut()) {
             mind.at_us = 0;
         }
+        if let Some(voice) = signals.as_mut().and_then(|signals| signals.voice.as_mut()) {
+            voice.at_us = 0;
+        }
         signals
     };
     a == b || without(a) == without(b)

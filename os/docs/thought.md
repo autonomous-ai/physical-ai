@@ -1095,6 +1095,8 @@ from 8 levels of 255 in the mean of its hundred points.
 
 **One list, two numbers** (`list.rs`, [0.592](contract/0.592.md)). What its looks find goes to the world (`look/found`, 0.584) and comes back as an entry of `happened`, like all that happens. The thinking takes each entry once, by its number, as the world tells it, and keeps it until a whole thought was given it; the list itself is full after some two minutes at a desk. `told` in `mind/state` is the last that such a thought was given: a thinking that begins anew goes on from there. What the world takes back (`taken_back`, 0.586) goes here as well, told or not: whoever no longer lets it see what they do has it unseen. Is the world not to be told of a find, the thinking has it all the same. That somebody sat down is told with what the same look found, or one who comes would begin two thoughts.
 
+**The list beside the topics** (`beside.rs`, 0.592). What is still taken from `hearing/line`, `voice/line`, `call/verdict`, `act/progress`, `mind/decision` and `tasks/sign_in` is taken from `world/state` as well, each as the same message, and held against it. What differs stands in the journal by its field, never with a word of what was said. Once nothing differs the topic goes.
+
 **What it noticed** (`Stream::noticed`, 0.162), for the talk: `aware`, the newest step's awareness that said
 anything; `saw`, what it last saw in a picture, and when that was taken; `felt`, the feeling it holds; and `withheld`, the
 newest step that was told of words the record may not have. A wake and a forget end the first three, a forget the last, and

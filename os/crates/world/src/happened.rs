@@ -5,9 +5,10 @@ use crate::speaker::SaidBy;
 use pai_msgs::memory_record::Withheld;
 use pai_msgs::{
     CallKind, CallVerdict, Called, Happened, HappenedAct, HappenedCall, HappenedCut, HappenedFace,
-    HappenedLine, HappenedSaid, HappenedSign, HearingLine, LightSign, LookFound, MindDecision,
-    OwnLine, PutRightWhat, PutsRight, ReadAgain, RobotOutcome, SaidLine, SeenTurned, SignLooks,
-    SignWhat, Went, WorldEventKind, WorldHappened, WorldPerson, WorldPicture,
+    HappenedLine, HappenedSaid, HappenedSign, HearingLine, LightSign, LineBecame, LookFound,
+    MindCause, MindDecision, OwnLine, PutRightWhat, PutsRight, ReadAgain, RobotOutcome, SaidLine,
+    SeenTurned, SignLooks, SignWhat, Went, WorldEventKind, WorldHappened, WorldPerson,
+    WorldPicture,
 };
 use std::collections::VecDeque;
 
@@ -36,6 +37,8 @@ struct Line {
     call: Option<HappenedCall>,
     /// As [`HappenedLine::early`].
     early: Option<CallKind>,
+    /// What the talk made of it.
+    became: Option<LineBecame>,
 }
 
 /// Who said a line as its entry has it, to hold against what is known of it later: the face's id alone, as whose it is comes
@@ -388,6 +391,7 @@ impl List {
             unseen,
             called: known.called,
             early: known.early,
+            became: known.became.clone(),
             ..HappenedLine::of(line)
         };
         self.new.push(Happened {
@@ -564,6 +568,7 @@ impl List {
     /// What `pai-mind` decided: an answer whose words no record may have is told so with them. It is
     /// told before they are heard, and read here in any order.
     pub(crate) fn decision(&mut self, decision: &MindDecision) {
+        self.became(decision);
         let Some(why) = decision.withheld else { return };
         for id in std::iter::once(&decision.cause_id).chain(&decision.says) {
             if self.withheld.len() == LINES_KEPT {
@@ -578,6 +583,35 @@ impl List {
                 // A mark stays, though its name goes from the list in time.
                 let why = why_withheld(&self.withheld, said.answers.as_ref(), ask);
                 said.withheld = said.withheld.or(why);
+            }
+        }
+    }
+
+    /// The lines it was made of say what became of them. Told again as its words are over, it was made long before.
+    fn became(&mut self, decision: &MindDecision) {
+        if decision.cause != MindCause::Line || decision.over.is_some() {
+            return;
+        }
+        let of = || decision.also.iter().chain([&decision.cause_id]);
+        let became = LineBecame {
+            answered: decision.answered(),
+            by_model: decision.model_answered(),
+            together: match decision.also.is_empty() {
+                true => Vec::new(),
+                false => of().cloned().collect(),
+            },
+        };
+        for id in of() {
+            self.line(id).became = Some(became.clone());
+        }
+        for told in self.entries.iter_mut().chain(&mut self.new) {
+            if told
+                .r#ref
+                .as_ref()
+                .is_some_and(|id| of().any(|one| one == id))
+                && let Some(heard) = &mut told.heard
+            {
+                heard.became = Some(became.clone());
             }
         }
     }
@@ -598,6 +632,7 @@ impl List {
             answers: line.answers.clone(),
             cut: line.cut,
             ended: None,
+            source: Some(line.source),
             by: line.by,
             app: line.app.clone(),
             own: line.own,
