@@ -82,7 +82,9 @@ asked, each time they come apart and are the same again (`world/state beside the
 5 s, a skill's faces count for 2 or 3, so their own time is held against that; eyes that say nothing are an unknown desk and no empty one.
 **This changes on purpose once the source is gone:** a face that shows nobody by the eyes' own bar (contract 0.247) is somebody in
 `humans/faces/tracked`, and nobody in the world; and the world keeps somebody it knew a look before, though their face gets unsure as they turn
-away. So the desk is apart for a look or two now and then (some 1 look in 340, 31 December, 13:30), and that is no fault. Not from there: a stop, a hand on the body, and what is muted or shut, which must hold also
+away. So the desk is apart for a look or two now and then (some 1 look in 340, 31 December, 13:30), and that is no fault. The language and how lively the lamp is come
+from the part `me` in the same way, held beside `setup/language` and `character/energy` by the one reader all programs share
+(`pai_ipc::world_parts`). Not from there: a stop, a hand on the body, and what is muted or shut, which must hold also
 while `pai-world` hangs.
 
 Topics a skill can read today: `humans/faces/tracked` (faces, a passing id,
