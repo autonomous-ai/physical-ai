@@ -2684,18 +2684,28 @@ impl Mind {
             let mut said_by = said_by;
             // A care turn and a note keep nothing, whatever becomes of their lines. Of the others, one let go of as said
             // before a forget is not kept where a newer line ended its answer, as before; else it is, as a heard one is.
+            let mut its_own_owed = false;
             if unheard && !line.care && !line.is_note() {
                 said_by.retain(|one| match one.line.as_deref() {
-                    Some(line) if self.owes_its_row(line) => false,
-                    Some(line) => !(ended == quiet::SUPERSEDED && self.was_forgotten(line)),
+                    Some(id) if self.owes_its_row(id) => {
+                        its_own_owed |= id == line.line;
+                        false
+                    }
+                    Some(id) => !(ended == quiet::SUPERSEDED && self.was_forgotten(id)),
                     None => true,
                 });
             }
-            let said = if answer.private_words {
+            let said = if answer.private_words || its_own_owed {
                 ""
             } else {
                 &answer.text
             };
+            // With its own line still owed, the row is the older one's: what was looked up for this line stays with it.
+            let older = its_own_owed.then(|| said_by.last().and_then(|one| one.line.clone()));
+            let older = older.flatten().map(|id| Line {
+                line: id,
+                ..line.clone()
+            });
             let said_by = said_by.into_iter().map(|one| match forgot {
                 true => Spoken {
                     line: None,
@@ -2707,7 +2717,7 @@ impl Mind {
                 },
                 false => one,
             });
-            self.journal(&line, said_by.collect(), said);
+            self.journal(older.as_ref().unwrap_or(&line), said_by.collect(), said);
         }
         if line.care {
             self.waits_for.let_go();

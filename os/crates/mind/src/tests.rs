@@ -21120,7 +21120,7 @@ async fn a_line_owed_its_row_and_let_go_of_by_a_stop_is_kept_then() {
 }
 
 /// "Set a timer for ten minutes, my keys are in the blue folder", answered with the timer and no words, while memory tells of a forget
-/// done before the line began: the line was no part of it, and is kept, as on the chat door (with nobody named for it).
+/// done before the line began: the line was no part of it, and is kept, as on the chat door.
 #[tokio::test]
 async fn a_forget_told_while_a_line_is_answered_leaves_the_line_kept() {
     let turns = vec![
@@ -21167,7 +21167,7 @@ async fn a_forget_told_while_a_line_is_answered_leaves_the_line_kept() {
 }
 
 /// "My keys are in the blue folder", its answer ended by a stop before a word was heard, while memory tells of a forget done since: it
-/// is kept as a line whose answer was heard is, with nobody named for it.
+/// is kept as a line whose answer was heard is.
 #[tokio::test]
 async fn a_line_stopped_while_a_forget_is_told_is_kept() {
     let turns = vec![Turn::says(&["", "", "", "Noted."]).every(Duration::from_millis(100))];
