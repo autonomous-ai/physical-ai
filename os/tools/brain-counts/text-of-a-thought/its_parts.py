@@ -6,6 +6,7 @@
     python3 -B its_parts.py RECORD --day 2026-12-31 --from 08:00 --to 14:30 --said        what the lamp said by itself in that time: how many remarks, how many letters
     python3 -B its_parts.py RECORD --day 2026-12-31 --from 13:30 --to 14:30 --entries     what the entries of the time so far are made of, line by line
     python3 -B its_parts.py RECORD --day 2026-12-31 --from 13:30 --to 14:30 --again       every line of the entries by its opening words, and what the same text told already
+    python3 -B its_parts.py RECORD --day 2026-12-31 --from 13:30 --to 14:30 --pages       how many letters come an hour, and how often the page would be written
     python3 -B its_parts.py --test
 
 RECORD: the folder with `day.*.jsonl`. **They are people's words and stay where they are: this prints numbers and the lamp's own headings, never a word of theirs.**
@@ -224,6 +225,34 @@ def show_again(found, out=sys.stdout):
     print("{:44} {:8.0f} {:7.1f} {:13.0f} {:27.0f}".format("all the others together", *(one / len(found) for one in small)), file=out)
 
 
+def grown(found):
+    """(the letters of entries that the stretch brought, each line once as it came; of these the acts whose words stood in the same text already; the middle of the newest four entries' letters)."""
+    before, came, acts, newest = None, 0, 0, []
+    for _, messages, _ in found:
+        words = "\n".join(words.partition("\n")[2] if words.startswith("Your time so far") else words for _, words in messages[1:-1])
+        words = words.partition("\nYour notes from your last step")[0]
+        lines = collections.Counter(DAY.sub("", line) for line in words.split("\n"))
+        newest.append(sum(len(block) + 1 for block in re.split(r"\n(?=At |Earlier)", words)[-4:]))
+        if before is not None:
+            told = {BARE.sub("", line) for line in before}
+            for line, times in (lines - before).items():
+                # An entry's first line says the time of its last step anew each time: it is one.
+                if line.startswith("  - "):
+                    came += times * (len(line) + 1)
+                    acts += times * (len(line) + 1) if "your act: " in line and BARE.sub("", line) in told else 0
+        before = lines
+    return came, acts, at(newest, .5)
+
+
+def show_pages(found, out=sys.stdout):
+    came, acts, newest = grown(found)
+    hours = (found[-1][0] - found[0][0]) / 3_600_000
+    print(f"{len(found)} thoughts in {hours:.2f} h; {came / hours:.0f} letters of entries come an hour, {acts / hours:.0f} of them acts told already; the newest four entries have {newest}\n\npages an hour, when one is written at so many letters sent and all but the newest four entries go:", file=out)
+    for most in (9_000, 15_000, 24_000):
+        room = max(1, most - newest)
+        print(f"  at {most:6}: {came / hours / room:5.1f}, without those acts {(came - acts) / hours / room:5.1f}", file=out)
+
+
 def show_entries(found, out=sys.stdout):
     all_, lines, blocks, spans = collections.defaultdict(list), collections.defaultdict(list), [], []
     for at_ms, messages, _ in found:
@@ -347,6 +376,14 @@ def test():
     out = io.StringIO()
     show_again([(base, [("system", ""), ("user", twice), ("user", "x")], 0)], out)
     assert "you looked where you had" in out.getvalue() and "secret" not in out.getvalue() and "nod" not in out.getvalue(), out.getvalue()
+    one = "At 09:10 on Monday 28 December 2026:\n  - your act: move nod (did)"
+    more = one + "\nAt 09:12 on Monday 28 December 2026:\n  - your act: move nod (did)\n  - secret"
+    rows = [(base + n * 1_800_000, [("system", ""), ("user", "Your time so far, oldest first:\n" + words + "\nYour notes from your last step: \"x\""), ("user", "x")], 0) for n, words in enumerate((one, more, more[len(one) + 1:]))]
+    act = len("  - your act: move nod (did)\n")
+    assert grown(rows)[:2] == (act + len("  - secret\n"), act), grown(rows)
+    out = io.StringIO()
+    show_pages(rows, out)
+    assert "3 thoughts in 1.00 h; 40 letters" in out.getvalue() and "secret" not in out.getvalue(), out.getvalue()
     own = "At 09:10 on Monday:\n  - you said: \"Hm.\"\nAt 09:12 on Monday:\n  - they said to you: \"x\"\n  - you said: \"y\""
     assert said([(1, [("system", ""), ("user", own), ("user", "")], 0)] * 2) == [len("  - you said: \"Hm.\"")]
     # As the lamp writes it: a part by its name, and one whose part the record hasn't.
@@ -371,6 +408,7 @@ def main():
     args.add_argument("--said", action="store_true")
     args.add_argument("--entries", action="store_true")
     args.add_argument("--again", action="store_true")
+    args.add_argument("--pages", action="store_true")
     args.add_argument("--test", action="store_true")
     args = args.parse_args()
     if args.test:
@@ -381,6 +419,8 @@ def main():
         sys.exit("no whole thought in that stretch")
     if args.entries:
         return show_entries(found)
+    if args.pages:
+        return show_pages(found)
     if args.again:
         return show_again(found)
     if args.said:
