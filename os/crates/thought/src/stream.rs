@@ -1653,31 +1653,6 @@ impl Who {
     pub fn gave_way_to(&self, there: &Self) -> bool {
         self.0.iter().any(|who| !there.has(who)) && there.0.iter().any(|who| !self.has(who))
     }
-
-    /// The same by their names alone. A face has a new number each time it was lost, also by who only looked down and up again, and by that half of the looks at a desk had no
-    /// older picture beside them (30 December).
-    pub(crate) fn gave_way_by_name_to(&self, there: &Self) -> bool {
-        let named = |who: &&[Value; 2]| !who[1].is_null();
-        (self.0.iter().filter(named)).any(|who| !there.has(who))
-            && (there.0.iter().filter(named)).any(|who| !self.has(who))
-    }
-
-    /// Whether one of these has gone and the eyes are sure that somebody who is `there` now isn't them, by the prints of both faces (`happened.entries[].unlike` of `world`), with a
-    /// name or without one. It may come some looks after the face did.
-    pub(crate) fn gave_way_plainly_to(&self, there: &Self, world: &Value) -> bool {
-        let told = world["happened"]["entries"].as_array();
-        let is_none_of = |one: &Value, other: &Value| {
-            !one.is_null()
-                && told.into_iter().flatten().any(|told| {
-                    told["face"]["n"] == *one
-                        && (told["unlike"].as_array()).is_some_and(|others| others.contains(other))
-                })
-        };
-        (self.0.iter().filter(|who| !there.has(who))).any(|gone| {
-            (there.0.iter().filter(|who| !self.has(who)))
-                .any(|new| is_none_of(&new[0], &gone[0]) || is_none_of(&gone[0], &new[0]))
-        })
-    }
 }
 
 /// The bytes' size only: a picture is never printed.

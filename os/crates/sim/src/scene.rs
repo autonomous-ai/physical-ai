@@ -461,6 +461,8 @@ pub enum Act {
     Update(Option<&'static str>),
     /// The base's button pressed for a moment, which is a stop.
     Press,
+    /// A hand takes the base and turns it, as `pai-sim push` does.
+    Push,
     /// One of the lamp's programs killed and started again, as after a fault of its own.
     /// A program killed, and started again after so many seconds.
     Restart(String, u8),
@@ -687,6 +689,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("mute", "") => Act::Mute(true),
             ("unmute", "") => Act::Mute(false),
             ("press", "") => Act::Press,
+            ("push", "") => Act::Push,
             ("restart", rest) => {
                 let (program, gone) = rest.split_once(' ').unwrap_or((rest, "0"));
                 match gone.parse::<u8>() {
@@ -705,7 +708,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("end", "") => Act::End,
             _ => {
                 return Err(bad(
-                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, another looks away, another looks back, another talks UNTIL, another new, blur, blur over, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, pause WORDS, sound UNTIL, laugh UNTIL, phone UNTIL, music UNTIL, knock, touch, pat UNTIL, does drink, does eat, does yawn, does stretch, does celebrate, camera open, camera shut, camera thing, look away, look back, face new, face other, known ID, known nobody, another known ID, another known nobody, photo NAME, print KEY, pass UNTIL, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, press, restart PROGRAM, restart PROGRAM SECONDS, remind AT TEXT and end",
+                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, another looks away, another looks back, another talks UNTIL, another new, blur, blur over, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, pause WORDS, sound UNTIL, laugh UNTIL, phone UNTIL, music UNTIL, knock, touch, pat UNTIL, does drink, does eat, does yawn, does stretch, does celebrate, camera open, camera shut, camera thing, look away, look back, face new, face other, known ID, known nobody, another known ID, another known nobody, photo NAME, print KEY, pass UNTIL, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, press, push, restart PROGRAM, restart PROGRAM SECONDS, remind AT TEXT and end",
                 ));
             }
         };
@@ -2052,6 +2055,11 @@ fn play_paced(
                 Act::Pass(until) => passes_until = Some(*until),
                 Act::Slide(slide) => clock.leave_slide(*slide)?,
                 Act::Press => clock.leave_press(Some(now_us))?,
+                // The servo bus of `pai-sim run` in the same folder takes the file (`Bus::pushed_by`).
+                Act::Push => fs::write(
+                    clock.path.parent().unwrap_or(Path::new(".")).join("push"),
+                    "a hand",
+                )?,
                 Act::Restart(program, gone) => {
                     fs::write(
                         again_path(clock.path.parent().unwrap_or(Path::new(".")), program),
