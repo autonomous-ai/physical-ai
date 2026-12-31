@@ -1602,10 +1602,14 @@ correction does, the old row inactive and linked to the new one; `retire`,
 which makes the old one inactive with nothing new; or `skip`, a duplicate
 that is dropped. An `update` or `retire` changes only an id that night's
 `existing` or `similar` gave for that person; any other id (made up, off
-by one, a row not shown) falls back to add. A kept thing is never retired, and is updated only
-from the person's own records of that day (not the room's, not a guest's
-line filed in their record); otherwise the item is added and the kept
-thing stays. A superseded row is hidden from recall, search and the
+by one, a row not shown) falls back to add, as does an id the item is not
+about (`memory-days.md`, nightly `supersedes`). A kept thing is never
+retired, and is updated only from the person's own records of that day
+(not the room's, not a guest's line filed in their record); otherwise the
+item is added and the kept thing stays. An item that falls back is checked
+as an add, so one saying again what is kept is dropped `restates`. An
+update of a kept thing needs a topic word shared with the item or its cited records
+(`memory-days.md`, nightly `supersedes`, with its known limits). A superseded row is hidden from recall, search and the
 note as any replaced one is, and still listed by a `history` search. Only
 the person's own rows, never the room's, a rules scope's or a guest's; a
 health or money row changes only from words the person asked to keep. A

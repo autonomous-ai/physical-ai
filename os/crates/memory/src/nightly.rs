@@ -57,6 +57,14 @@ pub const PROFILE_BYTES: usize = 2048;
 pub const PROFILE_ADDS_A_NIGHT: u64 = 15;
 /// A plan lives this many days after its latest source.
 pub const PLAN_DAYS: u64 = 14;
+/// Kinds a person has one of at a time (where they live, their work; a
+/// fact's label, `work` a profile kind too): a new one of the same kind may
+/// replace the old in other words or another language ("Works at the city
+/// library." by a Vietnamese line saying they now work at a cafe).
+/// ponytail: a kind is a topic, not a slot ("Visited Da Lat." is a place
+/// too), so a slip within these kinds still replaces; a per-slot key in the
+/// model's answer if that is ever seen.
+const ONE_AT_A_TIME: &[&str] = &["place", "work"];
 /// An end day is at most this many days after its newest source's day.
 pub const WITHIN_DAYS: u32 = 60;
 /// Live nightly items of one person: superseded, closed or expired ones
@@ -1005,6 +1013,7 @@ impl Apply<'_> {
             Err(reason) => return Ok(Err(reason)),
         };
         let mut item = item;
+        let given = item.supersedes;
         if self.settle
             && item
                 .supersedes
@@ -1017,6 +1026,16 @@ impl Apply<'_> {
             && !self.current_of(tx, old, item.kind, item.at)?
         {
             return Ok(Err("supersede"));
+        }
+        // An id the model gives must name the row the item corrects: one
+        // the item is not about is a slip, so the item is added and the old
+        // row stays ("adopted a cat named Mít" replaced "nephew Teo is
+        // learning the violin", Jerry M10, 31 Dec).
+        if let Some(old) = item.supersedes
+            && !self.about_old(tx, old, &item)?
+        {
+            item.supersedes = None;
+            item.retire = false;
         }
         if self.settle
             && let Some(old) = item.supersedes
@@ -1036,7 +1055,47 @@ impl Apply<'_> {
                 Ok(true) => {}
             }
         }
+        // An item that falls back to add is checked as one: a supersede
+        // skipped the check that it says again what is kept.
+        if given.is_some()
+            && item.supersedes.is_none()
+            && let Err(reason) = self.theirs(&item.text, &item.cites, true, None)
+        {
+            return Ok(Err(reason));
+        }
         Ok(Ok(item))
+    }
+
+    /// Whether the item is about the old row `old`, so its `supersedes`
+    /// holds: they share a topic word ([`search::topic_words`]) between the
+    /// old text and the item's text or its records' words; or they are of
+    /// one kind and either it is one a person has one of at a time
+    /// ([`ONE_AT_A_TIME`]) or a record carries a correction cue
+    /// ([`search::corrects`], "moved to", "instead").
+    /// ponytail: a cue is everyday speech ("Actually, we adopted a cat") and
+    /// one shared everyday word ("work", "love") is enough, so such a slip
+    /// still replaces; and a true correction of another kind with neither is
+    /// an add beside the old row. The model's own evidence line checked
+    /// against the old row's quotes if either is seen.
+    fn about_old(&self, tx: &Transaction<'_>, old: u64, item: &Item) -> Result<bool> {
+        let (text, kind): (String, Option<String>) = tx.query_row(
+            "SELECT e.text,json_extract(n.detail,'$.kind') FROM entries e LEFT JOIN nightly_items n ON n.rid=e.rid WHERE e.person=? AND e.id=?",
+            params![self.person.as_str(), old],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        let words = search::topic_words(&text);
+        let quotes = self.quotes(&item.cites);
+        let new: BTreeSet<String> =
+            search::topic_words(&format!("{} {}", item.text, quotes.join(" ")))
+                .into_iter()
+                .collect();
+        let cue = quotes.iter().any(|quote| search::corrects(quote));
+        // A kept thing (settle) has no kind: only a shared word ties it, and
+        // `similar`, the one way it is shown, found it by its words.
+        let same_kind = kind.is_some_and(|kind| {
+            item.detail["kind"] == kind.as_str() && (ONE_AT_A_TIME.contains(&kind.as_str()) || cue)
+        });
+        Ok(words.iter().any(|word| new.contains(word)) || same_kind)
     }
 
     /// Settle's one check on changing an old row (#9682): a health or
@@ -3264,6 +3323,149 @@ mod tests {
     }
 
     #[test]
+    fn a_supersedes_holds_only_for_an_item_about_the_old_row() {
+        // (old said, old fact kind, old claim, new said, new claim, replaced,
+        // the new fact's kind if not the old one's)
+        // The Vietnamese lines are deliberate: a correction in another
+        // language than the old fact's.
+        let cases = [
+            (
+                "I live in Saigon.",
+                "place",
+                "Lives in Saigon.",
+                "I moved to Hanoi.",
+                "Moved to Hanoi.",
+                true,
+                None,
+            ),
+            (
+                "My favourite soup is leek.",
+                "taste",
+                "Favourite soup is leek.",
+                "Mushroom is my favourite now.",
+                "Mushroom is their favourite now.",
+                true,
+                None,
+            ),
+            (
+                "I work at the city library.",
+                "work",
+                "Works at the city library.",
+                "Giờ tôi làm ở quán cà phê.",
+                "Giờ làm ở quán cà phê.",
+                true,
+                None,
+            ),
+            (
+                "My nephew Teo is learning the violin.",
+                "person",
+                "Their nephew Teo is learning the violin.",
+                "Tôi vừa nhận nuôi một chú mèo tên là Mít.",
+                "They just adopted a cat named Mít.",
+                false,
+                None,
+            ),
+            (
+                "I love jazz.",
+                "taste",
+                "Loves jazz.",
+                "I'm into opera instead.",
+                "Into opera.",
+                true,
+                None,
+            ),
+            (
+                "I'm Dominik.",
+                "identity",
+                "Name is Dominik.",
+                "I'm 34 years old.",
+                "Is 34 years old.",
+                false,
+                None,
+            ),
+            // Of another kind than a one-at-a-time old row: not about it.
+            (
+                "I live in Saigon.",
+                "place",
+                "Lives in Saigon.",
+                "I love opera.",
+                "Loves opera.",
+                false,
+                Some("taste"),
+            ),
+            // A one-at-a-time kind ties a move said with no cue.
+            (
+                "I live in Saigon.",
+                "place",
+                "Lives in Saigon.",
+                "Hanoi is home now.",
+                "Home is Hanoi.",
+                true,
+                None,
+            ),
+            // Only the cited line names the old row's word.
+            (
+                "I love jazz.",
+                "taste",
+                "Loves jazz.",
+                "Jazz bores me these days.",
+                "Bored by it these days.",
+                true,
+                None,
+            ),
+        ];
+        for (n, (said, kind, claim, now_said, now_claim, replaced, now_kind)) in
+            cases.into_iter().enumerate()
+        {
+            let mut s = Scratch::new(&format!("about-old-{n}"));
+            let cite = s.say(NOW - DAY_MS, said, "Okay.");
+            let input = s.prepare(NOW - DAY_MS, NOW);
+            let got = s.apply(
+                &input["input"]["job"],
+                json!({"facts":[{"kind":kind,"claim":claim,"cites":[cite]}]}),
+                false,
+                NOW,
+            );
+            let old = got["ids"][0].as_u64().unwrap();
+            let cite = s.say(NOW + 1, now_said, "Okay.");
+            let input = s.prepare(NOW, NOW + 10);
+            let got = s.apply(
+                &input["input"]["job"],
+                json!({"facts":[{"kind":now_kind.unwrap_or(kind),"claim":now_claim,"cites":[cite],"supersedes":old}]}),
+                false,
+                NOW + 20,
+            );
+            assert_eq!(got["accepted"]["fact"], 1, "{now_claim}: {got}");
+            assert_eq!(s.active(old), Some(!replaced), "{now_claim}");
+        }
+    }
+
+    #[test]
+    fn an_unrelated_profile_change_is_counted_as_an_add() {
+        let mut s = Scratch::new("unrelated-line");
+        let said = s.say(NOW - DAY_MS, "My name's Dominik.", "Hi Dominik.");
+        let input = s.prepare(NOW - DAY_MS, NOW);
+        let got = s.apply(
+            &input["input"]["job"],
+            json!({"profile":[{"kind":"identity","text":"Name is Dominik.","cites":[said]}]}),
+            false,
+            NOW,
+        );
+        let old = got["ids"][0].as_u64().unwrap();
+        let tea = s.say(NOW + 1, "I drink green tea every morning.", "Nice.");
+        let input = s.prepare(NOW, NOW + 10);
+        let got = s.apply(
+            &input["input"]["job"],
+            json!({"profile":[{"kind":"taste","text":"Drinks green tea every morning.","cites":[tea],"supersedes":old}]}),
+            false,
+            NOW + 20,
+        );
+        assert_eq!(got["accepted"]["profile"], 1, "{got}");
+        // It went in as an add: a change would have retired the name line.
+        assert_eq!(s.active(old), Some(true), "the name line stays");
+    }
+
+    #[test]
     fn a_plan_expires_after_fourteen_days_and_an_event_after_its_day() {
         let mut s = Scratch::new("expiry");
         let ids = day(&mut s, NOW);
@@ -3626,6 +3828,21 @@ mod tests {
         );
         assert_eq!(got["accepted"]["fact"], 1, "{got}");
         assert_eq!(s.active(old), Some(false));
+        // A retire that falls back to add is checked as one: saying the
+        // kept thing again is dropped, not added beside it.
+        let mut s = Scratch::new("settle-kept-again");
+        let (old, said) = apprentices(&mut s);
+        let input = settle_prepare(&mut s, NOW - DAY_MS, NOW, true);
+        let got = settle_apply(
+            &mut s,
+            &input,
+            json!({"facts":[{"kind":"work","claim":"My apprentice is Hoa.","cites":[said],
+                "settle":"retire","supersedes":old}]}),
+            true,
+            NOW + 10,
+        );
+        assert_eq!(got["reasons"], json!({"restates":1}), "{got}");
+        assert_eq!(s.active(old), Some(true));
     }
 
     #[test]

@@ -2281,7 +2281,26 @@ optional `supersedes`. `pattern`: a line (300 B), at least 2 cites on at
 least 2 local days. `ahead`: `plan` or `event`, a line, `until` or none.
 `feeling`: the person's own stated feeling (200 B), citing the batch's
 records. Code copies each cited record's words (`heard`, or a kept thing's
-text) into the item's `quotes`; the model writes none.
+text) into the item's `quotes`; the model writes none. A fact's or profile
+line's `supersedes` holds only when the item is about the old row: they
+share a topic word (`search::topic_words`, between the old text and the
+item's text or its cited records' words), or they are of one kind and
+either it is one a person has one of at a time (`nightly::ONE_AT_A_TIME`:
+the fact labels `place` and `work`, and the profile kind `work`) or a cited
+record carries a correction cue (`search::corrects`: "moved to",
+"instead", "chuyển sang", ...); a kept thing (settle) has no kind, so only
+a shared word ties it (`similar`, the one way it is shown, finds it by its
+words). So a move or a new job, in any words or language, and a taste
+change sharing a word or said with a cue still replace the old row. Otherwise the id is a slip:
+the item, checked as an add (`restates` included), is added and the old
+row stays ("just adopted a cat named Mít" replaced "nephew Teo is learning
+the violin", Jerry M10 31 Dec), and a profile line so added counts as an
+add. Known limits, both ways: a kind is a topic, not a slot, a cue is
+everyday speech, and one shared everyday word ("work", "live", "love") is
+enough, so a slip within `place` or `work`, a same-kind slip said with
+"actually", or one sharing such a word still replaces; and a true
+correction of another kind with no shared word and no cue ("Loves jazz."
+by "I'm into opera.") is added beside the old row, both current.
 
 **Storage.** Each item is an `entries` row, `kind='observation'` with
 `category` its kind, so search, `sources`, `replacements`, `origins`,
@@ -2363,7 +2382,7 @@ its id takes the lines that said so, as it does with a person's own.
 Tests: `nightly::tests` (each kind accepted, every drop reason, the
 privacy rule in English and Vietnamese, a known person's own records only,
 forget cascades, a forget during a pass, the quarter cap and its floor of
-one line, plan and event expiry, fading and giving way at the cap (a kept thing's never), supersession history and search/recall, patterns needing two days
+one line, plan and event expiry, fading and giving way at the cap (a kept thing's never), supersession history (an id the item is not about is an add) and search/recall, patterns needing two days
 and the off switches, the input bounds, answers without `nightly`
 unchanged, and forget marks: El's scene, a line after the forget, another
 person and a day of weeks before, a mark during a pass, every forget's
