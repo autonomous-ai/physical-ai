@@ -650,6 +650,22 @@ impl Pages {
         Ok(days)
     }
 
+    /// The newest page before the day of `now_unix_ms`, where none of `week` is one: the last day it has written down, however long ago.
+    pub fn before(&self, week: &[WeekDay], now_unix_ms: u64) -> io::Result<Option<WeekDay>> {
+        if !week.is_empty() {
+            return Ok(None);
+        }
+        let day = self.newest_before(self.local.day(now_unix_ms))?;
+        let page = day.map(|day| {
+            let text = read_page(&self.day_file(&day))?;
+            let text = memory_page::newest_within(&text, memory_told::WEEK_BYTES);
+            Ok::<_, io::Error>(WeekDay { day, text })
+        });
+        Ok(page
+            .transpose()?
+            .filter(|page| !page.text.trim().is_empty()))
+    }
+
     /// Everybody who has a page, by the name it is kept under.
     pub fn people(&self) -> io::Result<Vec<String>> {
         let mut found = Vec::new();

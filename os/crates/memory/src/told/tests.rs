@@ -210,6 +210,14 @@ fn today_and_the_week_are_said_once_a_change_and_turn_with_the_day() {
         ["2026-12-22"],
         "seven days back, no more"
     );
+    assert!(week(&lamp).earlier.is_none());
+    // Nobody was there for longer than that: the last day it has is told all the same, and which it was.
+    lamp.tell(NOW + 20 * DAY_MS);
+    let long_after = week(&lamp);
+    assert!(long_after.days.is_empty());
+    let last = long_after.earlier.unwrap();
+    assert_eq!(last.day, "2026-12-22");
+    assert!(last.text.ends_with("the first coffee\n"), "{}", last.text);
 }
 
 /// The night's writing that fails once is still to tell: else the talk has the old day's page until
@@ -251,6 +259,7 @@ fn a_long_week_keeps_its_newest_days() {
         }
     }
     let week = MemoryWeek {
+        earlier: None,
         days: lamp.pages.week(NOW).unwrap(),
         forgot: lamp.pages.forgot(),
     };

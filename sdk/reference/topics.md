@@ -4216,6 +4216,7 @@ Fields of `MemoryWeek` (`crates/msgs/src/memory_told.rs`):
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
 | `days` | list of object, see [`WeekDay`](#type-weekday) | — | — |
+| `earlier` | object, see [`WeekDay`](#type-weekday) (may be absent) | — | With none of those days: the newest page from before them, however long ago (contract 0.609), as behind a holiday. |
 | `forgot` | string | — | The newest forget's mark, as `crate::MemoryPages` has it: this was said after that forget and is without what went. |
 
 Example values (made up from the type, not from a lamp):
@@ -4228,6 +4229,10 @@ Example values (made up from the type, not from a lamp):
       "text": "example"
     }
   ],
+  "earlier": {
+    "day": "example",
+    "text": "example"
+  },
   "forgot": "example"
 }
 ```
