@@ -15,12 +15,11 @@ use std::sync::Mutex;
 /// Each fact, by the name it has in the journal.
 pub const FACES: &str = "the faces, for reading aloud";
 pub const DESK: &str = "the desk, in a rest";
-pub const VOICE: &str = "the voice";
 pub const VOICE_AT_REST: &str = "the voice, in a rest";
 pub const WAKES: &str = "a wake-up call is due";
 pub const BODY: &str = "why the body can't move";
 pub const QUIET: &str = "the quiet hours";
-const ALL: [&str; 7] = [FACES, DESK, VOICE, VOICE_AT_REST, WAKES, BODY, QUIET];
+const ALL: [&str; 6] = [FACES, DESK, VOICE_AT_REST, WAKES, BODY, QUIET];
 
 /// The picture, and how old it is.
 pub struct Now {
@@ -334,7 +333,7 @@ mod tests {
         let all = BTreeMap::from([(DESK, desk)]);
         let words = in_words(&all);
         assert!(
-            words.contains("the desk, in a rest: asked 6, not the same 2, no world/state 1; the voice: never asked"),
+            words.contains("the desk, in a rest: asked 6, not the same 2, no world/state 1; the voice, in a rest: never asked"),
             "{words}"
         );
     }

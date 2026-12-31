@@ -7328,12 +7328,14 @@ fn voice_listening(bus: &Bus) -> bool {
 
 /// What the voice is at, said within 3 s: speaking also while it holds the rest of its line.
 fn voice_now(bus: &Bus) -> Option<Voice> {
-    let said = said_lately::<VoiceState>(bus, VoiceState::TOPIC);
-    let said = said.map(|now| now.with_what_it_holds());
-    let world = facts::world(bus);
-    facts::beside(facts::VOICE, said, world.as_ref(), |world| {
-        facts::voice(world, clock::now_us(), 3_001_000)
-    })
+    facts::by_world(
+        bus,
+        |world| facts::voice(world, clock::now_us(), 3_001_000),
+        || {
+            let said = said_lately::<VoiceState>(bus, VoiceState::TOPIC)?;
+            Some(said.with_what_it_holds())
+        },
+    )
 }
 
 /// Waits for the end of the move `sent`, for the run's next. Why the next is not asked: that one
