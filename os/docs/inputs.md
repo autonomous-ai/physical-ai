@@ -1,0 +1,136 @@
+# What each program takes in beside `world/state`
+
+<!-- made by os/tools/program-pages/inputs.py from the code and inputs.tsv, not by hand -->
+
+`world/state` is what the lamp knows of now, and `happened` in it is what came to pass, each thing once and with its number ([world.md](world.md)). A program is to take from there what is so. This page has, by the code, who still goes round it. A topic is **taken twice** when `pai-world` reads it too, and the program doesn't say it itself. That alone doesn't say that all of it is in `world/state`: what is still missing there stands beside it.
+
+A new one that is taken twice turns the check red (`inputs.py --check`), and so does a line of [`inputs.tsv`](../../os/tools/program-pages/inputs.tsv) whose topic isn't read any more. Whoever does need one more says there why.
+
+| Program | Topics it reads | Reads the world | Taken twice, to be mended | Taken twice on purpose |
+|---|---|---|---|---|
+| `pai-mind` | 48 | yes | 14 | 8 |
+| `pai-skills` | 34 | yes | 11 | 5 |
+| `pai-act` | 34 | yes | 11 | 3 |
+| `pai-cloud` | 21 | – | 11 | 1 |
+| `pai-light` | 25 | yes | 9 | 3 |
+| `pai-thought` | 26 | yes | 8 | 3 |
+| `pai-control` | 19 | yes | 6 | 1 |
+| `pai-seen` | 10 | yes | 5 | 2 |
+| `pai-body` | 19 | yes | 3 | 3 |
+| `pai-expression` | 15 | yes | 3 | 1 |
+| `pai-eyes` | 10 | yes | 3 | 1 |
+| `pai-tasks` | 7 | yes | 2 | 2 |
+| `pai-ears` | 4 | – | 2 | 1 |
+| `pai-setup` | 7 | yes | 2 | 1 |
+| `pai-posture` | 5 | – | 2 | 0 |
+| `pai-memory` | 2 | yes | 1 | 0 |
+| `pai-selftest` | 15 | – | 0 | 10 |
+| `pai-gate` | 14 | – | 0 | 9 |
+| `pai-name` | 13 | – | 0 | 7 |
+| `pai-hear` | 13 | yes | 0 | 6 |
+| `pai-speak` | 10 | yes | 0 | 6 |
+| `pai-stop` | 9 | – | 0 | 4 |
+| `pai-controls` | 3 | – | 0 | 3 |
+| `pai-keeper` | 2 | – | 0 | 2 |
+| `pai-learn` | 2 | yes | 0 | 1 |
+| `pai-npu` | 3 | – | 0 | 1 |
+| `pai-same-voice` | 1 | – | 0 | 1 |
+| `pai-sound` | 6 | – | 0 | 1 |
+| `pai-air` | 1 | – | 0 | 0 |
+| `pai-attention` | 1 | yes | 0 | 0 |
+| `pai-bus` | 1 | – | 0 | 0 |
+| `pai-health` | 4 | – | 0 | 0 |
+| `pai-schedule` | 1 | – | 0 | 0 |
+| **all** |  |  | **93** | **86** |
+
+Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-apps-manage`, `lamp-update`, `pai-bridge`.
+
+## Taken twice, to be mended
+
+| What becomes of it | Program | Topics |
+|---|---|---|
+| a fact: to be taken from `world/state` | `pai-act` | `body/now` `body/posture` `call/verdict` `hearing/line` `light/show` `light/state` `schedule/due` `tasks/progress` `voice/line` `voice/now` |
+|  | `pai-body` | `call/verdict` `controls/touch_state` `voice/state` |
+|  | `pai-cloud` | `air/state` `call/verdict` `gate/muted` `hearing/line` `light/state` `robot/health` `setup/meeting` `speaker/played` `update/status` |
+|  | `pai-control` | `hearing/line` `tasks/progress` `tasks/status` `voice/line` |
+|  | `pai-ears` | `speaker/played` `voice/state` |
+|  | `pai-expression` | `speaker/played` `voice/now` `voice/state` |
+|  | `pai-eyes` | `hearing/turn` `update/status` `voice/state` |
+|  | `pai-light` | `controls/pet` `controls/touch_state` `expression/state` `hearing/turn` `humans/faces/tracked` `speaker/played` `update/status` `voice/now` `voice/state` |
+|  | `pai-memory` | `hearing/line` |
+|  | `pai-mind` | `act/request` `body/posture` `call/verdict` `hearing/heard` `hearing/line` `hearing/turn` `schedule/due` `speaker/played` `talk/state` `tasks/progress` `voice/line` `voice/now` `voice/state` |
+|  | `pai-posture` | `body/hand` `body/now` |
+|  | `pai-seen` | `expression/state` `humans/faces/tracked` `room/activity` `room/presence` `room/stood_up` |
+|  | `pai-setup` | `voice/line` `voice/state` |
+|  | `pai-skills` | `body/hand` `body/now` `expression/state` `hearing/line` `humans/faces/tracked` `light/show` `light/state` `robot/health` `room/presence` `schedule/due` `voice/state` |
+|  | `pai-tasks` | `call/verdict` `schedule/due` |
+|  | `pai-thought` | `act/request` `call/verdict` `hearing/line` `tasks/progress` `tasks/sign_in` `voice/line` |
+| a fact; `world/state` has no place for it yet | `pai-act` | `mind/decision` |
+|  | `pai-cloud` | `mind/decision` |
+|  | `pai-control` | `mind/decision` |
+|  | `pai-thought` | `mind/decision` |
+| a fact in `world/state`, and an answer for whoever asked for the act: which of the two is still to be said | `pai-cloud` | `act/progress` |
+|  | `pai-control` | `act/progress` |
+|  | `pai-mind` | `act/progress` |
+|  | `pai-thought` | `act/progress` |
+
+## Taken twice on purpose
+
+| Why it stays | Program | Topics |
+|---|---|---|
+| an order: it is asked to do it | `pai-act` | `act/request` |
+|  | `pai-body` | `act/request` |
+|  | `pai-controls` | `act/request` |
+|  | `pai-light` | `act/request` |
+|  | `pai-skills` | `act/request` |
+|  | `pai-speak` | `act/request` |
+| a permission: it comes from whoever has the say, and runs out by itself | `pai-act` | `gate/hold` |
+|  | `pai-body` | `gate/hold` `gate/muted` |
+|  | `pai-cloud` | `gate/senses` |
+|  | `pai-control` | `gate/muted` |
+|  | `pai-controls` | `gate/muted` |
+|  | `pai-ears` | `gate/senses` |
+|  | `pai-expression` | `gate/senses` |
+|  | `pai-eyes` | `gate/senses` |
+|  | `pai-hear` | `gate/senses` |
+|  | `pai-learn` | `gate/senses` |
+|  | `pai-light` | `gate/hold` `gate/senses` |
+|  | `pai-mind` | `consent/state` `gate/hold` `gate/senses` |
+|  | `pai-npu` | `gate/senses` |
+|  | `pai-same-voice` | `gate/senses` |
+|  | `pai-seen` | `gate/senses` |
+|  | `pai-skills` | `consent/state` `gate/hold` `gate/muted` `gate/senses` |
+|  | `pai-sound` | `gate/senses` |
+|  | `pai-speak` | `gate/hold` |
+|  | `pai-thought` | `gate/senses` |
+| a reflex: a stop, a touch and its name have to work while `pai-world` hangs or begins anew | `pai-act` | `name/heard` |
+|  | `pai-gate` | `controls/touch` `name/heard` `stop/heard` |
+|  | `pai-hear` | `name/heard` `stop/heard` |
+|  | `pai-mind` | `controls/touch` `name/heard` `stop/heard` |
+| the world gets its facts from it: round the world it would be a circle | `pai-controls` | `body/hand` |
+|  | `pai-gate` | `call/open` `call/verdict` `controls/state` `hearing/heard` `hearing/turn` `voice/state` |
+| the order of a talk, in tenths of a second, in front of the world | `pai-hear` | `call/verdict` `speaker/played` `voice/now` |
+|  | `pai-name` | `body/now` `body/posture` `call/verdict` `hearing/line` `speaker/played` `voice/line` `voice/state` |
+|  | `pai-speak` | `call/verdict` `hearing/turn` `mind/decision` `speaker/played` |
+|  | `pai-stop` | `body/now` `body/posture` `voice/line` `voice/state` |
+| it tests or sets up the part itself: through the world it would test the world | `pai-keeper` | `robot/health` `voice/state` |
+|  | `pai-selftest` | `body/hand` `controls/state` `controls/touch_state` `gate/muted` `humans/faces/tracked` `light/command` `light/drawn` `light/state` `robot/health` `voice/state` |
+|  | `pai-setup` | `controls/touch` |
+| an order: a forget waits for nobody, and isn't lost with `pai-world` | `pai-mind` | `memory/forgot` `memory/forgot_one` |
+|  | `pai-seen` | `memory/forgot` |
+|  | `pai-tasks` | `memory/forgot` `memory/forgot_one` |
+|  | `pai-thought` | `memory/forgot` `memory/forgot_one` |
+
+## Not in `world/state`: what the thinking and the talk take beside it
+
+| What it is | Program | Topics |
+|---|---|---|
+| what is so now, and not in `world/state` yet | `pai-mind` | `act/holds/tasks` `act/now` `body/lease` `hearing/word` `relay/near` `robot/online` `robot/pause` `voice/care` `voice/saying` |
+|  | `pai-thought` | `act/holds/tasks` `act/now` `body/gaze_command` `body/joint_states` |
+| what the lamp can do: the list stays with whoever keeps it | `pai-mind` | `act/library` `apps/called` `apps/help` `apps/took` `apps/tools` `apps/triggers` `control/skills_waiting` `skills/changed` `skills/events` |
+| a permission: it comes from whoever has the say | `pai-mind` | `gate/may_say` |
+| what the lamp remembers: the pages stay with `pai-memory` | `pai-mind` | `memory/ahead` `memory/pages` `memory/people/<person>` `memory/today` `memory/week` |
+|  | `pai-thought` | `memory/ahead` `memory/pages` `memory/people/<person>` `memory/week` |
+| what is so now: `world/state` says nothing yet of whether the lamp is online | `pai-thought` | `robot/online` |
+| what the lamp is, as it was set up | `pai-thought` | `setup/character` `setup/language` |
+| what the lamp can do: the list stays with `pai-skills` | `pai-thought` | `skills/changed` |

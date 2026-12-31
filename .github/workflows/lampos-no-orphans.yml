@@ -16,6 +16,8 @@ on:
       - 'os/crates/**'
       - 'os/deploy/package-binaries.json'
       - 'os/tools/no-orphans/**'
+      - 'os/tools/program-pages/**'
+      - 'os/docs/inputs.md'
       - 'skills/*/skill.toml'
       - 'sdk/python/src/pai/catalog.json'
       - 'sdk/js/src/catalog.json'
@@ -29,6 +31,8 @@ on:
       - 'os/crates/**'
       - 'os/deploy/package-binaries.json'
       - 'os/tools/no-orphans/**'
+      - 'os/tools/program-pages/**'
+      - 'os/docs/inputs.md'
       - 'skills/*/skill.toml'
       - 'sdk/python/src/pai/catalog.json'
       - 'sdk/js/src/catalog.json'
@@ -64,12 +68,15 @@ jobs:
         run: |
           python3 -B -I os/tools/no-orphans/orphans-test.py
           python3 -B -I os/tools/no-orphans/writers-test.py
+          python3 -B -I os/tools/program-pages/inputs-test.py
       - name: every offered topic and released field has a writer
         run: python3 -B os/tools/no-orphans/writers.py
       - name: the report
         run: |
           python3 -B os/tools/no-orphans/orphans.py --json "$RUNNER_TEMP/head.json" --markdown "$RUNNER_TEMP/report.md"
           cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: every program takes what is so from world/state (os/docs/inputs.md)
+        run: python3 -B -I os/tools/program-pages/inputs.py --check --scan "$RUNNER_TEMP/head.json"
       - name: the change against its base
         if: github.event_name == 'pull_request'
         env:

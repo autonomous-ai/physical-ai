@@ -1,0 +1,219 @@
+# What each program takes in beside world/state, a line each: program, topic, kind, words (inputs.py makes os/docs/inputs.md of it).
+# What is so comes from the world. What somebody may, must or must stop comes from whoever has the say (Welcome on #13331, 31 December).
+# open: a fact that pai-world reads too; the second way is to go. kept: it stays, with why. beside, for the thinking and the talk alone:
+# pai-world doesn't read it, with what it is. A line whose topic isn't read any more is to go.
+pai-act	act/request	kept	an order: it is asked to do it
+pai-act	body/now	open	a fact: to be taken from `world/state`
+pai-act	body/posture	open	a fact: to be taken from `world/state`
+pai-act	call/verdict	open	a fact: to be taken from `world/state`
+pai-act	gate/hold	kept	a permission: it comes from whoever has the say, and runs out by itself
+pai-act	hearing/line	open	a fact: to be taken from `world/state`
+pai-act	light/show	open	a fact: to be taken from `world/state`
+pai-act	light/state	open	a fact: to be taken from `world/state`
+pai-act	mind/decision	open	a fact; `world/state` has no place for it yet
+pai-act	name/heard	kept	a reflex: a stop, a touch and its name have to work while `pai-world` hangs or begins anew
+pai-act	schedule/due	open	a fact: to be taken from `world/state`
+pai-act	tasks/progress	open	a fact: to be taken from `world/state`
+pai-act	voice/line	open	a fact: to be taken from `world/state`
+pai-act	voice/now	open	a fact: to be taken from `world/state`
+pai-body	act/request	kept	an order: it is asked to do it
+pai-body	call/verdict	open	a fact: to be taken from `world/state`
+pai-body	controls/touch_state	open	a fact: to be taken from `world/state`
+pai-body	gate/hold	kept	a permission: it comes from whoever has the say, and runs out by itself
+pai-body	gate/muted	kept	a permission: it comes from whoever has the say, and runs out by itself
+pai-body	voice/state	open	a fact: to be taken from `world/state`
+pai-cloud	act/progress	open	a fact in `world/state`, and an answer for whoever asked for the act: which of the two is still to be said
+pai-cloud	air/state	open	a fact: to be taken from `world/state`
+pai-cloud	call/verdict	open	a fact: to be taken from `world/state`
+pai-cloud	gate/muted	open	a fact: to be taken from `world/state`
+pai-cloud	gate/senses	kept	a permission: it comes from whoever has the say, and runs out by itself
+pai-cloud	hearing/line	open	a fact: to be taken from `world/state`
+pai-cloud	light/state	open	a fact: to be taken from `world/state`
+pai-cloud	mind/decision	open	a fact; `world/state` has no place for it yet
+pai-cloud	robot/health	open	a fact: to be taken from `world/state`
+pai-cloud	setup/meeting	open	a fact: to be taken from `world/state`
+pai-cloud	speaker/played	open	a fact: to be taken from `world/state`
+pai-cloud	update/status	open	a fact: to be taken from `world/state`
+pai-control	act/progress	open	a fact in `world/state`, and an answer for whoever asked for the act: which of the two is still to be said
+pai-control	gate/muted	kept	a permission: it comes from whoever has the say, and runs out by itself
+pai-control	hearing/line	open	a fact: to be taken from `world/state`
+pai-control	mind/decision	open	a fact; `world/state` has no place for it yet
+pai-control	tasks/progress	open	a fact: to be taken from `world/state`
+pai-control	tasks/status	open	a fact: to be taken from `world/state`
+pai-control	voice/line	open	a fact: to be taken from `world/state`
+pai-controls	act/request	kept	an order: it is asked to do it
+pai-controls	body/hand	kept	the world gets its facts from it: round the world it would be a circle
+pai-controls	gate/muted	kept	a permission: it comes from whoever has the say, and runs out by itself
+pai-ears	gate/senses	kept	a permission: it comes from whoever has the say, and runs out by itself
+pai-ears	speaker/played	open	a fact: to be taken from `world/state`
+pai-ears	voice/state	open	a fact: to be taken from `world/state`
+pai-expression	gate/senses	kept	a permission: it comes from whoever has the say, and runs out by itself
+pai-expression	speaker/played	open	a fact: to be taken from `world/state`
+pai-expression	voice/now	open	a fact: to be taken from `world/state`
+pai-expression	voice/state	open	a fact: to be taken from `world/state`
+pai-eyes	gate/senses	kept	a permission: it comes from whoever has the say, and runs out by itself
+pai-eyes	hearing/turn	open	a fact: to be taken from `world/state`
+pai-eyes	update/status	open	a fact: to be taken from `world/state`
+pai-eyes	voice/state	open	a fact: to be taken from `world/state`
+pai-gate	call/open	kept	the world gets its facts from it: round the world it would be a circle
+pai-gate	call/verdict	kept	the world gets its facts from it: round the world it would be a circle
+pai-gate	controls/state	kept	the world gets its facts from it: round the world it would be a circle
+pai-gate	controls/touch	kept	a reflex: a stop, a touch and its name have to work while `pai-world` hangs or begins anew
+pai-gate	hearing/heard	kept	the world gets its facts from it: round the world it would be a circle
+pai-gate	hearing/turn	kept	the world gets its facts from it: round the world it would be a circle
+pai-gate	name/heard	kept	a reflex: a stop, a touch and its name have to work while `pai-world` hangs or begins anew
+pai-gate	stop/heard	kept	a reflex: a stop, a touch and its name have to work while `pai-world` hangs or begins anew
+pai-gate	voice/state	kept	the world gets its facts from it: round the world it would be a circle
+pai-hear	call/verdict	kept	the order of a talk, in tenths of a second, in front of the world
+pai-hear	gate/senses	kept	a permission: it comes from whoever has the say, and runs out by itself
+pai-hear	name/heard	kept	a reflex: a stop, a touch and its name have to work while `pai-world` hangs or begins anew
+pai-hear	speaker/played	kept	the order of a talk, in tenths of a second, in front of the world
+pai-hear	stop/heard	kept	a reflex: a stop, a touch and its name have to work while `pai-world` hangs or begins anew
+pai-hear	voice/now	kept	the order of a talk, in tenths of a second, in front of the world
+pai-keeper	robot/health	kept	it tests or sets up the part itself: through the world it would test the world
+pai-keeper	voice/state	kept	it tests or sets up the part itself: through the world it would test the world
+pai-learn	gate/senses	kept	a permission: it comes from whoever has the say, and runs out by itself
+pai-light	act/request	kept	an order: it is asked to do it
+pai-light	controls/pet	open	a fact: to be taken from `world/state`
+pai-light	controls/touch_state	open	a fact: to be taken from `world/state`
+pai-light	expression/state	open	a fact: to be taken from `world/state`
+pai-light	gate/hold	kept	a permission: it comes from whoever has the say, and runs out by itself
+pai-light	gate/senses	kept	a permission: it comes from whoever has the say, and runs out by itself
+pai-light	hearing/turn	open	a fact: to be taken from `world/state`
+pai-light	humans/faces/tracked	open	a fact: to be taken from `world/state`
+pai-light	speaker/played	open	a fact: to be taken from `world/state`
+pai-light	update/status	open	a fact: to be taken from `world/state`
+pai-light	voice/now	open	a fact: to be taken from `world/state`
+pai-light	voice/state	open	a fact: to be taken from `world/state`
+pai-memory	hearing/line	open	a fact: to be taken from `world/state`
+pai-mind	act/holds/tasks	beside	what is so now, and not in `world/state` yet
+pai-mind	act/library	beside	what the lamp can do: the list stays with whoever keeps it
+pai-mind	act/now	beside	what is so now, and not in `world/state` yet
+pai-mind	act/progress	open	a fact in `world/state`, and an answer for whoever asked for the act: which of the two is still to be said
+pai-mind	act/request	open	a fact: to be taken from `world/state`
+pai-mind	apps/called	beside	what the lamp can do: the list stays with whoever keeps it
+pai-mind	apps/help	beside	what the lamp can do: the list stays with whoever keeps it
+pai-mind	apps/took	beside	what the lamp can do: the list stays with whoever keeps it
+pai-mind	apps/tools	beside	what the lamp can do: the list stays with whoever keeps it
+pai-mind	apps/triggers	beside	what the lamp can do: the list stays with whoever keeps it
+pai-mind	body/lease	beside	what is so now, and not in `world/state` yet
+pai-mind	body/posture	open	a fact: to be taken from `world/state`
+pai-mind	call/verdict	open	a fact: to be taken from `world/state`
+pai-mind	consent/state	kept	a permission: it comes from whoever has the say, and runs out by itself
+pai-mind	control/skills_waiting	beside	what the lamp can do: the list stays with whoever keeps it
+pai-mind	controls/touch	kept	a reflex: a stop, a touch and its name have to work while `pai-world` hangs or begins anew
+pai-mind	gate/hold	kept	a permission: it comes from whoever has the say, and runs out by itself
+pai-mind	gate/may_say	beside	a permission: it comes from whoever has the say
+pai-mind	gate/senses	kept	a permission: it comes from whoever has the say, and runs out by itself
+pai-mind	hearing/heard	open	a fact: to be taken from `world/state`
+pai-mind	hearing/line	open	a fact: to be taken from `world/state`
+pai-mind	hearing/turn	open	a fact: to be taken from `world/state`
+pai-mind	hearing/word	beside	what is so now, and not in `world/state` yet
+pai-mind	memory/ahead	beside	what the lamp remembers: the pages stay with `pai-memory`
+pai-mind	memory/forgot	kept	an order: a forget waits for nobody, and isn't lost with `pai-world`
+pai-mind	memory/forgot_one	kept	an order: a forget waits for nobody, and isn't lost with `pai-world`
+pai-mind	memory/pages	beside	what the lamp remembers: the pages stay with `pai-memory`
+pai-mind	memory/people/<person>	beside	what the lamp remembers: the pages stay with `pai-memory`
+pai-mind	memory/today	beside	what the lamp remembers: the pages stay with `pai-memory`
+pai-mind	memory/week	beside	what the lamp remembers: the pages stay with `pai-memory`
+pai-mind	name/heard	kept	a reflex: a stop, a touch and its name have to work while `pai-world` hangs or begins anew
+pai-mind	relay/near	beside	what is so now, and not in `world/state` yet
+pai-mind	robot/online	beside	what is so now, and not in `world/state` yet
+pai-mind	robot/pause	beside	what is so now, and not in `world/state` yet
+pai-mind	schedule/due	open	a fact: to be taken from `world/state`
+pai-mind	skills/changed	beside	what the lamp can do: the list stays with whoever keeps it
+pai-mind	skills/events	beside	what the lamp can do: the list stays with whoever keeps it
+pai-mind	speaker/played	open	a fact: to be taken from `world/state`
+pai-mind	stop/heard	kept	a reflex: a stop, a touch and its name have to work while `pai-world` hangs or begins anew
+pai-mind	talk/state	open	a fact: to be taken from `world/state`
+pai-mind	tasks/progress	open	a fact: to be taken from `world/state`
+pai-mind	voice/care	beside	what is so now, and not in `world/state` yet
+pai-mind	voice/line	open	a fact: to be taken from `world/state`
+pai-mind	voice/now	open	a fact: to be taken from `world/state`
+pai-mind	voice/saying	beside	what is so now, and not in `world/state` yet
+pai-mind	voice/state	open	a fact: to be taken from `world/state`
+pai-name	body/now	kept	the order of a talk, in tenths of a second, in front of the world
+pai-name	body/posture	kept	the order of a talk, in tenths of a second, in front of the world
+pai-name	call/verdict	kept	the order of a talk, in tenths of a second, in front of the world
+pai-name	hearing/line	kept	the order of a talk, in tenths of a second, in front of the world
+pai-name	speaker/played	kept	the order of a talk, in tenths of a second, in front of the world
+pai-name	voice/line	kept	the order of a talk, in tenths of a second, in front of the world
+pai-name	voice/state	kept	the order of a talk, in tenths of a second, in front of the world
+pai-npu	gate/senses	kept	a permission: it comes from whoever has the say, and runs out by itself
+pai-posture	body/hand	open	a fact: to be taken from `world/state`
+pai-posture	body/now	open	a fact: to be taken from `world/state`
+pai-same-voice	gate/senses	kept	a permission: it comes from whoever has the say, and runs out by itself
+pai-seen	expression/state	open	a fact: to be taken from `world/state`
+pai-seen	gate/senses	kept	a permission: it comes from whoever has the say, and runs out by itself
+pai-seen	humans/faces/tracked	open	a fact: to be taken from `world/state`
+pai-seen	memory/forgot	kept	an order: a forget waits for nobody, and isn't lost with `pai-world`
+pai-seen	room/activity	open	a fact: to be taken from `world/state`
+pai-seen	room/presence	open	a fact: to be taken from `world/state`
+pai-seen	room/stood_up	open	a fact: to be taken from `world/state`
+pai-selftest	body/hand	kept	it tests or sets up the part itself: through the world it would test the world
+pai-selftest	controls/state	kept	it tests or sets up the part itself: through the world it would test the world
+pai-selftest	controls/touch_state	kept	it tests or sets up the part itself: through the world it would test the world
+pai-selftest	gate/muted	kept	it tests or sets up the part itself: through the world it would test the world
+pai-selftest	humans/faces/tracked	kept	it tests or sets up the part itself: through the world it would test the world
+pai-selftest	light/command	kept	it tests or sets up the part itself: through the world it would test the world
+pai-selftest	light/drawn	kept	it tests or sets up the part itself: through the world it would test the world
+pai-selftest	light/state	kept	it tests or sets up the part itself: through the world it would test the world
+pai-selftest	robot/health	kept	it tests or sets up the part itself: through the world it would test the world
+pai-selftest	voice/state	kept	it tests or sets up the part itself: through the world it would test the world
+pai-setup	controls/touch	kept	it tests or sets up the part itself: through the world it would test the world
+pai-setup	voice/line	open	a fact: to be taken from `world/state`
+pai-setup	voice/state	open	a fact: to be taken from `world/state`
+pai-skills	act/request	kept	an order: it is asked to do it
+pai-skills	body/hand	open	a fact: to be taken from `world/state`
+pai-skills	body/now	open	a fact: to be taken from `world/state`
+pai-skills	consent/state	kept	a permission: it comes from whoever has the say, and runs out by itself
+pai-skills	expression/state	open	a fact: to be taken from `world/state`
+pai-skills	gate/hold	kept	a permission: it comes from whoever has the say, and runs out by itself
+pai-skills	gate/muted	kept	a permission: it comes from whoever has the say, and runs out by itself
+pai-skills	gate/senses	kept	a permission: it comes from whoever has the say, and runs out by itself
+pai-skills	hearing/line	open	a fact: to be taken from `world/state`
+pai-skills	humans/faces/tracked	open	a fact: to be taken from `world/state`
+pai-skills	light/show	open	a fact: to be taken from `world/state`
+pai-skills	light/state	open	a fact: to be taken from `world/state`
+pai-skills	robot/health	open	a fact: to be taken from `world/state`
+pai-skills	room/presence	open	a fact: to be taken from `world/state`
+pai-skills	schedule/due	open	a fact: to be taken from `world/state`
+pai-skills	voice/state	open	a fact: to be taken from `world/state`
+pai-sound	gate/senses	kept	a permission: it comes from whoever has the say, and runs out by itself
+pai-speak	act/request	kept	an order: it is asked to do it
+pai-speak	call/verdict	kept	the order of a talk, in tenths of a second, in front of the world
+pai-speak	gate/hold	kept	a permission: it comes from whoever has the say, and runs out by itself
+pai-speak	hearing/turn	kept	the order of a talk, in tenths of a second, in front of the world
+pai-speak	mind/decision	kept	the order of a talk, in tenths of a second, in front of the world
+pai-speak	speaker/played	kept	the order of a talk, in tenths of a second, in front of the world
+pai-stop	body/now	kept	the order of a talk, in tenths of a second, in front of the world
+pai-stop	body/posture	kept	the order of a talk, in tenths of a second, in front of the world
+pai-stop	voice/line	kept	the order of a talk, in tenths of a second, in front of the world
+pai-stop	voice/state	kept	the order of a talk, in tenths of a second, in front of the world
+pai-tasks	call/verdict	open	a fact: to be taken from `world/state`
+pai-tasks	memory/forgot	kept	an order: a forget waits for nobody, and isn't lost with `pai-world`
+pai-tasks	memory/forgot_one	kept	an order: a forget waits for nobody, and isn't lost with `pai-world`
+pai-tasks	schedule/due	open	a fact: to be taken from `world/state`
+pai-thought	act/holds/tasks	beside	what is so now, and not in `world/state` yet
+pai-thought	act/now	beside	what is so now, and not in `world/state` yet
+pai-thought	act/progress	open	a fact in `world/state`, and an answer for whoever asked for the act: which of the two is still to be said
+pai-thought	act/request	open	a fact: to be taken from `world/state`
+pai-thought	body/gaze_command	beside	what is so now, and not in `world/state` yet
+pai-thought	body/joint_states	beside	what is so now, and not in `world/state` yet
+pai-thought	call/verdict	open	a fact: to be taken from `world/state`
+pai-thought	gate/senses	kept	a permission: it comes from whoever has the say, and runs out by itself
+pai-thought	hearing/line	open	a fact: to be taken from `world/state`
+pai-thought	memory/ahead	beside	what the lamp remembers: the pages stay with `pai-memory`
+pai-thought	memory/forgot	kept	an order: a forget waits for nobody, and isn't lost with `pai-world`
+pai-thought	memory/forgot_one	kept	an order: a forget waits for nobody, and isn't lost with `pai-world`
+pai-thought	memory/pages	beside	what the lamp remembers: the pages stay with `pai-memory`
+pai-thought	memory/people/<person>	beside	what the lamp remembers: the pages stay with `pai-memory`
+pai-thought	memory/week	beside	what the lamp remembers: the pages stay with `pai-memory`
+pai-thought	mind/decision	open	a fact; `world/state` has no place for it yet
+pai-thought	robot/online	beside	what is so now: `world/state` says nothing yet of whether the lamp is online
+pai-thought	setup/character	beside	what the lamp is, as it was set up
+pai-thought	setup/language	beside	what the lamp is, as it was set up
+pai-thought	skills/changed	beside	what the lamp can do: the list stays with `pai-skills`
+pai-thought	tasks/progress	open	a fact: to be taken from `world/state`
+pai-thought	tasks/sign_in	open	a fact: to be taken from `world/state`
+pai-thought	voice/line	open	a fact: to be taken from `world/state`
