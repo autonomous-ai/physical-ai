@@ -15,6 +15,12 @@ const NAME: &str = "light_ring_asleep";
 #[derive(Deserialize)]
 struct Said {
     #[serde(default)]
+    signals: Signals,
+}
+
+#[derive(Default, Deserialize)]
+struct Signals {
+    #[serde(default)]
     now: Now,
 }
 
@@ -47,7 +53,7 @@ impl ByTheWorld {
                 && let Ok(said) = state.parse::<Said>()
             {
                 let lasts_us = WorldState::LASTS.as_micros() as u64;
-                self.last = Some((said.now.asleep == Some(true), now_us + lasts_us));
+                self.last = Some((said.signals.now.asleep == Some(true), now_us + lasts_us));
             }
         }
         self.last
@@ -167,7 +173,7 @@ mod tests {
                 asleep,
                 ..WorldNow::default()
             };
-            says.publish_json(pai_bus::monotonic_us(), &serde_json::json!({"now": now}))
+            says.publish_json(pai_bus::monotonic_us(), &serde_json::json!({"signals": {"now": now}}))
                 .unwrap();
             assert_eq!(world.says(1), Some(wanted), "{asleep:?}");
         }
