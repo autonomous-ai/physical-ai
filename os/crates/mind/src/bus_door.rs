@@ -1,7 +1,7 @@
 //! The mind on the bus: what it reads (`world/state`, `memory/recall`), and where its decisions go
 //! (`mind/decision`). No topic carries a word of the person's, or of the answer.
 use crate::acts::Listed;
-use crate::from_world::{Part, Spoken, Taken, Told};
+use crate::from_world::{Spoken, Taken, Told, WhatHappened, WhatStands};
 use crate::remembered::{Asked, Found, Remembered};
 use crate::{DECISION_TOPIC, Decision, Decisions};
 use crate::{Senses, WORLD_TOPIC};
@@ -373,8 +373,8 @@ impl SaidLately {
         while let Some(Ok(Some(message))) = self.world.as_mut().map(|on| on.recv(Duration::ZERO)) {
             newest = Some(message);
         }
-        let part = newest.and_then(|message| message.parse::<Part>().ok());
-        let news = (part.as_ref().and_then(Part::happened)).map(|list| self.taken.news(list));
+        let part = newest.and_then(|message| message.parse::<WhatHappened>().ok());
+        let news = (part.and_then(|part| part.happened)).map(|list| self.taken.news(&list));
         let mut said = Vec::new();
         for one in news.into_iter().flatten() {
             match one {
@@ -1341,7 +1341,7 @@ impl BusSenses {
         };
         let by_world = || {
             let world = self.bus.latest(WORLD_TOPIC).ok()??;
-            world.parse::<Part>().ok()?.voice().cloned()
+            world.parse::<WhatStands>().ok()?.voice().cloned()
         };
         let itself = || self.bus.latest(VoiceNow::TOPIC).ok()??.parse().ok();
         (by_world().filter(in_date)).or_else(|| itself().filter(in_date))

@@ -7,11 +7,16 @@ use pai_msgs::{
 use serde::Deserialize;
 use std::collections::{BTreeMap, VecDeque};
 
-/// What of `world/state` is taken here. The rest of it is passed over.
+/// The world's list of what happened, by far the longest of all it says: read by the one who goes through it alone.
 #[derive(Default, Deserialize)]
-pub(crate) struct Part {
+pub(crate) struct WhatHappened {
     #[serde(default)]
-    happened: Option<WorldHappened>,
+    pub(crate) happened: Option<WorldHappened>,
+}
+
+/// What of `world/state` stands. The rest of it is passed over, as three threads read this ten times a second.
+#[derive(Default, Deserialize)]
+pub(crate) struct WhatStands {
     #[serde(default)]
     signals: Option<Signals>,
     #[serde(default, rename = "self")]
@@ -135,11 +140,7 @@ fn spoken(entry: &Happened, unheard: &[Happened]) -> Option<Spoken> {
     })
 }
 
-impl Part {
-    pub(crate) fn happened(&self) -> Option<&WorldHappened> {
-        self.happened.as_ref()
-    }
-
+impl WhatStands {
     pub(crate) fn voice(&self) -> Option<&VoiceNow> {
         self.signals.as_ref()?.voice.as_ref()
     }
@@ -244,7 +245,7 @@ impl<T: Clone + PartialEq> Standing<T> {
 pub(crate) struct Reads<T> {
     world: pai_bus::Subscriber,
     itself: pai_bus::Subscriber,
-    of_world: fn(&Part) -> Option<T>,
+    of_world: fn(&WhatStands) -> Option<T>,
     of_itself: fn(&pai_bus::Message) -> Option<T>,
     stands: Standing<T>,
     /// When the world last told it, or this began.
@@ -257,7 +258,7 @@ pub(crate) struct Reads<T> {
 impl<T: Clone + PartialEq> Reads<T> {
     pub(crate) fn on(
         world: pai_bus::Subscriber,
-        of_world: fn(&Part) -> Option<T>,
+        of_world: fn(&WhatStands) -> Option<T>,
         itself: pai_bus::Subscriber,
         of_itself: fn(&pai_bus::Message) -> Option<T>,
     ) -> Self {
@@ -279,7 +280,7 @@ impl<T: Clone + PartialEq> Reads<T> {
         loop {
             match self.world.recv(at_once) {
                 Ok(Some(message)) => {
-                    let part = message.parse::<Part>().ok();
+                    let part = message.parse::<WhatStands>().ok();
                     let now = part.and_then(|part| (self.of_world)(&part));
                     if now.is_some() {
                         self.told = std::time::Instant::now();
@@ -363,13 +364,12 @@ mod tests {
 
     const S: u64 = 1_000_000;
 
-    fn part(world: Value) -> Part {
+    fn part(world: Value) -> WhatStands {
         serde_json::from_value(world).unwrap()
     }
 
     fn list(n: u64, entries: Value) -> WorldHappened {
-        let happened = json!({"n": n, "entries": entries});
-        part(json!({"happened": happened})).happened.unwrap()
+        serde_json::from_value(json!({"n": n, "entries": entries})).unwrap()
     }
 
     fn heard(n: u64, again: Option<&str>, words: &str) -> Value {
@@ -401,7 +401,7 @@ mod tests {
         let bus = pai_bus::Bus::new(dir.path().join("bus")).unwrap();
         let mut reads = Reads::on(
             subscribe(&bus, "works").unwrap(),
-            Part::works,
+            WhatStands::works,
             crate::outcomes::subscribe_works(&bus, "works").unwrap(),
             |message| message.parse().ok(),
         );
@@ -509,11 +509,12 @@ mod tests {
         let mut taken = Taken::default();
         let happened = json!({"n": 1, "entries": [said(1, "a-1", "It is six.", true)],
             "unheard": [written("a-1"), written("a-2")]});
-        let world = part(json!({"happened": happened}));
-        let news = texts(taken.news(world.happened().unwrap()));
+        let world: WhatHappened = serde_json::from_value(json!({"happened": happened})).unwrap();
+        let happened = world.happened.unwrap();
+        let news = texts(taken.news(&happened));
         let all = ["a-1", "a-2"].map(|ask| (Some(ask.to_owned()), whole.to_owned()));
         assert_eq!(news, all);
-        assert_eq!(texts(taken.news(world.happened().unwrap())), []);
+        assert_eq!(texts(taken.news(&happened)), []);
     }
 
     /// The work and the schedule put together from the world are the messages they came from.
