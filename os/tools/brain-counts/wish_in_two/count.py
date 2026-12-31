@@ -7,7 +7,7 @@ While nobody can tell whose the newer line is and nothing of the answer was hear
 `one_wish.md` asks whether it's one *thing* that one person wants or tells. A yes gives both lines one answer. A wrong yes costs somebody their answer: three lines of other voices once took the answer to a call along (27 December, #13006).
 
 Kinds, each pair invented, each asked once with either question: `rest` (the sentence goes on), `adds` (a second sentence of the same wish), and three that have to stay no: `own` (another's own question), `others` (said to somebody else), `about` (somebody remarks on the first).
-Bars, set before any call, for the new question: adds 10 of 12 · rest 9 of 10 and no fewer than today · of the 30 that have to stay no at most one yes, and no more than today. Fewer than 50 of 52 answered: no verdict.
+Bars, set before any call, for the new question: adds 10 of 12 · rest 9 of 10 and no fewer than today · of the 30 that have to stay no at most one yes, and no more than today. A call that fails is asked once more. Fewer than 50 of 52 answered, or one of those 30 not: no verdict, as a missing yes would speak for it (Reviewer 1).
 And is today's question at 10 of 12 `adds` already, there's nothing to mend here. On our Qwen, which is asked this on the lamp."""
 import collections
 import json
@@ -68,7 +68,8 @@ def report(rows):
     out = ["| said yes | " + " | ".join(f"{kind} ({'yes' if kind in YES else 'no'})" for kind in PAIRS) + " |", "|---|" + "---:|" * len(PAIRS)]
     out += [f"| {way} | " + " | ".join(f"{yes[way, kind]} of {answered[way, kind]}" for kind in PAIRS) + " |" for way in QUESTIONS]
     wrong = {way: sum(yes[way, kind] for kind in PAIRS if kind not in YES) for way in QUESTIONS}
-    if min(sum(answered[way, kind] for kind in PAIRS) for way in QUESTIONS) < 50:
+    harm = sum(len(some) for kind, some in PAIRS.items() if kind not in YES)
+    if min(sum(answered[way, kind] for kind in PAIRS) for way in QUESTIONS) < 50 or min(sum(answered[way, kind] for kind in PAIRS if kind not in YES) for way in QUESTIONS) < harm:
         verdict = "no verdict, too few answered"
     elif yes["today", "adds"] >= 10:
         verdict = "nothing to mend: today's question knows them"
@@ -95,7 +96,8 @@ def test():
     assert last(of()) == "**held**" and "nothing to mend" in last(of(today_adds=10))
     assert {last(of(**one)) for one in ({"new_adds": 9}, {"new_rest": 9}, {"new_own": 1}, {"new_about": 2, "today_own": 3})} == {"**MISSED**"}
     assert last(of(new_own=1, today_about=1)) == "**held**" == last(of(new_rest=9, today_rest=9))
-    assert "no verdict" in last([(way, kind, None if at < 3 and kind == "own" else word) for at, (way, kind, word) in enumerate(of(new_own=0))][3:])
+    without = lambda gone: last([(way, kind, None if (way, kind, at) in gone else word) for (way, kind, word), at in zip(of(), [n for _ in QUESTIONS for some in PAIRS.values() for n in range(len(some))])])
+    assert "no verdict" in without([("new", "own", 0)]) and "no verdict" in without([("today", "rest", n) for n in range(3)]) and without([("new", "adds", 0)]) == "**held**"
 
 
 def main():
@@ -105,13 +107,17 @@ def main():
         return print(told(*PAIRS["adds"][0]), f"\n{len(asks)} calls")
     question, rows, failed = {way: path.read_text().rstrip() for way, path in QUESTIONS.items()}, [], 0
     for kind, first, then, way in asks:
-        try:
-            word, failed = ask(question[way], told(first, then)), 0
-        except (OSError, ValueError, KeyError, IndexError) as why:
-            word, failed = None, failed + 1
-            print("left out:", type(why).__name__)
-            if failed == 3:
-                sys.exit("three in a row: ended, no verdict")
+        word = None
+        for _ in range(2):
+            try:
+                word, failed = ask(question[way], told(first, then)), 0
+            except (OSError, ValueError, KeyError, IndexError) as why:
+                failed += 1
+                print("not answered:", type(why).__name__)
+                if failed == 4:
+                    sys.exit("four in a row: ended, no verdict")
+            if word:
+                break
         rows.append((way, kind, word))
         print(f"{'ok ' if word == ('yes' if kind in YES else 'no') else 'BAD'} {way:5} {kind:6} {word}  {first} / {then}", flush=True)
     print("\n" + "\n".join(report(rows)))
