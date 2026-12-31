@@ -80,12 +80,16 @@ impl Told {
             Self::Line(line) => ("line", line.line.clone()),
             Self::Judged(verdict) if verdict.settled => ("judged", verdict.line.clone()),
             Self::Judged(verdict) => ("early", verdict.line.clone()),
+            // Some of its own lines have neither: then the words tell one from the other, here alone and never in the journal.
             Self::Said(line) => (
                 "said",
-                line.ask
-                    .clone()
-                    .or_else(|| line.answers.clone())
-                    .unwrap_or_default(),
+                (line
+                    .ask
+                    .as_ref()
+                    .or(line.answers.as_ref())
+                    .unwrap_or(&line.text))
+                .trim()
+                .to_owned(),
             ),
             Self::Ended(end) => ("ended", end.ask.clone()),
             Self::Became(line, _) => ("became", line.clone()),

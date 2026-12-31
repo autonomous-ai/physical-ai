@@ -3600,6 +3600,11 @@ impl Stream {
         self
     }
 
+    /// A look of its own found something at `at_us`: taken here, and not once more by its entry in the world's list.
+    pub fn has_found(&mut self, at_us: u64) {
+        self.list.finds(at_us);
+    }
+
     /// What has come into the world's list since it last looked, of what is taken from there.
     pub fn takes_from_the_list(&mut self, world: &Value) -> Vec<pai_msgs::Happened> {
         let news = self.list.takes(world);

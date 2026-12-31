@@ -20,6 +20,9 @@ pub struct Taken {
     told: Option<u64>,
     /// The entries taken, by number, with when each was so: one that the world takes back is let go of here as well.
     kept: Vec<(u64, u64)>,
+    /// When its own finds were so that no entry has named yet. It has them already: the entry only gives each its number, and nothing waits for one that never comes, as
+    /// where the world went down with it (Reviewer 5 on #13331).
+    own: Vec<u64>,
 }
 
 /// What the list brings.
@@ -37,7 +40,15 @@ impl Taken {
             n: told.unwrap_or(0),
             told,
             kept: Vec::new(),
+            own: Vec::new(),
         }
+    }
+
+    /// A look of this thinking's own found something at `at_us`, and it is taken as found.
+    pub fn finds(&mut self, at_us: u64) {
+        self.own.push(at_us);
+        let most = WorldHappened::FOUND_KEPT;
+        self.own.drain(..self.own.len().saturating_sub(most));
     }
 
     /// What is new in the list since it last looked, in its order. A list that counts lower than what was taken is of a lamp that began anew: then all of it is.
@@ -47,7 +58,11 @@ impl Taken {
             return News::default();
         };
         if n < self.n {
-            *self = Self::default();
+            let own = std::mem::take(&mut self.own);
+            *self = Self {
+                own,
+                ..Self::default()
+            };
         }
         let after = std::mem::replace(&mut self.n, n);
         let entries = happened["entries"].as_array().into_iter().flatten();
@@ -66,6 +81,11 @@ impl Taken {
         // As many as may ever stand in the list: one that was taken back longer ago the world names no more either.
         let most = WorldHappened::ENTRIES_MOST + WorldHappened::FOUND_KEPT;
         self.kept.drain(..self.kept.len().saturating_sub(most));
+        let mut new = new;
+        new.retain(|told| {
+            let its = self.own.iter().position(|at_us| *at_us == told.at_us);
+            its.map(|at| self.own.remove(at)).is_none()
+        });
         News { new, taken_back }
     }
 
@@ -122,6 +142,17 @@ mod tests {
         assert_eq!(numbers(taken.takes(&list(91, &[88]))), [0; 0]);
         assert_eq!(numbers(taken.takes(&list(2, &[1]))), [1]);
         assert_eq!(taken.told(), None);
+    }
+
+    /// Its own find is taken as it is found; its entry isn't new then, and is let go of like any other once the world takes it back.
+    #[test]
+    fn its_own_find_only_gets_its_number_from_the_list() {
+        let mut taken = Taken::default();
+        taken.finds(104);
+        assert_eq!(numbers(taken.takes(&list(5, &[1, 4]))), [1]);
+        let mut world = list(6, &[1]);
+        world["happened"]["taken_back"] = json!([4]);
+        assert_eq!(taken.takes(&world).taken_back, [104]);
     }
 
     /// Told is what stood there as a thought began, once that came whole. The next thinking goes on from there.
