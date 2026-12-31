@@ -1,0 +1,11 @@
+b5385af20c, return_turn.py, 30 Dec 10:21 to 12:30, three topics merged by the bus's time
+
+351 visits, 338 begun anew, 67 joined. 49 pairs, 22 seen together, 27 apart.
+
+IoU ≥ 0.2 | raw all | missing | raw on measured | corrected | gained | lost | any positive IoU after
+---|---:|---:|---:|---:|---:|---:|---:
+first | 2 | 0 | 2 | 2 | 2 | 2 | 8
+median | 2 | 0 | 2 | 2 | 2 | 2 | 8
+maximum | 2 | 0 | 2 | 2 | 2 | 2 | 9
+
+Below 14 of 27 even if every missing pair lined up.
