@@ -1663,6 +1663,16 @@ fn time_and_day(when: &str) -> (&str, &str) {
     when.split_once(" on ").unwrap_or((when, ""))
 }
 
+/// `when` without its day where that is `told` already; and `told` is its day from then on.
+fn without_the_day<'a>(when: &'a str, told: &mut &'a str) -> &'a str {
+    let (time, day) = time_and_day(when);
+    if day == *told {
+        return time;
+    }
+    *told = day;
+    when
+}
+
 impl Page {
     /// The pieces, each with its time, and the day where it is another than the one before.
     fn lines(pieces: &[PagePiece]) -> String {
@@ -1813,34 +1823,42 @@ impl Entry {
 
     /// Its first line: when it was, and of one in which `nothing` happened how many steps like it there were. What
     /// happened did so once, however many quiet steps stand behind it: told "65 moments alike" over one knock, the
-    /// next one was no news (27 Dec).
-    fn words(&self, nothing: bool) -> String {
-        let (from, to) = (&self.when.0, &self.when.1);
-        let at = match from.is_empty() {
-            true => "Earlier".to_owned(),
-            false => format!("At {from}"),
+    /// next one was no news (27 Dec). Each time names its day where that is another than the one told last, `day`: the same in every entry it was a fifth of what they were told.
+    fn words<'a>(&'a self, nothing: bool, day: &mut &'a str) -> String {
+        let same = self.when.0 == self.when.1;
+        let at = match without_the_day(&self.when.0, day) {
+            "" => "Earlier".to_owned(),
+            from => format!("At {from}"),
         };
         match self.times {
             1 => format!("{at}:"),
             // An act done over and over went on until its last.
-            _ if !nothing && !self.actions.is_empty() && from != to => format!("{at}, until {to}:"),
+            _ if !nothing && !self.actions.is_empty() && !same => {
+                format!("{at}, until {}:", without_the_day(&self.when.1, day))
+            }
             _ if !nothing => format!("{at}:"),
-            times if from == to => format!("{at}, {times} moments alike:"),
-            times => format!("{at}, {times} moments alike, the last at {to}:"),
+            times if same => format!("{at}, {times} moments alike:"),
+            times => format!(
+                "{at}, {times} moments alike, the last at {}:",
+                without_the_day(&self.when.1, day)
+            ),
         }
     }
 }
 
 impl Entry {
     /// The steps after its first, to which nothing new came but what the lamp's own acts came to.
-    fn quiet(&self) -> String {
+    fn quiet(&self, day: &str) -> String {
         let moments = match self.times - 1 {
             1 => "1 moment".to_owned(),
             times => format!("{times} moments"),
         };
         let last = match self.when.0 == self.when.1 {
             true => String::new(),
-            false => format!(", the last at {}", self.when.1),
+            false => format!(
+                ", the last at {}",
+                without_the_day(&self.when.1, &mut { day })
+            ),
         };
         format!("then nothing new for {moments}{last}")
     }
@@ -4638,14 +4656,15 @@ impl Stream {
     /// next step: the service needn't read it anew, nor the day's record keep it again.
     pub fn history(&self) -> Vec<(String, String)> {
         let mut after_us = None;
+        let mut day = "";
         let mut told = Vec::new();
         for entry in &self.conversation.history {
             let voice = "answered them";
             let happened = self.happened_in_lines(after_us, entry.until_us, voice, &self.line_ids);
-            let mut text = entry.words(happened.is_empty());
+            let mut text = entry.words(happened.is_empty(), &mut day);
             // An act it did over and over is counted in the list itself.
             let still = !happened.is_empty() && entry.actions.is_empty() && entry.times > 1;
-            let quiet = still.then(|| entry.quiet());
+            let quiet = still.then(|| entry.quiet(day));
             if happened.is_empty() && entry.actions.is_empty() {
                 text.push_str(" nothing new, and you did nothing.");
             } else if happened.is_empty() {

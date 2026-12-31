@@ -467,10 +467,10 @@ first, and never a record:
 
 ```
 At 16:55 on Thursday, 14 moments alike: nothing new, and you did nothing.
-At 16:57 on Thursday:
+At 16:57:
   - they said: "Look at this cake."
   - you said: "Do you have a recipe for that?"
-At 16:57 on Thursday, 31 moments alike, the last at 16:58 on Thursday:
+At 16:57, 31 moments alike, the last at 16:58:
   - they said to you: "I need to focus."
   - you said: "Okay, I'll let you work."
 ```
@@ -498,7 +498,7 @@ At 16:57 on Thursday, 31 moments alike, the last at 16:58 on Thursday:
 - **Why:** kept one a step, the history was forty copies of one moment, and the model copied them: on a lamp
   488 of 624 steps heard, noticed and thought word for word what the step before had, and after "I need to
   focus" it asked the same question for 48 s (#12831 c8028512954).
-- **An entry says the time, not how long ago,** so it reads the same at the next step. A verdict on a line
+- **An entry says the time, not how long ago,** so it reads the same at the next step, and its day where that is another than the one told last. A verdict on a line
   or what a person did after an act is told in it as it stands now.
 
 **One step at a time, and none without a reason** (below, "It asks its model only to understand something new"): between two, minutes may go by, and each carries everything

@@ -1063,9 +1063,9 @@ async fn an_entry_is_kept_for_what_happens_and_not_for_a_step() {
         words,
         [
             "At 09:32 on Tuesday, 4 moments alike: nothing new.",
-            "At 09:32 on Tuesday:\n  - you said: \"How was your trip?\"\n  - your act: talk ask \
+            "At 09:32:\n  - you said: \"How was your trip?\"\n  - your act: talk ask \
              about the trip (dropped, on a call, your ask, 2 times in a row)",
-            "At 09:32 on Tuesday:\n  - they said: \"I need to focus\"\n  - then nothing new for 2 moments",
+            "At 09:32:\n  - they said: \"I need to focus\"\n  - then nothing new for 2 moments",
         ]
     );
     let_pass(20).await;
@@ -1263,6 +1263,41 @@ async fn a_failed_or_refused_answer_is_said_and_the_stream_goes_on() {
     };
     assert_eq!(why, "status 429: code=usage_limit");
     assert!(!crate::stream::refused(why));
+}
+
+/// The entries name a day once, and the next one when it comes: also behind an entry that went over midnight.
+#[tokio::test]
+async fn the_entries_name_a_day_once_and_the_next_one_when_it_comes() {
+    let mut conversation = Conversation::new("opening".into());
+    for (at_us, first, last, times) in [
+        (1, "23:50 on Monday", "23:50 on Monday", 1),
+        (2, "23:51 on Monday", "23:55 on Monday", 3),
+        (3, "23:58 on Monday", "00:02 on Tuesday", 2),
+        (4, "00:04 on Tuesday", "00:04 on Tuesday", 1),
+        (5, "00:06 on Tuesday", "00:07 on Tuesday", 2),
+    ] {
+        let mut entry = Entry::new(at_us, first, String::new());
+        entry.when.1 = last.to_owned();
+        entry.times = times;
+        conversation.keep(entry, true);
+    }
+    let mut stream = Stream::new(Scripted::new(vec![Turn::says(&[RECORD])]), "opening".into());
+    // Heard in the third one's time.
+    stream.poll(3, &awake(), worded(3, "good night"));
+    stream.with_conversation(conversation);
+    let told: Vec<String> = (stream.history().into_iter())
+        .map(|(words, _)| words.replace(" nothing new, and you did nothing.", ""))
+        .collect();
+    assert_eq!(
+        told,
+        [
+            "At 23:50 on Monday:",
+            "At 23:51, 3 moments alike, the last at 23:55:",
+            "At 23:58:\n  - they said: \"good night\"\n  - then nothing new for 1 moment, the last at 00:02 on Tuesday",
+            "At 00:04 on Tuesday:",
+            "At 00:06, 2 moments alike, the last at 00:07:",
+        ]
+    );
 }
 
 #[test]
@@ -1833,8 +1868,8 @@ async fn three_hundred_quiet_steps_fold_into_two_exchanges_around_the_arrival() 
     assert_eq!(kept[0].0, quiet);
     assert!(kept[0].1.contains("actions: none"), "{kept:?}");
     // The arrival, which acted, between the two runs.
-    assert_eq!(kept[1].0, "At 09:32 on Tuesday:\n  - arrived (track-1)");
-    assert_eq!(kept[2].0, quiet);
+    assert_eq!(kept[1].0, "At 09:32:\n  - arrived (track-1)");
+    assert_eq!(kept[2].0, quiet.replace(" on Tuesday", ""));
 }
 
 #[tokio::test]
