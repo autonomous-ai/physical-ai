@@ -21,7 +21,7 @@ use std::time::{Duration, Instant};
 pub const PROMPT: &str = include_str!("../../../deploy/robots/lamp/thought/describe.md");
 /// What it is asked of the picture last written down and the one of now.
 pub const AGAIN: &str = include_str!("../../../deploy/robots/lamp/thought/describe-again.md");
-/// What it is asked of one picture once a look has somebody come whom no sense has noticed: the first question with a line more, `near`, and nothing but that is read of the answer. In the looks
+/// What it is asked of one picture once a look has somebody come whom no sense has noticed: one line, `near`, and nothing else. In the looks
 /// themselves that line cost ten of nineteen dangers: "badly, the person who fell" became "they are just lying down" (print 4665 on #13331, 31 December).
 pub const NEAR: &str = include_str!("../../../deploy/robots/lamp/thought/near.md");
 /// The least time between two descriptions' starts.
