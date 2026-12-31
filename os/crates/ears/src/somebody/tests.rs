@@ -33,7 +33,10 @@ fn the_same_quiet_tone_has_the_same_features_across_the_lift() {
             .collect();
         let mut heard = Vec::new();
         surest(&frontend, &sound, |patch| {
-            heard.extend_from_slice(patch);
+            // Turned up first, then as it is.
+            if heard.is_empty() {
+                heard.extend_from_slice(patch);
+            }
             Ok(0.5)
         })
         .unwrap();
@@ -42,6 +45,42 @@ fn the_same_quiet_tone_has_the_same_features_across_the_lift() {
     assert_eq!(features(32), features(64));
     assert_eq!(features(4), features(64));
     assert_ne!(features(64), features(128));
+}
+
+/// Turned up a noise can be a voice, and as it is a soft voice can be a noise: neither says it alone.
+#[test]
+fn heard_both_ways_a_noise_is_nobody_and_a_soft_voice_is_somebody() {
+    let sure = |lifted, as_it_is| Most { lifted, as_it_is }.sure();
+    // What the room alone makes of it, and a soft voice, by the lamp's own numbers.
+    assert!(sure(0.8, 0.05) < 0.5);
+    assert!(sure(0.99, 0.05) > 0.5);
+    // Nobody either way, and somebody either way: surer than each by itself.
+    assert!(sure(0.3, 0.2) < 0.2);
+    assert!(sure(0.8, 0.7) > 0.8);
+    // One that can't tell says nothing.
+    assert_eq!(sure(0.75, 0.5), 0.75);
+    // Wholly sure of opposite things: a number all the same.
+    assert_eq!((sure(1.0, 0.0), sure(0.0, 1.0)), (1.0, 0.0));
+    assert_eq!((sure(0.0, 0.0), sure(1.0, 1.0)), (0.0, 1.0));
+}
+
+/// A quiet second is heard twice, and a loud one once: it is the same sound turned up or not.
+#[test]
+fn a_quiet_second_is_heard_turned_up_and_as_it_is() {
+    let frontend = Frontend::new();
+    for (loudness, looks) in [(6, 2), (3_000, 1)] {
+        let mut heard = Vec::new();
+        let sound = &noise(15_712, loudness);
+        let most = surest(&frontend, sound, |features| {
+            heard.push(loudest(features)?);
+            Ok(if heard.len() == 1 { 0.8 } else { 0.05 })
+        });
+        assert_eq!(heard.len(), looks, "{loudness}");
+        let as_it_is = if looks == 2 { 0.05 } else { 0.8 };
+        let lifted = 0.8;
+        assert_eq!(most, Ok(Most { lifted, as_it_is }), "{loudness}");
+        assert!(heard.iter().skip(1).all(|as_it_is| *as_it_is < heard[0]));
+    }
 }
 
 /// Features' loudest value stands in for the model's sureness.
@@ -61,7 +100,7 @@ fn beep_at(samples: usize, at: usize) -> Vec<i16> {
 #[test]
 fn every_part_of_a_sound_is_heard_its_very_end_too() {
     let frontend = Frontend::new();
-    let quiet = surest(&frontend, &[0; 40_000], loudest).unwrap();
+    let quiet = surest(&frontend, &[0; 40_000], loudest).unwrap().lifted;
     for (samples, at) in [
         (40_000, 0),
         (40_000, 20_000),
@@ -72,7 +111,9 @@ fn every_part_of_a_sound_is_heard_its_very_end_too() {
         (15_713, 15_073),
         (640, 0),
     ] {
-        let heard = surest(&frontend, &beep_at(samples, at), loudest).unwrap();
+        let heard = surest(&frontend, &beep_at(samples, at), loudest)
+            .unwrap()
+            .lifted;
         assert!(heard > quiet + 3.0, "{samples} {at}: {heard} {quiet}");
     }
 }
@@ -94,7 +135,8 @@ fn it_is_heard_a_second_at_a_time_each_half_second_and_the_surest_is_told() {
             at += 1;
             Ok(if at == 1 { 0.7 } else { 0.1 })
         });
-        assert_eq!((at, sure), (looks, Ok(0.7)), "{samples}");
+        let sure = sure.map(|most| (most.lifted, most.as_it_is));
+        assert_eq!((at, sure), (looks, Ok((0.7, 0.7))), "{samples}");
     }
 }
 
@@ -128,7 +170,7 @@ fn noise(samples: usize, loudness: i32) -> Vec<i16> {
 }
 
 /// The answer and how many patches were heard for it.
-fn lately_heard(lately: &mut Lately, frontend: &Frontend, sound: &[i16]) -> (u32, f32) {
+fn lately_heard(lately: &mut Lately, frontend: &Frontend, sound: &[i16]) -> (u32, Most) {
     let mut looks = 0;
     let sure = lately.surest(frontend, sound, |features| {
         looks += 1;
@@ -150,10 +192,15 @@ fn a_line_that_goes_on_is_heard_only_where_it_is_new_and_answered_the_same() {
             let sound = &line[..end];
             let (looks, sure) = lately_heard(&mut lately, &frontend, sound);
             let whole = surest(&frontend, sound, loudest).unwrap();
-            assert_eq!(sure.to_bits(), whole.to_bits(), "{loudness} {end}");
+            let bits = |most: Most| [most.lifted, most.as_it_is].map(f32::to_bits);
+            assert_eq!(bits(sure), bits(whole), "{loudness} {end}");
             if end == 200_000 {
-                // Of 25: the ten new ones that stay, and the one at its end. A soft line's too.
-                assert_eq!(looks, 11, "{loudness}");
+                // Of 25: the ten new ones that stay, and the one at its end. A soft line's too, whose seconds are heard twice each.
+                match loudness {
+                    3_000 => assert_eq!(looks, 11),
+                    6 => assert_eq!(looks, 22),
+                    _ => assert!((11..=22).contains(&looks), "{loudness} {looks}"),
+                }
             }
         }
     }

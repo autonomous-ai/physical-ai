@@ -1,6 +1,6 @@
 //! `ears/somebody` ([`Somebody`]): is there a voice in the sound that came with the call? The
-//! model of `ears/classes` hears it a second at a time, and the surest second is the answer. The
-//! sound is gone with the answer, and nothing is compared here: whoever asks decides.
+//! model of `ears/classes` hears it a second at a time, turned up and as it is, and the surest second of each make the
+//! answer. The sound is gone with the answer, and nothing is compared here: whoever asks decides.
 use crate::classes::{Frontend, Model, PATCH_HOP, bounds};
 use pai_bus::service::{Request, Server};
 use pai_msgs::Somebody;
@@ -25,6 +25,38 @@ fn input_gain(sound: &[i16]) -> f32 {
     (64.0 / rms).max(1.0).min(32768.0 / f32::from(peak))
 }
 
+/// How sure the model was of its surest second: of the sound turned up ([`input_gain`]), and of the same sound as it is.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Most {
+    pub lifted: f32,
+    pub as_it_is: f32,
+}
+
+impl Most {
+    fn max(self, other: Self) -> Self {
+        Self {
+            lifted: self.lifted.max(other.lifted),
+            as_it_is: self.as_it_is.max(other.as_it_is),
+        }
+    }
+
+    /// The two as one: the odds of the one times the odds of the other. Turned up alone, the room's own noise is often somebody, and as
+    /// it is alone a soft voice is nobody. With both, 878 of 911 noises were nobody's, and one of 377 played sentences was lost
+    /// (30 Dec 2026).
+    pub fn sure(self) -> f32 {
+        let (yes, no) = (
+            self.lifted * self.as_it_is,
+            (1.0 - self.lifted) * (1.0 - self.as_it_is),
+        );
+        if yes + no > 0.0 {
+            yes / (yes + no)
+        } else {
+            // One is wholly sure of a voice and the other of none: a soft voice is heard as nothing, so the first one has it.
+            self.lifted
+        }
+    }
+}
+
 /// The surest second in `sound`: a patch each half second from its begin, and the last one at its
 /// end, so that no part is left out. A sound shorter than a patch is heard at its end, in its
 /// middle and at its begin, with silence around it: where in the second a short word lies changes
@@ -34,35 +66,55 @@ pub fn surest(
     frontend: &Frontend,
     sound: &[i16],
     mut score: impl FnMut(&[f32]) -> Result<f32, String>,
-) -> Result<f32, String> {
+) -> Result<Most, String> {
     // Any patch but an era's first one: its samples are all real.
     let patch = bounds(PATCH_HOP);
     let long = patch.end_sample - patch.start_sample;
-    let mut samples = Vec::new();
-    let mut most: f32 = 0.0;
+    let mut samples = Vec::with_capacity(long);
+    let mut most = Most::default();
     if sound.len() < long {
         let silence = long - sound.len();
         for before in [silence, silence / 2, 0] {
-            samples.resize(before, 0.0);
-            lifted(sound, &mut samples);
-            samples.resize(long, 0.0);
-            most = most.max(heard(frontend, &mut samples, &mut score)?);
+            most = most.max(both_ways(
+                frontend,
+                sound,
+                before,
+                &mut samples,
+                &mut score,
+            )?);
         }
         return Ok(most);
     }
     let last = sound.len() - long;
     let step = bounds(2 * PATCH_HOP).start_sample - patch.start_sample;
     for from in (0..last).step_by(step).chain([last]) {
-        lifted(&sound[from..from + long], &mut samples);
-        most = most.max(heard(frontend, &mut samples, &mut score)?);
+        let second = &sound[from..from + long];
+        most = most.max(both_ways(frontend, second, 0, &mut samples, &mut score)?);
     }
     Ok(most)
 }
 
-/// `sound` behind `samples`, as loud as [`input_gain`] has it.
-fn lifted(sound: &[i16], samples: &mut Vec<f32>) {
-    let scale = input_gain(sound) / 32768.0;
-    samples.extend(sound.iter().map(|&x| f32::from(x) * scale));
+/// One patch with `sound` in it, `before` samples of silence ahead: turned up, and as it is where that is another sound.
+fn both_ways(
+    frontend: &Frontend,
+    sound: &[i16],
+    before: usize,
+    samples: &mut Vec<f32>,
+    score: &mut impl FnMut(&[f32]) -> Result<f32, String>,
+) -> Result<Most, String> {
+    let patch = bounds(PATCH_HOP);
+    let long = patch.end_sample - patch.start_sample;
+    let gain = input_gain(sound);
+    let mut at_gain = |gain: f32| {
+        let scale = gain / 32768.0;
+        samples.resize(before, 0.0);
+        samples.extend(sound.iter().map(|&x| f32::from(x) * scale));
+        samples.resize(long, 0.0);
+        heard(frontend, samples, score)
+    };
+    let lifted = at_gain(gain)?;
+    let as_it_is = if gain > 1.0 { at_gain(1.0)? } else { lifted };
+    Ok(Most { lifted, as_it_is })
 }
 
 /// One patch's `samples`, scored and then gone.
@@ -97,7 +149,7 @@ pub struct Lately {
     read: usize,
     digest: [u8; 32],
     /// The surest of those patches.
-    most: f32,
+    most: Most,
 }
 
 /// [`Lately`], and the opening of the microphones it was heard in.
@@ -132,7 +184,7 @@ impl Lately {
         frontend: &Frontend,
         sound: &[i16],
         mut score: impl FnMut(&[f32]) -> Result<f32, String>,
-    ) -> Result<f32, String> {
+    ) -> Result<Most, String> {
         let patch = bounds(PATCH_HOP);
         let long = patch.end_sample - patch.start_sample;
         if sound.len() <= long {
@@ -149,14 +201,14 @@ impl Lately {
         let (mut from, mut most) = if goes_on {
             (self.next, self.most)
         } else {
-            (0, 0.0)
+            (0, Most::default())
         };
         // An error leaves nothing to go on from.
         *self = Self::default();
         let mut samples = Vec::with_capacity(long);
         let mut heard_at = |from: usize| {
-            lifted(&sound[from..from + long], &mut samples);
-            heard(frontend, &mut samples, &mut score)
+            let second = &sound[from..from + long];
+            both_ways(frontend, second, 0, &mut samples, &mut score)
         };
         while from < last {
             most = most.max(heard_at(from)?);
@@ -203,7 +255,9 @@ fn answer(
         .lately
         .surest(frontend, &sound, |features| model.somebody(features));
     sound.fill(0);
-    sure.map(|sure| Somebody { sure: Some(sure) })
+    sure.map(|most| Somebody {
+        sure: Some(most.sure()),
+    })
 }
 
 /// Answers one call, if one comes within `wait`. `open`: which opening the microphones are in,

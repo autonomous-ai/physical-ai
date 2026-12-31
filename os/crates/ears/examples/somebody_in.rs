@@ -21,8 +21,14 @@ fn main() -> Result<(), String> {
             .chunks_exact(2)
             .map(|pair| i16::from_le_bytes([pair[0], pair[1]]))
             .collect();
-        let sure = surest(&frontend, &sound, |features| model.somebody(features))?;
-        println!("{file}\t{sure:.4}");
+        let most = surest(&frontend, &sound, |features| model.somebody(features))?;
+        // Turned up, as it is, and both, which is what it answers.
+        println!(
+            "{file}\t{:.4}\t{:.4}\t{:.4}",
+            most.lifted,
+            most.as_it_is,
+            most.sure()
+        );
     }
     Ok(())
 }
