@@ -119,7 +119,9 @@ def script(answers):
 
 
 def took(one):
-    return max(100, min(10_000, round((one.get("came", one["at"] + 1) - one["at"]) * 1000)))
+    ms = round((one.get("came", one["at"] + 1) - one["at"]) * 1000)
+    # So long only a jam at whoever asked takes: the program would give up on it, ask again and be given the very same, till the film is over (the PM's answers of 7:52: 5 of 279, the middle 1.2 s).
+    return 1200 if ms > 6000 else max(100, ms)
 
 
 def fetch(films, name, answers, folder):
