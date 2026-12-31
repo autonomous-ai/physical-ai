@@ -134,6 +134,12 @@ nhấn), khi quên, hoặc sau 10 phút. Câu trả lời bị cắt khi còn đ
 có phần đã viết: ghi chú chỉ được đưa một lần, và mô hình nói tiếp bằng lời của nó. Một điệu nhảy bị câu "chờ" dừng lại
 đi tiếp bằng dấu `[go_on]`, được dạy trong ghi chú đó, từ đầu: đó là động tác mà kết thúc của nó ghi tên lời yêu cầu của `pai-gate` (`by_ask`).
 
+**Điều chính đèn muốn nói với họ** (`src/its_wish.rs`, [0.612](../contract/0.612.md)): một kỹ năng mà dòng suy nghĩ đã chọn nhưng chưa có chỗ
+để nói, vì người khác đang nói chuyện, đợi trong `signals.mind.waits`. Cuộc trò chuyện được kể về nó ngay sau điều nó đang nhận biết, cùng với
+việc đèn tự làm ở đó; điều dành cho một người thì chỉ kể với người ấy, và không kể bên lời nói lúc cần giúp hay bên một câu hỏi đang đợi trả lời.
+`[told stuffy-air]`, được dạy trong ghi chú đó, đứng trước những lời nói về nó. Khi những lời ấy đã nói đến hết, `mind/decision` ghi tên kỹ năng
+trong `tells`, và dòng suy nghĩ thôi giữ điều muốn nói. Bị ngắt lời, mô hình dừng giữa chừng, hay sau dấu không có lời nào, thì nó đợi tiếp.
+
 Một câu được xác định là gọi đèn, bằng tên hoặc bằng cách chạm, mà không có lời nào đến được (0.198), cũng
 được trả lời. Mô hình được bảo rằng có người đã gọi, rằng không lời nào của họ đến được, và những gì biết về
 âm thanh đó; nó nhờ nói lại, hoặc im lặng và đèn chỉ nhìn. Nó không có hàm nào, vì không có gì đọc được để
@@ -455,10 +461,9 @@ một kết nối riêng, cũng được mở sẵn trước câu nói. Khi ở 
 (`NEAR_HEAD_WITHIN`: trên Nova, p90 lúc bắt đầu trả lời của mô hình trò chuyện là 1181 ms; với 4 s, một máy chủ chết
 đã giữ phần đầu câu trả lời đến 5812 ms, #13112; lần mở sẵn kết nối vẫn có 4 s, vì nó còn phải kết nối), không kết nối
 được, hoặc trả về 5xx hay 401, 403, 404, chính lần hỏi ấy được gửi đến địa chỉ của relay. Nếu nó bỏ dở một câu
-trả lời đã bắt đầu thì mất câu đó. Khi không kết nối được
-hoặc bị từ chối, nó được để yên cho đến khi relay được hỏi lại. Khi nó ngừng giữa một câu trả lời thì nó giữ
-chỗ: nó đã bắt đầu, nên nó vẫn ở đó. Khi nó im lặng thì chỉ cho đến khi nó trả lời lại một câu hỏi: có thể chính mô hình đứng sau cả hai địa chỉ đang im lặng. Các câu hỏi tiếp theo đi thẳng đến địa chỉ của relay, và
-song song máy chủ gần hơn được hỏi cùng câu ấy, mỗi lần một câu; nếu nó đã trả lời một câu khác kể từ lúc đó thì không câu nào bỏ qua nó. Chỉ địa chỉ của chính relay được thay: không bao giờ là mô hình của người
+trả lời đã bắt đầu thì mất câu đó. Khi nó ngừng giữa một câu trả lời thì nó giữ
+chỗ: nó đã bắt đầu, nên nó vẫn ở đó. Khi không kết nối được, bị từ chối hay im lặng, nó chỉ bị bỏ qua cho đến khi nó trả lời lại một câu hỏi. Các câu hỏi tiếp theo đi thẳng đến địa chỉ của relay, và
+song song máy chủ gần hơn được hỏi cùng câu ấy, mỗi lần một câu; nếu nó đã trả lời một câu khác kể từ lúc đó thì không câu nào bỏ qua nó. Trước đây, một lần mất kết nối đã đưa 296 câu hỏi trong chín phút rưỡi đi đường dài hơn (31/12, #13392). Chỉ địa chỉ của chính relay được thay: không bao giờ là mô hình của người
 dùng, hay một địa chỉ khác mà cài đặt đã ghim.
 
 **Mô hình riêng của người dùng trước** (`--own-keys`, unit đưa các credential của nó, chép từ

@@ -382,7 +382,7 @@ line, `pai-bus: consent/state heard nothing for N s: subscribed to again`.
 |---|---|---|---|---|
 | `TouchEvent` | `controls/touch` | event | none / 500 ms | A touch gesture on the head or the strip, from `pai-controls --touch` |
 | `TouchState` | `controls/touch_state` | latest | 100 ms / 300 ms | Each touch source's state now, and its events kept |
-| `HeadPet` | `controls/pet` | event | none / 500 ms | A pet on the head (#3997) |
+| `HeadPet` | `controls/pet` | event | none / 500 ms | A hand that strokes the head, once over it or to and fro (#3997, [0.615](contract/0.615.md)) |
 | `TouchEnded` | `controls/touch_ended` | event | none / none | A contact told on `controls/touch` is over: from when till when, and what it was, once for each (contract 0.572) |
 
 `touch_topics()` declares `controls/touch` (`TouchEvent`, event, 500 ms
@@ -394,8 +394,8 @@ contract 0.572). `declaration_of` recognizes all four;
 A pet is its own type on its own topic, not a `TouchGesture` value, because
 older readers refuse an unknown gesture and would then refuse the whole
 retained `controls/touch_state`. `HeadPet` ignores additional fields; its
-check holds `began_us <= petted_us <= observed_us <= stamp.at_us`, at least 3
-swaps, `swaps_per_second` from 0 to 25, and `ended` only with `resting`
+check holds `began_us <= petted_us <= observed_us <= stamp.at_us`, at least one
+swap, `swaps_per_second` from 0 to 25, and `ended` only with `resting`
 ([controls.md](controls.md), "A pet"). Only `pai-controls`, on a
 lamp with head pads, declares and publishes it.
 Only the explicit `pai-controls --touch` path publishes them: a change at

@@ -83,47 +83,6 @@ impl Numbers {
     }
 }
 
-/// The desk by the world beside the desk by the eyes' own topics, for one build: the topics still count, and what the world says otherwise is told once each time it
-/// begins to, by the topic's name and never for how long anybody sat, so that it is mended before they go (the PM on #13331, 31 December: "the new way runs beside the old one before the old one goes").
-#[derive(Debug, Default)]
-pub struct Beside {
-    /// How many steps in a row the two have been apart.
-    apart: u32,
-    /// The standing up that the world hasn't told of, once that is told.
-    missed_us: Option<u64>,
-}
-
-impl Beside {
-    /// The eyes count a sitting in whole seconds and say it once a second, and the world is told of all of it a moment later.
-    const SAME_US: u64 = 2_000_000;
-
-    /// When this sitting began by each of the two; now, where nobody sits. What there is to tell, if anything: only what is still so at the
-    /// next step, as the world says it some milliseconds after the eyes, and a step may fall in between (Hearing on #13331).
-    pub fn sitting(&mut self, topic_us: u64, world_us: u64) -> Option<String> {
-        let apart_us = topic_us.abs_diff(world_us);
-        self.apart = if apart_us > Self::SAME_US {
-            self.apart.saturating_add(1)
-        } else {
-            0
-        };
-        (self.apart == 2).then(|| "room/activity and the world differ in the sitting".to_owned())
-    }
-
-    /// When somebody last stood up, by each of the two: both have the eyes' own time for it.
-    pub fn stood_up(
-        &mut self,
-        topic_us: Option<u64>,
-        world_us: Option<u64>,
-        now_us: u64,
-    ) -> Option<String> {
-        let at_us = topic_us?;
-        let told = Self::SAME_US..pai_msgs::StoodUp::LASTS.as_micros() as u64;
-        let missed = world_us != topic_us && told.contains(&now_us.saturating_sub(at_us));
-        (missed && self.missed_us.replace(at_us) != Some(at_us))
-            .then(|| "room/stood_up came, and the world didn't say so".to_owned())
-    }
-}
-
 #[derive(Clone, Debug, serde::Deserialize)]
 struct Numbered {
     track: String,
@@ -387,35 +346,6 @@ mod tests {
         );
         let none: Numbers = serde_json::from_value(serde_json::json!({"signals": {}})).unwrap();
         assert_eq!((none.sitting_since_us(), none.stood_up_us()), (None, None));
-    }
-
-    /// Where the two say the same nothing is told, and where they don't it is told once.
-    #[test]
-    fn what_the_two_say_otherwise_is_told_once() {
-        let mut beside = Beside::default();
-        assert_eq!(beside.sitting(10 * S, 11 * S), None);
-        // One step between the two words of the same moment is no difference.
-        assert_eq!(beside.sitting(10 * S, 3_000 * S), None);
-        assert_eq!(beside.sitting(3_000 * S, 3_000 * S), None);
-        assert_eq!(beside.sitting(10 * S, 40 * S), None);
-        // By the topic's name alone: not for how long, nor that anybody was there.
-        assert_eq!(
-            beside.sitting(10 * S, 40 * S).as_deref(),
-            Some("room/activity and the world differ in the sitting")
-        );
-        assert_eq!(beside.sitting(11 * S, 41 * S), None);
-        assert_eq!(beside.sitting(50 * S, 50 * S), None);
-        assert_eq!(beside.sitting(50 * S, 90 * S), None);
-        assert!(beside.sitting(50 * S, 90 * S).is_some());
-
-        let stood = Some(100 * S);
-        // Not yet, then never; told once.
-        assert_eq!(beside.stood_up(stood, None, 101 * S), None);
-        assert!(beside.stood_up(stood, None, 103 * S).is_some());
-        assert_eq!(beside.stood_up(stood, None, 104 * S), None);
-        assert_eq!(beside.stood_up(stood, stood, 103 * S), None);
-        // The world lets it go after a while, as it should.
-        assert_eq!(beside.stood_up(Some(200 * S), None, 210 * S), None);
     }
 
     fn senses(open: bool) -> GateSenses {

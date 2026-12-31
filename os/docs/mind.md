@@ -190,6 +190,11 @@ no stop: the person may want the rest.
   didn't catch is the model's to say. With no words that they heard to the end, that were said to them, and that may be told
   again, it is told `nothing_to_repeat`; a care turn has no such function. Each line has its own last words, and a forget takes them.
   Words from a picture stay words from that picture. It is an answer and no deed: the next lines are told of no call.
+- **What the lamp would like to tell them itself** (`src/its_wish.rs`, [0.612](contract/0.612.md)): a skill that the thinking picked and
+  that found no room, as others were talking, waits in `signals.mind.waits`. The talk is told of it behind what it is aware of, with
+  what the lamp does there by itself; one for somebody is told to them alone, and none beside words said in need or to a question that
+  waits for its answer. `[told stuffy-air]`, taught in that note alone, stands before the words that tell them of it. Once those were said to
+  their end, `mind/decision` names the skill in `tells`, and the thinking lets the wish go. Cut short, broken off by the model, or with no words behind the mark, it waits on.
 - **A dance goes on by a mark.** With no words cut, the next lines are told of the act the "wait" ended: the one whose end
   names the gate's ask in `by_ask` (`happened` in `world/state`). `[go_on]`, taught in that note alone, asks that act again, from its start.
 - A line settled as called by the lamp's name or a touch, with no words come of it (0.198), is answered too. The model is told that somebody
@@ -693,12 +698,11 @@ second one, is sent it whole.
 connection of its own, which the warming opens too. When it gives no answer's head in 2 s (`NEAR_HEAD_WITHIN`:
 on Nova the talk's heads came at 1181 ms p90; the warming keeps 4 s, as it connects too; with 4 s a dead one held a line's headers to 5812 ms, #13112), no
 connection, a 5xx, or a 401, 403 or 404, the same ask goes to the relay's own address. One that breaks
-off an answer it began loses that one. **With no connection, or refused, it is left alone until the relay has been asked again,** as
-that is the server's own doing. **After an answer that stopped midway it keeps its place:** it had begun, so it is there. **After silence it is left only until it answers one:** the model behind both
-addresses may be the one that is silent. The next questions go to the relay's own address, and beside them the nearer one is asked
-the same, one at a time, as with the next model below; and if it has answered another question since the silent one was asked, nothing goes past
-it. Given up for up to ten minutes at each silence, it sent 91 of 100 questions the longer way for two hours, and each answer took about twice as long
-(29 Dec 2026, #13122). Only the relay's own address gives way: never the person's
+off an answer it began loses that one. **After an answer that stopped midway it keeps its place:** it had begun, so it is there.
+**After no connection, a refusal or silence it is left only until it answers one:** the next questions go to the relay's own address, and
+beside them the nearer one is asked the same, one at a time, as with the next model below; and if it has answered another question since
+the silent one was asked, nothing goes past it. Given up for up to ten minutes at each silence, it sent 91 of 100 questions the longer way for two hours, and each answer took about twice as long
+(29 Dec 2026, #13122); at one lost connection, 296 questions in nine and a half minutes (31 Dec, #13392). Only the relay's own address gives way: never the person's
 model, nor an address the settings pin elsewhere.
 It stands for one route, the talk's, whose address ends `/deepseek`: a model on another of the relay's routes, as our Qwen, is
 asked at its own address (`near::is_the_talks`). The check at the start goes where an ask goes, and names the model behind too.

@@ -676,9 +676,9 @@ impl ChatModel {
         }
     }
 
-    /// It said nothing to a question that was asked when it had had a word on `heads` of them. If it has had one on another
-    /// since, that one question was lost, and it is there.
-    fn said_nothing(&self, heads: u64) {
+    /// It said nothing, for `why`, to a question that was asked when it had had a word on `heads` of them. If it has had one on
+    /// another since, that one question was lost, and it is there.
+    fn said_nothing(&self, heads: u64, why: &str) {
         if self.out.heads.load(Ordering::SeqCst) != heads {
             eprintln!(
                 "pai-mind: {}: a question got no answer, though others were answered meanwhile: it keeps its place",
@@ -689,7 +689,7 @@ impl ChatModel {
         let out = Some("silent before");
         if self.turns(out) != out && self.not_the_last {
             eprintln!(
-                "pai-mind: {} says nothing: the next questions go past it until it answers one again",
+                "pai-mind: {} says nothing ({why}): the next questions go past it until it answers one again",
                 self.told()
             );
         }
@@ -816,7 +816,7 @@ impl ChatModel {
         })
     }
 
-    /// The nearer one, while one is named that hasn't failed.
+    /// The nearer one, while one is named.
     fn nearer(&self) -> Option<Self> {
         let mut nearest = self.nearest();
         let base = nearest.near.now()?;
@@ -832,17 +832,6 @@ impl ChatModel {
         self.nearer().filter(|nearer| !nearer.is_out())
     }
 
-    /// `chat` can't be reached, or refuses to answer: if it is the nearer one, this one is asked until the
-    /// relay has been asked again.
-    fn hold(&self, chat: &Self, why: &str) {
-        let nearest = self.nearest();
-        if let Some((base, now)) = &nearest.chat
-            && now.same(chat)
-        {
-            nearest.near.failed(base, why);
-        }
-    }
-
     /// Which of the two answers, the nearer one or this, with its head: none when nobody waits for it
     /// any more.
     async fn answers(&self, body: &str, gone: impl Fn() -> bool) -> Option<(Self, Head, u64)> {
@@ -852,18 +841,17 @@ impl ChatModel {
             } else {
                 let heads = nearer.out.heads.load(Ordering::SeqCst);
                 let (head, nth) = nearer.head(body, &gone).await;
+                // Whatever kept it from answering, a lost connection or a refusal too, the next question finds out whether it
+                // is over: no reason to go the longer way until the relay is asked again.
                 match &head {
-                    Ok(answer) if near::fails(answer.status().as_u16()) => {
-                        self.hold(&nearer, "it refused");
-                    }
                     Ok(answer) => {
-                        nearer.said(answer.status().as_u16());
-                        return Some((nearer, head, nth));
+                        let status = answer.status().as_u16();
+                        nearer.said(status);
+                        if !near::fails(status) {
+                            return Some((nearer, head, nth));
+                        }
                     }
-                    // The model behind both addresses may be the one that is silent: that is no reason to go the longer
-                    // way until the relay is asked again.
-                    Err(SILENT) => nearer.said_nothing(heads),
-                    Err(why) => self.hold(&nearer, why),
+                    Err(why) => nearer.said_nothing(heads, why),
                 }
                 if gone() {
                     return None;
@@ -998,8 +986,7 @@ impl ChatModel {
             let heads = nearer.out.heads.load(Ordering::SeqCst);
             match nearer.open().await {
                 Ok(()) => return,
-                Err(SILENT) => nearer.said_nothing(heads),
-                Err(why) => self.hold(&nearer, why),
+                Err(why) => nearer.said_nothing(heads, why),
             }
         }
         let _ = self.open().await;
@@ -1487,7 +1474,7 @@ impl Model for ChatModel {
             };
             match &head {
                 Ok(response) => own.said(response.status().as_u16()),
-                Err(_) => own.said_nothing(heads),
+                Err(why) => own.said_nothing(heads, why),
             }
             let response = match head {
                 Ok(response) if response.status().is_success() => {

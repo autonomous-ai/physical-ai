@@ -84,7 +84,7 @@ the source: the desk, in a rest: not the same, by a world/state 4 ms old`). *The
 | how many faces are in view | the source, the world beside it |
 | a wake-up call is due | the world; its source only while the world is silent |
 | the desk, in a rest | the source, the world beside it |
-| the light a person set | the world; its source only while the world is silent |
+| the light a person set | its source alone: a glow is built on it |
 | why the body can't move | the source, the world beside it |
 | when somebody last asked for the most light | the world; its source only while the world is silent |
 | the owner's quiet hours | the source, the world beside it |
@@ -98,7 +98,8 @@ and no empty one. **This changes on purpose once the source is gone:** a face th
 desk is apart for a look or two now and then (some 1 look in 340, 31 December, 13:30), and that is no fault.
 
 **Never from the world:** a stop, and with it whether somebody is being listened to as a search or a show runs; a hand on the body; and what is muted or shut. They
-must hold also while `pai-world` hangs, and by the world a word that has just changed is a moment late.
+must hold also while `pai-world` hangs, and by the world a word that has just changed is a moment late. **Nor the light a glow is built on:** somebody says "off"
+and a skill begins in the same moment, so it goes by the ring's newest word.
 
 Topics a skill can read today: `humans/faces/tracked` (faces, a passing id,
 whether turned to the lamp). For legacy messages, a skill can read
@@ -230,7 +231,8 @@ a second question.
 - **A kind is offered only where its fact is** (`[seen]`): Posture's neck, back, shoulders and forearms by
   `signals.desk.posture.region` in `world/state`,
   which says the kind's name. Without that reading only leaning in is left, and with that off Posture isn't asked about. Stuffy air's
-  two by `air.feel` (`very_stuffy` says `stuffy` as well) and `air.dust`: with one off, the other isn't said in its place. A kind offered so is
+  two by `air.feel` (`very_stuffy` says `stuffy` as well) and `air.dust`: with one off, the other isn't said in its place. A skill of one kind has its fact in the same way: Not feeling well by
+  `self.condition`, Light out by `self.light_for`. A kind offered so is
   told so in the skill question, as a met number is: `Now: air.feel says stuffy (met).` (`fits::seen_now`).
 - **The old folder gives way** where the new skill is on the lamp too, and stays where it isn't: nobody loses what they put on. One
   that somebody made themselves under that name stays too, with its own switch, and the kind leaves the moment to it.

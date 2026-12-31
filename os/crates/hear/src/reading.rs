@@ -36,6 +36,9 @@ pub enum Sound {
     /// The line is called, or may be: it will be read again whole. That begins at each pause from now on, and at once if
     /// they pause already: if nobody speaks after the pause, this is all of it.
     Called,
+    /// Whether its words so far seem to be for the lamp, as whoever judges says while they still speak. It is read whole as a called one
+    /// for as long as they do.
+    Seems(bool),
     /// A sure opening name, before words the live reader gives no time for.
     Following {
         from: usize,
@@ -246,7 +249,7 @@ pub async fn read(
     // Since when they paused as that began, until it is told.
     let mut ahead_of = None;
     // Since when they pause, until the whole reading of a called line has begun there.
-    let (mut called, mut unread) = (false, None);
+    let (mut called, mut seems, mut unread) = (false, false, None);
     if live.is_none() {
         whole.anew();
         told(Told::Broke("no live connection as it began".into()));
@@ -300,7 +303,9 @@ pub async fn read(
     // Whether the words told at this pause are the second language's.
     let mut in_second = false;
     let spoke = loop {
-        if called && let Some(since_us) = unread.take() {
+        if (called || seems)
+            && let Some(since_us) = unread.take()
+        {
             let (whole, sound) = (whole.clone(), sound.clone());
             ahead.spawn(async move { whole_read(&whole, &sound).await });
             ahead_of = Some(since_us);
@@ -398,6 +403,14 @@ pub async fn read(
                     }
                     Some(Sound::Called) => {
                         called = true;
+                        true
+                    }
+                    Some(Sound::Seems(so)) => {
+                        seems = so;
+                        // It is for somebody else after all: nobody waits for what is still out. Called in this pause yet, it begins anew.
+                        if !so && !called && ahead_of.is_some() {
+                            (ahead, unread) = (Ahead::new(), ahead_of.take());
+                        }
                         true
                     }
                     Some(Sound::Speaks) => {
@@ -517,6 +530,10 @@ pub async fn read(
             }
         }
     };
+    // Taken back with its reading already answered: that one is no words of the line either.
+    if !called && !seems {
+        ahead = Ahead::new();
+    }
     none_so_far.1 = spoke;
     if let Some(second) = &mut second {
         second.over(spoke);
@@ -1707,6 +1724,78 @@ mod tests {
             let words = Read::Words("Hey Lamp, what's this?".into());
             assert_eq!(ahead, (!goes_on).then_some(words));
         }
+    }
+
+    /// Its words so far seem to be for the lamp: read whole from the pause on, as a called one. Once they don't, what is still out is let
+    /// go and nobody waits for it, unless the line is called: before that or behind it, in the same pause.
+    #[tokio::test]
+    async fn a_line_that_seems_to_be_for_the_lamp_is_read_whole_for_as_long_as_it_does() {
+        let pause = || Sound::Pause {
+            since_us: 7,
+            spoke: 1.0,
+        };
+        for (comes, is_read) in [
+            (vec![Sound::Seems(true), pause()], true),
+            (vec![pause(), Sound::Seems(true)], true),
+            (vec![pause()], false),
+            (
+                vec![Sound::Seems(true), Sound::Seems(false), pause()],
+                false,
+            ),
+            (
+                vec![Sound::Seems(true), pause(), Sound::Seems(false)],
+                false,
+            ),
+            (
+                vec![
+                    Sound::Seems(true),
+                    pause(),
+                    Sound::Seems(false),
+                    Sound::Called,
+                ],
+                true,
+            ),
+            (vec![Sound::Called, pause(), Sound::Seems(false)], true),
+        ] {
+            let case = format!("{} sounds, read: {is_read}", comes.len());
+            let whole = whole("200 OK", "What's this?").await;
+            let live = live(&["what is", "not asked for"], Then::Stays).await;
+            let (says, sounds) = mpsc::unbounded_channel();
+            says.send(Sound::Heard(vec![9; 16_000])).unwrap();
+            for sound in comes {
+                says.send(sound).unwrap();
+            }
+            says.send(Sound::Over { spoke: 1.0 }).unwrap();
+            let read = read(Some(live).into(), &whole, sounds, |_| {}).await;
+            let (_, mut ahead) = read.expect("the line's sound");
+            let ahead = ahead.join_next().await.map(|read| read.unwrap().0);
+            let words = Read::Words("What's this?".into());
+            assert_eq!(ahead, is_read.then_some(words), "{case}");
+        }
+    }
+
+    /// The reading answers at once, the judge takes its word back later, and the line ends in that pause.
+    #[tokio::test]
+    async fn taken_back_after_the_reading_has_answered_nothing_goes_with_the_line() {
+        let whole = whole("200 OK", "What's this?").await;
+        let live = live(&["what is", "not asked for"], Then::Stays).await;
+        let (says, sounds) = mpsc::unbounded_channel();
+        says.send(Sound::Heard(vec![9; 16_000])).unwrap();
+        says.send(Sound::Seems(true)).unwrap();
+        says.send(Sound::Pause {
+            since_us: 7,
+            spoke: 1.0,
+        })
+        .unwrap();
+        let later = async {
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            says.send(Sound::Seems(false)).unwrap();
+            says.send(Sound::Over { spoke: 1.0 }).unwrap();
+        };
+        let ((), read) = tokio::join!(later, read(Some(live).into(), &whole, sounds, |_| {}));
+        let (_, mut ahead) = read.expect("the line's sound");
+        let ahead = ahead.join_next().await.map(|read| read.unwrap().0);
+        assert_eq!(ahead, None);
     }
 
     /// It hadn't heard all of it when it was asked: "Hey" for "Hey Lamp." (hear-m2, 24 Dec). Asked again, it has. One

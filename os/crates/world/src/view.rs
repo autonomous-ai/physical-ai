@@ -63,6 +63,8 @@ pub const NEAR_SHARE: f32 = 0.14;
 /// The lamp's health is said every 5 s and means nothing after 15
 /// (`Health::declaration`).
 pub const HEALTH_US: u64 = 15_000_000;
+/// What is told of a part that `pai-health` waits for and has never heard ([`Health::missing`]).
+const NEVER_REPORTED: &str = "has never reported";
 /// What the person at the desk is doing is taken this long after the eyes
 /// said it, at most (contract 0.5: fresh, 15 s at most).
 pub const DOING_US: u64 = 15_000_000;
@@ -316,6 +318,8 @@ pub(crate) struct Grown {
     air_felt: Option<(u64, AirFeel, Option<u64>)>,
     /// Since when it has been stuffy at all, by that same reading, once that was heard to begin.
     stuffy_since: Option<u64>,
+    /// When a reading of the dust last came, whether it was dusty, and since when that is.
+    dust_said: Option<(u64, bool, Option<u64>)>,
     /// Since when readings have come with no gap longer than `AIR_US` between them, known or not.
     air_unbroken_since: Option<u64>,
     /// The newest turn, and when it was said.
@@ -355,6 +359,10 @@ pub(crate) struct Grown {
     health: Option<(u64, String)>,
     /// The parts that aren't well, as `health` came with them.
     unwell: Vec<SelfUnwell>,
+    /// Those of them that don't work, each since when it hasn't: none where nobody heard it fail. None of all until its health was told.
+    down: Option<Vec<(String, Option<u64>)>>,
+    /// Whether all of it works, by the last word on its health.
+    condition: Option<pai_msgs::SelfCondition>,
     hold: Option<(u64, GateHold)>,
     /// The eyes' newest reading of what the person at the desk is doing:
     /// when, the kind and how sure. Dropped at once when the seen-activity
@@ -1826,10 +1834,21 @@ impl World {
         }
         let stuffy = |feel: AirFeel| matches!(feel, AirFeel::Stuffy | AirFeel::VeryStuffy);
         let unbroken = self.grown.air_unbroken_since;
-        let knew = (self.grown.air_felt).filter(|(at, ..)| {
-            let old = at_us.saturating_sub(*at);
-            old <= AIR_US || (old <= AIR_HELD_US && unbroken.is_some_and(|since| since <= *at))
-        });
+        let holds = |at: u64| {
+            let old = at_us.saturating_sub(at);
+            old <= AIR_US || (old <= AIR_HELD_US && unbroken.is_some_and(|since| since <= at))
+        };
+        let knew = (self.grown.air_felt).filter(|(at, ..)| holds(*at));
+        if let Some(dust) = air.dust {
+            let dusty = dust == pai_msgs::AirDust::Dusty;
+            let since = match self.grown.dust_said.filter(|(at, ..)| holds(*at)) {
+                _ if !dusty => None,
+                Some((_, true, since)) => since,
+                Some(_) => Some(at_us),
+                None => None,
+            };
+            self.grown.dust_said = Some((at_us, dusty, since));
+        }
         let mut air = *air;
         if let Some((_, felt, _)) = knew {
             air.feel = still_feels(felt, &air);
@@ -1898,10 +1917,31 @@ impl World {
             })
             .chain(
                 (health.missing.iter())
-                    .filter_map(|name| one(name, Level::Stale, "has never reported", at_us)),
+                    .filter_map(|name| one(name, Level::Stale, NEVER_REPORTED, at_us)),
             )
             .take(WorldSelf::LIST_MOST)
             .collect();
+        let was_down = self.grown.down.take();
+        let was = |part: &str| (was_down.iter().flatten()).find(|(its, _)| its == part);
+        let down = (health.items.iter())
+            .filter(|item| matches!(item.level, Level::Error | Level::Stale))
+            .filter_map(|item| {
+                let part = to_code(&item.name)?;
+                let since =
+                    was(&part).map_or(was_down.is_some().then_some(at_us), |(_, since)| *since);
+                Some((part, since))
+            });
+        // One that has said nothing yet has not failed: it may only be starting. One that had failed before nobody has told as well again.
+        let unheard = (health.missing.iter())
+            .filter_map(|name| was(&to_code(name)?))
+            .cloned();
+        let down: Vec<_> = down.chain(unheard).collect();
+        self.grown.condition = match (down.is_empty(), health.missing.is_empty()) {
+            (false, _) => Some(pai_msgs::SelfCondition::Failed),
+            (true, true) => Some(pai_msgs::SelfCondition::Well),
+            (true, false) => None,
+        };
+        self.grown.down = Some(down);
         // The same health marker as the app and skills. The worst part may be another one.
         self.grown.air_not_fitted_at = health
             .items
@@ -2634,6 +2674,12 @@ impl World {
         self.grown.looks_since = left
             .watching_s
             .map(|s| left_us.saturating_sub(s * 1_000_000));
+        if let Some(air) = &left.air
+            && let Some(dust) = air.dust
+        {
+            let dusty = dust == pai_msgs::AirDust::Dusty;
+            self.grown.dust_said = Some((left_us, dusty, air.dusty_since_us));
+        }
         if let Some(air) = left.air.filter(|air| air.feel != AirFeel::Unknown) {
             self.grown.air_felt = Some((left_us, air.feel, air.since_us));
             self.grown.stuffy_since = air.stuffy_since_us;
@@ -2641,6 +2687,11 @@ impl World {
         if let Some(lamp) = left.lamp {
             self.grown.last = lamp.last.into();
             self.grown.passed = lamp.passed.into();
+            let failed = lamp.condition == Some(pai_msgs::SelfCondition::Failed);
+            let down = (lamp.unwell.iter())
+                .filter(|one| failed && one.level != Level::Warn && one.says != NEVER_REPORTED)
+                .map(|one| (one.part.clone(), lamp.failed_since_us));
+            self.grown.down = lamp.health.is_some().then(|| down.collect());
             self.grown.unwell = lamp.unwell;
             let motors = lamp.motors.into_iter().flat_map(|said| said.motors);
             self.grown.motors_were = motors
@@ -2872,6 +2923,9 @@ impl World {
                 since_us: (grown.air_felt.filter(|(_, feel, _)| *feel == air.feel))
                     .and_then(|(.., since)| since),
                 stuffy_since_us: grown.stuffy_since.filter(|_| air.feel != AirFeel::Unknown),
+                dusty_since_us: (grown.dust_said)
+                    .filter(|_| air.dust == Some(pai_msgs::AirDust::Dusty))
+                    .and_then(|(.., since)| since),
             });
         let turn = grown
             .turn
@@ -2932,6 +2986,15 @@ impl World {
             Some(_) => grown.unwell.clone(),
             None => Vec::new(),
         };
+        let down = grown.down.as_ref().filter(|_| health.is_some());
+        let condition = grown.condition.filter(|_| down.is_some());
+        let failed_since_us = down.and_then(|down| down.iter().filter_map(|(_, at)| *at).max());
+        let burns = (light.as_ref())
+            .is_some_and(|light| light.light.on && light.whose != LightOwner::Skill);
+        let light_for = (here.filter(|_| burns)).map(|here| match here.someone {
+            true => pai_msgs::LightFor::Somebody,
+            false => pai_msgs::LightFor::Nobody,
+        });
         let hold = grown
             .hold
             .as_ref()
@@ -3024,11 +3087,14 @@ impl World {
                 mood,
                 health,
                 unwell,
+                condition,
+                failed_since_us,
                 posture,
                 waiting,
                 hand,
                 motors,
                 light,
+                light_for,
                 sign: (grown.sign.as_ref())
                     .map(|(_, sign)| sign.clone())
                     .filter(|sign| sign.what.is_some()),
