@@ -102,6 +102,9 @@ pub struct Happened {
     /// A reader asks [`WorldHappened::to_the_lamp`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub to_the_lamp: Option<bool>,
+    /// What else that verdict said ([`Happened::as_verdict`], contract 0.588).
+    #[serde(default, skip_serializing_if = "crate::JudgedAs::is_empty")]
+    pub judged_as: crate::JudgedAs,
     /// Given exactly with `said`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub said: Option<HappenedSaid>,
@@ -379,6 +382,13 @@ pub struct HappenedLine {
     /// [`HearingLine::first_words`]: they go as `words` go.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub first_words: Option<String>,
+    /// Why the hearing itself took it for a call (`called` on `hearing/line`): by its name, a touch, or as it was typed. What the mind made of it is
+    /// `called` here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by_ear: Option<crate::CalledWhy>,
+    /// What the talk made of it, once it has (contract 0.588).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub became: Option<crate::LineBecame>,
 }
 
 /// What the lamp said, as `voice/line` said it.
@@ -408,6 +418,9 @@ pub struct HappenedSaid {
     /// list anywhere leaves the words out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub withheld: Option<crate::memory_record::Withheld>,
+    /// Where the words came from, as `voice/line` said it (contract 0.589). Absent from an older `pai-world`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<crate::LineSource>,
 }
 
 /// How the lamp's words were cut.
@@ -466,6 +479,9 @@ pub struct HappenedAct {
     pub heard: Option<u32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub undone: Vec<Undone>,
+    /// As the outcome said it (contract 0.589).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<crate::OutcomeFrom>,
     /// How the ring looked for it, where it was a sign of the ring's (contract 0.487), by the program that drew it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub looks: Option<crate::SignLooks>,
@@ -507,6 +523,7 @@ impl From<&RobotOutcome> for HappenedAct {
                 .filter(|_| outcome.who == Actor::Tasks),
             heard: outcome.heard,
             undone: outcome.undone.clone(),
+            from: outcome.from,
             looks: None,
         }
     }
@@ -601,7 +618,7 @@ impl HappenedLine {
             line: _,
             r#final: _,
             start_us: _,
-            called: _,
+            called: by_ear,
             seen_by,
             not_by,
             who,
@@ -650,6 +667,8 @@ impl HappenedLine {
             language,
             other_reading,
             first_words,
+            by_ear: by_ear.why,
+            became: None,
         }
     }
 
@@ -664,6 +683,8 @@ impl HappenedLine {
         self.other_reading = new.other_reading;
         self.first_words = new.first_words;
         self.again = new.again;
+        self.voices = new.voices;
+        self.by_ear = new.by_ear.or(self.by_ear);
         self.sound = new.sound.or(self.sound);
         self.person_sure = new.person_sure.or(self.person_sure);
         self.care |= new.care;

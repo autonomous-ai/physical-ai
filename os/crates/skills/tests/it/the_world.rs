@@ -115,6 +115,7 @@ impl Sense {
                             words_unknown: line.words_unknown,
                             ..HappenedLine::default()
                         }),
+                        judged_as: pai_msgs::JudgedAs::default(),
                         said_to: None,
                         to_the_lamp: None,
                         judged: None,
