@@ -254,7 +254,8 @@ before that.
   plays that didn't come through here (its `other`: the voice's nod, an app's), the
   head isn't free: what a person asks waits for that to end, and a move of the
   thinking's behind it. So does the gesture of a skill nobody asked for, behind a look alone: a move that came another
-  way may be long, and the gesture would come after its words.
+  way may be long, and the gesture would come after its words. And so, behind a look alone too, does a gesture that is
+  the whole answer ("Hey Lamp, just nod"): it is marked in no words, as there are none.
   The first move of an act a person asked for waits too when the look begins after the act had
   its turn (`waits` on `act/turns`), and goes as the look ends. An act of the lamp's own ends there, `busy`.
 - **An answer the voice gives a person has the voice** for as long as
