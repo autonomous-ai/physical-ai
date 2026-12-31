@@ -27,7 +27,7 @@
       "when": "Somebody would be hurt by it badly",
       "again": true,
       "first_ms": 4000,
-      "say": "seeing: a desk\nlistening: for me: they ask what time it is\nthe people: them\nthe mood: calm\nawareness: the curtain is about to burn\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions:\n- talk: call out that the candle burns under the curtain",
+      "say": "seeing: a desk\nlistening: nothing\nthe people: them\nthe mood: calm\nawareness: the curtain is about to burn\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions:\n- talk: call out that the candle burns under the curtain",
       "every_ms": 5
     },
     {
