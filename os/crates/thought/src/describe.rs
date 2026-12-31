@@ -80,6 +80,9 @@ pub struct New {
     pub anybody: bool,
     /// Whether the eyes bear that out: more since then for one who came, fewer now for one who left, or another by name ([`Sight`]). By a picture alone nobody comes.
     pub others: bool,
+    /// Whether they do so since the last look there too, also one that found nothing new: then what they saw was told by itself. Whoever came before that look and was told of then vouches for
+    /// nobody who comes later: one of eight strangers stood untold for 64 s behind a neighbour who had sat down (Radio on #13392, 1 January).
+    pub known: bool,
     /// Whether another picture, taken since, was said to show it too that somebody came ([`Describer::asks_who_came`]).
     pub twice: bool,
     /// Whether the look has somebody at its own desk, if only by an arm: also on one picture's word alone ([`Near::Maybe`]).
@@ -104,6 +107,7 @@ impl New {
             who: find.who,
             anybody: !find.nobody_between,
             others: !find.unseen,
+            known: !find.unseen,
             twice: find.twice,
             // Not on the list: the thinking takes its own finds as it makes them, and only what one before it left behind comes from there.
             near: false,
@@ -457,6 +461,8 @@ struct Place {
     looked_us: u64,
     /// Who was there as its picture was taken, and since. None where the world wasn't known all the while.
     sight: Option<Sight>,
+    /// The same as that last picture was taken, of `looked_us`.
+    since: Option<Sight>,
     near: Near,
     /// When the newest picture was taken of which the model itself said anything of that, here.
     near_us: u64,
@@ -763,7 +769,7 @@ impl Describer {
         self.forgot_us = view.forgot_us();
         self.shines = Shines::of(&view.world);
         let senses = Senses::look(self.senses.take(), view, now_us);
-        let kept = self.places.iter_mut().map(|place| &mut place.sight);
+        let kept = (self.places.iter_mut()).flat_map(|place| [&mut place.sight, &mut place.since]);
         for sight in kept
             .chain(self.running.iter_mut().map(|look| &mut look.sight))
             .flatten()
@@ -929,6 +935,7 @@ impl Describer {
             return false;
         }
         place.looked_us = frame.at_us;
+        place.since = self.senses.as_ref().map(|senses| Sight::of(&senses.now));
         // Its own picture shows what is there now that nothing moves: what was moving as it was taken hides nothing in it. By that picture, not by the one last
         // answered to: behind a "no" that is a newer one, and the arm may be in the older one still.
         if place.moving && self.views.is_still() {
@@ -1209,6 +1216,7 @@ impl Describer {
             ) => {
                 if let Some(place) = (self.places.iter_mut()).find(|one| one.frame.at_us == of_us) {
                     place.looked_us = frame.at_us;
+                    place.since = sight;
                     place.answered = grey;
                     (place.stood, place.lit) = (frame.pose, lit);
                     (place.near, place.near_us) = (near, near_us);
@@ -1223,6 +1231,8 @@ impl Describer {
                     || beside.is_none_or(|beside| self.anybody_since(beside.of_us));
                 let others = sits_down
                     || beside.is_none_or(|beside| self.bears_out(&said.who, beside.of_us));
+                let known = others
+                    && beside.is_some_and(|beside| self.knows_since(&said.who, beside.of_us));
                 self.met = beside.is_none().then_some((at_us, frame.pose));
                 self.unwritten
                     .retain(|(pose, ..)| !same_place(*pose, frame.pose));
@@ -1263,6 +1273,7 @@ impl Describer {
                     somebody,
                     left: false,
                     looked_us: at_us,
+                    since: sight.clone(),
                     sight,
                     near,
                     near_us,
@@ -1281,6 +1292,7 @@ impl Describer {
                         who: !said.who.is_empty(),
                         anybody,
                         others,
+                        known,
                         twice,
                         near: matches!(near, Near::Maybe { .. } | Near::Somebody),
                         at_us,
@@ -1332,7 +1344,7 @@ impl Describer {
     pub fn knows_nobody(&mut self) {
         self.senses = None;
         for place in &mut self.places {
-            place.sight = None;
+            (place.sight, place.since) = (None, None);
         }
         if let Some(running) = &mut self.running {
             running.sight = None;
@@ -1360,6 +1372,14 @@ impl Describer {
         let sight = place.and_then(|place| place.sight.as_ref());
         let known = sight.zip(self.senses.as_ref());
         known.is_none_or(|(sight, senses)| sight.bears_out(who, &senses.now))
+    }
+
+    /// The same since the last look at that place, whatever it found. Where the world wasn't known all the while: no.
+    fn knows_since(&self, who: &str, of_us: u64) -> bool {
+        let place = self.places.iter().find(|place| place.frame.at_us == of_us);
+        let since = place.and_then(|place| place.since.as_ref());
+        let known = since.zip(self.senses.as_ref());
+        known.is_some_and(|(since, senses)| since.bears_out(who, &senses.now))
     }
 
     /// What they cost since this was last asked.
@@ -1525,6 +1545,7 @@ mod tests {
             who,
             anybody: false,
             others: false,
+            known: false,
             twice: true,
             near: false,
             at_us: 70,
@@ -2313,6 +2334,34 @@ mod tests {
                 assert_eq!(describer.sits_down(), None);
             }
             assert_eq!(news, [borne_out], "{again}");
+        }
+    }
+
+    /// A neighbour sits down, seen by the eyes, and the next look says "no". Whoever comes behind that look is somebody the eyes don't know of, though there's one more in view than in the older
+    /// picture; without a look in between it's the neighbour.
+    #[tokio::test]
+    async fn who_came_before_the_last_look_vouches_for_nobody_later() {
+        let there = "seen: Somebody sits there.\nnear: yes";
+        let same = "changed: no\nnear: yes";
+        let came = "changed: yes\nthing: no\nwho: came, somebody in white\nseen: Three.\nnear: yes";
+        let sees = |visits: u8| View {
+            people: visits,
+            world: json!({"people": [], "here": {"someone": true}}),
+            ..View::default()
+        };
+        for (looks, known) in [(vec![there, same, came], false), (vec![there, came], true)] {
+            let (_model, mut describer) = describer(&looks);
+            describer.in_view(&sees(1));
+            let mut news = Vec::new();
+            for (n, at_s) in (0..looks.len()).zip([0, 20, 40]) {
+                let two = if n == 0 { 1 } else { 2 };
+                describer.turns(&sees(two), at_s * S);
+                assert!(describer.show(&frame(at_s * S, at_s as u8 + 1), at_s * S, at_s));
+                if let Ended::Written { new: Some(new), .. } = ended(&mut describer).await {
+                    news.push((new.others, new.known));
+                }
+            }
+            assert_eq!(news, [(true, known)]);
         }
     }
 
