@@ -89,7 +89,12 @@ impl Mind {
     /// The voice took the words of `ask`, with `world` as it was: in answer to `line`, if they are one. Whoever an answer was
     /// for has heard it, seen or not. So where the one who said the line isn't surely among those in view, nobody can tell
     /// later that who stands there then hasn't, and none is kept.
-    pub(crate) fn said_before(&self, ask: &str, line: Option<&str>, world: Option<&Value>) {
+    pub(crate) fn said_to_who_was_there(
+        &self,
+        ask: &str,
+        line: Option<&str>,
+        world: Option<&Value>,
+    ) {
         let seen = line.is_none_or(|line| {
             let (Some(by), Some(world)) = (self.sayer_of(line), world) else {
                 return false;
