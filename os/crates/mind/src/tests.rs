@@ -27693,6 +27693,7 @@ impl model::Model for ForgetsAt {
         let behind = self.1.forgot_us.load(Ordering::SeqCst) > 7;
         asks.push((behind, all));
         if self.0 == kind {
+            self.1.told.lock().unwrap().clear();
             (self.1.forgot_us).store(crate::clock::now_us(), Ordering::SeqCst);
         }
         Scripted::new(vec![Turn::says(&[word])]).ask(ask)
@@ -27790,6 +27791,58 @@ async fn a_remark_from_before_a_forget_is_not_said_behind_it() {
         if when != "never" && quiet.is_some() {
             assert_eq!(asks.iter().find(told), None, "{what}");
         }
+    }
+}
+
+/// A danger that was seen is said behind a forget as well: but what they had said before it, and had forgotten while the lamp asked whether anybody
+/// was there for it, is in nothing it asks from then on, neither the wording nor the questions beside it.
+#[tokio::test]
+async fn a_danger_goes_on_behind_a_forget_and_the_forgotten_line_does_not() {
+    for forgets in [true, false] {
+        let room = Arc::new(Room::default());
+        let here = json!({"someone": false, "since_us": 1});
+        *room.world.lock().unwrap() =
+            Some(json!({"at_ms": 100_000, "here": here, "happened": {"n": 0, "entries": []}}));
+        room.told.lock().unwrap().push(Own {
+            ago: Duration::from_secs(12),
+            theirs: true,
+            by: Sayer::default(),
+            text: "I wait for a letter from Paris.".into(),
+            cut: false,
+            as_is: false,
+            of: vec![],
+            unheard: String::new(),
+        });
+        let stage = Arc::new(Stage {
+            says_end: Some(Went::Did),
+            ..Stage::default()
+        });
+        let when = if forgets { "is it for them" } else { "never" };
+        let model = Arc::new(ForgetsAt(when, room.clone(), Default::default()));
+        let mind = Mind::new(
+            model.clone(),
+            room.clone(),
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        let hurts = "Somebody would be hurt by it badly: Ana.";
+        let talk = json!({"id": "s-7-1", "what": "the pan is on fire", "forgot_us": 0,
+            "args": {"chosen_us": 1, (pai_msgs::MindTalk::HURTS): hurts}});
+        let talk: pai_msgs::MindTalk = serde_json::from_value(talk).unwrap();
+        let by = std::time::Instant::now() + Duration::from_secs(3);
+        let decision = mind.talk_by(mind.talk_of(&talk), by, |_| {}).await;
+        assert!(decision.said, "{forgets}: {:?}", decision.quiet);
+        let asks = model.2.lock().unwrap();
+        let asked = asks
+            .iter()
+            .position(|ask| ask.1.contains("Is there somebody here it is for?"));
+        // Beside a danger three more go out in the same breath.
+        let behind = &asks[asked.unwrap() + 4..];
+        assert!(behind.iter().any(|ask| ask.1.contains("What to say: ")));
+        let told = behind
+            .iter()
+            .any(|ask| ask.1.contains("I wait for a letter"));
+        assert_eq!(told, !forgets, "{behind:?}");
     }
 }
 
