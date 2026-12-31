@@ -16,6 +16,7 @@ from with_me import ZONE, of, rows, told
 
 AGAIN_S, BEHIND_S, FEW = 60, 10, 10
 SEEN = ("a place", "a look", "looked")
+PLACES = ("doing it now", "asked for, waiting for its turn", "in what has happened", "somewhere else")
 restless = moved.restless
 
 
@@ -59,14 +60,26 @@ def moves(found):
     return out
 
 
+def told_where(text, act):
+    """Where a thought's text has that act, the plainest first; None if nowhere. *In the first print, 16:30 on 31 December, only the list of what had happened was looked at, and one that still went on was "not named": 12 of 24 and 7 of 13 there are too few.*"""
+    has = lambda begins: any(line.strip().startswith(begins) and re.search(rf"\b{act}\b", line) for line in text.split("\n"))  # noqa: E731
+    if has("What you are doing now:"):
+        return PLACES[0]
+    if has("Asked for and still waiting for its turn:"):
+        return PLACES[1]
+    if re.search(rf"\b{act}\b", text.split("What has happened", 1)[1] if "What has happened" in text else ""):
+        return PLACES[2]
+    return PLACES[3] if re.search(rf"\b{act}\b", text) else None
+
+
 def again(found, ran):
-    """[(act, what began it, s since the first one's move had ended: 0 while it goes on, None if nobody told, whether the text names the act)]"""
+    """[(act, what began it, s since the first one's move had ended: 0 while it goes on, None if nobody told, where the text names the act)]"""
     out, last = [], None
     for at, name, why, text, act in found:
         if act and last and last[2] == act and at - last[0] <= AGAIN_S * 1000:
             its = ran.get(last[1])
             behind = None if not its else 0 if its[1] is None or its[1] > at / 1000 else at / 1000 - its[1]
-            out.append((act, why, behind, bool(re.search(rf"\b{act}\b", text.split("What has happened", 1)[-1] if "What has happened" in text else text))))
+            out.append((act, why, behind, told_where(text, act)))
         if act:
             last = (at, name, act)
     return out
@@ -87,9 +100,9 @@ def show(twice, found, known):
     for why, some in sorted(by.items(), key=lambda one: -len(one[1])):
         near = sum(one is not None and one <= BEHIND_S for one in some)
         print(f"| {why} | {len(some)} | {near} | {sum(one is not None and one > BEHIND_S for one in some)} | {some.count(None)} |")
-    names = sum(one[3] for one in twice)
+    names = collections.Counter(one[3] or "**nowhere**" for one in twice)
     tail = sum(why in SEEN and behind is not None and behind <= BEHIND_S for _, why, behind, _ in twice)
-    print(f"\nits text names that act: {names} of {len(twice)}")
+    print(f"\nits text names that act, of {len(twice)}: " + " · ".join(f"{where} {n}" for where, n in names.most_common()))
     said = "no verdict, too few" if len(twice) < FEW else "IT CHASES ITS OWN TAIL" if 2 * tail >= len(twice) else "it doesn't"
     print(f"begun by what it saw, by its own act or right behind it: {tail} of {len(twice)}: **{said}**")
     return said
@@ -97,15 +110,17 @@ def show(twice, found, known):
 
 def test():
     text = "What has happened since, oldest first:\n  - 3 s ago, act listening: did, your ask\n"
+    now = "What you are doing now: act listening (your own idea, for 2 s).\n"
+    assert [told_where(one, "listening") for one in (now + text, "Asked for and still waiting for its turn: act listening (your own idea, for 1 s).", text, "Your last move: listening", "What has happened since:\n  - 1 s ago, act curious: did")] == [*PLACES, None]
     found = [(1_000, "r-1", "event", "", "listening"), (5_000, "r-2", "a place", text, "listening"), (12_000, "r-3", "a place", "What has happened since:\n", None), (14_000, "r-4", "looked", text, "listening"), (90_000, "r-5", "a place", text, "listening"), (95_000, "r-6", "event", text, "curious")]
     bus = [(1_100, "act/request", {"id": "r-1-0", "from": "thought", "action": {"kind": "act", "what": "listening"}}), (1_200, "act/progress", {"id": "b-1", "kind": "move", "status": "started", "cause": "r-1-0"}), (4_000, "act/progress", {"id": "b-1", "kind": "move", "status": "done", "cause": "r-1-0"}),
            (5_100, "act/request", {"id": "r-2-0", "from": "thought", "action": {"kind": "act", "what": "listening"}}), (5_200, "act/progress", {"id": "r-2-0", "kind": "move", "status": "started"}), (15_000, "act/progress", {"id": "r-2-0", "kind": "move", "status": "done"})]
     twice = again(found, moves(bus))
     # A thought without an act between them ends nothing; a minute does, and so does another act.
-    assert twice == [("listening", "a place", 1.0, True), ("listening", "looked", 0, True)], twice
+    assert twice == [("listening", "a place", 1.0, PLACES[2]), ("listening", "looked", 0, PLACES[2])], twice
     assert show(twice, found, {"listening"}) == "no verdict, too few"
-    assert show([("listening", "a place", 2.0, True)] * 6 + [("listening", "event", 2.0, False)] * 6, found, {"listening"}) == "IT CHASES ITS OWN TAIL"
-    assert show([("listening", "a place", 30.0, True)] * 12, found, set()) == "it doesn't"
+    assert show([("listening", "a place", 2.0, PLACES[2])] * 6 + [("listening", "event", 2.0, None)] * 6, found, {"listening"}) == "IT CHASES ITS OWN TAIL"
+    assert show([("listening", "a place", 30.0, None)] * 12, found, set()) == "it doesn't"
 
 
 def main():
