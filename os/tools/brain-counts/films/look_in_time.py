@@ -1,0 +1,121 @@
+#!/usr/bin/env python3
+"""The films with a sheet on the virtual lamp: does a look see each thing that happens, how soon, and how many looks does that take? No model: what a look finds is told by the sheet.
+
+    look_in_time.py answers FILM_NAME SHEET.csv OUT.jsonl     the answers for `film.py make`: behind each moment one look that finds it
+    look_in_time.py read PLAYED [PLAYED ...] [--json OUT]     what `run-scene.py made-film` left of each play
+    look_in_time.py --test
+
+**A moment is seen** by the first look whose newest picture was taken once it was done (`until`, or `from` where the sheet has none) and whose older picture, if it had one, was taken before it began.
+A look at a place without an older picture sees it only as something that stands there, and is counted apart (`no picture before`). One that comes when the opposite has happened meanwhile saw nothing (`too late`).
+**Late** is from `from` to that picture. *It can't say whether our Qwen would name what the two pictures show, nor how sharp a lamp's own lens is.*"""
+import base64, csv, glob, json, os, re, sys, tempfile  # noqa: E401
+
+KINDS = ("came", "left", "new", "gone", "moved", "changed")
+AGAINST = {"came": "left", "left": "came", "new": "gone", "gone": "new"}
+FIRST, AGAIN = "this picture is what you see now. Write down", "the one you last wrote down, and the one you see now"
+WITHIN = (5, 10.4)
+
+
+def moments(rows):
+    told = [{"from": float(row["from"]), "until": float(row["until"]) if (row.get("until") or "").strip() else float(row["from"]), "kind": row["kind"].strip(), "what": row["what"].strip()} for row in rows if (row.get("kind") or "").strip() in KINDS]
+    return sorted(told, key=lambda one: one["from"])
+
+
+def answers(name, told):
+    """`at` is the second from which a look can find it. The first look writes down the room."""
+    out = [{"film": name, "at": 0.0, "came": 1.0, "by": "look", "text": "seen: a room"}]
+    for one in told:
+        who = {"came": "came, somebody", "left": "left, somebody"}.get(one["kind"], "no")
+        thing = "no" if one["kind"] in ("came", "left") else f"{one['kind']}, {one['what']}"
+        out.append({"film": name, "at": one["until"], "came": one["until"] + 1, "by": "look", "text": f"changed: yes\nthing: {thing}\nwho: {who}\ndoing: no\nseen: {one['what']}"})
+    return out
+
+
+def text_of(content):
+    return content if isinstance(content, str) else "\n".join(part.get("text", "") for part in content if part.get("type") == "text")
+
+
+def looks(rows, film_s, begun_us):
+    """Of each look: when its newest picture was taken and its older one, in the film's own seconds."""
+    found = []
+    for row in rows:
+        page = "\n".join(text_of(message.get("content") or "") for message in row["body"]["messages"])
+        if FIRST not in page and AGAIN not in page:
+            continue
+        at = (row["scene_us"] - begun_us) / 1e6 - film_s
+        ago = [float(n) for n in re.findall(r"taken (\d+(?:\.\d+)?) s ago", page)]
+        found.append({"at": at, "older": at - max(ago) if AGAIN in page and ago else None, "again": AGAIN in page})
+    return found
+
+
+def seen(told, found):
+    out = []
+    for n, one in enumerate(told):
+        ends = next((other["from"] for other in told[n + 1:] if other["kind"] == AGAINST.get(one["kind"])), None)
+        look = next((look for look in found if look["at"] >= one["until"]), None)
+        if look is None:
+            out.append({**one, "how": "never", "late": None})
+        elif ends is not None and look["at"] > ends:
+            out.append({**one, "how": "too late", "late": look["at"] - one["from"]})
+        else:
+            out.append({**one, "how": "seen" if look["again"] else "no picture before", "late": look["at"] - one["from"]})
+    return out
+
+
+def read(played):
+    with open(os.path.join(played, "cases.json"), encoding="utf-8") as file:
+        case = json.load(file)["cases"][0]
+    with open(os.path.join(played, "brain", "thought.asked.jsonl"), encoding="utf-8") as file:
+        rows = [row for row in map(json.loads, filter(str.strip, file)) if row.get("scene_us")]
+    if not rows:
+        sys.exit(f"{played}: nothing was asked")
+    word = lambda second: "" if second is None else str(second)  # noqa: E731
+    told = moments([{**one, "from": word(one["from"]), "until": word(one["until"])} for one in case["moments"]])
+    found = looks(rows, case["film_from_s"], 0)
+    return case["film"], told, found
+
+
+def table(all_of):
+    held = [one for _, told, found in all_of for one in seen(told, found)]
+    lines = ["| | moments | seen | no picture before | too late | never | within 5 s | within 10.4 s | the middle, s |", "|---|---:|---:|---:|---:|---:|---:|---:|---:|"]
+    for name, kinds in (("somebody comes", ("came",)), ("somebody leaves", ("left",)), ("a thing", KINDS[2:])):
+        its = [one for one in held if one["kind"] in kinds]
+        late = sorted(one["late"] for one in its if one["how"] in ("seen", "no picture before"))
+        count = lambda how: sum(one["how"] == how for one in its)  # noqa: E731
+        lines.append(f"| {name} | {len(its)} | {count('seen')} | {count('no picture before')} | {count('too late')} | {count('never')} | " + " | ".join(str(sum(one <= s for one in late)) for s in WITHIN) + f" | {late[len(late) // 2]:.1f} |" if late else f"| {name} | {len(its)} | 0 | 0 | {count('too late')} | {count('never')} | 0 | 0 | |")
+    n, first = sum(len(found) for _, _, found in all_of), sum(not one["again"] for _, _, found in all_of for one in found)
+    return lines + ["", f"{len(all_of)} plays, {n} looks, {first} of them without an older picture"]
+
+
+def test():
+    told = moments([{"from": "2", "until": "4", "kind": "new", "what": "a cup"}, {"from": "9", "until": "", "kind": "came", "what": "one"}, {"from": "11", "until": "", "kind": "left", "what": "one"}, {"from": "30", "until": "", "kind": "came", "what": "two"}, {"from": "1", "until": "", "kind": "smiles", "what": ""}])
+    assert [one["kind"] for one in told] == ["new", "came", "left", "came"]
+    found = [{"at": 0.0, "older": None, "again": False}, {"at": 3.0, "older": 0, "again": True}, {"at": 6.0, "older": 3, "again": True}, {"at": 14.0, "older": 6, "again": True}]
+    assert [(one["how"], one["late"]) for one in seen(told, found)] == [("seen", 4.0), ("too late", 5.0), ("seen", 3.0), ("never", None)], seen(told, found)
+    its = answers("a", told)
+    assert its[0]["text"] == "seen: a room" and its[1]["at"] == 4 and "thing: new, a cup" in its[1]["text"] and "who: came, somebody" in its[2]["text"]
+    page = lambda words: {"body": {"messages": [{"content": [{"type": "text", "text": words}]}]}}  # noqa: E731
+    two = looks([{"scene_us": 25_000_000, **page(AGAIN + " taken 7 s ago, taken 0 s ago")}, {"scene_us": 26_000_000, **page("else")}, {"scene_us": 21_000_000, **page(FIRST)}], 20, 0)
+    assert two == [{"at": 5.0, "older": -2.0, "again": True}, {"at": 1.0, "older": None, "again": False}], two
+    assert table([("a", told, found)])[2].startswith("| somebody comes | 2 | 0 | 0 | 1 | 1 |"), table([("a", told, found)])
+    print("ok")
+
+
+if __name__ == "__main__":
+    asked = sys.argv[1:]
+    if asked == ["--test"]:
+        test()
+    elif asked[:1] == ["answers"] and len(asked) == 4:
+        with open(asked[2], newline="", encoding="utf-8-sig") as file:
+            its = answers(asked[1], moments(list(csv.DictReader(file))))
+        with open(asked[3], "w", encoding="utf-8") as out:
+            out.writelines(json.dumps(one, ensure_ascii=False) + "\n" for one in its)
+    elif asked[:1] == ["read"] and len(asked) > 1:
+        out = asked[asked.index("--json") + 1] if "--json" in asked else None
+        plays = [read(one) for one in asked[1:] if one not in ("--json", out)]
+        print("\n".join(table(plays)))
+        if out:
+            with open(out, "w", encoding="utf-8") as file:
+                json.dump([{"film": name, "looks": found, "moments": seen(told, found)} for name, told, found in plays], file)
+    else:
+        sys.exit(__doc__)
