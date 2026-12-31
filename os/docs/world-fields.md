@@ -17,13 +17,13 @@
 | Part | What it holds | Fields today |
 |---|---|---|
 | `me` | who the lamp is | 7 |
-| `can` | what it is able to do | not yet |
-| `known` | whom it knows | not yet |
-| `today` | the day, its timers and its work | 3 |
+| `can` | what it is able to do | 1 |
+| `known` | whom it knows | 7 |
+| `today` | the day, its timers and its work | 8 |
 | `room` | what it knows of its place | 3 |
 | `happened` | what came to pass, each thing once and with its number | 9 |
 | `apps` | what developers' programs tell | not yet |
-| `now` | what is so at this moment | 147 |
+| `now` | what is so at this moment | 149 |
 
 ## `me`: who the lamp is
 
@@ -37,6 +37,24 @@
 | `me/zone` | The time zone a person gave it | `setup/zone` | – | no | no |
 | `me/place` | The area it stands in, by a person's word | `setup/place` | – | no | no |
 
+## `can`: what it is able to do
+
+| Field | What it is | Who says it | Changes an hour | Programs | Skills |
+|---|---|---|---|---|---|
+| `can/skills` | Each skill by its author's words: what it does, when, whether by itself, and what it takes | `skills/brief`, asked whenever `skills/changed` says so | – | no | no |
+
+## `known`: whom it knows
+
+| Field | What it is | Who says it | Changes an hour | Programs | Skills |
+|---|---|---|---|---|---|
+| `known/name` | What a person is called | `memory/people/<person>` | – | no | no |
+| `known/owner` | Whether the lamp is theirs | `memory/people/<person>` | – | no | no |
+| `known/may_have_set_up` | Whether they may be the one who set it up | `memory/people/<person>` | – | no | no |
+| `known/about` | What it knows of them | `memory/people/<person>` | – | no | no |
+| `known/week` | Their last week with it, in short | `memory/people/<person>` | – | no | no |
+| `known/last` | What was last said with them | `memory/people/<person>` | – | no | no |
+| `known/asked` | What they asked of it for later on | `memory/people/<person>` | – | no | no |
+
 ## `today`: the day, its timers and its work
 
 | Field | What it is | Who says it | Changes an hour | Programs | Skills |
@@ -44,6 +62,11 @@
 | `self.timers` | The timers and reminders to come | `schedule/next` | 1 | no | no |
 | `self.tasks` | The work begun since the start: how it stands, who asked for it | `tasks/progress` | – | no | no |
 | `self.tasks_from` | Whose numbers the work's are, and which run of the tasks part said so | `tasks/progress` | – | no | no |
+| `today/day` | Which day it is, by the lamp's own clock | `memory/today` | – | no | no |
+| `today/text` | What it wrote down of the day | `memory/today` | – | no | no |
+| `today/asked` | What the room asked of it for later on | `memory/today` | – | no | no |
+| `today/days` | The days before, each with its date | `memory/week` | – | no | no |
+| `today/earlier` | With none of the days before: the newest day it wrote down before them, however long ago | `memory/week` | – | no | no |
 
 ## `room`: what it knows of its place
 
@@ -146,6 +169,7 @@
 | `seen.light` | Whether what it sees is dark | `humans/gestures` `humans/faces/tracked` | 3 | yes | yes |
 | `news` | What changed lately, in one line of `pai-world`'s own words | pai-world, from what changed | 3,838 | yes | yes |
 | `watching_s` | For how many seconds the eyes have looked without a stop | `room/presence` | 3,600 | yes | yes |
+| `unknown` | The names of the fields here whose 0, false or absence only stands in | every source above | – | yes | yes |
 | `self.unwell` | Each part that isn't well, the worst first | `robot/health` | 71 | no | no |
 | `self.sign` | The sign the ring shows over that light now, by the word of the program that draws it | `light/sign` | 72 | no | no |
 | `self.sign_in` | How far signing in a person's computer has come | `tasks/sign_in` | – | no | no |
@@ -157,6 +181,7 @@
 | `signals.now.acts` | What has the head, the voice and the skills, and what waits for them | `act/now` | – | no | no |
 | `signals.now.tasks_hold` | What the lamp's work has asked for and holds | `act/holds/tasks` | – | no | no |
 | `signals.now.agents` | How the lamp's agents were last found: what runs, what is done, and what nobody could read | `tasks/status` | – | no | no |
+| `signals.now.skills` | Which skills are off, rest, wait for the camera or have run, by name | `skills/brief`, asked whenever `skills/changed` says so | – | no | no |
 | `signals.now.volume` | How loud it is set | `speaker/volume` | – | no | no |
 | `signals.now.lease` | Who has the body | `body/lease` | – | no | no |
 | `signals.now.body` | What the body does at this moment, whole | `body/now` | – | no | no |
