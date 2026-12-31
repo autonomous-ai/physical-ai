@@ -24,12 +24,14 @@ test("the fields are those of the reference", () => {
 });
 
 // A connection's own ends that world uses, with the topics' words in hand.
-function robot(kept = {}) {
-  const inboxes = new Map();
+function robot(kept = {}, { without = [], came = {} } = {}) {
+  const inboxes = new Map(), at = new Map(Object.entries(came)), since = performance.now();
   const over = new Error("over");
   return {
     closed: false, _closed: null, _closedHere: over,
     _channelOf: new Map(Object.keys(kept).map((topic) => [topic, 1])),
+    _lastAt(topic) { return at.get(topic) ?? null; },
+    _listenedSince(topic) { return inboxes.has(topic) && !without.includes(topic) ? since : null; },
     _checkOpen() { if (this.closed) throw over; },
     async latest(topic) { return kept[topic]; },
     _attach(topic) {
@@ -41,7 +43,7 @@ function robot(kept = {}) {
         return items.shift();
       } };
     },
-    say(topic, value) { inboxes.get(topic).say(value); },
+    say(topic, value, ago = 0) { at.set(topic, performance.now() - ago); inboxes.get(topic).say(value); },
     close() { this.closed = true; this._closed = over; for (const each of inboxes.values()) each.end(); },
   };
 }
@@ -95,6 +97,60 @@ test("an app's line lasts as long as it said", async () => {
   one.say("apps/context", { app: "chess", name: "", line: "", for_ms: 0 });
   await pause(20);
   assert.equal(await its.apps(), "unknown");
+});
+
+test("a value the program got long ago is not fresh at the first use", async () => {
+  const one = robot(), its = world(() => one);
+  const first = its.now();
+  one.say("world/state", QUIET, 3100);
+  assert.deepEqual(new Set(Object.values(await first)), new Set([pai.UNKNOWN]));
+});
+
+test("a list of apps the robot stopped saying is unknown", async () => {
+  const kept = { "apps/installed": { apps: [{ app: "tea" }] } };
+  const can = (ago) => world(() => robot(kept, { came: { "apps/installed": performance.now() - ago } })).can();
+  assert.equal((await can(1000)).apps[0].app, "tea");
+  assert.equal((await can(30_100)).apps, "unknown");
+});
+
+test("a robot that tells no lines never says there are none", async (t) => {
+  for (const [without, answer] of [[["apps/context"], "unknown"], [[], {}]]) {
+    const one = robot({}, { without }), its = world(() => one);
+    assert.equal(await its.apps(), "unknown");
+    const real = performance.now.bind(performance);
+    t.mock.method(performance, "now", () => real() + 601_000);
+    assert.deepEqual(await its.apps(), answer);
+    t.mock.restoreAll();
+  }
+});
+
+test("what is within a field is the program's own", async () => {
+  const one = robot(), its = world(() => one);
+  const first = its.now();
+  one.say("world/state", { ...QUIET, people: [{ facing: true }] });
+  (await first).people.length = 0;
+  assert.deepEqual((await its.now()).people, [{ facing: true }]);
+});
+
+test("on the simulated robot an old value of the program's own listener is unknown", async (t) => {
+  const sim = await startSim();
+  const conn = await pai.connect(sim.at);
+  try {
+    assert.equal(await conn.world.apps(), "unknown");
+    const mine = conn.listen("world/state");
+    await mine.next();
+    assert.ok(performance.now() - conn._lastAt("world/state") < 1000);
+    assert.notEqual(conn._listenedSince("world/state"), null);
+    // The robot goes silent, and time passes.
+    conn._bySubscription.clear();
+    const real = performance.now.bind(performance);
+    t.mock.method(performance, "now", () => real() + 5000);
+    assert.equal((await conn.world.now()).people_in_view, "unknown");
+  } finally {
+    t.mock.restoreAll();
+    conn.close();
+    await sim.stop();
+  }
 });
 
 test("on the simulated robot every part answers", async () => {

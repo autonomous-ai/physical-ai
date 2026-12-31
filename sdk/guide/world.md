@@ -38,8 +38,11 @@ if now["someone_talking"] is False:   # not: if not now["someone_talking"]
 if (now.someone_talking === false) await pai.say("Your tea is ready.");
 ```
 
-When the robot says nothing for 3 seconds, all of `now()` is `"unknown"`. The fields stay.
-On a robot whose `now()["silent"]` is `"unknown"`, a `0` or `False` can also come from a part that has
+When the robot says nothing for 3 seconds, all of `now()` is `"unknown"`. The fields stay. Only your
+first call can be given a moment that is up to 6 seconds old.
+A list can be `"unknown"` too, and that word has a length: ask `isinstance(now["people"], list)`, in
+JavaScript `Array.isArray(now.people)`, before you count.
+On a robot whose `now()["unknown"]` is `"unknown"`, a `0` or `False` can also come from a part that has
 stopped: it doesn't say which. Newer robots list there what they can't tell.
 
 ## The parts
@@ -56,7 +59,7 @@ stopped: it doesn't say which. Newer robots list there what they can't tell.
 
 `now()["people"]` is who is in view, without names. `people()` is for whom the robot knows.
 `apps()` hears only what comes after your first call. It is `"unknown"` until a line has come, or
-until 10 minutes have shown that there is none.
+until 10 minutes have shown that there is none. On a robot that doesn't tell them it stays `"unknown"`.
 For a second robot, use its connection: `other.world.now()`.
 
 ## Wait for a quiet moment

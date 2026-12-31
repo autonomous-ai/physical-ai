@@ -5,6 +5,8 @@ import { NotConnected } from "./errors.js";
 export const UNKNOWN = "unknown";
 // world/state is said at least every second and is good for 3 (its declaration on the robot).
 const GOOD_FOR = 3000;
+// The robot says its lists of apps at least every 10 s, each good for 30.
+const LISTS_GOOD_FOR = 30_000;
 // An app's line lasts 10 minutes at most (apps/context's for_ms): once listened to for that long, "no line" is true.
 const LINES_MOST = 600_000;
 const FIELDS = [
@@ -14,21 +16,21 @@ const FIELDS = [
 ];
 const GROUPS = ["here", "people", "turn", "touch", "heard", "seen", "air", "hold", "focus", "self"];
 const NONE_WHEN_ABSENT = ["lamp_last_spoke_ms_ago", "lamp_last_spoke_kind"];
-// The names world/state gives of what it can't tell just now.
-const SILENT = "silent";
+// world/state's list of the names whose value only stands in just now: the robot can't tell them.
+const CANT_TELL = "unknown";
 const clock = () => performance.now();
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 
 /** `world/state` as now() gives it; anything but an object, as a robot that says nothing. */
 export function told(state) {
-  const now = Object.fromEntries([...FIELDS, ...GROUPS, SILENT].map((name) => [name, UNKNOWN]));
+  const now = Object.fromEntries([...FIELDS, ...GROUPS, CANT_TELL].map((name) => [name, UNKNOWN]));
   if (!isObject(state)) return now;
-  Object.assign(now, state);
+  Object.assign(now, structuredClone(state)); // the program may change its own
   for (const field of NONE_WHEN_ABSENT) if (!(field in state)) now[field] = null;
-  if (Array.isArray(state[SILENT])) {
+  if (Array.isArray(state[CANT_TELL])) {
     // This robot says what it can't tell, so a group it leaves out is one with nothing in it.
     for (const group of GROUPS) if (!(group in state)) now[group] = group === "people" || group === "hold" ? [] : null;
-    for (const name of state[SILENT]) if (typeof name === "string" && name !== SILENT) now[name] = UNKNOWN;
+    for (const name of state[CANT_TELL]) if (typeof name === "string" && name !== CANT_TELL) now[name] = UNKNOWN;
   }
   return now;
 }
@@ -48,7 +50,8 @@ class Newest {
         const value = await inbox.take();
         each?.(value);
         this.value = value;
-        this.at = clock();
+        // When it came, not when it is taken: the first use can meet one that a listener of the program's got long ago.
+        this.at = robot._lastAt(topic);
         this.count += 1;
         this.wake();
       }
@@ -97,6 +100,12 @@ function linesOf(robot) {
       own.heard.set(said.app, { title: String(said.name || said.app), line: said.line, until: clock() + said.for_ms });
     } else own.heard.delete(said.app);
   }));
+}
+
+// A list the robot repeats; null when it has none, or stopped saying it while the program listened.
+async function listed(robot, topic) {
+  const said = await keptValue(robot, topic), came = robot._lastAt(topic);
+  return came !== null && clock() - came >= LISTS_GOOD_FOR ? null : structuredClone(said);
 }
 
 // A kept topic's value; null, at once, on a robot without the topic.
@@ -173,14 +182,15 @@ export function world(connection) {
     },
     async can() {
       const robot = open();
-      const [installed, running] = await Promise.all([keptValue(robot, "apps/installed"), keptValue(robot, "apps/tools")]);
+      const [installed, running] = await Promise.all([listed(robot, "apps/installed"), listed(robot, "apps/tools")]);
       return { apps: appsOf(installed, running), skills: UNKNOWN };
     },
     async apps() {
       const robot = open();
       const lines = linesOf(robot), { heard } = keeps(robot), now = clock();
       for (const [app, { until }] of heard) if (until <= now) heard.delete(app);
-      if (!heard.size && now - lines.since < LINES_MOST) return UNKNOWN;
+      const since = robot._listenedSince("apps/context");
+      if (!heard.size && (since === null || now - Math.max(since, lines.since) < LINES_MOST)) return UNKNOWN;
       return Object.fromEntries([...heard].map(([app, { title, line, until }]) => [app, { title, line, for_ms: Math.trunc(until - now) }]));
     },
     people: closed,

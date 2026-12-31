@@ -7,6 +7,7 @@ tell is the word "unknown", as ``privacy`` and ``talking_to`` say it on the robo
 
 from __future__ import annotations
 
+import copy
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -18,6 +19,8 @@ if TYPE_CHECKING:
 UNKNOWN = "unknown"
 # world/state is said at least every second and is good for 3 (its declaration on the robot).
 GOOD_FOR = 3.0
+# The robot says its lists of apps at least every 10 s, each good for 30.
+LISTS_GOOD_FOR = 30.0
 # An app's line lasts 10 minutes at most (apps/context's for_ms): once listened to for that long, "no line" is true.
 LINES_MOST = 600.0
 # How often a wait looks whether the connection has ended.
@@ -34,27 +37,27 @@ FIELDS = (
 GROUPS = ("here", "people", "turn", "touch", "heard", "seen", "air", "hold", "focus", "self")
 # Left out by the robot when there is none: it hasn't spoken since it began.
 NONE_WHEN_ABSENT = ("lamp_last_spoke_ms_ago", "lamp_last_spoke_kind")
-# The names world/state gives of what it can't tell just now.
-SILENT = "silent"
+# world/state's list of the names whose value only stands in just now: the robot can't tell them.
+CANT_TELL = "unknown"
 
 
 def told(state: Any) -> dict[str, Any]:
     """``world/state`` as now() gives it; None, or what is no object, as a robot that says nothing."""
-    now: dict[str, Any] = dict.fromkeys((*FIELDS, *GROUPS, SILENT), UNKNOWN)
+    now: dict[str, Any] = dict.fromkeys((*FIELDS, *GROUPS, CANT_TELL), UNKNOWN)
     if not isinstance(state, dict):
         return now
-    now.update(state)
+    now.update(copy.deepcopy(state))  # the program may change its own
     for field in NONE_WHEN_ABSENT:
         if field not in state:
             now[field] = None
-    silent = state.get(SILENT)
-    if isinstance(silent, list):
+    names = state.get(CANT_TELL)
+    if isinstance(names, list):
         # This robot says what it can't tell, so a group it leaves out is one with nothing in it.
         for group in GROUPS:
             if group not in state:
                 now[group] = [] if group in ("people", "hold") else None
-        for name in silent:
-            if isinstance(name, str) and name != SILENT:
+        for name in names:
+            if isinstance(name, str) and name != CANT_TELL:
                 now[name] = UNKNOWN
     return now
 
@@ -71,14 +74,17 @@ class _Newest:
         self.count = 0
         self.since = time.monotonic()
         self._each = each
+        self._lamp, self._topic = lamp, topic
         # A robot without the topic is no fault: it is waited for, and nothing is said.
         self._subscription = Subscription(lamp, topic, lamp._attach((topic,), 1 if each is None else 100, must_exist=False), self._take)
 
     def _take(self, value: Any) -> None:
+        # When it came, not when it is taken: the first use can meet one that a listener of the program's got long ago.
+        came = self._lamp._last_at(self._topic)
         with self.changed:
             if self._each is not None:
                 self._each(value)
-            self.value, self.at = value, time.monotonic()
+            self.value, self.at = value, came
             self.count += 1
             self.changed.notify_all()
 
@@ -157,6 +163,7 @@ class World:
         until = None if seconds is None else time.monotonic() + seconds
         seen, silent, began = -1, False, time.monotonic()
         while True:
+            lamp._here()  # a process forked in between
             with state.changed:
                 while True:
                     if until is not None and time.monotonic() >= until:
@@ -192,23 +199,25 @@ class World:
         """What it can do: ``apps``, the installed ones, each with the ``tools`` it offers now; ``skills``
         is "unknown" for now."""
         lamp = self._connection()
-        return {"apps": _apps(lamp._kept("apps/installed"), lamp._kept("apps/tools")), "skills": UNKNOWN}
+        return {"apps": _apps(_listed(lamp, "apps/installed"), _listed(lamp, "apps/tools")), "skills": UNKNOWN}
 
     def apps(self) -> dict[str, Any] | str:
         """What installed apps tell now, by app: its ``title``, its ``line`` and the ``for_ms`` it still lasts.
 
         They are the app's words, not the robot's. Only lines that came since the first call are known, so it
-        is "unknown" until one has come, or until 10 minutes have shown that there is none.
+        is "unknown" until one has come, or until 10 minutes have shown that there is none. On a robot that
+        doesn't tell them it stays "unknown".
         """
         lamp = self._connection()
         newest = lamp._world.told_lines(lamp)
+        since = lamp._listened_since(LINES)
         with newest.changed:
             _still(lamp)
             now = time.monotonic()
             lines = lamp._world.lines
             for app in [app for app, (_, _, until) in lines.items() if until <= now]:
                 del lines[app]
-            if not lines and now - newest.since < LINES_MOST:
+            if not lines and (since is None or now - max(since, newest.since) < LINES_MOST):
                 return UNKNOWN
             return {app: {"title": title, "line": line, "for_ms": int((until - now) * 1000)} for app, (title, line, until) in lines.items()}
 
@@ -244,6 +253,12 @@ def _field(lamp: Lamp, topic: str, name: str) -> Any:
     """One field of a kept topic: "unknown" when the topic says nothing, None when it says there is none."""
     said = lamp._kept(topic)
     return said.get(name) if isinstance(said, dict) else UNKNOWN
+
+
+def _listed(lamp: Lamp, topic: str) -> Any:
+    """A list the robot repeats; None when it has none, or stopped saying it while the program listened."""
+    said, came = lamp._kept(topic), lamp._last_at(topic)
+    return None if came is not None and time.monotonic() - came >= LISTS_GOOD_FOR else said
 
 
 def _apps(installed: Any, running: Any) -> Any:

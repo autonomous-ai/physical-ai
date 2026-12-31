@@ -12,7 +12,7 @@ export type WorldNow = { [Field in keyof WorldState]-?: Exclude<WorldState[Field
   seen: Group | null | Unknown; air: Group | null | Unknown; focus: Group | null | Unknown; self: Group | null | Unknown;
   people: Group[] | Unknown; hold: Group[] | Unknown;
   /** The names of what this robot can't tell just now; "unknown" on one that doesn't say. */
-  silent: string[] | Unknown;
+  unknown: string[] | Unknown;
 };
 export type WorldMe = {
   name: Unknown; character: Unknown; has: Unknown;
@@ -34,7 +34,7 @@ export interface World {
   listen(options?: { seconds?: number }): AsyncGenerator<WorldNow, void, void>;
   me(): Promise<WorldMe>;
   can(): Promise<WorldCan>;
-  /** What apps tell now, by app; "unknown" until a line has come, or 10 minutes have shown that there is none. */
+  /** What apps tell now, by app; "unknown" until a line has come, or 10 minutes have shown that there is none, and always on a robot that doesn't tell them. */
   apps(): Promise<Record<string, AppLine> | Unknown>;
   people(): Promise<Unknown>;
   today(): Promise<Unknown>;

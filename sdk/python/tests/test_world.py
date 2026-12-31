@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import threading
 import time
 from pathlib import Path
@@ -38,7 +39,7 @@ def test_now_is_world_state_and_what_it_leaves_out_is_unknown(conn, bridge):
     bridge.wait_for(lambda: "world/state" in {t["topic"] for t in conn.topics()})
     now = conn.world.now()
     assert now["people_in_view"] == 0 and now["someone_talking"] is False and now["here"] == {"someone": False}
-    assert now["touch"] == now["tasks_running"] == now["silent"] == UNKNOWN
+    assert now["touch"] == now["tasks_running"] == now["unknown"] == UNKNOWN
     assert now["lamp_last_spoke_ms_ago"] is None  # it hasn't spoken yet, and says so by leaving it out
 
 
@@ -63,8 +64,8 @@ def test_a_robot_without_it_is_unknown_and_no_error(conn):
     assert set(everything["me"].values()) == {UNKNOWN} == set(everything["can"].values()) == set(everything["now"].values())
 
 
-def test_a_field_named_silent_is_unknown_and_the_others_stand():
-    now = _world.told({**QUIET, "air": {"feel": "fresh"}, "silent": ["people_in_view", "air", "touch"]})
+def test_a_field_named_in_the_robots_list_is_unknown_and_the_others_stand():
+    now = _world.told({**QUIET, "air": {"feel": "fresh"}, "unknown": ["people_in_view", "air", "touch"]})
     assert now["people_in_view"] == now["air"] == now["touch"] == UNKNOWN
     assert now["someone_talking"] is False
     # Such a robot says what it can't tell, so what it leaves out besides is empty.
@@ -171,3 +172,61 @@ def test_a_dict_is_the_programs_own(conn, bridge):
     bridge.wait_for(lambda: "world/state" in {t["topic"] for t in conn.topics()})
     conn.world.now()["people_in_view"] = 99
     assert conn.world.now()["people_in_view"] == 0
+
+
+def test_a_value_the_program_got_long_ago_is_not_fresh_at_the_first_use(conn, bridge, soon):
+    say(bridge, "world/state", QUIET)
+    got = threading.Event()
+    with conn.subscribe("world/state", lambda _: got.set()):
+        assert got.wait(5)
+        time.sleep(0.6)
+        assert set(conn.world.now().values()) == {UNKNOWN}
+        bridge.emit("world/state", {**QUIET, "people_in_view": 2})
+        bridge.wait_for(lambda: conn.world.now()["people_in_view"] == 2)
+
+
+def test_a_list_of_apps_the_robot_stopped_saying_is_unknown(conn, bridge, monkeypatch):
+    say(bridge, "apps/installed", {"apps": [{"app": "tea", "title": "Tea"}]})
+    got = threading.Event()
+    with conn.subscribe("apps/installed", lambda _: got.set()):
+        assert got.wait(5)
+        assert conn.world.can()["apps"][0]["app"] == "tea"
+        monkeypatch.setattr(_world, "LISTS_GOOD_FOR", 0.0)
+        assert conn.world.can()["apps"] == UNKNOWN
+
+
+def test_a_robot_that_tells_no_lines_never_says_there_are_none(conn, bridge, monkeypatch):
+    monkeypatch.setattr(_world, "LINES_MOST", 0.2)
+    assert conn.world.apps() == UNKNOWN
+    time.sleep(0.3)
+    assert conn.world.apps() == UNKNOWN
+    bridge.add_topic("apps/context", kind="event")
+    bridge.wait_for(lambda: "apps/context" in bridge.subscribed())
+    assert conn.world.apps() == UNKNOWN  # counted from when the topic is there
+    bridge.wait_for(lambda: conn.world.apps() == {})
+
+
+def test_what_is_within_a_field_is_the_programs_own_too(conn, bridge):
+    say(bridge, "world/state", {**QUIET, "people": [{"facing": True}]})
+    bridge.wait_for(lambda: "world/state" in {t["topic"] for t in conn.topics()})
+    conn.world.now()["people"].clear()
+    assert conn.world.now()["people"] == [{"facing": True}]
+
+
+@pytest.mark.skipif(not hasattr(os, "fork"), reason="no os.fork here")
+@pytest.mark.filterwarnings("ignore:.*fork.*:DeprecationWarning")
+def test_a_listen_under_way_says_not_connected_in_a_forked_process(conn, bridge):
+    say(bridge, "world/state", QUIET)
+    bridge.wait_for(lambda: "world/state" in {t["topic"] for t in conn.topics()})
+    listening = conn.world.listen(seconds=5)
+    next(listening)
+    pid = os.fork()
+    if pid == 0:
+        try:
+            next(listening)
+        except pai.NotConnected:
+            os._exit(7)
+        except BaseException:
+            os._exit(8)
+        os._exit(9)
+    assert os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]) == 7
