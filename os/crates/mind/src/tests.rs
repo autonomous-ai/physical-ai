@@ -30059,6 +30059,80 @@ async fn a_new_line_invalidates_the_early_answer_about_their_talk() {
     assert!(model.asked()[3].words.contains("Here is an idea."));
 }
 
+/// Somebody comes to the desk while others talk. Whether a hello can wait is yes for any of them, so whether it would be strange not to greet them now is asked beside it:
+/// a yes lets it in, as a remark, and nothing else does. With nobody new it isn't asked at all.
+#[tokio::test]
+async fn whoever_has_just_come_is_greeted_beside_the_talk_of_others() {
+    struct Asked {
+        hello: Option<&'static str>,
+        asked: std::sync::atomic::AtomicUsize,
+    }
+    impl model::Model for Asked {
+        fn ask(&self, ask: model::Ask) -> mpsc::Receiver<model::Piece> {
+            let system = ask.messages[0]["content"].as_str().unwrap_or_default();
+            let is = |question: &str| system == question.trim_end();
+            let answer = if ask.what == "a moment's words" {
+                Some("Hi there!")
+            } else if is(include_str!("guest-hello.md")) {
+                self.asked.fetch_add(1, Ordering::SeqCst);
+                self.hello
+            } else if is(include_str!("guest.md")) {
+                Some("yes")
+            } else {
+                Some("no")
+            };
+            let (tx, rx) = mpsc::channel(2);
+            for piece in answer
+                .into_iter()
+                .flat_map(|answer| [model::Piece::Text(answer.into()), model::Piece::Done])
+            {
+                let _ = tx.try_send(piece);
+            }
+            rx
+        }
+    }
+    for (came, hello, said) in [
+        (true, Some("yes"), true),
+        (true, Some("no"), false),
+        (true, None, false),
+        (false, Some("yes"), false),
+    ] {
+        let room = Arc::new(Room::default());
+        let stage = Arc::new(Stage {
+            says_end: Some(Went::Did),
+            ..Stage::default()
+        });
+        let at = crate::clock::now_us();
+        let one = json!({"near": true, "facing": true, "here_s": 4, "face": {"n": 7, "ids": []},
+            "visit": {"id": "visit-1-a", "spoken": !came}});
+        *room.world.lock().unwrap() = Some(
+            json!({"people": [one], "happened": {"n": 7, "entries": [{
+                "kind": "heard", "n": 7, "at_us": at, "since_us": at, "ref": "h-1.2-3", "to_the_lamp": false,
+                "heard": {"words": "Did you call the bank?", "faced": false, "called": {"open": false}}
+            }]}}),
+        );
+        let model = Arc::new(Asked {
+            hello,
+            asked: Default::default(),
+        });
+        let mind = Mind::new(
+            model.clone(),
+            room.clone(),
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        let talk = json!({"id": "s-7-1", "what": "say hello", "args": {}});
+        let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
+        let by = std::time::Instant::now() + Duration::from_secs(3);
+        let decision = mind.talk_by(talk, by, |_| {}).await;
+        assert_eq!(decision.said, said, "{came} {hello:?} {:?}", decision.quiet);
+        let warned = stage.said_warns.lock().unwrap().clone();
+        assert_eq!(warned, vec![false; usize::from(said)], "{came} {hello:?}");
+        let asked = model.asked.load(Ordering::SeqCst);
+        assert_eq!(asked > 0, came, "{came} {hello:?}");
+    }
+}
+
 /// Beside somebody in need (contract 0.339) its own words are said when they are of a danger and tell nothing of
 /// anybody, by two questions of all it is about to say: a secret in the second sentence keeps the first back too.
 /// With no answer to either they are kept, and nothing is asked of words nobody waits to hear. Else it is no
