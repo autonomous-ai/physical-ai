@@ -11,7 +11,8 @@ places in a text alone; `--each` writes the lines themselves, for its owner's ey
 **A fact is a line,** wherever it stands: the order may change, that's what the new text is for. A line with JSON in it is as many facts as it has fields. "  - 12 s ago: x", "  - 13:42:10: x" and x under "At 13:42 on ..." are the same x at the same moment, as far as each can tell it.
 - **stands:** the same letters, and its moment and numbers as near as two plays can have them (`near`)
 - **another number:** the same line with a number that's further off. *No loss by itself; many of one name are a fault to look at*
-- **missing:** neither. By its name: where it stood
+- **told before:** an event told to the second, or a line by its id, that one of the five questions before it had already, and that stands in no fewer questions than it did. *No loss; named apart.*
+- **missing:** none of these. By its name: where it stood
 **A question without a partner** isn't asked any more. What had happened (each line with a moment) must then stand in a later one of its kind, and it's said how much later. What only was so just then (the light, who's in view) is told by the next one as it is by then: not judged, and the count of such questions is printed.
 **Bar, set before any run (31 December): 0 missing,** of every kind that was asked `FEW` times or more before. If such a kind has fewer than `FEW` pairs, or pairs for less than half of what the new head asks of it, or isn't asked at all any more, the whole is NOT COUNTED WHOLE and never HELD; nor is it where a piece of the older text isn't in the record.
 **What is so now** has no moment, and has to stand in the newest moment of the new text or in front of the first: in a text that goes on, an older moment's "your light is warm" doesn't stand for the newest one's (Reviewer 6, 31 December). A kind that was asked less often is named: nothing is said of it.
@@ -156,18 +157,22 @@ class Pool:
 
     def __init__(self, asked, texts, zero):
         self.exact, self.masked = collections.defaultdict(list), collections.defaultdict(list)
-        self.all, once = [], set()
+        self.all, once = [], collections.Counter()
         moments = [n for n, text in enumerate(texts) if MOMENT.search(text)]
         for n, text in enumerate(texts):
             # Of an older moment of a text that goes on only what had happened still holds.
             older = moments and moments[0] <= n < moments[-1]
+            here = collections.Counter()
             for says, when, place in facts_of(text):
                 at = moment(when, asked, zero)
                 if older and at is None:
                     continue
-                if at and (says, at) in once:
-                    continue  # the same happening, told in two places of one text
-                once.add((says, at))
+                if at:
+                    # The same happening, told in two places of one text, is one. Two alike in one place, told by the minute ("20 min ago" twice), are two.
+                    here[says, at, place] += 1
+                    if here[says, at, place] <= once[says, at] or at[1] <= 5 and once[says, at]:
+                        continue
+                    once[says, at] += 1
                 self.all.append((says, at, place))
                 self.exact[says].append(at)
                 self.masked[NUMBER.sub("N", says)].append((says, at))
@@ -228,13 +233,27 @@ def count(before, after, zeros, ms):
                 pools[k] = Pool(theirs[k][0] + zeros[1], theirs[k][1], zeros[1])
             return pools[k]
         times = [at for at, _ in theirs]
-        done = {}
+        done, mines = {}, {}
+
+        def told_before(says, when, k):
+            """An event or a line that is told once to the second or by its id: an earlier question of the new head had it, and no fewer have it than before"""
+            if not (when and when[1] <= 5 or when is None and says.count("|") >= 2 and says.split("|")[1]):
+                return False
+            holds = lambda one: any(when is None or at and abs(at[0] - when[0]) <= 1.5 for at in one.exact.get(says, ()))  # noqa: E731
+            if not any(holds(pool(j)) for j in range(max(0, k - 5), k)):
+                return False
+            for j, (at, texts) in enumerate(mine):
+                if j not in mines:
+                    mines[j] = Pool(at + zeros[0], texts, zeros[0])
+            return sum(holds(pool(j)) for j in range(len(theirs))) >= sum(map(holds, mines.values()))
         for n, (at, texts) in enumerate(mine):
             facts = Pool(at + zeros[0], texts, zeros[0]).all
             if n in partner:
                 other, used = pool(partner[n]), set()
                 for says, when, place in facts:
                     how = other.has(says, when, used)
+                    if how == "missing" and told_before(says, when, partner[n]):
+                        how = "told before"
                     c[how] += 1
                     c["facts"] += 1
                     if how != "stands":
@@ -281,7 +300,7 @@ def show(sums, names, later, out=print, short=0):
     for kind, c in sums.items():
         wait = sorted(later.get(kind, []))
         out(f"| {kind} | {c['asked before']}, {c['asked now']} | {c['pairs']} | {c['facts']} | {c['stands']} | {c['another number']} | **{c['missing']}** | {c['of questions no longer asked: happenings']}, **{c['missing later']}**" + (f", {wait[len(wait) // 2]:.0f}, {wait[-1]:.0f}" if wait else "") + (f"; {c['not due yet']} with none behind them" if c["not due yet"] else "") + " |")
-    for how in ("missing", "missing later", "another number"):
+    for how in ("missing", "missing later", "told before", "another number"):
         its = [(n, kind, place) for (kind, h, place), n in names.items() if h == how]
         if its:
             out(f"\n{how}, by where it stood: " + " · ".join(f"{kind}: {place} {n}" for n, kind, place in sorted(its, reverse=True)[:25]) + (f" · and {len(its) - 25} names more" if len(its) > 25 else ""))
@@ -337,6 +356,15 @@ def test():
     assert run(two, two)[0] == "HELD" and run(two, [(at, cause, words.replace("\n  - 8 s ago: near (f1)", "")) for at, cause, words in two])[0] == "MISSED, 12 lost"
     # told in two places of the old text and in one of the new: nothing lost
     assert run([(at, cause, words + "\n  - 5 s ago: near (f1)") for at, cause, words in two], two)[0] == "HELD"
+    # By the minute two alike are two, also where both read "2 min ago" in the one text and not in the other (31 December, the first play of a real hour: 69 "lost" that weren't).
+    old_ = [(at, "clock", text(at) + "\n  - 2 min ago: a look\n  - 3 min ago: a look") for at in times]
+    assert run(old_, [(at, cause, words.replace("3 min", "2 min")) for at, cause, words in old_])[0] == "HELD"
+    assert run(old_, [(at, cause, words.replace("\n  - 3 min ago: a look", "")) for at, cause, words in old_])[0] == "MISSED, 12 lost"
+    # An event told once, and one question earlier than it was: no loss. Told in one question where it stood in two: lost.
+    bang = lambda those: [(at, "clock", text(at) + (f"\n  - {at - 40} s ago: bang" if n in those else "")) for n, at in enumerate(times)]  # noqa: E731
+    word, sums, *_ = run(bang({6}), bang({5}))
+    assert word == "HELD" and sums["thought"]["told before"] == 1, (word, sums)
+    assert run(bang({6, 7}), bang({5}))[0] == "MISSED, 2 lost" and run(bang({5}), bang({6}))[0] == "MISSED, 1 lost"
     times = [30 + 10 * n for n in range(24)]
     fresh = [(at, "clock", text(at, heard=at - 1)) for at in times]
     late = [(at, "clock", text(at, heard=at - 1) + ("\n" + "\n".join(text(at, heard=times[n - 1] - 1).split("\n")[1:3]) if n else "")) for n, at in enumerate(times)]
