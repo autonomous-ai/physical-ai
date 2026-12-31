@@ -78,9 +78,10 @@ def people(told):
             word = {1: "leave", 2: "another leaves"}.get(here)
             here = max(0, here - 1)
         if word:
-            # Whoever comes next is somebody else: the same face again within the minute has only looked away, and is no news.
+            # Whoever comes next is somebody else, and the eyes say so once they have read the face twice, some 2 s on (`face other`). With a new number alone they haven't told
+            # them apart, and the world takes them for the one before (Stage on #13270, 31 December).
             if word in seen and one["kind"] == "came":
-                words.append((at, "face new" if word == "arrive" else "another new"))
+                words.append((at, "face other" if word == "arrive" else "another new"))
             seen.add(word)
             words.append((at, word))
         else:
@@ -205,7 +206,7 @@ def test():
             {"from": 10.0, "until": None, "kind": "left", "act": "no", "what": "gone", "words": []}, {"from": 11.0, "until": None, "kind": "left", "act": "no", "what": "gone", "words": []}]
     assert people(told) == ([(3.0, "arrive"), (4.0, "another arrives"), (11.0, "another leaves"), (12.0, "leave")], 2), people(told)
     again = [{**told[0], "from": 1.0}, {**told[3], "from": 2.0}, {**told[0], "from": 3.0}]
-    assert people(again)[0] == [(2.0, "arrive"), (3.0, "leave"), (4.0, "face new"), (4.0, "arrive")], people(again)
+    assert people(again)[0] == [(2.0, "arrive"), (3.0, "leave"), (4.0, "face other"), (4.0, "arrive")], people(again)
     new = "changed: yes\nthing: no\nwho: came, somebody\ndoing: no\nseen: a table"
     answers = [{"film": "a", "at": 0.0, "came": 1.0, "by": "look", "text": "seen: a table"}, {"film": "a", "at": 11.0, "came": 12.2, "by": "look", "text": new},
                {"film": "a", "at": 22.0, "came": 23.0, "by": "look", "text": "changed: no"}, {"film": "a", "at": 11.0, "came": 12.0, "by": "thought", "text": "actions: none"}]
