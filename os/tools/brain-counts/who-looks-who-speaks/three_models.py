@@ -20,7 +20,7 @@ A *near* face is a tenth of the picture tall. *Turned*: its head within 30° of 
 - gaze and to whom: of lines for the lamp the speaker looked at it in 7 of 10, and in 3 of 10 more than of lines for others
 - voice, an answer: of lines with 1.2 s of speech or more, 8 in 10 have a number
 - voice and lips: two lines after each other of one face have one number in 8 of 10 · of two faces that were in view together, at most 1 in 10"""
-import argparse, base64, bisect, collections, datetime, gzip, json, re, sys  # noqa: E401
+import argparse, base64, bisect, collections, datetime, gzip, json, lzma, re, sys  # noqa: E401
 
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 FACES, LINE, VERDICT, WORLD, ACT = "humans/faces/tracked", "hearing/line", "call/verdict", "world/state", "act/progress"
@@ -66,13 +66,26 @@ def said_by(entries):
     return {name: (one["heard"].get("seen_by"), number(one)) for name, one in heard.items()}
 
 
+PACKED = {b"\x1f\x8b": gzip.open, b"\xfd7zXZ\0": lzma.open}
+UNKNOWN = b"BZh", b"\x28\xb5\x2f\xfd", b"PK\x03\x04", b"7z\xbc\xaf"
+
+
+def opened(name):
+    """A recording's lines, plain or packed, told by what is in it and not by its name: from 31 Dec on the lamp packs its closed ones as `.xz`. One packed in a way that isn't known here is said, or it would count as an hour in
+    which nothing was (Light, 8238534308 on #13270)."""
+    with open(name, "rb") as plain:
+        head = plain.read(4096)
+    how = next((how for mark, how in PACKED.items() if head.startswith(mark)), None)
+    if not how and (head.startswith(UNKNOWN) or b"\0" in head):
+        raise SystemExit("a recording is packed in a way this can't read: unpack it first, or it counts as empty")
+    return (how or open)(name, "rt", errors="replace")
+
+
 def messages(name):
     """(ms, topic, body); of `world/state` its people and what it says of who said each line, in either packing and each time: with every fifth alone, what came to be known at a recording's end was
     missed (Arena, #13080, 29 Dec). A line that can't be read is counted under None."""
     told = None, {}
-    with open(name, "rb") as plain:
-        packed = plain.read(2) == b"\x1f\x8b"
-    with (gzip.open if packed else open)(name, "rt", errors="replace") as lines:
+    with opened(name) as lines:
         try:
             for text in lines:
                 found = TOPIC.search(text[:600]) or TOPIC.search(text[-300:])
@@ -445,6 +458,20 @@ def test():
         with tempfile.NamedTemporaryFile("w", delete=False) as made:
             made.write("\n".join(json.dumps(one) for one in texts))
         assert list(messages(made.name)) == [(7, VERDICT, verdicts[2])], texts
+        plain = open(made.name, "rb").read()
+        for packed in (gzip.compress(plain), lzma.compress(plain)):
+            open(made.name, "wb").write(packed)
+            assert list(messages(made.name)) == [(7, VERDICT, verdicts[2])], packed[:6]
+        # One that is still being written gives what is there; one packed another way is said, and is no empty hour.
+        open(made.name, "wb").write(lzma.compress(plain)[:-20])
+        assert list(messages(made.name)) in ([], [(7, VERDICT, verdicts[2])])
+        for unread in (__import__("bz2").compress(plain), b"\x28\xb5\x2f\xfd" + plain, plain[:9] + b"\0" + plain):
+            open(made.name, "wb").write(unread)
+            try:
+                list(messages(made.name))
+            except SystemExit:
+                continue
+            raise AssertionError(unread[:6])
         os.unlink(made.name)
     print("\nthe script's own test: green")
 

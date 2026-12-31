@@ -25,7 +25,6 @@ import base64
 import bisect
 import collections
 import datetime
-import gzip
 import json
 import sys
 
@@ -38,9 +37,7 @@ WHY = ("the eyes didn't look", "a face, but small", "a body and no face", "a nea
 
 def more(name):
     """(ms, topic, body) of what `three_models.messages` leaves out."""
-    with open(name, "rb") as plain:
-        packed = plain.read(2) == b"\x1f\x8b"
-    with (gzip.open if packed else open)(name, "rt", errors="replace") as lines:
+    with day_of.opened(name) as lines:
         try:
             for text in lines:
                 if BODIES not in text[:600] + text[-300:] and JOINTS not in text[:600] + text[-300:]:

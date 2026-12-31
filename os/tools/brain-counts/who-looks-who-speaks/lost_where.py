@@ -22,7 +22,6 @@ import base64
 import bisect
 import collections
 import datetime
-import gzip
 import json
 import re
 
@@ -68,9 +67,7 @@ def while_said(names, since, until, what=IS_FACE):
     """{line: [(ms, whether a face is said to say it, or `what` else is asked of the line)]}, each change once."""
     told = collections.defaultdict(list)
     for name in names:
-        with open(name, "rb") as plain:
-            packed = plain.read(2) == b"\x1f\x8b"
-        with (gzip.open if packed else open)(name, "rt", errors="replace") as texts:
+        with day_of.opened(name) as texts:
             try:
                 for text in texts:
                     topic = day_of.TOPIC.search(text[:600]) or day_of.TOPIC.search(text[-300:])
