@@ -331,6 +331,7 @@ impl MindTalk {
     /// What a look said of a danger that the thought behind this talk was told of (contract 0.578), as the thought had
     /// it. Only `pai-thought` sets it, never the model. The look's word, not a proof, and the talk may be about
     /// something else: whether it is the warning is asked by holding its words against this.
+    /// Of several dangers each has a line of its own, the newest first.
     pub const HURTS: &str = "hurts";
     /// Which of the things to be done once this talk does (contract 0.433), by what would take it back
     /// ([`crate::memory_asked::TakeBack`]). The voice says it only while that still stands, and one that is between the
