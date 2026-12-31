@@ -882,7 +882,7 @@ the day.
   its age (`describe-again.md`). It never gets its old words: a mistake in them would be read as seen.
 - **The two pictures lie on each other** (`both.rs`, 31 December): both are cut to what both show, to the point, before they are asked of. The lamp breathes with its arm, and by 2 % of the width the model found something in 9 of 20
   pairs of an empty office, by 5 % in 17, unshifted in 1. Laid by how many points fit, at the step in light that most of them share, and not by how much they differ: summed up, whoever moved close by drew the picture after them. Every way is tried that lies at most two points of 160 from where the joints say that the head has gone, and what the shoulder and the elbow have carried it besides: somebody who fills the picture and moves drew the fit after them, and what stood behind them lay crookedly. Without the body's word it is what fits best. What is lost is the rim that one alone shows; what the thinking is shown is whole. Two that lie on each other already, or can't be read, go as they are.
-- **What is read of the answer:** its `changed:`, `thing:`, `who:`, `doing:`, `seen:` and `near:` lines alone. On `changed: no` nothing is
+- **What is read of the answer:** its `changed:`, `thing:`, `who:`, `doing:`, `seen:` and `near:` lines alone. Beside an older picture `seen:` isn't asked for (31 December): it was the longest line of a look, and nothing read it but the day's file; an answer is whole there once `thing:`, `who:` and `doing:` stand in it. On `changed: no` nothing is
   written but until when the scene was seen the same.
 - **The same place** is one that the lamp's own move between the two (`Glimpse::pose`) shifted by at most 5 % of the
   picture's width and height, by the turn of the camera's aim or by any one joint alone (`Pose::moved`,
@@ -932,7 +932,7 @@ the day.
   picture of a place after a start, a closed camera or a forget has none before it, so nothing is new in it.
 - **What is kept** (`seen.rs`): `{at_ms, until_ms, felt, text}` in `seen.jsonl`, for one day from
   `until_ms`: the picture's time, the newest one's that showed nothing else, what the last step said it
-  felt (`calm` and `unknown` told apart), and the description, up to 4,096 bytes. The day is at most
+  felt (`calm` and `unknown` told apart), and the description, up to 4,096 bytes: the whole place from the first look at it, and from then on what is different there, in the look's words. The day is at most
   4 MB of words, the oldest let go first. One over a day old is gone from the file within 10 minutes.
 - **Whose:** root's alone (0600 in a 0700 folder), and never in the journal. A full or unverified forget wipes the whole
   day at once, the description under way and the pictures held, since any of them may hold what was

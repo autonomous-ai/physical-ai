@@ -173,7 +173,10 @@ pub struct Said {
     pub doing: String,
     /// Whether somebody is at its own desk, if only by an arm. Absent when it said neither yes nor no.
     pub near: Option<bool>,
+    /// The whole picture in sentences: asked for of a place it has no older picture of alone. Beside one nobody read it, and it was most of what a look wrote (31 December).
     pub seen: Option<String>,
+    /// Whether `thing:`, `who:` and `doing:` all stood there: what was cut off is no answer.
+    pub in_full: bool,
 }
 
 impl Said {
@@ -199,6 +202,11 @@ impl Said {
             self.thing = Some(format!("{first}; {thing}"));
         }
         self
+    }
+
+    /// Whether it can be gone by: what is different, in all its lines, or what a picture shows.
+    fn is_read(&self) -> bool {
+        self.seen.is_some() || self.changed == Some(true) && self.in_full
     }
 
     fn names_new(&self) -> bool {
@@ -247,6 +255,8 @@ pub fn read(answer: &str) -> Said {
         }
         had.push(label);
     }
+    let lines = ["thing", "who", "doing"];
+    said.in_full = lines.iter().all(|line| had.iter().any(|had| had == line));
     said
 }
 
@@ -956,7 +966,7 @@ impl Describer {
     fn once_more(&mut self, said: Said) -> Option<Said> {
         let running = self.running.as_mut()?;
         let names = said.changed != Some(false)
-            && said.seen.is_some()
+            && said.is_read()
             && said.thing.as_deref().is_some_and(|thing| !thing.is_empty());
         let beside = (running.beside).filter(|_| names && !running.again);
         let place = beside
@@ -985,7 +995,7 @@ impl Describer {
     /// picture would only be dreamt of twice. Nothing while that is asked. Without a newer one of that place it is told as what may be wrong.
     fn asks_who_came(&mut self, said: Said) -> Option<Said> {
         let running = self.running.as_ref()?;
-        let doubted = said.changed != Some(false) && said.seen.is_some() && came(&said.who);
+        let doubted = said.changed != Some(false) && said.is_read() && came(&said.who);
         let beside = (running.beside).filter(|_| doubted).filter(|beside| {
             !self.anybody_since(beside.of_us) || !self.bears_out(&said.who, beside.of_us)
         });
@@ -1144,7 +1154,7 @@ impl Describer {
                 }
                 Ended::Same { of_ms, at_ms }
             }
-            (Ok(mut said), _) if said.seen.is_some() => {
+            (Ok(mut said), _) if said.is_read() => {
                 let at_us = frame.at_us;
                 // Before the older one is let go.
                 // Or by the looks themselves: what is different on a desk where somebody sits, if only by an arm, didn't move by itself.
@@ -1199,10 +1209,14 @@ impl Describer {
                 if self.places.len() > MOST_PLACES {
                     self.places.remove(0);
                 }
+                let different = said.different();
                 Ended::Written {
                     at_ms,
-                    text: said.seen.take().unwrap_or_default(),
-                    new: said.different().zip(beside).map(|(what, beside)| New {
+                    // The day has the place in full from the first look at it, and from then on what is different there.
+                    text: (said.seen.take())
+                        .or_else(|| different.clone())
+                        .unwrap_or_default(),
+                    new: different.zip(beside).map(|(what, beside)| New {
                         what,
                         // Where it doesn't say, there may be one.
                         thing: said.thing.as_deref() != Some(""),
@@ -1215,7 +1229,7 @@ impl Describer {
                     }),
                 }
             }
-            (Ok(_), _) => Ended::Failed("no line that says what is seen".to_owned()),
+            (Ok(_), _) => Ended::Failed("no lines that say what is seen or different".to_owned()),
         };
         match ended {
             Ended::Written { .. } => self.cost.written += 1,
@@ -2437,6 +2451,39 @@ mod tests {
         );
         assert!(describer.show(&frame(25 * 60 * S, 4), 25 * 60 * S, 4));
         assert_eq!(ended(&mut describer).await, written(4, "A notebook."));
+    }
+
+    /// Beside an older picture only what is different is asked for: that is told, and kept for the day in its own words. Cut off before its last line it is no answer, and the place stays as it was.
+    #[tokio::test]
+    async fn beside_an_older_picture_what_is_different_is_a_whole_answer() {
+        assert!(!AGAIN.contains("seen:") && PROMPT.contains("seen:"));
+        let (_model, mut describer) = describer(&[
+            "seen: A desk.",
+            "changed: yes\nthing: new, a cup\nwho: no",
+            "changed: yes\nthing: new, a cup\nwho: no\ndoing: no",
+            "changed: yes\nthing: no\nwho: no\ndoing: they type",
+            "changed: yes\nthing: no\nwho: no\ndoing: no",
+        ]);
+        let mut all = Vec::new();
+        for n in 0..5 {
+            let at_us = n * 60 * S;
+            assert!(describer.show(&frame(at_us, n as u8), at_us, n));
+            all.push(match ended(&mut describer).await {
+                Ended::Written { text, new, .. } => Some((text, new.map(|new| new.what))),
+                _ => None,
+            });
+        }
+        let told = |what: &str| Some((what.to_owned(), Some(what.to_owned())));
+        assert_eq!(
+            all,
+            [
+                Some(("A desk.".to_owned(), None)),
+                None,
+                told("new, a cup"),
+                told("they type"),
+                Some((String::new(), None)),
+            ]
+        );
     }
 
     /// What is different is told whatever it is. A thing, who came or went, and how somebody sits now are kept apart by the model's own yes and no.
