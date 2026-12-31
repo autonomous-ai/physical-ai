@@ -471,7 +471,7 @@ impl Mind {
                 .map(str::to_owned),
             hurts: (talk.args.get(pai_msgs::MindTalk::HURTS))
                 .and_then(Value::as_str)
-                .map(a_line_each)
+                .map(|hurts| a_line_each(&hurts.split_whitespace().collect::<Vec<_>>().join(" ")))
                 .filter(|hurts| !hurts.is_empty()),
             answers: talk.answers.as_ref().map(|line| Answers {
                 words: self.line_words(line).unwrap_or_default(),
