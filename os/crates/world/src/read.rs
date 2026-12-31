@@ -917,7 +917,7 @@ fn missed(world: &mut World, missed: Missed) -> std::io::Result<()> {
         MindDecision::TOPIC => {
             let decision: MindDecision = serde_json::from_value(body)?;
             if decision.check().is_ok() {
-                world.decision(&decision);
+                world.decision(&decision, at);
             }
         }
         _ => {
