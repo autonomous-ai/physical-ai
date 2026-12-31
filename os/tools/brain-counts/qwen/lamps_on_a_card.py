@@ -12,7 +12,7 @@ Counted by what stands beside it: which questions are ours by `calls_an_hour.py`
 
 - **Read anew, three ways:** *a lamp's own text is kept:* the letters behind the longest beginning that a question shares with any of the same lamp's in the 120 s before (`--remembers`), all kinds. *Only what all lamps have alike is kept:* the letters behind the program's own words at its front, as the record says where each piece came from (contract 0.603; a look's and a face's first message, where it never changed). *Nothing kept:* the whole text.
   With 100 lamps on a card it's the middle one to reckon with (Reviewer 6, 8260917351). A record from before 0.603 doesn't say it: such a question is taken as read whole, and counted.
-- **Written:** the server's own count, thinking aloud too; the record doesn't have that part. **A replay writes nothing:** each question gets what one of its kind wrote in the real hour on the average, and the table says "reckoned". So a head that asks seldom and thinks longer each time looks too good there.
+- **Written:** the server's own count, thinking aloud too; the record doesn't have that part. **A replay writes nothing:** each question gets what one of its kind wrote in the real hour on the average, and the table says "reckoned". So a head that asks seldom and thinks longer each time looks too good there. **What a replay never asks, looks and faces and `pai-mind`'s own, stands beside it as the real hour had it,** and its row says so; a head with looks of its own is counted by them.
 - **The seconds:** tokens written / WRITES + tokens read anew / READS. 3.7 letters a token. A thought's first picture 475 tokens and each other 80 (Backend, 8246744690: 122,000 for an hour's 1,076; so reckoned, it's 123,000).
 - **Lamps:** 3,600 s x `--share` / the seconds of an hour. 0.7 is what Backend would plan with (8259980277).
 - **A card:** an instance is two cards (Backend, 8261184551), so one writes 350 and reads 9,000 tokens a second, half of what an instance did on 31 December. *The reading is from one pair of questions; give the measured one by `--card`.*
@@ -193,16 +193,23 @@ def real(journal, record, seconds):
 
 
 def reckoned(record, hour, minutes, seconds):
-    """A replay's questions with what one of each kind wrote in the real hour, and those that no replay of the thinking has, as they were in it."""
-    out, none = [], collections.Counter()
+    """A replay's questions with what one of each kind wrote in the real hour, and the kinds it never asks, as they were in it."""
+    out, none, part = [], collections.Counter(), minutes / hour["minutes"]
     for at, kind, letters, anew, unlike, pictures, _ in record:
         its = hour["kinds"].get(kind)
         if not its:
             none[kind] += 1
         out.append(Q(at, kind, letters, anew, unlike, pictures, its["written each"] if its else 0, 0, False, where(seconds, at)))
-    beside = {kind: its for kind, its in hour["kinds"].items() if not its["in the record"]}
-    part = minutes / hour["minutes"]
-    return out, none, {"n": sum(its["n"] for its in beside.values()) * part, "letters": sum(its["letters"] for its in beside.values()) * part, "written": sum(its["written"] for its in beside.values()) * part, "pictures": sum(its["pictures"] for its in beside.values()) * part}
+    asked = {one.kind for one in record}
+    beside = [kind for kind, its in hour["kinds"].items() if kind not in asked and (kind in (KINDS["look"], KINDS["face"]) or not its["in the record"])]
+    for kind in beside:
+        its = hour["kinds"][kind]
+        if "by moment" not in its:
+            sys.exit("the real hour is of an older script: --save it anew, please")
+        places = [place for place, n in its["by moment"].items() for _ in range(round(n * part))] or [next(iter(its["by moment"]))]
+        each = {name: its[name] * part / len(places) for name in ("letters", "anew", "unlike", "pictures", "written")}
+        out += [Q(at=0, kind=kind, thinking=0, gone=False, where=place, **each) for place in places]
+    return out, none, beside
 
 
 def of_lengths(path, hour, remembers):
@@ -221,10 +228,10 @@ def of_lengths(path, hour, remembers):
     return out, none
 
 
-def cost(questions, writes, reads, kept="anew", beside=None):
-    letters = sum(getattr(q, kept) for q in questions) + (beside or {}).get("letters", 0)
-    written = sum(q.written for q in questions) + (beside or {}).get("written", 0)
-    pictures = sum(q.pictures for q in questions) + (beside or {}).get("pictures", 0)
+def cost(questions, writes, reads, kept="anew"):
+    letters = sum(getattr(q, kept) for q in questions)
+    written = sum(q.written for q in questions)
+    pictures = sum(q.pictures for q in questions)
     return written / writes + (letters / LETTERS + pictures) / reads
 
 
@@ -233,7 +240,7 @@ def hour_of(questions, minutes, record):
     for kind in sorted({q.kind for q in questions}):
         its = [q for q in questions if q.kind == kind]
         whole = [q for q in its if not q.gone]
-        kinds[kind] = {"n": len(its), "letters": sum(q.letters for q in its), "written": sum(q.written for q in its), "pictures": sum(q.pictures for q in its), "written each": sum(q.written for q in whole) / max(1, len(whole)), "in the record": kind in had}
+        kinds[kind] = {"n": len(its), "letters": sum(q.letters for q in its), "anew": sum(q.anew for q in its), "unlike": sum(q.unlike for q in its), "written": sum(q.written for q in its), "pictures": sum(q.pictures for q in its), "by moment": collections.Counter(q.where for q in its), "written each": sum(q.written for q in whole) / max(1, len(whole)), "in the record": kind in had}
     return {"minutes": minutes, "kinds": kinds}
 
 
@@ -253,15 +260,13 @@ def won(record, folder=None, since=0, until=0):
     return out
 
 
-def show(questions, minutes, cards, share, seconds=None, beside=None, none=None, missing=0, replay=False, unsaid=None, wins=(), out=print):
+def show(questions, minutes, cards, share, seconds=None, beside=(), none=None, missing=0, replay=False, unsaid=None, wins=(), out=print):
     writes, reads = cards[0][1:]
-    more = beside or {"n": 0, "letters": 0, "written": 0}
-    nothing = {"n": 0, "letters": 0, "written": 0}
 
-    def line(name, its, took, more=nothing):
-        n = len(its) + more["n"]
-        anew, unlike = (sum(getattr(q, how) for q in its) + more["letters"] for how in KEPT[:2])
-        out(f"| {name} | {took} | {n:,.0f} | {anew / max(n, 1):,.0f} · {unlike / max(n, 1):,.0f} | {(anew / LETTERS):,.0f} · {(unlike / LETTERS):,.0f} | {sum(q.pictures for q in its) + more.get('pictures', 0):,.0f} | {sum(q.written for q in its) + more['written']:,.0f} | **{cost(its, writes, reads, 'anew', more):,.0f} · {cost(its, writes, reads, 'unlike', more):,.0f}** |")
+    def line(name, its, took):
+        n = len(its)
+        anew, unlike = (sum(getattr(q, how) for q in its) for how in KEPT[:2])
+        out(f"| {name} | {took} | {n:,.0f} | {anew / max(n, 1):,.0f} · {unlike / max(n, 1):,.0f} | {(anew / LETTERS):,.0f} · {(unlike / LETTERS):,.0f} | {sum(q.pictures for q in its):,.0f} | {sum(q.written for q in its):,.0f} | **{cost(its, writes, reads, 'anew'):,.0f} · {cost(its, writes, reads, 'unlike'):,.0f}** |")
 
     def head(first, second):
         out(f"\n| {first} | {second} | questions | letters read anew, each | all, in tokens | pictures, tokens | tokens written{', reckoned' if replay else ''} | **seconds of a card** |\n|---|---:|---:|---:|---:|---:|---:|---:|")
@@ -276,10 +281,8 @@ def show(questions, minutes, cards, share, seconds=None, beside=None, none=None,
     head("by question", "of them given up")
     for kind, _ in collections.Counter(q.kind for q in questions).most_common():
         its = [q for q in questions if q.kind == kind]
-        line(kind, its, sum(q.gone for q in its))
-    if more["n"]:
-        line("`pai-mind`'s own, as in the real hour", [], "-", more)
-    line("**all**", questions, sum(q.gone for q in questions), more)
+        line(kind + (", *as in the real hour*" if kind in beside else ""), its, sum(q.gone for q in its))
+    line("**all**", questions, sum(q.gone for q in questions))
     if wins:
         out("\n| where a head wins | how many | of |\n|---|---:|---:|")
         for what, n, of in wins:
@@ -287,7 +290,7 @@ def show(questions, minutes, cards, share, seconds=None, beside=None, none=None,
     out("\n| a card | tokens a second: written, read | seconds of it for an hour: own text kept · only what's alike · nothing | **lamps on it, the same three** |\n|---|---:|---:|---:|")
     lamps = []
     for name, writes, reads in cards:
-        three = [cost(questions, writes, reads, kept, more) * 60 / minutes for kept in KEPT]
+        three = [cost(questions, writes, reads, kept) * 60 / minutes for kept in KEPT]
         lamps.append([3600 * share / one if one else 0 for one in three])
         out(f"| {name} | {writes:,.0f}, {reads:,.0f} | {' · '.join(f'{one:,.0f}' for one in three)} | **{' · '.join(f'{one:,.0f}' for one in lamps[-1])}** |")
     out(f"\n*Each lamp as busy as this one, a card full to {100 * share:.0f} of 100.*")
@@ -319,13 +322,13 @@ def were_it(questions, minutes, wanted):
     return out
 
 
-def show_if(questions, minutes, cards, share, wanted, beside=None, out=print):
+def show_if(questions, minutes, cards, share, wanted, out=print):
     its = were_it(questions, minutes, wanted)
     out("\n**If it were " + ", ".join(f"{many:g} of \"{kind}\"" for kind, many in wanted.items()) + " an hour, each as here, and all else as it is**\n")
     out("| a card | tokens a second: written, read | seconds of it for an hour: own text kept · only what's alike · nothing | **lamps on it, the same three** |\n|---|---:|---:|---:|")
     lamps = []
     for name, writes, reads in cards:
-        three = [cost(its, writes, reads, kept, beside) * 60 / minutes for kept in KEPT]
+        three = [cost(its, writes, reads, kept) * 60 / minutes for kept in KEPT]
         lamps.append([3600 * share / one for one in three])
         out(f"| {name} | {writes:,.0f}, {reads:,.0f} | {' · '.join(f'{one:,.0f}' for one in three)} | **{' · '.join(f'{one:,.0f}' for one in lamps[-1])}** |")
     return lamps
@@ -376,7 +379,7 @@ def test():
         questions, none = real(journal, record, seconds)
         assert none == {"whose words they are": 1, "a thought": 1} and [(q.kind, q.anew, q.where) for q in questions] == [
             ("a thought", 361, MOMENTS[0]), ("whose words they are", 370, MOMENTS[0]), ("whether a skill fits", 439, MOMENTS[1]), ("a thought", 379, MOMENTS[1]), ("a thought", 108, MOMENTS[2])], (none, questions)
-        lamps = show(questions, 1, [("a", 700, 17500), ("b", 1400, 35000)], 0.7, seconds, None, none, missing, unsaid=unsaid, wins=won(record), out=said.append)
+        lamps = show(questions, 1, [("a", 700, 17500), ("b", 1400, 35000)], 0.7, seconds, (), none, missing, unsaid=unsaid, wins=won(record), out=said.append)
         # 1,050 tokens written are 1.5 s; read anew 1,649 letters, one picture of a thought and two of 800, some 0.05 s; a minute of it, so sixty times that an hour.
         assert abs(cost(questions, 700, 17500) - (1.5 + (1657 / 3.7 + 475 + 950) / 17500)) < 1e-9 and abs(lamps[1][0] - 2 * lamps[0][0]) < 1e-9 and lamps[0][2] < lamps[0][1] < lamps[0][0]
         assert abs(lamps[0][0] - 3600 * 0.7 / 60 / cost(questions, 700, 17500)) < 1e-9
@@ -390,10 +393,19 @@ def test():
         # The same record as a replay: each kind gets its real mean, and pai-mind's stands beside it as it was.
         hour = json.loads(json.dumps(hour_of(questions, 1, record)))
         again, unknown, beside = reckoned(record, hour, 1, seconds)
-        assert not unknown and beside == {"n": 1, "letters": 370, "written": 70, "pictures": 950} and sum(q.written for q in again) == 140 * 2 + 700 * 2, (beside, again)
+        assert not unknown and beside == ["whose words they are"] and again[-1][2:] == (370, 370, 370, 950, 70, 0, False, MOMENTS[0]) and sum(q.written for q in again) == 140 * 2 + 700 * 2 + 70, (beside, again)
+        # Two looks of the real hour stand beside a replay that asks none, where they were, and cost what they cost; a head with one of its own is counted by that one.
+        looks = [Q(1002, KINDS["look"], 1300, 30, 1300, 160, 130, 0, False, MOMENTS[0]), Q(1050, KINDS["look"], 1300, 40, 1300, 160, 132, 0, False, MOMENTS[2])]
+        with_looks = json.loads(json.dumps(hour_of(questions + looks, 1, record + [R(1002, KINDS["look"], 1300, 30, 1300, 160, None)])))
+        borrowed, _, beside = reckoned(record, with_looks, 1, seconds)
+        assert beside == [KINDS["look"], "whose words they are"] and [q.where for q in borrowed if q.kind == KINDS["look"]] == [MOMENTS[0], MOMENTS[2]]
+        for kept in KEPT:
+            assert abs(cost(borrowed, 700, 17500, kept) - cost(again, 700, 17500, kept) - cost(looks, 700, 17500, kept)) < 1e-9
+        own, _, beside = reckoned(record + [R(1002, KINDS["look"], 1300, 30, 1300, 160, None)], with_looks, 1, seconds)
+        assert beside == ["whose words they are"] and sum(q.kind == KINDS["look"] for q in own) == 1
         # Half the questions, half the writing; one that no real hour had is named.
         fewer, _, _ = reckoned(record[:2], hour, 1, seconds)
-        assert sum(q.written for q in fewer) == 840 and reckoned([R(1001, "another", 9, 9, 9, 0, None)], hour, 1, {})[1] == {"another": 1}
+        assert sum(q.written for q in fewer) == 840 + 70 and reckoned([R(1001, "another", 9, 9, 9, 0, None)], hour, 1, {})[1] == {"another": 1}
         with open(folder + "/hour.jsonl", "w") as file:
             file.write(json.dumps({"s": 1, "kind": "skills", "letters_in": 740, "same_as_the_last_of_its_kind": 300, "seconds_since_that": 5, "pictures": 0, "letters_out": 37}) + "\n")
             file.write(json.dumps({"s": 2, "kind": "mind: x", "letters_in": 740, "same_as_an_earlier_one": 700, "same_as_the_last_of_its_kind": 0, "tokens_out": 5}) + "\n")
@@ -438,19 +450,18 @@ def main():
     if a.bus and not seconds:
         sys.exit("no world/state in that stretch: no count by moment")
     record, missing, unsaid = of_record(a.record, since, until, a.remembers)
-    beside = None
     if a.journal:
         journal = of_journal(a.journal, since, until)
         agrees(journal, a.journal, since, until)
         questions, none = real(journal, record, seconds)
         if a.save:
             pathlib.Path(a.save).write_text(json.dumps(hour_of(questions, minutes, record), indent=1) + "\n")
-        show(questions, minutes, cards, a.share, seconds, None, none, missing, unsaid=unsaid, wins=won(record, a.record, since, until))
+        show(questions, minutes, cards, a.share, seconds, (), none, missing, unsaid=unsaid, wins=won(record, a.record, since, until))
     else:
         questions, none, beside = reckoned(record, hour, minutes, seconds)
         show(questions, minutes, cards, a.share, seconds, beside, none, missing, replay=True, unsaid=unsaid, wins=won(record))
     if wanted:
-        show_if(questions, minutes, cards, a.share, wanted, beside)
+        show_if(questions, minutes, cards, a.share, wanted)
     return None
 
 
