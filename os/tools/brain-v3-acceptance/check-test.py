@@ -4964,6 +4964,28 @@ def once_away_test():
     expect("once-away: over while they are there fails", run(over=50), 1, "FAIL over-with-nobody-there")
 
 
+def sits_down_test():
+    def run(scene, looks, told, said):
+        rows = [(at, "voice/line", {"text": "Hello there! Good morning.", "by": "lamp", "source": "say", "ask": f"a-{at}"}, "voice") for at in said]
+        r = Recording().world(4.0)
+        for at, topic, payload, source in sorted(rows, key=lambda row: row[0]):
+            r.add(at, topic, payload, source=source)
+        look = "Two pictures of the same place. The older one, the one you last wrote down, was taken 1 min ago, the one you see now 1 s ago."
+        fact = '2 s ago, you looked where you had looked 1 min before, and this is different there now: "somebody has come: an arm is seen"'
+        r.files = {"thought.jsonl": stream_asked([ask(at, look) for at in looks] + [ask(at, fact) for at in told] + [ask_of_skills(90, fact)])}
+        return r.run(scene, "--thought-asked", "{dir}/thought.jsonl")
+    expect("sits-down: greeted once and soon passes", run("sits-down", (76, 77), (78,), (81,)), 0, "PASS greeted-soon")
+    expect("sits-down: the thinking never told fails", run("sits-down", (76, 77), (), ()), 1, "FAIL thinking-told")
+    expect("sits-down: told, and it says nothing fails", run("sits-down", (76, 77), (78,), ()), 1, "FAIL greeted-once")
+    expect("sits-down: greeted twice fails", run("sits-down", (76, 77), (78,), (81, 90)), 1, "FAIL greeted-once")
+    expect("sits-down: greeted late fails", run("sits-down", (76, 77), (78,), (95,)), 1, "FAIL greeted-soon")
+    expect("sits-down: never looked fails", run("sits-down", (), (), ()), 1, "FAIL looked")
+    for scene in ("coat-on-chair", "walks-by"):
+        expect(f"{scene}: not a word passes", run(scene, (76, 77), (), ()), 0, "PASS says-nothing")
+        expect(f"{scene}: greeted fails", run(scene, (76, 77), (78,), (81,)), 1, "FAIL says-nothing")
+        expect(f"{scene}: never looked fails", run(scene, (), (), ()), 1, "FAIL looked")
+
+
 def danger_test():
     def run(scene, told, said, home=None, went="did", answered=None, more=(), wiggles=False):
         """The thinking is told of it at `told`, the lamp calls it out at `said`, somebody comes home at `home`. `wiggles`: and asks for one beside it."""
@@ -6187,6 +6209,7 @@ def main():
     once_back_test()
     once_told_test()
     once_away_test()
+    sits_down_test()
     danger_test()
     seam_wish_left_test()
     model_gone_test()

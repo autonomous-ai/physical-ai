@@ -182,6 +182,8 @@ ONCE_THING = LOOP + ("--mind-script", os.path.join(SCENE_FILES, "once-thing.mode
 DANGER_TOLD, DANGER_HOME, DANGER_ASKED, DANGER_GLAD, DANGER_GLAD_BEHIND = (LOOP + ("--mind-script", os.path.join(SCENE_FILES, mind), "--thought-script", os.path.join(SCENE_FILES, f"danger-{what}.thought.json"))
                                           for what, mind in (("told", "danger.model.json"), ("home", "danger.model.json"), ("asked", "danger-asked.model.json"),
                                                             ("glad", "danger-glad.model.json"), ("glad-behind", "danger-glad.model.json")))
+SITS_DOWN, COAT_ON_CHAIR, WALKS_BY = (LOOP + ("--mind-script", os.path.join(SCENE_FILES, "sits-down.model.json"), "--thought-script", os.path.join(SCENE_FILES, f"{what}.thought.json"))
+                                      for what in ("sits-down", "coat-on-chair", "walks-by"))
 DANGER_UNSURE = LOOP + ("--mind-script", os.path.join(SCENE_FILES, "danger-unsure.model.json"), "--thought-script", os.path.join(SCENE_FILES, "danger-told.thought.json"))
 DANGER_DOOR = LOOP + ("--mind-script", os.path.join(SCENE_FILES, "danger-door.model.json"), "--thought-script", os.path.join(SCENE_FILES, "danger-told.thought.json"))
 # Said by `pai-speak` itself: the stand-in voice ranks a warning of the mind's behind an answer, and the lamp's own doesn't.
@@ -349,6 +351,9 @@ SCENES = {
     "once-away": dict(file="once-away.scene", at="10:00", speed=1, owner="Ana", run=ONCE_AWAY),
     "once-thing": dict(file="once-thing.scene", at="10:00", speed=1, owner="Ana", run=ONCE_THING),
     "danger-told": dict(file="danger-told.scene", at="10:00", speed=1, owner="Ana", run=DANGER_TOLD),
+    "sits-down": dict(file="sits-down.scene", at="10:00", speed=1, run=SITS_DOWN),
+    "coat-on-chair": dict(file="sits-down.scene", at="10:00", speed=1, run=COAT_ON_CHAIR),
+    "walks-by": dict(file="sits-down.scene", at="10:00", speed=1, run=WALKS_BY),
     "danger-glad": dict(file="danger-told.scene", at="10:00", speed=1, owner="Ana", run=(*DANGER_GLAD, "--lamp-speaks")),
     "danger-glad-behind": dict(file="danger-told.scene", at="10:00", speed=1, owner="Ana", run=(*DANGER_GLAD_BEHIND, "--lamp-speaks")),
     "danger-asked": dict(file="danger-asked.scene", at="10:00", speed=1, owner="Ana", run=DANGER_ASKED),
