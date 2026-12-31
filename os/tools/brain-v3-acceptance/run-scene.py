@@ -610,6 +610,13 @@ SCENES = {
     "thought-feeling-acts": dict(file="thought-feeling-acts.scene", at="10:00", speed=1, run=("--brain", "--thought-script", THOUGHT_FEELING_ACTS)),
     "thought-reply": dict(file="thought-reply.scene", at="10:00", speed=1,
                           run=("--brain", "--thought-script", THOUGHT_TALK, "--mind-script", THOUGHT_REPLY)),
+    # A skill's wish that found no room: it stands until it's said (`stands`) or the talk has told of it (`told`), and is asked about once (contract 0.612).
+    "thought-wish-stands": dict(file="thought-wish-stands.scene", at="10:00", speed=1,
+                                run=(*LOOP, "--lamp-speaks", "--mind-script", os.path.join(SCENE_FILES, "thought-wish-stands.model.json"),
+                                     "--thought-script", os.path.join(SCENE_FILES, "thought-wish.thought.json"))),
+    "thought-wish-told": dict(file="thought-wish-told.scene", at="10:00", speed=1,
+                              run=(*LOOP, "--lamp-speaks", "--mind-script", os.path.join(SCENE_FILES, "thought-wish-told.model.json"),
+                                   "--thought-script", os.path.join(SCENE_FILES, "thought-wish.thought.json"))),
     "thought-no-room": dict(file="thought-no-room.scene", at="10:00", speed=1,
                             run=(*LOOP, "--lamp-speaks", "--mind-script", os.path.join(SCENE_FILES, "thought-no-room.model.json"),
                                  "--thought-script", os.path.join(SCENE_FILES, "thought-no-room.thought.json"))),
