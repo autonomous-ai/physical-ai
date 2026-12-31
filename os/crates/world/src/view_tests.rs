@@ -11611,3 +11611,40 @@ fn whoever_is_told_from_a_guess_is_somebody_else_as_well() {
     assert_eq!((at_once.0, at_once.1.as_str()), (1, "f1"));
     assert_eq!(play(none, unlike, back).1, "f1");
 }
+
+/// A has left. Whoever came next was taken for her, whoever came behind them too, and then the first of the two is back: the eyes know them again, and tell them from the second. They are nobody new
+/// for that, now and in the looks after it (Mirror PM on #13270, 31 December).
+#[test]
+fn whom_the_eyes_know_again_is_not_told_from_a_guess_as_somebody_new() {
+    let mut run = Replay::new();
+    run.world.view(T0 - S, false);
+    let mut came = 0;
+    for half in 0..70u64 {
+        let at = T0 + half * 500 * MS;
+        let (id, words) = match half {
+            0..20 => ("f1", json!({})),
+            22..30 => ("f2", json!({})),
+            32..40 => ("f3", json!({})),
+            42.. => (
+                "f4",
+                json!({"again": {"f4": "f2"}, "unlike": {"f4": ["f3"]}}),
+            ),
+            _ => ("", json!({})),
+        };
+        let mut look = words;
+        look["faces"] = match id {
+            "" => json!([]),
+            id => json!([face_json(id, 0.3, true, None)]),
+        };
+        run.feed(Input::Faces, "eyes", at, look);
+        run.presence(at, true, 0);
+        let view = run.world.view(at, false);
+        let kinds = run.world.take_events();
+        let new = |event: &&pai_msgs::WorldEvent| event.kind == WorldEventKind::FaceCame;
+        came += kinds.iter().filter(new).count();
+        if half >= 42 {
+            assert_eq!(view.people[0].track, "f1", "{half}");
+        }
+    }
+    assert_eq!(came, 1);
+}

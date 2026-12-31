@@ -1200,10 +1200,10 @@ impl Grown {
 
     /// The face with this passing id is plainly none of those who had the ids `others`, by the eyes' prints of both. Taken
     /// for one of them by its place or by the time alone, it is told as itself, since it came: also where that other id was
-    /// only guessed to be the one before, as the two can't both be them, and the first keeps the guess. A number that was only
+    /// only guessed to be the one before, as the two can't both be them, and the first keeps the guess; but not of whom the eyes know again (`was`) as one who was taken for that one too. A number that was only
     /// guessed says nothing of whoever has it. A name beats a print where both have the same one. Alone it says whose this face
     /// is, and never that the unnamed one before it was theirs (Rooms 16).
-    pub(crate) fn somebody_else(&mut self, id: &str, others: &[String]) {
+    pub(crate) fn somebody_else(&mut self, id: &str, others: &[String], was: Option<&str>) {
         let not = |kept: &&FaceKept| others.contains(&kept.id);
         let of_them: Vec<&FaceKept> = self.tracks.iter().filter(not).collect();
         let Some(now) = self.kept(id) else { return };
@@ -1213,7 +1213,10 @@ impl Grown {
             .into_iter()
             .filter(|other| !named_alike(other) && !now.on_the_body_of(other))
             .collect();
-        let mistaken = now.guessed && of_them.iter().any(|other| other.track == now.track);
+        let known = was.and_then(|was| self.kept(was));
+        let known = known.is_some_and(|was| was.track == now.track);
+        let mistaken = now.guessed
+            && (of_them.iter()).any(|other| other.track == now.track && !(other.guessed && known));
         let own = |other: &&&FaceKept| {
             !other.guessed || (self.tracks.iter()).all(|one| one.id == other.id || one.n != other.n)
         };

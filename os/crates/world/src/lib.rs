@@ -191,7 +191,8 @@ impl World {
         }
         for face in &look.faces.faces {
             let others = look.unlike.get(&face.id).map_or(&[][..], Vec::as_slice);
-            self.grown.somebody_else(&face.id, others);
+            let was = look.again.get(&face.id).map(String::as_str);
+            self.grown.somebody_else(&face.id, others, was);
         }
         self.signals.faces(look, at_us);
     }
