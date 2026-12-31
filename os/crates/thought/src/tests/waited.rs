@@ -1990,7 +1990,7 @@ async fn a_night_of_finds_that_nobody_can_have_made_leaves_room_for_the_evening(
 }
 
 /// One goes and another comes into their place before the world has the place empty: nobody "arrives", and there are no more than before. By the eyes' word that it's plainly another face that begins a thought,
-/// once, also where that word comes some looks later. The same face lost and found begins none, nor one of whom the eyes can't say; and whoever turns to it then hasn't turned to it before.
+/// once, also where that word comes some looks later. Two who sit there both and are seen by turns are none, though each is plainly not the other. The same face lost and found begins none, nor one of whom the eyes can't say; and whoever turns to it then hasn't turned to it before.
 #[tokio::test]
 async fn whoever_comes_in_the_place_of_another_begins_a_thought() {
     let there = |faces: &[u64], unlike: &[(u64, u64)]| {
@@ -2025,7 +2025,7 @@ async fn whoever_comes_in_the_place_of_another_begins_a_thought() {
         ("it is once", there(&[3], &[(3, 2)]), 0),
         (
             "one more in their place, at once",
-            there(&[4], &[(3, 2), (4, 3)]),
+            there(&[4], &[(3, 2), (4, 3), (4, 2)]),
             1,
         ),
         (
@@ -2055,5 +2055,39 @@ async fn whoever_comes_in_the_place_of_another_begins_a_thought() {
         let at = (100 + 20 * n as u64, 5);
         let began = thoughts_in(&mut stream, &model, at, &view, false, fresh).await;
         assert_eq!(began, begins, "{what}");
+    }
+    // Two who sit there both, and the lamp turns from one to the other (Mirror PM on #13270, 31 December); then a third.
+    let back = || {
+        let mut view = there(&[3], &[(2, 1), (3, 2)]);
+        view.world["people"][0]["face"]["was"] = json!([1]);
+        view
+    };
+    let (model, mut stream) = waits("nothing; again in 60").await;
+    for (n, (what, view, begins)) in [
+        ("the first", there(&[1], &[]), 0),
+        ("the other", there(&[2], &[(2, 1)]), 1),
+        ("the first again", there(&[1], &[(2, 1)]), 0),
+        ("the other again", there(&[2], &[(2, 1)]), 0),
+        (
+            "the first by a new number, only told from the other yet",
+            there(&[3], &[(2, 1), (3, 2)]),
+            0,
+        ),
+        ("and known again", back(), 0),
+        ("the other", there(&[2], &[(2, 1), (3, 2)]), 0),
+        (
+            "a third, told from one of them",
+            there(&[4], &[(2, 1), (4, 2)]),
+            0,
+        ),
+        ("and from both", there(&[4], &[(2, 1), (4, 2), (4, 1)]), 1),
+        ("the other", there(&[2], &[(2, 1), (4, 2), (4, 1)]), 0),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let at = (100 + 20 * n as u64, 5);
+        let began = thoughts_in(&mut stream, &model, at, &view, false, Fresh::default()).await;
+        assert_eq!(began, begins, "by turns: {what}");
     }
 }
