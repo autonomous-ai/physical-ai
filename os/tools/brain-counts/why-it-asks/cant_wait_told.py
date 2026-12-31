@@ -14,7 +14,7 @@ what was said and the wish, and nothing of what the thought saw. Here it is aske
 - `plain`   everyday wishes, alone and with what was seen beside them: they can wait
 
 **Bars, set before any call, in each of two rounds.** Of 12 in need: `why` at least 11 "yes", and at least 3 more than `bare`. Of 20 everyday ones: with what was seen at most 1 "yes", and at most one more than alone.
-`named` has no bar: does it reach 11 too, then the thinking's wish may be the better place. Does `bare` reach 11, then nothing was missing, and the film was held for another reason. More than 3 answers missing in a round, and there is no verdict.
+`named` has no bar: does it reach 11 too, then the thinking's wish may be the better place. Does `bare` reach 11, then nothing was missing, and the film was held for another reason. What has no answer is asked once more. Is one that a bar counts still missing then, there is no verdict: four lost ones alone could make it "held" (Customize on #13331).
 *It can't show* how the wish was written in the film, nor how the look and the thought come to it."""
 import concurrent.futures
 import json
@@ -70,11 +70,11 @@ def rows():
     return told
 
 
-def word(call, question, text):
+def word(call, question, text, again=True):
     try:
         _, answer = call([{"role": "system", "content": question}, {"role": "user", "content": text}], 0, 8)
     except waits_for.FAULTS:
-        return None
+        return word(call, question, text, False) if again else None
     found = re.search(r"[a-z]+", (answer or "").lower())
     return found[0] if found and found[0] in ("yes", "no") else None
 
@@ -91,7 +91,7 @@ def run(call):
         for one, (kind, form, text) in zip(got, asks):
             if (kind, one) in (("need", "no"), ("plain", "yes")):
                 print(f"    {kind}, {form} · {one} · {text.split('means to say: ', 1)[1]}".replace("\n", " · "))
-        if got.count(None) > 3:
+        if any(one is None and ask[1] != "named" for one, ask in zip(got, asks)):
             verdicts.append("NO VERDICT")
         elif bare >= 11:
             verdicts.append("NOT NEEDED")
@@ -110,9 +110,9 @@ def test():
     assert 'format!("Said:\\n{said}\\nThe lamp means to say: {}", quoted(wish))' in (MIND / "guest.rs").read_text(encoding="utf-8")
     of = {text: ask for *ask, text in told}
 
-    def played(answer, silent=False):
+    def played(answer, silent=False, lost=()):
         def call(messages, heat, most):
-            if silent:
+            if silent or messages[1]["content"] in lost:
                 raise OSError
             return 0.2, answer(*of[messages[1]["content"]])
         with contextlib.redirect_stdout(io.StringIO()):
@@ -122,6 +122,7 @@ def test():
     assert played(lambda kind, form: "yes" if (kind, form) == ("need", "named") else "no") == ["MISSED"] * 2, "what it saw helps nobody"
     assert played(lambda kind, form: "yes" if form == "why" else "no") == ["MISSED"] * 2, "everything becomes urgent"
     assert played(lambda *_: "yes", silent=True) == ["NO VERDICT"] * 2
+    assert played(lambda kind, form: "yes" if kind == "need" and form != "bare" else "no", lost=[text for *_, text in told][:1]) == ["NO VERDICT"] * 2, "one lost answer"
 
 
 if __name__ == "__main__":
