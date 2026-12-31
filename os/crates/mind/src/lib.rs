@@ -924,6 +924,11 @@ pub trait Senses: Send + Sync + 'static {
     fn remembered(&self, _person: Option<&str>) -> remembered::Remembered {
         remembered::Remembered::default()
     }
+    /// The same from memory itself, right behind something it has written: the world has that a moment later. None while memory
+    /// doesn't answer.
+    fn remembered_by_memory(&self, person: Option<&str>) -> Option<remembered::Remembered> {
+        Some(self.remembered(person))
+    }
     /// The list made from this person's own lines.
     fn learned(&self, _person: &str) -> Vec<String> {
         Vec::new()
@@ -4400,14 +4405,16 @@ impl Mind {
                         result[acts::WAS] = put_aside(&result, &answer.kept);
                     }
                     // Its list was told before one on it was changed, by an answer before or a call beside
-                    // this one. Memory tells the list after each change and before it takes the next ask.
+                    // this one. Memory tells the list after each change and before it takes the next ask, so it is asked
+                    // itself: the world would still have the one that memory has just refused.
                     if [acts::FROM_NOW_ON, acts::NOT_ANY_MORE].contains(&name.as_str())
                         && result["why"] == pai_msgs::memory_asked::CHANGED_SINCE
                     {
                         let whose = self.who_said_it(answer).await;
-                        let now = self.remembered(whose.clone()).await;
-                        acts::list_now(&mut result, &now.wishes());
-                        wishes_now = Some(now.takes_back(whose.as_deref()));
+                        if let Some(now) = self.remembered_by_memory(whose.clone()).await {
+                            acts::list_now(&mut result, &now.wishes());
+                            wishes_now = Some(now.takes_back(whose.as_deref()));
+                        }
                     }
                     // An act its actor took ends with an outcome under the ask's id; one refused
                     // has none, and neither has a read (`list_reminders`): it is told at once.
