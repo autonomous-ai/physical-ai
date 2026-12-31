@@ -1278,7 +1278,8 @@ fn weakly_named(judged: bool) {
         let line: HearingLine = message.parse().unwrap();
         assert!(line.again.is_none(), "nobody called it");
     }
-    room.hears(1_000, false);
+    // Whoever judges is asked, and says nothing: 1.5 s of quiet in all end it.
+    room.hears(1_500, false);
     if !judged {
         let first = room.over();
         assert_eq!((first.line.as_str(), first.again), (line.as_str(), None));
@@ -2164,6 +2165,8 @@ fn the_sound_around_a_stop_word_is_read_for_that_word_alone() {
         assert!(heard.until_us >= word_us);
         // Whoever holds the lamp for the word learns that the ears are past it.
         let past = (0..100).any(|_| {
+            // The room goes on, quiet.
+            room.hears(20, false);
             let heard = listened.recv(Duration::from_millis(100)).unwrap();
             heard.is_some_and(|heard| heard.parse::<HearingHeard>().unwrap().until_us >= word_us)
         });
