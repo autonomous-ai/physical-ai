@@ -33,9 +33,18 @@ fn is_left_out(kind: &str, field: &str) -> bool {
                 "who" | "face" | "seen_by" | "not_by" | "faced" | "sound" | "called"
             )
         }
+        // One told in its line's entry has that one's time, some milliseconds before.
         "judged" => matches!(
             field,
-            "score" | "waited_ms" | "over" | "stop_sound" | "seems_for_it" | "name_read" | "care"
+            "score"
+                | "waited_ms"
+                | "over"
+                | "stop_sound"
+                | "seems_for_it"
+                | "name_read"
+                | "care"
+                | "at_us"
+                | "again"
         ),
         "said" => matches!(field, "request" | "scope"),
         "ended" => matches!(field, "took_ms" | "at_us"),

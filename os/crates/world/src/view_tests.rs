@@ -12490,8 +12490,8 @@ fn an_entry_gives_back_what_its_source_said() {
     let mut its = heard.line().unwrap();
     its.seen_by = None;
     assert_eq!(its, read(&line));
-    // How long the voice held the line's sound is no part of what happened.
-    said["waited_ms"] = json!(0);
+    // How long the voice held the line's sound is no part of what happened, and one told in its line's entry has that one's time.
+    (said["waited_ms"], said["at_us"]) = (json!(0), json!(T0 + S));
     let judged = heard.as_verdict().unwrap();
     assert_eq!(judged, serde_json::from_value(said).unwrap());
 
