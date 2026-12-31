@@ -31090,6 +31090,8 @@ async fn whoever_has_just_come_is_greeted_beside_the_talk_of_others() {
             } else if is(include_str!("guest-hello.md")) {
                 self.asked.fetch_add(1, Ordering::SeqCst);
                 self.hello
+            } else if is(include_str!("that_danger.md")) {
+                None
             } else if is(include_str!("guest.md")) {
                 Some("yes")
             } else {
@@ -31105,11 +31107,13 @@ async fn whoever_has_just_come_is_greeted_beside_the_talk_of_others() {
             rx
         }
     }
-    for (came, hello, said) in [
-        (true, Some("yes"), true),
-        (true, Some("no"), false),
-        (true, None, false),
-        (false, Some("yes"), false),
+    // `saw`: its eyes saw a danger as well, and nobody can tell whether the words are of it.
+    for (came, hello, saw, said) in [
+        (true, Some("yes"), false, true),
+        (true, Some("yes"), true, true),
+        (true, Some("no"), false, false),
+        (true, None, false, false),
+        (false, Some("yes"), false, false),
     ] {
         let room = Arc::new(Room::default());
         let stage = Arc::new(Stage {
@@ -31135,18 +31139,36 @@ async fn whoever_has_just_come_is_greeted_beside_the_talk_of_others() {
             Arc::new(Kept::default()),
             stage.clone(),
         );
-        let talk = json!({"id": "s-7-1", "what": "say hello", "args": {}});
+        let args = match saw {
+            true => {
+                json!({(pai_msgs::MindTalk::HURTS): "Somebody would be hurt by it badly: Ana."})
+            }
+            false => json!({}),
+        };
+        let talk = json!({"id": "s-7-1", "what": "say hello", "args": args});
         let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
         let by = std::time::Instant::now() + Duration::from_secs(3);
         let decision = mind.talk_by(talk, by, |_| {}).await;
-        assert_eq!(decision.said, said, "{came} {hello:?} {:?}", decision.quiet);
+        assert_eq!(
+            decision.said, said,
+            "{came} {hello:?} {saw} {:?}",
+            decision.quiet
+        );
         let warned = stage.said_warns.lock().unwrap().clone();
-        assert_eq!(warned, vec![false; usize::from(said)], "{came} {hello:?}");
+        assert_eq!(
+            warned,
+            vec![false; usize::from(said)],
+            "{came} {hello:?} {saw}"
+        );
         // The voice hears that it may: else it holds it once more for the very talk it was let into.
         let beside = stage.said_beside.lock().unwrap().clone();
-        assert_eq!(beside, vec![true; usize::from(said)], "{came} {hello:?}");
+        assert_eq!(
+            beside,
+            vec![true; usize::from(said)],
+            "{came} {hello:?} {saw}"
+        );
         let asked = model.asked.load(Ordering::SeqCst);
-        assert_eq!(asked > 0, came, "{came} {hello:?}");
+        assert_eq!(asked > 0, came, "{came} {hello:?} {saw}");
     }
 }
 
