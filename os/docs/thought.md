@@ -38,7 +38,8 @@ door.
   With none, the robot's own opening is used: `deploy/robots/lamp/thought/` (`character.md`
   and `steps.md` as one part, `manners.md`, `record.md`, a blank line between the parts), built
   into the binary, so a lamp needs no path for it. `character.md` is who the lamp is, and
-  `pai-mind` speaks from the same file ([mind.md](mind.md)). Its README gives the order and where each rule came from.
+  `pai-mind` speaks from the same file ([mind.md](mind.md)). Its README gives the order and where each rule came from. **A robot that isn't the lamp**
+  begins with its own `ROBOT.md`, its name and its parts in place of `character.md`, and the small questions that begin "You are a lamp on somebody's desk" name it ([robot-file.md](robot-file.md)).
 - `--seen-dir`: where the day's descriptions of what it saw are kept ("What it saw today", below);
   the unit gives `/var/lib/pai-thought`. With none, nothing is described or kept.
 - `--clock-file` with `--boot-id`: the virtual lamp's scene clock, as `pai-mind` takes it.
@@ -294,6 +295,10 @@ thought of the clock's. With the same before it, what it chose last still stands
 - **Not asked,** the moment says `You have weighed all that came, and what you chose stands: …`, and what the step writes to do with its
   body, light or skills isn't taken, nor kept in its history. A note, a look-up and what it feels are. **So is what it has to say:** its
   voice weighs that, and a pan that smokes may be seen by nothing but its own picture. Its eyes stay on what they were on.
+- **Its own moves are few, and never the same twice running** (`manners.md`, #13318). Two moments show it: beside somebody
+  at work it lifted its head a few minutes before and, with nothing new, takes no action; something new after its own nod is met another
+  way. Watched for five minutes, a living thing moves by itself about once (row E7's bar, 12 an hour). With people at the desk the
+  thinking had moved the head 66 times an hour by itself (29 December, #13122). How often stays the model's: no code holds a move back.
 
 **What it keeps to say until they turn to it** ([0.288](contract/0.288.md), `Stream::kept_until_turned`):
 `- when they turn to me: say hello` is a `talk` with `when: "turned"`. It isn't asked with the step. Each moment tells it

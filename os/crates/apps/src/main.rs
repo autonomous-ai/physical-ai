@@ -110,6 +110,8 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Some("folders") => {
+            // A line of its log never holds it up (`pai_ipc::log_relay`). Not before `run`, which becomes the app itself and would leave it a log that nobody reads.
+            let _log = pai_ipc::log_relay::guard();
             // The apps' three folders, empty (pai-apps-folders.service): no argument, no file, no environment, no
             // socket and no switch. Anything after the name is refused before a thing is made.
             if args.len() != 1 {
@@ -148,6 +150,8 @@ fn main() -> ExitCode {
             ExitCode::from(78)
         }
         Some("start-all") => {
+            // As above.
+            let _log = pai_ipc::log_relay::guard();
             if !on() {
                 eprintln!("pai-apps-manage: start-all: {SWITCH} is off");
                 return ExitCode::SUCCESS;

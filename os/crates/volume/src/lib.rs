@@ -214,6 +214,30 @@ mod tests {
         assert_eq!(told_as("set_setting", &reports), "set_setting");
     }
 
+    /// #13107, lamp-74ff 30 Dec: "I can barely hear you, turn it up" was muted. Both lines the models are told of
+    /// the volume send that to louder, a step up, and keep mute for silence; louder is never a mute.
+    #[test]
+    fn turning_it_up_is_a_step_up_never_a_mute() {
+        let talk = pai_msgs::Setting::description();
+        let tool = pai_msgs::RobotTool::named("set_setting")
+            .and_then(|tool| tool.inputs(pai_msgs::ToolCaller::Talk))
+            .unwrap();
+        let tool = tool["properties"]["value"]["description"].as_str().unwrap();
+        for told in [talk.as_str(), tool] {
+            assert!(
+                told.contains("louder") && told.contains("\"turn it up\""),
+                "{told}"
+            );
+            assert!(told.contains("\"I can barely hear you\""), "{told}");
+            assert!(
+                told.contains("only when they ask for silence, never for up"),
+                "{told}"
+            );
+        }
+        let up = setting_asked(&json!({"name": "volume", "value": "louder"})).unwrap();
+        assert_eq!(up, ("volume_step", json!({"step": "up"})));
+    }
+
     /// #1712, lamp-4ace 19 Oct: "yourself" turned down or up is the voice, never the light; "softer"
     /// alone is the light's.
     #[test]

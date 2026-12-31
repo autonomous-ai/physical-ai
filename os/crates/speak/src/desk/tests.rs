@@ -2505,6 +2505,62 @@ fn words_that_stand_still_for_a_maybe_stop_wait_for_its_verdict() {
     }
 }
 
+/// "Lamp, stop." said over its words: they stand still while the gate holds for the word, and the mind's stop verdict may be
+/// read before the gate's stop. Settled, that line no longer keeps them quiet; until the gate's stop they must hand the
+/// speaker nothing more, or a piece of them is heard after the stop (Nova 31 Dec, E2 k3#1: "Hey, time to stretch!").
+/// An answer, a person's reminder and a remark of the lamp's own alike.
+#[test]
+fn words_stopped_by_the_minds_verdict_hand_nothing_before_the_gates_stop() {
+    let hold = GateHold {
+        scopes: vec!["move".to_owned()],
+        why: Some(GateHold::MAYBE_STOP.to_owned()),
+        word_us: Some(2 * S),
+        told_to_wait: None,
+    };
+    let long = "Hey, time to stretch! Stand up, roll your shoulders, and look away from the screen for a while.";
+    let reminder = Ask {
+        whose: ActFor::Person,
+        ..ask("a")
+    };
+    let remark = Ask {
+        own: true,
+        ..ask("a")
+    };
+    for (what, story) in [
+        ("answer", for_somebody("a")),
+        ("reminder", reminder),
+        ("remark", remark),
+    ] {
+        let mut room = Room::new();
+        let words = piece("t-a", 1, long, Some(AnswerEnd::Whole));
+        room.desk.ask(story, words).unwrap();
+        assert_eq!(room.steps(4), ["a: begun"], "{what}");
+        room.desk.hold(Some(hold.clone()));
+        room.desk
+            .talks(of_line("l-2", TurnState::Speaking, Some(true)));
+        room.steps(10);
+        room.desk
+            .talks(of_line("l-2", TurnState::Ended, Some(true)));
+        let heard = room.heard();
+        room.desk.judged(&CallVerdict {
+            kind: Some(CallKind::Stop),
+            ended_us: Some(3 * S),
+            ..verdict("l-2", false)
+        });
+        room.steps(20);
+        assert_eq!(room.heard(), heard, "{what}: nothing after the verdict");
+        room.desk.stop(&GateStop {
+            id: "l-2".to_owned(),
+            by: StopBy::Said,
+            at_us: 4 * S,
+            said_us: Some(3 * S),
+        });
+        let told = room.steps(20).to_vec();
+        assert_eq!(room.heard(), heard, "{what}: nothing after the stop");
+        assert!(told[1].starts_with("a: Cut"), "{what}: {told:?}");
+    }
+}
+
 /// "Wait" over a story ends its words, and says that they were broken off, not refused: the mind keeps the
 /// rest. What was asked since goes on.
 #[test]

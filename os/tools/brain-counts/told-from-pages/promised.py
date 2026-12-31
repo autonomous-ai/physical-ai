@@ -3,7 +3,7 @@
 once more, by whether whoever asked now counts on it (`crates/mind/src/undone.rs`, `counts_on.md`). The turn that tells a find isn't. Would the same two questions do there?
 
     promised.py --check     asks nobody
-    promised.py             47 short calls thrice, and up to 18 with the whole ask. LAMP_SENSOR_RELAY_BASE, LAMP_SENSOR_RELAY_KEY, TALK
+    promised.py             47 short calls thrice, and up to 18 with the whole ask. PAI_SENSOR_RELAY_BASE, PAI_SENSOR_RELAY_KEY, TALK
 
 `said-on-the-lamp.json` has all 47 answers of that list as they were said, played questions about public things: `promise` marks the six that say they look once more, by their words.
  1. each is asked `counts_on.md`, as the program does it
@@ -59,9 +59,9 @@ def ask(messages, tools=(), short=False):
     if tools:
         # The route keeps this name for a function of its own.
         body = json.loads(json.dumps({**body, "tools": tools}).replace("web_search", "look_up_web"))
-    base = os.environ["LAMP_SENSOR_RELAY_BASE"].rstrip("/").removesuffix("/chat/completions")
+    base = os.environ["PAI_SENSOR_RELAY_BASE"].rstrip("/").removesuffix("/chat/completions")
     request = urllib.request.Request(base + "/chat/completions", json.dumps(body).encode(),
-                                     {"Authorization": "Bearer " + os.environ["LAMP_SENSOR_RELAY_KEY"], "Content-Type": "application/json", "User-Agent": "lamp-count/1"})
+                                     {"Authorization": "Bearer " + os.environ["PAI_SENSOR_RELAY_KEY"], "Content-Type": "application/json", "User-Agent": "lamp-count/1"})
     with urllib.request.urlopen(request, timeout=60) as response:
         said = json.load(response)["choices"][0]["message"]
     return (said.get("content") or "").strip(), [call["function"] for call in said.get("tool_calls") or []]

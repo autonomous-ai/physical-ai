@@ -100,6 +100,46 @@ fn it_begins_with_enough_in_hand_or_with_all_there_is() {
     assert!(block.header.last && block.samples.len() == 20);
 }
 
+/// A later sentence begins once all of it is here, or [`NEXT_LEAD`] of it: never on its first burst, to break off
+/// inside a word while the rest comes (#13224).
+#[test]
+fn a_later_sentence_begins_whole_or_well_in_hand() {
+    let mut way = Way::new("say-1");
+    way.sound(&sound(LEAD));
+    way.pause();
+    let mut speaker = Sound::default();
+    let mut step = |way: &mut Way| {
+        while let Some(block) = way.due() {
+            speaker.comes(&block);
+            way.taken(block);
+        }
+        speaker.plays().iter().for_each(|told| way.played(told));
+    };
+    for _ in 0..50 {
+        step(&mut way);
+    }
+    assert_eq!(way.sent, LEAD as u64);
+    // Its first burst waits.
+    way.sound(&sound(NEXT_LEAD - 1));
+    step(&mut way);
+    assert_eq!(way.sent, LEAD as u64);
+    // All of it came: it begins.
+    way.pause();
+    step(&mut way);
+    assert!(way.sent > LEAD as u64);
+    // And a long one begins with enough of it in hand.
+    for _ in 0..200 {
+        step(&mut way);
+    }
+    let before = way.sent;
+    way.sound(&sound(NEXT_LEAD - 1));
+    step(&mut way);
+    assert_eq!(way.sent, before);
+    way.sound(&[1]);
+    step(&mut way);
+    assert!(way.sent > before);
+}
+
 /// A piece that comes late leaves a pause, and what follows it is whole.
 #[test]
 fn a_late_piece_leaves_a_pause_and_loses_nothing() {

@@ -83,7 +83,9 @@ The `pai-update` package still builds `lamp-update`.
 | [`pai-environment`](crates/environment/) | Tracks the latest sensor values and indicates which readings are fresh. |
 | [`pai-sound-fixtures`](crates/sound-fixtures/) | Builds repeatable desk recordings from cached voices and noise mixes. |
 | [`pai-gemini`](crates/gemini/) | Exchanges audio and events with Gemini Live over a WebSocket. |
-| [`pai-voice`](crates/voice/) | Coordinates listening, replies, playback and interruptions. |
+| [`pai-hear`](crates/hear/) | Turns what the lamp hears into words. It doesn't judge whether a line was for the lamp. |
+| [`pai-mind`](crates/mind/) | Judges whom a line was for, answers it and words all that the lamp says. |
+| [`pai-speak`](crates/speak/) | Turns words into sound, stops when told and reports what was heard. |
 | [`pai-observer`](crates/observer/) | Records room audio on a Mac and checks microphone access and speaker playback. |
 | [`pai-station`](crates/station/) | Uses the [station matrices](crates/station/production/), self-test results and operator answers to produce a [production test verdict](docs/production-testing.md). |
 

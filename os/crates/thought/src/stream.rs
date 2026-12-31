@@ -2805,8 +2805,9 @@ impl Stream {
         let cut = self.afresh(opening);
         // Once the question has fallen out of history, there is no evidence
         // a bare reply or a draft answering it is independent.
-        // Their line and the lamp's reply to it. One the words can't tell is about the thing stays, as
-        // memory keeps it until they say (`thought_forget::unsure`).
+        // Their line and the lamp's reply to it. The line of one the words can't tell is about the
+        // thing stays, as memory keeps it until they say (`thought_forget::unsure`); its reply goes,
+        // as memory's does (it always has a word of the thing, the one the line lacks).
         let mut exchanges = std::collections::HashMap::<String, (String, String)>::new();
         for row in &past {
             if let What::Heard(line) = &row.what {
@@ -2822,15 +2823,22 @@ impl Stream {
                 reply.push_str(&said.text);
             }
         }
-        exchanges.retain(|_, (theirs, reply)| {
-            !change.matches(&format!("{theirs} {reply}"))
-                || pai_msgs::thought_forget::unsure(&change.about, theirs, reply)
+        let mut replies_go = std::collections::HashSet::new();
+        exchanges.retain(|id, (theirs, reply)| {
+            if !change.matches(&format!("{theirs} {reply}")) {
+                return true;
+            }
+            let unsure = pai_msgs::thought_forget::unsure(&change.about, theirs, reply);
+            if unsure {
+                replies_go.insert(id.clone());
+            }
+            unsure
         });
         past.retain(|row| match &row.what {
             What::Heard(line) => exchanges.contains_key(&line.line),
             What::Said(said) => said.answers.as_ref().map_or_else(
                 || !change.matches(&said.text),
-                |id| exchanges.contains_key(id),
+                |id| exchanges.contains_key(id) && !replies_go.contains(id),
             ),
             What::World(text) | What::Looked(text) => !change.matches(text),
             What::Left { line, what } => exchanges.contains_key(line) && !change.matches(what),
@@ -7462,9 +7470,10 @@ mod stream_state {
         }
     }
 
-    /// An exchange the words can't tell is about the thing stays in the history, as it stays in memory
-    /// until they say (Nova, 30 Dec: "my pottery class", answered "... and yoga on Thursday", and "I'm
-    /// off to yoga tonight.", answered "Enjoy the class!", for [yoga, class]); the one that names it goes.
+    /// The line of an exchange the words can't tell is about the thing stays in the history, as it stays
+    /// in memory until they say, and the lamp's reply goes, as memory's does
+    /// (Nova, 30 Dec: "my pottery class", answered "... and yoga on Thursday", and "I'm off to yoga
+    /// tonight.", answered "Enjoy the class!", for [yoga, class]); the one that names it goes.
     #[test]
     fn an_exchange_the_words_cant_tell_stays_in_the_history() {
         let change = pai_msgs::thought_forget::ForgetChange {
@@ -7513,7 +7522,7 @@ mod stream_state {
                 _ => None,
             })
             .collect();
-        assert_eq!(left, ["pottery", "tonight", "pottery", "tonight"]);
+        assert_eq!(left, ["pottery", "tonight"]);
     }
 
     fn view(extra: Value) -> View {

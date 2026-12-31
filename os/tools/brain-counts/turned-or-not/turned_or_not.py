@@ -2,7 +2,7 @@
 """Does it take a line for its own because the one who spoke was turned to it? The judge's own question (`crates/mind/src/for_me_yours.md`, told as `for_me.rs` tells it), about
 real lines of a day with people, each asked twice: "is turned away from you" and "was facing you before they spoke too". Nothing else differs.
 
-    URL=… KEY=… MODEL=… python3 -B turned_or_not.py --from 10:07 --to 18:17 [--day YYYY-MM-DD] BUS_FILE...      2 calls a line, two at a time (LAMP_SENSOR_RELAY_KEY alone will do)
+    URL=… KEY=… MODEL=… python3 -B turned_or_not.py --from 10:07 --to 18:17 [--day YYYY-MM-DD] BUS_FILE...      2 calls a line, two at a time (PAI_SENSOR_RELAY_KEY alone will do)
     … --check       no model is asked: how many lines there are, and in how many of the day it is told at all which way they were turned
     python3 -B turned_or_not.py --test
 
@@ -154,9 +154,9 @@ def main():
     question = (OS / "crates/mind/src/for_me_yours.md").read_text(encoding="utf-8").strip()
     row = next(line.split() for line in (OS / "deploy/robots/lamp/models").read_text().splitlines() if line.startswith("pai-thought "))
     model, base = os.environ.get("MODEL", row[1]), os.environ.get("URL", row[2])
-    secret = os.environ.get("KEY") or os.environ.get("LAMP_SENSOR_RELAY_KEY")
+    secret = os.environ.get("KEY") or os.environ.get("PAI_SENSOR_RELAY_KEY")
     if not secret:
-        sys.exit("neither KEY nor LAMP_SENSOR_RELAY_KEY is set")
+        sys.exit("neither KEY nor PAI_SENSOR_RELAY_KEY is set")
     for kind, most in MOST.items():
         those = evenly(got[kind], most)
         texts = [told(line, world, turned) for line, world in those for turned in (AWAY, FACING)]

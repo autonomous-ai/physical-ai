@@ -278,6 +278,11 @@ it caused each earlier lost line. `std::process::exit`
 runs no destructor, so a part that exits that way calls
 `pai_ipc::log_relay::finish` first (tasks, schedule and voice do): tasks
 lost its `bad_request` refusal on the loaded ARM64 runner without it (#876).
+A part that becomes another program calls `pai_ipc::log_relay::replace_with`
+in place of `exec`: the relay's thread ends with the part, so the next
+program would write into a pipe nobody reads, and one without a guard ends at
+its first `eprintln!`. It puts the real stderr back first, and the relay again
+if the program cannot be started (`tests/relay_becomes.rs`).
 A process killed outright (SIGKILL, or SIGTERM in a part with no handler
 for it) loses what is still in the pipe. A test that kills a part and then
 reads its lines must wait for those lines first: on 2026-10-15 the

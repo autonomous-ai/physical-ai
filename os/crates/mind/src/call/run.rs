@@ -1328,6 +1328,9 @@ pub fn serve(
                         heard.waits = for_me::waits(&seen, now_us, &world, so_far.as_deref());
                         Some(heard.room(&world))
                     });
+                    if let Some(why) = call.no_stop_at_a_pause() {
+                        eprintln!("pai-call: {why}");
+                    }
                     // The other reading's words change nothing in it.
                     let better = line.again == Some(ReadAgain::Better);
                     if line.r#final && better != call.goes_by_better(&line.line) {

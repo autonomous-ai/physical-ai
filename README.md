@@ -232,7 +232,7 @@ No idea yet? Here are [20 things to build](sdk/guide/ideas.md), from a magic 8-b
 
 ### Physical Skills
 
-A skill is two small text files. One says what it does, and the other says when it starts. *Head pat*, for example, starts when someone strokes the lamp's head, and answers with a short happy line. Read [its files](skills/head-pat/), then [write your first one](sdk/guide/tutorials/skills/02-first-skill.md).
+A skill is two small text files. One says what it does, and the other says when it starts. *A sip of water*, for example, starts when someone has sat a long while without a drink: the lamp turns to them, its light breathes a slow, cool blue, and it says one short, friendly line. Read [its files](skills/sip-of-water/), then [write your first one](sdk/guide/tutorials/skills/02-first-skill.md).
 
 Skills need a real robot or the [full virtual lamp](os/crates/sim/README.md#without-a-build-or-docker). The virtual lamp from `pai robot new` can check and store a skill, but it can't run one yet.
 
@@ -282,7 +282,7 @@ cd dj-club
 
 When you're ready for an official run, run `pai login`, then `pai env submit` inside the `dj-club` folder. It sends in your program. Keep secrets out of it. Your terminal gives you a link, not a score: you watch your run first, and then the site shows how it did.
 
-FILAMENT is one of four rooms that count:
+FILAMENT is one of the rooms that count for your total:
 
 | Room | Open it |
 |---|---|
@@ -290,8 +290,10 @@ FILAMENT is one of four rooms that count:
 | A day with Margaret | `pai env open a-day-with-margaret --trust` |
 | Home Gym | `pai env open my-home-gym --trust` |
 | Shadow Story | `pai env open shadow-theatre --trust` |
+| Undertow | `pai env open undertow --trust` |
+| Night Hatch | `pai env open night-hatch --trust` |
 
-**Have Chrome ready for the last three.** `--trust` lets a room's own code run on your computer. Run `cd ..` before you open another room. See [the rules and the leaderboard](https://robot.autonomous.ai).
+**Have Chrome ready for every room but FILAMENT.** `--trust` lets a room's own code run on your computer. Run `cd ..` before you open another room. More rooms can open until the hackathon ends: [robot.autonomous.ai](https://robot.autonomous.ai) has them all, with the rules and the leaderboard.
 
 **Can I use a coding agent?** Yes. But an agent can only fix what you can describe. People who watch their runs and know what `music/now` tells them ask better questions. Do the half hour above by hand first.
 

@@ -1779,7 +1779,7 @@ pai-skills, for good. `crates/update/src/product_skills.rs`:
   changed or added, or a Store skill by the same name), the folder stays whole.
   The first move to the renamed product does the same with the old product's
   records, which it carries over to the folder's new name. A lamp that moved before it did so still has
-  records by the old folder's name (`/var/lib/lampOS/skills/`): each is read as the same file under today's
+  records by the [old folder's name](renamed-build.md): each is read as the same file under today's
   (`by_todays_names`), and goes with the file.
 - **When:** judged staged before the quiet moment (step 6), written at the
   switch after the units and links and before any restart (step 8), put
@@ -3955,7 +3955,9 @@ path it doesn't know, and ignores a field it doesn't know.
   byte for byte its variant's files; `image::for_parts` lays a lamp's
   parts over its variant in that order. So far `hat-v2` carries
   `lamp-amp-auto.service.d/zz-hatv2.conf`, the kit's gpiod stand-in path
-  and the sound cards the amp follows (`Lite,lamp_dac`).
+  and the sound cards the amp follows (`Lite,lamp_dac`), and, for
+  `pai-sound`, the line that mutes it (#13268,
+  [hear-and-speak.md](hear-and-speak.md)).
   `lamp-update manifest --image robots/lamp` appends each part's own files
   after the variants', and a build carrying them asks `min_updater` 20 or
   more (`manifest::PARTS_UPDATER`). `--parts-image robots/lamp` carries
@@ -4071,7 +4073,13 @@ writes them as before.
 A lamp that already runs such a build without its parts' files, as the
 migration job leaves a 21233 lamp (the job writes no image file, #12192
 R16b on 25554), or one whose part was found only after its switch, gets them
-at its next round (`Run::parts_owed`): that round reads its parts, records
+at the first round in which the settings writer matches the running
+`lamp-update` (`Run::parts_owed`, #13205). A lamp that climbed to 21233
+before the rename may still have 21233's writer, which cannot apply the new
+paths. Until the writer matches, the files stay owed and the round leaves
+`parts-seen` alone. If the writer is missing or the running updater was
+put back as writer for good, these files stay owed until a matching writer
+is installed. Once it matches, the round reads the parts, records
 them, plans the same subset, and switches to the build it runs with those
 files alone. Once a round finds nothing owed (no part, the files already the
 build's or kept, or the build put back on this lamp), `parts-seen` in the
@@ -5148,8 +5156,8 @@ bound. Until the refreshed writer is proved:
   only way back: the round says it waits.
 - **Proved:** once a `back` by this writer has ended well since the refresh,
   the round asks the unit to remove `lamp-update-back.prev`
-  (`writer_swap::Op::Proven`). A later build of lamp-update may then refresh
-  it again.
+  (`writer_swap::Op::Proven`). If the running lamp-update is newer, the
+  same round can now refresh the writer before applying owed files.
 - **Put back after its own `back` failed:** when `lamp-update-back.service`
   has failed, the round asks the unit to rename `.prev` back over it
   (`Op::PutBack`). The build put back is kept in `writer-refresh.done`

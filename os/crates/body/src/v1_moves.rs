@@ -132,8 +132,9 @@ mod tests {
     /// the size and pace they have there (the product owner, 26 Dec): not what `body/move` plays by the name.
     const AS_DRAWN: [&str; 4] = ["nod", "headshake", "confused", "laugh"];
 
-    /// Recordings no act plays: the acts of their names are drawn by hand. `body/move` still has them by name.
-    const NO_ACT: [&str; 2] = ["curious", "greeting"];
+    /// Recordings no act plays: the acts of their names are drawn by hand, and so is `sway`, which played `idle`.
+    /// `body/move` still has them by name.
+    const NO_ACT: [&str; 5] = ["acknowledge", "curious", "greeting", "idle", "listening"];
 
     /// Drawn harder on the shoulder's motor than it may give for long, each in a jerk of a step or two (28 Dec, #13006):
     /// whether they are drawn anew is the product owner's to say.
@@ -195,7 +196,7 @@ mod tests {
             assert_eq!(file.name, name);
             let as_played = file.step_ms == clip.step_ms && file.frames == clip.frames;
             assert_ne!(as_played, AS_DRAWN.contains(&name), "{name}");
-            // The act has the name of what it shows, which need not be its recording's (`sway`).
+            // The act has the name of what it shows, which need not be its recording's.
             let plays = format!("robot.play({name:?}");
             let found = std::fs::read_dir(recordings().join("../acts"))
                 .unwrap()

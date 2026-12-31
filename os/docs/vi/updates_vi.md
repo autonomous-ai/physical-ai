@@ -2107,8 +2107,8 @@ không đúng như một bản đã ghi (tệp bị sửa hoặc thêm vào, hay
 từ Store), cả thư mục được giữ nguyên. Lần chuyển đầu tiên sang sản phẩm đã
 đổi tên cũng làm như vậy, dùng bản ghi của sản phẩm cũ và đổi chúng sang tên
 mới của thư mục.
-Đèn đã chuyển từ trước đó vẫn còn bản ghi theo tên cũ của thư
-mục (`/var/lib/lampOS/skills/`): mỗi bản ghi được đọc như chính tệp đó dưới tên hiện
+Đèn đã chuyển từ trước đó vẫn còn bản ghi theo [tên cũ của thư
+mục](renamed-build_vi.md): mỗi bản ghi được đọc như chính tệp đó dưới tên hiện
 nay (`by_todays_names`), và bị xóa cùng với tệp.
 
 ## Kỹ năng sản phẩm được báo trên bus (#10709)
@@ -2144,7 +2144,13 @@ công tắc ảnh hệ thống vẫn ghi như trước.
 Đèn đã chạy bản dựng như vậy mà chưa có tệp của part, như đèn 21233 sau
 migration job (job không ghi tệp nào của ảnh hệ thống, #12192 R16b trên
 25554), hay đèn mà part chỉ được nhận ra sau lần chuyển, sẽ nhận các tệp đó ở
-lượt kế tiếp (`Run::parts_owed`): lượt đó đọc part, ghi nhận part, lập kế hoạch
+lượt đầu tiên mà settings writer trùng với `lamp-update` đang chạy
+(`Run::parts_owed`, #13205). Đèn đã lên 21233 trước khi đổi tên có thể vẫn
+còn writer của 21233, và writer đó không ghi được vào các đường dẫn mới.
+Khi writer chưa trùng, kể cả khi thiếu writer hoặc bản `lamp-update` đang
+chạy đã bị loại vĩnh viễn khỏi vai trò writer, các tệp vẫn còn nợ và lượt
+đó không ghi `parts-seen`.
+Khi đã trùng, lượt đó đọc part, ghi nhận part, lập kế hoạch
 cho cùng tập tệp đó, rồi chuyển sang chính bản dựng đang chạy chỉ với các tệp
 đó. Khi một lượt thấy không còn gì phải ghi (không có part, tệp đã là của bản
 dựng hoặc được giữ lại, hoặc bản dựng đã bị trả lại trên đèn này), `parts-seen`
@@ -2196,7 +2202,8 @@ ký, mỗi mục gồm `variant`, `path`, `text`, `sha256` và `shipped`.
   tệp của từng part đè lên tệp của cấu hình, theo thứ tự `PARTS`; tại đường
   dẫn đó, danh sách SHA-256 đã phát hành là hợp của cả hai. Hiện `hat-v2` mang
   `lamp-amp-auto.service.d/zz-hatv2.conf` (đường dẫn gpiod thay thế của kit
-  và các card mà bộ khuếch đại theo, `Lite,lamp_dac`). `lamp-update manifest
+  và các card mà bộ khuếch đại theo, `Lite,lamp_dac`), cùng chân tắt tiếng bộ
+  khuếch đại cho `pai-sound` (#13268). `lamp-update manifest
   --image` thêm tệp riêng của từng part sau tệp của các cấu hình, và bản dựng
   mang chúng yêu cầu `min_updater` ít nhất 20 (`manifest::PARTS_UPDATER`).
   `--parts-image robots/lamp` chỉ mang tệp riêng của từng part, không mang gì

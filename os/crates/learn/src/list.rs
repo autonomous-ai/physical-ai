@@ -198,6 +198,69 @@ mod tests {
         }
     }
 
+    /// The M10 kit's night (#13165, board v434; its people and lines are invented, rid 20 and 21
+    /// seeded in Vietnamese on purpose): the prompt as the model is told it, with its whitespace
+    /// made single spaces, and the list of the ask made from `list` and one seeded line.
+    fn told_with(list: &str, heard: &str) -> String {
+        let ask = ask(
+            &json!({"list": [list], "talk": [{"at": "Tue 29 Dec 2026 09:30", "heard": heard}]}),
+        )
+        .unwrap();
+        assert_eq!(given(&ask)["list"], json!([list]));
+        let prompt = ask[0]["content"].as_str().unwrap();
+        prompt.split_whitespace().collect::<Vec<_>>().join(" ")
+    }
+
+    /// One answer took "flying to Reykjavik on Friday" (rid 13) off the list for the next line, a
+    /// ticket bought to Đà Lạt (rid 20), as if that changed it.
+    #[test]
+    fn the_prompt_says_a_new_plan_of_the_same_kind_is_an_entry_of_its_own() {
+        let told = told_with(
+            "Is flying to Reykjavik on Friday 1 January 2027.",
+            "Hôm nay tôi mua vé đi Đà Lạt.",
+        );
+        for rule in [
+            "Something new of the same kind, such as another trip or another thing bought, is an entry of its own",
+            "it never takes an older entry's place",
+        ] {
+            assert!(told.contains(rule), "{rule}");
+        }
+    }
+
+    /// The answer after it reworded the Đà Lạt entry with nothing new from rid 21, so memory
+    /// numbered that entry 21 as well as the one rid 21 made (`entries: 21 15 17 21 22`).
+    #[test]
+    fn the_prompt_says_an_entry_that_still_holds_keeps_its_own_words() {
+        let told = told_with(
+            "Bought a ticket to Đà Lạt on Tuesday 29 December 2026.",
+            "Chiều nay tôi gặp thầy Lâm ở thư viện.",
+        );
+        for rule in [
+            "carry over every entry that still holds, in its own words",
+            "change an entry's words only when the new talk changes what it says",
+        ] {
+            assert!(told.contains(rule), "{rule}");
+        }
+    }
+
+    /// The rule that a line's `at` is the day it was said, read for its relative days: both night
+    /// lists of the M10 kit on #13165 (30 Dec) dated a lunch moved on 27 December on that day and
+    /// kept "next week" from a line said on 28 December. A guard on the prompt's words only; what
+    /// the model makes of them is measured on a lamp.
+    #[test]
+    fn the_prompt_says_a_plans_day_is_read_from_the_day_its_line_was_said() {
+        let told = told_with(
+            "Is having lunch with Henrik at the Lighthouse Café.",
+            "Lunch with Henrik moved to the Orchard Inn.",
+        );
+        for rule in [
+            "A line's `at` is the day it was said, not the day of what it tells",
+            "from that line's `at`, not from `now`",
+        ] {
+            assert!(told.contains(rule), "{rule}");
+        }
+    }
+
     #[test]
     fn only_the_newest_lines_are_sent_and_long_ones_are_cut() {
         let talk: Vec<Value> = (0..MOST_NEW + 5)

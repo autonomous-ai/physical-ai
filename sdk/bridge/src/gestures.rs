@@ -305,6 +305,16 @@ fn follow(
     }
 }
 
+/// Ends [`untold`] as it is let go: with its move's end, and with a bridge that stops in the middle,
+/// whose threads are waited for.
+struct Over(Arc<AtomicBool>);
+
+impl Drop for Over {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Release);
+    }
+}
+
 /// Why the move `id` ended without a word of it on `body/gesture`: `pai-act` told its end, as the
 /// body never had it, or nobody knows it, as the body went away with it. `None` where the body told
 /// its end, and once it is `over`.
@@ -387,10 +397,10 @@ pub(crate) async fn call(
                 });
                 return sent;
             }
+            let over = Over(Arc::default());
             tokio::spawn(async move {
                 // The feed is held until its end, so that it is renamed and heard.
-                let over = Arc::new(AtomicBool::new(false));
-                let done = Arc::clone(&over);
+                let done = Arc::clone(&over.0);
                 let untold = tokio::task::spawn_blocking(move || untold(progress, &id, &done));
                 let body = ended(heard, &program);
                 tokio::pin!(body);
@@ -407,7 +417,7 @@ pub(crate) async fn call(
                         _ => body.await,
                     },
                 }
-                over.store(true, Ordering::Release);
+                drop(over);
                 *shared.gestures.playing() = None;
             });
             sent
