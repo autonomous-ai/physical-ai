@@ -3273,6 +3273,11 @@ fn signals_same(a: Option<&WorldSignals>, b: Option<&WorldSignals>) -> bool {
         let mut signals = signals.cloned();
         if let Some(signals) = &mut signals {
             signals.now = signals.now.without_when_said();
+            // The answer as it is being written: whoever begins on something reads how far it is, and nobody waits for the next piece of it. That it has
+            // words now is a change. On the simulated lamp its pieces alone were 595 of 3,518 words of the world.
+            if let Some(talk) = signals.talk.as_mut().filter(|talk| !talk.said.is_empty()) {
+                "words".clone_into(&mut talk.said);
+            }
             // The voice says each second that it is still at it.
             if let Some(voice) = &mut signals.voice {
                 voice.at_us = 0;

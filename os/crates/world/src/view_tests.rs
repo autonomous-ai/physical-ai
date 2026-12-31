@@ -512,8 +512,8 @@ fn what_the_talk_looks_up_is_told_until_it_says_that_it_is_over() {
     assert_eq!(told(&mut run, T0 + 7 * s), json!([]));
 }
 
-/// The line the voice answers now is `signals.talk` with the talk's words to it (contract 0.162): each
-/// new word is a new moment, words to another line or from before a forget aren't told, and it lasts
+/// The line the voice answers now is `signals.talk` with the talk's words to it (contract 0.162):
+/// words to another line or from before a forget aren't told, and it lasts
 /// as long as the voice says so.
 #[test]
 fn the_talk_is_told_while_the_voice_answers_and_what_was_noticed_until_a_forget() {
@@ -554,7 +554,8 @@ fn the_talk_is_told_while_the_voice_answers_and_what_was_noticed_until_a_forget(
     voice(&mut run, T0 + s, json!("l-1"));
     assert_eq!(talk(&mut run, T0 + s), told("l-1", T0, "Once a fox "));
     let more = run.world.view(T0 + s, false);
-    assert!(!same_view(&first, &more));
+    // Further on in the same answer: that comes with whatever is said of the world next.
+    assert!(same_view(&first, &more));
     voice(&mut run, T0 + 2 * s, json!("l-1"));
     says(&mut run, T0 + 2 * s, "l-1", "Once a fox ");
     assert!(same_view(&more, &run.world.view(T0 + 2 * s, false)));
@@ -3515,6 +3516,26 @@ fn a_reader_of_todays_world_state_reads_the_grown_one_as_before() {
     );
     let back: WorldView = serde_json::from_value(json).unwrap();
     assert_eq!(back, view);
+}
+
+/// The answer grows piece by piece as it is written. That it has words now is said at once; what more it has comes with the next word, and that it is empty again
+/// behind a forget at once.
+#[test]
+fn how_far_an_answer_is_written_comes_with_the_next_word() {
+    let view = |said: &str| {
+        let mut view = Replay::new().world.view(T0, false);
+        view.signals.as_mut().unwrap().talk = Some(pai_msgs::WorldTalk {
+            line: "l-1".into(),
+            since_us: T0,
+            said: said.into(),
+            withheld: None,
+            forgot_us: None,
+        });
+        view
+    };
+    assert!(!same_view(&view(""), &view("Ü")));
+    assert!(same_view(&view("Ü"), &view("Über dir ist")));
+    assert!(!same_view(&view("Über dir ist"), &view("")));
 }
 
 /// How far up it is moves with each gesture, and nobody waits for it: it comes with the next word. That it folds comes at once.
