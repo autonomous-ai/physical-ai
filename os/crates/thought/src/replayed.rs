@@ -25,7 +25,7 @@ const USAGE: &str = "usage: pai-thought replay FILE --waits FILE [--looks FILE] 
   --wall            the wall clock at the first line, in ms since 1970, for hours like \"at 17:50\"; not needed where `at` is one\n\
   --skills          the names of skills it may pick, one a line: how often it asks whether one fits is counted, and each answer is \"none\"\n\
   --record          a folder with no `day.*` in it yet: what it asks and is answered goes there as the lamp's own record has it, at the recording's times. People's words stand in it\n\
-  --answers         what the thoughts say, whole, each a JSON string on a line, in turn: with the notes, acts and what they attend to. Those after the last say nothing but what --waits has";
+  --answers         what the thoughts say, whole, each a JSON string on a line, in turn: with the notes, acts and what they attend to. Those after the last say nothing but what --waits has. A line {\"a question's name\": \"its answer\"} is for that other question, again and again";
 
 /// The record each thought comes back with, but for its line `waits for:`.
 const RECORD: &str = "seeing: nothing\nlistening: nothing\nthe people: nothing\nthe mood: still\nawareness: nothing\nthought: nothing\nattending: nothing\nhabits: nothing\naction selection: no action\nlearning: nothing\nmy notes: nothing\nwaits for: ";
@@ -43,6 +43,8 @@ struct Given {
     record: Option<PathBuf>,
     /// Whole answers of the first thoughts, in turn.
     answers: Vec<String>,
+    /// What another question is answered each time, by its name.
+    others: BTreeMap<String, String>,
 }
 
 impl Given {
@@ -87,6 +89,7 @@ fn given(mut args: impl Iterator<Item = String>) -> Result<Given, String> {
     let mut found = None::<Vec<(u64, String)>>;
     let mut record = None;
     let mut answers = Vec::new();
+    let mut others = BTreeMap::new();
     while let Some(arg) = args.next() {
         if !arg.starts_with("--") {
             file = Some(PathBuf::from(arg));
@@ -131,6 +134,10 @@ fn given(mut args: impl Iterator<Item = String>) -> Result<Given, String> {
             "--record" => record = Some(PathBuf::from(value)),
             "--answers" => {
                 for line in read(value)?.lines().filter(|line| !line.trim().is_empty()) {
+                    if let Ok(of) = serde_json::from_str::<BTreeMap<String, String>>(line) {
+                        others.extend(of);
+                        continue;
+                    }
                     let whole = serde_json::from_str::<String>(line);
                     answers.push(whole.map_err(|_| "--answers has one JSON string a line")?);
                 }
@@ -157,6 +164,7 @@ fn given(mut args: impl Iterator<Item = String>) -> Result<Given, String> {
         skills,
         record,
         answers,
+        others,
     })
 }
 
@@ -256,6 +264,8 @@ struct Answers {
     waits: Vec<String>,
     /// [`Given::answers`].
     whole: Vec<String>,
+    /// [`Given::others`].
+    others: BTreeMap<String, String>,
     asked: Mutex<Asked>,
 }
 
@@ -285,7 +295,8 @@ impl Model for Answers {
             };
             *asked.others.entry(what.to_owned()).or_default() += 1;
             // Of a skill it names none.
-            "none".to_owned()
+            let given = self.others.get(what).cloned();
+            given.unwrap_or_else(|| "none".to_owned())
         };
         let due = self.now_us.load(Ordering::Relaxed) + self.whole_after_us;
         let what = ask.what.to_owned();
@@ -649,6 +660,7 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
         whole_after_us: given.whole_after_ms * 1_000,
         waits: given.waits.clone(),
         whole: given.answers.clone(),
+        others: given.others.clone(),
         ..Answers::default()
     });
     let mut stream = Stream::new(model.clone(), DEFAULT_OPENING.to_owned())
@@ -1264,6 +1276,7 @@ mod tests {
             skills: vec!["sip-of-water".to_owned()],
             record: None,
             answers: Vec::new(),
+            others: BTreeMap::new(),
         };
         replay(&lines(&text.join("\n")).unwrap(), &given)
             .await
@@ -1509,6 +1522,7 @@ mod tests {
             skills: Vec::new(),
             record: None,
             answers: Vec::new(),
+            others: BTreeMap::new(),
         };
         let (tells, found) = tells(&given, 0);
         let told: Vec<_> = (tells.iter())
@@ -1547,6 +1561,7 @@ mod tests {
             skills: Vec::new(),
             record: None,
             answers: Vec::new(),
+            others: BTreeMap::new(),
         };
         let counted = replay(&lines(&of.join("\n")).unwrap(), &given)
             .await
