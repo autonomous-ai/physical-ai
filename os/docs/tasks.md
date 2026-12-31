@@ -948,7 +948,7 @@ inspection evidence, not a playback grant.
 | `tasks_now` | none | With `serve --progress` only: every task being worked on or lately settled, newest first, with its last step in the agent's words marked untrusted, in under 2 KiB (["Tasks now"](#tasks-now-4342-serve---progress)) |
 | `prepare` | `guard`, `text`; optional `target` alias (left out: where the person's work goes, the remote default, else `lamp`, else `office`; answered as `target_alias`), `no_news` boolean, `person` | Immutable proposal; no CLI call; `no_news:true` leaves unsolicited task-news speech to the caller; `person`, memory's id of who asked for it, is kept with the task and given back by no answer |
 | `session` | `look` (the voice's id for it), `target` alias, `session` (the person's words), optional `join` | Trusted, with `serve --reply-named` only (else `reply_named_off`, #6274): a look at a named session, to open it (`join`) or to say how it is. Answers at once, `done:false`, while the look runs on its own lane; asked again with the same `look`, `done:true` with `found` (`near` when found only by a name said nearly right) or `code`. Never types or routes; with `join` the production Harness adapter tries to reopen an exactly named closed session, never one found near. The voice asks only for the lamp's owner, heard |
-| `forget_sessions` | none | Trusted (#6274): the index of the sessions the lamp started (`sessions-started.json`) removed, for the owner's "forget everything", and with it the work records, the agents' kept conversations and what Hermes kept in its own folder; answers `forgotten` |
+| `forget_sessions` | none | Trusted (#6274): the index of the sessions the lamp started (`sessions-started.json`) removed, for the owner's "forget everything", and with it the work records, the agents' kept conversations, what Hermes kept in its own folder and the files Codex's and Claude Code's turns kept (#13400); answers `forgotten` |
 | `remote_default` | `computer` alias, `agent` (an engine's name) | Trusted (#8697): the person's default agent on a paired computer kept in `remote-default.json`, apart from the lamp's own default engine; `computer_unknown`, `agent_not_there`; answers `remote_default` |
 | `remote_default_clear` | none | Trusted (#8697): back to the lamp's own agent, the file removed; answers `remote_default: null` |
 | `confirm` | `guard`, `id`, `prepared_digest`, `session_id` | Trusted person's spoken confirmation |
@@ -7315,9 +7315,10 @@ home: a spoken turn in a fresh folder of its own,
 process ended, answered, failed or stopped, removed when the turn wrote
 nothing in it, else kept on the lamp with the turn's files, a file job's
 output, #13400: read-only to later turns, never pruned, removed only by a
-reset (which empties the work root) or when the agent is taken out (its
-whole folder goes); the session is not ready without the work root), a
-skill run's turn in its run folder
+reset (which empties the work root), by the owner's "forget everything"
+(`forget_sessions`, below, which empties it too) or when the agent is
+taken out (its whole folder goes); the session is not ready without the
+work root), a skill run's turn in its run folder
 (`/var/lib/pai-tasks/harnesses/pai-tasks/skill-<run id>`), a make's in
 its make folder (`.../pai-tasks/lamp/make-...`): the only
 folder the namespace binds writable for that turn, so nothing a turn writes
@@ -10705,7 +10706,13 @@ refuses is tried again and holds no task; a restart of pai-tasks before it
 is done loses OpenClaw's. What Hermes kept of the person before that was switched
 off, its own `memories/` and the words in its logs, goes too, and so do the
 pictures its tools gave it, the robot's camera's among them, which it keeps as files, in
-memory for the gateway (install.md, "Hermes on the lamp") (`hermes_config::forget`); if it can't, the answer is `forget_failed`. A
+memory for the gateway (install.md, "Hermes on the lamp") (`hermes_config::forget`); if it can't, the answer is `forget_failed`. Every
+turn's folder in Codex's and Claude Code's work roots
+(`/var/lib/pai-codex/work`, `/var/lib/pai-claude/work`) goes too, with the
+files those turns kept, a file job's output, and one still in use: that
+turn writes nothing more there (#13400, `pai_agent_gateway::process::forget`,
+`the_owners_forget_everything_removes_every_turns_kept_files`); if it can't,
+the answer is `forget_failed`. A
 task handed over
 after it has its record. The voice lets go of the work it handed over
 last too (`HANDED`), whatever the tasks part answers, so no open-work note and no "lost after a restart" follow

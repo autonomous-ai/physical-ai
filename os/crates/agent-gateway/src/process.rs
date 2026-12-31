@@ -2,7 +2,8 @@
 //! own (Codex, Claude Code; #9646, #9647): each turn is one process of the
 //! agent's CLI, started in its turn's own folder (a spoken turn in a fresh
 //! folder under the work root, kept when it ends with the files the turn
-//! wrote in it, removed when it holds none, #13400; a skill's run in its
+//! wrote in it, removed when it holds none, #13400, and by the owner's
+//! "forget everything", [`forget`]; a skill's run in its
 //! `skill-*` run folder; a make in its `make-` folder) through
 //! the program
 //! lamp-update wrote for it on the app's tap (`/usr/local/bin/<engine>`,
@@ -67,6 +68,99 @@ pub fn work_of(name: &str) -> PathBuf {
 }
 /// Where lamp-update writes each agent's program (its wrapper).
 pub const BIN: &str = "/usr/local/bin";
+
+/// The owner's "forget everything" (pai-tasks' `forget_sessions`): every
+/// turn's folder in the work root `root` removed with its files, kept ones
+/// and one still in use alike (that turn can't make it again: the root is
+/// read-only to it), the root kept (#13400). A folder the turn
+/// made read-only is opened up first ([`open_up`]); one that still can't
+/// go is the error, the others go anyway. Whether there was any; a root
+/// not there, or a link, has none. A link is removed, never followed. A
+/// turn handed over while it runs may lose its new folder and fail to
+/// start.
+pub fn forget(root: &std::path::Path) -> std::io::Result<bool> {
+    use std::io::ErrorKind::{DirectoryNotEmpty, NotFound, PermissionDenied};
+    match std::fs::symlink_metadata(root) {
+        Ok(found) if found.is_dir() => {}
+        Ok(_) => return Ok(false),
+        Err(e) if e.kind() == NotFound => return Ok(false),
+        Err(e) => return Err(e),
+    }
+    let remove = |path: &std::path::Path| match std::fs::symlink_metadata(path) {
+        Ok(found) if found.is_dir() => std::fs::remove_dir_all(path),
+        Ok(_) => std::fs::remove_file(path),
+        Err(e) => Err(e),
+    };
+    let (mut any, mut first) = (false, None);
+    for entry in std::fs::read_dir(root)? {
+        let path = match entry {
+            Ok(entry) => entry.path(),
+            Err(e) => {
+                first.get_or_insert(e);
+                continue;
+            }
+        };
+        let mut gone = remove(&path);
+        // A read-only folder in it, or a file the running turn wrote while
+        // it went: once more.
+        if gone
+            .as_ref()
+            .is_err_and(|e| matches!(e.kind(), PermissionDenied | DirectoryNotEmpty))
+        {
+            open_up(&path);
+            gone = remove(&path);
+        }
+        match gone {
+            Ok(()) => any = true,
+            Err(e) if e.kind() == NotFound => {}
+            Err(e) => {
+                first.get_or_insert(e);
+            }
+        }
+    }
+    first.map_or(Ok(any), Err)
+}
+
+/// `path` and every folder under it made 0700, so what a turn made
+/// read-only can be removed. Walked by descriptor, each folder opened with
+/// no link followed: a running turn that swaps a folder for a link while
+/// it goes changes nothing outside its own folder. A folder it can't open
+/// (no read bit, or [`OPEN_UP_DEPTH`] deep) is left as it is, its remove
+/// the forget's error.
+fn open_up(path: &std::path::Path) {
+    if let Ok(dir) = rustix::fs::open(path, OPEN_UP, rustix::fs::Mode::empty()) {
+        open_up_at(&dir, OPEN_UP_DEPTH);
+    }
+}
+
+/// How a folder is opened by [`open_up`]: a folder only, never a link.
+const OPEN_UP: rustix::fs::OFlags = rustix::fs::OFlags::RDONLY
+    .union(rustix::fs::OFlags::DIRECTORY)
+    .union(rustix::fs::OFlags::NOFOLLOW)
+    .union(rustix::fs::OFlags::CLOEXEC);
+
+/// How deep [`open_up`] goes: each level holds two descriptors (its folder's
+/// and the one its listing reads).
+const OPEN_UP_DEPTH: usize = 128;
+
+fn open_up_at(dir: &std::os::fd::OwnedFd, depth: usize) {
+    let Some(depth) = depth.checked_sub(1) else {
+        return;
+    };
+    let _ = rustix::fs::fchmod(dir, rustix::fs::Mode::RWXU);
+    let Ok(entries) = rustix::fs::Dir::read_from(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        if matches!(name.to_bytes(), b"." | b"..") {
+            continue;
+        }
+        if let Ok(child) = rustix::fs::openat(dir, name, OPEN_UP, rustix::fs::Mode::empty()) {
+            open_up_at(&child, depth);
+        }
+    }
+}
 
 /// The program's arguments for a turn's words and its kind.
 pub type Args = fn(&str, crate::TurnKind) -> Vec<String>;
@@ -265,10 +359,11 @@ impl TurnFolder {
 
 impl Drop for TurnFolder {
     fn drop(&mut self) {
-        // ponytail: a kept folder is never pruned (only setup's reset
-        // empties the work root, and taking the agent out removes it), so
-        // the work root grows with each turn that wrote files; prune by age
-        // here if its disk use matters.
+        // ponytail: a kept folder is never pruned (only setup's reset and
+        // the owner's "forget everything", `forget` above, empty the work
+        // root, and taking the agent out removes it), so the work root
+        // grows with each turn that wrote files; prune by age here if its
+        // disk use matters.
         let _ = std::fs::remove_dir(&self.0);
     }
 }

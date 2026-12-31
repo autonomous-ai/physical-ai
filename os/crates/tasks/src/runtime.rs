@@ -3668,10 +3668,12 @@ fn owner<C: Clock>(
                             Path::new(HERMES_HOME),
                             Path::new(pai_agent_gateway::hermes::PICTURES_IN_MEMORY),
                         );
-                        match kept
-                            .and(index)
-                            .and_then(|index| hermes.map(|hermes| index || hermes))
-                        {
+                        // The files Codex's and Claude Code's turns kept in
+                        // their work roots, a file job's output (#13400).
+                        let turns = forget_turn_files();
+                        match kept.and(index).and_then(|index| {
+                            hermes.and_then(|hermes| turns.map(|turns| index || hermes || turns))
+                        }) {
                             Ok(any) => {
                                 if any {
                                     eprintln!(
@@ -6223,6 +6225,24 @@ pub(crate) fn publish<T: serde::Serialize>(out: &mut Publisher, value: &T, error
     if out.publish_json(at_us, value).is_err() {
         *errors = errors.saturating_add(1);
     }
+}
+
+/// The owner's "forget everything" (`forget_sessions`) of what the agents
+/// with no gateway of their own kept (#13400): every turn's folder in
+/// Codex's and Claude Code's work roots, with its files
+/// ([`pai_agent_gateway::process::forget`]). Whether there was any; every
+/// root is tried, the first error said.
+fn forget_turn_files() -> io::Result<bool> {
+    use pai_agent_gateway::{claude, codex, process};
+    let mut any = Ok(false);
+    for name in [codex::NAME, claude::NAME] {
+        let forgot = process::forget(&process::work_of(name));
+        any = match (any, forgot) {
+            (Ok(any), Ok(forgot)) => Ok(any || forgot),
+            (Err(error), _) | (Ok(_), Err(error)) => Err(error),
+        };
+    }
+    any
 }
 
 /// Settings for the production Harness adapter.
