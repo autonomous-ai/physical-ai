@@ -4,7 +4,7 @@
     why_it_asks_where.py --bus FILE... [--from "2026-12-31 09:45" --to "2026-12-31 10:45"]      mind/state thought/step body/joint_states body/gaze_command
     why_it_asks_where.py --test
 
-An answer with a place is each new `attends.at` in `mind/state` that is whole thousandths, as only the model writes them; "it isn't there" and a failed call leave no trace on the bus and are missing here. For each:
+An answer with a place is each new `attends.at` in `mind/state` that is whole thousandths, as only the model writes them, and isn't the last answer once more; "it isn't there" and a failed call leave no trace on the bus and are missing here. For each:
 - **why:** the step that named the thing is another one (`find` forgets all it knew with it): the same thing by other words, if both names share a word that is no small one, or another thing · the head stood elsewhere, 5 % and more (`same_place`) · neither: something was different there.
 - **what it told:** how far it lies from where the last place would be now, by the joints alone (`picture_moved`): under 5 % of the picture it told nothing.
 - **whether the head was sent there:** `body/gaze_command` with a `thing` at that place before the next answer. `pai-attention` is the only one that reads the place.
@@ -59,7 +59,7 @@ def count(rows, inside=lambda at: True):
                 names[str(body.get("id"))] = attends.get("what")
         elif topic == "body/gaze_command" and isinstance(body.get("thing"), dict):
             sent.append((at, body["thing"]["x"], body["thing"]["y"]))
-    last = None
+    last = said = None
     for at, topic, body in rows:
         attends = body.get("attends") if topic == "mind/state" else None
         if not attends or attends.get("to") != "thing" or not attends.get("at"):
@@ -67,12 +67,14 @@ def count(rows, inside=lambda at: True):
         place = attends["at"]["x"], attends["at"]["y"]
         if last and (last["step"], last["place"]) == (attends["step"], place):
             continue
-        by_model = all(abs(part * 1_000 - round(part * 1_000)) < 0.01 for part in place)
+        # Between two answers the place breathes with the lamp and comes back to the answer's own numbers: that is no new one (print 1349: 116 for 70 calls).
+        by_model = said != (attends["step"], place) and all(abs(part * 1_000 - round(part * 1_000)) < 0.01 for part in place)
         # Its picture was taken so long before it was said: both on the lamp's own clock, if the message has the time.
         said_us = body.get("at_us")
         taken = at - (said_us - attends["seen_at_us"]) / 1_000 if said_us and attends.get("seen_at_us") else at - 600
         one = {"at": at, "step": attends["step"], "place": place, "pose": pose_at(times, poses, taken), "asked": by_model}
         if by_model:
+            said = attends["step"], place
             answers.append((one, last))
         last = one
     out = []
@@ -132,9 +134,9 @@ def test():
     turned = round(0.4 + shift, 3)
     found, named, seen = count(play([(10, "s-1", "the mug", (0.4, 0.5), 0, True), (20, "s-2", "the white mug", (0.41, 0.5), 0, False), (30, "s-2", "the white mug", (0.41, 0.5), 0, False),
                                      (40, "s-2", "the white mug", (turned, 0.5), 0.3, False), (50, "s-2", "the white mug", (turned, 0.9), 0.3, False), (60, "s-3", "the door", (0.1, 0.1), 0.3, True),
-                                     (70, "s-3", "the door", (0.10123, 0.1), 0.3, False)]))
+                                     (70, "s-3", "the door", (0.10123, 0.1), 0.3, False), (80, "s-3", "the door", (0.1, 0.1), 0.3, False)]))
     assert [(one["why"], one["new"], one["sent"]) for one in found] == [(FIRST, None, True), (OTHER_WORDS, False, False), (TURNED, False, False), (DIFFERENT, True, False), (ANOTHER, None, True)], found
-    assert named == 7 and tell(found, named, seen).startswith("no verdict")
+    assert named == 8 and tell(found, named, seen).startswith("no verdict")
     many = lambda why, new, sent: [{"why": why, "new": new, "sent": sent}] * 20  # noqa: E731
     assert [tell(some, 20, collections.Counter(TOPICS)) for some in (many(ANOTHER, None, False), many(OTHER_WORDS, False, True), many(TURNED, False, True), many(ANOTHER, None, True))] == ["ASK ONCE THE HEAD IS WANTED THERE", "WHAT IS KNOWN STAYS WITH THE THING", "THE JOINTS SAY IT", "another cause"]
     assert tell(many(ANOTHER, None, False), 20, collections.Counter(TOPICS[:3])).startswith("no verdict")
