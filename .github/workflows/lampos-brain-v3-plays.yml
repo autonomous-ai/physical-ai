@@ -78,6 +78,12 @@ jobs:
               os.environ["BRAIN_V3_RESULTS"] = os.path.expanduser("~/.p/results.jsonl")
               subprocess.run([sys.executable, "-B", "-I", "os/tools/brain-v3-acceptance/run-scene.py", scene, "--seed", str(seed)]
                              + (["--without", gone] if gone else []) + ["--root", os.path.expanduser("~/.p"), "--no-build"])
+              import glob, re
+              logs = max(glob.glob(os.path.expanduser("~/.p/rs-*")), key=os.path.getmtime)
+              for path in glob.glob(logs + "/**/*.log", recursive=True):
+                  for line in open(path, errors="replace"):
+                      if re.search(r"pai-call: .*(in time|the world tells nothing|are taken from the world|told otherwise)", line):
+                          print("BESIDE", os.path.basename(path), line.strip()[-150:], flush=True)
               print("::endgroup::", flush=True)
           PY
       - name: keep the logs and the recordings
