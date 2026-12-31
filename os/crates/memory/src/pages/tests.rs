@@ -1,5 +1,5 @@
 use super::*;
-use pai_bus::Subscriber;
+use pai_bus::{Bus, Subscriber};
 use serde_json::json;
 
 use std::os::unix::fs::PermissionsExt;
