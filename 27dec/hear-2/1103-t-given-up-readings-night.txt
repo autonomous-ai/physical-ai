@@ -1,0 +1,18 @@
+3b99dc659f, given_up_readings.py, the night's journal of pai-hear, 30 Dec 18:55 to 31 Dec 6:05
+
+683 whole readings in 441 lines: read 397, given up 256, failed otherwise 30
+
+sound sent, minutes: 57.8, of it in vain 32.2, **56 of 100**
+given up in one line: none 299 · one or two 124 · three and more 18 (**4.1 of 100**) · the most 22
+
+| a line of | read | took, ms: middle · nine in ten | given up | was out by then, ms: middle |
+|---|---:|---:|---:|---:|
+| 0 to 3 s | 226 | 1168 · 1596 | 154 | 159 |
+| 3 to 6 s | 128 | 1478 · 1945 | 43 | 177 |
+| 6 to 12 s | 29 | 1363 · 2429 | 14 | 287 |
+| 12 s and more | 14 | 2093 · 2492 | 45 | 157 |
+
+the 18 runs of three and more, had each been let to its end: begun 74 instead of 122; the first there after 1006 ms in the middle, within 3 s in 18
+from the first one's beginning to the last one's end, as it was: 7.3 s in the middle, 36.3 s at most
+
+**one at a time is worth a mend; its words are worth telling**
