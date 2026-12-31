@@ -466,20 +466,15 @@ enum Near {
 }
 
 impl Near {
-    /// What the next look `says` of it: somebody there is sure where a sense bears it out, or the look before had them too.
-    fn then(self, says: bool, sure: bool) -> Self {
+    /// What the next look `says` of it: somebody there is sure where a sense bears it out, or the look before had them too. `was_empty` where nobody was there by the last one.
+    fn then(self, says: bool, sure: bool, was_empty: bool) -> Self {
         match self {
             _ if !says => Self::Nobody,
             Self::Maybe { .. } | Self::Somebody => Self::Somebody,
             _ if sure => Self::Somebody,
-            Self::Nobody => Self::Maybe { was_empty: true },
+            Self::Nobody => Self::Maybe { was_empty },
             Self::Unknown => Self::Maybe { was_empty: false },
         }
-    }
-
-    /// Whether the desk had been seen empty before.
-    fn was_empty(self) -> bool {
-        matches!(self, Self::Nobody | Self::Maybe { was_empty: true })
     }
 }
 
@@ -868,7 +863,9 @@ impl Describer {
         let (Some(answered), Some(newest)) = (&place.answered, self.views.newest()) else {
             return false;
         };
-        if newest.differs(answered) > 0 {
+        // By one picture somebody has sat down there, and nobody else has noticed them: does nothing move any more, that would be told to no one. A second picture says it.
+        let maybe = matches!(place.near, Near::Maybe { was_empty: true });
+        if newest.differs(answered) > 0 || maybe {
             return false;
         }
         place.looked_us = frame.at_us;
@@ -1051,9 +1048,21 @@ impl Describer {
         let since_us = beside.map_or(frame.at_us, |beside| beside.of_us);
         let first = says_near.map(|near| (frame.at_us, near));
         let sure = again_near.is_none() && self.anybody_since(since_us);
+        // The desk is seen from each way the head stands. Seen empty from one before somebody sat down, it was so no more as the head comes back to that: they sat down once, not once for each.
+        let seen_since = (self.near).is_some_and(|near| near.somebody && near.at_us >= was_near_us);
+        let was_empty = match was_near {
+            Near::Nobody => !seen_since,
+            Near::Maybe { was_empty } => was_empty,
+            Near::Unknown | Near::Somebody => false,
+        };
         let near = (first.into_iter().chain(again_near))
-            .fold(was_near, |near, (_, says)| near.then(says, sure));
+            .fold(was_near, |near, (_, says)| near.then(says, sure, was_empty));
         let newest = again_near.or(first);
+        // Asked once more whether somebody is there ([`Self::is_known`]), it had no word of that: no third time.
+        let near = match near {
+            Near::Maybe { .. } if newest.is_none() && answer.is_ok() => Near::Unknown,
+            near => near,
+        };
         let near_us = newest.map_or(was_near_us, |(at_us, _)| at_us);
         let had = matches!(was_near, Near::Maybe { .. } | Near::Somebody);
         if let Some((at_us, _)) = newest {
@@ -1079,9 +1088,8 @@ impl Describer {
         // Once it is sure, whichever look that is: the one that had them come may have been a single picture's word. Was somebody here all along by the senses, only one who came is new: a look that
         // passes them over once doesn't have them sit down again.
         let came_there = answer.as_ref().is_ok_and(|said| came(&said.who));
-        let sits_down = near == Near::Somebody
-            && was_near.was_empty()
-            && (came_there || !self.anybody_since(since_us));
+        let sits_down =
+            near == Near::Somebody && was_empty && (came_there || !self.anybody_since(since_us));
         self.sat_down = sits_down.then_some(frame.at_us);
         let ended = match (answer, beside) {
             (Err(why), _) => Ended::Failed(why),
@@ -2129,6 +2137,100 @@ mod tests {
                 assert_eq!(describer.sits_down(), None);
             }
             assert_eq!(news, [borne_out], "{again}");
+        }
+    }
+
+    /// The desk was seen empty from three sides. Somebody sits down, and the head goes from one to the next: they have sat down once. Have they been seen to go, whoever sits down then is new.
+    #[tokio::test]
+    async fn they_sit_down_once_and_not_for_each_way_the_head_stands() {
+        const EMPTY: &str = "changed: no\nnear: no\nnext: nothing\nhurt: not at all";
+        const DESK: &str = "seen: A desk.\nnear: no\nnext: nothing\nhurt: not at all";
+        const CAME: &str = "changed: yes\nthing: no\nwho: came, an arm\nseen: An arm.\nnear: yes\nnext: they type\nhurt: not at all";
+        const SAME: &str = "changed: no\nnear: yes\nnext: they type\nhurt: not at all";
+        const GONE: &str = "changed: yes\nthing: no\nwho: left, somebody\nseen: A desk.\nnear: no\nnext: nothing\nhurt: not at all";
+        for somebody in [false, true] {
+            let looks = [
+                (0.0, DESK),
+                (0.5, DESK),
+                (1.0, DESK),
+                (0.0, CAME),
+                (0.0, SAME),
+                (0.5, CAME),
+                (0.5, SAME),
+                (1.0, CAME),
+                (1.0, SAME),
+                (1.0, GONE),
+                (0.5, GONE),
+                (0.5, EMPTY),
+                (0.5, CAME),
+                (0.5, SAME),
+            ];
+            let answers: Vec<_> = looks.iter().map(|(_, says)| *says).collect();
+            let (_model, mut describer) = describer(&answers);
+            let view = View {
+                nobody_here: !somebody,
+                world: json!({"people": [], "here": {"someone": somebody}}),
+                ..View::default()
+            };
+            describer.in_view(&view);
+            let mut news = Vec::new();
+            for (n, (yaw, _)) in looks.iter().enumerate() {
+                let at_s = n as u64 * 20;
+                describer.turns(&view, at_s * S);
+                let picture = Frame {
+                    pose: Some(Pose {
+                        base_yaw: *yaw,
+                        shoulder: 0.0,
+                        elbow: 0.0,
+                        head_roll: 0.0,
+                        head_pitch: 0.2,
+                    }),
+                    ..frame(at_s * S, n as u8 + 1)
+                };
+                assert!(describer.show(&picture, at_s * S, at_s));
+                ended(&mut describer).await;
+                news.extend(describer.sits_down().map(|_| n));
+            }
+            // With the senses it is sure at the first look, and without at the second.
+            assert_eq!(news, if somebody { [3, 12] } else { [4, 13] }, "{somebody}");
+        }
+    }
+
+    /// Somebody sits down, there is no second picture just then, and from then on they sit still: the place is asked of once more though it shows nothing else, and not a third time where that look has no
+    /// word of them.
+    #[tokio::test]
+    async fn whoever_sits_still_at_once_is_asked_of_once_more() {
+        const DESK: &str = "seen: A desk.\nnear: no\nnext: nothing\nhurt: not at all";
+        const CAME: &str = "changed: yes\nthing: no\nwho: came, an arm\nseen: An arm.\nnear: yes\nnext: they type\nhurt: not at all";
+        for (says, news) in [
+            (
+                "changed: no\nnear: yes\nnext: they type\nhurt: not at all",
+                vec![22],
+            ),
+            (
+                "changed: no\nnear: no\nnext: nothing\nhurt: not at all",
+                vec![],
+            ),
+            ("changed: no\nnext: they type\nhurt: not at all", vec![]),
+        ] {
+            let (model, mut describer) = describer(&[DESK, CAME, says]);
+            let empty = View {
+                nobody_here: true,
+                world: json!({"people": [], "here": {"someone": false}}),
+                ..View::default()
+            };
+            describer.in_view(&empty);
+            let mut had = Vec::new();
+            for at_s in 0..60 {
+                describer.turns(&empty, at_s * S);
+                if describer.show(&desk(at_s * S, 0, at_s >= 12, None), at_s * S, at_s) {
+                    ended(&mut describer).await;
+                }
+                describer.taken();
+                had.extend(describer.sits_down().map(|at_us| at_us / S));
+            }
+            assert_eq!(had, news, "{says}");
+            assert_eq!(model.asked.lock().unwrap().len(), 3, "{says}");
         }
     }
 

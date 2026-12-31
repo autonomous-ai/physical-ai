@@ -2861,6 +2861,8 @@ struct ForRoom {
     stepped: bool,
     /// Somebody spoke before it was said: it has its turn right behind the answer.
     gave_way: bool,
+    /// As for [`SkillForRoom`].
+    there: bool,
 }
 
 /// A skill whose run said nothing, as others were talking: kept as it was picked, and begun once there is room.
@@ -2871,6 +2873,9 @@ struct SkillForRoom {
     chosen_us: u64,
     /// A step has ended since, as for [`ForRoom`].
     stepped: bool,
+    /// Somebody has been here since it is kept: only then can they have gone. In 16 of 19 cases of an hour among people nobody was here already, by a lamp that
+    /// heard them and saw no face, and the same remark was let go at the next look and thought of anew (#13331, 31 December).
+    there: bool,
 }
 
 /// Something to be done once that its voice was asked for.
@@ -4169,7 +4174,7 @@ impl Stream {
             return false;
         };
         self.no_room_in(asked_in_us, view, now_us);
-        self.keeps_newest(say, to, false)
+        self.keeps_newest(say, to, false, !view.nobody_here)
     }
 
     /// Whether `ask`, which wasn't said, is a warning. That stays open whatever kept it back, until it is said or a look no longer finds the danger: each door on its way had
@@ -4194,13 +4199,19 @@ impl Stream {
         // each time: it waits longer from one time to the next, as what found no room does.
         if warns(&say) && !spoke && say.id.contains(AGAIN) {
             self.no_room_in(asked_in_us, view, now_us);
-            return self.keeps_newest(say, to, false);
+            return self.keeps_newest(say, to, false, !view.nobody_here);
         }
-        (spoke || warns(&say)) && self.keeps_newest(say, to, true)
+        (spoke || warns(&say)) && self.keeps_newest(say, to, true, !view.nobody_here)
     }
 
     /// Keeps `say`, unless what it keeps already was chosen later, or is a warning and this is none. True when it is kept.
-    fn keeps_newest(&mut self, say: pai_msgs::ActRequest, to: Who, gave_way: bool) -> bool {
+    fn keeps_newest(
+        &mut self,
+        say: pai_msgs::ActRequest,
+        to: Who,
+        gave_way: bool,
+        there: bool,
+    ) -> bool {
         let chosen_us = |say: &pai_msgs::ActRequest| {
             let args = &say.action.args;
             let chosen = args.get(pai_msgs::MindTalk::CHOSEN_US);
@@ -4230,6 +4241,7 @@ impl Stream {
             stepped: false,
             gave_way,
             say,
+            there,
         });
         true
     }
@@ -4240,6 +4252,7 @@ impl Stream {
     fn kept_for_room(&mut self, view: &View, stepped: bool, now_us: u64) -> Option<Out> {
         let kept = self.for_room.as_mut()?;
         kept.stepped |= stepped;
+        kept.there |= !view.nobody_here;
         let stepped = kept.stepped;
         let chosen = kept.say.action.args.get(pai_msgs::MindTalk::CHOSEN_US);
         let chosen_us = chosen.and_then(Value::as_u64).unwrap_or(kept.say.at_us);
@@ -4248,7 +4261,7 @@ impl Stream {
         // for the other. Whoever talks with somebody looks at them: of 1,033 faces that went out of view beside others, half were
         // back within five seconds (Builder 3, 28 Dec).
         let misses = kept.to.misses_somebody(&Who::of(&view.world));
-        let (gave_way, warns) = (kept.gave_way, warns(&kept.say));
+        let (gave_way, warns, there) = (kept.gave_way, warns(&kept.say), kept.there);
         // Whatever they asked is answered first.
         let answered = view.talk.is_none()
             && !view.world["signals"]["line"].is_object()
@@ -4267,7 +4280,7 @@ impl Stream {
                 .or((self.eyes_shut_us >= Some(chosen_us)).then_some("your eyes were shut since")),
             false => self
                 .hushed_since(chosen_us)
-                .or((view.nobody_here).then_some("they went before there was room for it"))
+                .or((view.nobody_here && there).then_some("they went before there was room for it"))
                 .or((room && theirs == Some(false)).then_some("somebody else is there")),
         };
         if let Some(why) = why {
@@ -4312,6 +4325,7 @@ impl Stream {
             to,
             chosen_us,
             stepped: false,
+            there: !view.nobody_here,
         });
         true
     }
@@ -4337,6 +4351,7 @@ impl Stream {
     fn skill_for_room(&mut self, view: &View, stepped: bool, now_us: u64) -> Option<Out> {
         let kept = self.skill_waits.as_mut()?;
         kept.stepped |= stepped;
+        kept.there |= !view.nobody_here;
         let kept = self.skill_waits.as_ref()?;
         let theirs = Self::is_theirs(&kept.to, view);
         let misses = kept.to.misses_somebody(&Who::of(&view.world));
@@ -4345,7 +4360,8 @@ impl Stream {
             && self.is_there_room(false, view, now_us);
         let why = self
             .over_since(kept.chosen_us)
-            .or((view.nobody_here).then_some("they went before there was room for it"))
+            .or((view.nobody_here && kept.there)
+                .then_some("they went before there was room for it"))
             .or((!self.fits_still(&kept.fit, view, now_us)).then_some("it is no longer so"))
             .or((room && theirs == Some(false)).then_some("somebody else is there"));
         if let Some(why) = why {
@@ -4398,7 +4414,7 @@ impl Stream {
     /// Keeps `say` as what found no room.
     #[cfg(test)]
     pub(crate) fn keeps_for_room(&mut self, say: pai_msgs::ActRequest) {
-        self.keeps_newest(say, Who::default(), false);
+        self.keeps_newest(say, Who::default(), false, true);
     }
 
     fn skill_begins(&mut self, fit: Fit, to: Who, chosen_us: u64) {
