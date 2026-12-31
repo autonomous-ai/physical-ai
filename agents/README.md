@@ -2,7 +2,7 @@
 
 The robot's quick mind keeps talking with you while an agent handles a
 longer task. The [task engine](../os/crates/tasks/src/engine.rs) tracks the
-work so the robot can [report back](../os/crates/voice/src/task_news.rs)
+work so the robot can [report back](../os/crates/mind/src/owed.rs)
 with a question, an answer or a failure.
 
 ## Agents that run on the robot

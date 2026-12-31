@@ -232,7 +232,7 @@ No idea yet? Here are [20 things to build](sdk/guide/ideas.md), from a magic 8-b
 
 ### Physical Skills
 
-A skill is two small text files. One says what it does, and the other says when it starts. *Head pat*, for example, starts when someone strokes the lamp's head, and answers with a short happy line. Read [its files](skills/head-pat/), then [write your first one](sdk/guide/tutorials/skills/02-first-skill.md).
+A skill is two small text files. One says what it does, and the other says when it starts. *Stuffy air*, for example, starts when the air at the desk has turned stuffy, and says so in one short line. Read [its files](skills/stuffy-air/), then [write your first one](sdk/guide/tutorials/skills/02-first-skill.md).
 
 Skills need a real robot or the [full virtual lamp](os/crates/sim/README.md#without-a-build-or-docker). The virtual lamp from `pai robot new` can check and store a skill, but it can't run one yet.
 
