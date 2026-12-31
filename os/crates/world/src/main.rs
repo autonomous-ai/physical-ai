@@ -31,9 +31,10 @@ const USAGE: &str = "usage: pai-world [--bus-root ABSOLUTE_DIR] [--zone system|Z
   a recording of the bus (pai-bus record-all) taken through the world view again:\n\
   one line for each world/state pai-world said in it, with what the replay gives\n\
   then; with --check, only those that differ, and status 1 if any does\n\
-       pai-world replay FILE --whole\n\
+       pai-world replay FILE --whole|--as-said\n\
   the recording's world/state lines as this pai-world would have said them, each whole and with its\n\
-  own header: the other lines aren't written, and nothing is compared";
+  own header: the other lines aren't written, and nothing is compared; with --as-said without\n\
+  those it wouldn't have said by its own rhythm";
 /// The longest wait on the desk's clock (`--clock-file`), which can run many times
 /// faster than real time, and moves with no message to wake on: at 30 times, 50 ms is 1.5 s of
 /// the desk's time, and the voice's slide reading (a 50 ms lease) would be over before each look.
@@ -290,14 +291,14 @@ fn kept<T: serde::de::DeserializeOwned>(bus: &Bus, topic: &str) -> Option<T> {
     bus.latest(topic).ok().flatten()?.parse().ok()
 }
 
-/// `pai-world replay FILE --whole`: each `world/state` of the recording as this program would have said it, one line of a recording each, for whoever
+/// `pai-world replay FILE --whole`, or with `--as-said` without those that this program wouldn't have said, as nothing was news and the second wasn't over: each `world/state` of the recording as this program would have said it, one line of a recording each, for whoever
 /// plays that hour to a reader of the world (#13331). One before the recording's first line was made of what no line says, and is left out.
-fn replay_whole(file: &str) -> ExitCode {
+fn replay_whole(file: &str, as_said: bool) -> ExitCode {
     use std::io::Write;
     let mut out = std::io::BufWriter::new(std::io::stdout().lock());
     let said = std::fs::File::open(file).and_then(|opened| {
         pai_world::replay::replay_each(std::io::BufReader::new(opened), |one| {
-            if one.before {
+            if one.before || as_said && !one.due {
                 return Ok(());
             }
             writeln!(out, "{}", one.line()?)
@@ -322,7 +323,8 @@ fn replay_whole(file: &str) -> ExitCode {
 /// pai-world said in the recording, beside what the replay gives for it.
 fn replay(args: &[String]) -> ExitCode {
     let (file, check) = match args {
-        [file, flag] if flag == "--whole" => return replay_whole(file),
+        [file, flag] if flag == "--whole" => return replay_whole(file, false),
+        [file, flag] if flag == "--as-said" => return replay_whole(file, true),
         [file] => (file, false),
         [file, flag] if flag == "--check" => (file, true),
         _ => {
