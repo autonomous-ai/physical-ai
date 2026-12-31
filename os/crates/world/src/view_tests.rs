@@ -5956,7 +5956,12 @@ fn a_better_reading_corrects_the_same_line_before_or_after_it_was_told() {
             .feed(Input::HearingLine, "hear", T0 + 3 * S, first);
         let list = run.world.happened();
         list.check().unwrap();
-        assert_eq!((list.n, list.entries.len()), (1, 1));
+        // One line, under its old number. Whoever has that learns of the new words once, however often they are said (contract 0.585).
+        let rights: Vec<_> = list.entries[1..]
+            .iter()
+            .map(|one| one.rights.unwrap().n)
+            .collect();
+        assert_eq!(rights, vec![1; usize::from(published)]);
         let told = &list.entries[0];
         assert_eq!((told.n, told.at_us, told.since_us), (1, T0, T0 - S));
         let heard = told.heard.as_ref().unwrap();
@@ -5988,7 +5993,8 @@ fn a_second_reading_can_find_words_find_none_or_fail() {
             reread("l-1", second, how),
         );
         let list = run.world.happened();
-        assert_eq!(list.entries.len(), 1);
+        let rights = list.entries[1..].iter().filter(|one| one.rights.is_some());
+        assert_eq!(rights.count(), usize::from(how != "not_read"));
         let heard = list.entries[0].heard.as_ref().unwrap();
         assert_eq!(heard.words.as_deref(), want);
         assert!(!heard.words_unknown);
@@ -11871,4 +11877,134 @@ fn a_forget_takes_what_looks_found_and_what_they_find_too_late() {
                 .all(|told| told.found.is_none())
         );
     }
+}
+
+/// A line read again and better has its new words in the entry that was told, and a number of its own says so to whoever has taken that one. Nothing is
+/// said where the words are the same, nor where the entry had no number yet (contract 0.585).
+#[test]
+fn a_line_read_better_gets_a_number_of_its_own() {
+    use pai_msgs::{PutRightWhat, PutsRight};
+    let line = |words: Option<&str>, again: Option<&str>, at: u64| {
+        let mut line = over("l-1", words, at);
+        line["again"] = json!(again);
+        line
+    };
+    let told = |run: &mut Replay| {
+        let list = run.world.happened();
+        list.check().unwrap();
+        let heard = list
+            .entries
+            .iter()
+            .find_map(|told| told.heard.as_ref())
+            .unwrap();
+        let rights: Vec<_> = list.entries.iter().filter_map(|told| told.rights).collect();
+        (heard.words.clone(), rights)
+    };
+    let mut run = Replay::new();
+    run.world.view(T0, false);
+    run.feed(
+        Input::HearingLine,
+        "voice",
+        T0 + S,
+        line(Some("wreck a nice beach"), None, T0 + S),
+    );
+    assert_eq!(told(&mut run).1, []);
+    run.feed(
+        Input::HearingLine,
+        "voice",
+        T0 + 2 * S,
+        line(Some("wreck a nice beach"), Some("better"), T0 + S),
+    );
+    assert_eq!(told(&mut run).1, [], "the same words");
+    run.feed(
+        Input::HearingLine,
+        "voice",
+        T0 + 3 * S,
+        line(Some("recognise speech"), Some("better"), T0 + S),
+    );
+    let its_words = PutsRight {
+        n: 1,
+        what: PutRightWhat::ItsWords,
+    };
+    assert_eq!(
+        told(&mut run),
+        (Some("recognise speech".into()), vec![its_words])
+    );
+    // A forget takes both.
+    run.feed(Input::Forgot, "memory", T0 + 4 * S, json!({}));
+    assert!(run.world.happened().entries.is_empty());
+    // Better before it was told at all: one entry, with the better words.
+    let mut run = Replay::new();
+    run.world.view(T0, false);
+    run.feed(
+        Input::HearingLine,
+        "voice",
+        T0 + S,
+        line(Some("wreck a nice beach"), None, T0 + S),
+    );
+    run.feed(
+        Input::HearingLine,
+        "voice",
+        T0 + S,
+        line(Some("recognise speech"), Some("better"), T0 + S),
+    );
+    assert_eq!(told(&mut run), (Some("recognise speech".into()), vec![]));
+}
+
+/// The numbers of the entries that aren't so any more stand in the list, and of those that gave way because it was full none does: whoever keeps a copy
+/// until it has told it lets go of the first and still tells the second (contract 0.586).
+#[test]
+fn what_is_taken_back_is_named_and_what_gave_way_is_not() {
+    use pai_msgs::WorldHappened;
+    let mut run = Replay::new();
+    run.world.view(T0, false);
+    // An announcement that is told as it begins, and cut before a sound of it.
+    run.feed(Input::Line, "voice", T0 + S, announcement("a-1"));
+    let list = run.world.happened();
+    assert!(list.entries.len() == 1 && list.taken_back.is_empty());
+    run.ended("voice", T0 + S, interrupt(0));
+    let list = run.world.happened();
+    list.check().unwrap();
+    assert_eq!(list.taken_back, [1]);
+    assert!(list.entries.iter().all(|told| told.said.is_none()));
+    // A full list lets the oldest go, and says nothing of them.
+    for n in 0..100u64 {
+        let at = T0 + (n + 10) * S;
+        run.ended(
+            "body",
+            at,
+            act(&format!("a-{}", n + 10), "move.nod", "did", at),
+        );
+        run.feed(Input::Found, "thought", at, a_find(at, "new, a cup", 0));
+        run.world.happened();
+    }
+    let list = run.world.happened();
+    assert_eq!(
+        (list.entries.len(), &*list.taken_back),
+        (WorldHappened::ENTRIES_MOST, &[1][..])
+    );
+    // A forget takes the finds, and each of them is named. What an act came to stays.
+    let finds: Vec<u64> = (list.entries.iter())
+        .filter(|told| told.found.is_some())
+        .map(|told| told.n)
+        .collect();
+    assert!(finds.len() >= WorldHappened::FOUND_KEPT);
+    run.feed(Input::Forgot, "memory", T0 + 200 * S, json!({}));
+    let list = run.world.happened();
+    list.check().unwrap();
+    assert_eq!(list.taken_back, [&[1], &*finds].concat());
+    assert!(list.entries.iter().any(|told| told.went.is_some()));
+    // Asked again it names no more, and it never grows past the list itself.
+    assert_eq!(run.world.happened().taken_back.len(), finds.len() + 1);
+    for n in 0..100u64 {
+        let at = T0 + (n + 300) * S;
+        run.feed(Input::Found, "thought", at, a_find(at, "new, a cup", at));
+        run.world.happened();
+        run.feed(Input::Forgot, "memory", at + MS, json!({}));
+        run.world.happened().check().unwrap();
+    }
+    assert_eq!(
+        run.world.happened().taken_back.len(),
+        WorldHappened::ENTRIES_MOST
+    );
 }

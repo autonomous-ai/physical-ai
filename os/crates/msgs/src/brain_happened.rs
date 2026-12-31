@@ -31,6 +31,11 @@ pub struct WorldHappened {
     /// lamp started again and so did the count.
     pub n: u64,
     pub entries: Vec<Happened>,
+    /// The numbers of entries that were told and aren't so any more, the oldest first, the newest [`Self::ENTRIES_MOST`] of them (contract 0.586): what
+    /// was forgotten, words that were cut before a sound of them, what stood for a talk until its words came. One that is missing and isn't named here
+    /// gave way to newer ones, and is as true as it was.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub taken_back: Vec<u64>,
     /// Which forget of memory's this knows of (contract 0.238), by when memory told it: the header
     /// time of its `memory/forgot` or `memory/forgot_one`, the newest `pai-world` was told of. A
     /// `pai-world` begun after it says when it began. Nothing said by then is in the list, or in
@@ -228,6 +233,8 @@ pub enum PutRightWhat {
     WhoSaidIt,
     /// Who said the line was told otherwise.
     NotWhoSaidIt,
+    /// The line was read a second time, and better: the entry has its new words, or none (contract 0.585).
+    ItsWords,
 }
 
 impl PutRightWhat {
@@ -241,7 +248,7 @@ impl PutRightWhat {
 
     /// Of a line, and not of a face.
     pub fn is_of_a_line(self) -> bool {
-        matches!(self, Self::WhoSaidIt | Self::NotWhoSaidIt)
+        matches!(self, Self::WhoSaidIt | Self::NotWhoSaidIt | Self::ItsWords)
     }
 }
 
@@ -509,6 +516,14 @@ impl WorldHappened {
         }
         if self.entries.last().is_some_and(|last| last.n > self.n) {
             return invalid("n is the last number given".into());
+        }
+        if self.taken_back.len() > Self::ENTRIES_MOST {
+            return invalid(format!("at most {} taken back", Self::ENTRIES_MOST));
+        }
+        if (self.taken_back.iter())
+            .any(|n| *n > self.n || self.entries.iter().any(|one| one.n == *n))
+        {
+            return invalid("taken_back has an entry's number that is none any more".into());
         }
         self.entries.iter().try_for_each(Happened::check)
     }

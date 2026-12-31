@@ -194,6 +194,8 @@ Given by then, and not in the branch yet:
 | 0.580 | `near` in `mind/state`: whether somebody is at the lamp's own desk, if only by an arm | Brain Loop, Stage |
 | 0.581 | `beside_talk` on the mind's ask of the voice: a remark that may be said beside people who talk to each other | Sounds, Builder 4 |
 | 0.584 | `found` in `happened`: what a look of the lamp's own found | Stage |
+| 0.585 | that a line's words were read better, in `happened` | Stage |
+| 0.586 | `taken_back` in `happened`: the entries that aren't so any more | Stage |
 
 ## The action list
 

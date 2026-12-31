@@ -80,6 +80,9 @@ pub(crate) struct List {
     pub(crate) forgot_us: u64,
     /// The forget this knows of, by the time memory gave it ([`WorldHappened::forgot_us`]).
     knows_us: Option<u64>,
+    /// The numbers told last, and those of them that were taken back ([`WorldHappened::taken_back`]).
+    numbers: Vec<u64>,
+    taken_back: VecDeque<u64>,
     /// The newest forget memory told of, by its own time: a find of before it is none ([`Self::found`]).
     finds_forgot_us: u64,
     picture: Option<WorldPicture>,
@@ -326,11 +329,19 @@ impl List {
             // Coming is a repeat of the first words and NotRead found no replacement.
             if matches!(line.again, Some(ReadAgain::Better | ReadAgain::None)) {
                 known.care |= line.care;
+                let forgotten = known.heard_us.is_some_and(|at| at <= self.forgot_us);
+                let mut put_right = None;
                 for told in self.entries.iter_mut().chain(&mut self.new) {
                     if told.r#ref.as_ref() == Some(&line.line)
                         && let Some(heard) = &mut told.heard
                     {
-                        // Same speaker, time, number and judgment, even when read whole as silence.
+                        // Same speaker, time, number and judgment, even when read whole as silence. Whoever has taken that number
+                        // learns of its new words by one of its own (contract 0.585). Not numbered yet, it isn't told yet either.
+                        let was = (&heard.words, heard.words_unknown);
+                        if told.n > 0 && !forgotten && was != (&line.words, line.words_unknown) {
+                            let what = PutRightWhat::ItsWords;
+                            put_right = Some((PutsRight { n: told.n, what }, told.face));
+                        }
                         heard.words.clone_from(&line.words);
                         heard.words_unknown = line.words_unknown;
                         heard.sound = line.sound.or(heard.sound);
@@ -346,6 +357,9 @@ impl List {
                     {
                         said.care = true;
                     }
+                }
+                if let Some((rights, face)) = put_right {
+                    self.rights(rights, at_us, face);
                 }
             }
             return;
@@ -844,6 +858,15 @@ impl List {
         // Of an answer told in pieces the end comes first, and its words later: it gives way to them.
         entries.retain(|told| !self.is_forgotten(told) && !self.told_by_its_words(told));
         self.entries = entries;
+        // Whatever went since the last time, before anything gives way: it was let go of on purpose, wherever that was done.
+        for n in std::mem::take(&mut self.numbers) {
+            if self.entries.iter().all(|told| told.n != n) {
+                self.taken_back.push_back(n);
+            }
+        }
+        while self.taken_back.len() > WorldHappened::ENTRIES_MOST {
+            self.taken_back.pop_front();
+        }
         let mut new = std::mem::take(&mut self.new);
         new.retain(|told| !self.is_forgotten(told) && !self.told_by_its_words(told));
         new.sort_by_key(|told| told.at_us);
@@ -870,7 +893,9 @@ impl List {
         while self.entries.len() > 1 && words(&self.entries) > WorldHappened::WORDS_MOST {
             self.entries.remove(self.oldest());
         }
+        self.numbers = self.entries.iter().map(|told| told.n).collect();
         WorldHappened {
+            taken_back: self.taken_back.iter().copied().collect(),
             task_faces: self.task_faces.clone(),
             task_voices: self.task_voices.clone(),
             picture: self.picture,
