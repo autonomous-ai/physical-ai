@@ -1597,10 +1597,7 @@ pub fn tell(
         &MemoryPages::declaration(),
         NAME,
     )?;
-    if matches!(clock, crate::ahead::Clock::Scene(_)) {
-        // Its stamps are that clock's, so a reader on it judges them by it.
-        out.stamp_monotonic_clock();
-    }
+    // No clock is stamped, as with the forgets: the thinking hears this on the host's, where a message of another boot is passed over.
     let clock = clock.clone();
     thread::Builder::new()
         .name("memory-counts".to_owned())
