@@ -19,6 +19,9 @@ And it can't see a sound that is a whole turn late where they take turns like a 
 **How well the lips fitted** stands beside each line (Stage, 8241949266 on #13331): the mean over its own seconds, as `speaker.rs` takes it, of who talks and of the one who doesn't; of somebody out of view, the better one of the two in it. No bar of the
 lamp's is in it: of the lines in which both were read, did who talks fit better? In 9 of 10 the lips tell the two apart, and a miss is the rule's that goes by them; in fewer than 7 of 10 they don't, and it's the sound, the picture or the model; between them,
 or with fewer than ten lines, it isn't said.
+**From the model's own nought on** (Stage, 8242483825 on #13331, bars from before any play): `speaker.rs` names the best one from -0.75 on; from 0 on it would name fewer and never another one, so of each face the lamp told this asks whether its lips fitted by 0 or better. Of the
+lines of somebody out of view a face in at most 1 of 10 · of those told of one in view the right one in 9 of 10 · of the right names of today 4 of 5 kept; ten at least of each. Out of view the lamp's face is taken for the better one, as the rule has it. One told whose
+lips aren't in the record is shown as a number and counts as not kept where it's right, and as kept where it's wrong.
 **What it can't show:** where a voice comes from, as all of it comes from one loudspeaker; nor a line said to the lamp. A miss here is one, a pass isn't yet two people in front of it."""
 import argparse
 import base64
@@ -189,6 +192,7 @@ def show(films):
     print(f"beside it, right and in time: {soon} of {len(seen)}\na lamp that only guesses, on the same lines: " + ", ".join(f"{what} {n}" for what, n in lucky.items()))
     print(f"**somebody out of view talks:** {len(away)} lines, a face told for {named}. **{beside}**\nlines that count for nobody: {sum(one[1] is None for one in good)}")
     show_lips(good)
+    from_nought(good)
     return told, right, silent, word, soon, len(away), named, beside
 
 
@@ -217,6 +221,32 @@ def show_lips(good):
     print(f"\nhow well the lips fitted, in the middle: who talks {middle(own)} · who sits silent beside them {middle(other)} · the better one in view while somebody out of view talks {middle(wrong)}")
     print(f"who talks fitted better in {better} of {len(both)}. **{word}**")
     return len(both), better, word
+
+
+def from_nought(good):
+    """What of the names the lamp gave would be left if lips had to fit by 0; returns (right today, right kept, wrong kept, lines of somebody out of view, a face kept there, told without lips, the word)."""
+    rights = rights_kept = wrong = beside = blind = 0
+    away = sum(who == AWAY for _, who, *_ in good)
+    for _, who, how, _, fits in good:
+        if not who or how == NOT_TOLD:
+            continue
+        told = fits[who] if how == RIGHT else fits[OTHER[who]] if how == SILENT else max(filter(None, fits.values()), default=None) if who == AWAY else None
+        blind += told is None
+        if how == RIGHT:
+            rights += 1
+            rights_kept += told is not None and told[0] >= 0
+        elif told is None or told[0] >= 0:
+            beside, wrong = beside + (who == AWAY), wrong + (who != AWAY)
+    held = [away >= ENOUGH and beside * 10 <= away, rights_kept + wrong >= ENOUGH and rights_kept * 10 >= (rights_kept + wrong) * 9, rights >= ENOUGH and rights_kept * 5 >= rights * 4]
+    few = [away < ENOUGH, rights_kept + wrong < ENOUGH, rights < ENOUGH]
+    word = "held" if all(held) else "missed" if any(not good_ and not short for good_, short in zip(held, few)) else "too few to say"
+    how = lambda n: "too few" if few[n] else "held" if held[n] else "**missed**"
+    print("\n| only faces whose lips fitted by 0 or better | | bar | |\n|---|---:|---|---|")
+    print(f"| a face told while somebody out of view talks | {beside} of {away} | 1 in 10 at most | {how(0)} |")
+    print(f"| of those told of one in view, the right one | {rights_kept} of {rights_kept + wrong} | 9 in 10 | {how(1)} |")
+    print(f"| of today's right names, kept | {rights_kept} of {rights} | 4 in 5 | {how(2)} |")
+    print(f"told a face whose lips aren't in the record: {blind}. From nought on: **{word}**")
+    return rights, rights_kept, wrong, away, beside, blind, word
 
 
 def test():
@@ -297,6 +327,16 @@ def test():
     assert play(true, lips=fit(12)) == (12, 12, apart_) and play([None] * len(order), lips=fit(11)) == (12, 11, apart_)
     assert play(true, lips=fit(6)) == (12, 6, coin) and play(true, lips=fit(9)) == (12, 9, "not clear")
     assert play(true, lips=fit(12), unheard=(0, 1, 2)) == (9, 9, "too few lines with both read")
+    # From nought on: a name goes with lips under 0, right or wrong; without lips in the record a right one is lost and a wrong one stays.
+    line = lambda who, how, left, right: (zero, who, how, True, {LEFT: left and (left, 2), RIGHT_SIDE: right and (right, 2)})
+    seen, none = [line(LEFT, RIGHT, .5, -1.5)] * 10, [line(AWAY, NOT_TOLD, -1.0, -1.2)] * 9
+    assert from_nought(seen + none + [line(AWAY, IN_VIEW, .3, -1.0)]) == (10, 10, 0, 10, 1, 0, "held")
+    assert from_nought(seen + none + [line(AWAY, IN_VIEW, .3, -1.0)] * 2)[4:] == (2, 0, "missed")
+    assert from_nought(seen + none + [line(AWAY, IN_VIEW, -.3, -1.2)] * 5)[4:] == (0, 0, "held")
+    assert from_nought(seen + [line(RIGHT_SIDE, SILENT, .2, -1.0)] * 2 + none + none)[1:3] == (10, 2) and from_nought(seen + [line(RIGHT_SIDE, SILENT, .2, -1.0)] * 2 + none + none)[6] == "missed"
+    assert from_nought(seen + [line(LEFT, RIGHT, -.5, -1.5)] * 3 + none + none)[:2] == (13, 10) and from_nought(seen + [line(LEFT, RIGHT, -.5, -1.5)] * 3 + none + none)[6] == "missed"
+    assert from_nought(seen + [line(LEFT, RIGHT, None, None), line(LEFT, NOWHERE, 1., 1.)] + none + none) == (11, 10, 1, 18, 0, 2, "held")
+    assert from_nought(seen[:9] + none + none)[6] == "too few to say" and from_nought(seen + none)[6] == "too few to say"
     print("\nthe script's own test: green")
 
 
