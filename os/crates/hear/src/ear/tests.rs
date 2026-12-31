@@ -8,7 +8,7 @@ use pai_bus::{
 };
 use pai_msgs::{
     AgainHad, CallPause, Finished, HearingHeard, HearingItsName, HearingOpen, MicrophoneSound,
-    PlayedEnd, ReadAgain, Somebody, StopHeard, TurnState,
+    PlayedEnd, ReadAgain, Somebody, StopHeard, TurnState, WorldMe, WorldPart,
 };
 use pai_turn_end_wire::{Availability, Classifier, Outcome, Submit, Token};
 use std::{
@@ -2475,4 +2475,66 @@ fn a_mute_behind_sleep_lets_go_of_them_too() {
         "{:?}",
         came.map(|m| m.parse::<Missed>().unwrap())
     );
+}
+
+/// The world decides in which language the lamp hears; the setting's own topic only until the world has said once who the lamp is. What the world
+/// doesn't know leaves the one that was known.
+#[test]
+fn the_language_is_the_worlds_and_its_topics_only_before_that() {
+    let mut room = Room::new("me");
+    let bus = Bus::new(&room.root).unwrap();
+    let mut setup = bus
+        .publisher_declared(SetupLanguage::TOPIC, &SetupLanguage::declaration(), "setup")
+        .unwrap();
+    let topic = WorldPart::topic(WorldMe::PART).unwrap();
+    let mut part = bus
+        .publisher_declared(&topic, &WorldPart::declaration(), "world")
+        .unwrap();
+    let mut state = bus
+        .publisher_declared(WorldState::TOPIC, &WorldState::declaration(), "world")
+        .unwrap();
+    let mut world_says = |n: u64, me: serde_json::Value| {
+        let me = WorldPart {
+            name: WorldMe::PART.into(),
+            run_us: 1,
+            n,
+            forgot_us: None,
+            body: me,
+        };
+        part.publish_json(monotonic_us(), &me).unwrap();
+        let parts = serde_json::json!({"parts": {"run_us": 1, "n": {"me": n}}});
+        state.publish_json(monotonic_us(), &parts).unwrap();
+        thread::sleep(Duration::from_millis(300));
+    };
+    room.senses(true);
+    // Which language the better reader was last opened in; the room's own reads English alone.
+    let mut better = String::new();
+    let mut heard_in = |room: &mut Room| {
+        room.hears(1_000, true);
+        room.hears(700, false);
+        let by = room.over().sound.unwrap().heard_by;
+        while let Ok(language) = room.better.try_recv() {
+            better = language;
+        }
+        match by {
+            Some(HeardBy::Parakeet) => "en".to_owned(),
+            _ => better.clone(),
+        }
+    };
+    let mut set = |code: &str| {
+        let set = SetupLanguage::of_text(Some(code));
+        setup.publish_json(monotonic_us(), &set).unwrap();
+        thread::sleep(Duration::from_millis(300));
+    };
+    set("vi");
+    assert_eq!(heard_in(&mut room), "vi", "no word of the world yet");
+    let speaks = |code: Option<&str>| serde_json::json!({"language": {"language": code}});
+    world_says(1, speaks(Some("ko")));
+    assert_eq!(heard_in(&mut room), "ko");
+    set("ja");
+    assert_eq!(heard_in(&mut room), "ko", "the world hasn't said so");
+    world_says(2, serde_json::json!({}));
+    assert_eq!(heard_in(&mut room), "ko", "not known is not none");
+    world_says(3, speaks(None));
+    assert_eq!(heard_in(&mut room), "en", "none is set");
 }
