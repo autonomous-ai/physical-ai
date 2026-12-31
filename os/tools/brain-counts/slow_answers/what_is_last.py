@@ -14,8 +14,8 @@ Then what's won in the first words, at the most, had the yes, or the answer, com
 import argparse, os, re, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path[:0] = [HERE, os.path.join(HERE, "..", "told_as_finished")]
-import changed
+sys.path.insert(0, HERE)
+import slow
 
 BEGUN = re.compile(r"pai-mind: line (\S+): its talk was begun beside the question, (\d+) ms ago")
 CAME = re.compile(r"pai-mind: line (\S+): [a-z_ ]+; first words (\d+) ms, the end \d+ ms after it came")
@@ -100,7 +100,7 @@ def main():
         asks.error("which journals?")
     every = []
     for name in args.journals:
-        with changed.opened(name) as file:
+        with slow.opened(name) as file:
             every += answers(file, args.begins, args.ends)
     report(every)
 
