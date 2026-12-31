@@ -402,14 +402,16 @@ impl FromWorld {
         })
     }
 
-    /// What was told of since the last look, the oldest first.
-    fn since(&mut self) -> Vec<HearingLine> {
+    /// What was told of since the last look, the oldest first, each with how long the world took to tell it, by the two's own times: this loop reads
+    /// nothing while memory is asked of somebody, for up to [`PATIENCE`].
+    fn since(&mut self) -> Vec<(HearingLine, u64)> {
         let mut new = Vec::new();
         while let Ok(Some(message)) = self.world.recv(Duration::ZERO) {
+            let told_us = message.header.at_us;
             let signals = message.parse::<View>().ok().and_then(|view| view.signals);
             for step in signals.into_iter().flat_map(|signals| signals.steps.lines) {
                 if step.n > self.taken && step.at_us > self.began_us {
-                    new.push(step.it);
+                    new.push((step.it, told_us.saturating_sub(step.at_us)));
                 }
                 self.taken = self.taken.max(step.n);
             }
@@ -430,18 +432,17 @@ struct Beside {
 }
 
 impl Beside {
-    /// `line` opened, by the world or by its own topic. What the journal is to say of it.
-    fn opened(&mut self, line: &str, by_world: bool, now_us: u64) -> Option<String> {
+    /// `line` opened, by the world, `behind_us` its source, or by its own topic. What the journal is to say of it.
+    fn opened(&mut self, line: &str, behind_us: Option<u64>, now_us: u64) -> Option<String> {
+        let by_world = behind_us.is_some();
+        self.behind_us = self.behind_us.max(behind_us.unwrap_or(0));
         let other = (self.waits.iter()).position(|(id, world, _)| id == line && *world != by_world);
         let Some(at) = other else {
             self.waits.push((line.to_owned(), by_world, now_us));
             return None;
         };
-        let (_, _, read_us) = self.waits.remove(at);
+        self.waits.remove(at);
         self.same += 1;
-        if by_world {
-            self.behind_us = self.behind_us.max(now_us.saturating_sub(read_us));
-        }
         // Said oftener at first and ever more seldom.
         self.same.is_power_of_two().then(|| self.so_far())
     }
@@ -600,17 +601,17 @@ fn run(
                 let is_new = lines.last.as_deref() != Some(newest.line.as_str());
                 if let Some(change) = lines.heard(&(ask.seen)(newest)) {
                     if is_new {
-                        tells(beside.opened(&change.0, false, clock.now_us()));
+                        tells(beside.opened(&change.0, None, clock.now_us()));
                     }
                     opened = Some(change);
                 }
             }
         }
         let now = clock.now_us();
-        for line in by_world.since() {
+        for (line, behind_us) in by_world.since() {
             let is_new = of_world.last.as_deref() != Some(line.line.as_str());
             if let Some((line, _)) = of_world.heard(&line).filter(|_| is_new) {
-                tells(beside.opened(&line, true, now));
+                tells(beside.opened(&line, Some(behind_us), now));
             }
         }
         tells(beside.left(now));

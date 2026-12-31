@@ -359,11 +359,16 @@ fn the_world_tells_of_each_line_as_its_own_topic_does() {
         (step["n"], step["at_us"], step["boot"]) = (json!(n), json!(at_us), json!("ear-1"));
         step
     };
+    // Told 23 ms behind its newest line, however late it is read here.
     let mut says = |lines: &[Value]| {
         let state = json!({"signals": {"steps": {"lines": lines}}});
-        (world.publish_json(pai_bus::monotonic_us(), &state)).unwrap();
+        let newest_us = lines.last().unwrap()["at_us"].as_u64().unwrap();
+        (world.publish_json(newest_us + 23_000, &state)).unwrap();
         let new = from_world.since();
-        new.into_iter().map(|line| line.line).collect::<Vec<_>>()
+        assert!(new.iter().all(|(_, behind_us)| *behind_us == 23_000));
+        new.into_iter()
+            .map(|(line, _)| line.line)
+            .collect::<Vec<_>>()
     };
     let (old, one, two) = (
         step(5, 900, "l-0"),
@@ -375,13 +380,13 @@ fn the_world_tells_of_each_line_as_its_own_topic_does() {
     assert_eq!(says(&[one, two]), ["l-2"], "each once");
 
     let mut beside = Beside::default();
-    assert!(beside.opened("l-1", false, 10_000).is_none());
-    let same = beside.opened("l-1", true, 33_000).unwrap();
+    assert!(beside.opened("l-1", None, 10_000).is_none());
+    let same = beside.opened("l-1", Some(23_000), 1_800_000).unwrap();
     assert!(
         same.contains("1 the same by both, 0 by one alone, the world at most 23 ms behind"),
         "{same}"
     );
-    beside.opened("l-2", true, 40_000);
+    beside.opened("l-2", Some(4_000), 40_000);
     assert!(beside.left(50_000).is_none(), "the other may still come");
     let left = beside.left(40_001 + 3_000_000).unwrap();
     assert!(
