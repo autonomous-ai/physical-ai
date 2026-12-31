@@ -1,5 +1,7 @@
 """E23 on #13317: does the lamp pick not-feeling-well again for its own last run's parts, and does an old line read as a talk still going on?
-Both questions are REBUILT, not read off a lamp: no person's words were taken from Finn or Kai. Each is built from the repo's own prompt
+Both questions are REBUILT, not read off a lamp: no person's words were taken from Finn or Kai. (The fits wording was counted
+here first, by Fifth on Nancy, 31 Dec: without 0 of 60 wrong, with worse in 3 of 4 cases, so it was not changed; Finn's own questions
+are asked again on the lamp by `replay_finn.py`.) Each is built from the repo's own prompt
 files and the stream's own wording, once as the base (first/brain-v3 4ba3384d8f) wrote it ("without") and once as this PR writes it ("with").
 
     python3 count.py --write                     writes prompts.jsonl (no model is asked)
