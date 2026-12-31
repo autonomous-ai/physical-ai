@@ -4,13 +4,22 @@
 needs = ["eyes", "light"]
 # Core, and not in the product until its lamp check (install::NOT_PRODUCT_SKILLS).
 kind = "core"
-version = "1.1.0"
+version = "1.2.0"
+
+# Its one step, by the name it has where the world says that it is so. Its switch is the skill's own.
+[was]
+nobody = "light-out"
+
+# It is offered only while the lamp's light burns and nobody is there.
+[seen]
+nobody = "self.light_for"
 
 # What it may read and use, and nothing more.
 [permissions]
 light = true
 
 [[do]]
+on = "nobody"
 # Slowly, like falling asleep: to the ring's ember, never dark, which still shows the
 # lamp can hear. pai-light gives the person's light back as somebody comes.
 light = { out = true, until = "someone" }

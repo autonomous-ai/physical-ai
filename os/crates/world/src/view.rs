@@ -357,6 +357,8 @@ pub(crate) struct Grown {
     health: Option<(u64, String)>,
     /// The parts that aren't well, as `health` came with them.
     unwell: Vec<SelfUnwell>,
+    /// Those of them that don't work, each since when it hasn't: none where nobody heard it fail. None of all until its health was told.
+    down: Option<Vec<(String, Option<u64>)>>,
     hold: Option<(u64, GateHold)>,
     /// The eyes' newest reading of what the person at the desk is doing:
     /// when, the kind and how sure. Dropped at once when the seen-activity
@@ -1915,6 +1917,14 @@ impl World {
             )
             .take(WorldSelf::LIST_MOST)
             .collect();
+        let was_down = self.grown.down.take();
+        let down = (self.grown.unwell.iter()).filter(|one| one.level != Level::Warn);
+        let down = down.map(|one| {
+            let was = (was_down.iter().flatten()).find(|(part, _)| *part == one.part);
+            let since = was.map_or(was_down.is_some().then_some(at_us), |(_, since)| *since);
+            (one.part.clone(), since)
+        });
+        self.grown.down = Some(down.collect());
         // The same health marker as the app and skills. The worst part may be another one.
         self.grown.air_not_fitted_at = health
             .items
@@ -2660,6 +2670,9 @@ impl World {
         if let Some(lamp) = left.lamp {
             self.grown.last = lamp.last.into();
             self.grown.passed = lamp.passed.into();
+            let down = lamp.unwell.iter().filter(|one| one.level != Level::Warn);
+            let down = down.map(|one| (one.part.clone(), lamp.failed_since_us));
+            self.grown.down = lamp.condition.map(|_| down.collect());
             self.grown.unwell = lamp.unwell;
             let motors = lamp.motors.into_iter().flat_map(|said| said.motors);
             self.grown.motors_were = motors
@@ -2954,6 +2967,18 @@ impl World {
             Some(_) => grown.unwell.clone(),
             None => Vec::new(),
         };
+        let down = grown.down.as_ref().filter(|_| health.is_some());
+        let condition = down.map(|down| match down.is_empty() {
+            true => pai_msgs::SelfCondition::Well,
+            false => pai_msgs::SelfCondition::Failed,
+        });
+        let failed_since_us = down.and_then(|down| down.iter().filter_map(|(_, at)| *at).max());
+        let burns = (light.as_ref())
+            .is_some_and(|light| light.light.on && light.whose != LightOwner::Skill);
+        let light_for = (here.filter(|_| burns)).map(|here| match here.someone {
+            true => pai_msgs::LightFor::Somebody,
+            false => pai_msgs::LightFor::Nobody,
+        });
         let hold = grown
             .hold
             .as_ref()
@@ -3046,11 +3071,14 @@ impl World {
                 mood,
                 health,
                 unwell,
+                condition,
+                failed_since_us,
                 posture,
                 waiting,
                 hand,
                 motors,
                 light,
+                light_for,
                 sign: (grown.sign.as_ref())
                     .map(|(_, sign)| sign.clone())
                     .filter(|sign| sign.what.is_some()),

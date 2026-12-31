@@ -23,7 +23,7 @@
 | `room` | what it knows of its place | 3 |
 | `happened` | what came to pass, each thing once and with its number | 9 |
 | `apps` | what developers' programs tell | not yet |
-| `now` | what is so at this moment | 148 |
+| `now` | what is so at this moment | 151 |
 
 ## `me`: who the lamp is
 
@@ -114,6 +114,7 @@
 | `self.hand` | Whether a hand pushes the body, and since when | `body/hand` | 12 | yes | yes |
 | `self.motors` | How warm its motors are | `body/motors` | 1,359 | yes | yes |
 | `self.light` | The light it shows, and whose it is | `light/show` `light/drawn` `light/state` | 175 | in part | yes |
+| `self.light_for` | Whom that light burns for: somebody or nobody | `light/show` `light/state` `room/presence` | – | yes | yes |
 | `self.meeting` | What a new lamp hasn't met yet | `setup/meeting` | – | yes | yes |
 | `self.ready` | It hears, knows its name, understands and speaks | `gate/senses` `hearing/heard` `hearing/turn` `talk/state` `voice/state` | 10 | yes | yes |
 | `self.ready_us` | When it was ready for the first time since its ears were last opened, on this boot's clock | `gate/senses` | 1 | yes | yes |
@@ -148,6 +149,8 @@
 | `news` | What changed lately, in one line of `pai-world`'s own words | pai-world, from what changed | 3,838 | yes | yes |
 | `watching_s` | For how many seconds the eyes have looked without a stop | `room/presence` | 3,600 | yes | yes |
 | `self.unwell` | Each part that isn't well, the worst first | `robot/health` | 71 | no | no |
+| `self.condition` | Whether all of it works, or a part has failed | `robot/health` | – | yes | yes |
+| `self.failed_since_us` | Since when the last part that failed hasn't worked | `robot/health` | – | yes | yes |
 | `self.sign` | The sign the ring shows over that light now, by the word of the program that draws it | `light/sign` | 72 | no | no |
 | `self.sign_in` | How far signing in a person's computer has come | `tasks/sign_in` | – | no | no |
 | `heard.spoke_ms_ago` | How long ago somebody last spoke, to the lamp or not | `hearing/line` `ears/classes` | each message | no | yes |
