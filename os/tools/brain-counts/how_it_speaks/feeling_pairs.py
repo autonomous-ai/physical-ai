@@ -4,25 +4,21 @@
     python3 -B -I feeling_pairs.py check REFERENCES
     python3 -B -I feeling_pairs.py read REFERENCES CLIPS PLAIN
 
-REFERENCES/{1,2,3}/{plain,glad,gentle,amused,calm}.wav are three separate
-control sentences. Never use evaluation lines as controls. Each group says
-the same words five ways. CLIPS and PLAIN each hold feeling-01.wav through
-feeling-10.wav, spoken differently but otherwise paired. All sound must be
-from one voice, model, volume, rate and phrase split. Only the direction
-changes. No loudness normalization or per-clip gain. Speaker PCM, not room
-sound. No transcript, answer key or other reader's marks are inputs.
-
-Leave out one control sentence at a time. Eleven of twelve correct required
-before the ten are read. This measures resemblance to directed controls,
-not a person's experience. No score for an unavailable or ambiguous pair.
+REFERENCES/{1,2,3} each hold plain.wav, repeat.wav and one WAV for
+each of STYLES. See feeling_pairs.md. No evaluation replies in controls.
+CLIPS and PLAIN hold feeling-01.wav through feeling-10.wav, paired by
+words, voice, model, volume, rate and phrase split. No answer key or
+other reader's marks are inputs. Only after the controls pass may this
+read the ten. Plain is a measured result. Uncertainty is always '?'.
 """
 import argparse
+import hashlib
 import wave
 from pathlib import Path
 
 import numpy as np
 
-STYLES = ("glad", "gentle", "amused", "calm")
+STYLES = ("happy", "excited", "amused", "playful", "sad")
 RATE = 24_000
 FRAME, STEP = 1200, 240       # 50 ms and 10 ms at the speaker
 MIN_LAG, MAX_LAG = RATE // 450, RATE // 65
@@ -63,6 +59,7 @@ def periods(frames):
 
 def features(x):
     """Pitch, pitch span, inverse duration and digital level on a log scale."""
+    x = np.trim_zeros(x)
     if len(x) < FRAME:
         raise ValueError
     x = x - np.median(x)
@@ -89,8 +86,12 @@ def features(x):
 
 
 def delta(directed, plain):
+    return difference(features(samples(directed)), features(samples(plain)))
+
+
+def difference(directed, plain):
     # With identical words a shorter utterance is faster. Keep internal pauses.
-    change = features(samples(directed)) - features(samples(plain))
+    change = directed - plain
     change[2] = 100 * np.expm1(change[2])
     return change
 
@@ -103,39 +104,62 @@ def label(change, references):
     centers = np.vstack([references.mean(axis=0), np.zeros(4)])
     dist = np.linalg.norm((centers - change) / scale, axis=1)
     closest = np.flatnonzero(np.isclose(dist, dist.min()))
-    if len(closest) != 1 or closest[0] == len(STYLES):
+    if len(closest) != 1:
         return "?"
-    return STYLES[closest[0]]
+    return (STYLES + ("plain",))[closest[0]]
 
 
-def control(refs):
-    right = 0
+def control(refs, repeats):
+    right = plain = 0
     for i, row in enumerate(refs):
         training = np.delete(refs, i, axis=0)
         right += sum(label(value, training) == expected for value, expected in zip(row, STYLES))
-    return right
+        plain += label(repeats[i], training) == "plain"
+    return right, plain
+
+
+def measured(path, seen):
+    """Check and measure the same samples. Ignore metadata and zero padding."""
+    try:
+        sound = np.trim_zeros(samples(path))
+        if not len(sound):
+            return None
+        key = hashlib.sha256(sound.tobytes()).digest()
+        if key in seen:
+            raise SystemExit("Repeated sound. No prediction.")
+        seen.add(key)
+        return features(sound)
+    except (OSError, ValueError, EOFError, wave.Error):
+        return None
 
 
 def measure(folder, clips=None, plain=None):
-    try:
-        refs = np.array([[delta(folder / str(n) / (style + ".wav"), folder / str(n) / "plain.wav")
-                          for style in STYLES] for n in range(1, 4)])
-    except (OSError, ValueError, EOFError, wave.Error):
-        raise SystemExit("Incomplete controls. No prediction.") from None
-    right = control(refs)
-    print(f"controls {right}/12")
-    if right < 11:
+    seen = set()
+    controls = []
+    for n in range(1, 4):
+        group = folder / str(n)
+        base, *takes = [measured(group / (name + ".wav"), seen)
+                        for name in ("plain", *STYLES, "repeat")]
+        if base is None or any(take is None for take in takes):
+            raise SystemExit("Incomplete controls. No prediction.")
+        controls.append([difference(take, base) for take in takes])
+    rows = np.array(controls)
+    refs = rows[:, :-1]
+    right, neutral = control(refs, rows[:, -1])
+    print(f"controls {right}/15 directed, {neutral}/3 plain")
+    if right < 14 or neutral != 3:
         raise SystemExit("Control missed. No prediction.")
     if clips is None:
         return
+    cases = [f"feeling-{n:02}" for n in range(1, 11)]
+    pairs = [(measured(clips / (case + ".wav"), seen), measured(plain / (case + ".wav"), seen))
+             for case in cases]
     print("case pitch_st range_st speed_pct level_dB estimate")
-    for n in range(1, 11):
-        case = f"feeling-{n:02}"
-        try:
-            change = delta(clips / (case + ".wav"), plain / (case + ".wav"))
-        except (OSError, ValueError, EOFError, wave.Error):
+    for case, (take, base) in zip(cases, pairs):
+        if take is None or base is None:
             print(case, "? ? ? ? ?")
             continue
+        change = difference(take, base)
         print(case, *(f"{d:+.2f}" for d in change), label(change, refs))
 
 

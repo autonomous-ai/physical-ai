@@ -41,6 +41,7 @@ class Acoustic(unittest.TestCase):
         padded = P.features(np.pad(x, (2400, 4800)))
         np.testing.assert_allclose(feature[:2], padded[:2], atol=.2)
         self.assertLess(abs(feature[2] - padded[2]), .2)
+        np.testing.assert_array_equal(feature, P.features(np.pad(x, (33, 731))))
 
     def test_pitch_speed_level_units(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -65,44 +66,99 @@ class Acoustic(unittest.TestCase):
                 P.measure(Path(temp))
 
     def test_ambiguous_and_plain(self):
-        refs = np.stack([np.eye(4)]*3)
-        self.assertEqual(P.control(refs), 12)
-        self.assertEqual(P.label(np.zeros(4), refs), "?")
+        refs = np.stack([np.vstack([np.eye(4), -np.ones(4)])]*3)
+        plain = np.zeros((3,4))
+        self.assertEqual(P.control(refs, plain), (15,3))
+        self.assertEqual(P.label(np.zeros(4), refs), "plain")
         self.assertEqual(P.label(np.ones(4), refs), "?")
-        self.assertEqual(P.control(np.ones_like(refs)), 0)
+        self.assertEqual(P.control(np.ones_like(refs), plain), (0,0))
+        self.assertEqual(P.control(refs, refs[:,0]), (15,0))
         refs[0] = np.roll(refs[0], 1, axis=0)
-        self.assertLess(P.control(refs), 11)
+        self.assertLess(P.control(refs, plain)[0], 14)
+
+    def references(self, root):
+        for n in range(1,4):
+            group = root/str(n)
+            group.mkdir()
+            hz = 185 + n
+            save(group/"plain.wav", signal(hz))
+            save(group/"repeat.wav", signal(hz+.05))
+            for style, args in zip(P.STYLES, [(hz+35,), (hz,.5,.2,35), (hz,.35), (hz,.5,.1), (hz-35,)]):
+                save(group/(style+".wav"), signal(*args))
 
     def test_cli_outputs_only_fixed_ids_and_features(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
+            self.references(root)
             a, b = root/"directed", root/"plain"
             a.mkdir()
             b.mkdir()
-            for n in range(1,4):
-                group = root/str(n)
-                group.mkdir()
-                save(group/"plain.wav", signal(190))
-                for i, style in enumerate(P.STYLES):
-                    save(group/(style+".wav"), signal(*[(225,.5,.2), (190,.5,.2,35),
-                                                         (190,.35,.2), (190,.5,.1)][i]))
             save(a/"feeling-01.wav", signal(225))
             save(b/"feeling-01.wav", signal(190))
+            save(a/"feeling-02.wav", signal(191.1))
+            save(b/"feeling-02.wav", signal(191))
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
                 P.measure(root, a, b)
             lines = out.getvalue().splitlines()
-            self.assertEqual(lines[0], "controls 12/12")
+            self.assertEqual(lines[0], "controls 15/15 directed, 3/3 plain")
             self.assertTrue(lines[2].endswith(P.STYLES[0]))
-            self.assertEqual(sum(s.endswith("? ? ? ? ?") for s in lines), 9)
+            self.assertTrue(lines[3].endswith("plain"))
+            self.assertEqual(sum(s.endswith("? ? ? ? ?") for s in lines), 8)
             self.assertNotIn(temp, out.getvalue())
-            for n in range(1,4):
-                for style in P.STYLES:
-                    save(root/str(n)/(style+".wav"), signal(190))
+
+    def test_copied_groups_and_padding(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.references(root)
+            with contextlib.redirect_stdout(io.StringIO()):
+                P.measure(root)
+            for path in (root/"1").glob("*.wav"):
+                (root/"2"/path.name).write_bytes(path.read_bytes())
+            with self.assertRaisesRegex(SystemExit,"Repeated sound"):
+                P.measure(root)
+            a, b = root/"a.wav", root/"b.wav"
+            save(a, signal(213))
+            save(b, np.pad(signal(213),(3,267)))
+            with self.assertRaisesRegex(SystemExit,"Repeated sound"):
+                seen = set()
+                P.measured(a,seen)
+                P.measured(b,seen)
+
+    def test_no_reused_pair_or_borrowed_reference(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.references(root)
+            a, b = root/"directed", root/"plain"
+            a.mkdir()
+            b.mkdir()
+            save(a/"feeling-01.wav", signal(225))
+            for hz in (225,186):
+                save(b/"feeling-01.wav", signal(hz))
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out), self.assertRaisesRegex(SystemExit,"Repeated sound"):
+                    P.measure(root,a,b)
+                self.assertNotIn("feeling-",out.getvalue())
+
+    def test_bad_plain_control_stops_before_opening_test_pairs(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.references(root)
+            save(root/"2"/"repeat.wav",signal(222.1))
             out = io.StringIO()
             with contextlib.redirect_stdout(out), self.assertRaisesRegex(SystemExit,"Control missed"):
-                P.measure(root, a, b)
-            self.assertNotIn("feeling-", out.getvalue())
+                P.measure(root,root,root)
+            self.assertIn("15/15 directed, 2/3 plain",out.getvalue())
+            self.assertNotIn("feeling-",out.getvalue())
+
+    def test_truncated_wav(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp)/"short.wav"
+            save(path,signal(190))
+            data = path.read_bytes()
+            path.write_bytes(data[:len(data)//2])
+            with self.assertRaises(ValueError):
+                P.samples(path)
 
 
 if __name__ == "__main__":
