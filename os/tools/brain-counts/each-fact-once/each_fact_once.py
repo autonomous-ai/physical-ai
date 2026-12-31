@@ -16,6 +16,7 @@ told each second, and in turn each of its facts is changed for `HELD_S` and then
 import argparse, collections, copy, json, pathlib, re, sys, tempfile  # noqa: E401
 
 WALL, HOST = 1_798_471_800_000, 500_000_000       # 28 December 2026, 22:30 in Vietnam, so that a midnight lies in it; ms
+BLOCK_MS = 600_000
 HELD_S, RUN = 12, "a1b2c3d4e5f60718"
 LINE = f"{RUN}-line-"
 OWN = f"a1b2c3d4-{WALL}"                                # how the thinking names its own steps
@@ -23,7 +24,11 @@ WHOM = ["person", "phone", "self", "pet", "radio", "own", "nobody", "not_known"]
 
 
 class Ago(int):
-    """So many seconds ago, wherever a time stands."""
+    """So many seconds before the block of `BLOCK_MS` that it stands in: a time that moved with each second would be a new yawn, or a new forget, each second."""
+
+
+class Fixed(int):
+    """So many seconds before the record."""
 
 
 FACE = {"n": 7, "ids": ["face-1"]}
@@ -57,8 +62,8 @@ WORLD = {
         "keeps": [LINE + "2"], "stirred_us": Ago(5), "gone": [{"n": 5, "last_us": Ago(600), "at": 0.2, "wide": 0.1}], "stood_up": {"sat_s": 2400, "side": "left"},
         "talk": {"line": LINE + "3", "since_us": Ago(4), "said": "Some made-up words."},
     },
-    "happened": {"n": 20, "forgot_us": Ago(20_000), "entries": [
-        {"n": 11, "kind": "heard", "at_us": Ago(100), "since_us": Ago(102), "ref": LINE + "3", "face": FACE, "heard": {"words": "made-up words of the third line", "faced": True, "face": "face-1", "opened": "person"}, "to_the_lamp": False, "judged": None},
+    "happened": {"n": 20, "forgot_us": Fixed(20_000), "entries": [
+        {"n": 11, "kind": "heard", "at_us": Ago(100), "since_us": Ago(102), "ref": LINE + "3", "face": FACE, "heard": {"words": "made-up words of the third line", "faced": True, "face": "face-1", "opened": "person", "called": {"open": False}}, "to_the_lamp": False},
         {"n": 12, "kind": "said", "at_us": Ago(95), "since_us": Ago(97), "ref": "say-1", "said": {"text": "A made-up answer.", "answers": LINE + "2", "by": "lamp"}},
         {"n": 13, "kind": "outcome", "at_us": Ago(60), "since_us": Ago(62), "ref": "act-1", "went": {"who": "body", "what": "move.nod", "outcome": "cut", "cause": LINE + "2", "why": "user_interrupted", "by": "person"}},
         {"n": 14, "kind": "touch", "at_us": Ago(50), "since_us": Ago(52), "touched": {"source": "head", "gesture": "stroke", "patted": True}}]},
@@ -66,7 +71,7 @@ WORLD = {
 # Another value a named one can have, where the field takes none but its own.
 # Somebody who has left the desk, and what shuts the day's record while it is so and for a while behind it: each at the very end, as its own turn.
 LAST = [(("signals", "desk"), {"state": "away", "since_us": Ago(200), "sat_until_us": Ago(200), "left_by": "left"}),
-        (("self", "signed_out_since_us"), Ago(60)), (("self", "sign_in"), {"stands": "asking", "id": "in-1", "since_us": Ago(40), "in_app": False}), (("signals", "in_need_us"), Ago(500))]
+        (("self", "signed_out_since_us"), Ago(60)), (("self", "sign_in"), {"stands": "asking", "id": "in-1", "since_us": Ago(40), "in_app": False}), (("signals", "in_need_us"), Ago(500)), (("happened", "forgot_us"), Ago(1))]
 # The kinds of line that stood in a real question and in no play (tests-9674, 8252556131 on #13331), by how they begin or what is in them.
 WANTED = ["Somebody was about to", "Notes you asked to", "You keep this until", "Your eyes: on", "On N December", "The lamp is still", "The lamp asked about", "you looked at who", "nobody could tell whom", "The most recent of", "It comes in these", "What you did of"]
 OTHER = {"stuffy": "fresh", "quiet": "busy", "unknown": "each_other", "open": "closed", "regular": "new", "head_down": "leaning_in", "warm": "blue", "solid": "breathe", "attentive": "folded", "happy": "sad", "small": "large", "answer": "reminder", "running": "waiting",
@@ -104,6 +109,8 @@ def turned(world, path, drop):
         else:
             at[path[-1]] = None if was is not None else was
             del at[path[-1]]
+    elif isinstance(was, Fixed):
+        return None
     elif isinstance(was, bool):
         at[path[-1]] = not was
     elif isinstance(was, Ago):
@@ -123,6 +130,8 @@ def real(value, now_us):
         return {name: real(one, now_us) for name, one in value.items()}
     if isinstance(value, list):
         return [real(one, now_us) for one in value]
+    if isinstance(value, Fixed):
+        return HOST * 1000 - int(value) * 1_000_000
     return max(1, now_us - int(value) * 1_000_000) if isinstance(value, Ago) else value
 
 
@@ -133,7 +142,7 @@ def turns():
         name = ".".join(map(str, path))
         for how, drop in (("changed", False), ("left out", True)):
             world = turned(WORLD, path, drop)
-            if world is not None and world != WORLD:
+            if world is not None and world != WORLD and not path[-1] == "forgot_us":
                 out += [(f"{name} {how}", world), ("nothing", WORLD)]
     for (part, name), value in LAST:
         world = copy.deepcopy(WORLD)
@@ -160,7 +169,7 @@ def record(ended=()):
                 act = end["b"]
                 comes({"kind": "outcome", "at_us": act["at_us"], "since_us": act["at_us"] - 1_000_000, "ref": act["id"],
                        "went": {"who": WHO[act["kind"]], "what": act["what"], "outcome": "did" if act["status"] == "done" else "dropped", "cause": act["cause"], **({"why": act["why"]} if "why" in act else {})}})
-            body = real(world, now_us)
+            body = real(world, (HOST + ms // BLOCK_MS * BLOCK_MS) * 1000)
             body["at_ms"], body["seq"] = HOST + ms, ms // 1000 + 1
             if came and "entries" in (body.get("happened") or {}):
                 body["happened"].update(n=came[-1]["n"], entries=body["happened"]["entries"] + copy.deepcopy(came))
@@ -176,7 +185,7 @@ def record(ended=()):
                     lines.append({"t": "hearing/line", "at": wall + 20, "b": {"line": line, "final": True, "start_us": now_us - 1_500_000, **said}})
                     called, whom = ({"open": True, "why": "name"}, None) if n % 2 == 0 else ({"open": False}, WHOM[n // 6 % len(WHOM)])
                     lines.append({"t": "call/verdict", "at": wall + 40, "b": {"line": line, "called": called, "score": 0.5, "waited_ms": 20, "at_us": now_us + 40_000, "kind": "start", "settled": True, **({"said_to": whom} if whom else {})}})
-                    comes({"kind": "heard", "at_us": now_us, "since_us": now_us - 1_500_000, "ref": line, "heard": said, "judged": called, "call": {"kind": "start"}, "to_the_lamp": n % 2 == 0, **({"said_to": whom} if whom else {})})
+                    comes({"kind": "heard", "at_us": now_us, "since_us": now_us - 1_500_000, "ref": line, "heard": {**said, "called": called}, "call": {"kind": "start"}, "to_the_lamp": n % 2 == 0, **({"said_to": whom} if whom else {})})
                 n += 1
             ms += 1000
     return lines, plan
@@ -336,6 +345,10 @@ def test():
     heard = [one["b"] for one in lines if one["t"] == "hearing/line"]
     last = [one["b"] for one in lines if one["t"] == "world/state"][-1]["happened"]["entries"]
     assert not any("until_us" in one for one in heard) and [one["n"] for one in last] == sorted({one["n"] for one in last}) and last[-1]["n"] > 800
+    # The list's own rules (`Happened::check`) that a made-up entry broke once, and the thinking then read none of them.
+    for one in last:
+        assert ("judged" in one) == (one["kind"] == "judged") and ("went" in one) == (one["kind"] == "outcome") and ("heard" in one) == (one["kind"] == "heard") and one["since_us"] <= one["at_us"], one
+    assert len({line["b"]["happened"]["forgot_us"] for line in lines if line["t"] == "world/state" and "forgot_us" in line["b"].get("happened", {})}) == 2
     print("ok", len(plan), "turns")
 
 
