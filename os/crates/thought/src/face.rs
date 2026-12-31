@@ -125,6 +125,8 @@ struct Running {
 /// Looks at whoever is near, one picture at a time.
 pub struct Faces {
     model: Arc<dyn Model>,
+    /// Whether the model has answered since [`Self::model_answered`] was last asked.
+    model_answered: bool,
     running: Option<Running>,
     began_us: Option<u64>,
     /// Whether anybody is near by the world's word: whoever is further off has no face to read.
@@ -144,6 +146,7 @@ impl Faces {
     pub fn new(model: Arc<dyn Model>) -> Self {
         Self {
             model,
+            model_answered: false,
             running: None,
             began_us: None,
             near: false,
@@ -223,9 +226,15 @@ impl Faces {
         }
     }
 
+    /// Whether the model has answered such a question since this was last asked, as [`crate::describe::Describer::model_answered`].
+    pub fn model_answered(&mut self) -> bool {
+        std::mem::take(&mut self.model_answered)
+    }
+
     /// What the answer noticed that it hadn't before, once it has come.
     pub fn taken(&mut self) -> Option<New> {
         let answer = self.running.as_mut()?.call.taken()?;
+        self.model_answered |= answer.is_ok();
         let running = self.running.take()?;
         let took_ms = running.asked.elapsed().as_millis() as u64;
         self.cost.longest_ms = self.cost.longest_ms.max(took_ms);
@@ -335,6 +344,23 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
         panic!("never ended");
+    }
+
+    /// That the model answered is told once, whatever it said; one that failed is no answer.
+    #[tokio::test]
+    async fn an_answer_says_that_the_model_is_there() {
+        let model = Scripted::new(vec![
+            Turn::says(&["no"]),
+            Turn::says(&["x"]).ending(pai_mind::model::End::Failed),
+        ]);
+        let mut faces = Faces::new(model);
+        for (at_us, answers) in [(10 * S, true), (30 * S, false)] {
+            faces.in_view(&view(true, None), false, at_us);
+            assert!(faces.show(&frame(at_us), at_us) && !faces.model_answered());
+            ended(&mut faces).await;
+            assert_eq!(faces.model_answered(), answers);
+            assert!(!faces.model_answered());
+        }
     }
 
     /// A smile is noticed once, until a look says that it is over, with the label or without; a laugh behind it is told alone. Of whoever seems tired nothing is made.
