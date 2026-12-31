@@ -84,19 +84,20 @@ jobs:
                   for line in open(path, errors="replace"):
                       if re.search(r"pai-(mind|call|speak|voice|act|gate)\b|killed", line):
                           print("OWN", os.path.basename(path), line.strip()[:230], flush=True)
-              told = {"hearing/line", "call/verdict", "voice/state", "voice/line", "act/request", "act/progress", "voice/say", "talk/state", "gate/may_say"}
+              told = {"hearing/line", "call/verdict", "voice/state", "voice/line", "act/request", "act/progress", "voice/say", "voice/say/request", "voice/say/feedback", "voice/say/result", "gate/may_say", "voice/now", "act/now"}
               last = {}
               for line in open(logs + "/rec.jsonl", errors="replace"):
-                  try: one = json.loads(line)
-                  except ValueError: continue
-                  topic = one.get("topic")
-                  if topic not in told: continue
-                  said = one.get("payload") or one.get("message") or {}
+                  try:
+                      row = json.loads(line); header = row.get("header") or {}
+                      topic = header.get("topic")
+                      if topic not in told: continue
+                      said = json.loads(__import__("base64").b64decode(row["payload_b64"]))
+                  except (ValueError, KeyError, TypeError): continue
                   if topic == "hearing/line" and not (said.get("final") or said.get("words")): continue
-                  text = json.dumps(said)[:260]
+                  text = json.dumps(said)[:420]
                   if last.get(topic) == text: continue
                   last[topic] = text
-                  at = (one.get("header") or {}).get("at_us") or one.get("at_us")
+                  at = header.get("at_us")
                   print("REC", at, topic, text, flush=True)
               print("::endgroup::", flush=True)
           PY
