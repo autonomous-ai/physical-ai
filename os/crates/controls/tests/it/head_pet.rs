@@ -219,11 +219,12 @@ fn a_pet_from_the_measured_timeline_is_one_pet_and_no_sleep() {
         "{}",
         last.swaps_per_second
     );
-    // The hand counted until the pet, and not from it on.
+    // The hand counted until it went to and fro, and not from then on.
+    let back = seen.pets.iter().find(|pet| pet.swaps == 2).unwrap();
     for (at, held) in &seen.held {
-        if *at < first.petted_us {
+        if *at + PET_EVERY_US < back.observed_us {
             assert!(held.is_some() || at - first.began_us < 30_000, "{at}");
-        } else {
+        } else if *at >= back.observed_us {
             assert_eq!(*held, None, "{at}");
         }
     }
@@ -567,4 +568,34 @@ fn a_hand_laid_down_slowly_strokes_nobody() {
     // It has asked sleep: how it's lifted then is no stroke.
     let off = [(4_000, 0b011), (4_100, 0b001), (4_200, 0)];
     assert_eq!(then(&off), (vec![Touch, Stroke, Hold], 0));
+}
+
+/// A hand that comes to lie by going over a pad or two, or strokes once and then rests, asks for sleep as any other does, from when it lies
+/// still; one that has gone to and fro is petting and never does (Welcome, 1 January 2027).
+#[test]
+fn a_hand_that_settles_asks_for_sleep_and_a_petting_one_does_not() {
+    use TouchGesture::{Hold, Stroke, Touch};
+    for each in [30, 60, 150] {
+        let settles = [(0, 0b100), (each, 0b111), (2 * each, 0b011), (6_000, 0)];
+        assert_eq!(told(&settles).0, [Touch, Stroke, Hold], "{each}");
+    }
+    assert_eq!(
+        told(&[(0, 0b01), (150, 0b10), (6_000, 0)]).0,
+        [Touch, Stroke, Hold]
+    );
+    let strokes = |rests_until| {
+        let over = [
+            (0, 0b100),
+            (100, 0b110),
+            (250, 0b111),
+            (400, 0b011),
+            (550, 0b001),
+        ];
+        told(&[&over[..], &[(rests_until, 0)]].concat())
+    };
+    // It counts from when it lies still.
+    assert_eq!(strokes(3_400), (vec![Touch, Stroke], 1));
+    assert_eq!(strokes(3_800).0, [Touch, Stroke, Hold]);
+    let petted = [(0, 0b001), (200, 0b100), (400, 0b001), (6_000, 0)];
+    assert_eq!(told(&petted), (vec![Touch, Stroke], 2));
 }
