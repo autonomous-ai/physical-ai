@@ -90,7 +90,7 @@
 //! - `camera thing`: from then on something new lies in that picture, low on its right.
 //! - `camera film FOLDER`: from then on the camera shows a film: the folder's pictures, each a JPEG named by its
 //!   millisecond in it (`0.jpg`, `200.jpg`), at the film's own pace. The last one stands. Each says a head that
-//!   stands still, as whatever filmed it did. With `faces.jsonl` beside them
+//!   stands still, as whatever filmed it did, but for `lamp turns`. With `faces.jsonl` beside them
 //!   (`pai-sim film-faces FOLDER`: the eyes' own code over each picture) the people in the film are the ones who are there,
 //!   however many, and not the scene's; they stay where the picture has them, also when the head turns.
 //! - `far`, `near`: they stand across the room, their face a tenth of the picture tall, or at the desk again. Said after
@@ -103,7 +103,7 @@
 //!   counts (`servo::FC4B`), for a scene played without the real body: from
 //!   then on, its pose with each look. No pose is said before the first.
 //! - `lamp turns DEGREES`: its base stands so far from there, from then on and at once. The camera's picture is what the scene
-//!   shows: a film whose picture turns along has to be made so.
+//!   shows: a film whose picture turns along has to be made so, and its pictures say this pose from then on.
 //!   A scene with none of these words passes on the real `pai-body`'s pose and
 //!   limits, stamped with the scene's clock.
 //! - `mute`, `unmute`: a person's mute, and its lift, asked of `pai-gate` as
@@ -1464,6 +1464,14 @@ pub fn pose(stands: bool) -> JointState {
     }
 }
 
+/// That pose with the base turned by `turned` radians.
+fn turned_pose(stands: bool, turned: f64) -> JointState {
+    let mut said = pose(stands);
+    said.position[0] += turned;
+    said.commanded[0] += turned;
+    said
+}
+
 /// The virtual body's limits, with the arm's folded and standing counts, as
 /// `pai-body` says them for a body that stands.
 pub fn limits() -> BodyLimits {
@@ -1573,6 +1581,8 @@ struct Camera {
     open: std::sync::Arc<std::sync::atomic::AtomicBool>,
     picture: Vec<u8>,
     film: Option<Film>,
+    /// How far the lamp's base is turned from where it stands (`lamp turns`), in radians.
+    turned: f64,
 }
 
 /// A film before the camera, and when it began.
@@ -1651,6 +1661,7 @@ impl Camera {
             open: std::sync::Arc::default(),
             picture: crate::kit_stand_ins::test_card()?,
             film: None,
+            turned: 0.0,
         };
         let (shelf, open) = (camera.shelf.clone(), std::sync::Arc::clone(&camera.open));
         let wish = pai_msgs::ConsentFollow::start(host, "scene_glimpse_consent")?;
@@ -1690,9 +1701,10 @@ impl Camera {
     fn look(&self, now_us: u64) {
         if self.open.load(std::sync::atomic::Ordering::SeqCst) {
             let film = self.film.as_ref().and_then(|film| film.shows(now_us));
-            // What filmed it stands still, whatever the lamp's own head does meanwhile. With no word of how the head stood the stream looks at nothing before its time.
+            // What filmed it stands still, whatever the lamp's own head does meanwhile, unless the scene turns it. With no word of how the head stood the stream looks at nothing before its time.
             if film.is_some() {
-                self.shelf.joints(&pose(true), wall_ms(), false);
+                self.shelf
+                    .joints(&turned_pose(true, self.turned), wall_ms(), false);
             }
             let picture = film.unwrap_or(&self.picture);
             self.shelf.frame(picture, 0, CAMERA_HOLD);
@@ -2266,6 +2278,9 @@ fn play_paced(
                         out.body = Some(body_publishers(bus, speed)?);
                     }
                     turned = f64::from(*to).to_radians();
+                    if let Some(camera) = out.camera.as_mut() {
+                        camera.turned = turned;
+                    }
                     stands = stands.or(Some(true));
                 }
                 Act::End => {}
@@ -2522,10 +2537,7 @@ fn play_paced(
         // The lamp's own body, with each look once a pose is said; its limits
         // at once and every ten seconds, as `pai-body` says them.
         if let (Some(up), Some((joints, limits_out))) = (stands, out.body.as_mut()) {
-            let mut said = pose(up);
-            said.position[0] += turned;
-            said.commanded[0] += turned;
-            joints.publish_json(now_us, &said)?;
+            joints.publish_json(now_us, &turned_pose(up, turned))?;
             played.poses += 1;
             if limits_said
                 .is_none_or(|at| now_us.saturating_sub(at) >= LIMITS_EVERY.as_micros() as u64)
@@ -3345,6 +3357,8 @@ mod tests {
         assert_eq!(events[3].act, Act::LampStands(false));
         let turns = parse("1 lamp turns -90").unwrap();
         assert_eq!(turns[0].act, Act::LampTurns(-90));
+        let [still, aside] = [0.0, 1.0].map(|by| turned_pose(true, by).position);
+        assert!((aside[0] - still[0] - 1.0).abs() < 1e-9 && aside[1..] == still[1..]);
         assert!(parse("1 lamp turns far").is_err());
         assert!(parse("1 lamp turns 200").is_err());
         assert!(parse("0:10 talk 0:05").unwrap_err().contains("line 1"));
