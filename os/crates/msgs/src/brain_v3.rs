@@ -1218,7 +1218,7 @@ pub struct WhoseVoice {
 pub enum SameUnknown {
     /// Less than 0.5 s of sound was asked about.
     TooShort,
-    /// No print is held under the name: it had less than 1.2 s, was pushed out by newer ones, or went at a mute.
+    /// No print is held under the name: it had less than 1.2 s, or is no longer held.
     NothingToCompare,
     /// One of the two has a second voice in it. Told only where both voices have numbers: a voice nobody has heard before,
     /// mixed in, goes unseen.
