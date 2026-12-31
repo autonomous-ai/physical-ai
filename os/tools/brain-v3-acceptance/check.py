@@ -4868,7 +4868,8 @@ def scene_thought_wish_told(messages, report, args, requests):
         return
     theirs, dust = found
     report.check(len(dust) == 1, "said-once", f"it was heard {len(dust)} time(s)")
-    named = [m for m in on(messages, "mind/decision") if WISH in (m.payload.get("tells") or [])]
+    # It names it once its words were heard to their end, with the decision that is told again for that (`over`), which `on` leaves out.
+    named = [m for m in topic_times(messages, "mind/decision").found if WISH in (m.payload.get("tells") or [])]
     report.check(bool(named), "the-talk-names-it", f"{len(named)} decision(s) name it")
     marks = [m for m in on(messages, "voice/line") if "told stuffy" in (m.payload.get("text") or "").lower()]
     report.check(not marks, "no-mark-aloud", "its mark wasn't said" if not marks else "its mark was said aloud")

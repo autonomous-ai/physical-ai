@@ -3443,16 +3443,24 @@ impl Stream {
 
     /// What it keeps until there is room, as the world is told it.
     fn wishes(&self) -> Vec<pai_msgs::MindWish> {
-        let wish = |kept: &SkillForRoom| pai_msgs::MindWish {
-            skill: kept.fit.skill.name.clone(),
-            kind: kept.fit.step.clone(),
-            since_us: kept.chosen_us,
-            people: match kept.fit.is_told_by_the_world() {
+        let wish = |fit: &Fit, to: &Who, since_us: u64| pai_msgs::MindWish {
+            skill: fit.skill.name.clone(),
+            kind: fit.step.clone(),
+            since_us,
+            people: match fit.is_told_by_the_world() {
                 true => Vec::new(),
-                false => kept.to.ids(),
+                false => to.ids(),
             },
         };
-        self.skills_wait.iter().map(wish).collect()
+        let waits = (self.skills_wait.iter()).map(|kept| wish(&kept.fit, &kept.to, kept.chosen_us));
+        // One that is just being tried once more is no less its wish for that.
+        let tried = (self.skills_out.iter()).filter(|(fit, ..)| fit.again > 0);
+        let tried = tried.map(|(fit, to, chosen_us, _)| wish(fit, to, *chosen_us));
+        let mut all: Vec<_> = waits.chain(tried).collect();
+        all.sort_by_key(|wish| wish.since_us);
+        let mut names = std::collections::BTreeSet::new();
+        all.retain(|wish| names.insert(wish.skill.clone()));
+        all
     }
 
     /// What the thinking before this one kept until there is room (`mind/state`'s `waits`): it is found again once the skills are known.
@@ -6266,14 +6274,19 @@ impl Stream {
         out
     }
 
-    fn own_runs(&self, view: &View, now_us: u64) -> OwnRuns {
+    pub(crate) fn own_runs(&self, view: &View, now_us: u64) -> OwnRuns {
         (self.skills.0.iter())
             .filter_map(|skill| Some((skill.name.clone(), self.own_run(skill, view, now_us)?)))
             .collect()
     }
 
     /// The skills it can be asked about now. One whose maker's own numbers aren't met isn't: that was said already.
-    fn offered(&self, view: &View, now_us: u64, own: &OwnRuns) -> Vec<crate::fits::Skill> {
+    pub(crate) fn offered(
+        &self,
+        view: &View,
+        now_us: u64,
+        own: &OwnRuns,
+    ) -> Vec<crate::fits::Skill> {
         let facts = self.needed(view, now_us);
         let can_be = |skill: &crate::fits::Skill| {
             let did_s = since_us(own, skill, view).map(|us| us / 1_000_000);
@@ -6281,9 +6294,16 @@ impl Stream {
         };
         (self.skills.0.iter())
             .filter(|&skill| can_be(skill) && !self.had.1.contains(&skill.name))
-            // It is picked already, and waits for room.
+            // It is picked already, and waits for room, or is just being tried once more: in that half second it stood in neither list, was asked about and picked anew in 8 of 12
+            // plays (`thought-wish-told`, 1 January).
             .filter(|skill| {
-                !(self.skills_wait.iter()).any(|kept| kept.fit.skill.name == skill.name)
+                let is = |fit: &Fit| fit.skill.name == skill.name;
+                let waits = self.skills_wait.iter().any(|kept| is(&kept.fit));
+                let tried = (self.skills_out.iter()).any(|(fit, ..)| fit.again > 0 && is(fit));
+                let under_way = own
+                    .get(&skill.name)
+                    .is_some_and(|(_, under_way)| *under_way);
+                !(waits || tried && under_way)
             })
             .filter_map(|skill| skill.as_it_is(&view.world))
             // Said once, it is said until it clears.
