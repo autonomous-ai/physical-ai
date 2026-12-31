@@ -253,6 +253,8 @@ pub struct Said {
     pub replayed: Value,
     /// As [`Moment::before`].
     pub before: bool,
+    /// This program would have said the world then, by its own rhythm: something is news, or its second is over.
+    pub due: bool,
 }
 
 impl Said {
@@ -276,6 +278,7 @@ pub fn replay_each(
     // with them.
     let mut quiet = false;
     let mut notices = Notices::default();
+    let (mut cadence, mut news) = (crate::ViewCadence::default(), false);
     // Whether each topic promises to be said every so often, as its declaration has it.
     let mut promises = std::collections::BTreeMap::<String, bool>::new();
     for (index, text) in lines.lines().enumerate() {
@@ -359,6 +362,9 @@ pub fn replay_each(
             let replayed = serde_json::to_vec(&view)
                 .and_then(|bytes| serde_json::from_slice(&bytes))
                 .map_err(io::Error::other)?;
+            news |= !world.take_events().is_empty();
+            let due = cadence.take(view, header.at_us, news).is_some();
+            news &= !due;
             said(Said {
                 n,
                 recv_us,
@@ -366,6 +372,7 @@ pub fn replay_each(
                 header,
                 live,
                 replayed,
+                due,
             })?;
             continue;
         }
@@ -383,7 +390,7 @@ pub fn replay_each(
         // pai-world takes a moment after every look, which moves what runs
         // out by age; so does the replay, after every message it takes.
         let _ = world.view(recv_us, quiet);
-        let _ = world.take_events();
+        news |= !world.take_events().is_empty();
     }
     notices.apply(&mut world);
     Ok(done)
@@ -474,5 +481,47 @@ mod tests {
         let world: Value = serde_json::from_slice(&world).unwrap();
         assert!(world["happened"].is_object() && world["signals"]["steps"].is_object());
         assert!(again(&line).0, "played once more it says the same");
+    }
+
+    /// Of what a busier program said, those that this one would have said too: the first, whatever is news, and one when a second is over.
+    #[test]
+    fn a_word_that_is_no_news_is_known_as_one_it_would_not_have_said() {
+        let voice = |state| serde_json::to_vec(&VoiceState::of(state)).unwrap();
+        let line = |n: u64, topic: &str, source: &str, body: Vec<u8>| {
+            let at = 1_000 + n * 100_000;
+            json!({"n": n, "recv_us": at, "header": header(topic, source, at), "payload_b64": base64(&body)}).to_string()
+        };
+        let world = |n: u64| line(n, WorldState::TOPIC, PUBLISHER, b"{}".to_vec());
+        let said = |n: u64, state| line(n, VoiceState::TOPIC, "voice", voice(state));
+        let text = [
+            json!({"recording": {"format": 1, "boot": null, "recv_us": 500, "recv_unix_ms": 1}})
+                .to_string(),
+            said(1, Voice::Listening),
+            world(2),
+            // How the head is held is known from its second look on.
+            world(3),
+            world(4),
+            said(5, Voice::Thinking),
+            world(6),
+            world(7),
+            world(16),
+        ];
+        let mut due = Vec::new();
+        replay_each(text.join("\n").as_bytes(), |one| {
+            due.push((one.n, one.due));
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(
+            due,
+            [
+                (2, true),
+                (3, true),
+                (4, false),
+                (6, true),
+                (7, false),
+                (16, true)
+            ]
+        );
     }
 }
