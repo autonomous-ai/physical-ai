@@ -17,9 +17,7 @@ pub const VOICE: &str = "the voice";
 pub const FACES: &str = "the faces, for reading aloud";
 pub const WAKES: &str = "a wake-up call is due";
 pub const DESK: &str = "the desk, in a rest";
-pub const LIGHT: &str = "their own light";
 pub const BODY: &str = "why the body can't move";
-pub const MOST_LIGHT: &str = "when they asked for the most light";
 pub const QUIET: &str = "the quiet hours";
 pub const VOICE_AT_REST: &str = "the voice, in a rest";
 // A line each, so that one can go without the others.
@@ -29,9 +27,7 @@ const ALL: &[&str] = &[
     FACES,
     WAKES,
     DESK,
-    LIGHT,
     BODY,
-    MOST_LIGHT,
     QUIET,
     VOICE_AT_REST,
 ];
