@@ -20,19 +20,7 @@ pub const VOICE_AT_REST: &str = "the voice, in a rest";
 pub const WAKES: &str = "a wake-up call is due";
 pub const BODY: &str = "why the body can't move";
 pub const QUIET: &str = "the quiet hours";
-pub const LIGHT: &str = "their own light";
-pub const MOST_LIGHT: &str = "when they asked for the most light";
-const ALL: [&str; 9] = [
-    FACES,
-    DESK,
-    VOICE,
-    VOICE_AT_REST,
-    WAKES,
-    BODY,
-    QUIET,
-    LIGHT,
-    MOST_LIGHT,
-];
+const ALL: [&str; 7] = [FACES, DESK, VOICE, VOICE_AT_REST, WAKES, BODY, QUIET];
 
 /// The picture, and how old it is.
 pub struct Now {
@@ -155,6 +143,18 @@ pub fn beside<T: PartialEq>(
         eprintln!("pai-skills: world/state beside the source: {fact}: {says}");
     }
     source
+}
+
+/// A fact by the world, which alone decides. Its source is asked only while the world says nothing: then somebody's light, their wake-up call or the voice is still what it is.
+pub fn by_world<T>(
+    bus: &Bus,
+    told: impl FnOnce(&WorldView) -> T,
+    its_source: impl FnOnce() -> T,
+) -> T {
+    match world(bus) {
+        Some(now) => told(&now.view),
+        None => its_source(),
+    }
 }
 
 const HOUR_US: u64 = 3_600_000_000;
