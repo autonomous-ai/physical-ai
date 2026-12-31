@@ -24,7 +24,7 @@ beginning anew: all that begins anew within a minute is one switch). What the sh
 there, and, of an ask, if `pai-act` told of it within 0.2 s or the record has a hole there. A missing one counts where the one before it was. A writer begun anew is
 a case, right if its number 1 is there. A reader begun anew shows only for `act/request`, as `pai-act` tells on `act/turns` of each it has read, and says each second on `act/now`
 that it is there. A case is a beginning with an ask to take up: one the new one was the first to tell of, said since the last sign of the one before or just before it, and any that nobody ever told of, whenever the one before
-was there: it may have hung long before it was begun anew. It is right if none was lost so, by the lamp's own clock. Where the record of `act/turns` has a hole an ask nobody told of shows nothing. A beginning with nothing to take up shows nothing and is no case; how many there were stands below the table. Eight hours on end (the PM, 30 December 2026): eight full hours or more in one run, from the record's begin on, in which nobody who says the topic was begun
+was there: it may have hung long before it was begun anew. It is right if none was lost so, by the lamp's own clock. Where the record of `act/turns` has a hole just there, whether an ask nobody told of was lost can't be said: such a beginning is no case either, and is counted apart. A beginning with nothing to take up shows nothing and is no case; how many there were stands below the table. Eight hours on end (the PM, 30 December 2026): eight full hours or more in one run, from the record's begin on, in which nobody who says the topic was begun
 anew. Each of them in which it says something is an occasion, and a wrong one if anything of it is missing there; ten hours make the kind.
 
 It prints topics, programs, kinds, counts and times, never a word. Bars, set before the first run: none missing, none out of order, 99 of 100 taken within 0.2 s, a kept one never older than its 3 s."""
@@ -43,6 +43,7 @@ UNTOLD = {"stop"}  # `pai-act` passes over it on purpose.
 LINE_S = 0.3  # `hearing/turn` is said every 0.1 s while a line is open.
 ENOUGH, APART_S, QUIET_S, HOUR_S, HOURS = 10, 60, 600, 3600, 8
 OWN_COUNT = ("schedule/due",)  # Its writer counts these in the message as well.
+UNSAID = -1  # Nobody told of it here, and the record has a hole just there.
 SIGNS = "act/now"  # Where the reader of `act/request` says each second that it is there.
 HOLES_SHOWN = 20
 TOUCH_S = 1.0  # `world/events` names no contact: a `touch` this long behind one is its.
@@ -243,20 +244,23 @@ def on_end(said, begun, full):
 
 
 def anew(signs, sent):
-    """([right, cases, occasions], beginnings, asks to take up) of a reader. `signs`: {boot: [(clock, when), ...]}, `sent`: [(clock, clock at which it was first told of, or None: nobody ever did)]."""
+    """([right, cases, occasions], beginnings, asks to take up, beginnings of which nothing can be said) of a reader. `signs`: {boot: [(clock, when), ...]},
+    `sent`: [(clock, clock at which it was first told of, None: nobody ever did, or UNSAID)]."""
     spans = sorted((min(its), max(its)) for its in signs.values())
-    right, at, beginnings, asks = [], [], 0, 0
+    right, at, beginnings, asks, unsaid = [], [], 0, 0, 0
     for ((begins, _), (last, _)), ((first, seen), _) in zip(spans, spans[1:]):
         if first <= last:
             continue  # Two at once, or a lamp whose clock began anew: neither shows a beginning.
         beginnings += 1
         # What the one before told of is not the new one's to take up.
-        its = [told for said, told in sent if said < first and (said >= begins if told is None else said >= last - IN_TIME_S * 1e6 and told >= first)]
-        if its:
+        its = [told for said, told in sent if said < first and (said >= begins if told in (None, UNSAID) else said >= last - IN_TIME_S * 1e6 and told >= first)]
+        if UNSAID in its and None not in its:
+            unsaid += 1
+        elif its:
             asks += len(its)
             right.append(None not in its)
             at.append(seen)
-    return [sum(right), len(right), occasions(at)], beginnings, asks
+    return [sum(right), len(right), occasions(at)], beginnings, asks, unsaid
 
 
 def in_a_hole(turns, name, at_us):
@@ -419,8 +423,8 @@ def main(args):
     start = max(began, when(begins, first)) if begins else began
     full = [n for n in range(int((last - start) // HOUR_S)) if any(a <= start + n * HOUR_S + 5 and start + (n + 1) * HOUR_S <= b + 5 for a, b in spans)]
     # None is told of a stop, by contract, so it shows nothing here.
-    begun_anew, beginnings, to_take_up = anew(going.signs, [(one[1], min(told[ask].values()) if told.get(ask) else None) for ask, one in fair.items()
-                                                           if one[2] not in UNTOLD and (told.get(ask) or not in_a_hole(turns, one[3], one[1]))])
+    first_told = lambda ask, one: min(told[ask].values()) if told.get(ask) else UNSAID if in_a_hole(turns, one[3], one[1]) else None
+    begun_anew, beginnings, to_take_up, unsaid = anew(going.signs, [(one[1], first_told(ask, one)) for ask, one in fair.items() if one[2] not in UNTOLD])
     heard = {"act/request": begun_anew} if going.signs else {}
     print("\n## By what went on: right of all, and the share where there are ten occasions and more\n\n| topic | " + " | ".join(KINDS) + " | eight hours on end | sum of the shares through six, times ten |\n|---|" + "---:|" * (len(KINDS) + 2))
     for name in TOPICS:
@@ -440,7 +444,7 @@ def main(args):
         print(f"| `{name}` | " + " | ".join(cells) + f" | {right} of {cases} hours, the longest stretch {longest / 3600:.1f} h" + (f", {right / cases:.4f}" if occasions >= ENOUGH else ", counts 0") + f" | {10 * total / 6:.2f} |")
 
     if going.signs:
-        print(f"\n`pai-act` began anew {beginnings} times, {begun_anew[1]} of them with an ask to take up, {to_take_up} asks in all")
+        print(f"\n`pai-act` began anew {beginnings} times, {begun_anew[1]} of them with an ask to take up, {to_take_up} asks in all; of {unsaid} more nothing can be said, by a hole in the record")
     elif "act/request" in topics:
         print(f"\n`{SIGNS}` isn't in this record, so nothing is told of `pai-act` begun anew")
 

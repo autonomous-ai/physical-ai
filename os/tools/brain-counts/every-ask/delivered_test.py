@@ -188,6 +188,19 @@ class Delivered(unittest.TestCase):
             self.assertEqual(delivered.in_a_hole(turns, "r", at), hole, at)
         self.assertFalse(delivered.in_a_hole(turns, "another", 25))
 
+    def test_a_hole_never_makes_a_beginning_right(self):
+        """Results, 31 December 2026 (#13331): three asks a beginning, the third alone told of, and the numbers before it missing or not."""
+        for number, cell in ((1, "0 of 11, 11 occasions, 0.0000"), (2, "0 of 0, 0 occasions, counts 0"), (3, "0 of 0, 0 occasions, counts 0")):
+            rows = [world(1, 1_700)]
+            for n in range(12):
+                at, boot = 130 * n, f"b{n}"
+                rows += [said("act/now", "act", 1, at, {}, boot), said("act/now", "act", 2, at + 126, {}, boot)]
+                rows += [ask(3 * n + k + 1, at + after, f"{n}-{k}") for k, after in enumerate((126.5, 127, 128))]
+                rows += [said("act/turns", "act", number, at + 130.02, {"id": f"{n}-2", "turn": "given"}, f"b{n + 1}")]
+            out = printed(rows)
+            self.assertIn(f"| {cell} |", out, number)
+            self.assertIn(f"of {0 if number == 1 else 11} more nothing can be said", out, number)
+
     def test_one_the_bus_refused_shows_by_its_writers_own_count_alone(self):
         due = lambda seq, own, after_s: said("schedule/due", "schedule", seq, after_s, {"stamp": {"sequence": own}})
         text = printed([due(1, 1, 0), due(2, 2, 1), due(3, 4, 3), due(4, 5, 4)])
