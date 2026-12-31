@@ -105,6 +105,8 @@ pub fn serve(
                 }
                 Some(_) => {
                     lately.forget();
+                    // Nor is a likeness told of what has just been let go.
+                    same = same.map(|_| Err(SameUnknown::NothingToCompare));
                     Whose::default()
                 }
                 None => Whose::default(),
