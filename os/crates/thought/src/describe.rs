@@ -196,7 +196,7 @@ pub struct Cost {
     pub once_more: u32,
     /// Not asked, once in [`EVERY`]: the place showed nothing else than when it was last asked.
     pub unasked: u32,
-    /// Seconds in which nothing but its own light kept it from looking before its time ([`Shines::is_as`]), and of those the ones in which as much had changed as makes it look ([`MUCH`]).
+    /// Seconds in which nothing but its own light kept it from looking before its time ([`Place::only_lit`]), and of those the ones in which as much had changed as makes it look ([`MUCH`]).
     pub lit: u32,
     pub lit_much: u32,
     /// The longest one that ended, from its ask to its end.
@@ -434,6 +434,8 @@ struct Running {
     again: bool,
     /// What was said, while another picture is asked of for who came in it ([`Describer::asks_who_came`]).
     coming: Option<Said>,
+    /// Looked at before its time, in another light of its own or one that moves: where it finds nothing else, that light made the difference.
+    in_its_light: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -458,6 +460,9 @@ struct Place {
     /// How the lamp stood at that one, and the light of its own that was on it.
     stood: Option<Pose>,
     lit: Shines,
+    /// Its own light was all that a look before its time found there ([`Running::in_its_light`]): in another light, or one that moves, it isn't looked at so again until something has
+    /// changed or the light stands as it did.
+    only_lit: bool,
     who: Who,
     /// Whether anybody was in it at all, also by their body alone, whom `who` doesn't know.
     somebody: bool,
@@ -508,6 +513,12 @@ impl Shines {
             && !self.feels
             && (moves.is_null() || moves == "still")
     }
+}
+
+/// So much of a picture is another that it is looked at before its time.
+struct MuchElse {
+    /// The lamp's own light is another than at the last look there, or moves.
+    in_its_light: bool,
 }
 
 struct Still {
@@ -808,13 +819,14 @@ impl Describer {
             Some(held) => (&held.frame, held.at_ms, held.who.clone(), held.somebody),
             None => (frame, at_ms, self.who.clone(), self.somebody),
         };
-        let soon = self.running.is_none()
+        let may = self.running.is_none()
             && !due
             && !turned
             && (self.began_us)
                 .is_some_and(|began| now_us.saturating_sub(began) >= SOONEST.as_micros() as u64)
-            && seen
-            && self.is_much_else(frame);
+            && seen;
+        let much_else = may.then(|| self.much_else(frame)).flatten();
+        let soon = much_else.is_some();
         if self.running.is_some() || !due && !turned && !soon {
             return false;
         }
@@ -863,6 +875,7 @@ impl Describer {
             first: None,
             again: false,
             coming: None,
+            in_its_light: much_else.is_some_and(|much| much.in_its_light),
         });
         self.cost.asked += 1;
         self.cost.turned += u32::from(turned);
@@ -885,27 +898,27 @@ impl Describer {
 
     /// Whether the newest picture shows so much else than the one last asked of at that place that it's looked at now ([`SOONEST`]).
     /// Not where its own head may be what makes the difference.
-    /// Nor where its own light may: in low light the ring breathes, and lit half as bright again and back a still room was looked at 25 times a minute, not 2 (Reviewer 6 on #13270, 31 December).
-    fn is_much_else(&mut self, frame: &Frame) -> bool {
+    /// Its own light may too: in low light the ring breathes, and lit half as bright again and back a still room was looked at 25 times a minute, not 2 (Reviewer 6 on #13270, 31 December).
+    /// Whether it shows in the picture the light doesn't say, and by day it doesn't: held back by that alone, the first flame of a fire was missed, as the lamp had turned its light up for it
+    /// (Radio on #13331, 31 December). So it looks, and the answer says which of the two it was ([`Place::only_lit`]).
+    fn much_else(&mut self, frame: &Frame) -> Option<MuchElse> {
+        let mut places = self.places.iter_mut().rev();
+        let place = places.find(|place| same_place(place.frame.pose, frame.pose))?;
         // Of a place it comes back to the daylight alone may have made another. And two pictures are laid on each other across and down, but not turned: a roll of its own head by three degrees
         // is ten cells with nothing moving in the room (Touch on #13270, 31 December).
-        let holds = |place: &&Place| {
-            let fresh = frame.at_us.saturating_sub(place.looked_us) < EVERY.as_micros() as u64;
-            fresh && !crate::both::has_rolled(place.stood, frame.pose)
-        };
-        let mut places = self.places.iter().rev();
-        let place = places.find(|place| same_place(place.frame.pose, frame.pose));
-        let Some((is_much, as_lit)) = place.filter(holds).and_then(|place| {
-            let differs = self.views.newest()?.differs(place.answered.as_ref()?);
-            Some((differs >= MUCH, self.shines.is_as(&place.lit)))
-        }) else {
-            return false;
-        };
-        if !as_lit {
+        let fresh = frame.at_us.saturating_sub(place.looked_us) < EVERY.as_micros() as u64;
+        if !fresh || crate::both::has_rolled(place.stood, frame.pose) {
+            return None;
+        }
+        let is_much = self.views.newest()?.differs(place.answered.as_ref()?) >= MUCH;
+        let in_its_light = !self.shines.is_as(&place.lit);
+        place.only_lit &= in_its_light;
+        if place.only_lit {
             self.cost.lit += 1;
             self.cost.lit_much += u32::from(is_much);
+            return None;
         }
-        is_much && as_lit
+        is_much.then_some(MuchElse { in_its_light })
     }
 
     /// Whether the model needn't be asked of this one, `seen` among those that are told apart. What it said last of the place holds while
@@ -1078,6 +1091,7 @@ impl Describer {
             lit,
             beside,
             moving,
+            in_its_light,
             ..
         } = self.running.take()?;
         let took = asked.elapsed();
@@ -1101,6 +1115,7 @@ impl Describer {
                     place.looked_us = frame.at_us;
                     place.answered = grey;
                     (place.stood, place.lit) = (frame.pose, lit);
+                    place.only_lit |= in_its_light;
                     // But for this: what the look before had overlooked is as dangerous where nothing has changed since.
                     if let Some(who) = hurt {
                         // Who has heard of it once isn't told anew each time they were out for a moment.
@@ -1170,6 +1185,7 @@ impl Describer {
                     answered: grey,
                     stood: stands,
                     lit,
+                    only_lit: false,
                     who,
                     somebody,
                     left: false,
@@ -2970,8 +2986,8 @@ mod tests {
         }
     }
 
-    /// Its own light makes another picture of a still room: in low light the ring breathes with what it feels, for minutes. Then it looks when it's time and not at once, and so it does behind a light that has
-    /// gone on or a sign over it. In a light that stands a flame is looked at at once, whatever the light is.
+    /// Its own light may make another picture of a still room: in low light the ring breathes with what it feels, for minutes. Whether it did the look says: behind a "no" in such a light it looks
+    /// when it's time and not at once, till something has changed or the light stands as it did. Where something has changed it was the room, and it goes on looking at once.
     #[tokio::test]
     async fn its_own_light_is_nothing_new_in_the_room() {
         // Half of it lit by what is `more` than the light at rest, or by a flame.
@@ -3000,46 +3016,55 @@ mod tests {
         );
         let muted = json!({"what": "muted", "looks": {"moves": "still", "colour": "red"}});
         let breathes = low(Some("breathe"));
+        const NO: &str = "changed: no";
+        const YES: &str = "changed: yes\nseen: A desk.";
+        // Another picture each time, and nothing has changed.
+        let (at_once, once) = (vec![0, 4, 7, 10], vec![0, 4]);
         for (what, was, now, looks) in [
             (
-                "a light that stands",
+                "a light that is as it was",
                 (&on, &none),
                 (&on, &none),
-                vec![0, 4],
+                &at_once,
             ),
-            ("no light", (&off, &none), (&off, &none), vec![0, 4]),
-            ("nobody says", (&none, &none), (&none, &none), vec![0, 4]),
+            ("no light", (&off, &none), (&off, &none), &at_once),
+            ("nobody says", (&none, &none), (&none, &none), &at_once),
             (
-                "a sign that stands",
+                "a sign that is as it was",
                 (&on, &muted),
                 (&on, &muted),
-                vec![0, 4],
+                &at_once,
+            ),
+            (
+                "it goes on, and stands",
+                (&off, &none),
+                (&on, &none),
+                &at_once,
             ),
             (
                 "it breathes",
                 (&breathes, &none),
                 (&breathes, &none),
-                vec![0, 10],
+                &once,
             ),
-            ("it goes on", (&off, &none), (&on, &none), vec![0, 10]),
             (
                 "it begins to breathe",
                 (&on, &none),
                 (&breathes, &none),
-                vec![0, 10],
+                &once,
             ),
-            ("a sign comes", (&on, &none), (&on, &thinks), vec![0, 10]),
+            ("a sign comes", (&on, &none), (&on, &thinks), &once),
             (
                 "a sign that goes round",
                 (&on, &thinks),
                 (&on, &thinks),
-                vec![0, 10],
+                &once,
             ),
         ] {
-            let (_model, mut describer) = describer(&["seen: A desk."; 9]);
+            let (_model, mut describer) = describer(&["seen: A desk.", NO, NO, NO]);
             let mut looked = Vec::new();
             for (at_s, more, (light, sign)) in
-                [(0, 0, was), (4, 90, now), (7, 90, now), (10, 90, now)]
+                [(0, 0, was), (4, 90, now), (7, 0, now), (10, 90, now)]
             {
                 describer.turns(&view(light.clone(), sign.clone()), at_s * S);
                 if describer.show(&picture(at_s, more), at_s * S, at_s) {
@@ -3047,15 +3072,66 @@ mod tests {
                     looked.push(at_s);
                 }
             }
-            assert_eq!(looked, looks, "{what}");
+            assert_eq!(&looked, looks, "{what}");
         }
         // One that it chose, in which what it feels breathes; and somebody's own, in which nothing does.
         // And how often its light alone stood in the way is counted, with how often half of the picture was another.
-        for (whose, felt, more, looks, lit) in [
-            ("lamp", true, 90, vec![0, 10], (2, 2)),
-            ("lamp", true, 0, vec![0], (2, 0)),
-            ("lamp", false, 90, vec![0, 4], (0, 0)),
-            ("person", true, 90, vec![0, 4], (0, 0)),
+        let changes = [(0, 0), (4, 90), (7, 0), (10, 90)];
+        for (what, whose, felt, says, pictures, looks, lit) in [
+            (
+                "a still room",
+                "lamp",
+                true,
+                [NO; 3],
+                changes,
+                at_once[..2].to_vec(),
+                (2, 1),
+            ),
+            (
+                "a fire",
+                "lamp",
+                true,
+                [YES; 3],
+                changes,
+                at_once.clone(),
+                (0, 0),
+            ),
+            (
+                "a still room, and then a fire",
+                "lamp",
+                true,
+                [NO, YES, YES],
+                [(0, 0), (4, 90), (14, 0), (17, 90)],
+                vec![0, 4, 14, 17],
+                (0, 0),
+            ),
+            (
+                "nothing is another",
+                "lamp",
+                true,
+                [NO; 3],
+                [(0, 0), (4, 0), (7, 0), (10, 0)],
+                vec![0],
+                (0, 0),
+            ),
+            (
+                "it feels nothing",
+                "lamp",
+                false,
+                [NO; 3],
+                changes,
+                at_once.clone(),
+                (0, 0),
+            ),
+            (
+                "somebody's own",
+                "person",
+                true,
+                [NO; 3],
+                changes,
+                at_once.clone(),
+                (0, 0),
+            ),
         ] {
             let felt = felt.then(|| json!({"kind": "content", "since_us": 1}));
             let world = json!({"self": {"light": {"on": true, "colour": "warm", "level": 2, "whose": whose}, "mood": {"felt": felt}}});
@@ -3063,18 +3139,18 @@ mod tests {
                 world,
                 ..View::default()
             };
-            let (_model, mut describer) = describer(&["seen: A desk."; 9]);
+            let (_model, mut describer) = describer(&["seen: A desk.", says[0], says[1], says[2]]);
             let mut looked = Vec::new();
-            for (at_s, more) in [(0, 0), (4, more), (7, more), (10, more)] {
+            for (at_s, more) in pictures {
                 describer.turns(&view, at_s * S);
                 if describer.show(&picture(at_s, more), at_s * S, at_s) {
                     ended(&mut describer).await;
                     looked.push(at_s);
                 }
             }
-            assert_eq!(looked, looks, "{whose}, feels: {felt:?}");
+            assert_eq!(looked, looks, "{what}");
             let cost = describer.take_cost();
-            assert_eq!((cost.lit, cost.lit_much), lit, "{whose}, {more}");
+            assert_eq!((cost.lit, cost.lit_much), lit, "{what}");
         }
     }
 
