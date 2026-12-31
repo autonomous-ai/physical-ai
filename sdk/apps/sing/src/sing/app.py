@@ -459,14 +459,19 @@ class Singer:
         self.task: asyncio.Task | None = None
         self.stops = 0  # each stop counts, so a call that queued a song meanwhile knows it was stopped
         self.lines: set[int] = set()  # the request ids of this song's `sound`s still owed their `done`
+        self.queuing = 0  # songs being queued at the server by a call, not yet started
 
     def stop(self, why: str) -> bool:
+        """End the song, whatever stage it is at: looked up, queued, singing, or its last lines still waiting or
+        playing on the lamp after `sing` has sent them all. True when there was something to stop."""
         self.stops += 1
-        self.lines.clear()
+        playing, self.lines = bool(self.lines), set()
         task, self.task = self.task, None
-        if task is None or task.done():
+        running = task is not None and not task.done()
+        if running:
+            task.cancel()
+        if not (running or playing or self.queuing):
             return False
-        task.cancel()
         log(f"stopped: {why}")
         asyncio.ensure_future(self._quiet())
         return True
@@ -481,6 +486,14 @@ class Singer:
         """Run `job` (a coroutine: a look-up and its song, or a song queued) as the one song, the last one ended."""
         self.stop("a new song")
         self.task = asyncio.ensure_future(job)
+        self.task.add_done_callback(self._ended)
+
+    @staticmethod
+    def _ended(task: asyncio.Task) -> None:
+        """A song's task that failed is said, not lost (a `say` or the cache refused, say)."""
+        if not task.cancelled() and task.exception() is not None:
+            error = task.exception()
+            log(f"the song's task failed: {type(error).__name__}: {error}")
 
     def on_done(self, event: dict) -> None:
         """A `sound`'s end (`done`: `finished`, `cut_short` or `dropped`, docs/control.md). A line of this song
@@ -614,6 +627,7 @@ class App:
             log("not sung: its reason told")
             return {"error": said[:200]}
         stops = singer.stops
+        singer.queuing += 1
         try:
             song = await asyncio.to_thread(queue, score)
         except urllib.error.HTTPError as error:
@@ -623,6 +637,8 @@ class App:
         except Exception as error:
             log(f"queue: {type(error).__name__}")
             return {"error": "the singing server can't be reached now"}
+        finally:
+            singer.queuing -= 1
         if singer.stops != stops:  # a hand on the head while it was queued: not sung
             asyncio.get_running_loop().run_in_executor(None, cancel, song["id"])
             return {"result": {"stopped": True, "now": "it was stopped before it began"}}

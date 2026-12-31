@@ -5,7 +5,7 @@ words under it, one syllable a note, in a form read here:
   (free-licensed pages), searched for a page by that name with a LilyPond `<score>` that has words, read as
   `wiki.song_of` reads Wikipedia's. A Wikibooks page is taken only when it shows the song free to sing as `wiki.free` asks of an
   article: the latest year it gives before 1930, or with no year a sign of age (a category of traditional, folk or
-  nursery songs, its first lines say so, its score's composer is "trad.", or MusicBrainz's `known_free`).
+  nursery songs among its categories or category links, its score's composer is "trad.", or MusicBrainz's `known_free`).
 - `hymnal(name, deadline)`: the Open Hymnal Project (openhymnal.org, public-domain hymns and carols), one ABC file a
   hymn with its words (`abc.py`), found by its title in the site's index (kept while the app runs) and taken only
   when its own copyright line says public domain.
@@ -61,9 +61,9 @@ def sister(wanted: str, deadline: float, known_free: bool = False) -> tuple[dict
                          "redirects": 1}).get("parse") or {}
             text = parse.get("wikitext") or ""
             categories = [c.get("category", "") for c in parse.get("categories", [])]
-            lead = re.sub(r"<score.*?</score>", "", text, flags=re.S)[:3000]
-            sign = bool(known_free or wiki.FREE_CATEGORIES.search(lead)
-                        or re.search(r'(?:composer|poet)\s*=\s*"trad', text, re.I))
+            # the page's own category links count as its categories (a word in its text does not)
+            categories += re.findall(r"\[\[\s*(?:Category|Kategorie)\s*:\s*([^\]|]+)", text, re.I)
+            sign = bool(known_free or re.search(r'(?:composer|poet)\s*=\s*"trad', text, re.I))
             if site != "wikisource" and not wiki.free(text, categories, sign):
                 why = "that song isn't free to sing"
                 continue

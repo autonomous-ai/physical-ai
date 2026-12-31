@@ -16,9 +16,12 @@ import urllib.request
 
 API = "https://en.wikipedia.org/w/api.php"
 AGENT = "lamp-sing/0.1 (Autonomous lamp; singing a public-domain song; +https://github.com/autonomous-ai/physical-ai)"
-# Categories that are a sign of a song's age. What a song is about or who it is for ("Songs about loneliness",
-# children's songs, hymns, carols, lullabies, anthems) is no sign: such songs are still written.
-FREE_CATEGORIES = re.compile(r"nursery rhyme|folk song|traditional|public domain", re.I)
+# Categories that are a sign of a song's age, matched against the whole category name: traditional songs or
+# ballads, folk songs, nursery rhymes, the public domain. A genre that merely carries such a word ("Traditional pop
+# songs", "Folk rock songs") and what a song is about or who it is for ("Songs about loneliness", children's songs,
+# hymns, carols, lullabies, anthems) are no sign: such songs are still written.
+FREE_CATEGORIES = re.compile(r"(?:[\w'-]+ )?traditional (?:songs|ballads|folk songs)|(?:[\w'-]+ )?folk songs"
+                             r"|(?:[\w'-]+ )?nursery rhymes|.*\bpublic domain\b.*", re.I)
 # A category that dates the song ("1893 songs", "1985 singles"), and one of a century before the 20th.
 YEAR_CATEGORY = re.compile(r"^(1[0-9]{3}|20[0-9]{2}) (?:songs|singles|compositions|hymns|poems)\b", re.I)
 OLD_CENTURY = re.compile(r"^1[0-9]th-century\b", re.I)
@@ -51,7 +54,7 @@ def free(wikitext: str, categories: list[str], known_free: bool = False) -> bool
     if years:
         return max(years) < FREE_BEFORE
     names = [c.replace("_", " ") for c in categories]
-    return known_free or any(FREE_CATEGORIES.search(c) or OLD_CENTURY.match(c) for c in names)
+    return known_free or any(FREE_CATEGORIES.fullmatch(c.strip()) or OLD_CENTURY.match(c) for c in names)
 
 
 LETTERS = "cdefgab"

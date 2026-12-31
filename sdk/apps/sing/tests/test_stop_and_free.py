@@ -65,10 +65,17 @@ class StopWhileLookingUp(unittest.TestCase):
                    mock.patch.object(app, "cache_dir", lambda: None),
                    # one song of its own, of another name: the one asked is looked up
                    mock.patch.object(app, "catalog", lambda: {"other": dict(SONG, title="Another Tune")}),
-                   mock.patch.object(app, "request", stream),
-                   mock.patch.object(app, "cancel", lambda song_id: None)]
-        self.queued = []
-        patches.append(mock.patch.object(app, "queue", lambda score: self.queued.append(score) or {"id": "s1", "stream": "/s"}))
+                   mock.patch.object(app, "request", stream)]
+        self.queued, self.cancelled, self.queue_s = [], [], 0.0
+
+        def queue(score):
+            import time
+            time.sleep(self.queue_s)
+            self.queued.append(score)
+            return {"id": f"s{len(self.queued)}", "stream": "/s"}
+
+        patches.append(mock.patch.object(app, "queue", queue))
+        patches.append(mock.patch.object(app, "cancel", self.cancelled.append))
         for p in patches:
             p.start()
             self.addCleanup(p.stop)
@@ -124,6 +131,66 @@ class StopWhileLookingUp(unittest.TestCase):
         self.assertEqual(len(lamp.played), 1)  # the second line never began
 
 
+    def test_a_second_song_asked_while_looking_up_is_the_one_sung(self):
+        lamp = StandInLamp()
+
+        async def case():
+            sing = app.App(lamp)
+            await sing.answer_of("sing", {"song": "made up tune"})
+            await asyncio.sleep(STOP_AT_S)
+            answer = await sing.answer_of("sing", {"song": "another tune"})
+            self.assertEqual(answer["result"]["singing"], "Another Tune")
+            await asyncio.sleep(LOOKUP_S + 0.3)
+
+        asyncio.run(case())
+        self.assertEqual([score["title"] for score in self.queued], ["Another Tune"])
+        self.assertEqual(lamp.said, [])
+
+    def test_a_stop_while_the_found_song_is_queued_cancels_it_there(self):
+        self.queue_s = 0.5
+        lamp = StandInLamp()
+
+        async def case():
+            sing = app.App(lamp)
+            await sing.answer_of("sing", {"song": "made up tune"})
+            await asyncio.sleep(LOOKUP_S + 0.2)  # looked up, now being queued
+            self.assertEqual(await sing.answer_of("stop_singing", {}), {"result": {"stopped": True}})
+            await asyncio.sleep(0.6)
+
+        asyncio.run(case())
+        self.assertEqual((len(self.queued), self.cancelled, lamp.played), (1, ["s1"], []))
+
+    def test_a_stop_while_a_call_queues_answers_true_and_sings_nothing(self):
+        self.queue_s = 0.5
+        lamp = StandInLamp()
+
+        async def case():
+            sing = app.App(lamp)
+            call = asyncio.ensure_future(sing.answer_of("sing", {"song": "another tune"}))
+            await asyncio.sleep(STOP_AT_S)
+            self.assertEqual(await sing.answer_of("stop_singing", {}), {"result": {"stopped": True}})
+            self.assertTrue((await call)["result"]["stopped"])
+            await asyncio.sleep(0.3)
+
+        asyncio.run(case())
+        self.assertEqual((self.cancelled, lamp.played), (["s1"], []))
+
+    def test_a_stop_after_the_last_line_was_sent_silences_it(self):
+        lamp = StandInLamp()
+
+        async def case():
+            singer = app.Singer(lamp)
+            singer.start(singer.sing(real_score(SONG)[0], {"id": "s1", "stream": "/s"}))
+            while not singer.task.done():  # every line sent; no `done` came yet: they still wait or play
+                await asyncio.sleep(0.01)
+            self.assertTrue(singer.stop("asked"))
+            await asyncio.sleep(0.05)
+            self.assertFalse(singer.stop("asked"))  # nothing left
+
+        asyncio.run(case())
+        self.assertEqual((len(lamp.played), lamp.stopped), (2, 1))
+
+
 def real_score(song):
     title = song["title"]
     lines, bpm = app.fitted(song["lines"], song["bpm"])
@@ -142,6 +209,11 @@ class FreeOrNot(unittest.TestCase):
 
     def test_a_traditional_song_with_no_year_is_free(self):
         self.assertTrue(wiki.free("", ["Traditional ballads"]))
+
+    def test_a_genre_with_traditional_in_its_name_is_no_sign_of_age(self):
+        self.assertFalse(wiki.free("", ["Traditional pop songs"]))
+        self.assertFalse(wiki.free("", ["Folk rock songs"]))
+        self.assertTrue(wiki.free("", ["English folk songs"]))
 
     def test_the_latest_of_the_writers_years_decides(self):
         work = {"relations": [{"type": "composer", "begin": "1893"}, {"type": "lyricist", "begin": "1955"}]}
