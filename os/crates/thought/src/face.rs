@@ -71,7 +71,7 @@ fn read(answer: &str) -> Option<&str> {
     })
 }
 
-/// By how much wider than usual a mouth is a reason to look at a face: counted over four films, 34 of 36 smiles at 91 questions an hour with somebody near
+/// By how much wider than usual a mouth is a reason to look at a face: counted over four films, 33 of 36 smiles at 91 questions an hour with somebody near
 /// (`mouth_width_asks.py`, #13392). What it is that shows there the picture tells, never this.
 const WIDER: f32 = 0.16;
 /// The looks before a face has a usual, and the most that are kept: some twenty minutes.
