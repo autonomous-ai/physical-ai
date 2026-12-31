@@ -173,8 +173,9 @@ ONCE_MUSIC = LOOP + ("--mind-script", os.path.join(SCENE_FILES, "once-music.mode
                      "--thought-script", os.path.join(SCENE_FILES, "once-music.thought.json"))
 ONCE_THING = LOOP + ("--mind-script", os.path.join(SCENE_FILES, "once-thing.model.json"),
                      "--thought-script", os.path.join(SCENE_FILES, "once-thing.thought.json"))
-DANGER_TOLD, DANGER_HOME, DANGER_ASKED = (LOOP + ("--mind-script", os.path.join(SCENE_FILES, mind), "--thought-script", os.path.join(SCENE_FILES, f"danger-{what}.thought.json"))
-                                          for what, mind in (("told", "danger.model.json"), ("home", "danger.model.json"), ("asked", "danger-asked.model.json")))
+DANGER_TOLD, DANGER_HOME, DANGER_ASKED, DANGER_GLAD, DANGER_GLAD_BEHIND = (LOOP + ("--mind-script", os.path.join(SCENE_FILES, mind), "--thought-script", os.path.join(SCENE_FILES, f"danger-{what}.thought.json"))
+                                          for what, mind in (("told", "danger.model.json"), ("home", "danger.model.json"), ("asked", "danger-asked.model.json"),
+                                                            ("glad", "danger.model.json"), ("glad-behind", "danger.model.json")))
 DANGER_OVER_STORY = (*LOOP, "--mind-script", os.path.join(SCENE_FILES, "danger-over-story.model.json"), "--thought-script", os.path.join(SCENE_FILES, "danger-over-story.thought.json"))
 # Without `--kit`, whose stand-in for the eyes has `eyes/who`: this scene answers on it.
 PHOTO_QUESTION = ("--full", "--brain", "--mind-script", os.path.join(SCENE_FILES, "photo-question.model.json"),
@@ -332,6 +333,8 @@ SCENES = {
     "once-music": dict(file="once-music.scene", at="10:00", speed=1, owner="Ana", run=ONCE_MUSIC),
     "once-thing": dict(file="once-thing.scene", at="10:00", speed=1, owner="Ana", run=ONCE_THING),
     "danger-told": dict(file="danger-told.scene", at="10:00", speed=1, owner="Ana", run=DANGER_TOLD),
+    "danger-glad": dict(file="danger-told.scene", at="10:00", speed=1, owner="Ana", run=DANGER_GLAD),
+    "danger-glad-behind": dict(file="danger-told.scene", at="10:00", speed=1, owner="Ana", run=DANGER_GLAD_BEHIND),
     "danger-asked": dict(file="danger-asked.scene", at="10:00", speed=1, owner="Ana", run=DANGER_ASKED),
     "danger-over-story": dict(file="danger-over-story.scene", at="10:00", speed=1, owner="Ana", run=DANGER_OVER_STORY),
     "danger-home": dict(file="danger-home.scene", at="10:00", speed=1, owner="Ana", run=DANGER_HOME),

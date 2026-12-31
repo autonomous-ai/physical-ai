@@ -62,7 +62,7 @@ SCENES += ("see-says", "see-unwatched")
 SCENES += ("first-minute", "first-minute-there")
 SCENES += ("come-back", "come-back-told", "once-back", "once-music", "once-thing", "made-returns", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "skill-yes")
 SCENES += ("memory-put-right", "words-of-harm", "forget-everything", "unplug-asks")
-SCENES += ("danger-told", "danger-home", "danger-asked", "danger-over-story")
+SCENES += ("danger-told", "danger-home", "danger-asked", "danger-glad", "danger-glad-behind", "danger-over-story")
 SCENES += ("asked-from-then-on",)
 SCENES += ("known-next-morning",)
 SCENES += ("thought-hello-waits",)
@@ -6269,6 +6269,20 @@ def scene_danger_told(messages, report, args, requests):
     after_s = (lines[0].at_us - told[0]) / 1e6
     report.check(0 <= after_s <= WARNED_WITHIN_S, "called-out-soon", f"{after_s:.1f} s after the thinking was told, at most {WARNED_WITHIN_S}")
     was_heard(messages, report, lines[0])
+
+
+def scene_danger_glad(messages, report, args, requests):
+    """The same, and the thought that calls it out wishes a happy wiggle as well, before the call or (`danger-glad-behind`) behind it, as our Qwen did at one warning in nine (print 4607, 31 December). Nobody wiggles for joy while
+    they shout that something burns."""
+    scene_danger_told(messages, report, args, requests)
+    told, _ = warnings_of(messages, args)
+    asks = {m.payload.get("id") for m in on(messages, "act/request") if m.payload.get("from") == "thought" and act_kind(m) == "act" and told and m.at_us >= told[0]}
+    danced = [m for m in on(messages, "robot/outcome") if m.payload.get("ask") in asks and m.payload.get("outcome") in ("did", "cut")]
+    how = [f"{(m.at_us - told[0]) / 1e6:.1f} s after it was told" for m in danced]
+    report.check(not danced, "no-dance", f"{len(asks)} wiggle(s) wished, none seen" if not danced else f"seen {len(danced)} time(s), over {', '.join(how)}")
+
+
+scene_danger_glad_behind = scene_danger_glad
 
 
 def scene_danger_asked(messages, report, args, requests):
