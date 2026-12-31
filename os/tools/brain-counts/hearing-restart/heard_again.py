@@ -11,10 +11,10 @@ Topics: hearing/line, call/verdict, act/progress. When it was begun anew: the pl
   says        whether the lamp began to say anything from the restart to the next call. In cases 5 to 7 somebody was cut off in the middle of a sentence: keeping still is one way, a word about it another. No bar either
   again       a line that was over before it and is told behind it with other words than its last, or is settled as the lamp's a second time by other words. The same said again is no fault: an event may be lost, so it's repeated
   waits       a line begun before it and neither settled nor over by the end of the next call's words"""
-import base64, collections, gzip, json, os, sys
+import base64, collections, json, os, sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "told_as_finished"))
-import second_lines
+import changed, second_lines
 
 plain = second_lines.plain
 TOPICS = ("hearing/line", "call/verdict", "act/progress")
@@ -22,10 +22,10 @@ TOPICS = ("hearing/line", "call/verdict", "act/progress")
 
 def rows(run):
     """(at, topic, body, boot). As `changed.rows`, with the writer's boot, which that one lets go of."""
-    names = [one for one in ("bus.jsonl", "bus.jsonl.gz", "rec.jsonl") if os.path.exists(os.path.join(run, one))][:1] or [one for one in sorted(os.listdir(run)) if one.split(".")[0] in ("hearing_line", "call_verdict", "act_progress", "restarted")]
+    names = [one for one in ("bus.jsonl", "bus.jsonl.gz", "bus.jsonl.xz", "rec.jsonl") if os.path.exists(os.path.join(run, one))][:1] or [one for one in sorted(os.listdir(run)) if one.split(".")[0] in ("hearing_line", "call_verdict", "act_progress", "restarted")]
     for name in names:
         path = os.path.join(run, name)
-        with (gzip.open(path, "rt", errors="replace") if name.endswith(".gz") else open(path, errors="replace")) as file:
+        with changed.opened(path) as file:
             for text in file:
                 try:
                     one = json.loads(text)

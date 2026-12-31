@@ -25,7 +25,7 @@ So "the judge" and "its timer" are talks that nobody ever called it for. A talk 
 **Whose they were,** first of all: `its` is hear-m2's rule of `their_lines.py` (`8bbb8ad3d8`, 8204799019), word for word: a line is the other lamp's if three in four of its words come from our own trouble
 sentences. The table of the ways stands three times: all, the other lamp's, and the rest. The rest may hold scraps of it too. For counts alone, never for the lamp.
 Set by Builder 4 before the run: one way in for 21 or more of 41 is where a design begins. With another number of lines: more than half. If nearly all are the other lamp's, that says something about two lamps and nothing about a home with a television (8204882842)."""
-import argparse, bisect, collections, datetime, os, re, sys
+import argparse, bisect, collections, datetime, lzma, os, re, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import changed
@@ -47,13 +47,20 @@ def rows(names):
     """All of WANTED in them. A day of the lamp's own recorder is a folder with one file for each topic; its last line, or its last packed block, may be half written."""
     for name in names:
         files = [name]
-        if os.path.isdir(name) and not any(os.path.exists(os.path.join(name, one)) for one in ("bus.jsonl", "bus.jsonl.gz", "rec.jsonl")):
-            files = [path for topic in changed.WANTED for path in (os.path.join(name, topic.replace("/", "_") + end) for end in (".jsonl", ".jsonl.gz")) if os.path.exists(path)]
+        if os.path.isdir(name) and not any(os.path.exists(os.path.join(name, one)) for one in ("bus.jsonl", "bus.jsonl.gz", "bus.jsonl.xz", "rec.jsonl")):
+            files = []
+            for topic in changed.WANTED:
+                plain, gz, xz = (os.path.join(name, topic.replace("/", "_") + end) for end in (".jsonl", ".jsonl.gz", ".jsonl.xz"))
+                # The lamp packs a closed file anew: the same hours lie in both, and count once.
+                its = [path for path in (plain, gz if os.path.exists(gz) else xz) if os.path.exists(path)]
+                files += its
+                if not its:
+                    print(f"{os.path.basename(name)}: no {topic} in this record", file=sys.stderr)
         for file in files:
             try:
                 yield from changed.rows(file)
-            except EOFError:
-                pass
+            except (EOFError, lzma.LZMAError):
+                print(f"{os.path.basename(file)}: its end is missing, counted up to there", file=sys.stderr)
 
 
 def asks(text):

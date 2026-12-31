@@ -7,16 +7,30 @@
 Of each line that was settled as called: its last pause (`call/pause`, by `until_us`). Where a no came before the yes, the words the line had at the first no
 (`hearing/line` told last before it) are held against those at the yes and those of the line once it was over, by letters and figures alone.
 It prints counts and times: no word anybody said, no line's id."""
-import argparse, base64, collections, datetime, gzip, json, os, sys
+import argparse, base64, bz2, collections, datetime, gzip, json, lzma, os, sys, tempfile
 
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 WANTED = ("hearing/line", "call/pause", "call/verdict")
 
 
+def opened(name):
+    """A record, plain or packed, told by its first bytes and not by its name. Packed in a way nobody here knows, it ends the count: passed over, it would look like an hour in which nothing happened."""
+    with open(name, "rb") as file:
+        first = file.read(6)
+    if first[:2] == b"\x1f\x8b":
+        return gzip.open(name, "rt", errors="replace")
+    if first == b"\xfd7zXZ\x00":
+        return lzma.open(name, "rt", errors="replace")
+    # Rows of JSON, or the middle of one where a record was cut: text either way.
+    if first[:3] == b"BZh" or first[:4] in (b"\x28\xb5\x2f\xfd", b"\x04\x22\x4d\x18", b"PK\x03\x04") or b"\0" in first:
+        sys.exit(f"{os.path.basename(name)}: packed in a way this doesn't know: NOT COUNTED")
+    return open(name, errors="replace")
+
+
 def rows(name):
     if os.path.isdir(name):
-        name = next(path for path in (os.path.join(name, one) for one in ("bus.jsonl", "bus.jsonl.gz", "rec.jsonl")) if os.path.exists(path))
-    with (gzip.open(name, "rt", errors="replace") if name.endswith(".gz") else open(name, errors="replace")) as file:
+        name = next(path for path in (os.path.join(name, one) for one in ("bus.jsonl", "bus.jsonl.gz", "bus.jsonl.xz", "rec.jsonl")) if os.path.exists(path))
+    with opened(name) as file:
         for text in file:
             if not any(topic in text[:600] for topic in WANTED):
                 continue
@@ -98,7 +112,27 @@ def main(argv):
     print(tell(lay_out([row for run in args.runs for row in rows(run) if args.begins <= clock(row[0]) < args.ends])))
 
 
+def test_packed():
+    row = json.dumps({"t": "hearing/line", "at": 1, "b": {"line": "a"}}).encode() + b"\n"
+    with tempfile.TemporaryDirectory() as folder:
+        for name, packed in (("a.jsonl", row), ("b.jsonl.gz", gzip.compress(row)), ("c.jsonl.xz", lzma.compress(row)), ("d.jsonl.gz", lzma.compress(row)), ("e.jsonl", b'half a row"}\n' + row)):
+            path = os.path.join(folder, name)
+            with open(path, "wb") as file:
+                file.write(packed)
+            assert list(rows(path)) == [(1, "hearing/line", {"line": "a"})], name
+        for packed in (bz2.compress(row), b"\x28\xb5\x2f\xfd\x00\x01"):
+            with open(path, "wb") as file:
+                file.write(packed)
+            try:
+                list(rows(path))
+            except SystemExit as why:
+                assert "NOT COUNTED" in str(why)
+            else:
+                raise AssertionError("passed over a file it can't read")
+
+
 def test():
+    test_packed()
     told = []
     def line(name, at, first, second, final, noes, better=False):
         told.append((at, "hearing/line", {"line": name, "until_us": 5, "words": first}))
