@@ -534,14 +534,16 @@ impl Serve {
                     }
                 }
                 Ok(Read::Play(ask, file)) => {
-                    let (id, asked_for) = (ask.id.clone(), ask.whose == pai_msgs::ActFor::Person);
+                    // A warning's clip is as loud as its file as well: nobody asks for one.
+                    let as_it_is = ask.whose == pai_msgs::ActFor::Person || ask.warns;
+                    let id = ask.id.clone();
                     let taken = writes_down(&self.ends, &ask, goal.deadline);
                     match taken.and_then(|()| self.desk.play(*ask)) {
                         Ok(()) => {
                             let Some(goal) = self.accepts(goal, &id) else {
                                 continue;
                             };
-                            self.read(&id, file, asked_for)?;
+                            self.read(&id, file, as_it_is)?;
                             self.takes(id, goal, None);
                         }
                         Err(why) => self.says_no(goal, why)?,
@@ -680,8 +682,8 @@ impl Serve {
     }
 
     /// The recording's sound, read beside this loop: a slow disk makes no gap in what sounds now. A clip that no person
-    /// `asked_for` is no louder than a sound of the lamp's own.
-    fn read(&self, ask: &str, file: PathBuf, asked_for: bool) -> io::Result<()> {
+    /// asked for is no louder than a sound of the lamp's own; `as_it_is`: one they asked for, or a warning's.
+    fn read(&self, ask: &str, file: PathBuf, as_it_is: bool) -> io::Result<()> {
         let (ask, news) = (ask.to_owned(), self.news.0.clone());
         let (clips, notices) = (self.recordings.clone(), self.notices.clone());
         thread::Builder::new()
@@ -689,7 +691,7 @@ impl Serve {
             .spawn(move || {
                 let clip = |_| -> io::Result<Vec<i16>> {
                     let samples = recording::read(&file, &clips)?;
-                    Ok(match asked_for {
+                    Ok(match as_it_is {
                         true => samples,
                         false => recording::no_louder_than_its_own(samples),
                     })
