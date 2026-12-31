@@ -772,7 +772,7 @@ impl BusSenses {
         self
     }
 
-    /// With memory's pages held against the world's parts, for as long as these are there.
+    /// With the skills by the world's parts, and memory's pages held against them, for as long as these are there.
     #[must_use]
     pub fn with_pages_beside(mut self, beside: Option<crate::pages_beside::Beside>) -> Self {
         self.beside = beside;
@@ -833,8 +833,12 @@ impl BusSenses {
         }
     }
 
-    /// `pai-skills`' list, asked again only once `skills/changed` says another count.
+    /// The skills by the world (`can` and `signals.now.skills`). While it is silent, `pai-skills`' own list, asked again only once
+    /// `skills/changed` says another count.
     fn listed(&self) -> Listed {
+        if let Some(listed) = (self.beside.as_ref()).and_then(crate::pages_beside::Beside::skills) {
+            return listed;
+        }
         let mark = self.skills_mark.lock().ok().and_then(|mark| mark.clone());
         let Ok(mut kept) = self.listed.lock() else {
             return Listed::default();
@@ -858,9 +862,6 @@ impl BusSenses {
             return Listed::default();
         };
         let listed = Listed::of(&reply);
-        if let Some(beside) = &self.beside {
-            beside.listed(&listed);
-        }
         *kept = (mark, listed);
         kept.1.clone()
     }
