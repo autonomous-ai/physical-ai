@@ -1,0 +1,8 @@
+c49246b931, none_so_far.py, 31 Dec 6:12 to 10:49
+
+| reading | line | lines | with such a result | within 1.5 s | the first at, half | nine in ten | behind the sound, half | nine in ten | apart, half | only in a pause | its word only at the end | past the first word's beginning |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| at the pauses | without one | 13 | 7 | 3 | 2.09 | 3.67 | 0.27 | 0.31 | 1.62 | 0 | - | - |
+| at the pauses | with a word | 223 | 4 | 3 | 1.26 | 1.74 | 0.24 | 0.26 | 1.00 | 0 | 0 | 1 of 16 |
+| in one piece | without one | 12 | 9 | 7 | 1.29 | 2.79 | 0.28 | 0.31 | 1.00 | 0 | - | - |
+| in one piece | with a word | 16 | 5 | 5 | 1.28 | 1.31 | 0.29 | 0.32 | 1.00 | 0 | 1 | 2 of 15 |
