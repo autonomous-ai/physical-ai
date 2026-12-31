@@ -1184,7 +1184,7 @@ impl Describer {
             thing.truncate(thing.floor_char_boundary(pai_msgs::ThoughtStep::TEXT_MOST));
             pai_msgs::LookAt {
                 at_us: frame.at_us,
-                since_us: beside.map(|beside| frame.at_us.saturating_sub(beside.within_us)),
+                since_us: beside.map(|beside| beside.of_us),
                 pose: frame.pose,
                 // A no is a no, and a picture alone has nothing to be another than.
                 thing: Some(thing).filter(|thing| {

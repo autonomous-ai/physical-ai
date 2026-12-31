@@ -7086,7 +7086,7 @@ Fields of `LookAt` (`crates/msgs/src/room.rs`):
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
 | `at_us` | integer | µs | When the picture was taken. |
-| `since_us` | integer (may be absent) | µs | When the lamp had last looked there; absent for the first look at a place, which has nothing to hold its own against. |
+| `since_us` | integer (may be absent) | µs | When the older picture was taken that it was held against; absent for the first look at a place, which has none. |
 | `pose` | object, see [`Pose`](#type-pose) (may be absent) | — | How the head stood. |
 | `thing` | string (may be absent) | — | How a thing is different, which it is and where, in the look's own words: "new, a red cup, at the left". |
 | `forgot_us` | integer (may be absent) | µs | The newest forget known as the look was asked (`ThoughtStep::forgot_us`). |
