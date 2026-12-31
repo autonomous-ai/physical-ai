@@ -463,8 +463,8 @@ pub enum Act {
     Pass(Duration),
     /// The lamp's body: standing (true) or folded.
     LampStands(bool),
-    /// Its base turned so far from where it stands, in radians.
-    LampTurns(f64),
+    /// Its base turned so far from where it stands, in degrees.
+    LampTurns(i16),
     /// The lamp's privacy slide, moved.
     Slide(Slide),
     /// Muted (true) by a person's hand, or open again.
@@ -735,12 +735,13 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("lamp", "stands") => Act::LampStands(true),
             ("lamp", "folds") => Act::LampStands(false),
             ("lamp", turns) if turns.starts_with("turns ") => {
-                let degrees = turns["turns ".len()..].trim().parse::<f64>().ok();
-                let within = degrees.filter(|degrees| degrees.abs() <= 150.0);
+                let degrees = turns["turns ".len()..].trim().parse::<i16>().ok();
                 Act::LampTurns(
-                    within
-                        .ok_or_else(|| bad("lamp turns takes degrees, at most 150 to a side"))?
-                        .to_radians(),
+                    degrees
+                        .filter(|degrees| (-150..=150).contains(degrees))
+                        .ok_or_else(|| {
+                            bad("lamp turns takes whole degrees, at most 150 to a side")
+                        })?,
                 )
             }
             ("stand", "") => Act::Stand,
@@ -2264,7 +2265,7 @@ fn play_paced(
                     if out.body.is_none() {
                         out.body = Some(body_publishers(bus, speed)?);
                     }
-                    turned = *to;
+                    turned = f64::from(*to).to_radians();
                     stands = stands.or(Some(true));
                 }
                 Act::End => {}
@@ -3343,7 +3344,7 @@ mod tests {
         assert_eq!(events[2].act, Act::LampStands(true));
         assert_eq!(events[3].act, Act::LampStands(false));
         let turns = parse("1 lamp turns -90").unwrap();
-        assert_eq!(turns[0].act, Act::LampTurns(-std::f64::consts::FRAC_PI_2));
+        assert_eq!(turns[0].act, Act::LampTurns(-90));
         assert!(parse("1 lamp turns far").is_err());
         assert!(parse("1 lamp turns 200").is_err());
         assert!(parse("0:10 talk 0:05").unwrap_err().contains("line 1"));

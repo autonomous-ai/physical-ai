@@ -5,8 +5,9 @@
     look_in_time.py read PLAYED [PLAYED ...] [--json OUT]     what `run-scene.py made-film` left of each play
     look_in_time.py --test
 
-**A moment is seen** by the first look whose newest picture was taken once it was done (`until`, or `from` where the sheet has none) and whose older picture, if it had one, was taken before it began.
-A look at a place without an older picture sees it only as something that stands there, and is counted apart (`no picture before`). One that comes when the opposite has happened meanwhile saw nothing (`too late`).
+**`until` means two things in the sheets:** a thing is put down by then, and whoever came can be seen until then. Whoever left is away until the next one comes.
+**A moment is seen** by the first look whose newest picture was taken once the thing was done, or the person there or gone, and whose older picture, if it had one, was taken before it began.
+A look at a place without an older picture sees it only as something that stands there, and is counted apart (`no picture before`). One that comes when they can't be seen any more, or the opposite has happened meanwhile, saw nothing (`too late`).
 **Late** is from `from` to that picture. *It can't say whether our Qwen would name what the two pictures show, nor how sharp a lamp's own lens is.*"""
 import base64, csv, glob, json, os, re, sys, tempfile  # noqa: E401
 
@@ -28,7 +29,8 @@ def answers(name, told):
     for one in told:
         who = {"came": "came, somebody", "left": "left, somebody"}.get(one["kind"], "no")
         thing = "no" if one["kind"] in ("came", "left") else f"{one['kind']}, {one['what']}"
-        out.append({"film": name, "at": one["until"], "came": one["until"] + 1, "by": "look", "text": f"changed: yes\nthing: {thing}\nwho: {who}\ndoing: no\nseen: {one['what']}"})
+        at = one["from"] if one["kind"] in ("came", "left") else one["until"]
+        out.append({"film": name, "at": at, "came": at + 1, "by": "look", "text": f"changed: yes\nthing: {thing}\nwho: {who}\ndoing: no\nseen: {one['what']}"})
     return out
 
 
@@ -53,7 +55,12 @@ def seen(told, found):
     out = []
     for n, one in enumerate(told):
         ends = next((other["from"] for other in told[n + 1:] if other["kind"] == AGAINST.get(one["kind"])), None)
-        look = next((look for look in found if look["at"] >= one["until"]), None)
+        done = one["until"]
+        if one["kind"] in ("came", "left"):
+            done = one["from"]
+            if one["kind"] == "came" and one["until"] > one["from"]:
+                ends = one["until"]
+        look = next((look for look in found if look["at"] >= done), None)
         if look is None:
             out.append({**one, "how": "never", "late": None})
         elif ends is not None and look["at"] > ends:
@@ -94,6 +101,8 @@ def test():
     assert [one["kind"] for one in told] == ["new", "came", "left", "came"]
     found = [{"at": 0.0, "older": None, "again": False}, {"at": 3.0, "older": 0, "again": True}, {"at": 6.0, "older": 3, "again": True}, {"at": 14.0, "older": 6, "again": True}]
     assert [(one["how"], one["late"]) for one in seen(told, found)] == [("seen", 4.0), ("too late", 5.0), ("seen", 3.0), ("never", None)], seen(told, found)
+    by = lambda until, at: seen(moments([{"from": "8.5", "until": until, "kind": "came", "what": "one"}]), [{"at": at, "older": 0, "again": True}])[0]["how"]  # noqa: E731
+    assert by("27.5", 9.5) == "seen" and by("9", 9.5) == "too late" and by("", 40.0) == "seen"
     its = answers("a", told)
     assert its[0]["text"] == "seen: a room" and its[1]["at"] == 4 and "thing: new, a cup" in its[1]["text"] and "who: came, somebody" in its[2]["text"]
     page = lambda words: {"body": {"messages": [{"content": [{"type": "text", "text": words}]}]}}  # noqa: E731
