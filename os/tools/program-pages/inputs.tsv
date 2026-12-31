@@ -133,19 +133,19 @@ pai-light	speaker/played	kept	it answers at once, and has to while `pai-world` b
 pai-light	update/status	open	a fact: to be taken from `world/state`
 pai-light	voice/now	kept	it answers at once, and has to while `pai-world` begins anew (Peter-actor)
 pai-light	voice/state	kept	it answers at once, and has to while `pai-world` begins anew (Peter-actor)
-pai-memory	hearing/line	open	a line has begun, and by whom: `signals.line` has it whole (Hearing builds it, if memory-builder says yes)
-pai-mind	act/holds/tasks	open	a fact, out of `signals.now` (Builder 4)
+pai-memory	hearing/line	open	a line has begun, and by whom: `signals.line` has it whole (Hearing builds it, if Sounds says yes)
+pai-mind	act/holds/tasks	kept	the answer to its own asks: whether they were taken, and how they ended (the PM)
 pai-mind	act/library	beside	what the lamp can do: the list stays with whoever keeps it
-pai-mind	act/now	open	a fact, out of `signals.now` (Builder 4)
-pai-mind	act/progress	open	a fact in `world/state`, and an answer for whoever asked for the act: which of the two is still to be said
-pai-mind	act/request	open	a fact: to be taken from `world/state`
+pai-mind	act/now	kept	the answer to its own ask, whether it is there, as the world may not have one just sent; for what others asked, the way back while the world is silent (Builder 4, the PM)
+pai-mind	act/progress	kept	the answer to its own asks: whether they were taken, and how they ended (the PM)
+pai-mind	act/request	kept	a stop: a person's, from the gate itself
 pai-mind	apps/called	beside	what the lamp can do: the list stays with whoever keeps it
 pai-mind	apps/help	beside	what the lamp can do: the list stays with whoever keeps it
 pai-mind	apps/took	beside	what the lamp can do: the list stays with whoever keeps it
 pai-mind	apps/tools	beside	what the lamp can do: the list stays with whoever keeps it
 pai-mind	apps/triggers	beside	what the lamp can do: the list stays with whoever keeps it
-pai-mind	body/lease	open	a fact, out of `signals.now` (Builder 4)
-pai-mind	body/now	open	what the body plays: the judge has it from the world, with this as its way back; whether that stays is asked of the PM (Builder 3)
+pai-mind	body/lease	kept	the way back: the judge goes by `signals.steps` and `signals.now`, and by this only while the world is silent or late (Builder 4, the PM)
+pai-mind	body/now	kept	the way back: the judge goes by `signals.steps` and `signals.now`, and by this only while the world is silent or late (Builder 4, the PM)
 pai-mind	body/posture	kept	the end of its own act: the pose it asked for, before it takes the picture (Builder 4)
 pai-mind	consent/state	kept	a permission: it comes from whoever has the say, and runs out by itself
 pai-mind	control/skills_waiting	beside	what the lamp can do: the list stays with whoever keeps it
@@ -153,42 +153,41 @@ pai-mind	controls/touch	kept	a reflex: a stop, a touch and its name have to work
 pai-mind	gate/hold	kept	a permission: it comes from whoever has the say, and runs out by itself
 pai-mind	gate/may_say	kept	a permission: what may be said comes from the gate itself, at the moment it is said
 pai-mind	gate/senses	kept	a permission: it comes from whoever has the say, and runs out by itself
-pai-mind	hearing/heard	open	a fact: to be taken from `world/state`
-pai-mind	hearing/line	open	a fact: to be taken from `world/state`
-pai-mind	hearing/turn	open	a fact: to be taken from `world/state`
-pai-mind	hearing/word	open	a fact, out of `signals.now` (Builder 4)
+pai-mind	hearing/heard	kept	the way back: the judge goes by `signals.steps` and `signals.now`, and by this only while the world is silent or late (Builder 4, the PM)
+pai-mind	hearing/line	kept	straight, for words that say somebody may harm themselves: nothing may hold them up; and the way back of the judge, which goes by `signals.steps`, while the world is silent or late (Builder 4, the PM)
+pai-mind	hearing/turn	open	a fact, out of `signals.steps`: the judge goes by the world, the talk itself still by this, whether somebody has just begun to speak
+pai-mind	hearing/word	kept	the way back: the judge goes by `signals.steps` and `signals.now`, and by this only while the world is silent or late (Builder 4, the PM)
 pai-mind	memory/ahead	beside	what the lamp remembers: the pages stay with `pai-memory`
 pai-mind	memory/forgot	kept	an order: a forget waits for nobody, and isn't lost with `pai-world`
 pai-mind	memory/forgot_one	kept	an order: a forget waits for nobody, and isn't lost with `pai-world`
-pai-mind	memory/pages	open	memory's own mark of the newest forget: the world has it as `happened.forgot_mark`, and the pages themselves come as parts with a later train
-pai-mind	memory/people/<person>	beside	what the lamp remembers: the pages stay with `pai-memory`
-pai-mind	memory/today	beside	what the lamp remembers: the pages stay with `pai-memory`
-pai-mind	memory/week	beside	what the lamp remembers: the pages stay with `pai-memory`
+pai-mind	memory/pages	open	a fact, out of the parts `known/<id>` and `today`, whose number says when it is new
+pai-mind	memory/people/<person>	open	a fact, out of the parts `known/<id>` and `today`, whose number says when it is new
+pai-mind	memory/today	open	a fact, out of the parts `known/<id>` and `today`, whose number says when it is new
+pai-mind	memory/week	open	a fact, out of the parts `known/<id>` and `today`, whose number says when it is new
 pai-mind	name/heard	kept	a reflex: a stop, a touch and its name have to work while `pai-world` hangs or begins anew
 pai-mind	output/caps	beside	what the lamp can do, for `can`: its owner has still to say
 pai-mind	relay/near	beside	a permission: where something secret is sent to comes from `pai-cloud` itself (the PM)
 pai-mind	reports/state	beside	a yes of its owner, whether reports may be sent: it comes from whoever has the say
-pai-mind	robot/online	open	a fact, out of `signals.now` (Builder 4)
-pai-mind	robot/pause	open	a fact, out of `signals.now` (Builder 4)
-pai-mind	schedule/due	open	a fact: to be taken from `world/state`
-pai-mind	setup/character	open	who the lamp is, out of `me`
-pai-mind	setup/language	open	who the lamp is, out of `me`
-pai-mind	setup/place	open	who the lamp is, out of `me`
-pai-mind	setup/voice	open	who the lamp is, out of `me`
-pai-mind	skills/changed	beside	what the lamp can do: the list stays with whoever keeps it
+pai-mind	robot/online	kept	the way back: the judge and the talk go by `signals.now`, and by this only while the world is silent (Builder 4, the PM)
+pai-mind	robot/pause	kept	a stop: the keeper's, before a typed line is answered (Builder 4)
+pai-mind	schedule/due	kept	the way back: the talk goes by the world, and by this only once it has been silent for 3 s, else no timer would be told (Builder 4, the PM)
+pai-mind	setup/character	kept	the way back: the talk goes by the part `me`, and by this only until the world has said it (Builder 4, the PM)
+pai-mind	setup/language	kept	the way back: the talk goes by the part `me`, and by this only until the world has said it (Builder 4, the PM)
+pai-mind	setup/place	kept	the way back: the talk goes by the part `me`, and by this only until the world has said it (Builder 4, the PM)
+pai-mind	setup/voice	kept	the way back: the talk goes by the part `me`, and by this only until the world has said it (Builder 4, the PM)
+pai-mind	skills/changed	open	that the skills are others now: the part `can` has a number for it, and what `can` leaves out has still to be said (Mood 2, Stage)
 pai-mind	skills/events	beside	what the lamp can do: the list stays with whoever keeps it
 pai-mind	speaker/played	kept	which of its own words sounded in just this stretch of sound: worked out by the samples played (Builder 3)
-pai-mind	speaker/volume	open	a fact: to be taken from `world/state`
+pai-mind	speaker/volume	kept	the way back: the talk goes by `signals.now`, and by this only while the world has none (Builder 4, the PM)
 pai-mind	stop/heard	kept	a reflex: a stop, a touch and its name have to work while `pai-world` hangs or begins anew
-pai-mind	talk/state	open	a fact: to be taken from `world/state`
+pai-mind	talk/state	kept	its own last word from before it began anew, to go on where the talk stood
 pai-mind	tasks/engines	beside	what the lamp can do, for `can`: its owner has still to say
-pai-mind	tasks/progress	open	a fact: to be taken from `world/state`
-pai-mind	tasks/status	open	a fact: the world counts only the running ones out of it, and the talk needs it whole (Builder 4, to Stage)
-pai-mind	voice/care	open	a fact, out of `signals.now` (Builder 4)
-pai-mind	voice/line	open	a fact: to be taken from `world/state`
-pai-mind	voice/now	open	a fact: to be taken from `world/state`
+pai-mind	tasks/progress	kept	the way back: the talk goes by the world, and by this only once it has been silent for 3 s, else no timer would be told (Builder 4, the PM)
+pai-mind	tasks/status	kept	the way back: the talk goes by `signals.now`, and by this only while the world has none (Builder 4, the PM)
+pai-mind	voice/care	kept	what is said to somebody in need comes straight (the PM)
+pai-mind	voice/now	kept	the way back: the talk goes by `signals.voice`, and by this only while the world has none, else a long answer would be broken off (Builder 4, the PM)
 pai-mind	voice/saying	kept	which of its own words sounded in just this stretch of sound: worked out by the samples played (Builder 3)
-pai-mind	voice/state	open	a fact: to be taken from `world/state`
+pai-mind	voice/state	kept	the way back: the judge goes by `signals.steps` and `signals.now`, and by this only while the world is silent or late (Builder 4, the PM)
 pai-name	body/now	kept	the order of a talk, in tenths of a second, in front of the world
 pai-name	body/posture	kept	the order of a talk, in tenths of a second, in front of the world
 pai-name	call/verdict	kept	the order of a talk, in tenths of a second, in front of the world
@@ -202,6 +201,7 @@ pai-posture	body/hand	kept	the world gets its facts from it: round the world it 
 pai-posture	body/joint_states	kept	the world gets its facts from it: round the world it would be a circle
 pai-posture	body/now	kept	the world gets its facts from it: round the world it would be a circle
 pai-same-voice	gate/senses	kept	a permission: it comes from whoever has the say, and runs out by itself
+pai-schedule	skills/changed	open	that the skills are others now: the part `can` has a number for it, and what `can` leaves out has still to be said (Mood 2, Stage)
 pai-seen	consent/state	kept	a permission: it comes from whoever has the say, and runs out by itself
 pai-seen	expression/state	kept	it shuts the way of the pictures at once: whether they may be looked at (laptop team, Look-up)
 pai-seen	gate/senses	kept	a permission: it comes from whoever has the say, and runs out by itself
@@ -280,12 +280,12 @@ pai-thought	body/joint_states	open	a fact, out of `signals.now` (Brain Loop take
 pai-thought	gate/senses	kept	a permission: it comes from whoever has the say, and runs out by itself
 pai-thought	memory/forgot	kept	an order: a forget waits for nobody, and isn't lost with `pai-world`
 pai-thought	memory/forgot_one	kept	an order: a forget waits for nobody, and isn't lost with `pai-world`
-pai-thought	memory/pages	open	memory's own mark of the newest forget: the world has it as `happened.forgot_mark`, and the pages themselves come as parts with a later train
-pai-thought	memory/people/<person>	beside	what the lamp remembers: the pages stay with `pai-memory`
+pai-thought	memory/pages	open	a fact, out of the parts `known/<id>` and `today`, whose number says when it is new
+pai-thought	memory/people/<person>	open	a fact, out of the parts `known/<id>` and `today`, whose number says when it is new
 pai-thought	memory/rules	beside	a person's own rule, not to start at noises: it comes from whoever has the say
 pai-thought	mind/decision	open	a fact; `world/state` has no place for it yet
 pai-thought	mind/state	open	a fact: to be taken from `world/state`
 pai-thought	robot/online	open	a fact, out of `signals.now` (Brain Loop takes it)
 pai-thought	setup/character	open	who the lamp is, out of `me`
 pai-thought	setup/language	open	who the lamp is, out of `me`
-pai-thought	skills/changed	beside	what the lamp can do: the list stays with `pai-skills`
+pai-thought	skills/changed	open	that the skills are others now: the part `can` has a number for it, and what `can` leaves out has still to be said (Mood 2, Stage)
