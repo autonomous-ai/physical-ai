@@ -205,12 +205,26 @@ fn thinking() -> Stream {
     stream
 }
 
+/// The record says of each letter where it came from.
+fn is_whole(text: Text, which: &str) {
+    let (words, pieces) = text.into_parts();
+    let letters: usize = pieces.iter().map(|piece| piece.letters).sum();
+    assert_eq!(letters, words.chars().count(), "{which}");
+}
+
 fn the_same(stream: &Stream, view: &View, which: &str) {
-    let now = stream.world_told(Cause::Ambient, view, NOW_US);
-    assert_eq!(now, moment(stream, Cause::Ambient, view, NOW_US), "{which}");
+    let now = stream.world_told(Cause::Change, view, NOW_US);
+    assert_eq!(
+        &*now,
+        moment(stream, Cause::Change, view, NOW_US),
+        "{which}"
+    );
+    is_whole(now, which);
+    is_whole(stream.moment(Cause::Change, view, NOW_US, 0), which);
     for asked in [&[][..], &view.asked[..]] {
         let now = stream.facts(view, NOW_US, asked);
-        assert_eq!(now, facts(stream, view, NOW_US, asked), "{which}");
+        assert_eq!(&*now, facts(stream, view, NOW_US, asked), "{which}");
+        is_whole(now, which);
     }
 }
 
