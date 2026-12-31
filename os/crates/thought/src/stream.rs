@@ -505,6 +505,8 @@ pub struct View {
     pub voice: Option<(u64, Vec<String>)>,
     /// The same of the head.
     pub head: Option<(u64, Vec<String>)>,
+    /// The act that has the head now, by its ask, and since when: one of the lamp's own, of the thinking or of a skill, that nobody asked it for.
+    pub own_head: Option<(String, u64)>,
     /// Since when the camera's aim stands by the body's word, or that it turns ([`crate::turning::Aim`]). None while no body is heard, or it
     /// doesn't say how fast it turns.
     pub stands: Option<Option<u64>>,
@@ -682,6 +684,7 @@ pub fn view(world: Option<&Value>, online: Option<bool>) -> View {
         works: None,
         voice: None,
         head: None,
+        own_head: None,
         stands: None,
         talk: Talk::of(state),
         in_need_us: state["signals"]["in_need_us"].as_u64(),
@@ -1193,17 +1196,20 @@ struct OwnMove {
     ask: String,
     from_us: u64,
     ended_us: Option<u64>,
-    /// Asked for by a thought that a look or a place had begun.
-    of_a_look: bool,
+    /// It has the head now ([`View::own_head`]).
+    held: bool,
+    /// No thought begins at its end to see what is there: a look that a look or a place had brought, and whatever is no look.
+    unseen: bool,
 }
 
 impl OwnMove {
     /// Whether the lamp sees what it saw at `at_us` by its own move, and that begins no thought: as long as it moves, for the end of a look does; and behind a look that a look had
-    /// brought for as long as its second look may take to come, or a lamp by itself would turn to a new place, think, and turn on, without an end.
+    /// brought, a nod, a fold or what a skill plays, for as long as its second look may take to come, or a lamp by itself would turn to a new place, think, and turn on, without an end.
     fn brought(&self, at_us: u64) -> bool {
         let every = crate::describe::EVERY.as_micros() as u64;
         let until = match self.ended_us {
-            Some(at) => at + if self.of_a_look { every } else { 0 },
+            _ if self.held => u64::MAX,
+            Some(at) => at + if self.unseen { every } else { 0 },
             // The longest look, the one round, takes nine seconds. An end that never came must not hold what it sees for good.
             None => self.from_us + 2 * every,
         };
@@ -7128,6 +7134,7 @@ impl Stream {
             }
         }
         self.turning.sees(view, &fresh.sent, &fresh.frames, now_us);
+        self.has_its_head(view, now_us);
         let looks = Vec::<pai_msgs::TalkLook>::deserialize(&view.world["signals"]["looking"]);
         let looks = looks.unwrap_or_default().into_iter().map(|look| look.line);
         self.together.append(&mut fresh.together);
@@ -8089,7 +8096,33 @@ impl Stream {
                 ask: ask.to_owned(),
                 from_us: now_us,
                 ended_us: None,
-                of_a_look: self.by_a_look.iter().any(|by| by == step),
+                held: false,
+                unseen: self.by_a_look.iter().any(|by| by == step),
+            });
+            keep_newest(&mut self.own_moves, MOST_KEPT);
+        }
+    }
+
+    /// Which of its own acts has the head now: each carries the camera along, whatever it is called. In an hour among people 25 of 34 thoughts about a new place came behind a fold or what
+    /// a skill played, and none behind a look (31 December, #13331).
+    fn has_its_head(&mut self, view: &View, now_us: u64) {
+        let now = view.own_head.as_ref();
+        for own in &mut self.own_moves {
+            let holds = now.is_some_and(|(ask, _)| *ask == own.ask);
+            if own.held && !holds {
+                own.ended_us.get_or_insert(now_us);
+            }
+            own.held = holds;
+        }
+        if let Some((ask, since_us)) = now
+            && !self.own_moves.iter().any(|own| own.held)
+        {
+            self.own_moves.push(OwnMove {
+                ask: ask.clone(),
+                from_us: *since_us,
+                ended_us: None,
+                held: true,
+                unseen: true,
             });
             keep_newest(&mut self.own_moves, MOST_KEPT);
         }

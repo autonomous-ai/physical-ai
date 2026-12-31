@@ -919,6 +919,14 @@ fn on_a_call(bus: &Bus) -> bool {
     })
 }
 
+/// The act that has the head by the lamp's own idea, and since when. Not one that turns it to somebody, nor what a person asked for: what it sees by those is news.
+fn own_head(act: &pai_msgs::ActNow) -> Option<(String, u64)> {
+    use pai_msgs::ActFrom::{Skill, Thought};
+    let held = act.head.now.as_ref()?;
+    let own = matches!(held.from, Thought | Skill) && held.asked_by.is_none();
+    own.then(|| (held.id.clone(), held.since_us))
+}
+
 /// The view from the newest world state and the online word.
 fn view(bus: &Bus, known: &mut Known) -> View {
     let world = fresh_latest(bus, WorldState::TOPIC);
@@ -938,6 +946,7 @@ fn view(bus: &Bus, known: &mut Known) -> View {
         view.voice = Some((at_us, voice.map(|held| held.id.clone()).collect()));
         let head = act.head.now.iter().chain(&act.head.waiting);
         view.head = Some((at_us, head.map(|held| held.id.clone()).collect()));
+        view.own_head = own_head(&act);
         // Its own are told by their words (`Stream::not_said_yet`).
         let own = pai_msgs::ActFrom::Thought;
         act.voice.waiting.retain(|held| held.from != own);
@@ -2190,6 +2199,31 @@ mod tests {
         ));
         assert!(!ready_for_jobs && asking.is_none());
         assert_eq!(last.as_deref(), Some("23"));
+    }
+
+    /// Its head goes by its own idea, a thought's or a skill's; or for somebody, whom it turns to or who asked for it.
+    #[test]
+    fn whose_act_has_the_head() {
+        use pai_msgs::ActFrom::{App, Attention, Skill, Talk, Thought};
+        let has = |from, asked_by: Option<&str>| {
+            let held = pai_msgs::ActHeld {
+                id: "act-1".into(),
+                from,
+                kind: None,
+                asked_by: asked_by.map(str::to_owned),
+                cause: None,
+                what: None,
+                since_us: 7,
+                beat: None,
+            };
+            let mut act = pai_msgs::ActNow::default();
+            act.head.now = Some(held);
+            own_head(&act).is_some()
+        };
+        assert!(has(Thought, None) && has(Skill, None));
+        assert!(!has(Thought, Some("l-1")) && !has(Skill, Some("l-1")));
+        assert!(![Attention, Talk, App].iter().any(|from| has(*from, None)));
+        assert_eq!(own_head(&pai_msgs::ActNow::default()), None);
     }
 
     /// Whoever decides what to do at a bang is told there that they don't want it to start, whoever of them it was.
