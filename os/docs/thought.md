@@ -38,7 +38,8 @@ door.
   With none, the robot's own opening is used: `deploy/robots/lamp/thought/` (`character.md`
   and `steps.md` as one part, `manners.md`, `record.md`, a blank line between the parts), built
   into the binary, so a lamp needs no path for it. `character.md` is who the lamp is, and
-  `pai-mind` speaks from the same file ([mind.md](mind.md)). Its README gives the order and where each rule came from.
+  `pai-mind` speaks from the same file ([mind.md](mind.md)). Its README gives the order and where each rule came from. **A robot that isn't the lamp**
+  begins with its own `ROBOT.md`, its name and its parts in place of `character.md`, and the small questions that begin "You are a lamp on somebody's desk" name it ([robot-file.md](robot-file.md)).
 - `--seen-dir`: where the day's descriptions of what it saw are kept ("What it saw today", below);
   the unit gives `/var/lib/pai-thought`. With none, nothing is described or kept.
 - `--clock-file` with `--boot-id`: the virtual lamp's scene clock, as `pai-mind` takes it.
