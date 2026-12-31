@@ -180,6 +180,68 @@ class StopWhileLookingUp(unittest.TestCase):
         asyncio.run(case())
         self.assertEqual((self.cancelled, lamp.played), (["s1"], []))
 
+    def test_two_songs_asked_one_behind_the_other_sing_the_later(self):
+        self.queue_s = 0.5
+        lamp = StandInLamp()
+
+        async def case():
+            sing = app.App(lamp)
+            sing.singer.hears_done = True
+            first = asyncio.ensure_future(sing.answer_of("sing", {"song": "another tune"}))
+            await asyncio.sleep(STOP_AT_S)  # the first still queueing
+            second = asyncio.ensure_future(sing.answer_of("sing", {"song": "another tune", "part": "whole"}))
+            self.assertTrue((await first)["result"]["replaced"])
+            self.assertIn("singing", (await second)["result"])
+            while not lamp.played:
+                await asyncio.sleep(0.01)
+            self.assertEqual(self.cancelled, ["s1"])  # the first cancelled at the server; the second sings
+            sing.singer.stop("end of test")
+            await asyncio.sleep(0.05)
+
+        asyncio.run(case())
+        self.assertEqual(len(self.queued), 2)
+
+    def test_a_direct_song_asked_while_one_is_looked_up_and_queued_is_the_one_sung(self):
+        self.queue_s = 0.5
+        lamp = StandInLamp()
+
+        async def case():
+            sing = app.App(lamp)
+            sing.singer.hears_done = True
+            await sing.answer_of("sing", {"song": "made up tune"})  # looked up 0.6 s, then queued 0.5 s
+            await asyncio.sleep(LOOKUP_S + 0.1)  # the found song is being queued
+            later = asyncio.ensure_future(sing.answer_of("sing", {"song": "another tune"}))
+            await asyncio.sleep(0.45)  # the found song's queue answers first
+            self.assertEqual(lamp.played, [])  # and it is not sung
+            self.assertIn("singing", (await later)["result"])
+            sing.singer.stop("end of test")
+            await asyncio.sleep(0.05)
+
+        asyncio.run(case())
+        self.assertEqual([score["title"] for score in self.queued], ["Made Up Tune", "Another Tune"])
+        self.assertEqual(self.cancelled[0], "s1")
+        self.assertEqual(lamp.said, [])
+
+    def test_a_look_up_asked_while_a_direct_song_queues_is_the_one_sung(self):
+        self.queue_s = 0.5
+        lamp = StandInLamp()
+
+        async def case():
+            sing = app.App(lamp)
+            sing.singer.hears_done = True
+            first = asyncio.ensure_future(sing.answer_of("sing", {"song": "another tune"}))
+            await asyncio.sleep(STOP_AT_S)
+            self.assertIn("looking_up", (await sing.answer_of("sing", {"song": "made up tune"}))["result"])
+            self.assertTrue((await first)["result"]["replaced"])
+            await asyncio.sleep(LOOKUP_S + 0.6)
+            sing.singer.stop("end of test")
+            await asyncio.sleep(0.05)
+
+        asyncio.run(case())
+        self.assertEqual([score["title"] for score in self.queued], ["Another Tune", "Made Up Tune"])
+        self.assertEqual(self.cancelled[0], "s1")
+        self.assertTrue(lamp.played)
+
     def test_a_stop_after_the_last_line_was_sent_silences_it(self):
         lamp = StandInLamp()
 
@@ -262,11 +324,19 @@ class FreeOrNot(unittest.TestCase):
     def test_a_genre_with_traditional_in_its_name_is_no_sign_of_age(self):
         self.assertFalse(wiki.free("", ["Traditional pop songs"]))
         self.assertFalse(wiki.free("", ["Folk rock songs"]))
-        self.assertTrue(wiki.free("", ["English folk songs"]))
+        self.assertTrue(wiki.free("", ["Traditional folk songs"]))
+
+    def test_folk_songs_of_a_people_with_no_year_are_not_free_alone(self):
+        for category in ("American folk songs", "English folk songs", "Scottish folk songs", "Folk songs",
+                         "Volkslied", "Volkslieder", "Kinderlied"):
+            self.assertFalse(wiki.free("", [category]), category)
+        self.assertTrue(wiki.free("", ["American folk songs"], known_free=True))
+        self.assertTrue(wiki.free("", ["Scottish folk songs", "Child Ballads"]))
+        self.assertFalse(wiki.free("{{Infobox song\n| written = 1961\n}}", ["American folk songs"]))
 
     def test_old_song_categories_are_signs_of_age(self):
         for category in ("Child Ballads", "Traditional children's songs", "Sea shanties", "African-American spirituals",
-                         "Scottish folk songs", "Volkslied", "Volkslieder", "Kinderlied", "Kinderlieder", "Songs in the public domain",
+                         "Songs in the public domain",
                          "Public domain music"):
             self.assertTrue(wiki.free("", [category]), category)
 

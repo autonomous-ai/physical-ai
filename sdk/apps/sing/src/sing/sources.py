@@ -4,7 +4,7 @@ words under it, one syllable a note, in a form read here:
 - `sister(name, deadline)`: English Wikisource (old songbooks, all public domain by its policy) and Wikibooks' Songbook
   (free-licensed pages), searched for a page by that name with a LilyPond `<score>` that has words, read as
   `wiki.song_of` reads Wikipedia's. A Wikibooks page is taken only when it shows the song free to sing as `wiki.free` asks of an
-  article: the latest year it gives before 1930, or with no year a sign of age (a category of traditional, folk or
+  article: the latest year it gives before 1930, or with no year a sign of age (a category of traditional or
   nursery songs among its categories or category links, its score's composer is "trad.", or MusicBrainz's `known_free`).
 - `hymnal(name, deadline)`: the Open Hymnal Project (openhymnal.org, public-domain hymns and carols), one ABC file a
   hymn with its words (`abc.py`), found by its title in the site's index (kept while the app runs) and taken only

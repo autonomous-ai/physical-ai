@@ -458,6 +458,7 @@ class Singer:
         self.lamp = lamp
         self.task: asyncio.Task | None = None
         self.stops = 0  # each stop counts, so a call that queued a song meanwhile knows it was stopped
+        self.calls = 0  # each call that asks for a song counts: only the newest one may start its song
         # The request ids of this song's `sound`s still owed their `done`, kept only while `hears_done` (the app's
         # `done` subscription took): without it no line is known to be owed. A stop or a new song clears them, so a
         # `done` lost on the way costs at most one more `lamp.stop()`, which ends nothing that isn't there.
@@ -469,6 +470,11 @@ class Singer:
         """End the song, whatever stage it is at: looked up, queued, singing, or its last lines still waiting or
         playing on the lamp after `sing` has sent them all. True when there was something to stop."""
         self.stops += 1
+        return self._end(why)
+
+    def _end(self, why: str) -> bool:
+        """`stop`'s work, without counting as a stop: a new song ends the last one this way, so a call still
+        queueing its song is not told it was stopped (it is told a newer one was asked, by `calls`)."""
         playing, self.lines = bool(self.lines), set()
         task, self.task = self.task, None
         running = task is not None and not task.done()
@@ -488,7 +494,7 @@ class Singer:
 
     def start(self, job) -> None:
         """Run `job` (a coroutine: a look-up and its song, or a song queued) as the one song, the last one ended."""
-        self.stop("a new song")
+        self._end("a new song")
         self.task = asyncio.ensure_future(job)
         self.task.add_done_callback(self._ended)
 
@@ -625,8 +631,11 @@ class App:
         elif not any(args.get(k) for k in ("l1", "l2", "l3", "l4")):
             return {"error": "the song's lines go in l1 to l4"}
         score, said = score_of(args)
+        if score is not None or said == LOOK_UP:
+            singer.calls += 1  # this call is now the newest: one before it is not sung
+        mine = singer.calls
         if score is None and said == LOOK_UP:
-            singer.start(self.look_up_and_sing(dict(args)))
+            singer.start(self.look_up_and_sing(dict(args), mine))
             return {"result": {"looking_up": str(args.get("song"))[:80],
                                "now": "it looks for that song's music, and the lamp's singing voice sings it once found",
                                "your_reply": "a short 'Let me find that one'"}}
@@ -649,13 +658,16 @@ class App:
         if singer.stops != stops:  # a hand on the head while it was queued: not sung
             asyncio.get_running_loop().run_in_executor(None, cancel, song["id"])
             return {"result": {"stopped": True, "now": "it was stopped before it began"}}
+        if singer.calls != mine:  # another song was asked for while this one was queued: that one is sung
+            asyncio.get_running_loop().run_in_executor(None, cancel, song["id"])
+            return {"result": {"replaced": True, "now": "a newer song was asked for meanwhile, and that one is sung"}}
         log(f"queued {len(score['lines'])} lines")
         singer.start(singer.sing(score, song))
         return {"result": {"singing": said, "lines": len(score["lines"]),
                            "now": "the lamp's singing voice is singing it, words and all, the moment you finish",
                            "your_reply": "a short lead-in, such as 'Here goes!'"}}
 
-    async def look_up_and_sing(self, args: dict) -> None:
+    async def look_up_and_sing(self, args: dict, mine: int) -> None:
         """The song looked up (`look_up`), kept, queued and sung; or a line said when it isn't found or isn't free.
         It runs as the singer's one task, so a stop at any point ends it all (a look-up still running in its thread
         is left to time out and its answer dropped)."""
@@ -671,6 +683,8 @@ class App:
         year = resolved and resolved.get("year")
         named = "yes" if resolved else "no"
         log(f"looked up in {time.monotonic() - t0:.1f} s: {how} (named: {named}, year {year})")
+        if self.singer.calls != mine:  # another song was asked for while this one was looked up: that one is sung
+            return
         if how == "protected":
             await lamp.say("That one is still under copyright, so I can't sing it. "
                            "I can make up a song about it instead.")
@@ -691,6 +705,9 @@ class App:
         except Exception as error:
             log(f"queue: {type(error).__name__}")
             await lamp.say("I found it, but my singing voice isn't answering now.")
+            return
+        if self.singer.calls != mine:  # another song was asked for while this one was queued: that one is sung
+            asyncio.get_running_loop().run_in_executor(None, cancel, song_queued["id"])
             return
         await self.singer.sing(score, song_queued)
 
