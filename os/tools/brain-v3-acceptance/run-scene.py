@@ -116,6 +116,8 @@ ACT_TURNS = os.path.join(SCENE_FILES, "act-turns.thought.json")
 THOUGHT_FEELINGS = os.path.join(SCENE_FILES, "thought-feelings.thought.json")
 THOUGHT_FEELING_ACTS = os.path.join(SCENE_FILES, "thought-feeling-acts.thought.json")
 THOUGHT_REPLY = os.path.join(SCENE_FILES, "thought-reply.model.json")
+WARNING_TALKED_INTO = ("--brain", "--lamp-speaks", "--thought-script", os.path.join(SCENE_FILES, "thought-gave-way.thought.json"),
+                       "--mind-script", os.path.join(SCENE_FILES, "warning-talked-into.model.json"))
 THOUGHT_GAVE_WAY = ("--brain", "--thought-script", os.path.join(SCENE_FILES, "thought-gave-way.thought.json"),
                     "--mind-script", os.path.join(SCENE_FILES, "thought-gave-way.model.json"))
 THOUGHT_WAITED = ("--brain", "--thought-script", os.path.join(SCENE_FILES, "thought-waited.thought.json"),
@@ -167,6 +169,7 @@ THOUGHT_TOOLS = os.path.join(SCENE_FILES, "thought-tools.thought.json")
 THOUGHT_LOOK_STAYS = os.path.join(SCENE_FILES, "thought-look-stays.thought.json")
 COME_BACK = LOOP + ("--mind-script", os.path.join(SCENE_FILES, "come-back.model.json"),
              "--thought-script", os.path.join(SCENE_FILES, "come-back.thought.json"))
+COME_AND_GO = LOOP + ("--thought-script", os.path.join(SCENE_FILES, "come-and-go.thought.json"))
 COME_BACK_TOLD = LOOP + ("--mind-script", os.path.join(SCENE_FILES, "come-back-told.model.json"),
                          "--thought-script", os.path.join(SCENE_FILES, "come-back-told.thought.json"))
 ONCE_MUSIC = LOOP + ("--mind-script", os.path.join(SCENE_FILES, "once-music.model.json"),
@@ -226,6 +229,7 @@ ASKED_MIND = os.path.join(SCENE_FILES, "asked-from-then-on.model.json")
 SEAM_FOLD_THOUGHT = os.path.join(SCENE_FILES, "seam-stand-fold.thought.json")
 SEAM_FOLD_MIND = os.path.join(SCENE_FILES, "seam-stand-fold.model.json")
 SEAM_OFFER_THOUGHT = os.path.join(SCENE_FILES, "seam-offer-yes.thought.json")
+SEAM_ANEW_MIND = os.path.join(SCENE_FILES, "seam-mind-anew.model.json")
 SEAM_OFFER_MIND = os.path.join(SCENE_FILES, "seam-offer-yes.model.json")
 SEAM_ENDS_THOUGHT = os.path.join(SCENE_FILES, "seam-asks-end.thought.json")
 SEAM_ENDS_MIND = os.path.join(SCENE_FILES, "seam-asks-end.model.json")
@@ -331,6 +335,7 @@ SCENES = {
                         run=("--brain", "--thought-script", REPEAT_QUIET, "--mind-script", REPEAT_LONG)),
     "seam-looks-line": dict(file="seam-looks-line.scene", at="10:00", speed=1,
                             run=LOOP + ("--thought-script", SEAM_LOOKS_THOUGHT)),
+    "come-and-go": dict(file="come-and-go.scene", at="10:00", speed=1, run=COME_AND_GO),
     "come-back": dict(file="come-back.scene", at="10:00", speed=1, owner="Ana", run=COME_BACK),
     "come-back-told": dict(file="come-back-told.scene", at="10:00", speed=1, owner="Ana", run=COME_BACK_TOLD),
     "once-back": dict(file="once-back.scene", at="10:00", speed=1, owner="Ana", run=COME_BACK_TOLD),
@@ -471,6 +476,8 @@ SCENES = {
     "seam-record": dict(file="seam-record.scene", at="10:00", speed=1, record=True,
                         run=LOOP + ("--mind-script", SEAM_ENDS_MIND, "--thought-script", SEAM_ENDS_THOUGHT)),
     # Work the lamp offers by itself waits for his yes, and starts on it (contract 0.109).
+    "seam-mind-anew": dict(file="seam-mind-anew.scene", at="10:00", speed=1,
+                           run=("--brain", "--tasks", "--mind-script", SEAM_ANEW_MIND, "--thought-script", SEAM_OFFER_THOUGHT)),
     "seam-offer-yes": dict(file="seam-offer-yes.scene", at="10:00", speed=1,
                            run=("--brain", "--tasks", "--mind-script", SEAM_OFFER_MIND, "--thought-script", SEAM_OFFER_THOUGHT)),
     "seam-asks-end": dict(file="seam-asks-end.scene", at="10:00", speed=1,
@@ -621,6 +628,7 @@ SCENES = {
     "door-phone": dict(file="door-phone.scene", at="10:00", speed=1,
                        run=(*LOOP, "--settings", "--lamp-speaks", "--mind-script", os.path.join(SCENE_FILES, "door-phone.model.json"),
                             "--thought-script", os.path.join(SCENE_FILES, "door-said.thought.json"))),
+    "warning-talked-into": dict(file="warning-talked-into.scene", at="10:00", speed=1, run=WARNING_TALKED_INTO),
     "thought-gave-way": dict(file="thought-gave-way.scene", at="10:00", speed=1, run=THOUGHT_GAVE_WAY),
     "thought-waited": dict(file="thought-waited.scene", at="10:00", speed=1, run=THOUGHT_WAITED),
     "thought-reply-over": dict(file="thought-reply-over.scene", at="10:00", speed=1,

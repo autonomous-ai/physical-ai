@@ -1,0 +1,167 @@
+# Each field of world/state, a line each: field, part, who says it (topics, or - and words), how often it changed in an hour, what it is.
+# The hour is 31 December 2026, 13:30 to 14:30, one lamp at a desk; . is a field that hour didn't have. world_fields.py makes os/docs/world-fields.md of it.
+people_in_view	now	humans/faces/tracked	684	Faces in view now
+known_in_view	now	humans/familiar	1	Of them, how many the eyes recognise: 0 or 1, never who
+facing_lamp	now	humans/faces/tracked	494	Faces in view turned to the lamp
+someone_talking	now	hearing/line ears/classes	795	A person's line is being heard now, or ended within the last 2 s
+talking_to	now	hearing/line call/verdict	124	`lamp`, `each_other` or `unknown`: whom the newest line was for
+voices_recent	now	hearing/line call/verdict	18	1 if somebody said a line aloud in the last 60 s, else 0
+lamp_last_spoke_ms_ago	now	speaker/played voice/line voice/state	35710	How long ago the lamp's newest words ended
+lamp_last_spoke_kind	now	voice/line	3	What its last words were: an answer, a reminder, something else
+conversation_open	now	voice/state hearing/turn call/verdict	27	A turn is under way, the 20 s window after the lamp's words is open, or a call was let out within its 15 s carry
+window_left_ms	now	voice/state speaker/played	683	What is left of the 20 s in which it listens on after its own words
+tasks_running	now	tasks/status	1	Agent tasks working, starting or installing now
+privacy	now	gate/senses	1	The slide: `open`, `closed`, or `unknown`
+muted	now	gate/muted	1	Asleep or muted
+quiet_hours	now	-the owner's quiet hours in the app	1	Inside the owner's quiet hours
+room	now	hearing/line call/verdict	12	`quiet`, `busy` or `unknown`: whether people talk who don't mean the lamp
+at_ms	now	-pai-world	35817	When this was put together
+seq	now	-pai-world	35817	The number of this message since `pai-world` began
+people	now	humans/faces/tracked humans/familiar hearing/line	2623	Who is in view, four at most: how sure, how they sit, whether they look here
+here.someone	now	room/presence hearing/line call/verdict controls/touch controls/touch_state controls/pet humans/bodies/tracked	11	Whether somebody is at the lamp. Not whether the room is empty
+here.since_us	now	room/presence hearing/line call/verdict controls/touch controls/touch_state controls/pet humans/bodies/tracked	11	Since when that has been so
+here.nobody_since_us	now	room/presence hearing/line call/verdict controls/touch controls/touch_state controls/pet humans/bodies/tracked	10	While somebody is here: since when nobody had been before they came
+here.unwatched	now	room/presence hearing/line call/verdict controls/touch controls/touch_state controls/pet humans/bodies/tracked	.	Somebody is here, and the eyes can't look
+here.heard_us	now	room/presence hearing/line call/verdict controls/touch controls/touch_state controls/pet humans/bodies/tracked	4	They are here by their voice alone: when it was last heard
+here.felt_us	now	room/presence hearing/line call/verdict controls/touch controls/touch_state controls/pet humans/bodies/tracked	.	They are here by a hand alone: when it was last felt
+here.looked_us	now	room/presence hearing/line call/verdict controls/touch controls/touch_state controls/pet humans/bodies/tracked	.	They are here by the lamp's own look alone: when that was
+here.unseen_since_us	now	room/presence hearing/line call/verdict controls/touch controls/touch_state controls/pet humans/bodies/tracked	180	Nobody in view: since when
+here.last_sign_us	now	room/presence hearing/line call/verdict controls/touch controls/touch_state controls/pet humans/bodies/tracked	180	Nobody in view: the last sign of somebody
+here.last_heard_us	now	room/presence hearing/line call/verdict controls/touch controls/touch_state controls/pet humans/bodies/tracked	176	Nobody in view: when somebody was last heard
+here.seen_empty	now	room/presence hearing/line call/verdict controls/touch controls/touch_state controls/pet humans/bodies/tracked	6	The eyes have looked at the place, and nobody is there
+turn.state	now	hearing/turn	2961	Somebody says a line: `speaking`, `pausing`, `resumed`, `goes_on`
+turn.since_us	now	hearing/turn	2965	Since when
+turn.of_a_talk	now	hearing/turn	39	The line is part of a talk with the lamp
+turn.talk_without_it	now	hearing/turn	41	A talk with the lamp is open without this line, too
+self.doing	now	voice/state act/progress body/gesture	350	The acts under way
+self.last	now	act/progress act/turns	247	Its last 8 acts and how each ended
+self.passed	now	act/progress	302	The last 8 asks that never began, each with why
+self.mood	now	expression/state	58	How it feels
+self.health	now	robot/health	14	Its health, as a short code (`ok`, `hot`)
+self.unwell	now	robot/health	71	Each part that isn't well, the worst first
+self.posture	now	body/posture	7940	How it stands, since when, and whether somebody asked for it
+self.waiting	now	voice/state	17	What it has yet to say or do
+self.hand	now	body/hand	12	Whether a hand pushes the body, and since when
+self.motors	now	body/motors	1359	How warm its motors are
+self.light	now	light/show light/drawn light/state	175	The light it shows, and whose it is
+self.sign	now	light/sign	72	The sign the ring shows over that light now, by the word of the program that draws it
+self.timers	today	schedule/next	1	The timers and reminders to come
+self.tasks	today	tasks/progress	.	The work begun since the start: how it stands, who asked for it
+self.meeting	now	setup/meeting	.	What a new lamp hasn't met yet
+self.ready	now	gate/senses hearing/heard hearing/turn talk/state voice/state	10	It hears, knows its name, understands and speaks
+self.ready_us	now	gate/senses	1	When it was ready for the first time since its ears were last opened, on this boot's clock
+self.first_start	now	gate/senses hearing/heard hearing/turn update/status	.	What is true now during setup's first meeting
+self.sign_in	now	tasks/sign_in	.	How far signing in a person's computer has come
+self.signed_out_since_us	now	account/state	.	Since when the lamp's own account has been signed out
+touch.kind	now	controls/touch controls/pet controls/gesture	.	The newest touch: which kind
+touch.ms_ago	now	controls/touch controls/pet controls/gesture	.	How long ago
+touch.source	now	controls/touch controls/pet controls/gesture	.	Where
+touch.patted	now	controls/touch controls/pet controls/gesture	.	The hand went to and fro over the head
+air.feel	now	air/state	712	How the air feels, in a word
+air.co2_ppm	now	air/state	712	CO2
+air.pm2_5_ug_m3	now	air/state	712	Fine dust
+air.dust	now	air/state	712	How much dust, in a word
+air.pm2_5_times_dust_mark	now	air/state	712	How many times the mark for dust
+air.inside_warm_lamp_base_celsius	now	air/state	712	The warmth inside the lamp's own base, not the room's
+air.inside_warm_lamp_base_humidity_percent	now	air/state	712	The humidity inside the lamp's own base, not the room's
+air.since_us	now	air/state	712	Since when it has felt so
+air.stuffy_since_us	now	air/state	712	Since when it has been stuffy
+air_unavailable	now	air/state	.	Why there is no reading of the air
+hold	now	gate/hold	4	What keeps it still now: a stop, a hand, being asked to wait
+focus	now	attention/focus	376	What it attends to
+heard.laughed_ms_ago	now	hearing/line ears/classes	1968	How long ago somebody laughed
+heard.music_playing_s	now	hearing/line ears/classes	.	For how many seconds music has been playing
+heard.music_stopped_ms_ago	now	hearing/line ears/classes	.	How long ago music stopped
+heard.music_style_guess_best_first	now	hearing/line ears/classes	.	What kind of music it may be
+heard.spoke_ms_ago	now	hearing/line ears/classes	35776	How long ago somebody last spoke, to the lamp or not
+heard.called_ms_ago	now	hearing/line ears/classes	35817	How long ago it last heard its name
+seen.raised_hand_ms_ago	now	humans/gestures humans/faces/tracked	.	How long ago somebody raised a hand
+seen.face_ms_ago	now	humans/gestures humans/faces/tracked	24707	How long ago a face was last in view
+seen.face_at	now	humans/gestures humans/faces/tracked	587	Where in the picture that was
+seen.light	now	humans/gestures humans/faces/tracked	3	Whether what it sees is dark
+news	now	-pai-world, from what changed	3838	What changed lately, in one line of `pai-world`'s own words
+watching_s	now	room/presence	3600	For how many seconds the eyes have looked without a stop
+zone	me	setup/zone	.	The time zone it is in
+signals.listening	now	gate/senses	9	Whether it can make out sounds in the room now
+signals.faces	now	humans/faces/tracked	8664	The eyes' newest look, one with nobody in it too
+signals.body	now	humans/bodies/tracked	6670	The surest body in view
+signals.turn	now	hearing/turn	4019	The line being said, and the newest one once it ended
+signals.line	now	hearing/line	3378	The line being said, with its words so far, so that the mind can begin on it
+signals.name	now	name/heard	143	The newest time it heard its name, and how sure
+signals.verdict	now	call/verdict	1178	`pai-mind`'s newest word on a line, an early one too
+signals.open	now	call/open	.	A line begun now is for the lamp without its name
+signals.stop	now	act/request	.	Somebody asked it to stop
+signals.told_to_wait	now	gate/hold	.	The lamp was told to wait, and nobody has spoken to it or touched it since
+signals.stop_heard	now	stop/heard	4	`pai-stop`'s newest hearing
+signals.slide	now	controls/state	1	Absent while the controls say nothing of a slide
+signals.touch	now	controls/touch	.	The newest touch, whole
+signals.press	now	controls/gesture	.	The newest press of a button
+signals.held	now	controls/touch_state	.	Where a hand is on the lamp now
+signals.head	now	controls/touch_state	1	Whether a hand is on its head, also when none is
+signals.sudden	now	ears/sudden	7	The newest bang
+signals.due	now	schedule/due	.	The reminder that is due
+signals.told	now	schedule/due	.	Spoken deliveries from schedule/due, oldest first
+signals.mute	now	gate/muted	1	Who muted it, and until when
+signals.camera	now	gate/senses	1	The camera may be open now
+signals.eyes_shut	now	gate/senses	.	The reason for no view, when known
+signals.own_light	now	light/command	1	The light a person set (`light/command`), also while a feeling or a skill has the ring
+signals.sits_since_us	now	body/now	203	Since when the body sits at rest the way it sits now
+signals.arm_seat	now	body/now	.	Why the arm was laid down, and how it can rise again
+signals.desk	now	room/activity	73	What the face of whoever is at the lamp shows
+signals.stood_up	now	room/stood_up	6	Somebody stood up and left just now, and by which side of the picture (`room/stood_up`)
+signals.pat	now	controls/pet	.	A hand is patting the head now (`controls/pet`)
+signals.mind	now	mind/state	3860	What the mind last said of itself, whole
+signals.talk	now	talk/state	23	The line of a person's the lamp answers now
+signals.looking	now	talk/state	.	What the talk looks up on the web for somebody
+signals.in_need_us	now	talk/state	.	Somebody here is in need, since when
+signals.rang	now	schedule/due	.	The last complete scheduled call, on this boot's clock
+signals.stirred_us	now	humans/posture controls/touch_state	92	When the eyes or a hand last showed somebody stir
+signals.gone	now	humans/faces/tracked	626	Whose face has gone out of view, the newest first, four at most
+signals.waits_for	now	talk/state	8	What the talk waits for from somebody
+signals.keeps	now	talk/state	.	The answers of which the talk keeps the rest
+happened.task_faces	happened	tasks/progress	.	Which face said the line that gave it work
+happened.task_voices	happened	tasks/progress	.	Which voice said the line that gave it work
+happened.picture	happened	humans/faces/tracked	8532	When the newest picture was taken. Never the picture
+happened.n	happened	-pai-world	2004	The number of the last entry
+happened.entries	happened	hearing/line call/verdict voice/line act/progress	2217	What happened, each thing once, with its number and its words
+happened.forgot_us	happened	memory/forgot memory/forgot_one	1	The newest forget this list knows of
+signals.now.silent	now	-pai-world, by the bus's own word	.	Which topics nobody says any more. What comes from one of them is unknown, and no "no"
+signals.now.online	now	robot/online	.	Whether the lamp reaches the internet
+signals.now.paused	now	robot/pause	.	Whether it is paused
+signals.now.acts	now	act/now	.	What has the head, the voice and the skills, and what waits for them
+signals.now.tasks_hold	now	act/holds/tasks	.	What the lamp's work has asked for and holds
+signals.now.lease	now	body/lease	.	Who has the body
+signals.now.may_say	now	gate/may_say	.	What the lamp may say. Absent is nothing at all. Whoever speaks asks the gate itself
+signals.now.care	now	voice/care	.	The voice's care line and its hold
+signals.now.relay	now	relay/near	.	Which nearer addresses of the relay there are
+signals.now.saying	now	voice/saying	.	The newest pieces of what it says aloud. One of a private read has no words here
+signals.now.words	now	hearing/word	.	The newest readings of a sound that may have been a stop
+signals.now.head_sent	now	body/gaze_command	.	Where the head was last sent, and when
+signals.now.head	now	body/joint_states	.	Whether the camera's aim turns, and since when
+signals.now.arm	now	body/joint_states	.	Whether the arm moves so that somebody sees it, and since when
+happened.taken_back	happened	-pai-world	.	The numbers of entries that were told and aren't so any more
+self.tasks_from	today	tasks/progress	.	Whose numbers the work's are, and which run of the tasks part said so
+signals.now.light_kept	now	light/state	.	The light a person set last, whoever has the ring now
+signals.now.most_light_asked_ms	now	light/show	.	When somebody last asked for the most light
+signals.now.meeting	now	setup/meeting	.	What a new lamp has met and hasn't, whole, also once all of it is met
+signals.now.air	now	air/state	.	The reading of the air, whole
+signals.now.asleep	now	expression/state	.	Whether it is asleep
+signals.now.room	now	look/at	.	Which part of the room it looked at last, and when
+signals.steps	now	hearing/line hearing/turn hearing/heard voice/state	.	Each step of what the hearing and the voice said, for whoever has to miss none
+signals.voice	now	voice/now	.	The answer it is at: whether it is still owed, stands still, and how much of it was heard
+signals.schedule	now	schedule/due	.	Whether the schedule runs, how many wait in it, and which skill is due
+happened.unheard	happened	voice/line act/progress	.	What it was to say and nobody heard to its end. No part of what happened
+parts.run_us	now	-pai-world	.	When this pai-world began: begun anew it counts from 1 again
+parts.forgot_us	now	-pai-world	.	The newest forget it knows of
+parts.n	now	-pai-world	.	The number of each part as it is now. Whoever holds another one asks for it
+signals.now.body	now	body/now	.	What the body does at this moment, whole
+signals.now.picture	now	-pai-world, by the eyes' word	.	When the newest picture was taken and where to ask for it. Never the picture
+me/character	me	setup/character	.	How somebody wrote that they would like it to be
+me/energy	me	character/energy	.	How lively it is, 1 to 5, and whether its owner chose that
+me/language	me	setup/language	.	Its owner's language
+me/voice	me	setup/voice	.	The voice it speaks in
+me/zone	me	setup/zone	.	The time zone a person gave it
+me/place	me	setup/place	.	The area it stands in, by a person's word
+room/n	room	-pai-world	.	This part's number: it rises when something in it changes
+room/places	room	look/at	.	The directions it has looked in, and when
+room/things	room	look/found	.	The things its looks have found new, gone, moved or changed. A model said so, and it may be wrong
