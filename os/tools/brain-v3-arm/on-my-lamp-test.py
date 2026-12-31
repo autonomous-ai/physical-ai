@@ -599,6 +599,29 @@ class Home(unittest.TestCase):
             lamp.supervised("back")
         self.assertEqual(out.getvalue(), "The arm is still starting, stay clear.\nReturned.\n")
 
+    def test_back_runs_the_code_sent_now_not_the_copy_laid_at_arm_time(self):
+        home = lamp.TRIAL / "home"
+        home.mkdir(parents=True)
+        (home / "lamp_side.py").write_text("old copy")
+        (home / "lamp_side.py").chmod(0o640)
+        code = (Path(__file__).parent / "lamp_side.py").read_text()
+        seen = []
+        def popen(command):
+            seen.append((home / "lamp_side.py").read_text())
+            worker = unittest.mock.MagicMock()
+            worker.__enter__.return_value.returncode = 0
+            return worker
+        with patch.object(lamp, "LOGS", self.root / "logs"), patch.object(subprocess, "Popen", side_effect=popen), \
+                patch.object(sys, "orig_argv", ["python3", "-IBc", code, "back"]), \
+                contextlib.redirect_stdout(io.StringIO()) as out:
+            lamp.supervised("back")
+            lamp.supervised("back")
+        self.assertEqual(seen, [code, code])
+        self.assertEqual((home / "lamp_side.py").stat().st_mode & 0o777, 0o640)
+        kept = list(home.glob("lamp_side.py.*"))
+        self.assertEqual([p.read_text() for p in kept], ["old copy"])
+        self.assertIn(hashlib.sha256(b"old copy").hexdigest(), out.getvalue())
+
     def test_unsettled_arm_never_reported_as_stopped(self):
         with patch.object(lamp, "prop", side_effect=["loaded", "activating"]), \
                 self.assertRaisesRegex(SystemExit, "Keep clear"):
