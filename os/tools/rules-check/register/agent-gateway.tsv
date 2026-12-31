@@ -1,2 +1,3 @@
 agent-gateway/hermes.rs PICTURES	plumbing	where Hermes keeps the pictures its tools gave it: its own two folder names
 agent-gateway/hermes/sessions.rs PAGE	plumbing	how many of a conversation's messages one read asks for; every one is read
+agent-gateway/process.rs OPEN_UP_DEPTH	plumbing	how deep the owner's forget opens up a turn's read-only folders (open_up): 128 levels, two descriptors each, bounded under pai-tasks' open-file limit
