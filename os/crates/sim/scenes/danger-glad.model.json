@@ -16,6 +16,13 @@
       "say": "yes"
     },
     {
+      "first": "Is the lamp telling somebody of that same danger?",
+      "again": true,
+      "first_ms": 300,
+      "every_ms": 5,
+      "say": "yes"
+    },
+    {
       "when": "What you thought would go with it: [happy_wiggle]",
       "again": true,
       "first_ms": 400,
