@@ -29561,6 +29561,61 @@ async fn a_danger_does_not_wait_for_the_end_of_their_call_or_of_its_own_answer()
     }
 }
 
+/// The lamp has spoken since the thought began, and the model would take whatever it wishes for done by that. A remark ends there. What
+/// its eyes saw of a danger isn't held against those words at all: it is said, as a warning.
+#[tokio::test]
+async fn a_danger_its_eyes_saw_is_never_taken_for_said_already() {
+    #[derive(Default)]
+    struct TakesItForDone(Mutex<Vec<&'static str>>);
+    impl model::Model for TakesItForDone {
+        fn ask(&self, ask: model::Ask) -> mpsc::Receiver<model::Piece> {
+            self.0.lock().unwrap().push(ask.what);
+            let question = ask.messages[0]["content"].as_str().unwrap();
+            let answer = match ask.what {
+                "a moment's words" => "The curtain!",
+                _ if question == include_str!("same_again.md").trim_end() => "none",
+                _ => "yes",
+            };
+            let (tx, rx) = mpsc::channel(2);
+            tx.try_send(model::Piece::Text(answer.to_owned())).unwrap();
+            tx.try_send(model::Piece::Done).unwrap();
+            rx
+        }
+    }
+    for saw in [true, false] {
+        let model = Arc::new(TakesItForDone::default());
+        let stage = Arc::new(Stage {
+            says_end: Some(Went::Did),
+            ..Stage::default()
+        });
+        let mind = Mind::new(
+            model.clone(),
+            Arc::new(SaidEnough),
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        let args = match saw {
+            true => {
+                json!({(pai_msgs::MindTalk::HURTS): "Somebody would be hurt by it badly: Ana."})
+            }
+            false => json!({}),
+        };
+        let talk = json!({"id": "s-7-1", "what": "warn Ana of the curtain", "args": args});
+        let mut talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
+        talk.chosen_us = Some(clock::now_us() - 20_000_000);
+        let by = std::time::Instant::now() + Duration::from_secs(3);
+        let decision = mind.talk_by(talk, by, |_| {}).await;
+        assert_eq!(decision.said, saw, "{:?}", decision.quiet);
+        let asked = model.0.lock().unwrap().contains(&"whether it did it");
+        assert_eq!(asked, !saw);
+        if saw {
+            assert_eq!(*stage.said_warns.lock().unwrap(), [true]);
+        } else {
+            assert_eq!(decision.quiet.as_deref(), Some(moment::quiet::ALREADY_SAID));
+        }
+    }
+}
+
 /// They had just said something to the lamp as the thinking wished to warn them, and the talk has that line. What its eyes saw is no
 /// answer to it: a danger goes on by itself, as a warning, also when nobody can tell. A wish that is none is the talk's, as before, and
 /// so is each one its eyes had no part in, of which nobody asks.
