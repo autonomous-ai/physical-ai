@@ -1094,9 +1094,16 @@ fn on_a_scenes_clock_the_mark_has_the_scenes_time() {
     let mut heard = (clock.bus(&root.0).unwrap())
         .subscribe_typed(MemoryPages::TOPIC, "test", MemoryPages::TYPE)
         .unwrap();
+    // The thinking asks memory on the host's clock, and hears there that a page changed. On Linux its bus knows the host's boot.
+    let host = Bus::new(&root.0).unwrap().boot_id(Some("host"));
+    let mut on_the_hosts = host
+        .subscribe_typed(MemoryPages::TOPIC, "asks", MemoryPages::TYPE)
+        .unwrap();
     let stop = Arc::new(AtomicBool::new(false));
     let telling = tell(&clock, &root.0, pages, Arc::clone(&stop), |_| {}).unwrap();
     let message = heard.recv(Duration::from_secs(5)).unwrap().expect("told");
+    let host_has = on_the_hosts.recv(Duration::from_secs(3)).unwrap();
+    assert!(host_has.is_some(), "nobody on the host's clock hears it");
     assert_eq!(message.header.at_us, 7_000_000);
     assert_eq!(message.parse::<MemoryPages>().unwrap().at_us, 7_000_000);
     assert!(!message.expired);
