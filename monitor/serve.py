@@ -493,7 +493,7 @@ HUB = None
 MEDIA = None            # media.Media: the pictures, the sound's level and the words (/media, media.py)
 # Every file the page is made of; nothing else of this folder is served
 PAGE = {"/": ("page.html", "text/html"), "/page.css": ("page.css", "text/css")}
-PAGE.update({"/" + n: (n, "text/javascript") for n in ("moments.js", "page.js", "record.js", "sections.js", "media.js")})
+PAGE.update({"/" + n: (n, "text/javascript") for n in ("moments.js", "sources.js", "sent.js", "page.js", "input.js", "record.js", "sections.js", "media.js")})
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
