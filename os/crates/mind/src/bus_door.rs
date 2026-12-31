@@ -1911,13 +1911,16 @@ impl Senses for BusSenses {
     /// By the world ([`crate::parts_had`]); from memory itself while that can't say, as of somebody first heard.
     fn remembered(&self, person: Option<&str>) -> Remembered {
         use pai_msgs::memory_page::{SERVICE, TYPE};
-        if let Some(parts) = &self.parts {
-            let had = Remembered::by_world(parts, person);
-            parts.taken("memory's pages", had.is_some());
-            if let Some(had) = had {
-                return had;
-            }
-        }
+        let by_world = self.parts.as_ref().map(|parts| {
+            let (had, all) = Remembered::by_world(parts, person);
+            parts.taken("memory's pages", all);
+            (had, all)
+        });
+        let had = match by_world {
+            Some((had, true)) => return had,
+            Some((had, false)) => had,
+            None => Remembered::default(),
+        };
         let told = lent(
             &self.told,
             || self.memory(SERVICE, TYPE),
@@ -1927,12 +1930,11 @@ impl Senses for BusSenses {
             },
         );
         let told = told.and_then(|reply| serde_json::from_value(reply.ok()?).ok());
-        told.map_or_else(Remembered::default, |told: pai_msgs::MemoryTold| {
-            Remembered {
-                week: Some(told.week),
-                person: told.person,
-                today: Some(told.today),
-            }
+        // Memory is away or busy: what the world has of it is told all the same.
+        told.map_or(had, |told: pai_msgs::MemoryTold| Remembered {
+            week: Some(told.week),
+            person: told.person,
+            today: Some(told.today),
         })
     }
 }
