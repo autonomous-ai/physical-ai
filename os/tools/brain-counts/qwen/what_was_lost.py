@@ -2,6 +2,7 @@
 """`ea54af3ce1` begins no thought for a place that the lamp's own act has turned its head to. "Fewer calls with zero loss" (the product owner, 31 December, 14:01): which thoughts of an hour would it have left out, and did one of them have something that no other had?
 
     what_was_lost.py RECORD --from "2026-12-31 13:30" --to "2026-12-31 14:30" --out FILE --bus FILE...      act/now act/progress
+    what_was_lost.py ... --rule beside          the same of another rule, below; wants body/joint_states too
     what_was_lost.py --test
 
 **Left out,** by the rule as the program has it: begun by "a place", whose picture was taken while an act of the thinking's or of a skill's had the head by `act/now`, or up to 10 s behind it; not one that somebody had asked for, nor one that turns it to somebody; and nothing else had begun a thought since that act ended.
@@ -12,10 +13,14 @@ One whose look can't be found is told apart, and counts as left out.
 2. **Only moved itself:** told, and not counted: to turn on is what the rule is there to end.
 3. **Seen and understood:** no script can say it. FILE has each of them for a reader: what the thought saw and thought, what the small look at that very picture said, *which is asked with the rule as well and told with the next thought*, and what every other thought within ten seconds and the next one saw. **It has what people said and did: it stays beside the record, and only the reader's number goes to anybody.**
 
+**`--rule beside`,** a rule nobody has built: of what the first one leaves, the thoughts whose picture lies 5 to 10 % beside a place it had looked at within ten minutes. *This morning 11 of 14 (`whose_new_place.py`).* The older picture would be laid under the newer, the look be asked what is new, and a thought begin if something is.
+So here a yes says that the look has to find just this, and no call says yet whether it does.
+
 **The bar, set before any run (the PM and Quiet 2, 31 December, 14:10): 0 done, and 0 seen or understood by the reader.** One is too many."""
 import collections, json, pathlib, re, sys, tempfile  # noqa: E401
 
 import what_it_sees as sees
+import whose_new_place as whose
 from what_it_sees import with_me
 from whose_new_place import real_talk
 
@@ -100,6 +105,21 @@ def left_out(thoughts, looks, spans):
 
 
 
+def beside(thoughts, looks, spans, files):
+    """The same, for the rule that nobody has built."""
+    _, times, poses = whose.read(files, set())
+    gone, out = {one["id"] for one, _ in left_out(thoughts, looks, spans)}, []
+    for one in thoughts:
+        its = [look for look in looks if look["new"] == "never seen" and one["at"] - LOOKED_MS <= look["taken"] <= one["at"]]
+        if one["new"] != "a place" or one["id"] in gone or not its:
+            continue
+        now = whose.pose_at(times, poses, its[-1]["taken"])
+        known = [pose for pose in (whose.pose_at(times, poses, look["taken"]) for look in looks if its[-1]["taken"] - whose.KNOWN_MS <= look["taken"] < its[-1]["taken"]) if pose]
+        if now and known and 0.05 <= min(whose.moved(pose, now) for pose in known) < 0.10:
+            out.append((one, its[-1]))
+    return out
+
+
 def judge(out, thoughts, ends):
     """[(the thought, its look, [(act, was it carried out)] that nobody else had, whether it only moved)]"""
     found = []
@@ -163,6 +183,10 @@ def test():
         file.write_text("\n".join(json.dumps({"t": topic, "at": at * 1_000, "b": body}) for at, topic, body in sorted(bus, key=lambda row: row[0])))
         thoughts, looks = the_thoughts(folder)
         spans, ends = held([str(file)])
+        # The head stood a little beside where it had looked at 401 s as it looked at 515, and nowhere near it at 301.
+        turned = {101: 9, 209: 8, 301: 7, 401: 0, 515: 0.07, 607: 5, 755: 4, 904: 3}
+        file.write_text(file.read_text() + "\n" + "\n".join(json.dumps({"t": "body/joint_states", "at": at * 1_000, "b": {"name": list(whose.NAMES), "position": [by * whose.WIDE, 0, 0, 0, 0]}}) for at, by in turned.items()))
+        assert [one["at"] // 1_000 for one, _ in beside(thoughts, looks, spans, [str(file)])] == [516]
     out = left_out(thoughts, looks, spans)
     assert [one["at"] // 1_000 for one, _ in out] == [102, 210, 756, 905], [one["at"] for one, _ in out]
     found = judge(out, thoughts, ends)
@@ -181,11 +205,17 @@ def main():
         raise SystemExit(__doc__)
     since, until = sees.clock("--from", None), sees.clock("--to", None)
     thoughts, looks = the_thoughts(sys.argv[1])
-    spans, ends = held(sys.argv[sys.argv.index("--bus") + 1:])
+    rule = sys.argv[sys.argv.index("--rule") + 1] if "--rule" in sys.argv else "own"
+    files = sys.argv[sys.argv.index("--bus") + 1:]
+    files = files[:next((n for n, one in enumerate(files) if one.startswith("--")), len(files))]
+    if rule not in ("own", "beside"):
+        raise SystemExit(f"no such rule: {rule}")
+    spans, ends = held(files)
     if not spans:
         raise SystemExit("NO RESULT: no act of its own with the head on act/now")
     inside = [one for one in thoughts if since <= one["at"] < until]
-    found = [one for one in judge(left_out(thoughts, looks, spans), thoughts, ends) if since <= one[0]["at"] < until]
+    print(f"The rule: {rule}")
+    found = [one for one in judge(left_out(thoughts, looks, spans) if rule == "own" else beside(thoughts, looks, spans, files), thoughts, ends) if since <= one[0]["at"] < until]
     pathlib.Path(sys.argv[sys.argv.index("--out") + 1]).write_text(for_a_reader(found, thoughts), encoding="utf-8")
     tell(found, len(inside), sum(one["new"] == "a place" for one in inside))
 
