@@ -1,0 +1,19 @@
+a0171abce8, what_began.py, 31 Dec 9:45 to 10:45, build 9e87092e1f
+
+| what began it | thoughts | somebody there | did something | spoke | moved itself | did anything but move | by its own move |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| a place | 41 | 29 | 25 | 1 | 22 | 12 | 26 |
+| looked | 18 | 14 | 5 | 1 | 5 | 3 | 2 |
+| event | 10 | 6 | 7 | 2 | 6 | 7 | 5 |
+| their call | 4 | 0 | 4 | 0 | 4 | 1 | 0 |
+| first | 3 | 2 | 0 | 0 | 0 | 0 | 1 |
+| looks up | 3 | 0 | 3 | 0 | 3 | 0 | 0 |
+| a talk | 2 | 2 | 1 | 0 | 1 | 0 | 2 |
+| own | 2 | 2 | 1 | 1 | 0 | 1 | 1 |
+| their talk | 2 | 1 | 0 | 0 | 0 | 0 | 0 |
+| turned | 2 | 2 | 1 | 0 | 1 | 1 | 0 |
+| the air | 1 | False | False | False | False | False | False |
+| touch | 1 | True | True | False | True | True | False |
+| **all** | 89 | 59 | 48 | 5 | 43 | 26 | 37 |
+
+**"a place" began 41 of 89; 12 of them spoke or did anything but move itself: leave it. 26 came by its own move: IT GOES ROUND**

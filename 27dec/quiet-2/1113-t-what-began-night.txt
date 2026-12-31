@@ -1,0 +1,15 @@
+a0171abce8, what_began.py, 31 Dec 1:14 to 5:55
+
+| what began it | thoughts | somebody there | did something | spoke | moved itself | did anything but move | by its own move |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| looked | 149 | 91 | 51 | 5 | 47 | 24 | 33 |
+| event | 47 | 27 | 26 | 7 | 20 | 19 | 9 |
+| a talk | 36 | 30 | 10 | 0 | 8 | 4 | 11 |
+| a timer | 17 | 4 | 4 | 3 | 0 | 4 | 2 |
+| own | 14 | 13 | 8 | 3 | 7 | 7 | 9 |
+| looks up | 6 | 0 | 1 | 0 | 1 | 1 | 0 |
+| first | 5 | 1 | 1 | 1 | 1 | 1 | 1 |
+| their talk | 2 | 2 | 1 | 0 | 1 | 1 | 0 |
+| **all** | 276 | 168 | 102 | 19 | 85 | 61 | 65 |
+
+**"a place" began 0 of 276; 0 of them spoke or did anything but move itself: no verdict, too few. 0 came by its own move: no verdict, too few**

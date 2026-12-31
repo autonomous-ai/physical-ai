@@ -1,0 +1,17 @@
+a0171abce8, what_began.py, 31 Dec 8:52 to 9:33, films
+
+| what began it | thoughts | somebody there | did something | spoke | moved itself | did anything but move | by its own move |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| a place | 118 | 103 | 49 | 17 | 46 | 27 | 52 |
+| looked | 47 | 46 | 27 | 11 | 25 | 19 | 16 |
+| first | 45 | 36 | 4 | 1 | 3 | 2 | 14 |
+| event | 19 | 12 | 8 | 2 | 8 | 5 | 6 |
+| turned | 11 | 11 | 5 | 3 | 5 | 4 | 2 |
+| danger | 9 | 8 | 9 | 7 | 9 | 8 | 4 |
+| a look | 4 | 4 | 2 | 0 | 2 | 1 | 3 |
+| a talk | 2 | 1 | 1 | 0 | 1 | 1 | 0 |
+| own | 2 | 2 | 0 | 0 | 0 | 0 | 2 |
+| their talk | 1 | True | True | False | True | False | False |
+| **all** | 258 | 224 | 106 | 41 | 100 | 67 | 99 |
+
+**"a place" began 118 of 258; 27 of them spoke or did anything but move itself: WORTH A LOOK. 52 came by its own move: it doesn't go round**
