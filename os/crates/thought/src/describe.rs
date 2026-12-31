@@ -363,6 +363,8 @@ struct Running {
     somebody: bool,
     /// As [`Place::sight`].
     sight: Option<Sight>,
+    /// As [`Place::lit`].
+    lit: Shines,
     /// The one last written down of the same place, if it was shown that beside it.
     beside: Option<Beside>,
     /// Whether anything moved as it was taken, and when it was asked of.
@@ -395,6 +397,9 @@ struct Place {
     /// The last one the model gave an answer to, small and grey: what it said of that holds until the place shows something else. None if that
     /// couldn't be read, and then each is asked of.
     answered: Option<Grey>,
+    /// How the lamp stood at that one, and the light of its own that was on it: for the day's record alone ([`Describer::what_differs`]).
+    stood: Option<Pose>,
+    lit: Shines,
     who: Who,
     /// Whether anybody was in it at all, also by their body alone, whom `who` doesn't know.
     somebody: bool,
@@ -442,6 +447,38 @@ impl Near {
     /// Whether the desk had been seen empty before.
     fn was_empty(self) -> bool {
         matches!(self, Self::Nobody | Self::Maybe { was_empty: true })
+    }
+}
+
+/// What the lamp's ring shows by the world's word: its light, how that moves, and the sign over it.
+#[derive(Clone, Default, PartialEq)]
+struct Shines {
+    light: Value,
+    pattern: Value,
+    sign: Value,
+    /// What it feels breathes in a light that it chose, and the world tells that light as chosen, with no pattern (contract 0.459).
+    feels: bool,
+}
+
+impl Shines {
+    fn of(world: &Value) -> Self {
+        let lamp = &world["self"];
+        let light = &lamp["light"];
+        Self {
+            light: json!([light["on"], light["colour"], light["level"]]),
+            pattern: light["pattern"].clone(),
+            sign: json!([lamp["sign"]["what"], lamp["sign"]["looks"]]),
+            feels: light["whose"] == "lamp" && !lamp["mood"]["felt"].is_null(),
+        }
+    }
+
+    /// Whether it lies on the room as `was` did. A light that breathes never does, though it is called the same.
+    fn is_as(&self, was: &Self) -> bool {
+        let moves = &self.sign[1]["moves"];
+        self == was
+            && self.pattern.is_null()
+            && !self.feels
+            && (moves.is_null() || moves == "still")
     }
 }
 
@@ -578,6 +615,8 @@ pub struct Describer {
     newest: Option<Frame>,
     /// The look just asked, when its pictures were taken, and whether it was for a face that had turned, until it is written into the day's record ([`Self::newly_asked`]).
     asked: Option<(Ask, Vec<u64>, bool)>,
+    /// The light of its own as the world last told it.
+    shines: Shines,
     /// What was another in it than at the last look there ([`Self::what_differs`]).
     differed: Vec<String>,
     /// The look just asked has no older picture of its place beside it: when its picture was taken, and how the lamp stood ([`Self::meets_a_place`]); and the same once it is written down.
@@ -614,6 +653,7 @@ impl Describer {
             held: None,
             newest: None,
             asked: None,
+            shines: Shines::default(),
             differed: Vec::new(),
             meets: None,
             met: None,
@@ -666,6 +706,7 @@ impl Describer {
     ///
     /// Whether a look is wished for by that just now.
     pub fn turns(&mut self, view: &View, now_us: u64) -> bool {
+        self.shines = Shines::of(&view.world);
         let senses = Senses::look(self.senses.take(), view, now_us);
         let kept = self.places.iter_mut().map(|place| &mut place.sight);
         for sight in kept
@@ -785,6 +826,7 @@ impl Describer {
             who,
             somebody,
             sight: self.senses.as_ref().map(|senses| Sight::of(&senses.now)),
+            lit: self.shines.clone(),
             beside,
             // One that was kept for later isn't the newest: nobody knows it to be still.
             moving: held.is_some() || !self.views.is_still(),
@@ -1035,6 +1077,7 @@ impl Describer {
             who,
             somebody,
             sight,
+            lit,
             beside,
             moving,
             ..
@@ -1091,6 +1134,7 @@ impl Describer {
                 if let Some(place) = (self.places.iter_mut()).find(|one| one.frame.at_us == of_us) {
                     place.looked_us = frame.at_us;
                     place.answered = grey;
+                    (place.stood, place.lit) = (frame.pose, lit);
                     (place.near, place.near_us) = (near, near_us);
                 }
                 Ended::Same { of_ms, at_ms }
@@ -1137,6 +1181,8 @@ impl Describer {
                     still,
                     at_ms,
                     answered: grey,
+                    stood: pose,
+                    lit,
                     who,
                     somebody,
                     left: false,
