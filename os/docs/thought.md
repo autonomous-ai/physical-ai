@@ -66,19 +66,19 @@ in `/etc/pai/voice` belong to root, and it reads `/etc/pai/voice` read-only.
 through its private `memory/page` (contract 0.40): the owner's page (`{"page": "person", "who":
 "owner"}`), what was asked of the lamp from then on (`{"page": "asked"}`, contract 0.263: "don't talk
 to me unless I ask you", each line with whose it is), what each of them asked (`{"page": "asked_by_all"}`, below) and the newest earlier page (`{"page": "yesterday"}`), 500 ms each, taking the reply from
-`pai-memory.service` alone. The owner page supplies structured routines only. The opening includes
-what was asked and the newest earlier page, at its end. The page names its actual
+`pai-memory.service` alone. The owner page supplies structured routines only. The opening ends with
+the newest earlier page. The page names its actual
 weekday and date. Its age counts local calendar days, even across days with no pages. If the
 clock is unset or the date is no longer earlier, only the date is given. No memory, no
 answer or no page leaves a part out, and the stream starts without it. The journal says which
 parts it holds, never their words (`src/day.rs`).
 
-**What was asked of it stands in each moment too,** last, one line each and for as long as it is on the list:
+**What was asked of it stands in each moment, and there alone,** last, one line each and for as long as it is on the list:
 "What the person you live with asked of you at 14:10 on Saturday 26 December 2026, and it holds: Speak to them
 only when they ask you something." (`day::holds`, contract 0.419). After the last of them: "See whether what you are about to say or
 do, and what you noted, is something they asked for since, or goes by this." In the opening alone, thousands of
 words above, it was gone by: with "don't talk to me unless I ask you something" on the list, the lamp made ten
-remarks in an hour (27 Dec). The skill question has the lines too, without that sentence. It isn't kept with a
+remarks in an hour (27 Dec). So until 1 January 2027 it stood in both; now the opening says only how to take it, the same on every lamp (`day::HOW_TO_KEEP`), as it does how to hand on a named task (`handover::how_to_hand_on`), which was at the end of every moment. The skill question has the lines too, without that sentence. It isn't kept with a
 moment gone by. One asked for a time ends by the clock, any other when they take it back or let the lamp off, which
 is `pai-mind`'s to hear: asked to see it itself, the thinking spoke again in only 4 to 9 of 30 ("the quiet time is over").
 
@@ -819,8 +819,8 @@ of a page that didn't have their light yet (prints 3740 and 3760, #13165). Where
 An `act` names an act of the library (contract 0.197), as its file is called: `happy wiggle` is
 `happy_wiggle`, and so is `act happy wiggle`, the label written twice. How a person wrote in the app that they would like the lamp to be (`setup/character`,
 [0.375](contract/0.375.md)) stands behind the skills, and a change of it is in the next step. Right behind the record stands the list `pai-act` says on `act/library`, each name with what
-it shows, and a newer one is taken with no restart. **So the opening has first what is the same on every lamp, letter for letter, some 23,600 letters, and then what is this home's own** (`standing` in `main.rs`): its skills, how
-somebody would like it to be, what they asked of it, the newest earlier page. A server that answers a hundred lamps has the first part at hand whichever of them asks; until 1 January 2027 one wish of somebody's had it read 13,000 of these anew at each thought. The stream judges no name: `pai-act` refuses one it
+it shows, and a newer one is taken with no restart. **So the opening has first what is the same on every lamp, letter for letter, some 24,300 letters, and then what is this home's own** (`standing` in `main.rs`): its skills, how
+somebody would like it to be, the newest earlier page. A server that answers a hundred lamps has the first part at hand whichever of them asks; until that day one wish of somebody's had it read 13,000 of these anew at each thought. The stream judges no name: `pai-act` refuses one it
 lacks, `unknown_act`, and the next moment says so. Five words are the body's and no file's: `stand`,
 `fold`, `shift`, `glance` and `turn away`.
 

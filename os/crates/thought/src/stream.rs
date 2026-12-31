@@ -6564,9 +6564,6 @@ impl Stream {
         let images: Vec<&str> = urls.iter().map(String::as_str).collect();
         let mut moment = self.moment(cause, view, now_us, shown);
         let seen = crate::handover::Seen::at(view);
-        let mut how = String::new();
-        seen.instruction(&mut how);
-        moment.push_str(&how);
         let rang_us = self.unanswered(view, now_us);
         if let Some(at) = rang_us
             && let Some((_, when)) = &view.rang

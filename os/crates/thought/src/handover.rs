@@ -4,9 +4,17 @@ use crate::stream::View;
 use pai_msgs::{TaskAnswer, TaskHandover, memory_asked::TO_ITSELF, memory_page::One};
 use serde_json::Value;
 
+const CHOOSES: &str = "Choose then: summary for an answer to say in one or two sentences, verbatim to read it exactly, silent if the work itself is enough. Give only the numbers of wishes that apply to how to do this job. Keep names, private details and other wishes out.";
+
+/// How the thinking hands on a named task: the same at each moment and on every lamp, so it stands in the opening and in no moment.
+pub fn how_to_hand_on() -> String {
+    format!(
+        r#"For a named task choose the answer and wishes in its arguments, like {{"skill":"NAME","then":"summary","wishes":[]}}. {CHOOSES}"#
+    )
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Choices {
-    enabled: bool,
     language: Option<String>,
     // Only for rechecking the audience and routing an answer. Never in a prompt.
     person: Option<String>,
@@ -18,7 +26,6 @@ impl Choices {
     /// can apply in company without becoming material for the worker.
     pub fn install(view: &mut View, language: Option<String>, each: &[One], alone: Option<&str>) {
         let mut choices = Self {
-            enabled: true,
             language,
             ..Default::default()
         };
@@ -65,10 +72,6 @@ impl Choices {
         Self::install(view, language, &each, person);
     }
 
-    fn tell(&self, text: &mut String) {
-        text.push_str(" Choose then: summary for an answer to say in one or two sentences, verbatim to read it exactly, silent if the work itself is enough. Give only the numbers of wishes that apply to how to do this job. Keep names, private details and other wishes out.\n");
-    }
-
     // This other question never sees the step or its private instructions.
     fn public_wishes(&self, text: &mut String) {
         for (n, wish) in self.wishes.iter().enumerate() {
@@ -102,14 +105,6 @@ impl Seen {
         }
     }
 
-    pub fn instruction(&self, text: &mut String) {
-        if self.choices.enabled {
-            text.push_str(r#"
-For a named task choose the answer and wishes in its arguments, like {"skill":"NAME","then":"summary","wishes":[]}."#);
-            self.choices.tell(text);
-        }
-    }
-
     /// Only anonymous observations and eligible wishes, never the first prompt.
     pub fn occasion(&self, facts: &str) -> String {
         let mut text = format!(
@@ -124,7 +119,7 @@ For a named task choose the answer and wishes in its arguments, like {"skill":"N
             facts
         );
         text.push_str(r#"Return just one JSON object: {"goal":"what to do this time","because":"why now from the facts","then":"summary","wishes":[]}."#);
-        self.choices.tell(&mut text);
+        text.push_str(&format!(" {CHOOSES}\n"));
         self.choices.public_wishes(&mut text);
         text
     }
@@ -245,8 +240,11 @@ mod tests {
         wishes.insert(0, waits);
         Choices::example(&mut view, None, &wishes, Some("person-a"));
         let seen = Seen::at(&view);
-        let mut step = view.asked.join("\n");
-        seen.instruction(&mut step);
+        let step = view.asked.join("\n");
+        assert!(
+            how_to_hand_on()
+                .contains(r#"{"skill":"NAME","then":"summary","wishes":[]}. Choose then: "#)
+        );
         assert_eq!(step.matches("Keep it short").count(), 1);
         assert_eq!(step.matches("Wish 1:").count(), 1);
         assert!(!step.contains("Wish 2:") && !step.contains("Expired"));
