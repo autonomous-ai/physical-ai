@@ -255,6 +255,8 @@ struct Listed {
     told: Option<String>,
     pages: Option<Vec<String>>,
     on: Vec<pai_thought::fits::Skill>,
+    /// Each as the reply had it, to be held against the world (`parts_beside.rs`).
+    rows: Vec<pai_msgs::SkillListed>,
 }
 
 impl Listed {
@@ -268,6 +270,8 @@ impl Listed {
                 ..Self::default()
             };
         };
+        let all = (rows.iter()).filter_map(|row| serde_json::from_value(row.clone()).ok());
+        let all: Vec<pai_msgs::SkillListed> = all.collect();
         let (pages, lines): (Vec<_>, Vec<_>) = rows
             .iter()
             .filter(|row| row["page"] == true)
@@ -290,6 +294,7 @@ impl Listed {
             on,
             pages: Some(pages),
             told: Some(told),
+            rows: all,
         }
     }
 }
@@ -1962,7 +1967,7 @@ fn run(args: Args) -> Result<(), String> {
             let in_view = pai_thought::people::in_view(&view.world);
             learned.follow(&view.world, memory_pages);
             people.follow(&in_view, memory_pages.is_some()).await;
-            // Between a forget and memory's next word neither side has the newest: nothing is held then.
+            // While memory's pages are being asked for anew neither side has the newest: nothing is held then.
             if let Some(parts) = world_parts.as_ref().filter(|_| !pages_out && !view.world.is_null()) {
                 use pai_thought::parts_beside::{earlier_day, people as each_of};
                 parts.of(&in_view);
@@ -1970,7 +1975,8 @@ fn run(args: Args) -> Result<(), String> {
                     .map(|id| (people.of(id), parts.told(&pai_msgs::WorldKnown::part(id))))
                     .collect();
                 let (page, by_world) = earlier_day(newest_day.yesterday.as_ref(), parts.told(pai_msgs::WorldToday::PART).as_ref());
-                for (fact, topic, by_world) in each_of(&known).into_iter().chain([("earlier day", page, by_world)]) {
+                let skills = pai_thought::parts_beside::skills(&skills_told.rows, parts.told(pai_msgs::WorldCan::PART), &view.world);
+                for (fact, topic, by_world) in each_of(&known).into_iter().chain([("earlier day", page, by_world)]).chain(skills) {
                     if let Some(other) = parts_held.holds(now, fact, &topic, &by_world) {
                         eprintln!("pai-thought: parts: {other}");
                     }
