@@ -48,6 +48,12 @@ impl Remembered {
         (had, all)
     }
 
+    /// Whether both know the same of who speaks. None where one of them doesn't say.
+    pub(crate) fn same_person(&self, other: &Self) -> Option<bool> {
+        let of = |had: &Self| had.person.clone().map(pai_msgs::WorldKnown::from);
+        Some(of(self)? == of(other)?)
+    }
+
     /// As the model is told it; empty for a lamp that remembers nothing yet.
     pub fn told(&self) -> String {
         let mut text = String::new();
