@@ -175,6 +175,8 @@ ONCE_MUSIC = LOOP + ("--mind-script", os.path.join(SCENE_FILES, "once-music.mode
                      "--thought-script", os.path.join(SCENE_FILES, "once-music.thought.json"))
 ONCE_AWAY = LOOP + ("--mind-script", os.path.join(SCENE_FILES, "once-away.model.json"),
                     "--thought-script", os.path.join(SCENE_FILES, "once-music.thought.json"))
+SITS_DOWN, COAT_ON_CHAIR, WALKS_BY = (LOOP + ("--mind-script", os.path.join(SCENE_FILES, "sits-down.model.json"), "--thought-script", os.path.join(SCENE_FILES, f"{what}.thought.json"))
+                                      for what in ("sits-down", "coat-on-chair", "walks-by"))
 ONCE_THING = LOOP + ("--mind-script", os.path.join(SCENE_FILES, "once-thing.model.json"),
                      "--thought-script", os.path.join(SCENE_FILES, "once-thing.thought.json"))
 # Without `--kit`, whose stand-in for the eyes has `eyes/who`: this scene answers on it.
@@ -338,6 +340,9 @@ SCENES = {
     "once-back": dict(file="once-back.scene", at="10:00", speed=1, owner="Ana", run=COME_BACK_TOLD),
     "once-music": dict(file="once-music.scene", at="10:00", speed=1, owner="Ana", run=ONCE_MUSIC),
     "once-away": dict(file="once-away.scene", at="10:00", speed=1, owner="Ana", run=ONCE_AWAY),
+    "sits-down": dict(file="sits-down.scene", at="10:00", speed=1, run=SITS_DOWN),
+    "coat-on-chair": dict(file="sits-down.scene", at="10:00", speed=1, run=COAT_ON_CHAIR),
+    "walks-by": dict(file="sits-down.scene", at="10:00", speed=1, run=WALKS_BY),
     "once-thing": dict(file="once-thing.scene", at="10:00", speed=1, owner="Ana", run=ONCE_THING),
     "photo-question": dict(file="photo-question.scene", at="10:00", speed=1, run=PHOTO_QUESTION),
     "who-set-up": dict(file="who-set-up.scene", at="10:00", speed=1, run=WHO_SET_UP),
@@ -629,6 +634,7 @@ SCENES = {
 }
 # The scenes of the stream: their checks read its scripted model's requests too.
 STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "door-", "first-", "seam-", "repeat-", "mind-", "come-", "once-", "made-forgets")) or name in ("night-rest", "sleep-wakes", "skill-light-out", "made-world-gap", "made-returns", "made-airs", "made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night", "asked-from-then-on", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "known-next-morning", "skill-yes", "forget-everything", "unplug-asks"))
+STREAM_SCENES += ("sits-down", "coat-on-chair", "walks-by")
 # A Unix socket's name holds 103 bytes on a Mac, its folder's with it. The longest a lamp makes is where `pai-act` takes
 # the answer of its longest-named service. Past that a part can't ask, and may say little of it: "do the work yourself"
 # ended `unavailable` (26 Dec), and `pai-thought` got no picture and said "0 given" (24 Dec).
