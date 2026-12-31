@@ -4,6 +4,7 @@ A small change of the form once had 98 of 100 thoughts act in an empty room, so 
 
     KEY=… python3 -B fewer_lines.py RECORD --day 2026-12-31 --from 09:45 --to 18:00        some 540 calls of our Qwen, four at once, some seven minutes
     python3 -B fewer_lines.py RECORD --day … --from … --to … --check                       no model: how many moments there are of each kind
+    … --alone RECORD2 --alone-day 2026-12-30                                              the moments with nobody there from that whole day as well: 31 December had 10 of the 20 (tests-9674, 8261994834 on #13392)
     python3 -B fewer_lines.py --test
 
 RECORD: the folder with `day.*.jsonl`. **They are people's words. They go to the thinking's own model, as they did that day, and nowhere else: this prints counts, never a word.**
@@ -102,6 +103,12 @@ def new_ways():
             pages.add(page(way))
             out.append(way)
     return out
+
+
+def with_alone(found, more):
+    """These, and of another day those with nobody there alone, each once"""
+    had = {one["at"] for one in found}
+    return sorted(found + [one for one in more if one["nobody"] and one["at"] not in had], key=lambda one: one["at"])
 
 
 def chosen(found):
@@ -242,6 +249,10 @@ def test():
     found = [{"at": n, "messages": [("system", system), ("user", f"Moment {n}. They wait: and the twelve lines behind them.")], "model": "m", "seeing": "a desk",
               "did": frozenset({"a remark", "a note"}) if n % 3 == 1 else frozenset(), "lines": (2 if n % 6 else 1) if n % 3 == 0 else 0, "nobody": n % 3 == 2} for n in range(180)]
     assert collections.Counter(kind for kind, _ in chosen(found)) == {"words": 20, "deeds": 20, "nobody": 20}
+    # Of the other day only those with nobody there come in, and none a second time.
+    few = [one for one in found if not one["nobody"]] + [one for one in found if one["nobody"]][:3]
+    assert collections.Counter(kind for kind, _ in chosen(few))["nobody"] == 3
+    assert sorted(one["at"] for one in with_alone(few, found)) == [one["at"] for one in found]
     assert "twelve" in asks(found[0], "was")[-1]["content"] and "twelve" not in asks(found[0], "short")[-1]["content"]
     # The two pages may be the same text in this checkout: the model of this test knows the way by the moment's words.
     keeps = dict(TWELVE)
@@ -284,6 +295,8 @@ def main():
     given.add_argument("--day", default="2026-12-31")
     given.add_argument("--from", dest="begin", default="09:45")
     given.add_argument("--to", default="18:00")
+    given.add_argument("--alone")
+    given.add_argument("--alone-day", default="2026-12-30")
     given.add_argument("--check", action="store_true")
     given.add_argument("--test", action="store_true")
     given = given.parse_args()
@@ -291,8 +304,11 @@ def main():
         return test()
     if not new_ways():
         sys.exit("NOTHING TO COUNT: every page here is the one with twelve lines")
-    ms = lambda clock: int(datetime.datetime.strptime(f"{given.day} {clock}", "%Y-%m-%d %H:%M").replace(tzinfo=with_me.ZONE).timestamp() * 1000)  # noqa: E731
+    ms = lambda clock, day=given.day: int(datetime.datetime.strptime(f"{day} {clock}", "%Y-%m-%d %H:%M").replace(tzinfo=with_me.ZONE).timestamp() * 1000)  # noqa: E731
     found, strange = moments(given.record, ms(given.begin), ms(given.to))
+    if given.alone:
+        more, others = moments(given.alone, ms("00:00", given.alone_day), ms("00:00", given.alone_day) + 24 * 60 * 60_000)
+        found, strange = with_alone(found, more), strange + others
     if not found:
         sys.exit(f"NOTHING READ: no thought in that time that can be laid anew, {strange} not built as we know")
     check(found, strange)
