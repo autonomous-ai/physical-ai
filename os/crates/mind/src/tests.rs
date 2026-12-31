@@ -29579,8 +29579,9 @@ impl model::Model for AtTheDoor {
     }
 }
 
-/// They are on the phone, or the lamp is saying an answer, a long one or a story. A danger is said into it, as a warning: the voice ends
-/// its own words for one, but it has to be asked first. All else waits for the end of that, also when nobody can tell, and isn't worded.
+/// They are on the phone, or the lamp is saying an answer, a long one or a story. A danger its eyes saw is said into it, as a warning:
+/// the voice ends its own words for one, but it has to be asked first. All else waits for the end of that, also when nobody can tell, and
+/// isn't worded. What its eyes had no part in waits whatever its words are, and nobody asks about them.
 /// Are the words of no danger then, or of a small worry, they wait too: with no answer to that the first yes stands. What its eyes said
 /// of who will be hurt isn't told beside the wish, which may be about something else. With it and no answer in time it is said on the phone.
 #[tokio::test]
@@ -29589,22 +29590,21 @@ async fn a_danger_does_not_wait_for_the_end_of_their_call_or_of_its_own_answer()
     let (yes, no) = (Some("yes"), Some("no"));
     for on_a_call in [true, false] {
         for (what, hurts, wish, hurt, danger, said) in [
-            ("a danger", "", yes, yes, "yes", true),
-            ("of no danger in its words", "", yes, no, "no", false),
-            ("a small worry", "", yes, yes, "no", false),
-            ("no answer about its words", "", yes, None, "no", true),
-            ("no danger", "", no, yes, "yes", false),
-            ("no answer about the wish", " ", None, yes, "yes", false),
-            ("its eyes saw it", HURTS, yes, yes, "yes", true),
-            ("its eyes saw it, and a no", HURTS, no, yes, "yes", false),
+            ("a danger", HURTS, yes, yes, "yes", true),
+            ("of no danger in its words", HURTS, yes, no, "no", false),
+            ("a small worry", HURTS, yes, yes, "no", false),
+            ("no answer about its words", HURTS, yes, None, "no", true),
+            ("no danger", HURTS, no, yes, "yes", false),
             (
-                "its eyes saw it, and no answer",
+                "no answer about the wish",
                 HURTS,
                 None,
                 yes,
                 "yes",
                 on_a_call,
             ),
+            ("a danger its eyes didn't see", "", yes, yes, "yes", false),
+            ("told as nothing seen", " ", yes, yes, "yes", false),
         ] {
             let what = format!("{what}, on a call: {on_a_call}");
             let model = Arc::new(AtTheDoor {
@@ -29632,7 +29632,8 @@ async fn a_danger_does_not_wait_for_the_end_of_their_call_or_of_its_own_answer()
             let decision = mind.talk_by(mind.talk_of(&talk), by, |_| {}).await;
             assert_eq!(decision.said, said, "{what}: {:?}", decision.quiet);
             let means = format!("The lamp means to say: \"{A_WISH}\"");
-            assert_eq!(model.told.lock().unwrap()[0], means, "{what}");
+            let asked = model.told.lock().unwrap().first().cloned();
+            assert_eq!(asked, (hurts == HURTS).then_some(means), "{what}");
             if said {
                 assert_eq!(*stage.said_warns.lock().unwrap(), [true], "{what}");
             } else {
