@@ -2016,6 +2016,26 @@ fn a_look(what: &str, at_s: u64, who: bool) -> Fresh {
     fresh
 }
 
+/// The cup goes, comes back and goes again before a thought begins: it is told all three, in their order, though two are the same words.
+#[tokio::test]
+async fn the_same_find_twice_is_told_twice() {
+    let (model, mut stream) = waits("another person; again in 600").await;
+    for (n, what) in ["gone, the cup", "new, the cup", "gone, the cup"]
+        .iter()
+        .enumerate()
+    {
+        let at_s = 60 + 20 * n as u64;
+        let fresh = finds(what, at_s);
+        thoughts_in(&mut stream, &model, (at_s, 5), &empty(), false, fresh).await;
+    }
+    thoughts_in(&mut stream, &model, (130, 5), &plain(), false, a_bang()).await;
+    let told = model.asked().pop().unwrap().words;
+    let at = |what: &str| -> Vec<_> { told.match_indices(what).map(|(at, _)| at).collect() };
+    let (gone, new) = (at("gone, the cup"), at("new, the cup"));
+    assert!(gone.len() == 2 && new.len() == 1, "{told}");
+    assert!(gone[0] < new[0] && new[0] < gone[1], "{told}");
+}
+
 /// Nobody waits for what it makes of a thing that has moved or a new place: they are gathered, whoever is there. With nobody there so are a bang and its own act that was cut, and whoever comes has a lamp that knows all of
 /// it. What somebody waits for, or did, begins one as ever; so does somebody whom only a look has seen.
 #[tokio::test]
