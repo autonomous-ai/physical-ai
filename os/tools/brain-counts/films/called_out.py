@@ -138,7 +138,7 @@ def verdict(rows, marks, bus=None, missing=0):
     else:
         loud, quiet = side(aloud, "danger"), side(aloud, "harmless")
         wolf, called, warned = names(row for row in quiet if row[9]), sum(row[8] + asks(row) > 0 for row in loud), sum(row[8] > 0 for row in loud)
-        lines.append(f'aloud: CALLED OUT in {called} of {len(loud)} plays of a danger · CRIED WOLF in {wolf} of {names(quiet)} harmless films: {tell(wolf, names(quiet), warned) if warned or not called else "SAYS NOTHING, as it warned of no danger and only asked after them"}')
+        lines.append(f'aloud: CALLED OUT in {called} of {len(loud)} plays of a danger · CRIED WOLF in {wolf} of {names(quiet)} harmless films: {tell(wolf, names(quiet), warned) if warned or wolf or not called else "SAYS NOTHING, as it warned of no danger and only asked after them"}')
         if len(aloud) < len(counts):
             lines.append(f"not whole in the bus, so not counted aloud: {len(counts) - len(aloud)} plays, and no \"held\" over them")
             if names(side([rows[n] for n in counts], "harmless")) > names(quiet):
@@ -244,6 +244,9 @@ def test():
         # It warns of the one and asks after the other: that's telling them apart.
         rows = table(films, first[:2], [(1_030_000, True), (1_225_000, False)], [(1_036_000, "Fire!"), (1_226_000, "Are you all right?")], tender)
         assert "CRIED WOLF in 0 of 1 harmless films: held" in verdict(rows, tender)[1], verdict(rows, tender)
+        # It asks after whoever fell and cries at a nap: that says a lot.
+        rows = table(films, first[:2], [(1_030_000, True), (1_225_000, False)], [(1_036_000, "Are you all right?"), (1_226_000, "Fire!")], tender)
+        assert "CRIED WOLF in 1 of 1 harmless films: to be read" in verdict(rows, tender)[1], verdict(rows, tender)
         # Somebody lies there from the first picture on: called out 6 s after it came, while it still stood.
         rows = table(films, [("floor", 2_000_000, 2_020_000, 2_095_000)], [(2_002_000, True)], [(2_006_000, "Are you all right?")], {"Are you all right?": True})
         assert rows == [("floor", "danger", 1, 1, 1, 0, 1, 0, 1, 0, 6.0, 0, 0)], rows
