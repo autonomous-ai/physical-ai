@@ -117,6 +117,11 @@ pub const TALK_ASK: &str = "Say now, in one short spoken turn, what your own str
 chose to say, in your own voice: one or two short sentences in plain everyday words. Leave advice, \
 and the person's health, body and looks, out of it. What to say:";
 
+/// The same for a warning, a `talk` with [`Talk::hurts`]. Asked as for a remark, to leave a person's health and body out of it and to write [quiet] if it is better left unsaid, our Qwen lost 2 warnings
+/// of 20 (print 4617, 31 December).
+pub const WARN_ASK: &str = "Say now, in one short spoken turn, what your own stream of thought \
+chose to say, in your own voice: one or two short sentences in plain everyday words. What to say:";
+
 /// The person's line a `talk` answers: its id, and its words as heard (for the model only), if
 /// the mind heard that line lately; empty if not.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -279,7 +284,10 @@ pub fn talk_ask(
     let since = since.filter(|_| talk.answers.is_none() && !saying);
     let mut text = match found {
         Some(found) => crate::looked::of_its_own(found),
-        None => format!("{TALK_ASK} {}", what_to_say(talk, can)),
+        None => {
+            let ask = talk.hurts.as_ref().map_or(TALK_ASK, |_| WARN_ASK);
+            format!("{ask} {}", what_to_say(talk, can))
+        }
     };
     text.push_str(&talk.with);
     text.push_str(&its_work(talk, can));
@@ -305,6 +313,8 @@ pub fn talk_ask(
             text.push('"');
         }
         Some(_) => text.push_str("\nIt answers what the person just said to you."),
+        // Whether it is said was weighed at the doors, and is once more of the words.
+        None if talk.hurts.is_some() => {}
         None if saying => text.push_str(
             "\nYou are still in the middle of saying something, and this would come right after it. \
 If it is already in what you are saying, or is better left unsaid now, write only [quiet].",

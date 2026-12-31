@@ -27598,7 +27598,7 @@ async fn the_streams_package_reaches_the_talker_and_what_it_keeps_goes_with_the_
 
 /// "The pan is on fire!", with a happy wiggle that the stream had in mind beside it: of a warning the talker is told the reason alone. Of any other remark it is told all.
 #[tokio::test]
-async fn a_warning_brings_no_dance_along() {
+async fn a_warning_is_worded_as_one_and_brings_no_dance_along() {
     let hurts =
         "What may well happen there next: the pan burns. Somebody would be hurt by it badly.";
     for (hurts, moves) in [(Some(hurts), false), (None, true)] {
@@ -27617,6 +27617,17 @@ async fn a_warning_brings_no_dance_along() {
             assert_eq!(told.contains(glad), moves, "{glad}: {told}");
         }
         assert!(told.contains("because: you have just seen it"), "{told}");
+        // Nor is it asked to leave a person's health out of it, or whether it is better left unsaid: that is weighed at the doors.
+        for saying in [false, true] {
+            let ask = moment::talk_ask(&mind.talk_of(&asked), None, false, saying, None, None);
+            for kept_back in ["health, body and looks", "[quiet]"] {
+                assert_eq!(ask.contains(kept_back), moves, "{kept_back}: {ask}");
+            }
+            assert!(
+                ask.contains("one or two short sentences in plain everyday words.")
+                    && ask.contains("What to say: the pan is on fire")
+            );
+        }
     }
 }
 
