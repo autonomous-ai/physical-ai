@@ -2680,15 +2680,23 @@ impl Mind {
         if answer.forgot || self.senses.forgot_us() > forgot_us {
             answer.telling.withhold(Withheld::Forgot);
         }
+        // Superseded, or waiting still, with its answer unheard.
+        let later = unheard && (ended == quiet::SUPERSEDED || self.waits(&line.line));
         // The line that asks to forget something names it, so it isn't kept either.
         if answer.forgot {
             self.held.forget(clock::now_us());
             self.let_go_of_all_open(u64::MAX);
             self.talk(pai_msgs::TalkState::forget);
-        } else if !answer.names_it
-            && !(unheard && (ended == quiet::SUPERSEDED || self.waits(&line.line)))
-        {
-            // One still to be answered is kept with that answer.
+        } else if !answer.names_it && !(later && !self.held.has_acted(&line.line)) {
+            // One still to be answered is kept with that answer. One that acted waits for none: it is let go as
+            // `quiet::ACTED` (Self::let_go_of_the_waiting), so no newer answer takes its words along, and they are
+            // kept here (#13307: "set a timer and remember my keys are in the blue folder", cut, and the keys forgotten).
+            // Only its own words: what it asked for is kept under its line alone, so the older lines answered with it
+            // still wait and go with that newer answer.
+            let mut said_by = said_by;
+            if later {
+                said_by.retain(|one| one.line.as_deref() == Some(line.line.as_str()));
+            }
             let said = if answer.private_words {
                 ""
             } else {

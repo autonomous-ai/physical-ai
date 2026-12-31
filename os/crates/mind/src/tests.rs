@@ -20498,6 +20498,112 @@ async fn a_line_with_no_words_cutting_in_keeps_the_tells_words_in_memory() {
     assert!(!mind.waits("l-1") && !mind.waits("l-2"));
 }
 
+/// "Hey Lamp, set a timer and remember my keys are in the blue folder": the timer is asked for, and the next line cuts in before a
+/// word of the answer is heard. What it asked for is not asked again, so the tell waits no more and no newer answer takes it along;
+/// its words are kept in memory all the same, once (#13307: they were kept nowhere). One that asked for nothing goes along with the
+/// next line and is kept with that answer, not twice. So is an older line still waiting that the tell was answered with: what the
+/// tell asked for is its own, and the older one goes along with the next line.
+#[tokio::test]
+async fn a_tell_that_acted_and_was_cut_in_on_keeps_its_words_in_memory() {
+    for (acted, older) in [(true, false), (false, false), (true, true), (false, true)] {
+        // The tell's answer when it asks for nothing, cut in on before its first word. One that sets the timer is cut in on
+        // before its second round, and this answers the cut-in; the last turn is then left over.
+        let slow = Turn::says(&["", "", "", "Ten minutes. And the blue folder."])
+            .every(Duration::from_millis(100));
+        let mut turns = vec![slow, Turn::says(&["It is ten past five."])];
+        if acted {
+            turns.insert(
+                0,
+                Turn::says(&[]).calling("set_timer", json!({"seconds": 600})),
+            );
+        }
+        let room = Arc::new(Room::default());
+        let stage = Stage {
+            says_end: Some(Went::Did),
+            settings: acts::settings(),
+            ..Stage::default()
+        };
+        let stage =
+            Arc::new(stage.answering(ACT_CALL, Ok(json!({"ok": true, "result": {"id": 1}}))));
+        let model = Scripted::new(turns);
+        let mind = Mind::new(
+            model.clone(),
+            room.clone(),
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        let world = json!({"here": {"someone": true}, "people": []});
+        mind.a_voice(Some(7), Some(&world));
+        *room.world.lock().unwrap() = Some(world);
+        if older {
+            let bike = Line {
+                voice: Some(7),
+                ..said_ago("l-0", "My bike is in the garage.", 5)
+            };
+            mind.waiting
+                .lock()
+                .unwrap()
+                .push(aloud::Waiting::unheard(bike));
+        }
+        let tell = Line {
+            voice: Some(7),
+            ..said_ago(
+                "l-1",
+                "Hey Lamp, set a timer and remember my keys are in the blue folder.",
+                3,
+            )
+        };
+        let cut_in = Line {
+            voice: Some(7),
+            ..said_ago("l-2", "What time is it?", 1)
+        };
+        let next = async {
+            tokio::time::sleep(Duration::from_millis(250)).await;
+            mind.hear_aloud(cut_in).await
+        };
+        tokio::join!(mind.hear_aloud(tell), next);
+        assert_eq!(
+            stage.asked().len(),
+            usize::from(acted),
+            "{acted} {older}: set once, or never"
+        );
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let rows = stage.journalled.lock().unwrap().clone();
+        let kept = |of: &str| {
+            (rows.iter())
+                .filter(|row| {
+                    row["heard"]
+                        .as_str()
+                        .is_some_and(|heard| heard.contains(of))
+                })
+                .count()
+        };
+        assert_eq!(kept("blue folder"), 1, "{acted} {older}: {rows:?}");
+        let tells = (rows.iter()).find(|row| {
+            row["heard"]
+                .as_str()
+                .is_some_and(|heard| heard.contains("blue folder"))
+        });
+        if acted {
+            assert_eq!(
+                tells.unwrap()["said"],
+                "",
+                "{acted} {older}: nothing it said was heard"
+            );
+        }
+        assert_eq!(kept("What time is it?"), 1, "{acted} {older}: {rows:?}");
+        assert_eq!(
+            kept("garage"),
+            usize::from(older),
+            "{acted} {older}: {rows:?}"
+        );
+        assert!(
+            !mind.waits("l-0") && !mind.waits("l-1") && !mind.waits("l-2"),
+            "{acted} {older}"
+        );
+    }
+}
+
 /// Somebody called with a question, and before a word of its answer is heard somebody says something else to the lamp. Only one
 /// more of theirs takes the answer along. Another's is answered behind it, and so is one of which nobody can tell whose it is
 /// (27 Dec, #13006: three such lines, and whoever had called heard nothing for 13 s).
