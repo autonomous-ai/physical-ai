@@ -504,6 +504,17 @@ pub struct MindWithheld {
     pub why: crate::memory_record::Withheld,
 }
 
+/// Whether somebody is at the lamp's own desk by what a look saw there, if only an arm or a hand (contract 0.580): the
+/// eyes know people by their faces and bodies.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NearBy {
+    /// When the picture was taken that shows it so, on the host's monotonic clock.
+    pub at_us: u64,
+    /// When the last one was that the model said it of: since then the place has shown nothing else, and it was asked of none.
+    pub asked_us: u64,
+    pub somebody: bool,
+}
+
 /// What the mind says back to the world (`mind/state`, contract 0.152): whether it can think, what
 /// it attends to when nothing asks for its head, and what it noticed (0.162). On a change, and once a
 /// second. `pai-world` alone reads it and passes it on whole as `world/state`'s `signals.mind`, as it
@@ -546,6 +557,10 @@ pub struct MindState {
     /// then may say them again. Kept until a forget.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub withheld: Option<MindWithheld>,
+    /// Whether somebody is at its own desk, by its newest look that could tell (0.580). Absent before anybody was seen there, while its
+    /// eyes are shut and asleep.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub near: Option<NearBy>,
 }
 
 impl MindState {
@@ -598,6 +613,7 @@ impl MindState {
             people: None,
             chose: Vec::new(),
             withheld: None,
+            near: None,
         }
     }
 
@@ -635,6 +651,13 @@ impl MindState {
         }
         if (self.withheld).is_some_and(|told| told.at_us == 0 || told.at_us > self.at_us) {
             return invalid("withheld is at 0 or after at_us".into());
+        }
+        if let Some(near) = self.near
+            && (near.asked_us == 0 || near.asked_us > near.at_us || near.at_us > self.at_us)
+        {
+            return invalid(
+                "near was asked at 0 or after its at_us, or that is after at_us".into(),
+            );
         }
         let Some(attends) = &self.attends else {
             return Ok(());

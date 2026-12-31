@@ -12243,6 +12243,12 @@ async fn what_it_saw_or_waited_for_is_new_and_its_own_doing_is_not() {
         });
         fresh
     };
+    let sits_down = || {
+        let mut fresh = looked("came, an arm in a grey sleeve", false, false);
+        fresh.sits_down(1);
+        assert!(fresh.looked.len() == 1 && fresh.looked[0].1.contains("right here at your desk"));
+        fresh
+    };
     let moved = Fresh {
         did: vec![crate::stream::Did {
             at_us: 1,
@@ -12280,6 +12286,12 @@ async fn what_it_saw_or_waited_for_is_new_and_its_own_doing_is_not() {
             "somebody came in at the back",
             looked("somebody at the door", false, true),
             awake(),
+            true,
+        ),
+        (
+            "somebody sits down at its desk in a busy room",
+            sits_down(),
+            busy(),
             true,
         ),
         (
