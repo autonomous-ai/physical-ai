@@ -2054,6 +2054,7 @@ fn a_look(what: &str, at_s: u64, who: bool) -> Fresh {
         near: false,
         at_us: at_s * 1_000_000,
         within_us: 20_000_000,
+        forgot_us: 0,
     });
     fresh
 }
@@ -2122,6 +2123,7 @@ async fn alone_it_gathers_what_happens_for_the_next_thought() {
             near: false,
             at_us: 60_000_000,
             within_us: 20_000_000,
+            forgot_us: 0,
         });
         fresh
     };
@@ -2138,6 +2140,7 @@ async fn alone_it_gathers_what_happens_for_the_next_thought() {
             near: true,
             at_us: 60_000_000,
             within_us: 20_000_000,
+            forgot_us: 0,
         });
         fresh
     };

@@ -101,6 +101,8 @@ impl New {
             anybody: !find.nobody_between,
             others: !find.unseen,
             twice: find.twice,
+            // Not on the list: the thinking takes its own finds as it makes them, and only what one before it left behind comes from there.
+            near: false,
             at_us: told.at_us,
             within_us: told.at_us.saturating_sub(told.since_us),
             forgot_us: 0,
@@ -1518,6 +1520,7 @@ mod tests {
             anybody: false,
             others: false,
             twice: true,
+            near: false,
             at_us: 70,
             within_us: 20,
             forgot_us: 5,
