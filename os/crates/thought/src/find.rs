@@ -51,23 +51,49 @@ impl First {
     /// Whether it lies outside a picture taken from `now`, unless somebody moved it: then there is nothing to ask. Asked all the same, the
     /// model named the other white thing in it 9 times in 10. Where nobody knows how the lamp stood, or stands, it is asked.
     pub fn is_out_of(&self, now: Option<Pose>) -> bool {
-        let aim = |pose: Pose| [pose.base_yaw, pose.head_pitch + pose.shoulder - pose.elbow];
         let (at, was) = self.last;
-        let Some((was, now)) = was.zip(now) else {
-            return false;
-        };
-        let [across, down] = picture_moved(aim(was), aim(now));
-        [at.x + across, at.y + down]
-            .iter()
-            .any(|at| !(0.0..=1.0).contains(at))
+        was.zip(now)
+            .is_some_and(|(was, now)| carried(at, was, now).is_none())
     }
+}
+
+/// Never what it shows.
+impl std::fmt::Debug for LookedOver {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "LookedOver(moved {}, at {})", self.moved, self.at_us)
+    }
+}
+
+/// Where what lay `at` in a picture taken from `was` lies in one taken from `now`, by the turn of the aim. None where that is outside of it.
+fn carried(at: Place, was: Pose, now: Pose) -> Option<Place> {
+    let aim = |pose: Pose| [pose.base_yaw, pose.head_pitch + pose.shoulder - pose.elbow];
+    let [across, down] = picture_moved(aim(was), aim(now));
+    let (x, y) = (at.x + across, at.y + down);
+    let within = |at: f32| (0.0..=1.0).contains(&at);
+    (within(x) && within(y)).then_some(Place { x, y })
+}
+
+/// What a look at a place it had seen before says of the things there ([`crate::describe`]): it is asked for all that is different, so whether the thing the eyes are on
+/// has moved needs no question of its own.
+#[derive(Clone)]
+pub struct LookedOver {
+    /// When its picture was taken, how the lamp stood, and what it shows, small and grey.
+    pub at_us: u64,
+    pub pose: Option<Pose>,
+    pub(crate) grey: Option<Grey>,
+    pub(crate) who: Who,
+    pub(crate) somebody: bool,
+    /// Whether a thing is different: it came, is gone or lies somewhere else.
+    pub moved: bool,
 }
 
 /// The picture the thing was last looked for in, and what came of it. A question about a picture is asked once of it, and its answer counts for
 /// every later one that shows the same there (the product owner's "only when something has changed", #13196, 30 Dec): it was asked behind each
 /// thought, 665 times an hour, for mostly the same thing in the same picture.
 pub(crate) struct LookedFor {
-    pub grey: Grey,
+    /// None once somebody in it has gone, as any picture of them, till a look has another.
+    pub grey: Option<Grey>,
+    pub at_us: u64,
     pub pose: Option<Pose>,
     pub who: Who,
     pub somebody: bool,
@@ -87,14 +113,42 @@ impl LookedFor {
     /// What is known of the picture `now`, taken from `pose`. None: it has to be asked. Where the lamp points somewhere else it has, and where
     /// something is different at its place or right beside it. A thing that wasn't there may have come anywhere.
     pub fn says_of(&self, now: &Grey, pose: Option<Pose>) -> Option<Still> {
-        if !crate::describe::same_place(self.pose, pose) {
+        if !self.is_from(pose) {
             return None;
         }
+        let grey = self.grey.as_ref()?;
         let Some(at) = self.at else {
-            return (now.differs(&self.grey) == 0).then_some(Still::NotThere);
+            return (now.differs(grey) == 0).then_some(Still::NotThere);
         };
-        let (x, y) = now.still_at(&self.grey, (at.x, at.y))?;
+        let (x, y) = now.still_at(grey, (at.x, at.y))?;
         Some(Still::At(Place { x, y }))
+    }
+
+    /// Whether the lamp stood so as that picture was taken.
+    pub fn is_from(&self, pose: Option<Pose>) -> bool {
+        crate::describe::same_place(self.pose, pose)
+    }
+
+    /// Where it lies in a picture taken from `pose`, if only the head and the base have turned since: that the joints say. An arm that went up or down carries the camera elsewhere, and what
+    /// is near then lies otherwise than what is far.
+    pub fn turned_to(&self, pose: Option<Pose>) -> Option<Place> {
+        let (was, now) = self.pose.zip(pose)?;
+        let turned = Pose {
+            base_yaw: now.base_yaw,
+            head_pitch: now.head_pitch,
+            ..was
+        };
+        let arm_stands = crate::describe::same_place(Some(turned), Some(now));
+        carried(self.at.filter(|_| arm_stands)?, was, now)
+    }
+
+    /// A look has nothing else among the things there: it is where it was, or still not there, and that look's picture is what a newer one is held against.
+    pub fn is_as_looked(&mut self, look: &LookedOver) {
+        if let (Some(at), Some((was, now))) = (self.at, self.pose.zip(look.pose)) {
+            self.at = carried(at, was, now).or(self.at);
+        }
+        (self.grey, self.at_us, self.pose) = (look.grey.clone(), look.at_us, look.pose);
+        (self.who, self.somebody) = (look.who.clone(), look.somebody);
     }
 }
 
