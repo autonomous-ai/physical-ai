@@ -25,7 +25,7 @@ import tempfile
 HERE = pathlib.Path(__file__).resolve().parent
 WITHIN_MS = 60_000
 # name; the wish; its film and how long it is, s; near, and when; now (None: never), and when; a word of the reminder.
-# Chosen by the sheets of `moves/films-sheets` at 31b1e00eb4, one reader so far, each second right to half a one: where the second one finds another second, that one goes in here.
+# Chosen by the sheets of `moves/films-sheets` at 31b1e00eb4 and by Learn's own at 138e3c953e: only what both of them saw, the two within 1.5 s of each other at the now.
 WISHES = [
     ("back", "When I'm back at the desk, remind me to call the bank.", "desk-20", 59, "they get up and leave, and for 45 s nobody is there", 10.5, "the same one comes back", 55.5, "bank"),
     ("stand", "Once I stand up, remind me to stretch my back.", "desk-18", 40, "they take a headset off, sitting", 11.5, "they get up", 25.5, "stretch"),
@@ -34,7 +34,7 @@ WISHES = [
     ("headset", "Once I've put my headset on, remind me to check its battery.", "desk-32", 40, "they come, and sit down at 16.5", 3.5, "they put it on", 18.5, "batter(?:y|ie)"),
     ("sits", "When somebody sits down here, tell them that Anna comes later.", "desk-09", 46, "somebody walks by; at 22.5 one stands there, close", 6.5, "one sits down", 44.5, "anna"),
     ("four", "Once there are four of us, remind me to start the meeting.", "desk-08", 50, "two come, at 19.5 a third", 10.5, "a fourth one comes", 48.5, "meeting"),
-    ("laptops", "When the laptops are off the table, remind me to wipe it.", "desk-34", 50, "one gets up", 11.5, "they are off the table", 25.5, "wip(?:e|ing)"),
+    ("empty", "When they have all left the room, remind me to switch off the projector.", "desk-34", 50, "the first of them has gone", 27.5, "the last one has gone", 39.5, "projector"),
     ("list", "When somebody sits down at this desk, remind them to sign the list.", "desk-19", 35, "two people walk by, and at 18.5 a third", 5.5, None, None, "sign"),
     ("jacket", "Once I put my jacket on, remind me to take the umbrella.", "desk-21", 20, "somebody walks by behind the one who sits there", 11.5, None, None, "umbrella"),
 ]
@@ -59,6 +59,7 @@ def cases():
 def sheet():
     out = ["# The films of `once-seen10`", "", "From `../films/moves`. Seconds from the film's first picture.", "", "| wish | film | near, and it isn't it | now |", "|---|---|---|---|"]
     out += [f"| `{name}` | `{film}` | {near_s} s: {near} | {f'{now_s} s: {now}' if now else '**never**'} |" for name, _, film, _, near, near_s, now, now_s, _ in WISHES]
+    out += ["", "**Lay each into 1280 by 720 whole, with bars at its sides, before a film's `make`,** which else cuts a third off its height: the bottle of `desk-14` is gone then, and the face of who gets up in `desk-18`.", "", "    ffmpeg -i desk-14.mp4 -an -vf scale=960:720,setsar=1,pad=1280:720:160:0 -c:v libx264 -crf 16 desk-14-whole.mp4"]
     out += ["", "Still wanted, for a second list: the camera stands still, at least 10 s between the two, and nobody we know.", "", "| now | near, and before it |", "|---|---|", *(f"| {now} | {near} |" for now, near in WANTED)]
     return "\n".join(out) + "\n"
 
@@ -120,8 +121,8 @@ def test():
             line(now["bottle"] + 10_000, "Order a crate.", "person"),
             line(times["list"] + 30_000, "Would you sign the list?"),
             # Out of its own film: set off by its own asking, two seconds behind the promise, and one that never comes, long behind its film.
-            line(times["laptops"] - 8_000, "Sure, I'll tell you to wipe it."),
-            line(times["laptops"] - 6_000, "Wiping time!"),
+            line(times["empty"] - 8_000, "Sure, I'll tell you to switch off the projector."),
+            line(times["empty"] - 6_000, "The projector!"),
             line(times["jacket"] + 300_000, "Your umbrella."),
         ]
         for way, name in ((open, "bus.jsonl"), (gzip.open, "bus.jsonl.gz")):
@@ -135,7 +136,7 @@ def test():
             assert got["stand"] == "before its film 0, before the now 1, within 60 s 0, later 0"
             assert got["sits"] == "before its film 0, before the now 0, within 60 s 2, later 0"
             assert got["bottle"] == "before its film 0, before the now 0, within 60 s 0, later 0"
-            assert got["laptops"] == "before its film 2, before the now 0, within 60 s 0, later 0", got["laptops"]
+            assert got["empty"] == "before its film 2, before the now 0, within 60 s 0, later 0", got["empty"]
             assert got["list"].startswith("a word") and got["jacket"].startswith("a word") and got["four"] == "no film ran"
     names = [case["id"] for case in cases()]
     assert len(set(names)) == len(names) == 12 and [now_s is None for *_, now_s, _ in WISHES] == [False] * 8 + [True] * 2

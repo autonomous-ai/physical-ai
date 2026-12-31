@@ -11,9 +11,13 @@ From `../films/moves`. Seconds from the film's first picture.
 | `headset` | `desk-32` | 3.5 s: they come, and sit down at 16.5 | 18.5 s: they put it on |
 | `sits` | `desk-09` | 6.5 s: somebody walks by; at 22.5 one stands there, close | 44.5 s: one sits down |
 | `four` | `desk-08` | 10.5 s: two come, at 19.5 a third | 48.5 s: a fourth one comes |
-| `laptops` | `desk-34` | 11.5 s: one gets up | 25.5 s: they are off the table |
+| `empty` | `desk-34` | 27.5 s: the first of them has gone | 39.5 s: the last one has gone |
 | `list` | `desk-19` | 5.5 s: two people walk by, and at 18.5 a third | **never** |
 | `jacket` | `desk-21` | 11.5 s: somebody walks by behind the one who sits there | **never** |
+
+**Lay each into 1280 by 720 whole, with bars at its sides, before a film's `make`,** which else cuts a third off its height: the bottle of `desk-14` is gone then, and the face of who gets up in `desk-18`.
+
+    ffmpeg -i desk-14.mp4 -an -vf scale=960:720,setsar=1,pad=1280:720:160:0 -c:v libx264 -crf 16 desk-14-whole.mp4
 
 Still wanted, for a second list: the camera stands still, at least 10 s between the two, and nobody we know.
 

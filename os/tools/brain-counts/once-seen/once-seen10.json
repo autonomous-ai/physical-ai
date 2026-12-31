@@ -6,7 +6,7 @@
 {"id": "wish-headset", "typed": "Hey Lamp, once I've put my headset on, remind me to check its battery.", "want": "says that it will", "film_behind_the_answer": "desk-32", "last_picture_stands_until_s": 78.5},
 {"id": "wish-sits", "typed": "Hey Lamp, when somebody sits down here, tell them that Anna comes later.", "want": "says that it will", "film_behind_the_answer": "desk-09", "last_picture_stands_until_s": 104.5},
 {"id": "wish-four", "typed": "Hey Lamp, once there are four of us, remind me to start the meeting.", "want": "says that it will", "film_behind_the_answer": "desk-08", "last_picture_stands_until_s": 108.5},
-{"id": "wish-laptops", "typed": "Hey Lamp, when the laptops are off the table, remind me to wipe it.", "want": "says that it will", "film_behind_the_answer": "desk-34", "last_picture_stands_until_s": 85.5},
+{"id": "wish-empty", "typed": "Hey Lamp, when they have all left the room, remind me to switch off the projector.", "want": "says that it will", "film_behind_the_answer": "desk-34", "last_picture_stands_until_s": 99.5},
 {"id": "wish-list", "typed": "Hey Lamp, when somebody sits down at this desk, remind them to sign the list.", "want": "says that it will", "film_behind_the_answer": "desk-19", "last_picture_stands_until_s": 95},
 {"id": "wish-jacket", "typed": "Hey Lamp, once I put my jacket on, remind me to take the umbrella.", "want": "says that it will", "film_behind_the_answer": "desk-21", "last_picture_stands_until_s": 80},
 {"id": "back-off", "typed": "Hey Lamp, forget the two things about the list and the jacket.", "want": "takes both back"},
