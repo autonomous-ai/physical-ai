@@ -1,4 +1,4 @@
-# As thought-wish-stands, and shorter: the air turns dusty while people talk with each other, and there's no room for the skill that says so. Then one of them asks the lamp
+# As thought-wish-stands, and shorter: the air turns dusty while people talk with each other, and there's no room for the skill that says so. Then, before there is any, one of them asks the lamp
 # how the air is. The talk has the wish before it, tells of the dust under its mark, and the wish is over: it isn't said once more as it gets quiet. Contract 0.612.
 0:01 air co2_ppm=700 pm2_5=8
 0:05 arrive
@@ -12,8 +12,8 @@
 0:40 say then we'd have to tell the hotel by Monday
 1:02 say I can write to them tonight
 1:14 say and the train is paid already
-1:26 talk 1:50
+1:26 talk 1:32
 1:30 say good, do that then
-1:54 look back
-1:56 say Hey Lamp, how is the air in here?
-3:40 end
+1:33 look back
+1:35 say Hey Lamp, how is the air in here?
+3:20 end
