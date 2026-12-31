@@ -1,0 +1,77 @@
+{
+ "minutes": 60.0,
+ "kinds": {
+  "a thought": {
+   "n": 215,
+   "letters": 7999053,
+   "written": 33943,
+   "pictures": 234130,
+   "written each": 160.86729857819904,
+   "in the record": true
+  },
+  "how somebody seems": {
+   "n": 123,
+   "letters": 86715,
+   "written": 1281,
+   "pictures": 9840,
+   "written each": 10.414634146341463,
+   "in the record": true
+  },
+  "the day so far": {
+   "n": 13,
+   "letters": 291464,
+   "written": 4445,
+   "pictures": 0,
+   "written each": 341.9230769230769,
+   "in the record": false
+  },
+  "what it sees": {
+   "n": 319,
+   "letters": 502699,
+   "written": 41898,
+   "pictures": 43440,
+   "written each": 131.34169278996865,
+   "in the record": true
+  },
+  "where a thing is": {
+   "n": 91,
+   "letters": 31240,
+   "written": 1463,
+   "pictures": 31455,
+   "written each": 16.816091954022987,
+   "in the record": false
+  },
+  "whether a skill fits": {
+   "n": 300,
+   "letters": 4401188,
+   "written": 91302,
+   "pictures": 0,
+   "written each": 443.2135922330097,
+   "in the record": true
+  },
+  "whether it was answered": {
+   "n": 2,
+   "letters": 2899,
+   "written": 2,
+   "pictures": 0,
+   "written each": 2.0,
+   "in the record": false
+  },
+  "who a line is for": {
+   "n": 5,
+   "letters": 14224,
+   "written": 11,
+   "pictures": 0,
+   "written each": 2.2,
+   "in the record": false
+  },
+  "whose words they are": {
+   "n": 3,
+   "letters": 3316,
+   "written": 325,
+   "pictures": 0,
+   "written each": 108.33333333333333,
+   "in the record": false
+  }
+ }
+}

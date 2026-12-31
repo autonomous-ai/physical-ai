@@ -1,0 +1,101 @@
+{
+ "minutes": 60.0,
+ "kinds": {
+  "a thought": {
+   "n": 94,
+   "letters": 3548454,
+   "written": 14163,
+   "pictures": 92020,
+   "written each": 153.94565217391303,
+   "in the record": true
+  },
+  "how somebody seems": {
+   "n": 20,
+   "letters": 14100,
+   "written": 308,
+   "pictures": 1600,
+   "written each": 15.4,
+   "in the record": true
+  },
+  "the day so far": {
+   "n": 6,
+   "letters": 127342,
+   "written": 1695,
+   "pictures": 0,
+   "written each": 282.5,
+   "in the record": false
+  },
+  "what it sees": {
+   "n": 206,
+   "letters": 333660,
+   "written": 23063,
+   "pictures": 28800,
+   "written each": 111.95631067961165,
+   "in the record": true
+  },
+  "where a thing is": {
+   "n": 70,
+   "letters": 29530,
+   "written": 1280,
+   "pictures": 22190,
+   "written each": 18.285714285714285,
+   "in the record": false
+  },
+  "whether a skill fits": {
+   "n": 160,
+   "letters": 2601027,
+   "written": 43788,
+   "pictures": 0,
+   "written each": 421.03846153846155,
+   "in the record": true
+  },
+  "whether a word is its name": {
+   "n": 15,
+   "letters": 8640,
+   "written": 2,
+   "pictures": 0,
+   "written each": 2.0,
+   "in the record": false
+  },
+  "whether it was answered": {
+   "n": 8,
+   "letters": 12538,
+   "written": 12,
+   "pictures": 0,
+   "written each": 2.0,
+   "in the record": false
+  },
+  "whether they count on the answer": {
+   "n": 5,
+   "letters": 4393,
+   "written": 165,
+   "pictures": 0,
+   "written each": 55.0,
+   "in the record": false
+  },
+  "whether they want not to be heard": {
+   "n": 9,
+   "letters": 6303,
+   "written": 353,
+   "pictures": 0,
+   "written each": 50.42857142857143,
+   "in the record": false
+  },
+  "who a line is for": {
+   "n": 2,
+   "letters": 4394,
+   "written": 4,
+   "pictures": 0,
+   "written each": 2.0,
+   "in the record": false
+  },
+  "whose words they are": {
+   "n": 133,
+   "letters": 146327,
+   "written": 1371,
+   "pictures": 0,
+   "written each": 10.308270676691729,
+   "in the record": false
+  }
+ }
+}
