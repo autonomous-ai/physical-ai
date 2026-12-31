@@ -505,7 +505,7 @@ pub struct View {
     pub voice: Option<(u64, Vec<String>)>,
     /// The same of the head.
     pub head: Option<(u64, Vec<String>)>,
-    /// The act that has the head now, by its ask, and since when: one of the lamp's own, of the thinking or of a skill, that nobody asked it for.
+    /// The act that has the head now, by its ask, and since when: one of the lamp's own, of the thinking or of a skill, that nobody asked it for and that looks at nobody ([`is_at_somebody`]).
     pub own_head: Option<(String, u64)>,
     /// Since when the camera's aim stands by the body's word, or that it turns ([`crate::turning::Aim`]). None while no body is heard, or it
     /// doesn't say how fast it turns.
@@ -1237,8 +1237,13 @@ impl OwnMove {
 /// bang had come from, and never said a word of what it saw or didn't (Radio on #13196, 30 December). A look at a person is none, nor is any other act.
 fn is_a_look(words: &str) -> bool {
     let what = words.strip_prefix("act ").unwrap_or(words);
-    let at_a_place = what.starts_with("aim_") && Some(what) != pai_mind::acts::looks("person");
+    let at_a_place = what.starts_with("aim_") && !is_at_somebody(what);
     at_a_place || is_a_round(words)
+}
+
+/// Whether a move, by its name, turns the head to somebody: by the `look` tool, or by the body's own `look`, which is played as a look at their face.
+pub fn is_at_somebody(what: &str) -> bool {
+    Some(what) == pai_mind::acts::looks("person") || ["look", "look_at_face"].contains(&what)
 }
 
 /// Whether it is one that ends where it began ([`Round`]).
