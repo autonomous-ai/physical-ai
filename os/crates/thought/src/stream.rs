@@ -2500,6 +2500,8 @@ pub struct Stream {
     fitted: (Asked, u64),
     /// A thought has come whole since then, or somebody has said something that wasn't for the lamp ([`Self::fits`]).
     fit_owed: bool,
+    /// Which kinds of its skills a fact of the world tells of now ([`crate::fits::Skill::tells_of`]).
+    facts_tell: std::collections::BTreeSet<(String, String)>,
     /// Somebody has said something to somebody else, and they haven't stopped yet: then it is owed.
     fit_rests: bool,
     /// How many of these questions failed one after another, and when the last did.
@@ -2948,6 +2950,7 @@ impl Stream {
             slight: Vec::new(),
             fitted: (None, 0),
             fit_owed: false,
+            facts_tell: std::collections::BTreeSet::new(),
             fit_rests: false,
             fit_failed: (0, 0),
             had: (None, Vec::new()),
@@ -6387,6 +6390,22 @@ impl Stream {
             .collect()
     }
 
+    /// The air has turned stuffy, or somebody leans in: a skill waits for just that, so it is asked about now and not behind the next thought, which may be minutes away.
+    fn fact_comes(&mut self, view: &View) {
+        let told = |skill: &crate::fits::Skill| -> Vec<(String, String)> {
+            let Some(skill) = skill.as_it_is(&view.world) else {
+                return Vec::new();
+            };
+            let kinds = skill.steps.iter().filter(|kind| skill.tells_of(kind));
+            kinds
+                .map(|kind| (skill.name.clone(), kind.clone()))
+                .collect()
+        };
+        let now = self.skills.0.iter().flat_map(told).collect();
+        self.fit_owed |= !self.facts_tell.is_superset(&now);
+        self.facts_tell = now;
+    }
+
     /// Asks whether one of the skills fits ([`crate::fits`]), once something [changed](Self::changed) or happened since it was last asked, and either a thought has come whole or
     /// somebody has said something that wasn't for the lamp: by the measure of [`Self::a_line_counts`], at once where it was to themselves, and else as they have stopped. Such words
     /// begin no thought, and "I sat over those papers since nine" is just what a skill is for: behind thoughts alone 1 of 15 came (`made-skills`, 30 Dec, #13270).
@@ -7039,6 +7058,7 @@ impl Stream {
             if rested && !self.is_on_a_call(now_us) {
                 self.fit_owed |= std::mem::take(&mut self.fit_rests);
             }
+            self.fact_comes(view);
             self.fits(now_us, view);
             out.extend(self.once_found(now_us, view));
             self.once(now_us, view);

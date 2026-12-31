@@ -483,8 +483,9 @@ fn every_skill_folder_says_its_kind_and_version() {
             "morning-agenda" | "tomorrows-plan" => "1.2.0",
             // An agent does it by its page now (#12831).
             "look-for-things" => "2.0.0",
-            // Each with others in it as its kinds.
-            "posture" | "stand-up" => "2.0.0",
+            // Each with others in it as its kinds, and in posture each with its fact of the world.
+            "posture" => "2.1.0",
+            "stand-up" => "2.0.0",
             "morning-mail" | "rest-your-eyes" | "wind-down" => "1.1.0",
             _ => "1.0.0",
         };
