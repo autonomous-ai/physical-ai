@@ -5839,7 +5839,8 @@ fn what_the_thinking_noticed_is_told_by_its_age_until_a_forget() {
             .extend(more.as_object().unwrap().clone());
         serde_json::from_value(mind).unwrap()
     };
-    let told = |more: Value, forgot_us: u64| awareness(&mind(more), 49_000_000, forgot_us);
+    let told =
+        |more: Value, forgot_us: u64| awareness(Some(&mind(more)), "", 49_000_000, forgot_us);
     let back = json!({"at_us": 10_000_000, "what": "Sam is back.", "forgot_us": 7});
     let vase =
         json!({"at_us": 9_000_000, "what": "A vase of flowers on the desk.", "forgot_us": 6});
@@ -5871,9 +5872,21 @@ flowers on the desk.";
     assert!(!after.contains("vase") && after.contains("Sam"), "{after}");
     assert_eq!(told(json!({"aware": back, "saw": vase}), 8), None);
     let long = "é".repeat(MOST_AWARE_CHARS + 5);
-    let note = aware_note(&long);
-    assert!(note.ends_with(&format!("{} (cut)", "é".repeat(MOST_AWARE_CHARS))));
+    let long = json!({"at_us": 49_000_000, "what": long, "forgot_us": 7});
+    let long = mind(json!({"aware": long}));
+    let cut = awareness(Some(&long), "", 49_000_000, 0).unwrap();
+    assert_eq!(cut.chars().count(), MOST_AWARE_CHARS + " (cut)".len());
+    assert!(cut.starts_with("0 s ago: éé") && cut.ends_with("é (cut)"));
     assert!(aware_note("short").ends_with(":\nshort"));
+    // What its looks have found stands below, whole, also when the thinking has said nothing yet.
+    let found = "What your own quick looks found:\n- 10 s ago";
+    let with = awareness(Some(&long), found, 49_000_000, 0).unwrap();
+    assert_eq!(with, format!("{cut}\n{found}"));
+    assert_eq!(
+        awareness(None, found, 49_000_000, 0).as_deref(),
+        Some(found)
+    );
+    assert_eq!(awareness(None, "", 49_000_000, 0), None);
 }
 
 /// An act goes to `pai-act` by the name the model called, whatever it is: which acts there are is

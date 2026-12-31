@@ -706,7 +706,7 @@ pub(crate) fn quoted(words: &str) -> String {
     in_a_row(&words)
 }
 
-fn in_a_row(words: &str) -> String {
+pub(crate) fn in_a_row(words: &str) -> String {
     words.trim().replace('"', "'").replace(['\n', '\r'], " ")
 }
 
