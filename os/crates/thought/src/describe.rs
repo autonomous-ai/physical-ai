@@ -1136,7 +1136,12 @@ impl Describer {
                     new: said.different().zip(beside).map(|(what, beside)| New {
                         what,
                         // Where it doesn't say, there may be one.
-                        thing: said.thing.as_deref() != Some(""),
+                        // Trial: that a thing only lies elsewhere is told with the next thought, and begins none.
+                        thing: said.thing.as_deref().is_none_or(|thing| {
+                            !thing.is_empty()
+                                && !first_word(thing)
+                                    .is_some_and(|word| word.eq_ignore_ascii_case("moved"))
+                        }),
                         who: !said.who.is_empty(),
                         anybody,
                         others,
