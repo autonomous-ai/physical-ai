@@ -1,0 +1,3 @@
+209ebfd074, reply_times.py, t1231d-how-many-typed, build 9e7d172f76
+
+{"both": 77, "linked_median_ms": 2235, "no_reply": 1, "questions": 78, "speech_starts": 118, "state_earlier": 0, "state_later": 56, "state_median_ms": 2236, "state_starts": 99}
