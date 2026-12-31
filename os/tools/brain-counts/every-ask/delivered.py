@@ -22,8 +22,9 @@ of one talk are one talk. An occasion of talking or of dancing is a new one wher
 beginning anew: all that begins anew within a minute is one switch). What the share is of is a message: while the lamp danced
 (an act or a skill with "dance" or "music" in its name), else while somebody talked (a line open, or the lamp's own words), else in the quiet. It is right if it is
 there, and, of an ask, if `pai-act` told of it within 0.2 s or the record has a hole there. A missing one counts where the one before it was. A writer begun anew is
-a case, right if its number 1 is there. A reader begun anew shows only for `act/request`, as `pai-act` tells on `act/turns` of each it has read. It is right if every ask between the last word
-of the one before it and its own first is told of after all. Eight hours on end (the PM, 30 December 2026): eight full hours or more in one run, from the record's begin on, in which nobody who says the topic was begun
+a case, right if its number 1 is there. A reader begun anew shows only for `act/request`, as `pai-act` tells on `act/turns` of each it has read, and says each second on `act/now`
+that it is there. A case is a beginning with an ask to take up: one said since the last sign of the one before, or just before it, of which that one told nothing till the first sign of the new one. It is right if
+each such ask is told of after all, by the lamp's own clock. A beginning with nothing to take up shows nothing and is no case; how many there were stands below the table. Eight hours on end (the PM, 30 December 2026): eight full hours or more in one run, from the record's begin on, in which nobody who says the topic was begun
 anew. Each of them in which it says something is an occasion, and a wrong one if anything of it is missing there; ten hours make the kind.
 
 It prints topics, programs, kinds, counts and times, never a word. Bars, set before the first run: none missing, none out of order, 99 of 100 taken within 0.2 s, a kept one never older than its 3 s."""
@@ -33,7 +34,7 @@ import every_ask
 from every_ask import clock, code, lines_of, moment, when
 
 TOPICS = ("act/request", "world/state", "schedule/due", "controls/touch")
-ANSWERS = ("act/turns", "act/progress", "world/events", "hearing/turn")
+ANSWERS = ("act/turns", "act/progress", "world/events", "hearing/turn", "act/now")
 KEPT = {"world/state": 3.0, "schedule/due": 3.0}
 IN_TIME_S = 0.2
 HEAD = json.JSONDecoder()
@@ -42,7 +43,7 @@ UNTOLD = {"stop"}  # `pai-act` passes over it on purpose.
 LINE_S = 0.3  # `hearing/turn` is said every 0.1 s while a line is open.
 ENOUGH, APART_S, QUIET_S, HOUR_S, HOURS = 10, 60, 600, 3600, 8
 OWN_COUNT = ("schedule/due",)  # Its writer counts these in the message as well.
-READER = ("act/turns",)  # What a reader tells on of each it has read.
+SIGNS = "act/now"  # Where the reader of `act/request` says each second that it is there.
 HOLES_SHOWN = 20
 TOUCH_S = 1.0  # `world/events` names no contact: a `touch` this long behind one is its.
 
@@ -100,10 +101,11 @@ def read(names, begins, ends, without):
                     topics[topic].own[name, head["source"], head["boot"]][number] = seen
             if topic in KEPT or apart:
                 continue
+            if topic == SIGNS:
+                going.signs[head["boot"]].append((head["at_us"], seen))
+                continue
             if topic == "act/turns":
                 turns[name, head["boot"]].append((head["at_us"], head["seq"]))
-            if topic in READER:
-                going.readers[topic][head["boot"]].append(seen)
             body = body_of(line, at)
             if not isinstance(body, dict):
                 continue
@@ -130,7 +132,7 @@ class Going:
 
     def __init__(self):
         self.spans, self.open = {"dancing": [], "talking": []}, {}
-        self.readers = collections.defaultdict(lambda: collections.defaultdict(list))  # {topic: {boot: when it told of something}}
+        self.signs = collections.defaultdict(list)  # {boot of the reader's: [(the lamp's clock, when), ...]} as it said that it is there
 
     def hears(self, topic, body, seen):
         if topic == "hearing/turn":
@@ -240,11 +242,21 @@ def on_end(said, begun, full):
     return [sum(not said[one] for one in hours), len(hours), len(hours)]
 
 
-def anew(told_by, sent):
-    """[right, cases, occasions] of a reader's beginnings. `told_by`: {boot: [when it told of something, ...]}, `sent`: [(when, whether anybody told of it)]."""
-    spans = sorted((min(its), max(its)) for its in told_by.values() if its)
-    right = [all(told for at, told in sent if last < at <= first) for (_, last), (first, _) in zip(spans, spans[1:])]
-    return [sum(right), len(right), occasions(first for first, _ in spans[1:])]
+def anew(signs, sent):
+    """([right, cases, occasions], beginnings, asks to take up) of a reader. `signs`: {boot: [(clock, when), ...]}, `sent`: [(clock, clock at which it was first told of, or None)]."""
+    spans = sorted((min(its), max(its)) for its in signs.values())
+    right, at, beginnings, asks = [], [], 0, 0
+    for (_, (last, _)), ((first, seen), _) in zip(spans, spans[1:]):
+        if first <= last:
+            continue  # Two at once, or a lamp whose clock began anew: neither shows a beginning.
+        beginnings += 1
+        # What the one before told of is not the new one's to take up.
+        its = [told for said, told in sent if last - IN_TIME_S * 1e6 <= said < first and (told is None or told >= first)]
+        if its:
+            asks += len(its)
+            right.append(None not in its)
+            at.append(seen)
+    return [sum(right), len(right), occasions(at)], beginnings, asks
 
 
 def record_is_whole(turns, name, at_us):
@@ -396,7 +408,9 @@ def main(args):
     longest = max((b - a for a, b in spans), default=0)
     start = max(began, when(begins, first)) if begins else began
     full = [n for n in range(int((last - start) // HOUR_S)) if any(a <= start + n * HOUR_S + 5 and start + (n + 1) * HOUR_S <= b + 5 for a, b in spans)]
-    heard = {"act/request": ("act/turns", [(one[0], ask in told or one[2] in UNTOLD) for ask, one in fair.items()])}
+    # None is told of a stop, by contract, so it shows nothing here.
+    begun_anew, beginnings, to_take_up = anew(going.signs, [(one[1], min(told[ask].values()) if told.get(ask) else None) for ask, one in fair.items() if one[2] not in UNTOLD])
+    heard = {"act/request": begun_anew} if going.signs else {}
     print("\n## By what went on: right of all, and the share where there are ten occasions and more\n\n| topic | " + " | ".join(KINDS) + " | eight hours on end | sum of the shares through six, times ten |\n|---|" + "---:|" * (len(KINDS) + 2))
     for name in TOPICS:
         if name not in topics or name in thinned:
@@ -404,7 +418,7 @@ def main(args):
             continue
         its, cells, total = by_kind(topics[name], going, wrong if name == "act/request" else []), [], 0
         if name in heard:
-            its["reader begun anew"] = anew(going.readers[heard[name][0]], heard[name][1])
+            its["reader begun anew"] = heard[name]
         for kind in KINDS:
             right, cases, occasions = its.get(kind, (0, 0, 0))
             enough = occasions >= ENOUGH
@@ -413,6 +427,11 @@ def main(args):
         right, cases, occasions = on_end(*hours_of(topics[name], start, wrong if name == "act/request" else []), full)
         total += right / cases if occasions >= ENOUGH else 0
         print(f"| `{name}` | " + " | ".join(cells) + f" | {right} of {cases} hours, the longest stretch {longest / 3600:.1f} h" + (f", {right / cases:.4f}" if occasions >= ENOUGH else ", counts 0") + f" | {10 * total / 6:.2f} |")
+
+    if going.signs:
+        print(f"\n`pai-act` began anew {beginnings} times, {begun_anew[1]} of them with an ask to take up, {to_take_up} asks in all")
+    elif "act/request" in topics:
+        print(f"\n`{SIGNS}` isn't in this record, so nothing is told of `pai-act` begun anew")
 
     left, late = list(felt), []
     for at_us, _ in sorted(touches):

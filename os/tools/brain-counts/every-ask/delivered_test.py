@@ -1,5 +1,5 @@
 """python3 delivered_test.py"""
-import base64, contextlib, gzip, io, json, os, tempfile, unittest
+import base64, contextlib, gzip, io, json, os, re, tempfile, unittest
 
 import delivered
 import every_ask
@@ -145,13 +145,35 @@ class Delivered(unittest.TestCase):
 
     def test_pai_act_begun_anew(self):
         late = lambda seq, after_s, ident, boot: said("act/turns", "act", seq, after_s, {"id": ident, "turn": "given"}, boot)
+        there = lambda begins, ends, boot: [said("act/now", "act", n + 1, begins + n, {}, boot) for n in range(int(ends - begins) + 1)]
+        cell = lambda rows: re.search(r"^\| `act/request` (?:\| [^|]* ){4}\| ([^|]*) \|", printed(rows).split("## By what went on")[1], re.M)[1]
+        # Down from 3.5 to 8: what was asked meanwhile is told once it is back.
         asks = [ask(n + 1, n, f"a{n}") for n in range(12)]
-        # Down from 4 to 8: what was asked meanwhile is told once it is back.
-        rows = asks + [late(n + 1, n + 0.01, f"a{n}", "b1") for n in range(4)] + [late(n - 3, 8.01 + n / 100, f"a{n}", "b2") for n in range(4, 12)] + [world(1, 30)]
-        self.assertRegex(printed(rows), r"\| `act/request` \| [^|]* \| [^|]* \| [^|]* \| 0 of 0, 0 occasions, counts 0 \| 1 of 1, 1 occasions, counts 0 \|")
+        signs = there(0.5, 3.5, "b1") + there(8, 13, "b2")
+        rows = asks + signs + [late(n + 1, n + 0.01, f"a{n}", "b1") for n in range(4)] + [late(n - 3, 8.01 + n / 100, f"a{n}", "b2") for n in range(4, 12)] + [world(1, 30)]
+        self.assertEqual(cell(rows), "1 of 1, 1 occasions, counts 0")
+        self.assertIn("began anew 1 times, 1 of them with an ask to take up, 4 asks in all", printed(rows))
         # One of them never is.
-        rows = [row for row in rows if not (row["header"]["topic"] == "act/turns" and row["header"]["boot"].endswith("b2") and row["header"]["seq"] == 2)]
-        self.assertRegex(printed(rows), r"\| 0 of 1, 1 occasions, counts 0 \|")
+        lost = [row for row in rows if not (row["header"]["topic"] == "act/turns" and row["header"]["boot"].endswith("b2") and row["header"]["seq"] == 2)]
+        self.assertEqual(cell(lost), "0 of 1, 1 occasions, counts 0")
+        # Nothing was asked meanwhile: a beginning, and no case.
+        idle = [row for row in rows if not (row["header"]["topic"] == "act/request" and 3 < row["header"]["seq"] - 1 < 8)]
+        self.assertEqual(cell(idle), "0 of 0, 0 occasions, counts 0")
+        self.assertIn("began anew 1 times, 0 of them", printed(idle))
+        # Without its signs nobody can say when it was away.
+        self.assertEqual(cell([row for row in rows if row["header"]["topic"] != "act/now"]), "not in a record")
+
+    def test_an_ask_lost_just_as_it_went(self):
+        """Results, 31 December 2026 (#13331): by the wall clock's milliseconds one lost right behind its last word passed."""
+        for after_us in (-100_000, 1, 500, 999, 1_000, 1_500, 999_999):
+            rows = [world(1, 1_700)]
+            for n in range(12):
+                at, boot = 130 * n, f"b{n}"
+                rows += [ask(3 * n + 1, at + 9, f"old{n}"), said("act/turns", "act", 1, at + 9.01, {"id": f"old{n}", "turn": "given"}, boot),
+                         said("act/now", "act", 1, at, {}, boot), said("act/now", "act", 2, at + 10, {}, boot),
+                         ask(3 * n + 2, at + 10 + after_us / 1e6, f"lost{n}"), ask(3 * n + 3, at + 131, f"new{n}")]
+            out = printed(rows)
+            self.assertRegex(out, r"\| 0 of 11, 11 occasions, 0\.0000 \|", after_us)
 
     def test_one_the_bus_refused_shows_by_its_writers_own_count_alone(self):
         due = lambda seq, own, after_s: said("schedule/due", "schedule", seq, after_s, {"stamp": {"sequence": own}})

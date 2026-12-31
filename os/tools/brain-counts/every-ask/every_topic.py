@@ -74,7 +74,6 @@ def going_of(jobs, begins, ends):
             body = delivered.body_of(line, at)
             if isinstance(body, dict):
                 going.hears(head["topic"], body, head["at_unix_ms"] / 1000)
-    going.readers = None  # Not asked here, and it can't be handed to a worker.
     return going.settled()
 
 
