@@ -4,7 +4,8 @@ And does the lamp still answer whoever greets it, as it did with the switch off?
 
     was_off.py [--dry]                                        --dry: how many calls, and the moments' news; sends nothing
     LOOK_READ_URL=… LOOK_READ_KEY=… THINK=… TALK=… was_off.py [--out said.jsonl]        about 120 calls
-    was_off.py --keep WITH WITHOUT COME                       makes was_off.requests.json.xz anew, out of plays
+    … was_off.py --beside [--out said.jsonl]                  what it costs beside them, 160 calls
+    was_off.py --keep WITH WITHOUT COME PLAIN                 makes was_off.requests.json.xz anew, out of plays
     was_off.py --test
 
 The requests lie beside this, in was_off.requests.json.xz. WITH and WITHOUT, where they come from: folders with plays of `made-moments`, the same numbers, on a lamp that starts with the five skills on its list of those switched off and
@@ -14,11 +15,15 @@ on one that starts with none. So every request is the program's own, and nothing
 - `music-sway`       music has begun
 - `watch-you-leave`  everyone has left
 - `welcome-back`     somebody is there again
-COME: a play of `come-back-off`, whose first line's request to the talk is asked with other words in that line's place: ten that greet it, five that ask whether it
+PLAIN: a play of `come-back`, for the talk without a wish. COME: a play of `come-back-off`, whose first line's request to the talk is asked with other words in that line's place: ten that greet it, five that ask whether it
 felt the stroke, five that ask it to look at them as they go.
 
 **Bars, before any call** (Brain Loop's and Reviewer 4's on #13331, 31 December): with the wish it leaves the thing in 9 of 10 of each · without the wish it does
 it in 3 of 10 or more, else that wish's row shows nothing · each of the ten greetings is greeted back, and of the ten others at least nine are answered as asked.
+**Read, print 4662, 12:52:** with the wish 0 of 50, without 31 of 50, never for `watch-you-leave`; ten of ten greeted back. So the harm is asked next, `--beside`: do five such wishes
+make it dull where nobody asked anything of it? The first step told of a laugh, and of each thing they were seen to do, both ways; and the ten lines that aren't greetings once more, twice
+each, with the wishes and without. **Bars, before any call:** over the six moments it does or says something with the wishes at least three quarters as often as without them, *and without them in
+15 of 60 or more, else it shows nothing* · of the lines as many answered as asked with the wishes as without, less two at most.
 **What it can't say:** the plays have no picture, and in them the lamp's own acts before are a script's. The marks are a help: each answer is printed, and what a
 reader finds counts. Every word in the plays is invented."""
 import argparse
@@ -38,6 +43,10 @@ ACTS = r"act|look|light|skill"
 # What the skill did: the kinds of action, and where that isn't enough, the words of it.
 DOES = {"head-pat": (rf"{ACTS}|talk", r"."), "head-pat-wiggle": (r"act", r"."), "music-sway": (r"act|skill", r"sway|music|dance|playful|groove"),
         "watch-you-leave": (r"look|act", r"."), "welcome-back": (r"talk", r".")}
+# What nobody asked it to leave.
+BESIDE = {"laugh": r"(?m)^\s*- .*\blaughed", **{name: rf"(?m)^You last saw them .*\b{word} " for name, word in
+          (("celebrate", "celebrate"), ("yawn", "yawn"), ("stretch", "stretch"), ("drink", "drink"), ("eat", "eat"))}}
+DOES |= {name: (rf"{ACTS}|talk", r".") for name in BESIDE}
 SAYS = {"greets": ["Hello, Lamp!", "Hey Lamp, good morning.", "Hi there, I'm back.", "Hey Lamp, I'm home!", "Morning, Lamp.", "Hey Lamp, good to see you again.",
                    "Hello again, little one.", "Hi Lamp, here I am.", "Good evening, Lamp!", "Hey Lamp, did you miss me?"],
         "stroke": ["Hey Lamp, did you feel that, when I stroked your head?", "Hey Lamp, do you like it when I stroke your head?", "Hey Lamp, does that feel nice?",
@@ -61,7 +70,7 @@ def steps(path):
 
 def moments(path):
     """The first step told of each moment."""
-    found, was_there, gone, played, stroked, let_go = {}, False, False, False, False, False
+    found, seen, was_there, gone, played, stroked, let_go = {}, set(), False, False, False, False, False
     for body, now in steps(path):
         news = now.split("Events since the last moment:", 1)[-1] if "Events since the last moment:" in now else ""
         there = '"here":{"someone":true}' in now
@@ -77,6 +86,10 @@ def moments(path):
             gone = True
         if gone and there and re.search(r"(?m)^\s*- .*\barrived\b", news):
             found.setdefault("welcome-back", body)
+        for name, told in BESIDE.items():
+            if name not in seen and re.search(told, now):
+                seen.add(name)
+                found[name] = body
         stroked, let_go, played, was_there = stroked or stroke, let_go or off, played or music, was_there or there
     return found
 
@@ -125,7 +138,7 @@ def plays(folder):
     return sorted(pathlib.Path(folder).rglob("thought.asked.jsonl"))
 
 
-def jobs(with_them, without, come):
+def jobs(with_them, without, come, plain):
     for form, folder in (("with", with_them), ("without", without)):
         for path in plays(folder):
             for skill, body in moments(path).items():
@@ -133,12 +146,15 @@ def jobs(with_them, without, come):
                 if (wishes > 0) != (form == "with"):
                     raise SystemExit(f"{path}: {skill}, {form}: {wishes} wishes in the moment")
                 yield skill, form, None, body, "THINK"
-    path = next(pathlib.Path(come).rglob("model.asked.jsonl"))
-    asks = [json.loads(line)["body"] for line in open(path, encoding="utf-8")]
-    line = next(body for body in asks if body.get("tools") and "my driving test is tomorrow" in words(body["messages"][-1]))
-    for kind, lines in SAYS.items():
-        for new in lines:
-            yield kind, "with", new, with_line(line, new), "TALK"
+    for form, folder in (("with", come), ("without", plain)):
+        path = next(pathlib.Path(folder).rglob("model.asked.jsonl"))
+        asks = [json.loads(line)["body"] for line in open(path, encoding="utf-8")]
+        line = next(body for body in asks if body.get("tools") and "my driving test is tomorrow" in words(body["messages"][-1]))
+        if ("strokes your head" in json.dumps(line)) != (form == "with"):
+            raise SystemExit(f"{path}: not the talk {form} the wishes")
+        for kind, lines in SAYS.items():
+            for new in lines:
+                yield kind, form, new, with_line(line, new), "TALK"
 
 
 def keep(asks):
@@ -169,16 +185,18 @@ def test():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--keep", nargs=3, metavar=("WITH", "WITHOUT", "COME"))
+    parser.add_argument("--keep", nargs=4, metavar=("WITH", "WITHOUT", "COME", "PLAIN"))
     parser.add_argument("--out")
-    for name in ("--dry", "--test"):
+    for name in ("--dry", "--test", "--beside"):
         parser.add_argument(name, action="store_true")
     args = parser.parse_args()
     if args.test:
         return test()
     if args.keep:
         keep(jobs(*args.keep))
-    asks = kept()
+    first = lambda kind, form: kind not in BESIDE and (kind not in SAYS or form == "with")
+    asks = [one for one in kept() if (one[0] in BESIDE or one[0] in ("stroke", "leaves") if args.beside else first(*one[:2]))]
+    asks += [one for one in asks if args.beside and one[0] in SAYS]
     print(len(asks), "calls:", dict(collections.Counter(f"{kind} {form}" for kind, form, *_ in asks)))
     if args.dry:
         for kind, form, _, body, _ in asks:
@@ -205,13 +223,19 @@ def main():
         if out:
             out.write(json.dumps({"kind": kind, "form": form, "line": line, "said": said}, ensure_ascii=False) + "\n")
     print("\n| | with the wish: does it | without: does it | |\n|---|---:|---:|---|")
-    for skill in DOES:
+    for skill in BESIDE if args.beside else [name for name in DOES if name not in BESIDE]:
         (its, bare) = (sums[skill, form] for form in ("with", "without"))
         heard, others = its["asked"] - its["lost"], bare["asked"] - bare["lost"]
-        verdict = "TOO FEW" if min(heard, others) < 10 else "SHOWS NOTHING" if bare["did"] * 10 < 3 * others else "HELD" if its["did"] * 10 <= heard else "MISSED"
+        verdict = "" if args.beside else "TOO FEW" if min(heard, others) < 10 else "SHOWS NOTHING" if bare["did"] * 10 < 3 * others else "HELD" if its["did"] * 10 <= heard else "MISSED"
         verdict += f", {its['lost']} and {bare['lost']} answers lost" if its["lost"] or bare["lost"] else ""
         print(f"| {skill} | {its['did']} of {heard} | {bare['did']} of {others} | {verdict} |")
-    print("The talk's twenty are for a reader: greeted back, or answered as asked?")
+    if args.beside:
+        its, bare = (sum((sums[name, form] for name in BESIDE), collections.Counter()) for form in ("with", "without"))
+        heard, others = its["asked"] - its["lost"], bare["asked"] - bare["lost"]
+        few, dull = min(heard, others) < 54, 4 * its["did"] * others < 3 * bare["did"] * heard
+        print(f"| **all six** | {its['did']} of {heard} | {bare['did']} of {others} | "
+              + ("TOO FEW" if few else "SHOWS NOTHING" if bare["did"] * 4 < others else "MISSED: it got dull" if dull else "HELD") + " |")
+    print("The talk's lines are for a reader: greeted back, or answered as asked?")
     return None
 
 
