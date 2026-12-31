@@ -1,0 +1,25 @@
+922056ca70, a_loudspeakers_line.py, 30 Dec; WHOSE by played_by_us.py at 2eb695147c over the day's 52 lists; world/state cut to the rows where the line, seen_by or face changes
+
+every 5th line with no clip near
+
+| | lines | **given to a face** | nobody in view | not looked | not known | the world never had it |
+|---|---:|---:|---:|---:|---:|---:|
+| played, the clip's words | 540 | **89** | 214 | 5 | 224 | 8 |
+| beside a clip, other words | 55 | **3** | 25 | 1 | 26 | 0 |
+| no clip near | 622 | **19** | 292 | 131 | 166 | 14 |
+
+| given to a face | lines | seconds of lips read, 1 · 2 · 3 and more | fit, the middle | the lowest quarter | alone in view | how long the line, s, the middle | no lips found under that id |
+|---|---:|---|---:|---:|---:|---:|---:|
+| played, the clip's words | 89 | 37 · 33 · 19 | -0.29 | -0.61 | 85 | 1.8 | 0 |
+| beside a clip, other words | 2 | 1 · 0 · 1 | 0.43 | -0.07 | 2 | 15.1 | 1 |
+| no clip near | 17 | 8 · 0 · 9 | 0.02 | -0.45 | 14 | 4.1 | 2 |
+
+| were a face named only … | faults that go | names of people that go with them |
+|---|---:|---:|
+| from 2 seconds of lips on | 37 of 89 | 8 of 17 |
+| from 3 seconds of lips on | 70 of 89 | 8 of 17 |
+| from a fit of -0.50 on | 30 of 89 | 2 of 17 |
+| from a fit of -0.25 on | 47 of 89 | 7 of 17 |
+| from a fit of 0.00 on | 56 of 89 | 8 of 17 |
+| from a fit of 0.25 on | 67 of 89 | 10 of 17 |
+| from a fit of 0.50 on | 74 of 89 | 12 of 17 |
