@@ -59,7 +59,7 @@ How often that works is counted on a real lamp, not here: the board's row `pai-g
 | `act/request` | event | `pai-act`, `pai-body`, `pai-controls`, `pai-light`, `pai-mind`, `pai-skills`, `pai-speak`, `pai-thought`, `pai-world` |
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
 | `gate/hold` | kept | `pai-act`, `pai-body`, `pai-bridge`, `pai-gate`, `pai-light`, `pai-mind`, `pai-skills`, `pai-speak`, `pai-world` |
-| `gate/may_say` | kept | `pai-act`, `pai-gate`, `pai-mind`, `pai-speak` |
+| `gate/may_say` | kept | `pai-act`, `pai-gate`, `pai-mind`, `pai-speak`, `pai-world` |
 | `gate/muted` | kept | `lamp-update`, `pai-body`, `pai-bridge`, `pai-cloud`, `pai-control`, `pai-controls`, `pai-gate`, `pai-selftest`, `pai-skills`, `pai-world` |
 | `gate/senses` | kept | `lamp-update`, `pai-cloud`, `pai-ears`, `pai-expression`, `pai-eyes`, `pai-hear`, `pai-learn`, `pai-light`, `pai-mind`, `pai-npu`, `pai-same-voice`, `pai-seen`, `pai-skills`, `pai-sound`, `pai-thought`, `pai-world` |
 

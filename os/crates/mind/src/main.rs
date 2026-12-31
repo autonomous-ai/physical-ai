@@ -217,6 +217,15 @@ fn run(args: Args) -> Result<(), String> {
         pai_mind::clock::run_on(reading, boot).map_err(|error| format!("clock: {error}"))?;
         eprintln!("pai-mind: on the clock in {} (boot {boot})", file.display());
     }
+    // Who the lamp is, by the world (contract 0.593).
+    let me = {
+        let log = |line: &str| eprintln!("pai-mind: {line}");
+        pai_ipc::world_parts::Me::beside(&bus, "mind_me", pai_mind::bus_door::SOURCE, &[], log)
+            .map_err(|error| eprintln!("pai-mind: who it is, by the world: {error}"))
+    };
+    // Memory's pages and the skills by the world too (contract 0.609), beside their own word for one build: that still decides.
+    let pages = pai_mind::pages_beside::Beside::begin(&bus, |line| eprintln!("pai-mind: {line}"))
+        .map_err(|error| eprintln!("pai-mind: memory's pages, by the world: {error}"));
     let before = pai_mind::bus_door::talk_before(&bus);
     let harm_lines =
         pai_mind::aloud::harm_lines(&bus).map_err(|error| format!("hearing/line: {error}"))?;
@@ -247,7 +256,11 @@ fn run(args: Args) -> Result<(), String> {
     let tasks = pai_mind::tasks::ActTasks::new(asks.clone(), Arc::clone(&outcomes));
     let mind = Mind::with_tasks(
         model,
-        Arc::new(BusSenses::reading(bus.clone(), asks.clone())),
+        Arc::new(
+            BusSenses::reading(bus.clone(), asks.clone())
+                .with_me(me.ok())
+                .with_pages_beside(pages.ok()),
+        ),
         decisions,
         Arc::new(BusActors::with_outcomes(asks.clone(), outcomes).with_skills(args.skills.clone())),
         Arc::new(tasks),
@@ -420,12 +433,13 @@ fn run(args: Args) -> Result<(), String> {
             .map_err(|error| format!("typed line thread: {error}"))?;
     }
     let hear = {
-        let (mind, handle, bus) = (mind.clone(), runtime.handle().clone(), bus.clone());
+        let (mind, handle) = (mind.clone(), runtime.handle().clone());
         std::thread::Builder::new()
             .name("mind-hear".into())
             .spawn(move || {
                 let stop = AtomicBool::new(false);
-                pai_mind::aloud::serve(&bus, mind, handle, &stop)
+                pai_mind::aloud::serve(mind, handle, &stop);
+                Ok(())
             })
             .map_err(|error| format!("call/verdict thread: {error}"))?
     };

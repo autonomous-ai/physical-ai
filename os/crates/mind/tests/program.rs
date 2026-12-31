@@ -476,7 +476,7 @@ fn call_without_words(bus: &Bus, case: &serde_json::Value, for_ms: u64) {
     use pai_msgs::{HearingLine, NameHeard};
     // The judge, inside the mind, reads both.
     let deadline = Instant::now() + Duration::from_secs(10);
-    while bus.subscribers(HearingLine::TOPIC).unwrap().len() < 3
+    while bus.subscribers(HearingLine::TOPIC).unwrap().len() < 2
         || bus.subscribers(NameHeard::TOPIC).unwrap().is_empty()
     {
         assert!(Instant::now() < deadline, "the judge never listened");
@@ -505,5 +505,21 @@ fn call_without_words(bus: &Bus, case: &serde_json::Value, for_ms: u64) {
     let mut voice = bus
         .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
         .unwrap();
-    voice.publish_json(pai_bus::monotonic_us(), &line).unwrap();
+    let over_us = pai_bus::monotonic_us();
+    voice.publish_json(over_us, &line).unwrap();
+    // As `pai-world` has the line: what the talk knows of it, it knows from there.
+    let mut heard = serde_json::json!({"faced": false, "sound": line["sound"]});
+    for of_it in ["opened", "words_unknown"] {
+        if !line[of_it].is_null() {
+            heard[of_it] = line[of_it].clone();
+        }
+    }
+    let world = Declaration::new("pai_msgs/WorldState", 1, Kind::Latest);
+    let mut world = bus
+        .publisher_declared("world/state", &world, "world")
+        .unwrap();
+    let entry = serde_json::json!({"n": 1, "kind": "heard", "at_us": over_us, "since_us": line["start_us"], "ref": "line-7",
+        "heard": heard});
+    let view = serde_json::json!({"happened": {"n": 1, "entries": [entry]}});
+    world.publish_json(over_us, &view).unwrap();
 }

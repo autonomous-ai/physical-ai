@@ -15,7 +15,8 @@
 //!   with no light change [`NUDGE_WAIT`] after it gets [`TRY_NUDGE`], once
 //!   a page, and never over a dance (`act/now`). Turns and outcomes are events,
 //!   of which the bus keeps no last value, so the page listens to them while it
-//!   is open (`Heard`).
+//!   is open (`Heard`). `world/state` tells both as well (`happened`), and for one
+//!   build it is held beside them ([`Told`]): then the page takes them from there.
 //! - **add:** one message a tap, `"added": [id]`: the skill's own name
 //!   from the lamp's installed skills (`skills.list`'s `title`, never the
 //!   app's words) in [`ADDED_FIRST`] for the page's first, [`ADDED_MORE`]
@@ -35,7 +36,10 @@
 //! `onboarding_page_supported: true` and [`VERSION`] in `system.info`. No
 //! words heard.
 use pai_ipc::speak::{self, Line, Says};
-use pai_msgs::{ActNow, ActProgress, ActStatus, CallVerdict, Light, MindHearRequest};
+use pai_msgs::{
+    ActNow, ActProgress, ActStatus, CallVerdict, Light, MindHearRequest, Went, WorldState,
+    WorldView,
+};
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::sync::Mutex;
@@ -151,12 +155,59 @@ struct Heard {
     turns: Option<pai_bus::Subscriber>,
     danced: Option<Key>,
     turn: Option<Key>,
+    /// From when on what happened counts, on this boot's clock.
+    from_us: Option<u64>,
+    /// What `world/state` has told of since then, and what of it is held beside the source already.
+    told: Told,
+    beside: Told,
+}
+
+/// Whether there was a dance or a turn, by whoever tells it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Told {
+    dance: bool,
+    turn: bool,
+}
+
+impl Told {
+    /// What of it `world` says happened after `from_us`.
+    fn by_the_world(world: &WorldView, from_us: u64) -> Self {
+        let happened = world.happened.iter().flat_map(|happened| &happened.entries);
+        let mut told = Self::default();
+        for one in happened.filter(|one| one.at_us > from_us) {
+            told.dance |= one.went.as_ref().is_some_and(|went| {
+                went.outcome == Went::Did && went.what.strip_prefix("act.").is_some_and(is_dance)
+            });
+            let called = (one.heard.as_ref().and_then(|line| line.called)).or(one.judged);
+            told.turn |= called.is_some_and(|called| called.open);
+        }
+        told
+    }
+
+    /// As `pai-world` says it on `bus` now. Nothing where it says nothing: then nobody knows of any.
+    fn now(bus: &pai_bus::Bus, from_us: u64) -> Self {
+        let world = bus.latest(WorldState::TOPIC).ok().flatten();
+        let world = world.and_then(|message| message.parse().ok());
+        world.map_or(Self::default(), |world| Self::by_the_world(&world, from_us))
+    }
+}
+
+/// What the journal is told of `what`, which its `source` and the `world` were asked for.
+fn beside(what: &str, source: bool, world: bool) -> String {
+    let how = match (source, world) {
+        (true, true) => "world/state says it as its source does",
+        (true, false) => "its source says it, and world/state doesn't",
+        (false, true) => "world/state says it, and its source doesn't",
+        (false, false) => "neither says it",
+    };
+    format!("pai-cloud: the try page, {what}: {how}")
 }
 
 impl Heard {
     /// Listens on `bus` where it does not yet; one that fails is tried
     /// again on the next tick.
     fn listen(&mut self, bus: &pai_bus::Bus) {
+        self.from_us.get_or_insert_with(pai_ipc::monotonic_us);
         if self.acts.is_none() {
             self.acts = pai_ipc::act_ends::subscribe(bus, ACTS_NAME).ok();
         }
@@ -188,6 +239,40 @@ impl Heard {
                     self.turn = Some((message.header.boot.clone(), message.header.seq));
                 }
             }
+        }
+    }
+}
+
+impl Heard {
+    /// [`Self::take_in`], and once a page for each thing whether `world/state` tells it too. The source comes first, so the
+    /// world is given one more of its messages to say it: by then this page may be over.
+    fn take_in_beside(&mut self, bus: &pai_bus::Bus) {
+        let from_us = self.from_us.unwrap_or_default();
+        // The world is read first: what it tells by now, its source has told already.
+        let now = Told::now(bus, from_us);
+        self.told.dance |= now.dance;
+        self.told.turn |= now.turn;
+        self.take_in();
+        type Of = fn(&mut Told) -> &mut bool;
+        let both: [(&'static str, bool, Of); 2] = [
+            ("a dance", self.danced.is_some(), |told| &mut told.dance),
+            ("a turn", self.turn.is_some(), |told| &mut told.turn),
+        ];
+        for (what, source, of) in both {
+            let world = *of(&mut self.told);
+            if !(source || world) || std::mem::replace(of(&mut self.beside), true) {
+                continue;
+            }
+            if world {
+                eprintln!("{}", beside(what, source, world));
+                continue;
+            }
+            let bus = bus.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(WorldState::EVERY);
+                let world = *of(&mut Told::now(&bus, from_us));
+                eprintln!("{}", beside(what, source, world));
+            });
         }
     }
 }
@@ -361,7 +446,10 @@ impl Pages {
     pub fn due(&mut self, light: Option<&Light>, bus: Option<&pai_bus::Bus>) -> Option<Due> {
         self.listen(bus);
         let mut heard = std::mem::take(&mut self.open.as_mut()?.heard);
-        heard.take_in();
+        match bus {
+            Some(bus) => heard.take_in_beside(bus),
+            None => heard.take_in(),
+        }
         let due = self.done(Seen {
             light,
             danced: heard.danced.as_ref(),
@@ -717,6 +805,84 @@ mod tests {
         // The page over, it listens no more.
         assert!(bus.subscribers(ActProgress::TOPIC).unwrap().is_empty());
         assert!(bus.subscribers(CallVerdict::TOPIC).unwrap().is_empty());
+    }
+
+    /// By `pai-world`'s own list: the same dances and turns count as by their sources, each from the page's opening on,
+    /// and none where it says nothing.
+    #[test]
+    fn the_world_tells_a_dance_and_a_turn_as_their_sources_do() {
+        let folder = tempfile::tempdir().unwrap();
+        let bus = pai_bus::Bus::new(folder.path()).unwrap();
+        assert_eq!(Told::now(&bus, 0), Told::default());
+        let mut world = pai_world::World::new();
+        let act = |id: &str, what: &str, status: &str, at_us: u64| -> ActProgress {
+            serde_json::from_value(
+                json!({"id": id, "kind": "move", "what": what, "status": status,
+                "at_us": at_us, "took_ms": 1, "began": true}),
+            )
+            .unwrap()
+        };
+        let verdict = |line: &str, open: bool, at_us: u64| -> CallVerdict {
+            let called = match open {
+                true => json!({"open": true, "why": "for_me"}),
+                false => json!({"open": false}),
+            };
+            serde_json::from_value(json!({"line": line, "called": called, "waited_ms": 0,
+                "at_us": at_us, "settled": true}))
+            .unwrap()
+        };
+        let mut now_us = 5_000_000;
+        let mut told = |world: &mut pai_world::World| {
+            now_us += 100_000;
+            Told::by_the_world(&world.view(now_us, false), 2_000_000)
+        };
+        let neither = Told::default();
+        for (n, (what, status)) in [
+            ("act.music_waltz", "stopped"),
+            ("act.greeting", "done"),
+            ("act.light_show_music", "done"),
+            ("move.music_sway", "done"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            world.act_goes(&act(&format!("a{n}"), what, status, 3_000_000));
+            assert_eq!(told(&mut world), neither, "{what}");
+        }
+        // Played before the page opened.
+        world.act_goes(&act("b1", "act.music_waltz", "done", 2_000_000));
+        assert_eq!(told(&mut world), neither);
+        world.act_goes(&act("b2", "act.music_jazz", "done", 3_000_000));
+        let danced = Told {
+            dance: true,
+            ..neither
+        };
+        assert_eq!(told(&mut world), danced);
+        let line = |line: &str| -> pai_msgs::HearingLine {
+            serde_json::from_value(
+                json!({"line": line, "start_us": 3_100_000, "until_us": 3_200_000,
+                "words": "hello", "called": {"open": false}, "final": true}),
+            )
+            .unwrap()
+        };
+        world.line_over(&line("l-1"), 3_200_000);
+        world.verdict(&verdict("l-1", false, 3_300_000), 3_300_000);
+        assert_eq!(told(&mut world), danced);
+        world.line_over(&line("l-2"), 3_400_000);
+        world.verdict(&verdict("l-2", true, 3_500_000), 3_500_000);
+        assert_eq!(
+            told(&mut world),
+            Told {
+                dance: true,
+                turn: true
+            }
+        );
+        // And as it goes over the bus.
+        let (topic, kind) = (WorldState::TOPIC, WorldState::declaration());
+        let mut says = bus.publisher_declared(topic, &kind, "lamp_world").unwrap();
+        says.publish_json(1, &world.view(9_000_000, false)).unwrap();
+        assert!(Told::now(&bus, 2_000_000).dance && Told::now(&bus, 2_000_000).turn);
+        assert_eq!(Told::now(&bus, 3_500_000), neither);
     }
 
     /// The library's dances are the acts whose own line calls them a dance.
