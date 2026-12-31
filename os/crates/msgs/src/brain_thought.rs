@@ -1126,6 +1126,9 @@ impl ActRequest {
     /// felt, renewed under its id, and is no act of its own: its end is told to
     /// nobody, as the head's side of it isn't.
     pub const FEELING: &str = "feeling";
+    /// The `cause` of the sign that the lamp hears somebody, for as long as they say a line of which it isn't known yet
+    /// whom it is for. Most are said to somebody else, so it is no act either, and its end is told to nobody.
+    pub const HEARS: &str = "hears";
     /// The `cause` of the light's lift as the lamp is called: at its name, and for a line in an open
     /// conversation with it (contract 0.258).
     pub const CALLED: &str = "called";
@@ -1134,14 +1137,18 @@ impl ActRequest {
     /// The `cause` of the point that goes round while the lamp thinks of what it was told: it shows as the answer to a
     /// call does ([`Self::answers_a_call`]), and its end says what it was for (contract 0.436).
     pub const THINKS: &str = "thinks";
-    /// The `cause` of the light's lift as the lamp notices someone: who comes, looks at it, or says a line that may
-    /// be for it (contract 0.163).
+    /// The `cause` of the light's lift as the lamp notices someone: who comes, or looks at it (contract 0.163).
     pub const NOTICED: &str = "notice";
     /// The `cause` of the light's dip as the lamp starts at a sudden sound (contract 0.464).
     pub const STARTLED: &str = "startled";
     /// The `cause` of the one arc that goes round the ring as work the lamp does for somebody waits for their answer: it
     /// notices nobody then (contract 0.491).
     pub const WAITS: &str = "waits_for_them";
+
+    /// Whether the light asked for with `cause` is no act of the lamp's, with no end to tell.
+    pub fn is_no_act(cause: Option<&str>) -> bool {
+        matches!(cause, Some(Self::FEELING | Self::HEARS))
+    }
 
     /// Whether this is the light answering a call, or that it thinks of what was said. It goes with the head's turn
     /// to who called, so over a dance's light and a skill's, and is over with the line.

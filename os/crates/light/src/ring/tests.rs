@@ -1,8 +1,9 @@
 use super::*;
 use pai_bus::caller::Caller;
 use pai_bus::{Publisher, Writer};
-use pai_msgs::TurnState;
+use pai_msgs::{Claim, LightRequest, LightShow, LightSign, Priority, TurnState, VoiceLevel};
 use pai_ring::{ChannelCeiling, EncodedFrame, FrameSink, GuardedRing, PrivacyLook};
+use pai_ring_loop::ring_light::RingLight;
 use pai_ring_loop::ring_worker::{Senses, run_with_sink_senses};
 use std::sync::Mutex;
 use std::time::Instant;
@@ -662,6 +663,7 @@ fn what_the_ring_shows_is_told_with_its_reason() {
             request,
             chosen: None,
             more_at_ms: None,
+            hears: None,
         };
         show.publish_json(now, &said).unwrap();
     };
@@ -933,4 +935,196 @@ fn a_drawing_that_died_is_an_error_and_one_that_waits_says_it_is_dark() {
     soon(&drawing, |now| matches!(now, Ok(true)));
     drop(go);
     soon(&drawing, Result::is_err);
+}
+
+/// A voice, and `pai-light` that says that the lamp hears it.
+struct Somebody {
+    show: Publisher,
+    levels: Publisher,
+}
+
+impl Somebody {
+    fn on(bus: &Bus) -> Self {
+        let on = |topic, declared: &_| bus.publisher_declared(topic, declared, "test").unwrap();
+        Self {
+            show: on(LightShow::TOPIC, &LightShow::declaration()),
+            levels: on(VoiceLevel::TOPIC, &VoiceLevel::declaration()),
+        }
+    }
+
+    /// 20 ms of it, this loud.
+    fn speaks(&mut self, level: u8) {
+        let now = monotonic_us();
+        let said = LightShow {
+            person: Some(Light::new(true, "blue", 3).unwrap()),
+            person_at_ms: Some(1),
+            request: None,
+            taken_at_us: None,
+            chosen: None,
+            more_at_ms: None,
+            hears: Some(Claim {
+                source: LightRequest::HEARS.into(),
+                priority: Priority::Idle,
+                clock_id: "boot".into(),
+                until_us: now + 1_000_000,
+            }),
+        };
+        self.show.publish_json(now, &said).unwrap();
+        let level = VoiceLevel {
+            level,
+            clock_id: "boot".into(),
+            at_us: now,
+        };
+        self.levels.publish_json(now, &level).unwrap();
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// The light, which reads what [`Somebody`] says.
+fn light_hearing(root: &Path) -> (RingLight, Lit) {
+    let bus = Bus::new(root).unwrap();
+    let show = bus.subscribe_typed(LightShow::TOPIC, "ring", LightShow::TYPE);
+    let voice = bus.subscribe_typed(VoiceLevel::TOPIC, "ring", VoiceLevel::TYPE);
+    let (light, begins) = RingLight::reading(root, None, show.ok()).unwrap();
+    let mut light = light.hearing(voice.unwrap());
+    light.take_requests(root, "boot").unwrap();
+    (light, begins)
+}
+
+/// A ring that keeps each whole frame.
+#[derive(Clone, Default)]
+struct Whole(Arc<Mutex<Vec<EncodedFrame>>>);
+
+impl FrameSink for Whole {
+    fn write_frame(&mut self, frame: &EncodedFrame) -> io::Result<()> {
+        self.0.lock().unwrap().push(frame.clone());
+        Ok(())
+    }
+}
+
+/// With its ears shut no voice moves the ring, loud or soft: their light, where it stays on asleep, breathes on as it always
+/// does there, all of it alike, and a muted ring is given no frame. What its sign says is why it doesn't hear.
+#[test]
+fn with_its_ears_shut_no_voice_moves_the_ring() {
+    for (why, hears, what) in [
+        ("put_to_sleep", Hears::Asleep, SignWhat::Asleep),
+        ("muted", Hears::No, SignWhat::Muted),
+    ] {
+        let root = tempfile::tempdir().unwrap();
+        let bus = Bus::new(root.path()).unwrap();
+        let mut told = told(&bus);
+        told.signs = Some(Signs::on(root.path()).unwrap());
+        let mut signs = bus
+            .subscribe_typed(LightSign::TOPIC, "test", LightSign::TYPE)
+            .unwrap();
+        let mut gate = bus
+            .publisher_declared(GateSenses::TOPIC, &GateSenses::declaration(), "test")
+            .unwrap();
+        let mut shut = || {
+            let senses = GateSenses {
+                open: false,
+                why: Some(why.into()),
+                name: false,
+            };
+            gate.publish_json(monotonic_us(), &senses).unwrap();
+        };
+        shut();
+        let (film, stop) = (Whole::default(), AtomicBool::new(false));
+        let mut light = light_hearing(root.path()).0;
+        let mut somebody = Somebody::on(&bus);
+        // Awake, it has said their light.
+        while ring_asleep::persons_light(&bus).is_none() {
+            somebody.speaks(0);
+            light.tick(monotonic_us());
+        }
+        std::thread::scope(|threads| {
+            threads.spawn(|| {
+                let face = |_| {
+                    let (film, lit) = (film.clone(), Lit::of(true, "blue", 3)?);
+                    let ring = move || pai_ring::asleep::AsleepRing::new(film);
+                    let ceiling = ChannelCeiling::new(30).unwrap();
+                    let within = Box::new(|_| 24);
+                    (hears == Hears::Asleep)
+                        .then(|| ring_asleep::Asleep::light_within(ring, ceiling, within, lit))
+                };
+                dim(&bus, &mut told, hears, &stop, Some(light), face);
+            });
+            for beat in 0..250_u32 {
+                if beat % 10 == 0 {
+                    shut();
+                }
+                somebody.speaks(if beat % 20 < 10 { 255 } else { 0 });
+            }
+            let frames = film.0.lock().unwrap().clone();
+            stop.store(true, Ordering::Relaxed);
+            // From where it has come up on.
+            let up = &frames[frames.len() * 4 / 5..];
+            assert_eq!(up.is_empty(), hears == Hears::No, "{why}");
+            for frame in up {
+                // The blue of each pixel, off the wire: their light breathes as one, and no part of it goes by itself.
+                let blue: Vec<u8> = (frame.bytes()[pai_ring::PRIMER_BYTES..].chunks(24))
+                    .take(pai_ring::PIXEL_COUNT)
+                    .map(|pixel| {
+                        (pixel[16..].iter()).fold(0, |all, bit| all << 1 | u8::from(*bit == 0xFC))
+                    })
+                    .collect();
+                let (most, least) = (blue.iter().max().unwrap(), blue.iter().min().unwrap());
+                assert!(*least > 0 && most - least <= 1, "{why}: {blue:?}");
+            }
+        });
+        let mut last = None;
+        while let Some(message) = signs.recv(Duration::ZERO).unwrap() {
+            last = message.parse::<LightSign>().unwrap().what;
+            assert_ne!(last, Some(SignWhat::Hears), "{why}");
+        }
+        assert_eq!(last, Some(what), "{why}");
+    }
+}
+
+/// Somebody speaks, and `pai-light` says that the lamp hears them: the ring tells so. Once the microphone is muted, or the
+/// ears are shut for whatever reason, that sign is over and this loop's light is black, though the claim holds on
+/// and a voice level still comes.
+#[test]
+fn as_its_ears_shut_the_sign_that_it_hears_is_over() {
+    for why in [Some("muted"), Some("put_to_sleep"), Some("slide"), None] {
+        shut_as_somebody_speaks(why);
+    }
+}
+
+fn shut_as_somebody_speaks(why: Option<&str>) {
+    let mut lamp = Lamp::with(|root| Senses {
+        light: Some(light_hearing(root)),
+        signs: Some(Signs::on(root).unwrap()),
+        ..Senses::default()
+    });
+    let bus = Bus::new(lamp.root.path()).unwrap();
+    let mut told = bus
+        .subscribe_typed(LightSign::TOPIC, "test", LightSign::TYPE)
+        .unwrap();
+    let mut somebody = Somebody::on(&bus);
+    let mut speaks = || somebody.speaks(200);
+    let mut hears = || {
+        let mut last = None;
+        while let Some(message) = told.recv(Duration::ZERO).unwrap() {
+            last = Some(message.parse::<LightSign>().unwrap().what);
+        }
+        last
+    };
+    for _ in 0..40 {
+        lamp.may_hear(true, None);
+        speaks();
+    }
+    assert_eq!(hears(), Some(Some(SignWhat::Hears)));
+    lamp.may_hear(false, why);
+    lamp.ring.take().unwrap().join().unwrap().unwrap();
+    hears();
+    let shut = Instant::now();
+    (0..10).for_each(|_| speaks());
+    assert_eq!(hears(), None, "{why:?}: it tells no more of it");
+    let film = lamp.film.0.lock().unwrap();
+    let (at, peak) = *film.last().unwrap();
+    assert!(
+        peak == 0 && at < shut,
+        "{why:?}: black, and no frame after it"
+    );
 }

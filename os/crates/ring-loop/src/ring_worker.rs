@@ -940,6 +940,7 @@ fn service(
             face.feeling(light.feeling());
             face.chosen(light.chosen());
             face.voice(light.voice(at));
+            face.overhears(light.hears(at));
             face.fade(light.fade(), at);
             face.pixels(light.pixels());
             face.dims_words(light.dims_words());
@@ -1656,6 +1657,7 @@ mod drawn_tests {
                 taken_at_us: Some(monotonic_us()),
                 chosen: None,
                 more_at_ms: None,
+                hears: None,
             };
             let bus = Bus::new(&root).unwrap();
             let declared = pai_msgs::LightShow::declaration();

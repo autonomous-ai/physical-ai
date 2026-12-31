@@ -1116,6 +1116,7 @@ mod tests {
                 taken_at_us: Some(1),
                 chosen: None,
                 more_at_ms: None,
+                hears: None,
             },
         )
         .unwrap();

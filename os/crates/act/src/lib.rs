@@ -232,7 +232,7 @@ impl Ended {
     /// a feeling, which is no act of its own.
     fn of(request: &ActRequest) -> Option<Self> {
         use pai_msgs::{ActionKind, Actor, RobotOutcome};
-        if request.cause.as_deref() == Some(ActRequest::FEELING) {
+        if ActRequest::is_no_act(request.cause.as_deref()) {
             return None;
         }
         let named = |verb: &str, on: Option<&str>| {
@@ -1489,7 +1489,7 @@ impl Act {
                 let settles = back && !mood && on_a_list.is_none();
                 match on_a_list {
                     Some((_, until)) => *until = until_us,
-                    None if back => {}
+                    None if back || ActRequest::is_no_act(cause.as_deref()) => {}
                     None => self.unread.push((
                         Ended {
                             ask: id.clone(),
@@ -2415,10 +2415,10 @@ fn given() -> ActAskReply {
 /// cause: the ring keeps one light for each asker, the newest, so a feeling
 /// renewed under [`SOURCE`] would end what the mind asked. A sign's end says by its
 /// cause what it was for. A feeling's carries neither its id nor its cause, so the
-/// ring tells no end of it ([`ActRequest::FEELING`]).
+/// ring tells no end of it, and neither does that it hears somebody ([`ActRequest::is_no_act`]).
 fn of_the_mood(mut request: pai_msgs::LightRequest) -> pai_msgs::LightRequest {
     request.claim.source = moods_source(request.cause.as_deref());
-    if request.cause.as_deref() == Some(ActRequest::FEELING) {
+    if ActRequest::is_no_act(request.cause.as_deref()) {
         (request.id, request.cause) = (None, None);
     }
     request

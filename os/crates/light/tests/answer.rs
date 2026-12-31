@@ -4,7 +4,7 @@ use pai_expression::notice::{May, Notice, Presence, Said};
 use pai_light::Asks;
 use pai_msgs::{
     ActProgress, ActRequest, ActStatus, Claim, Light, LightOutranked, LightPattern, LightReached,
-    LightRequest, LightShow, PatternKind, Priority,
+    LightRequest, LightShow, PatternKind, Priority, SignWhat, VoiceLevel, WorldView,
 };
 use pai_ring_loop::ring_light::RingLight;
 use std::time::Duration;
@@ -342,5 +342,216 @@ fn a_light_asked_for_while_it_thinks_has_begun_under_the_point() {
         let started = told.iter().map(|act| (act.status, act.took_ms < 500));
         let expected = begins.then_some((ActStatus::Started, true));
         assert!(started.eq(expected), "{on} {level}: {told:?}");
+    }
+}
+
+// The wire, as pai-act has it: a sign that it listens or thinks at conversation, and that it hears somebody as no act.
+fn passed_on(ask: ActRequest) -> LightRequest {
+    if ask.answers_a_call() {
+        let cause = ask.cause.clone();
+        return LightRequest { cause, ..sign(ask) };
+    }
+    assert_eq!(ask.cause.as_deref(), Some(ActRequest::HEARS));
+    let args = &ask.action.args;
+    let until_us = ask.at_us + args["lasts_ms"].as_u64().unwrap() * 1000;
+    let level = args["level"].as_u64().unwrap() as u8;
+    LightRequest {
+        id: None,
+        ..colour(
+            LightRequest::HEARS,
+            Priority::Idle,
+            &ask.action.what,
+            level,
+            until_us,
+        )
+    }
+}
+
+/// What the ring showed in a frame: when, the sign, each pixel's light.
+type Drawn = (u64, Option<SignWhat>, Vec<u32>);
+
+/// Somebody speaks from 2 s to 6 s, and nobody hears the lamp's name. What `pai-mind` says of it from 5 s on is `verdict`, and
+/// for good at 6.6 s if it was the lamp's: it thinks then, and talks from 8.6 s. From the turn and the verdict in the
+/// world's own picture to the pixels, with the programs' own code. Not in it: the bus between programs.
+fn a_line_with_its_name_missed(for_it: bool) -> Vec<Drawn> {
+    use pai_ring_loop::ring_face::{Face, Mood};
+    const MS: u64 = 1_000;
+    // A line begins with 60 ms of sure speech, in blocks of 20 ms.
+    const BEGINS: u64 = 2 * S + 80 * MS;
+    let root = tempfile::Builder::new()
+        .prefix("st")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let bus = Bus::new(root.path()).unwrap();
+    let mut asks = Asks::on(&bus, "boot").unwrap();
+    let show = bus
+        .subscribe_typed(LightShow::TOPIC, "ring", LightShow::TYPE)
+        .unwrap();
+    let voice = bus
+        .subscribe_typed(VoiceLevel::TOPIC, "ring", VoiceLevel::TYPE)
+        .unwrap();
+    let (ring, begins) = RingLight::reading(root.path(), None, Some(show)).unwrap();
+    let mut ring = ring.hearing(voice);
+    ring.take_requests(root.path(), "boot").unwrap();
+    let mut command = bus
+        .publisher_declared(Light::TOPICS[0], &Light::declaration(), "cloud")
+        .unwrap();
+    let mut request = bus
+        .publisher_declared(LightRequest::TOPIC, &LightRequest::declaration(), "act")
+        .unwrap();
+    let mut levels = bus
+        .publisher_declared(VoiceLevel::TOPIC, &VoiceLevel::declaration(), "hear")
+        .unwrap();
+    let own = Light::new(true, "warm", 3).unwrap();
+    command.publish_json(1, &own).unwrap();
+    let mut face = Face::new();
+    face.light(begins);
+    let (mut notice, may) = (
+        Notice::default(),
+        May {
+            answer: true,
+            lift: true,
+        },
+    );
+    let mut drawn = Vec::new();
+    for at in (S..10 * S).step_by(5_000) {
+        let speaks = (BEGINS..6 * S).contains(&at);
+        if at.is_multiple_of(20_000) {
+            let mut signals = serde_json::json!({});
+            if at >= BEGINS {
+                let state = if speaks { "speaking" } else { "ended" };
+                signals["turn"] =
+                    serde_json::json!({"line": "l-1", "state": state, "since_us": at});
+            }
+            let settled = !for_it || at >= 6 * S + 600 * MS;
+            if at >= 5 * S {
+                // Its words sound as if they were for the lamp, until that is settled.
+                let mut called = serde_json::json!({"open": for_it && settled});
+                if for_it && settled {
+                    called["why"] = "for_me".into();
+                }
+                signals["verdict"] = serde_json::json!({"line": "l-1", "called": called,
+                    "settled": settled, "seems_for_it": for_it && !settled,
+                    "waited_ms": 3_000, "at_us": at});
+            }
+            let view: WorldView = serde_json::from_value(serde_json::json!({
+                "people_in_view": 0, "known_in_view": 0, "facing_lamp": 0,
+                "someone_talking": speaks, "talking_to": "unknown", "voices_recent": 0,
+                "lamp_last_spoke_ms_ago": null, "lamp_last_spoke_kind": null,
+                "conversation_open": false, "window_left_ms": 0, "tasks_running": 0,
+                "privacy": "open", "muted": false, "quiet_hours": false, "room": "quiet",
+                "at_ms": 1, "seq": 1, "signals": signals,
+            }))
+            .unwrap();
+            let mut said = Said::of(&view);
+            said.light = Some(own.clone());
+            let thinks = for_it && (6 * S + 600 * MS..8 * S + 600 * MS).contains(&at);
+            let point = notice.thinks(at, "boot", thinks, Some(&said), may);
+            let hears = notice.hears(at, "boot", Some(&said), may.lift);
+            let lift = notice.step(
+                at,
+                "boot",
+                Some(&said),
+                Presence::default(),
+                None,
+                0.5,
+                may,
+                Some(&own),
+            );
+            for ask in (point.map(|(_, ask)| ask).into_iter())
+                .chain(hears)
+                .chain(lift.map(|(_, ask)| ask))
+            {
+                request.publish_json(at, &passed_on(ask)).unwrap();
+            }
+            if speaks {
+                let level = 60 + ((at / 20_000 % 12) * 9) as u8;
+                let said = VoiceLevel {
+                    level,
+                    clock_id: "boot".into(),
+                    at_us: at,
+                };
+                levels.publish_json(at, &said).unwrap();
+            }
+        }
+        asks.look(at);
+        if let Some(light) = ring.tick(at) {
+            face.light(light);
+        }
+        if !at.is_multiple_of(25_000) {
+            continue;
+        }
+        face.pattern(ring.pattern());
+        face.voice(ring.voice(at));
+        face.overhears(ring.hears(at));
+        let talks = for_it && at >= 8 * S + 600 * MS;
+        let (mood, what) = if talks {
+            (Mood::Speaking, Some(SignWhat::Speaks))
+        } else {
+            (Mood::Resting, ring.sign().map(|sign| sign.what))
+        };
+        let pixels = face.render(mood, 90, 4_000 * S + at, 30);
+        ring.drew(at, !talks);
+        let light = pixels.map(|p| u32::from(p.red) + u32::from(p.green) + u32::from(p.blue));
+        drawn.push((at, what, light.to_vec()));
+    }
+    drawn
+}
+
+fn the_signs(drawn: &[Drawn]) -> Vec<Option<SignWhat>> {
+    let mut signs: Vec<_> = drawn.iter().map(|(_, what, _)| *what).collect();
+    signs.dedup();
+    signs
+}
+
+#[test]
+fn a_line_with_its_name_missed_is_heard_listened_to_thought_of_and_answered() {
+    use SignWhat::{Called, Hears, Speaks, Thinks};
+    let drawn = a_line_with_its_name_missed(true);
+    let order = [None, Some(Hears), Some(Called), Some(Thinks), Some(Speaks)];
+    assert_eq!(the_signs(&drawn), order);
+    let stands = &drawn.iter().rfind(|(at, ..)| *at < 2 * S).unwrap().2;
+    let foot = stands.len() / 2;
+    let seen = drawn
+        .iter()
+        .find(|(at, _, light)| *at >= 2 * S && light[foot] * 2 <= stands[foot])
+        .unwrap();
+    println!(
+        "the foot is at half {} ms after the first voice",
+        (seen.0 - 2 * S) / 1_000
+    );
+    assert!(seen.0 <= 2 * S + 300_000, "{}", seen.0);
+    let listens_at = drawn
+        .iter()
+        .find(|(_, what, _)| *what == Some(Called))
+        .unwrap()
+        .0;
+    for (at, what, light) in &drawn {
+        let (most, least) = (light.iter().max().unwrap(), light.iter().min().unwrap());
+        assert!(*most > 0, "dark at {at}, {what:?}");
+        // From a moment into listening until it talks some of the ring is dim: it never lights up whole.
+        if *at >= listens_at + 200_000 && *what != Some(Speaks) {
+            assert!(least * 2 <= *most, "whole at {at}, {what:?}: {light:?}");
+        }
+    }
+}
+
+#[test]
+fn a_line_for_somebody_else_is_heard_and_never_listened_to() {
+    let drawn = a_line_with_its_name_missed(false);
+    assert_eq!(the_signs(&drawn), [None, Some(SignWhat::Hears), None]);
+    // It is the light again, and nothing marks where the sign ends.
+    let sum = |light: &[u32]| light.iter().sum::<u32>();
+    let drawn = &drawn[(S / 2 / 25_000) as usize..];
+    let most = drawn.iter().map(|(.., light)| sum(light)).max().unwrap();
+    for two in drawn.windows(2) {
+        let (was, is) = (sum(&two[0].2), sum(&two[1].2));
+        assert!(
+            was.abs_diff(is) * 20 <= most,
+            "{} to {} at {}",
+            was,
+            is,
+            two[1].0
+        );
     }
 }

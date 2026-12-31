@@ -178,6 +178,11 @@ impl Signals {
         self.now.verdict = Some(verdict.clone());
     }
 
+    /// The mind is gone: nobody settles what it had judged for now, and no light waits for that.
+    pub fn mind_gone(&mut self) {
+        self.now.verdict.take_if(|verdict| !verdict.settled);
+    }
+
     /// Whether nothing else was judged since `line`.
     pub fn judged_last(&self, line: &str) -> bool {
         (self.now.verdict.as_ref()).is_some_and(|verdict| verdict.line == line)

@@ -428,7 +428,13 @@ impl LightOwner {
         source == crate::LightRequest::CALLED
             || source.strip_prefix("expression-").is_some_and(|cause| {
                 use crate::ActRequest;
-                [ActRequest::NOTICED, ActRequest::STARTLED, ActRequest::WAITS].contains(&cause)
+                [
+                    ActRequest::HEARS,
+                    ActRequest::NOTICED,
+                    ActRequest::STARTLED,
+                    ActRequest::WAITS,
+                ]
+                .contains(&cause)
             })
     }
 

@@ -36,7 +36,7 @@
 //! contract's one end on `act/progress` for each (`docs/light.md`, "How an ask
 //! ends"). Another `id` from an asker is a new ask, and a new claim.
 use pai_msgs::{
-    Light, LightOutranked, LightOwner, LightPattern, LightRequest, Priority, Went, is_id,
+    Claim, Light, LightOutranked, LightOwner, LightPattern, LightRequest, Priority, Went, is_id,
 };
 use std::collections::VecDeque;
 
@@ -97,6 +97,12 @@ pub fn standing(request: &LightRequest) -> u8 {
         Priority::Skill => 1,
         Priority::Idle => 0,
     }
+}
+
+/// Whether no sign goes over `request`: a paired computer's light, the app's preview or a safety light.
+fn has_the_ring_to_itself(request: &LightRequest) -> bool {
+    let claim = &request.claim;
+    claim.priority == Priority::Safety || claim.source.starts_with(SDK) || claim.source == PREVIEW
 }
 
 /// This many ended ids are remembered, so an asker that is late to stop
@@ -516,6 +522,18 @@ impl Requests {
         self.person_at_us = Some(now_us);
     }
 
+    /// Whose foot goes with a voice that the lamp hears, while it isn't known whom the line is for: any light's but one
+    /// that has the ring to itself, and not under the sign that it listens or thinks ([`Self::layers`]).
+    pub fn hears(&self, now_us: u64) -> Option<&Claim> {
+        let (base, sign) = self.layers(now_us);
+        let alone = base.is_some_and(|at| has_the_ring_to_itself(&self.held[at].request));
+        let its = |claim: &&Claim| {
+            claim.source == LightRequest::HEARS && claim.holds_at(&self.clock_id, now_us)
+        };
+        let mut claims = self.held.iter().map(|held| &held.request.claim);
+        claims.find(its).filter(|_| sign.is_none() && !alone)
+    }
+
     fn given_way(&self, held: &Held) -> bool {
         held.call.is_none()
             && held.request.claim.priority < Priority::Person
@@ -532,14 +550,8 @@ impl Requests {
             return (self.shown_of(now_us, |_| true), None);
         };
         let base = self.shown_of(now_us, |r| !LightOwner::is_a_sign(&r.claim.source));
-        if let Some(i) = base {
-            let r = &self.held[i].request;
-            if r.claim.priority == Priority::Safety
-                || r.claim.source.starts_with(SDK)
-                || r.claim.source == PREVIEW
-            {
-                return (base, None);
-            }
+        if base.is_some_and(|i| has_the_ring_to_itself(&self.held[i].request)) {
+            return (base, None);
         }
         (base, Some(sign))
     }
@@ -564,7 +576,7 @@ impl Requests {
         }
     }
 
-    /// The same, of those that are `one`.
+    /// The same, of those that are `one`. That it hears somebody is no light, but how the one that stands moves.
     fn shown_of(&self, now_us: u64, one: impl Fn(&LightRequest) -> bool) -> Option<usize> {
         self.held
             .iter()
@@ -572,6 +584,7 @@ impl Requests {
             .filter(|(_, held)| {
                 held.request.claim.holds_at(&self.clock_id, now_us)
                     && !self.given_way(held)
+                    && held.request.claim.source != LightRequest::HEARS
                     && one(&held.request)
             })
             .max_by_key(|(_, held)| (standing(&held.request), held.order))
@@ -686,6 +699,7 @@ impl Requests {
             let held = &self.held[at];
             let by = if Some(at) == shown
                 || Some(at) == sign
+                || held.request.claim.source == LightRequest::HEARS
                 || !held.request.claim.holds_at(&self.clock_id, now_us)
             {
                 None
@@ -732,7 +746,6 @@ impl Requests {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pai_msgs::Claim;
 
     const BOOT: &str = "boot-one";
     const S: u64 = 1_000_000;
@@ -1289,6 +1302,47 @@ mod tests {
         assert_eq!(ends.len(), 1);
         assert_eq!(ends[0].went, Went::Did);
         assert!(requests.shown(5 * S).is_none());
+    }
+
+    /// That it hears somebody takes no light's place and is told as no act: whatever stands goes on, its foot moves. Not
+    /// under the sign that it listens or thinks, nor over a light that has the ring to itself.
+    #[test]
+    fn that_it_hears_somebody_is_no_light() {
+        let mut requests = Requests::new(BOOT);
+        let hears = request(LightRequest::HEARS, Priority::Idle, 20 * S, "warm");
+        requests.take(hears.clone(), S, false);
+        assert_eq!(requests.shown(S), None, "their own light");
+        assert_eq!(requests.hears(S), Some(&hears.claim));
+        let feels = request(LightRequest::FEELING, Priority::Idle, 4 * S, "yellow");
+        requests.take(feels, S, false);
+        assert_eq!(
+            (colour(&requests, S), requests.hears(S).is_some()),
+            (Some("yellow"), true)
+        );
+        requests.person_asked(2 * S);
+        assert!(
+            requests.hears(2 * S).is_some(),
+            "over a new light of theirs"
+        );
+        for (source, priority, shows) in [
+            ("skill:tea", Priority::Skill, true),
+            (LightRequest::CALLED, Priority::Conversation, false),
+            ("control:c_1", Priority::Skill, false),
+            (PREVIEW, Priority::Conversation, false),
+            ("safe", Priority::Safety, false),
+        ] {
+            let mut requests = Requests::new(BOOT);
+            requests.take(hears.clone(), 3 * S, false);
+            requests.take(request(source, priority, 9 * S, "blue"), 3 * S, false);
+            assert_eq!(colour(&requests, 3 * S), Some("blue"), "{source}");
+            assert_eq!(requests.hears(3 * S).is_some(), shows, "{source}");
+            requests.outranked(3 * S, |who, by| {
+                assert_ne!((who, by), (LightRequest::HEARS, source))
+            });
+            assert!(requests.hears(9 * S).is_some());
+            requests.ends(20 * S, |end| panic!("{end:?}"));
+            assert!(requests.hears(20 * S).is_none());
+        }
     }
 
     #[test]
