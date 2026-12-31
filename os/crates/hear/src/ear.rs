@@ -500,7 +500,7 @@ impl Ear {
             if self.lines.open() == Some(line)
                 && let Ok(since_us) = since_us.parse()
             {
-                self.voices.known_better(since_us, known.voice);
+                self.voices.told(since_us, known.voice);
             }
         } else {
             let before = self.said_by.iter().position(|said| said.line == known.of);
@@ -1186,7 +1186,7 @@ impl Ear {
                             }
                         }
                     } else if self.lines.open() == Some(line.as_str()) {
-                        self.voices.told(of, since_us, voice);
+                        self.voices.told(since_us, voice);
                     }
                     for known in whose.beside {
                         let mut said = self.said_by.iter_mut();

@@ -184,10 +184,10 @@ as before. So is a line that is called, also if the call is known only after tha
 `hearing/turn` says `words: false` of such a line in that very pause, so that nobody else waits for it either: an answer that was
 ready had stood still for one for up to 7.6 s (28 Dec). When it goes on, that isn't known again, and a call takes it back.
 
-**Whose voice it is takes a moment to say,** and they speak on meanwhile. So a comparison goes to the mind with the words it was
-made in (`name_in_line.after_words`, [contract 0.495](contract/0.495.md)), and the mind tells its model that nobody knows yet whose voice the words after those
-are in. Said of "the latest voice", it made a radio's or a guest's first word behind the caller's the caller's own. An answer about
-a call before this one counts for nothing.
+**Whether somebody else began the line** goes to the mind with the words (`name_in_line.before_other`), once the caller's voice is known,
+by the first of their words. Whose the newest words are was told, too (`after_other`, [contract 0.495](contract/0.495.md)), and isn't any more.
+With somebody talking on through the call, the caller's own piece holds both voices: 80 of 152 were right, and neither word moved an answer (28 lists,
+1 January). `pai-same-voice` is asked of them as before: a voice gets its number by its second piece. An answer about a call before this one counts for nothing.
 
 **Somebody else begins a line while an answer is owed.** Until it is known who that is, the answer waits: it may be whoever asked,
 who only paused. Its voice is known after 1.8 s of it. Where it has another number than the line that is answered (`voice/now`), and neither

@@ -398,9 +398,9 @@ fn who_called_the_lamp_has_finished_though_a_radio_talks_on() {
     assert!(!second.words_before_name);
 }
 
-/// That somebody else speaks by now is told once it was heard, and not while the caller's words are all there is.
+/// That somebody else began the line is told once the caller's voice is known. Whose the newest words are is asked of nobody.
 #[test]
-fn another_voice_after_the_callers_is_told_once_it_is_heard() {
+fn another_voice_before_the_call_is_told_and_none_behind_it() {
     let mut with = WithRadio::new("beside-voices");
     knows_the_voices(&with.bus);
     with.speaks(RADIO, 4_000);
@@ -408,46 +408,14 @@ fn another_voice_after_the_callers_is_told_once_it_is_heard() {
     loop {
         let asked = with.asked();
         let words = asked.words.as_deref().unwrap();
-        if asked.another_voice {
-            assert!(words.ends_with("news"), "{words}");
-            let name = asked.name_in_line.unwrap();
-            assert_eq!(name.before_other, Some(true));
-            assert_eq!(name.after_other, Some(true));
+        let name = asked.name_in_line.unwrap();
+        assert_eq!((name.after_other, name.after_words), (None, None));
+        assert!(!asked.another_voice);
+        if words.ends_with("news") && name.before_other == Some(true) {
             break;
         }
         with.says(&asked, Finished::No, None);
     }
-}
-
-/// Words go on while it is asked whose voice they are in. What is told of a voice is true of the words it names, and those
-/// after them aren't said to be in it: a radio right behind the caller's words was told as the caller's own voice.
-#[test]
-fn a_voice_is_told_of_the_words_it_was_compared_in() {
-    let mut with = WithRadio::new("beside-which");
-    knows_the_voices(&with.bus);
-    with.speaks(RADIO, 4_000);
-    with.calls(CALLER, 4_000);
-    let (mut same, mut other) = (false, false);
-    while !other {
-        // The caller speaks on until their own words were compared, however slow the ear is; then the radio does.
-        let speaks = if same { RADIO } else { CALLER };
-        let asked = with.told_while(speaks, |line| line.since_name);
-        let words: Vec<&str> = asked.words.as_deref().unwrap().split(' ').collect();
-        let name = asked.name_in_line.unwrap();
-        assert_eq!(name.after_other.is_some(), name.after_words.is_some());
-        if let Some((from, to)) = name.after_words {
-            // A piece that holds the end of the one and the beginning of the other is of either.
-            let compared = &words[usize::from(from)..usize::from(to)];
-            if compared.iter().all(|word| *word == compared[0]) {
-                let is_other = name.after_other.unwrap();
-                assert_eq!(compared[0] == "news", is_other, "{words:?}: {name:?}");
-                same |= !is_other;
-                other |= is_other;
-            }
-        }
-        with.says(&asked, Finished::No, None);
-    }
-    assert!(same, "the caller's own words were compared too");
 }
 
 /// While they may not have finished, or nobody could say, the line stays as it is, and the mind is asked again as more is said.
