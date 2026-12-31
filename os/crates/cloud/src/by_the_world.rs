@@ -2,11 +2,14 @@
 //! ([`Fact::known`]). A part's own topic is asked only for as long as the world says nothing of it, as while `pai-world` begins anew: nobody's word then is no "not
 //! muted", and no lamp that was never set up.
 //!
+//! The person's light isn't among them: the app builds its next change on it, and the "try" page asks whether it changed since it was opened. For that the ring's own
+//! word is needed, in its order: a world that is one word behind and catches up looks like a change (Rooms A, #13331).
+//!
 //! Two are still held beside their source for one build ([`Fact::beside`]): there the source decides, and the journal says once whether the two agree.
 use pai_bus::{Bus, StampClock};
 use pai_msgs::{
-    ActNow, AirState, Light, SaidAt, SetupMeeting, Voice, VoiceMute, VoiceState, WorldNow,
-    WorldState, WorldView,
+    ActNow, AirState, SaidAt, SetupMeeting, Voice, VoiceMute, VoiceState, WorldNow, WorldState,
+    WorldView,
 };
 use std::collections::BTreeMap;
 use std::sync::Mutex;
@@ -17,13 +20,6 @@ pub struct Fact<T> {
     source: fn(&Bus) -> Option<T>,
     world: fn(&WorldView) -> Option<T>,
 }
-
-/// The light a person set, whoever has the ring.
-pub const LIGHT: Fact<Light> = Fact {
-    name: "the person's light",
-    source: |bus| good(bus, Light::TOPICS[1]),
-    world: |world| Some(now(world)?.light_kept.as_ref()?.it.clone()),
-};
 
 /// What a new lamp has met, also once that is all of it.
 pub const MEETING: Fact<SetupMeeting> = Fact {
@@ -173,7 +169,6 @@ mod tests {
     use serde_json::{Value, json};
 
     /// The parts' own words, each as its writer says it.
-    const LIGHT_SAID: &str = r#"{"on": true, "colour": "green", "level": 7}"#;
     const MET: &str = r#"{"began_ms": 1, "ended_ms": 9, "greeted_ms": 2, "seen_ms": 2, "face_ms": 4, "petted_ms": 3, "called_ms": 5, "updating": false}"#;
     const AIR_SAID: &str = r#"{"pm1_0": 1.5, "pm2_5": 3.0, "pm4_0": 4.0, "pm10": 5.0, "humidity": 41.0, "temperature": 30.0, "co2_ppm": 700, "feel": "fresh"}"#;
     const MUTED: &str = r#"{"muted": true, "muted_by": "button"}"#;
@@ -198,15 +193,9 @@ mod tests {
     fn the_world_says_it_and_a_topic_only_while_the_world_does_not() {
         let folder = tempfile::tempdir().unwrap();
         let bus = Bus::new(folder.path()).unwrap();
-        assert!(LIGHT.known(Some(&bus)).is_none() && MEETING.known(Some(&bus)).is_none());
+        assert!(MEETING.known(Some(&bus)).is_none());
         assert!(AIR.known(Some(&bus)).is_none() && MUTE.known(Some(&bus)).is_none());
         assert!(MUTE.known(None).is_none());
-        say(
-            &bus,
-            Light::TOPICS[1],
-            &Light::declaration(),
-            &of(LIGHT_SAID),
-        );
         say(
             &bus,
             SetupMeeting::TOPIC,
@@ -237,28 +226,20 @@ mod tests {
             let bus = Some(&bus);
             let air = AIR.known(bus).unwrap();
             (
-                LIGHT.known(bus).unwrap().colour,
                 MEETING.known(bus).unwrap().ended_ms,
                 air.it.pm10,
                 MUTE.known(bus).unwrap().muted,
             )
         };
-        let by_their_topics = ("green".to_owned(), Some(9), Some(5.0), true);
+        let by_their_topics = (Some(9), Some(5.0), true);
         assert_eq!(shown(), by_their_topics);
-        // A world that has just begun has none of it yet: no light that is off, no lamp without a mute or a first start.
+        // A world that has just begun has none of it yet: no lamp without a mute or a first start.
         let mut view = pai_world::World::new().view(5_000_000, false);
         told(&view);
         assert_eq!(shown(), by_their_topics);
 
         let signals = view.signals.as_mut().unwrap();
         signals.mute = Some(of(r#"{"muted": false}"#));
-        signals.now.light_kept = Some(SaidAt {
-            at_us: 5_000_000,
-            it: Light {
-                colour: "red".into(),
-                ..of(LIGHT_SAID)
-            },
-        });
         signals.now.meeting = Some(SetupMeeting {
             ended_ms: Some(7),
             ..of(MET)
@@ -271,7 +252,7 @@ mod tests {
             },
         });
         told(&view);
-        assert_eq!(shown(), ("red".to_owned(), Some(7), Some(6.0), false));
+        assert_eq!(shown(), (Some(7), Some(6.0), false));
         assert_eq!(AIR.known(Some(&bus)).unwrap().at_us, 5_000_000);
     }
 

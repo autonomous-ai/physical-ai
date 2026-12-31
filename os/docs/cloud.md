@@ -207,12 +207,15 @@ face the lamp knows, and any installed or made-here skill, one another
 person made by voice at the lamp included (`skills.remove`); nothing at the
 lamp says so.
 
-**One source of truth.** The person's light, what a new lamp has met, the air and
+**One source of truth.** What a new lamp has met, the air and
 the mute come from `world/state` (`signals.now`, `signals.mute`). Their own topics are
 asked only while the world has no word of them, as in the moment `pai-world` begins anew: so nobody
 is told "not muted", or "never set up", because nobody spoke (`by_the_world::Fact::known`).
 A dance under way and the voice at rest are held beside their sources for one build: there the source
 decides, and the journal says once whether the two agree, never what they said.
+The person's light stays with the ring's own `light/state`: the app builds its next
+change on it, and the "try" page asks whether it changed since the page opened. A world that is one word
+behind and catches up would look like a change.
 
 | `cmd` / `kind` | Answer |
 |---|---|
