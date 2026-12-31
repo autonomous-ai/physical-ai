@@ -142,7 +142,7 @@ pads within one contact (`touch::Head::follow_hand`):
 They are a test (`tests/fixtures/hands/visit-1231.tsv`). *One hand and one lamp; others are still to be counted.*
 
 It is told apart as the hand has gone, some half a second into a stroke. A pet that lasts a second is a Stroke as well: the lean, and a
-sleeping lamp's wake by a kept hand, stay. A short one asks nothing on `controls/touch` but the touch it began with. So a sleeping lamp
+sleeping lamp's wake by a kept hand, stay. An awake lamp leans into the hand from when it's known to stroke, a short one too. A short one asks nothing on `controls/touch` but the touch it began with. So a sleeping lamp
 that is stroked for a moment sleeps on.
 From the pet on, that contact asks no Hold, and its `held_us` reads none, as
 a pushed head's does, so neither the ring's countdown nor the voice's sleep
