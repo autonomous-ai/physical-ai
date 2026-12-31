@@ -163,6 +163,13 @@ pub struct Talk {
     pub asked: Option<TakeBack>,
 }
 
+/// What its eyes said, tidied: a line for each danger, as it came, and none that is empty.
+fn a_line_each(hurts: &str) -> String {
+    let tidy = |line: &str| line.split_whitespace().collect::<Vec<_>>().join(" ");
+    let lines = hurts.lines().map(tidy).filter(|line| !line.is_empty());
+    lines.collect::<Vec<_>>().join("\n")
+}
+
 impl Talk {
     /// Whether it is nothing but the offer of its work, and answers nobody.
     fn only_offers(&self) -> bool {
@@ -481,7 +488,10 @@ impl Mind {
             looked_up: (talk.args.get(pai_msgs::MindTalk::LOOKED_UP))
                 .and_then(Value::as_str)
                 .map(str::to_owned),
-            hurts: told(pai_msgs::MindTalk::HURTS),
+            hurts: (talk.args.get(pai_msgs::MindTalk::HURTS))
+                .and_then(Value::as_str)
+                .map(a_line_each)
+                .filter(|hurts| !hurts.is_empty()),
             seeing: told(pai_msgs::MindTalk::SEEING).map(|what| Seen {
                 what,
                 knew_us: talk.forgot_us.unwrap_or_else(|| self.senses.forgot_us()),
