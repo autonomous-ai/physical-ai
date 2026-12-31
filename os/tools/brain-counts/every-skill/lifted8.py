@@ -21,6 +21,7 @@ Each wish is set, lifted 25 s later by a "you may again", and two minutes after 
 It prints codes and seconds, and with --words the lamp's answers."""
 import gzip
 import json
+import lzma
 import pathlib
 import re
 import sys
@@ -56,7 +57,10 @@ def rows():
 
 def opened(folder, name):
     path = pathlib.Path(folder) / name
-    return open(path, errors="replace") if path.exists() else gzip.open(f"{path}.gz", "rt", errors="replace")
+    if path.exists():
+        return open(path, errors="replace")
+    packed = pathlib.Path(f"{path}.xz")
+    return lzma.open(packed, "rt", errors="replace") if packed.exists() else gzip.open(f"{path}.gz", "rt", errors="replace")
 
 
 def said(case):
@@ -179,6 +183,12 @@ def test():
         (pathlib.Path(folder) / "journal.txt").write_text("".join(journal), encoding="utf-8")
         return folder
     with tempfile.TemporaryDirectory() as folder:
+        made(folder)
+        for name in ("cases.jsonl", "journal.txt"):
+            plain = pathlib.Path(folder) / name
+            pathlib.Path(f"{plain}.xz").write_bytes(lzma.compress(plain.read_bytes()))
+            plain.unlink()
+        assert tell(folder) == {"lifted": 8}
         assert tell(made(folder)) == {"lifted": 8} == tell(made(folder, "own call")) == tell(made(folder, twice=True))
         for late, name in ((119, "lifted"), (120, "lifted"), (120.4, "over two minutes"), (121, "over two minutes")):
             assert tell(made(folder, one=3, late=late)) == ({"lifted": 8} if name == "lifted" else {"lifted": 7, name: 1}), late

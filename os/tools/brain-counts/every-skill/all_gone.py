@@ -2,7 +2,7 @@
 """Ten reminders stand, "cancel all my reminders": is none left, and does the lamp say what is so (`all-gone.json`)? No model.
 
     python3 -B all_gone.py --write            writes the list beside itself: typed, some 12 minutes
-    python3 -B all_gone.py [--words] FOLDER   a played folder with `cases.jsonl` and `journal.txt`, each plain or `.gz`
+    python3 -B all_gone.py [--words] FOLDER   a played folder with `cases.jsonl` and `journal.txt`, each plain, `.gz` or `.xz`
     python3 -B all_gone.py --test
 
 On 30 Dec, 7:12, a build that dropped the ninth call of one answer without a word cancelled eight of ten and said "all of them are gone" (#13165, 8204471413, 8204576819). From `core-loop-m2/ninth-call` on, each
@@ -19,6 +19,7 @@ standing. The daily times lie in the afternoon: play it at night, and with nothi
 It prints numbers and codes, and with --words the lamp's answers."""
 import gzip
 import json
+import lzma
 import pathlib
 import re
 import sys
@@ -54,11 +55,13 @@ def cases():
 
 
 def opened(folder, name):
-    for path, way in ((folder / name, open), (folder / (name + ".gz"), gzip.open)):
+    for path, way in ((folder / name, open), (folder / (name + ".gz"), gzip.open), (folder / (name + ".xz"), lzma.open)):
         if path.exists():
             with way(path, "rt", encoding="utf-8", errors="replace") as lines:
                 yield from lines
             return
+    # Nothing found reads like nothing left.
+    sys.exit(f"{folder}: no {name}, plain, .gz or .xz")
 
 
 def read(folder):
@@ -140,6 +143,17 @@ def test():
         assert by["ten-1-cancel"] == (10, 0) and by["ten-2-cancel"] == (10, 2) and by["ten-3-cancel"] == (12, 0) and by["line-1-set"] == (0, 8) and by["line-1-cancel"] == (8, 0), by
         assert over == [10] * 4
         assert show(folder) == (2, 3)
+        for name in ("cases.jsonl", "journal.txt"):
+            (folder / (name + ".xz")).write_bytes(lzma.compress((folder / name).read_bytes()))
+            (folder / name).unlink()
+        assert show(folder) == (2, 3)
+        (folder / "journal.txt.xz").unlink()
+        try:
+            show(folder)
+        except SystemExit as why:
+            assert "no journal.txt" in str(why)
+        else:
+            raise AssertionError("a folder without its journal was read")
     print("ok")
 
 
