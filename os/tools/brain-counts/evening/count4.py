@@ -106,6 +106,8 @@ def main(argv):
         print('    answered by kind: ' + ', '.join(f'{k} {sum(v)} of {len(v)}' for k, v in sorted(K.items())))
         print(f'    heard: new ear {c("pair")}, today\'s {c("ear")}, both {sum(r["pair"] and r["ear"] for r in rows)}, neither {sum(not r["pair"] and not r["ear"] for r in rows)}; calls while the new ear rested {c("rested")}')
         print(f'    limit: a line that runs on from others\' talk into the call counts as the call\'s; {c("long")} of the answered here began 2 s or more before their call')
+        print('    limit: a line is measured to its verdict, the judge\'s time included: others\' talk just before a call, settled 0.3 s or more into it, counts as the call\'s answer, not as a false one')
+        if not j[2]['pair']: print('    NO "by=pair" line in this journal: the new ear did not act here, or this program does not say whose; "new ear" is not known, not nought')
         print('    looked to the wrong side: not counted, the journal gives no side')
         if not j[0]: print('    NO settled verdicts in this journal: answered and false answers are NOT counted, not nought')
         if '-v' in argv:
