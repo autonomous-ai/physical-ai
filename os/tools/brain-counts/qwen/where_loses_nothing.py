@@ -9,6 +9,7 @@
 - **b:** it is asked, as today
 **New** is a place that lies 5 % of the picture and more from where the last one would be now (`why_it_asks_where.py`; no record knows how large the thing is, and most are larger). Had a look said "moved" since its place was last found as it was, or does the next one within ten seconds, the rule asks as well: not
 left out, and how much later stands beside it. An answer of which nobody knows how the lamp stood counts as new.
+The program believes a look only if its picture is newer than the one asked in and taken from the same stand; the script goes by when it answered. So each new one that only a look's word saves is printed with its time as well (Mirror PM, 8247278847): **a 0 is one only if they all stand.**
 **What it can't see:** an answer "it isn't there" and a failed one leave no trace on the bus."""
 import json
 import pathlib
@@ -42,18 +43,18 @@ def looks(folder):
 
 
 def judged(answers, moved, by_joints):
-    """[("asked" | "later" | "left out", whether it held something new, how much later in ms, when)]"""
+    """[("asked" | "later" | "left out", whether it held something new, how much later in ms, when, whether only a look's word has it asked)]"""
     out = []
     for one in answers:
         asks = one["why"] in (why.ANOTHER, why.OTHER_WORDS, why.FIRST) or one["why"] == why.TURNED and not (by_joints and one["arm_stands"])
         said = [at for at in moved if (one["since"] or 0) < at <= one["at"] + SOON]
         new = one["new"] is not False
         if asks or any(at <= one["at"] for at in said):
-            out.append(("asked", new, 0, one["at"]))
+            out.append(("asked", new, 0, one["at"], not asks))
         elif said:
-            out.append(("later", new, said[0] - one["at"], one["at"]))
+            out.append(("later", new, said[0] - one["at"], one["at"], True))
         else:
-            out.append(("left out", new, None, one["at"]))
+            out.append(("left out", new, None, one["at"], False))
     return out
 
 
@@ -67,11 +68,11 @@ def tell(answers, moved):
         many = {what: [one for one in each if one[0] == what] for what in ("asked", "later", "left out")}
         lost = [one for one in many["left out"] if one[1]]
         print(f"| {name} | {len(many['asked'])} | {len(many['later'])} | {len(many['left out'])} | **{len(lost)}** |")
-        verdicts.append((name, lost, max((one[2] for one in many["later"] if one[1]), default=0), len(many["left out"])))
-    for name, lost, late, out in verdicts:
+        verdicts.append((name, lost, max((one[2] for one in many["later"] if one[1]), default=0), len(many["left out"]), [one for one in each if one[1] and one[4]]))
+    for name, lost, late, out, by_look in verdicts:
         verdict = "NO VERDICT, nothing left out" if not out else "HELD" if not lost else "MISSED"
-        print(f"\n**{name}: {verdict}**; the latest that was new comes {late / 1_000:.1f} s later" + "".join(f"\n- new and left out: {time_of(one[3])}" for one in lost))
-    return [(len(lost), out) for _, lost, _, out in verdicts]
+        print(f"\n**{name}: {verdict}**; the latest that was new comes {late / 1_000:.1f} s later" + "".join(f"\n- new and left out: {time_of(one[3])}" for one in lost) + "".join(f"\n- new, and asked only by a look's word, to be looked up: {time_of(one[3])}" for one in by_look))
+    return [(len(lost), out) for _, lost, _, out, _ in verdicts]
 
 
 def time_of(at_ms):
