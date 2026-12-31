@@ -12,13 +12,13 @@
 | late | they came more than 15 s behind the call's last word |
 
 What isn't lost is answered, with its seconds. Beside each step, how many of these calls lay under the lamp's own voice. A call is a played line that begins with "Lamp", or a greeting and "Lamp".
-The beginning of an answer is `voice/now` without `owed`. A record without that topic (all before 31 December) has `voice/line`, which comes when the answer has been played out: then it's the first of the lamp's own voice in `ears/level` between the
-line's last word on whom it was for and that end; and only where nobody told of its voice, the end itself. The print says which, and how often. Names of cases, times and counts; with -v every call; no word of anybody's."""
+The beginning of an answer is `voice/now` without `owed`. A record without that topic (all before 31 December) has `voice/line`, which comes when the answer has been played out: then it's the first sound that left the speaker (`speaker/played`), or the first of the lamp's own voice in `ears/level`, between the
+line's last word on whom it was for and that end; and only where neither is told, the end itself. The print says which, and how often. Names of cases, times and counts; with -v every call; no word of anybody's."""
 import sys, os, re, statistics as st, collections
 from bare_greeting import find, LAMP, T
 from both_ears import cases, own, half, BEHIND, LATE, WITHIN
 from lines import messages
-TOPICS = ("hearing/line", "call/verdict", "voice/now", "voice/line", "name/heard", "ears/level"); SIGN, SURE = .5, .9
+TOPICS = ("hearing/line", "call/verdict", "voice/now", "voice/line", "name/heard", "ears/level", "speaker/played"); SIGN, SURE = .5, .9
 CALL = re.compile(r"^\W*((hey|hi|hello|ok|okay|good (morning|evening|afternoon|night))\W+)?lamp\b", re.I)
 STEPS = ("no line", "no sign, no name", "a sign, no name", "read, not taken", "taken without its question", "taken, not answered", "late", "answered")
 def record(d):
@@ -33,6 +33,7 @@ def read(C, M):
         if t == "voice/now": has = True; b.get("answers") and not b.get("owed") and now.setdefault(b["answers"], at)
         elif t == "voice/line": b.get("answers") and whole.setdefault(b["answers"], at)
         elif t == "ears/level": b.get("own_voice") and O.append(at)
+        elif t == "speaker/played": b.get("of") and (b.get("level") or 0) > .001 and O.append(at)
         elif t == "name/heard":
             # One hearing is told several times, and its last word may take it back with a 0.
             x = N.setdefault(b.get("hearing") or -n, [at - (b.get("ago_ms") or 0), 0]); x[1] = 0 if not b.get("score") else max(x[1], b["score"])
@@ -53,7 +54,7 @@ def read(C, M):
         elif name: step = "read, not taken"
         else: step = "a sign, no name" if sign >= SIGN else "no sign, no name" if its | over else "no line"
         out.append((i, a, step, sign, next((L[l]["to"] for l in its | over if L[l]["name"] and L[l]["to"]), None) if step == "read, not taken" else None, wait, any(a <= at <= z for at in O)))
-    return out, "voice/now" if has else f"its voice in `ears/level`, {sum(first[l] < whole[l] for l in whole)} of {len(whole)} answers, the others by their end"
+    return out, "voice/now" if has else f"its first sound, {sum(first[l] < whole[l] for l in whole)} of {len(whole)} answers, the others by their end"
 def show(name, R, by, all_=False):
     n = collections.Counter(x[2] for x in R); waits = [x[5] for x in R if x[5] is not None]
     print(f"\n**{name}: {len(R)} calls, {n['answered']} answered in time, {len(R) - n['answered']} lost**" + (f" · from the call's last word to the answer {st.median(waits):.1f} s in the middle" if waits else "") + ("" if by == "voice/now" else f" · NO `voice/now` in this record: an answer's beginning by {by}"))
@@ -83,6 +84,8 @@ def test():
     M = [line(good), verdict(True), (A + 9000, "voice/line", {"answers": "l"}), (A + 1000, "ears/level", {"level_db": -40, "floor_db": -55, "own_voice": True})]; R, has = read(C(), sorted(M, key=lambda m: m[0])); assert "0 of 1" in has and R[0][2] == "answered" and R[0][5] == 6 and R[0][6]
     # Its voice begins at 2 s behind the call and goes on for twenty; what it said before the line was known isn't the answer.
     M = [line(good), verdict(True), (A + 25000, "voice/line", {"answers": "l"})] + [(A + at, "ears/level", {"level_db": -40, "floor_db": -55, "own_voice": True}) for at in (3400, 5000, 9000, 24000)]; R, by = read(C(), sorted(M, key=lambda m: m[0])); assert "1 of 1" in by and R[0][2] == "answered" and R[0][5] == 2, (R, by)
+    # The same by the speaker alone; silence it plays is no sound.
+    M = [line(good), verdict(True), (A + 25000, "voice/line", {"answers": "l"})] + [(A + at, "speaker/played", {"of": "x", "level": v}) for at, v in ((4000, 0), (6500, .02), (20000, .03))]; R, by = read(C(), sorted(M, key=lambda m: m[0])); assert "1 of 1" in by and R[0][5] == 3.5, (R, by)
     n = show("made up", [x for M in ((), (line(good), verdict(True), now(1)), (line(good), verdict(False, said_to="somebody"))) for x in step(*M)], "voice/now", True); assert n["answered"] == 1 and sum(n.values()) == 3
     print("test: all as it should be")
 if __name__ == "__main__":

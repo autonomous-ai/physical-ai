@@ -13,9 +13,12 @@ from soft_or_not import clips, STOP
 ONES = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(); TENS = "twenty thirty forty fifty sixty seventy eighty ninety".split()
 NUM = {w: str(i) for i, w in enumerate(ONES)} | {w: str(20 + 10 * i) for i, w in enumerate(TENS)} | {"hundred": "100", "color": "colour", "x": "times", "×": "times", "*": "times", "+": "plus", "-": "minus", "−": "minus"}
 TOPICS = ("hearing/line", "call/verdict", "voice/now", "voice/line"); BEHIND, LATE, WITHIN = 2500, 12000, 15000
+def one_way(w):
+    """"centimetres" and "centimeters", "colour" and "color", "grey" and "gray": a reader writes them either way (hear-m2, 8249721243)."""
+    return re.sub(r"(?<=[a-z]{3})our(s?)$", r"or\1", re.sub(r"(?<=[a-z])tre(s?)$", r"ter\1", w)).replace("gray", "grey")
 def own(words):
     words = re.sub(r"\ba hundred\b|\bone hundred\b", "hundred", words.lower()); words = re.sub(r"(?<=\d)\s*([-−+x×*])\s*(?=\d)", r" \1 ", words)
-    return {NUM.get(w, w) for w in re.findall(r"[a-z0-9']+|(?<=\s)[-−+×*](?=\s)", words)} - STOP
+    return {one_way(NUM.get(w, w)) for w in re.findall(r"[a-z0-9']+|(?<=\s)[-−+×*](?=\s)", words)} - STOP
 def half(asked, heard): return 2 * len(asked & heard) >= len(asked)
 def record(d):
     """The play's own bus file; a topic it leaves out comes from the lamp's files beside it (`lamp/`), if they are there."""
@@ -66,6 +69,7 @@ def judge(today, new):
 def test():
     assert own("Hey Lamp, what is seven times eight?") == own("hey lamp what's 7 x 8") - {"what's"} and own("twelve plus thirty") == own("12 + 30") == own("12+30"), (own("7 x 8"), own("12+30"))
     assert own("a hundred minus one") == own("100 - 1") == own("one hundred minus 1") and "-" not in own("a well-known thing - yes")
+    assert own("How many centimetres in a metre, and what colour?") == own("how many centimeters in a meter and what color") and own("four hours") == {"4", "hours"} and own("your neighbour") == own("your neighbor")
     say = lambda n, a, w: {"from": a, "to": a + 3000, "words": w}
     def play(n, wrong=(), more=()):
         C, M = [], []
