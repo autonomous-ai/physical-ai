@@ -658,11 +658,16 @@ pub struct WorldHere {
     /// that whoever it was may still be there. Absent when there was none since someone came.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub felt_us: Option<u64>,
+    /// With someone here: when the picture was taken in which the lamp's own look last saw somebody near of whom the eyes have
+    /// no face there ([`crate::SomebodySeen`], contract 0.580): an arm at the keyboard, a back. Absent when there was none
+    /// since someone came.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub looked_us: Option<u64>,
     /// With nobody in view: when the eyes last saw somebody. Absent while they see somebody. Told from
     /// their first word of it on: a look away is told so too, and is no leaving.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unseen_since_us: Option<u64>,
-    /// With nobody in view, and nobody heard or felt who may still be there (`heard_us`, `felt_us`):
+    /// With nobody in view, and nobody heard, felt or seen by a look who may still be there (`heard_us`, `felt_us`, `looked_us`):
     /// the last sign of anybody. `someone` goes on for as long as a stay is held, so whoever has to know of
     /// an empty desk goes by this.
     #[serde(default, skip_serializing_if = "Option::is_none")]

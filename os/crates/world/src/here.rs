@@ -8,7 +8,7 @@ use std::time::Duration;
 const HELD_US: u64 = RoomPresence::SOMEONE_WITHIN_S as u64 * 1_000_000;
 
 /// Whether what was there at `since_us` without moving may still be somebody: a coat on a chair isn't.
-fn holds(since_us: u64, at_us: u64) -> bool {
+pub fn holds(since_us: u64, at_us: u64) -> bool {
     Duration::from_micros(at_us.saturating_sub(since_us)) < RoomPresence::BODY_HOLDS_AT_MOST
 }
 
@@ -30,14 +30,16 @@ impl Laid {
     }
 }
 
-/// Somebody the lamp heard or felt and didn't see, or doesn't see any more.
+/// Somebody the lamp heard, felt or saw by a look of its own, and whom the eyes didn't see, or doesn't see any more.
 #[derive(Clone, Copy, Debug)]
 pub struct Unseen {
     /// When they last said something to it.
     heard_us: Option<u64>,
     /// When a hand was last on it.
     felt_us: Option<u64>,
-    /// Their last sign: one of the two, their body since, or what one seen across the room said to it.
+    /// When the picture was taken in which the lamp's own look last saw them near.
+    looked_us: Option<u64>,
+    /// Their last sign: one of these, their body since, or what one seen across the room said to it.
     last_us: u64,
 }
 
@@ -49,6 +51,7 @@ impl Unseen {
         Self {
             heard_us: was.and_then(|was| was.heard_us),
             felt_us: was.and_then(|was| was.felt_us),
+            looked_us: was.and_then(|was| was.looked_us),
             last_us: was.map_or(at_us, |was| was.last_us.max(at_us)),
         }
     }
@@ -69,10 +72,22 @@ impl Unseen {
         }
     }
 
-    /// The eyes see somebody: a hand is taken for theirs. A voice they didn't see is somebody beside them.
-    pub fn seen(self) -> Option<Self> {
-        self.heard_us.map(|_| Self {
+    /// A look at a picture taken at `at_us` shows somebody near.
+    pub fn looked(was: Option<Self>, at_us: u64) -> Self {
+        let sign = Self::sign(was, at_us);
+        Self {
+            looked_us: sign.looked_us.max(Some(at_us)),
+            ..sign
+        }
+    }
+
+    /// The eyes see somebody: a hand is taken for theirs. A voice they didn't see is somebody beside them. Whom a look saw is
+    /// theirs once somebody they see is at the lamp (`near`), and somebody else as long as they see one across the room alone.
+    pub fn seen(self, near: bool) -> Option<Self> {
+        let looked_us = self.looked_us.filter(|_| !near);
+        self.heard_us.or(looked_us).map(|_| Self {
             felt_us: None,
+            looked_us,
             ..self
         })
     }
@@ -80,7 +95,8 @@ impl Unseen {
     /// A sure body in view at `at_us` holds them while they are here, for as long as the eyes let one
     /// hold somebody they saw.
     pub fn body(&mut self, at_us: u64) {
-        let sign_us = self.heard_us.max(self.felt_us).unwrap_or(self.last_us);
+        let signs = [self.heard_us, self.felt_us, self.looked_us];
+        let sign_us = signs.into_iter().flatten().max().unwrap_or(self.last_us);
         if self.here(at_us) && holds(sign_us, at_us) {
             self.last_us = self.last_us.max(at_us);
         }
@@ -96,6 +112,10 @@ impl Unseen {
 
     pub fn felt_us(&self) -> Option<u64> {
         self.felt_us
+    }
+
+    pub fn looked_us(&self) -> Option<u64> {
+        self.looked_us
     }
 
     pub fn last_us(&self) -> u64 {

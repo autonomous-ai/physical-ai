@@ -10,9 +10,9 @@ use pai_msgs::{
     EyesLight, Faces, FacesAged, GateSenses, GateStop, Hand, HeadPet, Health, HearingLine,
     HumanDoing, HumanDoingMore, HumanDoingNow, HumanFamiliar, HumanGesture, HumanPosture, Light,
     LightShow, LightSign, MemoryForgot, MemoryForgotOne, MindState, NameHeard, RoomActivity,
-    RoomPresence, SaidLine, ScheduleDue, ScheduleNext, SetupMeeting, SetupZone, SoundClasses,
-    SpeakerPlayed, StoodUp, StopHeard, SuddenSound, TalkState, TaskSignIn, TaskStatus,
-    TasksProgress, TouchEnded, TouchEvent, TouchState, VoiceMute, VoiceNow, VoiceState,
+    RoomPresence, SaidLine, ScheduleDue, ScheduleNext, SetupMeeting, SetupZone, SomebodySeen,
+    SoundClasses, SpeakerPlayed, StoodUp, StopHeard, SuddenSound, TalkState, TaskSignIn,
+    TaskStatus, TasksProgress, TouchEnded, TouchEvent, TouchState, VoiceMute, VoiceNow, VoiceState,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -157,10 +157,12 @@ pub enum Input {
     LightSign,
     /// Brain v3: `light/state`, the person's own light as the ring keeps it.
     LightState,
+    /// `thought/sees_somebody`: the lamp's own look shows somebody near (contract 0.580).
+    LookedAt,
 }
 
 impl Input {
-    pub const ALL: [Input; 67] = [
+    pub const ALL: [Input; 68] = [
         Input::Faces,
         Input::Bodies,
         Input::Familiar,
@@ -230,6 +232,7 @@ impl Input {
         Input::LightDrawn,
         Input::LightSign,
         Input::LightState,
+        Input::LookedAt,
     ];
 
     /// The only senders a topic is taken from, when it names them: the
@@ -252,6 +255,7 @@ impl Input {
             Input::Played if cfg!(target_os = "linux") => Some(SpeakerPlayed::WRITERS),
             Input::Camera if cfg!(target_os = "linux") => Some(GateSenses::WRITERS),
             Input::Mind if cfg!(target_os = "linux") => Some(MindState::WRITERS),
+            Input::LookedAt if cfg!(target_os = "linux") => Some(SomebodySeen::WRITERS),
             Input::Talk if cfg!(target_os = "linux") => Some(TalkState::WRITERS),
             Input::Senses if cfg!(target_os = "linux") => Some(GateSenses::WRITERS),
             _ => None,
@@ -269,6 +273,7 @@ impl Input {
             Input::Mind => return (MindState::TOPIC, None),
             Input::Talk => return (TalkState::TOPIC, None),
             Input::Answers => (VoiceNow::TOPIC, VoiceNow::TYPE),
+            Input::LookedAt => (SomebodySeen::TOPIC, SomebodySeen::TYPE),
             Input::HearingTurn => return (HearingTurn::TOPIC, None),
             Input::HearingLine => return (HearingLine::TOPIC, None),
             Input::Turns => (ActTurn::TOPIC, ActTurn::TYPE),
@@ -651,6 +656,11 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
                 }
             })
         }
+        Input::LookedAt => message.parse::<SomebodySeen>().map(|v| {
+            if v.check().is_ok() {
+                world.somebody_looked_at(&v, at);
+            }
+        }),
         Input::Meeting => message.parse::<SetupMeeting>().map(|v| {
             if v.check().is_ok() {
                 world.meeting(v);

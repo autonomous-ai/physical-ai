@@ -1570,10 +1570,45 @@ impl ActRequest {
     }
 }
 
+/// The lamp's own look shows somebody near it (`thought/sees_somebody`, contract 0.580): at its desk, really there and on no
+/// screen, whom the eyes may have no face of. Written by `pai-thought` alone, for `pai-world`: there it is a sign of somebody, as
+/// a hand on the lamp is. That nobody is there it never says: a look at one place doesn't know that. Nothing here says who.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SomebodySeen {
+    /// When the newest picture was taken that shows them, or shows nothing else than the one that did.
+    pub at_us: u64,
+    /// When the newest picture was taken of which the model itself said that it shows them. One in which nothing changes isn't
+    /// asked of again, and a coat on a chair is no one who sits still: past ten minutes of that it is no sign any more
+    /// ([`crate::RoomPresence::BODY_HOLDS_AT_MOST`], as with a body).
+    pub asked_us: u64,
+}
+
+impl SomebodySeen {
+    pub const TYPE: &str = "pai_msgs/SomebodySeen";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "thought/sees_somebody";
+    pub const WRITERS: &[pai_bus::Writer] = ThoughtStep::WRITERS;
+
+    /// Good for as long as a sign holds somebody there.
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest).lasting(
+            std::time::Duration::from_secs(u64::from(crate::RoomPresence::SOMEONE_WITHIN_S)),
+        )
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        if self.asked_us == 0 || self.asked_us > self.at_us {
+            return invalid("asked_us is 0 or after at_us".into());
+        }
+        Ok(())
+    }
+}
+
 /// The stream's topics: what `declaration_of` finds for each.
 pub fn brain_thought_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (ThoughtStep::TOPIC, ThoughtStep::declaration()),
+        (SomebodySeen::TOPIC, SomebodySeen::declaration()),
         (ActRequest::TOPIC, ActRequest::declaration()),
         (MindState::TOPIC, MindState::declaration()),
         (TalkState::TOPIC, TalkState::declaration()),

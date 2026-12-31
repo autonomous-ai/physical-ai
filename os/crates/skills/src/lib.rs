@@ -207,6 +207,7 @@ pub const NEVER_READ: [&str; 28] = [
     pai_msgs::ActProgress::TOPIC,
     pai_msgs::VoiceLevel::TOPIC,
     pai_msgs::ThoughtStep::TOPIC,
+    pai_msgs::SomebodySeen::TOPIC,
     pai_msgs::HearingLine::TOPIC,
     pai_msgs::HearingLine::BESIDE,
     pai_msgs::CallVerdict::TOPIC,
