@@ -1653,7 +1653,7 @@ nó; hồ sơ tối đa 60 dòng và 2 KiB, và một đêm đổi tối đa m�
 biệt là đơn vị ghi: Tiers ghi cả đêm hoặc không gì, nên một mục hỏng làm mất
 cả đêm (34 lần; Tiers đạt 0,35). Ở đây từng mục được kiểm tra riêng: mục hỏng
 bị bỏ và đếm theo lý do, mục tốt được ghi. Một phần tư cũng khác: ở đây một
-đêm được đổi ít nhất một dòng hồ sơ khi hồ sơ còn dòng nào, còn một phần tư
+đêm được đổi ít nhất một dòng hồ sơ khi đêm bắt đầu với dòng nào, còn một phần tư
 của Tiers là chặt.
 
 - `nightly_prepare {person, day, after_id?, settle?, knowledge?}`: các bản ghi đủ điều kiện của

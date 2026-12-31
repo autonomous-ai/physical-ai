@@ -2073,7 +2073,7 @@ is the commit unit. Tiers applied a night whole or not at all, so one bad
 item lost the night (34 times; Tiers scored 0.35). Here each item is
 checked alone: a bad one is dropped and counted by reason, and the good
 ones commit. The quarter differs too: here a night may change at least
-one profile line while there is any, where Tiers' quarter is strict.
+one profile line when it began with any, where Tiers' quarter is strict.
 This section is the contract `memory/night` is built on.
 
 **Requests.** Unknown request fields are refused, as for every new

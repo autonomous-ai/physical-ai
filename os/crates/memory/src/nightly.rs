@@ -14,8 +14,8 @@
 //! Tiers applied a night whole or not at all, so one bad item threw the
 //! night away; here each item is checked alone, a bad one is dropped and
 //! counted by reason, and the good ones commit (`nightly_apply`). The
-//! quarter differs too: here it is at least one line while the profile has
-//! any, which Tiers' strict quarter is not.
+//! quarter differs too: here it is at least one line when the night began
+//! with any, which Tiers' strict quarter is not.
 //!
 //! Items are `entries` rows (`kind='observation'`, a category of
 //! [`KINDS`]), so search, provenance, replacements, forgetting and secure
