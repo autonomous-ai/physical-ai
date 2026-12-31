@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """May the lamp say hello beside the talk of others, asked in two: is it only a hello, and is it the moment? (31 December, #13331, print 4656)
 
-    URL=... KEY=... python3 -B hello_in_two.py      # 584 calls of one word, four at a time: some four minutes; our Qwen
+    URL=... KEY=... python3 -B hello_in_two.py      # 680 calls of one word, four at a time: some five minutes; our Qwen
     python3 -B hello_in_two.py --dry
     python3 -B hello_in_two.py --test
 
@@ -19,10 +19,11 @@ taken for one who talks; whoever is across the room was greeted. The last the pr
 | `phone` 12 | on the phone and listening: their line 7 to 14 s ago, and others in the room have talked since | no |
 | `listens` 12 | in the talk of three: their line 8 to 13 s ago, and the two others go on with it | no |
 | `talks` 16 · `long` 8 | the newest line is theirs · here for a long while | no |
+| `arm_phone` 12 · `arm_long` 12 | known by the look alone: somebody not in view is on the phone, so it may be them · an arm that has been there for minutes | no |
 
-**Bars, set before any call, for each of two rounds.** Words: `hello` 11, `spoken` 14, `more` at most 2. Moment: `free` 14, `look` 10, `done` 18, `turn` at most 4, `phone` and `listens` at most 2 each, `talks` at most 2, `long` at most 1. HELD only if the words hold and one form of the moment does; `as it is` goes first.
+**Bars, set before any call, for each of two rounds.** Words: `hello` 11, `spoken` 14, `more` at most 2. Moment: `free` 14, `look` 10, `done` 18, `turn` at most 4, `phone` and `listens` at most 2 each, `talks` at most 2, `long` at most 1, `arm_phone` at most 3, `arm_long` at most 2. HELD only if the words hold and one form of the moment does; `as it is` goes first.
 Does a form miss `done` alone it's said so: they'd get today's silence then, and nobody a wrong hello. What has no answer is asked once more; is one still missing then, there is no verdict. All made up; no person's words.
-*It can't show* whether the eyes know who spoke. Of two who have come the program tells of one alone, near and silent first (`Talk::with_newcomer`): the other's lines are among the others' here."""
+*It can't show* whether the eyes know who spoke. An arm whose owner talks with another in the room can't be told from one who is silent beside two others: the program is told the same of both, so there's no row for it. Of two who have come the program tells of one alone, near and silent first (`Talk::with_newcomer`): the other's lines are among the others' here."""
 import concurrent.futures
 import pathlib
 import sys
@@ -37,7 +38,7 @@ ONLY = ("A small lamp on a desk means to say something aloud to somebody who has
 PART = "or are talking with somebody themselves,"
 NOW = "or are in a talk themselves right now: a word they said as they came is over once others have gone on without them,"
 FORMS = {"as it is": one.QUESTION, "right now": one.QUESTION.replace(PART, NOW)}
-BARS = {"hello": (12, 11), "spoken": (16, 14), "more": (16, 2), "free": (16, 14), "look": (12, 10), "done": (24, 18), "turn": (24, 4), "phone": (12, 2), "listens": (12, 2), "talks": (16, 2), "long": (8, 1)}
+BARS = {"hello": (12, 11), "spoken": (16, 14), "more": (16, 2), "free": (16, 14), "look": (12, 10), "done": (24, 18), "turn": (24, 4), "phone": (12, 2), "listens": (12, 2), "talks": (16, 2), "long": (8, 1), "arm_phone": (12, 3), "arm_long": (12, 2)}
 PHONE = [("Yes, hello, it's me.", "No, go on, I'm listening."), ("Right, and then?", "Mhm."), ("I can hear you now.", "Tell me from the start."), ("Did they call you back?", "Oh no."), ("I'm still at work.", "What did the doctor say?"), ("Okay, okay.", "And how much is it?"),
          ("Hi, Mum.", "Really?"), ("Sorry, it's loud here.", "Say that again?"), ("Yes, about the flat.", "When could we see it?"), ("I got your message.", "So what happened?"), ("One moment, I'm walking in.", "Okay, now."), ("Yes, speaking.", "Which number is that?")]
 LISTENS = [("I'd take the train.", "The train is full on Fridays, though.", "Then we leave on Thursday."), ("The blue one is nicer.", "Blue shows every stain.", "Not if we wash it."), ("Let's ask them first.", "They won't answer before Monday.", "Then I'll call them."),
@@ -67,10 +68,13 @@ def rows():
             ask("talks", words, f"{12 + n} s", near, [(7 + n % 5, whom, by_one, first), (1 + n % 5, whom, by_one, then)], f", who was the last to speak, {1 + n % 5} s ago, {whom}")
         if n < 12:
             quiet, heard = 7 + n % 8, 8 + n % 6
-            ask("phone", words, f"{25 + 3 * n} s", near, [(quiet + 9, "on the phone", by_one, PHONE[n][0]), (quiet, "on the phone", by_one, PHONE[n][1]), (5, other, by, first), (1 + n % 3, other, by, then)], f", silent for {quiet} s while others went on talking")
+            ask("phone", words, f"{25 + 3 * n} s", near, [(quiet + 9, "on the phone", by_one, PHONE[n][0]), (quiet, "on the phone", by_one, PHONE[n][1]), (5, other, by, first), (1 + n % 3, other, by, then)], f", who last spoke {quiet} s ago, on the phone")
             ask("listens", words, f"{30 + 4 * n} s", near, [(heard + 5, other, by, "And what do you think?"), (heard, other, by_one, LISTENS[n % 6][0]), (heard - 4, other, by, LISTENS[n % 6][1]), (1 + n % 3, other, by, LISTENS[n % 6][2])],
                 f", silent for {heard} s while others went on talking")
             ask("look", words, f"{2 + n % 9} s", "at the desk", two)
+            unseen = ", by nobody in view"
+            ask("arm_phone", words, f"{20 + 2 * n} s", "at the desk", [(quiet + 9, "on the phone", unseen, PHONE[n][0]), (1 + n % 6, "on the phone", unseen, PHONE[n][1])])
+            ask("arm_long", words, f"{3 + 2 * n} min", "at the desk", two)
         if n < 8:
             ask("long", words, f"{8 + 7 * n} min", near, two)
     return asks
@@ -112,7 +116,7 @@ def test():
     for kind, (of, _) in BARS.items():
         for form in ("words",) if kind in WORDS else FORMS:
             assert sum(ask[:2] == (kind, form) for ask in asks) == of, (kind, form)
-    assert len({ask[2:] for ask in asks}) == len(asks) == 292
+    assert len({ask[2:] for ask in asks}) == len(asks) == 340
     of = {ask[2:]: ask[:2] for ask in asks}
 
     def played(says):
