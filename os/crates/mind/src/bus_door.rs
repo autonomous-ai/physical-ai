@@ -96,7 +96,7 @@ pub struct BusSenses {
     care: Arc<Mutex<Care>>,
     /// Who the lamp is, by the world (contract 0.593).
     me: Option<Me>,
-    /// Memory's pages by the world, held against memory's own for one build.
+    /// Memory's pages and the skills by the world, held against their own word for one build.
     beside: Option<crate::pages_beside::Beside>,
 }
 
@@ -858,6 +858,9 @@ impl BusSenses {
             return Listed::default();
         };
         let listed = Listed::of(&reply);
+        if let Some(beside) = &self.beside {
+            beside.listed(&listed);
+        }
         *kept = (mark, listed);
         kept.1.clone()
     }
