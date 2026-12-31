@@ -5,14 +5,15 @@
     python3 -B -I what_held_it.py --test
 
 By `Desk::quiet` of `pai-speak`, an answer to a line waits for each of these, and here each moment of its wait goes to the first that holds:
-  a call        a line in which somebody seems to have called the lamp, not settled yet, whether it's over or not
+  a call        a line in which somebody seems to have called the lamp, not settled yet, whether it's over or not; taken back, it's a line like any other
   they speak    somebody else's line is open and speaking
   a pause       somebody else's line is open and pausing: nobody speaks, but the line isn't over
+  its own line  the caller's own line is open and spoken on in, by them or by others beside them
   no word yet   the newest line is over and `call/verdict` hasn't settled it
   nothing       none of these: its sound wasn't there, or something else sounded, or the gate held
 It waits for no line that goes on beside the caller (`goes_on`), that has no word so far, or of which `call/pause` says that it's said to others, nor for its own.
 Beside each kind: whether that line was the lamp's in the end. A pause of one that never was is a silence it could have had, had anybody known by then.
-Of a line that leaves the older answer alone (`leaves`) and of a mind that came anew it knows nothing: both hold less than is told here.
+Of a line that leaves the older answer alone (`leaves`), of a mind that came anew and of an ear that says nothing more for half a second it knows nothing: all three hold less than is told here.
 Topics: hearing/turn, act/progress, mind/decision, call/verdict, call/pause. --without: counts a list without call/pause as well; then "a pause" is told too long."""
 import collections, importlib.util, json, os, re, sys, tempfile
 
@@ -20,7 +21,7 @@ spec = importlib.util.spec_from_file_location("voice", os.path.join(os.path.dirn
 V = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(V)
 V.TOPICS = TOPICS = ("hearing/turn", "act/progress", "mind/decision", "call/verdict", "call/pause")
-CALL, SPEAK, PAUSE, UNJUDGED, NOTHING = KINDS = ("a call", "they speak", "a pause", "no word yet", "nothing")
+CALL, SPEAK, PAUSE, OWN, UNJUDGED, NOTHING = KINDS = ("a call", "they speak", "a pause", "its own line", "no word yet", "nothing")
 SILENT = (PAUSE, UNJUDGED)
 LONG_MS = 1_000
 
@@ -64,7 +65,7 @@ def held(rows, own, since, to):
         if call:
             return CALL, call
         if talks and not there(talks[0]) and not (talks[0] in own and talks[1] == "pausing"):
-            return (PAUSE if talks[1] == "pausing" else SPEAK), talks[0]
+            return (OWN if talks[0] in own else PAUSE if talks[1] == "pausing" else SPEAK), talks[0]
         for line in (newest, before if newest in goes_on else None):
             if line in open_ and line not in own and not there(line):
                 return UNJUDGED, line
@@ -106,8 +107,9 @@ def held(rows, own, since, to):
                 others, wordless = (None if one == line else one for one in (others, wordless))
             if is_open and not body.get("settled") and body.get("again") is None and body.get("kind") not in ("stop", "pause") and line not in called:
                 called.append(line)
-            if body.get("settled"):
+            if body.get("settled") or not is_open and body.get("again") is None:
                 called = [one for one in called if one != line]
+            if body.get("settled"):
                 open_ = [one for one in open_ if one != line]
     if to > last:
         out.append((*now(), to - last))
@@ -166,6 +168,11 @@ def test():
     # A call that isn't settled holds until it is, over or not.
     called = base + [turn(2000, "y", "speaking"), verdict(3000, "y", True, False), turn(4000, "y", "ended", True), verdict(7000, "y", False), say(11_000, "d-1-s1")]
     assert count(called)[1][0][1] == [(NOTHING, None, 1000), (SPEAK, "y", 1000), (CALL, "y", 4000), (NOTHING, None, 4000)], count(called)
+    # Taken back before it's settled, it's no call any more, but still a line without a word.
+    back = sorted(called + [verdict(4500, "y", False, False)], key=lambda row: row[0])
+    assert count(back)[1][0][1] == [(NOTHING, None, 1000), (SPEAK, "y", 1000), (CALL, "y", 1500), (UNJUDGED, "y", 2500), (NOTHING, None, 4000)], count(back)
+    on = base + [turn(2000, "q", "resumed"), turn(5000, "q", "pausing"), say(11_000, "d-1-s1")]
+    assert count(on)[1][0][1] == [(NOTHING, None, 1000), (OWN, "q", 3000), (NOTHING, None, 6000)], count(on)
     # Its own line's pause holds nothing; one that was heard, or ended otherwise, isn't counted.
     own = base + [turn(2000, "q", "pausing"), say(11_000, "d-1-s1")]
     assert count(own)[1][0][1] == [(NOTHING, None, 10_000)], count(own)
