@@ -2,7 +2,7 @@
 The same calls with today's ear and with the new one, on one evening (`soft20` and `over-talk20`, one play of each with either ear): how many are heard and answered over both lists together, and how often does the lamp take something nobody meant for it?
 Heard: a line with at least half of its question's own words is settled as called. A number counts as the same word in letters and in digits: `strict_calls.py` and `soft20.py` lose "seven times eight" once it is written "7 times 8".
 Answered: the voice has the first words of an answer to that line within 15 s of the call's last word (`voice/now` without `owed`). `voice/line` comes only once an answer has been played out, so by it a long one is late; it says here whether one was said to its end, beside.
-False: a line settled as called, begun or going on while a list ran, that has no half of a call's words and lies beside no call: over before the call began, or begun 2.5 s and more behind it. The others' talk behind the question is in it: that isn't meant for the lamp either. A line that lies over the call and has lost its words is told apart, "heard, its words lost": neither won nor false.
+False: a line settled as called, begun or going on while a list ran, that has no half of a call's words and lies beside no call: over before the call began, or begun 2.5 s and more behind it. The others' talk behind the question is in it: that isn't meant for the lamp either. And false wherever it lies: a line with half the words of one of the others' sentences, and neither the name nor half of a question's (hear-m2, 8246867621: in 19 of the 20 cases of `over-talk20` a sentence of theirs begins within those 2.5 s). Any other line over the call that has lost its words is told apart, "its words lost": neither won nor false.
 BAR, the PM's of 31 Dec 12:16, before any play: over both lists together more calls heard and answered with the new ear than with today's, and not more false lines. HELD: it acts through the night. MISSED: it only listens.
 No verdict: a call played with one ear and not with the other, under 18 of 20 of a list, a topic missing in a record, or the calls of a list 3 dB and more apart at the lamp between the two.
 At one or two calls more it's within what a second play of the same ear can bring, and the print says so; the bar isn't moved by it. Numbers and the calls' own names; with -v each call, no word but the list's own."""
@@ -33,13 +33,15 @@ def read(C, M):
         if t == "voice/now": b.get("answers") and not b.get("owed") and begun.setdefault(b["answers"], at)
         elif t == "voice/line": b.get("answers") and whole.setdefault(b["answers"], []).append(not b.get("cut"))
         else:
-            x = L.setdefault(b["line"], dict(a=at, z=at, w=set(), open=False))
-            if t == "hearing/line": x["z"] = at if not x.get("final") else x["z"]; x["final"] = x.get("final") or b.get("final"); x["w"] |= own(b.get("words") or "")
+            x = L.setdefault(b["line"], dict(a=at, z=at, w=set(), open=False, name=False))
+            if t == "hearing/line": x["z"] = at if not x.get("final") else x["z"]; x["final"] = x.get("final") or b.get("final"); x["w"] |= own(b.get("words") or ""); x["name"] |= bool(LAMP.search(b.get("words") or ""))
             elif b.get("settled"): x["open"] = bool(b["called"].get("open"))
+    questions = [own(s["words"]) for _, s in calls]; others = [w for s in every if not LAMP.search(s["words"]) and (w := own(s["words"]))]
+    theirs = {l for l, x in L.items() if not x["name"] and any(half(w, x["w"]) for w in others) and not any(half(q, x["w"]) for q in questions)}
     out, meant = {}, set()
     for n, (i, s) in enumerate(calls):
         a, z, q = s["from"], s["to"], own(s["words"]); until = min([z + LATE] + [o["from"] for _, o in calls[n + 1:n + 2]])
-        its = {l for l, x in L.items() if x["z"] >= a + 300 and x["a"] <= until and half(q, x["w"])}; over = {l for l, x in L.items() if x["z"] >= a and x["a"] <= z + BEHIND}; meant |= its | over
+        its = {l for l, x in L.items() if x["z"] >= a + 300 and x["a"] <= until and half(q, x["w"])}; over = {l for l, x in L.items() if x["z"] >= a and x["a"] <= z + BEHIND} - theirs; meant |= its | over
         on = [l for l in its if L[l]["open"]]; h = [(begun[l], l) for l in on if begun.get(l, 0) > a]; first = min(h, default=None)
         out[i] = (bool(on), (first[0] - z) / 1000 if first else None, bool(first and whole.get(first[1]) and all(whole[first[1]])), not on and any(L[l]["open"] for l in over))
     lo, hi = (min(s["from"] for s in every) - 1000, max(s["to"] for s in every) + 15000) if every else (0, 0)
@@ -81,6 +83,12 @@ def test():
     # One long line of the others over the call, called, without the question: neither heard nor false. The same over before the call: false.
     C = [{"id": "c-1", "said": [say(0, 10000, "Hey Lamp, what is seven times eight?")]}]; on = lambda a, z: [(a, "hearing/line", {"line": "l", "words": "we moved the"}), (z, "hearing/line", {"line": "l", "words": "we moved the shelves", "final": True}), (z + 100, "call/verdict", {"line": "l", "settled": True, "called": {"open": True}})]
     assert read(C, on(6000, 14000))[:2] == ({"c-1": (False, None, False, True)}, []) and read(C, on(9100, 9800))[1] == ["l"] and read(C, on(15600, 16000))[1] == ["l"]
+    # The others' own next sentence, right behind the call, taken as well: false, at whatever distance; with the name in it, it isn't.
+    C = [{"id": "c-1", "said": [say(0, 10000, "Hey Lamp, what is seven times eight?"), say(0, 13800, "He slept on the train.")]}]; its = [(12900, "hearing/line", {"line": "c", "words": "Hey Lamp, what is 7 times 8?", "final": True}), (13000, "call/verdict", {"line": "c", "settled": True, "called": {"open": True}})]
+    for behind in (800, 1600, 2400, 2600):
+        for words, wrong in (("he slept on the train", ["l"]), ("Lamp, he slept on the train", [] if behind <= BEHIND else ["l"])):
+            M = its + [(13000 + behind, "hearing/line", {"line": "l", "words": words, "final": True}), (16500, "call/verdict", {"line": "l", "settled": True, "called": {"open": True}})]; O, f, _ = read(C, M); assert O["c-1"][0] and f == wrong, (behind, words, f)
+    C = [{"id": "c-1", "said": [say(0, 10000, "Hey Lamp, what is seven times eight?")]}]
     # Taken at first and given back: not heard. A question cut out of a long line, begun behind the call: heard, by its words. Answered behind 15 s: not in time.
     M = on(9900, 13000)[:2]; M[1][2]["words"] = "what is 7 times 8"; M += [(13100, "call/verdict", {"line": "l", "settled": True, "called": {"open": True}}), (14000, "call/verdict", {"line": "l", "settled": True, "called": {"open": False}})]; assert not read(C, M)[0]["c-1"][0]
     M = [(20000, "hearing/line", {"line": "c", "words": "what's 7 times 8", "final": True}), (20100, "call/verdict", {"line": "c", "settled": True, "called": {"open": True}}), (28500, "voice/now", {"answers": "c"})]; O, f, _ = read(C, M); assert O["c-1"] == (True, 15.5, False, False) and f == []
