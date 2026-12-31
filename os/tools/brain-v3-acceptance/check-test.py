@@ -213,9 +213,15 @@ def stood_still_test():
     expect("a thing: with the eyes shut nobody is to aim", at_a_thing(7, looking=False), 0, "PASS stays-at-the-thing")
     expect("nobody: the first look without them has its aim at once", left(), 1, "FAIL aim-each-look: 1 of 8")
 
-    def jumps(look=3, stops=False, hours=2):
-        """Hours pass at once right after `look`, which has no aim. A message by the computer's clock stands five minutes into them."""
+    def jumps(look=3, stops=False, hours=2, unaimed=(), faces=True):
+        """Hours pass at once right after `look`, which has no aim. A message by the computer's clock stands five minutes into them.
+        `unaimed`: these looks have no aim either. Without `faces` nobody is in view from the second look on."""
         r = aimed_scene(every=False)
+        for row in [row for row in r.rows if row.get("header", {}).get("topic") == "humans/faces/tracked"][1:] if not faces else []:
+            row["payload_b64"] = base64.b64encode(json.dumps({"faces": []}).encode()).decode()
+        seen = [row["header"]["at_us"] for row in r.rows[1:] if row["header"]["topic"] == "humans/faces/tracked"]
+        for k in unaimed:
+            r.rows = [row for row in r.rows if row.get("header", {}).get("topic") != "body/gaze_command" or not seen[k] <= row["header"]["at_us"] < seen[k + 1]]
         before = [row["header"]["at_us"] for row in r.rows[1:] if row["header"]["topic"] == "humans/faces/tracked"][look]
         for row in r.rows[1:]:
             if row["header"]["at_us"] > before:
@@ -228,6 +234,9 @@ def stood_still_test():
         return int("FAIL aim-each-look" in printed), printed
     expect("jump: a look said just before hours pass at once isn't judged", jumps(), 0, "INFO aim-each-look: 1 looks said just before the clock jumped on")
     expect("jump: the one before it is", jumps(look=4), 1, "FAIL aim-each-look: 1 of 8")
+    expect("jump: a look at nobody again had the world's second left, and isn't judged", jumps(look=5, unaimed=(4, 5), faces=False), 0,
+           "INFO aim-each-look: 3 looks said just before the clock jumped on")
+    expect("jump: with somebody in view those before the last are", jumps(look=5, unaimed=(4, 5)), 1, "FAIL aim-each-look: 2 of 8")
     expect("jump: nor is one excused when no aim comes after it", jumps(stops=True), 1, "FAIL aim-each-look: 4 of 8")
 
 
