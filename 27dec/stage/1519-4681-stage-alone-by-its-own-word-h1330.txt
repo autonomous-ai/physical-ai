@@ -1,0 +1,12 @@
+| by the world's own word | minutes | of them quiet | the look | a skill | the thought | another | all | of them quiet |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| held, unseen for under 80 s | 29.5 | 0.3 | 151 | 144 | 81 | 0 | 376 | 7 |
+| a face near | 11.2 | 0.3 | 73 | 90 | 71 | 130 | 364 | 12 |
+| held, no time told | 7.4 | 0.5 | 45 | 28 | 29 | 1 | 103 | 4 |
+| alone | 5.3 | 0.0 | 26 | 26 | 19 | 0 | 71 | 0 |
+| held, unseen for 80 s to 10 min | 4.2 | 0.1 | 25 | 14 | 14 | 0 | 53 | 0 |
+| a face further off | 2.4 | 0.0 | 15 | 14 | 13 | 0 | 42 | 0 |
+| heard, not seen | 0.0 | 0.0 | 0 | 0 | 0 | 0 | 0 | 0 |
+
+1009 calls; without the world's word just then: 0
+**Alone by its own word: 71 of 1009. Somebody there by its word and no face in view: 532, of these with a minute's quiet 11.**
