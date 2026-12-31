@@ -32,22 +32,20 @@ pub struct Remembered {
 }
 
 impl Remembered {
-    /// By the parts of the world; none while one that is needed isn't here: then memory itself is asked.
-    pub(crate) fn by_world(parts: &crate::parts_had::Parts, person: Option<&str>) -> Option<Self> {
+    /// What the parts of the world have of it, and whether that is all: where one isn't here, memory itself is asked.
+    pub(crate) fn by_world(parts: &crate::parts_had::Parts, person: Option<&str>) -> (Self, bool) {
         use pai_msgs::{WorldKnown, WorldToday};
-        let person = match person {
-            Some(id) => {
-                let known: WorldKnown = parts.told(&WorldKnown::part(id))?;
-                Some(known.into())
-            }
-            None => None,
+        let known = |id: &str| parts.told::<WorldKnown>(&WorldKnown::part(id));
+        let of = person.and_then(known).map(Into::into);
+        let days = parts.told(WorldToday::PART).map(WorldToday::pages);
+        let all = days.is_some() && person.is_some() == of.is_some();
+        let (today, week) = days.unzip();
+        let had = Self {
+            week,
+            person: of,
+            today,
         };
-        let (today, week) = parts.told::<WorldToday>(WorldToday::PART)?.pages();
-        Some(Self {
-            week: Some(week),
-            person,
-            today: Some(today),
-        })
+        (had, all)
     }
 
     /// As the model is told it; empty for a lamp that remembers nothing yet.
