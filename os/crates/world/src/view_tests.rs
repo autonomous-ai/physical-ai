@@ -12759,7 +12759,7 @@ fn the_head_and_the_arm_move_or_stand_since() {
     assert_eq!(say(14, 0.6, 0.0), (stands(4), stands(14)));
     run.world
         .now_said
-        .the_bus_says(JointState::TOPIC, &[Notice::Late]);
+        .the_bus_says(JointState::TOPIC, Some(true), &[Notice::Late]);
     let now = run.world.view(T0 + 2 * S, false).signals.unwrap().now;
     assert_eq!(
         (now.head, now.arm, now.silent),
@@ -12794,7 +12794,11 @@ fn who_has_fallen_silent_is_named() {
     );
     let now = |run: &mut Replay| run.world.view(T0, false).signals.unwrap().now;
     assert!(now(&mut run).silent.is_empty());
-    let says = |run: &mut Replay, topic, notice| run.world.now_said.the_bus_says(topic, &[notice]);
+    let says = |run: &mut Replay, topic, notice| {
+        run.world
+            .now_said
+            .the_bus_says(topic, Some(true), &[notice])
+    };
     says(&mut run, Online::TOPIC, Notice::Late);
     says(&mut run, Online::TOPIC, Notice::SourceGone);
     says(&mut run, GateMaySay::TOPIC, Notice::SourceGone);
@@ -12825,7 +12829,9 @@ fn what_one_begun_anew_has_just_said_stays() {
         json!({"online": true, "from": "voice"}),
     );
     let begun_anew = [Notice::SourceGone, Notice::SourceBack];
-    run.world.now_said.the_bus_says(Online::TOPIC, &begun_anew);
+    run.world
+        .now_said
+        .the_bus_says(Online::TOPIC, Some(true), &begun_anew);
     let now = run.world.view(T0, false).signals.unwrap().now;
     assert!(now.online.is_some() && now.silent.is_empty());
 }
