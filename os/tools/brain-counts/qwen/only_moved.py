@@ -89,8 +89,7 @@ def tell(out, all_):
 
 def test():
     look = "changed: {}\nthing: {}\nwho: {}\nseen: A desk.\nnext: x\nhurt: not at all".format
-    assert [find_of(text) for text in (look("yes", "moved, the table", "no"), look("no", "moved, a cup", "no"), look("yes", "new, a cup", "came, a man"), look("yes", "no", "no"), look("yes", "**Gone**, a cup", "no"), "seen: a desk", None)] == ["moved", None, WHO, None, None, None, None] or \
-        find_of(look("yes", "**Gone**, a cup", "no")) == "gone"
+    assert [find_of(text) for text in (look("yes", "moved, the table", "no"), look("no", "moved, a cup", "no"), look("yes", "new, a cup", "came, a man"), look("yes", "no", "no"), look("yes", "**Gone**, a cup", "no"), "seen: a desk", None)] == ["moved", None, WHO, None, "gone", None, None]
     assert acts("seeing: x\nactions: none") == [] == acts("actions:\n- none: x") == acts("seeing: x") and acts("**actions:**\n- talk: hi\n- light: warm") == ["talk", "light"]
 
     def play(steps, inside=lambda at: True):
@@ -115,9 +114,9 @@ def test():
     out, _ = play([(10, moved, 11, "looked", none, True), (None, "", 20, "looked", none, True)])
     assert dict(out) == {(True, "moved"): [1, 0, 0], (True, NONE): [1, 0, 0]}
     many = lambda n, text, does, since: [(since + i * 10, text, since + i * 10 + 1, "looked", does if i % 4 == 0 else none, True) for i in range(n)]  # noqa: E731
-    assert tell(*play([*many(20, moved, none, 0), *many(20, new, talk, 1_000)])) == "WORTH A MEND" and tell(*play([*many(20, moved, talk, 0), *many(20, new, talk, 1_000)])) == "leave it"
-    assert tell(*play([*many(19, moved, none, 0), *many(20, new, talk, 1_000)])) == "no verdict, too few" == tell(*play([*many(20, moved, none, 0), *many(19, new, talk, 1_000)]))
-    assert tell(*play([*many(20, moved, none, 0), *many(200, new, talk, 1_000)])) == "leave it", "seldom"
+    assert tell(*play([*many(20, moved, none, 100), *many(20, new, talk, 1_000)])) == "WORTH A MEND" and tell(*play([*many(20, moved, talk, 100), *many(20, new, talk, 1_000)])) == "leave it"
+    assert tell(*play([*many(19, moved, none, 100), *many(20, new, talk, 1_000)])) == "no verdict, too few" == tell(*play([*many(20, moved, none, 100), *many(19, new, talk, 1_000)]))
+    assert tell(*play([*many(20, moved, none, 100), *many(200, new, talk, 1_000)])) == "leave it", "seldom"
     assert play([(10, moved, 11, "looked", none, True), (20, new, 21, "looked", none, True)], lambda at: at >= 15_000)[1] == 1
     print("test: green")
 
