@@ -7311,7 +7311,8 @@ Example values (made up from the type, not from a lamp):
   },
   "near": {
     "at_us": 1,
-    "somebody": true
+    "somebody": true,
+    "asked_us": 1
   }
 }
 ```
@@ -8657,6 +8658,7 @@ Whether somebody is at the lamp's own desk by what a look saw there, if only an 
 |---|---|---|---|
 | `at_us` | integer | µs | When the picture was taken that shows it so, on the host's monotonic clock. |
 | `somebody` | boolean | — | — |
+| `asked_us` | integer (may be absent) | µs | When the newest picture was taken of which the model itself said so, where `at_us` is that of a later one that shows nothing else and wasn't asked of. |
 
 <a id="type-openline"></a>
 
