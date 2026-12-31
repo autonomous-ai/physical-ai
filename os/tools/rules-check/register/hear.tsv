@@ -1,6 +1,7 @@
 hear/again.rs KEPT	plumbing	the memory for sound nobody has judged yet, two minutes; the mind judges each line, so it fills only while the mind is down
 hear/asleep.rs Slept::NAME_ENDS_US	signal	which sound of the name the reader is given: to the end of the name, 0.15 s behind where it was surest, as it was counted; what is written in it decides, not how long it is
 hear/ear.rs LOOK	plumbing	how long the loop waits for a block before it looks at the gate and the readings; a block is 20 ms
+hear/ear.rs PARAKEET_READS	plumbing	which languages the room's reader was counted to read: a fact about that reader, as its address is; every other goes to the better one, as all did before the split
 hear/ear.rs REPORT	plumbing	how often it says on diagnostics that it runs, as every program does
 hear/ear.rs TERMS	plumbing	the service takes 100 key terms, two are the lamp's name; those left out are counted in the journal
 hear/ear/called_beside.rs PIECE_US	plumbing	how long the piece lasts that is handed over for a voice (`WhoseVoice::ASKED_SAMPLES`), in the clock of the words

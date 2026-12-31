@@ -132,6 +132,38 @@ async fn a_thing_is_asked_for_again_only_once_something_is_different_where_it_li
     }
 }
 
+/// While somebody talks with it, or it lies folded, its head goes to no thing, and nobody asks where one is. As soon as it is free that is asked, though no thought begins.
+#[tokio::test]
+async fn where_a_thing_is_waits_till_the_head_could_go_there() {
+    let folded = View {
+        now: pai_mind::now::Now::of(&json!({"self": {"posture": {"stand": "folded"}}})),
+        ..awake()
+    };
+    let talks = View {
+        conversation_open: true,
+        ..awake()
+    };
+    for (what, view) in [("a talk", talks), ("folded", folded)] {
+        let (model, mut stream) = finds(&[THERE], &["the mug"]);
+        assert_eq!(
+            thinks(&model, &mut stream, 10, DESK, &view).await,
+            (0, None),
+            "{what}"
+        );
+        for at_s in [12, 14] {
+            let fresh = Fresh {
+                frames: vec![picture(at_s * 1_000_000, DESK)],
+                ..Fresh::default()
+            };
+            stream.poll(at_s * 1_000_000, &awake(), fresh);
+            let_pass(30).await;
+            stream.poll(at_s * 1_000_000 + 100_000, &awake(), Fresh::default());
+        }
+        assert_eq!(model.where_is.lock().unwrap().len(), 1, "{what}");
+        assert!(stream.attends().unwrap().at.is_some(), "{what}");
+    }
+}
+
 /// Whoever comes nearer is no reason to ask until they are where it lies.
 #[tokio::test]
 async fn somebody_who_comes_nearer_is_asked_about_once_they_are_where_it_lies() {
@@ -179,8 +211,8 @@ async fn no_answer_is_asked_for_again_and_not_there_is_an_answer() {
 async fn another_name_or_somebody_gone_is_asked_about_anew() {
     // Only a thought that is asked what it wants names anything else.
     let (model, mut stream) = finds(&[THERE, ELSEWHERE], &["the mug", "the parcel"]);
-    thinks(&model, &mut stream, 10, DESK, &beside()).await;
-    let got = thinks(&model, &mut stream, 20, DESK, &beside()).await;
+    thinks(&model, &mut stream, 10, DESK, &a_hand_on_it()).await;
+    let got = thinks(&model, &mut stream, 20, DESK, &a_hand_on_it()).await;
     assert_eq!(got, (2, Some((600, 820, 20))));
     let there = |who: serde_json::Value| View {
         world: json!({ "people": who }),

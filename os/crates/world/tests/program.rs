@@ -759,3 +759,104 @@ fn whose_a_face_is_comes_from_the_eyes_by_memorys_id_and_never_a_name() {
     *knows.lock().unwrap() = (None, 7);
     until([None, None]);
 }
+
+/// Who the lamp is, the part `me`: what its settings had said before `pai-world` was up stands in it, each as its own topic has it.
+/// Its number rises only as one of them changes, however often the energy is said again. Ended hard and begun anew it says the
+/// same once more. That whoever began later is given it: `parts.rs`, as no kernel names a caller off Linux.
+#[test]
+fn who_the_lamp_is_is_a_part_said_only_as_a_setting_changes() {
+    use pai_msgs::{
+        Energy, PartsHeld, SetupCharacter, SetupLanguage, SetupPlace, WorldMe, WorldPart,
+    };
+    use serde_json::{Value, json};
+    let root = root("wbm");
+    let bus = Bus::new(root.path()).unwrap();
+    let says = |topic: &str, declaration: pai_bus::Declaration, name: &str| {
+        bus.publisher_declared(topic, &declaration, name).unwrap()
+    };
+    let mut character = says(
+        SetupCharacter::TOPIC,
+        SetupCharacter::declaration(),
+        "setup",
+    );
+    let mut language = says(SetupLanguage::TOPIC, SetupLanguage::declaration(), "setup");
+    let mut energy = says(Energy::TOPIC, Energy::declaration(), "cloud");
+    let mut place = says(SetupPlace::TOPIC, SetupPlace::declaration(), "setup");
+    let begin = || {
+        Running(
+            Command::new(env!("CARGO_BIN_EXE_pai-world"))
+                .env_clear()
+                .args(["--zone", "UTC", "--bus-root"])
+                .arg(root.path())
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap(),
+        )
+    };
+    // As every program reads a part (contract 0.600).
+    let wants = |held: &mut PartsHeld,
+                 heard: &mut pai_bus::Subscriber,
+                 states: &mut pai_bus::Subscriber,
+                 whole: &Value| {
+        let until = Instant::now() + Duration::from_secs(20);
+        loop {
+            while let Some(message) = heard.recv(Duration::ZERO).unwrap() {
+                assert_eq!(message.header.source, pai_world::PUBLISHER);
+                held.part(message.parse().unwrap());
+            }
+            if let Some(state) = states.recv(Duration::from_millis(50)).unwrap() {
+                held.world(
+                    state.parse::<pai_msgs::WorldView>().unwrap().parts,
+                    u64::MAX,
+                );
+            }
+            if held.told(WorldMe::PART, 1) == Some(whole) {
+                return;
+            }
+            assert!(Instant::now() < until, "never so: {whole}, {held:?}");
+        }
+    };
+    let now = pai_bus::monotonic_us;
+    let words = json!({"words": "calm, a bit cheeky"});
+    character.publish_json(now(), &words).unwrap();
+    (language.publish_json(now(), &json!({"language": "vi"}))).unwrap();
+    let lively = json!({"level": 4, "chosen": true});
+    energy.publish_json(now(), &lively).unwrap();
+    let mut whole = json!({"character": words, "energy": lively, "language": {"language": "vi"}});
+
+    let topic = WorldPart::topic(WorldMe::PART).unwrap();
+    let mut heard = (bus.subscribe_typed(&topic, "test_me", WorldPart::TYPE)).unwrap();
+    let mut states = (bus.subscribe_typed(WorldState::TOPIC, "test_me", WorldState::TYPE)).unwrap();
+    let mut held = PartsHeld::default();
+    let first = begin();
+    wants(&mut held, &mut heard, &mut states, &whole);
+    for _ in 0..5 {
+        energy.publish_json(now(), &lively).unwrap();
+        thread::sleep(Duration::from_millis(100));
+    }
+    assert!(
+        heard.recv(Duration::from_millis(300)).unwrap().is_none(),
+        "the same is no news"
+    );
+    language
+        .publish_json(now(), &json!({"language": null}))
+        .unwrap();
+    (place.publish_json(now(), &json!({"name": "Thao Dien, Thu Duc"}))).unwrap();
+    whole["language"] = json!({"language": null});
+    whole["place"] = json!({"name": "Thao Dien, Thu Duc"});
+    wants(&mut held, &mut heard, &mut states, &whole);
+    let me = WorldMe::of(held.told(WorldMe::PART, 1).unwrap()).unwrap();
+    assert_eq!(
+        me.language,
+        Some(SetupLanguage::default()),
+        "none chosen is known"
+    );
+    assert_eq!(me.voice, None, "nobody has said a voice");
+
+    drop(first);
+    let _again = begin();
+    held = PartsHeld::default();
+    wants(&mut held, &mut heard, &mut states, &whole);
+}

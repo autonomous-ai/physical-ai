@@ -1267,6 +1267,27 @@ def first_minute_test():
     expect("thought-gave-way: said twice fails", gave_way_scene(remarks=2), 1, "FAIL said-after")
     expect("thought-gave-way: said before his answer fails", gave_way_scene(remark_first=True), 1, "FAIL answer-first")
     expect("thought-gave-way: another line in place of his answer fails", gave_way_scene(answer="Sorry, one moment."), 1, "FAIL answer-first")
+    def talked_into_scene(cut=False, asked=True, answers=1, answer_at=31.0, said_at=23.4):
+        r = Recording().world(4.0)
+        def sounds(ask, start, end):
+            r.add(end, "speaker/played", {"of": ask, "start_us": int(start * S), "end_us": int(end * S), "from": 0, "to": 24_000})
+        over = 24.5 if cut else 30.0
+        sounds("d-1-s1", 20.0, over)
+        r.add(over, "voice/line", {"text": "Careful, something is burning by the desk.", "by": "skill", "ask": "d-1-s1"})
+        end = {"status": "stopped", "why": "user_interrupted", "by": "person"} if cut else {"status": "done"}
+        r.add(over, "act/progress", {"id": "d-1-s1", "kind": "speech", "what": "say", "cause": "d-1", "at_us": int(over * S), "took_ms": 1, **end})
+        if asked:
+            r.add(said_at + 1.0, "call/verdict", {"line": "line-1", "called": {"open": True}, "settled": True, "ended_us": int(said_at * S)})
+        for _ in range(answers):
+            sounds("l-1", answer_at, answer_at + 2.0)
+            r.add(answer_at + 2.0, "voice/line", {"text": "It smells of smoke.", "by": "lamp", "answers": "line-1", "ask": "l-1"})
+        return r.run("warning-talked-into")
+    expect("warning-talked-into: said to its end, the answer behind it, passes", talked_into_scene(), 0, "PASS answer-behind-it")
+    expect("warning-talked-into: cut off by their line fails", talked_into_scene(cut=True), 1, "FAIL warned-whole")
+    expect("warning-talked-into: without a line of theirs it isn't the case", talked_into_scene(asked=False), 1, "FAIL their-line")
+    expect("warning-talked-into: their line only behind the warning isn't the case", talked_into_scene(said_at=33.0, answer_at=35.0), 1, "FAIL their-line")
+    expect("warning-talked-into: never answered fails", talked_into_scene(answers=0), 1, "FAIL answered")
+    expect("warning-talked-into: answered over the warning fails", talked_into_scene(answer_at=25.0), 1, "FAIL answer-behind-it")
     expect("thought-waited: both sides of the exchange told, passes", waited_scene(), 0, "PASS told-theirs")
     expect("thought-waited: not told what he said fails", waited_scene(theirs=False), 1, "FAIL told-theirs")
     expect("thought-waited: not told what it said itself fails", waited_scene(its_own=False), 1, "FAIL told-its-own")
@@ -5106,7 +5127,7 @@ def lines_test():
 
 
 def signals_test():
-    def run(lose=None, change=False, late=0.05, quick=0, stop=None, speed=1, small=None, hours=0, saw=None, forget=None, spoke=None, edge=None):
+    def run(lose=None, change=False, late=0.05, quick=0, stop=None, speed=1, small=None, hours=0, saw=None, forget=None, spoke=None, edge=None, unread=None):
         said = [(10.0, "turn", "hearing/turn", {"line": "l1", "state": "begun"}), (12.0, "turn", "hearing/turn", {"line": "l1", "state": "ended", "words": True}),
                 (12.4, "verdict", "call/verdict", {"line": "l1", "settled": True}), (14.0, "touch", "controls/touch", {"name": "head", "contact_id": 3}),
                 (15.0, "faces", "humans/faces/tracked", {"faces": [{"id": "scene0"}], "age_ms": 0})]
@@ -5147,6 +5168,13 @@ def signals_test():
             now = {**now, "touch": {"name": "head", "contact_id": 6}}
             r.add(18.0 + edge, "controls/touch", now["touch"])
             r.add(18.0 + edge, "world/state", {"signals": now, "happened": {"n": 0, "entries": []}}, source="lamp_world")
+        if unread:   # an end said once, `lasts` ms good, that the world never had: it spoke in that very moment, and `then` after it
+            lasts, then = unread
+            r.add(17.0, "hearing/turn", {"line": "l2", "state": "ended", "words": True})
+            if lasts:
+                r.rows[-1]["header"]["expires_ms"] = lasts
+            for told in (17.0, *(17.0 + after for after in then)):
+                r.add(told, "world/state", {"signals": now, "happened": {"n": 0, "entries": []}}, source="lamp_world")
         r.add(20.0 * speed + 3600 * hours, "world/state", {"signals": now, "happened": {"n": 0, "entries": []}}, source="lamp_world")
         _, printed = r.run("thought-step", *(("--speed", str(speed)) if speed != 1 else ()))   # any scene: this check runs in all of them
         return int("FAIL signals-" in printed), printed
@@ -5164,6 +5192,10 @@ def signals_test():
            "PASS signals-as-said: 4 message(s) of the senses are in the world as they were said; 1 said just before the clock jumped on")
     expect("signals-as-said: and for ten minutes, not a second more, passes", run(hours=596 / 3600), 0, "1 said just before the clock jumped on")
     expect("signals-as-said: one lost before that, with the time to come in, fails", run(hours=9, lose="verdict"), 1, "1 of `call/verdict` never came")
+    expect("signals-as-said: an end that ran out before the world looked again is said, and is no red", run(unread=(500, (0.6, 1.0))), 0, "WARN signals-ran-out: 1 of `hearing/turn` ran out before `pai-world` looked again")
+    expect("signals-as-said: the world spoke while it was good and left it out, fails", run(unread=(500, (0.3, 1.0))), 1, "1 of `hearing/turn` never came")
+    expect("signals-as-said: the bus still gave it, 30 ms past its time, and the world left it out, fails", run(unread=(500, (0.53, 1.0))), 1, "1 of `hearing/turn` never came")
+    expect("signals-as-said: one that never runs out can't be too old, fails", run(unread=(None, (0.6, 1.0))), 1, "1 of `hearing/turn` never came")
     expect("signals-as-said: a verdict never told fails", run(lose="verdict"), 1, "1 of `call/verdict` never came")
     expect("signals-as-said: a turn told otherwise fails", run(change=True), 1, "of `hearing/turn` never came")
     expect("signals-as-said: one 32-bit number written two ways is the same", run(stop=(0.949999988079071, 0.95)), 0, "PASS signals-as-said: 5 message(s)")
@@ -5311,6 +5343,13 @@ def happened_test():
     expect("happened: with no second reading other words fail", run([first, said, nod], [line, said, nod]), 1, "FAIL happened-numbers")
     by = lambda **who: dict(line, heard={**line["heard"], **who})
     ada, bob = by(face="f1", who=0, person="p-1"), by(face="f2", who=1)
+    became = lambda **what: dict(line, heard={**line["heard"], **what})
+    answered = {"answered": True, "by_model": True}
+    expect("happened: that a line was a call, and what became of it, known after it was told, passes",
+           run([line, said, nod], [became(early="start"), said, nod], [became(early="start", became=answered), said, nod]), 0, "PASS happened-numbers")
+    expect("happened: what became of a line, told and then another, fails",
+           run([became(became=answered), said, nod], [became(became={"answered": False}), said, nod]), 1, "FAIL happened-numbers")
+    expect("happened: what became of a line, told and gone again, fails", run([became(became=answered), said, nod], [line, said, nod]), 1, "FAIL happened-numbers")
     expect("happened: who said a line, known after it was told, passes", run([line, said, nod], [ada, said, nod]), 0, "PASS happened-numbers")
     expect("happened: that nobody in view did, taken back and then a name, passes", run([by(unseen=True), said, nod], [line, said, nod], [ada, said, nod]), 0,
            "PASS happened-numbers")

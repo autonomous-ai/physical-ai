@@ -44,6 +44,7 @@ pub mod clock;
 pub mod core_agent;
 pub mod daily;
 pub mod did;
+pub mod facts;
 pub mod gate;
 pub mod glow;
 pub mod grants;
@@ -191,7 +192,7 @@ pub const PRESENCE_TOPICS: [&str; 2] = ["humans/faces/tracked", "room/stood_up"]
 /// (contract 0.375) is a person's own words for how the lamp should be: for its two minds.
 /// `hear2/line` is `hearing/line` as `pai-hear` says it beside the old voice (contract 0.265).
 /// `relay/near` (contract 0.309) says where the relay's key goes.
-pub const NEVER_READ: [&str; 28] = [
+pub const NEVER_READ: [&str; 30] = [
     pai_msgs::ActLibrary::TOPIC,
     pai_msgs::TasksProgress::TOPIC,
     pai_msgs::TasksRequest::TOPIC,
@@ -218,14 +219,18 @@ pub const NEVER_READ: [&str; 28] = [
     pai_msgs::SetupPlace::TOPIC,
     pai_msgs::SetupCharacter::TOPIC,
     pai_msgs::MindState::TOPIC,
+    pai_msgs::LookFound::TOPIC,
+    pai_msgs::LookAt::TOPIC,
     pai_msgs::TalkState::TOPIC,
     pai_msgs::RelayNear::TOPIC,
 ];
 
 /// Whether no skill may read `topic`: one of [`NEVER_READ`], or a person's own topic
-/// ([`pai_msgs::of_a_person`]), what the lamp remembers about them, which no list can name.
+/// ([`pai_msgs::of_a_person`]), what the lamp remembers about them, which no list can name, or a part of what it knows (contract 0.600).
 pub fn never_read(topic: &str) -> bool {
-    NEVER_READ.contains(&topic) || pai_msgs::of_a_person(topic)
+    NEVER_READ.contains(&topic)
+        || pai_msgs::of_a_person(topic)
+        || pai_msgs::WorldPart::is_topic(topic)
 }
 
 /// How a `drops_kept` `[[while]]` reads the privacy slide (#7668): told by
@@ -928,26 +933,32 @@ pub const TASK_NOT_RUN: &str = "I didn't start it, so nothing is running. Say so
 /// `body/limits` that it does not stand this run (`stands`), which drops
 /// every gesture. Unknown (no fresh health, no limits) is not down.
 pub fn body_down(health: Option<&pai_msgs::Health>, stands: Option<bool>) -> Option<String> {
-    use pai_msgs::Level;
     if let Some(health) = health {
         if health.missing.iter().any(|part| part == "body") {
-            return Some("my body has not started.".into());
+            return Some(BODY_NOT_STARTED.into());
         }
-        if let Some(body) = health.items.iter().find(|item| item.name == "body") {
-            match body.level {
-                // A body stopped on purpose (`pai-health`'s "stopped; down
-                // for N s", #8640) is said as a person would.
-                Level::Error if body.message.starts_with("stopped") => {
-                    return Some("my body has stopped.".into());
-                }
-                Level::Error if !body.message.is_empty() => return Some(body.message.clone()),
-                Level::Error => return Some("my body has stopped.".into()),
-                Level::Stale => return Some("my body is not running.".into()),
-                Level::Ok | Level::Warn => {}
-            }
+        if let Some(body) = health.items.iter().find(|item| item.name == "body")
+            && let Some(why) = body_unwell(body.level, &body.message)
+        {
+            return Some(why);
         }
     }
     (stands == Some(false)).then(|| "my arm can't stand this time.".into())
+}
+
+const BODY_NOT_STARTED: &str = "my body has not started.";
+
+/// The same of what the body's health says, if it can't move for that.
+fn body_unwell(level: pai_msgs::Level, says: &str) -> Option<String> {
+    use pai_msgs::Level;
+    match level {
+        // A body stopped on purpose (`pai-health`'s "stopped; down
+        // for N s", #8640) is said as a person would.
+        Level::Error if !says.is_empty() && !says.starts_with("stopped") => Some(says.to_owned()),
+        Level::Error => Some("my body has stopped.".into()),
+        Level::Stale => Some("my body is not running.".into()),
+        Level::Ok | Level::Warn => None,
+    }
 }
 
 /// The most looks a search may say it takes: a living thing looks at a few

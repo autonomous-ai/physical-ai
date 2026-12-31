@@ -274,6 +274,7 @@ impl Signals {
 
     pub fn due(&mut self, due: &ScheduleDue, at_us: u64) {
         self.due_at = at_us;
+        self.now.schedule = Some(pai_msgs::ScheduleStands::of(due));
         if due.enabled && due.ready {
             self.now.told.clone_from(&due.told);
         } else {
@@ -539,6 +540,7 @@ impl Signals {
         let lapsed = at_us.saturating_sub(self.voice_at) > us(VoiceNow::GOOD_FOR);
         let was = self.voice.take().filter(|_| !lapsed);
         self.voice_at = at_us;
+        self.now.voice = Some(now.clone());
         self.voice = (now.answers.as_ref()).map(|line| {
             was.filter(|was| was.0 == *line)
                 .unwrap_or((line.clone(), at_us))
@@ -592,7 +594,10 @@ impl Signals {
         if !holds(self.due_at, lasts(&ScheduleDue::declaration())) {
             now.due = None;
             now.told.clear();
+            now.schedule = None;
         }
+        now.voice
+            .take_if(|_| !holds(self.voice_at, us(VoiceNow::GOOD_FOR)));
         now.faces = now.faces.filter(|look| holds(look.at_us, crate::SEEN_US));
         now.body = now.body.filter(|body| holds(body.at_us, us(Bodies::LASTS)));
         now.turn = now.turn.filter(|turn| {

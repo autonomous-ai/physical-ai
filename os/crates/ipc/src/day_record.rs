@@ -32,9 +32,29 @@ pub fn part(text: &str) -> (Part, Value) {
 
 /// `world` as a row has it, with each thing that happened as a [`Part`]: a thought is told the last few dozen of them,
 /// nearly all told to the one before it too, and written out each time they were most of the day's room (#13006, 28 Dec).
+///
+/// Not what the other reader made of a line, and not what the lamp was to say and nobody heard: no record has either
+/// (contracts 0.540, 0.589). Whoever takes a line's words out for care has taken all of them then.
 pub fn world(mut world: Value) -> (Value, Vec<Part>) {
+    if let Some(happened) = world.get_mut("happened").and_then(Value::as_object_mut) {
+        happened.remove("unheard");
+    }
+    // The same words once more, as they were heard and said, also those of a care turn and what is withheld, which are taken out of `happened` alone; and
+    // that such a turn is on (contracts 0.590, 0.604).
+    if let Some(signals) = world.get_mut("signals").and_then(Value::as_object_mut) {
+        signals.remove("steps");
+        if let Some(now) = signals.get_mut("now").and_then(Value::as_object_mut) {
+            for said in ["saying", "words", "care"] {
+                now.remove(said);
+            }
+        }
+    }
     let entries = (world.pointer_mut("/happened/entries")).and_then(Value::as_array_mut);
     let parts = entries.into_iter().flatten().map(|entry| {
+        if let Some(heard) = entry.get_mut("heard").and_then(Value::as_object_mut) {
+            heard.remove("other_reading");
+            heard.remove("first_words");
+        }
         let (once, named) = part(&entry.to_string());
         *entry = named;
         once
@@ -206,6 +226,33 @@ mod tests {
         for bare in [Value::Null, json!({"people_in_view": 1})] {
             assert_eq!(world(bare.clone()), (bare, Vec::new()));
         }
+    }
+
+    /// What the other reader made of a line can say what its own words no longer say, of care too: no row has it. Nor what the lamp
+    /// was to say and nobody heard.
+    #[test]
+    fn no_row_has_a_lines_other_readings_or_what_nobody_heard() {
+        let line = json!({"heard": {"care": true, "other_reading": {"language": "en", "words": "a secret"},
+            "first_words": "a secret"}});
+        let written = json!({"said": {"text": "a secret"}});
+        let list = json!({"n": 2, "entries": [line], "unheard": [written]});
+        let (row, parts) = world(json!({"happened": list}));
+        assert_eq!(parts[0].text, r#"{"heard":{"care":true}}"#);
+        assert_eq!(row["happened"]["unheard"], Value::Null);
+        assert!(!format!("{row}{parts:?}").contains("secret"));
+    }
+
+    /// What was just heard and said stands in the world a second time, word for word, for the programs that go by each step. No row has it.
+    #[test]
+    fn no_row_has_what_was_just_heard_and_said_a_second_time() {
+        let now = json!({"saying": [{"words": "a secret"}], "words": [{"words": "a secret"}], "care": {"line": "a secret"}, "paused": false});
+        let signals =
+            json!({"steps": {"lines": [{"words": "a secret"}]}, "now": now, "camera": true});
+        let (row, _) = world(json!({"signals": signals}));
+        assert_eq!(
+            row,
+            json!({"signals": {"now": {"paused": false}, "camera": true}})
+        );
     }
 
     /// A care turn's words never leave the program: its rows have ids and times only, from the

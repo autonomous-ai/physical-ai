@@ -10,13 +10,18 @@ mod happened;
 mod here;
 pub mod known;
 mod listening;
+mod me;
+mod now_said;
 mod open_line;
+pub mod parts;
 pub mod read;
 pub mod replay;
+mod room;
 mod said;
 mod same_body;
 mod signals;
 mod speaker;
+mod steps;
 mod talk;
 mod turned;
 pub mod under_way;
@@ -25,7 +30,7 @@ mod view;
 pub use changes::{GONE_US, HELD_US, SLOW_US};
 pub use view::{
     AIR_US, ARRIVED_US, CONSENT_US, DOING_US, DoingCadence, HEALTH_US, NEAR_SHARE, ViewCadence,
-    same_view, wire,
+    happened_same, same_view, wire,
 };
 
 /// The bus name pai-world publishes `world/state` and its diagnostics
@@ -95,6 +100,8 @@ struct Playback {
 /// What the senses said, kept as times and counts.
 #[derive(Debug, Default)]
 pub struct World {
+    /// Who the lamp is and where it lives, as the settings say it.
+    pub me: me::Me,
     /// When it gave its first view.
     begun_at: Option<u64>,
     faces: Option<(u64, u8, u8)>,
@@ -121,6 +128,10 @@ pub struct World {
     /// Somebody who said something to the lamp and wasn't seen saying it, or had a hand on it with
     /// nobody in view.
     unseen_here: Option<here::Unseen>,
+    /// When the newest picture was taken by which its own look had somebody near it.
+    looked_near_us: Option<u64>,
+    /// The same, for as long as a stay rests on that alone.
+    by_look_us: Option<u64>,
     /// The line that is the newest sign of them, and what was known of them before it.
     heard_by: Option<(String, Option<here::Unseen>, Option<pai_msgs::WorldHere>)>,
     /// What lies on its pads, and a pat's hand while it rests.
@@ -154,6 +165,8 @@ pub struct World {
     open_lines: open_line::OpenLines,
     /// The mouths the eyes saw, and who said each of the newest lines by them.
     mouths: speaker::Mouths,
+    /// What parts of the lamp say of how things stand now, and who is silent (contract 0.590).
+    pub(crate) now_said: now_said::NowSaid,
     /// Which start of the hearing said the newest turn.
     hearing_boot: String,
     /// Whether the newest judged one was for the lamp, and when that was said.
@@ -166,6 +179,7 @@ pub struct World {
     /// Brain v3's added parts of the moment ([`view`]).
     grown: view::Grown,
     signals: signals::Signals,
+    steps: steps::Steps,
 }
 
 impl World {
@@ -267,7 +281,7 @@ impl World {
             // A hand that lies on it is taken for theirs.
             self.came_to_it |= (self.unseen_here)
                 .is_some_and(|unseen| unseen.here(at_us) && unseen.felt_us().is_some());
-            self.unseen_here = self.unseen_here.and_then(here::Unseen::seen);
+            self.unseen_here = (self.unseen_here).and_then(|unseen| unseen.seen(self.came_to_it));
         }
         self.seen_empty = presence.seen_empty;
         let presence = self.presence_held.read(*presence, at_us);
@@ -365,6 +379,39 @@ impl World {
         self.who_is_here(at_us);
     }
 
+    /// The lamp's own look shows somebody near of whom the eyes may have no face there (contract 0.580): an arm at the keyboard, a back. It is a
+    /// sign of them as a hand is, and holds for as long. Whoever the eyes see near is theirs to follow. One across the room is somebody
+    /// else, who doesn't come to the lamp by it nor holds them there: in a full office somebody always is in view. That a look shows
+    /// nobody says nothing: it may look elsewhere by now.
+    pub fn looked_near(&mut self, near: &pai_msgs::NearBy, at_us: u64) {
+        // Said each second, as of the same picture for as long as there is no newer one.
+        let newer = self.looked_near_us.is_none_or(|was| near.at_us > was);
+        if !near.somebody || !newer || near.at_us > at_us || near.at_us <= self.grown.camera_shut_us
+        {
+            return;
+        }
+        self.looked_near_us = Some(near.at_us);
+        let by_the_eyes = self.unseen_since.is_none() && self.came_to_it;
+        let asked_us = near.asked_us.unwrap_or(near.at_us);
+        if by_the_eyes || !here::holds(asked_us, near.at_us) {
+            return;
+        }
+        let nobody = !self.grown.someone_here();
+        self.unseen_here = Some(here::Unseen::looked(self.unseen_here, near.at_us));
+        self.grown.looked_at(near.at_us);
+        self.who_is_here(at_us);
+        let sensed = self.sensed();
+        self.by_look_us = (self.by_look_us.is_some() || nobody)
+            .then_some(near.at_us)
+            .filter(|_| self.grown.someone_here() && !sensed);
+    }
+
+    /// Whether anything but its own look has told of whoever is at the lamp: seen near it, heard or felt.
+    fn sensed(&self) -> bool {
+        let told = |unseen: here::Unseen| unseen.heard_us().or(unseen.felt_us()).is_some();
+        self.came_to_it || self.unseen_here.is_some_and(told)
+    }
+
     /// These contacts lie on its pads now, and no other.
     pub fn hands_lie(&mut self, contacts: &[(pai_msgs::TouchSource, Option<u64>)], at_us: u64) {
         if self.laid.lie(contacts, at_us) {
@@ -415,6 +462,9 @@ impl World {
         // Whoever is seen next has yet to come to it.
         if was_here && !self.grown.someone_here() {
             self.came_to_it = false;
+        }
+        if !self.grown.someone_here() || self.sensed() {
+            self.by_look_us = None;
         }
     }
 
