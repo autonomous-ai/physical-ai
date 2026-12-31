@@ -223,7 +223,7 @@ fn run(args: Args) -> Result<(), String> {
         pai_ipc::world_parts::Me::beside(&bus, "mind_me", pai_mind::bus_door::SOURCE, &[], log)
             .map_err(|error| eprintln!("pai-mind: who it is, by the world: {error}"))
     };
-    // Memory's pages by the world too (contract 0.609), beside memory's own for one build: those still decide.
+    // Memory's pages and the skills by the world too (contract 0.609), beside their own word for one build: that still decides.
     let pages = pai_mind::pages_beside::Beside::begin(&bus, |line| eprintln!("pai-mind: {line}"))
         .map_err(|error| eprintln!("pai-mind: memory's pages, by the world: {error}"));
     let before = pai_mind::bus_door::talk_before(&bus);

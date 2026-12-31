@@ -167,6 +167,42 @@ impl WorldCan {
             skills: skills.iter().map(own).collect(),
         }
     }
+
+    /// The skills as `skills/brief` lists them, put together again from this and how each stands `now`. What neither says stays out: where a page shows
+    /// it, its set time, and which of its steps are on, which the switches of its kinds say.
+    pub fn listed(&self, now: &BTreeMap<String, SkillNow>) -> Vec<SkillListed> {
+        let one = |can: &CanDo| {
+            let stands = now.get(&can.skill).cloned().unwrap_or_default();
+            let kinds = can.kinds.iter().map(|kind| crate::SkillKindListed {
+                kind: kind.kind.clone(),
+                skill: kind.skill.clone(),
+                turned: (stands.kinds.get(&kind.kind).copied()).unwrap_or(SkillTurn::On),
+                seen: kind.seen.clone(),
+                does: kind.does.clone(),
+            });
+            SkillListed {
+                skill: can.skill.clone(),
+                section: None,
+                does: can.does.clone(),
+                when: can.when.clone(),
+                by_itself: can.by_itself.clone(),
+                starts: can.starts.clone(),
+                asked: can.asked,
+                page: can.page,
+                did_ms: stands.did_ms,
+                did_parts: stands.did_parts.clone(),
+                schedule: None,
+                camera_waits: stands.camera_waits,
+                turned: can.turns.then(|| stands.turned.unwrap_or(SkillTurn::On)),
+                rest: stands.rest.clone(),
+                steps: can.steps.clone(),
+                on: Vec::new(),
+                kinds: kinds.collect(),
+                takes: can.takes.clone(),
+            }
+        };
+        self.skills.iter().map(one).collect()
+    }
 }
 
 /// How a skill stands now (`signals.now.skills`, contract 0.609), as far as there is anything to say of it.
@@ -209,5 +245,29 @@ impl SkillNow {
             })
             .filter(|(_, now)| *now != Self::default())
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn what_it_can_do_and_how_each_stands_are_the_list_again() {
+        let listed: Vec<SkillListed> = serde_json::from_value(json!([
+            {"skill": "stand-up", "does": "Tells you to stand up.", "by_itself": "I tell you to stretch.", "turned": "on",
+                "camera_waits": true, "did_ms": 5, "steps": ["stretch", "walk"],
+                "kinds": [{"kind": "stretch", "skill": "stretch-alone", "turned": "off", "seen": "self.sat"},
+                    {"kind": "walk", "skill": "stand-up-alone", "turned": "on"}]},
+            {"skill": "water", "does": "Reminds you to drink.", "turned": "off_until_tomorrow", "when": "it is dry",
+                "rest": {"until_us": 9, "reason": "snoozed"}},
+            {"skill": "warning", "does": "Warns you."},
+            {"skill": "mail", "does": "Writes a mail.", "turned": "on", "page": true, "asked": true}
+        ]))
+        .unwrap();
+        let (can, now) = (WorldCan::of(&listed), SkillNow::of(&listed));
+        assert_eq!(can.listed(&now), listed);
+        assert_eq!(now.len(), 2, "the others are just on, awake and never run");
     }
 }

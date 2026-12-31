@@ -1,11 +1,14 @@
 //! Memory's pages by the parts `today` and `known/<id>` of the world (contract 0.609), held against memory's own for one build: those still
 //! decide, and the journal says of each time the talk took them whether both have the same. It never says what is on them, nor whose they are.
+//! The skills by `can` and `signals.now.skills` are held against their own list the same way, whenever the talk asks for it anew.
+use crate::acts::Listed;
 use crate::remembered::Remembered;
 use pai_bus::Bus;
 use pai_ipc::world_parts::Reader;
-use pai_msgs::{WorldKnown, WorldState, WorldToday};
+use pai_msgs::{SkillNow, WorldCan, WorldKnown, WorldState, WorldToday};
 use serde::de::DeserializeOwned;
-use serde_json::Value;
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
 use std::io;
 use std::sync::mpsc::{Receiver, SyncSender, TryRecvError, sync_channel};
 use std::time::Instant;
@@ -13,12 +16,22 @@ use std::time::Instant;
 /// How many takes wait to be held against the parts, at most: one more is let go of. Nobody waits for it.
 const TAKES: usize = 16;
 
-/// The pages as the talk took them.
+/// What the talk took, and when.
 struct Took {
     at: Instant,
-    today: WorldToday,
-    person: Option<(String, WorldKnown)>,
+    what: What,
 }
+
+enum What {
+    Pages {
+        today: WorldToday,
+        person: Option<(String, WorldKnown)>,
+    },
+    Skills(Listed),
+}
+
+/// How each skill stands, as the world says it now.
+type Stand = BTreeMap<String, SkillNow>;
 
 impl Took {
     /// None while memory didn't answer: there is nothing to hold against.
@@ -27,19 +40,41 @@ impl Took {
         let person = person.zip(had.person.clone());
         Some(Self {
             at: Instant::now(),
-            today,
-            person: person.map(|(id, page)| (id.to_owned(), page.into())),
+            what: What::Pages {
+                today,
+                person: person.map(|(id, page)| (id.to_owned(), page.into())),
+            },
         })
     }
 
+    fn name(&self) -> &'static str {
+        match self.what {
+            What::Pages { .. } => "memory's pages",
+            What::Skills(_) => "the skills",
+        }
+    }
+
     /// Each page by its name, and whether the parts have the same.
-    fn held<'a>(&self, told: impl Fn(&str) -> Option<&'a Value>) -> Vec<(&'static str, bool)> {
+    fn held<'a>(
+        &self,
+        told: impl Fn(&str) -> Option<&'a Value>,
+        stand: impl Fn() -> Option<Stand>,
+    ) -> Vec<(&'static str, bool)> {
         fn of<T: DeserializeOwned>(part: Option<&Value>) -> Option<T> {
             serde_json::from_value(part?.clone()).ok()
         }
+        let (its_today, person) = match &self.what {
+            What::Pages { today, person } => (today, person),
+            What::Skills(listed) => {
+                let by_world = of::<WorldCan>(told(WorldCan::PART))
+                    .zip(stand())
+                    .map(|(can, now)| Listed::of(&json!({"skills": can.listed(&now)})));
+                return vec![("all of them", by_world.as_ref() == Some(listed))];
+            }
+        };
         let today = of::<WorldToday>(told(WorldToday::PART));
-        let mut all = vec![("today", today.as_ref() == Some(&self.today))];
-        if let Some((id, page)) = &self.person {
+        let mut all = vec![("today", today.as_ref() == Some(its_today))];
+        if let Some((id, page)) = person {
             // Of somebody of whom nothing is known there is no part.
             let known = of::<WorldKnown>(told(&WorldKnown::part(id))).unwrap_or_default();
             all.push(("who speaks", known == *page));
@@ -59,12 +94,13 @@ impl Beside {
             bus,
             "mind_pages",
             crate::bus_door::SOURCE,
-            &[WorldToday::PART],
+            &[WorldToday::PART, WorldCan::PART],
         )?;
         let (takes, taken) = sync_channel(TAKES);
+        let bus = bus.clone();
         std::thread::Builder::new()
             .name("mind-pages-beside".into())
-            .spawn(move || holds(parts, &taken, &log))?;
+            .spawn(move || holds(&bus, parts, &taken, &log))?;
         Ok(Self { takes })
     }
 
@@ -74,15 +110,34 @@ impl Beside {
             let _ = self.takes.try_send(took);
         }
     }
+
+    /// The talk was given `listed` by the skills themselves.
+    pub(crate) fn listed(&self, listed: &Listed) {
+        if listed.known {
+            let _ = self.takes.try_send(Took {
+                at: Instant::now(),
+                what: What::Skills(listed.clone()),
+            });
+        }
+    }
 }
 
-fn holds(mut parts: Reader, taken: &Receiver<Took>, log: &impl Fn(&str)) {
+fn stand(bus: &Bus) -> Option<Stand> {
+    let world = bus.latest(WorldState::TOPIC).ok()??;
+    let mut world = world.parse::<Value>().ok().filter(|_| !world.expired)?;
+    serde_json::from_value(world["signals"]["now"]["skills"].take()).ok()
+}
+
+fn holds(bus: &Bus, mut parts: Reader, taken: &Receiver<Took>, log: &impl Fn(&str)) {
     let mut open: Vec<Took> = Vec::new();
     loop {
         loop {
             match taken.try_recv() {
                 Ok(took) => {
-                    if let Some((id, _)) = &took.person
+                    if let What::Pages {
+                        person: Some((id, _)),
+                        ..
+                    } = &took.what
                         && let Err(error) = parts.also(&WorldKnown::part(id))
                     {
                         log(&format!("who speaks, by the world: {error}"));
@@ -94,11 +149,11 @@ fn holds(mut parts: Reader, taken: &Receiver<Took>, log: &impl Fn(&str)) {
             }
         }
         if let Err(error) = parts.hears() {
-            log(&format!("memory's pages, by the world: {error}"));
+            log(&format!("the parts of the world: {error}"));
             std::thread::sleep(WorldState::EVERY);
         }
         open.retain(|took| {
-            let pages = took.held(|name| parts.told(name));
+            let pages = took.held(|name| parts.told(name), || stand(bus));
             let same = pages.iter().all(|(_, same)| *same);
             // One of the two is always some milliseconds ahead: only what still differs after the world's word is over is told as another.
             if !same && took.at.elapsed() <= WorldState::LASTS {
@@ -109,7 +164,8 @@ fn holds(mut parts: Reader, taken: &Receiver<Took>, log: &impl Fn(&str)) {
                 false => format!("{name} NOT the same"),
             });
             log(&format!(
-                "memory's pages, by the world, {} ms later: {}",
+                "{}, by the world, {} ms later: {}",
+                took.name(),
                 took.at.elapsed().as_millis(),
                 each.collect::<Vec<_>>().join(", ")
             ));
@@ -154,14 +210,43 @@ mod tests {
             name if name == known => Some(&ana),
             _ => None,
         };
-        let both = |took: Took| took.held(told).into_iter().map(|(_, same)| same);
+        let both = |took: Took| took.held(told, || None).into_iter().map(|(_, same)| same);
         assert!(both(took("- likes tea")).eq([true, true]));
         assert!(both(took("- likes coffee")).eq([true, false]));
         assert!(both(took("")).eq([true, false]));
-        let nothing = took("").held(|_| None);
+        let nothing = took("").held(|_| None, || None);
         assert_eq!(nothing, [("today", false), ("who speaks", true)]);
         // Memory didn't answer.
         assert!(Took::of(None, &Remembered::default()).is_none());
+    }
+
+    #[test]
+    fn the_skills_by_the_world_are_the_list_the_talk_was_given_and_another_is_named() {
+        let list = |turned: &str| {
+            json!([{"skill": "stand-up", "does": "Tells you to stand up.", "by_itself": "I tell you to stretch.",
+                    "turned": turned, "section": {"group": "Desk", "order": 1}, "on": ["walk"], "steps": ["stretch", "walk"],
+                    "kinds": [{"kind": "stretch", "skill": "stretch-alone", "turned": "off", "seen": "self.sat"},
+                        {"kind": "walk", "skill": "stand-up-alone", "turned": "on"}]},
+                {"skill": "mail", "does": "Writes a mail.", "turned": "on", "page": true, "camera_waits": true}])
+        };
+        let given = Listed::of(&json!({"skills": list("on")}));
+        let took = Took {
+            at: Instant::now(),
+            what: What::Skills(given),
+        };
+        let same = |turned: &str, stands: bool| {
+            let skills: Vec<pai_msgs::SkillListed> = serde_json::from_value(list(turned)).unwrap();
+            let can = serde_json::to_value(WorldCan::of(&skills)).unwrap();
+            let told = |name: &str| (name == WorldCan::PART).then_some(&can);
+            took.held(told, || stands.then(|| SkillNow::of(&skills)))
+        };
+        assert_eq!(same("on", true), [("all of them", true)]);
+        assert_eq!(same("off", true), [("all of them", false)]);
+        assert_eq!(
+            same("on", false),
+            [("all of them", false)],
+            "nobody says how they stand"
+        );
     }
 
     /// Somebody is first heard after this began: their part is read from then on.
