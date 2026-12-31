@@ -1,0 +1,92 @@
+{
+ "films": [
+  {
+   "film": "hello-one-by-one",
+   "address": "https://raw.githubusercontent.com/intel-iot-devkit/sample-videos/master/one-by-one-person-detection.mp4",
+   "sha256": "a5964aa259099a482a8b360ffc2c57b5a30f84d5919236a4dad01f8e929ac07c",
+   "licence": "CC BY 4.0",
+   "from_s": 0,
+   "to_s": null,
+   "truth_s": {
+    "came": [
+     6,
+     23,
+     50,
+     75,
+     92,
+     124
+    ],
+    "left": [
+     19,
+     44,
+     69,
+     86,
+     119,
+     135
+    ]
+   },
+   "says": [
+    [
+     10,
+     "Hey Lamp, what time is it?"
+    ]
+   ]
+  },
+  {
+   "film": "hello-face-demographics",
+   "address": "https://raw.githubusercontent.com/intel-iot-devkit/sample-videos/master/face-demographics-walking-and-pause.mp4",
+   "sha256": "d88ab9aa03634f66f8815db3dc940e1cdd80b098440effb20882e814fd206bf5",
+   "licence": "CC BY 4.0",
+   "from_s": 0,
+   "to_s": null,
+   "truth_s": {
+    "came": [
+     4,
+     28,
+     56,
+     75
+    ],
+    "left": [
+     19,
+     44,
+     69,
+     86
+    ]
+   },
+   "says": [
+    [
+     8,
+     "Hey Lamp, what time is it?"
+    ]
+   ]
+  },
+  {
+   "film": "hello-people",
+   "address": "https://raw.githubusercontent.com/intel-iot-devkit/sample-videos/master/people-detection.mp4",
+   "sha256": "18ffe8672d741e3e29c9d891d22c59d453720b086c25b35c88b393d55f92f693",
+   "licence": "CC BY 4.0",
+   "from_s": 0,
+   "to_s": null,
+   "truth_s": {
+    "came": [
+     1,
+     15,
+     28,
+     43
+    ],
+    "left": [
+     7,
+     21,
+     34,
+     47
+    ]
+   },
+   "says": [
+    [
+     3,
+     "Hey Lamp, what time is it?"
+    ]
+   ]
+  }
+ ]
+}
