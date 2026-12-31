@@ -59,12 +59,6 @@ impl Grey {
         )
     }
 
-    /// How light it is on the whole: 0 is black, 255 white.
-    pub fn light(&self) -> u8 {
-        let sum: usize = self.0.iter().map(|point| usize::from(*point)).sum();
-        (sum / self.0.len().max(1)) as u8
-    }
-
     /// How many of 100 cells show something else in the two; any at all is 1 at least.
     pub fn differs(&self, other: &Self) -> usize {
         let shift = self.lies_on(other);
@@ -213,7 +207,7 @@ fn inside(part: &Range<usize>, most: usize) -> Range<usize> {
 /// How much of it makes another picture at once, in 100 cells, and how much once nothing moves any more. Over half an hour with people at the desk that is 136
 /// an hour, and it finds 19 of 20 real changes of the scene in five seconds, by a picture model that knows nothing of the cells; with 70 and any cell 178
 /// and 7 (the PM on #13196, 30 December). What is smaller, a cup of one cell, the second look finds ([`crate::describe`]).
-const MUCH: usize = 50;
+pub(crate) const MUCH: usize = 50;
 const SOME: usize = 3;
 /// Nothing moves: from one second to the next no cell differs, for so long. With a few allowed, a hand on a mouse was still and another picture each
 /// time (Radio, 30 December).
