@@ -5,14 +5,14 @@
     python3 -B wish_what_for.py RECORD --part ... --check     # which moments, asks nobody
     python3 -B wish_what_for.py --test
 
-RECORD is the lamp's own day record. Ten whole thoughts with somebody in view and ten with nobody there, spread evenly, are asked again with the text the lamp was given, without its pictures:
+RECORD is the lamp's own day record. Ten whole thoughts with somebody with it (a talk, a face turned to it, its name or a hand in the last minute: `with_me.where`) and ten in time to itself, spread evenly, are asked again with the text the lamp was given, without its pictures:
 - `today`: just that text
 - `said`: this checkout's record, but its three examples end in "again in (minutes)" as they do today
 - `shown`: this checkout's record whole, its examples end in "again in (minutes), (what for)"
 - `stands`: where `shown` or else `said` named something, the next of the twenty of that kind with the same record and one line more in its moment, as the program tells it: "In 7 min you want to look up: ...". Nothing of that moment is about it, so it is the cup that comes between.
 **It prints no word of a moment and no wish:** numbers, minutes, and in how many words a wish was said.
 
-**Bars, set before any run, 31 December, 16:30,** for `said` and `shown` alike, of twenty; the smaller change of the two that hold is taken:
+**Bars, set before any run, 31 December, 16:02,** for `said` and `shown` alike, of twenty; the smaller change of the two that hold is taken:
 | | |
 |---|---|
 | the line is read by the program's own rules and names a time | 18 |
@@ -79,12 +79,22 @@ def what_for(line):
 
 
 def moments(folder, parts):
-    """As `waits_for.moments`, for records that have the line already."""
-    known, W.with_line = W.with_line, lambda system: record_as(system, "said")
-    try:
-        yield from W.moments(folder, parts)
-    finally:
-        W.with_line = known
+    """(when, whether somebody was with it, the messages, what it answered) of each whole thought in one of `parts` whose words are all in the record and whose opening has the line as it is today."""
+    me, texts, worlds, asked = W.with_me, {}, {}, {}
+    for row in me.rows(folder):
+        what, name = row.get("what"), row.get("id")
+        if what == "part":
+            texts[row["is"]] = row["text"]
+        elif row.get("by") != "stream":
+            continue
+        elif what == "facts":
+            worlds[name] = me.of(row, "words", "world") or {}
+        elif what == "asked" and row["facts"].get("round") == 1 and row["facts"].get("cause") in ("clock", "change") and any(since <= row["at_ms"] < until for since, until in parts):
+            asked[name] = (row["at_ms"], [{"role": one.get("role"), "content": me.told(one.get("content"), texts)} for one in me.of(row, "words", "messages") or []])
+        elif what == "answered" and name in asked and (row.get("facts") or {}).get("ended") == "whole":
+            (at, messages), world, text = asked.pop(name), worlds.pop(name, None), me.of(row, "words", "text")
+            if world is not None and text and messages and all(one["content"] is not None for one in messages) and record_as(messages[0]["content"], "said"):
+                yield at, me.where(world) == "with me", messages, text
 
 
 def asks(one, way, stands=None):
@@ -127,7 +137,7 @@ def verdict(rows, after):
     again = {way: [W.read(line)["again"] for line in lines[way]] for way in WAYS}
     whole = {way: sum(W.is_whole(texts[way]) for _, texts in rows) for way in WAYS}
     wish = {way: sum(W.wishes(texts[way]) for _, texts in rows) for way in WAYS}
-    print("| | names a time | minutes, somebody there | nobody | says what for | somebody there · nobody | words in it, the middle | whole | wishes to act |\n|---|---:|---:|---:|---:|---|---:|---:|---:|")
+    print("| | names a time | minutes, with me | to itself | says what for | with me · to itself | words in it, the middle | whole | wishes to act |\n|---|---:|---:|---:|---:|---|---:|---:|---:|")
     for way in WAYS:
         middle = lambda kind: statistics.median([minutes for minutes, (there, _) in zip(again[way], rows) if there == kind and minutes] or [0])  # noqa: E731
         has = [(there, about) for about, (there, _) in zip(abouts[way], rows) if about]
@@ -162,7 +172,7 @@ def test():
     rows = [{"what": "part", "is": "p0", "text": was}]
     for n in range(60):
         about = {"by": "stream", "id": f"s-{n}", "at_ms": base + n * 10_000}
-        world = {"people_in_view": 1} if n < 30 else {"people_in_view": 0, "here": {"someone": False}}
+        world = {"people_in_view": 1, "facing_lamp": 1} if n < 30 else {"people_in_view": n % 2}
         rows += [{**about, "what": "facts", "words": {"world": world}},
                  {**about, "what": "asked", "facts": {"round": 1, "cause": "change"}, "words": {"messages": [{"role": "system", "content": {"part": "p0"}}, {"role": "user", "content": f"now {n}\nHeard since the last moment:\n  x"}]}},
                  {**about, "what": "answered", "facts": {"ended": "whole"}, "words": {"text": old.format(10)}}]
@@ -199,7 +209,7 @@ def main():
     ms = lambda text: datetime.datetime.strptime(text, "%Y-%m-%d %H:%M").replace(tzinfo=W.with_me.ZONE).timestamp() * 1_000  # noqa: E731
     found = list(moments(given.record, [(ms(since), ms(until)) for since, until in given.part]))
     picked = W.chosen(found)
-    print(f"{len(found)} whole thoughts whose text we know, {sum(one[1] for one in found)} with somebody in view. Taken: {sum(one[1] for one in picked)} and {sum(not one[1] for one in picked)}.\n")
+    print(f"{len(found)} whole thoughts whose text we know, {sum(one[1] for one in found)} with somebody with it. Taken: {sum(one[1] for one in picked)} and {sum(not one[1] for one in picked)}.\n")
     if not given.check and picked:
         verdict(*run(picked, W.call))
 
