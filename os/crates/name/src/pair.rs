@@ -182,6 +182,8 @@ pub struct Judged {
     pub first: f32,
     pub second: f32,
     pub score: f64,
+    /// What the score is held against.
+    pub limit: f64,
     pub verdict: Verdict,
     /// Steps heard by the newest sound it is of, since the last forget.
     pub at: u64,
@@ -203,6 +205,7 @@ pub struct Spent {
 
 struct Job {
     at: u64,
+    put: Instant,
     /// The words asked about, each with the small model's best and the step it began to hear it at.
     asked: Vec<(usize, f32, u64)>,
     answer: mpsc::Receiver<Answer>,
@@ -295,6 +298,25 @@ impl<S: Small> Pair<S> {
     /// Whether an answer is still to come: it is taken only while more sound is heard.
     pub fn waits_for_an_answer(&self) -> bool {
         self.job.is_some()
+    }
+
+    /// How long the answer still to come has been waited for.
+    pub fn waited(&self) -> Option<Duration> {
+        self.job.as_ref().map(|job| job.put.elapsed())
+    }
+
+    /// Something like the name is being heard, and a yes about it would count: how many steps ago
+    /// the small model began to hear it, and its best score.
+    pub fn called(&self) -> Option<(u64, f32)> {
+        let k = self.words.iter().position(|word| !word.order)?;
+        if self.open[k].is_none() || self.at < self.free[k] {
+            return None;
+        }
+        let best = self
+            .recent
+            .iter()
+            .fold(0f32, |best, scores| best.max(scores[k]));
+        Some((self.began(k, self.words[k].rule.first), best))
     }
 
     /// Start again, as if nothing had been heard. An answer still to come is let go.
@@ -399,6 +421,7 @@ impl<S: Small> Pair<S> {
         self.asked += 1;
         self.job = Some(Job {
             at: self.at,
+            put: Instant::now(),
             asked,
             answer,
         });
@@ -416,15 +439,26 @@ impl<S: Small> Pair<S> {
     /// How many steps ago the small model began to hear word `k`, as it heard it best: a word can
     /// stay open from one call into the next, and each is dated by its own sound.
     fn began(&self, k: usize, least: f32) -> u64 {
-        let (mut peak, mut best) = (0, 0.0);
-        for (at, scores) in self.recent.iter().enumerate() {
+        let ago = self.surest(k);
+        let before = self.recent.iter().rev().skip(ago + 1);
+        (ago + before.take_while(|scores| scores[k] >= least).count()) as u64
+    }
+
+    /// How many steps ago the small model heard word `k` best.
+    fn surest(&self, k: usize) -> usize {
+        let (mut ago, mut best) = (self.recent.len() - 1, 0.0);
+        for (steps, scores) in self.recent.iter().rev().enumerate().rev() {
             if scores[k] >= best {
-                (peak, best) = (at, scores[k]);
+                (ago, best) = (steps, scores[k]);
             }
         }
-        let before = self.recent.iter().take(peak).rev();
-        let rise = before.take_while(|scores| scores[k] >= least).count();
-        (self.recent.len() - 1 - peak + rise) as u64
+        ago
+    }
+
+    /// How many steps ago the name was heard best, of the little that is remembered.
+    pub fn name_surest(&self) -> Option<u64> {
+        let k = self.words.iter().position(|word| !word.order)?;
+        Some(self.surest(k) as u64)
     }
 
     /// The larger model's answer, once it is there.
@@ -481,6 +515,7 @@ impl<S: Small> Pair<S> {
                 first,
                 second,
                 score,
+                limit: word.rule.limit,
                 verdict,
                 at,
                 back: self.at - at,
@@ -577,6 +612,15 @@ mod tests {
             .map(|heard| (heard.at, heard.at - heard.open))
             .collect();
         assert_eq!(told, [(3, 1), (11, 10)]);
+    }
+
+    #[test]
+    fn the_name_is_heard_best_where_its_score_is_highest() {
+        let (mut small, mut pair) = pair(Sure(vec![0.0, 0.0, 0.9], None), true);
+        for (score, count) in [(0.3, 2), (0.8, 1), (0.5, 3)] {
+            pair.hear(&mut small, &steps(score, 0.9, count)).unwrap();
+        }
+        assert_eq!(pair.name_surest(), Some(3));
     }
 
     #[test]

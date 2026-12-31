@@ -1,5 +1,5 @@
-//! The pair beside the ear of today: it hears the same sound, and the journal alone tells what it
-//! heard. Nothing is published, and nothing it does or fails to do reaches the ear.
+//! The pair beside the ear of today: it hears the same sound, and the ear tells the name by it for as
+//! long as it hears (`told.rs`). It publishes nothing itself, and nothing it fails to do reaches the ear.
 //!
 //! It is a program of its own, this same file started again (`pai-name beside`), so that nothing
 //! that ends it ends the ear: the larger model is run by a native library. The ear hands it each
@@ -16,6 +16,8 @@ use crate::{
     follows::{Follows, Source},
     own::{self, take},
     pair::{Judge, Judged, Limits, Pair, Verdict},
+    said::GAP,
+    told::{Calls, SAYS, SILENT, Told},
 };
 use pai_bus::{Bus, Message, Subscriber, monotonic_us};
 use pai_msgs::{
@@ -23,7 +25,7 @@ use pai_msgs::{
     Voice as VoiceIs, VoiceState,
 };
 use std::{
-    io::{self, Read, Write},
+    io::{self, BufRead, Read, Write},
     path::PathBuf,
     process::{Command, Stdio},
     sync::{
@@ -140,19 +142,24 @@ impl Block {
 
 /// Keep the pair running beside the ear, whose program calls this. What the ear hears is given to
 /// it with `try_send`: that never waits, and fails alone.
-pub fn start(options: Options, log: fn(&str)) -> SyncSender<Block> {
+pub fn start(options: Options, log: fn(&str)) -> Beside {
     let (give, sound) = sync_channel(WAITING);
+    let (tell, told) = sync_channel(WAITING);
+    let beside = Beside { give, told };
     if let Some(file) = engine::missing(&options.models, &options.runtime) {
         log(&format!(
             "the pair isn't on this lamp, the ear hears alone: no {file}"
         ));
-        return give;
+        return beside;
     }
     let keep = move || {
         let mut wait = AGAIN;
         loop {
             let began = Instant::now();
-            let why = match feed(&options, &sound) {
+            let fed = feed(&options, &sound, &tell);
+            // The ear hears for itself from here on.
+            let _ = tell.send(Told::Gone);
+            let why = match fed {
                 Ok(()) => return,
                 // Its files are other ones, which another try doesn't mend: it has said so.
                 Err(End::Refused) => return,
@@ -179,7 +186,15 @@ pub fn start(options: Options, log: fn(&str)) -> SyncSender<Block> {
             "the pair has no thread, the ear goes on alone: {why}"
         ));
     }
-    give
+    beside
+}
+
+/// The ear's ends of the program it started.
+pub struct Beside {
+    /// Takes a block; what finds no room is lost to the pair alone.
+    pub give: SyncSender<Block>,
+    /// What the pair says it heard.
+    pub told: Receiver<Told>,
 }
 
 /// How the program ended.
@@ -196,7 +211,7 @@ impl From<io::Error> for End {
 }
 
 /// Start the program and give it the sound until it is gone: why. `Ok` once the ear is.
-fn feed(options: &Options, sound: &Receiver<Block>) -> Result<(), End> {
+fn feed(options: &Options, sound: &Receiver<Block>, tell: &SyncSender<Told>) -> Result<(), End> {
     // This very file, though an update has put another in its place by now.
     let this = match cfg!(target_os = "linux") {
         true => "/proc/self/exe".into(),
@@ -207,11 +222,25 @@ fn feed(options: &Options, sound: &Receiver<Block>) -> Result<(), End> {
         .args([&options.models, &options.runtime, &options.bus])
         .arg(options.threads.to_string())
         .stdin(Stdio::piped())
-        .stdout(Stdio::null())
+        .stdout(Stdio::piped())
         .spawn()?;
     let Some(mut to) = child.stdin.take() else {
         return Err(End::Gone("it has no pipe".into()));
     };
+    let says = child.stdout.take().map(|says| {
+        let tell = tell.clone();
+        std::thread::Builder::new()
+            .name("pair-says".into())
+            .spawn(move || {
+                for line in io::BufReader::new(says).lines().map_while(Result::ok) {
+                    if let Ok(told) = line.parse()
+                        && tell.send(told).is_err()
+                    {
+                        break;
+                    }
+                }
+            })
+    });
     let gone = loop {
         match sound.recv_timeout(LOOKS_AT_LEAST) {
             Ok(block) => {
@@ -227,6 +256,10 @@ fn feed(options: &Options, sound: &Receiver<Block>) -> Result<(), End> {
     drop(to);
     let _ = child.kill();
     let ended = child.wait()?;
+    // Its last line is heard before its end is told.
+    if let Some(Ok(says)) = says {
+        let _ = says.join();
+    }
     match gone {
         true if ended.code() == Some(REFUSED.into()) => Err(End::Refused),
         true => Err(End::Gone(ended.to_string())),
@@ -425,6 +458,7 @@ fn is_hot(was: bool, sensors: impl Iterator<Item = f32>) -> bool {
 struct Ear {
     pair: Pair<First>,
     source: Source,
+    calls: Calls,
 }
 
 impl Ear {
@@ -436,6 +470,7 @@ impl Ear {
         Ok(Self {
             pair,
             source: Source::default(),
+            calls: Calls::default(),
         })
     }
 
@@ -493,13 +528,13 @@ fn listen(
     let mut over_voice = bus
         .subscribe_typed(topic, NAME, Audio::TYPE)
         .map_err(said)?;
-    log(&format!(
-        "the pair listens beside, silently: over_its_voice={topic}"
-    ));
+    log(&format!("the pair listens beside: over_its_voice={topic}"));
     let (mut told, mut minute) = (Instant::now(), Minute::default());
     let mut hears_over = false;
     // Whether it rests, and why, as the journal said last.
     let mut rested: Option<Option<&str>> = None;
+    let mut said_at: Option<Instant> = None;
+    let mut heard_at = Instant::now();
     loop {
         let message = match sound.recv_timeout(READS_AT_LEAST) {
             Ok(message) => Some(message),
@@ -507,6 +542,20 @@ fn listen(
             // The ear is gone, and the program with it.
             Err(RecvTimeoutError::Disconnected) => return Ok(()),
         };
+        // Sound that comes no more, as when the microphone is closed: nothing stays open for it.
+        match message {
+            Some(_) => heard_at = Instant::now(),
+            // An answer still to come is let go as well: no more sound comes to take it with.
+            None if heard_at.elapsed() >= GAP => {
+                for ear in [&mut ear, &mut over] {
+                    if ear.calls.is_open() || ear.pair.waits_for_an_answer() {
+                        ear.pair.forget(&first)?;
+                        ear.calls.shuts().into_iter().for_each(tell);
+                    }
+                }
+            }
+            None => {}
+        }
         lamp.read();
         lamp.times(log);
         let now_us = monotonic_us();
@@ -536,39 +585,78 @@ fn listen(
                 lamp.rests(now_us).is_some(),
             ));
         }
+        let rests = lamp.rests(now_us);
+        let says = if rests.is_some() {
+            Told::Rests
+        } else {
+            Told::Hears
+        };
+        if said_at.is_none_or(|at| at.elapsed() >= SAYS) {
+            said_at = Some(Instant::now());
+            tell(says);
+        }
+        // An answer that doesn't come, where one takes under a second: only another program helps.
+        for ear in [&ear, &over] {
+            if ear.pair.waited().is_some_and(|waited| waited >= SILENT) {
+                return Err("the larger model doesn't answer".into());
+            }
+        }
         let was = hears_over;
-        // An answer still to come is waited for: a name said at the very end of its voice.
-        hears_over = lamp.speaks(now_us) || was && over.pair.waits_for_an_answer();
+        // An answer still to come is waited for, either way: a name said at the very end of its
+        // voice, or just before it began.
+        hears_over = match was {
+            true => lamp.speaks(now_us) || over.pair.waits_for_an_answer(),
+            false => lamp.speaks(now_us) && !ear.pair.waits_for_an_answer(),
+        };
         let mut waiting = Vec::new();
         take(&mut over_voice, |message| {
             waiting.push(Block::from(message))
         });
         // Hot, or nobody knows, it rests altogether until the board is cool.
-        let rests = lamp.rests(now_us);
         if rested.replace(rests) != Some(rests) {
             match rests {
                 Some(why) => log(&format!("the pair rests, the ear hears alone: {why}")),
                 None => log("the board is cool: the pair hears"),
             }
-            ear.pair.forget(&first)?;
+            for ear in [&mut ear, &mut over] {
+                ear.pair.forget(&first)?;
+                ear.calls.shuts().into_iter().for_each(tell);
+            }
+            tell(says);
             hears_over = false;
         }
         if rests.is_some() {
             hears_over = false;
             continue;
         }
+        // While it speaks the name is heard in the sound over its voice alone.
+        if hears_over != was {
+            // The one that is left is given no more sound to take an answer with.
+            let left = if was { &mut over } else { &mut ear };
+            left.pair.forget(&first)?;
+            left.calls.shuts().into_iter().for_each(tell);
+        }
         if hears_over && !was {
             over.pair.forget(&first)?;
         }
         for message in waiting.iter().filter(|_| hears_over) {
-            hear(&mut over, &mut first, message, &lamp, &mut minute, log)?;
+            hear(&mut over, &mut first, message, &lamp, &mut minute, log)?
+                .into_iter()
+                .for_each(tell);
         }
         // While it speaks, the sound over its voice is enough: heard twice, each question would be
         // put twice.
         if let Some(message) = message.filter(|_| !hears_over) {
-            hear(&mut ear, &mut first, &message, &lamp, &mut minute, log)?;
+            hear(&mut ear, &mut first, &message, &lamp, &mut minute, log)?
+                .into_iter()
+                .for_each(tell);
         }
     }
+}
+
+/// To the ear. It is gone if nobody reads this, and this program with it.
+fn tell(told: Told) {
+    let _ = writeln!(io::stdout().lock(), "{told}");
 }
 
 fn hear(
@@ -578,7 +666,7 @@ fn hear(
     lamp: &Lamp,
     minute: &mut Minute,
     log: fn(&str),
-) -> Result<(), String> {
+) -> Result<Vec<Told>, String> {
     let began = Instant::now();
     let judged = ear.hear(first, message)?;
     minute.blocks += 1;
@@ -600,7 +688,18 @@ fn hear(
             lamp.says.own.is_saying(word_us),
         ));
     }
-    Ok(())
+    let since = |steps: u64| now_us.saturating_sub(steps * 80_000 + behind_us);
+    let called = ear.pair.called().map(|(steps, best)| (since(steps), best));
+    let surest = ear.pair.name_surest().unwrap_or(u64::MAX);
+    let answers = judged.into_iter().map(|judged| {
+        let word_us = since(judged.back + judged.open);
+        // It is asked at the first sound of the name, which goes on while the answer is reckoned.
+        let at_us = since(judged.back.min(surest));
+        (judged, word_us, at_us)
+    });
+    let own = |at_us| lamp.says.own.is_saying(at_us);
+    let waits = ear.pair.waits_for_an_answer();
+    Ok(ear.calls.heard(answers, called, waits, own))
 }
 
 /// How long ago the word opened, which is when the small model first heard it.
