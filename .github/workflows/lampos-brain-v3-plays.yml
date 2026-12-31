@@ -82,8 +82,22 @@ jobs:
               logs = max(glob.glob(os.path.expanduser("~/.p/rs-*")), key=os.path.getmtime)
               for path in glob.glob(logs + "/**/*.log", recursive=True):
                   for line in open(path, errors="replace"):
-                      if re.search(r"pai-call: .*(in time|the world tells nothing|are taken from the world|told otherwise)", line):
-                          print("BESIDE", os.path.basename(path), line.strip()[-150:], flush=True)
+                      if re.search(r"pai-(mind|call|speak|voice|act|gate)\b|killed", line):
+                          print("OWN", os.path.basename(path), line.strip()[:230], flush=True)
+              told = {"hearing/line", "call/verdict", "voice/state", "voice/line", "act/request", "act/progress", "voice/say", "talk/state", "gate/may_say"}
+              last = {}
+              for line in open(logs + "/rec.jsonl", errors="replace"):
+                  try: one = json.loads(line)
+                  except ValueError: continue
+                  topic = one.get("topic")
+                  if topic not in told: continue
+                  said = one.get("payload") or one.get("message") or {}
+                  if topic == "hearing/line" and not (said.get("final") or said.get("words")): continue
+                  text = json.dumps(said)[:260]
+                  if last.get(topic) == text: continue
+                  last[topic] = text
+                  at = (one.get("header") or {}).get("at_us") or one.get("at_us")
+                  print("REC", at, topic, text, flush=True)
               print("::endgroup::", flush=True)
           PY
       - name: keep the logs and the recordings
