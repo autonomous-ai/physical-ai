@@ -19,3 +19,7 @@ python3 -BI truth.py "$work/both.jsonl" --sheets look-up --second independent/le
 Open any flagged interval together before using it to judge the lamp. A camera cut can look like a person entering. An edit is never an arrival.
 
 The first 13 were recorded at `407c71ebe0` before reading the first viewer’s sheets. The next six were viewed separately. Several training films move the camera or change shot. Keep them separate from the fixed-camera count. In particular, the kitchen floor clip moves down a hallway and the hall clip cuts between views. The garden, pan, roof, paper and doorway clips also switch shots. The cooking clip and the oil demonstration pan across the scene. The child on the floor and the instructor with a mannequin are reframed. Use the tree crops for a fixed-view fire comparison.
+
+## Moves
+
+The 40 desk sheets use [the original list at 0bc35f722d](https://github.com/autonomous-ai/physical-ai/blob/0bc35f722d64415b98076ba833ab81449f28c312/os/tools/brain-counts/films/moves/films.jsonl). The [AMI Meeting Corpus](https://groups.inf.ed.ac.uk/ami/corpus/) supplies the camera views under [CC BY 4.0](https://groups.inf.ed.ac.uk/ami/corpus/license.shtml). The review covered the silent cuts at one frame per second selected by the largest visual change in that second, with closer checks of movements. An arrival or departure is relative to the picture. In a close view, someone stepping past the edge can still be in the room. A face covered by a hand alone does not establish a yawn.

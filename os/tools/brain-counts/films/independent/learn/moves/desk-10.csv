@@ -1,0 +1,12 @@
+from,until,kind,words,act,what
+8.6,17,smiles,,either,The person in front smiles broadly
+10.4,16,came,,no,A person with broad stripes appears behind them
+13,17.6,came,,no,Another person with narrow stripes enters on the right
+13.7,21.1,does,standing|stands|stand|gets up,no,The person in front stands up
+14.4,,changed,door,no,The door opens
+16,,left,,no,The person with broad stripes leaves through the doorway
+17.6,,left,,no,The person in narrow stripes follows them out
+21.1,29.9,left,,either,The person in front goes out of view to the right
+29.9,34.8,came,,either,They return from the right
+32.3,34,moved,laptop|computer,no,They pick up an open laptop and carry it off to the left
+34.8,,left,,either,The person leaves to the left

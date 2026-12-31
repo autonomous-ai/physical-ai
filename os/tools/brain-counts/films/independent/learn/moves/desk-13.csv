@@ -1,0 +1,7 @@
+from,until,kind,words,act,what
+0.4,9.4,came,,either,Someone in dark clothing leans into view from the right
+0.4,1.1,does,puts|sets|lowers|folder|papers,no,The person lowers a flat item to the desk
+9.4,21,left,,no,They step away to the right
+21,39.9,came,,either,Someone comes into view again on the right
+34,39,smiles,,either,They smile while standing beside the desk
+39.9,,left,,no,They walk out on the left

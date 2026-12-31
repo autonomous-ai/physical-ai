@@ -1,0 +1,6 @@
+from,until,kind,words,act,what
+0.6,4.6,smiles,,either,The seated person smiles toward the side
+5.8,10.6,does,stands|standing|rises,no,They get up from the chair
+10.6,55.5,left,,either,They go out of view on the right
+55.5,,came,,either,The person in red returns
+58.2,,does,sits|seated|sitting,no,They lower themselves into the chair

@@ -1,0 +1,7 @@
+from,until,kind,words,act,what
+6.2,8.9,came,,either,One person in stripes walks through the open door
+8.2,10.6,came,,either,Another follows through the door
+8.9,,left,,no,The first passes out of view at the left
+10.6,,left,,no,The second passes out of view at the left
+15.5,17.9,came,,no,Another person is briefly visible in the doorway
+17.9,,changed,door,no,The door closes

@@ -1,0 +1,7 @@
+from,until,kind,words,act,what
+5.9,7.4,came,,either,A person carrying a flat object enters from the right
+7.1,9.2,came,,either,Another person follows from the right
+7.4,,left,,no,The first person walks out on the left
+9.2,,left,,no,The second leaves to the left
+19.4,21.9,came,,no,Somebody briefly appears at the right edge
+21.9,,left,,no,They leave again
