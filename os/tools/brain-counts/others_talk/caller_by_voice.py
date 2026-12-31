@@ -13,7 +13,9 @@ stands in one of these, by who had spoken up to its last word:
   in turns          others spoke, and the caller again behind them or beside them: either may be right, so it's shown and not judged
 Then each line in which others came: when `another` was first told, and when the line was over, both from the caller's last sound.
 Bars, set on 1 January before any run, all three: `another` told in at least half of the questions of the first kind · in at most 1 of 20 of the third where the voice was told at all: the first 3.6 s it never can be, and those would hide the wrong ones · and in the lines it was told in, the middle
-at least 1 s before the line was over. Then a line may be cut by it, and that is counted next. Under 30 questions of the first kind, or 30 told of the third: NOT COUNTED."""
+at least 1 s before the line was over. Then a line may be cut by it, and that is counted next. Then the questions of the first kind once more, by what lies in the piece the caller is known by: the 1.8 s from the call on (`asks_who_speaks`). "clean": the caller for 1.4 s of it and more, others for 0.2 s at most.
+Bar for that, set before its first run: of those told, "another" in at least 4 of 5 where it's clean, and in fewer where others are in it: then it's the caller's piece that has to be better. Under 30 told in either: no verdict.
+Under 30 questions of the first kind, or 30 told of the third: NOT COUNTED."""
 import collections, contextlib, gzip, json, os, re, statistics, sys, tempfile
 
 LONG_MS, CALL = 1_800, re.compile(r"\blamps?\b", re.I)
@@ -59,6 +61,9 @@ def lines_of(run):
             continue
         call, said, last = case
         others = [one for one in said if one["voice"] != call["voice"]]
+        within = lambda some: sum(max(0, min(one["to"], call["from"] + LONG_MS) - max(one["from"], call["from"])) for one in some)
+        theirs = within(others)
+        first = "others are in it" if theirs > 200 else "clean" if within([one for one in said if one["voice"] == call["voice"]]) >= 1_400 else "the caller too short"
         kinds = []
         for at, until, another in its:
             until += off
@@ -66,7 +71,7 @@ def lines_of(run):
             since = sum(max(0, min(one["to"], until) - max(one["from"], call["from"])) for one in others)
             kind = "others, long" if behind >= LONG_MS else "others, short" if behind > 200 else "the caller alone" if since <= 200 else "in turns"
             kinds.append((kind, another, at - last))
-        yield {"kinds": kinds, "over": over[line] - last if line in over else None}
+        yield {"first": first, "kinds": kinds, "over": over[line] - last if line in over else None}
 
 
 def report(lines, out=print):
@@ -76,6 +81,15 @@ def report(lines, out=print):
     for kind in ("others, long", "others, short", "the caller alone", "in turns"):
         total[kind] = sum(n for key, n in count.items() if key[0] == kind)
         out(f"| {kind} | {total[kind]} | {count[(kind, True)]} | {count[(kind, False)]} | {count[(kind, None)]} |")
+    pieces = collections.Counter((line["first"], another) for line in lines for kind, another, _ in line["kinds"] if kind == "others, long")
+    out("\n| others, long, by the caller's piece | another | the same | not known |\n|---|---:|---:|---:|")
+    share = {}
+    for first in ("clean", "others are in it", "the caller too short"):
+        yes, no = pieces[(first, True)], pieces[(first, False)]
+        share[first] = yes / (yes + no) if yes + no >= 30 else None
+        out(f"| {first} | {yes} | {no} | {pieces[(first, None)]} |")
+    clean, mixed = share["clean"], share["others are in it"]
+    out("\nthe caller's piece: " + ("no verdict, under 30 told" if None in (clean, mixed) else "that's where it goes wrong" if clean >= 0.8 and mixed < clean else "it isn't that"))
     with_others = [line for line in lines if any(kind.startswith("others") for kind, _, _ in line["kinds"]) and line["over"] is not None]
     told = [(next(after for kind, another, after in line["kinds"] if another and kind.startswith("others")), line["over"]) for line in with_others if any(another and kind.startswith("others") for kind, another, _ in line["kinds"])]
     if told:
@@ -99,18 +113,27 @@ def test():
         ask = lambda at, until, another: {"t": "hearing/line", "at": start + at, "b": {"line": "x", "since_name": True, "until_us": until * 1_000 + 5_000, "name_in_line": {"word": 1, **({} if another is None else {"after_other": another})}}}
         put("bus.jsonl", [{"t": "call/pause", "at": start + 100, "b": {"at_us": 105_000}}, ask(5_500, 5_000, None), ask(7_500, 7_000, False), ask(9_500, 9_000, True), {"t": "hearing/turn", "at": start + 13_000, "b": {"line": "x", "state": "ended"}}])
         got = list(lines_of(run))
-    assert got == [{"kinds": [("the caller alone", None, -500), ("others, short", False, 1_500), ("others, long", True, 3_500)], "over": 7_000}], got
+    assert got == [{"first": "clean", "kinds": [("the caller alone", None, -500), ("others, short", False, 1_500), ("others, long", True, 3_500)], "over": 7_000}], got
     with tempfile.TemporaryDirectory() as run:
         put("cases.jsonl", [{"said": [say(0, 3_000, "A", "Hey Lamp, one"), say(3_500, 8_000, "B", "well")]}, {"said": [say(12_000, 15_000, "C", "Hey Lamp, two"), say(15_500, 16_500, "B", "so"), say(17_000, 18_000, "C", "yes")]}])
         put("bus.jsonl", [{"t": "call/pause", "at": start, "b": {"at_us": 1}}, ask(14_000, 13_500, False), ask(17_900, 17_500, True)])
         assert [[kind[:2] for kind in line["kinds"]] for line in lines_of(run)] == [[("the caller alone", False), ("in turns", True)]]
-    good = {"kinds": [("the caller alone", False, 0), ("others, long", True, 2_000)], "over": 5_000}
-    wrong, blind = {"kinds": [("the caller alone", True, 0)], "over": 5_000}, {"kinds": [("others, long", None, 2_000)], "over": 5_000}
-    unknown = {"kinds": [("the caller alone", None, 0)], "over": 5_000}
+    with tempfile.TemporaryDirectory() as run:
+        put("cases.jsonl", [{"said": [say(0, 3_000, "A", "Hey Lamp, one"), say(1_000, 8_000, "B", "well")]}, {"said": [say(30_000, 31_000, "A", "Hey Lamp"), say(32_000, 38_000, "B", "well")]}])
+        put("bus.jsonl", [{"t": "call/pause", "at": start, "b": {"at_us": 1}}, ask(7_000, 6_500, False), {**ask(37_000, 36_000, True), "b": {**ask(37_000, 36_000, True)["b"], "line": "y"}}])
+        assert [line["first"] for line in lines_of(run)] == ["others are in it", "the caller too short"]
+    good = {"first": "clean", "kinds": [("the caller alone", False, 0), ("others, long", True, 2_000)], "over": 5_000}
+    wrong, blind = {"first": "clean", "kinds": [("the caller alone", True, 0)], "over": 5_000}, {"first": "clean", "kinds": [("others, long", None, 2_000)], "over": 5_000}
+    unknown = {"first": "clean", "kinds": [("the caller alone", None, 0)], "over": 5_000}
     for some, wanted in (([good] * 40, "**HELD"), ([good] * 40 + [wrong] * 3, "**MISSED"), ([good] * 40 + [wrong] * 3 + [unknown] * 90, "**MISSED"), ([dict(good, kinds=good["kinds"][1:])] * 40 + [unknown] * 90, "under 30"), ([good] * 40 + [blind] * 41, "**MISSED"), ([dict(good, over=2_500)] * 40, "**MISSED"), ([good] * 20, "under 30")):
         told = []
         report(some, told.append)
         assert told[-1].strip().startswith(wanted), told
+    mixed = {"first": "others are in it", "kinds": [("others, long", False, 2_000)], "over": 5_000}
+    for some, wanted in (([good] * 40 + [mixed] * 40, "where it goes wrong"), ([good] * 40 + [mixed] * 20, "no verdict"), ([good] * 40 + [dict(mixed, first="clean")] * 40 + [mixed] * 40, "it isn't that")):
+        told = []
+        report(some, told.append)
+        assert any(row.startswith("\nthe caller's piece: ") and wanted in row for row in told), told
     print("all as it should be")
 
 
