@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Our server skips what is the same from the first letter on as in the question before. "Does a skill fit?" had the skills in front, which change with the moment, so the whole day behind them was read anew in 74 of 159
-(the PM on #13331, 8244522375). With the job first, then the day, then now, and what's on offer last: how much is the same, does it name the same skills, and does it need to think first?
+(the PM on #13331, 8244522375). With every skill's own sentence first, always the same, then the job, the day, now, and last the names on offer with what changes about them: how much is the same, does it name the same skills, and does it need to think first?
 
     python3 -B what_never_changes_first.py RECORD --day YYYY-MM-DD --from HH:MM --to HH:MM --check       how much is the same from the first letter on; no model, no key
     KEY=… python3 -B what_never_changes_first.py RECORD --day … --from … --to …                          the picks, by our Qwen, one at a time; URL and MODEL as with `with_me.py`
@@ -11,7 +11,8 @@ RECORD: the folder with `day.*.jsonl`. **They are people's words. They go to the
 
 **The ways**
 - `whole`: word for word as the lamp asked.
-- `order`: the same pieces as this checkout's `fits.md` and `fits.rs` have them: job, memory's page, day, now, skills, and "the most recent of these" behind them. *Nine words are new: "they stand at the end" and "Your skills:".*
+- `order`: the same pieces as this checkout's `fits.md` and `fits.rs` have them: all skills with their sentences, job, memory's page, day, now, the names on offer each with its last run and its numbers, "the most recent of these".
+  Which skills were on is in no question; here it's every one that was on offer at some time of the stretch, in the lamp's own order.
 - `quick`: `order`, and it answers without thinking first.
 - `short` (`--check` alone): `order` with the day cut to its last two minutes and what was said (`said` of `a_shorter_skill_question.py`). A day that loses its older end is another one each time.
 
@@ -19,6 +20,7 @@ RECORD: the folder with `day.*.jsonl`. **They are people's words. They go to the
 
 **Bars, set on 31 December, 12:05, before any run.** `--check`: `order` has at least 80 of 100 letters the same as the question before (the PM's).
 The picks, for `order` and for `quick`, each held against `whole`:
+0. a name that isn't on offer is no pick, as in the lamp; how often one is named is printed;
 1. of the times `whole` names the lamp's own pick, it does at least 8 for each 10;
 2. no moment is lost: none where `whole` names that skill at least 3 times of 4 and it never does;
 3. among the others it names a skill at most 2 times in 48 oftener.
@@ -32,20 +34,39 @@ from with_me import ZONE, of, rows, told
 WAYS = ("whole", "order", "quick")
 ROOM = {"quick": "none"}
 PROMPT = (with_me.LAMP / "thought/fits.md").read_text(encoding="utf-8").strip()
-LIST = "\n\nYour skills:\n"
+OFFER = "You could use these now:"
+CHANGES = re.compile(r" (?=Now: |You last did it |You last asked to start it |Last run |Of its last run: )")
 NEWEST = re.compile(r"^The most recent of these was .*\n?", re.M)
 
 
-def ordered(parts, day=None):
-    """The same question with what never changes first: [the job and the page, the day, now and the skills]."""
-    system, page, older, now = parts
-    list_ = system.partition(":\n")[2].partition("\n\nYou are told")[0]
+def listed(parts):
+    """[(name, its sentence, what changes about it)] of those on offer in a question as it was asked until 31 December."""
+    each = [line[2:].partition(": ") for line in parts[0].partition(":\n")[2].partition("\n\nYou are told")[0].split("\n") if line.startswith("- ")]
+    return [(name, *(CHANGES.split(text, maxsplit=1) + [""])[:2]) for name, _, text in each]
+
+
+def all_of(found):
+    """Every skill with its sentence, in the lamp's own order: a list leaves some out, and changes no order."""
+    names, say = [], {}
+    for one in found:
+        at = 0
+        for name, sentence, _ in listed(one["parts"]):
+            say.setdefault(name, sentence)
+            if name not in names:
+                names.insert(at, name)
+            at = names.index(name) + 1
+    return "\n".join(f"- {name}: {say[name]}" for name in names)
+
+
+def ordered(parts, skills, day=None):
+    """The same question with what never changes first: [the skills, the job and the page; the day, now and what's on offer]."""
+    _, page, older, now = parts
     newest = NEWEST.search(now)
     now = NEWEST.sub("", now, count=1)
-    job = PROMPT.partition(LIST)[0]
+    offered = "".join(f"\n- {name}" + (f": {changes}" if changes else "") for name, _, changes in listed(parts))
     # [`shorter.cut`] takes the empty line before "Now:" for its own.
-    moment = ((older + "\n" if older else "") if day is None else day) + now.rstrip("\n") + "\n" + LIST[1:] + list_ + "\n" + (newest[0] if newest else "")
-    return [{"role": "system", "content": job + ("\n\n" + page if page else "")}, {"role": "user", "content": moment}]
+    moment = ((older + "\n" if older else "") if day is None else day) + now.rstrip("\n") + "\n\n" + OFFER + offered + "\n" + (newest[0] if newest else "")
+    return [{"role": "system", "content": PROMPT.replace("SKILLS", skills) + ("\n\n" + page if page else "")}, {"role": "user", "content": moment}]
 
 
 def ask(one, way):
@@ -53,8 +74,8 @@ def ask(one, way):
         return one["messages"]
     if way == "short":
         kept = shorter.near(one["parts"][2], one["at"], True)
-        return ordered(one["parts"], "Your day so far, oldest first:\n" + "\n".join(kept) + "\n\n" if kept else "")
-    return ordered(one["parts"])
+        return ordered(one["parts"], one["skills"], "Your day so far, oldest first:\n" + "\n".join(kept) + "\n\n" if kept else "")
+    return ordered(one["parts"], one["skills"])
 
 
 def asked(folder, since, until):
@@ -84,6 +105,28 @@ def same(old, new):
     return much
 
 
+def left(found):
+    """What `order` still has read anew, by where it stands, and how much of each are lines that the question before had as well."""
+    sums = collections.Counter()
+    names = ("the first text", "the day", "now", "what's on offer")
+    pieces = lambda messages: [messages[0]["content"], *re.split(r"(?=^Now:$)|(?=^" + re.escape(OFFER) + "$)", messages[1]["content"], flags=re.M)]
+    for one, two in zip(found, found[1:]):
+        old, new = ask(one, "order"), ask(two, "order")
+        skip, had = same(old, new), set("".join(message["content"] + "\n" for message in old).split("\n"))
+        texts = pieces(new)
+        # Without a day the second text begins with "Now:".
+        for name, text in zip(names if len(texts) == 4 else (names[0], *names[2:]), [text for text in texts if text]):
+            anew = text[skip:]
+            skip = max(0, skip - len(text))
+            sums[name] += len(anew)
+            sums[name, "alike"] += sum(len(line) + 1 for line in anew.split("\n") if line in had)
+    much = max(1, len(found) - 1)
+    print("\n| `order`, read anew in | letters, each | of them in lines that stood in the one before too |\n|---|---:|---:|")
+    for name in names:
+        print(f"| {name} | {sums[name] / much:.0f} | {sums[name, 'alike'] / much:.0f} |")
+    return sums
+
+
 def check(found):
     print("| way | letters, each | the same as in the one before, of 100 | a quarter of them have at most | broken in the first text |\n|---|---:|---:|---:|---:|")
     out = {}
@@ -95,6 +138,7 @@ def check(found):
         out[way] = 100 * sum(alike) / max(1, sum(size[1:]))
         first = sum(old[0] != new[0] for old, new in zip(each, each[1:]))
         print(f"| `{way}` | {sum(size) // len(size)} | {out[way]:.0f} | {shares[len(shares) // 4] if shares else 0:.0f} | {first} of {len(alike)} |")
+    left(found)
     print(f"\n- `order`: at least 80 of 100 {'HELD' if out['order'] >= 80 else 'missed'}")
     return out
 
@@ -129,9 +173,9 @@ def kept(found):
 
 
 def verdict(sums, hits):
-    print("\n| way | seconds, each | the lamp's own pick named again | another skill there | a skill among the others |\n|---|---:|---:|---:|---:|")
+    print("\n| way | seconds, each | the lamp's own pick named again | another skill there | a skill among the others | one that wasn't on offer |\n|---|---:|---:|---:|---:|---:|")
     for way in WAYS:
-        print(f"| `{way}` | {sums[way, 'took'] / max(1, sums[way, 'calls']):.2f} | {sums[way, 'hit']} of {sums[way, 'at a pick']} | {sums[way, 'else']} | {sums[way, 'named']} of {sums[way, 'at none']} |")
+        print(f"| `{way}` | {sums[way, 'took'] / max(1, sums[way, 'calls']):.2f} | {sums[way, 'hit']} of {sums[way, 'at a pick']} | {sums[way, 'else']} | {sums[way, 'named']} of {sums[way, 'at none']} | {sums[way, 'beside']} |")
     print("\n| the lamp's pick, moment by moment | " + " | ".join(f"`{way}`" for way in WAYS) + " |\n|---|" + "---:|" * len(WAYS))
     moments = sorted({(skill, n) for _, skill, n in hits})
     for skill, n in moments:
@@ -148,7 +192,8 @@ def verdict(sums, hits):
     return held
 
 
-def add(sums, hits, one, n, way, name, took):
+def add(sums, hits, one, n, way, name, took, beside=False):
+    sums[way, "beside"] += beside
     sums[way, "calls"] += 1
     sums[way, "took"] += took
     if one["pick"]:
@@ -181,35 +226,41 @@ def count(found):
                     verdict(sums, hits)
                     sys.exit("ended: it was refused, or two failed in a row")
                 continue
-            add(sums, hits, one, n, way, shorter.named(text, one["offered"]), took)
+            name = shorter.named(text, one["offered"])
+            beside = not name and f"- {re.match(r'[^A-Za-z0-9]*([A-Za-z0-9_-]*)', text or '')[1]}: " in one["skills"]
+            add(sums, hits, one, n, way, name, took, beside)
         if at % 40 == 39:
             print(f"{at + 1} of {len(jobs)}", flush=True)
     return verdict(sums, hits)
 
 
 def test():
-    # As the lamp asked until 31 December, whatever this checkout's text says.
-    job = PROMPT.partition(LIST)[0].replace(": they stand at the end.\n\n", ":\nLISTED\n\n")
-    assert "LISTED" in job
+    # As the lamp asked until 31 December: with what changes beside each skill's sentence.
+    job = PROMPT.replace("and last which of them you could use now. Has the moment one of those is for", "Has the moment one of them is for")
     row_, day = [], "Your day so far, oldest first:\nAt 9:40 on Thursday 31 December 2026:\n  - came\n"
     at = int(datetime.datetime(2026, 12, 31, 9, 47, 5, tzinfo=ZONE).timestamp() * 1000)
     now = "\nNow:\nIt is 9:4%d on Thursday 31 December 2026.\nIt is quiet.\nThe most recent of these was stand-up, 5 min ago.\n"
-    for n, (skills, more) in enumerate((("- stand-up: a break\n- sip-of-water: a sip", ""), ("- sip-of-water: a sip", "At 9:46 on Thursday 31 December 2026:\n  - sat down\n"))):
-        messages = [{"role": "system", "content": job.replace("LISTED", skills) + "\n\nTheir page: tea."}, {"role": "user", "content": day + more + now % (6 + n)}]
+    for n, (skills, more) in enumerate((("- stand-up: a break You last did it 5 min ago.\n- sip-of-water: a sip", ""), ("- sip-of-water: a sip\n- light-out: the lights Now: nobody there (met).", "At 9:46 on Thursday 31 December 2026:\n  - sat down\n"))):
+        messages = [{"role": "system", "content": job.replace("SKILLS", skills) + "\n\nTheir page: tea."}, {"role": "user", "content": day + more + now % (6 + n)}]
         row_.append({"what": "asked", "id": f"r-{n}-fits", "at_ms": at + n, "facts": {"cause": "skills", "round": 1}, "words": {"messages": messages}})
     row_.append({"what": "asked", "id": "x-fits", "at_ms": at, "facts": {"cause": "skills", "round": 1}, "words": {"messages": [{"role": "system", "content": "Else."}, {"role": "user", "content": now % 1}]}})
     with tempfile.TemporaryDirectory() as folder:
         pathlib.Path(folder, "day.1.jsonl").write_text("\n".join(map(json.dumps, row_)))
         found, strange = asked(folder, 0, float("inf"))
     assert len(found) == 2 and strange == 1
-    new = ask(found[0], "order")
-    assert new[0]["content"] == PROMPT.partition(LIST)[0] + "\n\nTheir page: tea."
-    assert new[1]["content"] == day + "\nNow:\nIt is 9:46 on Thursday 31 December 2026.\nIt is quiet.\n" + LIST[1:] + "- stand-up: a break\n- sip-of-water: a sip\nThe most recent of these was stand-up, 5 min ago.\n", new[1]["content"]
-    # Not a word is lost or new but those nine.
-    words = lambda messages: collections.Counter(re.findall(r"\S+", " ".join(one["content"] for one in messages)))
-    assert sum((words(new) - words(found[0]["messages"])).values()) <= 9 and sum((words(found[0]["messages"]) - words(new)).values()) <= 1
+    everyone = all_of(found)
+    assert everyone == "- stand-up: a break\n- sip-of-water: a sip\n- light-out: the lights", everyone
+    for one in found:
+        one["skills"] = everyone
+    new, then = ask(found[0], "order"), ask(found[1], "order")
+    assert new[0] == then[0] and new[0]["content"] == PROMPT.replace("SKILLS", everyone) + "\n\nTheir page: tea."
+    assert new[1]["content"] == day + "\nNow:\nIt is 9:46 on Thursday 31 December 2026.\nIt is quiet.\n\n" + OFFER + "\n- stand-up: You last did it 5 min ago.\n- sip-of-water\nThe most recent of these was stand-up, 5 min ago.\n", new[1]["content"]
+    assert then[1]["content"].endswith("\n- sip-of-water\n- light-out: Now: nobody there (met).\nThe most recent of these was stand-up, 5 min ago.\n")
     much = check(found)
     assert much["order"] > much["whole"], much
+    anew = left(found)
+    assert not anew["the first text"] and anew["the day"] == len("At 9:46 on Thursday 31 December 2026:\n  - sat down\n\n") and anew["now", "alike"] >= len("It is quiet.\n"), anew
+    assert sum(anew[name] for name in ("the day", "now", "what's on offer")) == len(then[1]["content"]) - same(new[1:], then[1:])
     assert same([{"content": "ab"}, {"content": "cd"}], [{"content": "ab"}, {"content": "ce"}]) == 3 and same([{"content": "ab"}, {"content": "c"}], [{"content": "abc"}, {"content": "c"}]) == 2
     sums, hits = collections.Counter(), collections.Counter()
     for way, right, wrong in (("whole", 4, 1), ("order", 4, 1), ("quick", 0, 9)):
@@ -235,6 +286,9 @@ def main():
         return test()
     ms = lambda clock: int(datetime.datetime.strptime(f"{given.day} {clock}", "%Y-%m-%d %H:%M").replace(tzinfo=ZONE).timestamp() * 1000)
     found, strange = asked(given.record, ms(given.begin), ms(given.to))
+    everyone = all_of(found)
+    for one in found:
+        one["skills"] = everyone
     print(f"{len(found)} questions" + (f". Left out, their text isn't whole or not built as we know: {strange}" if strange else "") + "\n")
     if not found:
         sys.exit("NOTHING READ: no such question in that time")
@@ -244,7 +298,10 @@ def main():
     if not os.environ.get("KEY"):
         sys.exit("ended before the first call: KEY is not set")
     print(flush=True)
-    return kept(found) if given.kept else count(shorter.moments(given.record, ms(given.begin), ms(given.to))[0])
+    if given.kept:
+        return kept(found)
+    answered = shorter.moments(given.record, ms(given.begin), ms(given.to))[0]
+    return count([{**one, "skills": everyone} for one in answered])
 
 
 if __name__ == "__main__":

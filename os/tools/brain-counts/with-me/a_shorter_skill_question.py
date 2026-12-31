@@ -204,9 +204,7 @@ def add(sums, skills, one, way, name, tokens, kept, took):
 
 
 def test():
-    # As the lamp asked until 31 December, with the skills in front.
-    prompt = (with_me.LAMP / "thought/fits.md").read_text(encoding="utf-8").strip().partition("\n\nYour skills:\n")[0]
-    prompt = prompt.replace(": they stand at the end.\n\n", ":\n- stand-up: a break You last did it 40 min ago.\n- sip-of-water: a sip\n\n")
+    prompt = (with_me.LAMP / "thought/fits.md").read_text(encoding="utf-8").strip().replace("SKILLS", "- stand-up: a break You last did it 40 min ago.\n- sip-of-water: a sip")
     at = int(datetime.datetime(2026, 12, 31, 9, 47, 5, tzinfo=ZONE).timestamp() * 1000)
     day = "What was said before: Ana's page\n\nYour day so far, oldest first:\nAt 9:40 on Thursday 31 December 2026:\n  - 9:40 old\n  - you said: \"A sip?\"\n  - said to you, to stop or to wait: \"Not now.\"\nAt 9:44 on Thursday 31 December 2026: nothing new, and you did nothing.\nAt 9:45 on Thursday 31 December 2026:\n  - came\n  - laughed\nAt 9:47 on Thursday 31 December 2026:\n  - sat down\n\n"
     now = "Now:\nIt is 9:47 on Thursday 31 December 2026.\nJust now, oldest first:\n  - 2 s ago, arrived\n"
