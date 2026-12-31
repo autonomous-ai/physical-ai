@@ -527,6 +527,14 @@ jobs:
         if: matrix.part == 5 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py act-added --root "$HOME/.p" --no-build
         continue-on-error: true
+      - name: "people come and go: each once in the world, each told to a thought once"
+        if: matrix.part == 1 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py come-and-go --root "$HOME/.p" --no-build
+        continue-on-error: true
+      - name: "the talk's program begins anew in the middle, and says and does nothing a second time"
+        if: matrix.part == 1 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py seam-mind-anew --root "$HOME/.p" --no-build
+        continue-on-error: true
       - name: "work it offers by itself, in one sentence, starts on his yes (contract 0.109)"
         if: matrix.part == 1 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py seam-offer-yes --root "$HOME/.p" --no-build
