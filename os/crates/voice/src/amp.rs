@@ -14,8 +14,9 @@ use std::io;
 const NAMED: &str = "/run/pai-amp-mute-line";
 /// The setting in it, as `PAI_AMP_MUTE_LINE=/dev/gpiochip0:37`.
 const SETTING: &str = "PAI_AMP_MUTE_LINE=";
-/// Silence for so long, in samples, and it is off: the pauses between two sentences leave it on. As the board's own service had it.
-const QUIET: usize = 2 * RENDER_RATE as usize;
+/// Silence for so long, in samples, and it is off: half a second, and most pauses between two sentences leave it on. With two seconds the hiss was
+/// heard behind each answer (the hardware lead beside a lamp, 31 December 2026, #13268).
+const QUIET: usize = RENDER_RATE as usize / 2;
 /// How long it takes to wake, in samples: 80 ms. The data sheet of the TPA3138D2 says 50 (SLOS993); on a lamp a soft tone stood at nine
 /// tenths 77 ms after the line, 14 times alike (31 December 2026, #13268).
 const WAKES: usize = RENDER_RATE as usize * 2 / 25;
@@ -201,7 +202,7 @@ mod tests {
     }
 
     #[test]
-    fn it_begins_on_and_is_off_after_two_quiet_seconds_until_a_sound_which_waits_for_it() {
+    fn it_begins_on_and_is_off_after_a_quiet_half_second_until_a_sound_which_waits_for_it() {
         let (mut amp, told) = amp(true);
         assert_eq!(*told.lock().unwrap(), [true], "on from the start");
         (0..500).for_each(|_| _ = block(&mut amp, false));

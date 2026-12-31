@@ -89,7 +89,7 @@ recording; accepted zero duration alone is not an audible-gap measurement.
 
 On a board that can switch its loudspeaker's amplifier, which is Hardware V2, the
 amplifier is off while only silence is written (#13268): it hisses while it is on,
-and this clock never stops. After two seconds of silence it is off. The first sound
+and this clock never stops. After half a second of silence it is off. The first sound
 switches it on and waits 80 ms behind silence, the amplifier's measured turn-on time, and
 nothing of it is lost. It begins switched on: after a power-on its first switch-on takes
 the USB sound board away for a second, and so not at the first word.

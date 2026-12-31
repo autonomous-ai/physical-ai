@@ -3920,7 +3920,7 @@ mod speaker_chunk_tests {
     }
 
     /// #13268: an amplifier is off while only silence is written. The first sound switches it on and waits behind 80 ms of
-    /// silence, all of it is written, and two seconds behind it the amplifier is off again.
+    /// silence, all of it is written, and half a second behind it the amplifier is off again.
     #[cfg_attr(
         target_os = "macos",
         ignore = "the Mac CI runner ends the worker early (reset, os error 54); runs on Linux"
@@ -3948,8 +3948,8 @@ mod speaker_chunk_tests {
                 rig.blocks.lock().unwrap().len() > had
             });
         };
-        // Nobody speaks for two seconds, and it goes off.
-        for _ in 0..210 {
+        // Nobody speaks for half a second, and it goes off.
+        for _ in 0..60 {
             step(&mut rig);
         }
         assert_eq!(changes.lock().unwrap().len(), 2);
@@ -3958,7 +3958,7 @@ mod speaker_chunk_tests {
             step(&mut rig);
         }
         rig.hold_authority = false;
-        for _ in 0..205 {
+        for _ in 0..55 {
             step(&mut rig);
         }
         let written = rig.blocks.lock().unwrap().clone();
@@ -3968,8 +3968,8 @@ mod speaker_chunk_tests {
             panic!("{changes:?}, sound in blocks {sound:?}");
         };
         assert_eq!(sound, [on + 8, on + 9], "80 ms, and no block lost");
-        // Up to the last sound `on + 10` blocks were written, and then two seconds of silence.
-        assert_eq!(off, on + 10 + 200, "two seconds behind the last");
+        // Up to the last sound `on + 10` blocks were written, and then half a second of silence.
+        assert_eq!(off, on + 10 + 50, "half a second behind the last");
         rig.parent.control.send(Control::Stop).unwrap();
         assert_eq!(rig.worker.take().unwrap().join().unwrap(), Ok(()));
     }
