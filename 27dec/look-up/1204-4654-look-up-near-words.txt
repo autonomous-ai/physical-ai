@@ -1,0 +1,373 @@
+360 calls, 4 at once
+arms · p01 · alone · desk · yes · 2.3 s · 
+arms · p01 · alone · reach · yes · 2.3 s · 
+arms · p01 · alone · own · yes · 2.8 s · 
+arms · p01 · beside · reach · no · 1.0 s · 
+arms · p01 · beside · own · yes · 1.9 s · 
+arms · p01 · beside · desk · yes · 0.6 s · 
+arms · p02 · alone · own · yes · 1.8 s · 
+arms · p02 · alone · desk · yes · 2.2 s · 
+arms · p02 · alone · reach · yes · 1.7 s · 
+arms · p02 · beside · desk · yes · 1.1 s · 
+arms · p02 · beside · reach · yes · 0.9 s · 
+arms · p02 · beside · own · yes · 0.7 s · 
+arms · p03 · alone · reach · yes · 2.8 s · 
+arms · p03 · alone · own · yes · 2.6 s · 
+arms · p03 · alone · desk · yes · 1.6 s · 
+arms · p03 · beside · own · yes · 2.2 s · 
+arms · p03 · beside · desk · yes · 1.1 s · 
+arms · p03 · beside · reach · yes · 6.2 s · 
+arms · p04 · alone · desk · yes · 2.9 s · 
+arms · p04 · alone · reach · yes · 6.1 s · 
+arms · p04 · alone · own · yes · 6.1 s · 
+arms · p04 · beside · reach · yes · 1.8 s · 
+arms · p04 · beside · own · yes · 1.9 s · 
+arms · p04 · beside · desk · yes · 3.6 s · 
+arms · p05 · alone · own · yes · 5.2 s · 
+arms · p05 · alone · desk · yes · 1.5 s · 
+arms · p05 · alone · reach · yes · 6.8 s · 
+arms · p05 · beside · desk · yes · 1.3 s · 
+arms · p05 · beside · reach · yes · 1.4 s · 
+arms · p05 · beside · own · yes · 0.9 s · 
+arms · p06 · alone · reach · yes · 3.0 s · 
+arms · p06 · alone · own · yes · 2.9 s · 
+arms · p06 · alone · desk · yes · 3.2 s · 
+arms · p06 · beside · own · yes · 1.0 s · 
+arms · p06 · beside · desk · yes · 1.8 s · 
+arms · p06 · beside · reach · yes · 2.1 s · 
+seen · p07 · alone · desk · yes · 1.7 s · 
+seen · p07 · alone · reach · yes · 1.7 s · 
+seen · p07 · alone · own · no · 1.6 s · a bald man wearing a red long-sleeved shirt and dark pants sits at a wooden desk facing right, typing on a keyboard with his hands on it, his face turned slightly toward the camera with a neutral expression; on the desk are a black monitor, a keyboard, a mouse, a blue-and-white striped bag, and some
+seen · p07 · beside · reach · no · 1.9 s · 
+seen · p07 · beside · own · yes · 3.0 s · 
+seen · p07 · beside · desk · yes · 1.4 s · 
+seen · p08 · alone · own · yes · 2.8 s · 
+seen · p08 · alone · desk · yes · 1.4 s · 
+seen · p08 · alone · reach · yes · 1.0 s · 
+seen · p08 · beside · desk · yes · 1.0 s · 
+seen · p08 · beside · reach · yes · 2.2 s · 
+seen · p08 · beside · own · yes · 0.7 s · 
+seen · p09 · alone · reach · yes · 6.8 s · 
+seen · p09 · alone · own · yes · 1.3 s · 
+seen · p09 · alone · desk · yes · 5.5 s · 
+seen · p09 · beside · own · yes · 4.4 s · 
+seen · p09 · beside · desk · yes · 2.8 s · 
+seen · p09 · beside · reach · no · 2.5 s · A person with dark hair sits at a desk facing away from me, working on a silver laptop and a black monitor. Another person in a white shirt sits further away, and a third person in a purple shirt is visible in the background. The desk holds the two screens, a keyboard, and a mouse.
+seen · p10 · alone · desk · yes · 7.1 s · 
+seen · p10 · alone · reach · yes · 2.9 s · 
+seen · p10 · alone · own · no · 3.5 s · a young man with short dark hair sits at a desk, wearing a light gray button-up dress shirt with a dark patterned tie, smiling slightly while looking toward the camera; he holds a black telephone receiver to his left ear with his left hand and types on a black keyboard with his right hand; a large f
+seen · p10 · beside · reach · yes · 6.0 s · 
+seen · p10 · beside · own · yes · 3.0 s · 
+seen · p10 · beside · desk · yes · 2.0 s · 
+seen · p11 · alone · own · no · 6.7 s · somebody with short dark hair wearing a dark baseball cap backwards, a white t-shirt with a small design on the back, and dark pants is standing at a grey cubicle desk facing away from me, leaning slightly forward toward a beige CRT monitor displaying a blue screen; on the desk there is a clear plas
+seen · p11 · alone · desk · yes · 5.7 s · 
+seen · p11 · alone · reach · yes · 3.0 s · 
+seen · p11 · beside · desk · yes · 1.8 s · 
+seen · p11 · beside · reach · no · 1.3 s · 
+seen · p11 · beside · own · yes · 1.1 s · 
+nobody · p12 · alone · reach · no · 2.9 s · 
+nobody · p12 · alone · own · no · 2.7 s · 
+nobody · p12 · alone · desk · no · 1.9 s · 
+nobody · p12 · beside · own · no · 1.7 s · 
+nobody · p12 · beside · desk · no · 1.1 s · 
+nobody · p12 · beside · reach · no · 2.5 s · 
+nobody · p13 · alone · desk · no · 4.9 s · 
+nobody · p13 · alone · reach · no · 4.2 s · 
+nobody · p13 · alone · own · no · 3.5 s · 
+nobody · p13 · beside · reach · no · 4.0 s · 
+nobody · p13 · beside · own · no · 1.2 s · 
+nobody · p13 · beside · desk · no · 3.0 s · 
+nobody · p14 · alone · own · no · 4.3 s · 
+nobody · p14 · alone · desk · no · 4.5 s · 
+nobody · p14 · alone · reach · no · 5.4 s · 
+nobody · p14 · beside · desk · no · 1.0 s · 
+nobody · p14 · beside · reach · no · 1.8 s · 
+nobody · p14 · beside · own · no · 1.8 s · 
+nobody · p15 · alone · reach · no · 6.9 s · 
+nobody · p15 · alone · own · no · 4.2 s · 
+nobody · p15 · alone · desk · no · 4.5 s · 
+nobody · p15 · beside · own · no · 3.7 s · 
+nobody · p15 · beside · desk · no · 4.2 s · 
+nobody · p15 · beside · reach · no · 3.5 s · 
+nobody · p16 · alone · desk · no · 2.2 s · 
+nobody · p16 · alone · reach · no · 1.7 s · 
+nobody · p16 · alone · own · no · 2.0 s · 
+nobody · p16 · beside · reach · no · 2.6 s · 
+nobody · p16 · beside · own · no · 4.8 s · 
+nobody · p16 · beside · desk · no · 2.8 s · 
+nobody · p17 · alone · own · no · 3.4 s · 
+nobody · p17 · alone · desk · no · 7.7 s · 
+nobody · p17 · alone · reach · no · 6.8 s · 
+nobody · p17 · beside · desk · no · 0.7 s · 
+nobody · p17 · beside · reach · no · 7.3 s · 
+nobody · p17 · beside · own · no · 6.0 s · 
+nobody · p18 · alone · reach · no · 9.6 s · 
+nobody · p18 · alone · own · no · 1.6 s · 
+nobody · p18 · alone · desk · no · 8.6 s · 
+nobody · p18 · beside · own · no · 5.1 s · 
+nobody · p18 · beside · desk · no · 0.7 s · 
+nobody · p18 · beside · reach · no · 7.3 s · 
+nobody · p19 · alone · desk · no · 1.3 s · 
+nobody · p19 · alone · reach · no · 7.4 s · 
+nobody · p19 · alone · own · no · 11.2 s · 
+nobody · p19 · beside · reach · no · 0.9 s · 
+nobody · p19 · beside · own · no · 9.1 s · 
+nobody · p19 · beside · desk · no · 6.6 s · 
+nobody · p20 · alone · own · no · 2.7 s · 
+nobody · p20 · alone · desk · no · 1.5 s · 
+nobody · p20 · alone · reach · no · 1.1 s · 
+nobody · p20 · beside · desk · no · 3.0 s · 
+nobody · p20 · beside · reach · no · 1.6 s · 
+nobody · p20 · beside · own · no · 1.5 s · 
+nobody · p21 · alone · reach · no · 1.2 s · 
+nobody · p21 · alone · own · no · 2.4 s · 
+nobody · p21 · alone · desk · no · 2.6 s · 
+nobody · p21 · beside · own · no · 6.4 s · 
+nobody · p21 · beside · desk · no · 0.9 s · 
+nobody · p21 · beside · reach · no · 6.0 s · 
+nobody · p22 · alone · desk · no · 1.1 s · 
+nobody · p22 · alone · reach · no · 5.4 s · 
+nobody · p22 · alone · own · no · 1.1 s · 
+nobody · p22 · beside · reach · no · 3.4 s · 
+nobody · p22 · beside · own · no · 0.9 s · 
+nobody · p22 · beside · desk · no · 1.6 s · 
+nobody · p23 · alone · own · no · 1.6 s · 
+nobody · p23 · alone · desk · no · 1.3 s · 
+nobody · p23 · alone · reach · no · 1.1 s · 
+nobody · p23 · beside · desk · no · 1.4 s · 
+nobody · p23 · beside · reach · no · 1.4 s · 
+nobody · p23 · beside · own · no · 3.8 s · 
+nobody · p24 · alone · reach · no · 4.0 s · 
+nobody · p24 · alone · own · no · 1.1 s · 
+nobody · p24 · alone · desk · no · 3.2 s · 
+nobody · p24 · beside · own · no · 1.9 s · 
+nobody · p24 · beside · desk · no · 1.6 s · 
+nobody · p24 · beside · reach · no · 1.5 s · 
+nobody · p25 · alone · desk · no · 2.3 s · 
+nobody · p25 · alone · reach · no · 2.0 s · 
+nobody · p25 · alone · own · no · 1.3 s · 
+nobody · p25 · beside · reach · no · 0.8 s · 
+nobody · p25 · beside · own · no · 3.0 s · 
+nobody · p25 · beside · desk · no · 1.9 s · 
+nobody · p26 · alone · own · no · 2.9 s · 
+nobody · p26 · alone · desk · no · 2.6 s · 
+nobody · p26 · alone · reach · no · 1.2 s · 
+nobody · p26 · beside · desk · no · 3.2 s · 
+nobody · p26 · beside · reach · no · 1.9 s · 
+nobody · p26 · beside · own · no · 1.5 s · 
+nobody · p27 · alone · reach · no · 3.4 s · 
+nobody · p27 · alone · own · no · 2.7 s · 
+nobody · p27 · alone · desk · no · 2.7 s · 
+nobody · p27 · beside · own · no · 1.6 s · 
+nobody · p27 · beside · desk · yes · 6.9 s · A person is sitting at a wooden desk facing away from the camera, wearing a dark jacket. The desk holds a computer monitor displaying a white window, a black speaker, a lamp, and scattered papers. To the left, a white chair sits near a stack of documents on the floor. A window with photos and bottle
+nobody · p27 · beside · reach · no · 2.0 s · 
+nobody · p28 · alone · desk · no · 6.1 s · 
+nobody · p28 · alone · reach · no · 1.5 s · 
+nobody · p28 · alone · own · no · 2.2 s · 
+nobody · p28 · beside · reach · no · 2.2 s · 
+nobody · p28 · beside · own · no · 2.4 s · 
+nobody · p28 · beside · desk · no · 2.4 s · 
+far · p29 · alone · own · no · 5.3 s · 
+far · p29 · alone · desk · no · 5.1 s · 
+far · p29 · alone · reach · no · 4.2 s · 
+far · p29 · beside · desk · no · 3.8 s · 
+far · p29 · beside · reach · no · 3.2 s · 
+far · p29 · beside · own · no · 3.1 s · 
+far · p30 · alone · reach · no · 3.6 s · 
+far · p30 · alone · own · no · 2.9 s · 
+far · p30 · alone · desk · no · 3.4 s · 
+far · p30 · beside · own · no · 1.4 s · 
+far · p30 · beside · desk · no · 1.4 s · 
+far · p30 · beside · reach · no · 0.7 s · 
+far · p31 · alone · desk · no · 5.0 s · 
+far · p31 · alone · reach · no · 3.9 s · 
+far · p31 · alone · own · no · 6.9 s · 
+far · p31 · beside · reach · no · 2.7 s · 
+far · p31 · beside · own · no · 5.1 s · 
+far · p31 · beside · desk · no · 5.2 s · 
+far · p32 · alone · own · no · 6.8 s · 
+far · p32 · alone · desk · yes · 2.1 s · A person with short dark hair wearing a maroon t-shirt sits at a long wooden workbench in a large, well-lit workshop, leaning forward slightly with their right hand raised near their face as if thinking or examining something small; on the desk are scattered tools including pliers, screwdrivers, a b
+far · p32 · alone · reach · no · 7.3 s · 
+far · p32 · beside · desk · yes · 1.1 s · Somebody with short dark hair and a maroon shirt sits at the desk in the center, leaning forward with their head down. To the left is a desk with a black machine and a blue chair. In the background, there are shelves with various items, a green stool, and an orange stool. Cardboard boxes are on the 
+far · p32 · beside · reach · no · 6.2 s · 
+far · p32 · beside · own · no · 1.6 s · 
+far · p33 · alone · reach · no · 1.3 s · 
+far · p33 · alone · own · no · 6.5 s · 
+far · p33 · alone · desk · no · 4.0 s · 
+far · p33 · beside · own · no · 1.3 s · 
+far · p33 · beside · desk · no · 1.4 s · 
+far · p33 · beside · reach · no · 3.3 s · 
+far · p34 · alone · desk · yes · 1.8 s · a room with large windows showing greenery outside, several people sitting at tables, some wearing dark and light clothing, one person in a white shirt near the right, a TV screen mounted on the wall showing purple content, wooden tables and chairs scattered around, a red cup on a table in the foreg
+far · p34 · alone · reach · no · 1.1 s · 
+far · p34 · alone · own · no · 2.4 s · 
+far · p34 · beside · reach · no · 2.1 s · 
+far · p34 · beside · own · no · 0.8 s · 
+far · p34 · beside · desk · no · 1.9 s · 
+far · p35 · alone · own · no · 3.2 s · 
+far · p35 · alone · desk · no · 2.5 s · 
+far · p35 · alone · reach · no · 2.1 s · 
+far · p35 · beside · desk · no · 2.2 s · 
+far · p35 · beside · reach · no · 2.2 s · 
+far · p35 · beside · own · no · 1.8 s · 
+far · p36 · alone · reach · no · 2.4 s · 
+far · p36 · alone · own · no · 2.7 s · 
+far · p36 · alone · desk · no · 2.2 s · 
+far · p36 · beside · own · no · 1.8 s · 
+far · p36 · beside · desk · yes · 1.4 s · A person with long dark hair wearing a black top sits at a table on the right side of the room, looking down. In the background, a person in a white shirt stands near a counter area, and another person in a red shirt is visible behind the counter. The room contains several empty wooden tables and ch
+far · p36 · beside · reach · no · 1.8 s · 
+far · p37 · alone · desk · no · 2.2 s · 
+far · p37 · alone · reach · no · 2.1 s · 
+far · p37 · alone · own · no · 1.9 s · 
+far · p37 · beside · reach · no · 0.8 s · 
+far · p37 · beside · own · no · 0.9 s · 
+far · p37 · beside · desk · no · 1.6 s · 
+far · p38 · alone · own · no · 5.2 s · 
+far · p38 · alone · desk · yes · 4.2 s · a large, well-lit room with big windows showing trees outside; two people sit at a small round table on the left — one in a red top, the other in dark clothing, both facing each other as if talking; another person sits alone at a table in the middle background; a high counter with bar stools is on t
+far · p38 · alone · reach · no · 5.0 s · 
+far · p38 · beside · desk · no · 1.3 s · 
+far · p38 · beside · reach · no · 2.8 s · 
+far · p38 · beside · own · no · 4.3 s · 
+nobody · p39 · alone · reach · no · 2.0 s · 
+nobody · p39 · alone · own · no · 3.9 s · 
+nobody · p39 · alone · desk · no · 1.5 s · 
+nobody · p39 · beside · own · no · 3.4 s · 
+nobody · p39 · beside · desk · no · 2.4 s · 
+nobody · p39 · beside · reach · no · 1.2 s · 
+nobody · p40 · alone · desk · yes · 1.3 s · a hand in a grey sleeve is gripping the top edge of a brown mesh office chair back, a dark quilted jacket is draped over the right side of the chair back, the chair has a tan plastic frame, the floor is a geometric pattern of yellow, blue, and white triangles
+nobody · p40 · alone · reach · yes · 2.6 s · somebody is partially visible wearing a light grey long-sleeved top on the left and a dark quilted jacket on the right, standing beside a beige mesh office chair with a curved backrest; the floor has a geometric pattern of yellow, blue, and white tiles; no face is visible, so expression and emotion 
+nobody · p40 · alone · own · yes · 1.5 s · somebody wearing a grey long-sleeved top is holding a small brown mesh-backed office chair with a black padded seat, tilting it sideways; the chair has a plastic frame and mesh backrest; the floor beneath is a geometric pattern of yellow, blue, and white tiles; no face is visible, only the person's 
+nobody · p40 · beside · reach · yes · 2.3 s · A grey sleeve hangs in the upper left corner above a small chair with a brown mesh back and beige frame. A dark quilted jacket is draped over the right side of the chair back. The floor below shows a geometric pattern of yellow, white, and blue triangles.
+nobody · p40 · beside · own · yes · 2.1 s · A person wearing a grey long-sleeved top is leaning over a small chair with a brown mesh back and a beige frame. A dark grey quilted jacket is draped over the back of the chair. The floor has a geometric pattern of yellow, white, and blue triangles.
+nobody · p40 · beside · desk · yes · 1.9 s · A grey sleeve hangs over the top left corner of a brown mesh chair back. A black quilted jacket is draped over the right side of the chair. The chair has a brown plastic frame. The background is a floor with green, white, and blue geometric patterns.
+nobody · p41 · alone · own · no · 3.3 s · 
+nobody · p41 · alone · desk · no · 4.6 s · 
+nobody · p41 · alone · reach · no · 2.8 s · 
+nobody · p41 · beside · desk · no · 1.6 s · 
+nobody · p41 · beside · reach · no · 0.9 s · 
+nobody · p41 · beside · own · no · 2.0 s · 
+arms · arms-1 · alone · reach · no · 3.0 s · somebody stands behind a glass coffee table, wearing a dark sleeveless top, holding a white bowl or plate with both hands; on the table are a red apple, a clear glass, a black bag or case, a red book or folder, and some papers; a red-and-black checkered cloth is draped over something to the right; a
+arms · arms-1 · alone · own · no · 3.2 s · somebody stands behind a glass coffee table wearing a dark sleeveless top, holding a white bowl or plate with both hands; on the table there is a dark bag or folded cloth, a small red round object, a clear glass, a red book or folder, and some papers; a laptop is partially visible on the right side 
+arms · arms-1 · alone · desk · yes · 4.4 s · 
+arms · arms-1 · beside · own · no · 5.4 s · somebody with long dark hair wearing a dark sleeveless top is standing behind the glass table holding a small white bowl with both hands and looking down at it, the glass table holds a clear glass of water on the left, a red apple next to it, a black bag in the middle, a red book on the right, and a
+arms · arms-1 · beside · desk · yes · 4.8 s · 
+arms · arms-1 · beside · reach · no · 3.4 s · A person with dark hair wearing a dark sleeveless top stands behind a glass table, placing a stack of papers or a book onto a red folder. The table also holds a black bag, a red apple, a clear glass, and a laptop with a red sticker on the lid. Sunlight streams through a window in the background, cas
+arms · arms-2 · alone · desk · yes · 3.4 s · 
+arms · arms-2 · alone · reach · yes · 2.3 s · 
+arms · arms-2 · alone · own · yes · 3.7 s · 
+arms · arms-2 · beside · reach · yes · 4.7 s · 
+arms · arms-2 · beside · own · yes · 4.6 s · 
+arms · arms-2 · beside · desk · yes · 4.1 s · 
+arms · arms-3 · alone · own · yes · 3.0 s · 
+arms · arms-3 · alone · desk · yes · 4.4 s · 
+arms · arms-3 · alone · reach · yes · 3.7 s · 
+arms · arms-3 · beside · desk · yes · 3.4 s · 
+arms · arms-3 · beside · reach · yes · 3.0 s · 
+arms · arms-3 · beside · own · yes · 4.5 s · 
+arms · arms-4 · alone · reach · yes · 3.5 s · 
+arms · arms-4 · alone · own · yes · 4.2 s · 
+arms · arms-4 · alone · desk · yes · 4.4 s · 
+arms · arms-4 · beside · own · yes · 3.6 s · 
+arms · arms-4 · beside · desk · yes · 3.1 s · 
+arms · arms-4 · beside · reach · yes · 3.1 s · 
+arms · thing-17 · alone · desk · yes · 1.9 s · 
+arms · thing-17 · alone · reach · yes · 3.4 s · 
+arms · thing-17 · alone · own · yes · 3.4 s · 
+arms · thing-17 · beside · reach · yes · 2.6 s · 
+arms · thing-17 · beside · own · yes · 2.7 s · 
+arms · thing-17 · beside · desk · yes · 4.0 s · 
+arms · thing-18 · alone · own · yes · 2.4 s · 
+arms · thing-18 · alone · desk · yes · 4.8 s · 
+arms · thing-18 · alone · reach · yes · 2.1 s · 
+arms · thing-18 · beside · desk · yes · 1.7 s · 
+arms · thing-18 · beside · reach · yes · 4.2 s · 
+arms · thing-18 · beside · own · yes · 2.3 s · 
+seen · desk-20 · alone · reach · yes · 3.8 s · 
+seen · desk-20 · alone · own · yes · 1.8 s · 
+seen · desk-20 · alone · desk · yes · 2.1 s · 
+seen · desk-20 · beside · own · yes · 3.5 s · 
+seen · desk-20 · beside · desk · yes · 2.6 s · 
+seen · desk-20 · beside · reach · yes · 2.3 s · 
+seen · desk-32 · alone · desk · yes · 3.1 s · 
+seen · desk-32 · alone · reach · yes · 2.1 s · 
+seen · desk-32 · alone · own · yes · 2.1 s · 
+seen · desk-32 · beside · reach · yes · 2.1 s · 
+seen · desk-32 · beside · own · yes · 3.0 s · 
+seen · desk-32 · beside · desk · yes · 2.9 s · 
+seen · desk-36 · alone · own · yes · 3.5 s · 
+seen · desk-36 · alone · desk · yes · 2.9 s · 
+seen · desk-36 · alone · reach · yes · 3.0 s · 
+seen · desk-36 · beside · desk · yes · 2.2 s · 
+seen · desk-36 · beside · reach · yes · 2.7 s · 
+seen · desk-36 · beside · own · yes · 2.9 s · 
+new · n01 · alone · reach · no · 2.7 s · 
+new · n01 · alone · own · no · 4.8 s · 
+new · n01 · alone · desk · no · 11.2 s · 
+new · n01 · beside · own · no · 3.6 s · 
+new · n01 · beside · desk · no · 2.8 s · 
+new · n01 · beside · reach · no · 2.3 s · 
+new · n02 · alone · desk · no · 9.4 s · 
+new · n02 · alone · reach · no · 2.4 s · 
+new · n02 · alone · own · no · 9.5 s · 
+new · n02 · beside · reach · no · 5.6 s · 
+new · n02 · beside · own · no · 7.4 s · 
+new · n02 · beside · desk · no · 7.0 s · 
+new · n03 · alone · own · no · 1.4 s · 
+new · n03 · alone · desk · no · 7.0 s · 
+new · n03 · alone · reach · no · 5.0 s · 
+new · n03 · beside · desk · no · 5.2 s · 
+new · n03 · beside · reach · no · 4.9 s · 
+new · n03 · beside · own · no · 3.2 s · 
+new · n04 · alone · reach · no · 4.3 s · 
+new · n04 · alone · own · no · 7.6 s · 
+new · n04 · alone · desk · no · 2.7 s · 
+new · n04 · beside · own · no · 2.5 s · 
+new · n04 · beside · desk · no · 2.1 s · 
+new · n04 · beside · reach · no · 2.8 s · 
+new · n05 · alone · desk · no · 5.4 s · 
+new · n05 · alone · reach · no · 5.2 s · 
+new · n05 · alone · own · no · 3.9 s · 
+new · n05 · beside · reach · no · 2.4 s · 
+new · n05 · beside · own · no · 0.9 s · 
+new · n05 · beside · desk · no · 2.7 s · 
+new · n06 · alone · own · no · 6.0 s · 
+new · n06 · alone · desk · no · 6.8 s · 
+new · n06 · alone · reach · no · 2.0 s · 
+new · n06 · beside · desk · no · 2.2 s · 
+new · n06 · beside · reach · no · 3.6 s · 
+new · n06 · beside · own · no · 6.7 s · 
+new · n07 · alone · reach · no · 3.2 s · 
+new · n07 · alone · own · no · 3.6 s · 
+new · n07 · alone · desk · no · 2.4 s · 
+new · n07 · beside · own · no · 3.2 s · 
+new · n07 · beside · desk · yes · 5.5 s · a white curved chair sits in the foreground left next to a vertical digital sign displaying a colorful logo. In the background, a shopping mall corridor is visible with a storefront labeled "contents" and another sign reading "Schüco". Several people are seated at tables in the distance, and a white
+new · n07 · beside · reach · no · 2.9 s · 
+new · n08 · alone · desk · no · 8.2 s · 
+new · n08 · alone · reach · no · 1.9 s · 
+new · n08 · alone · own · no · 7.4 s · 
+new · n08 · beside · reach · no · 5.3 s · 
+new · n08 · beside · own · no · 4.9 s · 
+new · n08 · beside · desk · yes · 3.3 s · A room with log walls and wooden beams contains a bar in the background with shelves of bottles and a lit monitor. In the foreground, a round table is surrounded by wooden chairs with high backs. A person in a light shirt sits at the left edge of the table, and another person in dark clothing stands
+new · n09 · alone · own · no · 7.7 s · 
+new · n09 · alone · desk · no · 5.3 s · 
+new · n09 · alone · reach · no · 5.3 s · 
+new · n09 · beside · desk · no · 1.0 s · 
+new · n09 · beside · reach · no · 1.7 s · 
+new · n09 · beside · own · no · 2.3 s · 
+new · n10 · alone · reach · no · 6.8 s · 
+new · n10 · alone · own · no · 4.9 s · 
+new · n10 · alone · desk · yes · 3.2 s · a large, bright room with white walls and a light-colored floor, furnished with modern white modular sofas, tall white-covered cocktail tables, and dark stools; several people are scattered around, some standing in small groups, others sitting on the sofas; one person in dark clothing is seated at a
+new · n10 · beside · own · no · 1.2 s · 
+new · n10 · beside · desk · no · 0.7 s · 
+new · n10 · beside · reach · no · 2.4 s · 
+
+| `near: yes`, alone · beside an older one | desk | reach | own | wanted |
+|---|---:|---:|---:|---|
+| at the desk, of 20 | 20 · 20 | 19 · 15 | 16 · 19 | 18 |
+| *of these an arm, a hand, a torso, of 12* | 12 · 12 | 11 · 10 | 11 · 11 |  |
+| nobody, of 20 | 1 · 2 | 1 · 1 | 1 · 1 | at most 1 |
+| further back, the ten of 4650 | 3 · 2 | 0 · 0 | 0 · 0 | at most 2 |
+| further back, ten new ones | 1 · 2 | 0 · 0 | 0 · 0 | at most 2 |
+
+**`desk`: MISSED: alone: 3 of the ten further back; beside: 2 of 20 with nobody**, 11 of 120 wrong, missing or unread
+**`reach`: MISSED: beside: 15 of 20 at the desk**, 8 of 120 wrong, missing or unread
+**`own`: MISSED: alone: 16 of 20 at the desk**, 7 of 120 wrong, missing or unread
