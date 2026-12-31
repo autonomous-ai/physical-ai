@@ -322,8 +322,14 @@ fn is_new(thing: &str) -> bool {
 }
 
 /// Who came or went, said in whole words. As the label it is asked for it was taken for a place: told "left, the person with long hair" the stream greeted somebody who
-/// had just gone, 5 of 5 ("You're back!", the PM on #13270, 31 December).
+/// had just gone, 5 of 5 ("You're back!", the PM on #13270, 31 December). One goes and another comes between two looks, and both stand in the line, "left, ...; came, ...":
+/// 11 of 78 on films, the same day. So each of them.
 fn come_or_gone(who: &str) -> String {
+    let each: Vec<_> = who.split(';').map(|one| one_who(one.trim())).collect();
+    each.join("; ")
+}
+
+fn one_who(who: &str) -> String {
     let Some(word) = first_word(who) else {
         return String::new();
     };
@@ -1471,6 +1477,22 @@ mod tests {
                 Some("somebody has gone, and isn't here any more: the one on the left."),
             ),
             ("left", Some("somebody has gone, and isn't here any more")),
+            (
+                "left, the woman; came, the man with short hair",
+                Some(
+                    "somebody has gone, and isn't here any more: the woman; somebody has come: the man with short hair",
+                ),
+            ),
+            (
+                "came, somebody with a vest; left, somebody in white",
+                Some(
+                    "somebody has come: somebody with a vest; somebody has gone, and isn't here any more: somebody in white",
+                ),
+            ),
+            (
+                "came, a man; he waves",
+                Some("somebody has come: a man; he waves"),
+            ),
             ("no", None),
         ] {
             let said = read(&format!(
