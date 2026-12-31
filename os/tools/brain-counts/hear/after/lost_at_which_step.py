@@ -12,7 +12,8 @@
 | late | they came more than 15 s behind the call's last word |
 
 What isn't lost is answered, with its seconds. Beside each step, how many of these calls lay under the lamp's own voice. A call is a played line that begins with "Lamp", or a greeting and "Lamp".
-The beginning of an answer is `voice/now` without `owed`; where a record hasn't that topic, `voice/line`, which comes when it has been played out, and it says so: then "late" says nothing. Names of cases, times and counts; with -v every call; no word of anybody's."""
+The beginning of an answer is `voice/now` without `owed`. A record without that topic (all before 31 December) has `voice/line`, which comes when the answer has been played out: then it's the first of the lamp's own voice in `ears/level` between the
+line's last word on whom it was for and that end; and only where nobody told of its voice, the end itself. The print says which, and how often. Names of cases, times and counts; with -v every call; no word of anybody's."""
 import sys, os, re, statistics as st, collections
 from bare_greeting import find, LAMP, T
 from both_ears import cases, own, half, BEHIND, LATE, WITHIN
@@ -25,7 +26,7 @@ def record(d):
     M = list(messages(find(d), TOPICS)); less = tuple(set(TOPICS) - {m[1] for m in M}); beside = os.path.join(d, "lamp")
     return sorted(M + (list(messages(beside, less)) if less and os.path.isdir(beside) else []), key=lambda m: m[0])
 def read(C, M):
-    """[(case, when, step, the surest sign, said to, seconds to the answer or None, under its own voice)], and whether `voice/now` is there"""
+    """[(case, when, step, the surest sign, said to, seconds to the answer or None, under its own voice)], and by what an answer's beginning is known"""
     calls = [(c["id"], s) for c in C for s in c.get("said") or [] if s.get("from") and CALL.search(s["words"])]
     L, now, whole, N, O, has = {}, {}, {}, {}, [], False
     for n, (at, t, b) in enumerate(M):
@@ -38,8 +39,9 @@ def read(C, M):
         else:
             x = L.setdefault(b["line"], dict(a=at, z=at, w=set(), name=False, open=False, to=None, final=False))
             if t == "hearing/line": x["z"] = x["z"] if x["final"] else at; x["final"] = x["final"] or bool(b.get("final")); x["w"] |= own(b.get("words") or ""); x["name"] |= bool(LAMP.search(b.get("words") or ""))
-            elif b.get("settled"): x["open"] = bool(b["called"].get("open")); x["to"] = b.get("said_to")
-    begun, out = now if has else whole, []
+            elif b.get("settled"): x["known"] = at; x["open"] = bool(b["called"].get("open")); x["to"] = b.get("said_to")
+    # Without `voice/now`: from the first of its own voice on, behind the verdict and before the answer's end.
+    first = {l: next((at for at in O if L.get(l, {}).get("known", end) <= at <= end), end) for l, end in whole.items()}; begun, out = now if has else first, []
     for n, (i, s) in enumerate(calls):
         a, z, q = s["from"], s["to"], own(s["words"]); until = min([z + LATE] + [o["from"] for _, o in calls[n + 1:n + 2]])
         over = {l for l, x in L.items() if x["z"] >= a and x["a"] <= z + BEHIND}
@@ -51,10 +53,10 @@ def read(C, M):
         elif name: step = "read, not taken"
         else: step = "a sign, no name" if sign >= SIGN else "no sign, no name" if its | over else "no line"
         out.append((i, a, step, sign, next((L[l]["to"] for l in its | over if L[l]["name"] and L[l]["to"]), None) if step == "read, not taken" else None, wait, any(a <= at <= z for at in O)))
-    return out, has
-def show(name, R, has, all_=False):
+    return out, "voice/now" if has else f"its voice in `ears/level`, {sum(first[l] < whole[l] for l in whole)} of {len(whole)} answers, the others by their end"
+def show(name, R, by, all_=False):
     n = collections.Counter(x[2] for x in R); waits = [x[5] for x in R if x[5] is not None]
-    print(f"\n**{name}: {len(R)} calls, {n['answered']} answered in time, {len(R) - n['answered']} lost**" + (f" · from the call's last word to the answer {st.median(waits):.1f} s in the middle" if waits else "") + ("" if has else " · NO `voice/now` in this record: by `voice/line`, the end of an answer, so \"late\" and the seconds are too large"))
+    print(f"\n**{name}: {len(R)} calls, {n['answered']} answered in time, {len(R) - n['answered']} lost**" + (f" · from the call's last word to the answer {st.median(waits):.1f} s in the middle" if waits else "") + ("" if by == "voice/now" else f" · NO `voice/now` in this record: an answer's beginning by {by}"))
     if len(R) > n["answered"]: print("| lost at | calls | of these, sure of the name | under its own voice | which |\n|---|---:|---:|---:|---|")
     for step in STEPS[:-1]:
         X = [x for x in R if x[2] == step]
@@ -78,8 +80,10 @@ def test():
     assert step(line("Hey Lamp."), verdict(True), now(.8), w="Hey Lamp.")[0][2] == "answered" and step(line("Hey Lamp."), verdict(False), w="Hey Lamp.")[0][2] == "read, not taken" and step(w="Good morning, Lamp.")[0][2] == "no line"
     # Taken at first and given back; answered by an earlier answer of the same line's id: no.
     assert step(line(good), (A + 2000, "call/verdict", {"line": "l", "settled": True, "called": {"open": True}}), verdict(False))[0][2] == "read, not taken" and step(line(good), verdict(True), now(-4))[0][2] == "taken, not answered"
-    M = [line(good), verdict(True), (A + 9000, "voice/line", {"answers": "l"}), (A + 1000, "ears/level", {"level_db": -40, "floor_db": -55, "own_voice": True})]; R, has = read(C(), sorted(M, key=lambda m: m[0])); assert not has and R[0][2] == "answered" and R[0][5] == 6 and R[0][6]
-    n = show("made up", [x for M in ((), (line(good), verdict(True), now(1)), (line(good), verdict(False, said_to="somebody"))) for x in step(*M)], True, True); assert n["answered"] == 1 and sum(n.values()) == 3
+    M = [line(good), verdict(True), (A + 9000, "voice/line", {"answers": "l"}), (A + 1000, "ears/level", {"level_db": -40, "floor_db": -55, "own_voice": True})]; R, has = read(C(), sorted(M, key=lambda m: m[0])); assert "0 of 1" in has and R[0][2] == "answered" and R[0][5] == 6 and R[0][6]
+    # Its voice begins at 2 s behind the call and goes on for twenty; what it said before the line was known isn't the answer.
+    M = [line(good), verdict(True), (A + 25000, "voice/line", {"answers": "l"})] + [(A + at, "ears/level", {"level_db": -40, "floor_db": -55, "own_voice": True}) for at in (3400, 5000, 9000, 24000)]; R, by = read(C(), sorted(M, key=lambda m: m[0])); assert "1 of 1" in by and R[0][2] == "answered" and R[0][5] == 2, (R, by)
+    n = show("made up", [x for M in ((), (line(good), verdict(True), now(1)), (line(good), verdict(False, said_to="somebody"))) for x in step(*M)], "voice/now", True); assert n["answered"] == 1 and sum(n.values()) == 3
     print("test: all as it should be")
 if __name__ == "__main__":
     A = [x for x in sys.argv[1:] if x != "-v"]
@@ -87,5 +91,5 @@ if __name__ == "__main__":
     if not A: sys.exit(__doc__)
     total = collections.Counter()
     for r in A:
-        d = os.path.expanduser(r.rstrip("/")); R, has = read(cases(d), record(d)); total += show(os.path.basename(d), R, has, "-v" in sys.argv)
+        d = os.path.expanduser(r.rstrip("/")); R, by = read(cases(d), record(d)); total += show(os.path.basename(d), R, by, "-v" in sys.argv)
     if len(A) > 1: print(f"\n**together: {sum(total.values())} calls, {total['answered']} answered in time** · " + " · ".join(f"{step} {total[step]}" for step in STEPS[:-1] if total[step]))
