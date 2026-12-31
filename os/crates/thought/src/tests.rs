@@ -1441,6 +1441,50 @@ async fn a_long_history_is_summarised_and_swapped_in_between_two_steps() {
     assert_eq!(past.matches("At 09:32").count(), KEEP_EXCHANGES, "{past}");
 }
 
+/// What lies more than ten minutes back goes on the page, ten minutes of it at once and never fewer entries than stay. The last ten minutes are told as they were.
+#[tokio::test]
+async fn the_last_ten_minutes_are_told_whole_and_what_was_before_them_by_its_page() {
+    const MINUTE: u64 = 60_000_000;
+    let says = |n: usize| format!("thought: y\nactions:\n- talk: ask {n}\n");
+    // Asked at 1, 4, 7 … 22 minutes; a page is written once the first lies twenty back.
+    let mut turns: Vec<Turn> = (0..8).map(|n| Turn::says(&[&says(n)])).collect();
+    turns.push(Turn::says(&["He worked all morning."]));
+    turns.push(Turn::says(&[RECORD]));
+    let model = Scripted::new(turns);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let mut said = Vec::new();
+    for n in 0..8_u64 {
+        let at_us = (1 + 3 * n) * MINUTE;
+        let line = || Fresh {
+            events: vec![format!("knock {n}")],
+            ..Fresh::default()
+        };
+        said.extend(stream.poll(at_us, &awake(), line()));
+        said.extend(until_said(&mut stream, at_us + 1, &awake()).await);
+        assert!(!summarised(&said), "{n}: {said:?}");
+    }
+    assert_eq!(stream.conversation().summary(), None);
+    // At 23 minutes the first four lie more than ten back: 1, 4, 7 and 10.
+    let mut out = Vec::new();
+    let began = Instant::now();
+    while !summarised(&out) && began.elapsed() < Duration::from_secs(3) {
+        out.extend(stream.poll(23 * MINUTE, &awake(), Fresh::default()));
+        tokio::time::sleep(Duration::from_millis(2)).await;
+    }
+    assert!(out.contains(&Out::Summarised(4)), "{out:?}");
+    assert_eq!(
+        stream.conversation().summary(),
+        Some("He worked all morning.")
+    );
+    let asked = model.asked();
+    let page = asked.iter().find(|ask| !ask.system.starts_with("opening"));
+    let page = &page.expect("a page was asked for").words;
+    assert!(
+        page.contains("knock 3") && !page.contains("knock 4"),
+        "{page}"
+    );
+}
+
 #[tokio::test]
 async fn the_lamps_own_outcome_is_told_but_starts_and_cuts_no_step() {
     let slow = Turn::says(&["seeing: ", "a ", "desk"]).every(Duration::from_millis(100));

@@ -31,7 +31,7 @@
 //! every step was cut before it ended). **And words said to the lamp:** a step that has none of them is let go for theirs
 //! ([`Stream::theirs_first`]), and one that has some ends, whatever comes.
 //!
-//! When the history grows past [`LONG_CHARS`], a second call writes the day so far from the older
+//! What lies more than [`WHOLE_US`] back, or makes the history longer than [`LONG_CHARS`], goes on a page: a second call writes the day so far from the older
 //! exchanges, and it is swapped in for them at a quiet moment: no step running, no change waiting.
 use crate::another::{Grey, Pictures};
 use crate::record::{self, Refused};
@@ -72,6 +72,8 @@ pub const SUMMARY_WITHIN: Duration = Duration::from_secs(30);
 pub const LONG_CHARS: usize = 24_000;
 /// The newest exchanges kept as they are when the older ones are summarised.
 pub const KEEP_EXCHANGES: usize = 4;
+/// How far back a thought is told everything as it was. What is older goes on the page once the oldest lies twice as far back, so that one call takes ten minutes at once.
+pub const WHOLE_US: u64 = 10 * 60 * 1_000_000;
 /// The most lines, events or frames one moment carries; older ones are counted, not told.
 pub const MOST_PER_MOMENT: usize = 12;
 /// The most of each (events, lines, frames) kept between whole steps: while every step fails
@@ -7906,7 +7908,7 @@ impl Stream {
         out.extend(skill);
         // A summary waiting is swapped in between two steps, before the next starts: a stream
         // that never stops has no other quiet moment.
-        self.summarise(changed, &mut out);
+        self.summarise(changed, now_us, &mut out);
         if self.running.is_none() {
             let due = self.due_us.is_none_or(|due| now_us >= due);
             let cause = if changed || self.pending || self.stirred && due {
@@ -8408,7 +8410,26 @@ impl Stream {
         }
     }
 
-    fn summarise(&mut self, changed: bool, out: &mut Vec<Out>) {
+    /// How many of the oldest exchanges go on the page now: all but the newest [`KEEP_EXCHANGES`] of a history that is too long, or those from before the last [`WHOLE_US`]. Where thoughts are rare
+    /// they wait until there are as many as stay, or each new one would have a page written.
+    fn go_on_the_page(&self, now_us: u64) -> usize {
+        let most = (self.conversation.exchanges()).saturating_sub(KEEP_EXCHANGES);
+        if self.chars() > LONG_CHARS {
+            return most;
+        }
+        let back = |us: u64| {
+            let gone = |entry: &&Entry| entry.until_us.saturating_add(us) <= now_us;
+            self.conversation.history.iter().take_while(gone).count()
+        };
+        match back(2 * WHOLE_US) {
+            0 => 0,
+            _ => Some(back(WHOLE_US).min(most))
+                .filter(|older| *older >= KEEP_EXCHANGES)
+                .unwrap_or_default(),
+        }
+    }
+
+    fn summarise(&mut self, changed: bool, now_us: u64, out: &mut Vec<Out>) {
         if let Some(summarising) = self.summarising.as_mut()
             && let Some(said) = summarising.call.taken()
         {
@@ -8436,10 +8457,8 @@ impl Stream {
             && self
                 .summary_failed_at
                 .is_none_or(|at| self.conversation.exchanges() > at)
-            && self.conversation.exchanges() > KEEP_EXCHANGES
-            && self.chars() > LONG_CHARS
+            && let older @ 1.. = self.go_on_the_page(now_us)
         {
-            let older = self.conversation.exchanges() - KEEP_EXCHANGES;
             let ask = self.conversation.summary_ask(&self.history()[..older]);
             self.summary_failed_at = None;
             self.summarising = Some(Summarising {

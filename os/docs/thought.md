@@ -186,8 +186,8 @@ What has happened since, oldest first:
   - 3 s ago, your act: move.look_up (did, your ask, 2 times in a row); they: cut in, 1.4 s after
 ```
 
-Nothing is hidden for its age (contract 0.116): the oldest goes to the page of the
-day, past 24,000 characters with the history's records (`LONG_CHARS`; 300 for each thing). What the moment tells as new,
+Nothing is hidden for its age (contract 0.116): what is more than ten minutes back goes to the page of the
+day, and past 24,000 characters with the history's records the oldest (`LONG_CHARS`; 300 for each thing). What the moment tells as new,
 with all its fields, isn't told twice.
 
 - **What people said** (`stream::Heard`, from `hearing/line`, only lines with words). Who a line was for is
@@ -855,7 +855,9 @@ first answer for each case.
 
 ## The page of what was
 
-When the history passes 24,000 characters, a second call writes a page of what was from all but the
+A thought is told the last ten minutes whole and what was before them by its page (`WHOLE_US`). Once the
+oldest entry lies twenty minutes back, a second call writes the page from those more than ten back, at least
+4 at once, and the newest 4 always stay. The same when the history passes 24,000 characters: then it takes all but the
 newest 4 entries, what happened in them included, starting from the previous summary. It's swapped in at a
 quiet moment, with no step running and no change waiting, and what it holds is then told by it alone. A failed
 summary is asked again only once the history has grown by another entry. After that, the opening is followed by
