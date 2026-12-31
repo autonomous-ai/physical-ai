@@ -469,7 +469,8 @@ fn is_a_sense(input: Input) -> Result<(), &'static str> {
         Input::ForgetMark => Err("that something was forgotten, and never what"),
         Input::Found | Input::LookedAt => Err("what its own looks found, and where"),
         // For the programs, as they were said (contract 0.590): none of it is of the room.
-        Input::Online
+        Input::Volume
+        | Input::Online
         | Input::Paused
         | Input::ActNow
         | Input::TasksHold
