@@ -7115,7 +7115,9 @@ impl Stream {
         fresh.no_room.extend(
             std::mem::take(&mut fresh.unsaid)
                 .into_iter()
-                .filter(|ask| self.is_open_still(ask)),
+                // One that gave way, to their words or to the lamp's own answer, has its turn right behind the answer, and
+                // doesn't wait as if others were talking.
+                .filter(|ask| self.is_open_still(ask) && !fresh.gave_way.contains(ask)),
         );
         // Said, or not to be said any more: how long they weren't through goes with it.
         let over = |say: &pai_msgs::ActRequest| {
