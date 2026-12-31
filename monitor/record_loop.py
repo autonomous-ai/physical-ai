@@ -273,8 +273,8 @@ def folder():
     try:
         for one in filter(str.isdigit, os.listdir("/proc")):
             try:
-                with open("/proc/%s/comm" % one) as f:
-                    if f.read().strip() != "pai-memory":
+                with open("/proc/%s/cgroup" % one) as f:      # by its unit: any program can call itself pai-memory
+                    if not f.read().rstrip().endswith("/pai-memory.service"):
                         continue
             except OSError:
                 continue

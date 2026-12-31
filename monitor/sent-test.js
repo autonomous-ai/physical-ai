@@ -115,3 +115,10 @@ test("the first line of each of our own pages is known", () => {
     assert.ok(rows.some(([re]) => re.test(first)), `${name}.md begins with other words now: mend its row in sources.js`);
   }
 });
+
+test("a source nobody has said is no second source", () => {
+  const plain = question(ask(RUN, 0, messages("A new moment (clock).\nIt is quiet.")), null, {});
+  const said = question(ask(RUN, 0, messages("A new moment (clock).\nIt is quiet."), { from: [{ from: "not said", letters: 99999 }] }), null, {});
+  assert.deepEqual(said.sums, plain.sums);                       // the table tells, as where the record says nothing
+  assert.equal(tags("ours, or a page not found in it")[0].is, "unknown");
+});
