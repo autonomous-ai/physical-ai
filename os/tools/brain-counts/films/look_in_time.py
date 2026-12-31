@@ -108,7 +108,7 @@ def read(played):
             asked = thoughts(rows, case["film_from_s"], rows[0]["scene_us"], one["words"][0])
             of = next((at for at, tells in asked if tells and at >= one["from"]), None)
             print(f"{case['film']}: " + ("no thought is told of them" if of is None else f"a thought is told of them {of - one['from']:.1f} s behind their coming") + f"; {len(asked)} thoughts in all, {sum(at >= one['from'] for at, _ in asked)} behind it")
-    for what, late in told_things(rows, case["film_from_s"], rows[0]["scene_us"], told) if case["film"].startswith(("other", "away", "soon")) else []:
+    for what, late in told_things(rows, case["film_from_s"], rows[0]["scene_us"], told) if case["film"].startswith(("other", "away", "soon", "still")) else []:
         print(f"{case['film']}: {what}: " + ("NOT told to a thought" if late is None else f"told to a thought {late} s behind it"))
     return case["film"], told, found
 

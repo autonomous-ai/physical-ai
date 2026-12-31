@@ -19,6 +19,10 @@
 - **behind-comes-backwards:** the first one sits there all along, the second one comes in with their back to the lamp and stays.
 - **behind-sits-down:** the second one comes in low at the side and sits down behind the first.
 
+**Two where the same one sits there all along and nothing new comes** (tests-9674 on #13392: with fewer thoughts what moved or changed comes late, 3 of 3):
+- **still-cup-moved:** the cup that stood there stands elsewhere.
+- **still-screen-changed:** the screen shows something else.
+
 In the others the room is empty for a hundred seconds in between, so that by the world nobody is there any more (sixty). *Drawn: how a real person covers a desk, their shadow, and what our Qwen makes of it, it can't show.*"""
 import csv
 import json
@@ -58,11 +62,17 @@ FILMS = {"other-cup-later": (200, 45, 145, SECOND, 155), "other-cup-with-them": 
          "away-as-they-leave": (200, 45, 145, SECOND, 145), "away-unseen-book": (200, 45, 145, SECOND, None), "away-nothing-new": (200, 45, 145, SECOND, None),
          "behind-comes-backwards": (150, 150, None, None, None), "behind-sits-down": (150, 150, None, None, None)}
 
+# name: (the second, what is drawn, kind, words, what). Both have the cup from the beginning.
+SAT, MOVED = 90, "drawbox=x={x}:y=400:w=34:h=42:color=0xf2f2ee:t=fill:enable='{when}'"
+STILL = {"still-cup-moved": ([MOVED.format(x=250, when=f"lt(t,{SAT})"), MOVED.format(x=430, when=f"gte(t,{SAT})")], "moved", "cup|mug", "a white cup"),
+         "still-screen-changed": ([MOVED.format(x=250, when="gte(t,0)"), f"drawbox=x=52:y=162:w=166:h=106:color=0xe8e4d2:t=fill:enable='gte(t,{SAT})'", f"drawbox=x=70:y=180:w=90:h=60:color=0xb3402e:t=fill:enable='gte(t,{SAT})'"], "changed", "screen|monitor|display", "a white page on the screen")}
+FILMS.update({name: (240, 240, None, None, None) for name in STILL})
+
 
 def main(folder):
     folder.mkdir(parents=True, exist_ok=True)
     for name, (long, goes, comes, who, cup) in FILMS.items():
-        drawn = [one.format(long=long) for one in DESK] + person(FIRST, 5, goes) + (person(who, comes, long) if comes else []) + [f"{box}:enable='gte(t,{UNSEEN})'" for box in BEHIND.get(name, ([],))[0]] + ([CUP.format(at=cup)] if cup else []) + [box for _, box, _, _ in WITH_TWO.get(name, ())]
+        drawn = [one.format(long=long) for one in DESK] + person(FIRST, 5, goes) + (person(who, comes, long) if comes else []) + [f"{box}:enable='gte(t,{UNSEEN})'" for box in BEHIND.get(name, ([],))[0]] + STILL.get(name, ([],))[0] + ([CUP.format(at=cup)] if cup else []) + [box for _, box, _, _ in WITH_TWO.get(name, ())]
         if name in AWAY:
             away, back = AWAY[name]
             drawn = [one.replace("s=640x480", "s=1280x480").replace("y=300:w=640", "y=300:w=1280") for one in drawn] + BESIDE + [f"crop=640:480:x='if(between(t,{away},{back - 0.1}),{ASIDE},0)':y=0"]
@@ -70,7 +80,7 @@ def main(folder):
                 json.dump([[-20, "lamp stands"], [away, f"lamp turns {TURNED}"], [back, "lamp turns 0"]], out)
         drawn += ["noise=alls=3:allf=t"]
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", ",".join(drawn), "-c:v", "libx264", "-crf", "20", "-preset", "veryfast", "-pix_fmt", "yuv420p", str(folder / f"{name}.mp4")], check=True)
-        rows = [(5, "came", "", "somebody sits down")] + ([(goes, "left", "", "they go"), (comes, "came", "", "somebody sits down")] if comes else [(UNSEEN, "unseen", *BEHIND[name][1:])]) + ([(cup, "new", "cup|mug", "a white cup")] if cup else [])
+        rows = [(5, "came", "", "somebody sits down")] + ([(goes, "left", "", "they go"), (comes, "came", "", "somebody sits down")] if comes else [(SAT, *STILL[name][1:])] if name in STILL else [(UNSEEN, "unseen", *BEHIND[name][1:])]) + ([(cup, "new", "cup|mug", "a white cup")] if cup else [])
         rows = sorted(rows + [(at, "new", words, what) for at, _, words, what in WITH_TWO.get(name, ())], key=lambda row: row[0])
         with open(folder / f"{name}.csv", "w", encoding="utf-8") as out:
             told = csv.writer(out, lineterminator="\n")
