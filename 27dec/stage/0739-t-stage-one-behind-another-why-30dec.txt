@@ -1,0 +1,31 @@
+53abc7b9b8, one_behind_another.py, 30 Dec
+
+## 08:02 to 14:29
+| a new face alone, less than a minute behind another one | |
+|---|---:|
+| somebody else | 12 |
+| the same one | 239 |
+| the eyes never said | 34 |
+| **somebody else, and the world told their coming** | **5 of 12** |
+| how long behind their first look, s | 2.7 in the middle, 10.9 at most |
+| not told: gone within half a second of the eyes' word | 6 |
+| not told: an `arrived` told them | 0 |
+| not told: told under another's track | 0 |
+| not told: **none of these** | 1 |
+
+`face_came` with no `arrived` beside it: 331, 51 an hour; `arrived`: 33
+
+## 14:40 to 16:50
+| a new face alone, less than a minute behind another one | |
+|---|---:|
+| somebody else | 9 |
+| the same one | 173 |
+| the eyes never said | 19 |
+| **somebody else, and the world told their coming** | **5 of 9** |
+| how long behind their first look, s | 0.8 in the middle, 1.1 at most |
+| not told: gone within half a second of the eyes' word | 2 |
+| not told: an `arrived` told them | 0 |
+| not told: told under another's track | 2 |
+| not told: **none of these** | 0 |
+
+`face_came` with no `arrived` beside it: 261, 120 an hour; `arrived`: 10
