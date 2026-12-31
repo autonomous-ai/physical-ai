@@ -11,6 +11,7 @@ In a run of given-up ones, what if the first had been let go on, and the next on
 **Bar, set before any run:**
   the sound sent in vain is a quarter and more of all that's sent, or a line in twenty of those read whole has three and more given up      worth a mend: one at a time
   neither      it was one bad line, nothing is built for the cost
+  and what one at a time costs whoever calls: a reading that was read begins later where one they spoke on after is still out. In more than one in twenty of all that were read by over half a second: then only where others are known to talk
   and beside it: in half and more of the runs of three the first would have been there within 3 s      then its words are worth telling, though they talk on"""
 import datetime, os, re, statistics, sys
 
@@ -74,6 +75,15 @@ def one_at_a_time(run, read):
     return first, many
 
 
+def later(run, read):
+    """How many ms later the run's last one, that was read, would have begun."""
+    free = None
+    for at, long, given, ms, _ in run[:-1]:
+        if free is None or at >= free:
+            free = at + takes(read, long) / 1000
+    return 0 if free is None else max(0, round(1000 * (free - run[-1][0])))
+
+
 def report(some, out=print):
     some = list(some)
     read = [one for one in some if not one[2] and not one[4]]
@@ -99,6 +109,10 @@ def report(some, out=print):
         out(f"\nthe {len(long)} runs of three and more, had each been let to its end: begun {sum(count for _, count in let)} instead of {sum(map(len, long))}; the first there after {statistics.median(first for first, _ in let):.0f} ms in the middle, within {SOON_MS / 1000:.0f} s in {soon}")
         whole = [run[-1][0] + run[-1][3] / 1000 - run[0][0] for run in long]
         out(f"from the first one's beginning to the last one's end, as it was: {statistics.median(whole):.1f} s in the middle, {max(whole):.1f} s at most")
+    waits = [later(run, read) for run in lines if not run[-1][2] and not run[-1][4]]
+    behind = sorted(wait for wait in waits if wait)
+    slow = sum(wait > 500 for wait in waits)
+    out(f"\nthe price, one at a time: of {len(waits)} that were read {len(behind)} would have begun later" + (f", by {statistics.median(behind):.0f} ms in the middle, {behind[int(len(behind) * 0.9)]} nine in ten" if behind else "") + f"; by over half a second {slow}, **{100 * slow / (len(waits) or 1):.1f} of 100: {'only where others are known to talk' if 20 * slow > len(waits) else 'held'}**")
     dear = 4 * vain >= sent or 20 * len(long) >= len(lines)
     out("\n**" + ("one at a time is worth a mend" if dear else "one bad line: nothing is built for the cost") + ("; its words are worth telling" if long and 2 * soon >= len(long) else "") + "**")
 
@@ -119,11 +133,15 @@ def test():
     # With a breath each 0.3 s only each third is begun.
     quick = [(n * 0.3, 5.0 + n * 0.3, True, 200, False) for n in range(9)]
     assert one_at_a_time(quick, [(0, 5.0, False, 700, False)] * 20)[1] == 3
+    # The last breath 0.3 s behind one that takes 0.7: it would have waited for the other 0.4 s.
+    took = [(0, 5.0, False, 700, False)] * 20
+    assert later([(10.0, 5.0, True, 100, False), (10.3, 5.3, False, 700, False)], took) == 400 and later([(10.0, 5.0, True, 100, False), (12.0, 7.0, False, 700, False)], took) == 0 and later(took[:1], took) == 0
     said = []
     report(some, said.append)
     text = "\n".join(said)
     assert "read 31, given up 8, failed otherwise 1" in text and "the most 6" in text and "secret" not in text and "17986" not in text, text
     assert "**one at a time is worth a mend; its words are worth telling**" in text, text
+    assert "of 31 that were read 0 would have begun later; by over half a second 0, **0.0 of 100: held**" in text, text
     said.clear()
     report(rows([*calls, *[row(9_000 + 50 * n, 3.0, 700) for n in range(30)], *other[:2]]), said.append)
     assert "one bad line: nothing is built for the cost**" in said[-1], said
