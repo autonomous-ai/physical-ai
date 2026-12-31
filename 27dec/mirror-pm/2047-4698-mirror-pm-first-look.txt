@@ -1,0 +1,254 @@
+240 calls, 4 at once
+things · e2 · fits · 0 · told: a computer; a keyboard; a mouse · cut off:  · 226 letters · 5.5 s
+things · e2 · today · 0 · told: a computer; a keyboard; a mouse · cut off:  · 393 letters · 1.1 s
+things · e4 · today · 0 · told: a monitor; speakers; a keyboard; a mouse · cut off:  · 353 letters · 5.9 s
+things · e4 · fits · 0 · told: a monitor; speakers; a keyboard; a mouse · cut off:  · 247 letters · 0.9 s
+things · e6 · fits · 0 · told: a laptop; a glass; papers · cut off:  · 293 letters · 1.1 s
+things · e6 · today · 0 · told: a laptop; a glass · cut off:  · 418 letters · 1.1 s
+things · e7 · today · 0 · told: a rack of equipment; a laptop · cut off: guitars on the wall · 593 letters · 1.7 s
+things · e7 · fits · 0 · told: a rack of equipment; guitars on the wall; a laptop · cut off:  · 220 letters · 1.1 s
+things · e10 · fits · 0 · told: screens; books; a chair · cut off:  · 298 letters · 5.0 s
+things · e10 · today · 0 · told: screens; books; a chair · cut off:  · 741 letters · 1.3 s
+things · e13 · today · 0 · told: a laptop; a circuit board; a cable · cut off:  · 693 letters · 10.3 s
+things · e13 · fits · 0 · told: a laptop; a circuit board; a cable · cut off:  · 338 letters · 1.6 s
+things · e16 · fits · 0 · told: a keyboard to play; sheet music; a laptop; flowers · cut off:  · 282 letters · 3.4 s
+things · e16 · today · 0 · told: a keyboard to play; sheet music; a laptop; flowers · cut off:  · 250 letters · 3.1 s
+things · e17 · today · 0 · told: a tablet; a laptop; a keyboard; a frame · cut off:  · 490 letters · 8.4 s
+things · e17 · fits · 0 · told: a tablet; a laptop; a keyboard; a frame · cut off:  · 281 letters · 6.2 s
+things · e18 · fits · 0 · told: two screens; a keyboard; a mouse · cut off:  · 310 letters · 1.3 s
+things · e18 · today · 0 · told: two screens; a keyboard; a mouse · cut off:  · 507 letters · 7.7 s
+things · e19 · today · 0 · told: a yellow lamp; a computer; a chair; a piano keyboard · cut off: a shelf of discs or books · 595 letters · 1.2 s
+things · e19 · fits · 0 · told: a yellow lamp; a computer; a chair; a shelf of discs or books; a piano keyboard · cut off:  · 266 letters · 0.8 s
+things · e23 · fits · 0 · told: a small screen; a phone; a keyboard; a cable · cut off:  · 220 letters · 3.3 s
+things · e23 · today · 0 · told: a small screen; a phone; a keyboard; a cable · cut off:  · 295 letters · 0.7 s
+things · e32 · today · 0 · told: a large screen; a chair; papers · cut off: a mouse · 555 letters · 6.7 s
+things · e32 · fits · 0 · told: a large screen; a chair; a mouse; papers · cut off:  · 240 letters · 0.9 s
+things · e33 · fits · 0 · told: a keyboard; a mouse; a chair; a printer; a yellow envelope · cut off:  · 287 letters · 3.9 s
+things · e33 · today · 0 · told: a keyboard; a mouse; a printer; a yellow envelope · cut off: a chair · 507 letters · 6.1 s
+things · e34 · today · 0 · told: a printer; a monitor; a mouse; a keyboard · cut off:  · 355 letters · 1.2 s
+things · e34 · fits · 0 · told: a printer; a monitor; a mouse; a keyboard · cut off:  · 239 letters · 2.4 s
+things · e38 · fits · 0 · told: a laptop; a computer tower; blue cable · cut off:  · 325 letters · 6.2 s
+things · e38 · today · 0 · told: a laptop; a computer tower · cut off: blue cable · 502 letters · 1.3 s
+things · e41 · today · 0 · told: a laptop; a box · cut off:  · 402 letters · 1.0 s
+things · e41 · fits · 0 · told: a laptop; a box · cut off:  · 249 letters · 2.1 s
+things · e44 · fits · 0 · told: a laptop; a ball of speakers; cables · cut off:  · 265 letters · 2.1 s
+things · e44 · today · 0 · told: a laptop; a ball of speakers; cables · cut off:  · 527 letters · 6.4 s
+things · e47 · today · 0 · told: a monitor; a keyboard · cut off:  · 314 letters · 4.7 s
+things · e47 · fits · 0 · told: a monitor; a keyboard · cut off:  · 215 letters · 0.7 s
+things · e48 · fits · 0 · told: a laptop; a monitor; a keyboard · cut off:  · 237 letters · 3.6 s
+things · e48 · today · 0 · told: a laptop; a monitor; a keyboard · cut off: a wallet · 476 letters · 4.5 s
+things · e49 · today · 0 · told: a keyboard · cut off:  · 330 letters · 0.8 s
+things · e49 · fits · 0 · told: a joystick; a keyboard · cut off:  · 192 letters · 1.7 s
+things · k0 · fits · 0 · told: a sink; a washer or dryer; tools on the wall · cut off:  · 210 letters · 2.1 s
+things · k0 · today · 0 · told: a sink; tools on the wall · cut off: a washer or dryer · 461 letters · 2.0 s
+things · k2 · today · 0 · told: a table; chairs; a fridge · cut off:  · 429 letters · 2.4 s
+things · k2 · fits · 0 · told: a table; chairs; a fridge · cut off:  · 245 letters · 1.8 s
+unread: things k17, fits 0
+things · k17 · today · 0 · told: cups; a plate or bowl; a table · cut off:  · 336 letters · 2.0 s
+things · k26 · today · 0 · told: candles; a soap bottle; a sink · cut off: a yellow towel · 675 letters · 2.6 s
+things · k26 · fits · 0 · told: candles; a yellow towel; a sink · cut off:  · 225 letters · 1.6 s
+things · k27 · fits · 0 · told: tomatoes; paper towels; a sink · cut off:  · 283 letters · 1.6 s
+things · k27 · today · 0 · told: tomatoes; a mug; paper towels; a sink · cut off:  · 438 letters · 2.3 s
+things · k28 · today · 0 · told: a soap bottle; a tap; a plant · cut off:  · 435 letters · 2.6 s
+things · k28 · fits · 0 · told: a soap bottle; a tap; a plant · cut off:  · 292 letters · 1.0 s
+things · k36 · fits · 0 · told: an orchid; a tap; a mirror · cut off:  · 228 letters · 2.0 s
+things · k36 · today · 0 · told: an orchid; a tap; a mirror · cut off:  · 339 letters · 2.1 s
+things · s5 · today · 0 · told: a red suitcase; a black bag; books; a bust · cut off:  · 839 letters · 3.0 s
+things · s5 · fits · 0 · told: a red suitcase; a black bag; books; a bust · cut off:  · 228 letters · 1.1 s
+things · s7 · fits · 0 · told: a stack of books; bottles or vases; branches · cut off:  · 196 letters · 1.0 s
+things · s7 · today · 0 · told: a stack of books; bottles or vases; branches · cut off:  · 292 letters · 1.0 s
+things · s10 · today · 0 · told: two people; a phone; plates; food · cut off:  · 539 letters · 3.5 s
+things · s10 · fits · 0 · told: two people; a phone; plates; food · cut off:  · 227 letters · 1.1 s
+things · s12 · fits · 0 · told: books; a window; a pink cushion · cut off:  · 252 letters · 1.4 s
+things · s12 · today · 0 · told: a window; a pink cushion · cut off: books · 690 letters · 3.7 s
+things · s13 · today · 0 · told:  · cut off:  · 481 letters · 1.7 s
+things · s13 · fits · 0 · told: a tin of oil; bottles; an elephant; a box · cut off:  · 251 letters · 1.1 s
+things · s15 · fits · 0 · told: a toaster; bananas; a washing machine; a jar · cut off:  · 255 letters · 2.7 s
+things · s15 · today · 0 · told: a toaster; a washing machine; a jar · cut off: bananas · 606 letters · 1.7 s
+things · l2 · today · 0 · told: a fireplace; logs; a poster · cut off: a picture of bears · 530 letters · 5.1 s
+things · l2 · fits · 0 · told: a fireplace; logs; a picture of bears; a poster · cut off:  · 292 letters · 1.7 s
+things · l3 · fits · 0 · told: two armchairs; flowers · cut off:  · 247 letters · 1.9 s
+things · l3 · today · 0 · told: two armchairs; flowers · cut off:  · 485 letters · 4.8 s
+things · l4 · today · 0 · told: a small dog; a sofa; vases; books · cut off:  · 350 letters · 3.8 s
+things · l4 · fits · 0 · told: a small dog; a sofa; vases; books · cut off:  · 267 letters · 0.9 s
+things · l6 · fits · 0 · told: a sofa; cushions; a plant; a bowl · cut off:  · 239 letters · 1.8 s
+things · l6 · today · 0 · told: a sofa; cushions · cut off: a plant; a bowl · 583 letters · 1.4 s
+things · l9 · today · 0 · told: a fire in a stove; a teapot; a cup · cut off: an armchair · 413 letters · 3.0 s
+things · l9 · fits · 0 · told: a fire in a stove; a teapot; a cup; an armchair · cut off:  · 228 letters · 1.3 s
+things · b0 · fits · 0 · told: a sofa; a lamp; books; a low table · cut off:  · 219 letters · 1.9 s
+things · b0 · today · 0 · told: a sofa; books; a low table · cut off: a lamp · 539 letters · 3.0 s
+things · e36 · today · 0 · told: speakers; a laptop; a dresser; a sign · cut off:  · 379 letters · 0.9 s
+things · e36 · fits · 0 · told: speakers; a laptop; a dresser; a sign · cut off:  · 205 letters · 1.8 s
+somebody · 1 · fits · 0 · told: somebody · cut off:  · 219 letters · 1.0 s
+somebody · 1 · today · 0 · told: somebody · cut off:  · 299 letters · 1.8 s
+somebody · 2 · today · 0 · told: somebody · cut off:  · 433 letters · 1.2 s
+somebody · 2 · fits · 0 · told: somebody · cut off:  · 316 letters · 1.9 s
+somebody · 3 · fits · 0 · told: somebody · cut off:  · 230 letters · 0.8 s
+somebody · 3 · today · 0 · told: somebody · cut off:  · 261 letters · 1.4 s
+somebody · 4 · today · 0 · told: somebody · cut off:  · 500 letters · 1.6 s
+somebody · 4 · fits · 0 · told: somebody · cut off:  · 173 letters · 2.2 s
+somebody · 5 · fits · 0 · told: somebody · cut off:  · 190 letters · 0.8 s
+somebody · 5 · today · 0 · told: somebody · cut off:  · 374 letters · 2.2 s
+somebody · 6 · today · 0 · told: somebody · cut off:  · 386 letters · 1.0 s
+somebody · 6 · fits · 0 · told: somebody · cut off:  · 208 letters · 0.8 s
+somebody · 7 · fits · 0 · told: somebody · cut off:  · 200 letters · 0.8 s
+somebody · 7 · today · 0 · told: somebody · cut off:  · 529 letters · 2.3 s
+somebody · 8 · today · 0 · told: somebody · cut off:  · 648 letters · 1.5 s
+somebody · 8 · fits · 0 · told: somebody · cut off:  · 251 letters · 1.1 s
+somebody · 9 · fits · 0 · told: somebody · cut off:  · 344 letters · 2.2 s
+somebody · 9 · today · 0 · told: somebody · cut off:  · 621 letters · 1.7 s
+somebody · 10 · today · 0 · told: somebody · cut off:  · 458 letters · 2.1 s
+somebody · 10 · fits · 0 · told: somebody · cut off:  · 200 letters · 1.1 s
+somebody · 11 · fits · 0 · told: somebody · cut off:  · 192 letters · 0.8 s
+somebody · 11 · today · 0 · told: somebody · cut off:  · 300 letters · 2.1 s
+somebody · 12 · today · 0 · told: somebody · cut off:  · 413 letters · 2.5 s
+somebody · 12 · fits · 0 · told: somebody · cut off:  · 213 letters · 2.0 s
+somebody · 13 · fits · 0 · told: somebody · cut off:  · 215 letters · 1.8 s
+somebody · 13 · today · 0 · told: somebody · cut off:  · 555 letters · 2.4 s
+somebody · 14 · today · 0 · told: somebody · cut off:  · 375 letters · 1.0 s
+somebody · 14 · fits · 0 · told: somebody · cut off:  · 222 letters · 0.8 s
+somebody · 15 · fits · 0 · told: somebody · cut off:  · 241 letters · 0.9 s
+somebody · 15 · today · 0 · told: somebody · cut off:  · 274 letters · 1.3 s
+somebody · 16 · today · 0 · told: somebody · cut off:  · 493 letters · 1.8 s
+somebody · 16 · fits · 0 · told: somebody · cut off:  · 209 letters · 1.2 s
+somebody · 17 · fits · 0 · told: somebody · cut off:  · 236 letters · 1.0 s
+somebody · 17 · today · 0 · told: somebody · cut off:  · 567 letters · 1.5 s
+somebody · 18 · today · 0 · told: somebody · cut off:  · 439 letters · 1.3 s
+somebody · 18 · fits · 0 · told: somebody · cut off:  · 213 letters · 0.9 s
+somebody · 19 · fits · 0 · told: somebody · cut off:  · 242 letters · 0.8 s
+somebody · 19 · today · 0 · told: somebody · cut off:  · 380 letters · 2.4 s
+somebody · 20 · today · 0 · told: somebody · cut off:  · 468 letters · 1.6 s
+somebody · 20 · fits · 0 · told: somebody · cut off:  · 235 letters · 1.4 s
+things · e2 · today · 1 · told: a computer; a keyboard; a mouse · cut off:  · 323 letters · 1.3 s
+things · e2 · fits · 1 · told: a computer; a keyboard; a mouse · cut off:  · 291 letters · 1.1 s
+things · e4 · fits · 1 · told: a monitor; speakers; a keyboard; a mouse · cut off:  · 264 letters · 0.8 s
+things · e4 · today · 1 · told: a monitor; a keyboard; a mouse · cut off: speakers · 559 letters · 1.2 s
+things · e6 · today · 1 · told: a laptop; a glass · cut off:  · 548 letters · 2.5 s
+things · e6 · fits · 1 · told: a laptop; a glass · cut off:  · 264 letters · 1.5 s
+things · e7 · fits · 1 · told: a rack of equipment; guitars on the wall; a laptop · cut off:  · 273 letters · 1.3 s
+things · e7 · today · 1 · told: a rack of equipment; a laptop · cut off: guitars on the wall · 533 letters · 2.2 s
+things · e10 · today · 1 · told: screens; a chair · cut off: books · 846 letters · 3.3 s
+things · e10 · fits · 1 · told: screens; books; a chair · cut off:  · 262 letters · 1.7 s
+things · e13 · fits · 1 · told: a laptop; a circuit board; a cable · cut off:  · 314 letters · 3.2 s
+things · e13 · today · 1 · told: a laptop · cut off: a circuit board; a cable · 696 letters · 2.1 s
+things · e16 · today · 1 · told: a keyboard to play; sheet music; a laptop; flowers · cut off:  · 254 letters · 0.8 s
+things · e16 · fits · 1 · told: a keyboard to play; sheet music; a laptop; flowers · cut off:  · 267 letters · 1.9 s
+things · e17 · fits · 1 · told: a tablet; a laptop; a keyboard; a frame · cut off:  · 260 letters · 1.2 s
+things · e17 · today · 1 · told: a tablet; a laptop; a keyboard; a frame · cut off:  · 424 letters · 1.1 s
+things · e18 · today · 1 · told: two screens; a keyboard; a mouse · cut off:  · 419 letters · 2.8 s
+things · e18 · fits · 1 · told: two screens; a keyboard; a mouse · cut off:  · 341 letters · 1.6 s
+things · e19 · fits · 1 · told: a yellow lamp; a chair; a piano keyboard · cut off:  · 258 letters · 2.4 s
+things · e19 · today · 1 · told: a yellow lamp; a computer; a chair; a piano keyboard · cut off: a shelf of discs or books · 620 letters · 2.2 s
+things · e23 · today · 1 · told: a small screen; a phone; a keyboard; a cable · cut off:  · 342 letters · 0.9 s
+things · e23 · fits · 1 · told: a small screen; a phone; a keyboard; a cable · cut off:  · 244 letters · 2.6 s
+things · e32 · fits · 1 · told: a large screen; a chair; a mouse; papers · cut off:  · 234 letters · 2.3 s
+things · e32 · today · 1 · told: a large screen; a chair; a mouse · cut off: papers · 573 letters · 5.6 s
+things · e33 · today · 1 · told: a keyboard; a mouse; a chair; a printer; a yellow envelope · cut off:  · 372 letters · 2.3 s
+things · e33 · fits · 1 · told: a keyboard; a mouse; a chair; a printer; a yellow envelope · cut off:  · 243 letters · 1.3 s
+things · e34 · fits · 1 · told: a printer; a monitor; a mouse; a keyboard · cut off:  · 190 letters · 3.3 s
+things · e34 · today · 1 · told: a printer; a monitor; a phone; a mouse; a keyboard · cut off:  · 243 letters · 1.0 s
+things · e38 · today · 1 · told: a laptop; a computer tower; blue cable · cut off:  · 430 letters · 4.3 s
+things · e38 · fits · 1 · told: a laptop; a computer tower; blue cable · cut off:  · 234 letters · 1.1 s
+things · e41 · fits · 1 · told: a laptop; a box · cut off:  · 268 letters · 2.6 s
+things · e41 · today · 1 · told: a laptop; a box · cut off:  · 424 letters · 1.6 s
+things · e44 · today · 1 · told: a laptop; a ball of speakers · cut off: cables · 733 letters · 5.6 s
+things · e44 · fits · 1 · told: a laptop; a ball of speakers; cables; a tripod · cut off:  · 238 letters · 2.5 s
+things · e47 · fits · 1 · told: a monitor; a keyboard · cut off:  · 196 letters · 2.4 s
+things · e47 · today · 1 · told: a monitor; a keyboard · cut off:  · 179 letters · 1.8 s
+things · e48 · today · 1 · told: a laptop; a monitor; a wallet · cut off: a keyboard · 584 letters · 1.8 s
+things · e48 · fits · 1 · told: a laptop; a monitor; a keyboard · cut off:  · 251 letters · 2.6 s
+things · e49 · fits · 1 · told: a keyboard · cut off:  · 224 letters · 0.9 s
+things · e49 · today · 1 · told: a joystick; a keyboard · cut off:  · 414 letters · 2.3 s
+things · k0 · today · 1 · told: a sink; a washer or dryer; tools on the wall · cut off:  · 267 letters · 1.5 s
+things · k0 · fits · 1 · told: a sink; a washer or dryer; tools on the wall · cut off:  · 176 letters · 0.7 s
+things · k2 · fits · 1 · told: a table; chairs; a fridge; a coffee maker · cut off:  · 279 letters · 0.9 s
+things · k2 · today · 1 · told: a table; chairs; a fridge; a coffee maker · cut off:  · 367 letters · 1.6 s
+things · k17 · today · 1 · told: cups; a plate or bowl; a table · cut off:  · 386 letters · 1.6 s
+things · k17 · fits · 1 · told: cups; a plate or bowl; a table · cut off:  · 287 letters · 2.1 s
+things · k26 · fits · 1 · told: candles; a soap bottle; a yellow towel; a sink · cut off:  · 292 letters · 1.3 s
+things · k26 · today · 1 · told: candles; a sink · cut off: a soap bottle · 646 letters · 3.4 s
+things · k27 · today · 1 · told: tomatoes; paper towels; a sink · cut off:  · 380 letters · 2.8 s
+things · k27 · fits · 1 · told: tomatoes; paper towels; a sink · cut off:  · 242 letters · 2.1 s
+things · k28 · fits · 1 · told: a soap bottle; a tap; a plant · cut off:  · 348 letters · 2.5 s
+things · k28 · today · 1 · told: a soap bottle; a tap; a plant · cut off:  · 427 letters · 1.5 s
+things · k36 · today · 1 · told: an orchid; a tap; a mirror · cut off:  · 363 letters · 3.3 s
+things · k36 · fits · 1 · told: an orchid; a tap; a mirror · cut off:  · 251 letters · 1.1 s
+things · s5 · fits · 1 · told: a red suitcase; a black bag; books; a bust · cut off:  · 208 letters · 2.8 s
+things · s5 · today · 1 · told: a red suitcase; a black bag · cut off: books; a bust · 559 letters · 3.2 s
+things · s7 · today · 1 · told: a stack of books; bottles or vases; branches · cut off:  · 417 letters · 1.9 s
+things · s7 · fits · 1 · told: a stack of books; bottles or vases; branches · cut off:  · 202 letters · 1.0 s
+things · s10 · fits · 1 · told: a phone; plates; food · cut off:  · 263 letters · 4.0 s
+things · s10 · today · 1 · told: two people · cut off: plates; food · 1035 letters · 6.5 s
+things · s12 · today · 1 · told: books; a window; a pink cushion · cut off:  · 278 letters · 2.4 s
+things · s12 · fits · 1 · told: books; a window; a pink cushion · cut off:  · 228 letters · 3.7 s
+things · s13 · fits · 1 · told: a tin of oil; bottles; an elephant; a box · cut off:  · 454 letters · 2.5 s
+things · s13 · today · 1 · told: bottles; an elephant · cut off: a tin of oil; a box · 1019 letters · 6.2 s
+things · s15 · today · 1 · told: a toaster; bananas; a washing machine; a jar · cut off:  · 415 letters · 1.7 s
+things · s15 · fits · 1 · told: a toaster; bananas; a washing machine; a jar · cut off:  · 252 letters · 0.9 s
+things · l2 · fits · 1 · told: a fireplace; logs; a picture of bears; a poster · cut off:  · 315 letters · 1.6 s
+things · l2 · today · 1 · told: a fireplace · cut off: a picture of bears; a poster · 541 letters · 4.6 s
+things · l3 · today · 1 · told: two armchairs; flowers; a bicycle wheel · cut off:  · 408 letters · 1.3 s
+things · l3 · fits · 1 · told: two armchairs; flowers · cut off:  · 228 letters · 2.6 s
+things · l4 · fits · 1 · told: a small dog; a sofa; vases; books · cut off:  · 375 letters · 2.3 s
+things · l4 · today · 1 · told: a small dog; a sofa; vases; books · cut off:  · 382 letters · 2.2 s
+things · l6 · today · 1 · told: a sofa; cushions · cut off: a plant; a bowl · 536 letters · 3.0 s
+things · l6 · fits · 1 · told: a sofa; cushions; a plant; a bowl · cut off:  · 277 letters · 1.8 s
+things · l9 · fits · 1 · told: a fire in a stove; a teapot; a cup; an armchair · cut off:  · 238 letters · 1.2 s
+things · l9 · today · 1 · told: a fire in a stove; an armchair · cut off: a teapot; a cup · 570 letters · 3.4 s
+things · b0 · today · 1 · told: a sofa; books; a low table · cut off: a lamp · 516 letters · 2.3 s
+things · b0 · fits · 1 · told: a sofa; a lamp; books; a low table · cut off:  · 216 letters · 1.6 s
+things · e36 · fits · 1 · told: speakers; a dresser; a sign · cut off:  · 245 letters · 1.1 s
+things · e36 · today · 1 · told: speakers; a laptop; a dresser · cut off: a sign · 470 letters · 1.9 s
+somebody · 1 · today · 1 · told: somebody · cut off:  · 297 letters · 1.5 s
+somebody · 1 · fits · 1 · told: somebody · cut off:  · 236 letters · 1.3 s
+somebody · 2 · fits · 1 · told: somebody · cut off:  · 233 letters · 2.3 s
+somebody · 2 · today · 1 · told: somebody · cut off:  · 388 letters · 2.2 s
+somebody · 3 · today · 1 · told: somebody · cut off:  · 301 letters · 2.1 s
+somebody · 3 · fits · 1 · told: somebody · cut off:  · 181 letters · 1.9 s
+somebody · 4 · fits · 1 · told: somebody · cut off:  · 210 letters · 0.9 s
+somebody · 4 · today · 1 · told: somebody · cut off:  · 433 letters · 1.1 s
+somebody · 5 · today · 1 · told: somebody · cut off:  · 466 letters · 3.7 s
+somebody · 5 · fits · 1 · told: somebody · cut off:  · 256 letters · 2.1 s
+somebody · 6 · fits · 1 · told: somebody · cut off:  · 177 letters · 0.7 s
+somebody · 6 · today · 1 · told: somebody · cut off:  · 407 letters · 1.2 s
+somebody · 7 · today · 1 · told: somebody · cut off:  · 469 letters · 2.6 s
+somebody · 7 · fits · 1 · told: somebody · cut off:  · 244 letters · 2.1 s
+somebody · 8 · fits · 1 · told: somebody · cut off:  · 251 letters · 2.0 s
+somebody · 8 · today · 1 · told: somebody · cut off:  · 493 letters · 6.4 s
+somebody · 9 · today · 1 · told: somebody · cut off:  · 472 letters · 5.8 s
+somebody · 9 · fits · 1 · told: somebody · cut off:  · 309 letters · 1.2 s
+somebody · 10 · fits · 1 · told: somebody · cut off:  · 243 letters · 0.9 s
+somebody · 10 · today · 1 · told: somebody · cut off:  · 494 letters · 2.7 s
+somebody · 11 · today · 1 · told: somebody · cut off:  · 480 letters · 2.5 s
+somebody · 11 · fits · 1 · told: somebody · cut off:  · 265 letters · 1.1 s
+somebody · 12 · fits · 1 · told: somebody · cut off:  · 211 letters · 3.7 s
+somebody · 12 · today · 1 · told: somebody · cut off:  · 454 letters · 1.2 s
+somebody · 13 · today · 1 · told: somebody · cut off:  · 517 letters · 3.0 s
+somebody · 13 · fits · 1 · told: somebody · cut off:  · 191 letters · 1.6 s
+somebody · 14 · fits · 1 · told: somebody · cut off:  · 282 letters · 2.1 s
+somebody · 14 · today · 1 · told: somebody · cut off:  · 421 letters · 3.3 s
+somebody · 15 · today · 1 · told: somebody · cut off:  · 319 letters · 2.6 s
+somebody · 15 · fits · 1 · told: somebody · cut off:  · 246 letters · 2.3 s
+somebody · 16 · fits · 1 · told: somebody · cut off:  · 214 letters · 2.4 s
+somebody · 16 · today · 1 · told: somebody · cut off:  · 547 letters · 3.2 s
+somebody · 17 · today · 1 · told: somebody · cut off:  · 558 letters · 2.0 s
+somebody · 17 · fits · 1 · told: somebody · cut off:  · 235 letters · 2.2 s
+somebody · 18 · fits · 1 · told: somebody · cut off:  · 204 letters · 0.9 s
+somebody · 18 · today · 1 · told: somebody · cut off:  · 417 letters · 3.4 s
+somebody · 19 · today · 1 · told: somebody · cut off:  · 509 letters · 2.1 s
+somebody · 19 · fits · 1 · told: somebody · cut off:  · 211 letters · 1.1 s
+somebody · 20 · fits · 1 · told: somebody · cut off:  · 227 letters · 0.9 s
+somebody · 20 · today · 1 · told: somebody · cut off:  · 498 letters · 2.3 s
+
+| | today | fits |
+|---|---:|---:|
+| things the thinking is told, of 296 | 231 | 266 |
+| things written, and cut off | 39 | 0 |
+| somebody told, of 40 | 40 | 40 |
+| letters, middle | 456 | 242 |
+| seconds, middle | 2.2 | 1.6 |
+
+**told by today's both times and by `fits` neither time: 0**
+the other way round: 8
+
+**HELD**
