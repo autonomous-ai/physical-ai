@@ -27,6 +27,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+mod replayed;
+
 const USAGE: &str = "usage: pai-thought --bus-root ABSOLUTE_DIR [--second-config FILE] [--models FILE] [--model NAME] [--model-base URL] [--opening FILE]... [--seen-dir DIR] [--clock-file FILE --boot-id ID] [--pictures N]\n\
   --second-config  the voice's second.json: the relay's address and the key's file\n\
   --models         the owner's door (default /etc/pai/models): PROGRAM MODEL [BASE] lines over the robot's own\n\
@@ -906,10 +908,16 @@ fn view(bus: &Bus, known: &mut Known, made: &mut Option<(String, u64)>) -> View 
     let world = (bus.latest(WorldState::TOPIC).ok().flatten()).filter(|world| !world.expired);
     *made = (world.as_ref()).map(|world| (world.header.boot.clone(), world.header.at_us));
     let world = world.and_then(|world| world.json().ok());
-    let now = world.as_ref().unwrap_or(&Value::Null);
-    let online = now_by::online(now);
+    let (view, online) = view_of(world.as_ref());
     (known.online, known.world) = (online, world.is_some());
-    let mut view = stream::view(world.as_ref(), online);
+    view
+}
+
+/// The same from what the world last said, and whether the lamp is online by it: a recorded hour has no bus ([`replayed`]).
+fn view_of(world: Option<&Value>) -> (View, Option<bool>) {
+    let now = world.unwrap_or(&Value::Null);
+    let online = now_by::online(now);
+    let mut view = stream::view(world, online);
     if let Some((at_us, mut act)) = now_by::acts(now) {
         let voice = act.voice.now.iter().chain(&act.voice.waiting);
         view.voice = Some((at_us, voice.map(|held| held.id.clone()).collect()));
@@ -923,7 +931,7 @@ fn view(bus: &Bus, known: &mut Known, made: &mut Option<(String, u64)>) -> View 
     }
     view.stands = now_by::stands(&view.world);
     view.works = pai_thought::told::works(&view.world);
-    view
+    (view, online)
 }
 
 /// What the thinking before this one last said of itself: what it had been told of the world's list, and what it still wished to say.
@@ -950,6 +958,9 @@ fn run_mark(boot: &str, wall_ms: u64) -> String {
 fn main() -> ExitCode {
     // A line of its log never holds it up (`pai_ipc::log_relay`).
     let _log = pai_ipc::log_relay::guard();
+    if std::env::args().nth(1).as_deref() == Some("replay") {
+        return replayed::main(std::env::args().skip(2));
+    }
     let args = match args(std::env::args().skip(1)) {
         Ok(args) => args,
         Err(why) => {
