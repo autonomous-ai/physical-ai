@@ -8,6 +8,8 @@ use std::path::Path;
 
 /// The canceller's: from this on it's speech.
 const OLDER: f32 = 0.35;
+/// And from this on it is sure.
+const SURE: f32 = 0.80;
 /// Its makers' bar for whoever speaks already.
 const GOES_ON: f32 = 0.35;
 
@@ -15,6 +17,8 @@ const GOES_ON: f32 = 0.35;
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Said {
     pub older: bool,
+    /// By the older one, and it's sure.
+    pub sure: bool,
     /// For whoever speaks already, by both.
     pub goes_on: bool,
 }
@@ -23,6 +27,7 @@ impl Said {
     pub fn by_all(speaks: bool) -> Self {
         Self {
             older: speaks,
+            sure: speaks,
             goes_on: speaks,
         }
     }
@@ -72,9 +77,13 @@ impl Speech {
             return Said::by_all(block[0] != 0);
         }
         // It takes samples at their 16-bit size, not from -1 to 1.
-        let older = self.older.analyze(&block.map(f32::from)) >= OLDER;
+        let score = self.older.analyze(&block.map(f32::from));
+        let (older, sure) = (score >= OLDER, score >= SURE);
         let Some(silero) = &mut self.silero else {
-            return Said::by_all(older);
+            return Said {
+                sure,
+                ..Said::by_all(older)
+            };
         };
         (silero.waits).extend(block.iter().map(|sample| f32::from(*sample) / 32_768.0));
         if let Some(window) = silero.waits.first_chunk::<WINDOW>() {
@@ -83,6 +92,7 @@ impl Speech {
         }
         Said {
             older,
+            sure,
             goes_on: older && silero.score >= GOES_ON,
         }
     }

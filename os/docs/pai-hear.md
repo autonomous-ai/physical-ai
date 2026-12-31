@@ -67,6 +67,9 @@ not decide who should answer or whether to stop the speaker.
    while Silero VAD hears speech as well (`crates/silero`, `models/speech/SOURCE.md`, which `pai-eyes` reads too): the first alone takes
    music, knocks and much of a crowd for a voice, and a line among many voices did not end. The price: of a soft voice from across a room
    more is cut in the middle (8211307798). Without Silero's file the first one decides alone.
+   **While the lamp may be heard** (until 300 ms after its last sound) or the voice has an answer in hand (`voice/now`), a line begun by softer
+   speech alone is told `faint` on `hearing/turn`, until six blocks in a row in it are surely speech ([0.616](contract/0.616.md), #13224):
+   `pai-speak` plays on through it until a word is heard. The line itself is as any.
 2. **Speech to text** gets the sound as it comes. The room's lines go to Parakeet, a talk's lines to Nova, from their
    first sound, on a connection kept open while the talk is (the product owner's split; `world/state`'s
    `conversation_open` as the line begins). A room's line that is called is read again whole by Nova (contract 0.265).

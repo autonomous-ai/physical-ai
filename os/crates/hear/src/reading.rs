@@ -2137,7 +2137,12 @@ mod tests {
         let early = Told::Read(Read::Early("Hey Lamp,".into()), None);
         assert_eq!(told.last(), Some(&early), "{told:?}");
         let mut lines = crate::line::Lines::new("run".into());
-        lines.began(1, pai_msgs::HeardBy::Nova, pai_msgs::OpenedBy::Person);
+        lines.began(
+            1,
+            pai_msgs::HeardBy::Nova,
+            pai_msgs::OpenedBy::Person,
+            false,
+        );
         lines.ended(2, 3);
         let (line, _) = lines
             .read("run-line-1", Read::Early("Hey Lamp,".into()))

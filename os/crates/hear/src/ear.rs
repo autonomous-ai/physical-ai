@@ -14,7 +14,7 @@ use crate::{
     somebody::{Asked, Asker, Of},
     stream::{Service, Stream},
     talk::Talk,
-    turn::{BLOCK, BLOCK_US, LEAD, PAUSE_US, Sounding, Step, Turn},
+    turn::{AUDIBLE_US, BLOCK, BLOCK_US, LEAD, PAUSE_US, Sounding, Step, Turn},
     whole::{OfTwo, Whole},
     word::OverVoice,
 };
@@ -277,6 +277,8 @@ struct Ear {
     more_said: VecDeque<String>,
     /// The line that somebody is owed an answer to, or is answered now (`voice/now`).
     owed: Option<String>,
+    /// The voice has an answer in hand, sounding or standing still (`voice/now`, not `owed`).
+    answering: bool,
     /// The open line goes on beside whoever is owed one, by its voice alone ([`Self::another_goes_on`]).
     another: bool,
     /// The calls in the open line whose words haven't been cut out, oldest first.
@@ -703,9 +705,15 @@ impl Ear {
         if self.lines.is_beside() && !self.another {
             self.turn.lamp_sounded(at_us, self.lamp_us);
         }
+        let audible = self.answering || at_us < self.lamp_us.saturating_add(AUDIBLE_US);
+        self.turn.lamp_audible(audible);
         let step = self.turn.hear(at_us, block, own);
         self.says_how_late();
         let read = self.is_read(at_us, block);
+        // Said at once: the voice may be standing still for it, or playing on through it.
+        if let Some(turn) = self.lines.faint(self.turn.faint()) {
+            self.say_turn(&turn);
+        }
         if self.woke.hears(at_us, &step, self.name_woke_it()) {
             return;
         }
@@ -937,7 +945,7 @@ impl Ear {
         // Of a line that was cut, what others said since may hold a call too.
         self.calls.retain(|call| call.began_us > spoke_us);
         let (by, service) = self.reader();
-        let (line, turn) = self.lines.began(spoke_us, by, opened);
+        let (line, turn) = self.lines.began(spoke_us, by, opened, self.turn.faint());
         self.say_turn(&turn);
         self.say_line(&line);
         let (to, sounds) = mpsc::unbounded_channel();
@@ -1674,6 +1682,7 @@ pub fn serve(
         said_by: VecDeque::new(),
         more_said: VecDeque::new(),
         owed: None,
+        answering: false,
         another: false,
         calls: Vec::new(),
         no_word_us: None,
@@ -1756,11 +1765,13 @@ pub fn serve(
                 && now.check().is_ok()
             {
                 ear.owed = now.answers.filter(|_| !message.expired);
+                ear.answering = ear.owed.is_some() && !now.owed;
                 owed_until = Some(Instant::now() + VoiceNow::GOOD_FOR);
             }
         }
         if owed_until.is_none_or(|until| until <= Instant::now()) {
             ear.owed = None;
+            ear.answering = false;
         }
         ear.another_goes_on();
         let now = Instant::now();
