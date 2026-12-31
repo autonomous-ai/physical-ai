@@ -263,6 +263,8 @@ struct Stage {
     said_answers: Mutex<Vec<Option<String>>>,
     /// Whether each was asked as a warning.
     said_warns: Mutex<Vec<bool>>,
+    /// Whether each was told to the voice as one that may be said beside the talk of others.
+    said_beside: Mutex<Vec<bool>>,
     said_marks: Mutex<Vec<Vec<pai_msgs::WordMark>>>,
     /// Each move or light asked of `pai-act`.
     requests: Mutex<Vec<pai_msgs::ActRequest>>,
@@ -489,6 +491,7 @@ impl acts::Actors for Stage {
         let answers = to.line().map(str::to_owned);
         self.said_answers.lock().unwrap().push(answers);
         (self.said_warns.lock().unwrap()).push(to == acts::SaidFor::Danger);
+        (self.said_beside.lock().unwrap()).push(to == acts::SaidFor::Hello);
         self.say_ends(call_id, cause);
         Ok(format!("goal-{call_id}"))
     }
@@ -28573,6 +28576,7 @@ async fn a_small_worry_said_for_the_first_time_is_not_held_back() {
         assert_eq!(decision.quiet.as_deref(), quiet, "{wish}");
         let warned = stage.said_warns.lock().unwrap().clone();
         assert_eq!(warned, vec![true; usize::from(warns)], "{wish}");
+        assert!(!stage.said_beside.lock().unwrap().contains(&true), "{wish}");
     }
 }
 
@@ -30763,6 +30767,9 @@ async fn whoever_has_just_come_is_greeted_beside_the_talk_of_others() {
         assert_eq!(decision.said, said, "{came} {hello:?} {:?}", decision.quiet);
         let warned = stage.said_warns.lock().unwrap().clone();
         assert_eq!(warned, vec![false; usize::from(said)], "{came} {hello:?}");
+        // The voice hears that it may: else it holds it once more for the very talk it was let into.
+        let beside = stage.said_beside.lock().unwrap().clone();
+        assert_eq!(beside, vec![true; usize::from(said)], "{came} {hello:?}");
         let asked = model.asked.load(Ordering::SeqCst);
         assert_eq!(asked > 0, came, "{came} {hello:?}");
     }
