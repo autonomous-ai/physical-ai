@@ -13,8 +13,8 @@ A new one that is taken twice turns the check red (`inputs.py --check`), and so 
 | `pai-skills` | 38 | yes | 10 | 13 |
 | `pai-cloud` | 24 | yes | 10 | 6 |
 | `pai-act` | 34 | yes | 7 | 14 |
-| `pai-mind` | 56 | yes | 6 | 35 |
 | `pai-light` | 25 | yes | 3 | 10 |
+| `pai-mind` | 52 | yes | 2 | 35 |
 | `pai-seen` | 11 | yes | 2 | 6 |
 | `pai-body` | 20 | yes | 1 | 10 |
 | `pai-expression` | 19 | yes | 1 | 7 |
@@ -41,7 +41,7 @@ A new one that is taken twice turns the check red (`inputs.py --check`), and so 
 | `pai-attention` | 1 | yes | 0 | 0 |
 | `pai-bus` | 1 | – | 0 | 0 |
 | `pai-health` | 4 | – | 0 | 0 |
-| **all** |  |  | **67** | **204** |
+| **all** |  |  | **63** | **204** |
 
 Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-apps-manage`, `lamp-update`, `pai-bridge`.
 
@@ -72,10 +72,9 @@ Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-
 |  | `pai-thought` | `setup/character` `setup/language` |
 | a line has begun, and by whom: `signals.line` has it whole (Hearing builds it, if Sounds says yes) | `pai-memory` | `hearing/line` |
 | a fact, out of `signals.steps`: the judge goes by the world, the talk itself still by this, whether somebody has just begun to speak | `pai-mind` | `hearing/turn` |
-| a fact, out of the parts `known/<id>` and `today`, whose number says when it is new | `pai-mind` | `memory/pages` `memory/people/<person>` `memory/today` `memory/week` |
+| a fact, out of the parts `known/<id>` and `today`, whose number says when it is new | `pai-mind` | `memory/pages` |
 |  | `pai-thought` | `memory/pages` `memory/people/<person>` |
-| that the skills are others now: the part `can` has a number for it, and what `can` leaves out has still to be said (Mood 2, Stage) | `pai-mind` | `skills/changed` |
-|  | `pai-schedule` | `skills/changed` |
+| that the skills are others now: the part `can` has a number for it, and what `can` leaves out has still to be said (Mood 2, Stage) | `pai-schedule` | `skills/changed` |
 |  | `pai-thought` | `skills/changed` |
 | a fact, but only while a skill has a `[rest]` in its file, and none of ours has: it goes with the first that does (Mood 2) | `pai-skills` | `room/activity` `room/stood_up` |
 | a fact, out of `signals.now` (Brain Loop takes it) | `pai-thought` | `act/holds/tasks` `act/now` `body/gaze_command` `body/joint_states` `robot/online` |
