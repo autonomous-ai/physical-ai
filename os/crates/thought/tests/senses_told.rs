@@ -471,6 +471,7 @@ fn is_a_sense(input: Input) -> Result<(), &'static str> {
         Input::Missed => Err("what others said on their own topics while it was gone"),
         // For the programs, as they were said (contract 0.590): none of it is of the room.
         Input::Volume
+        | Input::Skills
         | Input::Online
         | Input::Paused
         | Input::ActNow

@@ -5,9 +5,9 @@ use pai_msgs::head_settle::{ASKED_RADIANS, Head, head_by};
 use pai_msgs::{
     ActHolds, ActNow, AirState, BodyLease, BodyNow, ExpressionState, GateMaySay, HeadSent,
     HearingWord, JointState, Light, LightShow, Moving, Online, Pause, SaidAt, SetupMeeting,
-    SpeakerVolume, TaskStatus, VoiceCare, VoiceSaying, WorldNow,
+    SkillNow, SkillsChanged, SpeakerVolume, TaskStatus, VoiceCare, VoiceSaying, WorldNow,
 };
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 #[derive(Debug, Default)]
 pub(crate) struct NowSaid {
@@ -65,6 +65,14 @@ impl NowSaid {
     pub(crate) fn volume(&mut self, said: SpeakerVolume) {
         if said.check().is_ok() {
             self.now.volume = Some(said);
+        }
+    }
+
+    /// How the skills stand, by the list they gave last: with nobody there to say that it changed, nobody knows.
+    pub(crate) fn skills(&mut self, stand: Option<&BTreeMap<String, SkillNow>>) {
+        let stand = stand.filter(|_| !self.is_silent(SkillsChanged::TOPIC));
+        if self.now.skills.as_ref() != stand {
+            self.now.skills = stand.cloned();
         }
     }
 
@@ -243,5 +251,32 @@ impl NowSaid {
         now.air
             .take_if(|one| !holds(one.at_us, within(crate::view::AIR_US)));
         now
+    }
+}
+
+#[cfg(test)]
+mod skills_tests {
+    use super::*;
+
+    /// How the skills stand is known as long as they are there to say that it changed, and known again as they are back.
+    #[test]
+    fn how_the_skills_stand_is_known_while_they_are_there() {
+        let mut said = NowSaid::default();
+        said.skills(None);
+        assert!(said.at(1).skills.is_none());
+        let rests = SkillNow {
+            camera_waits: true,
+            ..SkillNow::default()
+        };
+        let stand = BTreeMap::from([("look-around".to_owned(), rests)]);
+        let mut there = |notice: Option<Notice>| {
+            said.the_bus_says(SkillsChanged::TOPIC, &Vec::from_iter(notice));
+            said.skills(Some(&stand));
+            said.at(1).skills
+        };
+        assert_eq!(there(None).as_ref(), Some(&stand));
+        assert_eq!(there(Some(Notice::SourceGone)), None);
+        assert_eq!(there(None), None);
+        assert_eq!(there(Some(Notice::SourceBack)).as_ref(), Some(&stand));
     }
 }

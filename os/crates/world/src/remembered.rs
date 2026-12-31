@@ -8,8 +8,8 @@ use pai_bus::service::Client;
 use pai_bus::{Bus, Message, Subscriber};
 use pai_msgs::memory_told::{MEMORY_WRITERS, MemoryTold};
 use pai_msgs::{
-    MemoryOfPerson, MemoryPages, MemoryToday, MemoryWeek, SkillsBriefReply, SkillsBriefRequest,
-    SkillsChanged, WorldCan, WorldKnown, WorldToday, memory_page,
+    MemoryOfPerson, MemoryPages, MemoryToday, MemoryWeek, SkillNow, SkillsBriefReply,
+    SkillsBriefRequest, SkillsChanged, WorldCan, WorldKnown, WorldToday, memory_page,
 };
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -176,6 +176,8 @@ pub struct Remembered {
     /// The count of the skills' changes, and the one they were last asked for under.
     skills: (Option<Count>, Option<Count>),
     can: Option<WorldCan>,
+    /// How each skill stands, as they were last asked.
+    stand: Option<BTreeMap<String, SkillNow>>,
     /// Asked and not answered yet, each with when.
     asked: Vec<(Ask, u64)>,
     ask: Sender<Ask>,
@@ -211,12 +213,18 @@ impl Remembered {
             changed: from(bus, changed, SkillsChanged::TYPE, SkillsChanged::WRITERS).ok(),
             skills: (None, None),
             can: None,
+            stand: None,
             asked: Vec::new(),
             ask,
             told,
             news: false,
             forgot_us: None,
         })
+    }
+
+    /// How the skills stand, for `signals.now`; none before they have said it.
+    pub fn skills(&self) -> Option<&BTreeMap<String, SkillNow>> {
+        self.stand.as_ref()
     }
 
     /// What wakes the loop, beside its own.
@@ -295,7 +303,8 @@ impl Remembered {
                 (Ask::Skills, Some(Told::Skills(told))) if told.check().is_ok() => {
                     // Changed once more meanwhile: that comes with the next count.
                     self.skills.1.clone_from(&self.skills.0);
-                    let can = Some(WorldCan::of(told.skills));
+                    self.stand = Some(SkillNow::of(&told.skills));
+                    let can = Some(WorldCan::of(&told.skills));
                     self.news |= self.can != can;
                     self.can = can;
                 }
@@ -640,6 +649,11 @@ mod tests {
         rig.says.lock().unwrap().skills = vec![skill(Some(1_798_000_000_000))];
         rig.says(SkillsChanged::TOPIC, kind, 7, changed(2));
         assert!(rig.settled(8, None).is_empty());
+        let stands = SkillNow {
+            did_ms: Some(1_798_000_000_000),
+            ..SkillNow::default()
+        };
+        assert_eq!(rig.it.skills().unwrap()["drink-water"], stands);
         assert_eq!(rig.says.lock().unwrap().asked, [Ask::Skills, Ask::Skills]);
     }
 
