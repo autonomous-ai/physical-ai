@@ -1583,20 +1583,6 @@ fn run(args: Args) -> Result<(), String> {
                 eprintln!("pai-thought: the opening takes how a person would like the lamp to be");
                 character = wish;
             }
-            let with = with_acts(
-                &with_skills(
-                    &with_character(&opening_alone, character.as_deref()),
-                    skills_told.told.as_deref(),
-                ),
-                &acts_told,
-            );
-            if with != base_opening {
-                base_opening = with;
-                stream.set_opening(pai_thought::day::with_day(
-                    &base_opening,
-                    day_told.as_deref(),
-                ));
-            }
             let was_made = made.clone();
             let mut view = view(&bus, &mut known, &mut made);
             // What it can do, and how that stands. While nobody says the one or the other, what was known goes on.
@@ -1612,6 +1598,21 @@ fn run(args: Args) -> Result<(), String> {
                     eprintln!("pai-thought: the opening takes the skills' newer list: {} skills", skills.on.len());
                     skills_told = skills;
                 }
+            }
+            // Behind all it is made of, so that the first thought after a start has its skills (Reviewer 5 on #13392).
+            let with = with_acts(
+                &with_skills(
+                    &with_character(&opening_alone, character.as_deref()),
+                    skills_told.told.as_deref(),
+                ),
+                &acts_told,
+            );
+            if with != base_opening {
+                base_opening = with;
+                stream.set_opening(pai_thought::day::with_day(
+                    &base_opening,
+                    day_told.as_deref(),
+                ));
             }
             // A `pai-world` that has begun anew is told what it can't have heard of its looks' finds (contract 0.606).
             if let Some((boot, made_us)) = made.as_ref().filter(|_| made != was_made) {
