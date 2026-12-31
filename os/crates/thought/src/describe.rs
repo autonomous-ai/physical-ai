@@ -8,7 +8,7 @@
 //! It is asked only of a picture that is another one than the last it was asked of in that place, which the lamp tells by itself
 //! ([`crate::another`]): the cheap question goes by the finest measure, any cell once nothing moves, as a cup is one cell, and what
 //! it finds begins a thought (the product owner and the PM on #13196, 30 December).
-use crate::another::{Grey, Pictures};
+use crate::another::{Grey, MUCH, Pictures};
 use crate::record::labelled;
 use crate::stream::{Call, Frame, View, Who, ago, for_how_long, quoted, with_pictures};
 use pai_mind::model::{Ask, Model};
@@ -23,6 +23,10 @@ pub const PROMPT: &str = include_str!("../../../deploy/robots/lamp/thought/descr
 pub const AGAIN: &str = include_str!("../../../deploy/robots/lamp/thought/describe-again.md");
 /// The least time between two descriptions' starts.
 pub const EVERY: Duration = Duration::from_secs(10);
+/// But at once where half of a place is another picture than when it was last asked of ([`MUCH`]), so long behind the last look at the earliest. A flame of four seconds fell between two looks: on film such a
+/// look has each fire that flares up, for 1.4 times the looks. A fall changes 20 to 42 of 100 cells, as sitting down does, and is seen with the next. From ten cells on it was 2.6 times the looks,
+/// whenever somebody moved (the PM, Look-up, Radio, Quiet 2 and Quiet on #13270, 31 December; `tools/brain-counts/films/when_to_look.py`).
+const SOONEST: Duration = Duration::from_secs(2);
 /// A description not whole in this long is let go.
 pub const WITHIN: Duration = Duration::from_secs(20);
 
@@ -186,6 +190,8 @@ pub struct Cost {
     pub new_place: u32,
     /// Of those asked, looks at a face that had turned to it ([`Describer::turns`]).
     pub turned: u32,
+    /// Of those asked, looks before their time as much had changed ([`SOONEST`]).
+    pub at_once: u32,
     /// Of those asked, a thing asked of again beside a still picture ([`Describer::once_more`]).
     pub once_more: u32,
     /// Not asked, once in [`EVERY`]: the place showed nothing else than when it was last asked.
@@ -445,6 +451,8 @@ struct Place {
     /// The last one the model gave an answer to, small and grey: what it said of that holds until the place shows something else. None if that
     /// couldn't be read, and then each is asked of.
     answered: Option<Grey>,
+    /// How the lamp stood at that one.
+    stood: Option<Pose>,
     who: Who,
     /// Whether anybody was in it at all, also by their body alone, whom `who` doesn't know.
     somebody: bool,
@@ -759,7 +767,14 @@ impl Describer {
             Some(held) => (&held.frame, held.at_ms, held.who.clone(), held.somebody),
             None => (frame, at_ms, self.who.clone(), self.somebody),
         };
-        if self.running.is_some() || !due && !turned {
+        let soon = self.running.is_none()
+            && !due
+            && !turned
+            && (self.began_us)
+                .is_some_and(|began| now_us.saturating_sub(began) >= SOONEST.as_micros() as u64)
+            && seen
+            && self.is_much_else(frame);
+        if self.running.is_some() || !due && !turned && !soon {
             return false;
         }
         if !turned && self.is_known(frame, seen, now_us, at_ms) {
@@ -822,7 +837,26 @@ impl Describer {
                 .push((frame.pose, self.who.clone(), self.somebody));
         }
         self.began_us = Some(now_us);
+        self.cost.at_once += u32::from(soon);
         true
+    }
+
+    /// Whether the newest picture shows so much else than the one last asked of at that place that it's looked at now ([`SOONEST`]).
+    /// Not where its own head may be what makes the difference.
+    fn is_much_else(&self, frame: &Frame) -> bool {
+        // Of a place it comes back to the daylight alone may have made another. And two pictures are laid on each other across and down, but not turned: a roll of its own head by three degrees
+        // is ten cells with nothing moving in the room (Touch on #13270, 31 December).
+        let holds = |place: &&Place| {
+            let fresh = frame.at_us.saturating_sub(place.looked_us) < EVERY.as_micros() as u64;
+            fresh && !crate::both::has_rolled(place.stood, frame.pose)
+        };
+        let mut places = self.places.iter().rev();
+        let place = places.find(|place| same_place(place.frame.pose, frame.pose));
+        let answered = place
+            .filter(holds)
+            .and_then(|place| place.answered.as_ref());
+        (answered.zip(self.views.newest()))
+            .is_some_and(|(answered, newest)| newest.differs(answered) >= MUCH)
     }
 
     /// Whether the model needn't be asked of this one, `seen` among those that are told apart. What it said last of the place holds while
@@ -1016,6 +1050,7 @@ impl Describer {
                 if let Some(place) = (self.places.iter_mut()).find(|one| one.frame.at_us == of_us) {
                     place.looked_us = frame.at_us;
                     place.answered = grey;
+                    place.stood = frame.pose;
                     // But for this: what the look before had overlooked is as dangerous where nothing has changed since.
                     if let Some(who) = hurt {
                         // Who has heard of it once isn't told anew each time they were out for a moment.
@@ -1073,6 +1108,7 @@ impl Describer {
                     still.told |= said.names_new();
                     Some(still)
                 });
+                let stands = frame.pose;
                 self.places.push(Place {
                     frame: Frame {
                         large: None,
@@ -1082,6 +1118,7 @@ impl Describer {
                     still,
                     at_ms,
                     answered: grey,
+                    stood: stands,
                     who,
                     somebody,
                     left: false,
@@ -2806,6 +2843,79 @@ mod tests {
         View {
             world: json!({"people": people.collect::<Vec<_>>(), "here": {"someone": true}}),
             ..View::default()
+        }
+    }
+
+    /// Where half of the place is another picture it's looked at at once, two seconds behind the last look. A cup waits for its time, and so does whoever only moves at the desk; and where the lamp's
+    /// own head has rolled meanwhile, or its body doesn't say how it stands, everything does.
+    #[tokio::test]
+    async fn where_half_of_it_has_changed_it_looks_at_once() {
+        let pose = |roll: f64| Pose {
+            base_yaw: 0.0,
+            shoulder: 0.0,
+            elbow: 0.0,
+            head_roll: roll,
+            head_pitch: 0.2,
+        };
+        let stands = Some(pose(0.0));
+        // `high`: how much of the picture burns, from its lower rim.
+        let picture = |at_s: u64, high: usize, pose: Option<Pose>| Frame {
+            pose,
+            ..drawn(at_s * S, 0, move |_, y| {
+                (high > 0 && y + high >= 120).then_some(235)
+            })
+        };
+        for (what, later, pose, looks) in [
+            ("nothing", vec![(4, 0), (11, 0)], stands, vec![0]),
+            (
+                "a cup's worth",
+                vec![(4, 12), (9, 12), (11, 12)],
+                stands,
+                vec![0, 11],
+            ),
+            (
+                "a third of it",
+                vec![(4, 40), (9, 40), (11, 40)],
+                stands,
+                vec![0, 11],
+            ),
+            (
+                "a flame",
+                vec![(1, 90), (4, 90), (5, 90), (8, 90)],
+                stands,
+                vec![0, 4],
+            ),
+            (
+                "which goes, and comes again",
+                vec![(4, 90), (7, 0), (8, 90), (10, 90)],
+                stands,
+                vec![0, 4, 7, 10],
+            ),
+            (
+                "its head has rolled",
+                vec![(4, 90), (7, 90), (10, 90)],
+                Some(pose(0.05)),
+                vec![0, 10],
+            ),
+            (
+                "nobody knows how it stands",
+                vec![(4, 90), (7, 90), (10, 90)],
+                None,
+                vec![0, 10],
+            ),
+        ] {
+            let (_model, mut describer) = describer(&["seen: A desk."; 9]);
+            let mut looked = Vec::new();
+            let first = pose.and(stands);
+            for (at_s, high, pose) in std::iter::once((0, 0, first))
+                .chain(later.into_iter().map(|(at_s, high)| (at_s, high, pose)))
+            {
+                if describer.show(&picture(at_s, high, pose), at_s * S, at_s) {
+                    ended(&mut describer).await;
+                    looked.push(at_s);
+                }
+            }
+            assert_eq!(looked, looks, "{what}");
         }
     }
 
