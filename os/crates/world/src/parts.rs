@@ -21,6 +21,9 @@ struct Held {
     run_us: u64,
     forgot_us: Option<u64>,
     now: BTreeMap<String, WorldPart>,
+    /// The highest number of any that is gone, and not whose it was: a name is a person's, who may have been forgotten. What comes new
+    /// begins above it, as a reader may still hold the old one of that name.
+    gone_n: u64,
     /// Those that have changed, or were gone through for a forget, since they were last said.
     unsaid: Vec<String>,
 }
@@ -32,6 +35,7 @@ impl Parts {
             run_us: run_us.max(1),
             forgot_us: None,
             now: BTreeMap::new(),
+            gone_n: 0,
             unsaid: Vec::new(),
         })))
     }
@@ -52,7 +56,7 @@ impl Parts {
         let part = WorldPart {
             name: name.to_owned(),
             run_us: held.run_us,
-            n: before.map_or(0, |before| before.n) + u64::from(!same),
+            n: before.map_or(held.gone_n, |before| before.n) + u64::from(!same),
             forgot_us: forgot_us.max(before.and_then(|before| before.forgot_us)),
             body,
         };
@@ -82,7 +86,9 @@ impl Parts {
     /// There is no part `name` any more: somebody whom memory was told to forget.
     pub fn gone(&self, name: &str) {
         let held = &mut *self.held();
-        held.now.remove(name);
+        if let Some(gone) = held.now.remove(name) {
+            held.gone_n = held.gone_n.max(gone.n);
+        }
         held.unsaid.retain(|unsaid| unsaid != name);
     }
 
@@ -259,6 +265,9 @@ mod tests {
         parts.gone("today");
         assert_eq!(parts.answer(&asked).nothing_new, ["today"]);
         assert!(parts.named().is_none());
+        // A reader may still hold number 1 of it, and this is another.
+        parts.is("today", json!("another day"), None);
+        assert_eq!(parts.unsaid()[0].n, 2);
     }
 
     /// The list is said as it changes, and a new picture is no change of it. One too long for a message says the newest all the same.
