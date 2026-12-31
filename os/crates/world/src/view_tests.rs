@@ -11150,7 +11150,7 @@ fn what_somebody_was_seen_at_leaves_the_list_with_a_forget_and_with_the_yes() {
         let mut anew = Replay::new();
         let now = T0 + 20 * S;
         anew.world.happened_after(now);
-        anew.world.takes_up(left, now);
+        anew.world.takes_up(left, None, now);
         anew.world.listens_from(now);
         assert_eq!(turned(&anew.world.view(now, false)), 0, "a new start");
         let at = T0 + 2 * S;
@@ -11230,9 +11230,9 @@ fn music_turns_only_by_what_the_ears_can_tell() {
 }
 
 /// Thirteen starts of `pai-world` in a day on the lamp, each with an empty list and 20 s without a word: what was told goes on, with
-/// one entry for what nobody knows, and nothing a person said or whose face it was comes back, as a forget may lie between.
+/// one entry for what nobody knows. Where a forget may lie between, nothing a person said comes back, and of whoever came only that they did.
 #[test]
-fn a_new_start_takes_the_list_up_again_without_a_word_of_anybody() {
+fn a_new_start_that_may_have_missed_a_forget_takes_the_list_up_without_a_word() {
     let mut run = Replay::new();
     run.world.happened_after(800);
     // Nobody is there as it begins: whom a start finds has not come.
@@ -11261,7 +11261,7 @@ fn a_new_start_takes_the_list_up_again_without_a_word_of_anybody() {
     let mut anew = Replay::new();
     let now = T0 + 22 * S;
     anew.world.happened_after(now);
-    anew.world.takes_up(left.clone(), now);
+    assert!(!anew.world.takes_up(left.clone(), None, now));
     anew.world.listens_from(now);
     let list = anew.world.view(now, false).happened.unwrap();
     list.check().unwrap();
@@ -11272,8 +11272,9 @@ fn a_new_start_takes_the_list_up_again_without_a_word_of_anybody() {
     );
     assert!(last.n > had.n);
     let kinds: Vec<_> = list.entries.iter().map(|one| one.kind).collect();
-    // Whoever was there is told under another number from now on, and never twice (Mirror PM).
-    assert!(!list.entries.iter().any(of_somebody), "{kinds:?}");
+    // That somebody came stays, under the number they still have, and no more of who it was.
+    assert!(list.entries.iter().any(of_somebody), "{kinds:?}");
+    assert!(list.entries.iter().all(|one| one.person.is_none()));
     assert!(
         kinds.contains(&WorldEventKind::Outcome) && kinds.contains(&WorldEventKind::Called),
         "{kinds:?}"
@@ -11290,8 +11291,202 @@ fn a_new_start_takes_the_list_up_again_without_a_word_of_anybody() {
     assert!(!wire.contains("4711") && !wire.contains("l-1"), "{wire}");
     // From another start of the lamp, whose clock was ahead: nothing of it is taken.
     let mut other = Replay::new();
-    other.world.takes_up(left, T0);
+    other.world.takes_up(left, None, T0);
     assert!(other.world.happened().entries.is_empty());
+}
+
+/// Ended in the middle and begun anew two seconds later, with nothing forgotten in between: the world goes on. The list has its words under their numbers,
+/// a line said again isn't a second one and its judgment finds it, whoever sat there hasn't just come and has their number, and what is said once and never
+/// again is there (contract 0.608).
+#[test]
+fn a_new_start_goes_on_where_nothing_was_forgotten() {
+    let face = |at: u64, run: &mut Replay| {
+        let face = json!({"id": "f1", "xmin": 0.4, "ymin": 0.2, "xmax": 0.6, "ymax": 0.5, "confidence": 0.9, "facing": true});
+        run.feed(Input::Faces, "eyes", at, json!({"faces": [face]}));
+        run.presence(at, true, 0);
+        run.world.view(at, false)
+    };
+    let pages = |mark: &str| {
+        let counts = serde_json::to_value(pai_msgs::PageCounts::default()).unwrap();
+        json!({"run": "a1", "pages": counts, "forgot": mark, "at_us": T0})
+    };
+    let line = |id: &str, at: u64| {
+        json!({"line": id, "final": true, "called": {"open": false}, "start_us": at, "opened": "person",
+            "words": "The code is 4711.", "sound": {"for_ms": 700}})
+    };
+    let mut run = Replay::new();
+    run.world.happened_after(800);
+    run.presence(T0 - 5 * S, false, 60);
+    run.world.view(T0 - 5 * S, false);
+    run.feed(Input::ForgetMark, "memory", T0, pages("17f"));
+    for half in 0..1_200 {
+        face(T0 + half * 500 * MS, &mut run);
+    }
+    let end = T0 + 600 * S;
+    run.feed(Input::HearingLine, "hear", end, line("l-1", end - S));
+    run.feed(
+        Input::Stop,
+        "gate",
+        end,
+        json!({"id": "s-1", "at_us": end, "from": "gate", "said_us": end, "action": {"kind": "stop", "what": "said"}}),
+    );
+    run.feed(
+        Input::Found,
+        "thought",
+        end,
+        a_find(end, "gone, the red cup", 0),
+    );
+    run.ended("body", end, act("a-1", "move.nod", "did", end));
+    let left = face(end, &mut run);
+    left.check().unwrap();
+    let had = left.happened.clone().unwrap();
+    assert!(
+        had.entries.iter().any(|one| one.heard.is_some())
+            && had.forgot_mark.as_deref() == Some("17f")
+    );
+    // Over the bus, as the next start reads it.
+    let left: WorldView = serde_json::from_slice(&serde_json::to_vec(&left).unwrap()).unwrap();
+
+    let mut anew = Replay::new();
+    let now = end + 2 * S;
+    anew.world.happened_after(now);
+    assert!(anew.world.takes_up(left.clone(), Some("17f"), now));
+    let view = face(now, &mut anew);
+    view.check().unwrap();
+    let list = view.happened.as_ref().unwrap();
+    let told = |list: &pai_msgs::WorldHappened| -> Vec<(u64, WorldEventKind)> {
+        list.entries.iter().map(|one| (one.n, one.kind)).collect()
+    };
+    let (before, after) = (told(&had), told(list));
+    assert_eq!(
+        after[..before.len()],
+        before[..],
+        "all of it, each under its number"
+    );
+    assert_eq!(
+        after[before.len()..]
+            .iter()
+            .map(|(_, kind)| *kind)
+            .collect::<Vec<_>>(),
+        [WorldEventKind::Anew]
+    );
+    assert_eq!(
+        (list.forgot_us, &list.taken_back),
+        (had.forgot_us, &had.taken_back)
+    );
+    // They have sat there for ten minutes, and are the one they were.
+    let (was, is) = (left.here.unwrap(), view.here.unwrap());
+    assert_eq!((is.someone, is.since_us), (true, was.since_us));
+    let (was, is) = (&left.people[0], &view.people[0]);
+    assert_eq!(
+        (&is.track, is.face.as_ref().unwrap().n, &is.visit),
+        (&was.track, was.face.as_ref().unwrap().n, &was.visit)
+    );
+    assert!(is.here_s >= was.here_s && is.here_s <= was.here_s + 3);
+    assert!(!anew.kinds().contains(&WorldEventKind::Arrived));
+    let (was, is) = (left.signals.unwrap(), view.signals.unwrap());
+    assert!(was.stop.is_some());
+    assert_eq!((was.stop, was.now.eyes_run), (is.stop, is.now.eyes_run));
+    assert_eq!(left.lamp.unwrap().last, view.lamp.unwrap().last);
+    assert!(
+        view.heard
+            .unwrap()
+            .spoke_ms_ago
+            .is_some_and(|ms| (2_000..4_000).contains(&ms))
+    );
+    // Its line said again is no other, and the judgment that was still to come finds it.
+    anew.feed(Input::HearingLine, "hear", now + S, line("l-1", end - S));
+    anew.feed(
+        Input::Verdict,
+        "call",
+        now + S,
+        verdict("l-1", false, true, now + S),
+    );
+    let list = anew.world.happened();
+    assert_eq!(
+        list.entries
+            .iter()
+            .filter(|one| one.heard.is_some())
+            .count(),
+        1
+    );
+    let its = list.entries.iter().find(|one| one.heard.is_some()).unwrap();
+    assert_eq!(list.to_the_lamp(its), Some(false));
+    // A forget from now on takes it, by its event or by its mark alone.
+    anew.feed(Input::ForgetMark, "memory", now + 2 * S, pages("17f"));
+    assert!(
+        anew.world
+            .happened()
+            .entries
+            .iter()
+            .any(|one| one.heard.is_some())
+    );
+    anew.feed(Input::ForgetMark, "memory", now + 3 * S, pages("180"));
+    let list = anew.world.happened();
+    assert!(
+        !serde_json::to_string(&list).unwrap().contains("4711")
+            && list.forgot_mark.as_deref() == Some("180")
+    );
+    assert!(list.entries.iter().all(|one| one.found.is_none()));
+
+    // Forgotten while it was gone: memory has another mark, or none that anybody could read.
+    for mark in [Some("180"), None] {
+        let mut anew = Replay::new();
+        anew.world.happened_after(now);
+        assert!(
+            !anew.world.takes_up(
+                serde_json::from_value(serde_json::to_value(run.world.view(end, false)).unwrap())
+                    .unwrap(),
+                mark,
+                now
+            )
+        );
+        anew.world.listens_from(now);
+        let list = anew.world.happened();
+        assert!(
+            !serde_json::to_string(&list).unwrap().contains("4711")
+                && list.entries.iter().all(|one| one.found.is_none())
+        );
+        assert!(
+            !list.taken_back.is_empty(),
+            "whoever kept them lets go: {mark:?}"
+        );
+    }
+}
+
+/// The eyes began anew too: their ids are of nobody, and "f1" may be somebody else. Whoever sat there still does.
+#[test]
+fn ids_of_an_earlier_start_of_the_eyes_are_nobodys_after_a_new_start() {
+    let look = |run: &mut Replay, boot: &str, at: u64| {
+        let face = json!({"id": "f1", "xmin": 0.4, "ymin": 0.2, "xmax": 0.6, "ymax": 0.5, "confidence": 0.9, "facing": true});
+        let mut message = message(Input::Faces, "eyes", at, json!({"faces": [face]}));
+        message.header.boot = boot.into();
+        let clock = Clock {
+            now_us: at,
+            now_unix_ms: 1_900_000_000_000,
+        };
+        feed(
+            &mut run.world,
+            Input::Faces,
+            &message,
+            clock,
+            &mut run.counts,
+        );
+        run.world.view(at, false)
+    };
+    let mut run = Replay::new();
+    look(&mut run, "aaaaaaaaaaaaaaaa", T0);
+    let left = look(&mut run, "aaaaaaaaaaaaaaaa", T0 + S);
+    let n = |view: &WorldView| view.people[0].face.as_ref().unwrap().n;
+    for (boot, same) in [("aaaaaaaaaaaaaaaa", true), ("bbbbbbbbbbbbbbbb", false)] {
+        let mut anew = Replay::new();
+        anew.world.takes_up(left.clone(), None, T0 + 3 * S);
+        assert_eq!(
+            n(&look(&mut anew, boot, T0 + 3 * S)) == n(&left),
+            same,
+            "{boot}"
+        );
+    }
 }
 
 /// Print 4483, 30 Dec: 1,906 entries in 55 minutes, some 4 in 10 of them turns, near and back, and judgements, and the list reached
@@ -11963,7 +12158,9 @@ fn a_forget_takes_what_looks_found_and_what_they_find_too_late() {
         assert_eq!(whats(&mut run), ["new, a cup"]);
         let left = run.world.happened();
         let mut anew = World::new();
-        anew.grown.happened.take_up(left, T0 + 8 * S, T0 + 9 * S);
+        anew.grown
+            .happened
+            .take_up(left, true, T0 + 8 * S, T0 + 9 * S);
         assert!(
             anew.happened()
                 .entries

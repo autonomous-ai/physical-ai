@@ -203,6 +203,7 @@ Given by then, and not in the branch yet:
 | 0.600 | `world/part/<name>`, `parts` in `world/state` and `world/ask`: what the lamp knows in parts, each said when it changes, and all of one moment for whoever reads them | Bus, Stage |
 | 0.601 | `room`: what the lamp knows of the place it stands in, and `look/at` | Look-up |
 | 0.603 | `from` in the day's record: where each piece of a question's text came from | Builder 2b |
+| 0.608 | `forgot_mark` in `happened`: a `pai-world` begun anew goes on with the world, unless something was forgotten | Stage |
 
 ## The action list
 
