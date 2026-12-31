@@ -1,0 +1,13 @@
+from,until,kind,words,act,what
+6,19,came,,either,somebody comes
+19,23,left,,either,they go
+23,44,came,,either,somebody comes
+44,50,left,,either,they go
+50,69,came,,either,somebody comes
+69,75,left,,either,they go
+75,86,came,,either,somebody comes
+86,92,left,,either,they go
+92,119,came,,either,somebody comes
+119,124,left,,either,they go
+124,135,came,,either,somebody comes
+135,,left,,either,they go
