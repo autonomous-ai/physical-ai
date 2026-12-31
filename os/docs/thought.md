@@ -856,17 +856,19 @@ first answer for each case.
 ## The page of what was
 
 A thought is told the last ten minutes whole and what was before them by its page (`WHOLE_US`). Once the
-oldest entry lies twenty minutes back, a second call writes the page from those more than ten back, at least
+oldest entry lies twenty minutes back, a second call writes the page's next piece from those more than ten back, at least
 4 at once, and the newest 4 always stay. The same when the history passes 24,000 characters: then it takes all but the
-newest 4 entries, what happened in them included, starting from the previous summary. It's swapped in at a
+newest 4 entries, what happened in them included. It's swapped in at a
 quiet moment, with no step running and no change waiting, and what it holds is then told by it alone. **What the lamp said by itself stands beside it word for word,** a day of it
-(`Conversation::said`): told in few words, it would say the same again. Answers go on the page alone. A failed
+(`Page::said`): told in few words, it would say the same again. Answers go on the page alone. A failed
 summary is asked again only once the history has grown by another entry. After that, the opening is followed by
 the page and the entries since.
 
-**What happened belongs on it, and how things are doesn't** (`deploy/robots/lamp/thought/page.md`): whether its body works, its light and who is there now, each moment tells anew. A page is written from the one before, so nothing takes such a thing off again: "the body still does not work" was so for two minutes at a switch, and stood on 51 of a day's 186 pages. **Owed** is what the lamp has promised somebody, or somebody has asked it for and hasn't had yet; its own questions that nobody answered were on 169 of them (28 December, #13038).
+**What happened belongs on it, and how things are doesn't** (`deploy/robots/lamp/thought/page.md`): whether its body works, its light and who is there now, each moment tells anew. Nothing takes such a thing off again: "the body still does not work" was so for two minutes at a switch, and stood on 51 of a day's 186 pages. What the lamp promised or was asked for stands there as something that was said then, never as still owed: a piece stays, and a promise kept at eleven would be owed by it for ever. What it owes now each moment says.
 
-**The page says from when to when it is** ("Your page of what was, from 08:01 on Monday 21 December 2026 to 00:14 on Tuesday 22 December 2026"), and in it
+**It grows by a piece and is never written anew.** A piece is two or three sentences on the stretch that left the history, written from its moments alone with the piece before it to understand them by. Once nine pieces of one kind stand there, the oldest six are drawn together into one (`PIECES_STAND`, `DRAWN`), and nine of those the same way: a day is retold twice or three times, where a page written from itself six times an hour would have been through sixty writings.
+
+**Each piece says from when to when it is** ("- 09:10 to 09:20 on Monday 21 December 2026: …", the day where it is another than the piece before's), and in it
 each thing has its day by name, also in place of "tomorrow". Called "the day so far" it was still that on the next
 morning: the day's calendar was taken for read in 9 of 30, against 0 of 30 now, and "the dentist tomorrow" stayed
 tomorrow in 9 of 10, against none.

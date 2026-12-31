@@ -33,9 +33,11 @@ thought/record.rs STEPS_OF_LIGHT	plumbing	The `light` tool's four words that go 
 thought/record.rs WHEN_THEY_TURN	plumbing	the label the opening gives a talk that waits until somebody turns to the lamp, and its short form: the form of the model's own answer, nothing a person says
 thought/stream.rs BESIDE_THEIR_WORDS	plumbing	which of the reasons a thought begins for are no words of theirs, so that what it says itself it says of what came isn't dropped as a second answer; it chooses nothing, the model still says whose the line was and whether to speak
 thought/stream.rs Began::DAY_S	plumbing	the seconds of a day, to work out at which minute something was
+thought/stream.rs DRAWN	plumbing	how many of the page's pieces are drawn together at once: the length of a text; it decides nothing
 thought/stream.rs HAPPENED	plumbing	the program's own reasons for a thought that are something that happened, to tell it so: they choose nothing of what it does (Echo and Reviewer 1, 30 December)
 thought/stream.rs KEPT_UNTOLD	plumbing	the size of a list in memory, twice what begins a thought: as many again may come while that one is on its way; it decides nothing
 thought/stream.rs OTHERS_REST_US	signal	When others have stopped talking: they are thought about once, then, and not at each sentence. The ear's measure of a rest, near the same with 5 s or 20; whatever they do or say to the lamp begins a thought at once
+thought/stream.rs PIECES_STAND	plumbing	how many pieces of one kind the page has before the oldest are drawn together: the length of a text; it decides nothing
 thought/stream.rs RADIO_ALONE_US	signal	When others have stopped talking beside a television or a radio that goes on: the minute after which `pai-world` calls a talk over, told from whom each line was said to. What comes of it the thought decides
 thought/stream.rs SAID_ROOM	plumbing	the prompt's size limit for the moments it chose to keep, in characters
 thought/stream.rs SAID_US	plumbing	how long a list in memory keeps what the lamp said by itself, beside the page of the day: a day; it decides nothing

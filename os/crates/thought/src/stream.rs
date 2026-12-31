@@ -1632,23 +1632,78 @@ impl Fit {
     }
 }
 
-/// What was before the history, in the model's own words, and from when to when. Told as "the day so far"
-/// it was still that on the next morning: the day's calendar was taken for read in 9 of 30, and "tomorrow"
-/// stayed tomorrow in 9 of 10 (27 Dec).
-#[derive(Clone, Debug)]
+/// So many pieces of one kind stand on the page before the oldest [`DRAWN`] of them are drawn together into one.
+const PIECES_STAND: usize = 9;
+const DRAWN: usize = 6;
+
+/// What was before the history, in the model's own words: a piece for each stretch that left it, and none written anew as time goes on. Written each time from itself, six times an hour, the morning
+/// would have been through sixty writings by the evening, and what one of them leaves out never comes back (Reviewer 6 on #13392, 1 January). Told as "the day so far"
+/// it was still that on the next morning: the day's calendar was taken for read in 9 of 30, and "tomorrow" stayed tomorrow in 9 of 10 (27 Dec).
+#[derive(Clone, Debug, Default)]
 struct Page {
+    /// The oldest first, and so those drawn together the most often first.
+    pieces: Vec<PagePiece>,
+    /// What the lamp said by itself in that time, a day of it, with when: on the host's clock and in words. The pieces tell of it in few words, and it would say the same again.
+    said: Vec<(u64, String, String)>,
+}
+
+#[derive(Clone, Debug)]
+struct PagePiece {
     text: String,
     from: String,
     until: String,
+    /// How often it was drawn together from others: 0 is written from the moments themselves.
+    drawn: u32,
+}
+
+/// "09:32 on Tuesday" as its time and its day.
+fn time_and_day(when: &str) -> (&str, &str) {
+    when.split_once(" on ").unwrap_or((when, ""))
 }
 
 impl Page {
+    /// The pieces, each with its time, and the day where it is another than the one before.
+    fn lines(pieces: &[PagePiece]) -> String {
+        let mut day = "";
+        let mut told = Vec::new();
+        for piece in pieces {
+            let ((from, began), (until, ended)) =
+                (time_and_day(&piece.from), time_and_day(&piece.until));
+            let when = match (from.is_empty() || until.is_empty(), began == ended) {
+                (true, _) => "Earlier".to_owned(),
+                (_, false) => format!("{} to {}", piece.from, piece.until),
+                (_, true) if began == day || began.is_empty() => format!("{from} to {until}"),
+                (_, true) => format!("{from} to {until} on {began}"),
+            };
+            day = ended;
+            told.push(format!("- {when}: {}", piece.text.replace('\n', " ")));
+        }
+        told.join("\n")
+    }
+
     fn told(&self) -> String {
-        let when = match self.from.is_empty() || self.until.is_empty() {
-            true => String::new(),
-            false => format!(", from {} to {}", self.from, self.until),
-        };
-        format!("Your page of what was{when}:\n{}", self.text)
+        let mut told = format!(
+            "Your page of what was, oldest first:\n{}",
+            Self::lines(&self.pieces)
+        );
+        if !self.said.is_empty() {
+            told.push_str(
+                "\n\nWhat you said by yourself in that time, word for word, oldest first:",
+            );
+        }
+        for (_, when, words) in &self.said {
+            told.push_str(&format!("\n- {when}: \"{}\"", quoted(words)));
+        }
+        told
+    }
+
+    /// Where the oldest [`DRAWN`] pieces stand that are due to be drawn together: of the kind there are [`PIECES_STAND`] of.
+    fn due(&self) -> Option<usize> {
+        let kinds: std::collections::BTreeSet<u32> =
+            self.pieces.iter().map(|piece| piece.drawn).collect();
+        let of = |kind: u32| (self.pieces.iter()).filter(move |piece| piece.drawn == kind);
+        let kind = (kinds.into_iter()).find(|kind| of(*kind).count() >= PIECES_STAND)?;
+        self.pieces.iter().position(|piece| piece.drawn == kind)
     }
 }
 
@@ -1657,8 +1712,6 @@ impl Page {
 pub struct Conversation {
     opening: String,
     summary: Option<Page>,
-    /// What the lamp said by itself before the history, a day of it, with when: on the host's clock and in words. The page tells of it in few words, and it would say the same again.
-    said: Vec<(u64, String, String)>,
     history: Vec<Entry>,
 }
 
@@ -1807,25 +1860,15 @@ impl Conversation {
         Self {
             opening,
             summary: None,
-            said: Vec::new(),
             history: Vec::new(),
         }
     }
 
     fn system(&self) -> String {
-        let mut told = self.opening.clone();
-        if let Some(page) = &self.summary {
-            told.push_str(&format!("\n\n{}", page.told()));
+        match &self.summary {
+            Some(page) => format!("{}\n\n{}", self.opening, page.told()),
+            None => self.opening.clone(),
         }
-        if !self.said.is_empty() {
-            told.push_str(
-                "\n\nWhat you said by yourself in that time, word for word, oldest first:",
-            );
-        }
-        for (_, when, words) in &self.said {
-            told.push_str(&format!("\n- {when}: \"{}\"", quoted(words)));
-        }
-        told
     }
 
     /// The request for a step: the opening with the day so far, `history` as what came and what the lamp
@@ -1908,16 +1951,26 @@ impl Conversation {
         self.history.len()
     }
 
-    pub fn summary(&self) -> Option<&str> {
-        self.summary.as_ref().map(|page| page.text.as_str())
+    /// What the page's pieces say, a line each.
+    pub fn summary(&self) -> Option<String> {
+        self.summary.as_ref().map(|page| {
+            let texts: Vec<&str> = page
+                .pieces
+                .iter()
+                .map(|piece| piece.text.as_str())
+                .collect();
+            texts.join("\n")
+        })
     }
 
-    /// The request that writes the day so far from the entries `older`, the first of the history.
+    /// The request that writes the page's next piece from the entries `older`, the first of the history.
     pub fn summary_ask(&self, older: &[(String, String)]) -> Ask {
         let mut text = String::new();
-        if let Some(page) = &self.summary {
-            text.push_str(&page.told());
-            text.push_str("\n\n");
+        if let Some(last) = self.summary.as_ref().and_then(|page| page.pieces.last()) {
+            let last = Page::lines(std::slice::from_ref(last));
+            text.push_str(&format!(
+                "Written already, what was just before:\n{last}\n\nThe moments:\n"
+            ));
         }
         for (line, answer) in older {
             text.push_str(line);
@@ -1925,6 +1978,21 @@ impl Conversation {
             text.push_str(answer);
             text.push_str("\n\n");
         }
+        Self::page_ask(&text)
+    }
+
+    /// The request that draws the oldest pieces together that are due, and where they stand.
+    fn draw_ask(&self) -> Option<(Ask, usize)> {
+        let page = self.summary.as_ref()?;
+        let at = page.due()?;
+        let lines = Page::lines(&page.pieces[at..at + DRAWN]);
+        Some((
+            Self::page_ask(&format!("The pieces to draw together:\n{lines}")),
+            at,
+        ))
+    }
+
+    fn page_ask(text: &str) -> Ask {
         Ask {
             messages: vec![
                 json!({"role": "system", "content": SUMMARY_SYSTEM.trim_end()}),
@@ -1935,22 +2003,39 @@ impl Conversation {
         }
     }
 
-    /// The day so far, in place of the first `older` exchanges.
-    pub fn swap(&mut self, summary: String, older: usize) {
+    /// A piece of the page in place of the first `older` exchanges.
+    pub fn swap(&mut self, text: String, older: usize) {
         let older = older.min(self.history.len());
         let gone: Vec<Entry> = self.history.drain(..older).collect();
-        let (first, last) = (gone.first(), gone.last());
-        let had = self.summary.take();
-        let from = had.as_ref().map(|page| page.from.clone());
-        self.summary = Some(Page {
-            text: summary,
-            from: from
-                .unwrap_or_else(|| first.map_or_else(String::new, |entry| entry.when.0.clone())),
-            until: last.map_or_else(
-                || had.map_or_else(String::new, |page| page.until),
-                |entry| entry.when.1.clone(),
-            ),
-        });
+        let (Some(first), Some(last)) = (gone.first(), gone.last()) else {
+            return;
+        };
+        let piece = PagePiece {
+            text,
+            from: first.when.0.clone(),
+            until: last.when.1.clone(),
+            drawn: 0,
+        };
+        self.summary.get_or_insert_default().pieces.push(piece);
+    }
+
+    /// One piece in place of the [`DRAWN`] from `at` on.
+    fn drawn(&mut self, text: String, at: usize) {
+        let Some(page) = self
+            .summary
+            .as_mut()
+            .filter(|page| at + DRAWN <= page.pieces.len())
+        else {
+            return;
+        };
+        let gone: Vec<PagePiece> = page.pieces.drain(at..at + DRAWN).collect();
+        let piece = PagePiece {
+            text,
+            from: gone[0].from.clone(),
+            until: gone[DRAWN - 1].until.clone(),
+            drawn: gone[0].drawn + 1,
+        };
+        page.pieces.insert(at, piece);
     }
 }
 
@@ -2258,8 +2343,17 @@ fn by_both_ends(words: &str) -> Option<String> {
 }
 
 struct Summarising {
-    older: usize,
+    takes: Takes,
     call: Call,
+}
+
+/// What a piece of the page stands for once it is written.
+#[derive(Clone, Copy)]
+enum Takes {
+    /// So many of the oldest exchanges.
+    Exchanges(usize),
+    /// The pieces from there on that are drawn together.
+    Pieces(usize),
 }
 
 /// What the skill question was last asked with: the facts that count for it, and the news it had heard of.
@@ -2304,8 +2398,8 @@ pub struct Stream {
     conversation: Conversation,
     running: Option<Running>,
     summarising: Option<Summarising>,
-    /// A summary come back, waiting for a quiet moment: its text and how many exchanges it holds.
-    ready: Option<(String, usize)>,
+    /// A summary come back, waiting for a quiet moment: its text and what it stands for.
+    ready: Option<(String, Takes)>,
     next_id: u64,
     /// This run's mark in every step's id.
     run: String,
@@ -3172,6 +3266,12 @@ impl Stream {
     pub fn marked(mut self, run: &str) -> Self {
         self.run = run.to_owned();
         self
+    }
+
+    /// In a test: as if all this had been.
+    #[cfg(test)]
+    pub(crate) fn with_conversation(&mut self, conversation: Conversation) {
+        self.conversation = conversation;
     }
 
     pub fn conversation(&self) -> &Conversation {
@@ -8468,42 +8568,59 @@ impl Stream {
         if let Some(summarising) = self.summarising.as_mut()
             && let Some(said) = summarising.call.taken()
         {
-            let older = summarising.older;
+            let takes = summarising.takes;
             self.summarising = None;
             match said.map(|text| text.trim().to_owned()) {
-                Ok(text) if !text.is_empty() => self.ready = Some((text, older)),
+                Ok(text) if !text.is_empty() => self.ready = Some((text, takes)),
                 // Failed or empty: tried again only once the history has grown, never each poll.
                 _ => self.summary_failed_at = Some(self.conversation.exchanges()),
             }
         }
-        if self.ready.is_some() && self.running.is_none() && !changed {
-            let (summary, older) = self.ready.take().expect("a summary is ready");
-            let until_us = (older.checked_sub(1))
-                .and_then(|last| self.conversation.history.get(last))
-                .map(|entry| entry.until_us);
-            let said = self.said_by_itself(older);
-            self.conversation.swap(summary, older);
-            self.conversation.said.extend(said);
-            (self.conversation.said).retain(|(at_us, ..)| at_us.saturating_add(SAID_US) > now_us);
-            if let Some(until_us) = until_us {
-                self.paged(until_us);
-            }
-            out.push(Out::Summarised(older));
-        }
-        if self.summarising.is_none()
-            && self.ready.is_none()
-            && self
-                .summary_failed_at
-                .is_none_or(|at| self.conversation.exchanges() > at)
-            && let older @ 1.. = self.go_on_the_page(now_us)
+        if self.running.is_none()
+            && !changed
+            && let Some((text, takes)) = self.ready.take()
         {
-            let ask = self.conversation.summary_ask(&self.history()[..older]);
-            self.summary_failed_at = None;
-            self.summarising = Some(Summarising {
-                older,
-                call: Call::start(&self.model, ask, SUMMARY_WITHIN),
-            });
+            match takes {
+                Takes::Exchanges(older) => {
+                    let until_us = (older.checked_sub(1))
+                        .and_then(|last| self.conversation.history.get(last))
+                        .map(|entry| entry.until_us);
+                    let said = self.said_by_itself(older);
+                    self.conversation.swap(text, older);
+                    if let Some(page) = &mut self.conversation.summary {
+                        page.said.extend(said);
+                        (page.said).retain(|(at_us, ..)| at_us.saturating_add(SAID_US) > now_us);
+                    }
+                    if let Some(until_us) = until_us {
+                        self.paged(until_us);
+                    }
+                    out.push(Out::Summarised(older));
+                }
+                Takes::Pieces(at) => self.conversation.drawn(text, at),
+            }
         }
+        let again = |at| self.conversation.exchanges() > at;
+        if self.summarising.is_some()
+            || self.ready.is_some()
+            || !self.summary_failed_at.is_none_or(again)
+        {
+            return;
+        }
+        let (ask, takes) = match self.go_on_the_page(now_us) {
+            0 => match self.conversation.draw_ask() {
+                Some((ask, at)) => (ask, Takes::Pieces(at)),
+                None => return,
+            },
+            older => {
+                let ask = self.conversation.summary_ask(&self.history()[..older]);
+                (ask, Takes::Exchanges(older))
+            }
+        };
+        self.summary_failed_at = None;
+        self.summarising = Some(Summarising {
+            takes,
+            call: Call::start(&self.model, ask, SUMMARY_WITHIN),
+        });
     }
 }
 

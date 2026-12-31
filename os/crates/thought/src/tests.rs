@@ -1283,26 +1283,67 @@ fn the_day_so_far_takes_the_place_of_the_older_exchanges() {
     let ask = conversation.ask(&told[2..], "now");
     assert_eq!(
         ask.messages[0]["content"],
-        "opening\n\nYour page of what was, from 23:50 on Monday to 23:51 on Monday:\nHe came in at nine."
+        "opening\n\nYour page of what was, oldest first:\n- 23:50 to 23:51 on Monday: He came in at nine."
     );
     assert_eq!(
         ask.messages[1]["content"],
         "Your time so far, oldest first:\nmoment 2\nmoment 3\nmoment 4"
     );
     assert_eq!(ask.messages[2]["content"], "moment 5");
-    // The next summary starts from this one.
+    // The next piece is written from its own moments, with the one before it to understand them by.
     assert!(
         conversation.summary_ask(&told[2..3]).messages[1]["content"]
             .as_str()
             .unwrap()
-            .starts_with("Your page of what was, from 23:50 on Monday to 23:51 on Monday:\nHe came in at nine.\n\nmoment 2")
+            .starts_with("Written already, what was just before:\n- 23:50 to 23:51 on Monday: He came in at nine.\n\nThe moments:\nmoment 2")
     );
-    // It goes on over midnight from where it began.
+    // It stays as it is, and the next one stands behind it.
     conversation.keep(Entry::new(6, "08:02 on Tuesday", "answer".into()), true);
     conversation.swap("He went to bed on Tuesday.".into(), 5);
     assert_eq!(
         conversation.ask(&[], "now").messages[0]["content"],
-        "opening\n\nYour page of what was, from 23:50 on Monday to 08:02 on Tuesday:\nHe went to bed on Tuesday."
+        "opening\n\nYour page of what was, oldest first:\n- 23:50 to 23:51 on Monday: He came in at nine.\n- 23:52 on Monday to 08:02 on Tuesday: He went to bed on Tuesday."
+    );
+}
+
+/// Nine pieces of the ten minutes: the oldest six are drawn together into one, once, and the other three stay word for word.
+#[tokio::test]
+async fn the_oldest_pieces_of_the_page_are_drawn_together_and_the_others_stay_as_they_are() {
+    let mut conversation = Conversation::new("opening".into());
+    let mut turns = vec![Turn::says(&["Six in one."])];
+    turns.extend((0..3).map(|_| Turn::says(&[RECORD])));
+    let model = Scripted::new(turns);
+    for n in 0..9 {
+        let when = format!("10:{n}0 on Monday");
+        conversation.keep(Entry::new(n, &when, format!("answer {n}")), true);
+        conversation.swap(format!("piece {n}"), 1);
+    }
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    stream.with_conversation(conversation);
+    let began = Instant::now();
+    let drawn = |stream: &Stream| stream.conversation().summary().unwrap().lines().count() == 4;
+    while !drawn(&stream) && began.elapsed() < Duration::from_secs(3) {
+        stream.poll(2, &awake(), Fresh::default());
+        tokio::time::sleep(Duration::from_millis(2)).await;
+    }
+    let system = stream.conversation().ask(&[], "now").messages[0]["content"].clone();
+    assert_eq!(
+        system,
+        "opening\n\nYour page of what was, oldest first:\n- 10:00 to 10:50 on Monday: Six in one.\n- 10:60 to 10:60: piece 6\n- 10:70 to 10:70: piece 7\n- 10:80 to 10:80: piece 8"
+    );
+    let asked = model.asked();
+    let ask = asked
+        .iter()
+        .find(|ask| !ask.system.starts_with("opening"))
+        .unwrap();
+    assert!(
+        ask.words
+            .starts_with("The pieces to draw together:\n- 10:00 to 10:00 on Monday: piece 0\n")
+    );
+    assert!(
+        ask.words.contains("piece 5") && !ask.words.contains("piece 6"),
+        "{}",
+        ask.words
     );
 }
 
@@ -1423,7 +1464,7 @@ async fn a_long_history_is_summarised_and_swapped_in_between_two_steps() {
     assert_eq!(said.last(), Some(&Out::Summarised(steps - KEEP_EXCHANGES)));
     assert_eq!(
         stream.conversation().summary(),
-        Some("He worked all morning.")
+        Some("He worked all morning.".to_owned())
     );
     assert_eq!(stream.conversation().exchanges(), KEEP_EXCHANGES + 1);
     // The next step is asked with the day so far and the entries after it. (Five long ones are still
@@ -1435,7 +1476,7 @@ async fn a_long_history_is_summarised_and_swapped_in_between_two_steps() {
         .rfind(|ask| ask.system.starts_with("opening"))
         .unwrap();
     assert!(last.system.ends_with(
-        "Your page of what was, from 09:32 on Tuesday to 09:32 on Tuesday:\nHe worked all morning."
+        "Your page of what was, oldest first:\n- 09:32 to 09:32 on Tuesday: He worked all morning."
     ));
     let past = last.messages[1]["content"].as_str().unwrap();
     assert_eq!(past.matches("At 09:32").count(), KEEP_EXCHANGES, "{past}");
@@ -1484,7 +1525,7 @@ async fn the_last_ten_minutes_are_told_whole_and_what_was_before_them_by_its_pag
     assert!(out.contains(&Out::Summarised(4)), "{out:?}");
     assert_eq!(
         stream.conversation().summary(),
-        Some("He worked all morning.")
+        Some("He worked all morning.".to_owned())
     );
     let asked = model.asked();
     let page = asked.iter().find(|ask| !ask.system.starts_with("opening"));
