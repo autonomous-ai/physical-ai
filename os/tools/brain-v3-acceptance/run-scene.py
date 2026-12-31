@@ -886,6 +886,12 @@ def run(arguments):
         if os.path.isfile(os.path.join(folder, "made.asked.json")):
             script += ["--asked-script", os.path.join(folder, "made.asked.json")]
         say(f"{scene}: number {arguments.seed}")
+    if arguments.without:
+        scene_file = without(scene_file, arguments.without, folder)
+        say(f"{scene}: {arguments.without} is gone from {GONE_FROM_S} s on")
+    if arguments.hangs:
+        scene_file = without(scene_file, arguments.hangs, folder, "hang")
+        say(f"{scene}: {arguments.hangs} hangs from {GONE_FROM_S} s on")
     if spec.get("installs"):
         install_skills(folder)
     if spec.get("pages"):
@@ -960,6 +966,27 @@ def run(arguments):
         pids.stop_all()
     loads.append(os.getloadavg()[0])
     return check(arguments, scene, folder, recording, speed, load_note(loads, os.cpu_count() or 1))
+
+
+# Somebody sits there and the lamp has settled; as long as a scene can say it, and longer than the scenes this is for.
+GONE_FROM_S, GONE_S = 10, 250
+
+
+def without(scene_file, program, folder, how="restart"):
+    """The scene with one program gone, or hanging (`hang`: it is there and says nothing), for what must go on without it: a slide, a stop, a hand, a mute.
+    The same checks judge it."""
+    with open(scene_file) as its:
+        lines = its.read().splitlines()
+    seconds = lambda line: sum(float(part) * 60 ** at for at, part in enumerate(reversed(line.split()[0].split(":"))))
+    after = next((at for at, line in enumerate(lines) if line.strip() and not line.startswith("#") and seconds(line) > GONE_FROM_S), len(lines))
+    last = max((seconds(line) for line in lines if line.strip() and not line.startswith("#")), default=0)
+    if last > GONE_FROM_S + GONE_S:
+        raise Failed(f"the scene lasts {last:g} s, and {program} would be back at {GONE_FROM_S + GONE_S}")
+    lines.insert(after, f"0:{GONE_FROM_S} {how} {program} {GONE_S}")
+    path = os.path.join(folder, "without.scene")
+    with open(path, "w") as out:
+        out.write("\n".join(lines) + "\n")
+    return path
 
 
 def play_and_cut(arguments, before, command, pids, environment, folder):
@@ -1127,6 +1154,8 @@ def main(argv):
     parser.add_argument("--bin", help="the built programs (default: the workspace's target/release)")
     parser.add_argument("--no-build", action="store_true", help="take the programs already built there")
     parser.add_argument("--seed", default="1", help="which one of a made scene (made-scene.py)")
+    parser.add_argument("--without", metavar="PROGRAM", help="this program gone from the tenth second on, as pai-world")
+    parser.add_argument("--hangs", metavar="PROGRAM", help="this program hangs from the tenth second on: it is there and says nothing")
     parser.add_argument("--lamp-speaks", action="store_true",
                         help="pai-speak itself says the lamp's lines, not the stand-in voice (crates/sim/src/lamp_speaks.rs); at real time")
     parser.add_argument("--film", action="store_true",
