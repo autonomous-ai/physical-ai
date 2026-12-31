@@ -870,6 +870,7 @@ async fn all_a_program_gets(line: Value, answers: bool, real: bool) -> Vec<(Stri
     say(HearingTurn::TOPIC, turn("speaking"));
     let mut over = turn("ended");
     over["words"] = heard.get("words").is_some().into();
+    over["faint"] = true.into();
     say(HearingTurn::TOPIC, over.clone());
     say("hear2/turn", over);
     say(HearingLine::TOPIC, heard);
@@ -1030,6 +1031,9 @@ async fn all_a_program_gets(line: Value, answers: bool, real: bool) -> Vec<(Stri
             payload["since_us"] = json!(0);
         }
         all.push((topics[subscription as usize - 1].to_owned(), payload));
+    }
+    for (on, told) in &all {
+        assert!(told.get("faint").is_none(), "it stays on the lamp: {on}");
     }
     // Each topic by itself: between two topics there is no order.
     all.sort_by(|a, b| a.0.cmp(&b.0));

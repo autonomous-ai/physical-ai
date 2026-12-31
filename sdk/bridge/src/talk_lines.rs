@@ -69,11 +69,12 @@ const SAID_BY: &[pai_bus::Writer] = &[
 ];
 /// The fields that say of a line whether it had words, or of what the lamp says whether it answers
 /// one: no program is told them. A hold names no line either. `hear2/turn` is the hearing part's while
-/// it runs beside the old voice.
+/// it runs beside the old voice: its `faint` stays on the lamp as `hearing/turn`'s does (`pai_msgs::FIELDS_STAY_ON_THE_LAMP`).
 /// An object left with nothing in it goes too: that it is there would say the same.
 const NOT_TOLD: &[(&str, &str)] = &[
     (HearingTurn::TOPIC, "words"),
     ("hear2/turn", "words"),
+    ("hear2/turn", "faint"),
     ("voice/stt", "used"),
     (VoiceState::TOPIC, "remark"),
     (VoiceState::TOPIC, "holds"),

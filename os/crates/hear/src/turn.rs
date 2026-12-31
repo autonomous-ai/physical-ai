@@ -21,6 +21,8 @@ pub const BLOCK_US: u64 = 10_000;
 pub(crate) const LEAD: usize = 30;
 /// Speech blocks that begin a line.
 const BEGINS: u32 = 6;
+/// For so long after its last sound the lamp may still be heard, as `pai-voice`'s `clear_after_blocks`.
+pub(crate) const AUDIBLE_US: u64 = 30 * BLOCK_US;
 
 /// Quiet blocks after which Smart Turn is asked.
 const ASKED_AT: u16 = 20;
@@ -46,6 +48,19 @@ const LONGEST: usize = 12_000 * BLOCK;
 /// gap between two doesn't begin the count again.
 fn speaks(said: impl Iterator<Item = Said>) -> bool {
     said.filter(|said| said.older).count() as u32 >= BEGINS
+}
+
+/// Whether it would begin a line by `pai-voice`'s rule too, where soft speech counts only in the last `silent` blocks,
+/// those heard with the lamp silent. A line that begins without that is [faint](Turn::faint) until it is surely somebody
+/// (#13224).
+fn speaks_over_the_lamp(
+    said: impl DoubleEndedIterator<Item = Said> + Clone,
+    silent: usize,
+) -> bool {
+    let soft = said.clone().rev().take(silent);
+    let speech = soft.filter(|said| said.older).count();
+    let sure = said.rev().take_while(|said| said.sure).count();
+    speech.max(sure) as u32 >= BEGINS
 }
 
 /// What a block of sound changed.
@@ -138,6 +153,14 @@ pub struct Turn {
     judged: Option<u64>,
     utterance: u64,
     generation: u64,
+    /// Whether the next block is heard with the lamp audible ([`Turn::lamp_audible`]).
+    audible: bool,
+    /// Blocks heard with the lamp silent, up to the newest.
+    silent: usize,
+    /// Of the newest line: it began while the lamp was audible, and nothing in it is surely somebody yet.
+    faint: bool,
+    /// Blocks in a row, up to the newest, that are surely speech. Counted while a line is open.
+    sure: u32,
 }
 
 impl Turn {
@@ -151,7 +174,24 @@ impl Turn {
             judged: None,
             utterance: 0,
             generation: 0,
+            audible: false,
+            silent: LEAD,
+            faint: false,
+            sure: 0,
         }
+    }
+
+    /// Whether the next block is heard with the lamp audible: its sound may still reach the microphone, or the voice
+    /// has an answer in hand, sounding or standing still. Only for the next block; unsaid, it was silent.
+    pub fn lamp_audible(&mut self, audible: bool) {
+        self.audible = audible;
+    }
+
+    /// Whether the newest line began while the lamp was audible, and so far nothing in it is as sure to be a person as
+    /// [`BEGINS`] blocks in a row scored [`SURE`]: it may be what is left of the lamp's voice (contract 0.616). The line is
+    /// a line like any; whoever stands still for one can wait for its words.
+    pub fn faint(&self) -> bool {
+        self.faint
     }
 
     /// Whether a line is open.
@@ -353,6 +393,8 @@ impl Turn {
         open.speaks.drain(..first);
         open.sound.clone_from(&over.sound);
         open.from_us = over.at_us;
+        // Somebody else: nobody waits for words to know that.
+        self.faint = false;
         open.speech = u16::try_from(speech).unwrap_or(u16::MAX);
         open.asked = Asked::Nobody;
         // What was asked of the pause was of both.
@@ -374,8 +416,13 @@ impl Turn {
     }
 
     fn said(&mut self, at_us: u64, block: &[i16; BLOCK], said: Said) -> Step {
+        self.silent = if std::mem::take(&mut self.audible) {
+            0
+        } else {
+            (self.silent + 1).min(LEAD)
+        };
         if self.open.is_some() {
-            self.goes(at_us, block, said.goes_on)
+            self.goes(at_us, block, said)
         } else {
             self.waits(at_us, block, said)
         }
@@ -390,6 +437,8 @@ impl Turn {
         if !speaks(said.clone()) {
             return Step::Quiet;
         }
+        self.faint = !speaks_over_the_lamp(said.clone(), self.silent);
+        self.sure = said.clone().rev().take_while(|said| said.sure).count() as u32;
         let speaks: Vec<bool> = said.map(|said| said.older).collect();
         let speech = speaks.iter().filter(|speaks| **speaks).count();
         self.utterance += 1;
@@ -418,11 +467,14 @@ impl Turn {
         }
     }
 
-    fn goes(&mut self, at_us: u64, block: &[i16; BLOCK], speaks: bool) -> Step {
+    fn goes(&mut self, at_us: u64, block: &[i16; BLOCK], said: Said) -> Step {
         let Some(open) = self.open.as_mut() else {
             return Step::Quiet;
         };
         open.sound.extend_from_slice(block);
+        self.sure = if said.sure { self.sure + 1 } else { 0 };
+        self.faint &= self.sure < BEGINS;
+        let speaks = said.goes_on;
         open.speaks.push(speaks);
         while let Some(outcome) = self.judge.poll() {
             if open.judged == Judged::Asked(outcome.token) {
@@ -563,9 +615,11 @@ mod tests {
         fn hears(&mut self, blocks: usize, score: f32) -> Vec<(usize, Step)> {
             let mut steps = Vec::new();
             for block in 1..=blocks {
-                let step =
-                    self.turn
-                        .said(self.at * BLOCK_US, &[1; BLOCK], Said::by_all(score >= 0.35));
+                let said = Said {
+                    sure: score >= 0.8,
+                    ..Said::by_all(score >= 0.35)
+                };
+                let step = self.turn.said(self.at * BLOCK_US, &[1; BLOCK], said);
                 self.at += 1;
                 if !matches!(step, Step::Quiet | Step::Goes) {
                     steps.push((block, step));
@@ -732,6 +786,51 @@ mod tests {
             assert_eq!(alone.turn.open(), spoke > 0, "{gap}");
             assert_eq!((spoken(0, 100), spoken(300, 400)), (100, 0));
         }
+    }
+
+    /// Over the lamp's voice, or with an answer in hand, soft speech still begins a line, and the line is faint until 60 ms
+    /// in a row in it are surely speech. A sure one isn't, nor a soft one once the lamp has been silent for as long as it
+    /// takes (#13224).
+    #[test]
+    fn a_line_begun_softly_over_the_lamps_voice_is_faint() {
+        let audible = |heard: &mut Heard, blocks: usize, score: f32| {
+            (0..blocks)
+                .flat_map(|_| {
+                    heard.turn.lamp_audible(true);
+                    heard.hears(1, score)
+                })
+                .collect::<Vec<_>>()
+        };
+        // Soft over its voice: a line as ever, and faint until they speak up.
+        let mut soft = Heard::new(None);
+        assert!(matches!(
+            audible(&mut soft, 6, 0.5)[..],
+            [(1, Step::Began { .. })]
+        ));
+        assert!(soft.turn.faint());
+        for _ in 0..3 {
+            audible(&mut soft, 5, 0.9);
+            audible(&mut soft, 1, 0.5);
+        }
+        assert!(soft.turn.faint(), "never 60 ms in a row");
+        audible(&mut soft, 5, 0.9);
+        assert!(soft.turn.faint());
+        audible(&mut soft, 1, 0.9);
+        assert!(!soft.turn.faint(), "they spoke up");
+        audible(&mut soft, 3, 0.4);
+        assert!(!soft.turn.faint(), "and it stays so");
+        // Sure speech over its voice, a person's or a "stop".
+        let mut sure = Heard::new(None);
+        audible(&mut sure, 6, 0.9);
+        assert!(sure.turn.open() && !sure.turn.faint());
+        // The same soft sound with the lamp silent, from the first or once it has been.
+        let mut alone = Heard::new(None);
+        alone.hears(6, 0.5);
+        assert!(alone.turn.open() && !alone.turn.faint());
+        let mut after = Heard::new(None);
+        audible(&mut after, 1, 0.0);
+        after.hears(6, 0.5);
+        assert!(after.turn.open() && !after.turn.faint());
     }
 
     /// A knock begins the line, the mind holds it open, and the voice comes three seconds later.
