@@ -71,6 +71,7 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 | `light/request` | event | `pai-light` |
 | `policy/decisions` | event | – |
 | `reports/request` | – | `pai-cloud` |
+| `world/missed` | event | `pai-world` |
 
 ## Services and actions
 
