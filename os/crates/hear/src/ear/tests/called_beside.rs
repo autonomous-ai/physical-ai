@@ -2,6 +2,7 @@
 //! mind's answers.
 use super::*;
 use pai_msgs::NameHeard;
+use std::sync::atomic::AtomicUsize;
 
 pub const RADIO: u8 = 3;
 pub const CALLER: u8 = 4;
@@ -25,7 +26,8 @@ pub struct WithRadio {
 }
 
 /// Tells the voices of this test apart, by the sound in the middle of what it is asked about.
-fn knows_the_voices(bus: &Bus) {
+/// Gives how many pieces of open lines it was asked about.
+fn knows_the_voices(bus: &Bus) -> Arc<AtomicUsize> {
     let caller = Caller {
         pid: 1,
         uid: 0,
@@ -35,12 +37,17 @@ fn knows_the_voices(bus: &Bus) {
     let (service, of) = (WhoseVoice::SERVICE, WhoseVoice::TYPE);
     let knows = Server::bind_private_for_test(bus, service, of, "test", allowed, caller);
     let mut knows = knows.unwrap();
+    let pieces = Arc::new(AtomicUsize::new(0));
+    let asked = Arc::clone(&pieces);
     thread::spawn(move || {
         let mut later = Vec::new();
         while let Ok(request) = knows.recv(Duration::from_millis(20)) {
             let Some(mut request) = request else { continue };
             let sound = request.attachment(1 << 20).unwrap().unwrap();
             let of = request.body["of"].clone();
+            if of.as_str().is_some_and(|of| of.contains('/')) {
+                asked.fetch_add(1, Ordering::Relaxed);
+            }
             let mut beside = std::mem::take(&mut later);
             let said = sound[sound.len() / 2];
             let (voice, others) = match said {
@@ -60,6 +67,7 @@ fn knows_the_voices(bus: &Bus) {
             }
         }
     });
+    pieces
 }
 
 /// How many of each word, in their order: "news 8 call 6".
@@ -398,11 +406,12 @@ fn who_called_the_lamp_has_finished_though_a_radio_talks_on() {
     assert!(!second.words_before_name);
 }
 
-/// That somebody else began the line is told once the caller's voice is known. Whose the newest words are is asked of nobody.
+/// That somebody else began the line is told once the caller's voice is known. Whose the newest words are is told to nobody, and asked all the
+/// same: a voice gets its number by its second piece (nine on #13392, 1 Jan: 85 to 99 of 100 first lines have one, and 4 without).
 #[test]
 fn another_voice_before_the_call_is_told_and_none_behind_it() {
     let mut with = WithRadio::new("beside-voices");
-    knows_the_voices(&with.bus);
+    let pieces = knows_the_voices(&with.bus);
     with.speaks(RADIO, 4_000);
     with.calls(CALLER, 4_000);
     loop {
@@ -411,7 +420,8 @@ fn another_voice_before_the_call_is_told_and_none_behind_it() {
         let name = asked.name_in_line.unwrap();
         assert_eq!((name.after_other, name.after_words), (None, None));
         assert!(!asked.another_voice);
-        if words.ends_with("news") && name.before_other == Some(true) {
+        let asked_of_the_newest = pieces.load(Ordering::Relaxed) > 1;
+        if words.ends_with("news") && name.before_other == Some(true) && asked_of_the_newest {
             break;
         }
         with.says(&asked, Finished::No, None);
