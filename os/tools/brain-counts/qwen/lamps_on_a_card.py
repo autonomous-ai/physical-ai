@@ -12,7 +12,7 @@ Counted by what stands beside it: which questions are ours by `calls_an_hour.py`
 
 - **Read anew, three ways:** *a lamp's own text is kept:* the letters behind the longest beginning that a question shares with any of the same lamp's in the 120 s before (`--remembers`), all kinds. *Only what all lamps have alike is kept:* the letters behind the program's own words at its front, as the record says where each piece came from (contract 0.603; a look's and a face's first message, where it never changed). *Nothing kept:* the whole text.
   With 100 lamps on a card it's the middle one to reckon with (Reviewer 6, 8260917351). A record from before 0.603 doesn't say it: such a question is taken as read whole, and counted.
-- **Written:** the server's own count, thinking aloud too; the record doesn't have that part. **A replay writes nothing:** each question gets what one of its kind wrote in the real hour on the average, and the table says "reckoned". So a head that asks seldom and thinks longer each time looks too good there. **What a replay never asks, looks and faces and `pai-mind`'s own, stands beside it as the real hour had it,** and its row says so; a head with looks of its own is counted by them.
+- **Written:** the server's own count, thinking aloud too; the record doesn't have that part. **A replay writes nothing:** each question gets what one of its kind wrote in the real hour on the average, and the table says "reckoned". So a head that asks seldom and thinks longer each time looks too good there. **What a replay never asks, looks, faces, `pai-mind`'s own, or skill questions where the recording can't play them, stands beside it as the real hour had it,** and its row says so; a head with some of its own is counted by them. A replay's record names no pictures: a kind that has none there gets the real hour's, on the average. Questions given up count with nothing written in the real hour, so a replay gets the average over these too.
 - **The seconds:** tokens written / WRITES + tokens read anew / READS. 3.7 letters a token. A thought's first picture 475 tokens and each other 80 (Backend, 8246744690: 122,000 for an hour's 1,076; so reckoned, it's 123,000).
 - **Lamps:** 3,600 s x `--share` / the seconds of an hour. 0.7 is what Backend would plan with (8259980277).
 - **A card:** an instance is two cards (Backend, 8261184551), so one writes 350 and reads 9,000 tokens a second, half of what an instance did on 31 December. *The reading is from one pair of questions; give the measured one by `--card`.*
@@ -28,7 +28,7 @@ import same_beginning  # noqa: E402
 import written_by_kind  # noqa: E402
 
 LETTERS, BIG, SMALL, HEARD_MS, HOLE = 3.7, 475, 80, 10_000, 3
-CARDS = [("one of today's", 350.0, 9_000.0)]
+CARDS = [("a card of ours, 1 January", 900.0, 11_000.0)]
 A_PLACE, OURS, KEPT = "a place", "ours", ("anew", "unlike", "letters")
 MOMENTS = ("somebody near", "in view or heard", "nobody", "not known")
 KINDS = {"look": "what it sees", "fits": "whether a skill fits", "face": "how somebody seems"}
@@ -199,9 +199,11 @@ def reckoned(record, hour, minutes, seconds):
         its = hour["kinds"].get(kind)
         if not its:
             none[kind] += 1
-        out.append(Q(at, kind, letters, anew, unlike, pictures, its["written each"] if its else 0, 0, False, where(seconds, at)))
+        out.append(Q(at, kind, letters, anew, unlike, pictures, its["written"] / its["n"] if its else 0, 0, False, where(seconds, at)))
     asked = {one.kind for one in record}
-    beside = [kind for kind, its in hour["kinds"].items() if kind not in asked and (kind in (KINDS["look"], KINDS["face"]) or not its["in the record"])]
+    shown = {one.kind for one in record if one.pictures}
+    out = [q if q.kind in shown or q.kind not in hour["kinds"] else q._replace(pictures=hour["kinds"][q.kind]["pictures"] / hour["kinds"][q.kind]["n"]) for q in out]
+    beside = [kind for kind in hour["kinds"] if kind not in asked]
     for kind in beside:
         its = hour["kinds"][kind]
         if "by moment" not in its:
@@ -306,7 +308,7 @@ def show(questions, minutes, cards, share, seconds=None, beside=(), none=None, m
     return lamps
 
 
-SHORT = {"look": KINDS["look"], "skill": KINDS["fits"], "face": KINDS["face"], "thought": "a thought"}
+SHORT = {"look": KINDS["look"], "skill": KINDS["fits"], "face": KINDS["face"], "thought": "a thought", "place": "where a thing is", "page": "the day so far"}
 
 
 def were_it(questions, minutes, wanted):
@@ -393,7 +395,7 @@ def test():
         # The same record as a replay: each kind gets its real mean, and pai-mind's stands beside it as it was.
         hour = json.loads(json.dumps(hour_of(questions, 1, record)))
         again, unknown, beside = reckoned(record, hour, 1, seconds)
-        assert not unknown and beside == ["whose words they are"] and again[-1][2:] == (370, 370, 370, 950, 70, 0, False, MOMENTS[0]) and sum(q.written for q in again) == 140 * 2 + 700 * 2 + 70, (beside, again)
+        assert not unknown and beside == ["whose words they are"] and again[-1][2:] == (370, 370, 370, 950, 70, 0, False, MOMENTS[0]) and abs(sum(q.written for q in again) - (140 * 2 / 3 * 2 + 700 * 2 + 70)) < 1e-9, (beside, again)
         # Two looks of the real hour stand beside a replay that asks none, where they were, and cost what they cost; a head with one of its own is counted by that one.
         looks = [Q(1002, KINDS["look"], 1300, 30, 1300, 160, 130, 0, False, MOMENTS[0]), Q(1050, KINDS["look"], 1300, 40, 1300, 160, 132, 0, False, MOMENTS[2])]
         with_looks = json.loads(json.dumps(hour_of(questions + looks, 1, record + [R(1002, KINDS["look"], 1300, 30, 1300, 160, None)])))
@@ -401,11 +403,14 @@ def test():
         assert beside == [KINDS["look"], "whose words they are"] and [q.where for q in borrowed if q.kind == KINDS["look"]] == [MOMENTS[0], MOMENTS[2]]
         for kept in KEPT:
             assert abs(cost(borrowed, 700, 17500, kept) - cost(again, 700, 17500, kept) - cost(looks, 700, 17500, kept)) < 1e-9
+        # A replay whose record names no picture has the real hour's; one with no skill question at all has the real hour's beside it.
+        blind, _, beside = reckoned([one._replace(pictures=0) for one in record if one.kind == "a thought"], hour, 1, seconds)
+        assert abs(sum(q.pictures for q in blind if q.kind == "a thought") - 475 * 2 / 3) < 1e-9 and "whether a skill fits" in beside
         own, _, beside = reckoned(record + [R(1002, KINDS["look"], 1300, 30, 1300, 160, None)], with_looks, 1, seconds)
         assert beside == ["whose words they are"] and sum(q.kind == KINDS["look"] for q in own) == 1
         # Half the questions, half the writing; one that no real hour had is named.
         fewer, _, _ = reckoned(record[:2], hour, 1, seconds)
-        assert sum(q.written for q in fewer) == 840 + 70 and reckoned([R(1001, "another", 9, 9, 9, 0, None)], hour, 1, {})[1] == {"another": 1}
+        assert abs(sum(q.written for q in fewer) - (140 * 2 / 3 + 700 + 70)) < 1e-9 and reckoned([R(1001, "another", 9, 9, 9, 0, None)], hour, 1, {})[1] == {"another": 1}
         with open(folder + "/hour.jsonl", "w") as file:
             file.write(json.dumps({"s": 1, "kind": "skills", "letters_in": 740, "same_as_the_last_of_its_kind": 300, "seconds_since_that": 5, "pictures": 0, "letters_out": 37}) + "\n")
             file.write(json.dumps({"s": 2, "kind": "mind: x", "letters_in": 740, "same_as_an_earlier_one": 700, "same_as_the_last_of_its_kind": 0, "tokens_out": 5}) + "\n")
