@@ -175,7 +175,7 @@ pai-mind	setup/character	open	who the lamp is, out of `me`
 pai-mind	setup/language	open	who the lamp is, out of `me`
 pai-mind	setup/place	open	who the lamp is, out of `me`
 pai-mind	setup/voice	open	who the lamp is, out of `me`
-pai-mind	skills/changed	beside	what the lamp can do: the list stays with whoever keeps it
+pai-mind	skills/changed	kept	the way back for its skills, while the world is silent or hasn't named them yet: else they come from `can` and `signals.now.skills` (Builder 3)
 pai-mind	skills/events	beside	what the lamp can do: the list stays with whoever keeps it
 pai-mind	speaker/played	kept	which of its own words sounded in just this stretch of sound: worked out by the samples played (Builder 3)
 pai-mind	speaker/volume	open	a fact: to be taken from `world/state`
