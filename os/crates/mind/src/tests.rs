@@ -2529,6 +2529,7 @@ fn the_talker_is_not_told_the_signals_the_list_or_its_motors() {
         with["signals"] = json!({"mind": {"at_us": 9, "thinking": true, "since_us": 3}});
         with["happened"] = json!({"n": 1, "entries": []});
         with["parts"] = json!({"run_us": 4, "forgot_us": 4, "n": {"room": 3, "me": 1}});
+        with["unknown"] = json!(["people_in_view", "muted"]);
         with["focus"]["line"] = json!("line-7");
         with["self"]["motors"] = json!({"folds_at_c": 69, "motors": [{"name": "elbow"}]});
         let told = |world: &Value| prompt(&library::todays(), Some(world), None, &[]);
