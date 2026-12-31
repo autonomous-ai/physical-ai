@@ -30,7 +30,7 @@ rest: not the same, by a world/state 4 ms old`). *Thế giới*: chỉ nó quy�
 |---|---|
 | giọng nói đang làm gì | thế giới; nguồn cũ chỉ khi thế giới im lặng |
 | có bao nhiêu khuôn mặt trong khung nhìn | nguồn cũ, thế giới bên cạnh |
-| có lời gọi thức dậy đã đến giờ | nguồn cũ, thế giới bên cạnh |
+| có lời gọi thức dậy đã đến giờ | thế giới; nguồn cũ chỉ khi thế giới im lặng |
 | bàn, khi đang nghỉ | nguồn cũ, thế giới bên cạnh |
 | ánh sáng do người đặt | thế giới; nguồn cũ chỉ khi thế giới im lặng |
 | vì sao thân đèn không cử động được | nguồn cũ, thế giới bên cạnh |
