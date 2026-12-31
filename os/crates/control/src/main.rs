@@ -306,21 +306,21 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
         None => None,
     };
     // The owner's language for the welcome's and the hello's `lamp`, from
-    // setup's kept `setup/language` (#10709's A41); with no bus, English.
+    // setup's (#10709's A41); with no bus, English.
+    // Who the lamp is, its language and its voice, from `world/state`'s part of it (contract 0.593).
+    let me = bus.as_ref().and_then(|bus| {
+        let log = |line: &str| eprintln!("pai-control: {line}");
+        pai_ipc::world_parts::Me::beside(bus, "control_me", "control", &[], log)
+            .map_err(|error| eprintln!("pai-control: who it is, by the world: {error}"))
+            .map(Arc::new)
+            .ok()
+    });
     if let Some(bus) = &bus {
-        door = door.with_language_bus(bus.clone());
+        door = door.with_language_bus(bus.clone(), me.clone());
         // A skill push kept for the manage helper, said on
         // `skills/push_kept` (#10709).
         door = door.with_push_bus(bus.clone());
     }
-    // Both settings that are told here by the world too (contract 0.593), beside their own topics for one build: they still decide.
-    let _me = bus.as_ref().map(|bus| {
-        use pai_ipc::world_parts::{Me, Setting};
-        const BESIDE: &[Setting] = &[Setting::Language, Setting::Voice];
-        let log = |line: &str| eprintln!("pai-control: {line}");
-        Me::beside(bus, "control_me", "control", BESIDE, log)
-            .map_err(|error| eprintln!("pai-control: who it is, by the world: {error}"))
-    });
     let watch = Arc::new(Mutex::new(pai_control::watch::Watch::new()));
     let watching = watch.clone();
     // The camera from `camera/image` (#10152), only where the bus can say
@@ -505,7 +505,7 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
     // `tool.call`, asked of the robot's own programs, only with a bus.
     let tools = bus
         .as_ref()
-        .map(|bus| pai_control::tools::Tools::new(bus, &state))
+        .map(|bus| pai_control::tools::Tools::new(bus, &state, me))
         .transpose()
         .map_err(|error| format!("the work on the bus: {error}"))?;
     if let Some(tools) = &tools {
