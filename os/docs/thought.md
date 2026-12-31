@@ -904,6 +904,9 @@ the day.
   there, so what came to an empty desk is new, and goes once they have left and somebody else is there. After nobody was here (`here`, not an empty picture, as while the head is turned away) whoever comes may be somebody else:
   only one it knows again by face or memory keeps the older picture, and by a body alone, before or after, nobody is (`Describer::in_view`). *That one is known again will seldom be seen:* of 825 first looks
   after an empty room 814 had a body alone (29 December). Somebody is back only once the world says so, as a faint body comes and goes in an empty room.
+- **The desk stays, whoever sits at it (1 January).** Beside its last picture each place keeps the last one with nobody in it (`Place::by_itself`: nobody by any sense nor by the look, and nothing that moved). When a picture goes because
+  somebody else is there now, that one takes its place: the look is asked who came and what has been put there, and doesn't describe the desk as if it had never seen it. *Before, 98 of 294 looks at a place "never seen" were at just the stand it had looked from (core-loop-m2 on #13392).*
+  No picture of one goes out beside another's by it. *Two limits:* somebody whom neither a sense nor the look noticed may be in it; and a thing that came with the first one and is there still is found once more beside it. Has it never seen the place without anybody, all is as before.
 - **Whose picture may go out beside whose (changed on 30 December, for the test lamp alone).** Until then the lamp promised: *a picture of you is never sent
   to its model beside a picture of somebody else.* **Now: if somebody takes your place without the lamp seeing the seat empty, your last picture may be laid beside
   theirs, unless its eyes are sure that it's somebody else.** They are sure where it knows both of you by name, or where the prints of both faces say so (`unlike` in
