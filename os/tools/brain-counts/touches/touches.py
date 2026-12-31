@@ -6,7 +6,7 @@ For `pai-controls` (what the hand was) and `pai-gate` (what came of it). No mode
     python3 -B -I touches.py --lines A=07:10:05,B=07:11:40,...,end=07:22:00 --day YYYY-MM-DD FILE_OR_FOLDER...
     python3 -B -I touches.py --test
 
-FILE: `bus.jsonl` ({"t", "at", "b"} a line) or `pai-bus record`/`record-all` ({"header", "payload_b64"}), packed or not.
+FILE: `bus.jsonl` ({"t", "at", "b"} a line) or `pai-bus record`/`record-all` ({"header", "payload_b64"}), packed or not (gzip, xz).
 SHEET, one line a touch, in the order they were made: {"n": 1, "at_s": 20, "hand": "tap", "while": "quiet"}. `at_s` is what the sheet asks for, from its first touch
 on: nobody has to be on time, the hands are taken in their order and by the time between them. A touch that wasn't made after all: "made": false.
 - hand: tap, pat (several taps), pet (a hand that moves on the head), rest (1 to 2 s), hold (over 3 s), press, press_long (2 to 4 s, never 5: that turns it off), slide_shut, slide_open
@@ -23,7 +23,7 @@ letting go*, what it was saying not taken up again before the next hand, and awa
 Says it something else before the next hand, that is printed with its seconds and not judged: it may be the answer to whoever asked for the next story.
 A hand the lamp felt that is on no line of the sheet is a row of its own, `felt, not on the sheet`: it may be the lamp's fault or the toucher's, and is read by eye.
 **Bar, before any run:** 9 in 10 of a kind right, and a kind with fewer than ten occasions has no verdict. It prints kinds, counts and times: no word, name or id."""
-import argparse, base64, collections, datetime, glob, gzip, json, os, re, statistics, sys  # noqa: E401
+import argparse, base64, collections, datetime, glob, gzip, json, lzma, os, re, statistics, sys  # noqa: E401
 
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 TOPICS = ("controls/touch", "controls/touch_ended", "controls/pet", "gate/muted", "gate/senses", "act/request", "speaker/played")
@@ -42,14 +42,30 @@ HOLDS_S = 3.0         # `HEAD_SLEEP_US`: of D's two hands the one that stays thi
 TOPIC = re.compile(r'"(?:t|topic)"\s*:\s*"([^"]+)"')
 
 
+def opened(path):
+    """`path`'s lines, however it is packed, told by what is in it and not by its name. One packed in a way that isn't known here is said: read as plain
+    text it would be an empty hour, and an empty hour looks like a lamp that did nothing."""
+    with open(path, "rb") as plain:
+        first = plain.read(6)
+    way = gzip.open if first[:2] == b"\x1f\x8b" else lzma.open if first == b"\xfd7zXZ\x00" else open
+    if way is open and first and first[:1] not in b"{[ \t\r\n":
+        raise ValueError(f"{path}: packed in a way this doesn't know; unpack it first")
+    return way(path, "rt", encoding="utf-8", errors="replace")
+
+
 def rows_of(paths):
     """[(wall s, topic, body)] of the wanted topics, in order, and how many lines couldn't be read."""
     files = [f for p in paths for f in (sorted(glob.glob(os.path.join(p, "**"), recursive=True)) if os.path.isdir(p) else [p]) if os.path.isfile(f)]
     out, bad = [], 0
     for file in files:
-        with open(file, "rb") as plain:
-            packed = plain.read(2) == b"\x1f\x8b"
-        with (gzip.open if packed else open)(file, "rt", errors="replace") as lines:
+        try:
+            lines = opened(file)
+        except ValueError as why:
+            if file in paths:
+                sys.exit(str(why))
+            print(f"NOT READ: {why}")
+            continue
+        with lines:
             try:
                 for text in lines:
                     found = TOPIC.search(text[:600]) or TOPIC.search(text[-300:])

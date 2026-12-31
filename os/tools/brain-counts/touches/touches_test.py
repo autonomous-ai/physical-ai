@@ -1,5 +1,5 @@
 """Made-up touches for `touches.py`: one lamp that does all of it right, and one for each way to be wrong."""
-import base64, gzip, io, json, os, random, sys, tempfile  # noqa: E401
+import base64, gzip, io, json, lzma, os, random, sys, tempfile  # noqa: E401
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import touches  # noqa: E402
@@ -207,7 +207,16 @@ def main():
             out.writelines(json.dumps({"t": t, "at": int(at * 1e3), "b": b}) + "\n" for at, t, b in rows)
         with gzip.open(os.path.join(folder, "all.jsonl.gz"), "wt") as out:
             out.writelines(json.dumps({"header": {"topic": t, "at_unix_ms": int(at * 1e3)}, "payload_b64": base64.b64encode(json.dumps(b).encode()).decode()}) + "\n" for at, t, b in rows)
-        for name in ("bus.jsonl", "all.jsonl.gz"):
+        with lzma.open(os.path.join(folder, "closed.jsonl.xz"), "wt") as out:
+            out.write(open(os.path.join(folder, "bus.jsonl")).read())
+        with open(os.path.join(folder, "odd.zst"), "wb") as out:
+            out.write(b"\x28\xb5\x2f\xfd and more")
+        try:
+            touches.opened(os.path.join(folder, "odd.zst"))
+            expect("one packed in a way it doesn't know is said", False)
+        except ValueError:
+            expect("one packed in a way it doesn't know is said", True)
+        for name in ("bus.jsonl", "all.jsonl.gz", "closed.jsonl.xz"):
             got, bad = touches.rows_of([os.path.join(folder, name)])
             expect(f"{name} reads whole", len(got) == len(rows) and not bad and not wrongs({(r["n"], of): (ok, why) for r, of, ok, why in touches.judge(sheet, touches.Lamp(got))[0]}), (len(got), len(rows), bad))
     print(f"{failed} failed")
