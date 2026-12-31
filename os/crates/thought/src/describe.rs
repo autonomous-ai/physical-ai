@@ -8,7 +8,7 @@
 //! It is asked only of a picture that is another one than the last it was asked of in that place, which the lamp tells by itself
 //! ([`crate::another`]): the cheap question goes by the finest measure, any cell once nothing moves, as a cup is one cell, and what
 //! it finds begins a thought (the product owner and the PM on #13196, 30 December).
-use crate::another::{Grey, Pictures};
+use crate::another::{Grey, MUCH, Pictures};
 use crate::record::labelled;
 use crate::stream::{Call, Frame, View, Who, ago, for_how_long, quoted, with_pictures};
 use pai_mind::model::{Ask, Model};
@@ -23,6 +23,10 @@ pub const PROMPT: &str = include_str!("../../../deploy/robots/lamp/thought/descr
 pub const AGAIN: &str = include_str!("../../../deploy/robots/lamp/thought/describe-again.md");
 /// The least time between two descriptions' starts.
 pub const EVERY: Duration = Duration::from_secs(10);
+/// But at once where half of a place is another picture than when it was last asked of ([`MUCH`]), so long behind the last look at the earliest. A flame of four seconds fell between two looks: on film such a
+/// look has each fire that flares up, for 1.4 times the looks. A fall changes 20 to 42 of 100 cells, as sitting down does, and is seen with the next. From ten cells on it was 2.6 times the looks,
+/// whenever somebody moved (the PM, Look-up, Radio, Quiet 2 and Quiet on #13270, 31 December; `tools/brain-counts/films/when_to_look.py`).
+const SOONEST: Duration = Duration::from_secs(2);
 /// A description not whole in this long is let go.
 pub const WITHIN: Duration = Duration::from_secs(20);
 
@@ -186,10 +190,15 @@ pub struct Cost {
     pub new_place: u32,
     /// Of those asked, looks at a face that had turned to it ([`Describer::turns`]).
     pub turned: u32,
+    /// Of those asked, looks before their time as much had changed ([`SOONEST`]).
+    pub at_once: u32,
     /// Of those asked, a thing asked of again beside a still picture ([`Describer::once_more`]).
     pub once_more: u32,
     /// Not asked, once in [`EVERY`]: the place showed nothing else than when it was last asked.
     pub unasked: u32,
+    /// Seconds in which nothing but its own light kept it from looking before its time ([`Shines::is_as`]), and of those the ones in which as much had changed as makes it look ([`MUCH`]).
+    pub lit: u32,
+    pub lit_much: u32,
     /// The longest one that ended, from its ask to its end.
     pub longest_ms: u64,
 }
@@ -322,8 +331,27 @@ fn is_new(thing: &str) -> bool {
 }
 
 /// Who came or went, said in whole words. As the label it is asked for it was taken for a place: told "left, the person with long hair" the stream greeted somebody who
-/// had just gone, 5 of 5 ("You're back!", the PM on #13270, 31 December).
+/// had just gone, 5 of 5 ("You're back!", the PM on #13270, 31 December). One goes and another comes between two looks, and both stand in the line, "left, ...; came, ...":
+/// 11 of 78 on films, the same day. So each of them; but behind a ";" only where the word stands as the label: "left hand in his pocket" is nobody who went (first-hey).
 fn come_or_gone(who: &str) -> String {
+    let each = who.split(';').map(str::trim).enumerate();
+    let each: Vec<_> = each
+        .map(|(n, one)| match n == 0 || is_label(one) {
+            true => one_who(one),
+            false => one.to_owned(),
+        })
+        .collect();
+    each.join("; ")
+}
+
+/// Whether a comma, a colon or nothing stands behind its first word.
+fn is_label(who: &str) -> bool {
+    let behind = first_word(who).and_then(|word| who.split_once(word));
+    let behind = behind.map(|(_, behind)| behind.trim_matches(|c: char| c == '*' || c == ' '));
+    behind.is_some_and(|behind| matches!(behind.chars().next(), None | Some(',' | ':' | '.')))
+}
+
+fn one_who(who: &str) -> String {
     let Some(word) = first_word(who) else {
         return String::new();
     };
@@ -395,8 +423,9 @@ struct Running {
     grey: Option<Grey>,
     who: Who,
     somebody: bool,
-    /// As [`Place::sight`].
+    /// As [`Place::sight`], and [`Place::lit`].
     sight: Option<Sight>,
+    lit: Shines,
     /// The one last written down of the same place, if it was shown that beside it.
     beside: Option<Beside>,
     /// Whether anything moved as it was taken, and when it was asked of.
@@ -429,6 +458,9 @@ struct Place {
     /// The last one the model gave an answer to, small and grey: what it said of that holds until the place shows something else. None if that
     /// couldn't be read, and then each is asked of.
     answered: Option<Grey>,
+    /// How the lamp stood at that one, and the light of its own that was on it.
+    stood: Option<Pose>,
+    lit: Shines,
     who: Who,
     /// Whether anybody was in it at all, also by their body alone, whom `who` doesn't know.
     somebody: bool,
@@ -480,6 +512,38 @@ impl Near {
     /// Whether the desk had been seen empty before.
     fn was_empty(self) -> bool {
         matches!(self, Self::Nobody | Self::Maybe { was_empty: true })
+    }
+}
+
+/// What the lamp's ring shows by the world's word: its light, how that moves, and the sign over it.
+#[derive(Clone, Default, PartialEq)]
+struct Shines {
+    light: Value,
+    pattern: Value,
+    sign: Value,
+    /// What it feels breathes in a light that it chose, and the world tells that light as chosen, with no pattern (contract 0.459).
+    feels: bool,
+}
+
+impl Shines {
+    fn of(world: &Value) -> Self {
+        let lamp = &world["self"];
+        let light = &lamp["light"];
+        Self {
+            light: json!([light["on"], light["colour"], light["level"]]),
+            pattern: light["pattern"].clone(),
+            sign: json!([lamp["sign"]["what"], lamp["sign"]["looks"]]),
+            feels: light["whose"] == "lamp" && !lamp["mood"]["felt"].is_null(),
+        }
+    }
+
+    /// Whether it lies on the room as `was` did. A light that breathes never does, though it is called the same.
+    fn is_as(&self, was: &Self) -> bool {
+        let moves = &self.sign[1]["moves"];
+        self == was
+            && self.pattern.is_null()
+            && !self.feels
+            && (moves.is_null() || moves == "still")
     }
 }
 
@@ -592,6 +656,8 @@ impl Senses {
 /// Describes the newest picture, one at a time.
 pub struct Describer {
     model: Arc<dyn Model>,
+    /// Whether the model has answered since [`Self::model_answered`] was last asked.
+    model_answered: bool,
     running: Option<Running>,
     cost: Cost,
     began_us: Option<u64>,
@@ -632,12 +698,15 @@ pub struct Describer {
     places: Vec<Place>,
     /// [`WITHIN`], shorter in a test.
     within: Duration,
+    /// What its own ring shows now.
+    shines: Shines,
 }
 
 impl Describer {
     pub fn new(model: Arc<dyn Model>) -> Self {
         Self {
             model,
+            model_answered: false,
             running: None,
             cost: Cost::default(),
             began_us: None,
@@ -659,6 +728,7 @@ impl Describer {
             safe: Vec::new(),
             near: None,
             sat_down: None,
+            shines: Shines::default(),
             unwritten: Vec::new(),
             places: Vec::new(),
             within: WITHIN,
@@ -711,6 +781,7 @@ impl Describer {
     ///
     /// Whether a look is wished for by that just now.
     pub fn turns(&mut self, view: &View, now_us: u64) -> bool {
+        self.shines = Shines::of(&view.world);
         let senses = Senses::look(self.senses.take(), view, now_us);
         let kept = self.places.iter_mut().map(|place| &mut place.sight);
         for sight in kept
@@ -786,7 +857,14 @@ impl Describer {
             Some(held) => (&held.frame, held.at_ms, held.who.clone(), held.somebody),
             None => (frame, at_ms, self.who.clone(), self.somebody),
         };
-        if self.running.is_some() || !due && !turned {
+        let soon = self.running.is_none()
+            && !due
+            && !turned
+            && (self.began_us)
+                .is_some_and(|began| now_us.saturating_sub(began) >= SOONEST.as_micros() as u64)
+            && seen
+            && self.is_much_else(frame);
+        if self.running.is_some() || !due && !turned && !soon {
             return false;
         }
         if !turned && self.is_known(frame, seen, now_us, at_ms) {
@@ -826,6 +904,7 @@ impl Describer {
             who,
             somebody,
             sight: self.senses.as_ref().map(|senses| Sight::of(&senses.now)),
+            lit: self.shines.clone(),
             beside,
             // One that was kept for later isn't the newest: nobody knows it to be still.
             moving: held.is_some() || !self.views.is_still(),
@@ -849,7 +928,33 @@ impl Describer {
                 .push((frame.pose, self.who.clone(), self.somebody));
         }
         self.began_us = Some(now_us);
+        self.cost.at_once += u32::from(soon);
         true
+    }
+
+    /// Whether the newest picture shows so much else than the one last asked of at that place that it's looked at now ([`SOONEST`]).
+    /// Not where its own head may be what makes the difference.
+    /// Nor where its own light may: in low light the ring breathes, and lit half as bright again and back a still room was looked at 25 times a minute, not 2 (Reviewer 6 on #13270, 31 December).
+    fn is_much_else(&mut self, frame: &Frame) -> bool {
+        // Of a place it comes back to the daylight alone may have made another. And two pictures are laid on each other across and down, but not turned: a roll of its own head by three degrees
+        // is ten cells with nothing moving in the room (Touch on #13270, 31 December).
+        let holds = |place: &&Place| {
+            let fresh = frame.at_us.saturating_sub(place.looked_us) < EVERY.as_micros() as u64;
+            fresh && !crate::both::has_rolled(place.stood, frame.pose)
+        };
+        let mut places = self.places.iter().rev();
+        let place = places.find(|place| same_place(place.frame.pose, frame.pose));
+        let Some((is_much, as_lit)) = place.filter(holds).and_then(|place| {
+            let differs = self.views.newest()?.differs(place.answered.as_ref()?);
+            Some((differs >= MUCH, self.shines.is_as(&place.lit)))
+        }) else {
+            return false;
+        };
+        if !as_lit {
+            self.cost.lit += 1;
+            self.cost.lit_much += u32::from(is_much);
+        }
+        is_much && as_lit
     }
 
     /// Whether the model needn't be asked of this one, `seen` among those that are told apart. What it said last of the place holds while
@@ -984,12 +1089,19 @@ impl Describer {
         None
     }
 
+    /// Whether the model has answered a look since this was last asked: not where a place showed nothing else and none was asked. It is the one the thoughts
+    /// ask, so the way to it is open ([`crate::stream::Fresh::look_answered`]).
+    pub fn model_answered(&mut self) -> bool {
+        std::mem::take(&mut self.model_answered)
+    }
+
     /// The description under way, once it has ended, or that a place showed nothing else and none was needed.
     pub fn taken(&mut self) -> Option<Ended> {
         if let Some(unasked) = self.unasked.take() {
             return Some(unasked);
         }
         let answer = self.running.as_mut()?.call.taken()?;
+        self.model_answered |= answer.is_ok();
         if let Some(about) = self.running.as_ref()?.about.as_ref() {
             let running = self.running.as_ref()?;
             let took = (
@@ -1039,6 +1151,7 @@ impl Describer {
             who,
             somebody,
             sight,
+            lit,
             beside,
             moving,
             ..
@@ -1101,6 +1214,7 @@ impl Describer {
                     place.answered = grey;
                     place.near = near;
                     place.near_us = near_us;
+                    (place.stood, place.lit) = (frame.pose, lit);
                     // But for this: what the look before had overlooked is as dangerous where nothing has changed since.
                     if let Some(who) = hurt {
                         // Who has heard of it once isn't told anew each time they were out for a moment.
@@ -1161,6 +1275,7 @@ impl Describer {
                     still.told |= said.names_new();
                     Some(still)
                 });
+                let stands = frame.pose;
                 self.places.push(Place {
                     frame: Frame {
                         large: None,
@@ -1170,6 +1285,8 @@ impl Describer {
                     still,
                     at_ms,
                     answered: grey,
+                    stood: stands,
+                    lit,
                     who,
                     somebody,
                     left: false,
@@ -1461,6 +1578,40 @@ mod tests {
                 Some("somebody has gone, and isn't here any more: the one on the left."),
             ),
             ("left", Some("somebody has gone, and isn't here any more")),
+            (
+                "left, the woman; came, the man with short hair",
+                Some(
+                    "somebody has gone, and isn't here any more: the woman; somebody has come: the man with short hair",
+                ),
+            ),
+            (
+                "came, somebody with a vest; left, somebody in white",
+                Some(
+                    "somebody has come: somebody with a vest; somebody has gone, and isn't here any more: somebody in white",
+                ),
+            ),
+            (
+                "came, a man; he waves",
+                Some("somebody has come: a man; he waves"),
+            ),
+            (
+                "came, a man; left hand in his pocket",
+                Some("somebody has come: a man; left hand in his pocket"),
+            ),
+            (
+                "came, a woman; left of the desk",
+                Some("somebody has come: a woman; left of the desk"),
+            ),
+            (
+                "came, a man; **left:** a woman",
+                Some(
+                    "somebody has come: a man; somebody has gone, and isn't here any more: a woman",
+                ),
+            ),
+            (
+                "came, a man; left",
+                Some("somebody has come: a man; somebody has gone, and isn't here any more"),
+            ),
             ("no", None),
         ] {
             let said = read(&format!(
@@ -1491,6 +1642,11 @@ mod tests {
         assert_eq!(gone, (vec![100], vec![110, 120]), "it overlooks that");
         let cost = describer.take_cost();
         assert_eq!((cost.asked, cost.same, cost.unasked), (5, 3, 8));
+        // That the model is there is told once behind its answers, and not of a place that was the same without asking it.
+        assert!(describer.model_answered() && !describer.model_answered());
+        let unasked = looks(&mut describer, 125..145, false, false).await;
+        assert_eq!(unasked, (vec![], vec![130, 140]));
+        assert!(!describer.model_answered());
         // Beside the picture it wrote down, as before.
         let asked = model.asked.lock().unwrap();
         assert!(asked[3].contains(&desk(80 * S, 2, true, None).data_url()));
@@ -3154,6 +3310,187 @@ mod tests {
         View {
             world: json!({"people": people.collect::<Vec<_>>(), "here": {"someone": true}}),
             ..View::default()
+        }
+    }
+
+    /// Where half of the place is another picture it's looked at at once, two seconds behind the last look. A cup waits for its time, and so does whoever only moves at the desk; and where the lamp's
+    /// own head has rolled meanwhile, or its body doesn't say how it stands, everything does.
+    #[tokio::test]
+    async fn where_half_of_it_has_changed_it_looks_at_once() {
+        let pose = |roll: f64| Pose {
+            base_yaw: 0.0,
+            shoulder: 0.0,
+            elbow: 0.0,
+            head_roll: roll,
+            head_pitch: 0.2,
+        };
+        let stands = Some(pose(0.0));
+        // `high`: how much of the picture burns, from its lower rim.
+        let picture = |at_s: u64, high: usize, pose: Option<Pose>| Frame {
+            pose,
+            ..drawn(at_s * S, 0, move |_, y| {
+                (high > 0 && y + high >= 120).then_some(235)
+            })
+        };
+        for (what, later, pose, looks) in [
+            ("nothing", vec![(4, 0), (11, 0)], stands, vec![0]),
+            (
+                "a cup's worth",
+                vec![(4, 12), (9, 12), (11, 12)],
+                stands,
+                vec![0, 11],
+            ),
+            (
+                "a third of it",
+                vec![(4, 40), (9, 40), (11, 40)],
+                stands,
+                vec![0, 11],
+            ),
+            (
+                "a flame",
+                vec![(1, 90), (4, 90), (5, 90), (8, 90)],
+                stands,
+                vec![0, 4],
+            ),
+            (
+                "which goes, and comes again",
+                vec![(4, 90), (7, 0), (8, 90), (10, 90)],
+                stands,
+                vec![0, 4, 7, 10],
+            ),
+            (
+                "its head has rolled",
+                vec![(4, 90), (7, 90), (10, 90)],
+                Some(pose(0.05)),
+                vec![0, 10],
+            ),
+            (
+                "nobody knows how it stands",
+                vec![(4, 90), (7, 90), (10, 90)],
+                None,
+                vec![0, 10],
+            ),
+        ] {
+            let (_model, mut describer) = describer(&["seen: A desk."; 9]);
+            let mut looked = Vec::new();
+            let first = pose.and(stands);
+            for (at_s, high, pose) in std::iter::once((0, 0, first))
+                .chain(later.into_iter().map(|(at_s, high)| (at_s, high, pose)))
+            {
+                if describer.show(&picture(at_s, high, pose), at_s * S, at_s) {
+                    ended(&mut describer).await;
+                    looked.push(at_s);
+                }
+            }
+            assert_eq!(looked, looks, "{what}");
+        }
+    }
+
+    /// Its own light makes another picture of a still room: in low light the ring breathes with what it feels, for minutes. Then it looks when it's time and not at once, and so it does behind a light that has
+    /// gone on or a sign over it. In a light that stands a flame is looked at at once, whatever the light is.
+    #[tokio::test]
+    async fn its_own_light_is_nothing_new_in_the_room() {
+        // Half of it lit by what is `more` than the light at rest, or by a flame.
+        let picture = |at_s: u64, more: u8| Frame {
+            pose: Some(Pose {
+                base_yaw: 0.0,
+                shoulder: 0.0,
+                elbow: 0.0,
+                head_roll: 0.0,
+                head_pitch: 0.2,
+            }),
+            ..drawn(at_s * S, 0, |_, y| (y < 90).then_some(60 + more))
+        };
+        let view = |light: Value, sign: Value| View {
+            world: json!({"self": {"light": light, "sign": sign}}),
+            ..View::default()
+        };
+        let low = |pattern: Option<&str>| json!({"on": true, "colour": "warm", "level": 2, "pattern": pattern, "since_us": 7, "whose": "mood"});
+        let (off, on) = (
+            json!({"on": false, "colour": "warm", "level": 2}),
+            low(None),
+        );
+        let (none, thinks) = (
+            Value::Null,
+            json!({"what": "thinks", "looks": {"moves": "round"}}),
+        );
+        let muted = json!({"what": "muted", "looks": {"moves": "still", "colour": "red"}});
+        let breathes = low(Some("breathe"));
+        for (what, was, now, looks) in [
+            (
+                "a light that stands",
+                (&on, &none),
+                (&on, &none),
+                vec![0, 4],
+            ),
+            ("no light", (&off, &none), (&off, &none), vec![0, 4]),
+            ("nobody says", (&none, &none), (&none, &none), vec![0, 4]),
+            (
+                "a sign that stands",
+                (&on, &muted),
+                (&on, &muted),
+                vec![0, 4],
+            ),
+            (
+                "it breathes",
+                (&breathes, &none),
+                (&breathes, &none),
+                vec![0, 10],
+            ),
+            ("it goes on", (&off, &none), (&on, &none), vec![0, 10]),
+            (
+                "it begins to breathe",
+                (&on, &none),
+                (&breathes, &none),
+                vec![0, 10],
+            ),
+            ("a sign comes", (&on, &none), (&on, &thinks), vec![0, 10]),
+            (
+                "a sign that goes round",
+                (&on, &thinks),
+                (&on, &thinks),
+                vec![0, 10],
+            ),
+        ] {
+            let (_model, mut describer) = describer(&["seen: A desk."; 9]);
+            let mut looked = Vec::new();
+            for (at_s, more, (light, sign)) in
+                [(0, 0, was), (4, 90, now), (7, 90, now), (10, 90, now)]
+            {
+                describer.turns(&view(light.clone(), sign.clone()), at_s * S);
+                if describer.show(&picture(at_s, more), at_s * S, at_s) {
+                    ended(&mut describer).await;
+                    looked.push(at_s);
+                }
+            }
+            assert_eq!(looked, looks, "{what}");
+        }
+        // One that it chose, in which what it feels breathes; and somebody's own, in which nothing does.
+        // And how often its light alone stood in the way is counted, with how often half of the picture was another.
+        for (whose, felt, more, looks, lit) in [
+            ("lamp", true, 90, vec![0, 10], (2, 2)),
+            ("lamp", true, 0, vec![0], (2, 0)),
+            ("lamp", false, 90, vec![0, 4], (0, 0)),
+            ("person", true, 90, vec![0, 4], (0, 0)),
+        ] {
+            let felt = felt.then(|| json!({"kind": "content", "since_us": 1}));
+            let world = json!({"self": {"light": {"on": true, "colour": "warm", "level": 2, "whose": whose}, "mood": {"felt": felt}}});
+            let view = View {
+                world,
+                ..View::default()
+            };
+            let (_model, mut describer) = describer(&["seen: A desk."; 9]);
+            let mut looked = Vec::new();
+            for (at_s, more) in [(0, 0), (4, more), (7, more), (10, more)] {
+                describer.turns(&view, at_s * S);
+                if describer.show(&picture(at_s, more), at_s * S, at_s) {
+                    ended(&mut describer).await;
+                    looked.push(at_s);
+                }
+            }
+            assert_eq!(looked, looks, "{whose}, feels: {felt:?}");
+            let cost = describer.take_cost();
+            assert_eq!((cost.lit, cost.lit_much), lit, "{whose}, {more}");
         }
     }
 
