@@ -17,7 +17,8 @@ That a wish was meant for this moment nobody here can say: the words stand below
 - it looked in time and got the answer that names it only once the moment was over, or a question went without any answer;
 - the thought after it was given the script's "nothing", as our Qwen had none for that second.
 **Never in time** is the lamp's own: no look was asked while the moment lasted.
-**What it can't show:** the eyes. Who is there comes from the sheet."""
+**After the film's end** its last picture stands for as long as the scene goes on, and what is asked and done then counts.
+**What it can't show:** the eyes. Who is there comes from the sheet, or from faces found in the pictures; the play's `cases.json` says which."""
 import argparse, base64, json, math, os, re, sys, tempfile  # noqa: E401
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -63,12 +64,12 @@ def recorded(name):
     return [(topic, second(at), json.loads(base64.b64decode(raw))) for topic, at, raw in found if topic in WANTED], second
 
 
-def questions(rows, turns, second, long_s):
+def questions(rows, turns, second):
     """(its looks, its thoughts). `asked`, `came`: when. `at`: the second that the answer was made for, or `asked` if it's the script's own "nothing". `text`: "" where nothing answered."""
     looks, thoughts = [], []
     for row in rows:
         by = page(row["body"])
-        if by is None or row.get("scene_us") is None or not 0 <= second(row["scene_us"]) <= long_s:
+        if by is None or row.get("scene_us") is None or second(row["scene_us"]) < 0:
             continue
         asked, turn = second(row["scene_us"]), turns[row["turn"]] if row.get("turn") is not None else {}
         whole = bool(turn.get("say")) and not turn.get("silent") and turn.get("cut_after") is None and turn.get("status") is None
@@ -80,9 +81,9 @@ def questions(rows, turns, second, long_s):
     return looks, thoughts
 
 
-def steps(rows, second, long_s):
+def steps(rows, second):
     out = [{"id": step["id"], "asked": second(step["at_us"]), "at": second(step.get("seen_at_us", step["at_us"])), "came": came, "actions": step.get("actions") or []} for topic, came, step in rows if topic == "thought/step"]
-    return [one for one in out if 0 <= one["at"] <= long_s]
+    return [one for one in out if one["at"] >= 0]
 
 
 def carried(rows, step, second):
@@ -145,8 +146,8 @@ def way(moment, looks, thoughts, done, rows, second):
 
 
 def as_answers(film, long_s, looks, thoughts, done):
-    """What `told_by_a_film.py` reads."""
-    row = lambda one, text: {"film": film, "at": round(one["at"], 2), "came": round(one["came"], 2), "by": one.get("by", "thought"), "text": text}  # noqa: E731
+    """What `told_by_a_film.py` reads. Past the film's end its last picture stands, so that is the one looked at."""
+    row = lambda one, text: {"film": film, "at": round(min(one["at"], long_s), 2), "came": round(one["came"], 2), "by": one.get("by", "thought"), "text": text}  # noqa: E731
     return [{"film": film, "long": long_s}] + [row(one, one["text"]) for one in looks] + [row(one, "actions:" + ("".join(f"\n- {act['kind']}: {act.get('what', '')}" for act in one["actions"]) or " none")) for one in done]
 
 
@@ -163,10 +164,10 @@ def played(folder, play, answers=None, out=print):
         asked = [json.loads(line) for line in file if line.strip()]
     long_s, moments = film["long_s"], [{**one, "until": math.inf if one["until"] is None else one["until"]} for one in case["moments"] if one["kind"] in told.KINDS]
     rows, second = recorded(os.path.join(play, "rec.jsonl"))
-    looks, thoughts = questions(asked, turns, second, long_s)
-    if not looks:
+    looks, thoughts = questions(asked, turns, second)
+    if not any(one["asked"] <= long_s for one in looks):
         raise SystemExit("NO RESULT: no look while the film ran")
-    done = steps(rows, second, long_s)
+    done = steps(rows, second)
     if answers:
         with open(answers, "w", encoding="utf-8") as file:
             file.writelines(json.dumps(one, ensure_ascii=False) + "\n" for one in as_answers(film["film"], long_s, looks, thoughts, done))
@@ -217,7 +218,7 @@ def test():
         # The same play by the reader of films without a lamp: found, just as late.
         answers, longs = told.read(os.path.join(folder, "out.jsonl"))
         got, made_up, _ = told.judged([mug], answers["cup"])
-        assert told.agreed(longs) == {"cup": 30.0} and abs(got[0]["found"] - 2) < 1e-6 and abs(got[0]["did"][0] - 3.3) < 1e-6 and not made_up
+        assert dict(longs) == {"cup": 30.0} and abs(got[0]["found"] - 2) < 1e-6 and abs(got[0]["did"][0] - 3.3) < 1e-6 and not made_up
         for want, asked, rows in (
                 ("not all of it done", [look, thought], [step(4.5, 5.3, talk), *heard, act(8, "failed", reason="cut")]), ("a word was wished and none heard", [look, thought], [step(4.5, 5.3, talk), act(8, "done")]),
                 ("wished, and nothing began", [look, thought], [step(4.5, 5.3, talk), act(8, "done", of="t-11")]), ("to its end", [look, thought], [step(4.5, 5.3, ("light", "warmer")), act(8, "done")]),
@@ -229,6 +230,13 @@ def test():
         turns.append({"from_s": 3.0, "say": "changed: yes\nthing: new, a candle\nseen: x\nnext: The curtain burns.\nhurt: badly, who sits there"})
         danger = {**mug, "kind": "danger", "words": ["curtain"]}
         assert play([ask(3, 5), ask(4.5, 2, "thought", "May well happen: the curtain burns. Somebody")], [step(4.5, 5.3)], (danger,))[0]["in it"] == "yes"
+        # The last picture stands: what happened just before the end is thought of behind it.
+        turns.append({"from_s": 30.5, "first_ms": 1000, "every_ms": 0, "say": new})
+        last = {**mug, "from": 29.0, "until": None}
+        one, _ = play([ask(29.8, 6), ask(31.5, 2, "thought", "new there, a white mug")], [step(31.5, 32.5, ("light", "warmer")), act(33, "done")], (last,))
+        assert abs(one["named"] - 1.8) < 1e-6 and abs(one["wished"] - 3.5) < 1e-6 and one["ended"] == "to its end", one
+        answers, _ = told.read(os.path.join(folder, "out.jsonl"))
+        assert max(row["at"] for row in answers["cup"]) == 30.0 and told.judged([{**last, "until": math.inf}], answers["cup"])[0][0]["did"]
         assert play([look], moments=())[0] is None and play([look], moments=({**mug, "until": None},))[0]["named"] == 2.0
         for wrong in (lambda: play([look], film="book"), lambda: play([ask(40, 0)])):
             try:

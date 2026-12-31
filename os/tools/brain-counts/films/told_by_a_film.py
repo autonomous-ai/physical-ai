@@ -12,7 +12,10 @@ happens in the film. `talks` is Mirror PM's reader's and passed over here.
 **How long a film is** has to be known: {"film": NAME, "long": seconds} among the answers, or `from_s` and `to_s` of it in a .jsonl beside the sheets. A picture from outside it is refused.
 
 **Found** is a moment if a look or `them` names its kind, and one of its words where it has any, of a picture between its `from`, a second earlier at most, and its `until`. Two who write a sheet may lie that far apart.
-**One find is one moment.** Fits it several that nothing has found yet, nobody can say which it saw: they are open, for the readers. The same answer twice is one.
+**One find is one moment,** unless it names each by a word that the others don't have: "new, a cup and a book" is both. Fits it several otherwise that nothing has found yet, nobody can say which it saw: they are open, for the readers.
+The same answer twice is one.
+**Beside another:** between two looks a cup, a book and a plate were put down, and the look, which is asked for one thing, named the cup. The book isn't found and counts so; but the lamp did see that something was put there, and that stands in a
+column of its own (Moves, 8238546718).
 **Under another kind:** the words are right and the kind isn't, as "moved" for a cup that is new. It isn't found, and not made up either.
 **Made up** is what a look or `them` names that fits no moment. `does` is never made up: the look always says what they do.
 **Did anything** in the time of a moment: a thought of a picture in that time took any action. That it meant this moment nobody here can say, a timer may have gone off: each is printed for the readers, and enough of them is no pass.
@@ -69,8 +72,8 @@ def forms(word):
 
 
 def says(words, text):
-    """Whether one of them stands in it whole, in any of its `forms`: "burning" for "burn", and no "cupboard" for "cup"."""
-    return any(re.search(r"(?<!\w)" + forms(one) + r"(?!\w)", text, re.I) for one in words)
+    """Which places in it are one of them whole, in any of its `forms`: "burning" for "burn", and no "cupboard" for "cup"."""
+    return {found.start() for one in words for found in re.finditer(r"(?<!\w)" + forms(one) + r"(?!\w)", text, re.I)}
 
 
 def parsed(text):
@@ -123,8 +126,9 @@ def acts(text):
 
 
 def judged(moments, answers):
-    """({"found": seconds or None, "open": whether a find may have meant it, "other": its other kind or None, "did": (seconds, words) or None} of each moment, [(at, kind, words)] made up, [(at, words)] done with no moment)"""
-    out, made_up, idle = [{"found": None, "open": False, "other": None, "did": None} for _ in moments], [], []
+    """({"found": seconds or None, "open": whether a find may have meant it, "other": its other kind or None, "beside": whether the look named another of just then, "did": (seconds, words) or None} of each moment, [(at, kind, words)] made up, [(at, words)] done with no moment)"""
+    out, made_up, idle = [{"found": None, "open": False, "other": None, "beside": False, "did": None} for _ in moments], [], []
+    looked = -EARLY_S
     once = {(one["at"], one["by"], one["text"]): one for one in sorted(answers, key=lambda one: -one["came"])}
     for one in sorted(once.values(), key=lambda one: (one["came"], one["at"])):
         there = [n for n, moment in enumerate(moments) if moment["kind"] in KINDS and moment["from"] - EARLY_S <= one["at"] <= moment["until"]]
@@ -145,14 +149,23 @@ def judged(moments, answers):
             new = [n for n in right if out[n]["found"] is None]
             if len(new) == 1:
                 out[new[0]].update(found=max(0.0, one["came"] - moments[new[0]]["from"]), open=False)
+            its = {n: says(moments[n]["words"], words) for n in new}
             for n in new if len(new) > 1 else ():
-                out[n]["open"] = True
+                if its[n] and not any(its[n] & its[m] for m in new if m != n):
+                    out[n].update(found=max(0.0, one["came"] - moments[n]["from"]), open=False)
+                else:
+                    out[n]["open"] = True
+            if right and kind in THINGS:
+                for n in there:
+                    out[n]["beside"] |= n not in right and moments[n]["kind"] in THINGS and looked < moments[n]["from"]
             # Of the same family alone: a face is no other kind of a cup, and an arrival none of a thing.
             other = [n for n in meant if kind in THINGS and moments[n]["kind"] in THINGS or kind in WHO and moments[n]["kind"] in WHO]
             if not right and other:
                 out[other[-1]]["other"] = out[other[-1]]["other"] or kind
             elif not right and kind != "does":
                 made_up.append((one["at"], kind, words))
+        if one["by"] == "look":
+            looked = max(looked, one["at"])
     return out, made_up, idle
 
 
@@ -201,7 +214,7 @@ def by_of(moment):
 
 
 def cell(one, asked):
-    return "not asked" if not asked else f"{one['found']:.1f} s" if one["found"] is not None else "open" if one["open"] else f"as {one['other']}" if one["other"] else "no"
+    return "not asked" if not asked else f"{one['found']:.1f} s" if one["found"] is not None else "open" if one["open"] else f"as {one['other']}" if one["other"] else "beside another" if one["beside"] else "no"
 
 
 def show(sheets, builds, lengths=()):
@@ -235,14 +248,14 @@ def show(sheets, builds, lengths=()):
                   + "".join(f" {'not asked' if not asked(n, film, 'thought') else len(results[n][film][2]) or 'no'} |" for n in many))
     for n in many:
         rows = [(film, m, moment) for film, moments in sheets.items() for m, moment in enumerate(moments) if moment["kind"] in KINDS]
-        print(f"\n**Build {n + 1}, of all {len(sheets)} films on the sheets**\n\n| kind | moments | found | not | open | under another kind | seconds behind it | |\n|---|---:|---:|---:|---:|---:|---:|---|")
+        print(f"\n**Build {n + 1}, of all {len(sheets)} films on the sheets**\n\n| kind | moments | found | not | open | under another kind | beside another | seconds behind it | |\n|---|---:|---:|---:|---:|---:|---:|---:|---|")
         for kind in KINDS:
             mine = [row(n, film, m) if asked(n, film, by_of(moment)) else None for film, m, moment in rows if moment["kind"] == kind]
             if mine:
                 late = [one["found"] for one in mine if one and one["found"] is not None]
                 open_ = sum(one is None or one["found"] is None and one["open"] for one in mine)
                 held[kind, n + 1] = verdict(len(late), len(mine) - len(late) - open_, open_)
-                print(f"| {kind} | {len(mine)} | {len(late)} | {len(mine) - len(late) - open_} | {open_} | {sum(bool(one and one['found'] is None and not one['open'] and one['other']) for one in mine)} | {seconds(late)} | {held[kind, n + 1]} |")
+                print(f"| {kind} | {len(mine)} | {len(late)} | {len(mine) - len(late) - open_} | {open_} | {sum(bool(one and one['found'] is None and not one['open'] and one['other']) for one in mine)} | {sum(bool(one and one['found'] is None and not one['open'] and not one['other'] and one['beside']) for one in mine)} | {seconds(late)} | {held[kind, n + 1]} |")
         still = [bool(results[n][film][1]) if asked(n, film, "look") else None for film, moments in sheets.items() if not moments]
         held["nothing", n + 1] = verdict(still.count(False), still.count(True), still.count(None))
         print(f"\n- nothing happens: {still.count(False)} of {len(still)} films without a find, {still.count(None)} open: **{held['nothing', n + 1]}**")
@@ -335,6 +348,15 @@ def test():
     assert [(row["found"], row["open"]) for row in one(two, seen, seen, {**seen, "came": 6})[0]] == [(None, True)] * 2
     later = [two[0], {**two[1], "from": 20.0}]
     assert [row["found"] for row in one(later, seen, look("f", 22, 23, who="came, a second one"))[0]] == [3.0, 3.0]
+    # Three things within one look. It names the first alone; or two of them; or two cups in one word.
+    three = [{**cup, "words": [word], "from": at, "until": 60.0} for word, at in (("cup", 11.0), ("book", 13.0), ("plate", 16.0))]
+    of = lambda *answers: [(row["found"], row["open"], row["beside"]) for row in one(three, *answers)[0]]  # noqa: E731
+    assert of(look("f", 9, 10, changed="no"), look("f", 19, 20, "new, a white cup")) == [(9.0, False, False), (None, False, True), (None, False, True)]
+    assert of(look("f", 9, 10, changed="no"), look("f", 19, 20, "new, a cup and a book"))[:2] == [(9.0, False, False), (7.0, False, False)]
+    # The book had been there for a look already that said nothing: overlooked, and nothing beside which it stood.
+    assert of(look("f", 14, 15, changed="no"), look("f", 19, 20, "new, a plate")) == [(None, False, False), (None, False, False), (4.0, False, False)]
+    cups = [{**cup, "from": at, "until": 60.0} for at in (11.0, 13.0)]
+    assert [(row["found"], row["open"]) for row in one(cups, look("f", 19, 20, "new, two cups"))[0]] == [(None, True)] * 2
     assert not says(["cup"], "a cupboard") and not says(["cup"], "a teacup") and says(["cup"], "two cups") and says(["tea cup"], "a tea cup.")
     assert all(says([word], text) for word, text in (("sit", "they are sitting"), ("burn", "it burned"), ("smoke", "smoking a lot"), ("dish", "two dishes"), ("fall", "falls"), ("GAS", "a gas can")))
     assert not any(says([word], text) for word, text in (("cut", "a cute dog"), ("car", "take care"), ("pan", "a pane"), ("smok", "smoke"), ("fire", "a firefighter"), ("sit", "the site")))
