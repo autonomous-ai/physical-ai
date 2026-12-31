@@ -31,7 +31,7 @@
 //! every step was cut before it ended). **And words said to the lamp:** a step that has none of them is let go for theirs
 //! ([`Stream::theirs_first`]), and one that has some ends, whatever comes.
 //!
-//! What lies more than [`WHOLE_US`] back, or makes the history longer than [`LONG_CHARS`], goes on a page: a second call writes the day so far from the older
+//! What lies more than [`WHOLE_US`] back, or makes what is sent of the history longer than [`SENT_CHARS`], goes on a page: a second call writes the day so far from the older
 //! exchanges, and it is swapped in for them at a quiet moment: no step running, no change waiting.
 use crate::another::{Grey, Pictures};
 use crate::record::{self, Refused};
@@ -68,8 +68,11 @@ pub const WRITES_MOST: u32 = 1_000;
 /// The most the day-so-far summary may take: it writes more than a step, and no step waits on it.
 pub const SUMMARY_WITHIN: Duration = Duration::from_secs(30);
 
-/// The history's size, in characters, past which the older exchanges are summarised.
+/// The size of what is kept of all that happened, in characters, past which the oldest goes ([`Stream::keep_to_room`]).
 pub const LONG_CHARS: usize = 24_000;
+/// The size of the entries as they are sent, in characters, past which the older go on the page. It was 24,000 with the thoughts' own records in it, which nobody is sent: a
+/// busy hour's text went three minutes back (#13392, 1 January). A shorter text wants more pages: at 9,000, 15,000 and 24,000 a lamp's hour costs a card about the same, and with these ten minutes fit.
+pub const SENT_CHARS: usize = 15_000;
 /// The newest exchanges kept as they are when the older ones are summarised.
 pub const KEEP_EXCHANGES: usize = 4;
 /// How far back a thought is told everything as it was. What is older goes on the page once the oldest lies twice as far back, so that one call takes ten minutes at once.
@@ -4696,11 +4699,9 @@ impl Stream {
         }
     }
 
-    /// How long the history is, in characters.
+    /// How long the history is as it is sent, in characters: without the records, which only the page is made from.
     pub fn chars(&self) -> usize {
-        (self.history().iter())
-            .map(|(line, answer)| line.len() + answer.len())
-            .sum()
+        self.history().iter().map(|(line, _)| line.len()).sum()
     }
 
     /// Lets go of what happened by `until_us`, once the page of the day has it. A skill's run still under way
@@ -8558,7 +8559,7 @@ impl Stream {
     /// they wait until there are as many as stay, or each new one would have a page written.
     fn go_on_the_page(&self, now_us: u64) -> usize {
         let most = (self.conversation.exchanges()).saturating_sub(KEEP_EXCHANGES);
-        if self.chars() > LONG_CHARS {
+        if self.chars() > SENT_CHARS {
             return most;
         }
         let back = |us: u64| {

@@ -187,7 +187,7 @@ What has happened since, oldest first:
 ```
 
 Nothing is hidden for its age (contract 0.116): what is more than ten minutes back goes to the page of the
-day, and past 24,000 characters with the history's records the oldest (`LONG_CHARS`; 300 for each thing). What the moment tells as new,
+day, and past 24,000 characters the oldest (`LONG_CHARS`; 300 for each thing). What the moment tells as new,
 with all its fields, isn't told twice.
 
 - **What people said** (`stream::Heard`, from `hearing/line`, only lines with words). Who a line was for is
@@ -857,7 +857,7 @@ first answer for each case.
 
 A thought is told the last ten minutes whole and what was before them by its page (`WHOLE_US`). Once the
 oldest entry lies twenty minutes back, a second call writes the page's next piece from those more than ten back, at least
-4 at once, and the newest 4 always stay. The same when the history passes 24,000 characters: then it takes all but the
+4 at once, and the newest 4 always stay. The same when the entries as they are sent pass 15,000 characters (`SENT_CHARS`, the thoughts' own records not among them): then it takes all but the
 newest 4 entries, what happened in them included. Entries in which nothing happened
 leave without a question and without a line. It's swapped in at a
 quiet moment, with no step running and no change waiting, and what it holds is then told by it alone. A failed
