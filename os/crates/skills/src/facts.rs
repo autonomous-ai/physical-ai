@@ -12,26 +12,28 @@ use pai_msgs::{Face, Level, Light, Voice, WorldState, WorldView};
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
-/// Each fact, by the name it has in the journal.
-pub const FACES: &str = "the faces, for reading aloud";
-pub const DESK: &str = "the desk, in a rest";
+/// Each fact that is held beside its source, by the name it has in the journal.
 pub const VOICE: &str = "the voice";
-pub const VOICE_AT_REST: &str = "the voice, in a rest";
+pub const FACES: &str = "the faces, for reading aloud";
 pub const WAKES: &str = "a wake-up call is due";
-pub const BODY: &str = "why the body can't move";
-pub const QUIET: &str = "the quiet hours";
+pub const DESK: &str = "the desk, in a rest";
 pub const LIGHT: &str = "their own light";
+pub const BODY: &str = "why the body can't move";
 pub const MOST_LIGHT: &str = "when they asked for the most light";
-const ALL: [&str; 9] = [
-    FACES,
-    DESK,
+pub const QUIET: &str = "the quiet hours";
+pub const VOICE_AT_REST: &str = "the voice, in a rest";
+// A line each, so that one can go without the others.
+#[rustfmt::skip]
+const ALL: &[&str] = &[
     VOICE,
-    VOICE_AT_REST,
+    FACES,
     WAKES,
-    BODY,
-    QUIET,
+    DESK,
     LIGHT,
+    BODY,
     MOST_LIGHT,
+    QUIET,
+    VOICE_AT_REST,
 ];
 
 /// The picture, and how old it is.
@@ -155,6 +157,19 @@ pub fn beside<T: PartialEq>(
         eprintln!("pai-skills: world/state beside the source: {fact}: {says}");
     }
     source
+}
+
+/// A fact by the world, which alone decides. Its source is asked only while the world says nothing: then somebody's light, their wake-up call or the voice is still what
+/// it is. Not for what ends an act: by the world a word that has just changed is a moment late.
+pub fn by_world<T>(
+    bus: &Bus,
+    told: impl FnOnce(&WorldView) -> T,
+    its_source: impl FnOnce() -> T,
+) -> T {
+    match world(bus) {
+        Some(now) => told(&now.view),
+        None => its_source(),
+    }
 }
 
 const HOUR_US: u64 = 3_600_000_000;
@@ -301,6 +316,27 @@ mod tests {
         assert_eq!(light(&picture, 4_001_000, 3_001_000), None);
     }
 
+    /// The world says that nobody is to be woken, and the source that somebody is: the world's word counts as long as it speaks, and three seconds after its last
+    /// one the source is asked again.
+    #[test]
+    fn the_world_decides_and_its_source_only_while_it_is_silent() {
+        let dir = tempfile::tempdir_in("/tmp").unwrap();
+        let bus = Bus::new(dir.path()).unwrap();
+        let is = || by_world(&bus, wakes, || true);
+        assert!(is(), "no world yet");
+        let mut says = bus
+            .publisher_declared(
+                WorldState::TOPIC,
+                &WorldState::declaration(),
+                WorldState::SOURCE,
+            )
+            .unwrap();
+        says.publish_json(1, &view(json!({}))).unwrap();
+        assert!(!is());
+        std::thread::sleep(WorldState::LASTS + std::time::Duration::from_millis(50));
+        assert!(is(), "the world has fallen silent");
+    }
+
     /// A far, unsure face shows nobody to the eyes' own bar: the world hasn't got it, and the source is held against the world without it.
     #[test]
     fn a_face_that_shows_nobody_is_no_difference() {
@@ -333,9 +369,11 @@ mod tests {
         assert_eq!(says.unwrap(), "the same again after 100 ms");
         let all = BTreeMap::from([(DESK, desk)]);
         let words = in_words(&all);
-        assert!(
-            words.contains("the desk, in a rest: asked 6, not the same 2, no world/state 1; the voice: never asked"),
-            "{words}"
-        );
+        for one in [
+            "the desk, in a rest: asked 6, not the same 2, no world/state 1",
+            "the quiet hours: never asked",
+        ] {
+            assert!(words.contains(one), "{words}");
+        }
     }
 }
