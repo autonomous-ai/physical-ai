@@ -2700,7 +2700,7 @@ def render_readme(examples: dict, count: int, services: dict) -> str:
 LEFT_OUT: dict[str, list[str]] = {
     "MindDecision": ["models", "withheld", "about", "taken_up"],
     "MindAct": ["looked_back"],
-    "HearingTurn": ["words"],
+    "HearingTurn": ["words", "faint"],
     "VoiceState": ["remark", "holds"],
     "VoiceNow": ["owed", "silent", "heard"],
     "GateHold": ["told_to_wait"],
