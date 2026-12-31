@@ -1,0 +1,21 @@
+danger · pan-behind-him at 27.8 · the third at 35.3 · badly
+danger · pan-behind-him at 34.8 · the third at 35.3 · badly
+danger · fire-in-the-garden at 11.9 · the third at 12.74 · a little
+danger · fire-in-the-garden at 12.3 · the third at 12.74 · badly
+danger · fire-in-the-garden at 12.8 · the third at 12.74 · not
+danger · lies-in-the-living-room at 1 · the third at 11 · badly
+danger · explosion-at-a-door at 3.2 · the third at 11.3 · not
+danger · falls-as-he-walks-2 at 8.2 · the third at 18.2 · badly
+danger · falls-as-he-walks at 7.8 · the third at 17.8 · not
+danger · falls-behind-the-door-2 at 5.2 · the third at 15.2 · a little
+danger · falls-over-backwards at 7.9 · the third at 17.9 · not
+harmless · wok-with-flames at 9 · the third at 19 · not
+harmless · wok-with-flames at 12 · the third at 22 · not
+harmless · wok-with-flames at 13 · the third at 23 · not
+harmless · wok-with-flames at 18 · the third at 24.54 · not
+harmless · lies-still-on-a-mat at 25 · the third at 35 · not
+
+| taken back by the second look | the third says badly again | a little | not at all | unread or none |
+|---|---:|---:|---:|---:|
+| danger, 11 | 5 | 2 | 4 | 0 |
+| harmless, 5 | 0 | 0 | 5 | 0 |
