@@ -56,8 +56,14 @@ pub mod why {
 /// 28 of 46 look-ups where it had been 40, and what was found came no sooner for it, 6.5 s with such words and 6.2 without (the lamp, 29 Dec, #13165).
 pub const DESCRIPTION: &str = "Look up on the web what you cannot know yourself: weather, news, a score, opening hours, a price, who holds an office. At once, with no offer; ask only which place, if you can't tell.";
 
-/// How the model is to tell what was found.
-pub const TELLING: &str = "Say what you found in a sentence or two. A price you find may be out of \
+/// How the model is to tell what was found. The web always gives its nearest pages, so a made-up
+/// name comes back `ok` with pages about other things: asked an "Entrovia Kalmquist price", the lamp
+/// told a trust's 0.185 as its price (lamp-361f, 31 Dec, #13308).
+pub const TELLING: &str = "Say what you found in a sentence or two. Another thing's number, price or \
+hours is not the asked thing's. If the pages are all about other things than what was \
+looked up (not the same thing in other words or another spelling), what was looked up isn't in \
+them: when you tell them, say you found nothing for it; you may say briefly what the pages were \
+about instead, each by its own name. A price you find may be out of \
 date: say so. For Autonomous's own products, give only the price autonomous.ai's own product page \
 shows; if someone looking at the page sees another, believe them and never argue.";
 

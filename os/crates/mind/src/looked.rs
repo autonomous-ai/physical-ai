@@ -364,8 +364,8 @@ impl Looked {
         let heard = (self.asked.before.iter()).any(|look| !look.said.is_empty());
         let again = if self.reached() && heard {
             " They have heard what you told them, so you say only what is new. If the answer isn't in \
-             this either, tell them so, with what you did find, and leave it there: they can ask you \
-             for more."
+             this either, tell them so, and, if it helps, what the pages were about instead, each by its own name, and \
+             leave it there: they can ask you for more."
                 .to_owned()
         } else if self.reached() {
             format!(
@@ -373,8 +373,8 @@ impl Looked {
                  dated page is too old to hold now. Then you look again with other words, and tell \
                  them what comes in another turn: call {}. A page of another day, or whose date \
                  isn't known, doesn't contradict the newest dated one. They asked already, so you \
-                 don't ask whether to. When other words brought no more, say what you have and how old \
-                 it is.",
+                 don't ask whether to. When other words brought no more, say what you found about what \
+                 they asked and how old it is, or that no page was about it.",
                 search::NAME
             )
         } else {
