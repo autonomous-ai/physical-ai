@@ -50,23 +50,39 @@ const STANDS_US: u64 = 2_500_000;
 pub struct NowBeside {
     /// Since when each fact stands otherwise, and whether that was written.
     other: BTreeMap<&'static str, (u64, bool)>,
-    looks: u64,
+    /// Of each fact: at how many looks one of the two said something of it, how often it changed by its own topic, and how it stood last.
+    held: BTreeMap<&'static str, (u64, u64, Value)>,
     others: u64,
     /// When the count was written last.
     told_us: Option<u64>,
 }
 
 impl NowBeside {
-    /// The count, every ten minutes: that nothing is written else means that all agreed only where it says how much was held against each other (Reviewer 5 on #13331).
+    /// The count, every ten minutes: that nothing is written else means that all agreed only where it says how much was held against each other, and that it changed
+    /// meanwhile (Reviewer 5 on #13331). A fact nobody said anything of has a 0.
     pub fn count(&mut self, now_us: u64) -> Option<String> {
         const EVERY_US: u64 = 600_000_000;
         let told_us = *self.told_us.get_or_insert(now_us);
-        (now_us.saturating_sub(told_us) >= EVERY_US).then(|| {
-            self.told_us = Some(now_us);
-            let stand: Vec<_> = self.other.iter().filter(|(_, (_, written))| *written).map(|(fact, _)| *fact).collect();
-            let stand = if stand.is_empty() { "none".to_owned() } else { stand.join(", ") };
-            format!("now beside: {} times held against each other so far, {} otherwise; otherwise now: {stand}", self.looks, self.others)
-        })
+        if now_us.saturating_sub(told_us) < EVERY_US {
+            return None;
+        }
+        self.told_us = Some(now_us);
+        let each: Vec<_> = (self.held.iter())
+            .map(|(fact, (looks, changed, _))| format!("{fact} {looks} looks, {changed} changes"))
+            .collect();
+        let stand: Vec<_> = (self.other.iter())
+            .filter(|(_, (_, written))| *written)
+            .map(|(fact, _)| *fact)
+            .collect();
+        let stand = match stand.is_empty() {
+            true => "none".to_owned(),
+            false => stand.join(", "),
+        };
+        Some(format!(
+            "now beside, held so far: {}; {} times otherwise; otherwise now: {stand}",
+            each.join(" · "),
+            self.others
+        ))
     }
 
     /// `topic` is `fact` by its own topic, `world` the same by the world. A line for the journal, once for each time that they part.
@@ -77,7 +93,12 @@ impl NowBeside {
         topic: &Value,
         world: &Value,
     ) -> Option<String> {
-        self.looks += 1;
+        let (looks, changed, was) =
+            (self.held.entry(fact)).or_insert_with(|| (0, 0, topic.clone()));
+        *looks += u64::from(!topic.is_null() || !world.is_null());
+        if was != topic {
+            (*changed, *was) = (*changed + 1, topic.clone());
+        }
         if topic == world {
             self.other.remove(fact);
             return None;
@@ -95,8 +116,8 @@ impl NowBeside {
             _ => "another by the world",
         };
         Some(format!(
-            "now beside: {fact}: {how} ({} times in {} looks)",
-            self.others, self.looks
+            "now beside: {fact}: {how} ({} times so far)",
+            self.others
         ))
     }
 }
@@ -145,23 +166,28 @@ mod tests {
         );
     }
 
-    /// The count says how much was held, and what stands otherwise still.
+    /// The count says of each fact how much was held and whether it ever changed, and what stands otherwise still. One that nobody ever said has none.
     #[test]
     fn how_much_was_held_is_written_every_ten_minutes() {
         let mut beside = NowBeside::default();
         let mut told = Vec::new();
         for s in 0..1_300_u64 {
-            let world = json!(s < 700);
-            beside.holds(s * 1_000_000, "online", &json!(true), &world);
-            told.extend(beside.count(s * 1_000_000));
+            let at_us = s * 1_000_000;
+            beside.holds(
+                at_us,
+                "online",
+                &json!(s >= 100),
+                &json!((100..700).contains(&s)),
+            );
+            beside.holds(at_us, "work's asks", &Value::Null, &Value::Null);
+            told.extend(beside.count(at_us));
         }
-        assert_eq!(
-            told,
-            [
-                "now beside: 601 times held against each other so far, 0 otherwise; otherwise now: none",
-                "now beside: 1201 times held against each other so far, 1 otherwise; otherwise now: online",
-            ]
-        );
+        let wanted = |looks: u64, others: u64, now: &str| {
+            format!(
+                "now beside, held so far: online {looks} looks, 1 changes · work's asks 0 looks, 0 changes; {others} times otherwise; otherwise now: {now}"
+            )
+        };
+        assert_eq!(told, [wanted(601, 0, "none"), wanted(1_201, 1, "online")]);
     }
 
     /// Each is read as its topic says it, and none of it from a world that doesn't say.
