@@ -15,6 +15,7 @@ Each window is read by `meter.py`, with what it says of them: whole or not, how 
 import argparse
 import collections
 import gzip
+import lzma
 import pathlib
 import sys
 import tempfile
@@ -161,7 +162,7 @@ def test():
                     say(at + 1_000, what, sizes, usage(told))
         # Packed under a plain name, as the lamp's files may be.
         for file, text in (("day.1.jsonl", "\n".join(map(json.dumps, rows))), ("j.txt", "".join(lines))):
-            (folder / file).write_bytes(gzip.compress(text.encode()) if pack else text.encode())
+            (folder / file).write_bytes(pack(text.encode()) if pack else text.encode())
         return read(name, base, base + 3_600_000, folder, [folder / "j.txt"])
     small = "told 900 bytes, functions 0, lines 100"
     with tempfile.TemporaryDirectory() as top:
@@ -171,8 +172,9 @@ def test():
         # The door writes its looks into the record too: the same hour, whole, and each look once.
         both = [play(name, 60, also=[("what it sees", small, 500, 1)], looks=looks) for name, looks in (("g", ()), ("h", ("look", "face")))]
         assert not both[1]["wrong"] and [both[1][key] for key in ("asks", "tokens", "thoughts")] == [both[0][key] for key in ("asks", "tokens", "thoughts")] == [120, 750_000, 60], both
-        packed = play("k", 60, also=[("what it sees", small, 500, 1)], looks=("look", "face"), pack=True)
-        assert {**packed, "sha": 0} == {**both[1], "sha": 0}, packed
+        for name, pack in (("k", gzip.compress), ("xz", lzma.compress)):
+            packed = play(name, 60, also=[("what it sees", small, 500, 1)], looks=("look", "face"), pack=pack)
+            assert {**packed, "sha": 0} == {**both[1], "sha": 0}, packed
         # By its own name in the journal it counts as a look does, whatever is told of its tokens (dev.sh).
         for told in (500, None, "given up"):
             seems, sees = (play(f"{what}-{told}", 60, also=[(what, small, told, 1)]) for what in ("how somebody seems", "what it sees"))

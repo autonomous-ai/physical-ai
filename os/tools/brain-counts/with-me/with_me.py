@@ -29,7 +29,7 @@ So `was` must first show that this works: **if with the old lines it moves in fe
   stretches, and not a stone
 - `soon`, the same moments told 3 min ago (20:35, before its first run): at most 7 of 68. It thinks some twenty times a minute, so what it does in one of ten it does every half minute
 - one move fewer or more of twenty says nothing: with one round, only what is missed by more than one counts as missed"""
-import argparse, collections, datetime, glob, json, os, pathlib, re, sys, time, urllib.error, urllib.request, zlib  # noqa: E401
+import argparse, collections, datetime, glob, json, lzma, os, pathlib, re, sys, time, urllib.error, urllib.request, zlib  # noqa: E401
 
 HERE = pathlib.Path(__file__).resolve().parent
 LAMP = HERE.parents[2] / "deploy/robots/lamp"
@@ -42,23 +42,47 @@ STIRS = {"soon": (3, 0, 7), "still": (20, 3, 17)}
 
 
 def lines(path):
+    """The rows of one file, plain, gzip or xz: its first bytes say which, as the lamp packs its day and calls it `.jsonl` all the same. One without its end, as while it's written, is read as far as it goes, and that is said.
+    One that has only just begun has none yet. But a file full of something that is no row ends the count: passed over, it would be an hour in which nothing happened (Light, #13270)."""
     with open(path, "rb") as file:
         data = file.read()
-    if data[:2] != b"\x1f\x8b":
-        yield from data.splitlines()
-        return
-    while data:
-        unpack = zlib.decompressobj(31)
+    opens = (lambda: zlib.decompressobj(31)) if data[:2] == b"\x1f\x8b" else lzma.LZMADecompressor if data[:6] == b"\xfd7zXZ\0" else None
+    text, rest = [] if opens else [data], data if opens else b""
+    while rest.strip(b"\0"):
+        unpack = opens()
         try:
-            text = unpack.decompress(data)
-        except zlib.error:
-            return
-        yield from text.splitlines()
-        data = unpack.unused_data
+            text.append(unpack.decompress(rest))
+        except (zlib.error, lzma.LZMAError):      # one without its end throws nothing: this one is broken
+            sys.exit(f"{path}: broken inside, or something else stands behind it. NOT COUNTED")
+        if not unpack.eof:
+            print(f"{path}: without its end, read as far as it goes", file=sys.stderr)
+        rest = unpack.unused_data
+    every = b"".join(text).splitlines()
+    if every and not any(row.startswith(b"{") for row in every):
+        sys.exit(f"{path}: not one row in it, or packed in a way this doesn't know. NOT COUNTED")
+    yield from every
+
+
+def begins(path):
+    """When its first row was written, by the row itself: a copy has another time of its own, and by that the day came in any order (dev.sh, 8242045949 on #13331). Of a file that has only just begun: last."""
+    with open(path, "rb") as file:
+        data = file.read(8 << 20)
+    opens = (lambda: zlib.decompressobj(31)) if data[:2] == b"\x1f\x8b" else lzma.LZMADecompressor if data[:6] == b"\xfd7zXZ\0" else None
+    try:
+        data = opens().decompress(data, 8 << 20) if opens else data
+    except (zlib.error, lzma.LZMAError):
+        data = b""      # `lines` says so.
+    for row in data.splitlines():
+        try:
+            return json.loads(row)["at_ms"]
+        except (ValueError, KeyError, TypeError):
+            continue
+    return float("inf")
 
 
 def rows(folder):
-    for path in sorted(glob.glob(os.path.join(folder, "day.*.jsonl*")), key=os.path.getmtime):
+    """Of all its files, in the order they were written: each start of the lamp has a file of its own, and none is written to beside another."""
+    for path in sorted(glob.glob(os.path.join(folder, "day.*.jsonl*")), key=lambda path: (begins(path), path)):
         for line in lines(path):
             try:
                 yield json.loads(line)
@@ -120,12 +144,13 @@ def moments(folder, since, until):
         elif what == "facts":
             world = of(row, "words", "world") or {}
             turned = bool(world.get("conversation_open") or (world.get("facing_lamp") or 0) > 0)
-            worlds[name] = (where(world), with_it(world), turned, turn_seen(world), (world.get("people_in_view") or 0) > 0 or of(world, "here", "someone") is not False)
+            worlds[name] = (where(world), with_it(world), turned, turn_seen(world), (world.get("people_in_view") or 0) > 0 or of(world, "here", "someone") is not False,
+                            with_it({**world, "facing_lamp": 0}), bool(world.get("conversation_open")), world)
         elif what == "asked" and row["facts"].get("round") == 1 and row["facts"].get("cause") in ("clock", "change"):
             messages = [(one.get("role"), told(one.get("content"), parts)) for one in of(row, "words", "messages") or []]
             asked[name] = (row["at_ms"], row["facts"]["cause"], row["facts"].get("model"), messages)
         elif what == "answered" and name in asked:
-            (at, cause, model, messages), (place, busy, turned, seen, here) = asked.pop(name), worlds.pop(name, (None, False, False, False, False))
+            (at, cause, model, messages), (place, busy, turned, seen, here, waits, talk, world) = asked.pop(name), worlds.pop(name, (None, *[False] * 6, {}))
             # When its own time began, how often it has moved in it, and when last.
             own = None if busy else own or (at, 0, None)
             text = of(row, "words", "text")
@@ -134,7 +159,8 @@ def moments(folder, since, until):
                 continue
             seeing = re.search(r"^seeing: *(.+)", text, re.M)
             if place and seeing and messages and all(words is not None for _, words in messages) and since <= at < until:
-                found.append({"at": at, "cause": cause, "model": model, "messages": messages, "where": place, "seeing": seeing[1], "wished": wished, "own": own, "turned": turned, "seen": seen, "here": here})
+                found.append({"at": at, "id": name, "cause": cause, "model": model, "messages": messages, "where": place, "seeing": seeing[1], "wished": wished, "own": own, "turned": turned, "seen": seen, "here": here, "waits": waits, "talk": talk, "world": world,
+                              "does": [f"{kind.strip()}: {what.strip().lower()}" for kind, what in re.findall(r"^- *([a-z_ ]+?) *: *(.+)", text.split("actions:")[-1], re.M)]})
             if own and any(one in MOVES for one in wished):
                 own = (own[0], own[1] + 1, at)
     return found
@@ -253,7 +279,7 @@ def test():
     assert spread(list(range(10)), 5) == [1, 3, 5, 7, 9] and fact({"at": 0, "own": (0, 0, None), "turned": False, "here": False}).endswith("for 0 s now. In that time you haven't moved.")
     assert "for 40 min now. In that time you have moved once, last 20 min ago." in asks(one, "still", was, new)[-1]["content"]
     assert fact({"turned": True}).startswith("Somebody is turned to you") and fact({"turned": False, "own": None}) == ""
-    import tempfile
+    import bz2, gzip, tempfile  # noqa: E401
     with tempfile.TemporaryDirectory() as folder:
         ask = {"by": "stream", "id": "s-1", "at_ms": 5}
         day = [{"what": "part", "is": "p", "text": one["messages"][0][1]}, {**ask, "what": "facts", "words": {"world": {"people_in_view": 1, "self": {"hand": {"pushed": False, "since_us": 1}}}}},
@@ -261,6 +287,35 @@ def test():
                {**ask, "what": "answered", "facts": {"ended": "whole"}, "words": {"text": "seeing: a cup\nactions:\n- look: left"}}]
         pathlib.Path(folder, "day.1.jsonl").write_text("\n".join(map(json.dumps, day)))
         (found,) = moments(folder, 0, 10)
+        file = pathlib.Path(folder, "day.1.jsonl")
+        plain = file.read_bytes() + b"\n"
+        for pack in (gzip.compress, lzma.compress):
+            packed = pack(plain * 200)
+            # Whole, without its end, two in one file, and only just begun.
+            for data, least, most in ((packed, 800, 800), (packed[:-30], 1, 800), (packed * 2, 1_600, 1_600), (packed[:12], 0, 0)):
+                file.write_bytes(data)
+                assert least <= sum(row.startswith(b'{"') for row in lines(file)) <= most, (pack, len(data))
+        broken = [bytearray(pack(b"".join(b'{"at_ms": %d}\n' % (n * n * 7919) for n in range(2000)))) for pack in (gzip.compress, lzma.compress)]
+        for one_of in broken:
+            one_of[len(one_of) // 2] ^= 0xFF
+        file.unlink()
+        # Three files, in whatever order they were copied and packed; the third has only just begun.
+        for order in ((1, 2, 3), (3, 1, 2), (2, 3, 1)):
+            for n in order:
+                row = b"".join(json.dumps({"at_ms": n * 100 + m, "n": n}).encode() + b"\n" for m in range(3)) if n < 3 else b""
+                one_of = pathlib.Path(folder, f"day.{9 - n}.jsonl")
+                one_of.write_bytes((bytes, gzip.compress, lzma.compress)[n - 1](row))
+                os.utime(one_of, (order.index(n), order.index(n)))
+            assert [row["at_ms"] for row in rows(folder)] == [100, 101, 102, 200, 201, 202], order
+        for one_of in pathlib.Path(folder).glob("day.*"):
+            one_of.unlink()
+        for unknown in (bz2.compress(plain * 200), gzip.compress(lzma.compress(plain * 200)), *map(bytes, broken), gzip.compress(plain) + bytes(broken[0])):
+            file.write_bytes(unknown)
+            try:
+                list(rows(folder))
+            except SystemExit:
+                continue
+            raise AssertionError("a day it can't read passed for an empty one")
     assert (found["where"], found["wished"], found["messages"][1], found["own"]) == ("in the room", ["look"], ("user", "Now."), (5, 0, None)), found
     texts(HERE / "was"), texts(LAMP / "thought")
     print("ok")

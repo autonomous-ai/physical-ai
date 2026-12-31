@@ -21,7 +21,7 @@ Bars, before any run:
 - of the turns that would go, at most 1 in 20 was for a line that was for the lamp and that nobody turned to otherwise within two seconds of its verdict
 - what is left: at most 60 an hour, and at most 1 in 10 to and fro
 """
-import argparse, base64, collections, datetime, gzip, json, re  # noqa: E401
+import argparse, base64, collections, datetime, gzip, json, lzma, re  # noqa: E401
 
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 ASK, FOCUS, VERDICT, WORLD = "act/request", "attention/focus", "call/verdict", "world/state"
@@ -43,8 +43,8 @@ def world(text):
 
 def messages(name):
     with open(name, "rb") as plain:
-        packed = plain.read(2) == b"\x1f\x8b"
-    with (gzip.open if packed else open)(name, "rt", errors="replace") as lines:
+        first = plain.read(6)
+    with (gzip.open if first[:2] == b"\x1f\x8b" else lzma.open if first == b"\xfd7zXZ\0" else open)(name, "rt", errors="replace") as lines:
         try:
             for text in lines:
                 found = TOPIC.search(text[:600]) or TOPIC.search(text[-300:])

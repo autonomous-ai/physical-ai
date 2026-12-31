@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 import gzip
 import json
+import lzma
 from pathlib import Path
 import re
 import sys
@@ -69,7 +70,8 @@ def records(folder, audit):
         raise ValueError("No day records")
     for path in paths:
         with path.open("rb") as raw:
-            source = gzip.GzipFile(fileobj=raw) if raw.peek(2)[:2] == b"\x1f\x8b" else raw
+            first = raw.peek(6)[:6]
+            source = gzip.GzipFile(fileobj=raw) if first[:2] == b"\x1f\x8b" else lzma.open(raw) if first == b"\xfd7zXZ\0" else raw
             with source:
                 for line in source:
                     try:
@@ -304,7 +306,7 @@ def main():
                 if not re.fullmatch("[0-9a-f]{7,40}", sha):
                     raise ValueError("Bad SHA")
                 samples.append((sha, read_record(folder, time_ms(start), time_ms(end))))
-    except (ValueError, OSError, EOFError, zlib.error):
+    except (ValueError, OSError, EOFError, zlib.error, lzma.LZMAError):
         parser.error("Check build SHA, ICT timestamps and complete readable day records.")
     compare(samples)
     return int(any(not s.usable() or any(s.missing.values()) for _, s in samples))

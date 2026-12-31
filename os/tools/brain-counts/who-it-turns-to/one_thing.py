@@ -18,7 +18,7 @@ What each would ask for, written before the run:
   **Bar: of the looks more at one thing under one name, 1 in 20 at most lies elsewhere**
 - the direction stays, and the base goes elsewhere than there and home: the reckoning is wrong (`pai-body`, the acts team's)
 """
-import argparse, base64, bisect, collections, datetime, gzip, json, math, re  # noqa: E401
+import argparse, base64, bisect, collections, datetime, gzip, json, lzma, math, re, tempfile  # noqa: E401
 
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 TOPIC = re.compile(r'"(?:t|topic)"\s*:\s*"([^"]+)"')
@@ -30,8 +30,8 @@ TURNED, SAME = 10, 10
 def messages(name, also=()):
     """(wall clock in ms, the writer's clock in ms or none, topic, body)"""
     with open(name, "rb") as plain:
-        packed = plain.read(2) == b"\x1f\x8b"
-    with (gzip.open if packed else open)(name, "rt", errors="replace") as lines:
+        first = plain.read(6)
+    with (gzip.open if first[:2] == b"\x1f\x8b" else lzma.open if first == b"\xfd7zXZ\0" else open)(name, "rt", errors="replace") as lines:
         try:
             for text in lines:
                 found = TOPIC.search(text[:600]) or TOPIC.search(text[-300:])
@@ -181,6 +181,18 @@ def show(told, way):
 
 
 def test():
+    # The lamp's files come plain, gzip or, since 31 December, xz, all under the same name; also one still being written.
+    with tempfile.TemporaryDirectory() as folder:
+        name, row = f"{folder}/bus.jsonl", json.dumps({"t": FOCUS, "at": 7, "b": {"kind": "person"}}).encode() + b"\n"
+        for pack in (bytes, gzip.compress, lzma.compress):
+            with open(name, "wb") as file:
+                file.write(pack(row * 3))
+            assert list(messages(name)) == [(7, FOCUS, {"kind": "person"})] * 3, pack
+        many = b"".join(b'{"t": "%s", "at": %d, "b": {}}\n' % (FOCUS.encode(), n * n * 7919) for n in range(5000))
+        for pack in (gzip.compress, lzma.compress):
+            with open(name, "wb") as file:
+                file.write(pack(many)[:-40])
+            list(messages(name))
     names = ["base_yaw", "elbow"]
 
     def play(looks, letting_go=False):

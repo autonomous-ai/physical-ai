@@ -15,7 +15,7 @@ RECORD: the folder of the thinking's day.*.jsonl of that build's memory. JOURNAL
 - which questions go to our Qwen: all of pai-thought's by their names, and of pai-mind's those whose answer doesn't tell how much was known from before: the talk's service always tells it. The table names them all, so a wrong one can be seen
 - *in good time*: a thought that fails is followed by a wait, and nothing sent in it is no saving (Reviewer 1, 8217051637: 19.8 of 59.7 minutes). So the last table leaves out all the time from a failed thought's start to the next one's start, with what was sent in it, on both sides alike. **This is the one to go by**
 **No verdict in it.** It says "not whole" where a journal or a record doesn't cover the window, or all journals together have a hole of over two minutes, and then no saving is said."""
-import argparse, collections, gzip, hashlib, pathlib, re, sys, tempfile  # noqa: E401
+import argparse, collections, gzip, hashlib, lzma, pathlib, re, sys, tempfile  # noqa: E401
 
 import picture_meter
 import where_it_changes as changes
@@ -44,8 +44,8 @@ def at_most(text, what, sent):
 def opened(name):
     """A journal, packed or not: by its first bytes, as the lamp's files may be packed under a plain name (Look-up on #13270, 30 December)."""
     with open(name, "rb") as file:
-        packed = file.read(2) == b"\x1f\x8b"
-    return (gzip.open if packed else open)(name, "rt", errors="replace")
+        first = file.read(6)
+    return (gzip.open if first[:2] == b"\x1f\x8b" else lzma.open if first == b"\xfd7zXZ\0" else open)(name, "rt", errors="replace")
 
 
 def journal(names, since, until):
