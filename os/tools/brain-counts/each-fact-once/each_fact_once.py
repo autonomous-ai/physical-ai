@@ -135,12 +135,18 @@ def real(value, now_us):
     return max(1, now_us - int(value) * 1_000_000) if isinstance(value, Ago) else value
 
 
+# What a world always has of these (`WorldFace`): without it nobody can read the world, so no lamp says one.
+ALWAYS = [("people", 0, "face", "n"), ("people", 0, "face", "ids")]
+
+
 def turns():
     """[(what turns, the world while it does)], the world as it is before and between."""
     out = [("nothing", WORLD)]
     for path in leaves(WORLD):
         name = ".".join(map(str, path))
         for how, drop in (("changed", False), ("left out", True)):
+            if drop and path in ALWAYS:
+                continue
             world = turned(WORLD, path, drop)
             if world is not None and world != WORLD and path[0] != "happened":  # what has happened stays so: a list that lost an entry and has it again tells it anew
                 out += [(f"{name} {how}", world), ("nothing", WORLD)]
@@ -268,28 +274,30 @@ ENDS = [None, None, ("move", "nod"), ("light", "blue"), ("speech", "talk"), None
 def ends(folder):
     """The ends of what the first pass asked for. Some words and skills found no room, as others talk, and wait for it."""
     out, thoughts, skills, had = [], 0, 0, set()
-    for path in sorted(pathlib.Path(folder).glob("day.*.jsonl")):
-        for row in map(json.loads, path.read_text().splitlines()):
-            ask = str(row.get("id"))
-            if row.get("what") != "asked" or not ask.startswith(OWN) or ask in had:
+    rows = [json.loads(line) for path in sorted(pathlib.Path(folder).glob("day.*.jsonl")) for line in path.read_text().splitlines() if '"asked"' in line]
+    # The one that has kinds was asked a second time, which of them.
+    of_two = {row.get("id") for row in rows if (row.get("facts") or {}).get("round") == 2}
+    for row in rows:
+        ask = str(row.get("id"))
+        if row.get("what") != "asked" or not ask.startswith(OWN) or ask in had:
+            continue
+        had.add(ask)
+        if ask.endswith("-fits"):
+            sort, what, no_room = "skill", "made-up-skill" if ask in of_two else "another-skill", skills > 400 and skills % 8 == 1   # one that waits for room isn't offered, so not from the beginning
+            skills += 1
+        elif re.fullmatch(re.escape(OWN) + r"-\d+", ask):
+            end = ENDS[thoughts % len(ACTS)]
+            no_room = thoughts // len(ACTS) % 2 == 0
+            thoughts += 1
+            if end is None:
                 continue
-            had.add(ask)
-            if ask.endswith("-fits"):
-                sort, what, no_room = "skill", "made-up-skill", skills > 400 and skills % 8 == 1   # one that waits for room isn't offered, so not from the beginning
-                skills += 1
-            elif re.fullmatch(re.escape(OWN) + r"-\d+", ask):
-                end = ENDS[thoughts % len(ACTS)]
-                no_room = thoughts // len(ACTS) % 2 == 0
-                thoughts += 1
-                if end is None:
-                    continue
-                sort, what = end
-                no_room = no_room and sort == "speech"
-            else:
-                continue
-            at = row["at_ms"] + 9000
-            how = {"status": "stopped", "why": "others_are_talking", "began": False} if no_room else {"status": "done"}
-            out.append({"t": "act/progress", "at": at, "b": {"id": ask + "-0", "kind": sort, "what": what, "cause": ask, "at_us": (HOST + at - WALL) * 1000, "took_ms": 1000, **how}})
+            sort, what = end
+            no_room = no_room and sort == "speech"
+        else:
+            continue
+        at = row["at_ms"] + (9000 if ask in of_two else 6000)
+        how = {"status": "stopped", "why": "others_are_talking", "began": False} if no_room else {"status": "done"}
+        out.append({"t": "act/progress", "at": at, "b": {"id": ask + "-0", "kind": sort, "what": what, "cause": ask, "at_us": (HOST + at - WALL) * 1000, "took_ms": 1000, **how}})
     return sorted(out, key=lambda one: one["at"])
 
 
@@ -319,7 +327,7 @@ def write(folder, before=None):
     # Its first act says how the thinking names its asks (`its_run`).
     lines.insert(1, {"t": "act/progress", "at": WALL + 1, "b": {"id": f"{OWN}-0-0", "kind": "move", "what": "nod", "status": "done", "at_us": HOST * 1000, "took_ms": 10}})
     (folder / "record.jsonl").write_text("".join(json.dumps(one) + "\n" for one in lines))
-    (folder / "answers.jsonl").write_text("".join(json.dumps(one) + "\n" for one in answers(4000) + [{"whether a skill fits": "made-up-skill: it is a made-up moment for it"}]))
+    (folder / "answers.jsonl").write_text("".join(json.dumps(one) + "\n" for one in answers(4000) + [{"whether a skill fits": "made-up-skill: it is a made-up moment for it\nanother-skill: it is time for the other one\nanother-skill: once more"}]))
     (folder / "waits.txt").write_text("\n".join(WAITS) + "\n")
     finds = ["them they look made-up tired", "thing a made-up cup", "who somebody made up"]
     (folder / "found.txt").write_text("".join(f"{WALL + ms} {finds[n % 3]}\n" for n, ms in enumerate(range(45_000, lines[-1]["at"] - WALL, 300_000))))
@@ -342,7 +350,7 @@ def test():
         rows = [{"what": "asked", "id": f"{OWN}-{n}{'-fits' if n > 5 else ''}", "at_ms": WALL + n * 1000} for n in range(1, 8)]
         (pathlib.Path(folder) / "day.0.jsonl").write_text("".join(json.dumps(one) + "\n" for one in rows))
         ended = ends(folder)
-        assert [(one["id"][len(OWN):], one["what"], one["status"]) for one in (line["b"] for line in ended)] == [("-3-0", "nod", "done"), ("-4-0", "blue", "done"), ("-5-0", "talk", "stopped"), ("-6-fits-0", "made-up-skill", "done"), ("-7-fits-0", "made-up-skill", "done")], ended
+        assert [(one["id"][len(OWN):], one["what"], one["status"]) for one in (line["b"] for line in ended)] == [("-3-0", "nod", "done"), ("-4-0", "blue", "done"), ("-5-0", "talk", "stopped"), ("-6-fits-0", "another-skill", "done"), ("-7-fits-0", "another-skill", "done")], ended
         with_ends, _ = record(ended)
         listed = [one for line in with_ends if line["t"] == "world/state" for one in (line["b"].get("happened") or {}).get("entries", []) if one.get("ref") == f"{OWN}-5-0"]
         assert sum(line["t"] == "act/progress" for line in with_ends) == 5 and listed[0]["went"] == {"who": "voice", "what": "talk", "outcome": "dropped", "cause": f"{OWN}-5", "why": "others_are_talking"}

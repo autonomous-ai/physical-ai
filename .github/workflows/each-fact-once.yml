@@ -8,9 +8,9 @@ permissions:
   contents: read
 env:
   COUNT: 4f2f553451b6616646fd995bcdaee826bb6592fe
-  TODAY: 1f13cbfccb5b4d23aca794707b3c3cb115a14ade
-  TRAIN: 10702a1780141ee3a131940484126e8d19dcb3fe
-  TRAIN2: d783057612dc00417584864f7b12a298e7d82b1c
+  TODAY: 56753218098b8579c98eea631c5b5a3e59d8c1ec
+  TRAIN: f89a5c5c68800fcc1063a9a1289297508ab9c8ba
+  TRAIN2: 6b5c88e8f7c799ffac2fdc839674334567a5e235
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -44,7 +44,7 @@ jobs:
           sudo timeout -k 10 180 apt-get update || true
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends build-essential pkg-config clang libclang-dev libasound2-dev
           curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.96.0
-          export PATH="$HOME/.cargo/bin:$PATH" CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0
+          export PATH="$HOME/.cargo/bin:$PATH" CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_DEV_OPT_LEVEL=2
           (cd src/os && cargo build --locked -p pai-thought --target-dir "$RUNNER_TEMP/target")
           mkdir -p program && cp "$RUNNER_TEMP/target/debug/pai-thought" "program/pai-thought"
       - uses: actions/upload-artifact@v4
