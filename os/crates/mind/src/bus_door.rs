@@ -1,6 +1,7 @@
 //! The mind on the bus: what it reads (`world/state`, `memory/recall`), and where its decisions go
 //! (`mind/decision`). No topic carries a word of the person's, or of the answer.
 use crate::acts::Listed;
+use crate::from_world::{Part, Taken, Told};
 use crate::remembered::{Asked, Found, Remembered};
 use crate::{DECISION_TOPIC, Decision, Decisions};
 use crate::{Senses, WORLD_TOPIC};
@@ -267,14 +268,14 @@ fn keep<T: Send + Sync + 'static>(
 /// its own ([`keep_reading`]), and the lamp's lines of the last [`crate::OWN_KEEPS`]: when each was
 /// told, its words, and whether it was cut.
 struct SaidLately {
-    lines: Option<pai_bus::Subscriber>,
+    /// Every line a person said, handed to the mind or not, and every line of the lamp's: by `world/state`, each once.
+    world: Option<pai_bus::Subscriber>,
+    taken: Taken,
     /// How each talk ended (`act/progress`), and of the newest [`crate::LINES_KEPT`] cut short, the
     /// ask and how much of it was heard, none when the voice doesn't say (`pai-voice`, of a line in
     /// fixed words): told before the talk's line or after it.
     ends: Option<pai_bus::Subscriber>,
     cut: VecDeque<(String, Option<u32>)>,
-    /// Every line a person said, handed to the mind or not.
-    heard: Option<pai_bus::Subscriber>,
     /// The newest [`crate::LINES_KEPT`] of those with words, and when each was told.
     heard_kept: VecDeque<(u64, pai_msgs::HearingLine)>,
     /// The newest [`crate::LINES_KEPT`] of those over with no words: what is known of the sound.
@@ -283,7 +284,7 @@ struct SaidLately {
     heard_at: VecDeque<(String, u64)>,
     /// The newest lines told to their end, by their ids: also those a forget has let go of since.
     over: VecDeque<String>,
-    /// When the newest of all that `hearing/line` said was told.
+    /// When the newest line that was over was told.
     newest_us: u64,
     /// The verdicts whose lines' words are still on the way.
     owed: Vec<Owed>,
@@ -314,7 +315,7 @@ struct Owed {
     then: Box<dyn FnOnce() + Send>,
 }
 
-/// A line of the lamp's, as `voice/line` told it.
+/// A line of the lamp's, as the world has it.
 #[derive(Clone)]
 struct Kept {
     at_us: u64,
@@ -331,25 +332,18 @@ struct Kept {
 }
 
 impl SaidLately {
-    /// Subscribed from the start: both are events, which keep no value to read later. With no
-    /// forgets to be had, no line is taken either: one that held what was forgotten would stay.
+    /// With no forgets to be had, no line is taken either: one that held what was forgotten would stay.
     fn new(bus: &Bus) -> Self {
-        use pai_msgs::{HearingLine, SaidLine};
         let forgets = subscribe_forgets(bus).ok();
         let forgets_one = subscribe_forgets_one(bus).ok();
         Self {
-            lines: forgets.as_ref().and_then(|_| {
-                bus.subscribe_typed(SaidLine::TOPIC, "mind", SaidLine::TYPE)
-                    .ok()
-            }),
+            world: (forgets.as_ref().zip(forgets_one.as_ref()))
+                .and_then(|_| bus.subscribe(WORLD_TOPIC, "mind_said").ok()),
+            taken: Taken::default(),
             ends: crate::outcomes::subscribe(bus)
                 .map_err(|error| eprintln!("pai-mind: how much was heard is not known: {error}"))
                 .ok(),
             cut: VecDeque::new(),
-            heard: forgets.as_ref().zip(forgets_one.as_ref()).and_then(|_| {
-                bus.subscribe_typed(HearingLine::TOPIC, "mind", HearingLine::TYPE)
-                    .ok()
-            }),
             heard_kept: VecDeque::new(),
             wordless: VecDeque::new(),
             heard_at: VecDeque::new(),
@@ -371,10 +365,10 @@ impl SaidLately {
     /// Takes in what waits on the topics.
     fn take_in(&mut self) {
         let Self {
-            lines,
+            world,
+            taken,
             ends,
             cut,
-            heard,
             heard_kept,
             wordless,
             heard_at,
@@ -389,7 +383,7 @@ impl SaidLately {
             forgot_us,
             forgot_all_us,
             on_forget,
-            began_us: _,
+            began_us,
         } = self;
         while let Some(Ok(Some(message))) = ends.as_mut().map(|on| on.recv(Duration::ZERO)) {
             let act = message.parse::<pai_msgs::ActProgress>().ok();
@@ -401,92 +395,63 @@ impl SaidLately {
                 cut.push_back((end.ask, end.heard));
             }
         }
-        // The lines heard first, so an answer finds the one it is for.
-        if let Some(heard) = heard {
-            while let Ok(Some(message)) = heard.recv(Duration::ZERO) {
-                if let Ok(line) = message.parse::<pai_msgs::HearingLine>()
-                    && line.check().is_ok()
-                {
-                    let at_us = message.header.at_us;
+        // Only the newest picture is read: it has all that the ones before it had, and more.
+        let mut newest = None;
+        while let Some(Ok(Some(message))) = world.as_mut().map(|on| on.recv(Duration::ZERO)) {
+            newest = Some(message);
+        }
+        let part = newest.and_then(|message| message.parse::<Part>().ok());
+        let news = (part.as_ref().and_then(Part::happened)).map(|list| taken.news(list));
+        let mut said = Vec::new();
+        for one in news.into_iter().flatten() {
+            let (Told::Heard(at_us, _) | Told::Said(at_us, _)) = &one;
+            // The list goes further back than this program does: that was another's to answer.
+            if *at_us < *began_us {
+                continue;
+            }
+            match one {
+                // The lines heard first, so an answer finds the one it is for.
+                Told::Heard(at_us, line) => {
                     *newest_us = at_us.max(*newest_us);
-                    if line.r#final && !over.contains(&line.line) {
+                    if !over.contains(&line.line) {
                         over.push_back(line.line.clone());
                     }
                     if !heard_at.iter().any(|(id, _)| *id == line.line) {
-                        heard_at.push_back((line.line.clone(), at_us));
+                        heard_at.push_back((line.line.clone(), line.start_us));
                     }
-                    let known = heard_kept.iter().chain(&*wordless);
-                    let known = known.rev().find(|(_, known)| known.line == line.line);
-                    let known_us = known.map(|(at_us, _)| *at_us);
-                    // Its second reading (contract 0.265) is the same line, as old as it was: only better
-                    // words are news of it, and a forget since then has let go of them too.
-                    let at_us = match line.again {
-                        Some(_) => known_us.unwrap_or(line.start_us),
-                        None => at_us,
-                    };
-                    if line.again.is_some() && known_us.is_some() {
-                        use pai_msgs::ReadAgain;
-                        if line.again == Some(ReadAgain::Better) {
-                            heard_kept.retain(|(_, known)| known.line != line.line);
-                            wordless.retain(|(_, known)| known.line != line.line);
-                            heard_kept.push_back((at_us, line));
-                        } else if line.again == Some(ReadAgain::None) {
-                            // What nobody could read has been read now, and there was no word in it.
-                            for (_, known) in wordless.iter_mut() {
-                                known.words_unknown &= known.line != line.line;
-                            }
-                            // The first words stay for who judges whether it is a line all the same
-                            // (`aloud::read_better`): to everybody else nobody said them.
-                            let first = heard_kept.iter_mut().map(|(_, known)| known);
-                            for known in first.filter(|known| {
-                                known.line == line.line && known.again == Some(ReadAgain::Coming)
-                            }) {
-                                known.again = line.again;
-                            }
-                        }
-                    } else if line.r#final && line.words.is_some() {
-                        heard_kept.push_back((at_us, line));
-                    } else if line.r#final {
-                        wordless.push_back((at_us, line));
-                    }
+                    keep_line(heard_kept, wordless, at_us, line);
                 }
+                // The voice's own line of care has its words at the voice alone.
+                Told::Said(_, line) if line.text.is_empty() => {}
+                Told::Said(at_us, line) => said.push((at_us, line)),
             }
         }
-        if let Some(lines) = lines {
-            while let Ok(Some(message)) = lines.recv(Duration::ZERO) {
-                if let Ok(line) = message.parse::<pai_msgs::SaidLine>()
-                    && !line.text.trim().is_empty()
-                {
-                    let at_us = message.header.at_us;
-                    let answers = line.answers.as_ref();
-                    let of = answers.and_then(|id| heard_at.iter().find(|(line, _)| line == id));
-                    // In a skill's own fixed words nothing else tells whose it is.
-                    let skill = (line.app.as_deref())
-                        .filter(|app| {
-                            line.by == pai_msgs::LineBy::Skill && *app != crate::acts::SAY_SKILL
-                        })
-                        .map(|app| format!("{}{app}", crate::held::A_SKILLS));
-                    let line_kept = Kept {
-                        at_us,
-                        of_us: of.map_or(at_us, |(_, heard_us)| *heard_us),
-                        text: line.text.trim().to_owned(),
-                        cut: line.cut,
-                        heard: None,
-                        of: (line.answers.iter().chain(&line.ask).cloned())
-                            .chain(skill)
-                            .collect(),
-                    };
-                    // Not what a reminder or a skill has it say.
-                    let said = line
-                        .app
-                        .as_deref()
-                        .is_none_or(|app| app == crate::acts::SAY_SKILL);
-                    if line.answers.is_none() && line.own.is_none() && said {
-                        remarks.push_back(line_kept.clone());
-                    }
-                    kept.push_back(line_kept);
-                }
+        for (at_us, line) in said {
+            let answers = line.answers.as_ref();
+            let of = answers.and_then(|id| heard_at.iter().find(|(line, _)| line == id));
+            // In a skill's own fixed words nothing else tells whose it is.
+            let skill = (line.app.as_deref())
+                .filter(|app| line.by == pai_msgs::LineBy::Skill && *app != crate::acts::SAY_SKILL)
+                .map(|app| format!("{}{app}", crate::held::A_SKILLS));
+            let line_kept = Kept {
+                at_us,
+                of_us: of.map_or(at_us, |(_, heard_us)| *heard_us),
+                text: line.text,
+                cut: line.cut,
+                heard: None,
+                of: (line.answers.iter().chain(&line.ask).cloned())
+                    .chain(skill)
+                    .collect(),
+            };
+            // Not what a reminder or a skill has it say.
+            let its_own = line
+                .app
+                .as_deref()
+                .is_none_or(|app| app == crate::acts::SAY_SKILL);
+            if line.answers.is_none() && line.own.is_none() && its_own {
+                remarks.push_back(line_kept.clone());
             }
+            kept.push_back(line_kept);
         }
         while cut.len() > crate::LINES_KEPT {
             cut.pop_front();
@@ -541,6 +506,49 @@ impl SaidLately {
         for owed in owed.extract_if(.., come) {
             (owed.then)();
         }
+    }
+}
+
+/// Keeps `line`, told at `at_us`, among those heard: with its words, or for its sound where it has none.
+fn keep_line(
+    heard_kept: &mut VecDeque<(u64, pai_msgs::HearingLine)>,
+    wordless: &mut VecDeque<(u64, pai_msgs::HearingLine)>,
+    at_us: u64,
+    line: pai_msgs::HearingLine,
+) {
+    use pai_msgs::ReadAgain;
+    let known = heard_kept.iter().chain(&*wordless);
+    let known = known.rev().find(|(_, known)| known.line == line.line);
+    let known_us = known.map(|(at_us, _)| *at_us);
+    // Its second reading (contract 0.265) is the same line, as old as it was: only better
+    // words are news of it, and a forget since then has let go of them too.
+    let at_us = match line.again {
+        Some(_) => known_us.unwrap_or(line.start_us),
+        None => at_us,
+    };
+    if line.again.is_some() && known_us.is_some() {
+        if line.again == Some(ReadAgain::Better) {
+            heard_kept.retain(|(_, known)| known.line != line.line);
+            wordless.retain(|(_, known)| known.line != line.line);
+            heard_kept.push_back((at_us, line));
+        } else if line.again == Some(ReadAgain::None) {
+            // What nobody could read has been read now, and there was no word in it.
+            for (_, known) in wordless.iter_mut() {
+                known.words_unknown &= known.line != line.line;
+            }
+            // The first words stay for who judges whether it is a line all the same
+            // (`aloud::read_better`): to everybody else nobody said them.
+            let first = heard_kept.iter_mut().map(|(_, known)| known);
+            for known in first
+                .filter(|known| known.line == line.line && known.again == Some(ReadAgain::Coming))
+            {
+                known.again = line.again;
+            }
+        }
+    } else if line.words.is_some() {
+        heard_kept.push_back((at_us, line));
+    } else {
+        wordless.push_back((at_us, line));
     }
 }
 
@@ -728,6 +736,15 @@ impl BusSenses {
             care: Self::caring(Some(told)),
             ..self
         }
+    }
+
+    /// These senses as though they had begun before anything was said: a test tells of things that are minutes old.
+    #[cfg(test)]
+    pub(crate) fn from_the_start(self) -> Self {
+        if let Ok(mut said) = self.said.lock() {
+            said.began_us = 0;
+        }
+        self
     }
 
     /// Topics on `bus` (on a scene, the scene's clock), and asks on `asks` (the host's clock):
@@ -1279,11 +1296,11 @@ impl BusSenses {
 }
 
 impl BusSenses {
-    /// What the voice says it is at (`voice/now`); none once it is gone.
+    /// What the voice says it is at (`signals.voice`); none once it is gone.
     fn voice_now(&self) -> Option<pai_msgs::VoiceNow> {
         use pai_msgs::VoiceNow;
-        let message = self.bus.latest(VoiceNow::TOPIC).ok()??;
-        let now = message.parse::<VoiceNow>().ok()?;
+        let world = self.bus.latest(WORLD_TOPIC).ok()??;
+        let now = world.parse::<Part>().ok()?.voice()?.clone();
         let age = self.bus.now().monotonic_us.saturating_sub(now.at_us);
         (Duration::from_micros(age) <= VoiceNow::GOOD_FOR).then_some(now)
     }
@@ -1601,7 +1618,7 @@ impl Senses for BusSenses {
         }
         let ended_us = verdict.ended_us.unwrap_or(verdict.at_us);
         let lost = said.over.contains(line) || said.newest_us > verdict.at_us;
-        if lost || said.heard.is_none() || ended_us < said.began_us {
+        if lost || said.world.is_none() || ended_us < said.began_us {
             return false;
         }
         said.owed.push(Owed {
