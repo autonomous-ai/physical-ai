@@ -27,11 +27,11 @@ The stored voice preference is a choice of voice. [Speech](pai-speak.md) makes t
 | Topic | Kind | Read by |
 |---|---|---|
 | `consent/state` | – | `pai-mind`, `pai-skills`, `pai-world` |
-| `setup/character` | – | `pai-thought` |
-| `setup/language` | – | `pai-act`, `pai-cloud`, `pai-control`, `pai-hear`, `pai-skills`, `pai-thought` |
+| `setup/character` | – | `pai-thought`, `pai-world` |
+| `setup/language` | – | `pai-act`, `pai-cloud`, `pai-control`, `pai-hear`, `pai-skills`, `pai-thought`, `pai-world` |
 | `setup/meeting` | – | `pai-cloud`, `pai-world` |
-| `setup/place` | – | – |
-| `setup/voice` | – | `pai-act` |
+| `setup/place` | – | `pai-world` |
+| `setup/voice` | – | `pai-act`, `pai-world` |
 | `setup/zone` | – | `pai-world` |
 
 ## Services and actions

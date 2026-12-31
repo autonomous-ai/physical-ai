@@ -51,6 +51,8 @@ the detector missed: the bridge.
 | `hearing/line` | the final line's words: the backup when no model heard the name, a stop or a pause. An open line's settled words so far: whether they open with the name (contract 0.350), and what is asked at a pause. Never kept or logged |
 | `world/state` | the room and what was said before, for the question about a line nothing called |
 
+**The same in `world/state`, beside it** (`call/two_ways.rs`, contract [0.604](contract/0.604.md)): `hearing/line`, `hearing/turn`, `hearing/heard` and `voice/state` are read a second time out of `signals.steps`. Their own topics decide. What comes by one way alone within a second, or differs, is a line in the journal (`two ways:`), by topic and field and never with a word of it, and each ten minutes one says how many were the same and how much later they came by the world. It goes together with the first way once nothing differs.
+
 On a verdict of kind `pause`, `pai-speak` cuts the lamp's speech at once and
 `pai-mind` holds the answer ([mind.md](mind.md), "A pause holds the answer").
 
@@ -135,7 +137,8 @@ A line is called, in this order:
 **Behind a greeting and another word** ("Hey, mom, what time is it?") a second question goes out beside that one: is this
 word the lamp's name, written down wrong? Its yes counts only where the line is for the lamp, and calls nothing by itself. A line
 for anybody else doesn't wait for it. Asked behind the first instead, it held a clear call for 1.5 s more on the test lamp on
-28 December, 1.2 s after its words the lamp already knew that it was meant.
+28 December, 1.2 s after its words the lamp already knew that it was meant. It's asked only where the ear for
+the name heard something like it in this line, or the name called it already: people who greet each other are no question for the model.
 
 **What it says settles the line at once.** Until 28 December a line for somebody else waited 3.4 s, and was asked about once more if
 nobody had answered it. In the lists played since the evening of the 27th that won 1 of 11 lines meant for the lamp and spoilt 86 of 265

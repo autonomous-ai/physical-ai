@@ -198,11 +198,17 @@ fn language_of(asked: &str) -> String {
 }
 
 /// Speech to text that hears each piece as "words", and as "words over its voice" when all of it is from `mic2/over_voice`.
-async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<String>, slow: bool) {
+/// Each connection is told by its language: to `opened` one of the room's own reader, to `better` one of the better.
+async fn hearing(
+    listener: TcpListener,
+    opened: mpsc::UnboundedSender<String>,
+    better: mpsc::UnboundedSender<String>,
+    slow: bool,
+) {
     // The one that breaks off at `BREAKS_OFF`, and the one more it is read by at once: what comes of a reader that stays broken.
     let times = Arc::new(Mutex::new(0));
     while let Ok((socket, _)) = listener.accept().await {
-        let (opened, broke) = (opened.clone(), times.clone());
+        let (opened, better, broke) = (opened.clone(), better.clone(), times.clone());
         tokio::spawn(async move {
             let (mut language, mut timed) = (String::new(), false);
             // The refusal it never gives is the library's own type.
@@ -215,9 +221,7 @@ async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<String>, s
             let Ok(mut socket) = tokio_tungstenite::accept_hdr_async(socket, asked).await else {
                 return;
             };
-            if !timed {
-                let _ = opened.send(language);
-            }
+            let _ = if timed { better } else { opened }.send(language);
             let (mut samples, mut from) = (0_u32, 0.0);
             let mut speech = Vec::new();
             let mut all = Vec::new();
@@ -392,6 +396,7 @@ struct Room {
     turns: Subscriber,
     /// The language of each connection.
     opened: mpsc::UnboundedReceiver<String>,
+    better: mpsc::UnboundedReceiver<String>,
     /// How much each second reading was sent, and its language.
     asked: mpsc::UnboundedReceiver<(usize, String)>,
     sequence: u64,
@@ -471,7 +476,8 @@ impl Room {
         let listener = runtime.block_on(TcpListener::bind("127.0.0.1:0")).unwrap();
         let at = listener.local_addr().unwrap();
         let (opens, opened) = mpsc::unbounded_channel();
-        runtime.spawn(hearing(listener, opens, slow));
+        let (opens_better, better) = mpsc::unbounded_channel();
+        runtime.spawn(hearing(listener, opens, opens_better, slow));
         let reads = runtime.block_on(TcpListener::bind("127.0.0.1:0")).unwrap();
         let read_at = reads.local_addr().unwrap();
         let (asks, asked) = mpsc::unbounded_channel();
@@ -568,6 +574,7 @@ impl Room {
             lines,
             turns,
             opened,
+            better,
             asked,
             sequence: 0,
         }
@@ -1335,37 +1342,62 @@ fn a_line_says_how_loud_it_was_over_the_room() {
     }
 }
 
-/// The owner chooses Spanish while the lamp runs: the next line is heard in it, live and read again, though a
-/// connection stood ready in the language before. With none chosen, or English, it is the settings file's.
+/// The owner chooses a language while the lamp runs: the next line is heard in it, though a connection stood ready in
+/// the language before. The room's own reader can't read any but English, so there the better one hears the room as well, and the other
+/// isn't asked at all. With none chosen, or English, all is as the settings file has it.
 #[test]
-fn lines_are_heard_in_the_language_the_owner_chose() {
+fn lines_are_heard_in_the_language_the_owner_chose_by_a_reader_that_can() {
     let mut room = Room::new("language");
     let bus = Bus::new(&room.root).unwrap();
     let mut setup = bus
         .publisher_declared(SetupLanguage::TOPIC, &SetupLanguage::declaration(), "setup")
         .unwrap();
-    let mut chosen = |code: &str| {
+    let mut names = bus
+        .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")
+        .unwrap();
+    room.clock = Some(monotonic_us());
+    room.senses(true);
+    let others = SetupLanguage::CODES
+        .into_iter()
+        .filter(|code| *code != "en");
+    for code in others.chain(["en"]) {
         let set = SetupLanguage::of_text(Some(code));
         setup.publish_json(monotonic_us(), &set).unwrap();
-    };
-    chosen("vi");
-    room.senses.lock().unwrap().open = Some(true);
-    gate(&room.senses);
-    // Chosen before it heard anything, or just as it opened its first connection.
-    while room.opens() != "vi" {}
-    chosen("es");
-    assert_eq!(room.opens(), "es");
-    room.hears(1_000, true);
-    assert_eq!(room.opens(), "es", "the one after");
-    room.hears(700, false);
-    let line = room.over().line;
-    room.called(&line);
-    let again = room
-        .runtime
-        .block_on(async { tokio::time::timeout(Duration::from_secs(3), room.asked.recv()).await });
-    assert_eq!(again.unwrap().unwrap().1, "es");
-    chosen("en");
-    assert_eq!(room.opens(), "en");
+        // What stood ready before is let go of, and the next one opens.
+        thread::sleep(Duration::from_millis(300));
+        while room.opened.try_recv().is_ok() {}
+        let mut better = String::new();
+        while let Ok(language) = room.better.try_recv() {
+            better = language;
+        }
+        let begins_us = room.clock.unwrap();
+        room.hears(1_000, true);
+        // Its sound is there before its name is told.
+        thread::sleep(Duration::from_millis(200));
+        // Something like its name opens the line. That piece is read by the room's reader where it can, and by nobody where it can't.
+        let now_us = room.clock.unwrap();
+        let name = NameHeard {
+            hearing: begins_us + 500_000,
+            score: 0.6,
+            ago_ms: u32::try_from((now_us - begins_us - 500_000) / 1_000).unwrap(),
+            rising: false,
+            greeted: None,
+        };
+        names.publish_json(now_us, &name).unwrap();
+        thread::sleep(Duration::from_millis(300));
+        room.hears(700, false);
+        let line = room.over();
+        let by = line.sound.unwrap().heard_by;
+        assert_eq!(line.words.as_deref(), Some("words"), "{code}");
+        if code == "en" {
+            assert_eq!(by, Some(HeardBy::Parakeet));
+            // For the piece, and for the next line.
+            assert_eq!([(); 2].map(|()| room.opens()), ["en", "en"]);
+        } else {
+            assert_eq!((by, better.as_str()), (Some(HeardBy::Nova), code));
+            assert!(room.opened.try_recv().is_err(), "{code}: asked, and can't");
+        }
+    }
 }
 
 /// A home with two languages: a called line is read again in both, the surer one's words are its words, and the other's go along

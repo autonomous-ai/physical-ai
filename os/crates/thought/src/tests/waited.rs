@@ -830,6 +830,46 @@ async fn air_waits_for_room() -> (std::sync::Arc<Picks>, Stream) {
     (model, stream)
 }
 
+/// A lamp that hears people and sees no face takes the room for empty. Nobody has gone there, so what they talked over is kept and begins once they
+/// pause: let go as "they went", it was thought of anew 19 times in an hour (#13331, 31 December). Did somebody come meanwhile and go, they have gone.
+#[tokio::test]
+async fn where_nobody_was_seen_nobody_went() {
+    let view = |speaking, nobody| View {
+        nobody_here: nobody,
+        ..stale(speaking, "stuffy")
+    };
+    for (came, kept) in [(false, true), (true, false)] {
+        let air = skill(
+            "stuffy-air",
+            "Says that the air is stale.",
+            &["stuffy"],
+            false,
+        );
+        let (_, mut stream) = Picks::stream(&["stuffy-air: they yawn"], &[air]);
+        let quiet = view(false, true);
+        let picks = picked(&mut stream, 60_000_000, &quiet, Fresh::default()).await;
+        assert_eq!(picks.len(), 1);
+        let mut fresh = no_room(&picks[0].act_request().unwrap().id);
+        fresh.did[0].what = "stuffy-air".into();
+        let none = picked(&mut stream, 62_000_000, &view(true, true), fresh).await;
+        assert!(none.is_empty());
+        for (at_s, nobody) in [(70, true), (130, !came), (190, true)] {
+            let none = picked(
+                &mut stream,
+                at_s * 1_000_000,
+                &view(true, nobody),
+                Fresh::default(),
+            )
+            .await;
+            assert!(none.is_empty(), "{at_s}");
+        }
+        let again = picked(&mut stream, 240_000_000, &quiet, Fresh::default()).await;
+        let same = |fit: &crate::stream::Fit| fit.act_request().unwrap().id.ends_with("-again-1");
+        assert_eq!(again.iter().any(same), kept, "{again:?}");
+        assert!(again.iter().all(same), "thought of anew: {again:?}");
+    }
+}
+
 /// Nobody was there for a moment, and somebody is again, with no word of anybody who came: no thought. Whoever does come has one.
 #[tokio::test]
 async fn that_somebody_is_there_again_begins_none() {
@@ -1961,6 +2001,7 @@ async fn a_night_of_finds_that_nobody_can_have_made_leaves_room_for_the_evening(
             twice: false,
             at_us: (100 + 200 * n) * 1_000_000,
             within_us: 200_000_000,
+            forgot_us: 0,
         });
         thoughts_in(
             &mut stream,
@@ -1987,4 +2028,107 @@ async fn a_night_of_finds_that_nobody_can_have_made_leaves_room_for_the_evening(
         "{told}"
     );
     assert!(told.contains("my exam is at nine"), "{told}");
+}
+
+/// One goes and another comes into their place before the world has the place empty: nobody "arrives", and there are no more than before. By the eyes' word that it's plainly another face that begins a thought,
+/// once, also where that word comes some looks later. Two who sit there both and are seen by turns are none, though each is plainly not the other. The same face lost and found begins none, nor one of whom the eyes can't say; and whoever turns to it then hasn't turned to it before.
+#[tokio::test]
+async fn whoever_comes_in_the_place_of_another_begins_a_thought() {
+    let there = |faces: &[u64], unlike: &[(u64, u64)]| {
+        let mut view = plain();
+        let people: Vec<_> = (faces.iter())
+            .map(|n| json!({"track": format!("t-{n}"), "visit": {"id": format!("v-{n}")}, "face": {"n": n}, "facing": false}))
+            .collect();
+        let entries: Vec<_> = (unlike.iter())
+            .map(|(n, other)| json!({"face": {"n": n}, "unlike": [other]}))
+            .collect();
+        view.world["people"] = json!(people);
+        view.world["here"] = json!({"someone": true});
+        view.world["happened"] = json!({"entries": entries});
+        view
+    };
+    let (model, mut stream) = waits("nothing; again in 60").await;
+    let empty = View {
+        nobody_here: true,
+        ..there(&[], &[])
+    };
+    for (n, (what, view, begins)) in [
+        (
+            "the first, whose coming is told by itself",
+            there(&[1], &[]),
+            0,
+        ),
+        ("lost for a moment", there(&[], &[]), 0),
+        ("and found, by another number", there(&[2], &[]), 0),
+        ("they go", there(&[], &[]), 0),
+        ("somebody comes, not known yet who", there(&[3], &[]), 0),
+        ("it's plainly another", there(&[3], &[(3, 2)]), 1),
+        ("it is once", there(&[3], &[(3, 2)]), 0),
+        (
+            "one more in their place, at once",
+            there(&[4], &[(3, 2), (4, 3), (4, 2)]),
+            1,
+        ),
+        (
+            "somebody beside them is lost and found",
+            there(&[4, 5], &[(4, 3)]),
+            1,
+        ),
+        ("by another number", there(&[4, 6], &[(4, 3)]), 0),
+        ("all have left", empty, 0),
+        (
+            "whoever comes then arrives",
+            there(&[7], &[(7, 4), (7, 6)]),
+            0,
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        // Joining is told by an event of the world's.
+        let fresh = Fresh {
+            came: Vec::from_iter(
+                (what == "somebody beside them is lost and found")
+                    .then_some(crate::waits::On::Another),
+            ),
+            ..Fresh::default()
+        };
+        let at = (100 + 20 * n as u64, 5);
+        let began = thoughts_in(&mut stream, &model, at, &view, false, fresh).await;
+        assert_eq!(began, begins, "{what}");
+    }
+    // Two who sit there both, and the lamp turns from one to the other (Mirror PM on #13270, 31 December); then a third.
+    let back = || {
+        let mut view = there(&[3], &[(2, 1), (3, 2)]);
+        view.world["people"][0]["face"]["was"] = json!([1]);
+        view
+    };
+    let (model, mut stream) = waits("nothing; again in 60").await;
+    for (n, (what, view, begins)) in [
+        ("the first", there(&[1], &[]), 0),
+        ("the other", there(&[2], &[(2, 1)]), 1),
+        ("the first again", there(&[1], &[(2, 1)]), 0),
+        ("the other again", there(&[2], &[(2, 1)]), 0),
+        (
+            "the first by a new number, only told from the other yet",
+            there(&[3], &[(2, 1), (3, 2)]),
+            0,
+        ),
+        ("and known again", back(), 0),
+        ("the other", there(&[2], &[(2, 1), (3, 2)]), 0),
+        (
+            "a third, told from one of them",
+            there(&[4], &[(2, 1), (4, 2)]),
+            0,
+        ),
+        ("and from both", there(&[4], &[(2, 1), (4, 2), (4, 1)]), 1),
+        ("the other", there(&[2], &[(2, 1), (4, 2), (4, 1)]), 0),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let at = (100 + 20 * n as u64, 5);
+        let began = thoughts_in(&mut stream, &model, at, &view, false, Fresh::default()).await;
+        assert_eq!(began, begins, "by turns: {what}");
+    }
 }

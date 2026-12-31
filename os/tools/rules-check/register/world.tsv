@@ -2,12 +2,20 @@ world/happened.rs LINES_KEPT	plumbing	a bound on memory: the lines known by id, 
 world/happened.rs OF_THE_MOMENT_KEPT	plumbing	How many entries of the moment a full list keeps beside what happened: a share of its 64 places. It says what is kept, and never what the lamp does.
 world/here.rs HELD_US	plumbing	`RoomPresence::SOMEONE_WITHIN_S` in microseconds: a voice holds somebody as long as a face does, as it did in pai-eyes
 world/lib.rs PENDING_MOST	plumbing	a bound on memory: lines whose verdict hasn't come
+world/now_said.rs joints::SECOND_US	plumbing	Over how long the arm's joints are compared to say that it moves: the same second and the same six degrees by which the thinking has said it until now (thought/turning.rs), said in one place
+world/parts.rs LOOKS_EVERY	plumbing	How long the thread that answers for the parts waits before it looks again: a question wakes it at once
+world/replay.rs base64::ALPHABET	plumbing	The standard alphabet, as pai-bus writes a recording
+world/room.rs KEEPS_MS	plumbing	How long what no look has spoken of since is kept: a day, as the thinking keeps its own descriptions (seen::KEEPS_MS). It says what is kept, and never what the lamp does
+world/room.rs MOST_BYTES	plumbing	A bound on the part's size, in bytes of words: it goes over the bus in one piece
+world/room.rs SAME_PLACE_WITHIN	signal	When two looks are of one place: each one's middle lies in the other's picture. Geometry of the camera, read off the joints
+world/room.rs SAME_THING_WITHIN	signal	When a thing in one picture may be the thing in another: as long as the two pictures have anything in common
 world/speaker.rs AHEAD	signal	how much better one face's lips must fit a line than another's to be the ones that said it: under it nobody is named; counted on 654 lines of two people in view
 world/speaker.rs DID_NOT	signal	the eyes' own bar (SPAN_ASD_VETO) for lips that don't fit the sound: under it for everybody in view, somebody unseen said the line
 world/speaker.rs KEPT_US	plumbing	a bound on memory, as in speaking_faces.rs: looks older than any line
 world/speaker.rs LINES_KEPT	plumbing	a bound on memory: PENDING_MOST
 world/speaker.rs SAID_IT	signal	how well lips must fit a line to have said it, on the mean of its seconds: between it and DID_NOT nobody is named; counted on the same lines
 world/speaker.rs SECOND_US	plumbing	what one read of the lips covers (WINDOW_US in eyes/asd.rs)
+world/steps.rs OVER_KEPT	plumbing	Of how many ended lines it's remembered when they ended, so that a forgotten one's later reading isn't told
 world/talk.rs BUSY_RUN	signal	moved from pai-voice's room_told.rs with its value, measured there: how many lines not for the lamp make a room busy
 world/talk.rs MINUTE_US	signal	moved from pai-voice's room_told.rs with its value, measured there: how close together those are, and how long busy outlasts them
 world/talk.rs QUIET_AFTER_US	signal	moved from pai-voice's room_told.rs with its value, measured there: how long without talk makes a room quiet
