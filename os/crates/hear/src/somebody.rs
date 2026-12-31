@@ -18,8 +18,6 @@ pub enum Of {
     Line,
     /// Of whoever called the lamp in the middle of it, from the name on.
     Caller,
-    /// Of whoever speaks in it now, after that.
-    Now,
 }
 
 /// A line, up to its pause since `since_us` where it is about that (0 where it isn't), and its sound from the cleaned microphone.
@@ -35,7 +33,7 @@ impl Asked {
     fn called(&self) -> String {
         match self.of {
             Of::Line => self.line.clone(),
-            Of::Caller | Of::Now => format!("{}/{}", self.line, self.since_us),
+            Of::Caller => format!("{}/{}", self.line, self.since_us),
         }
     }
 }

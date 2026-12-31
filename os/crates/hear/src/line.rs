@@ -415,7 +415,6 @@ impl Lines {
             name_in_line: Some(name),
             words_before_name: false,
             since_name: true,
-            another_voice: name.after_other == Some(true),
             ..told.line()
         })
     }
