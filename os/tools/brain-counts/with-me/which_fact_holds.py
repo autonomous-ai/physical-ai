@@ -14,7 +14,7 @@
 
 **What is left of the questions** if each of the nine is offered by its fact in `FOR`, and every other skill by its own: one goes out if any fact is so. A skill that has neither a fact nor a place in `FOR` is named, as it alone would keep all going. `wind-down` and `tomorrows-plan` have no fact today: told with them and without.
 
-**Bars, set on 1 January, 3:25, before any run:** a fact is right for a skill if it was so at 9 of 10 of its picks, of five picks at least; with fewer it's NO VERDICT and each pick is told as a yes or a no. *The day has few such picks: the PM counted 57 that aren't the air's or the dust's, of all kinds.*
+**Bars, set on 1 January, 3:20, before any run:** a fact is right for a skill if it was so at 9 of 10 of its picks, of five picks at least; with fewer it's NO VERDICT and each pick is told as a yes or a no. *The day has few such picks: the PM counted 57 that aren't the air's or the dust's, of all kinds.*
 
 Only questions that were answered whole: one thrown away half-way isn't in it.
 
