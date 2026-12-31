@@ -4,6 +4,7 @@ name/beside.rs AGAIN	plumbing	how long after its end the pair is started again, 
 name/beside.rs AT_MOST	plumbing	the longest wait before the pair is started again, so that one that keeps ending costs nothing
 name/beside.rs COOL_C	safety	the board this cool again: the pair hears again
 name/beside.rs HOT_C	safety	the board this warm: the pair rests and the ear hears alone (the lamp stops for heat well above it)
+name/beside.rs HOT_READINGS	safety	this many hot readings in a row begin a rest: a call warms the sensor beside it for one
 name/beside.rs LONGEST	plumbing	the longest header or payload read from the pipe; a block of 20 ms has 640 bytes
 name/beside.rs LOOKS_AT_LEAST	plumbing	with no sound, how often the ear looks whether the pair still runs
 name/beside.rs MINUTE	plumbing	how often the pair writes its counts into the journal

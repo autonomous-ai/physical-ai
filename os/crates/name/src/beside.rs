@@ -22,7 +22,7 @@ use crate::{
 use pai_bus::{Bus, Message, Subscriber, monotonic_us};
 use pai_msgs::{
     Acting, Audio, BoardHeat, BoardState, BodyNow, BodyPosture, CallVerdict, HearingLine,
-    MicrophoneSound, Voice as VoiceIs, VoiceState,
+    HeatLevel, MicrophoneSound, Voice as VoiceIs, VoiceState,
 };
 use std::{
     io::{self, BufRead, Read, Write},
@@ -40,11 +40,19 @@ use std::{
 const NAME: &str = "name_pair";
 /// It hears over the lamp's voice this long after it, for a word begun in it.
 const TAIL_US: u64 = 1_000_000;
-/// From this warm on, by the board's warmest sensor, the pair rests until it is this cool again.
+/// From this warm on, by the board's warmest sensor and in this many readings in a row, the pair rests until it is this cool again. A call
+/// sets its larger model to work, and a sensor beside it jumps and is cool at the next reading: on a test lamp each of 11 rests was one
+/// reading, 6 of them begun by a call (31 Dec).
 const HOT_C: f32 = 80.0;
+const HOT_READINGS: u32 = 2;
 const COOL_C: f32 = 75.0;
 /// What was said of the board counts for this long, as both topics say ([`BoardState::declaration`], [`BoardHeat::LASTS`]).
 const WARMTH_LASTS_US: u64 = 15_000_000;
+
+/// Why it rests.
+const HOT: &str = "the board is hot";
+const HEALTH_SAYS_HOT: &str = "pai-health says the board is hot";
+const UNKNOWN: &str = "nobody says how warm the board is";
 
 /// Blocks of 20 ms that may wait for it: two seconds.
 const WAITING: usize = 100;
@@ -334,7 +342,9 @@ struct Lamp {
     /// The board is hot, by the warmer of what its two topics said last, each with when that came. Not when it was stamped: pai-health
     /// stamps `board/state` by the time since its own start, and by that no lamp's warmth was ever known. What is too old the bus keeps back.
     hot: bool,
-    warmth: [Option<(f32, u64)>; 2],
+    warmth: [Warmth; 2],
+    /// `pai-health`'s own word that the board is hot, and when it came: no reading of ours, so one is enough.
+    said_hot_us: Option<u64>,
     /// Lines that are over, and what was judged of them, for their times alone.
     lines: Subscriber,
     verdicts: Subscriber,
@@ -353,7 +363,8 @@ impl Lamp {
             speaking: false,
             spoke_us: None,
             hot: false,
-            warmth: [None; 2],
+            warmth: [Warmth::default(); 2],
+            said_hot_us: None,
             lines: bus.subscribe_typed(HearingLine::TOPIC, NAME, HearingLine::TYPE)?,
             verdicts: bus.subscribe_typed(CallVerdict::TOPIC, NAME, CallVerdict::TYPE)?,
         })
@@ -361,7 +372,7 @@ impl Lamp {
 
     fn read(&mut self) {
         let (speaking, acting) = (&mut self.speaking, &mut self.acting);
-        let [by_state, by_heat] = &mut self.warmth;
+        let ([by_state, by_heat], said_hot_us) = (&mut self.warmth, &mut self.said_hot_us);
         let now_us = monotonic_us();
         take(&mut self.state, |message| {
             if let Ok(state) = message.parse::<VoiceState>() {
@@ -382,18 +393,20 @@ impl Lamp {
             if let Ok(board) = message.parse::<BoardState>()
                 && let Some(warmest) = board.temperature_c.values().copied().reduce(f32::max)
             {
-                *by_state = Some((warmest, now_us));
+                by_state.reads(warmest, now_us);
             }
         });
         take(&mut self.heat, |message| {
             if let Ok(heat) = message.parse::<BoardHeat>()
                 && heat.check().is_ok()
             {
-                *by_heat = Some((heat.c, now_us));
+                by_heat.reads(heat.c, now_us);
+                *said_hot_us = (heat.level == HeatLevel::Hot).then_some(now_us);
             }
         });
         if let Some(warmest) = self.warmest(now_us) {
-            self.hot = is_hot(self.hot, warmest);
+            let again = self.warmth.iter().any(|by| by.is_hot_again(now_us));
+            self.hot = is_hot(self.hot, warmest, again);
         }
         self.says.read();
         let now_us = monotonic_us();
@@ -405,9 +418,8 @@ impl Lamp {
 
     /// The warmest of what was said of the board and still counts.
     fn warmest(&self, now_us: u64) -> Option<f32> {
-        (self.warmth.iter().flatten())
-            .filter(|(_, came_us)| now_us.saturating_sub(*came_us) <= WARMTH_LASTS_US)
-            .map(|&(c, _)| c)
+        (self.warmth.iter())
+            .filter_map(|by| by.now(now_us))
             .reduce(f32::max)
     }
 
@@ -415,8 +427,15 @@ impl Lamp {
     /// counts as too warm.
     fn rests(&self, now_us: u64) -> Option<&'static str> {
         match self.warmest(now_us) {
-            None => Some("nobody says how warm the board is"),
-            Some(_) => self.hot.then_some("the board is hot"),
+            None => Some(UNKNOWN),
+            Some(_)
+                if self
+                    .said_hot_us
+                    .is_some_and(|came_us| lasts(came_us, now_us)) =>
+            {
+                Some(HEALTH_SAYS_HOT)
+            }
+            Some(_) => self.hot.then_some(HOT),
         }
     }
 
@@ -468,9 +487,56 @@ impl Lamp {
     }
 }
 
-/// Whether the board is too warm for more work, by its warmest sensor, and was so before.
-fn is_hot(was: bool, warmest: f32) -> bool {
-    warmest >= if was { COOL_C } else { HOT_C }
+/// What one topic says of the board's warmth.
+#[derive(Clone, Copy, Debug, Default)]
+struct Warmth {
+    /// Its last reading, and when that came.
+    last: Option<(f32, u64)>,
+    /// How many readings in a row were at [`HOT_C`] or more.
+    hot: u32,
+}
+
+impl Warmth {
+    fn reads(&mut self, c: f32, now_us: u64) {
+        let before = self.now(now_us).map_or(0, |_| self.hot);
+        self.hot = if c >= HOT_C { before + 1 } else { 0 };
+        self.last = Some((c, now_us));
+    }
+
+    /// Its last reading, while that counts.
+    fn now(&self, now_us: u64) -> Option<f32> {
+        self.last
+            .filter(|&(_, came_us)| lasts(came_us, now_us))
+            .map(|(c, _)| c)
+    }
+
+    fn is_hot_again(&self, now_us: u64) -> bool {
+        self.hot >= HOT_READINGS && self.now(now_us).is_some()
+    }
+}
+
+fn lasts(came_us: u64, now_us: u64) -> bool {
+    now_us.saturating_sub(came_us) <= WARMTH_LASTS_US
+}
+
+/// Whether the board is too warm for more work, by its warmest sensor, and was so before: it begins with a second hot reading in a row.
+fn is_hot(was: bool, warmest: f32, again: bool) -> bool {
+    if was { warmest >= COOL_C } else { again }
+}
+
+/// Whether a rest for `why` begins only once the open call is decided: a second at most, and the caller isn't left half heard. Not where
+/// nobody says how warm it is, nor where `pai-health` itself calls it hot.
+fn waits_for_a_call(leads: bool, why: Option<&str>, decides: bool) -> bool {
+    leads && decides && why == Some(HOT)
+}
+
+/// What the ear is told as the pair begins or ceases to hear: that it rests first of all, so that what the ear heard and kept for the pair's
+/// word is told as it was, and not as half sure.
+fn in_order(says: Told, shuts: Vec<Told>) -> Vec<Told> {
+    match says {
+        Told::Rests => [vec![says], shuts].concat(),
+        _ => [shuts, vec![says]].concat(),
+    }
 }
 
 /// One sound and the pair on it.
@@ -604,7 +670,11 @@ fn listen(
                 lamp.rests(now_us).is_some(),
             ));
         }
+        // Until its one verdict, and not while any answer is still to come: where something like the name goes on, as beside a television, one
+        // question follows the other, and it would never rest.
+        let decides = ear.calls.is_open() || over.calls.is_open();
         let rests = lamp.rests(now_us);
+        let rests = rests.filter(|why| !waits_for_a_call(rested == Some(None), Some(why), decides));
         let says = if rests.is_some() {
             Told::Rests
         } else {
@@ -637,11 +707,12 @@ fn listen(
                 Some(why) => log(&format!("the pair rests, the ear hears alone: {why}")),
                 None => log("the board is cool: the pair hears"),
             }
+            let mut shuts = Vec::new();
             for ear in [&mut ear, &mut over] {
                 ear.pair.forget(&first)?;
-                ear.calls.shuts().into_iter().for_each(tell);
+                shuts.extend(ear.calls.shuts());
             }
-            tell(says);
+            in_order(says, shuts).into_iter().for_each(tell);
             hears_over = false;
         }
         if rests.is_some() {
@@ -750,10 +821,10 @@ mod tests {
 
     #[test]
     fn a_warm_board_stays_warm_until_it_has_cooled() {
-        assert!(!is_hot(false, 79.9));
-        assert!(is_hot(false, 80.0));
-        assert!(is_hot(true, 75.0));
-        assert!(!is_hot(true, 74.9));
+        assert!(!is_hot(false, 87.0, false));
+        assert!(is_hot(false, 80.0, true));
+        assert!(is_hot(true, 75.0, false));
+        assert!(!is_hot(true, 74.9, false));
     }
 
     #[test]
@@ -786,13 +857,88 @@ mod tests {
         };
         // Said, it hears; said no more, it rests.
         assert_eq!(says(Some(60.0)), (None, unknown));
-        let hot = Some("the board is hot");
+        let hot = Some(HOT);
+        assert_eq!(says(Some(80.0)), (None, unknown), "one hot reading");
         assert_eq!(says(Some(80.0)), (hot, unknown));
         assert_eq!(says(Some(76.0)).0, hot);
         // A board without a sensor says nothing: what was said before still counts for its time.
         assert_eq!(says(None).0, hot);
         assert_eq!(says(Some(74.0)).0, None);
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// As on the test lamp: 70, 87, 70.
+    #[test]
+    fn one_hot_reading_is_no_rest_and_two_in_a_row_are() {
+        let mut by = Warmth::default();
+        let mut hot = false;
+        let mut now_us = 100_000_000;
+        let mut reads = |c: f32, after_us: u64| {
+            now_us += after_us;
+            by.reads(c, now_us);
+            hot = is_hot(hot, by.now(now_us).unwrap(), by.is_hot_again(now_us));
+            hot
+        };
+        let five = 5_000_000;
+        assert_eq!(
+            [70.0, 87.1, 70.0, 82.0, 74.0].map(|c| reads(c, five)),
+            [false; 5]
+        );
+        assert_eq!(
+            [80.0, 80.0, 76.0, 74.9].map(|c| reads(c, five)),
+            [false, true, true, false]
+        );
+        // Two that are far apart aren't in a row.
+        assert_eq!(
+            [reads(81.0, five), reads(81.0, WARMTH_LASTS_US + 1)],
+            [false, false]
+        );
+    }
+
+    #[test]
+    fn no_rest_begins_in_the_middle_of_a_call_but_where_nobody_knows() {
+        assert!(waits_for_a_call(true, Some(HOT), true));
+        assert!(!waits_for_a_call(true, Some(HOT), false));
+        assert!(
+            !waits_for_a_call(false, Some(HOT), true),
+            "it rests already"
+        );
+        assert!(!waits_for_a_call(true, Some(UNKNOWN), true));
+        assert!(!waits_for_a_call(true, Some(HEALTH_SAYS_HOT), true));
+    }
+
+    /// Today's ear was sure and waited for the pair's word as the rest began.
+    #[test]
+    fn what_todays_ear_kept_is_told_as_it_was_where_a_rest_begins() {
+        use crate::told::{Leads, News};
+        use pai_msgs::NameHeard;
+        let now = Instant::now();
+        let (mut leads, mut news) = (Leads::default(), Vec::new());
+        leads.told(Told::Hears, now, 1_000_000, &mut news);
+        let since_us = 60_000_000;
+        leads.told(
+            Told::Opens {
+                since_us,
+                score: 0.3,
+            },
+            now,
+            since_us,
+            &mut news,
+        );
+        let name = NameHeard {
+            hearing: since_us + 1,
+            score: 0.944,
+            ago_ms: 400,
+            rising: false,
+            greeted: None,
+        };
+        leads.beside(name, since_us + 300_000, &mut news);
+        news.clear();
+        for told in in_order(Told::Rests, vec![Told::No { since_us }]) {
+            leads.told(told, now, since_us + 500_000, &mut news);
+        }
+        let told = |news: &News| matches!(news, News::Name(name) if name.score == 0.944);
+        assert!(news.iter().any(told), "{news:?}");
     }
 
     /// As pai-health says it on a real lamp: `board/state` stamped by the time since its own start, `board/heat` by the bus's clock. Every
@@ -831,13 +977,26 @@ mod tests {
         assert_eq!(hears(&mut lamp), Some("nobody says how warm the board is"));
         board.publish_json(1_000_000, &state(55.0)).unwrap();
         assert_eq!(hears(&mut lamp), None);
-        heat.publish_json(monotonic_us(), &said(80.0)).unwrap();
-        assert_eq!(hears(&mut lamp), Some("the board is hot"));
+        for rests in [None, Some(HOT)] {
+            heat.publish_json(monotonic_us(), &said(80.0)).unwrap();
+            assert_eq!(hears(&mut lamp), rests);
+        }
         heat.publish_json(monotonic_us(), &said(60.0)).unwrap();
         assert_eq!(hears(&mut lamp), None);
         // The warmer of the two counts: here a sensor that is no processor's.
-        board.publish_json(2_000_000, &state(82.0)).unwrap();
-        assert_eq!(hears(&mut lamp), Some("the board is hot"));
+        for rests in [None, Some(HOT)] {
+            board.publish_json(2_000_000, &state(82.0)).unwrap();
+            assert_eq!(hears(&mut lamp), rests);
+        }
+        board.publish_json(3_000_000, &state(60.0)).unwrap();
+        assert_eq!(hears(&mut lamp), None);
+        // pai-health's own word is enough at once, whatever the number.
+        let hot = BoardHeat {
+            level: HeatLevel::Hot,
+            ..said(79.0)
+        };
+        heat.publish_json(monotonic_us(), &hot).unwrap();
+        assert_eq!(hears(&mut lamp), Some(HEALTH_SAYS_HOT));
         let _ = std::fs::remove_dir_all(&root);
     }
 

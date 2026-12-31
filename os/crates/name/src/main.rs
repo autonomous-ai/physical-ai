@@ -356,6 +356,7 @@ fn run(arguments: &Arguments) -> io::Result<()> {
         };
         // In the order they came: a late batch can contain more than one call.
         let mut news: Vec<NameHeard> = Vec::new();
+        leads.todays_is_open(tells.is_open());
         for told in pair.iter().flat_map(|pair| pair.told.try_iter()) {
             leads.told(told, now, at_us(now), &mut from_pair);
         }
@@ -375,7 +376,9 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                         (News::Half(_), _) => {
                             "told of today's ear as half sure, the pair didn't hear it"
                         }
-                        (_, None) => "told of today's ear, the pair rests",
+                        (_, None) => {
+                            "told of today's ear as it was, the pair rests or missed the beginning"
+                        }
                         (_, Some(_)) => "heard its name",
                     };
                     let by = if name.greeted.is_some() {
@@ -395,11 +398,8 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                         }
                         _ => "the ear hears the name by itself again",
                     });
-                    // One hearing at a time on the topic: what the ear has told the beginning of is ended first. What it hears as the
-                    // pair rests goes on.
-                    if matches!(of_pair, News::Begins) {
-                        telling.cut(made, &mut news);
-                    }
+                    // One hearing at a time on the topic: what the ear has told the beginning of it tells to its end, and the pair's waits
+                    // (`Leads`). What it hears as the pair rests goes on.
                 }
             }
         }
@@ -488,9 +488,12 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                 hearing = None;
             }
             let own = its_own(&name);
-            let told = tells.this(!name.rising, leads.is_on());
+            let told = tells.this(!name.rising, leads.is_on()) && !leads.has_called(&name);
             if !own && !told && !name.rising {
                 leads.beside(name, at_us(now), &mut from_pair);
+            }
+            if told {
+                leads.tells_todays(&name, own, at_us(now), &mut from_pair);
             }
             if !own && told {
                 let _ = heard.publish_json(at_us(now), &name);

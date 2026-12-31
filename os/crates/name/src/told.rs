@@ -138,6 +138,11 @@ pub struct Tells {
 }
 
 impl Tells {
+    /// One is being told.
+    pub fn is_open(&self) -> bool {
+        self.open == Some(true)
+    }
+
     pub fn this(&mut self, last: bool, pair_leads: bool) -> bool {
         let tells = self.open.unwrap_or(false) || !pair_leads;
         self.open = (!last).then_some(tells);
@@ -156,6 +161,14 @@ pub struct Leads {
     kept: Option<(NameHeard, u64)>,
     /// When its last yes was told.
     yes_us: Option<u64>,
+    /// When it began to hear: of a name begun before that it heard a part at most.
+    began_us: u64,
+    /// Today's ear is telling a hearing that began before the pair leads: it is told to its end, and the pair's own waits so long.
+    todays: bool,
+    /// The pair's yes meanwhile.
+    late: Option<(u64, f32)>,
+    /// When a sure hearing of today's ear was last told: the same name isn't called twice.
+    todays_us: Option<u64>,
 }
 
 /// What came of a line of the pair's.
@@ -180,11 +193,17 @@ impl Leads {
         match told {
             Told::Hears => {
                 if self.heard_at.replace(now).is_none() {
+                    self.began_us = now_us;
                     news.push(News::Begins);
                 }
             }
             Told::Rests | Told::Gone => self.ends(now_us, news),
             _ if !self.is_on() => {}
+            Told::Yes { at_us, score } if self.todays => self.late = Some((at_us, score)),
+            Told::Opens { .. } | Told::No { .. } if self.todays => {}
+            Told::Yes { at_us, .. } if self.todays_us.is_some_and(|told_us| at_us <= told_us) => {
+                self.no(at_us, now_us, news);
+            }
             Told::Opens { since_us, score } => {
                 // One before without a verdict is over: its last word was lost.
                 self.no(since_us, now_us, news);
@@ -213,20 +232,56 @@ impl Leads {
     /// Today's ear, which isn't told by itself while the pair leads, heard `name` to its end. Readers of the topic know one hearing at
     /// a time, so it waits for the pair's own.
     pub fn beside(&mut self, name: NameHeard, now_us: u64, news: &mut Vec<News>) {
-        // Begun before the pair's yes: the same name, and called once.
-        if self.yes_us.is_some_and(|yes_us| name.hearing <= yes_us) {
+        if self.has_called(&name) {
             return;
         }
         match self.hearing {
             Some(_) => self.kept = Some((name, now_us)),
-            None => news.push(half(name)),
+            None => news.push(self.todays_word(name, now_us)),
+        }
+    }
+
+    /// `name` of today's ear began before the pair's yes: the same name, and called once, also where the pair rests since.
+    pub fn has_called(&self, name: &NameHeard) -> bool {
+        self.yes_us.is_some_and(|yes_us| name.hearing <= yes_us)
+    }
+
+    /// What today's ear heard counts for all it is worth where the pair can't have heard the whole name, and for half where it can.
+    fn todays_word(&self, name: NameHeard, now_us: u64) -> News {
+        let began_us = name.first_us(now_us).saturating_sub(NameHeard::BEFORE_US);
+        if began_us < self.began_us {
+            News::Name(name)
+        } else {
+            half(name)
+        }
+    }
+
+    /// Whether today's ear has a hearing open that it tells by itself.
+    pub fn todays_is_open(&mut self, open: bool) {
+        self.todays = open;
+    }
+
+    /// Today's ear tells `name` by itself.
+    pub fn tells_todays(&mut self, name: &NameHeard, own: bool, now_us: u64, news: &mut Vec<News>) {
+        if name.rising {
+            return;
+        }
+        self.todays = false;
+        // The lamp's own word calls nobody, and takes no call from the pair.
+        let sure = !own && name.score >= NameHeard::ITS_NAME;
+        if sure {
+            self.todays_us = Some(now_us);
+        }
+        if let Some((at_us, score)) = self.late.take().filter(|_| !sure) {
+            self.told(Told::Yes { at_us, score }, Instant::now(), now_us, news);
         }
     }
 
     /// The pair turned its open hearing down.
     fn no(&mut self, since_us: u64, now_us: u64, news: &mut Vec<News>) {
         self.over(0.0, since_us, now_us, news);
-        news.extend(self.waited(now_us).map(half));
+        let waited = self.waited(now_us);
+        news.extend(waited.map(|name| self.todays_word(name, now_us)));
     }
 
     /// What today's ear heard, told only now.
@@ -245,6 +300,7 @@ impl Leads {
         self.over(0.0, now_us, now_us, news);
         // From here on today's ear counts for all it is worth, for what it has just heard as well.
         news.extend(self.waited(now_us).map(News::Name));
+        (self.todays, self.late) = (false, None);
         if self.heard_at.take().is_some() {
             news.push(News::Ends);
         }
@@ -315,6 +371,8 @@ mod tests {
         let (mut leads, mut news, now) = (Leads::default(), Vec::new(), Instant::now());
         let least = NameHeard::ITS_NAME;
         leads.told(Told::Hears, now, 1, &mut news);
+        // It has led for long.
+        leads.began_us = 0;
         news.clear();
         for (score, sure) in [(0.7, false), (0.97, false)] {
             leads.beside(heard_by_ear(score, 300), 2, &mut news);
@@ -398,6 +456,151 @@ mod tests {
         };
         let told: Vec<_> = news.iter().filter_map(greeted).collect();
         assert_eq!(told, [None, Some(true), None, None]);
+    }
+
+    /// A name under way as a rest ends: begun before the pair led, so that it heard the last of it at most.
+    #[test]
+    fn a_name_that_began_in_a_rest_counts_for_all_it_is_worth() {
+        let now = Instant::now();
+        let (mut leads, mut news) = (Leads::default(), Vec::new());
+        leads.told(Told::Hears, now, 10_000_000, &mut news);
+        news.clear();
+        // Half a second behind the rest's end, sure: it began in the rest.
+        let name = NameHeard {
+            hearing: 10_300_000,
+            ..heard_by_ear(0.944, 480)
+        };
+        leads.beside(name, 10_500_000, &mut news);
+        assert_eq!(news, [News::Name(name)]);
+        // The pair has it open and turns it down, as it heard no beginning: the same.
+        news.clear();
+        leads.told(
+            Told::Opens {
+                since_us: 10_600_000,
+                score: 0.3,
+            },
+            now,
+            10_700_000,
+            &mut news,
+        );
+        leads.beside(
+            NameHeard {
+                hearing: 10_650_000,
+                ..name
+            },
+            10_800_000,
+            &mut news,
+        );
+        leads.told(
+            Told::No {
+                since_us: 10_600_000,
+            },
+            now,
+            11_000_000,
+            &mut news,
+        );
+        assert!(matches!(news.last(), Some(News::Name(name)) if name.score == 0.944));
+        // Later the pair heard all of it: half sure, as ever.
+        news.clear();
+        leads.beside(
+            NameHeard {
+                hearing: 15_000_000,
+                ..name
+            },
+            15_200_000,
+            &mut news,
+        );
+        assert!(matches!(news[..], [News::Half(_)]));
+    }
+
+    #[test]
+    fn a_hearing_that_todays_ear_is_telling_is_told_to_its_end_and_the_name_is_called_once() {
+        let now = Instant::now();
+        for (score, own, called_by_the_pair) in [
+            (0.944, false, false),
+            (0.7, false, true),
+            (0.944, true, true),
+        ] {
+            let (mut leads, mut news) = (Leads::default(), Vec::new());
+            leads.todays_is_open(true);
+            leads.told(Told::Hears, now, 10_000_000, &mut news);
+            leads.told(
+                Told::Opens {
+                    since_us: 10_000_000,
+                    score: 0.4,
+                },
+                now,
+                10_100_000,
+                &mut news,
+            );
+            leads.told(
+                Told::Yes {
+                    at_us: 10_050_000,
+                    score: 0.95,
+                },
+                now,
+                10_200_000,
+                &mut news,
+            );
+            assert_eq!(
+                news,
+                [News::Begins],
+                "nothing of the pair's between today's"
+            );
+            news.clear();
+            leads.tells_todays(&heard_by_ear(score, 400), own, 10_400_000, &mut news);
+            let sure = names(&news).iter().any(|&(_, score, _)| score >= 0.9);
+            assert_eq!(sure, called_by_the_pair);
+        }
+        // Today's ear was done and sure, and the pair says yes to the same sound a moment later: called already.
+        let (mut leads, mut news) = (Leads::default(), Vec::new());
+        leads.told(Told::Hears, now, 10_000_000, &mut news);
+        leads.tells_todays(&heard_by_ear(0.944, 400), false, 10_400_000, &mut news);
+        news.clear();
+        leads.told(
+            Told::Yes {
+                at_us: 10_100_000,
+                score: 0.95,
+            },
+            now,
+            10_900_000,
+            &mut news,
+        );
+        assert_eq!(names(&news), []);
+        leads.told(
+            Told::Yes {
+                at_us: 13_000_000,
+                score: 0.95,
+            },
+            now,
+            13_800_000,
+            &mut news,
+        );
+        assert_eq!(names(&news).len(), 1);
+    }
+
+    /// The pair says yes, the rest begins, and today's ear is only then done with the same word.
+    #[test]
+    fn a_name_the_pair_called_is_not_told_again_as_it_rests() {
+        let now = Instant::now();
+        let (mut leads, mut tells, mut news) = (Leads::default(), Tells::default(), Vec::new());
+        leads.told(Told::Hears, now, 1_000_000, &mut news);
+        let name = |hearing| NameHeard {
+            hearing,
+            ..heard_by_ear(0.944, 400)
+        };
+        assert!(
+            !tells.this(false, leads.is_on()),
+            "its first sign, while the pair leads"
+        );
+        let yes = Told::Yes {
+            at_us: 20_100_000,
+            score: 0.95,
+        };
+        leads.told(yes, now, 20_800_000, &mut news);
+        leads.told(Told::Rests, now, 20_900_000, &mut news);
+        assert!(tells.this(true, leads.is_on()) && leads.has_called(&name(20_000_000)));
+        assert!(!leads.has_called(&name(23_000_000)), "the next one is told");
     }
 
     fn names(news: &[News]) -> Vec<(u64, f32, bool)> {
