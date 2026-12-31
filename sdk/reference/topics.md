@@ -2412,7 +2412,7 @@ The conversation: the voice's state and turns, what it heard and said, and the s
 | [`speaker1/play`](#topic-speaker1-play) | `pai_msgs/Audio` | event | at least every 100 ms | not seen on the lamp read | — |
 | [`voice/care`](#topic-voice-care) | `pai_msgs/VoiceCare` | latest | at least every 1 s | not seen on the lamp read | **Said by nobody in Brain v3:** `pai-mind` says that line itself, from its own copy (`crates/care`). |
 | [`voice/heard`](#topic-voice-heard) | `pai_msgs/Speech` | event | as it happens | none in 4 s | What the lamp heard or said, as text for apps. |
-| [`voice/level`](#topic-voice-level) | `pai_msgs/VoiceLevel` | latest | at least every 20 ms; each good for 250 ms | not seen on the lamp read | How loud the person is who says a line, 0 to 255, for the ring of light alone (contract 0.23). |
+| [`voice/level`](#topic-voice-level) | `pai_msgs/VoiceLevel` | latest | at least every 20 ms; each good for 250 ms | not seen on the lamp read | How loud the person is who says a line, 0 to 255, for the ring of light alone (contracts 0.23 and 0.582). |
 | [`voice/line`](#topic-voice-line) | `pai_msgs/SaidLine` | event | as it happens | none in 4 s | A line the lamp says, once, as it begins to play (a reply: once it has played out, `cut` when it was talked over or stopped, so its `text` is what the model wrote, not all of what was said; a recor… |
 | [`voice/mute`](#topic-voice-mute) | `pai_msgs/VoiceMute` | latest | at least every 1 s; each good for 3 s | 1 a second | Whether the voice's software mute is on (`muted`), and why: `reason: "sleep"` when a hold (the head's, the button's or the base's, #9036) or a spoken "go to sleep" put the lamp to sleep, absent for… |
 | [`voice/now`](#topic-voice-now) | `pai_msgs/VoiceNow` | latest | at least every 1 s; each good for 3 s | not seen on the lamp read | Said by `pai-speak`: which line of a person's is being answered now: `answers`, the line's id on `hearing/line` (a note's, as `mind/hear` had it), or null, and `at_us`, when it was so. |
@@ -2756,7 +2756,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/VoiceLevel` v1 · **Kind** latest · **Rate** at least every 20 ms; each good for 250 ms · **Seen** not seen on the lamp read
 
-How loud the person is who says a line, 0 to 255, for the ring of light alone (contract 0.23). From `pai-hear`, while a line is open and never with the microphone muted or over the lamp's own voice. Stays on the lamp, and no skill reads it
+How loud the person is who says a line, 0 to 255, for the ring of light alone (contracts 0.23 and 0.582). From `pai-hear`, while a line is open and never with the microphone muted or over the lamp's own voice. Stays on the lamp, and no skill reads it
 
 Fields of `VoiceLevel` (`crates/msgs/src/expression.rs`):
 

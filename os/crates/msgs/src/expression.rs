@@ -577,8 +577,8 @@ impl RingTurn {
     }
 }
 
-/// How loud the voice in play is, for the ring of light's face
-/// (`voice/level`, contract 0.23): the person's, while a line is being said.
+/// How loud the person is who says a line, for the ring of light's face
+/// (`voice/level`, contracts 0.23 and 0.582), while that line is open.
 /// From `pai-hear` to `pai-light` alone, which shows it only in the sign that
 /// the lamp listens to them. How loud the lamp's own voice is, `speaker/played` says. It
 /// is drawn from the person's microphone, so it stays on the lamp
