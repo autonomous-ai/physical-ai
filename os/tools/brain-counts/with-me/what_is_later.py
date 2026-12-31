@@ -12,7 +12,7 @@ So does each thought today that began by a word and no event of the recording: a
 and a thought of the new head by the same word up to 3 s before is that one. **Every word counts but the ones named in `GATHERED`,** so a new one is never forgotten (Quiet 2, 8260964219).
 What is gathered on purpose by the list of G (8260845283) began thoughts today and has no bar: it stands in a table of its own.
 An event that today was only told along with some other thought has no bar, as nobody made it soon on purpose; it stands in a table of its own. Each mark has today's wait as its bar, whatever began that thought.
-A find of a look (`--found` in the replay) has the same bar where somebody came to the lamp's own desk or left it, or the thing wasn't here before; which it was the new replay says (`kind`). Who passes elsewhere (Brain Loop, 8261529646) stands among what is gathered. Any other may be gathered, but has to be told:
+A find of a look (`--found` in the replay) has the same bar where somebody came of whom no sense knows, seen twice, or the thing wasn't here before; which it was the new replay says (`kind`). Of whom the eyes know too (Brain Loop, 8262038725) stands among what is gathered. Any other may be gathered, but has to be told:
 in how many a thought came behind it at all.
 
 **Bars, set on 1 January, 0:35, before any new head:**
@@ -27,7 +27,7 @@ MORE = 3_000
 GATHERED = {"clock", "gathered", "looked", "a place", "a look", "picture", "first", "let go before", "turned again", "air", "room_quiet", "room_busy", "face_came", "face_gone", "facing", "facing_away",
             # The world's facts for the same, and what a thought said it waits for: in a replay that comes from a list, in turn, so with fewer thoughts another one waits.
             "the air", "dark or light", "the light", "the room", "music", "looks up", "food or drink", "a stretch", "a thing that moves"}
-PASSES = "a look: somebody passes"
+PASSES = "a look: somebody the eyes know too"
 GATHERED.add(PASSES)
 
 
@@ -123,7 +123,7 @@ def compare(hour, today_file, new_file, marks=None):
         (by_it if began_one(today, at, kind) else along).append((kind, wait(today, at), wait(new, at)))
     by_it += [(word, 0, wait_by(new, at, word)) for word, at in by_a_word(today, {kind for _, kind in happened})]
     ms = lambda s: None if s is None else round(s * 1000)
-    kinds = {"who": "a look: somebody at its desk came or left", "new": "a look: a thing that is new here", "passes": PASSES}
+    kinds = {"who": "a look: somebody no sense knows of", "new": "a look: a thing that is new here", "passes": PASSES}
     told_today = {one["at"]: one["thought_s"] for one in sum_today.get("found", {}).get("each", [])}
     each = sum_new.get("found", {}).get("each", [])
     if each and "kind" not in each[0]:
