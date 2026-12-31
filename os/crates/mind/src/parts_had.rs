@@ -175,7 +175,10 @@ mod tests {
         };
         assert_eq!(told.about, "- likes tea");
         assert_eq!(parts.told::<WorldKnown>(&ben), None, "it names none");
-        let had = |person| Remembered::by_world(&parts, person);
+        let had = |person| {
+            let (had, all) = Remembered::by_world(&parts, person);
+            all.then_some(had)
+        };
         assert_eq!(had(Some(ANA)), None, "today isn't said");
         names.n.insert(WorldToday::PART.to_owned(), 1);
         let day = WorldPart {
