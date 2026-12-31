@@ -30694,6 +30694,73 @@ async fn whether_a_wish_can_wait_is_asked_with_what_its_thought_saw() {
     }
 }
 
+/// Somebody comes to the desk while others talk, and "Hi there!" is let into their talk as it can't wait. It is a remark all the same: whether somebody may be hurt has
+/// no answer, and with nobody new that makes a warning of what can't wait. A hello isn't one, and a clear yes always is.
+#[tokio::test]
+async fn a_hello_let_into_their_talk_is_no_warning() {
+    struct Asked(&'static str, Option<&'static str>);
+    impl model::Model for Asked {
+        fn ask(&self, ask: model::Ask) -> mpsc::Receiver<model::Piece> {
+            let system = ask.messages[0]["content"].as_str().unwrap_or_default();
+            let is = |question: &str| system == question.trim_end();
+            let answer = if ask.what == "a moment's words" {
+                Some(self.0)
+            } else if is(include_str!("may_be_hurt.md")) {
+                self.1
+            } else if is(include_str!("guest.md")) || is(include_str!("guest-wait.md")) {
+                Some("yes")
+            } else {
+                Some("no")
+            };
+            let (tx, rx) = mpsc::channel(2);
+            for piece in answer
+                .into_iter()
+                .flat_map(|answer| [model::Piece::Text(answer.into()), model::Piece::Done])
+            {
+                let _ = tx.try_send(piece);
+            }
+            rx
+        }
+    }
+    for (words, came, hurt, warns) in [
+        ("Hi there!", true, Some("no"), false),
+        ("Hi there!", true, None, false),
+        ("The pan is on fire!", true, Some("yes"), true),
+        ("The pan is on fire!", false, None, true),
+    ] {
+        let room = Arc::new(Room::default());
+        let stage = Arc::new(Stage {
+            says_end: Some(Went::Did),
+            ..Stage::default()
+        });
+        let at = crate::clock::now_us();
+        let one = json!({"near": true, "facing": true, "here_s": 4, "face": {"n": 7, "ids": []},
+            "visit": {"id": "visit-1-a", "spoken": !came}});
+        *room.world.lock().unwrap() = Some(
+            json!({"people": [one], "happened": {"n": 7, "entries": [{
+                "kind": "heard", "n": 7, "at_us": at, "since_us": at, "ref": "h-1.2-3", "to_the_lamp": false,
+                "heard": {"words": "Did you call the bank?", "faced": false, "called": {"open": false}}
+            }]}}),
+        );
+        let mind = Mind::new(
+            Arc::new(Asked(words, hurt)),
+            room.clone(),
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        let talk = json!({"id": "s-7-1", "what": "say what is so", "args": {}});
+        let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
+        let by = std::time::Instant::now() + Duration::from_secs(3);
+        let decision = mind.talk_by(talk, by, |_| {}).await;
+        assert_eq!(decision.quiet, None, "{words} {came} {hurt:?}");
+        assert_eq!(
+            *stage.said_warns.lock().unwrap(),
+            [warns],
+            "{words} {came} {hurt:?}"
+        );
+    }
+}
+
 /// What the thought behind a wish saw before a forget goes to no question behind it, also where the wish itself goes on, as a danger does and what somebody
 /// asked to be told: a picture put into words tells who sat there and what they held.
 #[tokio::test]
