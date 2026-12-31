@@ -43,7 +43,7 @@ async def recoil(robot, size=1.0, speed=1.0):
             (d, fill("warm", 0.6, level=0.95, back=0.3), 0.3),
             (d + 1.0, glow("warm", 0.45), 0.9),
         ],
-        beat=random.uniform(0.98, 1.02) / min(speed, 1.15),
+        beat=random.uniform(0.98, 1.02) / min(max(speed, 0.7), 1.15),  # no slower: one move is at most 13 s on the lamp
         size=min(size, 1.04),
         follow=0.0,
     ).play(robot, "white", face="open")

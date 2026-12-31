@@ -30083,8 +30083,23 @@ fn a_gesture_never_asks_the_arm_under_its_fold() {
 fn a_gesture_never_asks_the_arm_of_a_lamp_asked_down_under_its_fold() {
     let up = standing(100, 5);
     assert!(up.pose[0] >= Limits::FOLDED.pitch_floor, "no low stand");
+    // A bow as an act sends one, whole and at once: its elbow as deep as the one that sat the team's lamp down.
+    const BOW: [[i16; 5]; 5] = [
+        [0; 5],
+        [0, 0, 0, -60, -200],
+        [60, 0, 0, -120, -340],
+        [60, 0, 0, -120, -340],
+        [0; 5],
+    ];
+    let bow: &'static Clip = Box::leak(Box::new(Clip {
+        name: "bows-as-drawn",
+        step_ms: 800,
+        frames: &BOW,
+    }));
+    crate::moves::kept_for_test(bow);
     let mut under = Vec::new();
-    for clip in crate::clips::ALL {
+    let own = crate::clips::ALL.iter().copied().map(|clip| (0.3, clip));
+    for (share, clip) in own.chain([(0.3, bow), (0.15, bow)]) {
         let (mut lamp, mut clock) = folded(Duration::from_secs(30));
         lamp.arm_moves = true;
         lamp.overload_clears = 1;
@@ -30103,17 +30118,17 @@ fn a_gesture_never_asks_the_arm_of_a_lamp_asked_down_under_its_fold() {
                 asked |= due;
                 Asked {
                     gesture: Some(clip).filter(|_| due),
-                    stand_share: Some(0.3),
+                    stand_share: Some(share),
                     ..Asked::default()
                 }
             },
             |glimpse| seen.push(glimpse.arm_goals),
         );
-        assert_eq!(report.gestures, 1, "{}: {report:?}", clip.name);
+        assert_eq!(report.gestures, 1, "{} at {share}: {report:?}", clip.name);
         let least = [0, 1].map(|index| seen.iter().map(|goals| goals[index]).min().unwrap());
         let by = [0, 1].map(|index| up.folded[index].saturating_sub(least[index]));
         if by != [0, 0] {
-            under.push((clip.name, by));
+            under.push((share, clip.name, by));
         }
     }
     assert!(under.is_empty(), "counts under the fold: {under:?}");
