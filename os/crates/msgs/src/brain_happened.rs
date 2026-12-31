@@ -162,7 +162,7 @@ impl HappenedFind {
     }
 }
 
-/// One find of a look, once, as it is made (`thought/found`, contract 0.584). `pai-world` alone reads it and makes it an entry of `happened`; every
+/// One find of a look, once, as it is made (`look/found`, contract 0.584). `pai-world` alone reads it and makes it an entry of `happened`; every
 /// other program reads it there. It has the look's words, so it stays on the lamp ([`crate::STAYS_ON_THE_LAMP`]).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LookFound {
@@ -180,7 +180,7 @@ pub struct LookFound {
 impl LookFound {
     pub const TYPE: &str = "pai_msgs/LookFound";
     pub const VERSION: u32 = 1;
-    pub const TOPIC: &str = "thought/found";
+    pub const TOPIC: &str = "look/found";
     /// The program that thinks.
     pub const WRITERS: &[pai_bus::Writer] = crate::ThoughtStep::WRITERS;
 

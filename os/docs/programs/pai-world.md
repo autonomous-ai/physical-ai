@@ -68,6 +68,7 @@ Only `happened` and `signals` hold words: `signals` has the line somebody is say
 | `light/show` | kept | `pai-light` |
 | `light/sign` | – | `pai-light` |
 | `light/state` | – | `pai-light` |
+| `look/found` | event | `pai-thought` |
 | `memory/forgot` | – | `pai-memory` |
 | `memory/forgot_one` | – | `pai-memory` |
 | `mind/decision` | event | `pai-mind` |
@@ -87,7 +88,6 @@ Only `happened` and `signals` hold words: `signals` has the line somebody is say
 | `tasks/progress` | kept | `pai-tasks` |
 | `tasks/sign_in` | kept | `pai-tasks` |
 | `tasks/status` | – | `pai-tasks` |
-| `thought/found` | event | `pai-thought` |
 | `update/status` | – | `lamp-update` |
 | `voice/line` | – | `pai-speak` |
 | `voice/now` | – | `pai-speak` |
