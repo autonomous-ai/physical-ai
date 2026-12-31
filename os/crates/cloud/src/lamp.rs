@@ -613,8 +613,7 @@ impl Real {
 
     /// What a new lamp has met (contract 0.212), kept on the bus: none on one set up before it.
     fn met(&self) -> Option<pai_msgs::SetupMeeting> {
-        crate::by_the_world::MEETING.beside(self.bus.as_ref());
-        self.latest(pai_msgs::SetupMeeting::TOPIC)?.parse().ok()
+        crate::by_the_world::MEETING.known(self.bus.as_ref())
     }
 
     /// Asks `pai-act` for one act of the person's, as `id`: its part's own answer.
@@ -805,15 +804,13 @@ impl Lamp for Real {
     }
 
     fn mic(&mut self) -> Result<Mic, String> {
-        crate::by_the_world::MUTE.beside(self.bus.as_ref());
         let senses = self
             .latest(pai_msgs::GateSenses::TOPIC)
             .filter(|message| !message.expired)
             .and_then(|message| message.parse::<pai_msgs::GateSenses>().ok())
             .filter(|senses| senses.check().is_ok());
-        let mute = self
-            .latest(pai_msgs::VoiceMute::GATE_TOPIC)
-            .and_then(|message| message.parse::<pai_msgs::VoiceMute>().ok())
+        let mute = crate::by_the_world::MUTE
+            .known(self.bus.as_ref())
             .filter(|mute| mute.muted);
         // Who or what muted it (#4332), only while muted; a voice before
         // `muted_by` still says a sleep's reason.
@@ -838,12 +835,9 @@ impl Lamp for Real {
     }
 
     fn light(&mut self) -> Result<Light, String> {
-        crate::by_the_world::LIGHT.beside(self.bus.as_ref());
-        self.latest(Light::TOPICS[1])
-            .filter(|message| !message.expired)
-            .ok_or(NO_RING)?
-            .parse::<Light>()
-            .map_err(|_| "the lamp's light said something unreadable".to_owned())
+        crate::by_the_world::LIGHT
+            .known(self.bus.as_ref())
+            .ok_or_else(|| NO_RING.to_owned())
     }
 
     /// The light whole, as the model's `light` is asked with one word of it. It ends a preview
@@ -889,19 +883,11 @@ impl Lamp for Real {
     }
 
     fn air(&mut self) -> Result<Value, String> {
-        crate::by_the_world::AIR.beside(self.bus.as_ref());
         let bus = self.bus.as_ref().ok_or("the lamp's bus is not open")?;
         let now = bus.now();
-        let reading = self.latest(pai_msgs::AirState::TOPIC).and_then(|message| {
-            let age_ms = match message.header.stamp_clock(&now) {
-                pai_bus::StampClock::Monotonic => {
-                    now.monotonic_us.saturating_sub(message.header.at_us) / 1_000
-                }
-                pai_bus::StampClock::OtherBoot => return None,
-                pai_bus::StampClock::Wall => now.unix_ms.saturating_sub(message.header.at_unix_ms),
-            };
-            let air = message.parse::<pai_msgs::AirState>().ok()?;
-            Some((air, message.header.at_unix_ms, age_ms))
+        let reading = crate::by_the_world::AIR.known(Some(bus)).map(|air| {
+            let age_ms = now.monotonic_us.saturating_sub(air.at_us) / 1_000;
+            (air.it, now.unix_ms.saturating_sub(age_ms), age_ms)
         });
         let health = self
             .latest(pai_msgs::Health::TOPIC)
@@ -1021,7 +1007,7 @@ impl Lamp for Real {
         let opened = pages.open(data, seen, |id| {
             crate::onboarding_page::name_in(catalogue.as_ref()?, id)
         })?;
-        pages.listen(self.bus.as_ref());
+        pages.listen();
         Ok(opened)
     }
 
