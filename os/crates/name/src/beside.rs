@@ -19,8 +19,8 @@ use crate::{
 };
 use pai_bus::{Bus, Message, Subscriber, monotonic_us};
 use pai_msgs::{
-    Acting, Audio, BoardState, BodyNow, BodyPosture, CallVerdict, HearingLine, MicrophoneSound,
-    Voice as VoiceIs, VoiceState,
+    Acting, Audio, BoardHeat, BoardState, BodyNow, BodyPosture, CallVerdict, HearingLine,
+    MicrophoneSound, Voice as VoiceIs, VoiceState,
 };
 use std::{
     io::{self, Read, Write},
@@ -41,7 +41,7 @@ const TAIL_US: u64 = 1_000_000;
 /// From this warm on, by the board's warmest sensor, the pair rests until it is this cool again.
 const HOT_C: f32 = 80.0;
 const COOL_C: f32 = 75.0;
-/// What was said of the board counts for this long, as its topic says ([`BoardState::declaration`]).
+/// What was said of the board counts for this long, as both topics say ([`BoardState::declaration`], [`BoardHeat::LASTS`]).
 const WARMTH_LASTS_US: u64 = 15_000_000;
 
 /// Blocks of 20 ms that may wait for it: two seconds.
@@ -294,12 +294,14 @@ struct Lamp {
     posture: Subscriber,
     body: Subscriber,
     board: Subscriber,
+    heat: Subscriber,
     acting: Acting,
     speaking: bool,
     spoke_us: Option<u64>,
-    /// The board is hot, by the last that was said of it, and when that was.
+    /// The board is hot, by the warmer of what its two topics said last, each with when that came. Not when it was stamped: pai-health
+    /// stamps `board/state` by the time since its own start, and by that no lamp's warmth was ever known. What is too old the bus keeps back.
     hot: bool,
-    warmth_us: Option<u64>,
+    warmth: [Option<(f32, u64)>; 2],
     /// Lines that are over, and what was judged of them, for their times alone.
     lines: Subscriber,
     verdicts: Subscriber,
@@ -313,11 +315,12 @@ impl Lamp {
             posture: bus.subscribe_typed(BodyPosture::TOPIC, NAME, BodyPosture::TYPE)?,
             body: bus.subscribe_typed(BodyNow::TOPIC, NAME, BodyNow::TYPE)?,
             board: bus.subscribe_typed(BoardState::TOPIC, NAME, BoardState::TYPE)?,
+            heat: bus.subscribe_typed(BoardHeat::TOPIC, NAME, BoardHeat::TYPE)?,
             acting: Acting::new(),
             speaking: false,
             spoke_us: None,
             hot: false,
-            warmth_us: None,
+            warmth: [None; 2],
             lines: bus.subscribe_typed(HearingLine::TOPIC, NAME, HearingLine::TYPE)?,
             verdicts: bus.subscribe_typed(CallVerdict::TOPIC, NAME, CallVerdict::TYPE)?,
         })
@@ -325,7 +328,8 @@ impl Lamp {
 
     fn read(&mut self) {
         let (speaking, acting) = (&mut self.speaking, &mut self.acting);
-        let (hot, warmth_us) = (&mut self.hot, &mut self.warmth_us);
+        let [by_state, by_heat] = &mut self.warmth;
+        let now_us = monotonic_us();
         take(&mut self.state, |message| {
             if let Ok(state) = message.parse::<VoiceState>() {
                 *speaking = state.with_what_it_holds() == VoiceIs::Speaking;
@@ -343,12 +347,21 @@ impl Lamp {
         });
         take(&mut self.board, |message| {
             if let Ok(board) = message.parse::<BoardState>()
-                && !board.temperature_c.is_empty()
+                && let Some(warmest) = board.temperature_c.values().copied().reduce(f32::max)
             {
-                *hot = is_hot(*hot, board.temperature_c.values().copied());
-                *warmth_us = Some(message.header.at_us);
+                *by_state = Some((warmest, now_us));
             }
         });
+        take(&mut self.heat, |message| {
+            if let Ok(heat) = message.parse::<BoardHeat>()
+                && heat.check().is_ok()
+            {
+                *by_heat = Some((heat.c, now_us));
+            }
+        });
+        if let Some(warmest) = self.warmest(now_us) {
+            self.hot = is_hot(self.hot, warmest);
+        }
         self.says.read();
         let now_us = monotonic_us();
         let sounds_until_us = self.says.own.sounds_until_us();
@@ -357,13 +370,20 @@ impl Lamp {
         }
     }
 
+    /// The warmest of what was said of the board and still counts.
+    fn warmest(&self, now_us: u64) -> Option<f32> {
+        (self.warmth.iter().flatten())
+            .filter(|(_, came_us)| now_us.saturating_sub(*came_us) <= WARMTH_LASTS_US)
+            .map(|&(c, _)| c)
+            .reduce(f32::max)
+    }
+
     /// Why it rests and leaves the hearing to the ear, if it does. Not knowing how warm the board is
     /// counts as too warm.
     fn rests(&self, now_us: u64) -> Option<&'static str> {
-        let known = |at_us: u64| now_us.saturating_sub(at_us) <= WARMTH_LASTS_US;
-        match self.warmth_us.is_some_and(known) {
-            false => Some("nobody says how warm the board is"),
-            true => self.hot.then_some("the board is hot"),
+        match self.warmest(now_us) {
+            None => Some("nobody says how warm the board is"),
+            Some(_) => self.hot.then_some("the board is hot"),
         }
     }
 
@@ -416,8 +436,7 @@ impl Lamp {
 }
 
 /// Whether the board is too warm for more work, by its warmest sensor, and was so before.
-fn is_hot(was: bool, sensors: impl Iterator<Item = f32>) -> bool {
-    let warmest = sensors.fold(f32::MIN, f32::max);
+fn is_hot(was: bool, warmest: f32) -> bool {
     warmest >= if was { COOL_C } else { HOT_C }
 }
 
@@ -628,14 +647,14 @@ fn line(now_us: u64, heard: &Judged, topic: &str, behind_us: u64, lamp: &str, ow
 #[cfg(test)]
 mod tests {
     use super::*;
+    use pai_msgs::HeatLevel;
 
     #[test]
     fn a_warm_board_stays_warm_until_it_has_cooled() {
-        assert!(!is_hot(false, [60.0, 79.9].into_iter()));
-        assert!(is_hot(false, [60.0, 80.0].into_iter()));
-        assert!(is_hot(true, [75.0].into_iter()));
-        assert!(!is_hot(true, [74.9].into_iter()));
-        assert!(!is_hot(true, std::iter::empty()));
+        assert!(!is_hot(false, 79.9));
+        assert!(is_hot(false, 80.0));
+        assert!(is_hot(true, 75.0));
+        assert!(!is_hot(true, 74.9));
     }
 
     #[test]
@@ -660,10 +679,10 @@ mod tests {
                 wifi_dbm: None,
                 clock_synced: None,
             };
-            let now_us = monotonic_us();
-            board.publish_json(now_us, &state).unwrap();
+            board.publish_json(monotonic_us(), &state).unwrap();
             std::thread::sleep(Duration::from_millis(50));
             lamp.read();
+            let now_us = monotonic_us();
             (lamp.rests(now_us), lamp.rests(now_us + WARMTH_LASTS_US + 1))
         };
         // Said, it hears; said no more, it rests.
@@ -674,6 +693,52 @@ mod tests {
         // A board without a sensor says nothing: what was said before still counts for its time.
         assert_eq!(says(None).0, hot);
         assert_eq!(says(Some(74.0)).0, None);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// As pai-health says it on a real lamp: `board/state` stamped by the time since its own start, `board/heat` by the bus's clock. Every
+    /// test before this one stamped both by the bus's, and on a lamp the pair rested for good (31 Dec).
+    #[test]
+    fn it_knows_the_warmth_however_it_is_stamped() {
+        let root = std::env::temp_dir().join(format!("name-heat-{}", std::process::id()));
+        let bus = Bus::new(&root).unwrap();
+        let mut board = bus
+            .publisher_declared(BoardState::TOPIC, &BoardState::declaration(), "health")
+            .unwrap();
+        let mut heat = bus
+            .publisher_declared(BoardHeat::TOPIC, &BoardHeat::declaration(), "health")
+            .unwrap();
+        let mut lamp = Lamp::on(&bus).unwrap();
+        let state = |c: f32| BoardState {
+            temperature_c: [("npu".to_owned(), c)].into(),
+            cpu_load: 0.1,
+            memory_used: 0.1,
+            disk_free: 0.9,
+            uptime_s: 1,
+            wifi_dbm: None,
+            clock_synced: None,
+        };
+        let said = |c: f32| BoardHeat {
+            level: HeatLevel::Ok,
+            zone: "cpub".into(),
+            c,
+            trip_c: 90.0,
+        };
+        let hears = |lamp: &mut Lamp| {
+            std::thread::sleep(Duration::from_millis(50));
+            lamp.read();
+            lamp.rests(monotonic_us())
+        };
+        assert_eq!(hears(&mut lamp), Some("nobody says how warm the board is"));
+        board.publish_json(1_000_000, &state(55.0)).unwrap();
+        assert_eq!(hears(&mut lamp), None);
+        heat.publish_json(monotonic_us(), &said(80.0)).unwrap();
+        assert_eq!(hears(&mut lamp), Some("the board is hot"));
+        heat.publish_json(monotonic_us(), &said(60.0)).unwrap();
+        assert_eq!(hears(&mut lamp), None);
+        // The warmer of the two counts: here a sensor that is no processor's.
+        board.publish_json(2_000_000, &state(82.0)).unwrap();
+        assert_eq!(hears(&mut lamp), Some("the board is hot"));
         let _ = std::fs::remove_dir_all(&root);
     }
 
