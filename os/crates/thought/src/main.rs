@@ -1095,6 +1095,14 @@ fn run(args: Args) -> Result<(), String> {
         );
     }
     let stop = Arc::new(AtomicBool::new(false));
+    // Who the lamp is, by the world (contract 0.593), beside the settings' own topics for one build: they still decide.
+    let _me = {
+        use pai_ipc::world_parts::{Me, Setting};
+        const BESIDE: &[Setting] = &[Setting::Character, Setting::Language];
+        let log = |line: &str| eprintln!("pai-thought: {line}");
+        Me::beside(&bus, "thought_me", SOURCE, BESIDE, log)
+            .map_err(|error| eprintln!("pai-thought: who it is, by the world: {error}"))
+    };
     // The day's parts (piece 13): the person's page and the latest earlier page, from memory, between the
     // manners and the record. None is an opening without them.
     let mut skills_told = skills;
