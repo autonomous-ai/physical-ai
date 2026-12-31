@@ -28673,7 +28673,7 @@ fn a_new_energy_level_never_cuts_a_gesture_asked_of_it() {
 /// level only slows. From a hold and mid-motion, `settle` (its arm at the
 /// 1.2 sag of presence) and `look_up`: no joint moves more a
 /// step than the clip's own pace or the speed it had, and it is home
-/// within 4 s, so with energy_in's 1 s read a level lands within 5 s.
+/// within 4 s of the level's coming.
 #[test]
 fn a_shift_eased_out_for_a_new_level_never_speeds_up() {
     let step_us = TICK.as_micros() as u64;
