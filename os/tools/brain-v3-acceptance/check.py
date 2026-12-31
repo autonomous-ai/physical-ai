@@ -1162,7 +1162,7 @@ def aims_the_focus(messages, report, speed=1.0):
     stalled, unaimed = [m for m in unaimed if id(m) in held], [m for m in unaimed if id(m) not in held]
     # A look said just as a scene let hours pass had no time left either: its aim is the first after them.
     jumps = clock_jumps(messages)
-    over = [m for m in unaimed if any(m.at_us <= at < m.at_us + within_us and any(then <= a.at_us <= then + within_us for a in aims) for at, then in jumps)]
+    over = [m for m in unaimed if any(m.at_us <= at < m.at_us + bound_us(m) and any(then <= a.at_us <= then + bound_us(m) for a in aims) for at, then in jumps)]
     unaimed = [m for m in unaimed if m not in over]
     judged = len(looks) - len(unknown) - len(stalled) - len(over)
     bound = f"{AIM_WITHIN_US // 1000} ms" + (f" ({within_us // 1000} ms on the scene's clock at {speed:g} times)"
