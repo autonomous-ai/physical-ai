@@ -166,7 +166,7 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::LampsNear>(&mut failed, "topics.md lamps/near", r#"{"lamps": ["example"], "at_us": 1}"#);
     check::<pai_msgs::LampsSent>(&mut failed, "topics.md lamps/sent", r#"{"id": "example", "got": ["example"], "at_us": 1}"#);
     check::<pai_msgs::LampsSpeaking>(&mut failed, "topics.md lamps/speaking", r#"{"from": "example", "on": true, "ms": 1, "words": "example", "name": true, "at_us": 1}"#);
-    check::<pai_msgs::MindDecision>(&mut failed, "topics.md mind/decision", r#"{"id": "example", "cause": "line", "cause_id": "example", "also": ["example"], "acts": [{"actor": "voice", "verb": "example", "setting": "example"}], "said": true, "says": ["example"], "quiet": "example", "over": "whole"}"#);
+    check::<pai_msgs::MindDecision>(&mut failed, "topics.md mind/decision", r#"{"id": "example", "cause": "line", "cause_id": "example", "also": ["example"], "acts": [{"actor": "voice", "verb": "example", "setting": "example"}], "said": true, "says": ["example"], "quiet": "example", "over": "whole", "tells": ["example"]}"#);
     check::<pai_msgs::MindHearReply>(&mut failed, "topics.md mind/hear/reply", r#"{"accepted": true, "why": "example"}"#);
     check::<pai_msgs::MindHearRequest>(&mut failed, "topics.md mind/hear/request", r#"{"line": "example", "words": "example", "care": true, "again": true, "none_heard": true}"#);
     check::<pai_msgs::MindMomentReply>(&mut failed, "topics.md mind/moment/reply", r#"{"taken": ["example"], "said": true, "why": "example", "say": "example"}"#);
