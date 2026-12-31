@@ -9,8 +9,10 @@ Topic: hearing/line. Counted are lines read by both, that is `again: coming` and
 How loud: `sound.over_room_db`, the loudest tenth of a second over the room's quiet. Voices from far away are the ones hardly over it.
 Seconds a word: `sound.for_ms` by the words of the better reader. Somebody who speaks says two or three a second; 4.1 s with one word in it is a sign that most is missing, and both numbers stand on `hearing/line` today.
 Of the played: the share of the words said that each has, in the case the line began in. Nearer is who has more by a tenth and more.
+**Dug out** (Reviewer 4, 8243851541): neither is nearer, but the quick one has others' talk besides, as many words as were said and more, and the better one not half of that: 22 words of which 7 were the call, and the better one had those 7.
+There the better one is right, and a judge told both would be given the others' talk back.
 Bars, set before any run:
-  in lines under 10 dB the quick one is nearer in twice as many as the better one, 20 such lines or more       the judge should be told both
+  in lines under 10 dB the quick one is nearer in twice as many as the better one, 20 such lines or more       and more of them than dug out: the judge should be told both
   the other way round                                                                                           the better one's gap is rightly a gap: the judge goes on as today
   neither, or fewer lines                                                                                       it isn't settled: hear-m2's recorded room has to say it
   "2 s a word and more" holds of three in four of the lines with fewer than half the words, and of at most one in ten others      the sign will do, and it's there already"""
@@ -79,13 +81,15 @@ def judged(runs, out=print):
                 missing += 1
                 continue
             by, than = share(said[0], quick), share(said[0], better)
-            table[loud(sound)]["the quick one" if by >= than + .1 else "the better one" if than >= by + .1 else "alike"] += 1
-    out("| over the room | lines | the quick one is nearer | alike | the better one is nearer |\n|---|---:|---:|---:|---:|")
+            more, less = (len(has) - round(part * len(said[0])) for has, part in ((quick, by), (better, than)))
+            dug = more >= len(said[0]) and less * 2 < more
+            table[loud(sound)]["the quick one" if by >= than + .1 else "the better one" if than >= by + .1 else "dug out" if dug else "alike"] += 1
+    out("| over the room | lines | the quick one is nearer | alike | dug out | the better one is nearer |\n|---|---:|---:|---:|---:|---:|")
     for name, its in sorted(table.items()):
-        out(f"| {name} | {sum(its.values())} | {its['the quick one']} | {its['alike']} | {its['the better one']} |")
+        out(f"| {name} | {sum(its.values())} | {its['the quick one']} | {its['alike']} | {its['dug out']} | {its['the better one']} |")
     far = table.get(f"under {SOFT} dB", collections.Counter())
     quick, better = far["the quick one"], far["the better one"]
-    verdict = "not settled" if sum(far.values()) < 20 else "the judge should be told both" if quick and quick >= 2 * better else "as today" if better and better >= 2 * quick else "not settled"
+    verdict = "not settled" if sum(far.values()) < 20 else "the judge should be told both" if quick > far["dug out"] and quick >= 2 * better else "as today" if better + far["dug out"] and better + far["dug out"] >= 2 * quick else "not settled"
     out(f"\n{missing} lines began in no played sentence, or in two, and are left out. **{verdict}**")
 
 
@@ -108,7 +112,12 @@ def test():
     assert said[1].startswith("| under 10 dB | 24 | 24 | 0 | 0.67 | 4.00") and "24 of the 24" in said[-1] and "0 of the 24 others" in said[-1] and "The sign will do" in said[-1], said
     said.clear()
     judged([(bus, played)], said.append)
-    assert "the judge should be told both" in said[-1] and "| 10 dB and more | 24 | 0 | 0 | 24 |" in said, said
+    assert "the judge should be told both" in said[-1] and "| 10 dB and more | 24 | 0 | 0 | 0 | 24 |" in said, said
+    said.clear()
+    # The call stands whole in both, and the quick one has the others' talk with it.
+    among = [row for n in range(24) for row in line(10_000 * n + 4_100, f"among{n}", "well a b c d e f g one two three four five six", "one two three four five six", 6, 4_000)]
+    judged([(among, played)], said.append)
+    assert "| under 10 dB | 24 | 0 | 0 | 24 | 0 |" in said and "as today" in said[-1], said
     said.clear()
     judged([(bus[:8], played)], said.append)
     assert "not settled" in said[-1]
