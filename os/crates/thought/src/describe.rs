@@ -499,6 +499,8 @@ struct Shines {
     light: Value,
     pattern: Value,
     sign: Value,
+    /// What it feels breathes in a light that it chose, and the world tells that light as chosen, with no pattern (contract 0.459).
+    feels: bool,
 }
 
 impl Shines {
@@ -509,13 +511,17 @@ impl Shines {
             light: json!([light["on"], light["colour"], light["level"]]),
             pattern: light["pattern"].clone(),
             sign: json!([lamp["sign"]["what"], lamp["sign"]["looks"]]),
+            feels: light["whose"] == "lamp" && !lamp["mood"]["felt"].is_null(),
         }
     }
 
     /// Whether it lies on the room as `was` did. A light that breathes never does, though it is called the same.
     fn is_as(&self, was: &Self) -> bool {
         let moves = &self.sign[1]["moves"];
-        self == was && self.pattern.is_null() && (moves.is_null() || moves == "still")
+        self == was
+            && self.pattern.is_null()
+            && !self.feels
+            && (moves.is_null() || moves == "still")
     }
 }
 
@@ -3398,6 +3404,29 @@ mod tests {
                 }
             }
             assert_eq!(looked, looks, "{what}");
+        }
+        // One that it chose, in which what it feels breathes; and somebody's own, in which nothing does.
+        for (whose, felt, looks) in [
+            ("lamp", true, vec![0, 10]),
+            ("lamp", false, vec![0, 4]),
+            ("person", true, vec![0, 4]),
+        ] {
+            let felt = felt.then(|| json!({"kind": "content", "since_us": 1}));
+            let world = json!({"self": {"light": {"on": true, "colour": "warm", "level": 2, "whose": whose}, "mood": {"felt": felt}}});
+            let view = View {
+                world,
+                ..View::default()
+            };
+            let (_model, mut describer) = describer(&["seen: A desk."; 9]);
+            let mut looked = Vec::new();
+            for (at_s, more) in [(0, 0), (4, 90), (7, 90), (10, 90)] {
+                describer.turns(&view, at_s * S);
+                if describer.show(&picture(at_s, more), at_s * S, at_s) {
+                    ended(&mut describer).await;
+                    looked.push(at_s);
+                }
+            }
+            assert_eq!(looked, looks, "{whose}, feels: {felt:?}");
         }
     }
 
