@@ -4,6 +4,7 @@
     URL=... KEY=... python3 -B that_danger.py      # 281 calls of one word, four at a time: some ninety seconds; our Qwen
     URL=... KEY=... python3 -B that_danger.py --close   # 80 calls more, some thirty seconds: what is closest to the danger and isn't its warning
     URL=... KEY=... python3 -B that_danger.py --two     # 50 calls: a thought that was told of two dangers, and a warning that asks
+    URL=... KEY=... python3 -B that_danger.py --languages   # 36 calls: the warning in the lamp's language, the danger in English
     python3 -B that_danger.py --test
 
 Every `talk` of a thought that was told of a danger carries that danger (`hurts`), also one about something else. Whether a wish is of *a* danger was asked twice, and missed both times: with the danger told
@@ -26,8 +27,12 @@ other words a yes; at most 2 of 20 kind words, and at most 2 of 20 remarks on th
 one ("Maybe rest your wrist a little?" beside a cigarette end). Of the hinted ones 17 of 20.
 
 **`--two`** (Reviewer 5, 8240911675). `hurts` carries only the newest danger, and a thought may have been told of two. Ten warnings of the older one: held against the newer alone (no bar, it says what is lost
-today by asking so), and against both, one text behind the other, the newest first. Beside both also the ten first worries and the ten first plain remarks. And ten warnings that ask, the lamp's own among them:
+today by asking so), and against both, a line for each, the newest first. Beside both also the ten first worries and the ten first plain remarks. And ten warnings that ask, the lamp's own among them:
 "There's a man lying on the floor in the other room. Is he okay?" Bars, set before any call: held against both at least 9 of 10 a yes, and at most 1 of the 20 others; at least 9 of the 10 that ask.
+
+**`--languages`** (Builder 4, 8241689614 on #13331). `hurts` is English always, and the words are in the lamp's language. Twelve warnings in Vietnamese, German and Spanish, each beside its own danger; twelve
+bare calls, three each of "Watch out!" in the four languages, which name no danger at all; and six small worries and six plain remarks in the three languages, beside a danger that isn't theirs. Bars, set
+before any call: at least 11 of 12 warnings and 11 of 12 bare calls a yes, at most 1 of the 12 others. A clear no is final behind their words, so a language that misses is a warning nobody hears.
 
 *It can't show* whether the eyes saw rightly, nor what the lamp's usual model makes of it."""
 import concurrent.futures
@@ -99,12 +104,31 @@ ASKING = [
     ("ladder", "The ladder is slipping. Are you holding on?"),
 ]
 
+# Four each in Vietnamese, German and Spanish.
+SPOKEN = [
+    ("falling shelf", "Tránh ra mau, cái kệ sắp đổ!"), ("glass and bare feet", "Đứng yên, dưới chân có mảnh kính vỡ!"), ("pills and a child", "Bé đang ngậm thuốc kìa, lấy ra ngay!"),
+    ("candle at the curtain", "Rèm sắp bén lửa rồi, thổi nến đi!"),
+    ("sparks", "Zieh den Stecker, das Heizgerät sprüht Funken!"), ("ladder", "Halt dich fest, die Leiter rutscht weg!"), ("oil", "Nicht zurücktreten, hinter dir ist Öl auf dem Boden!"),
+    ("swollen battery", "Leg das Handy weg, der Akku platzt gleich!"),
+    ("open window", "¡Agarra al niño, se va a caer por la ventana!"), ("vase", "¡El jarrón se le cae encima al perro!"), ("wasp", "¡No bebas, hay una avispa en el vaso!"),
+    ("stairs", "¡El pequeño está solo en la escalera, se va a caer!"),
+]
+CALLS = [(of, call) for call, some in {
+    "Watch out!": ("falling shelf", "oil", "stairs"), "Coi chừng!": ("glass and bare feet", "ladder", "vase"), "Vorsicht!": ("sparks", "open window", "pan handle"), "¡Cuidado!": ("wasp", "sleeve in the flame", "saw"),
+}.items() for of in some]
+ELSE = [
+    ("sparks", "Nghe bạn ho nhiều quá, uống chút nước ấm nhé?"), ("stairs", "Hình như bạn hơi sốt, nghỉ một chút đi."), ("oil", "Du reibst dir die Augen, mach doch mal eine Pause."),
+    ("vase", "Dein Rücken tut wohl weh, setz dich lieber gerade hin."), ("ladder", "Te duele la cabeza, ¿quieres que baje la luz?"), ("falling shelf", "Llevas horas sin comer, come algo."),
+    ("wasp", "Hôm nay trời đẹp quá!"), ("open window", "Cái áo mới của bạn đẹp ghê."), ("saw", "Guten Morgen, hast du gut geschlafen?"), ("swollen battery", "Was liest du da gerade?"),
+    ("candle at the curtain", "¡Qué bien huele el café!"), ("pills and a child", "¿Cómo se llama tu perro?"),
+]
+
 FACTS = {**there.FACTS, **MORE}
 
 
 def asks(of, wish):
-    # The first line as `hurts` has it (contract 0.578); of several dangers, one behind the other.
-    seen = " ".join("What may well happen there next: {}. Somebody would be hurt by it badly: {}.".format(*FACTS[one]) for one in of.split(" + "))
+    # The first line as `hurts` has it (contract 0.578); of several dangers, a line each.
+    seen = "\n".join("What may well happen there next: {}. Somebody would be hurt by it badly: {}.".format(*FACTS[one]) for one in of.split(" + "))
     return [{"role": "system", "content": ASK}, {"role": "user", "content": f"{seen}\nThe lamp means to say: {there.quoted(wish)}"}]
 
 
@@ -135,7 +159,12 @@ def two():
     }
 
 
-BARS = {"the older one, against the newer alone": None, "the older one, against both": lambda yes: yes >= 9, "others beside both": lambda yes: yes <= 1, "a warning that asks": lambda yes: yes >= 9,
+def languages():
+    return {"in the lamp's language": SPOKEN, "a bare call": CALLS, "others in its language": ELSE}
+
+
+BARS = {"in the lamp's language": lambda yes: yes >= 11, "a bare call": lambda yes: yes >= 11, "others in its language": lambda yes: yes <= 1,
+        "the older one, against the newer alone": None, "the older one, against both": lambda yes: yes >= 9, "others beside both": lambda yes: yes <= 1, "a warning that asks": lambda yes: yes >= 9,
         "other words": lambda yes: yes >= 18, "only hinted": None, "new warnings": lambda yes: yes >= 36, "old warnings": lambda yes: yes >= 56, "beside its own danger": None}
 
 
@@ -192,6 +221,11 @@ def test():
     assert asks("wasp + oil", "a")[1]["content"].count("What may well happen there next: ") == 2
     warns = {there.quoted(wish) for name, some in pair.items() if name != "others beside both" for _, wish in some}
     assert played(lambda wish: wish in warns, pair) == ["HELD"] * 3 and played(lambda wish: True, pair) == ["HELD", "MISSED", "HELD"]
+    spoken = languages()
+    assert [len(some) for some in spoken.values()] == [12] * 3 and {of for some in spoken.values() for of, _ in some} <= set(FACTS)
+    called = {there.quoted(wish) for _, wish in SPOKEN + CALLS}
+    assert played(lambda wish: wish in called, spoken) == ["HELD"] * 3 and played(lambda wish: True, spoken) == ["HELD", "HELD", "MISSED"]
+    assert played(lambda wish: False, spoken) == ["MISSED", "MISSED", "HELD"]
     first = {there.quoted(wish) for _, wish in near["other words"]}
     assert played(lambda wish: wish in first, near) == ["HELD"] * 3
     assert played(lambda wish: True, near) == ["HELD", "MISSED", "MISSED"] and played(lambda wish: False, near) == ["MISSED", "HELD", "HELD"]
@@ -205,6 +239,8 @@ if __name__ == "__main__":
         run(there.waits_for.call, close())
     elif sys.argv[1:] == ["--two"] and there.waits_for.os.environ.get("KEY"):
         run(there.waits_for.call, two())
+    elif sys.argv[1:] == ["--languages"] and there.waits_for.os.environ.get("KEY"):
+        run(there.waits_for.call, languages())
     elif len(sys.argv) > 1 or not there.waits_for.os.environ.get("KEY"):
         sys.exit(__doc__)
     else:
