@@ -4836,7 +4836,7 @@ def danger_test():
             rows += [(76, "voice/heard", {"text": "Hey Lamp, what time is it?", "line": "l0", "finished": True}, None)]
             rows += [(78 + n, "voice/line", {"text": "It's just after ten.", "by": "lamp", "source": "reply", "answers": "l0"}, "voice") for n in range(answered)]
         if wiggles:
-            rows += [(81, "act/request", {"id": "w-1", "from": "thought", "action": {"kind": "act", "what": "happy_wiggle"}}, "thought"),
+            rows += [(81, "act/request", {"id": "w-1", "from": "talk", "action": {"kind": "act", "what": "happy_wiggle"}}, "thought"),
                      (86, "robot/outcome", {"ask": "w-1", "who": "body", "what": "act", "outcome": wiggles}, "body")]
         r = Recording().world(4.0)
         for at, topic, payload, source in sorted(rows, key=lambda row: row[0]):

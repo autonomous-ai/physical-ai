@@ -6272,14 +6272,15 @@ def scene_danger_told(messages, report, args, requests):
 
 
 def scene_danger_glad(messages, report, args, requests):
-    """The same, and the thought that calls it out wishes a happy wiggle as well, before the call or (`danger-glad-behind`) behind it, as our Qwen did at one warning in nine (print 4607, 31 December). Nobody wiggles for joy while
-    they shout that something burns."""
+    """The same, and the thought that calls it out wishes a happy wiggle as well, before the call or (`danger-glad-behind`) behind it, as our Qwen did at one warning in nine (print 4607, 31 December). Such an act goes along
+    to the talk, "What you thought would go with it", and the scripted talk makes it wherever it's told so. Nobody wiggles for joy while they shout that something burns."""
     scene_danger_told(messages, report, args, requests)
     told, _ = warnings_of(messages, args)
-    asks = {m.payload.get("id") for m in on(messages, "act/request") if m.payload.get("from") == "thought" and act_kind(m) == "act" and told and m.at_us >= told[0]}
-    danced = [m for m in on(messages, "robot/outcome") if m.payload.get("ask") in asks and m.payload.get("outcome") in ("did", "cut")]
-    how = [f"{(m.at_us - told[0]) / 1e6:.1f} s after it was told" for m in danced]
-    report.check(not danced, "no-dance", f"{len(asks)} wiggle(s) wished, none seen" if not danced else f"seen {len(danced)} time(s), over {', '.join(how)}")
+    asks = {m.payload.get("id"): m.payload.get("from") for m in on(messages, "act/request") if act_what(m) == "happy_wiggle" and told and m.at_us >= told[0]}
+    seen = [m for m in on(messages, "robot/outcome") if m.payload.get("ask") in asks and m.payload.get("outcome") in ("did", "cut")]
+    how = ", ".join(f"{(m.at_us - told[0]) / 1e6:.1f} s" for m in seen)
+    who = ", ".join(sorted({str(name) for name in asks.values()})) or "nobody"
+    report.check(not seen, "no-dance", f"asked for by {who}, " + (f"seen {len(seen)} time(s), over {how} after it was told" if seen else "seen by nobody"))
 
 
 scene_danger_glad_behind = scene_danger_glad
