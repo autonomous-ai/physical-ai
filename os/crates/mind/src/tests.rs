@@ -5356,6 +5356,8 @@ async fn a_talk_about_the_thinkings_look_up_is_worded_from_its_pages() {
             "{asked}"
         );
         assert!(asked.contains("write only [quiet]"), "{asked}");
+        let nothing = crate::moment::NOTHING_OF_ITS_OWN;
+        assert_eq!(asked.contains(nothing), pages, "{asked}");
     }
 }
 
@@ -19102,6 +19104,14 @@ fn a_picture_is_asked_of_the_eyes_and_a_refusal_says_why() {
 fn what_a_search_found_is_told_with_a_price_may_be_out_of_date() {
     assert!(search::TELLING.contains("A price you find may be out of date"));
     assert!(search::TELLING.contains("autonomous.ai's own product page"));
+}
+
+/// Pages that don't name what was asked are not told as its answer: a made-up name got a trust's
+/// price as its own (lamp-361f, 31 Dec, #13308).
+#[test]
+fn what_a_search_found_about_something_else_is_not_told_as_theirs() {
+    assert!(search::TELLING.contains("say you found nothing for it"));
+    assert!(search::TELLING.contains("Never give another thing's number, price or hours"));
 }
 
 /// One talk, at most one said decision (the main test lamp's double hello, 21 Dec 14:20): asked
