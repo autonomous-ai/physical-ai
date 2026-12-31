@@ -93,7 +93,8 @@ class Gaps(why_anew.Count):
             when = min(t for _, (t, _) in matches)
             carried = [old for old, (t, ids) in matches if t == when and key in ids]
             prior = previous[carried[0]] if len(carried) == 1 else set()
-            yield key, prior, (when - self.first[visit]) / 1000, self.absences[visit]
+            possible = [previous[old] for old, (t, _) in matches if t == when]
+            yield key, prior, (when - self.first[visit]) / 1000, self.absences[visit], possible
 
     def measure(self, key, previous):
         """Look at the raw ids. Never subtract the visit's recognition time."""
@@ -137,15 +138,61 @@ def times(label, values):
     return f"{label} (ms) | {len(values)} | {values[len(values)//2]:g} | {values[int(.9*len(values))]:g}"
 
 
+def alternatives(count, joined):
+    """What if the returning visit was the predecessor, despite no id transfer?
+
+    Test every visit returning at the first swap. Do not choose one, even
+    where it is the only candidate. The gap is conditional on the swap.
+    """
+    totals = collections.Counter()
+    why = collections.Counter()
+    for key, prior, _, _, possible in joined:
+        if prior:
+            continue
+        checks = [count.measure(key, ids) for ids in possible]
+        gaps = {band(gap) for gap, *_ in checks}
+        first = checks[0][2]
+        later = checks[0][3]
+        if "unknown" in gaps:
+            outcome = "unmeasurable"
+            for reason in {row[1] for row in checks if row[1]}:
+                why[reason] += 1
+        elif len(gaps) != 1:
+            outcome = "straddles"
+        else:
+            outcome = gaps.pop()
+        totals[outcome, "all"] += 1
+        totals[outcome, "one"] += len(possible) == 1
+        for label, marks in (("first", first), ("later", later)):
+            if marks is not None:
+                totals[outcome, label] += 1
+                totals[outcome, label + " neither"] += not any(marks[:2])
+        totals[outcome, "linked"] += any(row[3] and any(row[3][2:]) for row in checks)
+
+    frequencies = collections.Counter(row[0] for row in joined)
+    out = ["", f"{len(frequencies)} distinct passing ids across {len(joined)} joins. "
+           f"{sum(n > 1 for n in frequencies.values())} used on more than one join.",
+           "Only swaps without a unique transfer. If one of those returning was the predecessor:",
+           "all candidates vs 1500 ms | swaps | single candidate | first read | neither | through +2 s read | neither | linked to any candidate by +2 s",
+           "---|" + "---:|" * 7]
+    for group in (*BANDS[:3], "straddles", "unmeasurable"):
+        columns = ("all", "one", "first", "first neither", "later", "later neither", "linked")
+        out.append(group + " | " + " | ".join(str(totals[group, col]) for col in columns))
+    out.append("")
+    for reason, n in sorted(why.items()):
+        out.append(f"- at least one candidate, {reason} = {n}")
+    return out
+
+
 def report(count):
     joined = list(count.joined())
-    rows = [count.measure(key, previous) for key, previous, _, _ in joined]
+    rows = [count.measure(key, previous) for key, previous, *_ in joined]
     problems = collections.Counter(reason for _, reason, _, _ in rows if reason)
     out = [f"{count.visits} visits, {len(count.born)} begun anew, {len(rows)} joined.",
            "measure | n | middle | nine in ten", "---|---:|---:|---:",
            times("last picture to first picture", [gap for gap, *_ in rows if gap is not None]),
-           times("last old to first new world view", [gap for _, _, _, gap in joined]),
-           times("first new visit to joined", [ms for _, _, ms, _ in joined])]
+           times("last old to first new world view", [gap for _, _, _, gap, _ in joined]),
+           times("first new visit to joined", [ms for _, _, ms, _, _ in joined])]
     out.append("")
     for reason, n in sorted(problems.items()):
         out.append(f"- gap unknown, {reason} = {n}")
@@ -161,6 +208,7 @@ def report(count):
             linked = sum(a or f for _, _, a, f in known)
             totals = [len(chosen), len(known), again, follows, both, neither, old_a, old_f, linked]
             out.append(group + " | " + " | ".join(map(str, totals)))
+    out.extend(alternatives(count, joined))
     return "\n".join(out)
 
 
@@ -201,7 +249,7 @@ def test():
         ])
 
     count = play(1500)
-    assert list(count.joined()) == [("new", {"a", "prior"}, 700, 1600)]
+    assert list(count.joined()) == [("new", {"a", "prior"}, 700, 1600, [{"a", "prior"}, {"b"}])]
     assert count.measure("new", {"a", "prior"}) == (1500, "", (False,)*4, (True,)*4)
     assert "equal | 1 | 1 | 1 | 1 | 1 | 0 | 1 | 1 | 1" in report(count)
     assert "below | 1 | 1 | 1 | 1 | 1 | 0 | 0 | 1 | 1" in report(play(1499, again="b", follows="a"))
@@ -209,6 +257,15 @@ def test():
     assert "picture age missing = 1" in report(play(age=None))
     assert "no unique transfer = 1" in report(play(carried=False))
     assert "no unique transfer = 1" in report(play(ambiguous=True))
+    # A simultaneous swap of two candidates on the same side of the
+    # boundary, on opposite sides, and with one missing source.
+    swap = play(carried=False)
+    assert "below | 1 | 0 | 1 | 1 | 1 | 0 | 1" in report(swap)
+    swap.pictures["b"] = [(9000, 9000, None, None)]
+    assert "straddles | 1 | 0" in report(swap)
+    swap.pictures.pop("b")
+    assert "unmeasurable | 1 | 0" in report(swap)
+    assert "previous picture missing = 1" in report(swap)
     count.end_ms -= 101
     assert "equal | 1 | 0 |" in report(count)
     assert count.measure("absent", set()) == (None, "new id missing", None, None)
