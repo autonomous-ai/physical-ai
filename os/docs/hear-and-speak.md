@@ -81,8 +81,9 @@ second route). The Lite takes the lamp's own voice out on its chip, so what is l
 (Jerry, 31 Dec 14:34) one answer stood still 10.2 s in such lines, each settled with no word after 0.9 to 3.6 s. There such a line, open, over
 and not yet judged, or one that may have called the lamp, lets the answer play on until `hearing/turn` says `words: true`; from that word
 it stands still, is spoken over and is ended or goes on as above. A sound that may be a stop (`maybe_stop`) stands it still as ever, and a
-stop ends it at once. `pai-speak` knows the Lite as `pai-sound` does, by its USB ids (2886:0019) at its start; on any other lamp, and on
-the virtual lamp, nothing changes.
+stop ends it at once. `pai-speak` knows the Lite as `pai-sound` does, by its USB ids (2886:0019) at its start.
+**On every other lamp the same holds of a line that is `faint`** (`hearing/turn`, [0.616](contract/0.616.md)): begun over the lamp's voice, and so far no
+surer to be a person than what is left of that voice. Whoever speaks up in it, or says a word, is given way to at once.
 **What it can't write down doesn't silence it:** where `/run` is full, no list, state or report of its own can be kept. It takes each line and says it all the same, also when
 it begins anew then, tells its end to whoever listens, and writes its list as soon as there is room. A part that asks the list meanwhile finds an old one.
 **What never does:** the line they answer. Words belong to their ask, not to a turn, so nothing around a line can hold
