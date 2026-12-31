@@ -74,9 +74,17 @@ pub(crate) struct Guest {
     /// What others said, as the questions were told it.
     said: String,
     /// What the thought behind them saw.
-    saw: Option<String>,
+    saw: Option<Seen>,
     /// Asked of the wish alone: the finished words can still change the answer.
     of_wish: bool,
+}
+
+/// What the thought behind a wish saw in its picture ([`pai_msgs::MindTalk::SEEING`]): who sat there, and what they held.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Seen {
+    pub(crate) what: String,
+    /// The newest forget its step knew of.
+    pub(crate) knew_us: u64,
 }
 
 /// Both answers belong to the same conversation. With no wish yet, ask about urgency when the words are ready.
@@ -173,10 +181,18 @@ impl Mind {
         world.is_some_and(|world| self.their_talk(world).is_some())
     }
 
+    /// What a thought `saw`, as a question that may hold its wish back is told it: the one place that puts it into words. From before a
+    /// forget it is told to nobody, also where the wish goes on and when the forget came as the words were found.
+    fn told_it_saw(&self, saw: &Seen) -> Option<String> {
+        let what = &saw.what;
+        (saw.knew_us >= self.senses.forgot_us())
+            .then(|| format!("\nWhat the lamp saw, for which it wishes to: {what}"))
+    }
+
     /// Whether the `wish` can wait. What its thought `saw` goes with it: "ask if he is okay" of a man on a kitchen floor could wait, by the
     /// words alone, 12 of 12, and with the floor told none could; everyday remarks could all the same (our Qwen, 31 December).
-    fn urgency(&self, said: &str, wish: &str, saw: Option<&str>) -> Answer {
-        let saw = saw.map(|saw| format!("\nWhat the lamp saw, for which it wishes to: {saw}"));
+    fn urgency(&self, said: &str, wish: &str, saw: Option<&Seen>) -> Answer {
+        let saw = saw.and_then(|saw| self.told_it_saw(saw));
         let means = format!(
             "Said:\n{said}\nThe lamp means to say: {}{}",
             quoted(wish),
@@ -190,7 +206,7 @@ impl Mind {
         &self,
         world: Option<&Value>,
         wish: Option<&str>,
-        saw: Option<&str>,
+        saw: Option<&Seen>,
     ) -> Option<Checking> {
         let talk = self.their_talk(world?)?;
         let said = talk.question(clock::now_us());
@@ -207,7 +223,7 @@ impl Mind {
         words: &str,
         until: Instant,
         checking: Option<Checking>,
-        saw: Option<&str>,
+        saw: Option<&Seen>,
     ) -> Option<&'static str> {
         self.guest(words, until, checking, saw).await.quiet
     }
@@ -218,7 +234,7 @@ impl Mind {
         words: &str,
         until: Instant,
         checking: Option<Checking>,
-        saw: Option<&str>,
+        saw: Option<&Seen>,
     ) -> Guest {
         let Some(world) = self.world().await else {
             let quiet = checking.map(|_| quiet::NO_VERDICT);
@@ -275,7 +291,7 @@ impl Mind {
             cant_wait: cant_wait.as_deref() == Some("yes"),
             can_wait,
             said,
-            saw: saw.map(str::to_owned),
+            saw: saw.cloned(),
             of_wish: asked_of_wish,
             ..Guest::default()
         }
@@ -285,11 +301,8 @@ impl Mind {
     /// The draft may name a danger that the wish left out.
     pub(crate) async fn check_draft(&self, mut guest: Guest, words: &str, until: Instant) -> Guest {
         if std::mem::take(&mut guest.of_wish) && guest.can_wait && Instant::now() < until {
-            let answer = Self::guest_word(
-                self.urgency(&guest.said, words, guest.saw.as_deref()),
-                until,
-            )
-            .await;
+            let answer =
+                Self::guest_word(self.urgency(&guest.said, words, guest.saw.as_ref()), until).await;
             match answer.as_deref() {
                 Some("yes") => {
                     (guest.cant_wait, guest.can_wait) = (true, false);

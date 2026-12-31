@@ -30592,21 +30592,16 @@ async fn a_new_line_invalidates_the_early_answer_about_their_talk() {
         }]}})
     };
     let now = crate::clock::now_us();
-    let checking = mind.check_talk(
-        Some(&heard(now - 1)),
-        Some("suggest something"),
-        Some("a man looks for something to do"),
-    );
+    let saw = crate::guest::Seen {
+        what: "a man looks for something to do".into(),
+        knew_us: 0,
+    };
+    let checking = mind.check_talk(Some(&heard(now - 1)), Some("suggest something"), Some(&saw));
     assert_eq!(model.asked().len(), 2);
     *room.world.lock().unwrap() = Some(heard(now));
     let until = std::time::Instant::now() + Duration::from_secs(1);
     let why = mind
-        .guest_quiet(
-            "Here is an idea.",
-            until,
-            checking,
-            Some("a man looks for something to do"),
-        )
+        .guest_quiet("Here is an idea.", until, checking, Some(&saw))
         .await;
     assert_eq!(why, Some(moment::quiet::OTHERS_TALK));
     assert_eq!(model.asked().len(), 4);
@@ -30739,6 +30734,69 @@ async fn what_a_thought_saw_before_a_forget_is_told_to_nobody() {
             .iter()
             .any(|ask| ask.1.contains("letter from Paris beside"));
         assert_eq!(saw, told, "{knew} {forgot}");
+    }
+}
+
+/// So also where the forget comes only while the words are being found, whether others began to talk then or had been talking all along: the
+/// questions asked of the wish before it were told, those behind it aren't (Rooms A on #13331, 31 December).
+#[tokio::test]
+async fn a_forget_while_the_words_are_found_takes_along_what_its_thought_saw() {
+    /// With the words it lets a forget come, and others talk.
+    struct Forgets(Arc<Room>, Value, std::sync::Mutex<Vec<(bool, bool)>>);
+    impl model::Model for Forgets {
+        fn ask(&self, ask: model::Ask) -> mpsc::Receiver<model::Piece> {
+            let all: String = ask.messages.iter().map(|one| one.to_string()).collect();
+            let system = ask.messages[0]["content"].as_str().unwrap_or_default();
+            if system == include_str!("guest-wait.md").trim_end() {
+                let behind = self.0.forgot_us.load(Ordering::SeqCst) > 7;
+                self.2
+                    .lock()
+                    .unwrap()
+                    .push((behind, all.contains("letter from Paris beside")));
+            }
+            let word = if ask.what == "a moment's words" {
+                *self.0.world.lock().unwrap() = Some(self.1.clone());
+                (self.0.forgot_us).store(crate::clock::now_us(), Ordering::SeqCst);
+                "The pan is on fire!"
+            } else if system == include_str!("guest.md").trim_end() {
+                "yes"
+            } else {
+                "no"
+            };
+            Scripted::new(vec![Turn::says(&[word])]).ask(ask)
+        }
+    }
+    for talking in [true, false] {
+        let room = Arc::new(Room::default());
+        room.forgot_us.store(7, Ordering::SeqCst);
+        let at = crate::clock::now_us();
+        let others = json!({"happened": {"n": 7, "entries": [{
+            "kind": "heard", "n": 7, "at_us": at, "since_us": at, "ref": "h-1.2-3", "to_the_lamp": false,
+            "heard": {"words": "Did you call the bank?", "faced": false, "called": {"open": false}}
+        }]}});
+        let quiet_room = json!({"happened": {"n": 0, "entries": []}});
+        *room.world.lock().unwrap() = Some(if talking { others.clone() } else { quiet_room });
+        let model = Arc::new(Forgets(room.clone(), others, Default::default()));
+        let stage = Arc::new(Stage {
+            says_end: Some(Went::Did),
+            ..Stage::default()
+        });
+        let mind = Mind::new(model.clone(), room, Arc::new(Kept::default()), stage);
+        let talk = json!({"id": "s-7-1", "what": "say that the pan burns", "forgot_us": 7, "args": {
+            (pai_msgs::MindTalk::HURTS): "Somebody would be hurt by it badly: Ana.",
+            (pai_msgs::MindTalk::SEEING): "she reads a letter from Paris beside the stove"}});
+        let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
+        let by = std::time::Instant::now() + Duration::from_secs(2);
+        mind.talk_by(talk, by, |_| {}).await;
+        let asked = model.2.lock().unwrap().clone();
+        assert!(
+            asked.iter().any(|(behind, _)| *behind),
+            "{talking} {asked:?}"
+        );
+        assert!(
+            asked.iter().all(|(behind, saw)| behind != saw),
+            "{talking} {asked:?}"
+        );
     }
 }
 
