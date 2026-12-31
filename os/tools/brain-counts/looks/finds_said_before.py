@@ -15,12 +15,15 @@ something for the first time can't, unless another look close behind would have 
 
 **Bars, set before the run.** For the busiest of the hours: first finds by `loose` above 60 an hour → **leaving looks out can't reach 60 with every find kept**, whatever tells a spot from another: then one look has to find several things. By `strict` at most 45, which leaves
 15 for new places → 60 can be reached. Between them: no verdict. Fewer than thirty finds in an hour: no verdict of that hour.
+**Since 00:55, the first print of 17:00 read:** a table of the finds by how, `moved` apart: a head that has turned a little moves everything in the picture. *It decides nothing.*
 **What it can't see:** whether a find is true, and whether anybody would miss it."""
 import argparse, collections, datetime, os, pathlib, re, sys, tempfile  # noqa: E401
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import what_a_look_writes as writes  # noqa: E402
 
+# The page of 31 December until 15:45 asked two lines more, and a line it doesn't know ends the reading.
+writes.LINES = (*writes.LINES, *(line for line in ("next", "hurt") if line not in writes.LINES))
 BACK = {"new": "gone", "gone": "new", "came": "left", "left": "came"}
 PLAIN = set("a an the and or of on in at to by with from is are was it its their they them somebody someone something now no not yes one more this that than there which where behind beside near next front left right middle top edge side desk table small large big new gone moved changed came lies lying stands put down up away over under into out".split())
 WHILES, HOLDS, MOST, ROOM = (5, 15, 60), (30, 60, 120), 60, 45
@@ -69,11 +72,15 @@ def sort(its, minutes, strict):
     for at, _, found in its:
         if not found:
             continue
-        kinds = set()
+        kinds, kinds_first = set(), set()
         for kind, thing in found:
             near = [k for then, k, other in told if at - then <= minutes * 60_000 and (kind in ("came", "left")) == (k in ("came", "left")) and same(thing, other, strict)]
             kinds.add("said before" if kind in near else "there and back" if BACK.get(kind) in near else "first")
+            if kind not in near and BACK.get(kind) not in near:
+                kinds_first.add(kind)
             told.append((at, kind, thing))
+        for kind in kinds_first:
+            out["how", kind] += 1
         out["first" if "first" in kinds else "there and back" if "there and back" in kinds else "said before"] += 1
     return out
 
@@ -103,6 +110,8 @@ def show(its, hours):
             got = sort(its, minutes, strict)
             first[strict, minutes] = got["first"] / hours
             print(f"| {'strict' if strict else 'loose'}, within {minutes} min | {per(got['first'])} | {per(got['there and back'])} | {per(got['said before'])} |")
+    every, new = collections.Counter(kind for *_, found in its for kind, _ in found), sort(its, WHILES[-1], False)
+    print("\n| found, an hour | in all | for the first time, loose |\n|---|---:|---:|" + "".join(f"\n| {how} | {per(every[how])} | {per(new['how', how])} |" for how in ("new", "gone", "moved", "changed", "came", "left")))
     print("\n| gathered for | looks left an hour |\n|---|---:|" + "".join(f"\n| {seconds} s | {per(held(its, seconds))} |" for seconds in HOLDS))
     floor, top = first[False, WHILES[-1]], first[True, WHILES[-1]]
     word = "no verdict: too few finds" if with_find < 30 * hours else "60 CAN'T BE REACHED by leaving looks out" if floor > MOST else "60 CAN BE REACHED" if top <= ROOM else "no verdict: between the two bars"
@@ -132,6 +141,9 @@ def test():
     late = record([line("new, a cup"), line("new, a cup")], every=6 * 60_000)
     assert sort(late, 5, False)["first"] == 2 and sort(late, 15, False)["first"] == 1
     assert not any(found for *_, found in record(["seen: A desk with a cup."], pictures=(1,)))
+    older = record(["changed: yes\nthing: moved, a mouse\nwho: no\ndoing: no\nnear: yes\nseen: a desk\nnext: nothing\nhurt: no"])
+    assert older[0][1] == writes.THING and older[0][2] == [("moved", {"mouse"})], older
+    assert sort(older, 60, False)["how", "moved"] == 1
     assert held(many, 30) < held(many[:50], 1) == 50 and held([], 30) == 0
     assert show(record([line("new, a cup")]), 1)[1].startswith("no verdict")
     print("\ntest: green")
