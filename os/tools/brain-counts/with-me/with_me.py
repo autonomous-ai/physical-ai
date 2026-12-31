@@ -42,18 +42,20 @@ STIRS = {"soon": (3, 0, 7), "still": (20, 3, 17)}
 
 
 def lines(path):
-    """The rows of one file, plain, gzip or xz: its first bytes say which, as the lamp packs its day and calls it `.jsonl` all the same. One without its end, as while it's written, is read as far as it goes.
+    """The rows of one file, plain, gzip or xz: its first bytes say which, as the lamp packs its day and calls it `.jsonl` all the same. One without its end, as while it's written, is read as far as it goes, and that is said.
     One that has only just begun has none yet. But a file full of something that is no row ends the count: passed over, it would be an hour in which nothing happened (Light, #13270)."""
     with open(path, "rb") as file:
         data = file.read()
     opens = (lambda: zlib.decompressobj(31)) if data[:2] == b"\x1f\x8b" else lzma.LZMADecompressor if data[:6] == b"\xfd7zXZ\0" else None
     text, rest = [] if opens else [data], data if opens else b""
-    while rest:
+    while rest.strip(b"\0"):
         unpack = opens()
         try:
             text.append(unpack.decompress(rest))
-        except (zlib.error, lzma.LZMAError):
-            break
+        except (zlib.error, lzma.LZMAError):      # one without its end throws nothing: this one is broken
+            sys.exit(f"{path}: broken inside, or something else stands behind it. NOT COUNTED")
+        if not unpack.eof:
+            print(f"{path}: without its end, read as far as it goes", file=sys.stderr)
         rest = unpack.unused_data
     every = b"".join(text).splitlines()
     if every and not any(row.startswith(b"{") for row in every):
@@ -275,7 +277,10 @@ def test():
             for data, least, most in ((packed, 800, 800), (packed[:-30], 1, 800), (packed * 2, 1_600, 1_600), (packed[:12], 0, 0)):
                 file.write_bytes(data)
                 assert least <= sum(row.startswith(b'{"') for row in lines(file)) <= most, (pack, len(data))
-        for unknown in (bz2.compress(plain * 200), gzip.compress(lzma.compress(plain * 200))):
+        broken = [bytearray(pack(b"".join(b'{"at_ms": %d}\n' % (n * n * 7919) for n in range(2000)))) for pack in (gzip.compress, lzma.compress)]
+        for one_of in broken:
+            one_of[len(one_of) // 2] ^= 0xFF
+        for unknown in (bz2.compress(plain * 200), gzip.compress(lzma.compress(plain * 200)), *map(bytes, broken), gzip.compress(plain) + bytes(broken[0])):
             file.write_bytes(unknown)
             try:
                 list(rows(folder))
