@@ -1,0 +1,32 @@
+2f7b659079, new_by_kind.py, 31 Dec 1:32:58 to 2:02:58
+
+
+01:32:58 to 02:02:58, by the senses, by itself:
+
+| | whole thoughts | new | of 100 | occasions | |
+|---|---:|---:|---:|---:|---|
+| *in a talk, no kind of the row* | 1 | 1 | 100.0 | 1 | too few: counts 0 |
+| right after a talk | 3 | 3 | 100.0 | 1 | too few: counts 0 |
+| a sound | 0 | 0 | - | 0 | too few: counts 0 |
+| somebody comes or goes | 0 | 0 | - | 0 | too few: counts 0 |
+| people talk | 0 | 0 | - | 0 | too few: counts 0 |
+| somebody works | 0 | 0 | - | 0 | too few: counts 0 |
+| nobody there | 6 | 6 | 100.0 | 1 | too few: counts 0 |
+| *somebody here, out of sight, no kind of the row* | 0 | 0 | - | 0 | too few: counts 0 |
+
+Of these, begun by its small look alone; what that only dreams is new as well: right after a talk 3, new 3 · nobody there 5, new 5
+
+**All of them, added:**
+
+| | whole thoughts | new | of 100 | occasions | |
+|---|---:|---:|---:|---:|---|
+| *in a talk, no kind of the row* | 1 | 1 | 100.0 | 1 | too few: counts 0 |
+| right after a talk | 3 | 3 | 100.0 | 1 | too few: counts 0 |
+| a sound | 0 | 0 | - | 0 | too few: counts 0 |
+| somebody comes or goes | 0 | 0 | - | 0 | too few: counts 0 |
+| people talk | 0 | 0 | - | 0 | too few: counts 0 |
+| somebody works | 0 | 0 | - | 0 | too few: counts 0 |
+| nobody there | 6 | 6 | 100.0 | 1 | too few: counts 0 |
+| *somebody here, out of sight, no kind of the row* | 0 | 0 | - | 0 | too few: counts 0 |
+
+Of these, begun by its small look alone; what that only dreams is new as well: right after a talk 3, new 3 · nobody there 5, new 5
