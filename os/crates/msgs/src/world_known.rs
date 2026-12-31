@@ -67,6 +67,9 @@ pub struct WorldToday {
     /// The oldest first, today not among them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub days: Vec<WeekDay>,
+    /// As [`MemoryWeek::earlier`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub earlier: Option<WeekDay>,
 }
 
 impl WorldToday {
@@ -84,6 +87,7 @@ impl WorldToday {
             text,
             asked,
             days: week.days,
+            earlier: week.earlier,
         }
     }
 }

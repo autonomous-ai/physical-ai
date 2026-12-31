@@ -539,6 +539,7 @@ mod tests {
         rig.says.lock().unwrap().days = MemoryTold {
             today: day("- they sang", "17f"),
             week: MemoryWeek {
+                earlier: None,
                 days: Vec::new(),
                 forgot: "17f".into(),
             },
@@ -725,6 +726,7 @@ mod tests {
                 ..day(&page, "17f")
             },
             MemoryWeek {
+                earlier: None,
                 days: vec![days],
                 forgot: "17f".into(),
             },
