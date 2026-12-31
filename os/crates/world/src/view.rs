@@ -703,6 +703,15 @@ impl Grown {
             .is_some_and(|now| self.places.iter().any(|place| !place.in_picture(now)))
     }
 
+    /// The lamp's own look has somebody near before it, of whom no face is in view: their place is what it looks at.
+    pub(crate) fn looked_at(&mut self, at_us: u64) {
+        let place = |turned| Place {
+            across: 0.5,
+            turned,
+        };
+        self.places = self.turned(at_us).map(place).into_iter().collect();
+    }
+
     /// They look at `at_us`.
     pub(crate) fn looks(&mut self, at_us: u64) {
         self.looks_since.get_or_insert(at_us);
@@ -753,6 +762,7 @@ impl Grown {
             unwatched: false,
             heard_us: None,
             felt_us: None,
+            looked_us: None,
             unseen_since_us: None,
             last_sign_us: None,
             last_heard_us: None,
@@ -2678,6 +2688,8 @@ impl World {
             felt_us: (still.filter(|_| here.someone))
                 .and_then(|still| still.felt_us())
                 .filter(|felt| *felt >= here.since_us),
+            // The picture is older than what came of it.
+            looked_us: (still.filter(|_| here.someone)).and_then(|still| still.looked_us()),
             unseen_since_us: self.unseen_since,
             last_sign_us,
             // From when they are no longer taken to be there: the stay goes on for a minute more, and in that minute "people

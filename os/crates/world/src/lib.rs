@@ -267,7 +267,7 @@ impl World {
             // A hand that lies on it is taken for theirs.
             self.came_to_it |= (self.unseen_here)
                 .is_some_and(|unseen| unseen.here(at_us) && unseen.felt_us().is_some());
-            self.unseen_here = self.unseen_here.and_then(here::Unseen::seen);
+            self.unseen_here = (self.unseen_here).and_then(|unseen| unseen.seen(self.came_to_it));
         }
         self.seen_empty = presence.seen_empty;
         let presence = self.presence_held.read(*presence, at_us);
@@ -362,6 +362,23 @@ impl World {
         } else {
             self.came_to_it = true;
         }
+        self.who_is_here(at_us);
+    }
+
+    /// The lamp's own look shows somebody near of whom the eyes have no face there (contract 0.580): an arm at the keyboard, a back. It is a
+    /// sign of them as a hand is, and holds for as long. Whoever the eyes see near is theirs to follow. One across the room is somebody
+    /// else, who doesn't come to the lamp by it nor holds them there: in a full office somebody always is in view.
+    pub fn somebody_looked_at(&mut self, seen: &pai_msgs::SomebodySeen, at_us: u64) {
+        let near = self.unseen_since.is_none() && self.came_to_it;
+        if near || !here::holds(seen.asked_us, seen.at_us) {
+            return;
+        }
+        self.heard_by = None;
+        self.unseen_here = Some(here::Unseen::looked(
+            self.unseen_here,
+            seen.at_us.min(at_us),
+        ));
+        self.grown.looked_at(at_us);
         self.who_is_here(at_us);
     }
 
