@@ -3505,6 +3505,7 @@ dependencies = [
  "pai-speak",
  "pai-volume",
  "pai-world",
+ "pai-world-text",
  "reqwest",
  "rustix",
  "rustls",
@@ -4193,6 +4194,15 @@ dependencies = [
  "serde_json",
  "signal-hook",
  "tempfile",
+]
+
+[[package]]
+name = "pai-world-text"
+version = "0.1.0"
+dependencies = [
+ "pai-local-time",
+ "pai-msgs",
+ "serde_json",
 ]
 
 [[package]]
