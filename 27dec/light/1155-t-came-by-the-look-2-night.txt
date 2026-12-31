@@ -1,0 +1,24 @@
+501c7d53da, came_by_the_look.py --nobody-there, 31 Dec 1:14 to 6:05, clock times numbered
+
+the longest time without a look over two pictures: 24.9 min
+
+319 looks over two pictures, 228 over one alone; **0 with a `who` in a form this doesn't know**
+
+| | |
+|---|---:|
+| "who: came", by one picture | 10 |
+| of them twice | 10 |
+| of them taken back | 0 |
+| of them second one unread | 0 |
+| of them no second look | 0 |
+| of them while the world had nobody | 2 |
+| the world's word is missing there | 0 |
+| **arrivals: twice, and nobody was there** | **2** |
+| **could be one, can't be settled** | **0** |
+
+| the picture was taken | first word after, s | second word after, s |
+|---|---:|---:|
+| 1 | 1.3 | 12.5 |
+| 2 | 5.3 | 34.8 |
+
+**Nobody was there, so 0 arrivals wanted: MISSED**
