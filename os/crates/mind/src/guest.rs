@@ -84,7 +84,6 @@ pub(crate) struct Checking {
     talk: Talk,
     goes_on: Answer,
     urgent: Option<Answer>,
-    saw: Option<String>,
 }
 
 /// What was said near the lamp and not to it, by `world`, oldest first, since anybody last spoke to it;
@@ -199,7 +198,6 @@ impl Mind {
             talk,
             goes_on: self.guest_ask(GOES_ON, format!("Said:\n{said}")),
             urgent: wish.map(|wish| self.urgency(&said, wish, saw)),
-            saw: saw.map(str::to_owned),
         })
     }
 
@@ -209,16 +207,18 @@ impl Mind {
         words: &str,
         until: Instant,
         checking: Option<Checking>,
+        saw: Option<&str>,
     ) -> Option<&'static str> {
-        self.guest(words, until, checking).await.quiet
+        self.guest(words, until, checking, saw).await.quiet
     }
 
-    /// The same, with why its words may be said.
+    /// The same, with why its words may be said. What their thought `saw` comes by itself: others may begin to talk only as the words are found.
     pub(crate) async fn guest(
         &self,
         words: &str,
         until: Instant,
         checking: Option<Checking>,
+        saw: Option<&str>,
     ) -> Guest {
         let Some(world) = self.world().await else {
             let quiet = checking.map(|_| quiet::NO_VERDICT);
@@ -237,13 +237,12 @@ impl Mind {
         let told = talk.question(clock::now_us());
         // Somebody may have spoken, or the judge settled whom a line was for.
         // Never use an answer about the earlier talk in that case.
-        let saw = checking.as_ref().and_then(|check| check.saw.clone());
         let (answer, urgent) = match checking {
             Some(check) if check.talk == talk => (check.goes_on, check.urgent),
             _ => (self.guest_ask(GOES_ON, format!("Said:\n{told}")), None),
         };
         let asked_of_wish = urgent.is_some();
-        let urgent = urgent.unwrap_or_else(|| self.urgency(&told, words, saw.as_deref()));
+        let urgent = urgent.unwrap_or_else(|| self.urgency(&told, words, saw));
         let (goes_on, cant_wait) = tokio::join!(
             Self::guest_word(answer, until),
             Self::guest_word(urgent, until)
@@ -276,7 +275,7 @@ impl Mind {
             cant_wait: cant_wait.as_deref() == Some("yes"),
             can_wait,
             said,
-            saw,
+            saw: saw.map(str::to_owned),
             of_wish: asked_of_wish,
             ..Guest::default()
         }
