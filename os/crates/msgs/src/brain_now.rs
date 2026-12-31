@@ -61,6 +61,9 @@ pub struct WorldNow {
     /// Whether the lamp sleeps, by who moves its face (`expression/state`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asleep: Option<bool>,
+    /// The newest picture the eyes have looked at, by where to get it and never the picture itself. Who may have it says who gives it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<PictureAt>,
     /// Which part of the room ([`crate::RoomKnown`]) it looked at last, and when: with a look that found nothing the room itself stays as it is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub room: Option<crate::LookedLast>,
@@ -71,6 +74,14 @@ pub struct WorldNow {
     /// head. How it breathes is under that.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub arm: Option<Moving>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PictureAt {
+    /// When it was taken.
+    pub at_us: u64,
+    /// The call that gives the newest one ([`crate::camera_glimpse`]), to the programs that it names itself.
+    pub call: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -105,6 +116,8 @@ impl WorldNow {
             // The head is sent anew with each look of the eyes, mostly to the same.
             now.head_sent.as_mut().map(|one| &mut one.at_us),
             now.room.as_mut().map(|one| &mut one.looked_us),
+            // The eyes' clock alone is no news.
+            now.picture.as_mut().map(|one| &mut one.at_us),
         ];
         for at_us in said.into_iter().flatten() {
             *at_us = 0;

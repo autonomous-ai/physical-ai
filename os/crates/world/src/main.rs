@@ -9,7 +9,7 @@ use pai_world::contract::WorldEvent;
 use pai_world::known::Eyes;
 use pai_world::parts::{Parts, Says, asked_at};
 use pai_world::read::{Counts, Input, look_on, unix_ms};
-use pai_world::{DoingCadence, PUBLISHER, SUBSCRIBER, ViewCadence, World, wire};
+use pai_world::{DoingCadence, PUBLISHER, SUBSCRIBER, ViewCadence, World, happened_same, wire};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -160,6 +160,7 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
     );
     // What it knows in parts, and whoever missed one is answered on the host's clock.
     let (parts, mut says) = (Parts::new(now().0), Says::default());
+    let mut told: Option<pai_msgs::WorldHappened> = None;
     let door = Bus::new(asked.clone()).and_then(|bus| asked_at(&bus, PUBLISHER));
     if let Err(error) = door.and_then(|server| parts.answers(server)) {
         eprintln!("pai-world: nobody can ask for a part: {error}");
@@ -189,6 +190,16 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
         parts.knows(forgot_us);
         if let Ok(me) = serde_json::to_value(world.me.now()) {
             parts.is(WorldMe::PART, me, forgot_us);
+        }
+        if let Ok(room) = serde_json::to_value(world.room()) {
+            parts.is("room", room, forgot_us);
+        }
+        if let Some(list) = &view.happened {
+            // Compared before it is written out: most looks bring nothing new to it.
+            if !happened_same(told.as_ref(), Some(list)) {
+                parts.happened(list.clone());
+                told = Some(list.clone());
+            }
         }
         for part in parts.unsaid() {
             let said = says.say(&bus, PUBLISHER, now, &part, |publisher| {

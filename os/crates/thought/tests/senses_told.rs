@@ -480,6 +480,9 @@ fn is_a_sense(input: Input) -> Result<(), &'static str> {
         | Input::Word
         | Input::HeadSent
         | Input::Joints => Err("how the lamp itself stands, for its programs"),
+        Input::Character | Input::Energy | Input::Language | Input::Place | Input::Voice => {
+            Err("who the lamp is (contract 0.593)")
+        }
         Input::BodyNow | Input::Turns | Input::Progress | Input::GateHold | Input::Stop => {
             Err("what it does, or is held from")
         }

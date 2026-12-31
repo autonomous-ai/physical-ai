@@ -2,7 +2,7 @@
 //! then, and `world/state` last, which names the number of each. Whoever began later or missed one asks for it (`world/ask`).
 use pai_bus::service::Server;
 use pai_bus::{Bus, Publisher};
-use pai_msgs::{WorldAnswer, WorldAsk, WorldAsked, WorldPart, WorldParts};
+use pai_msgs::{WorldAnswer, WorldAsk, WorldAsked, WorldHappened, WorldPart, WorldParts};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::io;
@@ -61,6 +61,19 @@ impl Parts {
             held.unsaid.push(name.to_owned());
         }
         true
+    }
+
+    /// What happened is a part, whole but for the picture, which is `raw`'s. Of a list too long for one message the oldest goes first, as from
+    /// `world/state`: else its readers would keep the one before.
+    pub fn happened(&self, mut list: WorldHappened) {
+        list.picture = None;
+        let forgot_us = list.forgot_us;
+        while let Ok(body) = serde_json::to_value(&list) {
+            if self.is("happened", body, forgot_us) || list.entries.is_empty() {
+                return;
+            }
+            list.entries.remove(0);
+        }
     }
 
     /// There is no part `name` any more: somebody whom memory was told to forget.
@@ -243,6 +256,28 @@ mod tests {
         parts.gone("today");
         assert_eq!(parts.answer(&asked).nothing_new, ["today"]);
         assert!(parts.named().is_none());
+    }
+
+    /// The list is said as it changes, and a new picture is no change of it. One too long for a message says the newest all the same.
+    #[test]
+    fn what_happened_is_a_part_however_long() {
+        let parts = Parts::new(7);
+        let entry = |n: u64, words: usize| json!({"n": n, "kind": "found", "at_us": n, "since_us": n, "found": {"what": "x".repeat(words), "thing": true}});
+        let list = |entries: Vec<Value>, picture: u64| -> WorldHappened {
+            serde_json::from_value(
+                json!({"n": 200, "entries": entries, "picture": {"at_us": picture}}),
+            )
+            .unwrap()
+        };
+        parts.happened(list(vec![entry(1, 9)], 5));
+        assert_eq!(n(&parts.unsaid()[0]), ("happened", 1, None));
+        parts.happened(list(vec![entry(1, 9)], 6));
+        assert!(parts.unsaid().is_empty());
+        parts.happened(list((1..=200).map(|n| entry(n, 480)).collect(), 6));
+        let said = parts.unsaid();
+        said[0].check().unwrap();
+        let entries = said[0].body["entries"].as_array().unwrap();
+        assert!(entries.len() < 200 && entries.last().unwrap()["n"] == 200);
     }
 
     /// Whoever began later asks, and is given each part that is another than they have; a program that reads none is given nothing.

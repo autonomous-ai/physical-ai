@@ -12362,6 +12362,30 @@ fn what_is_shown_of_the_lamp_stands_there_whole() {
     assert!(later.air.is_none() && later.light_kept.is_none() && later.meeting.is_some());
 }
 
+/// Where the newest picture is to be had stands there while the eyes may see, and that they have looked again is no change of the world.
+#[test]
+fn the_picture_is_there_by_where_to_get_it() {
+    let mut run = Replay::new();
+    let open = |run: &mut Replay, at: u64, open: bool| {
+        run.feed(
+            Input::Camera,
+            "gate",
+            at,
+            json!({"open": open, "why": (!open).then_some("privacy")}),
+        );
+        run.world.picture(at);
+        run.world.view(at, false)
+    };
+    let picture = |view: &WorldView| view.signals.as_ref().unwrap().now.picture.clone();
+    let first = open(&mut run, T0, true);
+    let at = picture(&first).unwrap();
+    assert_eq!((at.at_us, at.call.as_str()), (T0, "camera/glimpse"));
+    let next = open(&mut run, T0 + 500 * MS, true);
+    assert_eq!(picture(&next).unwrap().at_us, T0 + 500 * MS);
+    assert!(same_view(&first, &next));
+    assert_eq!(picture(&open(&mut run, T0 + S, false)), None);
+}
+
 /// That a part says the same again, as most do each second, has the world said no oftener: it is 20,000 letters. What it says new is a change.
 #[test]
 fn the_same_said_again_is_no_change_of_now() {

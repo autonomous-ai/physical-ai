@@ -2981,6 +2981,17 @@ impl World {
                 .turned(turned, since_us.min(now_us), now_us);
         }
         view.happened = Some(self.grown.happened.told());
+        let picture = view.happened.as_ref().and_then(|list| list.picture);
+        if let Some(signals) = &mut view.signals {
+            // Of eyes that are shut there is none to be had.
+            signals.now.picture =
+                picture
+                    .filter(|_| signals.camera)
+                    .map(|one| pai_msgs::PictureAt {
+                        at_us: one.at_us,
+                        call: pai_msgs::camera_glimpse::SERVICE.to_owned(),
+                    });
+        }
         view
     }
 
@@ -3142,7 +3153,7 @@ pub fn wire(mut view: WorldView) -> serde_json::Result<Vec<u8>> {
 
 /// A second reading or a cut can change the words without changing the entry's number.
 /// A forget matters even when it took no entries. The camera clock alone is no news.
-fn happened_same(a: Option<&WorldHappened>, b: Option<&WorldHappened>) -> bool {
+pub fn happened_same(a: Option<&WorldHappened>, b: Option<&WorldHappened>) -> bool {
     match (a, b) {
         (Some(a), Some(b)) => {
             a.entries == b.entries && a.unheard == b.unheard && a.forgot_us == b.forgot_us

@@ -30,7 +30,7 @@ mod view;
 pub use changes::{GONE_US, HELD_US, SLOW_US};
 pub use view::{
     AIR_US, ARRIVED_US, CONSENT_US, DOING_US, DoingCadence, HEALTH_US, NEAR_SHARE, ViewCadence,
-    same_view, wire,
+    happened_same, same_view, wire,
 };
 
 /// The bus name pai-world publishes `world/state` and its diagnostics
