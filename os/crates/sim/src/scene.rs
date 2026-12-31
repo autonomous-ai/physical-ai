@@ -44,6 +44,7 @@
 //!   `photo`. Nothing is kept on disk: the scene is one run of the eyes.
 //! - `pass UNTIL`: the time from now until then goes by at once, with nothing played in it: an hour or a night with nobody
 //!   there, in a scene at real time. The scene's clock jumps, so what was said before it is that old after it.
+//! - `part NAME failed`, `part NAME works`: a part of the lamp stops working, or works again (`diagnostics`), as `robot/health` has it from then on.
 //! - `sit`: they sit down; the sitting is counted from here (`sitting_s`).
 //! - `say TEXT`: they say `TEXT`, heard whole on `voice/heard`. One beginning
 //!   with "Hey Lamp" or "Lamp" also sets off `name/heard`, as the name does.
@@ -137,11 +138,12 @@ use pai_ipc::speak;
 use pai_msgs::known::KnownAnswer;
 use pai_msgs::{
     ActAskReply, ActProgress, ActRequest, ActStatus, Activity, AirState, BodyLimits, CallKind,
-    DeskWork, Doing, DoingNow, DoingsSeen, EyesNear, Face, Faces, FacesAged, GateMuteBy,
-    GateMuteRequest, HeadPet, HumanDoing, HumanDoingMore, HumanDoingNow, JointLimits, JointState,
-    LipsRead, MusicStyle, MutedBy, NameHeard, OwnVoiceEvidence, RoomActivity, RoomPresence,
-    SoundClasses, SoundScores, SoundWindow, Speaking, SpeakingFrom, SpeakingState, Speech, StoodUp,
-    StopHeard, SuddenSound, TouchEvent, TouchState, UpdateRound, UpdateStatus, Voice, VoiceState,
+    DeskWork, Diagnostic, Doing, DoingNow, DoingsSeen, EyesNear, Face, Faces, FacesAged,
+    GateMuteBy, GateMuteRequest, HeadPet, HumanDoing, HumanDoingMore, HumanDoingNow, JointLimits,
+    JointState, Level, LipsRead, MusicStyle, MutedBy, NameHeard, OwnVoiceEvidence, RoomActivity,
+    RoomPresence, SoundClasses, SoundScores, SoundWindow, Speaking, SpeakingFrom, SpeakingState,
+    Speech, StoodUp, StopHeard, SuddenSound, TouchEvent, TouchState, UpdateRound, UpdateStatus,
+    Voice, VoiceState,
 };
 use serde_json::{Value, json};
 use std::fs;
@@ -149,6 +151,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+
+/// Who says what a scene has of a part of the lamp ([`Act::Part`]), so that no program's own word is taken for it.
+pub const PARTS_BY: &str = "sim_part";
 
 /// How often the eyes look, as the stand-in in `people.rs` says it.
 pub const LOOK_EVERY: Duration = Duration::from_millis(200);
@@ -421,6 +426,8 @@ pub enum Act {
     Knock,
     /// What the air sensor reads from now on, in the words of the scene ([`stimuli::air_of`]).
     Air(String),
+    /// A part of the lamp, by its name, and whether it works.
+    Part(String, bool),
     /// A hand laid on the lamp's head for a moment.
     Touch,
     /// The camera's permission: open (true) or shut.
@@ -617,6 +624,15 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("air", reading) => match stimuli::air_of(reading) {
                 Some(_) => Act::Air(reading.to_owned()),
                 None => return Err(bad("air takes key=value words, as pm2_5=8 co2_ppm=700")),
+            },
+            ("part", rest) => match rest.split_once(' ') {
+                Some((name, "failed")) if !name.is_empty() => Act::Part(name.to_owned(), false),
+                Some((name, "works")) if !name.is_empty() => Act::Part(name.to_owned(), true),
+                _ => {
+                    return Err(bad(
+                        "part takes a part's name and failed or works, as camera failed",
+                    ));
+                }
             },
             ("touch", "") => Act::Touch,
             ("camera", "open") => Act::Camera(true),
@@ -1733,6 +1749,15 @@ fn play_paced(
             "air",
         ))?);
     }
+    let mut parts = None;
+    if (events.iter()).any(|event| matches!(event.act, Act::Part(..))) {
+        let declared = Diagnostic::declaration();
+        parts = Some(stamped(bus.publisher_declared(
+            Diagnostic::TOPIC,
+            &declared,
+            PARTS_BY,
+        ))?);
+    }
     let pats = |event: &Event| matches!(event.act, Act::Pat(_));
     if events.iter().any(pats) {
         out.pet = Some(stamped(bus.publisher_declared(
@@ -2012,6 +2037,17 @@ fn play_paced(
                         camera.picture = with_a_thing(&camera.picture).ok_or_else(|| {
                             io::Error::other("nothing can be laid in the test picture")
                         })?;
+                    }
+                }
+                Act::Part(name, works) => {
+                    if let Some(parts) = &mut parts {
+                        let said = Diagnostic {
+                            level: if *works { Level::Ok } else { Level::Error },
+                            name: name.clone(),
+                            message: if *works { "" } else { "it has failed" }.to_owned(),
+                            values: Vec::new(),
+                        };
+                        parts.publish_json(now_us, &said)?;
                     }
                 }
                 Act::Air(reading) => {
