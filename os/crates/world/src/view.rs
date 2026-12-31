@@ -3130,7 +3130,9 @@ pub fn wire(mut view: WorldView) -> serde_json::Result<Vec<u8>> {
 /// A forget matters even when it took no entries. The camera clock alone is no news.
 fn happened_same(a: Option<&WorldHappened>, b: Option<&WorldHappened>) -> bool {
     match (a, b) {
-        (Some(a), Some(b)) => a.entries == b.entries && a.forgot_us == b.forgot_us,
+        (Some(a), Some(b)) => {
+            a.entries == b.entries && a.unheard == b.unheard && a.forgot_us == b.forgot_us
+        }
         (None, None) => true,
         _ => false,
     }
