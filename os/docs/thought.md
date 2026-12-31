@@ -530,7 +530,7 @@ thought begins by the first of these that holds:
 | `first` | none since the start, a forget, or one that failed or whose answer can't be used: what that one had is untold still |
 | `need`, `unanswered` | somebody is in need, or its wake-up call has no answer: it thinks on, as the silence is the news |
 | `an hour` | an hour a thought named has come ("at 17:50 whether they are back"). The only one that holds asleep or shut as well, with what follows here down to `asked for` |
-| `event` | `weigh::always`: somebody comes, joins those who are there (more in view than before in this stay), leaves or is known, a laugh, a hand raised to it, a bang, work has ended, and it may see and hear again; or one was lost on the way, or `pai-world` began anew. Which it was stands beside it (`events`) |
+| `event` | `weigh::always`: somebody comes, joins those who are there (more in view than before in this stay), leaves or is known, a laugh, a hand raised to it, a bang, work has ended, and it may see and hear again; or one was lost on the way, or `pai-world` began anew. Which it was stands beside it (`events`). Somebody who comes in the place of one who has just gone, before the world has the place empty, is one as well: by the eyes' word that it's plainly another face (`another_has_come`, contract 0.504), once. A face lost and found isn't, nor one of whom they can't say |
 | `touch` | a hand was on it and is off again: stroked for half a minute is one touch |
 | `ready` | it can hear, understand and speak by now, and couldn't at the last thought: whoever set it up waits for its hello (`is_ready`) |
 | `a talk` | a talk with it is over in which its voice answered or something was said to it (`Stream::has_talked`): its name misheard is none |
