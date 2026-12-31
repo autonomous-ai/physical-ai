@@ -31,6 +31,7 @@
     },
     {
       "when": "somebody has come",
+      "again": true,
       "first_ms": 800,
       "every_ms": 5,
       "say": "seeing: an arm at the keyboard\nlistening: nothing\nthe people: them\nthe mood: calm\nawareness: an office at work\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions:\n- talk: say hello to whoever has sat down here"
