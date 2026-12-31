@@ -1352,6 +1352,9 @@ fn lines_are_heard_in_the_language_the_owner_chose_by_a_reader_that_can() {
     let mut setup = bus
         .publisher_declared(SetupLanguage::TOPIC, &SetupLanguage::declaration(), "setup")
         .unwrap();
+    let mut names = bus
+        .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")
+        .unwrap();
     room.senses(true);
     let others = SetupLanguage::CODES
         .into_iter()
@@ -1367,6 +1370,16 @@ fn lines_are_heard_in_the_language_the_owner_chose_by_a_reader_that_can() {
             better = language;
         }
         room.hears(1_000, true);
+        // Something like its name in it has nobody ask the room's reader behind the other's back.
+        let name = NameHeard {
+            hearing: monotonic_us(),
+            score: 0.6,
+            ago_ms: 0,
+            rising: false,
+            greeted: None,
+        };
+        names.publish_json(monotonic_us(), &name).unwrap();
+        thread::sleep(Duration::from_millis(100));
         room.hears(700, false);
         let line = room.over();
         let by = line.sound.unwrap().heard_by;
