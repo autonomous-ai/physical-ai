@@ -689,6 +689,8 @@ struct Wording<'a> {
     past: Option<&'static str>,
     /// Its eyes saw that somebody will be hurt ([`Talk::hurts`]).
     hurts: bool,
+    /// Said as it stands where the wording brings no warning. None beside somebody in need, whose words it may have in it.
+    its_own: Option<ItsOwn>,
     /// Its rows of the day's record.
     telling: crate::record::Telling,
     /// Who it tells what was looked up, when it does: it may look again for them.
@@ -702,6 +704,13 @@ struct Wording<'a> {
     asked: Option<TakeBack>,
     /// The looked-up answer's own care (0.339): a mark of its own words never names an act of it.
     care: bool,
+}
+
+/// A warning as the thinking wrote it, and both looks at it ([`Mind::is_a_danger_itself`]): whether it is of a danger, and whether somebody may be hurt.
+struct ItsOwn {
+    words: String,
+    /// The first is none where a door has had its yes already.
+    looks: (Option<crate::guest::Answer>, crate::guest::Answer),
 }
 
 /// Whether it is the quiet night that the lamp's owner set (`world/state`'s `quiet_hours`).
@@ -1264,6 +1273,22 @@ impl Mind {
         let theirs = crate::lately::has_theirs(&own, &here, world.as_ref(), forgot_us);
         let spoken = spoken_in(theirs, set.as_deref().unwrap_or("en"));
         let ring = matches!(owed, Some(Owed::Plain(_)));
+        // Whoever words it may refuse, answer too late or make a remark of it, and she isn't to go unwarned for that (print 4619 on #13270, 31 December).
+        // What the door of a line of theirs has asked of the wish isn't asked once more: without its yes there, it is no warning here either.
+        let is_one = match danger {
+            None => hurts.is_some(),
+            Some(tells) => hurts.is_some() && tells == Some(true),
+        };
+        let its_own = (is_one && known && !self.somebody_in_need()).then(|| ItsOwn {
+            words: talk.what.clone(),
+            looks: (
+                danger.is_none().then(|| {
+                    let means = crate::guest::means_to_say(&talk.what);
+                    self.guest_ask(crate::guest::IN_DANGER, means)
+                }),
+                self.ask_may_be_hurt(&lately, &talk.what),
+            ),
+        });
         let wording = Wording {
             world: world.as_ref(),
             id: &id,
@@ -1318,6 +1343,7 @@ impl Mind {
             before_theirs,
             past,
             hurts: talk.hurts.is_some(),
+            its_own,
             telling,
             again,
             ahead,
@@ -1417,6 +1443,21 @@ impl Mind {
         taken
     }
 
+    /// A clear yes from both looks. With one no, or no answer by `until`, it isn't said as it stands.
+    async fn is_a_danger_itself(
+        (danger, hurt): (Option<crate::guest::Answer>, crate::guest::Answer),
+        until: Instant,
+    ) -> bool {
+        let danger = async {
+            match danger {
+                Some(danger) => Self::guest_word(danger, until).await,
+                None => Some("yes".into()),
+            }
+        };
+        let looks = tokio::join!(danger, Self::guest_word(hurt, until));
+        (looks.0.as_deref(), looks.1.as_deref()) == (Some("yes"), Some("yes"))
+    }
+
     /// What a moment or a talk has to say, worded in one call and said: whole in one ask when the
     /// rest is written within [`WHOLE_WITHIN`] of the first words, else those by the deadline or
     /// nothing and the rest once written, unless a person's line or a newer moment came meanwhile.
@@ -1447,6 +1488,7 @@ impl Mind {
             before_theirs,
             past,
             hurts,
+            its_own,
             mut telling,
             again,
             ahead,
@@ -1522,7 +1564,12 @@ impl Mind {
         // The first words: one clause, before the deadline, with the marks before it. Any more the
         // same piece completed are kept for after it. Only marks, and no words: its choice too.
         let mut first = String::new();
-        let left = deadline.saturating_duration_since(Instant::now());
+        // Its own warning needs a moment to be weighed and taken once these haven't come.
+        let first_by = match its_own {
+            Some(_) => deadline.checked_sub(MARGIN).unwrap_or(deadline),
+            None => deadline,
+        };
+        let left = first_by.saturating_duration_since(Instant::now());
         let words = async {
             if ahead {
                 return None;
@@ -1562,8 +1609,17 @@ impl Mind {
             });
             words.await.ok()
         };
+        // Why no words came. Not told yet where the thinking's own may be said.
+        let mut no_words = None;
         let (mut first, mut rest, done) = match words.await {
             Some(Ok(first)) => first,
+            words @ (Some(Err(_)) | None) if its_own.is_some() => {
+                no_words = Some(match words {
+                    Some(Err(why)) => why,
+                    _ => quiet::LATE,
+                });
+                (String::new(), Vec::new(), true)
+            }
             Some(Err(why)) => {
                 let decision = decide(false, Some(why));
                 return self.quiet(reply, nothing, decision).await;
@@ -1615,7 +1671,7 @@ impl Mind {
         };
         let written = tokio::time::timeout(soon, written).await;
         // `ended`: no more comes, though the model may have failed. `whole`: it finished.
-        let (ended, mut whole) = (written.is_ok(), written == Ok(true));
+        let (mut ended, mut whole) = (written.is_ok(), written == Ok(true));
         if ended {
             first.push_str(&rest.join(" "));
             rest.clear();
@@ -1820,6 +1876,21 @@ impl Mind {
         } else {
             unfit
         };
+        // The wording has brought no warning, and the wish is one by both looks: said as the thinking wrote it. Not where it was said already.
+        let said_before = matches!(unfit, Some(quiet::ALREADY_SAID | quiet::ASKED_BEFORE));
+        let unsaid =
+            (marks::split(&first, &library).1.iter()).any(|(mark, _)| *mark == Marked::Quiet);
+        let (mut danger, mut unfit) = (danger, unfit);
+        if let Some(own) = its_own.filter(|_| (!danger || unsaid) && !said_before)
+            && Self::is_a_danger_itself(own.looks, deadline).await
+        {
+            eprintln!("pai-mind: a warning was worded as none, so it is said as it was thought");
+            (first, rest, no_words) = (own.words, Vec::new(), None);
+            (ended, whole, danger, unfit) = (true, true, true, None);
+        }
+        if let Some(why) = no_words {
+            return self.quiet(reply, nothing, decide(false, Some(why))).await;
+        }
         // So that the voice can tell it from a remark.
         let to = if danger { SaidFor::Danger } else { to };
         // A person's line, or a newer moment, came while the words were written: nothing said.
