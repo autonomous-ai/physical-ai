@@ -2,32 +2,39 @@
   "model": "lamp-stream",
   "turns": [
     {
-      "first": "the one you last wrote down, and the one you see now",
-      "when": "was taken 1 min ago",
+      "first": "near: yes or no: whether somebody is so close to you right now",
+      "again": true,
       "first_ms": 500,
       "every_ms": 5,
-      "say": "changed: yes\nthing: no\nwho: came, somebody far back in the room\ndoing: they walk past\nseen: A desk, and somebody who walks past far back.\nnear: no\nnext: they are gone\nhurt: not at all"
+      "say": "seen: An arm at the keyboard.\nnear: no\nnext: they begin to type\nhurt: not at all"
     },
     {
       "first": "the one you last wrote down, and the one you see now",
       "when": "was taken 1 min ago",
       "first_ms": 500,
       "every_ms": 5,
-      "say": "changed: yes\nthing: no\nwho: came, somebody far back in the room\ndoing: they walk past\nseen: A desk, and somebody who walks past far back.\nnear: no\nnext: they are gone\nhurt: not at all"
+      "say": "changed: yes\nthing: no\nwho: came, somebody far back in the room\ndoing: they walk past\nseen: A desk, and somebody who walks past far back.\nnext: they are gone\nhurt: not at all"
+    },
+    {
+      "first": "the one you last wrote down, and the one you see now",
+      "when": "was taken 1 min ago",
+      "first_ms": 500,
+      "every_ms": 5,
+      "say": "changed: yes\nthing: no\nwho: came, somebody far back in the room\ndoing: they walk past\nseen: A desk, and somebody who walks past far back.\nnext: they are gone\nhurt: not at all"
     },
     {
       "first": "the one you last wrote down, and the one you see now",
       "again": true,
       "first_ms": 500,
       "every_ms": 5,
-      "say": "changed: no\nthing: \nwho: \ndoing: \nseen: \nnear: no\nnext: nothing\nhurt: not at all"
+      "say": "changed: no\nthing: \nwho: \ndoing: \nseen: \nnext: nothing\nhurt: not at all"
     },
     {
       "first": "this picture is what you see now",
       "again": true,
       "first_ms": 500,
       "every_ms": 5,
-      "say": "seen: A desk with a keyboard on it.\nnear: no\nnext: nothing\nhurt: not at all"
+      "say": "seen: A desk with a keyboard on it.\nnext: nothing\nhurt: not at all"
     },
     {
       "when": "somebody has come",
