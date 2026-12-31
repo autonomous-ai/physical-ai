@@ -61,6 +61,8 @@ pub struct Person {
     /// that one other way found 9 of 32 deeds a second time, this 27 (core-loop-m2 on #13392).
     now: u64,
     away_s: f32,
+    /// Which way the picture before was as: one that they only pass through isn't named, as "back" is told in its words (Reviewer 5 there).
+    last: Option<u64>,
     numbers: u64,
 }
 
@@ -105,6 +107,7 @@ impl Person {
             return Some(Sits::First);
         }
         let Some(as_was) = self.is_as(&way) else {
+            self.last = None;
             self.away_s += since_s;
             self.unlike_s += since_s;
             if self.unlike_s < REST_S {
@@ -117,12 +120,13 @@ impl Person {
         self.unlike_s = 0.0;
         self.ways[as_was].seen_us = at_us;
         let number = self.ways[as_was].number;
+        let is_twice = self.last.replace(number) == Some(number);
         if number == self.now {
             self.away_s = 0.0;
             return None;
         }
         self.away_s += since_s;
-        if self.away_s < REST_S {
+        if self.away_s < REST_S || !is_twice {
             return None;
         }
         (self.now, self.away_s) = (number, 0.0);
@@ -374,6 +378,11 @@ mod tests {
         assert_eq!(says(&mut them, &mut second, &two, 4), [Sits::New]);
         says(&mut them, &mut second, &one, 4);
         assert_eq!(says(&mut them, &mut second, &sits(2), 2), [], "on the way");
+        assert_eq!(
+            says(&mut them, &mut second, &two, 1),
+            [],
+            "one picture may be on the way too"
+        );
         assert_eq!(says(&mut them, &mut second, &two, 1), [Sits::Back]);
     }
 
