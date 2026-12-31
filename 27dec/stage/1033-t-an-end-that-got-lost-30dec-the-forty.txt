@@ -1,0 +1,12 @@
+3225f4fe8a, an_end_that_got_lost.py, 30 Dec 8:00 to 19:00. REPLACES 1020's
+
+| "they've finished speaking" | |
+|---|---:|
+| said by the hearing | 4429 |
+| got there | 4394 |
+| the next line took its place in time | 35 |
+| the next line came later, can't be told | 0 |
+| **lost** | 0 |
+| the world said nothing then | 0 |
+| stood in the world after, ms, the middle · 99 in 100 · the latest | 1 · 15 · 101 |
+| later than 400 ms, so nearly lost | 0 |
