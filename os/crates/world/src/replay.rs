@@ -21,7 +21,7 @@
 //! kept when the recorder subscribed) was made of messages the recording
 //! never saw: it is said, and not compared.
 use crate::read::{self, Clock, Counts, Input};
-use crate::{PUBLISHER, World};
+use crate::{PUBLISHER, ViewCadence, World};
 use pai_bus::{Header, Message, Notice};
 use pai_msgs::WorldState;
 use serde_json::Value;
@@ -253,6 +253,9 @@ pub struct Said {
     pub replayed: Value,
     /// As [`Moment::before`].
     pub before: bool,
+    /// Whether this program would have said the world at this moment, by its own rhythm ([`crate::ViewCadence`]). It is asked only at the moments of the
+    /// recording: what it would have said between two of them counts at the later one.
+    pub now: bool,
 }
 
 impl Said {
@@ -275,6 +278,8 @@ pub fn replay_each(
     // The quiet hours pai-world last said: the moments between are taken
     // with them.
     let mut quiet = false;
+    // When this program would speak: by its own rhythm, and at once with news.
+    let (mut cadence, mut news) = (ViewCadence::default(), false);
     let mut notices = Notices::default();
     // Whether each topic promises to be said every so often, as its declaration has it.
     let mut promises = std::collections::BTreeMap::<String, bool>::new();
@@ -359,7 +364,11 @@ pub fn replay_each(
             let replayed = serde_json::to_vec(&view)
                 .and_then(|bytes| serde_json::from_slice(&bytes))
                 .map_err(io::Error::other)?;
+            let now = cadence
+                .take(view, header.at_us, std::mem::take(&mut news))
+                .is_some();
             said(Said {
+                now,
                 n,
                 recv_us,
                 before: header.at_us < made.recv_us,
@@ -383,7 +392,7 @@ pub fn replay_each(
         // pai-world takes a moment after every look, which moves what runs
         // out by age; so does the replay, after every message it takes.
         let _ = world.view(recv_us, quiet);
-        let _ = world.take_events();
+        news |= !world.take_events().is_empty();
     }
     notices.apply(&mut world);
     Ok(done)
@@ -439,6 +448,40 @@ mod tests {
         );
         let gone = replay(lines(&["source_gone"]).as_bytes()).unwrap();
         assert_eq!(gone.moments[0].differences(), ["conversation_open", "self"]);
+    }
+
+    /// The world is told again by the program's own rhythm: at once as something changes, and with nothing new not before its second is over.
+    #[test]
+    fn a_moment_with_nothing_new_is_none_this_program_would_have_said() {
+        let mut lines = vec![
+            json!({"recording": {"format": 1, "boot": null, "recv_us": 500, "recv_unix_ms": 1}}),
+        ];
+        let world = |n: u64, at_us: u64| {
+            json!({"n": n, "recv_us": at_us, "header": header(WorldState::TOPIC, PUBLISHER, at_us),
+                "payload_b64": base64(b"{}")})
+        };
+        lines.extend([world(1, 1_000), world(2, 101_000), world(3, 201_000)]);
+        lines.push(json!({"n": 4, "recv_us": 210_000, "header": header(VoiceState::TOPIC, "voice", 210_000),
+            "payload_b64": base64(&serde_json::to_vec(&VoiceState::of(Voice::Listening)).unwrap())}));
+        lines.extend([world(5, 301_000), world(6, 401_000), world(7, 1_400_000)]);
+        let text: Vec<String> = lines.iter().map(Value::to_string).collect();
+        let mut said = Vec::new();
+        replay_each(text.join("\n").as_bytes(), |one| {
+            said.push((one.n, one.now));
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(
+            said,
+            [
+                (1, true),
+                (2, false),
+                (3, false),
+                (5, true),
+                (6, false),
+                (7, true)
+            ]
+        );
     }
 
     /// What it would have said instead stands in the recording's own form, whole, with the list: put in its place it is a recording again.
