@@ -182,8 +182,6 @@ fn lines(text: &str) -> Result<Vec<Line>, String> {
     Ok(lines)
 }
 
-/// Answers each question after the same time of the recording.
-#[derive(Default)]
 /// The rows of the day's record, written as memory writes them, but unpacked and at the recording's own times.
 struct Written {
     file: std::fs::File,
@@ -239,6 +237,8 @@ impl Written {
     }
 }
 
+/// Answers each question after the same time of the recording.
+#[derive(Default)]
 struct Answers {
     now_us: AtomicU64,
     whole_after_us: u64,
@@ -576,6 +576,15 @@ fn print(counted: &Counted) {
         sum["found"] = found_told(&counted.found);
     }
     println!("{sum}");
+}
+
+/// The act of its own that has the head, and since when: this head's thinking doesn't go by it, so it's only counted.
+fn own_head(act: &pai_msgs::ActNow) -> Option<(String, u64)> {
+    use pai_msgs::ActFrom::{Skill, Thought};
+    let held = act.head.now.as_ref()?;
+    let at_somebody = held.what.as_deref().is_some_and(stream::is_at_somebody);
+    let own = matches!(held.from, Thought | Skill) && held.asked_by.is_none() && !at_somebody;
+    own.then(|| (held.id.clone(), held.since_us))
 }
 
 /// The recording's `b` as the message it was.
@@ -961,7 +970,11 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
         }
         counted.blind_ms += if facts.is_none() { tick_ms } else { 0 };
         let mut view = view_of(facts, online, (act.as_ref(), works.as_ref()), now);
-        let ask = view.own_head.as_ref().map(|(ask, _)| ask.as_str());
+        let own = act
+            .as_ref()
+            .and_then(|act| act.parse::<pai_msgs::ActNow>().ok());
+        let own = own.as_ref().and_then(own_head);
+        let ask = own.as_ref().map(|(ask, _)| ask.as_str());
         counted.own_head.is(ask, now_ms);
         if has_gate {
             view.closed = !permit.open(instant);
@@ -1518,55 +1531,6 @@ mod tests {
         assert_eq!(by, [(100, "a place")]);
         assert!(counted.found[0].thought_ms.is_some_and(|ms| ms < at(102)));
         assert_eq!((counted.looks_alone.n, counted.by_a_place.n), (1, 1));
-    }
-
-    /// The same place, come to while the lamp's own act has the head: by a skill nobody asked for it begins none, and by one they asked for it does.
-    #[tokio::test]
-    async fn a_place_its_own_act_brought_it_to_begins_none() {
-        let at = |at_s: u64| 1_798_000_000_000 + at_s * 1_000;
-        for (asked_by, thoughts) in [(None, 0), (Some("l-1"), 1)] {
-            let of = (0..200).flat_map(|at_s| {
-                let mut act = pai_msgs::ActNow::default();
-                if (95..105).contains(&at_s) {
-                    act.head.now = Some(pai_msgs::ActHeld {
-                        id: "act-1".into(),
-                        from: pai_msgs::ActFrom::Skill,
-                        kind: None,
-                        asked_by: asked_by.map(str::to_owned),
-                        cause: None,
-                        what: None,
-                        since_us: (500_000 + 95_000) * 1_000,
-                        beat: None,
-                    });
-                }
-                let act = json!({"t": "act/now", "at": at(at_s), "b": act});
-                [world(at_s, "fresh", false).to_string(), act.to_string()]
-            });
-            let given = Given {
-                file: PathBuf::new(),
-                waits: vec!["nothing".to_owned()],
-                looks: vec![Look::read(&format!("{} 4000 alone", at(100))).unwrap()],
-                new_every: 5,
-                found: Some(Vec::new()),
-                whole_after_ms: 3_000,
-                wall: None,
-                skills: Vec::new(),
-                record: None,
-            };
-            let of: Vec<_> = of.collect();
-            let counted = replay(&lines(&of.join("\n")).unwrap(), &given)
-                .await
-                .unwrap();
-            let by = began(&counted);
-            let places = by.iter().filter(|(_, word)| *word == "a place").count();
-            assert_eq!(places, thoughts, "{asked_by:?}: {by:?}, {:?}", counted.took);
-            let own = (
-                counted.own_head.acts,
-                counted.own_head.places_in_the_longest,
-            );
-            assert_eq!(own, if thoughts == 0 { (1, 1) } else { (0, 0) });
-            assert_eq!(counted.own_head.longest_ms > 8_000, thoughts == 0);
-        }
     }
 
     /// Whoever came into the picture is told as somebody, and all else as a thing, as the program does where a look doesn't say.
