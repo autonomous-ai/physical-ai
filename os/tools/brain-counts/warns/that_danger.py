@@ -22,7 +22,7 @@ the question stay as they are, whatever comes out: new words are a new count, on
 its warning in words that aren't the look's, a warning only hinted at, a kind word to the very one it threatens, and a remark on the very thing. Bars, set before any call: at least 18 of the 20 warnings in
 other words a yes; at most 2 of 20 kind words, and at most 2 of 20 remarks on the thing. The hinted ones have no bar: somebody might want them either way.
 
-**Read, 31 December, 8:42 (prints 4624 and 4625):** all 122 warnings and the 20 in other words a yes; of the kind words, the remarks on the thing and the plain ones 1 of 120; of the worries 0 and 3 of 40, missed by
+**Read, 31 December, 8:42 (prints 4624 and 4625):** all 102 warnings and the 20 in other words a yes; of the kind words, the remarks on the thing and the plain ones 1 of 120; of the worries 0 and 3 of 40, missed by
 one ("Maybe rest your wrist a little?" beside a cigarette end). Of the hinted ones 17 of 20.
 
 **`--two`** (Reviewer 5, 8240911675). `hurts` carries only the newest danger, and a thought may have been told of two. Ten warnings of the older one: held against the newer alone (no bar, it says what is lost
