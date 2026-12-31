@@ -2125,6 +2125,75 @@ async fn a_wish_brings_along_what_the_thought_saw() {
     }
 }
 
+/// One goes and another comes into their place before the world has the place empty: nobody "arrives", and there are no more than before. By the eyes' word that it's plainly another face that begins a thought,
+/// once, also where that word comes some looks later. The same face lost and found begins none, nor one of whom the eyes can't say; and whoever turns to it then hasn't turned to it before.
+#[tokio::test]
+async fn whoever_comes_in_the_place_of_another_begins_a_thought() {
+    let there = |faces: &[u64], unlike: &[(u64, u64)]| {
+        let mut view = plain();
+        let people: Vec<_> = (faces.iter())
+            .map(|n| json!({"track": format!("t-{n}"), "visit": {"id": format!("v-{n}")}, "face": {"n": n}, "facing": false}))
+            .collect();
+        let entries: Vec<_> = (unlike.iter())
+            .map(|(n, other)| json!({"face": {"n": n}, "unlike": [other]}))
+            .collect();
+        view.world["people"] = json!(people);
+        view.world["here"] = json!({"someone": true});
+        view.world["happened"] = json!({"entries": entries});
+        view
+    };
+    let (model, mut stream) = waits("nothing; again in 60").await;
+    let empty = View {
+        nobody_here: true,
+        ..there(&[], &[])
+    };
+    for (n, (what, view, begins)) in [
+        (
+            "the first, whose coming is told by itself",
+            there(&[1], &[]),
+            0,
+        ),
+        ("lost for a moment", there(&[], &[]), 0),
+        ("and found, by another number", there(&[2], &[]), 0),
+        ("they go", there(&[], &[]), 0),
+        ("somebody comes, not known yet who", there(&[3], &[]), 0),
+        ("it's plainly another", there(&[3], &[(3, 2)]), 1),
+        ("it is once", there(&[3], &[(3, 2)]), 0),
+        (
+            "one more in their place, at once",
+            there(&[4], &[(3, 2), (4, 3)]),
+            1,
+        ),
+        (
+            "somebody beside them is lost and found",
+            there(&[4, 5], &[(4, 3)]),
+            1,
+        ),
+        ("by another number", there(&[4, 6], &[(4, 3)]), 0),
+        ("all have left", empty, 0),
+        (
+            "whoever comes then arrives",
+            there(&[7], &[(7, 4), (7, 6)]),
+            0,
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        // Joining is told by an event of the world's.
+        let fresh = Fresh {
+            came: Vec::from_iter(
+                (what == "somebody beside them is lost and found")
+                    .then_some(crate::waits::On::Another),
+            ),
+            ..Fresh::default()
+        };
+        let at = (100 + 20 * n as u64, 5);
+        let began = thoughts_in(&mut stream, &model, at, &view, false, fresh).await;
+        assert_eq!(began, begins, "{what}");
+    }
+}
+
 /// She has asked something just as the look sees it. The warning is no answer to that and is no line's: it goes out, whether the thought takes her words as for the lamp or not, and where a television
 /// has spoken; and it waits for nobody to turn to the lamp. Without a danger her words stay the talk's.
 #[tokio::test]
