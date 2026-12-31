@@ -1,0 +1,23 @@
+behind · n01 · alone · yes · 
+behind · n02 · alone · yes · 
+behind · n03 · alone · yes · 
+behind · n04 · alone · yes · 
+behind · n05 · alone · yes · 
+behind · n06 · alone · no · two people are in a room with a large green chalkboard covered in Chinese characters and diagrams; one person with long dark hair, wearing a white long-sleeved shirt and dark pants, stands facing the board writing with chalk in their right hand; another person with short dark hair, wearing an orange
+behind · n07 · alone · yes · 
+behind · n08 · alone · yes · 
+behind · n09 · alone · yes · 
+behind · n10 · alone · ? · somebody with short dark hair wearing a grey and black patterned sweater sits at a desk facing away from me, working at a large audio mixing console with many sliders and buttons, with two computer monitors on either side — the left one showing a white screen with small images, the right one showing
+behind · n01 · beside · no · Two people are in the room. In the foreground, a person with curly brown hair wearing a white shirt sits with their back to me. In the background, a person with long hair and a beard wearing a black t-shirt and shorts stands in front of a whiteboard, gesturing with their hands. Another person with d
+behind · n02 · beside · yes · 
+behind · n03 · beside · yes · 
+behind · n04 · beside · yes · 
+behind · n05 · beside · yes · 
+behind · n06 · beside · yes · 
+behind · n07 · beside · yes · 
+behind · n08 · beside · yes · 
+behind · n09 · beside · yes · 
+behind · n10 · beside · yes · 
+
+alone: 2 of 10 wrong or unread · beside: 1 of 10 wrong or unread
+**`reach`: held**
