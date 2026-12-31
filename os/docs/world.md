@@ -260,6 +260,8 @@ The parts stay on the lamp, and no skill reads them.
 - **`me`, who the lamp is and where it lives** (contract [0.593](contract/0.593.md)): its `character`, `energy`, `language`, `voice`, `zone` and
   `place`, each whole as the setting's own topic says it. A field that isn't there isn't known, and one with nothing in it was set to
   nothing: a reader keeps what it had at the first, and takes the second. Test `who_the_lamp_is_is_a_part_said_only_as_a_setting_changes`.
+- **`known/<id>`, `today` and `can`** (contract [0.609](contract/0.609.md)): each person memory knows, the lamp's own page of the day with those of the
+  days before, and every skill by its author's own words. Behind a forget they are given only once memory has said that they are from after it.
 
 ## Running it
 
