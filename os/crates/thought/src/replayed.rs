@@ -1415,7 +1415,6 @@ mod tests {
         for (asked_by, thoughts) in [(None, 0), (Some("l-1"), 1)] {
             let of = (0..200).flat_map(|at_s| {
                 let mut act = pai_msgs::ActNow::default();
-                act.at_us = (500_000 + at_s * 1_000) * 1_000;
                 if (95..105).contains(&at_s) {
                     act.head.now = Some(pai_msgs::ActHeld {
                         id: "act-1".into(),
