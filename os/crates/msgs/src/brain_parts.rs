@@ -161,7 +161,8 @@ impl WorldAnswer {
 #[derive(Debug, Default)]
 pub struct PartsHeld {
     now: Option<(WorldParts, u64)>,
-    held: BTreeMap<String, WorldPart>,
+    /// The one `world/state` names and, once it has come, the one it will name next: until then what it was is still so.
+    held: BTreeMap<String, Vec<WorldPart>>,
 }
 
 impl PartsHeld {
@@ -172,10 +173,14 @@ impl PartsHeld {
             return;
         };
         // What was forgotten isn't kept here either, nor somebody who isn't among them any more.
-        self.held.retain(|name, part| {
-            part.run_us == parts.run_us
-                && part.forgot_us >= parts.forgot_us
-                && parts.n.contains_key(name)
+        self.held.retain(|name, some| {
+            let named = parts.n.get(name).copied();
+            some.retain(|part| {
+                part.run_us == parts.run_us
+                    && part.forgot_us >= parts.forgot_us
+                    && named.is_some_and(|n| part.n >= n)
+            });
+            !some.is_empty()
         });
         self.now = Some((parts, until_us));
     }
@@ -184,12 +189,15 @@ impl PartsHeld {
     pub fn part(&mut self, part: WorldPart) {
         // The same number behind a later forget: it was gone through for that, and nothing in it was of it.
         let order = |part: &WorldPart| (part.run_us, part.n, part.forgot_us);
-        let older = |held: &WorldPart| order(held) >= order(&part);
         let forgotten = (self.now.as_ref()).is_some_and(|(now, _)| part.forgot_us < now.forgot_us);
-        if part.check().is_err() || forgotten || self.held.get(&part.name).is_some_and(older) {
+        let some = self.held.get(&part.name).map_or(&[][..], Vec::as_slice);
+        if part.check().is_err() || forgotten || some.iter().any(|one| order(one) >= order(&part)) {
             return;
         }
-        self.held.insert(part.name.clone(), part);
+        let now = self.now.as_ref().map(|(now, _)| now);
+        let some = self.held.entry(part.name.clone()).or_default();
+        some.retain(|one| now.is_some_and(|now| Self::is_so(now, one)));
+        some.push(part);
     }
 
     fn is_so(now: &WorldParts, part: &WorldPart) -> bool {
@@ -202,7 +210,8 @@ impl PartsHeld {
     pub fn told(&self, name: &str, now_us: u64) -> Option<&Value> {
         let (now, until_us) = self.now.as_ref()?;
         let part = self.held.get(name)?;
-        (now_us < *until_us && Self::is_so(now, part)).then_some(&part.body)
+        let part = part.iter().find(|part| Self::is_so(now, part))?;
+        (now_us < *until_us).then_some(&part.body)
     }
 
     /// What to ask for, of the parts that `reads` names: each that `world/state` has another of.
@@ -212,10 +221,10 @@ impl PartsHeld {
         };
         let parts = now.n.keys().filter(|name| reads(name));
         let parts = parts.filter_map(|name| {
-            let held = self.held.get(name);
-            (!held.is_some_and(|part| Self::is_so(now, part))).then(|| WantedPart {
+            let held = self.held.get(name).map_or(&[][..], Vec::as_slice);
+            (!held.iter().any(|part| Self::is_so(now, part))).then(|| WantedPart {
                 name: name.clone(),
-                held: held.map(|part| (part.run_us, part.n)),
+                held: held.last().map(|part| (part.run_us, part.n)),
             })
         });
         WorldAsked {
@@ -262,14 +271,21 @@ mod tests {
         assert_eq!(held.told("today", 10), Some(&json!("today 5.1")));
         assert_eq!(names(&held.wanted(|_| true)), ["me"]);
         assert_eq!(names(&held.wanted(|name| name == "today")), [""; 0]);
-        // The next one overtakes the word that names it, or comes behind it: in between there is none.
+        // The next one overtakes the word that names it: until then it is as it was. So with the one behind that.
         held.part(part("today", 5, 2, None));
+        held.part(part("today", 5, 3, None));
+        assert_eq!(held.told("today", 10), Some(&json!("today 5.1")));
+        held.world(now(5, None, &[("me", 1), ("today", 3)]), 100);
+        assert_eq!(held.told("today", 10), Some(&json!("today 5.3")));
+        // It comes behind that word: in between there is none, and it is asked for.
+        held.world(now(5, None, &[("me", 1), ("today", 4)]), 100);
         assert_eq!(held.told("today", 10), None);
-        held.world(now(5, None, &[("me", 1), ("today", 2)]), 100);
-        assert_eq!(held.told("today", 10), Some(&json!("today 5.2")));
+        assert_eq!(names(&held.wanted(|_| true)), ["me", "today"]);
+        held.part(part("today", 5, 4, None));
+        assert_eq!(held.told("today", 10), Some(&json!("today 5.4")));
         // One that comes late is older than what it has.
         held.part(part("today", 5, 1, None));
-        assert_eq!(held.told("today", 10), Some(&json!("today 5.2")));
+        assert_eq!(held.told("today", 10), Some(&json!("today 5.4")));
         // Nobody says how the world stands any more.
         assert_eq!(held.told("today", 100), None);
         held.world(None, 200);
