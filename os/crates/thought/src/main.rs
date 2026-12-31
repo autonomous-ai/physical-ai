@@ -58,6 +58,8 @@ struct Args {
     clock: Option<(PathBuf, String)>,
     /// How many pictures a moment shows when something moves or someone speaks.
     pictures: usize,
+    /// Whether a skill fits is asked behind the newest thought ([`Stream::asking_skills_behind`]): off until it is counted.
+    skills_behind: bool,
 }
 
 fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
@@ -70,6 +72,7 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
     let mut seen_dir = None;
     let (mut clock_file, mut boot_id) = (None, None);
     let mut pictures = stream::PICTURES_SHOWN;
+    let mut skills_behind = false;
     while let Some(arg) = given.next() {
         let mut value = || given.next().ok_or_else(|| format!("{arg} needs a value"));
         match arg.as_str() {
@@ -82,6 +85,7 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
             "--seen-dir" => seen_dir = Some(PathBuf::from(value()?)),
             "--clock-file" => clock_file = Some(PathBuf::from(value()?)),
             "--boot-id" => boot_id = Some(value()?),
+            "--skills-behind" => skills_behind = true,
             "--pictures" => {
                 pictures = value()?
                     .parse()
@@ -117,6 +121,7 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
         seen_dir,
         clock,
         pictures,
+        skills_behind,
     })
 }
 
@@ -1297,6 +1302,9 @@ fn run(args: Args) -> Result<(), String> {
             .fetching_larger()
             .only_for_what_it_waits_for()
             .goes_on_from(told_before(&bus));
+        if args.skills_behind {
+            stream = stream.asking_skills_behind();
+        }
         if let Some(chat) = &chat {
             let warmer = chat.clone().at_temperature(stream::THOUGHT_TEMPERATURE);
             stream = stream.thinking_with(Arc::new(warmer));

@@ -851,6 +851,20 @@ pins which ones `record::parse` refuses, and how many name their mood with one o
 change to the parser or the opening's form shows there. To refresh it, run the forty again and keep the
 first answer for each case.
 
+## Whether a skill fits, behind the newest thought, off
+
+*Behind the option `--skills-behind` and off until it has been counted (#13331, 31 December).* The service finds again what a text has in common with one it has just read, from the first letter on. The question whether a skill fits has the same day so far as a thought, but its list of skills stands in front of that and is another each time: so it stands behind the last whole thought instead (`behind.rs`).
+
+| in this order | |
+|---|---|
+| the thought's words, just as they were sent | without its pictures, and nothing of its answer |
+| "Of your day so far, what has come since or reads otherwise by now, oldest first:" | only where something has |
+| the skills and how things are now | today's words, but for the day so far |
+
+- **It is asked as ever** where the last whole thought is over two minutes old, or where somebody else is in view than then: what one of them has asked for privately stands in a thought while that one alone is there.
+- **Nothing is left to stand behind** at a forget, as its camera is shut, where a line is let go of (`they_left`), and where somebody in distress has spoken.
+- The question about a step of a skill, and the job an agent is given, stay as they are.
+
 ## The page of what was
 
 When the history passes 24,000 characters, a second call writes a page of what was from all but the

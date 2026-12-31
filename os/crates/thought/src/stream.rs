@@ -34,6 +34,7 @@
 //! When the history grows past [`LONG_CHARS`], a second call writes the day so far from the older
 //! exchanges, and it is swapped in for them at a quiet moment: no step running, no change waiting.
 use crate::another::{Grey, Pictures};
+use crate::behind::Asked as AskedWith;
 use crate::record::{self, Refused};
 use crate::round::Round;
 use crate::waits::{Came as CameOf, On, Waits as WaitsFor};
@@ -433,6 +434,11 @@ pub fn time_told(unix_ms: u64, zone: &pai_local_time::LocalTime) -> String {
         Some(_) => pai_mind::time::dated(zone, unix_ms),
         None => String::new(),
     }
+}
+
+/// Who is in view, for the question behind a thought.
+fn there(view: &View) -> crate::behind::There {
+    (crate::people::in_view(&view.world), view.people)
 }
 
 /// How many faces are in view.
@@ -1654,6 +1660,8 @@ pub struct Conversation {
     opening: String,
     summary: Option<Page>,
     history: Vec<Entry>,
+    /// What the last whole thought was asked with, where whether a skill fits is asked behind it ([`Stream::asking_skills_behind`]).
+    asked: Option<AskedWith>,
 }
 
 /// One thing that happened, as the history keeps it: when, and what the lamp made of it. What it was
@@ -1802,6 +1810,7 @@ impl Conversation {
             opening,
             summary: None,
             history: Vec::new(),
+            asked: None,
         }
     }
 
@@ -1873,6 +1882,7 @@ impl Conversation {
 
     /// What the last step noted for the next one is told no more.
     fn lets_go_of_notes(&mut self) {
+        self.asked = None;
         if let Some(last) = self.history.last_mut() {
             last.notes.clear();
         }
@@ -2063,6 +2073,8 @@ async fn whole(
 }
 
 struct Running {
+    /// What it was asked with, for the question behind it.
+    asked: Option<AskedWith>,
     /// What had come of what was waited for, and how many of [`Stream::came_since`] it was told of; whose turn to it; and the world it was given.
     came: (CameOf, usize),
     turned: Vec<(String, Option<String>)>,
@@ -2563,6 +2575,8 @@ pub struct Stream {
     only_waited: bool,
     /// Until when it was alone and gathered what happened, if it was since the last whole thought began ([`Began::alone_us`]).
     alone_us: Option<u64>,
+    /// Whether a skill fits is asked behind the newest thought ([`Self::asking_skills_behind`]).
+    skills_behind: bool,
     /// What its thoughts wait for, and what of that has come since.
     waits_for: WaitsFor,
     came_since: Vec<On>,
@@ -2954,6 +2968,7 @@ impl Stream {
             thought_of: None,
             only_waited: false,
             alone_us: None,
+            skills_behind: false,
             waits_for: WaitsFor::default(),
             came_since: Vec::new(),
             touch_waits: None,
@@ -3604,6 +3619,7 @@ impl Stream {
     /// let go.
     pub fn eyes_closed(&mut self) -> Option<Out> {
         self.no_picture();
+        self.conversation.asked = None;
         // Nor is it told any more how somebody looked: no newer picture will say that they went.
         self.last_people = None;
         // Nor what a look saw that waited for the thought let go now: whoever shuts its eyes hasn't asked it to tell.
@@ -5394,6 +5410,17 @@ impl Stream {
         self
     }
 
+    /// Whether a skill fits is asked behind the newest thought's text ([`crate::behind`]), not with the day so far of its own.
+    pub fn asking_skills_behind(mut self) -> Self {
+        self.skills_behind = true;
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn has_a_thought_to_ask_behind(&self) -> bool {
+        self.conversation.asked.is_some()
+    }
+
     /// With `model` asked each step that only thinks: not one that is asked what it wants to do, nor the questions beside it.
     pub fn thinking_with(mut self, model: Arc<dyn Model>) -> Self {
         self.thinks = model;
@@ -6148,14 +6175,14 @@ impl Stream {
         if let Some(page) = &self.conversation.summary {
             text.push_str(&format!("{}\n\n", page.told()));
         }
-        let day = self.history();
+        let day: Vec<String> = (self.history().into_iter()).map(|(line, _)| line).collect();
         if !day.is_empty() {
-            let day: Vec<&str> = day.iter().map(|(line, _)| line.as_str()).collect();
             text.push_str(&format!(
                 "Your day so far, oldest first:\n{}\n\n",
                 day.join("\n")
             ));
         }
+        let the_day = text.len();
         text.now_from(OWN).push_str("Now:\n");
         if !view.time.is_empty() {
             text.now_from("the clock")
@@ -6230,6 +6257,15 @@ impl Stream {
             ));
         }
         let public = seen.occasion(&facts);
+        let mut ask = crate::fits::asked(&told, &text);
+        // The day so far stands in the newest thought's text.
+        let behind = self.conversation.asked.as_ref().and_then(|thought| {
+            let question = format!("{told}\n\n{}", &text[the_day..]);
+            thought.then(&day, &question, &there(view), now_us)
+        });
+        if let Some(messages) = behind {
+            ask.messages = messages;
+        }
         let n = self.fitted.1;
         let asked_about = kinds_of(&offered);
         let (words, from) = text.into_parts();
@@ -6242,7 +6278,7 @@ impl Stream {
         fixed.push(("memory/page", page.clone()));
         let (fitting, ask) = crate::fits::Fitting::ask(
             &self.picks,
-            &told,
+            ask,
             page,
             words,
             public,
@@ -6581,11 +6617,14 @@ impl Stream {
                 HAPPENED_FIRST
             });
         }
-        let mut ask = self
-            .conversation
-            .ask_seeing(&self.history(), &moment, &images);
+        let history = self.history();
+        let mut ask = self.conversation.ask_seeing(&history, &moment, &images);
         ask.what = "a thought";
         let (_, from) = moment.into_parts();
+        let asked_with = self.skills_behind.then(|| {
+            let told = history.into_iter().map(|(line, _)| line).collect();
+            AskedWith::new(&ask.messages, told, there(view), now_us)
+        });
         let seeing = shown > 0;
         let seen_at_us = (self.recent.back())
             .filter(|frame| seeing && frame.at_us > 0)
@@ -6674,6 +6713,7 @@ impl Stream {
         let began = Instant::now();
         let came = self.waits_for.begins(self.come(view), now_us);
         self.running = Some(Running {
+            asked: asked_with,
             came: (came, self.came_since.len()),
             turned: turned_to_it(&view.world),
             world: view.world.clone(),
@@ -7805,6 +7845,9 @@ impl Stream {
                             );
                             // What came while it ran waits for the next.
                             self.alone_us = self.alone_us.filter(|until| *until > running.at_us);
+                            // What somebody in distress has said goes out in no question behind it.
+                            self.conversation.asked =
+                                running.asked.filter(|_| self.withheld.is_none());
                             if noted_before_left {
                                 self.conversation.lets_go_of_notes();
                             }

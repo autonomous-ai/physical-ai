@@ -1,0 +1,133 @@
+//! Whether a skill fits, asked behind the newest thought (the PM on #13331, 31 December). The service finds again what a text has in common with one it has just read, from the first
+//! letter on; the question has the same day so far as the thought, but its list of skills stood in front of that and is another each time, so the whole day was read anew.
+//!
+//! - **The thought's words whole, just as they were sent,** and without its pictures, which stood behind them. None of its answer.
+//! - **Behind it the question in today's words,** all but the day so far, of which only what has come since, or reads otherwise by now, is told again.
+//! - **Asked as ever** where there is no whole thought of the last two minutes, or somebody else is in view than then: what one of them asked for
+//!   privately stands in a thought while that one alone is there. A forget, a shut camera, a line let go of and what somebody in distress has said leave none to stand behind.
+
+use serde_json::{Value, json};
+
+/// How long the service is taken to keep a thought's text: behind an older one the longer text would be read anew whole.
+pub const KEPT_US: u64 = 120_000_000;
+
+/// Who is in view: those whom it knows, and how many in all.
+pub type There = (Vec<String>, u8);
+
+/// The words a whole thought was asked with.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Asked {
+    messages: Vec<Value>,
+    /// The time so far, each entry as it was told.
+    told: Vec<String>,
+    there: There,
+    at_us: u64,
+}
+
+impl Asked {
+    /// A thought asked at `at_us` with `messages`, that was told the entries `told`.
+    pub fn new(messages: &[Value], told: Vec<String>, there: There, at_us: u64) -> Self {
+        let words = |message: &Value| match message["content"].as_array() {
+            Some(parts) => json!({"role": message["role"], "content": parts[0]["text"]}),
+            None => message.clone(),
+        };
+        Self {
+            messages: messages.iter().map(words).collect(),
+            told,
+            there,
+            at_us,
+        }
+    }
+
+    /// The question `what` behind this thought, with what has come of `entries` since; none where it is asked by itself.
+    pub fn then(
+        &self,
+        entries: &[String],
+        what: &str,
+        there: &There,
+        now_us: u64,
+    ) -> Option<Vec<Value>> {
+        let nobody_else = there.1 == 0 || *there == self.there;
+        if !nobody_else || now_us.saturating_sub(self.at_us) > KEPT_US {
+            return None;
+        }
+        let since: Vec<&str> = (entries.iter())
+            .filter(|entry| !self.told.contains(entry))
+            .map(String::as_str)
+            .collect();
+        let mut messages = self.messages.clone();
+        let mut add = |words: String| messages.push(json!({"role": "user", "content": words}));
+        if !since.is_empty() {
+            add(format!(
+                "Of your day so far, what has come since or reads otherwise by now, oldest first:\n{}",
+                since.join("\n")
+            ));
+        }
+        add(what.to_owned());
+        Some(messages)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const S: u64 = 1_000_000;
+
+    fn there(who: &[&str], all: u8) -> There {
+        (who.iter().map(|&who| who.to_owned()).collect(), all)
+    }
+
+    fn entries(of: &[&str]) -> Vec<String> {
+        of.iter().map(|&entry| entry.to_owned()).collect()
+    }
+
+    fn thought() -> Asked {
+        let messages = [
+            json!({"role": "system", "content": "You are a lamp."}),
+            json!({"role": "user", "content": [{"type": "text", "text": "It is 13:41."},
+                {"type": "image_url", "image_url": {"url": "data:a"}}]}),
+        ];
+        let told = entries(&["13:39 a cup", "13:40 a look (asked)"]);
+        Asked::new(&messages, told, there(&["sam"], 1), 10 * S)
+    }
+
+    /// The thought's words without its picture, then what has come since or reads otherwise, then the question.
+    #[test]
+    fn the_question_stands_behind_the_thought() {
+        let day = entries(&["13:39 a cup", "13:40 a look (did)", "13:41 a bang"]);
+        let asked = thought()
+            .then(&day, "Does one fit?", &there(&["sam"], 1), 20 * S)
+            .unwrap();
+        let words: Vec<_> = asked.iter().map(|m| m["content"].as_str()).collect();
+        assert_eq!(
+            words,
+            [
+                Some("You are a lamp."),
+                Some("It is 13:41."),
+                Some(
+                    "Of your day so far, what has come since or reads otherwise by now, oldest first:\n13:40 a look (did)\n13:41 a bang"
+                ),
+                Some("Does one fit?"),
+            ]
+        );
+        let same = entries(&["13:39 a cup"]);
+        let asked = thought().then(&same, "Does one fit?", &there(&[], 0), 20 * S);
+        assert_eq!(asked.unwrap().len(), 3, "nothing has come since");
+    }
+
+    /// Behind an older thought, or with somebody else there than then, it is asked by itself.
+    #[test]
+    fn it_stands_behind_no_thought_that_is_old_or_of_others() {
+        let asked = |who: &There, at_s: u64| thought().then(&[], "?", who, at_s * S).is_some();
+        assert!(asked(&there(&["sam"], 1), 130) && !asked(&there(&["sam"], 1), 131));
+        assert!(asked(&there(&[], 0), 20), "they went: nobody hears it");
+        for (others, why) in [
+            (there(&["sam"], 2), "somebody joined"),
+            (there(&["kim"], 1), "somebody else"),
+            (there(&[], 1), "somebody it doesn't know"),
+        ] {
+            assert!(!asked(&others, 20), "{why}");
+        }
+    }
+}
