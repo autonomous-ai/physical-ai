@@ -3,12 +3,13 @@
 #   FOLDER   what was fetched: six files, nothing else.   NUMBER   the sum of its SHA256SUMS, as it was told you.
 #   BACK_AT  when the lamp takes it back by itself if nobody has, WITH the zone, as a lamp's clock may run on another: "2027-01-01 06:10:00 Asia/Ho_Chi_Minh".
 #   PROGRAM  this branch's own pai-name, built for the lamp (default: pai-name beside this file).
+# The unit file and the clock lie under /run alone: a restart of the lamp takes both away, and it comes up with its own ear.
 # The lamp itself runs it, and this only watches: a connection that breaks, or Ctrl-C, stops the watching alone.
 # Everything is checked before anything is laid, and the clock back is set before the ear is laid: without it, no ear. It lays a folder, a program and a unit file, starts pai-name anew and looks for up to
 # 100 s whether the lamp hears. If anything is wrong it goes back by itself. Never lay the pieces one by one: with the unit file but
 # without its program "systemctl restart" reports no fault, and the lamp is deaf to its name.
 set -euo pipefail
-here=$(cd "$(dirname "$0")" && pwd); unit=pai-name; N=/opt/pai/name; U=/etc/systemd/system/$unit.service.d; umask 022
+here=$(cd "$(dirname "$0")" && pwd); unit=pai-name; N=/opt/pai/name; U=/run/systemd/system/$unit.service.d; umask 022
 no() { echo "$1 Nothing done."; exit "$2"; }
 [ $# = 3 ] || [ $# = 4 ] || no 'sudo ./there.sh FOLDER NUMBER BACK_AT [PROGRAM], BACK_AT as "2027-01-01 06:10:00 Asia/Ho_Chi_Minh".' 2
 [ "$(id -u)" = 0 ] || no "As root, please." 2
@@ -30,7 +31,7 @@ echo "1. the fetched folder is whole, and the one that was meant"
 
 grep -q PAIR_SHEET "$program" 2>/dev/null || no "$program isn't this branch's pai-name." 7
 systemctl is-active --quiet "$unit" || no "$unit isn't running on this lamp, so there is no ear to go beside." 5
-for x in "$N/models/pair" "$N/trial" "$U/pair.conf"; do [ ! -e "$x" ] || no "$x is there already: sudo ./back.sh first." 3; done
+for x in "$N/models/pair" "$N/trial" "$U/pair.conf" "/etc/${U#/run/}/pair.conf"; do [ ! -e "$x" ] || no "$x is there already: sudo ./back.sh first." 3; done
 # BUILD: the commit of the lamp's build the program was made over, as pai-update has it down, or the sum of the lamp's own pai-name.
 want=$(cat "$here/BUILD" 2>/dev/null || true); [ ${#want} -ge 10 ] || no "No BUILD beside this: for which build the program was made, nobody knows." 4
 is=$(cat /var/lib/lampos-update/state.json 2>/dev/null | tr -d ' \n' | sed -n 's/.*"installed":{[^}]*"commit":"\([0-9a-f]*\)".*/\1/p' || true)
@@ -42,9 +43,10 @@ echo "2. the program fits the build on this lamp"
 
 systemctl stop pair-back.timer 2>/dev/null || true; systemctl reset-failed pair-back.service pair-back.timer 2>/dev/null || true
 systemd-run --quiet --unit=pair-back --on-calendar="$back_at" --timer-property=AccuracySec=1s bash "$here/back.sh" --by-clock && systemctl is-active --quiet pair-back.timer || no "The clock for the way back can't be set." 9
-echo "   the clock is set: if nobody has by then, the lamp takes it back by itself at $back_at, in $(( ($(date -d "$(LC_ALL=C systemctl show -p NextElapseUSecRealtime --value pair-back.timer)" +%s) - $(date +%s)) / 60 )) minutes. A restart of the lamp forgets the clock, not the ear"
+echo "   the clock is set: if nobody has by then, the lamp takes it back by itself at $back_at, in $(( ($(date -d "$(LC_ALL=C systemctl show -p NextElapseUSecRealtime --value pair-back.timer)" +%s) - $(date +%s)) / 60 )) minutes. A restart of the lamp takes both away at once, the new ear and the clock"
 
 . "$here/hears.sh"
+clock_on() { [ -n "$(systemctl show -p NextElapseUSecRealtime --value pair-back.timer 2>/dev/null)" ]; }
 trap 'echo "BROKEN OFF. Going back by itself."; "$here/back.sh"; exit 1' ERR INT TERM
 install -d -m 755 "$N/models/pair" "$N/trial" "$U"
 builds_own > "$N/trial/before"
@@ -60,5 +62,5 @@ E
 systemctl daemon-reload; systemctl restart "$unit"; echo "3. laid, and $unit started anew. The build's own pai-name lies untouched beside it"
 # The pair takes a few seconds to load, longer than today's ear.
 listens() { for _ in $(seq 30); do says "the pair hears the name from here on" && return 0; sleep 1; done; return 1; }
-if hears "$N/trial/pai-name" && listens; then trap - ERR INT TERM; echo "THERE. The pair tells the lamp's name, and today's ear goes on beside it. Back: sudo ./back.sh"; exit 0; fi
+if hears "$N/trial/pai-name" && listens && clock_on; then trap - ERR INT TERM; echo "THERE. The pair tells the lamp's name, and today's ear goes on beside it. Back: sudo ./back.sh"; exit 0; fi
 trap - ERR INT TERM; echo "NOT RIGHT. Going back by itself."; says_all; "$here/back.sh" || true; exit 1
