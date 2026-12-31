@@ -4,7 +4,7 @@ use super::{Asking, SUBSCRIBER, serve};
 use crate::acts::BusActors;
 use crate::bus_door::{BusDecisions, BusSenses};
 use crate::model::{End, Model, Scripted, Turn};
-use crate::{Decision, Mind, aloud};
+use crate::{Decision, Mind, Senses, aloud};
 use pai_bus::{Bus, Subscriber, monotonic_us};
 use pai_msgs::{
     ActProgress, ActRequest, CallKind, CallOpen, CallPause, CallVerdict, CalledWhy, Finished,
@@ -51,6 +51,17 @@ impl Lamp {
         talks: Option<Arc<dyn Model>>,
         talker: Option<Arc<dyn Model>>,
     ) -> Self {
+        Self::beside(name, model, talks, talker, None)
+    }
+
+    /// The same, with what the talk reads the lamp by.
+    fn beside(
+        name: &str,
+        model: Option<Arc<dyn Model>>,
+        talks: Option<Arc<dyn Model>>,
+        talker: Option<Arc<dyn Model>>,
+        senses: Option<Arc<dyn Senses>>,
+    ) -> Self {
         let root = PathBuf::from(format!("/tmp/pasked-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let bus = Bus::new(&root).unwrap();
@@ -69,7 +80,7 @@ impl Lamp {
         let mind = talker.map(|talker| {
             Mind::new(
                 talker,
-                Arc::new(BusSenses::reading(bus.clone(), bus.clone())),
+                senses.unwrap_or_else(|| Arc::new(BusSenses::reading(bus.clone(), bus.clone()))),
                 Arc::new(BusDecisions::new(&bus).unwrap()),
                 Arc::new(BusActors::with_outcomes(bus.clone(), Arc::default())),
             )
@@ -222,6 +233,41 @@ impl Drop for Lamp {
         let _ = &self.bus;
         let _ = std::fs::remove_dir_all(&self.root);
     }
+}
+
+/// What the judge handed the talk of `hearing/line` itself.
+#[derive(Default)]
+struct Handed(std::sync::Mutex<Vec<String>>);
+
+impl Senses for Handed {
+    fn world(&self) -> Option<serde_json::Value> {
+        None
+    }
+    fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
+        Vec::new()
+    }
+    fn heard_beside_the_world(&self, _at_us: u64, line: &HearingLine) {
+        self.0.lock().unwrap().push(line.line.clone());
+    }
+}
+
+/// With `pai-world` silent the talk has a finished line's words from the judge before the verdict on it, and what the world tells
+/// it isn't handed over.
+#[tokio::test]
+async fn a_line_the_world_doesnt_tell_is_handed_to_the_talk_before_its_verdict() {
+    let handed = Arc::new(Handed::default());
+    let talker = Scripted::new(Vec::new());
+    let mut lamp = Lamp::beside("beside", None, None, Some(talker), Some(handed.clone()));
+    lamp.says("l-1", "What time is it?");
+    lamp.settled("l-1").await;
+    assert_eq!(*handed.0.lock().unwrap(), ["l-1"]);
+    let at_us = monotonic_us();
+    let told = json!({"line": "l-2", "final": true, "called": {"open": false, "why": null}, "who": null,
+        "start_us": at_us, "words": "And tomorrow?", "n": 1, "at_us": at_us, "boot": lamp.lines.boot()});
+    let view = json!({"signals": {"steps": {"lines": [told]}}});
+    lamp.world.publish_json(at_us, &view).unwrap();
+    lamp.settled("l-2").await;
+    assert_eq!(*handed.0.lock().unwrap(), ["l-1"]);
 }
 
 #[tokio::test]
