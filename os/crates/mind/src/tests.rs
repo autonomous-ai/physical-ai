@@ -18840,6 +18840,46 @@ fn who_the_lamp_is_comes_by_the_world_and_before_its_word_by_the_topic() {
     assert_eq!(senses.area().as_deref(), Some("Hue"));
 }
 
+/// How loud the lamp is set and how its agents were last found come by the world, and by their own topics where it hasn't said them.
+#[test]
+fn how_loud_it_is_and_how_its_agents_stand_come_by_the_world() {
+    use pai_msgs::{SpeakerVolume, TaskStatus, WorldState};
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let senses = bus_door::BusSenses::new(bus.clone());
+    let mut world =
+        (bus.publisher_declared(WorldState::TOPIC, &WorldState::declaration(), "world")).unwrap();
+    let mut sound = (bus.publisher_declared(
+        SpeakerVolume::TOPIC,
+        &SpeakerVolume::declaration(),
+        SpeakerVolume::SOURCE,
+    ))
+    .unwrap();
+    let mut work =
+        (bus.publisher_declared(TaskStatus::TOPIC, &TaskStatus::declaration(), "tasks")).unwrap();
+    let loud = |volume: u8| json!({"volume": volume, "muted": false});
+    let agents = |store: &str| json!({"store_id": store, "run": 7, "tasks": []});
+    let told = |senses: &bus_door::BusSenses| {
+        let store = senses.work_looks().map(|looks| looks.store_id);
+        (senses.speech_settings(), store)
+    };
+    let expected = |volume: u8, store: &str| {
+        let text = format!("Your speaking volume now: {volume} of 100.");
+        (text, Some(store.to_owned()))
+    };
+    sound.publish_json(clock::now_us(), &loud(40)).unwrap();
+    work.publish_json(clock::now_us(), &agents("topic"))
+        .unwrap();
+    assert_eq!(told(&senses), expected(40, "topic"));
+    // A world that hasn't heard them yet takes nothing away.
+    let empty = json!({"signals": {"now": {}}});
+    world.publish_json(clock::now_us(), &empty).unwrap();
+    assert_eq!(told(&senses), expected(40, "topic"));
+    let now = json!({"signals": {"now": {"volume": loud(60), "agents": agents("world")}}});
+    world.publish_json(clock::now_us(), &now).unwrap();
+    assert_eq!(told(&senses), expected(60, "world"));
+}
+
 /// The area a person set, until they clear it.
 #[test]
 fn the_set_area_is_read_from_the_bus_until_it_is_cleared() {
