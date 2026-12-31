@@ -1,0 +1,30 @@
+{
+  "model": "lamp-stream",
+  "turns": [
+    {
+      "when": "Just now, somebody said",
+      "again": true,
+      "first_ms": 300,
+      "every_ms": 10,
+      "say": "person"
+    },
+    {
+      "first": "- stuffy-air: ",
+      "again": true,
+      "first_ms": 400,
+      "say": "stuffy-air: the air here has turned dusty, and nobody has said so"
+    },
+    {
+      "first": "these are your skills, each with what it is for",
+      "again": true,
+      "first_ms": 400,
+      "say": "none"
+    },
+    {
+      "again": true,
+      "first_ms": 1500,
+      "every_ms": 10,
+      "say": "seeing: people at the desk\nlistening: not for me: they talk with each other\nthe people: them\nthe mood: calm\nawareness: two people talking to each other\nthought: nothing\nhabits: nothing\naction selection: stay out of it\nlearning: nothing\nwaits for: their talk; again in 20\nactions: nothing"
+    }
+  ]
+}
