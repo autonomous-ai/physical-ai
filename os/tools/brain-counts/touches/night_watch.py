@@ -50,7 +50,7 @@ def of(row, *path):
 
 
 def day_rows(folder):
-    names = sorted(glob.glob(os.path.join(folder, "day.*.jsonl*")))
+    names = nobody.once(glob.glob(os.path.join(folder, "day.*.jsonl*")))
     if not names:
         raise SystemExit(f"NO RESULT: no day.*.jsonl in {os.path.basename(folder.rstrip('/'))}")
     for name in names:

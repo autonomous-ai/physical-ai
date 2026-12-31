@@ -147,11 +147,19 @@ def seconds(text):
     return parts[0] * 3600 + parts[1] * 60 + parts[2]
 
 
+def once(files):
+    """`files` in their order, each record once: while one is packed anew it lies there both ways, and the older way is the whole one."""
+    of = {}
+    for file in sorted(files, key=lambda file: PACKED.index(next(packed for packed in reversed(PACKED) if file.endswith(packed)))):
+        of.setdefault(re.sub(r"\.(gz|xz)$", "", file), file)
+    return [of[name] for name in sorted(of)]
+
+
 def each_file(names):
     """A folder with one file for each topic is all of its files."""
     for name in names:
         if os.path.isdir(name) and not whole(name):
-            yield from sorted(os.path.join(at, one) for at, _, ones in os.walk(name) for one in ones if one.endswith(tuple(".jsonl" + packed for packed in PACKED)))
+            yield from once(os.path.join(at, one) for at, _, ones in os.walk(name) for one in ones if one.endswith(tuple(".jsonl" + packed for packed in PACKED)))
         else:
             yield name
 
@@ -299,6 +307,10 @@ def test_packed():
             with way(os.path.join(folder, topic + ".jsonl" + packed), "wt") as out:
                 out.write(line)
         assert [topic for _, topic, _ in rows([folder])] == [SENSES] * 3
+        # The second is being packed anew: what's there of the new one is not the whole.
+        with open(os.path.join(folder, "two.jsonl.xz"), "wb") as out:
+            out.write(lzma.compress(line.encode())[:20])
+        assert [topic for _, topic, _ in rows([folder])] == [SENSES] * 3, "read twice, or from the half that is there"
         with open(os.path.join(folder, "four.jsonl"), "wb") as out:
             out.write(b"\x28\xb5\x2f\xfd\0\0" + bytes(90))
         try:
