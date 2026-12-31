@@ -8,7 +8,7 @@ A new one that is taken twice turns the check red (`inputs.py --check`), and so 
 
 | Program | Topics it reads | Reads the world | Taken twice, to be mended | Taken twice on purpose |
 |---|---|---|---|---|
-| `pai-mind` | 58 | yes | 26 | 12 |
+| `pai-mind` | 58 | yes | 25 | 13 |
 | `pai-thought` | 29 | yes | 16 | 3 |
 | `pai-cloud` | 24 | yes | 11 | 5 |
 | `pai-skills` | 38 | yes | 10 | 13 |
@@ -41,7 +41,7 @@ A new one that is taken twice turns the check red (`inputs.py --check`), and so 
 | `pai-bus` | 1 | – | 0 | 0 |
 | `pai-health` | 4 | – | 0 | 0 |
 | `pai-schedule` | 1 | – | 0 | 0 |
-| **all** |  |  | **88** | **181** |
+| **all** |  |  | **87** | **182** |
 
 Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-apps-manage`, `lamp-update`, `pai-bridge`.
 
@@ -52,7 +52,7 @@ Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-
 | a fact: to be taken from `world/state` | `pai-act` | `body/posture` `light/show` `light/state` `voice/line` |
 |  | `pai-cloud` | `call/verdict` `voice/state` |
 |  | `pai-light` | `expression/state` `humans/faces/tracked` `update/status` |
-|  | `pai-mind` | `act/request` `body/posture` `call/verdict` `hearing/heard` `hearing/line` `hearing/turn` `schedule/due` `talk/state` `tasks/progress` `voice/line` `voice/now` `voice/state` |
+|  | `pai-mind` | `act/request` `call/verdict` `hearing/heard` `hearing/line` `hearing/turn` `schedule/due` `talk/state` `tasks/progress` `voice/line` `voice/now` `voice/state` |
 |  | `pai-seen` | `room/activity` `room/stood_up` |
 |  | `pai-skills` | `humans/faces/tracked` `light/show` `light/state` `robot/health` `schedule/due` `voice/state` |
 |  | `pai-thought` | `act/request` `call/verdict` `hearing/line` `mind/state` `tasks/progress` `tasks/sign_in` `voice/line` |
@@ -77,8 +77,8 @@ Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-
 | a fact in `world/state`, and an answer for whoever asked for the act: which of the two is still to be said | `pai-mind` | `act/progress` |
 |  | `pai-thought` | `act/progress` |
 | what the body plays: the judge has it from the world, with this as its way back; whether that stays is asked of the PM (Builder 3) | `pai-mind` | `body/now` |
-| a fact, out of `today`: its owner has still to say | `pai-mind` | `tasks/status` |
-| a fact, for a skill that waits for a rest: its owner has still to say | `pai-skills` | `room/activity` `room/stood_up` |
+| a fact: the world counts only the running ones out of it, and the talk needs it whole (Builder 4, to Stage) | `pai-mind` | `tasks/status` |
+| a fact, but only while a skill has a `[rest]` in its file, and none of ours has: it goes with the first that does (Mood 2) | `pai-skills` | `room/activity` `room/stood_up` |
 | a fact, out of `signals.now` (Brain Loop takes it) | `pai-thought` | `act/holds/tasks` `act/now` `body/gaze_command` `body/joint_states` `robot/online` |
 
 ## Taken twice on purpose
@@ -153,6 +153,7 @@ Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-
 | it tests or sets up the part itself: through the world it would test the world | `pai-keeper` | `robot/health` `voice/state` |
 |  | `pai-selftest` | `body/hand` `body/joint_states` `controls/state` `controls/touch_state` `gate/muted` `humans/faces/tracked` `light/command` `light/drawn` `light/state` `robot/health` `voice/state` |
 |  | `pai-setup` | `body/joint_states` `controls/touch` |
+| the end of its own act: the pose it asked for, before it takes the picture (Builder 4) | `pai-mind` | `body/posture` |
 | an order: a forget waits for nobody, and isn't lost with `pai-world` | `pai-mind` | `memory/forgot` `memory/forgot_one` |
 |  | `pai-seen` | `memory/forgot` |
 |  | `pai-tasks` | `memory/forgot` `memory/forgot_one` |

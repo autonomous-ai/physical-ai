@@ -69,13 +69,25 @@ def fields(source):
     return out
 
 
-def held_back(source):
-    """The fields no app and no skill gets, by `WorldView::for_skills`. Other types have constants of the same names, so
-    only those of `WorldView` itself count."""
-    of_view = "\n".join(re.findall(r"^impl WorldView \{\n(.*?)^\}", source, re.S | re.M))
-    body = re.search(r"let private = \[(.*?)\];", of_view, re.S)
-    names = re.findall(r"Self::(\w+)", body[1]) if body else []
-    return [re.search(rf'const {name}: &str = "([^"]+)"', of_view)[1] for name in names]
+def of_view(source):
+    """What `WorldView` itself says. Other types have constants and lists of the same names."""
+    return "\n".join(re.findall(r"^impl WorldView \{\n(.*?)^\}", source, re.S | re.M))
+
+
+def named(source, constants):
+    return [re.search(rf'const {name}: &str = "([^"]+)"', of_view(source))[1] for name in constants]
+
+
+def kept_from_skills(source):
+    """The fields no skill gets, by `WorldView::for_skills`."""
+    body = re.search(r"let private = \[(.*?)\];", of_view(source), re.S)
+    return named(source, re.findall(r"Self::(\w+)", body[1])) if body else []
+
+
+def kept_on_the_lamp(source):
+    """The fields no program over the bridge gets, by `FIELDS_STAY_ON_THE_LAMP`."""
+    body = re.search(r"FIELDS_STAY_ON_THE_LAMP: [^=]*= &\[(.*?)^\];", source, re.S | re.M)
+    return named(source, re.findall(r"\(WorldView::TOPIC, WorldView::(\w+)\)", body[1])) if body else []
 
 
 def listed(text):
@@ -112,13 +124,13 @@ def often(count):
 
 
 def goes_out(field, private):
-    """Whether apps and skills get it: `in part` where only something inside it is held back."""
+    """Whether it is given out: `in part` where only something inside it is held back, by the list `private`."""
     if "/" in field or any(field == name or field.startswith(name + ".") for name in private):
         return "no"
     return "in part" if any(name.startswith(field + ".") for name in private) else "yes"
 
 
-def page(there, rows, private, table):
+def page(there, rows, on_lamp, from_skills, table):
     out = ["# `world/state`, field by field", "",
            "<!-- made by os/tools/program-pages/world_fields.py from the types and world-fields.tsv, not by hand -->", "",
            "`world/state` is the one place that tells what is so on the lamp, for our programs and for developers' ones. "
@@ -127,7 +139,10 @@ def page(there, rows, private, table):
            "**What is so comes from here. What somebody may, must or must stop, and the answer to one's own question, comes "
            "straight from whoever has the say.** So a stop, a touch, the slide and a mute are here to be known of, and nobody "
            "acts by them from here.", "",
-           "**A field that is missing is not a no.** Its source may be silent.", "",
+           "**A field that is missing is not a no.** Its source may be silent. Today a 0 or a false can mean that as well.", "",
+           "**Who gets it:** *programs* are those that listen over the bridge, by `FIELDS_STAY_ON_THE_LAMP` in `pai-msgs`; *skills* "
+           "are those on the lamp, by `WorldView::for_skills`. *In part* is a field of which something inside stays. In each "
+           "part the fields that programs get come first.", "",
            "`me/…` and `room/…` are parts said as messages of their own, `world/part/<name>`, only when they change. "
            "`parts` in `world/state` says which of each is so now, and a reader takes them by `PartsHeld` "
            "([0.600](contract/0.600.md)).", "",
@@ -140,11 +155,11 @@ def page(there, rows, private, table):
         if not part_of[part]:
             continue
         lines = []
-        for field in part_of[part]:
+        for field in sorted(part_of[part], key=lambda one: goes_out(one, on_lamp) == "no"):
             _, who, count, what = rows[field]
             says = who[1:] if who.startswith("-") else " ".join(f"`{topic}`" for topic in who.split())
-            lines.append((f"`{field}`", what, says, often(count), goes_out(field, private)))
-        out += [f"## `{part}`: {words}", ""] + table(("Field", "What it is", "Who says it", "Changes an hour", "Apps and skills get it"), lines)
+            lines.append((f"`{field}`", what, says, often(count), goes_out(field, on_lamp), goes_out(field, from_skills)))
+        out += [f"## `{part}`: {words}", ""] + table(("Field", "What it is", "Who says it", "Changes an hour", "Programs", "Skills"), lines)
     return "\n".join(out).rstrip() + "\n"
 
 
@@ -156,14 +171,14 @@ def main(argv=None):
     args = ask.parse_args(argv)
     repo = args.repo.resolve()
     source = "".join(path.read_text() for path in sorted((repo / MSGS).glob("*.rs")))
-    there, private = fields(source), held_back(source)
+    there, on_lamp, from_skills = fields(source), kept_on_the_lamp(source), kept_from_skills(source)
     rows, why = listed((repo / LIST).read_text())
     inputs = module("inputs")
     why += problems(there, rows, inputs.ends(repo, args.scan)[0][inputs.WORLD])
-    if not there or not private:
+    if not there or not on_lamp or not from_skills:
         why.append("the types of world/state aren't where they were: world_fields.py has to learn it")
     if not why:
-        text = page(there, rows, private, module("pages").table)
+        text = page(there, rows, on_lamp, from_skills, module("pages").table)
         if not args.check:
             (repo / PAGE).write_text(text)
         elif not (repo / PAGE).is_file() or (repo / PAGE).read_text() != text:

@@ -46,12 +46,22 @@ pub struct WorldNow {
     pub paused: Option<bool>,
 }
 
+pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[
+    (Another::TOPIC, Another::SIGNALS),
+    (WorldView::TOPIC, WorldView::TYPE),
+    (WorldView::TOPIC, WorldView::SIGNALS),
+];
+
 impl Another {
     pub const SIGNALS: &str = "not these";
+    fn for_skills() {
+        let private = [Self::NOTHING];
+    }
 }
 
 impl WorldView {
     const SIGNALS: &str = "signals";
+    const TYPE: &str = "self.type";
     fn for_skills() {
         let private = [
             Self::SIGNALS,
@@ -78,7 +88,8 @@ class Fields(unittest.TestCase):
 
     def test_the_fields_come_from_the_types(self):
         self.assertEqual(world.fields(TYPES), THERE)
-        self.assertEqual(world.held_back(TYPES), ["signals"])
+        self.assertEqual(world.kept_from_skills(TYPES), ["signals"])
+        self.assertEqual(world.kept_on_the_lamp(TYPES), ["self.type", "signals"])
 
     def test_all_named_is_all_right(self):
         self.assertEqual(self.found(), [])
@@ -102,11 +113,12 @@ class Fields(unittest.TestCase):
         self.assertEqual([world.goes_out(field, private) for field in ("signals.name", "people", "people_in_view", "me/language")], ["no", "in part", "yes", "no"])
 
     def test_the_page(self):
-        text = world.page(THERE, world.listed("\n".join(LINES))[0], ["signals"], table)
-        self.assertIn("| `signals.name` | Its name | `a/name` | – | no |", text)
-        self.assertIn("| `people_in_view` | Faces in view | `a/faces` | 684 | yes |", text)
-        self.assertIn("| `self.type` | Which it is | pai-world | each message | yes |", text)
+        text = world.page(THERE, world.listed("\n".join(LINES))[0], ["people_in_view", "signals"], ["signals"], table)
+        self.assertIn("| `signals.name` | Its name | `a/name` | – | no | no |", text)
+        self.assertIn("| `people_in_view` | Faces in view | `a/faces` | 684 | no | yes |", text)
+        self.assertIn("| `self.type` | Which it is | pai-world | each message | yes | yes |", text)
         self.assertLess(text.index("## `me`"), text.index("## `now`"))
+        self.assertLess(text.index("`self.type`"), text.index("`people_in_view`"))
 
 
 if __name__ == "__main__":

@@ -146,7 +146,7 @@ pai-mind	apps/tools	beside	what the lamp can do: the list stays with whoever kee
 pai-mind	apps/triggers	beside	what the lamp can do: the list stays with whoever keeps it
 pai-mind	body/lease	open	a fact, out of `signals.now` (Builder 4)
 pai-mind	body/now	open	what the body plays: the judge has it from the world, with this as its way back; whether that stays is asked of the PM (Builder 3)
-pai-mind	body/posture	open	a fact: to be taken from `world/state`
+pai-mind	body/posture	kept	the end of its own act: the pose it asked for, before it takes the picture (Builder 4)
 pai-mind	call/verdict	open	a fact: to be taken from `world/state`
 pai-mind	consent/state	kept	a permission: it comes from whoever has the say, and runs out by itself
 pai-mind	control/skills_waiting	beside	what the lamp can do: the list stays with whoever keeps it
@@ -184,7 +184,7 @@ pai-mind	stop/heard	kept	a reflex: a stop, a touch and its name have to work whi
 pai-mind	talk/state	open	a fact: to be taken from `world/state`
 pai-mind	tasks/engines	beside	what the lamp can do, for `can`: its owner has still to say
 pai-mind	tasks/progress	open	a fact: to be taken from `world/state`
-pai-mind	tasks/status	open	a fact, out of `today`: its owner has still to say
+pai-mind	tasks/status	open	a fact: the world counts only the running ones out of it, and the talk needs it whole (Builder 4, to Stage)
 pai-mind	voice/care	open	a fact, out of `signals.now` (Builder 4)
 pai-mind	voice/line	open	a fact: to be taken from `world/state`
 pai-mind	voice/now	open	a fact: to be taken from `world/state`
@@ -243,9 +243,9 @@ pai-skills	light/show	open	a fact: to be taken from `world/state`
 pai-skills	light/state	open	a fact: to be taken from `world/state`
 pai-skills	robot/health	open	a fact: to be taken from `world/state`
 pai-skills	robot/pause	kept	a stop: it ends a move and forbids reading aloud (Mood 2)
-pai-skills	room/activity	open	a fact, for a skill that waits for a rest: its owner has still to say
+pai-skills	room/activity	open	a fact, but only while a skill has a `[rest]` in its file, and none of ours has: it goes with the first that does (Mood 2)
 pai-skills	room/presence	kept	a promise to developers: told from `world/state` already, by its old name (Mood 2)
-pai-skills	room/stood_up	open	a fact, for a skill that waits for a rest: its owner has still to say
+pai-skills	room/stood_up	open	a fact, but only while a skill has a `[rest]` in its file, and none of ours has: it goes with the first that does (Mood 2)
 pai-skills	schedule/due	open	a fact: to be taken from `world/state`
 pai-skills	setup/language	open	who the lamp is, out of `me`
 pai-skills	voice/state	open	a fact: to be taken from `world/state`
