@@ -198,6 +198,7 @@ Given by then, and not in the branch yet:
 | 0.586 | `taken_back` in `happened`: the entries that aren't so any more | Stage |
 | 0.587 | `early` on a line in `happened`: taken for the lamp before that is settled | Stage |
 | 0.588 | `call` in `happened`: which kind of call a line was, its name confirmed, when it ended | Stage |
+| 0.589 | a line in `happened` as the hearing said it, whole; the voice's word, the schedule's and whose store the work is from | Builder 4 |
 | 0.590 | `signals.now` in `world/state`: twelve facts of now it hadn't, and who has fallen silent | Stage |
 
 ## The action list
