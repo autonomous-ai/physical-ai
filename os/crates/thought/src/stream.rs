@@ -2612,6 +2612,8 @@ pub struct Stream {
     /// beside a new picture, so the stream can tell what in it is new (the PM's 21:18 on #12464,
     /// item 1), and said with a step shown none (contract 0.123). With when that picture was taken.
     last_seeing: Option<pai_msgs::MindNotice>,
+    /// The last forget that the world knows of ([`View::forgot_us`]), since when it does, and the one before that: what was seen earlier knows only of that one.
+    forgets: (u64, u64, u64),
     /// Who was there for the step just before, if that one looked: who its picture could tell apart, and whether anybody was in view.
     last_look: Option<(Who, bool)>,
     /// The picture its newest words on what it sees were first said of ([`Described`]).
@@ -3071,6 +3073,7 @@ impl Stream {
             notes: std::collections::VecDeque::new(),
             last_whole_us: None,
             last_seeing: None,
+            forgets: (0, 0, 0),
             last_look: None,
             described: None,
             last_aware: None,
@@ -3601,11 +3604,34 @@ impl Stream {
         crate::back::Noticed {
             aware: self.last_aware.clone(),
             saw: self.last_seeing.clone(),
+            found: self.found_by_looks(),
             people: self.last_people.clone(),
             chose: self.chose.iter().cloned().collect(),
             withheld: self.last_withheld,
             near: None,
         }
+    }
+
+    /// The newest of what its looks found different, as many as one moment tells, for the talk. A thought may come minutes behind a look, as nobody waits for it, and has twelve words for all it sees: by
+    /// these alone the talk didn't know where a cup had gone (Builder 4 on #13331, 31 December).
+    fn found_by_looks(&self) -> Vec<pai_msgs::MindNotice> {
+        let mut found: Vec<_> = (self.past.iter())
+            .filter_map(|past| match &past.what {
+                What::Looked(found) => {
+                    let (knows, since_us, knew) = self.forgets;
+                    let most = found.floor_char_boundary(pai_msgs::MindState::FOUND_MOST);
+                    Some(pai_msgs::MindNotice {
+                        at_us: past.at_us,
+                        what: found[..most].to_owned(),
+                        forgot_us: Some(if past.at_us >= since_us { knows } else { knew }),
+                    })
+                }
+                _ => None,
+            })
+            .collect();
+        found.sort_by_key(|found| found.at_us);
+        keep_newest(&mut found, MOST_PER_MOMENT);
+        found
     }
 
     /// Where its eyes have been, by what its own steps named: `Your eyes: on him for 4 min now.
@@ -7327,6 +7353,10 @@ impl Stream {
         keep_newest(&mut self.came_since, MOST_KEPT);
         self.find_waits |= fresh.finds;
         self.has_its_head = view.has_its_head();
+        let forgot_us = view.forgot_us();
+        if forgot_us != self.forgets.0 {
+            self.forgets = (forgot_us, now_us, self.forgets.0);
+        }
         if changed && fresh.cause_id.is_some() {
             self.faced.clone_from(&fresh.cause_id);
             self.cause_id = fresh.cause_id;

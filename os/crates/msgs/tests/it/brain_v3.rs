@@ -3601,6 +3601,7 @@ fn a_mind_state_has_a_why_exactly_while_it_cant_think() {
                         "at": {"x": 0.5, "y": 0.25}},
             "aware": {"at_us": 5, "what": "Sam is back."},
             "saw": {"at_us": 4, "what": "A mug by the window."},
+            "found": [{"at_us": 4, "what": "gone, a red cup"}],
             "withheld": {"at_us": 2, "why": "care"},
         }),
         &["at_us", "thinking", "since_us"],
@@ -3652,6 +3653,14 @@ fn a_mind_state_has_a_why_exactly_while_it_cant_think() {
                 what: "A mug.".into(),
                 forgot_us: None,
             }),
+            ..read.clone()
+        },
+        MindState {
+            found: vec![pai_msgs::MindNotice {
+                at_us: 5,
+                what: "x".repeat(MindState::FOUND_MOST + 1),
+                forgot_us: None,
+            }],
             ..read.clone()
         },
         MindState {

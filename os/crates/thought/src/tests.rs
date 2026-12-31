@@ -8325,6 +8325,100 @@ async fn a_new_picture_comes_with_what_it_saw_before_and_is_never_nothing_new() 
     assert_eq!(stream.noticed(), crate::back::Noticed::default());
 }
 
+/// The talk is told each find of a look as it comes, with no thought behind it, and still once a thought has read it: what that writes of its picture has no room for them. The newest twelve, each by how long before or after that. A forget
+/// takes them all.
+#[tokio::test]
+async fn the_talk_is_told_what_each_look_found() {
+    let seeing = RECORD.replacen("seeing: ", "seeing: an empty desk; ", 1);
+    let model = Scripted::new(vec![Turn::says(&[&seeing])]);
+    let mut stream = Stream::new(model, "opening".into()).only_for_what_it_waits_for();
+    let find = |at_s: u64, what: &str| Fresh {
+        looked: vec![(at_s * 1_000_000, format!("you looked, and \"{what}\""))],
+        ..Fresh::default()
+    };
+    let found = |stream: &Stream| -> Vec<_> {
+        let found = stream.noticed().found.into_iter();
+        found
+            .map(|found| (found.at_us / 1_000_000, found.what))
+            .collect()
+    };
+    // The first thought sees its picture at 10 s.
+    let fresh = Fresh {
+        frames: vec![Frame {
+            at_us: 10_000_000,
+            jpeg: vec![1],
+            changed_pct: None,
+            large: None,
+            pose: None,
+        }],
+        events: vec!["arrived (track-1)".into()],
+        begins: true,
+        ..Fresh::default()
+    };
+    stream.poll(10_000_000, &awake(), fresh);
+    let_pass(30).await;
+    stream.poll(11_000_000, &awake(), Fresh::default());
+    assert!(stream.noticed().saw.is_some() && found(&stream).is_empty());
+    // Then a cup is gone, and nobody thinks about it.
+    let began = stream.stepping();
+    stream.poll(51_000_000, &awake(), find(50, "gone, a red cup"));
+    assert_eq!(stream.stepping(), began);
+    let gone = "you looked, and \"gone, a red cup\"".to_owned();
+    assert_eq!(found(&stream), [(50, gone)]);
+    // Thirteen are one too many for a moment: the oldest goes.
+    for n in 0..12 {
+        stream.poll(
+            (60 + n) * 1_000_000,
+            &awake(),
+            find(60 + n, &format!("new, box {n}")),
+        );
+    }
+    let all = found(&stream);
+    let boxes: Vec<_> = (0..12)
+        .map(|n| (60 + n, format!("you looked, and \"new, box {n}\"")))
+        .collect();
+    assert_eq!(all, boxes);
+    stream.afresh("opening".into());
+    stream.forget_said();
+    assert!(stream.noticed().found.is_empty());
+}
+
+/// A find that is too long for the message is cut at a letter's end: refused for it, the world would hold the mind for gone. And one from before a forget doesn't pass for one from after it.
+#[tokio::test]
+async fn no_find_breaks_the_message_or_outlives_a_forget() {
+    let mut stream =
+        Stream::new(Scripted::new(vec![]), "opening".into()).only_for_what_it_waits_for();
+    let view = |forgot_us: u64| View {
+        world: json!({"happened": {"forgot_us": forgot_us, "entries": []}}),
+        knows_us: forgot_us,
+        ..awake()
+    };
+    let find = |at_us: u64, what: String| Fresh {
+        looked: vec![(at_us, what)],
+        ..Fresh::default()
+    };
+    stream.poll(
+        6_000_000,
+        &view(1_000_000),
+        find(5_000_000, "é".repeat(2_000)),
+    );
+    stream.poll(9_000_000, &view(8_000_000), find(8_900_000, "a cup".into()));
+    let noticed = stream.noticed();
+    let forgets: Vec<_> = noticed.found.iter().map(|found| found.forgot_us).collect();
+    assert_eq!(forgets, [Some(1_000_000), Some(1_000_000)]);
+    stream.poll(
+        10_000_000,
+        &view(8_000_000),
+        find(9_500_000, "a box".into()),
+    );
+    let noticed = stream.noticed();
+    assert_eq!(noticed.found[2].forgot_us, Some(8_000_000));
+    let state = crate::back::Back::default()
+        .say(None, None, noticed, 10_000_000)
+        .unwrap();
+    assert_eq!(state.check(), Ok(()));
+}
+
 /// How somebody looked goes with them: the newest picture decides, also when the step says nothing of
 /// anybody. A step that was shown none changes nothing.
 #[tokio::test]

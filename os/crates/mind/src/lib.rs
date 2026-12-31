@@ -1818,6 +1818,9 @@ let go, but for one of a moment that meant a lot to you: that one stays on you u
 pub const SEES_NOTHING: &str =
     "What you have noticed with your eyes by yourself in the last minute: nothing.";
 
+/// Before what its looks found different, each by when (contract 0.583). They stand behind all else and are told whole: a thought may come minutes later and has no room for each.
+const FOUND: &str = "\nWhat changed in front of you, as you looked, the newest last:";
+
 /// What the thinking is aware of, as `world/state` has it (`signals.mind`, contract 0.162), and what it
 /// saw: the camera's pictures go to the stream alone, so its words for them are the talker's eyes
 /// ("what's on my desk?" was answered "Let me look", and nothing came: the main test lamp, 23 Dec).
@@ -1831,7 +1834,8 @@ pub fn awareness(mind: &pai_msgs::MindState, now_us: u64, forgot_us: u64) -> Opt
     let aware = mind.aware.as_ref().filter(kept);
     let saw = mind.saw.as_ref().filter(kept);
     let people = mind.people.as_ref().filter(kept);
-    if aware.is_none() && saw.is_none() && people.is_none() {
+    let found: Vec<_> = mind.found.iter().filter(kept).collect();
+    if aware.is_none() && saw.is_none() && people.is_none() && found.is_empty() {
         return None;
     }
     let sees = saw.map_or(SEES_NOTHING.to_owned(), |saw| {
@@ -1850,7 +1854,18 @@ pub fn awareness(mind: &pai_msgs::MindState, now_us: u64, forgot_us: u64) -> Opt
         )
     });
     let told: Vec<String> = aware.into_iter().chain(people).chain([sees]).collect();
-    Some(told.join("\n"))
+    let mut told = told.join("\n");
+    if !found.is_empty() {
+        told.push_str(FOUND);
+    }
+    for found in found {
+        told.push_str(&format!(
+            "\n- {}: {}",
+            since(found.at_us),
+            found.what.trim()
+        ));
+    }
+    Some(told)
 }
 
 /// What the thinking last said of itself, in the world view; none before `pai-world` has it.
@@ -1932,13 +1947,14 @@ it replaced is gone.\n- {}",
     )
 }
 
-/// The stream's awareness as the talker is told it, cut to [`MOST_AWARE_CHARS`]: the moment as
+/// The stream's awareness as the talker is told it, cut to [`MOST_AWARE_CHARS`] but for what its looks found: the moment as
 /// the lamp's own stream of thought holds it, so the talker answers from what the lamp has noticed.
 pub fn aware_note(aware: &str) -> String {
     let mut text = String::from(
         "\n\nWhat you are aware of, from your own stream of thought (yours, not the person's):\n",
     );
     let aware = aware.trim();
+    let (aware, found) = aware.split_at(aware.find(FOUND).unwrap_or(aware.len()));
     match aware.char_indices().nth(MOST_AWARE_CHARS) {
         Some((end, _)) => {
             text.push_str(&aware[..end]);
@@ -1946,6 +1962,7 @@ pub fn aware_note(aware: &str) -> String {
         }
         None => text.push_str(aware),
     }
+    text.push_str(found);
     text
 }
 
@@ -2113,7 +2130,7 @@ impl Mind {
             // What the thinking noticed says it for itself: it may have heard of it later still.
             if let Some(mind) = mind_in(world) {
                 let chose = mind.chose.iter().map(|why| &why.notice);
-                for notice in mind.aware.iter().chain(&mind.saw).chain(chose) {
+                for notice in (mind.aware.iter().chain(&mind.saw).chain(&mind.found)).chain(chose) {
                     telling.knows(notice.forgot_us.unwrap_or(0));
                 }
             }

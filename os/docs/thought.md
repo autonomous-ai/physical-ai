@@ -1094,7 +1094,8 @@ That the thing isn't in the picture is an answer: it is asked again once anythin
 from 8 levels of 255 in the mean of its hundred points.
 
 **What it noticed** (`Stream::noticed`, 0.162), for the talk: `aware`, the newest step's awareness that said
-anything; `saw`, what it last saw in a picture, and when that was taken; `felt`, the feeling it holds; and `withheld`, the
+anything; `saw`, what it last saw in a picture, and when that was taken; `found`, what its looks found different, the newest twelve, each by when, as
+it comes and with no thought behind it (0.583); `felt`, the feeling it holds; and `withheld`, the
 newest step that was told of words the record may not have. A wake and a forget end the first three, a forget the last, and
 asleep it is aware of nothing. It is said before the step's acts are asked, and a `talk` asked by a withheld step says so itself
 (`act/request`'s `withheld`), as it may be worded before the world has that step.

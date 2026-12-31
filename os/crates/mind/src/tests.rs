@@ -5870,6 +5870,25 @@ flowers on the desk.";
     let after = told(json!({"aware": back, "saw": vase}), 7).unwrap();
     assert!(!after.contains("vase") && after.contains("Sam"), "{after}");
     assert_eq!(told(json!({"aware": back, "saw": vase}), 8), None);
+    // What its looks found, each by when and none cut, also where nothing else is told; none from before the last forget.
+    let gone = json!({"at_us": 29_000_000, "what": "gone, a red cup", "forgot_us": 7});
+    let mug = json!({"at_us": 9_000_000, "what": "new, a mug", "forgot_us": 6});
+    let long_ago = "x".repeat(2 * MOST_AWARE_CHARS);
+    let aware = json!({"at_us": 10_000_000, "what": long_ago, "forgot_us": 7});
+    let changed = "\nWhat changed in front of you, as you looked, the newest last:";
+    let (one, both) = (
+        format!("{changed}\n- 20 s ago: gone, a red cup"),
+        format!("{changed}\n- 40 s ago: new, a mug\n- 20 s ago: gone, a red cup"),
+    );
+    let all = told(
+        json!({"aware": aware, "saw": vase, "found": [mug, gone]}),
+        0,
+    )
+    .unwrap();
+    assert!(all.ends_with(&both), "{all}");
+    assert!(aware_note(&all).ends_with(&format!(" (cut){both}")));
+    let after = told(json!({"found": [mug, gone]}), 7).unwrap();
+    assert!(after.ends_with(&one) && !after.contains("mug"), "{after}");
     let long = "é".repeat(MOST_AWARE_CHARS + 5);
     let note = aware_note(&long);
     assert!(note.ends_with(&format!("{} (cut)", "é".repeat(MOST_AWARE_CHARS))));

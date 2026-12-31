@@ -547,6 +547,9 @@ pub struct MindState {
     /// What it last saw (0.162): a step's `seeing`, and when the picture it was shown was taken.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub saw: Option<MindNotice>,
+    /// What its looks found different since, and before, the newest last, each with when its picture was taken (0.583): a step may come minutes behind them, and has few words for what it sees. They go as `saw` does.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub found: Vec<MindNotice>,
     /// How the people there seemed (0.353): the `people` of the newest step that was shown a picture, and
     /// when that was taken. None when it said nothing of anybody. It goes as `saw` does.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -569,6 +572,8 @@ impl MindState {
     pub const TYPE: &str = "pai_msgs/MindState";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "mind/state";
+    /// The most bytes of one find in `found`: what is different in as many as a step's text has, and around it when it had looked there before, and its doubt.
+    pub const FOUND_MOST: usize = 2 * ThoughtStep::TEXT_MOST;
     /// Said at once on a change, and once a second.
     pub const EVERY: std::time::Duration = std::time::Duration::from_secs(1);
     /// Good for three periods: a mind that says nothing is gone.
@@ -612,6 +617,7 @@ impl MindState {
             attends: None,
             aware: None,
             saw: None,
+            found: Vec::new(),
             people: None,
             chose: Vec::new(),
             withheld: None,
@@ -640,13 +646,17 @@ impl MindState {
         ];
         let one = one.map(|(what, notice)| (what, notice.as_ref()));
         let reasons = self.chose.iter().map(|why| ("chose", Some(&why.notice)));
-        for (what, notice) in one.into_iter().chain(reasons) {
+        let found = self.found.iter().map(|found| ("found", Some(found)));
+        for (what, notice) in one.into_iter().chain(reasons).chain(found) {
             if let Some(notice) = notice {
                 if notice.at_us == 0 || notice.at_us > self.at_us {
                     return invalid(format!("{what} is at 0 or after at_us"));
                 }
-                if notice.what.trim().is_empty() || notice.what.len() > ThoughtStep::TEXT_MOST {
-                    let most = ThoughtStep::TEXT_MOST;
+                let most = match what {
+                    "found" => Self::FOUND_MOST,
+                    _ => ThoughtStep::TEXT_MOST,
+                };
+                if notice.what.trim().is_empty() || notice.what.len() > most {
                     return invalid(format!("{what} is empty or over {most} bytes"));
                 }
             }

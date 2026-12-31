@@ -9,6 +9,7 @@ use pai_msgs::{MindNotice, MindReason, MindState, MindWithheld, ThoughtAttends};
 pub struct Noticed {
     pub aware: Option<MindNotice>,
     pub saw: Option<MindNotice>,
+    pub found: Vec<MindNotice>,
     pub people: Option<MindNotice>,
     pub chose: Vec<MindReason>,
     pub withheld: Option<MindWithheld>,
@@ -47,6 +48,7 @@ impl Back {
             && said.attends.as_ref() == attends
             && (&said.aware, &said.saw) == (&noticed.aware, &noticed.saw)
             && (&said.people, &said.chose) == (&noticed.people, &noticed.chose)
+            && said.found == noticed.found
             && (said.withheld, said.near) == (noticed.withheld, noticed.near)
             && now_us.saturating_sub(said.at_us) < MindState::EVERY.as_micros() as u64
         {
@@ -60,6 +62,7 @@ impl Back {
             attends: attends.cloned(),
             aware: noticed.aware,
             saw: noticed.saw,
+            found: noticed.found,
             people: noticed.people,
             chose: noticed.chose,
             withheld: noticed.withheld,
