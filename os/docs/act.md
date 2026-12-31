@@ -668,6 +668,9 @@ can't, nobody would ever ask a standing lamp down. So `pai-act` asks `fold` in i
   folds it for a warm arm ([body.md](body.md)). With someone there the lamp stays as it is, so one failed step never folds it
   in front of them.
 - **The lamp stands**, by `body/posture`'s own word, nothing plays or waits on the head, and nothing holds it.
+  For one build `world/state`'s `self.posture` is read beside it (`beside.rs`) and decides nothing: the journal says
+  `body/posture and world/state differ: stand` (or `since_us`, or that the world doesn't say it) once that has stood
+  for a second, and once more when they say the same again.
 
 - **No person had it stand:** if the last `stand`, still why it stands, has an `asked_by`,
   it stays up until the stream is back or a person asks it down.
