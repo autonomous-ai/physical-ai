@@ -9,6 +9,7 @@ world/speaker.rs KEPT_US	plumbing	a bound on memory, as in speaking_faces.rs: lo
 world/speaker.rs LINES_KEPT	plumbing	a bound on memory: PENDING_MOST
 world/speaker.rs SAID_IT	signal	how well lips must fit a line to have said it, on the mean of its seconds: between it and DID_NOT nobody is named; counted on the same lines
 world/speaker.rs SECOND_US	plumbing	what one read of the lips covers (WINDOW_US in eyes/asd.rs)
+world/steps.rs OVER_KEPT	plumbing	Of how many ended lines it's remembered when they ended, so that a forgotten one's later reading isn't told
 world/talk.rs BUSY_RUN	signal	moved from pai-voice's room_told.rs with its value, measured there: how many lines not for the lamp make a room busy
 world/talk.rs MINUTE_US	signal	moved from pai-voice's room_told.rs with its value, measured there: how close together those are, and how long busy outlasts them
 world/talk.rs QUIET_AFTER_US	signal	moved from pai-voice's room_told.rs with its value, measured there: how long without talk makes a room quiet
