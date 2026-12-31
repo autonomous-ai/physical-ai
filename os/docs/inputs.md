@@ -6,42 +6,42 @@
 
 A new one that is taken twice turns the check red (`inputs.py --check`), and so does a line of [`inputs.tsv`](../../os/tools/program-pages/inputs.tsv) whose topic isn't read any more. Whoever does need one more says there why.
 
-| Program | Topics it reads | Reads the world | Taken twice, to be mended | Taken twice on purpose |
-|---|---|---|---|---|
-| `pai-thought` | 22 | yes | 14 | 3 |
-| `pai-control` | 41 | yes | 10 | 18 |
-| `pai-skills` | 38 | yes | 10 | 13 |
-| `pai-cloud` | 24 | yes | 10 | 6 |
-| `pai-act` | 34 | yes | 7 | 14 |
-| `pai-mind` | 56 | yes | 6 | 35 |
-| `pai-light` | 25 | yes | 3 | 10 |
-| `pai-seen` | 11 | yes | 2 | 6 |
-| `pai-body` | 20 | yes | 1 | 10 |
-| `pai-expression` | 19 | yes | 1 | 7 |
-| `pai-hear` | 13 | yes | 1 | 6 |
-| `pai-memory` | 3 | yes | 1 | 0 |
-| `pai-schedule` | 1 | – | 1 | 0 |
-| `pai-selftest` | 15 | – | 0 | 11 |
-| `pai-gate` | 14 | – | 0 | 10 |
-| `pai-name` | 12 | – | 0 | 8 |
-| `pai-speak` | 11 | yes | 0 | 8 |
-| `pai-stop` | 10 | – | 0 | 8 |
-| `pai-eyes` | 11 | yes | 0 | 6 |
-| `pai-tasks` | 7 | yes | 0 | 5 |
-| `pai-ears` | 5 | – | 0 | 4 |
-| `pai-setup` | 7 | yes | 0 | 4 |
-| `pai-controls` | 3 | – | 0 | 3 |
-| `pai-posture` | 5 | – | 0 | 3 |
-| `pai-keeper` | 2 | – | 0 | 2 |
-| `pai-learn` | 2 | yes | 0 | 1 |
-| `pai-npu` | 3 | – | 0 | 1 |
-| `pai-same-voice` | 1 | – | 0 | 1 |
-| `pai-sound` | 6 | – | 0 | 1 |
-| `pai-air` | 1 | – | 0 | 0 |
-| `pai-attention` | 1 | yes | 0 | 0 |
-| `pai-bus` | 1 | – | 0 | 0 |
-| `pai-health` | 4 | – | 0 | 0 |
-| **all** |  |  | **67** | **204** |
+| Program | Topics it reads | Reads the world | Taken twice, to be mended | Only as the way back | Taken twice on purpose |
+|---|---|---|---|---|---|
+| `pai-control` | 41 | yes | 10 | 0 | 18 |
+| `pai-skills` | 38 | yes | 10 | 0 | 13 |
+| `pai-thought` | 22 | yes | 10 | 0 | 7 |
+| `pai-cloud` | 24 | yes | 8 | 0 | 8 |
+| `pai-act` | 34 | yes | 6 | 0 | 15 |
+| `pai-mind` | 56 | yes | 5 | 15 | 21 |
+| `pai-light` | 25 | yes | 3 | 0 | 10 |
+| `pai-seen` | 11 | yes | 2 | 0 | 6 |
+| `pai-body` | 20 | yes | 1 | 0 | 10 |
+| `pai-expression` | 19 | yes | 1 | 0 | 7 |
+| `pai-hear` | 13 | yes | 1 | 0 | 6 |
+| `pai-memory` | 3 | yes | 1 | 0 | 0 |
+| `pai-selftest` | 15 | – | 0 | 0 | 11 |
+| `pai-gate` | 14 | – | 0 | 0 | 10 |
+| `pai-name` | 12 | – | 0 | 0 | 8 |
+| `pai-speak` | 11 | yes | 0 | 0 | 8 |
+| `pai-stop` | 10 | – | 0 | 0 | 8 |
+| `pai-eyes` | 11 | yes | 0 | 0 | 6 |
+| `pai-tasks` | 7 | yes | 0 | 0 | 5 |
+| `pai-ears` | 5 | – | 0 | 0 | 4 |
+| `pai-setup` | 7 | yes | 0 | 0 | 4 |
+| `pai-controls` | 3 | – | 0 | 0 | 3 |
+| `pai-posture` | 5 | – | 0 | 0 | 3 |
+| `pai-keeper` | 2 | – | 0 | 0 | 2 |
+| `pai-learn` | 2 | yes | 0 | 0 | 1 |
+| `pai-npu` | 3 | – | 0 | 0 | 1 |
+| `pai-same-voice` | 1 | – | 0 | 0 | 1 |
+| `pai-schedule` | 1 | – | 0 | 0 | 1 |
+| `pai-sound` | 6 | – | 0 | 0 | 1 |
+| `pai-air` | 1 | – | 0 | 0 | 0 |
+| `pai-attention` | 1 | yes | 0 | 0 | 0 |
+| `pai-bus` | 1 | – | 0 | 0 | 0 |
+| `pai-health` | 4 | – | 0 | 0 | 0 |
+| **all** |  |  | **58** | **15** | **198** |
 
 Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-apps-manage`, `lamp-update`, `pai-bridge`.
 
@@ -50,36 +50,43 @@ Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-
 | What becomes of it | Program | Topics |
 |---|---|---|
 | a fact: to be taken from `world/state` | `pai-act` | `body/posture` `light/show` `light/state` `voice/line` |
-|  | `pai-cloud` | `call/verdict` `voice/state` |
+|  | `pai-cloud` | `call/verdict` |
 |  | `pai-control` | `speaker/volume` |
 |  | `pai-light` | `expression/state` `humans/faces/tracked` `update/status` |
 |  | `pai-seen` | `room/activity` `room/stood_up` |
 |  | `pai-skills` | `humans/faces/tracked` `light/show` `light/state` `robot/health` `schedule/due` `voice/state` |
-|  | `pai-thought` | `act/request` `mind/state` |
-| a fact; `world/state` has no place for it yet | `pai-act` | `mind/decision` |
-|  | `pai-thought` | `mind/decision` |
 | who the lamp is, out of `me`: Peter-actor has still to say | `pai-act` | `setup/language` `setup/voice` |
 |  | `pai-body` | `character/energy` |
 |  | `pai-expression` | `character/energy` |
-| a fact, out of `signals.now`: its owner has still to say | `pai-cloud` | `act/now` `robot/online` |
-|  | `pai-control` | `act/now` `body/joint_states` `robot/pause` |
+| a fact, out of `signals.now`: held beside it (Builder 3) | `pai-cloud` | `act/now` |
 | a fact for the app's "try it" page, out of `happened`; `answer_times`, which measures the way itself, stays (Welcome) | `pai-cloud` | `act/progress` |
-| a fact the app shows; `world/state` says less than it needs (Welcome) | `pai-cloud` | `air/state` `gate/muted` `light/state` `robot/health` `setup/meeting` |
+| a fact the app shows; `world/state` says less than it needs (Welcome) | `pai-cloud` | `air/state` `gate/muted` `light/state` `setup/meeting` |
+| a fact, out of `signals.steps`: held beside it (Builder 3) | `pai-cloud` | `voice/state` |
+| a fact, out of `signals.now`: its owner has still to say | `pai-control` | `act/now` `body/joint_states` `robot/pause` |
 | a fact that is shown (Welcome) | `pai-control` | `air/state` `light/drawn` `light/state` `voice/state` |
 | who the lamp is, out of `me` | `pai-control` | `setup/language` `setup/voice` |
 |  | `pai-hear` | `setup/language` |
 |  | `pai-skills` | `character/energy` `setup/language` |
 |  | `pai-thought` | `setup/character` `setup/language` |
 | a line has begun, and by whom: `signals.line` has it whole (Hearing builds it, if Sounds says yes) | `pai-memory` | `hearing/line` |
-| a fact, out of `signals.steps`: the judge goes by the world, the talk itself still by this, whether somebody has just begun to speak | `pai-mind` | `hearing/turn` |
 | a fact, out of the parts `known/<id>` and `today`, whose number says when it is new | `pai-mind` | `memory/pages` `memory/people/<person>` `memory/today` `memory/week` |
 |  | `pai-thought` | `memory/pages` `memory/people/<person>` |
 | that the skills are others now: the part `can` has a number for it, and what `can` leaves out has still to be said (Mood 2, Stage) | `pai-mind` | `skills/changed` |
-|  | `pai-schedule` | `skills/changed` |
 |  | `pai-thought` | `skills/changed` |
 | a fact, but only while a skill has a `[rest]` in its file, and none of ours has: it goes with the first that does (Mood 2) | `pai-skills` | `room/activity` `room/stood_up` |
 | a fact, out of `signals.now` (Brain Loop takes it) | `pai-thought` | `act/holds/tasks` `act/now` `body/gaze_command` `body/joint_states` `robot/online` |
-| a fact in `world/state`, and an answer for whoever asked for the act: which of the two is still to be said | `pai-thought` | `act/progress` |
+
+## The way back: the world comes first, and this only while it is silent or late
+
+| What comes first | Program | Topics |
+|---|---|---|
+| the judge goes by `signals.steps` and `signals.now`, and by this only while the world is silent or late (Builder 4, the PM) | `pai-mind` | `body/lease` `body/now` `hearing/heard` `voice/state` |
+| the judge goes by `signals.now`, and by this only while the world is silent or late: `call/run.rs` opens it, `call/hears.rs` reads it (Builder 4, the PM) | `pai-mind` | `hearing/word` |
+| the judge, `call/hears.rs`, and the talk, `bus_door.rs`, go by `signals.now`, and by this only while the world is silent (Builder 4, the PM) | `pai-mind` | `robot/online` |
+| the talk goes by the world, and by this only once it has been silent for 3 s, else no timer would be told (Builder 4, the PM) | `pai-mind` | `schedule/due` `tasks/progress` |
+| the talk goes by the part `me`, and by this only until the world has said it (Builder 4, the PM) | `pai-mind` | `setup/character` `setup/language` `setup/place` `setup/voice` |
+| the talk goes by `signals.now`, and by this only while the world has none (Builder 4, the PM) | `pai-mind` | `speaker/volume` `tasks/status` |
+| the talk goes by `signals.voice`, and by this only while the world has none, else a long answer would be broken off (Builder 4, the PM) | `pai-mind` | `voice/now` |
 
 ## Taken twice on purpose
 
@@ -125,12 +132,15 @@ Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-
 |  | `pai-mind` | `gate/may_say` |
 |  | `pai-speak` | `gate/may_say` |
 | it serves the lamp when its mind is gone, and needs more than `world/state` says (Peter-actor) | `pai-act` | `hearing/line` `schedule/due` `tasks/progress` |
+| the order of a talk, in tenths of a second; and what is told to the world can't come from it (Stage, Peter-actor) | `pai-act` | `mind/decision` |
 | a reflex: a stop, a touch and its name have to work while `pai-world` hangs or begins anew | `pai-act` | `name/heard` |
 |  | `pai-control` | `controls/touch` `name/heard` |
 |  | `pai-gate` | `controls/touch` `name/heard` `stop/heard` |
 |  | `pai-hear` | `name/heard` `stop/heard` |
 |  | `pai-mind` | `controls/touch` `name/heard` `stop/heard` |
 | it measures how long an answer took, by the stamps of the sources: through the world it would measure the world (Welcome) | `pai-cloud` | `hearing/line` `mind/decision` `speaker/played` |
+| the app's health page and the reports of a trouble have to work when `pai-world` is the part that isn't well (Builder 3) | `pai-cloud` | `robot/health` |
+| for the reports of a trouble alone, which have to work when `pai-world` is the part that isn't well (Builder 3) | `pai-cloud` | `robot/online` |
 | the answer to its own change: the app reads back at once what it has just set (Welcome, Light) | `pai-cloud` | `setup/language` |
 | the app's update page has to work while `pai-world` itself is being replaced (Welcome) | `pai-cloud` | `update/status` |
 | the answer to its own question: a computer's turn and act, and what it may be told (Welcome) | `pai-control` | `act/progress` `hearing/line` `mind/decision` `tasks/status` `voice/line` |
@@ -154,22 +164,18 @@ Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-
 | the answer to its own asks: whether they were taken, and how they ended (the PM) | `pai-mind` | `act/holds/tasks` `act/progress` |
 | the answer to its own ask, whether it is there, as the world may not have one just sent; for what others asked, the way back while the world is silent (Builder 4, the PM) | `pai-mind` | `act/now` |
 | a stop: a person's, from the gate itself | `pai-mind` | `act/request` |
-| the way back: the judge goes by `signals.steps` and `signals.now`, and by this only while the world is silent or late (Builder 4, the PM) | `pai-mind` | `body/lease` `body/now` `hearing/heard` `hearing/word` `voice/state` |
 | the end of its own act: the pose it asked for, before it takes the picture (Builder 4) | `pai-mind` | `body/posture` |
 | straight, for words that say somebody may harm themselves: nothing may hold them up; and the way back of the judge, which goes by `signals.steps`, while the world is silent or late (Builder 4, the PM) | `pai-mind` | `hearing/line` |
+| a permission: may it act yet, or has somebody begun to speak since; a late answer is an act over their "no" (Builder 4, the PM). The judge goes by `signals.steps` | `pai-mind` | `hearing/turn` |
 | an order: a forget waits for nobody, and isn't lost with `pai-world` | `pai-mind` | `memory/forgot` `memory/forgot_one` |
 |  | `pai-seen` | `memory/forgot` |
 |  | `pai-tasks` | `memory/forgot` `memory/forgot_one` |
 |  | `pai-thought` | `memory/forgot` `memory/forgot_one` |
-| the way back: the judge and the talk go by `signals.now`, and by this only while the world is silent (Builder 4, the PM) | `pai-mind` | `robot/online` |
 | a stop: the keeper's, before a typed line is answered (Builder 4) | `pai-mind` | `robot/pause` |
-| the way back: the talk goes by the world, and by this only once it has been silent for 3 s, else no timer would be told (Builder 4, the PM) | `pai-mind` | `schedule/due` `tasks/progress` |
-| the way back: the talk goes by the part `me`, and by this only until the world has said it (Builder 4, the PM) | `pai-mind` | `setup/character` `setup/language` `setup/place` `setup/voice` |
 | which of its own words sounded in just this stretch of sound: worked out by the samples played (Builder 3) | `pai-mind` | `speaker/played` `voice/saying` |
-| the way back: the talk goes by `signals.now`, and by this only while the world has none (Builder 4, the PM) | `pai-mind` | `speaker/volume` `tasks/status` |
 | its own last word from before it began anew, to go on where the talk stood | `pai-mind` | `talk/state` |
 | what is said to somebody in need comes straight (the PM) | `pai-mind` | `voice/care` |
-| the way back: the talk goes by `signals.voice`, and by this only while the world has none, else a long answer would be broken off (Builder 4, the PM) | `pai-mind` | `voice/now` |
+| a bell and a sign of life: without it no skill starts by the clock; the set times stand in no part of the world (tests-9674) | `pai-schedule` | `skills/changed` |
 | it shuts the way of the pictures at once: whether they may be looked at (laptop team, Look-up) | `pai-seen` | `expression/state` `room/presence` |
 | it needs each face with where it is, and `world/state` leaves out those that show nobody (laptop team) | `pai-seen` | `humans/faces/tracked` |
 | whether it is quiet enough to begin a program anew: it has to work while programs are being replaced (Hearing; the PM has still to say) | `pai-setup` | `voice/line` `voice/state` |
@@ -182,6 +188,9 @@ Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-
 | whether `pai-act` is there at all, by its own word | `pai-speak` | `act/now` |
 | a permission: whether this line is a person's yes to signing in, from its one writer (Hearing) | `pai-tasks` | `call/verdict` |
 | an order: a skill that is due is handed over (Hearing) | `pai-tasks` | `schedule/due` |
+| the answer to its own ask (Moves, Brain Loop) | `pai-thought` | `act/progress` `mind/decision` |
+| a stop: a person's, from the gate itself (Moves, Brain Loop) | `pai-thought` | `act/request` |
+| its own last word from before it began anew: the last number it was told (Moves, Brain Loop) | `pai-thought` | `mind/state` |
 
 ## Not in `world/state`: what the thinking and the talk take beside it
 

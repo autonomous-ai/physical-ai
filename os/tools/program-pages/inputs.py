@@ -9,7 +9,8 @@
 What a program reads comes from the code, by the same scan as its own page (pages.py). A topic is taken twice when
 `pai-world` reads it as well and it isn't the program's own word alone: then `world/state` is to tell what is needed of it, and
 the program to take it from there. Those that are still taken twice stand in inputs.tsv by name, `open` with what becomes of
-it, or `kept` with why it stays. For the two that think and talk each topic `pai-world` doesn't read stands there as well,
+it, `kept` with why it stays, or `back` where the program goes by the world and by the topic only while the world is silent or
+late. A `back` names each file that reads the topic, once there are two: what holds for one reader needn't hold for the other. For the two that think and talk each topic `pai-world` doesn't read stands there as well,
 `beside`, with where it belongs. Python only: nothing is built.
 """
 import argparse
@@ -28,7 +29,7 @@ MINDS = ("pai-thought", "pai-mind")
 PEOPLE = "memory/people/<person>"
 # It holds the two ways of a setting against each other for the journal, and gives nobody what the topic said.
 COMPARES = "crates/ipc/src/world_parts.rs"
-KINDS = ("open", "kept", "beside")
+KINDS = ("open", "kept", "back", "beside")
 PAGE, LIST = "os/docs/inputs.md", "os/tools/program-pages/inputs.tsv"
 
 
@@ -155,6 +156,17 @@ def by_own_functions(files, topic_of):
     return found
 
 
+def places(files, topic_of):
+    """{topic: the files of a program that name it to read it}, `files` being {its path: its code}."""
+    found = collections.defaultdict(set)
+    for path, code in files.items():
+        code = re.sub(r"\b(?:publisher\w*|publishers|subscribers)\(\s*&?(?:\w+::)*\w+::TOPIC\b", "", code)
+        for kind in re.findall(r"\b(\w+)::TOPIC\b", code):
+            if kind in topic_of:
+                found[topic_of[kind]].add(path)
+    return found
+
+
 def alone_says(said):
     """{program: the topics that it says and no other program does}: only its own word is no second way."""
     return {program: topics - set().union(*(other for name, other in said.items() if name != program)) for program, topics in said.items()}
@@ -162,7 +174,7 @@ def alone_says(said):
 
 def ends(repo, saved):
     """({program: the topics it reads}, {program: those of them that it alone says}, the programs that can't be looked at:
-    they have no crate of their own name), from the code."""
+    they have no crate of their own name, {program: {topic: the files that read it}}), from the code."""
     by = pages()
     manifest = json.loads((repo / "os/deploy/package-binaries.json").read_text())
     homes = by.crates(repo)
@@ -174,9 +186,9 @@ def ends(repo, saved):
     says = lambda program: {t for t in links.of(program, "publish") if program in links.at(t, "publish")[0]}
     # Whoever only names a topic's type may have it from the world: listening is what counts.
     listens = lambda program: {topic for topic, ends in topics.items() if program in ends.get("read", {})}
-    files = lambda folder: [TESTS.sub("", path.read_text()) for path in sorted(folder.rglob("*.rs"))
-                            if "test" not in str(path.relative_to(folder))]
-    whole = lambda folder: "\n".join(files(folder))
+    files = lambda folder: {str(path.relative_to(folder)): TESTS.sub("", path.read_text()) for path in sorted(folder.rglob("*.rs"))
+                            if "test" not in str(path.relative_to(folder))}
+    whole = lambda folder: "\n".join(files(folder).values())
     topic_of = of_types(whole(repo / "os/crates/msgs/src"))
     helpers = {}
     for topic, uses in scan.items():
@@ -184,15 +196,16 @@ def ends(repo, saved):
             found = re.match(r"(crates/([\w-]+)/src/(\w+)\.rs):(\d+)", place)
             for name in helpers_at((repo / "os" / found[1]).read_text(), int(found[4])) if found and found[1] != COMPARES else ():
                 helpers.setdefault((found[2].replace("-", "_"), found[3], name), set()).add(topic)
-    read = {}
+    read, at = {}, {}
     for program in programs:
-        parts = files(homes[program] / "src")
+        by_file = files(homes[program] / "src")
+        parts, at[program] = list(by_file.values()), places(by_file, topic_of)
         code = "\n".join(parts)
         others = {key: found for key, found in helpers.items() if key[0] != homes[program].name.replace("-", "_")}
         read[program] = listens(program) | (by_lists(code, topic_of) | by_own_functions(parts, topic_of)) & set(topics) | by_helpers(code, others)
     alone = alone_says({program: says(program) for program in programs})
     own = {program: read[program] & alone[program] for program in programs}
-    return read, own, [name for name in names if name not in homes]
+    return read, own, [name for name in names if name not in homes], at
 
 
 def listed(text):
@@ -205,7 +218,7 @@ def listed(text):
         if len(parts) != 4 or not all(part.strip() for part in parts):
             why.append(f"inputs.tsv line {number}: program, topic, kind and words, with a tab between them")
         elif parts[2] not in KINDS or parts[2] == "beside" and parts[0] not in MINDS:
-            why.append(f"inputs.tsv line {number}: the kind is open or kept, or beside for {' and '.join(MINDS)}")
+            why.append(f"inputs.tsv line {number}: the kind is open, kept or back, or beside for {' and '.join(MINDS)}")
         elif (parts[0], parts[1]) in rows:
             why.append(f"inputs.tsv line {number}: {parts[0]} has {parts[1]} already")
         else:
@@ -217,17 +230,22 @@ def from_world(topic):
     return topic.startswith("world/")
 
 
-def problems(read, own, rows):
+def problems(read, own, rows, at=None):
     why = []
     for program in sorted(set(read) - {WORLD}):
         for topic in sorted(t for t in read[program] if not from_world(t)):
             kind = rows.get((program, topic), (None,))[0]
             if topic in read[WORLD]:
-                if kind not in ("open", "kept") and topic not in own[program]:
+                if kind not in ("open", "kept", "back") and topic not in own[program]:
                     why.append(f"{program} takes {topic} from its source, and pai-world reads it too: take it from world/state")
             elif kind != "beside" and program in MINDS:
                 why.append(f"{program} takes {topic}, which pai-world doesn't read: say in inputs.tsv where it belongs, as `beside`")
-    for (program, topic), (kind, _) in sorted(rows.items()):
+    for (program, topic), (kind, words) in sorted(rows.items()):
+        readers = (at or {}).get(program, {}).get(topic, ())
+        missing = [path for path in sorted(readers) if f"`{path}`" not in words]
+        if kind == "back" and len(readers) > 1 and missing:
+            why.append(f"inputs.tsv: {program} reads {topic} in {len(readers)} files, and its way back doesn't name {', '.join(missing)}: "
+                       "does the world come first there too?")
         if topic not in read.get(program, ()) or from_world(topic):
             why.append(f"inputs.tsv: {program} doesn't take {topic} any more, so its line can go")
         elif kind != "beside" and topic not in read[WORLD]:
@@ -249,15 +267,16 @@ def page(read, rows, unseen, table):
     for (program, topic), (kind, words) in sorted(rows.items()):
         of[kind][words][program].append(topic)
         count[program, kind] += 1
-    programs = sorted((p for p in read if p != WORLD and read[p]), key=lambda p: (-count[p, "open"], -count[p, "kept"], p))
-    lines = [(f"`{p}`", str(len(read[p])), "yes" if any(map(from_world, read[p])) else "–", str(count[p, "open"]), str(count[p, "kept"]))
+    programs = sorted((p for p in read if p != WORLD and read[p]), key=lambda p: (-count[p, "open"], -count[p, "kept"] - count[p, "back"], p))
+    lines = [(f"`{p}`", str(len(read[p])), "yes" if any(map(from_world, read[p])) else "–", str(count[p, "open"]), str(count[p, "back"]), str(count[p, "kept"]))
              for p in programs]
     whole = lambda kind: str(sum(count[p, kind] for p in programs))
-    lines.append(("**all**", "", "", f"**{whole('open')}**", f"**{whole('kept')}**"))
-    out += table(("Program", "Topics it reads", "Reads the world", "Taken twice, to be mended", "Taken twice on purpose"), lines)
+    lines.append(("**all**", "", "", f"**{whole('open')}**", f"**{whole('back')}**", f"**{whole('kept')}**"))
+    out += table(("Program", "Topics it reads", "Reads the world", "Taken twice, to be mended", "Only as the way back", "Taken twice on purpose"), lines)
     if unseen:
         out += ["Not looked at, as they have no crate of their own name: " + ", ".join(f"`{name}`" for name in unseen) + ".", ""]
     for title, kind, column in (("Taken twice, to be mended", "open", "What becomes of it"),
+                                ("The way back: the world comes first, and this only while it is silent or late", "back", "What comes first"),
                                 ("Taken twice on purpose", "kept", "Why it stays"),
                                 ("Not in `world/state`: what the thinking and the talk take beside it", "beside", "What it is")):
         if of[kind]:
@@ -274,9 +293,9 @@ def main(argv=None):
     ask.add_argument("--scan", type=pathlib.Path, help="no-orphans' --json output for this checkout, to save its 45 s")
     args = ask.parse_args(argv)
     repo = args.repo.resolve()
-    read, own, unseen = ends(repo, args.scan)
+    read, own, unseen, at = ends(repo, args.scan)
     rows, why = listed((repo / LIST).read_text())
-    why += problems(read, own, rows)
+    why += problems(read, own, rows, at)
     if not why:
         text = page(read, rows, unseen, pages().table)
         if not args.check:
@@ -284,7 +303,7 @@ def main(argv=None):
         elif not (repo / PAGE).is_file() or (repo / PAGE).read_text() != text:
             why.append(f"{PAGE} is an old one: run os/tools/program-pages/inputs.py")
     kinds = collections.Counter(kind for kind, _ in rows.values())
-    print("\n".join(why) if why else f"inputs: {len(read)} programs, taken twice {kinds['open']} to be mended and {kinds['kept']} on purpose")
+    print("\n".join(why) if why else f"inputs: {len(read)} programs, taken twice {kinds['open']} to be mended, {kinds['back']} as the way back and {kinds['kept']} on purpose")
     return 1 if why else 0
 
 

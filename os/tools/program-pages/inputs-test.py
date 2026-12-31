@@ -71,7 +71,7 @@ class Inputs(unittest.TestCase):
             (repo / inputs.LIST).write_text("\n".join(LINES))
 
             def run(*more):
-                with (patch.object(inputs, "ends", return_value=(READ, OWN, ["other-unit"])),
+                with (patch.object(inputs, "ends", return_value=(READ, OWN, ["other-unit"], {})),
                       contextlib.redirect_stdout(io.StringIO()) as out):
                     return inputs.main(["--repo", folder, *more]), out.getvalue()
 
@@ -81,7 +81,7 @@ class Inputs(unittest.TestCase):
             text = (repo / inputs.PAGE).read_text()
             self.assertIn("| a stop has to hold | `pai-arm` | `a/stop` |", text)
             self.assertIn("| `pai-thought` | 3 | yes | 1 | 0 |", text)
-            self.assertIn("| **all** |  |  | **1** | **2** |", text)
+            self.assertIn("| **all** |  |  | **1** | **0** | **2** |", text)
             self.assertIn("`other-unit`", text)
             (repo / inputs.PAGE).write_text(text + "by hand\n")
             self.assertIn("is an old one", run("--check")[1])
@@ -203,6 +203,24 @@ fn new() {
 
     def test_a_topic_two_programs_say_is_nobodys_own(self):
         self.assertEqual(inputs.alone_says({"one": {"a/line", "a/mine"}, "two": {"a/line"}}), {"one": {"a/mine"}, "two": set()})
+
+
+class WayBackTest(unittest.TestCase):
+    """One reader goes by the world and the other never did: `hearing/turn` in the talk, 31 December."""
+
+    def test_a_way_back_names_each_file_that_reads_it(self):
+        files = {"judge.rs": "let turns = bus.subscribe(Turn::TOPIC);", "talk.rs": "bus.latest(Turn::TOPIC)",
+                 "says.rs": "bus.publisher_declared(Turn::TOPIC, &Turn::declaration(), NAME)"}
+        at = {"pai-mind": inputs.places(files, {"Turn": "a/turn"})}
+        self.assertEqual(at["pai-mind"], {"a/turn": {"judge.rs", "talk.rs"}})
+        read = {inputs.WORLD: {"a/turn"}, "pai-mind": {"a/turn"}}
+        why = lambda words, kind="back": inputs.problems(read, {"pai-mind": set()}, {("pai-mind", "a/turn"): (kind, words)}, at)
+        self.assertIn("doesn't name talk.rs", why("the judge, `judge.rs`, goes by the world")[0])
+        self.assertEqual(why("both go by the world: `judge.rs`, `talk.rs`"), [])
+        self.assertEqual(why("a stop", "kept"), [])
+        # One file alone needs no name.
+        at["pai-mind"]["a/turn"] = {"judge.rs"}
+        self.assertEqual(why("the judge goes by the world"), [])
 
 
 if __name__ == "__main__":
