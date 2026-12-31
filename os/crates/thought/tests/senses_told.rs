@@ -498,6 +498,10 @@ fn is_a_sense(input: Input) -> Result<(), &'static str> {
         | Input::ForgotOne
         | Input::Verdict
         | Input::CallOpen => Err("what may be taken in, and what is to be let go"),
+        // The part `me` (contract 0.593).
+        Input::Character | Input::Energy | Input::Language | Input::Voice | Input::Place => {
+            Err("who it is, as a person set it")
+        }
         Input::Zone | Input::Meeting | Input::Account | Input::UpdateStatus => {
             Err("what set-up and the app say")
         }
