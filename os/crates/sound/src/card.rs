@@ -335,8 +335,8 @@ mod tests {
         }
     }
 
-    /// With an amplifier to switch: it goes off when nothing has sounded for two seconds, no sample of the words goes to the card in the 80 ms behind
-    /// its switching on, none is lost by that, and two seconds behind the last it is off again.
+    /// With an amplifier to switch: it goes off when nothing has sounded for half a second, no sample of the words goes to the card in the 80 ms behind
+    /// its switching on, none is lost by that, and half a second behind the last it is off again.
     #[test]
     fn no_sample_goes_to_an_amplifier_that_is_off_or_still_wakes() {
         let clock = Arc::new(AtomicU64::new(0));
@@ -400,7 +400,7 @@ mod tests {
             "{on} {begins}"
         );
         assert!(
-            (2 * rate - block..=2 * rate + block).contains(&(off - ends)),
+            (rate / 2 - block..=rate / 2 + block).contains(&(off - ends)),
             "{ends} {off}"
         );
         assert_eq!(
