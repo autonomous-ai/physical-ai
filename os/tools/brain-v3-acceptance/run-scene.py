@@ -327,7 +327,7 @@ SCENES = {
                             run=LOOP + ("--thought-script", SEAM_LOOKS_THOUGHT)),
     "come-back": dict(file="come-back.scene", at="10:00", speed=1, owner="Ana", run=COME_BACK),
     # The same with three skills their owner had turned off on 29751: two went into the thinking, one into another skill.
-    "come-back-off": dict(file="come-back.scene", at="10:00", speed=1, owner="Ana", off=("music-sway", "sit-back", "welcome-back"), run=COME_BACK),
+    "come-back-off": dict(file="come-back.scene", at="10:00", speed=1, owner="Ana", off=("head-pat", "head-pat-wiggle", "music-sway", "watch-you-leave", "welcome-back"), run=COME_BACK),
     "come-back-told": dict(file="come-back-told.scene", at="10:00", speed=1, owner="Ana", run=COME_BACK_TOLD),
     "photo-question": dict(file="photo-question.scene", at="10:00", speed=1, run=PHOTO_QUESTION),
     "who-set-up": dict(file="who-set-up.scene", at="10:00", speed=1, run=WHO_SET_UP),
