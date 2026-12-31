@@ -10,9 +10,9 @@ permissions:
 env:
   COUNT: 4f2f553451b6616646fd995bcdaee826bb6592fe
   TODAY: 56753218098b8579c98eea631c5b5a3e59d8c1ec
-  TRAIN: 45321a118d62e8527c3c394a9fea88975ee8e313
-  TRAIN2: 21b4be94ea7ccb20804ea6e476dba53797a6f18c
-  CARD: ee3b0ebb19ff6a2546bb5033bb27cfedf37fec42
+  TRAIN: 21b4be94ea7ccb20804ea6e476dba53797a6f18c
+  TRAIN2: 09856a3ea3bcf6cf31e6cc93067cd532c0c2f3f0
+  CARD: b9742fafab7d140241febea4ae8fcf33a67bed7a
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -115,7 +115,7 @@ jobs:
           set -euo pipefail
           git fetch -q --depth 1 origin "$CARD" && git worktree add -q "$RUNNER_TEMP/card" "$CARD"
           python3 -B -I os/tools/brain-counts/each-fact-once/each_fact_once.py "$RUNNER_TEMP/made"
-          echo '{"minutes": 60, "kinds": {"a thought": {"n": 1, "letters": 1, "written": 1, "written each": 135, "in the record": true}, "whether a skill fits": {"n": 1, "letters": 1, "written": 1, "written each": 313, "in the record": true}}}' > "$RUNNER_TEMP/hour.json"
+          echo '{"minutes": 60, "kinds": {"a thought": {"n": 1, "letters": 1, "written": 135, "pictures": 0, "written each": 135, "in the record": true}, "whether a skill fits": {"n": 1, "letters": 1, "written": 313, "pictures": 0, "written each": 313, "in the record": true}}}' > "$RUNNER_TEMP/hour.json"
           for which in TODAY TRAIN2; do
             TZ=Asia/Ho_Chi_Minh python3 -B -I "$RUNNER_TEMP/card/os/tools/brain-counts/qwen/lamps_on_a_card.py" --record "$RUNNER_TEMP/of/record-$which/1" --written "$RUNNER_TEMP/hour.json" --bus "$RUNNER_TEMP/made/record.jsonl" --from "2026-12-28 22:30" --to "2026-12-29 00:20"
           done
