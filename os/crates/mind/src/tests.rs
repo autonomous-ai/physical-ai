@@ -4952,7 +4952,7 @@ fn the_talker_is_told_what_the_lamp_said_and_when_until_a_forget() {
     use pai_msgs::{MemoryForgot, RobotOutcome, SaidLine};
     let root = bus_root();
     let bus = pai_bus::Bus::new(root.path()).unwrap();
-    let senses = bus_door::BusSenses::new(bus.clone()).from_the_start();
+    let senses = bus_door::BusSenses::new(bus.clone()).having_heard_all();
     let world = std::cell::RefCell::new(crate::from_world::InTheWorld::on(&bus));
     let tells = || world.borrow_mut().tells();
     assert_eq!(senses.own_lines(), []);

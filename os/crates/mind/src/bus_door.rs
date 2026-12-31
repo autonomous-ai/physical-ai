@@ -770,7 +770,7 @@ impl BusSenses {
 
     /// These senses as though they had begun before anything was said: a test tells of things that are minutes old.
     #[cfg(test)]
-    pub(crate) fn from_the_start(self) -> Self {
+    pub(crate) fn having_heard_all(self) -> Self {
         if let Ok(mut said) = self.said.lock() {
             said.began_us = 0;
         }
