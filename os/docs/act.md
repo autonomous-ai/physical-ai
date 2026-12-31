@@ -479,7 +479,8 @@ before that.
   reports to `pai-cloud` on `reports/request`, being looked at, the
   language and the voice to `pai-setup settings` on `voice/set`, and where work goes to `pai-tasks` on
   `tasks/remote_default`. A language or a voice that wasn't changed is answered with what it still
-  is, from `setup/language` and `setup/voice` (contract 0.226). It
+  is, from `setup/language` and `setup/voice` (contract 0.226); for one build both are held beside `me` of the world
+  (`pai_ipc::world_parts`), and the journal says whether the two ways are the same. It
   takes no turn.
   The part's answer is the asker's.
 - **A note goes to memory at once** (`memory/note`, asked of `pai-memory`

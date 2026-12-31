@@ -119,6 +119,7 @@ impl WorldAsk {
         Writer::new("pai-hear.service", "pai"),
         Writer::new("pai-skills.service", "pai"),
         Writer::new("pai-expression.service", "pai"),
+        Writer::new("pai-act.service", "pai"),
     ];
 }
 
