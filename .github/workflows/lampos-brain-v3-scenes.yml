@@ -56,8 +56,7 @@ jobs:
             sudo timeout -k 10 180 apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2t64
           fi
           ! ldd os/target/release/pai-* 2>/dev/null | grep "not found"
-      - name: play it once and print it
+      - name: play it three times with the lamp's own voice
         run: |
-          python3 -B -I os/tools/brain-v3-acceptance/run-scene.py danger-asked --root "$HOME/.p" --no-build || true
-          cd "$HOME"/.p/rs-*; ls -la; grep -aE '"(act/request|act/progress|mind/moment|mind/decision|voice/say|voice/state|voice/outcome|hearing/turn|hearing/line|robot/outcome)' rec.jsonl | cut -c1-900 || true
-          echo ==== LOGS; grep -rahE 'pai-(mind|thought|act)' --include='*.log' . | cut -c1-400 | tail -150 || true
+          for n in 1 2 3; do python3 -B -I os/tools/brain-v3-acceptance/run-scene.py danger-asked --root "$HOME/.p" --no-build --lamp-speaks && echo "PLAY $n green" || echo "PLAY $n RED"; done
+          for d in "$HOME"/.p/rs-*; do echo "==== $d"; cat "$d/check.log"; grep -aE '"topic":"(act/request|act/progress|mind/decision|voice/saying|robot/outcome)"' "$d/rec.jsonl" | grep -a payload | cut -c1-1500 || true; done
