@@ -1696,6 +1696,87 @@ impl Who {
     }
 }
 
+/// Whose faces were seen since nobody was here, each with every number they had and memory's id: who is known to have been here, whoever may be somebody new, who was in view last, and of
+/// which numbers the eyes have ever said that it is plainly another than one more.
+#[derive(Default)]
+struct Faces {
+    were: Vec<Who>,
+    new: Vec<Who>,
+    last: Who,
+    read: Vec<Value>,
+}
+
+impl Faces {
+    /// Whether somebody in view in `world` has come in the place of one who is gone, and is plainly none of all who were here before: said once of each. The eyes have to have said so of
+    /// everybody of those whom they have read. Two who sit there both and are seen by turns are each unlike the other, and so is one who is back before the eyes know them again.
+    fn another(&mut self, world: &Value) -> bool {
+        let now = Who::of(world);
+        if now == Who::default() {
+            return false;
+        }
+        let entries = || {
+            world["happened"]["entries"]
+                .as_array()
+                .into_iter()
+                .flatten()
+        };
+        let others = |entry: &Value| entry["unlike"].as_array().cloned().unwrap_or_default();
+        for entry in entries().filter(|entry| !others(entry).is_empty()) {
+            for n in others(entry).iter().chain([&entry["face"]["n"]]) {
+                if !self.read.contains(n) {
+                    self.read.push(n.clone());
+                }
+            }
+        }
+        let unlike = |one: &Value, other: &Value| {
+            let says = |a: &Value, b: &Value| {
+                entries().any(|entry| entry["face"]["n"] == *a && others(entry).contains(b))
+            };
+            says(one, other) || says(other, one)
+        };
+        let mut another = false;
+        for who in &now.0 {
+            // By the numbers they had before, too (contract 0.483).
+            let mut people = world["people"].as_array().into_iter().flatten();
+            let was = people.find(|one| !who[0].is_null() && one["face"]["n"] == who[0]);
+            let was = was.and_then(|one| one["face"]["was"].as_array());
+            let is_them = |those: &Who| {
+                let had = |n: &Value| was.is_some_and(|was| was.contains(n));
+                those.has(who) || those.0.iter().any(|one| had(&one[0]))
+            };
+            // The first ones, or more than there were: that is told by itself.
+            let told = self.last == Who::default() || now.0.len() > self.last.0.len();
+            if let Some(those) = self.were.iter_mut().find(|those| is_them(those)) {
+                those.join(Who(vec![who.clone()]));
+                self.new.retain(|those| !is_them(those));
+                continue;
+            }
+            let at = self.new.iter().position(is_them);
+            let mut those = at.map_or_else(Who::default, |at| self.new.remove(at));
+            those.join(Who(vec![who.clone()]));
+            let is_none_of = |other: &Who| {
+                (other.0.iter()).any(|other| those.0.iter().any(|one| unlike(&one[0], &other[0])))
+            };
+            let gone = || {
+                let away = |other: &&Who| !other.0.iter().any(|one| now.has(one));
+                self.were.iter().chain(&self.new).filter(away)
+            };
+            let is_read = |other: &&Who| other.0.iter().any(|one| self.read.contains(&one[0]));
+            let is_another = gone().any(is_none_of) && gone().filter(is_read).all(is_none_of);
+            another |= !told && is_another;
+            match told || is_another {
+                true => self.were.push(those),
+                false => self.new.push(those),
+            }
+        }
+        keep_newest(&mut self.were, MOST_KEPT);
+        keep_newest(&mut self.new, MOST_KEPT);
+        keep_newest(&mut self.read, 4 * MOST_KEPT);
+        self.last = now;
+        another
+    }
+}
+
 /// The bytes' size only: a picture is never printed.
 impl std::fmt::Debug for Frame {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -2618,8 +2699,8 @@ pub struct Stream {
     /// Most people seen together at a thought or a face arrival during this stay. Tracks and visits can change when a head turns.
     /// And when as many were last in view ([`TOGETHER_US`]).
     most_together: (usize, u64),
-    /// Whose faces were in view last, and those before them whom they may have followed ([`Self::another_has_come`]).
-    faces: (Who, Who),
+    /// Whose faces were seen since nobody was here ([`Self::another_has_come`]).
+    faces: Faces,
     /// Since when more are on the list of who had turned to it than were seen together ([`Self::still_together`]).
     told_too_many_us: Option<u64>,
     /// What a face did that hasn't, when it came in and as it was told: it is told, and is no news to the skill question.
@@ -3015,7 +3096,7 @@ impl Stream {
             came: Vec::new(),
             stay: std::collections::BTreeMap::new(),
             most_together: (0, 0),
-            faces: (Who::default(), Who::default()),
+            faces: Faces::default(),
             told_too_many_us: None,
             across: Vec::new(),
             slight: Vec::new(),
@@ -3485,7 +3566,7 @@ impl Stream {
         self.came_since.clear();
         self.turned_told.clear();
         self.most_together = (0, 0);
-        self.faces = (Who::default(), Who::default());
+        self.faces = Faces::default();
         self.views.forget();
         self.last_aware = None;
         self.last_people = None;
@@ -5827,29 +5908,17 @@ impl Stream {
         more && before > 0
     }
 
-    /// Whether somebody has come in the place of somebody who has gone, by the eyes' own word that it is plainly another face. It is once so for each. For a minute and more behind whoever left the
-    /// world still has somebody here, so whoever comes then has not `arrived`; nor are there more of them than before: of 22 who came so on film none began a thought (Radio on #13270,
-    /// 31 December). A face lost and found is no such thing, and one of whom the eyes can't say it isn't taken for one.
+    /// Whether somebody has come in the place of somebody who has gone, by the eyes' own word that it is plainly another face, and none of those who were here before. It is once so for each. For a
+    /// minute and more behind whoever left the world still has somebody here, so whoever comes then has not `arrived`; nor are there more of them than before: of 22 who came so on film none
+    /// began a thought (Radio on #13270, 31 December). A face lost and found is no such thing, nor are two who sit there both and are seen by turns; and one of whom the eyes can't say it isn't
+    /// taken for one.
     fn another_has_come(&mut self, view: &View) -> bool {
         if view.nobody_here {
             // Whoever comes now arrives.
-            self.faces = (Who::default(), Who::default());
+            self.faces = Faces::default();
             return false;
         }
-        let now = Who::of(&view.world);
-        let (last, before) = &mut self.faces;
-        if now == Who::default() {
-            return false;
-        }
-        if last.gave_way_to(&now) {
-            before.clone_from(last);
-        }
-        last.clone_from(&now);
-        let another = before.gave_way_plainly_to(&now, &view.world);
-        if another {
-            *before = Who::default();
-        }
-        another
+        self.faces.another(&view.world)
     }
 
     /// As many as before are in view still, or it has been fewer for so long that the others have left.
