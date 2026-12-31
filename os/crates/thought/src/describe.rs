@@ -683,6 +683,8 @@ pub struct Describer {
     newest: Option<Frame>,
     /// The look just asked, when its pictures were taken, and whether it was for a face that had turned, until it is written into the day's record ([`Self::newly_asked`]).
     asked: Option<(Ask, Vec<u64>, bool)>,
+    /// What was another in it than at the last look there ([`Self::what_differs`]).
+    differed: Vec<String>,
     /// The look just asked has no older picture of its place beside it: when its picture was taken, and how the lamp stood ([`Self::meets_a_place`]); and the same once it is written down.
     meets: Option<(u64, Option<Pose>)>,
     met: Option<(u64, Option<Pose>)>,
@@ -724,6 +726,7 @@ impl Describer {
             held: None,
             newest: None,
             asked: None,
+            differed: Vec::new(),
             meets: None,
             met: None,
             hurt: None,
@@ -894,6 +897,10 @@ impl Describer {
             .chain([frame.at_us])
             .collect();
         self.asked = Some((ask.clone(), pictures, turned));
+        self.differed = match turned {
+            true => Vec::new(),
+            false => self.what_differs(frame),
+        };
         if turned {
             self.wished_us = None;
         }
@@ -1006,10 +1013,39 @@ impl Describer {
         true
     }
 
+    /// What makes the newest picture another than the one last asked of at that place, for the day's record alone, so that a "changed: no" can be laid to its cause: how many of 100 cells and which, by row
+    /// and column, whether the lamp's own light was another, or moves, and whether its head has rolled. Numbers of the picture, and nothing of what is in it.
+    fn what_differs(&self, frame: &Frame) -> Vec<String> {
+        /// So many say where it is; of a picture that is another all over the number is enough.
+        const CELLS: usize = 8;
+        let mut places = self.places.iter().rev();
+        let place = places.find(|place| same_place(place.frame.pose, frame.pose));
+        let both =
+            place.and_then(|place| Some((place, self.views.newest()?, place.answered.as_ref()?)));
+        let Some((place, newest, answered)) = both else {
+            return Vec::new();
+        };
+        let cells = newest.others(answered);
+        let which = cells.iter().take(CELLS);
+        let mut told = vec![format!("differs {}", newest.differs(answered))];
+        told.extend(which.map(|(row, column)| format!("cell {row},{column}")));
+        let lit = !self.shines.is_as(&place.lit);
+        let stood = place.stood.and(frame.pose).is_some();
+        let rolled = stood && crate::both::has_rolled(place.stood, frame.pose);
+        told.extend(lit.then(|| "own light".to_owned()));
+        told.extend(rolled.then(|| "head rolled".to_owned()));
+        told
+    }
+
     /// The look it has just asked its model for, once, for the day's record: with a thought only when it is needed, the looks are what else says what
     /// really happened (the PM on #13196, 30 December).
     pub fn newly_asked(&mut self) -> Option<(Ask, Vec<u64>, bool)> {
         self.asked.take()
+    }
+
+    /// Why that look was asked: what was another in its picture.
+    pub fn differed(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.differed)
     }
 
     /// Where the answer to that is written down too.
@@ -3636,13 +3672,16 @@ mod tests {
             .marked("r1")
             .recorded(hand, "qwen");
         for (n, at_us) in [(1, S), (2, 40 * S)] {
-            describer.show(&frame(at_us, n as u8), at_us, at_us / 1_000);
+            // A cup is put down in between.
+            describer.show(&desk(at_us, 0, n == 2, None), at_us, at_us / 1_000);
             let (ask, pictures, turned) = describer.newly_asked().unwrap();
             assert!(describer.newly_asked().is_none());
+            let differed = describer.differed();
             describer.is_recorded(stream.look_asked(
                 n,
                 &ask,
                 (pictures, turned),
+                &differed,
                 &View::default(),
                 at_us,
             ));
@@ -3657,6 +3696,20 @@ mod tests {
         let (asked, answered) = (of("asked"), of("answered"));
         assert_eq!((asked.len(), answered.len()), (2, 2), "{rows:?}");
         assert_eq!(asked[1].facts["pictures"], json!([S, 40 * S]));
+        // The first had nothing to be another than.
+        assert_eq!(asked[0].facts["events"], json!([]));
+        let events: Vec<&str> = (asked[1].facts["events"].as_array().unwrap().iter())
+            .filter_map(Value::as_str)
+            .collect();
+        // The cup, and nothing beside it.
+        let cup = [
+            "differs 3",
+            "cell 9,2",
+            "cell 9,3",
+            "cell 10,2",
+            "cell 10,3",
+        ];
+        assert_eq!(events, cup);
         assert_eq!(
             (&asked[0].facts["cause"], &asked[0].facts["new"]),
             (&json!("look"), &json!("never seen"))

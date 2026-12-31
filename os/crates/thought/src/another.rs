@@ -61,14 +61,19 @@ impl Grey {
 
     /// How many of 100 cells show something else in the two; any at all is 1 at least.
     pub fn differs(&self, other: &Self) -> usize {
+        let cells = |most: usize| (0..most).step_by(CELL).count();
+        (self.others(other).len() * 100).div_ceil(cells(HIGH) * cells(WIDE))
+    }
+
+    /// Which cells those are, each by its row and its column, from the top left.
+    pub(crate) fn others(&self, other: &Self) -> Vec<(usize, usize)> {
         let shift = self.lies_on(other);
         let cells = |most: usize| (0..most).step_by(CELL);
-        let all = cells(HIGH).count() * cells(WIDE).count();
-        let others = cells(HIGH)
+        cells(HIGH)
             .flat_map(|top| cells(WIDE).map(move |left| (top, left)))
             .filter(|(top, left)| self.is_other_in(other, shift, *top, *left))
-            .count();
-        (others * 100).div_ceil(all)
+            .map(|(top, left)| (top / CELL, left / CELL))
+            .collect()
     }
 
     /// Where what lies `at` in the picture `was` is in this one, each a part of the picture. None where the two show something else there or right

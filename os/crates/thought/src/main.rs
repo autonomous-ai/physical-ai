@@ -1808,7 +1808,8 @@ fn run(args: Args) -> Result<(), String> {
                         }
                         if let Some((ask, pictures, turned)) = describer.newly_asked() {
                             looks += 1;
-                            describer.is_recorded(stream.look_asked(looks, &ask, (pictures, turned), &view, now));
+                            let differed = describer.differed();
+                            describer.is_recorded(stream.look_asked(looks, &ask, (pictures, turned), &differed, &view, now));
                         }
                     }
                     // Its answer is kept nowhere but in the day's record, so it needs no day of its own.
