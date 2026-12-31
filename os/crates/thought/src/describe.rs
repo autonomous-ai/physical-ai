@@ -1165,8 +1165,7 @@ impl Describer {
         let first = says_near.map(|near| (frame.at_us, near));
         let sure = again_near.is_none() && self.anybody_since(since_us);
         // The desk is seen from each way the head stands. Seen empty from one before somebody sat down, it was so no more as the head comes back to that: they sat down once, not once for each.
-        let seen_since =
-            (self.near).is_some_and(|near| near.somebody && near.at_us >= was_near_us);
+        let seen_since = (self.near).is_some_and(|near| near.somebody && near.at_us >= was_near_us);
         let was_empty = match was_near {
             Near::Nobody => !seen_since,
             Near::Maybe { was_empty } => was_empty,
