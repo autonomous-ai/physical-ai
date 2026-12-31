@@ -742,6 +742,12 @@ impl Seat {
                 begun
             });
         }
+        // Tiredness, desk work and celebrating only while the opt-in is on: otherwise what was
+        // seen is forgotten, of a sitting set aside too.
+        if !now.inputs.opted_in {
+            let aside = self.aside.iter_mut().map(|(.., sitting)| sitting);
+            (self.sitting.iter_mut().chain(aside)).for_each(Sitting::forget_more);
+        }
         plan
     }
 }
