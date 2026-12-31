@@ -3,7 +3,7 @@
 lamp and the old one that somebody is, had they gone? No model.
 
     cargo build --release --locked -p pai-world      (from os/, once at each commit; keep both programs)
-    python3 -B -I whose_stay.py OLD NEW --day YYYY-MM-DD --from HH:MM --to HH:MM REC...
+    python3 -B -I whose_stay.py OLD NEW --day YYYY-MM-DD --from HH:MM --to HH:MM [--list LIST] REC...
     python3 -B -I whose_stay.py --test [OLD NEW]
 
 REC: `pai-bus record-all`, plain, .gz or .xz, in the order it was recorded, every topic `pai-world` reads. Each stretch where the two differ so is one row. Who had been near the lamp in the stay the new world ended is
@@ -12,9 +12,11 @@ told by the eyes' own numbers (`people[].face`), tied together over the whole re
 - *back near within two minutes:* they may have sat there unseen, or gone and come back. Shown, not judged
 - *gone:* none of them is seen in it
 - *nobody had been near:* it was a voice, a hand or a look. Not judged
-Beside it: how often each says that somebody comes, and what that is for whoever sits down in such a stretch.
+LIST: when somebody sat there, by whoever read that stretch, as in `../whose-sitting/who_sat_there.py`: `08:31:10 08:44:52 A` a line. With it each world's own "nobody is there any more" is held against it.
+Beside it, for the bar on height: how long the face of one who had come was between LOW and NEAR of the picture tall, too far off to be near by the eyes and to be told by a print. And how often each says that somebody comes, and what that is for whoever sits down in such a stretch.
 
-**Bar, set on 31 December before any record:** of ten judged or more (wrong and gone) at most one in ten is wrong. Fewer than ten say nothing. A record from before contract 0.580 has no look of the lamp's own in it, so there an
+**Bars, Stage's as owner of `pai-world`, set on 31 December before any record:** none of those who sat there is told as gone who wasn't before, so 0 wrong, of ten judged or more (wrong and gone); fewer than ten say nothing. And with a
+list, no more leavings told while somebody sat there than by the old world. A record from before contract 0.580 has no look of the lamp's own in it, so there an
 arm at the keyboard holds nobody, and the new world ends more stays than it would today.
 The files made here lie in a folder that only this user can open, and are deleted at the end. Counts alone are printed: no clock time, no number of a face, no words.
 """
@@ -23,6 +25,7 @@ import argparse, base64, collections, datetime, gzip, json, lzma, pathlib, re, s
 ICT = datetime.timezone(datetime.timedelta(hours=7))
 NAMED, WHEN = re.compile(r'"topic": ?"([^"\\]+)"'), re.compile(r'"at_unix_ms": ?(\d+)')
 LARGE = ("camera/", "mic/", "mic2/")            # nothing of the world's
+LOW, NEAR = 0.05, 0.10                          # `SOMEONE_TALL` is the upper one
 SOON_US, HOLE_US = 120_000_000, 5_000_000       # `world/state` is said each second
 WRONG, BACK, GONE, NOBODY = "**wrong, still in view**", "back near within two minutes, not judged", "gone", "nobody had been near, not judged"
 
@@ -52,7 +55,7 @@ def within(paths, start, end, out):
 
 
 def world(program, recording, folder):
-    """(at, somebody is here, [(number, those it was, near)]) for each moment."""
+    """(at, somebody is here, [(number, those it was, near)], [(number, passing id)]) for each moment."""
     said = pathlib.Path(folder) / "said"
     with open(said, "w") as out:
         run = subprocess.run([program, "replay", str(recording)], stdout=out, stderr=subprocess.PIPE, text=True)
@@ -65,7 +68,8 @@ def world(program, recording, folder):
                 continue
             state = one["replayed"]
             faces = [(p["face"]["n"], p["face"].get("was") or [], bool(p.get("near"))) for p in state.get("people") or [] if p.get("face")]
-            moments.append((one["at_us"], bool((state.get("here") or {}).get("someone")), faces))
+            ids = [(p["face"]["n"], name) for p in state.get("people") or [] if p.get("face") for name in p.get("ids") or []]
+            moments.append((one["at_us"], bool((state.get("here") or {}).get("someone")), faces, ids))
     said.unlink()
     return moments, run.stderr.strip()
 
@@ -113,30 +117,76 @@ def judge(old, new):
     return out
 
 
+def further_off(new, tall):
+    """Of the moments in which one who had come is in view: how many, and in how many of these their tallest face is between LOW and NEAR."""
+    top, theirs, seen, low = one_each(new), set(), 0, 0
+    for (_, someone, faces), heights in zip(new, tall):
+        if not someone:
+            theirs = set()
+            continue
+        theirs |= {top(n) for n, _, near in faces if near}
+        mine = [heights[n] for n, *_ in faces if top(n) in theirs and n in heights]
+        if mine:
+            seen, low = seen + 1, low + (LOW <= max(mine) < NEAR)
+    return seen, low
+
+
+def wrongly_left(moments, sat):
+    """How often it says that nobody is there any more, and how often of these somebody sat there by the list."""
+    left = [now[0] for was, now in zip(moments, moments[1:]) if was[1] and not now[1]]
+    return len(left), sum(any(start <= at < end for start, end in sat) for at in left)
+
+
 def came(moments):
     return sum(now[1] and not was[1] for was, now in zip(moments, moments[1:]))
 
 
-def show(old, new):
+def show(old, new, tall=None, sat=None):
     found = judge(old, new)
     kinds = collections.Counter(kind for kind, *_ in found)
     lasted = sorted(length for _, length, _ in found)
     hours = (new[-1][0] - new[0][0]) / 3_600_000_000
     judged = kinds[WRONG] + kinds[GONE]
-    word = "SAYS NOTHING, fewer than ten judged" if judged < 10 else "held" if kinds[WRONG] * 10 <= judged else "MISSED"
+    word = "SAYS NOTHING, fewer than ten judged" if judged < 10 else "MISSED" if kinds[WRONG] else "held"
     empty = lambda moments: 100 * sum(not one[1] for one in moments) / len(moments)
+    more = []
+    if tall:
+        seen, low = further_off(new, tall)
+        more = ["", f"One who had come was in view in {seen} moments; their face {LOW:.2f} to {NEAR:.2f} tall in {low}, {100 * low / max(seen, 1):.0f} of 100"]
+    if sat:
+        (told, wrong), (tells, wrongs) = wrongly_left(old, sat), wrongly_left(new, sat)
+        more += ["", "| by the list | the old world | the new |", "|---|---:|---:|", f"| told as gone | {told} | {tells} |", f"| **somebody sat there** | **{wrong}** | **{wrongs}** |", "", f"**No more than before: {'held' if wrongs <= wrong else 'MISSED'}**"]
     return "\n".join([f"| {hours:.1f} hours, {len(new)} moments | the old world | the new |", "|---|---:|---:|", f"| somebody comes | {came(old)} | {came(new)} |",
                       f"| nobody at the lamp, of 100 moments | {empty(old):.0f} | {empty(new):.0f} |", "", f"| the new alone says nobody is there | {len(found)} |", "|---|---:|",
                       *(f"| {kind} | {kinds[kind]} |" for kind in (WRONG, GONE, BACK, NOBODY)),
                       f"| s, the middle · the longest | {f'{lasted[len(lasted) // 2] / 1e6:.0f} · {lasted[-1] / 1e6:.0f}' if lasted else '–'} |",
-                      f"| somebody came into one of them, and the old world told of nobody | {sum(n > 0 for *_, n in found)} |", "", f"**{kinds[WRONG]} of {judged} wrong, bar 1 in 10: {word}**"])
+                      f"| somebody came into one of them, and the old world told of nobody | {sum(n > 0 for *_, n in found)} |", "", f"**{kinds[WRONG]} of {judged} wrong, bar 0: {word}**", *more])
 
 
-def count(old, new, recording, folder):
+def heights(recording, moments):
+    """For each moment how tall each face was at the newest look before it, by its number."""
+    looks = []
+    with open(recording) as lines:
+        for line in lines:
+            if '"humans/faces/tracked"' in line[:800] and "payload_b64" in line:
+                one = json.loads(line)
+                faces = json.loads(base64.b64decode(one["payload_b64"])).get("faces") or []
+                looks.append((one["header"]["at_us"], {str(face["id"]): face["ymax"] - face["ymin"] for face in faces}))
+    out, at = [], -1
+    for when, _, faces, ids in moments:
+        while at + 1 < len(looks) and looks[at + 1][0] <= when:
+            at += 1
+        seen = looks[at][1] if at >= 0 else {}
+        out.append({n: seen[one] for n, one in ids if one in seen})
+    return out
+
+
+def count(old, new, recording, folder, sat=None):
     (was, _), (now, said) = world(old, recording, folder), world(new, recording, folder)
     if not now:
         sys.exit("NOTHING READ: no world/state in that stretch")
-    return show(was, now) + "\n\n" + said.split("; ", 1)[-1]
+    tall = heights(recording, now)
+    return show([one[:3] for one in was], [one[:3] for one in now], tall, sat) + "\n\n" + said.split("; ", 1)[-1]
 
 
 def made_up(seconds, faces):
@@ -179,6 +229,10 @@ def test(programs):
     # Where both say it, there's nothing to judge, and ten are wanted.
     assert judge(told(99, sits, comes(20)), told(99, sits, comes(20))) == []
     assert show(told(99, always, comes(20)), told(99, sits, comes(20))).endswith("SAYS NOTHING, fewer than ten judged**")
+    # Nine of ten moments they lean back; and one leaving while they sat there.
+    leans = told(100, always, lambda s: [(1, [], s < 10)])
+    assert further_off(leans, [{1: 0.3 if s < 10 else 0.09} for s in range(100)]) == (100, 90)
+    assert wrongly_left(told(99, lambda s: s % 40 < 20, comes(20)), [(0, 30 * second)]) == (2 + 0, 1)
     if programs:
         with tempfile.TemporaryDirectory(prefix="whose-stay-") as folder:
             # Once in five minutes somebody turns round to it for ten seconds, and always another one is across the room.
@@ -195,6 +249,7 @@ def main():
     parser.add_argument("files", nargs="*")
     for name in ("day", "from", "to"):
         parser.add_argument("--" + name, dest=name + "_")
+    parser.add_argument("--list")
     parser.add_argument("--test", action="store_true")
     args = parser.parse_args()
     if args.test:
@@ -209,7 +264,15 @@ def main():
         recording = pathlib.Path(folder) / "rec.jsonl"
         with open(recording, "w") as out:
             within(records, start, end, out)
-        print(count(old, new, recording, folder))
+        sat = None
+        if args.list:
+            # The list has the wall clock, the moments the lamp's own.
+            head = next(one["header"] for one in map(json.loads, open(recording)) if one.get("header", {}).get("at_us") and one["header"].get("at_unix_ms"))
+            ahead = head["at_unix_ms"] * 1000 - head["at_us"]
+            clock = lambda text: int(datetime.datetime.fromisoformat(f"{args.day_}T{text}").replace(tzinfo=ICT).timestamp() * 1_000_000) - ahead  # noqa: E731
+            rows = [line.split("#")[0].split() for line in pathlib.Path(args.list).read_text().splitlines()]
+            sat = [(clock(row[0]), clock(row[1])) for row in rows if row] or sys.exit("The list is empty.")
+        print(count(old, new, recording, folder, sat))
 
 
 if __name__ == "__main__":
