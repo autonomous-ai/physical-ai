@@ -11557,6 +11557,42 @@ fn a_new_start_goes_on_where_nothing_was_forgotten() {
     }
 }
 
+/// Somebody came to the lamp and sits further off since. It is ended and begun anew, and a minute later they are there still, and would be with no new start.
+/// Somebody who had only been across the room hasn't come by it either.
+#[test]
+fn whoever_had_come_to_it_is_still_there_long_after_a_new_start() {
+    let looks = |run: &mut Replay, from_s: u64, to_s: u64, tall: f64| {
+        for s in from_s..to_s {
+            let at = T0 + s * S;
+            let mut face = face_json("f1", 0.3, true, None);
+            face["ymax"] = json!(face["ymin"].as_f64().unwrap() + tall);
+            run.feed(Input::Faces, "eyes", at, json!({ "faces": [face] }));
+            run.feed(
+                Input::Presence,
+                "eyes",
+                at,
+                json!({"someone": true, "nobody_s": 0}),
+            );
+            run.world.view(at, false);
+        }
+        assert_eq!(run.counts.unreadable, 0);
+        let at = T0 + (to_s - 1) * S;
+        run.world.view(at, false)
+    };
+    let far = pai_msgs::SOMEONE_TALL as f64 / 2.0;
+    let near = pai_msgs::SOMEONE_TALL as f64 * 1.5;
+    for came in [true, false] {
+        let mut run = Replay::new();
+        looks(&mut run, 0, 3, if came { near } else { far });
+        let left = looks(&mut run, 3, 20, far);
+        assert_eq!(left.here.unwrap().someone, came);
+        let mut anew = Replay::new();
+        anew.world.takes_up(left, None, T0 + 22 * S);
+        let long_after = looks(&mut anew, 22, 200, far);
+        assert_eq!(long_after.here.unwrap().someone, came, "came: {came}");
+    }
+}
+
 /// Something was forgotten while it was gone, and it begins without being sure of what it had; then it's ended once more. The time that stands as `forgot_us`
 /// since is that of its start and no forget's, and a look's find names the forget by memory's own time, from before that: it has to be in the list.
 #[test]

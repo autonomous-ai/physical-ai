@@ -2666,6 +2666,10 @@ impl World {
         self.grown.unseen_since = here.unseen_since_us.filter(|_| here.someone);
         self.grown.left_us = here.last_sign_us.filter(|_| !here.someone);
         self.seen_empty = here.seen_empty;
+        // Whoever was there by sight had come to the lamp, and needn't come once more: they sit where they sat. Not so where the stay rested on its own look,
+        // or on a voice or a hand with nobody in view: who is seen next has yet to come.
+        let unseen = here.unseen_since_us.is_some() && here.heard_us.or(here.felt_us).is_some();
+        self.came_to_it = here.someone && here.looked_us.is_none() && !unseen;
         if let Some(heard_us) = here.heard_us.or(here.last_heard_us) {
             self.unseen_here = Some(crate::here::Unseen::heard(None, heard_us));
         }
