@@ -53,7 +53,8 @@ impl Steps {
 
     /// `hearing/line`, as the hearing said it. It says some again until they are had: the same once more is no step.
     pub fn line(&mut self, line: &HearingLine, at_us: u64, boot: &str) {
-        if at_us <= self.forgot_us || self.is_forgotten(line, at_us) {
+        // Asked first: that a line was over by the forget is to be known also where that is read behind it.
+        if self.is_forgotten(line, at_us) || at_us <= self.forgot_us {
             return;
         }
         if still(&mut self.lines, line, at_us, boot) {
@@ -332,11 +333,17 @@ mod tests {
             ..line(words, None)
         };
         steps.line(&of("l-1", true, "I met Ann"), 2 * S, "ear-1");
-        steps.line(&of("l-2", false, "And"), 3 * S, "ear-1");
+        // Long pushed out by newer steps.
+        for word in 0..2 * WorldSteps::MOST {
+            steps.line(&of("l-2", false, &format!("And {word}")), 3 * S, "ear-1");
+        }
         steps.forget(3 * S);
         for at_us in [4 * S, 5 * S] {
             steps.line(&of("l-1", true, "I met Anne"), at_us, "ear-1");
         }
+        // Told before the forget and read behind it.
+        steps.line(&of("l-0", true, "Ann"), 2 * S, "ear-1");
+        steps.line(&of("l-0", true, "And Ann"), 5 * S, "ear-1");
         assert!(steps.at(5 * S).lines.is_empty());
         steps.line(&of("l-2", true, "And now?"), 5 * S, "ear-1");
         steps.line(&of("l-2", true, "And how?"), 6 * S, "ear-1");
