@@ -1816,6 +1816,10 @@ pub fn serve(
                 ear.ready();
             } else {
                 ear.shut();
+                // Behind a mute or the slide no word waits here for a world that is gone. Put to sleep it is by words the world has to know of.
+                if !slept {
+                    ear.untaken.shut();
+                }
             }
         }
         ear.services.door.look(open);
