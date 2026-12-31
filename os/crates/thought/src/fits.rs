@@ -9,10 +9,12 @@ use pai_mind::model::{Ask, Model};
 use serde_json::json;
 use std::sync::Arc;
 
-/// What it is asked, SKILLS being their list.
+/// What it is asked, SKILLS being their list: all before [`LIST`] opens the question, and the list itself goes behind the moment.
 const PROMPT: &str = include_str!("../../../deploy/robots/lamp/thought/fits.md");
 /// What it is asked next, of a skill with several steps: SKILL and STEPS.
 const STEP: &str = include_str!("../../../deploy/robots/lamp/thought/fits-step.md");
+/// Where the list begins in [`PROMPT`].
+const LIST: &str = "\n\nYour skills:\n";
 /// Its answer when no skill fits.
 const NONE: &str = "none";
 
@@ -236,13 +238,18 @@ fn part((what, went): &(pai_msgs::DidWhat, pai_msgs::Went)) -> String {
     format!("{name} {end}")
 }
 
-/// What the model is told before the moment: the skills, each with how long ago it was `last` done, or how
-/// what its file asks for stands `now`, then `page`, what memory gives of the day.
-pub fn opening(
+/// What the model is told before the day: the job, then `page`, what memory gives of the day. **Nothing here changes with the moment:** a model's server skips what
+/// is the same from the first letter on as in the question before, and with the skills in front the whole day was read anew in 74 of 159 (31 December, #13331).
+pub fn opening(page: &str) -> String {
+    let (job, _) = PROMPT.split_once(LIST).unwrap_or((PROMPT, ""));
+    with_page(job.trim(), page)
+}
+
+/// The skills it may name now, behind the moment, as they change with it: each with how long ago it was `last` done, or how what its file asks for stands `now`.
+pub fn on_offer(
     skills: &[Skill],
     last: impl Fn(&Skill) -> Option<String>,
     now: impl Fn(&Skill) -> Option<String>,
-    page: &str,
 ) -> String {
     let told = |skill: &Skill| match last(skill) {
         Some(ago) if skill.page => format!(
@@ -282,7 +289,7 @@ pub fn opening(
             None => told,
         })
         .collect();
-    with_page(&PROMPT.trim().replace("SKILLS", &list.join("\n")), page)
+    format!("{}{}\n", LIST.trim_start(), list.join("\n"))
 }
 
 /// Those of its kinds that a fact of the world tells of and that are offered, as that fact holds ([`Skill::as_it_is`]): "air.feel
@@ -360,16 +367,17 @@ pub(crate) struct Pick {
 }
 
 impl Fitting {
+    /// `told` is the day, the facts and behind them the skills; `moment` the same without the skills, for the question about the step.
     pub fn ask(
         model: &Arc<dyn Model>,
-        opening: &str,
         page: &str,
+        told: &str,
         moment: String,
         public: String,
         n: u64,
         offered: Vec<String>,
     ) -> (Self, Ask) {
-        let ask = asked(opening, &moment);
+        let ask = asked(&opening(page), told);
         let asking = Self {
             n,
             moment,
@@ -576,7 +584,7 @@ mod tests {
         let offered: Vec<Skill> = (skills(&reply).iter())
             .filter_map(|skill| skill.as_it_is(&world))
             .collect();
-        let told = opening(&offered, |_| Some("2 h ago".into()), |_| None, "");
+        let told = on_offer(&offered, |_| Some("2 h ago".into()), |_| None);
         assert!(
             told.contains("- stuffy-air: The air is stuffy or dusty. You last did it 2 h ago. Now: air.feel says stuffy (met).\n"),
             "{told}"
@@ -632,7 +640,7 @@ mod tests {
             "did_ms": 42, "did_parts": [["spoke","did"],["moved","cut"]]
         }]});
         let skills = skills(&listed);
-        let told = opening(&skills, |_| Some("3 min ago".into()), |_| None, "");
+        let told = on_offer(&skills, |_| Some("3 min ago".into()), |_| None);
         assert!(
             told.contains("Last run 3 min ago, speech completed, movement was stopped."),
             "{told}"
@@ -643,6 +651,7 @@ mod tests {
     #[test]
     fn each_question_names_its_place_once() {
         assert_eq!(PROMPT.matches("SKILLS").count(), 1);
+        assert!(PROMPT.trim().ends_with(&format!("{LIST}SKILLS")));
         assert_eq!(STEP.matches("SKILL").count(), 1);
         assert_eq!(STEP.matches("STEPS").count(), 1);
     }
@@ -666,21 +675,21 @@ mod tests {
         assert_eq!(skills[1].steps, ["neck", "trunk"]);
         assert!(skills[2].page && !skills[0].page);
         let last = |skill: &Skill| (skill.name != "posture").then(|| "17 min ago".to_owned());
-        let told = opening(
-            &skills,
-            last,
-            |_| None,
-            "What they asked of you:\n1. No water.",
-        );
-        assert!(told.contains(
-            "\n- sip-of-water: A hint to drink. You last did it 17 min ago.\n- posture: They sit badly.\n"
+        let told = on_offer(&skills, last, |_| None);
+        assert!(told.starts_with(
+            "Your skills:\n- sip-of-water: A hint to drink. You last did it 17 min ago.\n- posture: They sit badly.\n"
         ));
         assert!(told.contains("Once a morning. You last asked to start it 17 min ago."));
-        let without_page = opening(&skills, last, |_| None, "");
+    }
+
+    /// What opens the question is the same whatever is on offer: only the page of memory changes it.
+    #[test]
+    fn no_skill_stands_before_the_day() {
+        let page = "What they asked of you:\n1. No water.";
+        let without_page = opening("");
         assert!(without_page.contains("or with: none"));
-        assert_eq!(
-            told,
-            format!("{without_page}\n\nWhat they asked of you:\n1. No water.")
-        );
+        assert!(without_page.contains("these are your skills, each with what it is for"));
+        assert!(!without_page.contains("SKILLS") && !without_page.contains("Your skills:"));
+        assert_eq!(opening(page), format!("{without_page}\n\n{page}"));
     }
 }
