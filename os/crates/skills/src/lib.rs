@@ -44,6 +44,7 @@ pub mod clock;
 pub mod core_agent;
 pub mod daily;
 pub mod did;
+pub mod facts;
 pub mod gate;
 pub mod glow;
 pub mod grants;
@@ -932,26 +933,32 @@ pub const TASK_NOT_RUN: &str = "I didn't start it, so nothing is running. Say so
 /// `body/limits` that it does not stand this run (`stands`), which drops
 /// every gesture. Unknown (no fresh health, no limits) is not down.
 pub fn body_down(health: Option<&pai_msgs::Health>, stands: Option<bool>) -> Option<String> {
-    use pai_msgs::Level;
     if let Some(health) = health {
         if health.missing.iter().any(|part| part == "body") {
-            return Some("my body has not started.".into());
+            return Some(BODY_NOT_STARTED.into());
         }
-        if let Some(body) = health.items.iter().find(|item| item.name == "body") {
-            match body.level {
-                // A body stopped on purpose (`pai-health`'s "stopped; down
-                // for N s", #8640) is said as a person would.
-                Level::Error if body.message.starts_with("stopped") => {
-                    return Some("my body has stopped.".into());
-                }
-                Level::Error if !body.message.is_empty() => return Some(body.message.clone()),
-                Level::Error => return Some("my body has stopped.".into()),
-                Level::Stale => return Some("my body is not running.".into()),
-                Level::Ok | Level::Warn => {}
-            }
+        if let Some(body) = health.items.iter().find(|item| item.name == "body")
+            && let Some(why) = body_unwell(body.level, &body.message)
+        {
+            return Some(why);
         }
     }
     (stands == Some(false)).then(|| "my arm can't stand this time.".into())
+}
+
+const BODY_NOT_STARTED: &str = "my body has not started.";
+
+/// The same of what the body's health says, if it can't move for that.
+fn body_unwell(level: pai_msgs::Level, says: &str) -> Option<String> {
+    use pai_msgs::Level;
+    match level {
+        // A body stopped on purpose (`pai-health`'s "stopped; down
+        // for N s", #8640) is said as a person would.
+        Level::Error if !says.is_empty() && !says.starts_with("stopped") => Some(says.to_owned()),
+        Level::Error => Some("my body has stopped.".into()),
+        Level::Stale => Some("my body is not running.".into()),
+        Level::Ok | Level::Warn => None,
+    }
 }
 
 /// The most looks a search may say it takes: a living thing looks at a few

@@ -74,6 +74,16 @@ optional `skill.json` naming the capabilities it needs (`presence`,
 Senses are **topics** on the bus ([bus.md](bus.md), [msgs.md](msgs.md));
 actions are **services**, one JSON line in and one out on a socket.
 
+**What `pai-skills` needs to know of now for itself comes from `world/state`** (`facts.rs`): what the voice is at, how many faces are in
+view, whether a wake-up call is due, why the body can't move, the light a person set, when they last asked for the most light, and the
+owner's quiet hours. For one build the source still decides beside it. The journal says of each whether the two are the same as it is first
+asked, each time they come apart and are the same again (`world/state beside the source: the desk, in a rest: not the same, by a world/state
+4 ms old`), and once an hour how often each was asked and was apart, one that was never asked too. The world keeps the eyes' last look for
+5 s, a skill's faces count for 2 or 3, so their own time is held against that; eyes that say nothing are an unknown desk and no empty one.
+**One thing changes on purpose once the source is gone:** a face that shows nobody by the eyes' own bar (contract 0.247) is somebody in
+`humans/faces/tracked`, and nobody in the world. Not from there: a stop, a hand on the body, and what is muted or shut, which must hold also
+while `pai-world` hangs.
+
 Topics a skill can read today: `humans/faces/tracked` (faces, a passing id,
 whether turned to the lamp). For legacy messages, a skill can read
 a face's `pitch` and `looking`, and how its lips fit the sound (`speaking`'s
