@@ -32,8 +32,11 @@ To make an act, from a video to viewers who aren't told its name: [the acts' own
     the separate dance skill.
   - **Drawn as one:** `pai_act.flow` gives an act its body and its light on one clock: shapes that flow into each other with no
     corner, the joints following the hips one after the other, a sway with the head against it, a dip on the beat, and paints for
-    the 32 pixels. What it draws is within what every lamp takes, one without a reach map too. `weave` makes a slow body of each
-    joint's own long curves, one on its way while another turns.
+    the 32 pixels. What it draws is within what every lamp takes, one without a reach map too.
+    `Flow.play(robot, face="smile")` makes the ring an eye over those paints: it looks where the head is about to go, blinks as
+    the head turns quickly, and its lids follow the head up and down. The faces are `open`, `smile`, `tease`, `puzzled`, `shy`
+    and `heavy`; without one the ring shows the paints alone. `weave` makes a slow body of each joint's own long curves, one on
+    its way while another turns.
   - **At rest:** `small_stretch`, `look_lazily`, `look_over_desk` and `follow_something` are slow, gentle acts of 16 to 17 s,
     each to one side or the other by chance. They bring no light: nobody asked for them,
     so the ring stays as somebody set it. Their lines say what they show, a lamp busy by itself, and the mind picks
