@@ -27634,6 +27634,116 @@ async fn a_stage_direction_is_said_in_no_line() {
     assert_eq!(words.trim(), "Is that coffee?");
 }
 
+/// Memory forgets as the lamp's own remark is worded, or as anything else is asked about it.
+struct ForgetsAt(&'static str, Arc<Room>, std::sync::Mutex<Vec<String>>);
+
+impl model::Model for ForgetsAt {
+    fn ask(&self, ask: model::Ask) -> mpsc::Receiver<model::Piece> {
+        let of = |n: usize| ask.messages[n]["content"].as_str().unwrap_or_default();
+        let all: String = ask.messages.iter().map(|one| one.to_string()).collect();
+        let worded = all.contains("What to say: ");
+        self.2.lock().unwrap().push(all);
+        if self.0 == if worded { "wording" } else { "question" } {
+            self.1
+                .forgot_us
+                .store(crate::clock::now_us(), Ordering::SeqCst);
+        }
+        let word = if worded {
+            "Is the letter from Paris here?"
+        } else if of(0).contains("Answer with one word") {
+            "no"
+        } else {
+            "none"
+        };
+        Scripted::new(vec![Turn::says(&[word])]).ask(ask)
+    }
+}
+
+/// What the thinking wished to say before a forget isn't said behind it, whether it had waited to be asked for or was being worded. Nor is it asked for again.
+/// What somebody had asked to be told is, and a danger is: neither is from what they said and wanted gone. A forget its step knew of keeps nothing back.
+#[tokio::test]
+async fn a_remark_from_before_a_forget_is_not_said_behind_it() {
+    let own = json!({"chosen_us": 1});
+    let saw = json!({"chosen_us": 1, (pai_msgs::MindTalk::HURTS): "Somebody would be hurt by it badly: Ana."});
+    let ended = Some(crate::quiet::FORGOTTEN);
+    let (superseded, said) = (Some(moment::quiet::SUPERSEDED), None);
+    for (when, args, knew, quiet) in [
+        ("never", &own, true, said),
+        ("never", &own, false, said),
+        ("before", &own, true, ended),
+        ("known", &own, true, said),
+        ("question", &own, true, superseded),
+        ("question", &own, false, superseded),
+        ("wording", &own, true, superseded),
+        ("before", &saw, true, said),
+        ("wording", &saw, true, said),
+    ] {
+        let what = format!("{when}, {args}, {knew}");
+        let room = Arc::new(Room::default());
+        *room.world.lock().unwrap() = Some(json!({"happened": {"n": 0, "entries": []}}));
+        room.told.lock().unwrap().push(Own {
+            ago: Duration::from_secs(12),
+            theirs: true,
+            by: Sayer::default(),
+            text: "I wait for a letter from Paris.".into(),
+            cut: false,
+            as_is: false,
+            of: vec![],
+            unheard: String::new(),
+        });
+        let stage = Arc::new(Stage {
+            says_end: Some(Went::Did),
+            ..Stage::default()
+        });
+        let model = Arc::new(ForgetsAt(when, room.clone(), Default::default()));
+        let mind = Mind::new(
+            model.clone(),
+            room.clone(),
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        let mut talk =
+            json!({"id": "s-7-1", "what": "ask whether the letter from Paris came", "args": args});
+        if knew {
+            talk["forgot_us"] = json!(if when == "known" { 7 } else { 3 });
+        }
+        let talk: pai_msgs::MindTalk = serde_json::from_value(talk).unwrap();
+        room.forgot_us.store(
+            match when {
+                "before" | "known" => 7,
+                _ => 3,
+            },
+            Ordering::SeqCst,
+        );
+        let mut again = None;
+        for _ in 0..2 {
+            let (tell, told) = std::sync::mpsc::channel();
+            let by = std::time::Instant::now() + Duration::from_secs(3);
+            let decision = mind
+                .talk_by(mind.talk_of(&talk), by, |taken| tell.send(taken).unwrap())
+                .await;
+            let first = again.is_none();
+            let taken = told.recv().unwrap();
+            if first {
+                assert_eq!(decision.quiet.as_deref(), quiet, "{what}");
+            } else if quiet.is_some() && knew {
+                // Asked for once more, as what had to wait is, it is over.
+                assert_eq!(decision.quiet.as_deref(), ended, "{what}");
+                assert_eq!(taken.taken, ["s-7-1"], "{what}");
+            }
+            again = Some(taken);
+        }
+        let heard = stage.said.lock().unwrap().len();
+        assert!(heard == 0 || quiet.is_none(), "{what}: {heard}");
+        if when == "before" && quiet.is_some() {
+            assert!(
+                model.2.lock().unwrap().is_empty(),
+                "{what}: nobody is asked"
+            );
+        }
+    }
+}
+
 /// A remark better left unsaid: nothing is said, it is answered taken so it isn't asked again, and
 /// a move left without words goes at once.
 #[tokio::test]
@@ -29645,116 +29755,6 @@ async fn the_first_words_of_a_visit_can_be_a_warning() {
         assert_eq!(*stage.said_warns.lock().unwrap(), [warns]);
         let hurt = include_str!("may_be_hurt.md").trim_end();
         assert!(model.asked().iter().any(|ask| ask.system == hurt));
-    }
-}
-
-/// Memory forgets as the lamp's own remark is worded, or as anything else is asked about it.
-struct ForgetsAt(&'static str, Arc<Room>, std::sync::Mutex<Vec<String>>);
-
-impl model::Model for ForgetsAt {
-    fn ask(&self, ask: model::Ask) -> mpsc::Receiver<model::Piece> {
-        let of = |n: usize| ask.messages[n]["content"].as_str().unwrap_or_default();
-        let all: String = ask.messages.iter().map(|one| one.to_string()).collect();
-        let worded = all.contains("What to say: ");
-        self.2.lock().unwrap().push(all);
-        if self.0 == if worded { "wording" } else { "question" } {
-            self.1
-                .forgot_us
-                .store(crate::clock::now_us(), Ordering::SeqCst);
-        }
-        let word = if worded {
-            "Is the letter from Paris here?"
-        } else if of(0).contains("Answer with one word") {
-            "no"
-        } else {
-            "none"
-        };
-        Scripted::new(vec![Turn::says(&[word])]).ask(ask)
-    }
-}
-
-/// What the thinking wished to say before a forget isn't said behind it, whether it had waited to be asked for or was being worded. Nor is it asked for again.
-/// What somebody had asked to be told is, and a danger is: neither is from what they said and wanted gone. A forget its step knew of keeps nothing back.
-#[tokio::test]
-async fn a_remark_from_before_a_forget_is_not_said_behind_it() {
-    let own = json!({"chosen_us": 1});
-    let saw = json!({"chosen_us": 1, (pai_msgs::MindTalk::HURTS): "Somebody would be hurt by it badly: Ana."});
-    let ended = Some(crate::quiet::FORGOTTEN);
-    let (superseded, said) = (Some(moment::quiet::SUPERSEDED), None);
-    for (when, args, knew, quiet) in [
-        ("never", &own, true, said),
-        ("never", &own, false, said),
-        ("before", &own, true, ended),
-        ("known", &own, true, said),
-        ("question", &own, true, superseded),
-        ("question", &own, false, superseded),
-        ("wording", &own, true, superseded),
-        ("before", &saw, true, said),
-        ("wording", &saw, true, said),
-    ] {
-        let what = format!("{when}, {args}, {knew}");
-        let room = Arc::new(Room::default());
-        *room.world.lock().unwrap() = Some(json!({"happened": {"n": 0, "entries": []}}));
-        room.told.lock().unwrap().push(Own {
-            ago: Duration::from_secs(12),
-            theirs: true,
-            by: Sayer::default(),
-            text: "I wait for a letter from Paris.".into(),
-            cut: false,
-            as_is: false,
-            of: vec![],
-            unheard: String::new(),
-        });
-        let stage = Arc::new(Stage {
-            says_end: Some(Went::Did),
-            ..Stage::default()
-        });
-        let model = Arc::new(ForgetsAt(when, room.clone(), Default::default()));
-        let mind = Mind::new(
-            model.clone(),
-            room.clone(),
-            Arc::new(Kept::default()),
-            stage.clone(),
-        );
-        let mut talk =
-            json!({"id": "s-7-1", "what": "ask whether the letter from Paris came", "args": args});
-        if knew {
-            talk["forgot_us"] = json!(if when == "known" { 7 } else { 3 });
-        }
-        let talk: pai_msgs::MindTalk = serde_json::from_value(talk).unwrap();
-        room.forgot_us.store(
-            match when {
-                "before" | "known" => 7,
-                _ => 3,
-            },
-            Ordering::SeqCst,
-        );
-        let mut again = None;
-        for _ in 0..2 {
-            let (tell, told) = std::sync::mpsc::channel();
-            let by = std::time::Instant::now() + Duration::from_secs(3);
-            let decision = mind
-                .talk_by(mind.talk_of(&talk), by, |taken| tell.send(taken).unwrap())
-                .await;
-            let first = again.is_none();
-            let taken = told.recv().unwrap();
-            if first {
-                assert_eq!(decision.quiet.as_deref(), quiet, "{what}");
-            } else if quiet.is_some() && knew {
-                // Asked for once more, as what had to wait is, it is over.
-                assert_eq!(decision.quiet.as_deref(), ended, "{what}");
-                assert_eq!(taken.taken, ["s-7-1"], "{what}");
-            }
-            again = Some(taken);
-        }
-        let heard = stage.said.lock().unwrap().len();
-        assert!(heard == 0 || quiet.is_none(), "{what}: {heard}");
-        if when == "before" && quiet.is_some() {
-            assert!(
-                model.2.lock().unwrap().is_empty(),
-                "{what}: nobody is asked"
-            );
-        }
     }
 }
 
