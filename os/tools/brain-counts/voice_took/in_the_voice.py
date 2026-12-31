@@ -19,7 +19,7 @@ Those in which somebody spoke meanwhile are told apart: there it stands still on
 
 What it means, written before the run. `connected`, `answered` and `first` are the maker's and the way's. `written` is the mind's writing and our cut.
 `in hand` and `heard` are ours alone. If `in hand` is over 0.1 s in the middle, it is worth a mend; else the 350 ms cost nothing and stay."""
-import argparse, bisect, collections, datetime, gzip, importlib.util, os, re, statistics
+import argparse, bisect, collections, datetime, importlib.util, os, re, statistics
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -40,7 +40,7 @@ middle = V.middle
 def journal(names):
     lines = []
     for name in names:
-        with (gzip.open if name.endswith(".gz") else open)(name, "rt", encoding="utf-8", errors="replace") as file:
+        with V.opened(name) as file:
             for line in file:
                 head = line.split(" ", 1)
                 if re.match(r"\d{4}-\d\d-\d\dT", head[0]):

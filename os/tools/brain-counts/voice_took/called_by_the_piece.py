@@ -17,7 +17,7 @@ three above, of those lines:
   name written          its own words have it
   not in the record     an id the bus has no settled line for
 It gives no verdict: which of them was wrong a reader says. ten's word for going out again is "more than one": here that's more than one *of these* that wasn't meant for the lamp, in a day of people's talk or in an evening of television."""
-import argparse, collections, datetime, gzip, importlib.util, json, os, re
+import argparse, collections, datetime, importlib.util, json, os, re
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location("voice", os.path.join(HERE, "../voice_among_people/voice_among_people.py"))
@@ -28,7 +28,7 @@ NEW, ANYHOW, STANDS, GONE = "would have called", "called all the same", "name wr
 
 
 def clips_of(path):
-    with (gzip.open if path.endswith(".gz") else open)(path, "rt") as rows:
+    with V.opened(path) as rows:
         return [(part["from"], part["to"]) for case in map(json.loads, filter(str.strip, rows)) for part in case.get("said") or [] if part.get("from") and part.get("to")]
 
 

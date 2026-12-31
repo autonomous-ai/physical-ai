@@ -1,5 +1,5 @@
 """python3 -B -I test_voice_among_people.py"""
-import contextlib, importlib.util, io, json, os, sys, tempfile, unittest
+import contextlib, gzip, importlib.util, io, json, lzma, os, sys, tempfile, unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location("voice", os.path.join(HERE, "voice_among_people.py"))
@@ -80,6 +80,24 @@ class Voice(unittest.TestCase):
         self.assertRegex(text, r"0\.40 s  by itself  d-hole-s1")
         for word in ("secret", "talks on over", "hear me", "first answer"):
             self.assertNotIn(word, text)
+
+    def test_a_packed_record_is_read_and_a_broken_one_is_no_empty_hour(self):
+        rows = b"".join(json.dumps({"t": "hearing/line", "at": 10_000 * n, "b": {"line": str(n)}}).encode() + b"\n" for n in range(1, 501))
+        broken = bytearray(lzma.compress(rows))
+        broken[len(broken) // 2] ^= 255
+        count = lambda path: sum(1 for _ in V.messages(path))
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "bus.jsonl")
+            # By what is in it, whatever it's called.
+            for packed in (rows, gzip.compress(rows), lzma.compress(rows)):
+                with open(path, "wb") as file:
+                    file.write(packed)
+                self.assertEqual(count(folder), 500)
+            for packed, why in ((lzma.compress(rows)[:-40], EOFError), (bytes(broken), lzma.LZMAError), (b"\x28\xb5\x2f\xfd" + bytes(50), SystemExit)):
+                with open(path, "wb") as file:
+                    file.write(packed)
+                with self.assertRaises(why):
+                    count(folder)
 
 
 if __name__ == "__main__":
