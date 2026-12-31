@@ -23,4 +23,4 @@ pub use calls::Calls;
 pub use scene::SceneClock;
 
 /// The name it publishes and subscribes under.
-pub const SOURCE: &str = "light";
+pub const SOURCE: &str = pai_msgs::LightRequest::OWN;

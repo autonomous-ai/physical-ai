@@ -151,7 +151,7 @@ def say_aloud(relay: Relay | None, text: str, note: Callable[[str], None],
     if cancelled():
         return
     if not _run(own_voices(), text):
-        note("nothing here can speak (no say, espeak-ng, espeak or spd-say), so the words are only on Mirror")
+        note("nothing here can speak (no say, espeak-ng, espeak or spd-say), so the words are only in the viewer")
 
 
 def speak(bridge: FakeBridge, relay: Relay | None, out: TextIO, page: Any = None) -> None:
@@ -165,7 +165,7 @@ def speak(bridge: FakeBridge, relay: Relay | None, out: TextIO, page: Any = None
     # Keep voice identity in silent practice recordings without requesting audio.
     quiet = silent(os.environ)
     if quiet or unattended(os.environ, at_a_terminal() or in_background(os.environ)):
-        note("speaker silent (PAI_SIM_SPEAKER=silent): what it says is only shown on Mirror"
+        note("speaker silent (PAI_SIM_SPEAKER=silent): what it says is only shown in the viewer"
              if quiet else "Audio is off in this session. Read the robot’s speech in the viewer.")
         stage = getattr(page, "comedy", None)
         if stage is not None:

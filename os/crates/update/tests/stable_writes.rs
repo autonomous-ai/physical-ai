@@ -474,8 +474,6 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // comment is no longer in the bundle: light-out is one of the five.)
         // Pin both bundles so another edit, even in a comment, still fails.
         // #11312: faq's knowledge names Ask Grok under Linked accounts.
-        // #12018 (Brain v3) adds two core skills, company-lean (with its move)
-        // and company-look, which the choice starts for Mood's want.
         // The PM's 11:49 on #11876 (Brain v3): with `PAI_SKILLS_ASK` gone,
         // welcome-back's SKILL.md and the comments of welcome-back,
         // watch-you-leave and smoky-air's skill.toml say the choice weighs
@@ -505,9 +503,18 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // Contract 0.328: `mail` is new, also to themselves (`me`), and `calendar` puts things in.
         // Contract 0.320: prepare-unplug says what is asked as it folds (`asks_then`), and its own
         // question after the fold (`ask_off`) is gone: `pai-mind` asks, and brings the yes.
+        // #13006: company-lean and company-look are out, nothing asked for them.
+        // #12992: the FAQ describes voice shutdown, night limits, saved pictures and the current skills.
+        // #13006: the droop can be switched off. The unplug skill waits for proof before asking.
+        // #13006: the FAQ explains button release, what survives forgetting a conversation, recordings and how long
+        // written entries and pictures are kept.
+        // #13006: a failed fold warns people to keep their hands clear in prepare-unplug.
+        // #13006: bedtime-morning holds the light at two fifths of the day's.
+        // #13038: the body owns the guarded fold. No installable files for it remain in the bundle.
+        // #13038: the night is the lamp's own, by its owner's quiet hours. The skill that had it leaves the bundle.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "3c8ab0689d0ca28556a8be9295a5fa386871e4e6b718997b4cd4e754dac3db8e",
+            "621a16b5de69222ec3f309a507bb267df4364ebed20b29eceb97d486f294a6b5",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
@@ -515,12 +522,12 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #11854: keep_connected(app=True) reconnects an installed app through pai-control's restart.
         "sdk-python/lampos/client.py" => Some((
             "f446ebd9ad0dbe0bf970d17ee3c677d444e576eddf3ce378bc8ea9c515e447f7",
-            "8f15b2d0597abdd5e80b259ce5aa9ed5b5daf4597934a6451a6d442a892c7692",
+            "1ea0e70415d63079aeb65ac21c572bb34f55012676aaf05088cd2e6e514a6265",
         )),
         // Prefer PAI_LOG.
         "sdk-python/lampos/debug.py" => Some((
             "9f71d4456cfa66af6446902392557e79ba4ea7726ba17a50a84a2f5365b3d948",
-            "2a45ebff2e4f7d9918317623abdb2d0c2f6b818db7112d8c460424ee915c7e15",
+            "f29c7bbf6e56ca429e924fae923300e97c322ea17ab9884ed25a35f5e323b0a5",
         )),
         // Prefer PAI_HOME.
         "sdk-python/lampos/keys.py" => Some((
@@ -555,7 +562,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #11854: FakeLamp.restart_app_socket() restarts the fake's app socket for reconnect tests.
         "sdk-python/lampos/testing.py" => Some((
             "d31cc3e84643974a284de97934d808750bb3f50ac0fd1709f894cddc23b4d04f",
-            "ecfc84c360cdf30615d49caa8f07925a57a0cd8ac8b1a3d09fc8855b139dbe10",
+            "bf29c3b6b3c03f13e5aaf4537a1fac415df7742b2bc23280d8ad72f2bde2d8be",
         )),
         // Prefer PAI account, store and token settings.
         "sdk-python/lampos/store.py" => Some((
@@ -567,7 +574,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // `testing.py` above moved with it. Text only.
         "sdk-python/lampos/app.py" => Some((
             "5e9a11c7eed9bf31a48a268d8bca595c8d77c1a1ba82378fbd32a7daa09bed4b",
-            "b99fd41e19656905f9c712b02142eea355d0d9f9f1429a33b100474289571f97",
+            "bab50a193cff07038b4db38adc4f25fba24644f6324a44ab03ec7cf4f5fc05ae",
         )),
         "sdk-python/lampos/cli.py" => Some((
             "df10a4e74c075f76e80bb463868830c6143ee8865a3040e4f4ddff28b94aaa21",
@@ -593,9 +600,11 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #12831: the door of an agent at its work.
         // One connection carries all of an agent's work.
         // Contract 0.383: each linked service by its one name.
+        // A clip may be as loud as the lamp's own sounds, and hello says how loud (`app.py`, `client.py`, `debug.py`
+        // and `testing.py` above with it).
         "sdk-python/lampos/control.schema.json" => Some((
             "8a0d7c7fe6375518f6d857ca0e36284fb25506da7a539945bc53b9ea76480abb",
-            "ad361d99ee5a4d716ca6099a6b4886d2df2fdb995935f6ca18f79793b20087a9",
+            "5477fe23e41f2e9588ed3772a39e6fd6678d8ddb6926b3fdfdf2a8e557b01d0f",
         )),
         "sdk-python/lampos/lamp.hardware.json" => Some((
             "31eb7a476d3914e3785a3a252d5e9ba767f6a293fc63f2d8512c1954e91edae3",
@@ -1083,8 +1092,8 @@ const EDITED: &[(&str, &str, &str)] = &[
          # for its hard rules, one hello an hour to each person among them (the first builder, 30 Oct, on the\n\
          # launch testers' findings); unanswered, it is not said. Without PAI_SKILLS_ASK every skill is asked\n\
          # about and refused, and nothing is done.\n",
-        "# What a skill starts by itself is raised as an impulse on skills/impulses, and the choice (pai-choice)\n\
-         # lets it through at a good moment, or not (docs/skills.md, \"The ask\"); nothing is done unweighed.\n",
+        "# A skill's trigger starts nothing by itself but a warning: the thinking (pai-thought) asks for a skill on\n\
+         # skills/run when its moment has come (docs/skills.md, \"The ask\").\n",
     ),
     (
         "product/pai-skills.service",

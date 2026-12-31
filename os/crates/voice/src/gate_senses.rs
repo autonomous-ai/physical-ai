@@ -321,6 +321,7 @@ mod tests {
         GateSenses {
             open,
             why: why.map(str::to_owned),
+            name: false,
         }
     }
 

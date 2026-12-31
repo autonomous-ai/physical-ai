@@ -384,6 +384,13 @@ pub struct HandOver {
     /// The voice identified a named request. This cannot authorize a send.
     #[serde(default)]
     pub asked_aloud: bool,
+    /// The caller reported by pai-skills, never by the script.
+    #[serde(default)]
+    pub cause: Option<String>,
+    #[serde(default)]
+    pub person: Option<String>,
+    #[serde(default)]
+    pub line_us: Option<u64>,
     /// A watch told once while it holds (#10046, pai-skills'
     /// `task::WATCH_MARK`, with its `PAI_WATCH_HOLDS` on): its run that
     /// tells asks its agent for [`WATCH_LINE`]. Absent, as every other
@@ -1484,7 +1491,7 @@ pub fn answer_for(
         return run_on_token(
             &write.skill,
             &write.grants,
-            (true, false, false),
+            (true, false, None),
             tokens,
             runner,
             |run, token| {
@@ -1553,7 +1560,7 @@ pub fn answer_for(
     // through a runner that keeps it (Harness's, or a make's from the run's
     // own `answer.md`).
     let tells = tells_answer(runner);
-    let mode = (false, tells, hand.asked_aloud);
+    let mode = (false, tells, Some(&hand));
     let mut told = run_on_token(&hand.skill, &asked, mode, tokens, runner, |run, token| {
         // `net` gets its way out only with pai-control's yes naming it for
         // this folder as it is (the token can't carry it): never on the
@@ -1757,7 +1764,7 @@ fn tell_run(
 fn run_on_token(
     skill: &str,
     grants: &[String],
-    (write, tells, asked_aloud): (bool, bool, bool),
+    (write, tells, hand): (bool, bool, Option<&HandOver>),
     tokens: &dyn Tokens,
     runner: &dyn Runner,
     made: impl FnOnce(
@@ -1766,7 +1773,7 @@ fn run_on_token(
     ) -> Result<(SkillRun, Option<crate::skill_make::MadeFolder>), Value>,
 ) -> Value {
     let run_id = run_id();
-    let minted = match tokens.mint_for(skill, &run_id, asked_aloud) {
+    let minted = match tokens.mint_for(skill, &run_id, hand.is_some_and(|h| h.asked_aloud)) {
         Ok(minted) => minted,
         Err(why) => return refusal("no_token", &why),
     };
@@ -1789,7 +1796,11 @@ fn run_on_token(
         Err(refused) => return refused,
     };
     run.write = write;
+    let bound = hand.and_then(|h| crate::person_asks::bind(h, &run_id, &run.cancel));
     let ran = runner.run(&run, &|| ending.end());
+    if let Some(bound) = bound {
+        bound.end(ran.is_ok() && !run.cancelled());
+    }
     let ended = match ran {
         Ok(_) => SkillTaskStage::Ran,
         Err(_) => SkillTaskStage::Failed,
@@ -5075,6 +5086,7 @@ fn stop_run(
     run: String,
     cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
 ) {
+    crate::person_asks::revoke(&run);
     let set = cancel.clone();
     let spawned = std::thread::Builder::new()
         .name("tasks-skill-stop".into())

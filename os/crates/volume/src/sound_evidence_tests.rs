@@ -203,22 +203,14 @@ fn cap_reversal_retry_release_and_restore_are_owner_observations() {
     rig.volume.set_limit(Some(20)).unwrap();
     rig.effect();
     rig.volume.mixer.raw = 80;
-    rig.volume.up();
-    rig.check(
-        VolumeDirection::Down,
-        SpeakerMuteChange::Unchanged,
-        ActionOrigin::Unknown,
-    );
-    rig.volume.mixer.raw = 80;
     rig.volume.unmute();
     rig.check(
         VolumeDirection::Down,
         SpeakerMuteChange::Unchanged,
         ActionOrigin::Unknown,
     );
-    // #9048 preserves the requested 100 under the cap; its release restores
-    // that level, and the following absolute restore lowers it to 40.
-    assert_eq!(rig.volume.set_limit(None).unwrap().raw, 100);
+    // The release gives back the level from before the cap, and the following absolute restore lowers it to 40.
+    assert_eq!(rig.volume.set_limit(None).unwrap().raw, 80);
     rig.check(
         VolumeDirection::Up,
         SpeakerMuteChange::Unchanged,

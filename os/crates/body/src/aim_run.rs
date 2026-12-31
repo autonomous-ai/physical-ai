@@ -86,10 +86,13 @@ pub struct Reach {
 /// the shoulder and the elbow within a gesture's reach around where they are, inside their windows;
 /// the roll and the pitch within a gesture's reach, inside the pose's bounds.
 pub fn spans(reach: Reach) -> ([u16; crate::JOINT_COUNT], [[u16; 2]; crate::JOINT_COUNT]) {
+    // Around the pose in whole counts, as the look is laid over that, and never a part of a count
+    // wider than the reach: a look one count past it is dropped whole as it begins.
     let around = |at: f32, less: f32, more: f32, (least, most): (f32, f32)| -> [u16; 2] {
+        let at = at.round();
         [
-            (at - less).max(least).clamp(0.0, 4_095.0) as u16,
-            (at + more).min(most).clamp(0.0, 4_095.0) as u16,
+            (at - less).max(least).ceil().clamp(0.0, 4_095.0) as u16,
+            (at + more).min(most).floor().clamp(0.0, 4_095.0) as u16,
         ]
     };
     let window = |index: usize| {
@@ -412,6 +415,43 @@ mod tests {
             ..reach
         });
         assert_eq!((short.1[1], short.1[2]), ([2_550, 2_700], [2_500, 2_650]));
+    }
+
+    /// Asked to look left with the base at 2071.6, turned to a face, it got 481 counts where 480 are
+    /// its reach, and the look was dropped whole (3 of 30 plays on the virtual lamp, 27 Dec).
+    #[test]
+    fn a_look_from_between_two_counts_stays_inside_its_reach() {
+        for tenth in 0..=20 {
+            let part = tenth as f32 / 10.0;
+            for (turned, own) in [(-57.0, 480.0), (57.0, 480.0), (57.0, 479.6)] {
+                let reach = Reach {
+                    head: [1_760.0 + part, 2_085.0, 2_015.0 + turned + part],
+                    arm: [2_461.0 + part, 2_295.0 + part],
+                    home: [1_817.0, 2_085.0, 2_015.0],
+                    own_yaw: (own, own),
+                    gesture: (
+                        [220.0, 220.0, own, 360.0, 360.0],
+                        [220.0, 220.0, own, 360.0, 360.0],
+                    ),
+                    bounds: ([1_512.0, 2_084.0, 1_535.0], [2_926.0, 2_086.0, 2_495.0]),
+                    arm_windows: [(1_728, 2_999), (1_630, 2_936)],
+                };
+                let (pose, held) = super::spans(reach);
+                for (name, look) in aim::MOVES {
+                    let drawn = aim::frames_from(look, pose, held, [0; crate::JOINT_COUNT]);
+                    for frame in &drawn.frames {
+                        for (joint, &offset) in frame.iter().enumerate() {
+                            let (low, high) = (reach.gesture.0[joint], reach.gesture.1[joint]);
+                            assert!(
+                                (-low..=high).contains(&f32::from(offset)),
+                                "{name} from {:?}: joint {joint} goes {offset}",
+                                reach.head
+                            );
+                        }
+                    }
+                }
+            }
+        }
     }
 
     #[test]

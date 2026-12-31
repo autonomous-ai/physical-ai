@@ -1131,6 +1131,16 @@ mod tests {
             ),
             ("asked", json!({"id": 1, "word": 2}), CONTROL),
             (
+                "ask_person",
+                json!({"run":"run-1","skill":"desk","until_us":33,"question":"Send?","say":["Ben"]}),
+                CONTROL,
+            ),
+            (
+                "asked",
+                json!({"run":"run-1","id":1,"word":2,"finish":true}),
+                CONTROL,
+            ),
+            (
                 PERSON_ANSWER,
                 json!({"id": 1, "word": 2, "words": "Yes.", "yes": true, "line_us": 3}),
                 ACT,
@@ -1158,6 +1168,22 @@ mod tests {
         let read = parse("read", &json!({"store_id": "s", "id": 1})).unwrap();
         assert_eq!(route(&read, Some(MIND)), Ok(Route::Voice));
         assert!(route(&read, Some(CONTROL)).is_err() && route(&read, Some(ACT)).is_err());
+        let step = parse(
+            "read",
+            &json!({"store_id":"s","id":1,"step_for":"p-0123456789abcdef"}),
+        )
+        .unwrap();
+        assert!(matches!(
+            &step,
+            Request::Read {
+                step_for: Some(_),
+                ..
+            }
+        ));
+        assert_eq!(route(&step, Some(MIND)), Ok(Route::Voice));
+        for unit in [CONTROL, ACT, SKILLS, APP_CALLER_UNIT] {
+            assert!(route(&step, Some(unit)).is_err(), "{unit}");
+        }
         assert_eq!(writers("read"), [Writer::new(MIND, "pai")]);
         assert_eq!(stem("read"), pai_msgs::TaskWords::TYPE);
         for op in READS.iter().chain(VOICE_OPS).chain(APP) {

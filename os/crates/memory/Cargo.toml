@@ -31,6 +31,8 @@ pai-memory-tiers = { path = "../memory-tiers", default-features = false }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
+# The day's record is packed as it is written (`src/day_record.rs`): the version the tree has.
+flate2 = "=1.1.11"
 rusqlite = { version = "0.40.2", features = ["bundled", "fallible_uint"] }
 unicode-normalization = "0.1"
 # Used only by the explicit fixture transport and its bounded host watchdogs.

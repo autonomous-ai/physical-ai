@@ -32,9 +32,53 @@ pub struct EyesShut {
     pub since_us: Option<u64>,
 }
 
+/// Whether the lamp could make out sounds in the room (contract 0.497), as `ears/classes` says it. That it heard
+/// none is one thing and that it couldn't tell another.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Listening {
+    /// Since when it can, or can't, on the monotonic clock.
+    pub since_us: u64,
+    /// Why it can't. Absent while it can.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cannot: Option<CannotListen>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CannotListen {
+    /// Muted, asleep, or the slide is closed.
+    Shut,
+    /// For the first moment after a start or after it was shut.
+    Starting,
+    /// Too much else to do.
+    Busy,
+    /// Nothing comes from the microphone.
+    NoSound,
+    /// What tells sounds apart doesn't work.
+    Broken,
+}
+
+impl CannotListen {
+    /// Of what `pai-ears` said. None while the lamp's own voice is louder: that is a moment, and it still listens.
+    pub fn of(why: crate::SoundUnavailable) -> Option<Self> {
+        use crate::SoundUnavailable as Why;
+        Some(match why {
+            Why::Privacy => Self::Shut,
+            Why::WarmingUp => Self::Starting,
+            Why::Overloaded => Self::Busy,
+            Why::DeviceGap => Self::NoSound,
+            Why::InvalidModel | Why::InferenceFailed => Self::Broken,
+            Why::OwnVoice | Why::OwnVoiceUnknown => return None,
+        })
+    }
+}
+
 /// Each is absent until it was said, and once it no longer holds.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct WorldSignals {
+    /// Whether it can make out sounds in the room now. Absent while nobody says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub listening: Option<Listening>,
     /// The eyes' newest look, one with nobody in it too.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub faces: Option<SaidAt<FacesAged>>,
@@ -54,6 +98,9 @@ pub struct WorldSignals {
     /// `pai-mind`'s newest word on a line, an early one too.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub verdict: Option<CallVerdict>,
+    /// A line begun now is for the lamp without its name (`call/open`, contract 0.435). Absent while it isn't.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub open: Option<crate::EarOpen>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stop: Option<StopAsked>,
     /// The lamp was told to wait, and nobody has spoken to it or touched it since (`gate/hold`,
@@ -82,6 +129,9 @@ pub struct WorldSignals {
     /// The reminder that is due.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub due: Option<ScheduleNotice>,
+    /// Spoken deliveries from schedule/due, oldest first (contract 0.430).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub told: Vec<crate::ScheduleTold>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mute: Option<VoiceMute>,
     /// The camera may be open now: only while the gate says so (`gate/senses`).
@@ -96,6 +146,9 @@ pub struct WorldSignals {
     /// Since when the body sits at rest the way it sits now (`body/now`, contract 0.148).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sits_since_us: Option<u64>,
+    /// Why the strain guard seated the arm and how it can rise again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub arm_seat: Option<crate::ArmSeat>,
     /// What the person at the lamp's face shows, against how they sat down (`room/activity`):
     /// leaning in, say. Absent once the eyes no longer say it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -123,9 +176,41 @@ pub struct WorldSignals {
     /// World leaves it out after a person stirs or speaks.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rang: Option<crate::Rang>,
+    /// When the eyes or a hand last showed somebody stir (contract 0.479): a touch, a hand raised, nearer or
+    /// further, turning to the lamp or away. Not that the eyes found or lost them: they do that with a sleeper too. Never
+    /// by ear: a radio says words too. Absent until then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stirred_us: Option<u64>,
+    /// Whose face has gone out of view, the newest first, four at most (contract 0.484). Nobody still in view under another
+    /// id. Absent while the eyes don't look.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gone: Vec<WorldGone>,
     /// What the talk waits for from somebody (`talk/state`'s `waits_for`, contract 0.388).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waits_for: Option<crate::TalkWait>,
+    /// The answers the talk keeps the rest of ([`crate::TalkState::keeps`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub keeps: Vec<String>,
+}
+
+/// A face that has gone out of view, as it was last seen: looking aside and walking out are told apart by this, not by a time.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct WorldGone {
+    /// Its number, as `people[].face.n` had it and a line heard has it.
+    pub n: u64,
+    /// The numbers it had before, as `people[].face.was`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub was: Vec<u64>,
+    /// Whose it was, by memory's id, where the eyes knew them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person: Option<String>,
+    /// When it was last in a look, on this boot's clock.
+    pub last_us: u64,
+    /// Its middle in the picture then, how wide it was, and how far it had moved across in the last second it was in view:
+    /// below 0 to the left, which is the lamp's own left too. All as shares of the picture.
+    pub at: crate::WorldPlace,
+    pub wide: f64,
+    pub moved: f64,
 }
 
 /// The talk under way (contract 0.162): the line the talk is at (`talk/state`), else the one the voice
@@ -241,6 +326,11 @@ pub struct AtDesk {
     /// (contract 0.314). None when the lamp saw nobody sit there before, since it began to look.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sat_until_us: Option<u64>,
+    /// With somebody sitting there: the eyes stopped looking for a while since `sat_until_us`, or today when
+    /// nobody was seen there (contract 0.454). The slide was shut, the lamp muted or asleep. Then nobody knows
+    /// that the chair was empty.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unwatched: bool,
     /// With the chair empty: the side of the picture they left by, when the eyes saw them stand up and
     /// go (`room/stood_up`). None when it wasn't seen, or was near the middle.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -312,6 +402,9 @@ pub struct LastSeen {
     /// Since when they have looked for it: within a sitting too they begin again, as when somebody
     /// stands up for a moment.
     pub since_us: u64,
+    /// Of the time since then, the seconds their eyes were on it. Absent where it isn't said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub watched_s: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub drank_us: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -331,11 +424,21 @@ pub struct PatNow {
 
 impl WorldSignals {
     pub(crate) fn check(&self) -> Result<(), Invalid> {
+        if self
+            .arm_seat
+            .is_some_and(|seat| seat.since_us == 0 || seat.head_hold_us == 0)
+        {
+            return invalid("signals.arm_seat start or hold is 0".into());
+        }
         if let Some(stop) = &self.stop {
             check_id("signals.stop.id", &stop.id)?;
         }
         if let Some(told) = &self.told_to_wait {
             check_id("signals.told_to_wait.line", &told.line)?;
+        }
+        crate::ScheduleTold::check_list(&self.told)?;
+        if let Some(due) = &self.due {
+            due.check()?;
         }
         if let Some(mind) = &self.mind {
             mind.check()?;
@@ -351,6 +454,7 @@ impl WorldSignals {
         }
         self.looking.iter().try_for_each(crate::TalkLook::check)?;
         (self.waits_for.as_ref()).map_or(Ok(()), crate::TalkWait::check)?;
+        (self.keeps.iter()).try_for_each(|of| check_id("signals.keeps", of))?;
         Ok(())
     }
 }

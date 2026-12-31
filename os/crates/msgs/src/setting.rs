@@ -55,6 +55,9 @@ pub const LANGUAGE: &str = "language";
 /// Which of its voices the lamp speaks in.
 pub const VOICE: &str = "voice";
 
+/// From when to when the lamp is quiet each night: its owner's quiet hours (`/etc/pai/setup/quiet-hours`).
+pub const QUIET_AT_NIGHT: &str = "quiet_at_night";
+
 /// Where work goes that a person asks for with no agent or computer named.
 pub const WORK_GOES_TO: &str = "work_goes_to";
 
@@ -92,7 +95,7 @@ pub const SPEECH_SPEED: &str = "speech_speed";
 pub const SPEECH_SPEED_FILE: &str = "speech-speed";
 pub const SPEECH_SPEEDS: [&str; 3] = ["slow", "normal", "fast"];
 
-pub const SETTINGS: [Setting; 8] = [
+pub const SETTINGS: [Setting; 9] = [
     Setting {
         name: VOLUME,
         thing: "your volume",
@@ -100,8 +103,10 @@ pub const SETTINGS: [Setting; 8] = [
         words: &["louder", "quieter", "mute", "unmute"],
         in_app: &[],
         level: true,
-        about: "how loud you speak: a step for \"speak up\" or \"turn yourself down\". \"Softer\" \
-                alone, and turning the light up or down, are your light",
+        about: "how loud you speak. Louder and quieter go up and down one step. A number is the final \
+                level out of 100. For a change by an amount, go from your current level. With mute or \
+                level 0 nobody can hear you at all until somebody unmutes you. \"Softer\" alone, and \
+                turning the light up or down, are your light",
     },
     Setting {
         name: REPORTS,
@@ -121,8 +126,10 @@ pub const SETTINGS: [Setting; 8] = [
         words: &["on", "off"],
         in_app: &[],
         level: false,
-        about: "whether you look at the people here: \"off\" for \"stop looking at me\" or \"stop \
-                watching\", and you see no more pictures of the room until someone asks for \"on\". \
+        about: "whether you look at the people here by yourself: \"off\" for \"stop looking at me\" \
+                or \"stop watching\", and you take no pictures of your own until someone asks for \
+                \"on\". One that a person asks for, as with \"what is this?\", you still take. None \
+                at all are taken while the slide over your camera is shut or you are muted. \
                 Your head may still turn to a voice. Turning your head away is a move",
     },
     Setting {
@@ -155,6 +162,17 @@ pub const SETTINGS: [Setting; 8] = [
                 for another voice and no name, offer two or three of these first",
     },
     Setting {
+        name: QUIET_AT_NIGHT,
+        thing: "when you are quiet at night",
+        owner: SettingOwner::Voice,
+        words: &["off"],
+        in_app: &[],
+        level: false,
+        about: "every night from one time to another your light and your voice stay low, and you say nothing by \
+                yourself. \"off\" for no such night at all, not for tonight alone: for more light or a louder voice \
+                tonight change just that. With no times said, ask them, or offer 22:00 to 07:00",
+    },
+    Setting {
         name: WORK_GOES_TO,
         thing: "who does the work they hand over",
         owner: SettingOwner::Tasks,
@@ -176,6 +194,20 @@ pub const SETTINGS: [Setting; 8] = [
                 having been here: anything else they want kept from others is from_now_on",
     },
 ];
+
+/// Two different times of the day, `HH:MM-HH:MM`.
+fn is_from_to(value: &str) -> bool {
+    let time = |at: &str| {
+        let two = |part: &str, most: u8| {
+            part.len() == 2
+                && part.bytes().all(|b| b.is_ascii_digit())
+                && part.parse::<u8>().is_ok_and(|n| n <= most)
+        };
+        at.split_once(':')
+            .is_some_and(|(hour, minute)| two(hour, 23) && two(minute, 59))
+    };
+    (value.split_once('-')).is_some_and(|(from, to)| time(from) && time(to) && from != to)
+}
 
 impl Setting {
     /// What the setting `name` was and is, in the words it takes.
@@ -212,6 +244,9 @@ impl Setting {
             None if setting.name == WORK_GOES_TO => {
                 place_named(&value).map(|place| (setting, place))
             }
+            None if setting.name == QUIET_AT_NIGHT => {
+                is_from_to(&value).then_some((setting, value))
+            }
             None => level().then_some((setting, value)),
         }
     }
@@ -239,6 +274,9 @@ impl Setting {
         };
         if self.level {
             words.push("0 to 100".to_owned());
+        }
+        if self.name == QUIET_AT_NIGHT {
+            words.push("the two times as \"22:00-07:00\"".to_owned());
         }
         if self.name == WORK_GOES_TO {
             words.push("a computer as your status names it".to_owned());
@@ -332,6 +370,20 @@ impl VoiceSetReply {
         how they sit and their expression. With extra noticing on you can also notice \
         breaks, yawns, stretches, celebrations and what they work on. You keep none of the pictures.";
 
+    /// What "off" leaves: whoever asks to be looked at no more is told what is still taken, and what shuts the eyes.
+    pub const DESK_OFF_NOTE: &str = "You take no pictures by yourself now. When a person asks \
+        about something to be seen, you still take that one. None at all are taken while the slide \
+        over your camera is shut or you are muted.";
+
+    /// What it does with pictures once its watching is `on`, or off.
+    pub fn desk_note(on: bool) -> &'static str {
+        if on {
+            Self::DESK_NOTE
+        } else {
+            Self::DESK_OFF_NOTE
+        }
+    }
+
     pub const TYPE: &str = "pai_msgs/VoiceSetReply";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "voice/set/reply";
@@ -369,6 +421,13 @@ mod tests {
                 "normal",
             ),
             ("speech_speed", json!("fast"), SettingOwner::Voice, "fast"),
+            ("quiet_at_night", json!("Off"), SettingOwner::Voice, "off"),
+            (
+                "quiet_at_night",
+                json!("23:00-08:00"),
+                SettingOwner::Voice,
+                "23:00-08:00",
+            ),
             ("work_goes_to", json!("robot"), SettingOwner::Tasks, "robot"),
             (
                 "tell_others_i_was_here",
@@ -404,6 +463,10 @@ mod tests {
             ("voice", json!("a woman's")),
             ("speech_speed", json!(100)),
             ("speech_speed", json!("louder")),
+            ("quiet_at_night", json!("on")),
+            ("quiet_at_night", json!("22:00-22:00")),
+            ("quiet_at_night", json!("10pm-7am")),
+            ("quiet_at_night", json!("22:00-24:00")),
             // Which computers there are, `pai-tasks` says; this can be none's name.
             ("work_goes_to", json!(" ")),
             ("tell_others_i_was_here", json!("off")),

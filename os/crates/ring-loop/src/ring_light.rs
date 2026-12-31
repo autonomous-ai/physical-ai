@@ -267,6 +267,8 @@ pub struct RingLight {
     requests: Option<String>,
     /// The request `pai-light` last said is shown, and when it was taken.
     asking: Option<(LightRequest, u64)>,
+    /// The light as the lamp chose it, while it has the feeling's breath in it ([`LightShow::chosen`]).
+    chosen: Option<Light>,
     /// The light of the request shown now.
     requested: Option<Light>,
     /// How slowly the shown request asked to be faded into, in ms (#1677).
@@ -291,7 +293,7 @@ pub struct RingLight {
 
 /// A shown request's pattern, and its asker and light, so that only a new
 /// one starts it again, and since when on the ring's clock: none until a
-/// resting frame draws it.
+/// resting frame draws it, but for one that goes with an act's beat.
 struct Moving {
     source: String,
     light: Light,
@@ -386,6 +388,7 @@ impl RingLight {
                 drew: None,
                 requests: None,
                 asking: None,
+                chosen: None,
                 requested: None,
                 fading: None,
                 pixels: None,
@@ -520,6 +523,7 @@ impl RingLight {
             {
                 reaching.renewed = true;
             }
+            self.chosen = show.chosen;
             self.asking = asking;
         }
         changed
@@ -636,7 +640,8 @@ impl RingLight {
                     source: source.to_owned(),
                     light: light.clone(),
                     pattern,
-                    since_us: None,
+                    // An act's beat runs on the head's time, also under the face of a voice that speaks.
+                    since_us: pattern.in_the_beat_since(now_us),
                 });
             }
             let light = shown.map(|request| &request.light);
@@ -755,20 +760,32 @@ impl RingLight {
     /// or under the person's. The speaking face covers the light, so its words are drawn dimmer
     /// ([`crate::ring_face::Face::dims_words`]). A skill's light changes no words.
     pub fn dims_words(&self) -> bool {
-        self.requested.as_ref().is_some_and(|light| {
-            let mind = (self.asking.as_ref()).is_some_and(|(ask, _)| ask.claim.source == MIND);
+        (self.requested.as_ref()).is_some_and(|light| {
+            // As it was chosen: what it feels may breathe up from there.
+            let light = self.chosen.as_ref().unwrap_or(light);
+            let mind = (self.asking.as_ref()).is_some_and(|(ask, _)| {
+                [MIND, LightRequest::SAID].contains(&ask.claim.source.as_str())
+            });
             let under = self.now.on && light.level < self.now.level;
             let down = !light.on || light.level == 1 || under;
             mind && down && self.testing.is_none()
         })
     }
 
-    /// Whether the light held now is what the lamp feels ([`LightRequest::FEELING`]): the face then gives it the
+    /// Whether the light held now is what the lamp feels ([`LightRequest::FEELING`]), or one it chose itself with that
+    /// in it: the face then gives it the
     /// feeling's colour and shape ([`crate::ring_face::Face::feeling`]).
     pub fn feeling(&self) -> bool {
-        let its = (self.asking.as_ref())
-            .is_some_and(|(ask, _)| ask.claim.source == LightRequest::FEELING);
+        let its = (self.asking.as_ref()).is_some_and(|(ask, _)| {
+            self.chosen.is_some() || ask.claim.source == LightRequest::FEELING
+        });
         its && self.requested.is_some() && self.testing.is_none()
+    }
+
+    /// The level of the light the lamp chose, while what it feels breathes in it ([`crate::ring_face::Face::chosen`]).
+    pub fn chosen(&self) -> Option<u8> {
+        let chosen = self.chosen.as_ref().filter(|_| self.feeling())?;
+        Some(chosen.level)
     }
 
     /// Whether an act of the lamp's own draws the ring itself now, each pixel of it, as a dance does. It is there to be
@@ -777,6 +794,12 @@ impl RingLight {
     pub fn performs(&self) -> bool {
         let mind = (self.asking.as_ref()).is_some_and(|(ask, _)| ask.claim.source == MIND);
         mind && self.requested.is_some() && self.pixels().is_some()
+    }
+
+    /// The sign the light held now is, if it was asked for as one.
+    pub fn sign(&self) -> Option<crate::ring_sign::Sign> {
+        let (ask, _) = self.asking.as_ref().filter(|_| self.testing.is_none())?;
+        crate::ring_sign::Sign::asked(ask, self.requested.as_ref()?, &self.now)
     }
 
     /// The light given to the face now: a test's, a request's that holds,
@@ -1640,6 +1663,8 @@ mod tests {
                 kind,
                 period_ms,
                 low: 1,
+                beat_ms: None,
+                high_us: None,
             });
             asked
         };
@@ -1668,6 +1693,25 @@ mod tests {
         at += TEST_HOLDS_US;
         looked(&mut ring, &mut at);
         assert_eq!(ring.pattern().unwrap().1, since);
+        // With an act's beat it goes from when it was asked, whatever face is over it: the head moves already.
+        let mut with_an_act = breath.clone();
+        with_an_act.pattern.as_mut().unwrap().beat_ms = Some(1_200);
+        glows.publish_json(4, &with_an_act).unwrap();
+        looked(&mut ring, &mut at);
+        ring.drew(at, false);
+        let (pattern, since) = ring.pattern().expect("under a voice too");
+        assert_eq!(pattern.beat_ms, Some(1_200));
+        looked(&mut ring, &mut at);
+        ring.drew(at, true);
+        assert_eq!(ring.pattern().unwrap().1, since, "and goes on at rest");
+        // And where it says when the head is high, half a beat before each such moment it is at its lowest.
+        let high_us = at + 5_000_000;
+        with_an_act.pattern.as_mut().unwrap().high_us = Some(high_us);
+        glows.publish_json(4, &with_an_act).unwrap();
+        looked(&mut ring, &mut at);
+        let since = ring.pattern().unwrap().1;
+        assert_eq!((high_us - since) % 1_200_000, 600_000);
+        assert!(since <= at && at - since < 1_200_000, "{since} {at}");
         // Given back: steady again.
         glows
             .publish_json(4, &with("skill:calm", 0, PatternKind::Breathe, 6_000))
@@ -1983,6 +2027,8 @@ mod tests {
             kind: PatternKind::Breathe,
             period_ms: 10_000,
             low: 2,
+            beat_ms: None,
+            high_us: None,
         });
         glows.publish_json(2, &evening).unwrap();
         // Until the ring has taken the request off the bus, on the clock it
@@ -2202,6 +2248,8 @@ mod tests {
                 person_at_ms: Some(at_ms),
                 request: None,
                 taken_at_us: None,
+                chosen: None,
+                more_at_ms: None,
             };
             show.publish_json(1, &show_now).unwrap();
         };
@@ -2239,6 +2287,8 @@ mod tests {
             person: Some(light(true, "blue", 2)),
             person_at_ms: Some(1_000),
             taken_at_us: request.as_ref().map(|_| 1),
+            chosen: None,
+            more_at_ms: None,
             request,
         }
     }
@@ -2388,12 +2438,48 @@ mod tests {
                     person_at_ms: Some(1),
                     request: None,
                     taken_at_us: None,
+                    chosen: None,
+                    more_at_ms: None,
                 },
             )
             .unwrap();
         assert_eq!(ring.tick(STEP_US), None);
         assert!(!ring.shown_by_light(STEP_US));
         assert_eq!(ring.now(), &first());
+    }
+
+    /// A light the lamp chose, with what it feels in it, has the feeling's shape; and turned down by its own mind it dims
+    /// its words, though the breath goes up from there.
+    #[test]
+    fn a_light_it_chose_has_the_feelings_shape_and_dims_its_words_as_chosen() {
+        for (chosen, feels, dims) in [
+            (Some(light(true, "warm", 1)), true, true),
+            (Some(light(true, "warm", 2)), true, false),
+            (None, false, false),
+        ] {
+            let root = Root::new(&format!("light-chosen-{feels}-{dims}"));
+            let mut out = Bus::new(&root.0)
+                .unwrap()
+                .publisher_declared(LightShow::TOPIC, &LightShow::declaration(), "light")
+                .unwrap();
+            let (mut ring, _) = super::rig::ring(&root.0, None).unwrap();
+            ring.take_requests(&root.0, "boot-test").unwrap();
+            let level = chosen.as_ref().map(|light| light.level);
+            let mut asked = request(MIND, pai_msgs::Priority::Skill, 10_000_000, "warm");
+            asked.light.level = 2;
+            let show = LightShow {
+                person: Some(light(true, "warm", 1)),
+                person_at_ms: Some(1),
+                request: Some(asked),
+                taken_at_us: Some(1),
+                chosen,
+                more_at_ms: None,
+            };
+            out.publish_json(1, &show).unwrap();
+            ring.tick(STEP_US);
+            assert_eq!((ring.feeling(), ring.dims_words()), (feels, dims));
+            assert_eq!(ring.chosen(), level);
+        }
     }
 
     /// A dance's pixels, and no computer's or skill's, nor a light of one colour, for as long as they are asked. And only

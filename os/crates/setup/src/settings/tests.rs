@@ -262,22 +262,25 @@ fn looking_is_stopped_and_begun_again_by_asking() {
             assert!(note.contains("now and then"));
             assert!(note.contains("meals, drinks"));
             assert!(note.contains("keep none of the pictures"));
+        } else {
+            // What "off" leaves is said too.
+            assert!(kept.note.is_some());
         }
-        (kept.changed, kept.note.is_some())
+        kept.changed
     };
     // On by default: nothing to begin, and no file is written for it.
-    assert_eq!(told(true), (false, true));
+    assert!(!told(true));
     assert!(!files.at(SEEN_ACTIVITY).exists());
-    assert_eq!(told(false), (true, false));
+    assert!(told(false));
     let no = read(&files.at(SEEN_ACTIVITY), SEEN_ACTIVITY);
     assert!(no.no && no.by.as_deref() == Some(BY_VOICE));
-    assert_eq!(told(false), (false, false));
-    assert_eq!(told(true), (true, true));
+    assert!(!told(false));
+    assert!(told(true));
     // Their face alone was off: it is on again, with nothing new for pai-seen to say.
     let held = consent::hold(&files.0).unwrap();
     held.keep_no(FACE_EXPRESSIONS, 70, BY_APP).unwrap();
     drop(held);
-    assert_eq!(told(true), (true, true));
+    assert!(told(true));
     assert_eq!(was.take(), "on for what they do, off for their faces");
 }
 

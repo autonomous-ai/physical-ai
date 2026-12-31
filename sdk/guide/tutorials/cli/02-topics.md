@@ -46,7 +46,7 @@ average rate: 12.50 a second (window: 38)
 | [`room/state`](../../../reference/topics.md#topic-room-state) | latest | Unknown, quiet or busy. |
 | [`humans/faces/tracked`](../../../reference/topics.md#topic-humans-faces-tracked) | latest | A list of faces. |
 | [`humans/posture`](../../../reference/topics.md#topic-humans-posture) | latest | How the person at the desk has sat over the current window. |
-| [`voice/state`](../../../reference/topics.md#topic-voice-state) | latest | Resting, listening, thinking or speaking, and `remark` while the words that sound answer nobody. |
+| [`voice/state`](../../../reference/topics.md#topic-voice-state) | latest | Resting, listening, thinking or speaking, `remark` while the words that sound answer nobody. |
 | [`voice/heard`](../../../reference/topics.md#topic-voice-heard) | event | Text, whether it is finished, and the locale and the request's number if known. |
 | [`voice/said`](../../../reference/topics.md#topic-voice-said) | event | Text, whether it is finished, and the locale and the request's number if known. |
 | [`name/heard`](../../../reference/topics.md#topic-name-heard) | event | Something like the lamp's name was heard in what its microphone hears (contract 0.342). |
@@ -116,7 +116,7 @@ finished: true
 ---
 ```
 
-Watch the picture and the sound live in [Mirror](08-live-view.md). To save a frame or record
+Watch and listen in [the live viewer](08-live-view.md). To save a frame or record
 sound, use a program: [Camera and microphone](../07-camera-and-mic.md).
 
 Next → [Call services](03-services.md)

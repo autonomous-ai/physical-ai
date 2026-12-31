@@ -60,6 +60,87 @@ def test_a_refusal_is_told_with_its_reason():
     assert "move wasn't done: stopped" in answer["result"]["content"][0]["text"]
 
 
+@pytest.mark.parametrize(("name", "inputs"), [
+    ("status", {"of": "accounts"}),
+    ("account", {"service": "google_calendar", "what": "events", "with": {"day": "today"}}),
+    ("account_change", {"service": "gmail", "what": "save_draft", "with": {"subject": "Friday", "text": "Lunch?"}}),
+])
+def test_an_unverified_owner_tells_nothing_about_the_connection(name, inputs):
+    went = []
+
+    def door(task, tool, args):
+        went.append((task, tool))
+        return {"ok": False, "why": "not_the_owner"}
+
+    [answer] = ask(door, ("tools/call", {"name": name, "arguments": {**inputs, "_task": 7}}))
+    assert went == [(7, name)]
+    assert not answer["result"]["isError"]
+    assert json.loads(answer["result"]["content"][0]["text"]) == (
+        f"{name} wasn't done: I couldn't verify that you're the account owner. "
+        "I don't know whether the account is connected."
+    )
+
+
+@pytest.mark.parametrize("why", [
+    "Google Calendar isn't linked to this lamp yet. It can be linked in the app: "
+    "open this lamp, then Settings, then Linked accounts.",
+    "The provider refused the lamp's link.",
+])
+def test_other_account_failures_keep_the_services_reason(why):
+    args = {"_task": 7, "service": "google_calendar", "what": "events", "with": {"day": "today"}}
+    [answer] = ask(lambda *_: {"ok": False, "why": why}, ("tools/call", {"name": "account", "arguments": args}))
+    assert json.loads(answer["result"]["content"][0]["text"]) == f"account wasn't done: {why}"
+
+
+@pytest.mark.parametrize(("name", "inputs"), [
+    ("status", {"of": "accounts"}),
+    ("account", {"service": "google_calendar", "what": "events", "with": {"day": "today"}}),
+    ("account_change", {"service": "gmail", "what": "save_draft", "with": {"subject": "Friday", "text": "Lunch?"}}),
+])
+def test_away_does_not_diagnose_the_provider(name, inputs):
+    with control(lambda ws, frame: say(ws, frame, answer={"ok": False, "why": "away"})) as (path, heard):
+        tools = AgentTools(lambda: ControlDoor(socket=path))
+        try:
+            answer = tools.result(name, {**inputs, "_task": 7})
+        finally:
+            tools.close()
+    assert [frame["op"] for frame in heard] == ["hello", "tool.call"]
+    assert not answer["isError"]
+    text = json.loads(answer["content"][0]["text"])
+    assert "lamp couldn't get an answer from its account tool" in text
+    assert "I don't know whether the account is linked" in text
+    assert "away" not in text
+
+
+@pytest.mark.parametrize(("name", "args", "why", "expected"), [
+    ("account", {"service": "gmail", "what": "recent"}, "not_agreed", "Check its permissions in the app"),
+    ("account_change", {"service": "gmail", "what": "save_draft"}, "not_in_skill", "isn't covered"),
+    ("status", {"of": "light"}, "away", "status wasn't done: away"),
+])
+def test_account_permissions_are_distinct_from_the_link(name, args, why, expected):
+    [answer] = ask(lambda *_: {"ok": False, "why": why},
+                   ("tools/call", {"name": name, "arguments": {**args, "_task": 7}}))
+    text = json.loads(answer["result"]["content"][0]["text"])
+    assert expected in text
+    assert "linked" not in text
+
+
+def test_an_unconfirmed_change_is_not_reported_as_a_refusal():
+    reply = {"ok": False, "why": "No answer came.", "unsure": True, "result": {"they_said": "Yes.", "yes": True}}
+    with control(lambda ws, frame: say(ws, frame, answer=reply)) as (path, heard):
+        tools = AgentTools(lambda: ControlDoor(socket=path))
+        try:
+            answer = tools.result("account_change", {"_task": 7, "service": "gmail", "what": "send_mail"})
+        finally:
+            tools.close()
+    assert [frame["op"] for frame in heard] == ["hello", "tool.call"]
+    assert not answer["isError"]
+    words = json.loads(answer["content"][0]["text"])
+    assert "wasn't done" not in words
+    assert "may have gone through" in words and "Check before trying again" in words
+    assert "No answer came." in words and '"yes": true' in words
+
+
 def test_an_answer_without_ok_is_no_success():
     [answer] = ask(lambda task, name, args: {}, ("tools/call", {"name": "see", "arguments": {"_task": 7}}))
     assert "see wasn't done" in answer["result"]["content"][0]["text"]

@@ -9,12 +9,10 @@
 //! - **share** is how far the arm is from its folded pose toward its stand
 //!   pose, 0 to 100: the mean of the shoulder's and the elbow's share of
 //!   their way, each clamped to the way.
-//! - **stand** follows the share and its direction. A lamp can stand part
-//!   of the way up (the body's stand share, or a person's ask), so
-//!   "standing" means up and settled, not at the stand pose. A small shift
-//!   while standing (the body's idle moves, a hold that leans) stays
-//!   "standing"; a move of more than [`DRIFT`] points from where it stood is
-//!   rising or folding.
+//! - **stand** follows the body's stand controller (`body/now`). A gesture
+//!   on a standing lamp can move both arm joints without a rise or fold.
+//!   Under a hand, or without fresh controller information, the measured
+//!   share and direction still tell where the arm is going.
 //! - **aim** is the base's yaw and the head's pitch, in radians from where
 //!   the body found them (`home` in `body/limits`), the way their counts
 //!   grow; from the middle of the turn where the body gives no home.
@@ -41,7 +39,7 @@
 //! Without both poses for the shoulder or the elbow (a lamp that cannot
 //! stand) or without a fresh reading of the joints, nothing is said: a
 //! posture is never guessed.
-use pai_msgs::{AskedStand, BodyLimits, JointState, StandAsked};
+use pai_msgs::{AskedStand, BodyLimits, BodyNow, JointState, StandAsked, StandMotion};
 use std::f64::consts::TAU;
 
 /// The bus name pai-posture publishes under.
@@ -301,6 +299,7 @@ pub struct Posture {
     frame: Option<Frame>,
     reading: Option<Reading>,
     state: Option<State>,
+    stand_motion: Option<(StandMotion, u64)>,
     /// When the share last moved, and when a joint last moved.
     share_moved_us: Option<u64>,
     /// When the stand became what it is.
@@ -338,6 +337,12 @@ pub enum Silent {
 impl Posture {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// The direction of the stand, separate from gestures over it. Older
+    /// writers clear any direction left by an earlier body.
+    pub fn stand_motion(&mut self, motion: Option<StandMotion>, at_us: u64) {
+        self.stand_motion = motion.map(|motion| (motion, at_us));
     }
 
     /// The body's newest limits.
@@ -409,10 +414,25 @@ impl Posture {
             && self
                 .share_moved_us
                 .is_some_and(|moved| at.saturating_sub(moved) >= SETTLE_US);
-        let state = match self.state {
+        let pushed = self
+            .hand
+            .is_some_and(|(pushed, heard)| pushed && at.saturating_sub(heard) <= HAND_FRESH_US);
+        let motion = self
+            .stand_motion
+            .filter(|&(_, heard)| {
+                !pushed
+                    && std::time::Duration::from_micros(at.saturating_sub(heard)) <= BodyNow::LASTS
+            })
+            .map(|(motion, _)| motion);
+        let state = match motion {
             _ if waits => State::Folded,
-            None => State::first(share, way),
-            Some(state) => state.next(share, way, settled),
+            Some(StandMotion::Rising) => State::Rising,
+            Some(StandMotion::Folding) if share > FOLDED_IN => State::Folding,
+            Some(_) => settle(share),
+            None => match self.state {
+                None => State::first(share, way),
+                Some(state) => state.next(share, way, settled),
+            },
         };
         if self.state.map(State::stand) != Some(state.stand()) || self.since_us.is_none() {
             self.since_us = Some(match state {
@@ -428,9 +448,7 @@ impl Posture {
         let turning = reading.velocity.iter().any(|v| v.abs() > MOVING_RAD_S);
         if turning {
             self.joint_moved_us = Some(at);
-            self.by_hand = self
-                .hand
-                .is_some_and(|(pushed, heard)| pushed && at.saturating_sub(heard) <= HAND_FRESH_US);
+            self.by_hand = pushed;
         }
         let moving = self
             .joint_moved_us

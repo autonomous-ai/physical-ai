@@ -63,7 +63,7 @@ def test_the_relays_sound_is_played_as_a_wav(monkeypatch):
     assert played == [(24000, 240)] and notes == []
 
 
-@pytest.mark.parametrize(("can", "last"), [(True, "using this computer's own"), (False, "only on Mirror")])
+@pytest.mark.parametrize(("can", "last"), [(True, "using this computer's own"), (False, "only in the viewer")])
 def test_a_relay_that_fails_leaves_it_to_this_computer(monkeypatch, can, last):
     words: list[str | None] = []
 

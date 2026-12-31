@@ -11,6 +11,7 @@ fn senses(open: bool) -> GateSenses {
     GateSenses {
         open,
         why: (!open).then(|| "slide".into()),
+        name: false,
     }
 }
 

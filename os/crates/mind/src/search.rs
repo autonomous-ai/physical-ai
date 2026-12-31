@@ -23,8 +23,8 @@ pub const SERVICE: &str = "search/ask";
 pub const TYPE: &str = "pai_msgs/SearchAsk";
 /// The server a reply is taken from: `pai-search`'s unit.
 pub const SERVER: Writer = Writer::new("pai-search.service", "pai");
-/// Longer than `pai-cloud`'s proxy ever takes, which asks two engines one after the other (a second
-/// for its turn and 6 s for the answer, each): only a `pai-search` that is stuck is let go by it.
+/// Longer than `pai-cloud`'s proxy ever takes, which ends a person's search after 6 s: only a `pai-search` that is
+/// stuck is let go by it.
 pub const WITHIN: Duration = Duration::from_secs(15);
 /// Results told to the model, and how much of each: all that `pai-search` passes on.
 pub const RESULTS: usize = 5;
@@ -132,7 +132,9 @@ impl Query {
 /// What the person hears while the first look among `calls` goes on, by that call itself: one on the
 /// web, or one with its own eyes ([`crate::see`]).
 pub fn say_of(calls: &[Call]) -> Option<&str> {
-    let looks = |call: &&Call| [NAME, crate::see::NAME].contains(&call.name.as_str());
+    let looks = |call: &&Call| {
+        [NAME, crate::see::NAME].contains(&call.name.as_str()) || crate::acts::has_a_look(call)
+    };
     let say = calls.iter().find(looks)?.args["say"].as_str()?.trim();
     (!say.is_empty()).then_some(say)
 }

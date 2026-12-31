@@ -446,6 +446,10 @@ impl Judged {
 const LISTENING: &[u8] = br#"{"mood":"listening","level":3}"#;
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "only Linux names a datagram's sender"
+)]
 fn a_user_the_body_does_not_serve_is_dropped_and_counted_never_let_through() {
     let test = Judged::new(None);
     let mut buffer = vec![0; pai_body::moves::MOST_DATAGRAM];
@@ -477,6 +481,10 @@ fn the_developers_own_user_is_let_in_when_the_body_was_told_to() {
 }
 
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "only Linux names a datagram's sender"
+)]
 fn a_request_on_the_topic_is_judged_by_its_senders_credentials() {
     for (own, served) in [(None, false), (Some(ourselves()), true)] {
         let test = Judged::new(own);
@@ -509,6 +517,10 @@ fn a_request_on_the_topic_is_judged_by_its_senders_credentials() {
 
 /// A value the topic kept (a file) names no sender: dropped, never let in.
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "only Linux names a datagram's sender"
+)]
 fn a_request_that_comes_with_no_sender_named_is_dropped() {
     let test = Judged::new(Some(ourselves()));
     let mut publisher = test
@@ -538,6 +550,10 @@ fn a_request_that_comes_with_no_sender_named_is_dropped() {
 /// lamp, a let-go) waits for at most that many judged requests, and the rest
 /// of the flood is left for later steps.
 #[test]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "a Mac's sockets don't hold the flood"
+)]
 fn a_flood_on_the_topic_and_the_socket_is_bounded_per_step() {
     let test = Judged::new(Some(ourselves()));
     let mut requests = Requests::on(&test.bus).unwrap();

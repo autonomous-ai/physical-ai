@@ -2,7 +2,7 @@
 
 ## Background
 
-Mirror shows the robot live in your browser: body, camera, microphone, topics and services.
+The viewer shows the robot live in your browser: body, camera, microphone, topics and services.
 It uses the same bridge as `pai` and Python.
 
 For a real robot, use a name from `pai robot ls`. Here the robot is named `kitchen-lamp`.
@@ -23,7 +23,7 @@ To show someone what your robot did, [record and share a clip](../../share-a-cli
 
 All flags: [the command reference](../../cli.md). Message fields: [topics and services](../../../reference/README.md).
 
-See [Find your way around Mirror](../mirror-rooms.md) for the room gallery, Live inputs and pane controls.
+See [Find your way around the viewer](../mirror-rooms.md) for the room gallery, Live inputs and pane controls.
 
 On the simulator, try [Your first moment](../your-first-moment.md) to make the lamp respond to a focus round with Python.
 

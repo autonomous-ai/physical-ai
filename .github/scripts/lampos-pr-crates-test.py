@@ -277,7 +277,7 @@ class Contracts(unittest.TestCase):
                 return out.read_text()
 
         plain = ["os/crates/mind/src/lib.rs", "os/crates/skills/tests/it/main.rs", "os/docs/mind.md",
-                 "os/tools/no-orphans/orphans.py", "skills/company-lean/SKILL.md", "os/crates/mind/src/main.rs"]
+                 "os/tools/no-orphans/orphans.py", "skills/pose/SKILL.md", "os/crates/mind/src/main.rs"]
         self.assertEqual(due(plain), "due=no\n")
         for path in ("os/Cargo.lock", "os/Cargo.toml", "os/crates/mind/Cargo.toml", "os/crates/ears/build.rs",
                      "os/deploy/product/pai-mind.service", "os/deploy/package-binaries.json", "os/.cargo/config.toml",

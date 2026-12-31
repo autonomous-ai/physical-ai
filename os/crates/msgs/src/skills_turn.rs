@@ -104,6 +104,9 @@ impl SkillsTurnReply {
     pub const NO_SKILL: &str = "no_skill";
     /// Refused, and nothing is changed: one of them is part of the robot itself.
     pub const PART_OF_THE_ROBOT: &str = "part_of_the_robot";
+    /// Refused, and nothing is changed: it is a warning, which a passing "stop" must not silence. Whoever wants it off turns
+    /// it off in the app. Named with others it stays on, and they are turned.
+    pub const ONLY_IN_THE_APP: &str = "a_warning_is_turned_off_only_in_the_app";
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)

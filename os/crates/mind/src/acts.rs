@@ -31,8 +31,8 @@ use pai_bus::service::Writer;
 use pai_msgs::memory_asked::{CHANGED_SINCE, Keep, TakeBack, holds_of};
 use pai_msgs::memory_note::MOST_CHARS;
 use pai_msgs::{
-    ActAskReply, ActFrom, ActLibrary, ActRequest, ActionKind, Actor, Claim, Priority, RobotOutcome,
-    StepAction, TaskWords,
+    ActAskReply, ActFrom, ActLibrary, ActRequest, ActionKind, Actor, Claim, Priority, Ring,
+    RobotOutcome, StepAction, TaskWords,
 };
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
@@ -62,12 +62,21 @@ pub enum SaidFor<'a> {
     Line(&'a str),
     /// What a person asked to be told of, now due: asked at a person's rank (contract 0.177), as a
     /// talk whose end tells how much of it was heard (0.209). `rings`: they set it to sound at its
-    /// time, so it does on a lamp they sent to sleep too (0.367). Ended work doesn't.
-    Due { rings: bool },
+    /// time, so it does on a lamp they sent to sleep too (0.367). Ended work doesn't. `ring`: what sounds
+    /// before the words. `asks`: they are a question, which stays whole.
+    Due {
+        rings: bool,
+        ring: Option<Ring>,
+        asks: bool,
+    },
     /// The same in plain words, whose beginning the voice has as sound: one line, said with no link.
-    Ring,
+    Ring(Option<Ring>),
+    /// The person is on the phone. One scheduled sound, without speech.
+    SoundOnly,
     /// Nobody asked: the lamp's own words.
     Own,
+    /// Nobody asked, and it is a warning, as somebody may be hurt: unlike a remark it isn't over when somebody talks into it.
+    Danger,
 }
 
 impl<'a> SaidFor<'a> {
@@ -79,7 +88,15 @@ impl<'a> SaidFor<'a> {
     pub fn line(self) -> Option<&'a str> {
         match self {
             Self::Line(line) => Some(line),
-            Self::Due { .. } | Self::Ring | Self::Own => None,
+            Self::Due { .. } | Self::Ring(_) | Self::SoundOnly | Self::Own | Self::Danger => None,
+        }
+    }
+    /// What sounds before them.
+    pub fn ring(self) -> Option<Ring> {
+        match self {
+            Self::Due { ring, .. } | Self::Ring(ring) => ring,
+            Self::SoundOnly => Some(Ring::Timer),
+            Self::Line(_) | Self::Own | Self::Danger => None,
         }
     }
 }
@@ -87,7 +104,7 @@ impl<'a> SaidFor<'a> {
 /// How long the words asked as `call_id` have to begin: the first are `-s1`, the rest `-s2`
 /// (`Mind::say`). What a person waits for has an answer's time to find a pause.
 pub(crate) fn start_within_us(call_id: &str, to: SaidFor) -> u64 {
-    if to != SaidFor::Own {
+    if !matches!(to, SaidFor::Own | SaidFor::Danger) {
         ANSWER_START_WITHIN_US
     } else if call_id.ends_with("-s1") {
         SAY_START_WITHIN_US
@@ -112,11 +129,23 @@ pub const FROM_NOW_ON: &str = "from_now_on";
 const UNTIL: &str = "until";
 /// Whether one of those is something of theirs that stays between the two of them.
 pub(crate) const BETWEEN_US: &str = "between_us";
+/// Whether one of those is that the body isn't to start at a sudden noise, which it does before anybody could think of a wish.
+pub(crate) const NO_START: &str = "no_start_at_noises";
 /// Of a [`CORRECT`]: the number of the wish that changes, on its own list. Memory's kept things have
 /// numbers of theirs, so one name for both said nothing of which was meant.
 pub(crate) const CHANGES_WISH: &str = "asked_number";
 /// When the wish that a [`CORRECT`] changes ends: the mind writes it, null for one with no end.
 pub(crate) const OLD_ENDS: &str = "old_ends_unix_ms";
+/// Keeps one thing to say once something happens ("when I'm back"): a wish to be done once, then.
+pub(crate) const REMIND_WHEN: &str = "remind_when";
+/// Whether they want it every time that happens.
+const EACH_TIME: &str = "each_time";
+/// What has to happen first, in their words.
+pub(crate) const WHEN: &str = "when";
+/// Whether the one a wish takes the place of waits for something, in the call as the mind hands it on.
+pub(crate) const OLD_WAITS: &str = "old_waits";
+/// The function for one reminder at a time, which `pai-schedule` keeps.
+const SET_REMINDER: &str = "set_reminder";
 /// Takes one of those back, by its number among those told ([`TAKES`]).
 pub const NOT_ANY_MORE: &str = "not_any_more";
 /// Beside its number, the ask of memory that number stands for
@@ -130,6 +159,13 @@ pub const NOTHING_FOUND: &str = "nothing_found";
 /// meaning. Memory forgets by the words themselves, and "my nut allergy" may be kept as "allergic to
 /// nuts": the model alone can say whether that is what they meant.
 pub const CLOSEST: &str = "closest";
+/// Beside what a [`FORGET`] came to: what the same person asked for about the very thing, which a forget doesn't end
+/// ([`crate::still_on`]).
+pub const STAYS: &str = "still_on";
+/// What the talk does with [`STAYS`]. It asks for words and has none to repeat: "It is forgotten. What is still_on …" was
+/// said to them word for word in 6 of 10, and this one told in its own words 10 of 10 (27 Dec).
+pub const IF_IT_STAYS: &str =
+    "Say that you have forgotten it, and that this one is still on. Ask whether it should go too.";
 /// The most words that name what to forget.
 pub const MOST_FORGET_WORDS: usize = 6;
 /// The most bytes of a setting the decision names.
@@ -185,6 +221,7 @@ pub fn said_already(calls: &[Call], results: &[Value]) -> bool {
             result["next"].is_null()
                 && result[CLOSEST].is_null()
                 && (all_did(std::slice::from_ref(result))
+                    || crate::tasks::is_preparing(&call.name, result)
                     // A later report can tell how a job ended. A refusal to start
                     // can contradict the words just spoken and needs a reply now.
                     || (call.name == crate::tasks::START_TASK
@@ -296,6 +333,7 @@ pub fn is_a_persons(name: &str) -> bool {
         FORGET_ME,
         crate::set_up::NAME,
         FROM_NOW_ON,
+        REMIND_WHEN,
         NOT_ANY_MORE,
         CORRECT,
         SET_SETTING,
@@ -377,13 +415,15 @@ pub trait Actors: Send + Sync + 'static {
     }
     /// One piece of a talk, asked of the action layer as it is written (`act/ask`, contract 0.160).
     /// The first piece's ask is the whole talk's, caused by `cause`: `answers` is the line it
-    /// answers. Refused, by a short code: nobody hears it, nor any more of the talk.
+    /// answers, and `may_tell` names what its model was told of as due. Refused, by a short code: nobody
+    /// hears it, nor any more of the talk.
     fn say_piece(
         &self,
         _call_id: &str,
         _cause: &str,
         _piece: &pai_msgs::TalkPiece,
         _answers: &str,
+        _may_tell: &[String],
     ) -> Result<(), String> {
         Err("not_there".to_owned())
     }
@@ -417,6 +457,10 @@ pub trait Actors: Send + Sync + 'static {
     /// How the act asked under `ask` went (`act/progress`), if its actor has said so before
     /// `until`: none by default, or when it hasn't.
     fn outcome(&self, _ask: &str, _until: Instant) -> Option<RobotOutcome> {
+        None
+    }
+    /// The publisher instance of the skills process that can finish a run.
+    fn skills_writer(&self) -> Option<String> {
         None
     }
     /// Whether the act asked under `ask` was told to have begun: never by default.
@@ -462,6 +506,8 @@ pub struct SkillFunction {
     /// What the person says yes to before it runs, as it goes on from "You asked somebody"
     /// ([`crate::asked_first`]).
     pub asks_then: Option<String>,
+    /// Its skill looks at something, and whoever called it has the picture ([`LOOKS`]): what that is asked first, or null.
+    pub looks: Option<Value>,
     /// A skill made on this lamp without its own function takes no arguments.
     made: bool,
 }
@@ -484,6 +530,7 @@ pub fn skill_functions(catalog: &Value, settings: &[Value]) -> Vec<SkillFunction
                     name,
                     crate::search::NAME
                         | crate::see::NAME
+                        | crate::say_again::NAME
                         | crate::status::NAME
                         | crate::remembered::RECALL
                         | crate::work::READ
@@ -510,15 +557,20 @@ pub fn skill_functions(catalog: &Value, settings: &[Value]) -> Vec<SkillFunction
                 _ => json!({"type": "object", "properties": {}}),
             };
             let asks_then = catalog[ASKS_THEN][name].as_str().map(str::to_owned);
+            let looks = catalog[LOOKS].get(name).cloned();
             let mut declared =
                 function(name, tool["description"].as_str().unwrap_or(""), parameters);
             if asks_then.is_some() {
                 declared = crate::asked_first::declared(declared);
             }
+            if looks.is_some() {
+                declared = crate::see::says_so(declared);
+            }
             (!covered).then(|| SkillFunction {
                 declared,
                 skill: skill.to_owned(),
                 asks_then,
+                looks,
                 made: false,
             })
         })
@@ -527,7 +579,8 @@ pub fn skill_functions(catalog: &Value, settings: &[Value]) -> Vec<SkillFunction
 }
 
 /// A skill made here can have calls by name or phrase and no function.
-/// Offer those names alongside installed functions only to the owner.
+/// Offer those names alongside installed functions only to the owner, or in a private room to whoever
+/// talks: their phrases are somebody's own words.
 /// The phrases are examples for the model, never a command to execute.
 pub(crate) fn skills_for(catalog: &Value, settings: &[Value], owner: bool) -> Vec<SkillFunction> {
     let mut offered = skill_functions(catalog, settings);
@@ -566,10 +619,135 @@ pub(crate) fn skills_for(catalog: &Value, settings: &[Value], owner: bool) -> Ve
             ),
             skill: skill.clone(),
             asks_then: None,
+            looks: None,
             made: true,
         });
     }
     offered
+}
+
+/// State is cached until skills/changed. Time remaining is computed only
+/// when someone speaks, on the same monotonic clock as the engine.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct SkillState {
+    name: String,
+    switch: pai_msgs::SkillTurn,
+    rest: Option<pai_msgs::SkillRest>,
+    /// It is on and can't start: nobody has said yes to its camera.
+    camera_waits: bool,
+}
+
+/// Anchor the wall time to the same instant as the monotonic reading.
+/// The other prompt reads can finish later, even across a minute boundary.
+pub(crate) struct PauseClock {
+    pub zone: pai_local_time::LocalTime,
+    pub wall_ms: u64,
+    pub sampled_us: u64,
+}
+
+impl SkillState {
+    fn status(&self, now_us: u64, here: Option<&PauseClock>) -> Option<String> {
+        use pai_msgs::{SkillRestReason, SkillTurn};
+        if self.switch == SkillTurn::Off {
+            return Some("off until turned back on".into());
+        }
+        if self.camera_waits {
+            return Some(format!("on, but {}", crate::tasks::CAMERA_WAITS));
+        }
+        let Some(rest) = &self.rest else {
+            return match self.switch {
+                SkillTurn::OffUntilTomorrow => Some("paused, exact end unknown".into()),
+                _ => None,
+            };
+        };
+        let left = rest.until_us.saturating_sub(now_us);
+        if left == 0 {
+            return None;
+        }
+        let reason = match &rest.reason {
+            SkillRestReason::Done(how) => {
+                format!(
+                    "somebody said they already did it ({})",
+                    how.replace('_', " ")
+                )
+            }
+            SkillRestReason::Snoozed => "snoozed".to_owned(),
+            SkillRestReason::Unnoticed => "earlier nudges went unnoticed".to_owned(),
+        };
+        let minutes = left.div_ceil(60_000_000);
+        let end = here
+            .map(|here| {
+                let unix_ms = |us: u64| {
+                    here.wall_ms
+                        .saturating_add(us.saturating_sub(here.sampled_us).div_ceil(1000))
+                };
+                let at = unix_ms(rest.until_us);
+                let minute = here.zone.minute_of_day(at);
+                let day = if here.zone.day(at) == here.zone.day(unix_ms(now_us)) {
+                    "today"
+                } else {
+                    "tomorrow"
+                };
+                format!("until {:02}:{:02} {day}, ", minute / 60, minute % 60)
+            })
+            .unwrap_or_default();
+        let left = match (minutes / 60, minutes % 60) {
+            (0, m) => format!("{m} min"),
+            (h, 0) => format!("{h} h"),
+            (h, m) => format!("{h} h {m} min"),
+        };
+        Some(format!("paused because {reason}, {end}about {left} left"))
+    }
+}
+
+/// Those of `states` an answer is told of at `now_us`: a pause that is over is none.
+pub(crate) fn paused(states: &[SkillState], now_us: u64) -> Vec<SkillState> {
+    (states.iter())
+        .filter(|state| state.status(now_us, None).is_some())
+        .cloned()
+        .collect()
+}
+
+/// What `Listed::by_itself` says beside one that is part of the lamp: no switch of it stands anywhere.
+const PART_OF_YOU: &str = "Part of you: nobody turns it off by asking.";
+
+/// What the lamp does by itself and how that stands, and which of its other skills aren't simply on. With only the
+/// switches told, "Do you remind me to drink water?" got "No, there's no water reminder set", and "Why do you ask me
+/// whether I've eaten?" "Did I ask you that?", with both skills on (the real lamp, 27 Dec). Each says how it stands,
+/// also when it is on: told of those alone that aren't, the lamp said of three that were on "that's off right now, want
+/// me to turn it on?" (28 Dec).
+pub(crate) fn skill_note(
+    states: &[SkillState],
+    by_itself: &[(String, String)],
+    now_us: u64,
+    here: Option<&PauseClock>,
+) -> String {
+    let status = |name: &str| {
+        (states.iter().find(|state| state.name == name))
+            .and_then(|state| state.status(now_us, here))
+    };
+    let mut text = String::new();
+    if !by_itself.is_empty() {
+        text.push_str(
+            "\n\nWhat you do by yourself when its moment comes: nobody has to have asked you for it, and none of it \
+             stands in their list of reminders. \"The lamp\" is you. Beside each name is how it stands now: one that \
+             is on, you do already. It is theirs to turn off and on again (turn_skills), unless it is part of you. \
+             After a pause you do it again, with no fixed time.",
+        );
+        for (name, does) in by_itself {
+            let stands = status(name).unwrap_or_else(|| "on".to_owned());
+            text.push_str(&format!("\n- {name} ({stands}): {does}"));
+        }
+    }
+    let listed = |name: &str| by_itself.iter().any(|(its, _)| its == name);
+    let others: String = (states.iter().filter(|state| !listed(&state.name)))
+        .filter_map(|state| Some(format!("\n- {}: {}", state.name, status(&state.name)?)))
+        .collect();
+    if !others.is_empty() {
+        text.push_str("\n\nHow others of your skills stand:");
+        text.push_str(&others);
+    }
+    text
 }
 
 /// The skills as one `skills/brief` answer with `all` lists them, for a line.
@@ -579,14 +757,99 @@ pub struct Listed {
     pub paged: Vec<crate::tasks::Paged>,
     /// Those a person can turn off or on, each with what it does: never one that is part of the robot itself.
     pub turnable: Vec<(String, String)>,
+    /// All that the lamp does unasked, whoever starts it, each in the words a person would use for it. Picked out by
+    /// `when`, the sentence the thinking goes by, this left out what another program starts, and a person's own words
+    /// were nowhere in it: "for bed" was "that the day is ending".
+    pub by_itself: Vec<(String, String)>,
+    pub(crate) states: Vec<SkillState>,
 }
 
 impl Listed {
+    /// Only active pauses need the local zone. Read it on the same blocking worker as the list.
+    pub(crate) fn pause_clock(&self) -> Option<PauseClock> {
+        if !self.states.iter().any(|state| state.rest.is_some()) {
+            return None;
+        }
+        let sampled_us = crate::clock::now_us();
+        let (zone, wall_ms) = crate::time::zone_now()?;
+        Some(PauseClock {
+            zone,
+            wall_ms,
+            sampled_us,
+        })
+    }
+
+    /// A legacy switch has only one temporary setting. A shorter pause
+    /// must not turn back into "until tomorrow" on a follow-up read.
+    pub(crate) fn explain_switches(
+        &self,
+        switches: &mut Value,
+        now_us: u64,
+        here: Option<&PauseClock>,
+    ) {
+        let Some(read) = switches.as_object_mut() else {
+            return;
+        };
+        for (name, value) in read {
+            let state = self.states.iter().find(|s| &s.name == name);
+            if *value == "off_until_tomorrow" {
+                // A fresh switch read can beat skills/changed. Never infer
+                // a deadline from that switch, even with no list yet.
+                *value = state
+                    .filter(|s| s.switch == pai_msgs::SkillTurn::OffUntilTomorrow)
+                    .and_then(|s| s.status(now_us, here))
+                    .unwrap_or_else(|| "paused, exact end unknown".to_owned())
+                    .into();
+            } else if *value == "on"
+                && let Some(s) = state
+                && s.switch == pai_msgs::SkillTurn::On
+                && let Some(status) = s.status(now_us, here)
+            {
+                *value = status.into();
+            }
+        }
+    }
+
+    /// What the list of reminders leaves out, said in its own answer: that list is `pai-schedule`'s and knows only
+    /// what somebody set. "Do you remind me to drink water?" read it, found none, and got "No, nothing's set for
+    /// water"; "Not today with the water" read it too, and nothing was switched (the real lamp, 28 Dec). It names no
+    /// habit: they stand in the opening ([`skill_note`]), and who asks for their reminders wants none of them. None
+    /// where the lamp does nothing by itself, or its skills couldn't be read.
+    pub(crate) fn beside_reminders(&self) -> Option<&'static str> {
+        (!self.by_itself.is_empty()).then_some(
+            "This list holds only what somebody set. What you do by yourself isn't on it, and goes on whether \
+             anything is set or not: how each of those stands, you are told beside their line.",
+        )
+    }
+
     pub fn of(reply: &Value) -> Self {
         let listed: Vec<pai_msgs::SkillListed> =
             serde_json::from_value(reply["skills"].clone()).unwrap_or_default();
         Self {
             paged: crate::tasks::paged(reply),
+            states: listed
+                .iter()
+                .filter_map(|row| {
+                    let switch = row.turned?;
+                    let stands_off = row.rest.is_some() || switch != pai_msgs::SkillTurn::On;
+                    (stands_off || row.camera_waits).then(|| SkillState {
+                        name: row.skill.clone(),
+                        switch,
+                        rest: row.rest.clone(),
+                        camera_waits: row.camera_waits,
+                    })
+                })
+                .collect(),
+            by_itself: (listed.iter())
+                .filter_map(|row| {
+                    let does = row.by_itself.clone()?;
+                    let does = match row.turned {
+                        Some(_) => does,
+                        None => format!("{does} {PART_OF_YOU}"),
+                    };
+                    Some((row.skill.clone(), does))
+                })
+                .collect(),
             turnable: (listed.into_iter().filter(|listed| listed.turned.is_some()))
                 .map(|listed| (listed.skill, listed.does))
                 .collect(),
@@ -595,21 +858,29 @@ impl Listed {
 }
 
 /// [`TURN_SKILLS`], over the skills there are; none with none. What each does is told, as a name alone may say
-/// nothing. How each stands is told by the answer, so the function reads the same whatever is off. Asked only whether
+/// nothing: once, here or in the opening's list of what the lamp does by itself ([`skill_note`]). How each stands is told by the answer, so the function reads the same whatever is off. Asked only whether
 /// one was on, a model that had to say off or on turned it on.
-pub fn turn_skills(skills: &[(String, String)]) -> Option<Value> {
+pub fn turn_skills(skills: &[(String, String)], by_itself: &[(String, String)]) -> Option<Value> {
     (!skills.is_empty()).then(|| {
         let names: Vec<&str> = skills.iter().map(|(name, _)| name.as_str()).collect();
-        let each: String = (skills.iter())
+        let told = |name: &str| by_itself.iter().any(|(its, _)| its == name);
+        let mut what = String::new();
+        if skills.iter().any(|(name, _)| told(name)) {
+            what.push_str(" What you do by yourself, and how each stands, you are told beside this.");
+        }
+        let each: String = (skills.iter().filter(|(name, _)| !told(name)))
             .map(|(name, does)| format!("\n- {name}: {does}"))
             .collect();
+        if !each.is_empty() {
+            what.push_str(&format!(" What each of the others does:{each}"));
+        }
         function(
             TURN_SKILLS,
             &format!(
                 "Turn a skill below off or on when asked to stop or start what you do on your own, \
                  choosing by what it does for them even if another name sounds similar. A promise \
                  alone changes nothing. To check whether it's on, leave `to` out. For a reminder they \
-                 set, use their list of reminders instead. What each does:{each}"
+                 set, use their list of reminders instead.{what}"
             ),
             json!({"type": "object", "properties": {
                 "skills": {"type": "array", "items": {"type": "string", "enum": names},
@@ -621,10 +892,46 @@ pub fn turn_skills(skills: &[(String, String)]) -> Option<Value> {
     })
 }
 
+/// Whether a call asks how something stands and changes nothing, though its function can also change it: what it brings is
+/// still to be told, as of any other read. `pai-act` ends it like an act, so "Let me look at what's on." was taken for the
+/// whole answer, and what was off nobody heard (the lamp, 27 Dec).
+pub(crate) fn only_asks(call: &Call) -> bool {
+    call.name == TURN_SKILLS && call.args["to"].is_null()
+}
+
+/// In a care turn the model is offered, and may reach, only these: a look, see, what it
+/// remembers, the time, its status, a setting (timers and reminders are settings too), its own
+/// stand, sleep, stop, stopping the agent's own work (the table of a care turn, 26 Dec), and
+/// forgetting or correcting what it was told - what somebody said is theirs to take back, and
+/// asking them to say it again, to lift the one-time "ask once more" gate, fails them in the
+/// middle of a care turn (27 Dec, the lead). Everything else goes through this one place, at the
+/// offer and at the door alike, so a function added later is shut by itself until someone lets it
+/// in here; start_skill's one exception for the lamp's own mail is its own check, beside this one.
+pub fn kept_in_care(name: &str, settings: &[Value]) -> bool {
+    [
+        LOOK,
+        crate::see::NAME,
+        crate::remembered::RECALL,
+        CORRECT,
+        crate::time::THERE,
+        crate::status::NAME,
+        GO_TO_SLEEP,
+        SET_POSE,
+        STOP,
+        crate::tasks::STOP_TASK,
+        FORGET,
+        FORGET_ME,
+        NOT_ANY_MORE,
+    ]
+    .contains(&name)
+        || settings.iter().any(|setting| setting["name"] == name)
+}
+
 /// A call of an installed skill's function as the act it is, `run_skill`; any other as it came.
 pub fn as_run(mut call: Call, skills: &[SkillFunction]) -> Call {
     // A yes is the person's ([`with_their_yes`]), never the model's own word.
     if let Some(args) = call.args.as_object_mut() {
+        args.remove(LOOKS);
         args.remove(pai_msgs::SkillsRunRequest::SAID_YES);
         if let Some(args) = args.get_mut("args").and_then(Value::as_object_mut) {
             args.remove(pai_msgs::SkillsRunRequest::SAID_YES);
@@ -637,10 +944,22 @@ pub fn as_run(mut call: Call, skills: &[SkillFunction]) -> Call {
         Some(found) => {
             // An alias names only its own skill. No consent, schedule,
             // or step selection can come from the model's arguments.
-            let given = if found.made { json!({}) } else { call.args };
+            let mut given = if found.made { json!({}) } else { call.args };
+            let say = (given.as_object_mut().filter(|_| found.looks.is_some()))
+                .and_then(|given| given.remove(SAY));
             let mut args = json!({"skill": found.skill, "args": given});
+            if let Some(first) = &found.looks {
+                args[LOOKS] = json!({"first": first});
+                args[SAY] = say.unwrap_or_default();
+            }
             if let Some(whether) = &found.asks_then {
-                args[ASKS_THEN] = json!({"function": call.name, "whether": whether});
+                // A person can withdraw the request while the skill is still
+                // working. This can only carry a no, never grant consent.
+                if args["args"]["cancel"] == true {
+                    args["args"] = json!({pai_msgs::SkillsRunRequest::SAID_YES: false});
+                } else {
+                    args[ASKS_THEN] = json!({"function": call.name, "whether": whether});
+                }
             }
             Call {
                 args,
@@ -651,6 +970,17 @@ pub fn as_run(mut call: Call, skills: &[SkillFunction]) -> Call {
         None => call,
     }
 }
+
+/// The functions whose skill looks at something, in `tools.json`, and in the act such a call is made ([`as_run`]): the
+/// picture is the call's answer, as [`crate::see`]'s is. Its look step was the old voice's to take, and without one the
+/// talk was told to say what is right on a page and had none: it judged it unseen (Desk tutor on the virtual lamp, 27 Dec).
+pub const LOOKS: &str = "looks";
+/// Whether `call` is one of these.
+pub(crate) fn has_a_look(call: &Call) -> bool {
+    call.args[LOOKS].is_object()
+}
+/// What they hear while it looks.
+pub(crate) const SAY: &str = "say";
 
 /// What a skill's function asks them once it began, in `tools.json` by the function's name and in the act it is made
 /// ([`as_run`]).
@@ -683,6 +1013,21 @@ fn stands(result: &mut Value, thing: &str, now: &str) {
     result["thing"] = thing.into();
     result["now"] = now.into();
 }
+/// Such a deed is over with this reply, and it says so as every other does: what it said before it called is then the
+/// whole answer ([`said_already`]). Asked once more it only said it again ("Got it. The key hangs there. Kept it. The key
+/// hangs there."). Not where an old one went for it, or was to go and still holds: that is told yet.
+fn over(result: &mut Value) {
+    if result["ok"] == true && result[WAS].is_null() && result[STILL_HOLDS].is_null() {
+        result["state"] = "done".into();
+    }
+}
+
+/// Where it is told that an old one was to go, and holds.
+const STILL_HOLDS: &str = "the_old_one";
+
+/// Memory's number for a wish as it was kept. For the mind alone, which takes it off again ([`crate::Mind`]).
+pub(crate) const KEPT_AS: &str = "kept_as";
+
 /// The two things that are kept so.
 const KEPT: &str = "something you keep";
 const WISH: &str = "what they asked of you";
@@ -694,7 +1039,7 @@ pub(crate) fn keeps(name: &str) -> bool {
 
 /// Whether `name` keeps, or takes back, what a person asks of the lamp from then on.
 pub(crate) fn is_a_wish(name: &str) -> bool {
-    [FROM_NOW_ON, NOT_ANY_MORE].contains(&name)
+    [FROM_NOW_ON, REMIND_WHEN, NOT_ANY_MORE].contains(&name)
 }
 
 /// `call`, or, for a correction of what somebody asked of the lamp ([`CHANGES_WISH`]), that wish as it is
@@ -708,7 +1053,45 @@ pub(crate) fn as_a_wish(mut call: Call) -> Call {
         call.name = FROM_NOW_ON.to_owned();
         call.args["number"] = number;
     }
+    if call.name == REMIND_WHEN {
+        // With no occasion it is refused, never kept as what holds from now on.
+        let when = call.args[WHEN].as_str().unwrap_or_default().trim();
+        let between_us = call.args[BETWEEN_US] == true;
+        // Whose line asked for it: without it the wish would be the newest speaker's.
+        let asked_in = call.args.get(crate::whose::ASKED_IN).cloned();
+        call.args = match (call.args[EACH_TIME] == true, call.args["text"].as_str()) {
+            // What is to be so whenever it happens holds from now on, as any wish does.
+            (true, Some(text)) if !when.is_empty() && !text.trim().is_empty() => {
+                json!({"text": format!("Each time ({when}): {}", text.trim())})
+            }
+            (_, text) => json!({"text": text, WHEN: when}),
+        };
+        if between_us {
+            call.args[BETWEEN_US] = true.into();
+        }
+        if let Some(asked_in) = asked_in {
+            call.args[crate::whose::ASKED_IN] = asked_in;
+        }
+        call.name = FROM_NOW_ON.to_owned();
+    }
     call
+}
+
+/// What `set_reminder` is told of [`REMIND_WHEN`].
+const AN_OCCASION: &str = "What is for when something happens (\"when I'm back\", \"when it gets dark\") is `remind_when`, never this. ";
+/// The schedule's own sentence on words without a time.
+const NO_TIME: &str = "If the person's words give no time,";
+
+/// `set_reminder`, told that what waits for something to happen has a function of its own. With one function for both,
+/// a time and an occasion, the talk asked for the time in one of four, or made one up (Qwen, 27 Dec). It stands before
+/// what the schedule says of words without a time, so that this comes last: of lines with neither, a time was made up in
+/// 0 of 60, and in 11 of 80 with it at the end (6 of 100 without it).
+fn or_for_an_occasion(mut reminder: Value) -> Value {
+    if let Some(Value::String(described)) = reminder.get_mut("description") {
+        let at = described.find(NO_TIME).unwrap_or(described.len());
+        described.insert_str(at, AN_OCCASION);
+    }
+    reminder
 }
 
 /// The functions the model is given for one line: the fixed few, the installed skills' (or, with
@@ -783,10 +1166,32 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
                 BETWEEN_US: {"type": "boolean",
                     "description": "true when it is something of theirs that you are to keep \
                                     between the two of you: nobody else is told it then"},
+                NO_START: {"type": "boolean",
+                    "description": "true when it is that you are not to start, jump or look up at a bang or a \
+                                    sudden noise: your body does that by itself, before you can think, and \
+                                    only this keeps it still"},
                 "number": {"type": "integer",
                     "description": "the number, under \"What they asked of you\", of the one this \
                                     takes the place of; left out when it takes nobody's place"},
             }, "required": ["text"]}),
+        ),
+        function(
+            REMIND_WHEN,
+            "Keep one thing that you are to remind them of, tell them or somebody else, or ask them, as soon as \
+             something happens: \"remind me to call the bank when I'm back\", \"tell Mum when she walks in\", \"let me \
+             know when the music stops\". You see and hear this room all day, also between your answers, so you will \
+             notice it by yourself, and say it then: never ask when that will be. What happens anywhere else (\"when \
+             I'm at the shop\") you would never notice: tell them that instead. Saying that you will keeps nothing: \
+             without this you have forgotten it.",
+            json!({"type": "object", "properties": {
+                WHEN: {"type": "string", "description": "What has to happen first, whole, as they said it: 'when \
+                    they are back', 'when Ben is here', 'when the music stops'."},
+                "text": {"type": "string", "description": "What you are to remind, tell or ask then, and whom."},
+                EACH_TIME: {"type": "boolean", "description": "true when they want it every time that happens \
+                    (\"whenever I come home\"), and not only the next time"},
+                BETWEEN_US: {"type": "boolean", "description": "true when it is to stay between the two of you: you \
+                    say it only when they are alone with you"}},
+                "required": [WHEN, "text"]}),
         ),
         function(
             NOT_ANY_MORE,
@@ -880,6 +1285,7 @@ fn fixed(name: &str) -> bool {
             | "run_skill"
             | "remember"
             | FROM_NOW_ON
+            | REMIND_WHEN
             | NOT_ANY_MORE
             | CORRECT
             | FORGET
@@ -910,12 +1316,14 @@ fn until_of(args: &Value) -> Result<Option<u64>, &'static str> {
 
 /// Whether a call is harmless when it is asked twice, unlike a timer or a note: a move, a height,
 /// a stop, a sleep, a look at what is there or a read of what is known.
-pub fn is_harmless_twice(name: &str) -> bool {
-    is_a_move(name)
+pub(crate) fn is_harmless_twice(call: &Call) -> bool {
+    is_a_move(&call.name)
+        || only_asks(call)
         || matches!(
-            name,
+            call.name.as_str(),
             STOP | GO_TO_SLEEP
                 | crate::see::NAME
+                | crate::say_again::NAME
                 | crate::remembered::RECALL
                 | crate::time::THERE
                 | crate::time::CALENDAR
@@ -977,6 +1385,21 @@ fn closed(args: &Value) -> Option<String> {
 /// with this. Told as not known, where no answer came, it said so more often still (contract 0.226).
 pub fn not_taken(why: &str) -> Value {
     json!({"ok": false, "state": "not_done", "why": why})
+}
+
+/// "Go to sleep", asked in writing: only of an answer said aloud is it known when it is over, so it sleeps after none other.
+pub(crate) fn not_aloud() -> Value {
+    let mut told = not_taken("asked_in_writing");
+    told["next"] = "Tell them that you go to sleep when somebody says it to you aloud, and that you are still awake.".into();
+    told
+}
+
+/// What the model is told of a call whose arguments nobody can read. Taken as none, "ten minutes" was whatever the
+/// function does by itself.
+pub(crate) fn unreadable() -> Value {
+    let mut told = not_taken("arguments_unreadable");
+    told["next"] = "Nothing was done: what you wrote for it was cut off or no object. Call it once more, whole.".into();
+    told
 }
 
 /// What `call` did to a wish that is between the two of them is told without its words: the last deeds are
@@ -1126,6 +1549,19 @@ pub fn act(
     ask: &str,
     cause: &str,
 ) -> (Option<Act>, Value) {
+    act_with_reader(actors, settings, call, ask, cause, None)
+}
+
+/// The timer list goes directly to Schedule, without Act to identify the
+/// speaker. Its reader comes from the line, separate from the tool arguments.
+pub(crate) fn act_with_reader(
+    actors: &dyn Actors,
+    settings: &[Value],
+    call: &Call,
+    ask: &str,
+    cause: &str,
+    reader: Option<pai_msgs::ScheduleCaller>,
+) -> (Option<Act>, Value) {
     let by_act = |kind: ActionKind, what: &str, args: Map<String, Value>| {
         told_act(actors.act(&ActRequest {
             id: ask.to_owned(),
@@ -1145,7 +1581,7 @@ pub fn act(
             drawn: None,
             piece: None,
             said_us: None,
-            caller: None,
+            caller: reader.clone().filter(|_| what == FORGET_FACE),
             task: None,
         }))
     };
@@ -1209,7 +1645,11 @@ pub fn act(
                     result
                 }
             };
-            let plainly = |ask: &str| kept(ask, &body);
+            let plainly = |ask: &str| {
+                let mut result = kept(ask, &body);
+                over(&mut result);
+                result
+            };
             let Some(old) = call.args["number"].as_u64().filter(|_| name == CORRECT) else {
                 return (None, plainly(ask));
             };
@@ -1244,6 +1684,17 @@ pub fn act(
                 Ok(until) => until,
                 Err(why) => return refused(why),
             };
+            let when = call.args[WHEN].as_str();
+            // One that waited for something and was changed to hold from now on would never be said.
+            if when.is_none() && call.args[OLD_WAITS] == true {
+                let mut said = not_taken("when_is_missing");
+                said["next"] = format!(
+                    "it was to be done once, when something happens: take it back with {NOT_ANY_MORE}, and set it \
+                     as it is now with {REMIND_WHEN}"
+                )
+                .into();
+                return (None, said);
+            }
             // One that had an end and was corrected with none named would hold for good.
             if until.is_none()
                 && let Some(ends) = call.args[OLD_ENDS].as_u64()
@@ -1262,8 +1713,12 @@ pub fn act(
             let person = call.args[SPEAKER].as_str();
             let line = |words: &str| {
                 let text = ends.map_or(words.to_owned(), |ends| format!("{words} (until {ends})"));
-                let keep = Keep::of(person, at_unix_ms, &text)?.until(until);
-                Ok(keep.secret(call.args[BETWEEN_US] == true))
+                let keep = match when {
+                    Some(when) => Keep::once(person, at_unix_ms, when, &text)?,
+                    None => Keep::of(person, at_unix_ms, &text)?,
+                };
+                let keep = keep.until(until).secret(call.args[BETWEEN_US] == true);
+                Ok(keep.no_start(call.args[NO_START] == true))
             };
             let keep = match line(words) {
                 Ok(keep) if keep.fits() => keep,
@@ -1287,17 +1742,22 @@ pub fn act(
             let held = (kept.as_ref().ok())
                 .filter(|kept| kept["existing"] == true)
                 .is_some_and(|kept| keep.takes.as_ref().is_none_or(|old| kept["id"] == old.id));
+            let id = kept.as_ref().ok().and_then(|kept| kept["id"].as_u64());
             let mut result = told(kept);
             if result["ok"] == true {
                 stands(&mut result, WISH, &keep.text);
+                if let Some(id) = id {
+                    result[KEPT_AS] = id.into();
+                }
                 if held {
                     result["effect"] = json!(pai_msgs::Effect::Already);
                 } else if keep.takes.is_some() {
                     result[WAS] = call.args[WAS].clone();
                 }
                 if named && keep.takes.is_none() {
-                    result["the_old_one"] = "still_holds".into();
+                    result[STILL_HOLDS] = "still_holds".into();
                 }
+                over(&mut result);
                 between_us(&mut result, call);
             }
             (None, result)
@@ -1377,7 +1837,10 @@ pub fn act(
             };
             let act = Act::new(who, name, set);
             if name == pai_schedule::tools::LIST {
-                let body = json!({"op": "call", "name": name, "args": args});
+                let mut body = json!({"op": "call", "name": name, "args": args});
+                if let Some(reader) = &reader {
+                    body["caller"] = json!(reader);
+                }
                 return (Some(act), told(actors.ask(SCHEDULE_CALL, ask, &body)));
             }
             (Some(act), by_act(ActionKind::Call, name, args))
@@ -1461,22 +1924,44 @@ pub(crate) fn servers(service: Service) -> &'static [Writer] {
     }
 }
 
+/// The talk `id` of `text`, all written: its pieces, each with the marks in its words.
+fn whole_talk(
+    id: &str,
+    text: &str,
+    marks: &[pai_msgs::WordMark],
+    unbroken: bool,
+) -> Vec<pai_msgs::TalkPiece> {
+    let (mut left, mut marks) = (text.to_owned(), marks.iter().peekable());
+    let (mut pieces, mut chars) = (Vec::new(), 0);
+    for n in 1.. {
+        let words = pai_msgs::TalkPiece::next_words(&mut left);
+        let last = left.is_empty();
+        chars += words.chars().count();
+        let its = std::iter::from_fn(|| marks.next_if(|mark| last || (mark.at as usize) < chars));
+        pieces.push(pai_msgs::TalkPiece {
+            unbroken,
+            talk: id.to_owned(),
+            n,
+            text: words,
+            marks: its.cloned().collect(),
+            ended: last.then_some(pai_msgs::AnswerEnd::Whole),
+            why: None,
+            back_at: None,
+            withheld: None,
+            own: None,
+        });
+        if last {
+            break;
+        }
+    }
+    pieces
+}
+
 impl BusActors {
     /// One `voice/say` ask: its goal's id once the voice took it, else the refusal's code.
     fn ask_voice(&self, call_id: &str, asked: &Value, within: Duration) -> Result<String, String> {
         let mut voice = self.voice.lock().map_err(|_| "busy".to_owned())?;
-        if voice.is_none() {
-            // How the words went is told on `act/progress`: no result is read here.
-            let client = pai_bus::action::Client::asking_private(
-                &self.bus,
-                pai_msgs::SAY_ACTION,
-                pai_msgs::SAY_TYPE,
-                crate::bus_door::SOURCE,
-            )
-            .map_err(|error| code(&error))?;
-            *voice = Some(client);
-        }
-        let client = voice.as_mut().ok_or("busy")?;
+        let client = self.asks_voice(&mut voice).map_err(|error| code(&error))?;
         match client.goal(call_id, asked, within) {
             Ok(Ok(goal)) => Ok(goal),
             Ok(Err(why)) => Err(if named(&why) {
@@ -1490,6 +1975,24 @@ impl BusActors {
                 Err(code(&error))
             }
         }
+    }
+
+    /// The client that asks the voice, a new one where there is none.
+    fn asks_voice<'a>(
+        &self,
+        voice: &'a mut Option<pai_bus::action::Client>,
+    ) -> std::io::Result<&'a mut pai_bus::action::Client> {
+        let client = match voice.take() {
+            Some(client) => client,
+            // How the words went is told on `act/progress`: no result is read here.
+            None => pai_bus::action::Client::asking_private(
+                &self.bus,
+                pai_msgs::SAY_ACTION,
+                pai_msgs::SAY_TYPE,
+                crate::bus_door::SOURCE,
+            )?,
+        };
+        Ok(voice.insert(client))
     }
 
     /// What the action layer says of a piece of a talk, or of one taken back.
@@ -1728,7 +2231,10 @@ impl Actors for BusActors {
         let (now, clock_id) = self.clock();
         let claim = Claim {
             source: "pai-mind".to_owned(),
-            priority: if matches!(to, SaidFor::Due { .. } | SaidFor::Ring) {
+            priority: if matches!(
+                to,
+                SaidFor::Due { .. } | SaidFor::Ring(_) | SaidFor::SoundOnly
+            ) {
                 Priority::Person
             } else {
                 Priority::Skill
@@ -1739,20 +2245,11 @@ impl Actors for BusActors {
         let mut asked = json!({"skill": SAY_SKILL, "text": text, "exact": true, "answers": to.line().is_some(),
             "expires_in_ms": SAY_EXPIRES_MS, "start_before_us": start_before_us,
             "cause": cause, "claim": claim});
-        if matches!(to, SaidFor::Due { .. }) {
-            let piece = pai_msgs::TalkPiece {
-                unbroken: false,
-                talk: call_id.to_owned(),
-                n: 1,
-                text: text.to_owned(),
-                marks: marks.to_vec(),
-                ended: Some(pai_msgs::AnswerEnd::Whole),
-                why: None,
-                back_at: None,
-                withheld: None,
-                own: None,
-            };
-            asked = json!(piece);
+        // In pieces, as an answer goes: a result put into one was refused for its length, each time it was asked.
+        let mut pieces = Vec::new().into_iter();
+        if let SaidFor::Due { asks, .. } = to {
+            pieces = whole_talk(call_id, text, marks, asks).into_iter();
+            asked = json!(pieces.next());
             // The voice lets an answer go first by this (Arena on #12992: left out, it didn't).
             asked["answers"] = json!(false);
             asked["start_before_us"] = json!(start_before_us);
@@ -1764,10 +2261,34 @@ impl Actors for BusActors {
         if let Some(line) = to.line() {
             asked["answers_line"] = json!(line);
         }
-        if matches!(to, SaidFor::Due { rings: true } | SaidFor::Ring) {
+        if to == SaidFor::SoundOnly {
+            // An older speaker refuses this form. Never give it words it could read aloud.
+            asked = json!({"cause": cause, "claim": claim, "answers": false,
+                           "expires_in_ms": SAY_EXPIRES_MS, "start_before_us": start_before_us});
+        }
+        if matches!(
+            to,
+            SaidFor::Due { rings: true, .. } | SaidFor::Ring(_) | SaidFor::SoundOnly
+        ) {
             asked[ActRequest::RINGS] = json!(true);
         }
-        self.ask_voice(call_id, &asked, within)
+        if let Some(ring) = to.ring() {
+            asked[Ring::ARG] = json!(ring);
+        }
+        if to == SaidFor::Danger {
+            asked[ActRequest::WARNS] = json!(true);
+        }
+        let goal = self.ask_voice(call_id, &asked, within)?;
+        for piece in pieces {
+            let its = format!("{call_id}-{}", piece.n);
+            if let Err(why) = self.ask_voice(&its, &json!(piece), within) {
+                // The voice has the first of it, whose end tells how much was heard. No more of it comes.
+                eprintln!("pai-mind: {its}: the voice didn't take it: {why}");
+                self.unsay(call_id, &goal);
+                break;
+            }
+        }
+        Ok(goal)
     }
 
     fn say_piece(
@@ -1776,6 +2297,7 @@ impl Actors for BusActors {
         cause: &str,
         piece: &pai_msgs::TalkPiece,
         answers: &str,
+        may_tell: &[String],
     ) -> Result<(), String> {
         let mut asked = talk_request(call_id, ActionKind::Talk, "answer");
         asked.cause = Some(cause.to_owned());
@@ -1785,6 +2307,13 @@ impl Actors for BusActors {
             let by = pai_bus::monotonic_us().saturating_add(ANSWER_START_WITHIN_US);
             asked.action.answers = Some(answers.to_owned());
             (asked.action.args).insert(ActRequest::BEGINS_BY.to_owned(), json!(by));
+            if !may_tell.is_empty() {
+                (asked.action.args).insert(ActRequest::MAY_TELL.to_owned(), json!(may_tell));
+                // More names than an ask may carry: it goes without them.
+                if asked.action.check().is_err() {
+                    asked.action.args.remove(ActRequest::MAY_TELL);
+                }
+            }
         }
         asked.piece = Some(piece.clone());
         let reply = self.ask_talk(&asked)?;
@@ -1808,16 +2337,28 @@ impl Actors for BusActors {
     }
 
     fn unsay(&self, call_id: &str, goal: &str) {
-        if let Ok(mut voice) = self.voice.lock()
-            && let Some(client) = voice.as_mut()
-            && let Err(error) = client.cancel(&format!("{call_id}-stop"), goal, ASK_LIMIT)
-        {
+        let Ok(mut voice) = self.voice.lock() else {
+            return;
+        };
+        // The client that asked is gone after a call that failed, and the words may be said all the same.
+        let taken_back = (self.asks_voice(&mut voice))
+            .and_then(|client| client.cancel(&format!("{call_id}-stop"), goal, ASK_LIMIT));
+        if let Err(error) = taken_back {
             eprintln!("pai-mind: the voice may still say words taken back: {error}");
         }
     }
 
     fn outcome(&self, ask: &str, until: Instant) -> Option<RobotOutcome> {
         self.outcomes.wait(ask, until)
+    }
+
+    fn skills_writer(&self) -> Option<String> {
+        self.bus
+            .publishers(pai_msgs::SkillsChanged::TOPIC)
+            .ok()?
+            .into_iter()
+            .find(|writer| writer.name == "skills")
+            .map(|writer| writer.boot)
     }
 
     fn has_begun(&self, ask: &str) -> bool {
@@ -1893,6 +2434,12 @@ pub fn settings() -> Vec<Value> {
             .and_then(|catalog| catalog["tools"].as_array().cloned())
             .unwrap_or_default(),
     );
-    settings.extend(pai_schedule::tools::catalog().iter().map(|f| json!(f)));
+    settings.extend(pai_schedule::tools::catalog().iter().map(|function| {
+        let told = json!(function);
+        match function.name == SET_REMINDER {
+            true => or_for_an_occasion(told),
+            false => told,
+        }
+    }));
     settings
 }

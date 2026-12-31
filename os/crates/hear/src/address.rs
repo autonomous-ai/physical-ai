@@ -2,7 +2,7 @@
 //! Keep its position with this recording across the live and whole readings.
 use crate::words::Word;
 use pai_msgs::address::{GREETINGS, address};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 #[derive(Default, Clone)]
 pub(crate) struct Address(Arc<Position>);
@@ -12,13 +12,15 @@ struct Position {
     name: OnceLock<u64>,
     timed: OnceLock<f64>,
     first_words: OnceLock<f64>,
+    /// The words of the reading written last, each with its time.
+    each: Mutex<Vec<Word>>,
 }
 
 impl Address {
     /// Even an interim reading can place speech before the call. For an
     /// untimed reader the end of that result is an upper bound.
     pub fn words(&self, heard: &crate::words::Heard) {
-        if !heard.words.is_empty() && heard.to > 0.0 {
+        if before_a_call(heard.words.split_whitespace()).is_some() && heard.to > 0.0 {
             let _ = self.0.first_words.set(heard.to);
         }
         self.timed(&heard.each);
@@ -26,20 +28,34 @@ impl Address {
 
     /// A later reading can still date a word in the earlier sound.
     pub fn timed(&self, words: &[Word]) {
-        if let Some(first) = words.first().filter(|word| word.to > 0.0) {
+        let first = before_a_call(words.iter().map(|word| word.word.as_str())).map(|at| &words[at]);
+        if let Some(first) = first.filter(|word| word.to > 0.0) {
             let _ = self.0.timed.set(first.to);
         }
+    }
+
+    /// Whether anything stands before the name in `text`. Its own word times say so where it has them: what an earlier
+    /// reading had there can be gone from this one. Without them, what any reading of the sound had.
+    pub fn words_before_name_in(&self, text: &str) -> bool {
+        let Some(at) = self.0.name.get() else {
+            return false;
+        };
+        let each = self.0.each.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(each) = words_of(text, &each) else {
+            return self.words_before_name();
+        };
+        let first = before_a_call(each.iter().map(|word| word.word.as_str())).map(|at| &each[at]);
+        first.is_some_and(|first| first.to <= said_from(*at))
     }
 
     pub fn words_before_name(&self) -> bool {
         let Some(at) = self.0.name.get() else {
             return false;
         };
-        let from = at.saturating_sub(pai_msgs::NameHeard::SAID_BEFORE_US);
         [self.0.first_words.get(), self.0.timed.get()]
             .into_iter()
             .flatten()
-            .any(|&to| to <= from as f64 / 1_000_000.0)
+            .any(|&to| to <= said_from(*at))
     }
 
     /// Only the first call opens the line. Rising and final reports name the same sound.
@@ -52,6 +68,7 @@ impl Address {
     }
 
     pub fn live(&self, text: &str, each: &[Word], after: &[Word]) -> String {
+        *self.0.each.lock().unwrap_or_else(PoisonError::into_inner) = each.to_vec();
         let Some(&at) = self.0.name.get() else {
             return text.to_owned();
         };
@@ -106,6 +123,33 @@ impl Address {
     }
 }
 
+/// The times of the words of `text`, if `each` begins with these very words: a live reading can have more that may still change.
+fn words_of<'a>(text: &str, each: &'a [Word]) -> Option<&'a [Word]> {
+    let each = each.get(..text.split_whitespace().count())?;
+    let read = each.iter().map(|word| word.word.as_str());
+    (!each.is_empty() && text.split_whitespace().eq(read)).then_some(each)
+}
+
+/// From when on, in seconds, a name heard at `at` can have been said.
+fn said_from(at: u64) -> f64 {
+    at.saturating_sub(pai_msgs::NameHeard::SAID_BEFORE_US) as f64 / 1_000_000.0
+}
+
+/// Which of `words` is the first that is no call's own greeting: a slow "Hey" is part of the call, not speech before it.
+/// One that another greeting follows was said to somebody before ("Hello? Hi, Mom!").
+fn before_a_call<'a>(words: impl Iterator<Item = &'a str>) -> Option<usize> {
+    let greets = |word: &str| GREETINGS.contains(&plain(word).to_lowercase().as_str());
+    let mut said = words
+        .enumerate()
+        .filter(|(_, word)| !plain(word).is_empty());
+    let (at, first) = said.next()?;
+    if !greets(first) {
+        return Some(at);
+    }
+    let (next, word) = said.next()?;
+    Some(if greets(word) { at } else { next })
+}
+
 fn plain(word: &str) -> &str {
     word.trim_matches(|c: char| !c.is_alphanumeric())
 }
@@ -142,6 +186,94 @@ mod tests {
         address.timed(&each);
         assert!(address.words_before_name());
         assert_eq!(address.write(words, &each), words);
+    }
+
+    /// "10. Hey, ma'am. It's late." was read again as "Hey, ma'am. It's late.": the last reading has nothing there (28 Dec).
+    #[test]
+    fn a_word_that_the_last_reading_has_no_more_stands_before_nothing() {
+        let each = |text: &str, from: f64| -> Vec<Word> {
+            let mut each = timed(text);
+            for word in &mut each {
+                (word.from, word.to) = (word.from + from, word.to + from);
+            }
+            each
+        };
+        let address = Address::default();
+        address.heard(1_183_000);
+        let (first, last) = ("10. Hey, ma'am. It's late.", "Hey, ma'am. It's late.");
+        address.timed(&each(first, 0.2));
+        address.write(first, &each(first, 0.2));
+        assert!(address.words_before_name_in(first));
+        address.write(last, &each(last, 0.6));
+        assert!(!address.words_before_name_in(last));
+        address.write(last, &[]);
+        assert!(
+            address.words_before_name_in(last),
+            "without times: as it was heard"
+        );
+    }
+
+    /// What somebody said to a person or into a telephone before that is no call's own greeting.
+    #[test]
+    fn a_word_before_the_greeting_is_speech_before_the_name() {
+        for text in [
+            "Hello? Hi, Mom! How are you?",
+            "Okay. Hey, Liam, come here.",
+            "Um. Hey, man, good to see you.",
+        ] {
+            let each: Vec<Word> = (text
+                .split_whitespace()
+                .zip([0.0, 1.3, 1.5, 1.8, 2.0, 2.2, 2.4]))
+            .map(|(word, from)| Word {
+                word: word.into(),
+                from,
+                to: from + 0.2,
+            })
+            .collect();
+            let address = Address::default();
+            address.heard(1_500_000);
+            address.timed(&each);
+            assert!(address.words_before_name(), "{text}");
+            assert_eq!(address.write(text, &each), text);
+        }
+    }
+
+    #[test]
+    fn a_slow_greeting_is_no_speech_before_the_name() {
+        let word = |word: &str, from, to| Word {
+            word: word.into(),
+            from,
+            to,
+        };
+        let result = |words: &str, to, each| crate::words::Heard {
+            words: words.into(),
+            each,
+            r#final: false,
+            asked_for: false,
+            from: 0.0,
+            to,
+        };
+        // Two calls of 27 Dec: the name began 0.64 and 0.6 s into the line, and "Hey" was over by then.
+        let text = "Hey, ma'am. Make your light green.";
+        let each = [
+            word("Hey,", 0.0, 0.1),
+            word("ma'am.", 0.5, 0.9),
+            word("Make", 1.1, 1.3),
+        ];
+        let slow = Address::default();
+        slow.heard(642_000);
+        slow.words(&result("Hey", 0.1, vec![]));
+        slow.words(&result(text, 1.9, each.to_vec()));
+        assert!(!slow.words_before_name());
+        assert_eq!(slow.write(text, &each), "Hey, Lamp. Make your light green.");
+        // With a word more it is somebody's speech, with times or without.
+        let before = [word("Hey,", 0.0, 0.1), word("Lee.", 0.1, 0.4)];
+        for each in [before.to_vec(), vec![]] {
+            let earlier = Address::default();
+            earlier.heard(1_800_000);
+            earlier.words(&result("Hey, Lee.", 0.4, each));
+            assert!(earlier.words_before_name());
+        }
     }
 
     #[test]

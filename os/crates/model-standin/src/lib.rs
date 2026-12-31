@@ -16,7 +16,7 @@
 //! {"model": "lamp-mind", "turns": [
 //!   {"when": "timer", "first_ms": 600, "every_ms": 40,
 //!    "say": "One minute, starting now.",
-//!    "calls": [{"name": "set_timer", "arguments": {"seconds": 60}}]},
+//!    "calls": [{"name": "set_timer", "arguments": {"text": "timer", "seconds": 60}}]},
 //!   {"role": "tool", "say": "Done."},
 //!   {"when": "slow", "first_ms": 3500, "say": "Late on purpose."},
 //!   {"when": "broken", "status": 503},
@@ -70,9 +70,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-/// How the message begins that shows the talk's model, behind its words, that it has done nothing (`pai-mind`'s
+/// How the message begins that shows the talk's model, behind its words, what it has done (`pai-mind`'s
 /// `undone.rs`). No script knows of it, so the stand-in answers it by itself and keeps no word of it.
-const UNDONE: &str = "What you have done with this so far: nothing";
+const UNDONE: &str = "What you have done with this so far";
 /// The most a request head and body may be: a mind's prompt with the world
 /// view and its tools is tens of kilobytes.
 const MOST_HEAD_BYTES: usize = 16 * 1024;

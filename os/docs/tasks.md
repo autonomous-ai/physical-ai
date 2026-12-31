@@ -12,6 +12,13 @@ restart. It starts no work without `--enable` and a fresh trusted confirmation.
 The lamp's existing Voice, Actions, deployment and account configuration are
 unchanged by this crate.
 
+## When the agent needs your reply
+
+An agent the lamp starts on your computer can ask a question through the lamp.
+If it asks which folder to use, tell the lamp. Your answer goes back to the same
+agent once. You can also stop the job. A prompt that needs a click or a key on
+the computer still waits there. See [the handover](contract/0.485.md).
+
 ## Instructions for an installed robot (#10751)
 
 Hermes and OpenClaw read the installed `/etc/pai/ROBOT.md` text in the
@@ -1534,7 +1541,7 @@ started once its answer is told:
 
 | Resource | Bound / behavior |
 |---|---|
-| Retained tasks | 16. When full, the oldest task that is over (never sent, expired, cancelled, or its agent finished, stopped or failed) gives way to the new one; only when all 16 are still going (waiting for a yes, being handed over, working, or asking the person) is preparation refused. Until 2026-10-15 a full store refused every new task for good: lamp-4ace stopped handing work over at its sixteenth |
+| Retained tasks | 16. When full, the oldest finished task with nothing left to tell gives way. If none can give way, the oldest untold result for a person known to be absent gives way and the journal records its task number. A result owed to anyone here stays. Without a safe slot the new request gets `full`. Until 2026-10-15 a full store refused every new task for good: lamp-4ace stopped handing work over at its sixteenth |
 | Observations | 4 distinct records per task; no silent eviction of delivery evidence |
 | Text | Task: 3,000 bytes (2,000 before #7245, 18 Nov, the user's call: room for the make's reading list); selected speech: 1,000 bytes; observed ask: 4 KiB; answer: 16 KiB |
 | Local transport | 8 KiB request; 128 KiB response, enough for escaped bounded observation text |
@@ -1688,8 +1695,10 @@ validation and synchronous process spawning can also block in the kernel:
 the subprocess deadline starts after metadata validation, before spawn, and
 is checked once capture can run. It is not an interruptible OS-call deadline.
 Post-exit pipe draining has a 100 ms allowance within capture; cleanup has a
-separate 200 ms budget. Incomplete cleanup poisons that adapter so subsequent
-calls refuse without spawning until the process is replaced. If shutdown reports an
+separate 200 ms budget. Incomplete cleanup fails that call. Later calls check
+the same child and its pipes without waiting. They refuse to spawn until the
+group signal, reaping and both pipe closures are accounted for. They never
+repeat the old call or signal its process group again. If shutdown reports an
 unfinished worker, the supervisor must exit that process and verify its death
 and child cleanup before replacement. Do not restart an owner inside the same
 surviving process. Terminal error reporting waits at most 10 ms for its one
@@ -3487,7 +3496,10 @@ forwarded on the lamp").
   WARNING`: at `INFO` Hermes's `agent.log` holds how each turn's words
   begin. And `auxiliary.title_generation: {enabled: false}`: Hermes names
   each new session by one more ask of the model, and writes the name late,
-  which brings a session already deleted back. A `memory:`, `auxiliary:` or
+  which brings a session already deleted back. And `cronjob` in
+  `agent.disabled_toolsets`, what a person disabled kept: a time belongs to
+  `pai-schedule`. What an agent set for later in its own list nobody else
+  saw, and its answer had no way back to whoever asked. A `memory:`, `auxiliary:` or
   `logging:` that can't be merged is left as it is,
   and said in the journal.
 - `.env`: one `PAI_HERMES_TOKEN=<token>` line, the forwarder's local
@@ -3615,6 +3627,10 @@ them) (`crates/tasks/src/openclaw_config.rs`):
     copy, and the background review that learns skills is off too
     (`tools/self-learning.md`: denying `skill_workshop` opts the agent
     out). Skills it learned before stay where they are;
+  - `tools.deny`: `automations` added (`cron` is another name of it),
+    OpenClaw's own scheduled jobs: a time belongs to `pai-schedule`. Every
+    agent, also one on a person's computer, is told with the work that it
+    does it once and now, and that a later part is the lamp's;
   - `tools.deny`: `ask_user`, `secrets` and `suggest_task` added (#7906),
     a person's own entries kept, matched without regard to case as
     OpenClaw does. These are the tools that, when the model calls them,
@@ -6151,8 +6167,8 @@ typed into it (`crates/tasks/src/one_session.rs`).
   it and tells it once, as any newest settled answer (pai-voice
   `task_news::read_once`, key `<store>:<task>:<observation>`). Once told, the
   next join drops it as before; one from an earlier boot is dropped too.
-  It counts toward the store's 16 tasks, and a full store lets the oldest
-  spent task give way, as before. Journaled `tasks: task <B> joins the session of <n>
+  It counts toward the store's 16 tasks. A full store keeps it ahead of
+  finished work with nothing left to tell. Journaled `tasks: task <B> joins the session of <n>
   earlier one(s) whose answer is still untold: kept for the voice`. A
   store holding one is written as schema 8, which a build before sets
   aside. Off (a session a task), nothing changes.
@@ -10107,9 +10123,9 @@ at once.
    voice goes to `office` as before.
 3. **Room in the store.** `printf '%s\n' '{"op":"status"}' | pai-tasks
    request --socket /run/pai-tasks/request.sock`: `summary.retained` must
-   be 13 or less. The store keeps 16 tasks, every prepared one included; a full
-   store lets its oldest finished task go, and refuses only when all 16 are
-   still going; this run prepares three.
+   be 13 or less. The store keeps 16 tasks, every prepared one included; this
+   run prepares three. A full store first releases finished work with
+   nothing left to tell, then the oldest result for someone absent.
 4. **Two targets.** Keep the old file, write the new one with the id it holds,
    and restart the tasks part (its watch is on unless `--no-watch`, so the
    news comes unasked):
@@ -10738,6 +10754,19 @@ while it has asked something), `line_us`, `cause`, `person`, `goal` and
   is in `tasks/read` (`{store_id, id}`; `pai-mind` alone), by the same rules,
   with `cut` when the agent wrote more than the 16 KiB kept of an answer. The
   talk reads it before it tells a long result, and when somebody asks for all of it.
+- **A step in progress** stays with the tracker. When asked how far a job has got,
+  the talk uses the result's own permission check. It asks `tasks/read` with
+  `{store_id, id, step_for}`, naming the job's audience ([0.514](contract/0.514.md)). This returns the working agent's
+  last line (up to 160 characters) and when the tracker saw that line. A poll
+  with no line cannot make it newer. The talk quotes it as untrusted data.
+  The ordinary read, shared topics and unsolicited announcements carry no step.
+- **When it ended** is the first observation of the current answer on
+  `tasks/progress`, in `ended_boot_ms` on that job. The task clock counts
+  milliseconds since boot, including suspend on Linux. Repeated polls and
+  restarting the task service preserve the date. Work taken up again loses
+  its end. There is no date for an observation from a previous boot.
+  For an older task service, the talk can also date a matching end while
+  it is on `tasks/status.settled`. That signal for skills still lasts two minutes.
 - **`why`** (contract 0.261) is the dispatch's `code` for work that failed
   before its agent had it, which has no `note`: `folder_missing`,
   `busy`. What is refused at `prepare` never becomes work: its code goes to whoever asked.
@@ -10749,9 +10778,12 @@ while it has asked something), `line_us`, `cause`, `person`, `goal` and
 - **Before the hand-over.** Work is told in the pass that starts it, before
   its launch leaves the store's thread, so whoever takes an act of it knows
   the work by then. A publish that failed is tried again at the next pass.
-- **A person's stop** of work under way says `stopped` as it is asked, not
-  once its engine has ended the run: from then on none of its acts holds the
-  robot.
+- **A person's stop** sets `stop_requested: true` while the agent may still be
+  working. The job loses its turns on the robot, its tools and its right to
+  ask a question at once. Until the engine confirms an end, the lamp can
+  say it asked for a stop. If the job finishes first its result still counts.
+  A confirmed stop or cancellation says `stopped`. The direct service keeps
+  the request in memory. A stop on a computer is kept with the job.
 - **Kept.** It is in the store with the task, so a restart of pai-tasks tells
   it again. Work of an earlier start of the lamp is left out, but for what
   whoever asked aloud is still owed (contract 0.261): its `line_us` is 0, as

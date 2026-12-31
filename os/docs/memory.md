@@ -48,7 +48,7 @@ notifications. Callers that still use sockets need no changes.
 | `memory/recall` | `pai_msgs/Recall` | pai-voice.service as root | A private `recall` request, or `{"ahead": ...}` (below) |
 | `memory/remember` | same | pai-mind.service as pai (Brain v3) | A `remember` (the default; `too_long` over 300 bytes, and then nothing is kept), or an `append` of a line it answered: `{op: append, at_unix_ms, heard, said, person?}`. Or `{op: whose, speaker, lines: [[id, at_unix_ms]]}`: whose earlier lines of the room's were, once the eyes know the face (0.239). Each with `speaker?`, memory's id of whoever said it when their face is known (contract 0.239). Or an `asked`, below |
 | `memory/remember` | same | pai-mind.service as pai (contract 0.239) | A correction: `{op: remember, at_unix_ms, text, replaces, shown, speaker?}`. `replaces` is the `id` a `with_room` recall gave a kept thing, `shown` those the answer was given. The text takes its place in whosever scope it is. Refused `not_shown`, `unknown`, `not_kept`, `inactive` or `too_long`, and then nothing is written |
-| `memory/remember` | same | pai-mind.service as pai | `{op: asked, at_unix_ms, text, person?, until_unix_ms?, secret?, takes?}`: what that person asked of the lamp from then on ("never tell me the weather", "be a pirate"), the room's with no `person`; one line of at most 280 characters, and of 300 bytes with its marks, never cut (`pai_msgs::memory_asked`). Kept in the scope the voice's rules are in (`r-<hex>`), so what people asked before is on the same list, its marks left out. With `secret` its words are told in that person's own talk and on the owner's own lines alone; the room's list says only that there is such a one. `takes`, an `asked_back` as below, is the one whose place it takes: gone in the same write, or neither is changed. Never in a recall. Gone with a forget of the person |
+| `memory/remember` | same | pai-mind.service as pai | `{op: asked, at_unix_ms, text, person?, until_unix_ms?, secret?, when?, takes?}`: what that person asked of the lamp from then on ("never tell me the weather", "be a pirate"), the room's with no `person`; one line of at most 280 characters, and of 300 bytes with its marks, never cut (`pai_msgs::memory_asked`). Kept in the scope the voice's rules are in (`r-<hex>`), so what people asked before is on the same list, its marks left out. With `when` ("when I'm back") it is to be done once, when that has happened, and `text` begins with it (contract [0.433](contract/0.433.md)). With `secret` its words are told in that person's own talk and on the owner's own lines alone; the room's list says only that there is such a one. `takes`, an `asked_back` as below, is the one whose place it takes: gone in the same write, or neither is changed. Never in a recall. Gone with a forget of the person |
 | `memory/remember` | same | pai-mind.service as pai (contract [0.366](contract/0.366.md)) | `{op: set_up, person, yes}`: that person said that it was them who set the lamp up, or that it wasn't. Only their id is kept, in the pages' `set_up.json`, never the store. Refused `known_already` while the eyes know the owner, after an earlier no, and for a face they don't know. Gone with a forget of that person, of everybody, and once the eyes don't know the face any more |
 | `memory/recall` | same | pai-control.service as pai | Only `{"is_owner": id}` with a valid person ID. Memory returns just `{"owner": true}` or `{"owner": false}`. Extra fields and all other requests from control on this service are refused before dispatch. Without a yes the model reply stays private. |
 | `memory/recall` | same | pai-mind.service as pai (Brain v3) | The same |
@@ -57,6 +57,7 @@ notifications. Callers that still use sockets need no changes.
 | `memory/forget` | same | pai-mind.service as pai (Brain v3, contract 0.105) | Only `{op: forget_about, about: [[word]], speaker?}`, `speaker` who asked it when the lamp knows: the room's talk, kept things, page lines and what the night wrote from the room's lines, with all of a subject's words ([0.105](contract/0.105.md), [0.278](contract/0.278.md)) |
 | `memory/forget` | same | pai-mind.service as pai (contract [0.297](contract/0.297.md)) | Only `{op: forget_person, person, said: true}`, once that person said yes to its question: with their own entries, the room's lines they were seen saying. The answer's `owner` says whether they are who set the lamp up, and `unseen` whether the room has words with nobody beside them, which stay |
 | `memory/forget` | same | pai-mind.service as pai | `{op: asked_back, id, person?}`: that one taken off that list; `removed` is 0 when they asked nothing under that id |
+| `memory/forget` | same | pai-thought.service as root (contract [0.433](contract/0.433.md)) | Only `asked_back`, as above: what somebody asked to be told once, when they have heard it |
 | `memory/forget` | same | pai-cloud.service as pai | Only `forget_person` with a known person ID |
 | `memory/forget` | same | pai-control.service as pai | Only `forget_app_facts` with an installed app source |
 | `memory/person` | `pai_msgs/MemoryPerson` | pai-skills.service as pai | Only `{"who": "owner"}`: the owner's name, below |
@@ -205,6 +206,10 @@ They start with `--bus-root`.
   removed from the text before the page is read. Only the learner receives it
   as a separate field in the same answer ([0.176](contract/0.176.md)). An empty
   list with progress keeps the comment alone. Forgetting the page removes both.
+  Behind it the comment has a number for each entry: the newest exchange it can
+  have anything of. One that stands word for word as before keeps its number.
+  A new or changed one gets the highest of `through` and the numbers in the
+  list before it, as it may be made of any of those. Memory alone reads them.
 - **Moments kept for good** (contract 0.103), in `moments/`: a birthday or big
   news, as `pai-thought` hands it over while it still has the picture. Each is
   the picture and a page (when, what the lamp felt, what happened, the full
@@ -234,8 +239,12 @@ They start with `--bus-root`.
   room's learned list and every moment, since those can't yet be told apart by person.
   Another person's list stays: it holds what that person said.
   A forget about one thing (0.105) removes its lines, and a moment about it
-  whole. A forget of one thing that removed something takes every learned list
-  too, and `pai-learn` makes them again from the talk that's left.
+  whole. From each person's learned list it takes the entries about it, and
+  those whose number is not below the oldest exchange that went: what was
+  learned before that was said stays. `pai-learn` then reads the talk that's
+  left from its beginning over what stayed, as a forgotten line may have taken
+  the place of an older one. A list without numbers (from before them), and
+  every list where only a kept thing went and no exchange, goes whole.
 - **Not yet:** the talk's lines (no program writes `mind/thread` yet), and
   the rest of the night's tidy, which would rewrite a day's page and fold what
   it learnt into the place and self pages through memory. Its routines part is
@@ -246,8 +255,10 @@ They start with `--bus-root`.
 What the lamp did today and why (contract 0.124), a row at a time, on the
 private ask `memory/record` from `pai-thought.service`, `pai-mind.service` and
 `pai-act.service` alone (`crate::day_record`; the sender is
-`pai_ipc::day_record`). `Record/day.<hour>.jsonl` under `--dir`, a line of JSON
-a row, at most 24 hours and 256 MiB. It never touches the store, and nothing
+`pai_ipc::day_record`). `Record/day.<ms>.jsonl` under `--dir`, a line of JSON
+a row, packed as it is written (gzip), one file for each hour and each start,
+at most 24 hours and 256 MiB. A file still being written, or cut, has no end:
+root reads it with `zcat`, which says so and shows every whole row. It never touches the store, and nothing
 here reads it back.
 
 - **Any forget takes all of it, before the store forgets,** whatever the store
@@ -528,7 +539,8 @@ the app (pai-cloud's `faces.rs`) and one asked by voice
 - **One thing** (`forget_about`, contract 0.105, and over the socket each other
   request that forgets: `forget_last`, `exchanges_forget`) is told on
   `memory/forgot_one` instead (`pai_msgs::MemoryForgotOne`, contract 0.108),
-  with nothing in it, once it is done and whether or not memory held any of
+  with only the opaque revision after a [private handoff](contract/0.493.md)
+  to the thinking, otherwise empty. This also applies if memory held none of
   it: what `pai-thought` saw that day may hold it, or a line `pai-mind` heard
   in the room, and memory can't tell. A
   moment whose picture is from before the last forget of any kind is refused
@@ -1931,8 +1943,11 @@ test is in [switches.md](switches.md) (`PAI_MEMORY_TIERS`).
 ## Limits, and what happens at each
 
 - A request line over 64 KiB: `too_long`; the next line is read as usual.
-- `heard` 600 bytes, `said` 800, `text` 300: cut at a character, never refused.
-  Whitespace and control characters become single spaces first; an entry with
+- An accepted journal exchange keeps both sides in full (`heard` and `said`),
+  including later words spoken from a lookup (`found` in the Days store).
+  A reader's byte budget applies to that read alone. It never shortens a stored turn.
+  A separate kept fact (`text`) still has its own 300-byte limit.
+  Whitespace and control characters become single spaces. An entry with
   nothing left is refused (`empty`).
 - 200 kept things for a person: the oldest is dropped as the next arrives.
   With `--memory-days` there is no such number: nothing is dropped and no
@@ -1942,8 +1957,10 @@ test is in [switches.md](switches.md) (`PAI_MEMORY_TIERS`).
   of a new local day. Kept things have no age. With `--memory-days` this holds
   only for what a guest said: the talk stays until it is forgotten.
 - `recall`: `limit` 8 unless given, at most 50; `max_bytes` 4096 unless given,
-  at most 16384; more is lowered, not refused. Bytes are of text; the first
-  entry that does not fit whole ends the answer. A query's words are those of
+  at most 16384. A larger value is lowered. The reader skips a turn that
+  does not fit and keeps looking for shorter matches in the remaining
+  text budget. The Days store reports omitted matches with `more`.
+  A query's words are those of
   two characters or more, the first 16. `kept`: 4096 bytes unless given.
   The Days memory also takes `day_from`/`day_to` and `recall_v2` here
   (#2176, memory-days.md); this legacy store refuses them as unknown fields.

@@ -201,15 +201,18 @@ pub fn arm_share(
     clip: &crate::clips::Clip,
     ceiling: Option<f32>,
     tick: std::time::Duration,
-    pose: impl Fn(f32) -> [f32; 5],
+    pose: impl Fn(f32, [f32; 5]) -> [f32; 5],
     ceiling_mm: f64,
 ) -> (f32, (usize, f64)) {
     let share = |parts: u8| f32::from(parts) / f32::from(ARM_PARTS);
     let mut parts = ARM_PARTS;
     loop {
         let (began_with, mut worst) = (parts, (0, 0.0));
-        along(clip, ceiling, tick, &pose, |frame, under, offsets| {
-            let with = |parts: u8| off_axis_with(under, with_arm(offsets, share(parts)));
+        along(clip, ceiling, tick, |frame, after, offsets| {
+            let with = |parts: u8| {
+                let offsets = with_arm(offsets, share(parts));
+                off_axis_with(pose(after, offsets), offsets)
+            };
             let mut mm = with(parts);
             if mm > ceiling_mm && parts > 0 {
                 let (mut low, mut high) = (0, parts);
@@ -236,8 +239,8 @@ pub fn arm_share(
 
 /// [`worst_frame_from`] over the way `clip` is played, not only its frames:
 /// the pose at each of the body's steps (`tick`) along its path, stretched
-/// to `ceiling` as it plays, with `pose` the pose under it that many seconds
-/// after it began. The frame named is the one the worst step began at.
+/// to `ceiling` as it plays, with `pose` the pose under those offsets that many
+/// seconds after it began. The frame named is the one the worst step began at.
 ///
 /// A drawn move goes along a smooth path ([`crate::clips::Path::Smooth`]):
 /// each joint stays between its two frames, but at its own pace, so between
@@ -248,11 +251,11 @@ pub fn worst_on_path(
     clip: &crate::clips::Clip,
     ceiling: Option<f32>,
     tick: std::time::Duration,
-    pose: impl Fn(f32) -> [f32; 5],
+    pose: impl Fn(f32, [f32; 5]) -> [f32; 5],
 ) -> (usize, f64) {
     let mut worst = (0, 0.0);
-    along(clip, ceiling, tick, pose, |frame, under, offsets| {
-        let mm = off_axis_with(under, offsets);
+    along(clip, ceiling, tick, |frame, after, offsets| {
+        let mm = off_axis_with(pose(after, offsets), offsets);
         if mm > worst.1 {
             worst = (frame, mm);
         }
@@ -267,13 +270,12 @@ fn off_axis_with(under: [f32; 5], offsets: [f32; 5]) -> f64 {
 }
 
 /// Each of the body's steps along the way `clip` is played ([`worst_on_path`]): the frame it began at,
-/// the pose under it and the clip's offsets.
+/// how many seconds after the clip did, and the clip's offsets.
 fn along(
     clip: &crate::clips::Clip,
     ceiling: Option<f32>,
     tick: std::time::Duration,
-    pose: impl Fn(f32) -> [f32; 5],
-    mut step: impl FnMut(usize, [f32; 5], [f32; 5]),
+    mut step: impl FnMut(usize, f32, [f32; 5]),
 ) {
     let path = clip.path();
     let tick_us = u64::try_from(tick.as_micros()).unwrap_or(u64::MAX).max(1);
@@ -285,7 +287,7 @@ fn along(
         };
         while next < began + step_us {
             let offsets = clip.between(frame, (next - began) as f32 / step_us as f32, path);
-            step(frame, pose(next as f32 / 1e6), offsets);
+            step(frame, next as f32 / 1e6, offsets);
             next += tick_us;
         }
         began += step_us;

@@ -375,12 +375,94 @@ fn learned_progress_and_words_share_the_same_replacement_and_forget() {
     let (answer, through) = scratch.pages().learned_page(id).unwrap();
     assert_eq!(through, Some(21));
     assert!(answer.text.is_empty());
-    pages.forget_list().unwrap();
+    pages.forget_list(None).unwrap();
     assert_eq!(pages.learned_page(id).unwrap().1, None);
 }
 
+/// "Forget what I said about the interview": what was learned before that was said stays, and the talk is read again from
+/// its beginning. An entry has the number of the newest line it can have anything of: one melted out of two, or changed
+/// while the talk is read again, never a lower one than either had.
+#[test]
+fn a_forget_leaves_what_was_learned_before_the_forgotten_line() {
+    const SAM: &str = "p-0123456789abcdef";
+    const ANA: &str = "p-fedcba9876543210";
+    let scratch = Scratch::new("learned-numbers");
+    let pages = scratch.pages();
+    let learn = |who: &str, list: &[&str], through: u64| {
+        let list: Vec<String> = list.iter().map(|entry| (*entry).to_owned()).collect();
+        pages
+            .learned_through(Some(who), &list, Some(through))
+            .unwrap();
+    };
+    let has = |who: &str| {
+        let (answer, through) = scratch.pages().learned_page(who).unwrap();
+        let entries = answer.text.lines().skip(2).map(|line| line[2..].to_owned());
+        (entries.collect::<Vec<_>>(), through)
+    };
+    let mark = pages.list_mark();
+    learn(SAM, &["Eats no meat.", "Lives in Hue."], 5);
+    learn(
+        SAM,
+        &["Eats no meat.", "Lives in Hue.", "Has an interview."],
+        12,
+    );
+    learn(ANA, &["Plays chess."], 9);
+    assert_eq!(pages.list_mark(), mark, "writing moves nothing");
+    pages.forget_list(Some(12)).unwrap();
+    assert_ne!(pages.list_mark(), mark, "a list on its way is refused");
+    assert_eq!(
+        has(SAM),
+        (vec!["Eats no meat.".into(), "Lives in Hue.".into()], None)
+    );
+    assert_eq!(
+        has(ANA),
+        (vec!["Plays chess.".into()], Some(9)),
+        "read less far"
+    );
+    // Read again from its beginning: two that stayed are melted into one, and it is of both.
+    learn(SAM, &["Eats no meat.", "Lives in Hue."], 3);
+    learn(SAM, &["Eats no meat and lives in Hue."], 4);
+    pages.forget_list(Some(5)).unwrap();
+    assert_eq!(has(SAM), (vec![], None));
+    // A second forget in the middle of that reaches what stayed at the first.
+    learn(SAM, &["Eats no meat."], 5);
+    learn(SAM, &["Eats no meat.", "Has a dog."], 20);
+    pages.forget_list(Some(20)).unwrap();
+    learn(SAM, &["Eats no meat.", "Has a cat."], 2);
+    pages.forget_list(Some(5)).unwrap();
+    assert_eq!(has(SAM), (vec![], None));
+    // An older line that changed nothing one can see may have taken an entry's place: the talk is read again for it.
+    learn(SAM, &["Eats no meat."], 5);
+    learn(SAM, &["Eats no meat."], 20);
+    pages.forget_list(Some(8)).unwrap();
+    assert_eq!(has(SAM), (vec!["Eats no meat.".into()], None));
+    // By its words an entry goes whatever its number is, and only that one.
+    learn(ANA, &["Plays chess."], 9);
+    learn(SAM, &["Eats no meat.", "Has an interview."], 20);
+    let interview = [vec!["interview".to_owned()]];
+    assert_eq!(pages.forget_about(&interview).unwrap(), 1);
+    assert_eq!(has(SAM), (vec!["Eats no meat.".into()], None));
+    assert_eq!(has(ANA).1, Some(9));
+}
+
+/// A list from before its entries had numbers goes whole, also once it was written anew over what it had.
+#[test]
+fn a_list_without_numbers_goes_whole() {
+    let scratch = Scratch::new("learned-no-numbers");
+    let id = "p-0123456789abcdef";
+    let pages = scratch.pages();
+    let file = pages.learned_file(Some(id)).unwrap();
+    let old = "<!-- learned-through: 5 -->\n# What the lamp has learned\n\n- Eats no meat.\n";
+    fs::write(&file, old).unwrap();
+    assert_eq!(pages.learned_page(id).unwrap().1, Some(5));
+    let list = ["Eats no meat.".to_owned(), "Has a dog.".to_owned()];
+    pages.learned_through(Some(id), &list, Some(9)).unwrap();
+    pages.forget_list(Some(9)).unwrap();
+    assert!(pages.learned_page(id).unwrap().0.text.is_empty());
+}
+
 /// Each known person's list is a page of its own. A forget of one person takes theirs and the
-/// room's, which may tell of them, and leaves another's; one of a thing takes every list.
+/// room's, which may tell of them, and leaves another's; one of a thing takes the entries about it.
 #[test]
 fn each_persons_list_is_their_own_and_goes_with_them() {
     const SAM: &str = "p-0123456789abcdef";
@@ -417,6 +499,9 @@ fn each_persons_list_is_their_own_and_goes_with_them() {
     write();
     let chess = [vec!["chess".to_owned()]];
     assert_eq!(pages.forget_about(&chess).unwrap(), 1);
+    assert_eq!(has(), ["", "- Has a dog.", ""]);
+    write();
+    pages.forget_list(None).unwrap();
     assert_eq!(has(), ["", "", ""]);
     write();
     pages.forget_all().unwrap();
@@ -865,7 +950,7 @@ fn each_forget_has_its_own_mark_and_a_restart_keeps_it() {
     pages.learned(None, &["Has a dog.".to_owned()]).unwrap();
     assert_eq!(pages.forgot(), last, "nothing was forgotten");
     let forgets: [&dyn Fn(&Pages); 4] = [
-        &|p| p.forget_list().unwrap(),
+        &|p| p.forget_list(None).unwrap(),
         &|p| p.forget_person("anyone").unwrap(),
         &|p| {
             p.forget_about(&[vec!["dog".to_owned()]]).unwrap();
@@ -939,7 +1024,7 @@ fn a_changed_page_is_told_on_the_bus() {
     assert_eq!(told.run, first.run);
     assert_eq!(told.forgot, first.forgot, "nothing was forgotten");
     assert_eq!(next(&mut heard), told, "said again, unchanged");
-    pages.forget_list().unwrap();
+    pages.forget_list(None).unwrap();
     let mark = pages.forgot();
     assert_ne!(mark, first.forgot);
     while next(&mut heard).forgot != mark {}

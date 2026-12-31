@@ -36,7 +36,7 @@ impl Kept {
         self.0
             .filter(|(_, at)| now_us.saturating_sub(*at) < LASTS.as_micros() as u64)
             .map(|(voice, _)| match voice.state {
-                Voice::Speaking if voice.remark => Mood::Resting,
+                _ if voice.remark => Mood::Resting,
                 Voice::Resting => Mood::Resting,
                 Voice::Listening => Mood::Listening,
                 Voice::Thinking => Mood::Thinking,
@@ -126,7 +126,16 @@ mod tests {
         };
         for (said, mood) in [
             (remark, Mood::Resting),
-            // Somebody speaks into it, and is answered.
+            // It stands still as somebody speaks: still no talk.
+            (
+                VoiceState {
+                    state: Voice::Listening,
+                    holds: true,
+                    ..remark
+                },
+                Mood::Resting,
+            ),
+            // What they say is for the lamp, and is answered.
             (VoiceState::of(Voice::Listening), Mood::Listening),
             (speaking, Mood::Speaking),
             // From one to the other, with no rest between them.

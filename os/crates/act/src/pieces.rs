@@ -84,9 +84,14 @@ impl Pieces {
         self.0.retain(|open| open.ask != ask);
     }
 
-    /// A person's stop: only the talks whose ask `stays` go on.
-    pub fn stop(&mut self, stays: impl Fn(&str) -> bool) {
-        self.0.retain(|open| stays(&open.ask));
+    /// A person's stop: only the talks whose ask `stays` go on. The asks of the others that the voice has.
+    pub fn stop(&mut self, stays: impl Fn(&str) -> bool) -> Vec<String> {
+        let (stay, over): (Vec<_>, Vec<_>) = std::mem::take(&mut self.0)
+            .into_iter()
+            .partition(|open| stays(&open.ask));
+        self.0 = stay;
+        let sent = over.into_iter().filter(|open| open.behind.is_none());
+        sent.map(|open| open.ask).collect()
     }
 
     /// Whether the talk asked under `ask` has all its words, as one that isn't open here has.
@@ -159,13 +164,16 @@ mod tests {
         assert!(!pieces.sent("a1") && pieces.sent("b1"));
         assert!(pieces.first("c1", &piece("c", 1, false)));
         assert_eq!(pieces.0.len(), 2);
-        // "Stop, what time is it?": the talk that answers the question goes on.
-        pieces.stop(|ask| ask == "c1");
+        // "Stop, what time is it?": the talk that answers the question goes on. The voice has the other one, and is told.
+        assert_eq!(pieces.stop(|ask| ask == "c1"), ["b1"]);
         assert_eq!(pieces.later("b2".into(), piece("b", 2, false)), Next::Cut);
         assert!(matches!(
             pieces.later("c2".into(), piece("c", 2, false)),
             Next::Waits { .. }
         ));
+        // It never reached the voice, which has nothing to take back.
+        assert!(pieces.stop(|_| false).is_empty());
+        assert_eq!(pieces.later("c3".into(), piece("c", 3, true)), Next::Cut);
     }
 
     /// An answer written to its end while the voice still answers somebody else keeps every piece,

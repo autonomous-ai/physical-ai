@@ -23,7 +23,7 @@ class topics:
     act_progress = Topic("act/progress")
     """How one of the lamp's own acts goes, by the part that does it: `id`, `status` (`waits` from `pai-act` alone, `started`, `done`, `failed`, `stopped`), `kind` (`speech`, `move`, `light`, `timer`, `se`…"""
     act_turns = Topic("act/turns")
-    """What became of each `act/request`, from `pai-act` alone (`WRITERS`: `pai-act.service` as `pai`): `id`, `cause` (or none), `from`, `kind`, `turn` (`given`, `follows`, `waits` or `passed`), `why` (a…"""
+    """What became of each `act/request`, from `pai-act` alone (`WRITERS`: `pai-act.service` as `pai`): `id`, `cause` (or none), `asked_by` (who asked for it, where a person did), `from`, `kind`, `turn` (…"""
     actions_coverage = Topic("actions/coverage")
     """Optional v2 capability and closed-prefix counters for one observation publisher boot, including loss, rejection, unknown source intervals and the quiet tail."""
     actions_done = Topic("actions/done")
@@ -198,6 +198,8 @@ class topics:
     """A light asked for that lapses (#940, skills.md): a `claim` (`source`, a part or `skill:<name>`; `priority`, one of `idle`, `skill`, `conversation`, `safety`, `person`, in the order they give way; t…"""
     light_show = Topic("light/show")
     """What the ring shows at rest, as `pai-light` settled it (light.md): `person`, the person's own light, with `person_at_ms`, when they asked for it (both absent while nobody has asked since the lamp s…"""
+    light_sign = Topic("light/sign")
+    """What the ring shows over the light, told by the program that draws once the ring took the frame: `what`, the reason, by whoever chose to show it; `since_us`; `looks`, how it was drawn; and `of`, th…"""
     light_state = Topic("light/state")
     """The ring's base setting, the light as it was set (by voice, the app, `actions/call`); a program's `pai.light()` doesn't show here, only in `light/drawn`."""
     light_test = Topic("light/test")
@@ -211,7 +213,7 @@ class topics:
     memory_forgot = Topic("memory/forgot")
     """Memory has forgotten everything it kept under a person, asked by the app or by voice: the person's id only, or none for every person (memory.md)."""
     memory_forgot_one = Topic("memory/forgot_one")
-    """Memory was asked to forget one thing (`forget_about`) and is done, found or not (contract 0.108): `{}`, never what it was about."""
+    """Memory was asked to forget one thing (`forget_about`) and is done, found or not (0.108, 0.493)."""
     memory_pages = Topic("memory/pages")
     """How often each of memory's pages was written since memory started (contract 0.115): `run`, `pages` (`person`, `yesterday`, `today`, `place`, `self`, `learned`, `moments`, and `asked`, what was aske…"""
     memory_rules = Topic("memory/rules")
@@ -225,13 +227,13 @@ class topics:
     mic2_over_voice = Topic("mic2/over_voice")
     """Microphone 2 at the same moment as `mic2/audio`, block for block, cleaned so that a person who speaks while the lamp does is kept."""
     mic2_sleep_audio = Topic("mic2/sleep_audio")
-    """Legacy audio topic."""
+    """Microphone 2 of a lamp put to sleep, from `pai-sound` to `pai-name` alone, for its name (0.521)."""
     mind_decision = Topic("mind/decision")
     """What the mind decided: `id`, `cause` (`line`, `moment`, `repair`), `cause_id`, `also` (the ids of the earlier lines it answers, absent when there is none, 0.117), all its `acts`, however many (`act`…"""
     mind_moment_reply = Topic("mind/moment/reply")
-    """`taken` (at most 32, only ids asked, `check_answers`), `said` (never of nothing taken), `why` (a short code, only when nothing was said) and `say` (the `voice/say` ask that carries the first words;…"""
+    """`taken` (the talk's id or none, `check_answers`), `said` (never of nothing taken), `why` (a short code, only when nothing was said) and `say` (the `voice/say` ask that carries the first words; with…"""
     mind_moment_request = Topic("mind/moment/request")
-    """The ask `mind/moment` (stem `pai_msgs/MindMoment`), from `pai-choice`: 1 to 32 `impulses` by id, `opening`, `deadline_ms`, and a step's `talk` (`MindTalk`: `id`, `what` 1 to 480 bytes, a step's own…"""
+    """The ask `mind/moment` (stem `pai_msgs/MindMoment`), from `pai-act`: a step's `talk` (`MindTalk`: `id`, `what` 1 to 480 bytes, a step's own bound, `answers` a line or none; contract 0.33; `args`, it…"""
     name_heard = Topic("name/heard")
     """Something like the lamp's name was heard in what its microphone hears (contract 0.342): `hearing`, which one it is, `score`, how sure `pai-name` is, from 0 to 1, how many milliseconds before this w…"""
     output_caps = Topic("output/caps")
@@ -290,7 +292,7 @@ class topics:
     setup_language = Topic("setup/language")
     """The owner's language as setup keeps it (`{language: 'en' | 'vi' | 'ja' | 'zh' | 'ko' | 'fr' | 'da' | 'es' | null}`), published kept by `pai-setup` at each start of the lamp (`pai-se`…"""
     setup_meeting = Topic("setup/meeting")
-    """What a new lamp has met since it was set up (`{began_ms?, ended_ms?, seen_ms?, face_ms?, petted_ms?, called_ms?, updating}`, contract 0.212): each the time it came true, and whether the first updat…"""
+    """What a new lamp has met since it was set up (`{began_ms?, ended_ms?, greeted_ms?, seen_ms?, face_ms?, petted_ms?, called_ms?, updating}`, contract 0.212): each the time it came true, and whether th…"""
     setup_voice = Topic("setup/voice")
     """The voice the lamp speaks in (`{voice: 'Brian' | null, own?: 'HeyGen'}`): the one chosen, else the language's; `own` names the service when it is the person's own, with `voice` null where the ser…"""
     setup_zone = Topic("setup/zone")
@@ -382,7 +384,7 @@ class topics:
     voice_sound = Topic("voice/sound")
     """Optional committed playout interval belonging to one matching audio generation"""
     voice_state = Topic("voice/state")
-    """Resting, listening, thinking or speaking, and `remark` while the words that sound answer nobody"""
+    """Resting, listening, thinking or speaking, `remark` while the words that sound answer nobody"""
     voice_stt = Topic("voice/stt")
     """A speech-to-text model opened or closed under the speech split, by `pai-voice`, for one line: `model` (`nova`, `parakeet`), `open`, `why` (`line`, `reread`), `request` (the voice's number for the l…"""
     voice_timing = Topic("voice/timing")

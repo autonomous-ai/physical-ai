@@ -104,7 +104,14 @@ impl Remembered {
                     text.push_str(&format!("\n{whose}"));
                 }
                 number += 1;
-                text.push_str(&format!("\n- ({number}) {}", one.text));
+                // Told alone, the talk might do it in its next answer, and it would come once more in its time.
+                let once = match one.when {
+                    Some(_) => {
+                        "Once, and you say it by yourself when that happens, not in an answer: "
+                    }
+                    None => "",
+                };
+                text.push_str(&format!("\n- ({number}) {once}{}", one.text));
             }
         }
         text
@@ -197,6 +204,10 @@ pub struct Wish {
     pub text: String,
     /// It is between the two of them.
     pub secret: bool,
+    /// It has the body not start at noises.
+    pub no_start: bool,
+    /// It is to be done once, when something happens, and is no wish for how the lamp is until then.
+    pub once: bool,
     /// When it ends, if it does.
     pub until_unix_ms: Option<u64>,
 }
@@ -207,6 +218,8 @@ impl Wish {
             back: TakeBack::of(person, one.id),
             text: one.text.clone(),
             secret: one.secret,
+            no_start: one.no_start,
+            once: one.when.is_some(),
             until_unix_ms: one.until_unix_ms,
         }
     }
@@ -234,6 +247,8 @@ pub struct Found {
     pub kept: Vec<(u64, String)>,
     /// How many exchanges the days asked for have besides: more than one answer tells.
     pub not_told: u64,
+    /// How many things are in `lines`, over all days.
+    pub brought: usize,
 }
 
 /// Why nothing came of a [`RECALL`], as the model is told it.
@@ -291,6 +306,18 @@ pub fn alone_in_view(world: Option<&Value>) -> Option<String> {
     pai_msgs::known::is_person_id(id).then(|| id.to_owned())
 }
 
+/// What whole days are for, told behind them. As an example in the letter it stood 10,000 tokens before twelve lines
+/// of a morning, and most of them came back, in 27 to 126 words. Told here, each answer chose and asked whether to go on;
+/// "tell me everything" got it whole in 8 of 8, and a yes the rest in 18 of 18, as what came of a [`RECALL`] stays for
+/// the next line ([`crate::held::ThoughtBack`]). Without that 10 of 10 made the rest up (Qwen, 27 Dec).
+const TO_TELL: &str = "Who asks what the two of you talked about hears the two things that mattered most to them, in one \
+sentence, and is asked whether you shall go on, if there is more. Who then says yes hears the rest. Who asks for all of \
+it hears all of it at once, and who asks for one thing gets that.";
+
+/// How many things [`TO_TELL`] has told first. A day with no more than these is told whole without it: with it, 7 of 8
+/// such answers asked whether to go on, and there was nothing to go on with; without it none of 8 (Qwen, 27 Dec).
+const TOLD_FIRST: usize = 2;
+
 /// What was found, as the model is told it. A day that isn't told whole says how much more it has: taken for
 /// all of it, it was told as a day on which nobody came, though memory had both visitors (eight of nine wrong
 /// answers, core-loop-m2, 27 Dec). Asked for with words (`by_words`) or alone, it can be too long for one answer.
@@ -310,6 +337,9 @@ pub fn told(found: Found, by_words: bool) -> Value {
             found.not_told
         );
         told["besides"] = besides.into();
+    }
+    if !by_words && found.brought > TOLD_FIRST {
+        told["to_tell"] = TO_TELL.into();
     }
     told
 }
@@ -397,6 +427,8 @@ mod tests {
             text: text.into(),
             until_unix_ms: None,
             secret: false,
+            no_start: false,
+            when: None,
         }]
     }
 
@@ -427,6 +459,20 @@ mod tests {
             besides.contains("here: 11. Ask for the days with words"),
             "{besides}"
         );
+        // Whole days with more in them than is told first say what they are for. What was looked for by its words is
+        // what they asked, and nothing found is nothing to tell.
+        let to_tell = |brought, by_words| {
+            let found = Found {
+                lines: vec!["a".into()],
+                brought,
+                ..Found::default()
+            };
+            told(found, by_words)["to_tell"].clone()
+        };
+        assert_eq!(to_tell(TOLD_FIRST + 1, false), TO_TELL);
+        assert_eq!(to_tell(TOLD_FIRST, false), Value::Null);
+        assert_eq!(to_tell(TOLD_FIRST + 1, true), Value::Null);
+        assert_eq!(of(&[], 0, false), nothing);
     }
 
     /// Past its time a wish is told nowhere, whatever a topic still holds.
@@ -438,6 +484,8 @@ mod tests {
             text: "say nothing until noon".into(),
             until_unix_ms: Some(500),
             secret: false,
+            no_start: false,
+            when: None,
         });
         let all = Remembered {
             today: Some(MemoryToday {
@@ -550,6 +598,8 @@ mod tests {
                 back: TakeBack::of(person, 7),
                 text: text.to_owned(),
                 secret: false,
+                no_start: false,
+                once: false,
                 until_unix_ms: None,
             })
         );

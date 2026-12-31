@@ -189,8 +189,8 @@ pub struct Config {
     #[serde(default = "default_speaker_boost_dropin")]
     pub speaker_boost_dropin: PathBuf,
     /// The owner's quiet hours from the app (`quiet.set`,
-    /// `pai_local_time::QUIET_HOURS_FILE`): one line, `HH:MM-HH:MM`, there
-    /// while on, root's, 0644, which every part reads at each check. The
+    /// `pai_local_time::QUIET_HOURS_FILE`): one line, `HH:MM-HH:MM` or `off`,
+    /// root's, 0644, which every part reads at each check. The
     /// reset's plan removes it, so quiet hours are off again.
     #[serde(default = "default_quiet_hours")]
     pub quiet_hours: PathBuf,
@@ -1412,8 +1412,8 @@ pub fn run(
             status.set_up_completed = true;
             // V1's page shows "Preparing your robot's voice…" while this is
             // `preparing`, and reloads into its own settings at `ready`, which
-            // need V1's server. So it stays `preparing`: the lamp's greeting,
-            // as in V1, is how the person learns it is done.
+            // need V1's server. Leave it at `preparing`. The setup page gets
+            // current hearing separately from world/state on each status read.
             status.runtime_phase = "preparing".into();
         }
         Some(error) => {

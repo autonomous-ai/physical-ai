@@ -17,7 +17,9 @@ pub mod app_phrases;
 pub mod app_tools;
 mod asked_before;
 pub mod asked_first;
+mod asked_for;
 mod begun;
+mod behind;
 pub mod bus_door;
 pub mod call;
 pub mod caller;
@@ -30,6 +32,7 @@ pub mod forget_me;
 mod guest;
 pub mod held;
 pub mod http;
+pub mod last_seen;
 pub mod lately;
 mod let_off;
 pub mod library;
@@ -47,15 +50,22 @@ pub mod photo;
 mod record;
 pub mod remembered;
 pub mod repair;
+mod rest;
 pub mod route;
 pub mod rules;
+mod said;
+pub(crate) mod say_again;
 pub mod search;
 pub mod see;
 pub mod set_up;
+pub mod sign;
 pub mod sign_in;
 mod skill_yes;
 pub mod status;
+mod stays;
+mod still_on;
 pub mod tasks;
+mod their_turn;
 pub mod time;
 pub mod timers;
 pub mod typed;
@@ -103,6 +113,8 @@ pub struct EarlierLine {
     pub face: Option<String>,
     pub called: pai_msgs::Called,
     pub start_us: u64,
+    /// End of this piece, independent of the line it is answered with.
+    pub ended_us: Option<u64>,
     /// As [`Line::early`].
     pub early: bool,
     /// As [`Line::voice`].
@@ -272,11 +284,7 @@ impl Line {
 
     /// Every word said to the lamp and answered here, oldest first.
     fn all_words(&self) -> String {
-        let earlier = self.earlier.iter().map(|line| line.words.as_str());
-        earlier
-            .chain([self.words.as_str()])
-            .collect::<Vec<_>>()
-            .join("\n")
+        self.said().words()
     }
 }
 
@@ -425,12 +433,28 @@ fn who_note(
     let known =
         then.is_some_and(|then| then["heard"]["person"].is_string()) || now.is_some_and(knows);
     match (known, now) {
-        (true, _) => "\n\nYou saw who said this line: somebody whose face you know.",
+        (true, _) => KNOWN,
         (false, Some(_)) => {
             "\n\nYou saw who said this line, and you don't know whose face it is. Who is with you now you don't know: nobody has told you yet whose face or voice this is. Your days and your memory tell of the people you know, and this may be none of them."
         }
         // Out of view by now, and nobody said whose it was.
         (false, None) => "\n\nYou saw who said this line.",
+    }
+}
+
+/// Of a line said by somebody whose face it knows ([`who_note`]).
+const KNOWN: &str = "\n\nYou saw who said this line: somebody whose face you know.";
+
+/// [`who_note`]'s words, with the name that memory has for `person`, whose line it is: the eyes give none. Far
+/// from the line alone, among who is with it now, 4 of 66 answers told Ben "you told me that" of what Ana
+/// had told; with the name here too 1 of 66 (#13006, 27 Dec).
+fn who_named(
+    told: &'static str,
+    person: Option<&pai_msgs::MemoryOfPerson>,
+) -> std::borrow::Cow<'static, str> {
+    match person.and_then(|person| person.name.as_deref()) {
+        Some(name) if told == KNOWN => format!("\n\nYou saw who said this line: {name}.").into(),
+        _ => told.into(),
     }
 }
 
@@ -514,10 +538,10 @@ impl Sayer {
 /// two people's lines. Lines one after another are one entry when one face said them, or when no
 /// face was seen saying either: nobody can tell those apart.
 fn by_speaker(line: &Line, world: Option<&Value>) -> Vec<(Sayer, String)> {
-    let earlier = line.earlier.iter().map(|one| (&one.face, &one.words));
     let mut said: Vec<(Sayer, String)> = Vec::new();
-    for (face, words) in earlier.chain([(&line.face, &line.words)]) {
-        let (by, words) = (Sayer::seen(face.as_deref(), world), words.trim());
+    for piece in line.said().pieces {
+        let by = Sayer::seen(piece.face.as_deref(), world);
+        let words = piece.words.trim();
         if words.is_empty() {
             continue;
         }
@@ -609,6 +633,9 @@ pub struct Act {
     pub verb: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub setting: Option<String>,
+    /// [`pai_msgs::MindAct::looked_back`].
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub looked_back: bool,
 }
 
 impl Act {
@@ -617,6 +644,7 @@ impl Act {
             actor: actor.to_owned(),
             verb: verb.to_owned(),
             setting,
+            looked_back: false,
         }
     }
 }
@@ -650,6 +678,9 @@ pub struct Decision {
     /// Its words are over, and how (contract 0.359).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub over: Option<AnswerOver>,
+    /// Of its own remark: the earlier one it is about (contract 0.456).
+    #[serde(skip)]
+    pub about: Option<asked_before::About>,
 }
 
 /// What one line came to: its decision, and how the answer ended ([`ended`]), which the doors
@@ -742,19 +773,22 @@ struct JustSaid {
 }
 
 /// A line heard lately: its id, its words, who said it, and when it came.
+#[derive(Clone)]
 struct LineKept {
     id: String,
     words: String,
     by: Sayer,
     /// As [`Line::care`].
     care: bool,
+    /// The speaker's end, independent of when the answer began.
+    ended_us: Option<u64>,
     at_us: u64,
 }
 
 /// How long the lamp's own lines are told to the talker, how many, and how many characters of
 /// each. The stream tells itself as many as there is room for (`pai-thought`'s `SAID_ROOM`,
 /// contract 0.116): the talker's two limits here go next.
-pub const OWN_KEEPS: Duration = Duration::from_secs(600);
+pub use pai_msgs::OWN_KEEPS;
 pub const OWN_MOST: usize = 12;
 pub const OWN_CHARS: usize = 300;
 
@@ -816,6 +850,10 @@ pub fn light_now(light: &pai_msgs::WorldLight, now_us: u64) -> String {
     }
     let whose = match (light.whose, &light.skill) {
         (LightOwner::Person, _) => "the person's own light".to_owned(),
+        // Told as its own, the thinking takes it back at the next "sorry" in the room.
+        (LightOwner::Lamp, _) if light.asked_by.is_some() => {
+            "the light a person asked you for".to_owned()
+        }
         (LightOwner::Lamp, _) => "the light you asked for".to_owned(),
         (LightOwner::Mood, _) => "your mood's glow".to_owned(),
         (LightOwner::Skill, Some(skill)) => format!("the light of the skill {skill}"),
@@ -898,18 +936,9 @@ pub trait Senses: Send + Sync + 'static {
     fn private_room(&self) -> bool {
         false
     }
-    /// The impulses standing now (`skills/impulses`, kept): none by default.
-    fn impulses(&self) -> Vec<pai_msgs::Impulse> {
-        Vec::new()
-    }
     /// What the person at the desk is doing (`world/doing`, kept, contract 0.5): its kind's code
     /// and how sure, when one is known. On the lamp only: it never goes into a prompt.
     fn doing(&self) -> Option<(String, f32)> {
-        None
-    }
-    /// A skill's own line on how its impulses are to be worded (`skills/brief`, contract 0.7):
-    /// none when it has none, or `pai-skills` doesn't answer.
-    fn brief(&self, _skill: &str) -> Option<String> {
         None
     }
     /// The skills the agent does by their page (contract 0.200) and those a person can turn off or
@@ -925,6 +954,10 @@ pub trait Senses: Send + Sync + 'static {
     /// What the thinking's look-up of this id found (`thought/found`): `{query, found_s_ago, results}`. None when it was
     /// forgotten since, or `pai-thought` doesn't answer, and by default. Blocking.
     fn thinking_found(&self, _id: &str) -> Option<Value> {
+        None
+    }
+    /// Whether a joint of the lamp's turns now (`body/posture`): None while nobody says so.
+    fn body_moves(&self) -> Option<bool> {
         None
     }
     /// The area a person set in the app for where the lamp stands (`setup/place`): none by default,
@@ -953,6 +986,10 @@ pub trait Senses: Send + Sync + 'static {
     fn places(&self) -> Vec<String> {
         Vec::new()
     }
+    /// How the agents at work were found as `pai-tasks` last looked (`tasks/status`): none by default.
+    fn work_looks(&self) -> Option<pai_msgs::TaskStatus> {
+        None
+    }
     /// The agent on the robot that its longer work goes to (`tasks/engines`): none by default, or
     /// before one was read.
     fn agent(&self) -> Option<String> {
@@ -967,6 +1004,10 @@ pub trait Senses: Send + Sync + 'static {
     /// none by default, or where it can't be read.
     fn time(&self) -> Option<String> {
         None
+    }
+    /// How loud and fast the speaker is set to talk, when their owners say.
+    fn speech_settings(&self) -> String {
+        String::new()
     }
     /// The settings that go on by themselves, by their names in `pai_msgs::SETTINGS`, and whether
     /// each is on now ([`set_note`]): none by default, and never one whose program doesn't say.
@@ -1012,6 +1053,11 @@ pub trait Senses: Send + Sync + 'static {
     fn heard_line(&self, _line: &str) -> Option<pai_msgs::HearingLine> {
         None
     }
+    /// Every line with words that began after `since_us`, whomever it was said to, the oldest first: none by default, nor
+    /// one that is too old or forgotten.
+    fn heard_since(&self, _since_us: u64) -> Vec<pai_msgs::HearingLine> {
+        Vec::new()
+    }
     /// The line `line`, over with no words in it (`hearing/line`): none by default, or for one with
     /// words, too old, or forgotten.
     fn heard_sound(&self, _line: &str) -> Option<pai_msgs::HearingLine> {
@@ -1030,11 +1076,19 @@ pub trait Senses: Send + Sync + 'static {
     }
     /// Takes in what waits on the topics it keeps, as a line has just come on one of them.
     fn take_in(&self) {}
+    /// A forget can come from another device while the room is silent.
+    fn on_forget(&self) -> Option<Arc<tokio::sync::Notify>> {
+        None
+    }
     /// When memory last forgot, one thing or everything, on [`clock::now_us`]'s clock: what was said
     /// to the lamp before it is let go too. Read after [`Senses::own_lines`], which takes the
     /// forgets in.
     fn forgot_us(&self) -> u64 {
         0
+    }
+    /// Without a separate record, assume the forget cleared everything.
+    fn forgot_all_us(&self) -> u64 {
+        self.forgot_us()
     }
     /// The newest forget the lamp's memory told of until now, on the same clock, or when it began to
     /// hear of them: nothing it holds is from before that. For the day's record, and asked before
@@ -1183,6 +1237,10 @@ pub struct Mind {
     waiting: std::sync::Mutex<Vec<aloud::Waiting>>,
     /// The talks begun beside the question whether their line was said to the lamp ([`begun`]).
     begun: std::sync::Mutex<std::collections::VecDeque<begun::Beginning>>,
+    /// Whose answer is under way, and which newer lines leave it alone.
+    behind: behind::Behind,
+    /// The questions whose yes a no has held back.
+    held_back: asked_first::HeldBack,
     /// The answer the voice has, until it is over ([`Mind::stands`]).
     on_its_way: std::sync::Mutex<Option<aloud::OnItsWay>>,
     /// Lines kept until their second reading is over.
@@ -1210,6 +1268,8 @@ pub struct Mind {
     said_no: AtomicU64,
     /// Whose lines are still asked what they let the lamp off, one for each person ([`let_off`]).
     let_off_open: std::sync::Mutex<Vec<let_off::Open>>,
+    /// The newest forget that let go of what was open ([`Mind::let_go_of_the_forgotten`]).
+    let_go_us: AtomicU64,
     /// The newest turn with words of harm in it: from then on no older answer asks a program.
     in_care: AtomicU64,
     /// The decisions whose words went out lately: the next line is told of one the person cut
@@ -1217,8 +1277,8 @@ pub struct Mind {
     spoken: repair::Spoken,
     /// The last answer's words, for the line after a pause.
     held: held::Held,
-    /// The impulses a moment said, newest last ([`moment::SAID_KEPT`]): one impulse is said once.
-    said_impulses: std::sync::Mutex<std::collections::VecDeque<String>>,
+    /// The talks a moment said, newest last ([`moment::SAID_KEPT`]): one is said once.
+    said_talks: std::sync::Mutex<std::collections::VecDeque<String>>,
     /// The lines written down for a face nobody knew, until the eyes know it ([`Unnamed`]).
     unnamed: Arc<std::sync::Mutex<Vec<Unnamed>>>,
     /// The lines heard lately, newest last ([`LINES_KEPT`]): a stream's
@@ -1229,6 +1289,19 @@ pub struct Mind {
     /// When the newest line with words was said to the lamp by somebody ([`Self::person_said`]); 0
     /// for none.
     person_line_us: AtomicU64,
+    /// The id of the line that BEGAN the need still open now, and when (its own `line_us`): set
+    /// only as a new need starts, left alone by every care turn after it, so work asked for in that
+    /// first line, or any later one while the need stays open, is since it began
+    /// ([`care::Mind::since_need`], 26 Dec). [`pai_msgs::TalkState::in_need_us`] keeps moving with
+    /// each care turn instead, for the half hour's own count ([`pai_care::Place::holds`]). A
+    /// restart mid-need has no line id to give [`Self::in_need_line`] back, so that one stays
+    /// unknown; but [`looked::Mind::take_up`] gives [`Self::in_need_since_us`] the last such words
+    /// it still knows of, the latest `in_need_us` it restores: a fact the lamp has, so work asked
+    /// for from there on is since it by that alone. Only what was asked between the need's true
+    /// first line and that last one, both before the restart, still waits: it got worse here before
+    /// this, not after.
+    in_need_line: std::sync::Mutex<Option<String>>,
+    in_need_since_us: AtomicU64,
     /// How each of those lines came out ([`moment::LineEnd`]), and told of on each change.
     line_ends: std::sync::Mutex<std::collections::VecDeque<(String, moment::LineEnd)>>,
     /// The lines that came to nothing and were answered after all, each with the say that did it.
@@ -1249,6 +1322,11 @@ pub struct Mind {
     record: std::sync::OnceLock<pai_ipc::day_record::DayRecord>,
     /// The model for a question that may think first ([`Self::thinks_first_with`]).
     thinks_first: std::sync::OnceLock<Arc<dyn Model>>,
+    /// The lines heard lately, as the judge is told them ([`asked_for`]).
+    heard: asked_for::Heard,
+    /// The one outstanding question about context for a worker.
+    job_question: Arc<tokio::sync::Mutex<()>>,
+    jobs: std::sync::Mutex<tasks::Reservations>,
     /// When words the record may not have were last said here, or words told from them, on the
     /// mind's clock, and why it may not ([`Self::withheld`]).
     withheld_us: std::sync::Mutex<Option<(u64, Withheld)>>,
@@ -1262,10 +1340,10 @@ pub struct Mind {
     asked_first: std::sync::Mutex<Vec<Asked>>,
     /// What the talk waits for from somebody, for the thinking ([`asked_first::Waits`]).
     pub waits_for: Arc<asked_first::Waits>,
-    /// The files a skill had as its owner was asked whether it may run, by its name ([`skill_yes`]).
-    skill_files: std::sync::Mutex<std::collections::BTreeMap<String, String>>,
     /// The reminder or timer that is due, and the ended work they weren't told of ([`owed`]).
     owed: std::sync::Mutex<Vec<owed::Owed>>,
+    /// Held while the model is asked whether they have had it ([`Mind::had_it`]).
+    having: tokio::sync::Mutex<()>,
     /// Which decisions and answers carried each open read-back. IDs only.
     readbacks: std::sync::Mutex<asked_first::Readbacks>,
     /// The work there is, as `tasks/progress` said it last ([`work`]).
@@ -1351,11 +1429,12 @@ pub fn now_note(world: &Value) -> String {
     // The talk is told more of the touch below.
     let now = now::Now::of(world).without_the_touch(world);
     let words = now.words(now_us);
-    // Only the talk is told these three. The thinking shares Now::words, never this addition.
+    // Only the talk is told these four. The thinking shares Now::words, never this addition.
     let words: String = words
         .lines()
         .chain(now::head(world, now_us).as_deref())
         .chain(now::touched(world).as_deref())
+        .chain(now::air(world, now_us).as_deref())
         .chain(feeling(world, now_us).as_deref())
         .map(|line| format!("\n{line}"))
         .collect();
@@ -1419,7 +1498,7 @@ fn not_seen(world: &Value) -> Option<String> {
 /// (0.179); how the lamp breathes and what it feels in numbers, as its feeling is told in words, with
 /// the line (0.175); and what [`now_note`] says in words, whose times are a clock's count. Taken out
 /// before the cut, so that they push nothing else out of it.
-const NOT_TOLD: [&str; 31] = [
+const NOT_TOLD: [&str; 37] = [
     "/signals",
     // Told in words, with its times ([`lately`]), as these two are, which have a part of it.
     "/happened",
@@ -1433,15 +1512,21 @@ const NOT_TOLD: [&str; 31] = [
     "/self/timers",
     // Told in words, and what it is about to whoever asked for it alone ([`work`]).
     "/self/tasks",
-    // Told in words ([`now::Now::air`]).
+    // Told in words ([`now::air`]).
     "/air/since_us",
+    "/air/stuffy_since_us",
     // Told in words ([`now::Now::meeting`]).
     "/self/meeting",
+    "/self/first_start",
+    // For the ring. That it hears is what the talk goes by, or it wouldn't be asked.
+    "/self/ready",
+    "/self/ready_us",
     "/self/sign_in",
     // For the programs: with it out no model of the lamp's account answers.
     "/self/signed_out_since_us",
     "/here/since_us",
     "/here/nobody_since_us",
+    "/here/unwatched",
     "/here/heard_us",
     "/here/felt_us",
     "/here/unseen_since_us",
@@ -1451,6 +1536,8 @@ const NOT_TOLD: [&str; 31] = [
     "/self/doing",
     "/self/posture",
     "/self/light",
+    // In words, for whoever asks ([`sign`]).
+    "/self/sign",
     "/self/hand",
     "/self/unwell",
     // One code for the worst of those.
@@ -1470,6 +1557,7 @@ fn told_world(world: &Value) -> Value {
     let mut told = world.clone();
     if let Some(fields) = told.as_object_mut() {
         now::air_for_model(fields);
+        now::facing_for_model(fields);
     }
     for path in NOT_TOLD {
         if let Some((parent, name)) = path.rsplit_once('/')
@@ -1481,7 +1569,7 @@ fn told_world(world: &Value) -> Value {
     if let Some(people) = told.get_mut("people").and_then(Value::as_array_mut) {
         for person in people.iter_mut().filter_map(Value::as_object_mut) {
             // How long they had been away is the thinking's, in words (contract 0.245).
-            for field in ["ids", "face", "person", "away_s", "photo"] {
+            for field in ["ids", "face", "person", "away_s", "photo", "visit"] {
                 person.remove(field);
             }
         }
@@ -1784,6 +1872,8 @@ impl Mind {
             aloud_turn: tokio::sync::Mutex::default(),
             waiting: std::sync::Mutex::default(),
             begun: std::sync::Mutex::default(),
+            behind: behind::Behind::default(),
+            held_back: asked_first::HeldBack::default(),
             on_its_way: std::sync::Mutex::default(),
             readings: std::sync::Mutex::default(),
             answering: AtomicU64::new(0),
@@ -1795,10 +1885,11 @@ impl Mind {
             moments: AtomicU64::new(0),
             said_no: AtomicU64::new(0),
             let_off_open: std::sync::Mutex::default(),
+            let_go_us: AtomicU64::new(0),
             in_care: AtomicU64::new(0),
             spoken: repair::Spoken::default(),
             held: held::Held::default(),
-            said_impulses: std::sync::Mutex::default(),
+            said_talks: std::sync::Mutex::default(),
             unnamed: Arc::default(),
             lines: std::sync::Mutex::default(),
             named: std::sync::Mutex::default(),
@@ -1812,13 +1903,16 @@ impl Mind {
             line_ended: tokio::sync::Notify::new(),
             record: std::sync::OnceLock::new(),
             thinks_first: std::sync::OnceLock::new(),
+            heard: asked_for::Heard::default(),
+            job_question: Default::default(),
+            jobs: Default::default(),
             withheld_us: std::sync::Mutex::default(),
             untold: std::sync::Mutex::default(),
             which: std::sync::Mutex::default(),
             asked_first: std::sync::Mutex::default(),
             waits_for: Arc::default(),
-            skill_files: std::sync::Mutex::default(),
             owed: std::sync::Mutex::default(),
+            having: tokio::sync::Mutex::default(),
             readbacks: std::sync::Mutex::default(),
             works: std::sync::Mutex::default(),
             owed_line_us: AtomicU64::new(0),
@@ -1826,6 +1920,8 @@ impl Mind {
             doing: std::sync::Mutex::default(),
             looked: looked::LookedUp::default(),
             person_line_us: AtomicU64::new(0),
+            in_need_line: std::sync::Mutex::default(),
+            in_need_since_us: AtomicU64::new(0),
         })
     }
 
@@ -1866,7 +1962,8 @@ impl Mind {
             telling.knows(world["happened"]["forgot_us"].as_u64().unwrap_or(0));
             // What the thinking noticed says it for itself: it may have heard of it later still.
             if let Some(mind) = mind_in(world) {
-                for notice in mind.aware.iter().chain(&mind.saw) {
+                let chose = mind.chose.iter().map(|why| &why.notice);
+                for notice in mind.aware.iter().chain(&mind.saw).chain(chose) {
                     telling.knows(notice.forgot_us.unwrap_or(0));
                 }
             }
@@ -1924,9 +2021,10 @@ impl Mind {
         }
     }
 
-    /// `answer` is given a sign-in's code or account to say.
-    fn may_say_a_sign_in(&self, secret: sign_in::Secret, answer: &mut Answer) {
-        self.withhold_reply(answer, Withheld::SignIn);
+    /// The words of this answer belong to the person asking alone.
+    fn private_answer(&self, secret: sign_in::Secret, answer: &mut Answer) {
+        answer.private_words = true;
+        self.withhold_reply(answer, secret.withheld());
         self.keep_untold(secret, [answer.cause_id.clone(), answer.id.clone()]);
     }
 
@@ -1966,6 +2064,10 @@ impl Mind {
                 state.in_need_us = None;
             }
             state.waits_for = self.waits_for.now();
+            let cut = self.actors.cut(&self.spoken.recent());
+            let judged = self.senses.judged();
+            state.keeps =
+                (self.held).keeps(cut.as_deref(), judged.as_ref(), self.senses.stopped_us());
             state.at_us = clock::now_us().max(1);
             // Sent under the lock, so an older word never comes after a newer one.
             if let Ok(publishing) = self.publishing.lock() {
@@ -2024,15 +2126,29 @@ impl Mind {
         if self.waits_for.waits() {
             self.waits_for.look(self.senses.world().as_ref());
         }
-        let told_us = (self.talk.lock()).map_or(0, |talk| talk.forgot_us.unwrap_or(0));
-        if told_us < forgot_us {
-            self.waits_for.let_go();
-        }
+        self.let_go_of_the_forgotten(forgot_us);
         self.talk(|state| {
             if state.forgot_us.unwrap_or(0) < forgot_us {
                 state.forget();
             }
         });
+    }
+
+    /// What is open of words said before the forget at `forgot_us` is let go, once for each forget, wherever it was asked
+    /// for: here, or on another device. The next line looks first: it may come before the state is said again.
+    fn let_go_of_the_forgotten(&self, forgot_us: u64) {
+        if self.let_go_us.fetch_max(forgot_us, Ordering::SeqCst) < forgot_us {
+            self.let_go_of_all_open(forgot_us);
+        }
+    }
+
+    /// Every question and every record that holds words said before `forgot_us`. One place: what a forget ends is
+    /// ended by each of them.
+    fn let_go_of_all_open(&self, forgot_us: u64) {
+        self.waits_for.let_go();
+        if let Ok(mut open) = self.let_off_open.lock() {
+            open.retain(|one| one.forgot_us >= forgot_us);
+        }
     }
 
     /// A decision handed to the decisions' thread, not waited for.
@@ -2072,9 +2188,19 @@ impl Mind {
     pub async fn hear(&self, line: Line, out: mpsc::Sender<String>) -> Heard {
         // Before this line supersedes the answer it tells of.
         self.held.told_unheard(line.cut.as_ref());
-        let turn = self.newest.fetch_add(1, Ordering::SeqCst) + 1;
-        self.turned.notify_waiters();
+        let turn = self.supersede(repair::takes_back(&line.words));
         self.hear_as(turn, new_id("d"), line, out, None, None).await
+    }
+
+    /// Publish a retraction before waking an earlier answer. The spoken
+    /// line may still be waiting for the earlier one to leave the floor.
+    fn supersede(&self, takes_back: bool) -> u64 {
+        let turn = self.newest.fetch_add(1, Ordering::SeqCst) + 1;
+        if takes_back {
+            self.said_no.fetch_max(turn, Ordering::SeqCst);
+        }
+        self.turned.notify_waiters();
+        turn
     }
 
     /// Sent before the settled verdict, for the talker's copy of the line alone.
@@ -2105,9 +2231,7 @@ impl Mind {
 
     /// Keeps when somebody last said words to the lamp: a program's note is nobody's.
     fn person_said(&self, line: &Line) {
-        let worded = |words: &str| !words.trim().is_empty();
-        let earlier = line.earlier.iter().any(|line| worded(&line.words));
-        if !line.is_note() && (earlier || worded(&line.words)) {
+        if !line.is_note() && !line.all_words().trim().is_empty() {
             let now_us = clock::now_us();
             self.person_line_us.fetch_max(now_us, Ordering::SeqCst);
         }
@@ -2132,6 +2256,7 @@ impl Mind {
         self.person_said(&line);
         // Before the world is read: a forget between the two is then one since.
         let forgot_us = self.senses.forgot_us();
+        self.let_go_of_the_forgotten(forgot_us);
         let world = self.senses.world();
         let by = Sayer::seen(line.face.as_deref(), world.as_ref());
         let face_n = by.face_n;
@@ -2151,23 +2276,29 @@ impl Mind {
         if !line.is_note() && line.care && (own.harm || own.turn || !theirs) {
             self.held.needs(&line.line, &by, own.harm);
         }
-        if let Ok(mut lines) = self.lines.lock() {
-            for (earlier, care) in earlier {
-                lines.push_back(LineKept {
-                    id: earlier.line.clone(),
-                    words: earlier.words.clone(),
-                    by: Sayer::seen(earlier.face.as_deref(), world.as_ref()),
-                    care: care.turn,
-                    at_us: clock::now_us(),
-                });
-            }
-            lines.push_back(LineKept {
-                id: line.line.clone(),
-                words: line.words.clone(),
-                by: by.clone(),
-                care: line.care,
+        // Keep the same view of each speaker in recent lines and in an answer nobody heard.
+        let beside: Vec<_> = earlier
+            .into_iter()
+            .map(|(earlier, care)| LineKept {
+                id: earlier.line.clone(),
+                words: earlier.words.clone(),
+                by: Sayer::seen(earlier.face.as_deref(), world.as_ref()),
+                care: care.turn,
+                ended_us: earlier.ended_us,
                 at_us: clock::now_us(),
-            });
+            })
+            .collect();
+        let newest = LineKept {
+            id: line.line.clone(),
+            words: line.words.clone(),
+            by,
+            care: line.care,
+            ended_us: line.was.as_ref().and_then(|was| was.ended_us),
+            at_us: clock::now_us(),
+        };
+        if let Ok(mut lines) = self.lines.lock() {
+            lines.extend(beside.iter().cloned());
+            lines.push_back(newest.clone());
             while lines.len() > LINES_KEPT {
                 lines.pop_front();
             }
@@ -2178,25 +2309,20 @@ impl Mind {
         self.line_is(&line.line, moment::LineEnd::Answering);
         if repair::takes_back(&line.words) {
             self.said_no.fetch_max(turn, Ordering::SeqCst);
+            // What is still read of an older answer for its stop ends with it ([`stop_found_late`]).
+            self.turned.notify_waiters();
         }
         if line.care {
             self.in_care.fetch_max(turn, Ordering::SeqCst);
         }
         // A sound with no words asks nothing of its own, unless the lamp was called by it.
         if line.worded() || line.why.is_some() {
-            let care = line.care;
-            let whose = held::Whose { by, care };
-            (self.held).answering(
-                &line.line,
-                whose,
-                &line.words,
-                &line.earlier,
-                clock::now_us(),
-            );
+            self.held.answering(newest, beside);
         }
         let asked = std::time::Instant::now();
         let mut answer = Answer {
             out,
+            private_words: false,
             said: false,
             acts: Vec::new(),
             spaced: true,
@@ -2219,6 +2345,7 @@ impl Mind {
             asking: 0,
             came_of_yes: Vec::new(),
             work_stopped: Vec::new(),
+            work_asked: Vec::new(),
             asks_first: None,
             was_asked: None,
             their_yes: None,
@@ -2228,14 +2355,19 @@ impl Mind {
             kept: Vec::new(),
             wishes: Vec::new(),
             let_off: None,
+            before: Vec::new(),
+            context_forgot_us: forgot_us,
+            work_privacy: Default::default(),
+            wish_changes: Default::default(),
+            rest: None,
             work_read: None,
+            places: Vec::new(),
             heard: false,
             stopped: None,
             text: String::new(),
             back_at: None,
-            marks: marks::Marks::of(self.senses.acts()),
+            marks: marks::Marks::of(self.senses.acts(), line.care),
             waiting: Vec::new(),
-            goes_on: false,
             feeling: None,
             held: None,
             feels: 0,
@@ -2244,9 +2376,11 @@ impl Mind {
             sent_chars: 0,
             marks_out: marks,
             forgot: false,
+            forgotten: None,
             heeded: false,
             chose_quiet: false,
             lookup_started: false,
+            says_it_looks: None,
             handed_on: false,
             names_it: false,
             pictures: Default::default(),
@@ -2261,7 +2395,7 @@ impl Mind {
         // Nobody talks with it in a program's note.
         let _at_it = (!line.is_note()).then(|| self.talk_begins(&line.line));
         // A person who called the lamp, and whose words didn't come, is answered as any line is.
-        let ended = if !line.worded() && line.why.is_none() {
+        let mut ended = if !line.worded() && line.why.is_none() {
             quiet::NO_WORDS
         } else {
             self.answer(turn, &line, &mut answer).await
@@ -2269,16 +2403,23 @@ impl Mind {
         if let Some((asking, wishes)) = answer.let_off.take() {
             self.take_back_let_off(turn, &line, asking, wishes);
         }
+        if let Some(rest) = answer.rest.take()
+            && ended == ended::WHOLE
+            && answer.stopped.is_none()
+            && answer.asks_first.is_none()
+            && answer.which.is_none()
+            && !answer.forgot
+            && let Err(code) = self.say_rest(turn, &rest, &mut answer).await
+        {
+            ended = code;
+        }
+        // A sign-in's code went on with this line, or not at all: after it only its own tool gives it again.
+        (self.held).no_more_of(|decision| self.untold([decision]).is_some());
         // Marked after its last word, or with no words at all. A cut answer's go with its words.
         if ended == ended::WHOLE && answer.stopped.is_none() {
             self.held.whole(&answer.id);
             let at = answer.sent_chars;
             self.ask_marked(&mut answer, at, false);
-            if answer.said
-                && let Some(mark) = &answer.feeling
-            {
-                self.ask_feeling(&answer.id, &answer.cause_id, mark);
-            }
         }
         // Timing and how it ended, for the journal: never the words.
         eprintln!(
@@ -2303,6 +2444,12 @@ impl Mind {
         {
             *which = Some(asked);
         }
+        if ended == ended::WHOLE
+            && answer.acts.is_empty()
+            && answer.says_it_looks == Some(answer.text.trim_end().len())
+        {
+            self.said_only_that_it_looks(&line.line);
+        }
         // Said by the mind's own asks, it is said only once the voice has: words nobody heard are no
         // answer, and memory doesn't keep them as one.
         let to_be_said = aloud.is_some();
@@ -2321,28 +2468,17 @@ impl Mind {
         // Only a delivered question can be answered. At the chat door the text
         // is the answer. Aloud, wait for the receipt for this very turn, even
         // if the next line is already being considered beside it.
-        if let Some(mut asked) = answer.asks_first.take()
+        if let Some(asked) = answer.asks_first.take()
             && ended == ended::WHOLE
             && asked.said
             && let Ok(mut open) = self.asked_first.lock()
         {
-            // A repeat replaces the previous occurrence even if the repeat
-            // was cut. A later yes must not fall back to the older question.
-            let same = |one: &Asked| (&one.whether, &one.whose) == (&asked.whether, &asked.whose);
-            let before = open.iter().position(same);
-            if let Some(at) = before {
-                asked.first_us = open.remove(at).first_us;
-            }
             let receipt = if to_be_said {
                 played
             } else {
                 Some(aloud::Said::Whole)
             };
-            if let Some(heard) = receipt.and_then(|said| said.heard(&answer.text)) {
-                asked.partial = heard != answer.text.trim();
-                asked.question = heard.to_owned();
-                open.push(asked);
-            }
+            asked.delivered(&mut open, receipt, &answer.text);
         }
         let over = played.and_then(aloud::Said::over);
         let unheard = to_be_said && over.is_none();
@@ -2387,16 +2523,13 @@ impl Mind {
         // The line that asks to forget something names it, so it isn't kept either.
         if answer.forgot {
             self.held.forget(clock::now_us());
-            if let Ok(mut open) = self.let_off_open.lock() {
-                open.clear();
-            }
-            self.waits_for.let_go();
+            self.let_go_of_all_open(u64::MAX);
             self.talk(pai_msgs::TalkState::forget);
         } else if !answer.names_it
             && !(unheard && (ended == quiet::SUPERSEDED || self.waits(&line.line)))
         {
             // One still to be answered is kept with that answer.
-            let said = if answer.telling.sign_in().is_some() {
+            let said = if answer.private_words {
                 ""
             } else {
                 &answer.text
@@ -2415,7 +2548,7 @@ impl Mind {
             && answer.said
             && ended == ended::WHOLE
             && !line.is_note()
-            && !(answer.forgot || answer.names_it || answer.telling.sign_in().is_some())
+            && !(answer.forgot || answer.names_it || answer.private_words)
         {
             let from = Sayer {
                 person: self.still_known(&answer),
@@ -2437,6 +2570,7 @@ impl Mind {
             quiet: quiet.map(str::to_owned),
             withheld: answer.telling.withheld(),
             over: over.filter(|_| answer.said),
+            about: None,
         };
         self.told(&answer.telling, &decision, ended, &answer.text);
         // Overtaken by a newer line with nothing said or done, it is answered with that one or right
@@ -2473,10 +2607,7 @@ impl Mind {
     fn take_cut(&self, line: &Line) -> bool {
         let cut = self.actors.cut(&self.spoken.recent());
         self.held.cut(cut.as_deref(), line.cut.as_ref());
-        if let Some(cut) = &cut {
-            self.spoken.told(cut);
-        }
-        cut.is_some()
+        cut.is_some_and(|cut| self.spoken.told(&cut))
     }
 
     async fn answer(&self, turn: u64, line: &Line, answer: &mut Answer) -> &'static str {
@@ -2498,6 +2629,14 @@ impl Mind {
                 None => begun = Some(pieces),
             }
         }
+        // With a yes to that, it is done first and the rest waits.
+        let only_the_rest = match with_yes {
+            Some(_) => {
+                asking.rest = None;
+                None
+            }
+            None => (self.rest_first((turn, line), &mut asking, &mut begun, answer)).await,
+        };
         if begun.is_some() {
             answer.telling.begun_by(asking.by);
         }
@@ -2507,40 +2646,91 @@ impl Mind {
         answer.held = holds(first.world.as_ref());
         answer.telling.leave_out(first.unwritten);
         self.talk_knows(&line.line, answer.telling.known());
-        let (settings, skills, apps) = (first.settings, first.skills, first.apps);
+        let (settings, skills, apps, paged) =
+            (first.settings, first.skills, first.apps, first.paged);
         answer.person = first.person.map(|person| (person, first.forgot_us));
         answer.several = first.several;
         answer.kept = first.kept;
         answer.wishes = first.wishes;
         // With the list it is asked of: the answer may be told a newer one, whose numbers are others.
-        answer.let_off = (self.ask_let_off(turn, line, &answer.wishes))
+        answer.let_off = (self.ask_let_off(turn, line, &answer.wishes, first.forgot_us))
             .map(|asking| (asking, answer.wishes.clone()));
+        answer.before = first.before;
+        answer.context_forgot_us = first.forgot_us;
         answer.work_read = first.work_read;
+        answer.places = first.places;
         let mut ask = first.ask;
+        if let Some(rest) = only_the_rest {
+            // Let go of meanwhile, the talk's answer is there.
+            match self.say_rest(turn, &rest, answer).await {
+                Ok(true) => return ended::WHOLE,
+                Ok(false) => {}
+                Err(code) => return code,
+            }
+        }
         // Something a round brought in that the person hasn't been told.
         let mut untold = false;
         let mut correction_of = None;
+        // Whether somebody was asked if the answer is counted on, once for all its looks.
+        let mut counted = false;
+        // Its words are out, and nobody waits: the next ask is a look back at what they left undone ([`undone`]). One
+        // follows another until it calls nothing; what one of them couldn't do is told, and that ends the answer.
+        let (mut looks, mut looked) = (false, false);
+        // What it said last with no call beside it.
+        let mut own: Option<String> = None;
+        // Where in the answer its words begin that a look back looks back at.
+        let mut said_from = 0;
         // Each round is told what the one before came to, and may call again: read the timers, then
         // cancel one; what failed, then another way. One that calls nothing is the end.
         for _ in 0..MOST_ROUNDS {
             let told = answer.text.len();
             answer.told = told;
+            if !looks {
+                said_from = told;
+            }
             answer.marks.offered(&ask.tools);
-            let mut calls = match with_yes.take() {
-                Some(calls) => calls,
-                None => match self
-                    .round(
-                        turn,
-                        ask.clone(),
-                        begun.take(),
-                        answer,
-                        correction_of.take(),
-                    )
+            let calls = if looks {
+                if !std::mem::replace(&mut counted, true) {
+                    // From here on: the next answer may be made before this ends.
+                    (self.held).looks_back(&line.line, line.said_us(), answer.called > 0);
+                    match self.is_counted_on(turn, line, answer).await {
+                        Some(true) => {}
+                        Some(false) => {
+                            self.held.looked_back(&line.line);
+                            return ended::WHOLE;
+                        }
+                        None => return ended::WHOLE,
+                    }
+                }
+                match self
+                    .left_undone(turn, line, &ask, own.as_deref(), answer)
                     .await
                 {
-                    Ok(calls) => calls,
-                    Err(code) => return code,
-                },
+                    // A skill's own function by its name there, "run_skill".
+                    Some(calls) => (calls.into_iter())
+                        .filter(|call| {
+                            undone::may_follow(&acts::as_run(call.clone(), &skills).name)
+                        })
+                        .collect(),
+                    None => return ended::WHOLE,
+                }
+            } else {
+                match with_yes.take() {
+                    Some(calls) => calls,
+                    None => match self
+                        .round(
+                            turn,
+                            ask.clone(),
+                            begun.take(),
+                            answer,
+                            correction_of.take(),
+                        )
+                        .await
+                    {
+                        Ok(calls) => calls,
+                        Err(code) => return code,
+                    },
+                }
             };
             // Stopped with nothing called: it ends as it was stopped.
             if let (true, Some(stopped)) = (calls.is_empty(), answer.stopped) {
@@ -2548,20 +2738,23 @@ impl Mind {
             }
             let written = std::mem::take(&mut answer.written);
             let by = answer.telling.by().last().unwrap_or_default();
-            let looks = calls.is_empty()
-                && written.is_empty()
-                && looks_back(line, &ask, answer)
-                && self.model.looks_back(&by);
-            if looks {
-                self.whole_so_far(answer, told).await;
-                calls = (self.left_undone(turn, line, ask.clone(), told, answer)).await;
-                // A skill's own function by its name there, "run_skill".
-                calls.retain(|call| undone::lasts(&acts::as_run(call.clone(), &skills).name));
-            }
             // An app's answer can be worded again, but it can never authorize another call.
             if calls.is_empty() || ask.tools.is_empty() {
                 if written.is_empty() {
-                    return ended::WHOLE;
+                    if looks {
+                        self.held.looked_back(&line.line);
+                    }
+                    if looks
+                        || looked
+                        || !looks_back(line, &ask, answer)
+                        || !self.model.looks_back(&by)
+                    {
+                        return ended::WHOLE;
+                    }
+                    self.whole_so_far(answer, told).await;
+                    own = Some(answer.text[told..].trim().to_owned());
+                    looks = true;
+                    continue;
                 }
                 if self.newest.load(Ordering::SeqCst) != turn {
                     return quiet::SUPERSEDED;
@@ -2575,6 +2768,29 @@ impl Mind {
                 answer.after_acts = true;
                 continue;
             }
+            // Its last words, said here as they were: an answer, after which nothing is left to say but what else was asked.
+            // Stopped, nothing more is said, and what else was called is asked still.
+            let (again, calls): (Vec<Call>, Vec<Call>) = calls
+                .into_iter()
+                .partition(|call| call.name == say_again::NAME);
+            let words =
+                (again.first()).and_then(|_| self.held.once_more(&line.line, line.said_us()));
+            let repeats = words.is_some();
+            let calls = match words {
+                Some(words) => {
+                    if answer.stopped.is_none() {
+                        self.whole_so_far(answer, told).await;
+                        if !self.send_bits(answer, vec![marks::Bit::Text(words)]).await {
+                            return quiet::CUT;
+                        }
+                    }
+                    if calls.is_empty() {
+                        return answer.stopped.unwrap_or(ended::WHOLE);
+                    }
+                    calls
+                }
+                None => again.into_iter().chain(calls).collect(),
+            };
             // As the model asked them, which it is told them back as, and as the acts they are.
             // All of them: with only four taken, "cancel all of them" left the fifth timer running, and
             // the words before the calls had said they were gone.
@@ -2592,16 +2808,28 @@ impl Mind {
             {
                 let mut bits = answer.marks.push(say);
                 bits.extend(answer.marks.finish());
+                let first = answer.text.trim().is_empty();
                 if !self.send_bits(answer, bits).await {
                     return quiet::CUT;
                 }
+                answer.says_it_looks = first.then(|| answer.text.trim_end().len());
             }
             self.whole_so_far(answer, told).await;
+            let before = answer.acts.len();
             let results = self
-                .act(turn, line, (&settings, &apps), (&calls, &asked), answer)
+                .act(
+                    turn,
+                    line,
+                    (&settings, &apps, &paged),
+                    (&calls, &asked),
+                    answer,
+                )
                 .await;
             if answer.forgot {
                 self.withhold_reply(answer, Withheld::Forgot);
+            }
+            for act in &mut answer.acts[before..] {
+                act.looked_back = looks;
             }
             for (at, (call, result)) in calls.iter().zip(&results).enumerate() {
                 let ask = answer.ask_id(at);
@@ -2624,8 +2852,16 @@ impl Mind {
             if let Some(stopped) = answer.stopped {
                 return stopped;
             }
-            // Its words of this round came after what the rounds before brought in, and told it.
-            let worded = !answer.text[told..].trim().is_empty();
+            // Its words of this round came after what the rounds before brought in, and told it. A look back's went
+            // before it.
+            let said = match own.take() {
+                Some(said) => said,
+                None => answer.text[told..].trim().to_owned(),
+            };
+            // Old words said again tell nothing of what was done beside them: an old promise is no new one. A move beside
+            // them is seen, and needs no word.
+            let seen = calls.iter().all(|call| acts::is_a_move(&call.name));
+            let worded = !said.is_empty() && (!repeats || seen);
             let (others, came): (Vec<Call>, Vec<Value>) = (calls.iter().cloned())
                 .zip(results.iter().cloned())
                 .filter(|(call, _)| call.name != app_phrases::START_APP)
@@ -2639,47 +2875,63 @@ impl Mind {
             }
             answer.after_acts = true;
             if self.newest.load(Ordering::SeqCst) != turn {
-                return quiet::SUPERSEDED;
+                return if looks {
+                    ended::WHOLE
+                } else {
+                    quiet::SUPERSEDED
+                };
             }
             if answer.out.is_closed() {
-                return quiet::CUT;
+                return if looks { ended::WHOLE } else { quiet::CUT };
             }
             // Its words went before its acts, and every act did what was asked or is a motion under
             // way: those words were the answer, and another round, which would only say it again,
             // goes. Words of a round before were of what it did then ("Let me see").
-            let said = answer.text[told..].trim().to_owned();
-            let worded = !said.is_empty();
-            if worded && written.is_empty() && acts::said_already(&calls, &results) {
-                return ended::WHOLE;
-            }
-            // So had it said what it does only now. What failed, or is to be asked first, it still tells.
-            if looks && results.iter().all(undone::is_done) {
-                return ended::WHOLE;
+            let was_looking = looks;
+            if looks {
+                // So had it said what it does only now. What failed, or is to be asked first, it still tells.
+                looks = (calls.iter().zip(&results))
+                    .all(|(call, result)| undone::is_done(call, result));
+                looked = !looks;
+                if looked {
+                    self.held.looked_back(&line.line);
+                }
+            } else if worded && written.is_empty() && acts::said_already(&calls, &results) {
+                looks = !looked && looks_back(line, &ask, answer) && self.model.looks_back(&by);
+                if !looks {
+                    return ended::WHOLE;
+                }
             }
             // The look back may need to correct words already spoken. Keep
             // which words they heard so it cannot replay the same line.
             correction_of =
-                (looks && worded && calls.iter().any(|call| call.name == tasks::START_TASK))
-                    .then_some(told);
+                (was_looking && looked && calls.iter().any(|call| call.name == tasks::START_TASK))
+                    .then_some(said_from);
             // With what it said as it called: told only the calls, it said "Let me look" again beside
             // what it saw, in 8 of 12 answers (the test lamp, 26 Dec).
             ask.messages.push(serde_json::json!({
                 "role": "assistant",
-                "content": worded.then_some(said),
+                "content": (!said.is_empty()).then_some(said),
                 "tool_calls": asked.iter().map(|call| serde_json::json!({
                     "id": call.id, "type": "function",
-                    "function": {"name": call.name, "arguments": call.args.to_string()},
+                    "function": {"name": call.name, "arguments": match call.args.is_null() {
+                        // As the wire takes it; its result says that it couldn't be read.
+                        true => "{}".to_owned(),
+                        false => call.args.to_string(),
+                    }},
                 })).collect::<Vec<_>>(),
             }));
             for (call, result) in calls.iter().zip(&results) {
                 let brought = result["ok"] == true;
-                answer.pictured |= brought && call.name == see::NAME;
+                answer.pictured |=
+                    brought && call.name == see::NAME || result["picture"]["ok"] == true;
                 answer.ask_first |= brought
                     && [see::NAME, remembered::RECALL, work::READ].contains(&call.name.as_str())
                     || !result[acts::CLOSEST].is_null();
             }
             let mut pictures = std::mem::take(&mut answer.pictures);
             for (call, result) in calls.iter().zip(results) {
+                let result = outcomes::in_words(&result);
                 let content = match pictures.remove(&call.id) {
                     Some(jpeg) => see::content(&result, &jpeg),
                     None => result.to_string().into(),
@@ -2698,6 +2950,12 @@ impl Mind {
             if !written.is_empty() {
                 ask.messages.push(written_note(&written, &ask.tools));
             }
+            if looks && ask.tools.is_empty() {
+                return ended::WHOLE;
+            }
+        }
+        if looks {
+            return ended::WHOLE;
         }
         eprintln!(
             "pai-mind: line {}: the model never stopped calling",
@@ -2736,14 +2994,28 @@ impl Mind {
         let mut calls = Vec::new();
         let mut promised_by = None;
         loop {
+            let turned = self.turned.notified();
+            // Woken by a newer line alone: with a model that gives nothing at all, that line waited until this one
+            // gave up.
+            let mut woken = self.newest.load(Ordering::SeqCst) != turn;
             let piece = if answer.stopped.is_some() {
+                woken = false;
                 let by = *promised_by
                     .get_or_insert_with(|| tokio::time::Instant::now() + PROMISED_WITHIN);
                 tokio::time::timeout_at(by, pieces.recv())
                     .await
                     .unwrap_or(None)
+            } else if woken {
+                None
             } else {
-                pieces.recv().await
+                tokio::select! {
+                    biased;
+                    () = turned => {
+                        woken = true;
+                        None
+                    }
+                    piece = pieces.recv() => piece,
+                }
             };
             let now = answer.asked_at();
             if let Some(round) = answer.rounds.last_mut() {
@@ -2760,12 +3032,12 @@ impl Mind {
                 // for its calls. None heard: nothing was promised, and it ends here. Words the
                 // voice had and never said were not heard.
                 if !answer.heard || self.held.nobody_heard(&answer.cause_id) {
-                    if may_stop && !self.taken_back(turn) {
+                    if may_stop && let Some(mind) = self.me.upgrade() {
                         if let Some(Piece::Calls(asked)) = piece {
                             calls.extend(asked);
                         }
                         tokio::spawn(stop_found_late(
-                            self.actors.clone(),
+                            (mind, turn),
                             pieces,
                             calls,
                             (answer.cause_id.clone(), answer.asked_us),
@@ -2775,6 +3047,9 @@ impl Mind {
                     return Err(quiet::SUPERSEDED);
                 }
                 answer.stopped = Some(quiet::SUPERSEDED);
+            }
+            if woken {
+                continue;
             }
             match piece {
                 Some(Piece::Text(_)) if answer.stopped.is_some() => {}
@@ -2834,45 +3109,91 @@ impl Mind {
         }
     }
 
-    /// What its words of this round, from the byte `told`, left undone: the calls that a second look at them brings,
-    /// once it is shown that it has done nothing ([`undone::NOTHING`]). They are out by then, so nobody waits for it,
+    /// Whether whoever said `line` counts on it, by its words alone, that the lamp did or does something
+    /// ([`undone::counts_on`]): what a look back at them is for. An answer without a word, and a mind with nobody to ask,
+    /// look back as ever.
+    ///
+    /// Who gives no answer has said neither yes nor no, so the talk's own model is asked the same then: it comes by another
+    /// way, and nobody waits. Taken for a no, "Okay, I'll keep that" was heard and nothing was kept (27 Dec). None when
+    /// neither can tell, or the talk has gone on, as in [`Self::left_undone`]: the next line is told what was done.
+    async fn is_counted_on(&self, turn: u64, line: &Line, answer: &mut Answer) -> Option<bool> {
+        let said = answer.text.trim();
+        let Some(first) = self.thinks_first.get().filter(|_| !said.is_empty()) else {
+            return Some(true);
+        };
+        let ask = undone::counts_on(&line.all_words(), said);
+        for model in [first, &self.model] {
+            let turned = self.turned.notified();
+            if self.newest.load(Ordering::SeqCst) != turn {
+                return None;
+            }
+            let word = for_me::one_word(&**model, ask.clone());
+            let word = tokio::select! {
+                biased;
+                () = answer.out.closed() => return None,
+                () = turned => return None,
+                word = tokio::time::timeout(PROMISED_WITHIN, word) => word,
+            };
+            let why = match word {
+                Ok(Ok(word)) if word.eq_ignore_ascii_case("yes") => return Some(true),
+                Ok(Ok(word)) if word.eq_ignore_ascii_case("no") => return Some(false),
+                Ok(Ok(_)) => "another word".to_owned(),
+                Ok(Err(why)) => why.0,
+                Err(_) => "not in time".to_owned(),
+            };
+            eprintln!(
+                "pai-mind: line {}: whether they count on the answer isn't known: {why}",
+                line.line
+            );
+        }
+        None
+    }
+
+    /// What its words left undone: the calls that a second look at them brings, once it is shown what it has done
+    /// ([`undone::shown`]) and what it said last without a call, `own`. They are out by then, so nobody waits for it,
     /// and what it writes now is never said. None when no answer comes in time, or when a newer line comes or the voice lets
-    /// the answer go, as at a stop or a mute: it ends right then, so that the next answer never waits for it.
+    /// the answer go, as at a stop or a mute: it ends right then, so that the next answer never waits for it, and that
+    /// one is told what was done ([`held::Held::looks_back`]).
     async fn left_undone(
         &self,
         turn: u64,
         line: &Line,
-        mut ask: Ask,
-        told: usize,
+        ask: &Ask,
+        own: Option<&str>,
         answer: &mut Answer,
-    ) -> Vec<Call> {
+    ) -> Option<Vec<Call>> {
+        // Again at each look, with what it has called by now.
+        (self.held).looks_back(&line.line, line.said_us(), answer.called > 0);
+        let talk = ask.messages.len();
+        let mut ask = ask.clone();
         // What it did for the lines before may have ended since it was asked.
         let world = self.world().await;
         let now = Sayer::seen(line.face.as_deref(), world.as_ref());
         if let Some(system) = ask.messages.first_mut() {
             lately::renew(system, &self.deeds(&now, world.as_ref()));
         }
-        ask.messages.extend(undone::shown(&answer.text[told..]));
+        ask.messages.extend(undone::shown(own, answer.called > 0));
         let pieces = (self.model).ask_telling(ask.clone(), answer.telling.by().taken());
         let mut pieces = answer.telling.asked(self.model.as_ref(), &ask, pieces);
+        answer.telling.goes_on_from(talk);
         let by = tokio::time::Instant::now() + PROMISED_WITHIN;
         let mut calls = Vec::new();
         loop {
             let turned = self.turned.notified();
             if self.newest.load(Ordering::SeqCst) != turn {
-                return Vec::new();
+                return None;
             }
             let piece = tokio::select! {
                 biased;
-                () = answer.out.closed() => return Vec::new(),
-                () = turned => return Vec::new(),
+                () = answer.out.closed() => return None,
+                () = turned => return None,
                 piece = tokio::time::timeout_at(by, pieces.recv()) => piece,
             };
             match piece {
                 Ok(Some(Piece::Calls(asked))) => calls.extend(asked),
                 Ok(Some(Piece::Text(_))) => {}
-                Ok(Some(Piece::Done)) => return calls,
-                _ => return Vec::new(),
+                Ok(Some(Piece::Done)) => return Some(calls),
+                _ => return None,
             }
         }
     }
@@ -2893,32 +3214,14 @@ impl Mind {
     }
 
     /// The model's words sent on, each mark among them kept until the words it stands before.
-    ///
-    /// Where it goes on with what a "wait" cut, that rest is said in place of all it writes from there: taught to
-    /// write nothing after the mark, the model wrote the rest itself too, 23 times of 79.
     async fn send_bits(&self, answer: &mut Answer, bits: Vec<marks::Bit>) -> bool {
-        if answer.goes_on {
-            return true;
-        }
-        let mut bits = std::collections::VecDeque::from(bits);
-        while let Some(bit) = bits.pop_front() {
+        for bit in bits {
             // What it writes after a call that is none tells of a deed nobody did ("There. Better?").
             if !answer.written.is_empty() && !matches!(bit, marks::Bit::Call(_)) {
                 continue;
             }
             match bit {
-                marks::Bit::Mark(marks::Marked::GoOn) => {
-                    match self.held.go_on() {
-                        Some(held::GoOn::Words(rest)) => {
-                            answer.goes_on = true;
-                            // "Okay!" and the rest are two words, however the model wrote its mark.
-                            answer.after_acts |= answer.said;
-                            bits = rest.into();
-                        }
-                        Some(held::GoOn::Act(act)) => answer.waiting.push(act),
-                        None => {}
-                    }
-                }
+                marks::Bit::Mark(marks::Marked::GoOn) => answer.waiting.extend(self.held.go_on()),
                 marks::Bit::Text(text) => {
                     if !self.send(answer, text).await {
                         return false;
@@ -2929,14 +3232,11 @@ impl Mind {
                 marks::Bit::Call(call) => answer.written.push(call),
             }
         }
-        if answer.goes_on {
-            self.held.whole(&answer.id);
-        }
         true
     }
 
-    /// The last feeling of a spoken line stays with it. Small adds no move
-    /// of its own: the voice already has the gesture at its word.
+    /// A feeling with no word to go with, asked at once: a calm before the first word, of which the voice is told
+    /// nothing, or one after the last. Small adds no move of its own: the voice already has the gesture at its word.
     fn ask_feeling(&self, id: &str, cause: &str, mark: &marks::Marked) {
         if let Some(request) = mark.request(format!("{id}-feel"), cause, None) {
             self.actors.request(&request);
@@ -2955,15 +3255,41 @@ impl Mind {
         let mut made = None;
         if let Some((mark, act)) = marks::at_word(&mut waiting, acts, worded, &mut answer.held) {
             made = act;
-            let heard = mark.heard(answer.feels + 1, at, answer.feels == 0);
-            answer.feeling = Some(mark);
+            // Its mark has one name for the voice and for `pai-act`, and no other answer has it.
+            let heard = (mark.heard(answer.feels + 1, at, answer.feels == 0)).map(|heard| {
+                let id = format!("{}-{}", answer.id, heard.id);
+                pai_msgs::WordMark { id, ..heard }
+            });
+            // One that goes on is told to the voice again, and is no new feeling.
+            let new = answer.feeling.as_ref() != Some(&mark);
+            let first = answer.feeling.is_none();
+            let asked = if worded { new } else { first };
             if worded
                 && answer.said
                 && let Some(heard) = heard
-                && let Some(Ok(mut out)) = answer.marks_out.as_ref().map(|out| out.lock())
             {
+                // It goes with its words, as a move does (contract 0.96, 0.517), or at once where nobody says them.
+                let out = answer.marks_out.as_ref();
+                let when = out.map(|_| pai_msgs::ActPhrase {
+                    of: answer.cause_id.clone(),
+                    mark: heard.id.clone(),
+                });
+                let request = new
+                    .then(|| mark.request(heard.id.clone(), &answer.cause_id, when))
+                    .flatten();
                 answer.feels += 1;
-                out.push((heard, None));
+                if let Some(Ok(mut out)) = out.map(|out| out.lock()) {
+                    out.push((heard, request.clone()));
+                }
+                if let Some(request) = request {
+                    self.actors.request(&request);
+                }
+            } else if answer.said && asked {
+                self.ask_feeling(&answer.id, &answer.cause_id, &mark);
+            }
+            // After the last word nothing is said in it: what the words were said with goes on, and ends by itself.
+            if worded || first {
+                answer.feeling = Some(mark);
             }
         }
         for mark in waiting {
@@ -3150,13 +3476,26 @@ impl Mind {
     /// Waits while the voice has a line newer than `line` that may yet have words for the lamp
     /// ([`newer_line_pending`]), and not once a newer line reached the mind or the voice let this
     /// answer go, nor past [`NEWER_LINE_WAIT_MOST`].
-    async fn wait_on_newer_lines(&self, turn: u64, line: &Line, answer: &Answer) {
+    /// With `whomever`, a line said to somebody else counts too, until its words are here.
+    async fn wait_on_newer_lines(&self, turn: u64, line: &Line, answer: &Answer, whomever: bool) {
         let began = std::time::Instant::now();
         let mut said = false;
         let pending = || {
             let newer = self.senses.voice_line();
-            let said_to =
-                |(turn, _): &(pai_msgs::HearingTurn, bool)| self.said_to_by_now(&turn.line);
+            let words_to_come = whomever
+                && (newer.as_ref()).is_some_and(|(turn, _)| {
+                    turn.words != Some(false) && self.senses.heard_line(&turn.line).is_none()
+                });
+            // It takes nothing back, whomever it is for.
+            if !words_to_come
+                && (newer.as_ref()).is_some_and(|(turn, _)| self.has_left(&turn.line, &line.line))
+            {
+                return false;
+            }
+            let said_to = |(turn, _): &(pai_msgs::HearingTurn, bool)| {
+                let to = self.said_to_by_now(&turn.line);
+                to.filter(|to| !words_to_come || *to != held::SaidTo::Others)
+            };
             newer_line_pending(
                 newer.as_ref(),
                 newer.as_ref().and_then(said_to),
@@ -3189,6 +3528,20 @@ impl Mind {
         }
     }
 
+    /// A superseded answer still owes an act it promised aloud and they heard,
+    /// unless a newer line took it back. Check again after comparing jobs.
+    fn act_stopped(&self, turn: u64, cause: &str, answer: &Answer) -> Option<&'static str> {
+        let promised =
+            answer.stopped.is_some() && !self.taken_back(turn) && !self.held.nobody_heard(cause);
+        if !promised && answer.out.is_closed() {
+            Some(rules::why::CUT)
+        } else if !promised && self.newest.load(Ordering::SeqCst) != turn {
+            Some(rules::why::SUPERSEDED)
+        } else {
+            None
+        }
+    }
+
     /// Each call asked of its actor, in order, off the answer's task: what the model is told of
     /// each. Before each ask the rules are checked again (`rules`): once the answer is cut or a
     /// newer line has come, nothing more is asked.
@@ -3196,7 +3549,7 @@ impl Mind {
         &self,
         turn: u64,
         line: &Line,
-        (settings, apps): (&[Value], &[app_tools::Offered]),
+        (settings, apps, paged): (&[Value], &[app_tools::Offered], &[tasks::Paged]),
         (calls, asked): (&[Call], &[Call]),
         answer: &mut Answer,
     ) -> Vec<Value> {
@@ -3222,17 +3575,20 @@ impl Mind {
                 stop(self.actors.clone(), asked, answer.ask_id(at)).await
             }
         };
-        if calls
-            .iter()
-            .any(|call| !acts::is_harmless_twice(&call.name))
-        {
-            self.wait_on_newer_lines(turn, line, answer).await;
+        if calls.iter().any(|call| !acts::is_harmless_twice(call)) {
+            self.wait_on_newer_lines(turn, line, answer, false).await;
         }
         let mut results = Vec::new();
         // Each act its actor took: where its result is, and its ask's id.
         let mut awaited = Vec::new();
+        // Those of them that are done as they are taken, a setting or a timer, each with its ask's id.
+        let mut at_once = Vec::new();
         let mut ask_them = Vec::new();
+        let mut runs = Vec::new();
         let mut wishes_now = None;
+        // A forget or privacy mark can come after the job in the same round.
+        answer.work_privacy.observe(calls);
+        answer.wish_changes.observe(calls);
         for (at, call) in calls.iter().enumerate() {
             answer.asking = at;
             if call.name == acts::STOP {
@@ -3268,38 +3624,48 @@ impl Mind {
                         state != "started" && state != outcomes::NOT_BEGUN
                     };
                     there = (!turned.is_empty()).then(|| turned.iter().all(ended));
-                    answer.view_us = pai_bus::monotonic_us();
+                    answer.view_us = clock::now_us();
                 }
             }
-            // A superseded answer's acts were promised by its words heard: asked, unless a newer
-            // line took them back.
-            let promised = answer.stopped.is_some()
-                && !self.taken_back(turn)
-                && !self.held.nobody_heard(cause);
             let persons = acts::is_a_persons(&call.name);
             let of_a_program = call.name == app_phrases::START_APP
                 || apps.iter().any(|app| app.function == call.name);
+            // In a care turn start_skill is let through only for the lamp's own mail, by name and
+            // as one that came with the lamp: a made skill of the same name is never it (0.339).
+            let a_message_home = call.name == tasks::START_SKILL
+                && call.args["skill"] == tasks::MAIL_SKILL
+                && paged
+                    .iter()
+                    .any(|page| page.built_in && page.skill == tasks::MAIL_SKILL);
             let not_asked = if line.is_note() && persons {
                 Some("not_asked")
-            } else if !promised && answer.out.is_closed() {
-                Some(rules::why::CUT)
-            } else if !promised && self.newest.load(Ordering::SeqCst) != turn {
-                Some(rules::why::SUPERSEDED)
+            } else if let Some(why) = self.act_stopped(turn, cause, answer) {
+                Some(why)
             } else if answer.ask_first && tasks::hands_over(&call.name)
                 || answer.pictured
                     && (of_a_program
                         || [acts::FORGET, acts::FORGET_ME].contains(&call.name.as_str()))
             {
                 Some(tasks::ASK_FIRST)
-            } else if of_a_program && (line.care || self.in_care.load(Ordering::SeqCst) > turn) {
-                // The program would speak in the lamp's place, whether these are the words of harm or
-                // they came after the words that promised it.
+            } else if (line.care || self.in_care.load(Ordering::SeqCst) > turn)
+                && !acts::kept_in_care(&call.name, settings)
+                && !a_message_home
+            {
+                // What stays in a care turn is [acts::kept_in_care]'s own word, and a message to
+                // somebody the person names (the lamp's own mail, read out and sent on their yes)
+                // beside it: anything else would answer in the lamp's own place, whether these are
+                // the words of harm or they came after the words that promised it. The same door,
+                // read once with the offer ([begun::first]).
                 Some(app_phrases::ANSWER_THEM)
             } else {
                 None
             };
             if let Some(why) = not_asked {
                 results.push(acts::not_taken(why));
+                continue;
+            }
+            if call.args.is_null() {
+                results.push(acts::unreadable());
                 continue;
             }
             if answer.whose_yes(call).is_none()
@@ -3316,20 +3682,16 @@ impl Mind {
             if call.name == acts::GO_TO_SLEEP {
                 // Only an answer said here is known to be over.
                 if !self.speaking_aloud() {
-                    results.push(acts::not_taken("not_there"));
+                    results.push(acts::not_aloud());
                     continue;
                 }
                 if let Ok(mut to_sleep) = self.to_sleep.lock() {
-                    *to_sleep = Some(aloud::ToSleep {
-                        line: cause.to_owned(),
-                        call: call.id.clone(),
-                        ask: answer.ask_id(at),
-                    });
+                    *to_sleep = Some(aloud::ToSleep::asked(cause, &call.id, answer.ask_id(at)));
                 }
                 let mut sleeps = serde_json::json!({
                     "ok": true,
-                    "state": "you sleep once your answer is said, and then hear and see nothing",
-                    "woken_by": "a tap on your head, or your button",
+                    "state": "you sleep once your answer is said, and then see nothing, and hear nothing but your name",
+                    "woken_by": "your name, a tap on your head, or your button",
                 });
                 // Said only where there is one: told so every time, it could promise an alarm nobody set.
                 let world = self.world().await;
@@ -3377,15 +3739,31 @@ impl Mind {
                 );
                 continue;
             }
+            if call.name == say_again::NAME {
+                results.push(say_again::nothing());
+                continue;
+            }
             if call.name == status::NAME {
-                results.push(self.status(line, call).await);
+                results.push(self.status(line, call, answer).await);
                 continue;
             }
             if call.name == remembered::RECALL {
-                let person = self.who_said(answer, call).await;
+                let of = self.who_said(answer, call).await;
+                let before = answer.kept.len();
                 let found = self
-                    .think_back(line, person, &call.args, &mut answer.kept)
+                    .think_back(line, of.clone(), &call.args, &mut answer.kept)
                     .await;
+                // What brought nothing is nothing to go on with.
+                if found["ok"] == true {
+                    self.held.thought_back(held::ThoughtBack {
+                        lines: vec![line.line.clone()],
+                        said_us: line.said_us(),
+                        of,
+                        args: call.args.clone(),
+                        result: found.clone(),
+                        kept: answer.kept[before..].to_vec(),
+                    });
+                }
                 results.push(found);
                 continue;
             }
@@ -3428,6 +3806,11 @@ impl Mind {
                 results.push(told);
                 continue;
             }
+            // One they were asked about is kept with their yes ([`asked_for`]).
+            if let Some(told) = self.wish_may(call, turn, answer) {
+                results.push(told);
+                continue;
+            }
             // An installed skill may need its owner's yes before it starts.
             let its_ask = answer.ask_id(at);
             if let Some(told) = self
@@ -3448,8 +3831,13 @@ impl Mind {
                     let said = match self.their_yes(call, asked, turn, answer) {
                         Yes::Said => Some(true),
                         Yes::SaidNo => Some(false),
-                        Yes::AskFirst | Yes::TooSoon => {
-                            ask_them.push((results.len(), whether));
+                        not_yet @ (Yes::AskFirst | Yes::TooSoon | Yes::HeldBack) => {
+                            ask_them.push((
+                                results.len(),
+                                whether,
+                                not_yet,
+                                self.actors.skills_writer(),
+                            ));
                             None
                         }
                         Yes::Already(told) => {
@@ -3502,9 +3890,10 @@ impl Mind {
                 continue;
             }
             let actors = self.actors.clone();
+            let cut = line.cut.as_ref().map(|cut| cut.line.as_str());
             let (ask, cause, settings, call) = (
                 answer.ask_id(at),
-                cause.to_owned(),
+                self.held.first_asked_in(cause, &call.id, cut),
                 settings.to_vec(),
                 yours::without(call.clone()),
             );
@@ -3517,12 +3906,51 @@ impl Mind {
             }
             // A correction of what they asked of the lamp is a wish from here on.
             let name = call.name.clone();
+            // On whose list it goes: whoever is found later may be another.
+            let whose = call.args[acts::SPEAKER].as_str().map(str::to_owned);
+            // Match the upcoming view even when the speaker is out of sight
+            // now. A forget since that view drops the identity.
+            let reader = (name == pai_schedule::tools::LIST).then(|| pai_msgs::ScheduleCaller {
+                asker: pai_msgs::ScheduleAsker {
+                    person: self.still_known(answer),
+                    owner: false,
+                },
+                setter: None,
+                everyone: self.senses.private_room(),
+            });
+            // Their face beside everything else: the line that says who asked went with that.
+            let reader = reader.or_else(|| {
+                let person = (answer.forgotten.as_ref()).filter(|_| name == acts::FORGET_FACE)?;
+                (answer.several)
+                    .all_by(person)
+                    .then(|| pai_msgs::ScheduleCaller {
+                        asker: pai_msgs::ScheduleAsker {
+                            person: Some(person.clone()),
+                            owner: false,
+                        },
+                        ..pai_msgs::ScheduleCaller::default()
+                    })
+            });
             let done = tokio::task::spawn_blocking(move || {
-                acts::act(actors.as_ref(), &settings, &call, &ask, &cause)
+                acts::act_with_reader(actors.as_ref(), &settings, &call, &ask, &cause, reader)
             })
             .await;
             match done {
                 Ok((act, mut result)) => {
+                    if acts::only_asks(&calls[at]) && result["result"]["skills"].is_object() {
+                        let (list, here) = self.skills_listed().await;
+                        list.explain_switches(
+                            &mut result["result"]["skills"],
+                            clock::now_us(),
+                            here.as_ref(),
+                        );
+                    }
+                    if name == pai_schedule::tools::LIST && result["result"].is_object() {
+                        let (list, _) = self.skills_listed().await;
+                        if let Some(own) = list.beside_reminders() {
+                            result["result"]["not_in_this_list"] = own.into();
+                        }
+                    }
                     if name == remembered::CORRECT && result["ok"] == true {
                         result[acts::WAS] = put_aside(&result, &answer.kept);
                     }
@@ -3538,35 +3966,78 @@ impl Mind {
                     }
                     // An act its actor took ends with an outcome under the ask's id; one refused
                     // has none, and neither has a read (`list_reminders`): it is told at once.
-                    if act.is_some() && result["ok"] == true && has_outcome(&calls[at].name) {
+                    let taken = result["ok"] == true || outcomes::is_open(&result);
+                    if act.is_some() && taken && has_outcome(&calls[at]) {
                         // With nothing heard yet, the end of a motion, or of a skill whose note
                         // is there to be worded, is not waited for: silence.
                         let goes_on = acts::goes_on(&calls[at].name) || !result["next"].is_null();
-                        let most = if goes_on && !answer.heard {
-                            outcomes::MOTION_WAIT
+                        if !goes_on {
+                            at_once.push((results.len(), answer.ask_id(at)));
+                        }
+                        // Only a run that was taken is sure to end. One nobody answered for may have been refused.
+                        if let Some((_, _, _, writer)) = ask_them
+                            .last()
+                            .filter(|(index, ..)| *index == results.len() && result["ok"] == true)
+                        {
+                            runs.push((results.len(), answer.ask_id(at), writer.clone()));
                         } else {
-                            outcomes::OUTCOME_WAIT
-                        };
-                        awaited.push((results.len(), answer.ask_id(at), most));
+                            let most = if goes_on && !answer.heard {
+                                outcomes::MOTION_WAIT
+                            } else {
+                                outcomes::OUTCOME_WAIT
+                            };
+                            awaited.push((results.len(), answer.ask_id(at), most));
+                        }
                     }
                     if calls[at].name == acts::FORGET {
                         self.let_go_of_hard();
                         answer.forgot |= result["ok"] == true;
                         answer.names_it = true;
                         if result["ok"] == true || result["why"] == acts::NOTHING_FOUND {
-                            let words = acts::forget_words(&calls[at].args["words"]).join(" ");
-                            let words = serde_json::json!({ "words": words });
+                            let about = acts::forget_words(&calls[at].args["words"]).join(" ");
+                            let words = serde_json::json!({ "words": about });
                             let person = self.who_said(answer, &calls[at]).await;
-                            let mut left = self
-                                .think_back(line, person, &words, &mut answer.kept)
-                                .await;
+                            let (of, said) = (person.clone(), line.said().theirs().words());
+                            let gone = result["ok"] == true;
+                            let stays = async {
+                                match gone {
+                                    true => self.still_on(of.as_deref(), &said, &about).await,
+                                    false => Vec::new(),
+                                }
+                            };
+                            let left = self.think_back(line, person, &words, &mut answer.kept);
+                            let (stays, mut left) = tokio::join!(stays, left);
                             if left["ok"] == true {
                                 result[acts::CLOSEST] = left["found"].take();
                             }
+                            if !stays.is_empty() {
+                                result[acts::STAYS] = serde_json::json!(stays);
+                                result["next"] = acts::IF_IT_STAYS.into();
+                            }
                         }
                     }
-                    answer.heeded |= acts::is_a_wish(&name) && result["ok"] == true;
+                    if acts::is_a_wish(&name) {
+                        answer
+                            .wish_changes
+                            .confirmed(&calls[at], &result, &answer.wishes);
+                        answer.heeded |= result["ok"] == true;
+                        let kept_as = (result.as_object_mut())
+                            .and_then(|result| result.remove(acts::KEPT_AS))
+                            .and_then(|id| id.as_u64());
+                        if let Some(id) = kept_as {
+                            self.was_it_asked(
+                                (&line.line, answer.ask_id(at)),
+                                (&calls[at], id, whose),
+                                &result,
+                                answer,
+                            );
+                        }
+                    }
                     answer.acts.extend(act);
+                    if acts::has_a_look(&calls[at]) && result["ok"] == true {
+                        self.look_for_it((turn, line), &calls[at], &mut result, answer)
+                            .await;
+                    }
                     results.push(result);
                 }
                 Err(_) => results.push(serde_json::json!({"ok": false, "why": "failed"})),
@@ -3580,14 +4051,47 @@ impl Mind {
             return results;
         }
         let changed = (awaited.iter()).any(|act| acts::changes_the_view(&calls[act.0].name));
-        self.came_to(awaited, &mut results).await;
-        if changed {
-            answer.view_us = pai_bus::monotonic_us();
+        let open = (results.iter().map(outcomes::is_open)).collect::<Vec<_>>();
+        // A newer line (including “never mind”) needs the spoken turn to reach the
+        // skill. Let it through even while the body is still proving the fold.
+        let folding = !ask_them.is_empty();
+        let turned = self.turned.notified();
+        if !folding || self.newest.load(Ordering::SeqCst) == turn {
+            tokio::select! {
+                biased;
+                () = turned, if folding => {}
+                () = async {
+                    self.came_to(awaited, &mut results).await;
+                    for (at, ask, writer) in runs {
+                        let end = self.skill_end(&ask, writer.as_deref()).await;
+                        results[at] = outcomes::told(results[at].take(), end.as_ref(), self.actors.has_begun(&ask), None);
+                    }
+                } => {}
+            }
         }
-        for (at, whether) in ask_them {
-            // What didn't begin leaves nothing to ask.
-            if results[at]["ok"] == true {
-                results[at] = asked_first::ask_them(results[at].take(), &whether);
+        // Kept as not done above, for want of an answer: it was done, or goes on.
+        for (at, _) in
+            (open.iter().enumerate()).filter(|(at, open)| **open && results[*at]["ok"] == true)
+        {
+            self.held.done(cause, &calls[at].id);
+        }
+        if folding && self.newest.load(Ordering::SeqCst) != turn {
+            answer.asks_first = None;
+            answer.stopped = Some(quiet::SUPERSEDED);
+            return results;
+        }
+        if changed {
+            answer.view_us = clock::now_us();
+        }
+        for (at, ask) in at_once {
+            // A light for a while tells that it shines, and its end only as it goes out: that one has begun.
+            if results[at]["state"] == "started" && !self.actors.has_begun(&ask) {
+                results[at] = outcomes::not_known(results[at].take());
+            }
+        }
+        for (at, whether, not_yet, _) in ask_them {
+            if asked_first::ask_them(&mut results[at], &whether) {
+                results[at] = not_yet.asks(results[at].take());
             } else {
                 answer.asks_first = None;
             }
@@ -3622,6 +4126,28 @@ impl Mind {
         results
     }
 
+    /// The proof deadline belongs to the body. A warning may only begin at
+    /// that deadline. Wait for the run itself to finish, checking the writer
+    /// on its heartbeat so a lost process cannot hold the spoken turn.
+    async fn skill_end(&self, ask: &str, writer: Option<&str>) -> Option<pai_msgs::RobotOutcome> {
+        loop {
+            let actors = self.actors.clone();
+            let id = ask.to_owned();
+            let end = tokio::task::spawn_blocking(move || {
+                actors.outcome(
+                    &id,
+                    std::time::Instant::now() + pai_msgs::SkillsChanged::EVERY,
+                )
+            })
+            .await
+            .ok()?;
+            if end.is_some() || writer.is_none() || self.actors.skills_writer().as_deref() != writer
+            {
+                return end;
+            }
+        }
+    }
+
     /// What each act of `awaited` came to, told in its place of `results`: where that is, its ask's
     /// id, and the most it is waited for, all from now.
     async fn came_to(&self, awaited: Vec<(usize, String, Duration)>, results: &mut [Value]) {
@@ -3644,6 +4170,9 @@ impl Mind {
     /// A call that keeps or forgets something, with who said it when the lamp knows and, for a
     /// correction, the numbers this answer was told: never the model's word for either.
     async fn kept_for(&self, call: Call, answer: &Answer) -> Call {
+        if call.args.is_null() {
+            return call;
+        }
         let corrects = call.name == remembered::CORRECT;
         let mut call = acts::as_a_wish(call);
         let forgets = call.name == acts::FORGET;
@@ -3672,9 +4201,16 @@ impl Mind {
                 .filter(|_| corrects)
                 .and_then(|wish| wish.until_unix_ms);
             call.args[acts::OLD_ENDS] = serde_json::json!(ends);
+            if takes.is_some_and(|wish| wish.once) {
+                call.args[acts::OLD_WAITS] = true.into();
+            }
             // What takes a secret's place is that secret still: they open it by taking it back.
             if takes.is_some_and(|wish| wish.secret) {
                 call.args[acts::BETWEEN_US] = true.into();
+            }
+            // And one that has the body not start at noises, unless this says otherwise.
+            if takes.is_some_and(|wish| wish.no_start) && call.args[acts::NO_START].is_null() {
+                call.args[acts::NO_START] = true.into();
             }
         } else {
             call.args[acts::SPEAKER] = serde_json::json!(by);
@@ -3696,7 +4232,8 @@ impl Mind {
             return Some(theirs.clone());
         }
         match answer.several.asked(call) {
-            Ok(Some((by, forgot_us))) => {
+            Ok(Some((one, forgot_us))) => {
+                let by = &one.by;
                 let known = forgot_us == self.senses.forgot_us();
                 match by.person.clone().filter(|_| known) {
                     Some(person) => Some(person),
@@ -3729,7 +4266,7 @@ impl Mind {
             Yes::Said => {}
             Yes::Already(told) => return told,
             Yes::Cut => return acts::not_taken(rules::why::CUT),
-            Yes::AskFirst | Yes::SaidNo | Yes::TooSoon => {
+            Yes::AskFirst | Yes::SaidNo | Yes::TooSoon | Yes::HeldBack => {
                 let page = self.remembered(Some(person)).await.person;
                 let may_be = page.as_ref().is_some_and(|page| page.may_have_set_up);
                 let owner = page.map(|page| page.owner);
@@ -3741,13 +4278,15 @@ impl Mind {
                 return answer.asks_of(&yes, forget_me::will(owner, monitored), ask);
             }
         }
-        let actors = self.actors.clone();
+        let (actors, whose) = (self.actors.clone(), Some(person.clone()));
         let told =
             tokio::task::spawn_blocking(move || forget_me::forget(actors.as_ref(), &person, &ask))
                 .await
                 .unwrap_or_else(|_| serde_json::json!({"ok": false, "why": "failed"}));
         // The yes and what is said to it are kept no more than what went.
-        answer.forgot |= told.get("gone").is_some();
+        let went = told.get("gone").is_some();
+        answer.forgot |= went;
+        answer.forgotten = whose.filter(|_| went);
         // As anything else asked of memory, it is no actor's act (contract's `mind/decision`).
         told
     }
@@ -3769,7 +4308,7 @@ impl Mind {
         if let Some(args) = args.as_object_mut() {
             args.remove(whose::ASKED_IN);
         }
-        let mut too_soon = false;
+        let (mut too_soon, mut their_no) = (None, None);
         if let Some((asked, reply, done)) = &mut answer.their_yes
             && (asked.call()).is_some_and(|asked| asked.name == function && asked.args == args)
             && asked.whose == whose
@@ -3783,8 +4322,12 @@ impl Mind {
             if answer.out.is_closed() || self.newest.load(Ordering::SeqCst) != turn {
                 return Yes::Cut;
             }
-            too_soon = *reply == Reply::TooSoon;
-            if !too_soon {
+            too_soon = match reply {
+                Reply::TooSoon => Some(Yes::TooSoon),
+                Reply::HeldBack => Some(Yes::HeldBack),
+                _ => None,
+            };
+            if too_soon.is_none() {
                 *done = true;
                 let at = answer.asking;
                 answer.came_of_yes.push((asked.clone(), at, None));
@@ -3793,6 +4336,10 @@ impl Mind {
                     Reply::Yes => Yes::Said,
                     _ => Yes::SaidNo,
                 };
+            }
+            // Put to them again, it does the same with their no.
+            if let For::Call { on_no, .. } = &asked.of {
+                their_no = on_no.clone();
             }
         }
         let kept = Call {
@@ -3807,7 +4354,7 @@ impl Mind {
             } else {
                 For::Call {
                     call: kept,
-                    on_no: None,
+                    on_no: their_no,
                 }
             },
             whether: whether.to_owned(),
@@ -3816,15 +4363,13 @@ impl Mind {
             while_last: [acts::FORGET_ME, tasks::REMOVE_SKILL].contains(&function),
             line: answer.cause_id.clone(),
             at_us: now_us,
+            skill_files: None,
             first_us: now_us,
             said: false,
             partial: false,
             question: String::new(),
         });
-        match too_soon {
-            true => Yes::TooSoon,
-            false => Yes::AskFirst,
-        }
+        too_soon.unwrap_or(Yes::AskFirst)
     }
 
     /// What came of `line` as an answer to the question it can answer ([`asked_first`]), if it is one, in
@@ -3861,6 +4406,26 @@ impl Mind {
             let ask = asked_first::all_told(&will, &told);
             reply = asked_first::yes_to_all(self.model.ask(ask)).await;
         }
+        // What a yes does can't be called back. So first whoever is still saying something is heard to the end, and a no
+        // behind the yes holds it, whomever it was said to: the talk is told so and asks them again.
+        if reply == Reply::Yes {
+            self.wait_on_newer_lines(turn, line, answer, true).await;
+        }
+        // Superseded, it brings nothing: the answer to both lines looks for itself.
+        if reply == Reply::Yes && self.newest.load(Ordering::SeqCst) == turn {
+            let (senses, since_us) = (self.senses.clone(), line.oldest_us());
+            let heard = blocking(move || Ok(senses.heard_since(since_us))).await;
+            let heard = heard
+                .unwrap_or_default()
+                .into_iter()
+                .map(EarlierLine::from)
+                .collect();
+            let no = asked.whose.no_behind(line, heard, world);
+            if self.held_back.holds(&asked, no) {
+                eprintln!("pai-mind: line {}: its yes waits: {no:?}", line.line);
+                reply = Reply::HeldBack;
+            }
+        }
         // A question back and an early yes both leave the job open. Link the
         // answer by its line. Only what the voice reports can count as heard.
         if let For::Work { id, word } = asked.of
@@ -3871,7 +4436,10 @@ impl Mind {
         }
         match (asked.of.clone(), reply) {
             // The call itself tells the talk what to ask them, when it was too soon.
-            (For::Call { call, .. } | For::Begun(call), Reply::Yes | Reply::TooSoon) => {
+            (
+                For::Call { call, .. } | For::Begun(call),
+                Reply::Yes | Reply::TooSoon | Reply::HeldBack,
+            ) => {
                 answer.their_yes = Some((asked, reply, false));
                 Some(Came::Call(call))
             }
@@ -3903,6 +4471,11 @@ impl Mind {
                 (self.newest.load(Ordering::SeqCst) == turn)
                     .then_some(Came::Agent(work::Answered { id, told }))
             }
+            (For::Work { id, .. }, Reply::HeldBack) => {
+                let told = tasks::HELD_BACK.to_owned();
+                (self.newest.load(Ordering::SeqCst) == turn)
+                    .then_some(Came::Agent(work::Answered { id, told }))
+            }
             (For::Work { id, word }, reply) => {
                 let brought = self.bring(turn, line, words, (id, word, reply), answer);
                 brought.await.map(Came::Agent)
@@ -3921,11 +4494,14 @@ impl Mind {
         answer: &mut Answer,
     ) -> Option<work::Answered> {
         let told = tasks::answered(reply)?;
+        let yes = reply == Reply::Yes;
+        if yes && answer.out.is_closed() {
+            return None;
+        }
         // They said more: that line has these words too, and is asked about whole.
         if self.newest.load(Ordering::SeqCst) != turn {
             return None;
         }
-        let yes = reply == Reply::Yes;
         let tasks = self.tasks.clone()?;
         let person = person_of(line, self.senses.world().as_ref());
         let ask = self.task_ask(answer.ask_id(0), line, person);
@@ -3952,13 +4528,16 @@ impl Mind {
             && let Ok(mut open) = self.asked_first.lock()
         {
             open.clear();
+            self.held_back.talk_over();
         }
     }
 
     /// What they were `asked` waits for nobody any more.
     fn answered_first(&self, asked: &Asked) {
         if let Ok(mut open) = self.asked_first.lock() {
-            open.retain(|open| open != asked);
+            // The same permission can be asked by the lamp and by the skill's own call.
+            let same = |one: &Asked| (&one.whether, &one.whose) == (&asked.whether, &asked.whose);
+            open.retain(|one| one.at_us > asked.at_us || !same(one));
         }
     }
 
@@ -4056,8 +4635,23 @@ impl Mind {
         answer: &mut Answer,
         turn: u64,
     ) -> (Option<Act>, Value) {
-        let person = person_of(line, self.senses.world().as_ref());
+        // The newest line carries the answer's verdict. It need not be
+        // the line that asked for this work.
+        let named = answer.several.asked(call).ok().flatten();
+        let unnamed_stop =
+            call.name == tasks::STOP_TASK && answer.several.joined() && named.is_none();
+        let person = if named.is_some() {
+            self.who_said(answer, call).await
+        } else if unnamed_stop {
+            None
+        } else {
+            person_of(line, self.senses.world().as_ref())
+        };
         let mut ask = self.task_ask(id, line, person.clone());
+        if let Some((one, _)) = named {
+            ask.cause = Some(one.line.clone());
+            ask.line_us = one.ended_us;
+        }
         let tasks = tasks_of.clone();
         if tasks::changes_skill(&call.name) {
             let work = if call.name == tasks::MAKE_SKILL {
@@ -4108,7 +4702,7 @@ impl Mind {
                     Yes::Said => None,
                     Yes::Already(told) => Some(told),
                     Yes::Cut => Some(acts::not_taken(rules::why::CUT)),
-                    Yes::AskFirst | Yes::SaidNo | Yes::TooSoon => {
+                    Yes::AskFirst | Yes::SaidNo | Yes::TooSoon | Yes::HeldBack => {
                         let will = format!("The skill \"{work}\" is deleted for good.");
                         Some(answer.asks_of(&yes, will, asked_first::ask_first(&whether)))
                     }
@@ -4141,7 +4735,7 @@ impl Mind {
                 false => blocking(move || tasks.sign_in(&ask, what)).await,
             };
             if let Some(secret) = sign_in::secret_of(&said) {
-                self.may_say_a_sign_in(secret, answer);
+                self.private_answer(secret, answer);
             }
             let setting = match &said {
                 Ok(_) => "accepted".to_owned(),
@@ -4164,11 +4758,65 @@ impl Mind {
                     }
                 },
             };
-            let stopped = tokio::task::spawn_blocking(move || tasks.stop(&ask, task)).await;
+            // A job still choosing its facts has no service number yet.
+            // A numbered stop must always go to the service.
+            let works = self.work_now(tasks.as_ref());
+            // Named by its queued ID, it is the same job once it has a number.
+            let named = (call.args["queued"].as_str()).filter(|_| task.is_none());
+            let sent = named.and_then(|id| works.iter().find(|one| one.ask.as_deref() == Some(id)));
+            if let Some(over) = sent.filter(|one| !tasks::stoppable(one.status)) {
+                let told = serde_json::json!({"ok": false, "why": "ended", "state": over.status});
+                return (
+                    Some(Act::new("tasks", "stop", Some("ended".to_owned()))),
+                    told,
+                );
+            }
+            let task = task.or(sent.map(|one| one.id));
+            let local = match sent {
+                Some(_) => None,
+                None => self.stop_preparing(line, &ask, call, task, tasks.as_ref(), &works),
+            };
+            let published = local
+                .as_ref()
+                .and_then(|told| {
+                    if task.is_some() || line.is_note() {
+                        return None;
+                    }
+                    match told["why"].as_str()? {
+                        "already_handing_over" => told["queued"].as_str(),
+                        "no_such_work" => call.args["queued"].as_str(),
+                        _ => None,
+                    }
+                })
+                .map(str::to_owned);
+            if published.is_none()
+                && let Some(told) = local
+            {
+                if told["why"] == "which" {
+                    answer.which = Some(tasks::AskedWhich {
+                        going: told["going"].clone(),
+                        person,
+                        at_us: clock::now_us(),
+                        said: false,
+                    });
+                }
+                let setting = told["why"].as_str().unwrap_or("accepted");
+                return (
+                    Some(Act::new("tasks", "stop", Some(setting.to_owned()))),
+                    told,
+                );
+            }
+            let stopped = tokio::task::spawn_blocking(move || match published {
+                Some(id) => tasks
+                    .stop_published(&ask, &id)
+                    .map(|(number, result)| (Some(number), result)),
+                None => tasks.stop(&ask, task).map(|result| (task, result)),
+            })
+            .await;
             let (setting, told) = match stopped {
-                Ok(Ok(result)) => {
+                Ok(Ok((stopped_task, result))) => {
                     if result["stop"] == "stopped" {
-                        answer.work_stopped.push(task);
+                        answer.work_stopped.push(stopped_task);
                     }
                     let mut told = serde_json::json!({"ok": true});
                     for key in ["stop", "asked_by", "work"] {
@@ -4176,12 +4824,20 @@ impl Mind {
                             told[key] = said.clone();
                         }
                     }
+                    if unnamed_stop {
+                        tasks::hide_work(&mut told);
+                    }
                     ("accepted".to_owned(), told)
                 }
                 Ok(Err(not)) => {
                     let why = tasks::short_code(&not.why);
                     let mut told = serde_json::json!({"ok": false, "why": why});
-                    if let Some(going) = not.going {
+                    if let Some(mut going) = not.going {
+                        if unnamed_stop {
+                            for work in going.as_array_mut().into_iter().flatten() {
+                                tasks::hide_work(work);
+                            }
+                        }
                         told["going"] = going.clone();
                         answer.which = Some(tasks::AskedWhich {
                             going,
@@ -4208,8 +4864,11 @@ impl Mind {
         let Some(task) = given("task").filter(|_| skill.is_some() == is_skill) else {
             return (None, serde_json::json!({"ok": false, "why": "no_task"}));
         };
+        if call.args[acts::BETWEEN_US] == true {
+            return (None, serde_json::json!({"ok":false, "why":"private"}));
+        }
         if let Some((skill, when)) = skill.clone().zip(call.args.get("when").cloned()) {
-            let pages = self.skills_listed().await.paged;
+            let pages = self.skills_listed().await.0.paged;
             if !pages
                 .iter()
                 .any(|page| page.skill == skill && !page.camera_waits)
@@ -4217,6 +4876,14 @@ impl Mind {
                 return (
                     None,
                     serde_json::json!({"ok": false, "why": "skill_unavailable"}),
+                );
+            }
+            // Only scheduled work has Schedule's text limit. Immediate skills
+            // keep the full task. A refusal must never start it now.
+            if let Some(reason) = pai_schedule::engine::text_error(&task) {
+                return (
+                    Some(Act::new("schedule", "set_skill", Some("bad_text".into()))),
+                    serde_json::json!({"ok": false, "why": "bad_text", "error": reason}),
                 );
             }
             let actors = self.actors.clone();
@@ -4234,22 +4901,80 @@ impl Mind {
         }
         // A place that is none is said back, never left out: the work would go elsewhere.
         if let Some(on) = given("on").filter(|_| !is_skill) {
-            ask.on = pai_msgs::place_named(&on);
-            if ask.on.is_none() {
+            // By what it was offered, whatever computers there are by now.
+            let chose = tasks::choice_of(&on, &answer.places);
+            let why = match chose {
+                Some(tasks::ANOTHER) => Some(pai_msgs::NO_COMPUTER),
+                Some(tasks::ONE_OF_THEM) => Some(tasks::WHICH_COMPUTER),
+                _ => None,
+            };
+            if let Some(why) = why {
+                let told = serde_json::json!({"ok": false, "why": why,
+                    "computers": tasks::computers(&answer.places), "now": "Nothing was sent."});
+                return (Some(Act::new("tasks", "run", Some(why.to_owned()))), told);
+            }
+            ask.on = pai_msgs::place_named(&on).filter(|_| chose.is_none());
+            if chose.is_none() && ask.on.is_none() {
                 let told = serde_json::json!({"ok": false, "why": pai_msgs::NO_COMPUTER});
                 return (None, told);
             }
         }
-        if call.args[tasks::BESIDE] != true
-            && let Some((going, why)) = self.under_way(&**tasks_of, skill.as_deref(), &ask, answer)
-        {
-            let told = serde_json::json!({"ok": false, "why": why, "going": going,
-                "now": tasks::WORK_UNDER_WAY});
-            let not = Some(why.to_owned());
-            return (Some(Act::new("tasks", "run", not)), told);
+        let on = ask.on.clone();
+        if let Some(going) = self.under_way(&**tasks_of, skill.as_deref(), &ask, answer) {
+            let words = line.said().theirs().words();
+            let requested = tasks::job(&task, on.as_deref());
+            let same = self.is_going(&going.work, &words, &requested).await;
+            // A new line may have withdrawn this one while the model compared them.
+            // Neither queue it for selection nor hand it straight to the worker.
+            if let Some(why) = self.act_stopped(turn, &line.line, answer) {
+                return (None, acts::not_taken(why));
+            }
+            let not = match same {
+                Some(true) => Some((going.why, tasks::WORK_UNDER_WAY)),
+                Some(false) => None,
+                None => Some((tasks::NOT_COMPARED, tasks::WORK_NOT_COMPARED)),
+            };
+            if let Some((why, now)) = not {
+                let told =
+                    serde_json::json!({"ok": false, "why": why, "going": going.told, "now": now});
+                return (Some(Act::new("tasks", "run", Some(why.to_owned()))), told);
+            }
         }
         ask.tell = !is_skill && call.args["tell"] == true;
-        let started = blocking(move || tasks.start(&ask, skill.as_deref(), &task)).await;
+        use tasks::Reservation;
+        // Only the newest speaker's wishes and exchanges were recalled.
+        let theirs = answer.several.is_the_newest(call).then_some(line);
+        let reservation = self.reserve_job(theirs, answer, &ask, skill.as_deref(), &task);
+        match &reservation {
+            Reservation::Queued(id) | Reservation::Existing(id) => {
+                if matches!(reservation, Reservation::Queued(_)) {
+                    answer.work_asked.push(id.clone());
+                }
+                let mut told = serde_json::json!({"state":"preparing","begun":false,"queued":id,
+                    "already_queued":matches!(reservation, Reservation::Existing(_)),
+                    "now":"The request is queued here. It has not been sent to the worker yet."});
+                if !is_skill {
+                    work::job_reply(&mut told, &call.args, on.as_deref());
+                }
+                return (Some(Act::new("tasks", "run", Some("asked".into()))), told);
+            }
+            Reservation::Busy => return (None, serde_json::json!({"ok":false,"why":"busy"})),
+            Reservation::Direct => answer.work_asked.push(ask.id.clone()),
+        }
+        // A forget before selection must not fall through to a bare request.
+        let senses = self.senses.clone();
+        let forgot = answer.context_forgot_us;
+        // A forget in this very answer already excluded all older context.
+        // The new job on that line can still go on its own.
+        let own_forget = answer.forgot;
+        let started = blocking(move || {
+            senses.take_in();
+            if !own_forget && senses.forgot_us() != forgot {
+                return Err("forgotten".into());
+            }
+            tasks.start(&ask, skill.as_deref(), &task)
+        })
+        .await;
         let (setting, mut told) = match started {
             Ok(tasks::Start::Blocked(id)) => (
                 "asked".to_owned(),
@@ -4305,20 +5030,58 @@ impl Mind {
             }
         };
         if !is_skill {
-            work::job_reply(&mut told, &call.args);
+            work::job_reply(&mut told, &call.args, on.as_deref());
+            if theirs.is_none() {
+                told["wishes"] =
+                    "No preferences were sent. Only the latest speaker's were checked.".into();
+            }
         }
         (Some(Act::new("tasks", "run", Some(setting))), told)
     }
 
-    /// The work that is going as `ask` asks for more like it, in words; none when there is none. A second
-    /// one beside it may send a mail twice, so whether they want that is the model's to say first.
+    /// Whether what is `going` already brings them the `task` they asked for in `words`: the model's to say, and it is asked
+    /// that alone. None when it can't be had.
+    async fn is_going(&self, going: &[Value], words: &str, task: &Value) -> Option<bool> {
+        if going.is_empty() {
+            return Some(false);
+        }
+        let asked = format!(
+            "Going already: {}\nThey said: {}\nWhat that comes to: {}\nIs this the same job?",
+            serde_json::to_string(going).ok()?,
+            Value::from(words),
+            task
+        );
+        let ask = model::Ask::line(tasks::SAME_JOB.trim_end(), &asked, Vec::new())
+            .of("whether that work is going already", model::A_WORD);
+        match for_me::one_word(&*self.model, ask).await {
+            Ok(word) if word.eq_ignore_ascii_case("yes") => Some(true),
+            Ok(word) if word.eq_ignore_ascii_case("no") => Some(false),
+            // What the model wrote may be of their words, so the journal has only that it was neither.
+            Ok(_) => {
+                eprintln!(
+                    "pai-mind: whether that work is going already isn't known: neither yes nor no"
+                );
+                None
+            }
+            Err(why) => {
+                eprintln!(
+                    "pai-mind: whether that work is going already isn't known: {}",
+                    why.0
+                );
+                None
+            }
+        }
+    }
+
+    /// The work that is going as `ask` asks for more like it; none when there is none. The same work twice may send a
+    /// mail twice, so it is looked at first whether this is that ([`Self::is_going`]).
     fn under_way(
         &self,
         tasks: &dyn Tasks,
         skill: Option<&str>,
         ask: &TaskAsk,
         answer: &Answer,
-    ) -> Option<(Vec<String>, &'static str)> {
+    ) -> Option<tasks::Going> {
         let person = ask.person.as_deref();
         let to = match self.senses.private_room() {
             true => timers::To::Room,
@@ -4329,31 +5092,51 @@ impl Mind {
             .world()
             .and_then(|world| self.current_work(&world).or_else(|| work::of(&world)))
             .unwrap_or_default();
+        let preparing = self.queued_beside(&works);
         works.retain(|one| {
             !answer
                 .work_stopped
                 .iter()
                 .any(|id| id.is_none_or(|id| id == one.id))
         });
-        let going = work::under_way(&works, skill, ask.cause.as_deref(), person);
+        let separate = |id: &String| !answer.work_asked.contains(id);
+        let going = work::under_way(&works, skill, person)
+            .filter(|one| one.ask.as_ref().is_none_or(separate));
         let now_us = clock::now_us();
         // Keep the same guard against a second start without claiming the first began.
         let mut why = tasks::UNCONFIRMED;
-        let mut going: Vec<_> = going
+        let mut work = Vec::new();
+        let mut told: Vec<_> = going
             .map(|one| {
+                if let Some(goal) = &one.goal {
+                    let mut job = tasks::job(goal, one.on.as_deref());
+                    if one.waits_for == Some(pai_msgs::WaitsFor::Turn) {
+                        job["queued"] = Value::Bool(true);
+                    }
+                    work.push(job);
+                }
                 if one.waits_for != Some(pai_msgs::WaitsFor::Turn) {
                     why = tasks::UNDER_WAY;
                 }
                 work::each(one, to, now_us)
             })
             .collect();
-        let unanswered = tasks.unanswered().into_iter().filter(|one| {
+        let unanswered = tasks.unanswered();
+        let pending = preparing
+            .into_iter()
+            .filter(|one| !unanswered.iter().any(|a| a.id == one.id));
+        let unanswered = unanswered.iter().cloned().chain(pending).filter(|one| {
             one.skill.as_deref() == skill
-                && one.cause != ask.cause
+                && separate(&one.id)
                 && !work::another_person(one.person.as_deref(), person)
         });
-        going.extend(unanswered.map(|one| tasks::not_known_yet(&one, to, now_us)));
-        (!going.is_empty()).then_some((going, why))
+        told.extend(unanswered.map(|one| {
+            let mut job = tasks::job(&one.words, one.on.as_deref());
+            job["queued"] = Value::Bool(true);
+            work.push(job);
+            tasks::not_known_yet(&one, to, now_us)
+        }));
+        (!told.is_empty()).then_some(tasks::Going { work, told, why })
     }
 
     async fn skills(&self) -> Value {
@@ -4374,11 +5157,15 @@ impl Mind {
             .unwrap_or_default()
     }
 
-    async fn skills_listed(&self) -> acts::Listed {
+    async fn skills_listed(&self) -> (acts::Listed, Option<acts::PauseClock>) {
         let senses = self.senses.clone();
-        tokio::task::spawn_blocking(move || senses.skills_listed())
-            .await
-            .unwrap_or_default()
+        tokio::task::spawn_blocking(move || {
+            let list = senses.skills_listed();
+            let here = list.pause_clock();
+            (list, here)
+        })
+        .await
+        .unwrap_or_default()
     }
 
     async fn settings(&self) -> Vec<Value> {
@@ -4624,6 +5411,12 @@ impl Mind {
         Some(kept.by.clone())
     }
 
+    /// The number of the voice that said `line`, where no face was seen saying it. Blocking.
+    pub(crate) fn voice_said(&self, line: &str) -> Option<u64> {
+        let heard = self.senses.heard_line(line)?;
+        heard.sound.filter(|_| heard.face.is_none())?.voice
+    }
+
     /// `line` as the voice told it; none once it is let go of, by a forget or a new start.
     async fn line_told(&self, line: &str) -> Option<pai_msgs::HearingLine> {
         let (senses, line) = (self.senses.clone(), line.to_owned());
@@ -4685,9 +5478,167 @@ impl Mind {
         told
     }
 
+    /// The picture of a skill that looks ([`acts::LOOKS`]), once its run was taken and the head has come to rest where
+    /// that put it. `result` has it from here on, and without one says so in place of the skill's note. Once they have
+    /// taken it back, or hear this answer no more, nothing of them is looked at, and no picture goes to a model.
+    async fn look_for_it(
+        &self,
+        (turn, line): (u64, &Line),
+        call: &Call,
+        result: &mut Value,
+        answer: &mut Answer,
+    ) {
+        let note = std::mem::replace(&mut result["next"], see::UNSEEN.into());
+        result["picture"] = serde_json::json!({"ok": false, "why": rules::why::SUPERSEDED});
+        let senses = self.senses.clone();
+        let rests = tokio::task::spawn_blocking(move || {
+            let began = std::time::Instant::now();
+            while began.elapsed() < see::ARRIVED {
+                match senses.body_moves() {
+                    // Nobody says how it stands: the picture tells whether the head moved.
+                    None => return None,
+                    // Before a pose can have begun, what moved was its glance at who called, and a
+                    // head that is still again has not gone down yet.
+                    Some(false) if began.elapsed() >= see::BEGINS => return Some(true),
+                    Some(_) => {}
+                }
+                std::thread::sleep(see::FRAME);
+            }
+            Some(false)
+        });
+        let there = tokio::select! {
+            there = rests => there.unwrap_or_default(),
+            () = self.nobody_waits(turn, answer) => return,
+        };
+        // Both can be so at once, and then either is taken.
+        if self.taken_back(turn) || answer.out.is_closed() {
+            return;
+        }
+        answer.view_us = clock::now_us();
+        let picture = self.see(line, call, there, answer).await;
+        if self.taken_back(turn) || answer.out.is_closed() {
+            answer.pictures.remove(&call.id);
+            return;
+        }
+        if picture["ok"] == true {
+            result["next"] = note;
+        }
+        if picture["ok"] == true
+            && let Some(first) = call.args[acts::LOOKS]["first"].as_str()
+        {
+            match self.check_first(first, call, (turn, answer)).await {
+                Some(found) => result["found"] = found.into(),
+                None => result["next"] = see::UNCHECKED.into(),
+            }
+        }
+        result["picture"] = picture;
+    }
+
+    /// Until they have taken back what they asked in `turn`, or hear its answer no more.
+    async fn nobody_waits(&self, turn: u64, answer: &Answer) {
+        loop {
+            let turned = self.turned.notified();
+            if self.taken_back(turn) {
+                return;
+            }
+            tokio::select! {
+                () = turned => {}
+                () = answer.out.closed() => return,
+            }
+        }
+    }
+
+    /// What `question` finds in the picture `call` brought, before a word of it is said.
+    async fn check_first(
+        &self,
+        question: &str,
+        call: &Call,
+        (turn, answer): (u64, &Answer),
+    ) -> Option<String> {
+        let picture = see::alone(answer.pictures.get(&call.id)?);
+        let ask = Ask {
+            messages: vec![
+                serde_json::json!({"role": "system", "content": question}),
+                serde_json::json!({"role": "user", "content": [picture]}),
+            ],
+            ..Ask::default()
+        }
+        .of("a picture checked before its words", see::A_CHECK);
+        let mut pieces = self.model.ask(ask);
+        let whole = async {
+            let mut text = String::new();
+            while let Some(piece) = pieces.recv().await {
+                match piece {
+                    Piece::Text(more) => text.push_str(&more),
+                    Piece::Done => return see::found(&text),
+                    _ => return None,
+                }
+            }
+            None
+        };
+        let found = tokio::select! {
+            found = tokio::time::timeout(see::CHECKED, whole) => found.ok().flatten(),
+            () = self.nobody_waits(turn, answer) => return None,
+        };
+        if found.is_none() {
+            eprintln!("pai-mind: a picture was to be checked before its words, and no answer came");
+        }
+        found
+    }
+
+    /// The speaker of this line must still be the sole listener when the eyes reply.
+    /// A read has no decision entry. Neither a name nor a person id comes from the model.
+    async fn visit_sharing(&self, answer: &Answer) -> Value {
+        let Some((person, forgot)) = answer.person.clone() else {
+            return status::none(status::PRIVATE);
+        };
+        let senses = self.senses.clone();
+        let actors = self.actors.clone();
+        let face = answer.face_n;
+        let read = tokio::task::spawn_blocking(move || {
+            let alone = || {
+                let world = senses.world();
+                let speaker = person_with(face, world.as_ref());
+                speaker.as_ref() == Some(&person)
+                    && remembered::alone_in_view(world.as_ref()) == speaker
+                    && !moment::on_a_call(&*senses)
+                    && senses.forgot_us() == forgot
+            };
+            if !alone() {
+                return status::none(status::PRIVATE);
+            }
+            let body = serde_json::json!({"visit_sharing":person});
+            let read = actors.ask(acts::EYES_WHO, &new_id("visits"), &body);
+            if !alone() {
+                return status::none(status::PRIVATE);
+            }
+            match read {
+                Ok(reply) if reply["error"].is_null() && reply["visits"].is_boolean() => {
+                    serde_json::json!({"ok":true,"may_tell_others_you_were_here":reply["visits"]})
+                }
+                _ => status::none(status::why::AWAY),
+            }
+        })
+        .await;
+        status::told(read.unwrap_or_else(|_| status::none(status::why::FAILED)))
+    }
+
     /// A `status` the model called: what is set up, as the program that holds it says. A read, as a
     /// search is.
-    async fn status(&self, line: &Line, call: &Call) -> Value {
+    async fn status(&self, line: &Line, call: &Call, answer: &mut Answer) -> Value {
+        if call.args["of"] == status::VISITS {
+            if line.is_note()
+                || answer.several.mixed()
+                || call.args.as_object().is_none_or(|a| a.len() != 1)
+            {
+                return status::none(status::PRIVATE);
+            }
+            let reply = self.visit_sharing(answer).await;
+            if reply["ok"] == true {
+                self.private_answer(sign_in::Secret::Visits, answer);
+            }
+            return reply;
+        }
         let Some(of) = (status::OF.into_iter())
             .chain([status::YOURSELF])
             .find(|of| call.args["of"].as_str() == Some(of))
@@ -4791,10 +5742,25 @@ enum Yes {
     AskFirst,
     /// They said it before they had been told all of it: they are asked again in this answer.
     TooSoon,
+    /// So they are when somebody said no behind it.
+    HeldBack,
+}
+
+impl Yes {
+    /// What the talk is told to ask them, `ask`, with why it asks again.
+    fn asks(&self, ask: Value) -> Value {
+        match self {
+            Self::TooSoon => asked_first::ask_again(ask),
+            Self::HeldBack => asked_first::ask_after_a_no(ask),
+            _ => ask,
+        }
+    }
 }
 
 /// One answer as it is made: where its clauses go, what is still to be cut, and what it did.
 struct Answer {
+    /// An answer carrying a private result cannot be quoted as context for a later line.
+    private_words: bool,
     out: mpsc::Sender<String>,
     said: bool,
     acts: Vec<Act>,
@@ -4838,6 +5804,9 @@ struct Answer {
     /// The work this answer has stopped, by its number; none for the only one that was going. The world
     /// view may still have it as going.
     work_stopped: Vec<Option<u64>>,
+    /// Request ids issued in this answer. An earlier answer may already have
+    /// started work for a line that is still waiting to be heard.
+    work_asked: Vec<String>,
     /// Memory's id of who said its line, found as the line came: they may be out of view by the
     /// time it is kept. With the newest forget then: one since may have been of them.
     person: Option<(String, u64)>,
@@ -4856,10 +5825,21 @@ struct Answer {
     wishes: Vec<remembered::Wish>,
     /// Which of them its line lets the lamp off, asked beside it ([`let_off`]).
     let_off: Option<(let_off::Asking, Vec<remembered::Wish>)>,
+    before: Vec<pai_msgs::TaskExchange>,
+    /// What memory had already forgotten when the exchange and wishes were read.
+    context_forgot_us: u64,
+    work_privacy: tasks::WorkPrivacy,
+    wish_changes: tasks::WishChanges,
+    /// The rest of what was cut, to say behind it ([`rest`]).
+    rest: Option<rest::Rest>,
     /// The numbered work this answer was offered, including its store.
     work_read: Option<Arc<pai_msgs::TasksProgress>>,
+    /// The places it was offered for work ([`tasks::choice_of`]).
+    places: Vec<String>,
     /// The words that reached the door, as sent: what the line is journalled as answered with.
     text: String,
+    /// Where in `text` a look's own "let me look" ends ([`search::say_of`]), with which this answer began.
+    says_it_looks: Option<usize>,
     /// Visible words reached the door: the person heard what the answer was doing.
     heard: bool,
     /// Superseded once its words were heard: it reads the model's round to its end and asks the
@@ -4872,9 +5852,7 @@ struct Answer {
     marks: marks::Marks,
     /// The marks whose phrase has not come yet.
     waiting: Vec<marks::Marked>,
-    /// It has said the rest of what a "wait" cut.
-    goes_on: bool,
-    /// One feeling for the whole line. Its movement depends on what the line already asked.
+    /// The feeling it is in by now.
     feeling: Option<marks::Marked>,
     /// The feeling the lamp holds: by the world as this line came, then by this answer's own marks.
     held: Option<pai_msgs::FeltKind>,
@@ -4884,7 +5862,8 @@ struct Answer {
     marked: u32,
     /// The pictures it saw ([`see`]), by the call that asked for each, until the model is given them.
     pictures: std::collections::HashMap<String, Vec<u8>>,
-    /// When its own acts last changed what a picture shows ([`acts::changes_the_view`]): 0, not yet.
+    /// When its own acts last changed what a picture shows ([`acts::changes_the_view`]), on [`clock::now_us`]'s
+    /// clock: 0, not yet.
     view_us: u64,
     /// The acts it called, begun or waiting their turn, that no mark has named yet: the first mark
     /// of one is that act (the PM, 25 Dec), as the model writes "[bob] Like this!" of the bob it
@@ -4896,6 +5875,8 @@ struct Answer {
     marks_out: Option<WordMarks>,
     /// Something was forgotten at this line's ask ([`acts::FORGET`]).
     forgot: bool,
+    /// Memory's id of whoever this answer has forgotten everything about, for their face, if they asked for that too.
+    forgotten: Option<String>,
     /// What the person asks from then on was kept, or taken back, at this line's ask
     /// ([`acts::is_a_wish`]): the line has its answer, words or none.
     heeded: bool,
@@ -4948,23 +5929,35 @@ async fn stop(actors: Arc<dyn acts::Actors>, asked: (String, u64), ask: String) 
 
 /// An answer a newer line ended before a word of it was heard: what is left of its model's round is
 /// read for a stop alone, beside the newer line's answer, and `calls` are those already read. "Be
-/// quiet." stays asked when somebody says "Okay." a second later. It ends as the model's client does.
+/// quiet." stays asked when somebody says "Okay." a second later. A line that takes it back ends the reading, whichever
+/// comes after it: "Be quiet." "Okay." "No, go on."
 async fn stop_found_late(
-    actors: Arc<dyn acts::Actors>,
+    (mind, turn): (Arc<Mind>, u64),
     mut pieces: mpsc::Receiver<Piece>,
     mut calls: Vec<Call>,
     asked: (String, u64),
     ask: String,
 ) {
-    while !calls.iter().any(|call| call.name == acts::STOP) {
-        match pieces.recv().await {
+    loop {
+        let turned = mind.turned.notified();
+        if mind.taken_back(turn) {
+            return;
+        }
+        if calls.iter().any(|call| call.name == acts::STOP) {
+            break;
+        }
+        let piece = tokio::select! {
+            () = turned => continue,
+            piece = pieces.recv() => piece,
+        };
+        match piece {
             Some(Piece::Text(_)) => {}
             Some(Piece::Calls(more)) => calls.extend(more),
             Some(Piece::Done | Piece::Failed(_) | Piece::UsageLimit(_)) | None => return,
         }
     }
     let line = asked.0.clone();
-    let told = stop(actors, asked, ask).await;
+    let told = stop(mind.actors.clone(), asked, ask).await;
     eprintln!(
         "pai-mind: line {line}: a newer line came, and its stop is asked all the same: {told}"
     );
@@ -4991,18 +5984,20 @@ struct Round {
 }
 
 /// Whether a function's act ends with a `act/progress`: one that only reads has none.
-fn has_outcome(name: &str) -> bool {
-    !pai_schedule::tools::is_tool(name) || pai_schedule::tools::changes(name)
+fn has_outcome(call: &Call) -> bool {
+    let schedule = pai_schedule::tools::is_tool(&call.name);
+    !acts::only_asks(call) && (!schedule || pai_schedule::tools::changes(&call.name))
 }
 
 /// What a line's answer reads before it asks the model, all at once: the slowest one is the wait.
-const READS: [&str; 6] = [
+const READS: [&str; 7] = [
     "world",
     "time",
     "memory",
     "settings",
     "own lines",
     "learned",
+    "names",
 ];
 
 /// What `read` gave, and how long it took.
@@ -5050,14 +6045,15 @@ fn told_rounds(rounds: &[Round]) -> String {
 /// what an ask takes.
 pub const MOST_ROUNDS: usize = 8;
 
-/// Whether an answer that called nothing is shown so ([`Mind::left_undone`]): one to a person's line, with functions to
-/// call. Not beside a question that waits for their yes ([`asked_first`]), nor in a care turn, where nothing is to be
-/// done but stay with them.
+/// Whether an answer is shown what it has done once its words are out ([`Mind::left_undone`]): one to a person's line,
+/// with functions to call. Not beside a question that waits for their yes ([`asked_first`]), before this line or from
+/// this answer, nor in a care turn, where nothing is to be done but stay with them. Nor one whose words aren't kept
+/// (`private_words`): [`undone::counts_on`] sends them to another model.
 fn looks_back(line: &Line, ask: &Ask, answer: &Answer) -> bool {
-    answer.called == 0
-        && answer.stopped.is_none()
-        && !answer.goes_on
+    answer.stopped.is_none()
         && answer.was_asked.is_none()
+        && answer.asks_first.is_none()
+        && !answer.private_words
         && !ask.tools.is_empty()
         && !line.is_note()
         && !line.care
@@ -5097,10 +6093,7 @@ impl Answer {
         if let Some(asked) = &mut self.asks_first {
             asked.will = Some(will);
         }
-        match yes {
-            Yes::TooSoon => asked_first::ask_again(ask),
-            _ => ask,
-        }
+        yes.asks(ask)
     }
 
     /// Its decision as its first words go: what it has done so far.
@@ -5117,6 +6110,7 @@ impl Answer {
             quiet: None,
             withheld: self.telling.withheld(),
             over: None,
+            about: None,
         }
     }
 

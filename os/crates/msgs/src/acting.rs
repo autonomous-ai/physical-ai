@@ -229,6 +229,7 @@ mod tests {
                 cause: None,
                 what: Some(what.into()),
                 since_us: 1,
+                beat: None,
             };
             ActNow {
                 head: ActQueue {
@@ -257,6 +258,8 @@ mod tests {
             other,
             since_us: 1,
             sits_since_us: None,
+            arm_seat: None,
+            stand_motion: None,
         }
     }
 
@@ -346,6 +349,7 @@ mod tests {
                         cause: None,
                         what: what.map(str::to_owned),
                         since_us: 1,
+                        beat: None,
                     }),
                     waiting: Vec::new(),
                 },

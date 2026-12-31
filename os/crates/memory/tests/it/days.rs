@@ -1499,12 +1499,18 @@ fn protocol_keeps_legacy_shapes_and_limits_without_logging_private_text() {
             "{operation}"
         );
     }
+    // Recall limits the reply as a whole. Neither side of an exchange
+    // that fits may be shortened, even across a multibyte character.
+    let mut sent = std::collections::HashMap::new();
     for index in 0..55 {
-        request(
+        let heard = format!("question {index} {}end", "readable ".repeat(80));
+        let said = format!("reply {index} {}", "é".repeat(500));
+        let (added, _) = request(
             &mut store,
-            json!({"op":"append","at_unix_ms":NOW,"heard":"readable ".repeat(60),"said":format!("reply {index} {}", "é".repeat(500))}),
+            json!({"op":"append","at_unix_ms":NOW,"heard":heard,"said":said}),
             NOW,
         );
+        sent.insert(added["id"].as_u64().unwrap(), (heard, said));
     }
     let (limited, _) = request(
         &mut store,
@@ -1517,7 +1523,9 @@ fn protocol_keeps_legacy_shapes_and_limits_without_logging_private_text() {
     for entry in entries {
         let heard = entry["heard"].as_str().unwrap();
         let said = entry["said"].as_str().unwrap();
-        assert!(heard.len() <= 600 && said.len() <= 800);
+        let (question, reply) = sent.remove(&entry["id"].as_u64().unwrap()).unwrap();
+        assert_eq!(heard, question);
+        assert_eq!(said, reply);
         bytes += heard.len() + said.len();
     }
     assert!(bytes <= 16_384);

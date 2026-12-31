@@ -13,19 +13,23 @@ pub struct SetupMeeting {
     /// That talk was over: once, for good.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ended_ms: Option<u64>,
+    /// The first words of its own that somebody there heard whole, once it could hear them: they know now
+    /// that it is there for them (contract 0.442).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub greeted_ms: Option<u64>,
     /// A face was well in view.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seen_ms: Option<u64>,
     /// Somebody's face is remembered, under their name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub face_ms: Option<u64>,
-    /// The head was touched.
+    /// Somebody patted its head ([`crate::WorldTouch::a_pat`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub petted_ms: Option<u64>,
     /// Somebody called it by its name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub called_ms: Option<u64>,
-    /// The first update after setup is still owed: the lamp starts again when it is in.
+    /// The first update after setup is still owed: the round may end without installing anything.
     #[serde(default)]
     pub updating: bool,
 }

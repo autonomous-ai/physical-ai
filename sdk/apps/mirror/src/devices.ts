@@ -52,7 +52,7 @@ export function mountDevices(changed: (device: Device) => void) {
     const label = button.getAttribute('aria-label');
     const draw = () => {
       button.setAttribute('aria-pressed', String(preferences[key]));
-      button.title = label + (preferences[key] ? ' enabled' : ' muted') + ' in Mirror';
+      button.title = label + (preferences[key] ? ' enabled' : ' muted') + ' in the viewer';
     };
     button.onclick = () => {
       preferences[key] = !preferences[key];

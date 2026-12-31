@@ -126,11 +126,16 @@ pub struct Words {
     each_settled: usize,
     /// How far the settled words go, in seconds.
     through: f64,
+    /// How far any result went, one that may still change and an empty one too, and whether one of them ever had a word.
+    listened: f64,
+    had_one: bool,
 }
 
 impl Words {
     /// Takes the next result. Whether the settled words grew.
     pub fn add(&mut self, heard: Heard) -> bool {
+        self.listened = self.listened.max(heard.to);
+        self.had_one |= !heard.words.is_empty();
         self.each.truncate(self.each_settled);
         if !heard.r#final {
             self.open = heard.words;
@@ -175,6 +180,12 @@ impl Words {
     /// Whether no word is under way.
     pub fn is_settled(&self) -> bool {
         self.open.is_empty()
+    }
+
+    /// Whether the first `spoke` seconds were listened to and never a word was heard in them, not even one that went again. A
+    /// reader that hasn't got so far yet says nothing of it: that is a third answer, and no "no".
+    pub fn none_in(&self, spoke: f64) -> bool {
+        !self.had_one && self.listened + COVERED >= spoke
     }
 
     /// Whether every word of the first `spoke` seconds is settled.

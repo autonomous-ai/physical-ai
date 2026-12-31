@@ -94,6 +94,9 @@ pub struct Pages {
     forgot_ms: AtomicU64,
     /// [`Self::forgot`].
     forgot: std::sync::Mutex<String>,
+    // A single mind ask can move the mark twice (store, then pages).
+    // The count publisher must not show the intermediate revision.
+    pub(crate) publishing: std::sync::Mutex<()>,
     /// The `learned` list's mark ([`Self::list_mark`]).
     mark: AtomicU64,
     /// How often each page was written ([`Self::counts`]).
@@ -154,6 +157,7 @@ impl Pages {
         Ok(Self {
             root,
             forgot: std::sync::Mutex::new(forgot),
+            publishing: std::sync::Mutex::default(),
             local,
             keep_days: keep_days.max(1),
             pruned: AtomicI64::new(i64::MIN),
@@ -772,12 +776,44 @@ impl Pages {
         self.mark.load(Ordering::Relaxed)
     }
 
-    /// Remove every learned list, since it can't be told which entry came
-    /// from what was forgotten, and move their mark on: `pai-learn` makes them
-    /// again from the talk that's left.
-    pub fn forget_list(&self) -> io::Result<()> {
+    /// Something was forgotten, `from` on: the number of the oldest exchange that went. What was learned before that one
+    /// was said can't be of it and stays, all else goes ([`Self::lists_without`]). Without a number nobody can tell, and
+    /// every list goes.
+    pub fn forget_list(&self, from: Option<u64>) -> io::Result<()> {
         let marked = self.mark_forgot();
-        self.forget_list_now().and(marked)
+        let done = match from {
+            Some(from) => self.lists_without(|_, number| number >= from, Some(from)),
+            None => self.forget_list_now(),
+        };
+        // A list that can't be written is no reason to keep what was to be forgotten.
+        done.or_else(|_| self.forget_list_now()).and(marked)
+    }
+
+    /// Takes from each person's list the entries that go, by their words and their number. `pai-learn` reads the talk from
+    /// its beginning for a list that lost one, or that had read as far as `from`: a forgotten line may have taken the place
+    /// of an older one, or shared an entry with it. What stays is there meanwhile.
+    fn lists_without(&self, goes: impl Fn(&str, u64) -> bool, from: Option<u64>) -> io::Result<()> {
+        self.lists_moved();
+        remove_if_there(&self.root.join(LEARNED_FILE))?;
+        for entry in fs::read_dir(self.root.join(LEARNED_DIR))? {
+            let file = entry?.path();
+            if file.extension().is_none_or(|kind| kind != "md") {
+                continue;
+            }
+            let mut list = LearnedList::of(&read_page(&file)?);
+            let before = list.entries.len();
+            list.entries.retain(|(entry, number)| !goes(entry, *number));
+            if list.entries.len() == before && from.is_none_or(|from| list.through < from) {
+                continue;
+            }
+            if list.entries.is_empty() {
+                remove_if_there(&file)?;
+            } else {
+                list.through = 0;
+                replace(&file, list.page().as_bytes())?;
+            }
+        }
+        Ok(())
     }
 
     /// One thing was to be forgotten, and memory had none of it: what another part keeps of its own
@@ -802,16 +838,8 @@ impl Pages {
     /// the learner receives the position. Older pages have just the Markdown body.
     pub fn learned_page(&self, who: &str) -> io::Result<(Answer, Option<u64>)> {
         let page = read_page(&self.learned_file(Some(who))?)?;
-        let (through, text) = match page.split_once('\n') {
-            Some((header, text)) if header.starts_with("<!-- learned-through: ") => {
-                let through = header
-                    .strip_prefix("<!-- learned-through: ")
-                    .and_then(|s| s.strip_suffix(" -->"))
-                    .and_then(|s| s.parse::<u64>().ok());
-                (through, text)
-            }
-            _ => (None, page.as_str()),
-        };
+        let through = LearnedList::of(&page).through;
+        let (_, text) = LearnedList::parted(&page);
         Ok((
             Answer {
                 page: Page::Learned.name().to_owned(),
@@ -819,7 +847,7 @@ impl Pages {
                 text: memory_page::newest(text),
                 each: Vec::new(),
             },
-            through,
+            (through > 0).then_some(through),
         ))
     }
 
@@ -861,22 +889,34 @@ impl Pages {
                 Err(error) => Err(error),
             };
         }
-        let mut page = match through {
-            Some(id) if who.is_some() && id > 0 => format!("<!-- learned-through: {id} -->\n"),
+        let page = match through {
+            Some(through) if who.is_some() && through > 0 => {
+                // An entry that stands as it was is of the lines it was made from. Another may be of any line read by now,
+                // and of any entry it was given with.
+                let before = LearnedList::of(&read_page(&file)?).entries;
+                let newest = before
+                    .iter()
+                    .map(|(_, number)| *number)
+                    .fold(through, u64::max);
+                let number = |entry: &String| {
+                    let same = before.iter().find(|(old, _)| old == entry);
+                    same.map_or(newest, |(_, number)| *number)
+                };
+                let entries = entries.iter().map(|entry| (entry.clone(), number(entry)));
+                LearnedList {
+                    through,
+                    entries: entries.collect(),
+                }
+                .page()
+            }
             Some(_) => {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidInput,
                     "invalid learned position",
                 ));
             }
-            None => String::new(),
+            None => learned_text(entries.iter()),
         };
-        if !entries.is_empty() {
-            page.push_str("# What the lamp has learned\n\n");
-        }
-        for entry in &entries {
-            page.push_str(&format!("- {entry}\n"));
-        }
         replace(&file, page.as_bytes())?;
         self.changed(|n| n.learned += 1);
         Ok(entries.len())
@@ -983,9 +1023,10 @@ impl Pages {
 
     /// Remove every line about any of `subjects` (key words, every one of a
     /// subject in the line) from every page: a forget about a thing
-    /// (contract 0.105). Headings stay. Each page is replaced whole. The
-    /// learned lists go whole when anything did ([`Self::forget_list`]). How
-    /// many lines went.
+    /// (contract 0.105). Headings stay. Each page is replaced whole. Of the
+    /// learned lists only the entries about it go; those made from what the
+    /// store forgot of it went with that ([`Self::forget_list`]). How many
+    /// lines went.
     pub fn forget_about(&self, subjects: &[Vec<String>]) -> io::Result<usize> {
         let marked = self.mark_forgot();
         let done = self.forget_about_now(subjects);
@@ -1040,15 +1081,17 @@ impl Pages {
         for entry in fs::read_dir(self.root.join(LEARNED_DIR))? {
             lists.push(entry?.path());
         }
+        let mut learned = 0;
         for list in lists {
-            gone += read_page(&list)?
+            learned += read_page(&list)?
                 .lines()
                 .filter(|line| line.starts_with("- ") && crate::subjects::about_any(subjects, line))
                 .count();
         }
-        if gone > 0 {
-            self.forget_list_now()?;
+        if learned > 0 {
+            self.lists_without(|entry, _| crate::subjects::about_any(subjects, entry), None)?;
         }
+        gone += learned;
         Ok(gone)
     }
 
@@ -1314,10 +1357,18 @@ pub fn tell(
     thread::Builder::new()
         .name("memory-counts".to_owned())
         .spawn(move || {
+            let snapshot = || {
+                let _guard = pages
+                    .publishing
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                (pages.counts(), pages.forgot())
+            };
+            let (counts, forgot) = snapshot();
             let mut said = MemoryPages {
                 run: format!("{:x}", forgets_from()),
-                pages: pages.counts(),
-                forgot: pages.forgot(),
+                pages: counts,
+                forgot,
                 at_us: pai_ipc::monotonic_us(),
             };
             let mut day = pages.local.day(now_unix_ms());
@@ -1332,9 +1383,8 @@ pub fn tell(
                     Err(_) => {}
                 }
                 let now = pages.counts_after(&said.pages, MemoryPages::EVERY);
-                if now != said.pages {
-                    said.pages = now;
-                    said.forgot = pages.forgot();
+                if now != said.pages || pages.forgot() != said.forgot {
+                    (said.pages, said.forgot) = snapshot();
                     said.at_us = pai_ipc::monotonic_us();
                 }
                 let today = pages.local.day(now_unix_ms());
@@ -1344,6 +1394,64 @@ pub fn tell(
                 }
             }
         })
+}
+
+/// One person's learned list, as its page has it: how far the talk was read for it, and each entry with its number, the
+/// newest exchange that it can have anything of.
+struct LearnedList {
+    through: u64,
+    entries: Vec<(String, u64)>,
+}
+
+impl LearnedList {
+    /// What stands in the page's comment, and its text.
+    fn parted(page: &str) -> (&str, &str) {
+        let parted = page.split_once('\n').and_then(|(comment, text)| {
+            let comment = comment.strip_prefix("<!-- learned-through: ")?;
+            Some((comment.strip_suffix(" -->")?, text))
+        });
+        parted.unwrap_or(("", page))
+    }
+
+    /// An entry without a number, from before there were any, can be of whatever was said.
+    fn of(page: &str) -> Self {
+        let (comment, text) = Self::parted(page);
+        let (through, numbers) = comment.split_once("; entries:").unwrap_or((comment, ""));
+        let mut numbers = numbers
+            .split_whitespace()
+            .map(|number| number.parse::<u64>());
+        let entries = text.lines().filter_map(|line| line.strip_prefix("- "));
+        Self {
+            through: through.parse::<u64>().unwrap_or_default(),
+            entries: entries
+                .map(|entry| {
+                    let number = numbers.next().and_then(Result::ok);
+                    (entry.to_owned(), number.unwrap_or(u64::MAX))
+                })
+                .collect(),
+        }
+    }
+
+    fn page(&self) -> String {
+        let numbers: String = (self.entries.iter())
+            .map(|(_, number)| format!(" {number}"))
+            .collect();
+        let text = learned_text(self.entries.iter().map(|(entry, _)| entry));
+        format!(
+            "<!-- learned-through: {}; entries:{numbers} -->\n{text}",
+            self.through
+        )
+    }
+}
+
+/// The list as whoever asks for the page reads it.
+fn learned_text<'a>(entries: impl Iterator<Item = &'a String>) -> String {
+    let lines: String = entries.map(|entry| format!("- {entry}\n")).collect();
+    if lines.is_empty() {
+        lines
+    } else {
+        format!("# What the lamp has learned\n\n{lines}")
+    }
 }
 
 #[cfg(test)]

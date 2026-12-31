@@ -1,4 +1,4 @@
-# `pai-world`: the world view
+# `pai-world`: combines observations into a current view of the room
 
 ## What it owns
 
@@ -10,7 +10,7 @@ The one shared picture of now. It joins what every sense and actor says into `wo
 - **What the senses said,** in `signals`: the newest of each, as it was said, for the programs that move or stop the lamp by it. It stays on the lamp too.
 - **What happened,** in `world/state`'s `happened`: one numbered list of what was heard, what the lamp said, what its acts came to and what changed in the room, which stays on the lamp.
 
-Everywhere but in `happened` it says times, counts and states only: never a word someone said. No name and no picture is on either. The docs say it "decides nothing". It never says whether now is a good moment, but a few fields are small judgments made with timers (see "Rules to go").
+Only `happened` and `signals` hold words: `signals` has the line somebody is saying and the lamp's answer so far. Everywhere else it says times, counts and states only. No name and no picture is in any of it. The docs say it "decides nothing". It never says whether now is a good moment, but a few fields are small judgments made with timers (see "Rules to go").
 
 ## What it never does
 
@@ -26,7 +26,7 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | Topic | Kind | Written by |
 |---|---|---|
 | `account/state` | – | `pai-cloud` |
-| `act/progress` | event | `pai-act`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-sound`, `pai-speak`, `pai-tasks`, `pai-voice` |
+| `act/progress` | event | `pai-act`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-sound`, `pai-speak`, `pai-tasks` |
 | `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-thought` |
 | `act/turns` | event | `pai-act` |
 | `air/state` | – | `pai-air` |
@@ -36,7 +36,8 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `body/motors` | – | `pai-body` |
 | `body/now` | – | `pai-body` |
 | `body/posture` | kept | `pai-posture` |
-| `call/verdict` | kept | `pai-hear`, `pai-mind` |
+| `call/open` | kept | `pai-mind` |
+| `call/verdict` | kept | `pai-mind` |
 | `consent/state` | – | `pai-setup` |
 | `controls/gesture` | – | `pai-controls` |
 | `controls/pet` | – | `pai-controls` |
@@ -49,9 +50,10 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `eyes/light` | – | `pai-eyes` |
 | `gate/hold` | kept | `pai-gate` |
 | `gate/muted` | kept | `pai-gate` |
-| `gate/senses` | kept | `pai-gate`, `pai-hear` |
-| `hearing/line` | event | `pai-hear`, `pai-mind`, `pai-voice` |
-| `hearing/turn` | kept | `pai-voice` |
+| `gate/senses` | kept | `pai-gate` |
+| `hearing/heard` | kept | `pai-hear` |
+| `hearing/line` | event | `pai-hear`, `pai-mind` |
+| `hearing/turn` | kept | `pai-hear` |
 | `humans/bodies/tracked` | – | `pai-eyes` |
 | `humans/doing` | – | `pai-seen` |
 | `humans/doing_more` | – | `pai-seen` |
@@ -60,19 +62,17 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `humans/familiar` | – | `pai-eyes` |
 | `humans/gestures` | – | `pai-eyes` |
 | `humans/posture` | – | `pai-seen` |
-| `light/command` | kept | `pai-light` |
-| `light/drawn` | – | – |
+| `light/command` | kept | `pai-bridge`, `pai-light` |
+| `light/drawn` | – | `pai-light` |
 | `light/show` | kept | `pai-light` |
-| `light/state` | – | – |
+| `light/sign` | – | `pai-light` |
+| `light/state` | – | `pai-light` |
 | `memory/forgot` | – | `pai-memory` |
 | `memory/forgot_one` | – | `pai-memory` |
 | `mind/decision` | event | `pai-mind` |
-| `mind/moment` (the design's; not seen in the code) | – | by the design, not seen in the code: `pai-skills` |
 | `mind/state` | kept | `pai-thought` |
-| `mind/turn` (the design's; not seen in the code) | event | by the design, not seen in the code: `pai-mind` |
 | `name/heard` | – | `pai-name` |
-| `name/rising` (the design's; not seen in the code) | – | by the design, not seen in the code: `pai-name` |
-| `robot/health` | – | – |
+| `robot/health` | – | `pai-health` |
 | `room/activity` | – | `pai-eyes` |
 | `room/presence` | – | `pai-eyes` |
 | `room/stood_up` | – | `pai-eyes` |
@@ -80,34 +80,42 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `schedule/next` | – | `pai-schedule` |
 | `setup/meeting` | – | `pai-setup` |
 | `setup/zone` | – | `pai-setup` |
-| `skills/impulses` | kept | `pai-skills` |
-| `speaker/played` | – | `pai-hear`, `pai-sound` |
-| `stop/heard` | event | `pai-hear`, `pai-stop` |
+| `speaker/played` | – | `pai-sound` |
+| `stop/heard` | event | `pai-stop` |
 | `talk/state` | kept | `pai-mind` |
 | `tasks/progress` | kept | `pai-tasks` |
 | `tasks/sign_in` | kept | `pai-tasks` |
-| `tasks/status` | – | `pai-control`, `pai-tasks` |
-| `voice/line` | – | `pai-speak`, `pai-voice` |
-| `voice/now` | – | `pai-speak`, `pai-voice` |
-| `voice/playout` | – | `pai-voice` |
-| `voice/say` (the design's; not seen in the code) | – | by the design, not seen in the code: `pai-gate` |
-| `voice/state` | – | `pai-speak`, `pai-voice` |
+| `tasks/status` | – | `pai-tasks` |
+| `update/status` | – | `lamp-update` |
+| `voice/line` | – | `pai-speak` |
+| `voice/now` | – | `pai-speak` |
+| `voice/playout` | – | – |
+| `voice/state` | – | `pai-speak` |
 
 ## What it writes
 
 | Topic | Kind | Read by |
 |---|---|---|
+| `diagnostics` | – | `pai-health`, `pai-selftest` |
 | `world/doing` | kept | `pai-mind` |
-| `world/events` | event | `pai-setup`, `pai-thought`; not yet: `pai-skills` |
-| `world/state` | kept | `pai-act`, `pai-attention`, `pai-body`, `pai-control`, `pai-expression`, `pai-eyes`, `pai-hear`, `pai-learn`, `pai-light`, `pai-memory`, `pai-mind`, `pai-setup`, `pai-skills`, `pai-tasks`, `pai-thought` |
+| `world/events` | event | `pai-setup`, `pai-thought` |
+| `world/state` | kept | `lamp-update`, `pai-act`, `pai-attention`, `pai-body`, `pai-bridge`, `pai-control`, `pai-expression`, `pai-eyes`, `pai-hear`, `pai-learn`, `pai-light`, `pai-memory`, `pai-mind`, `pai-setup`, `pai-skills`, `pai-speak`, `pai-tasks`, `pai-thought` |
+
+## Services and actions
+
+No fixed bus service or action provided.
+
+| It asks | Answered by |
+|---|---|
+| `eyes/known` | `pai-eyes` |
 
 ## Its code and tests
 
-- **Code:** `os/crates/world`
+- Start in [`os/crates/world/src/main.rs`](../../../os/crates/world/src/main.rs).
 - **On a lamp:** `os/deploy/product/pai-world.service`
 - **Tests:** beside the code and in `os/crates/world/tests/full_log.rs`, `os/crates/world/tests/program.rs`
-- **Run them,** from `os/`: `cargo test --locked -p pai-world`
-- **Scenes that check a topic it writes:** `act-dance-wait`, `company-answered`, `company-unanswered`, `first-arrival`, `first-faced`, `first-hold-wait`, `first-two-talking`, `first-unnamed`, `light-at-its-lowest`, `posture`, `seam-record`, `seam-stand-fold`, `sleep-muted`, `task`, `task-fails`, `thought-laugh`, `thought-welcome`
+- From `os/` run `cargo test --locked -p pai-world --lib`.
+- **Scenes that check a topic it writes:** `act-dance-wait`, `first-arrival`, `first-faced`, `first-hold-wait`, `first-minute`, `first-minute-there`, `first-two-talking`, `first-unnamed`, `light-at-its-lowest`, `posture`, `seam-record`, `seam-stand-fold`, `sleep-muted`, `task`, `task-fails`, `task-long-company`, `thought-laugh`, `thought-welcome`
 
 <!-- /facts -->
 
@@ -121,8 +129,8 @@ The ruling is in [design-rules.md](../design-rules.md). The audit of 24 Dec 2026
 | A second arrival within 10 s isn't told (`ARRIVED_US`) | It is told, with its age |
 | Its own copies of the conversation's 20 s (`WINDOW_US`) and a call's 15 s (`CALL_CARRIES_US`) | `pai-mind`'s verdict, and how long ago the lamp was called and spoke |
 | "Someone is talking" for 2 s after a line or a speech score of 0.6 (`TALKING_US`, `SPEECH_SCORE`) | `pai-ears` owns that bar. This program gives the age |
-| Who a line was meant for is guessed from the voice's verdict and the faces in view (`VERDICT_US`) | `pai-mind`'s verdict, with its age |
-| Only the nearest face can be "known" (`people`) | `pai-eyes` says who, for each face |
+| Who people are talking to (`talking_to`) goes by `pai-mind`'s newest verdict for 30 s (`VERDICT_US`) | `pai-mind`'s verdict, with its age |
+| Only the nearest face can be `known` (`people`) | `person`, beside it, which is there for each face the eyes know |
 
 ## Run it alone
 

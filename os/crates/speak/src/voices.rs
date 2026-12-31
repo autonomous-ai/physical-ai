@@ -18,7 +18,7 @@ use std::{
 use tokio::{
     runtime::{Builder, Handle},
     task::JoinSet,
-    time::timeout,
+    time::{Duration, Instant, timeout_at},
 };
 
 /// What became of a part of an ask's words.
@@ -149,9 +149,19 @@ pub(crate) async fn begin(
             continue;
         }
         let mut turn = voice.turn().await;
+        // By when it is to sound here, if it has to wait: as long as any sentence may take.
+        let by = Instant::now() + voice.first_sound();
+        let mut again = None;
+        let mut busy = false;
         // Asked again on a connection of its own: a broken one isn't a voice that can't.
         for anew in [false, true] {
-            let begun = timeout(voice.first_sound(), async {
+            let makes = voice.makes();
+            let most = if busy {
+                by
+            } else {
+                Instant::now() + voice.first_sound()
+            };
+            let begun = timeout_at(most, async {
                 let mut sound = if anew {
                     voice.say_anew(words).await?
                 } else {
@@ -166,10 +176,27 @@ pub(crate) async fn begin(
             });
             match begun.await.unwrap_or(Err(Fault::Slow)) {
                 Ok((mut sound, next)) => {
-                    sound.holds(turn.take());
+                    sound.holds(turn.take(), makes);
+                    // The next that was too much may ask now: a service that hangs in its middle holds nobody up.
+                    drop(again.take());
                     return Ok((voice.clone(), sound, next));
                 }
                 Err(fault) => why = fault,
+            }
+            drop(makes);
+            // Asked too much at once, it can say it a little later, if that is no longer than a first sound may take.
+            if let Fault::Busy(after_s) = why
+                && !anew
+                && !voice.is_nearer()
+            {
+                busy = true;
+                if after_s.is_some_and(|s| Instant::now() + Duration::from_secs(s) > by) {
+                    break;
+                }
+                again = timeout_at(by, voice.free(after_s)).await.ok();
+                if again.is_none() {
+                    break;
+                }
             }
             // It said no: asked again it says the same.
             if matches!(why, Fault::Refused(401..=404) | Fault::Setting) {
@@ -182,6 +209,10 @@ pub(crate) async fn begin(
             }
         }
         voice.failed(why);
+        // This sentence was too much for it now. The next one may not be, and is asked of it again.
+        if busy {
+            continue;
+        }
         // Two parts may both have tried it: the first to give it up tells. After the nearer server the
         // same voice goes on at the relay's own address, so no voice was given up.
         if speaks.fetch_max(at + 1, Ordering::Relaxed) <= at && !voice.is_nearer() {
@@ -211,6 +242,7 @@ mod tests {
     use std::{
         io::{Read, Write},
         net::TcpListener,
+        sync::Mutex,
         thread,
         time::Duration,
     };
@@ -218,6 +250,15 @@ mod tests {
     /// A service that answers with `status`, and as sound one sample for each it was asked: how
     /// often it was asked so far. With none, it never answers.
     fn service(status: Option<u16>) -> (Service, Arc<AtomicUsize>) {
+        service_of(status, "")
+    }
+
+    /// It answers so, with `more` in the answer's head.
+    fn service_that(status: u16, more: &'static str) -> (Service, Arc<AtomicUsize>) {
+        service_of(Some(status), more)
+    }
+
+    fn service_of(status: Option<u16>, more: &'static str) -> (Service, Arc<AtomicUsize>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let base_url = format!("http://{}", listener.local_addr().unwrap());
         let asked = Arc::<AtomicUsize>::default();
@@ -234,7 +275,7 @@ mod tests {
                 counted.fetch_add(1, Ordering::Relaxed);
                 if let Some(status) = status {
                     let head = "content-length: 2\r\nconnection: close\r\n\r\n";
-                    write!(stream, "HTTP/1.1 {status} x\r\n{head}").unwrap();
+                    write!(stream, "HTTP/1.1 {status} x\r\n{more}{head}").unwrap();
                     stream.write_all(&[7, 0]).unwrap();
                 }
                 open.push(stream);
@@ -296,6 +337,116 @@ mod tests {
             assert_eq!(asked.load(Ordering::Relaxed), times, "{status:?}");
             assert_eq!(answered.load(Ordering::Relaxed), 2);
         }
+    }
+
+    /// A service that makes one sentence at a time, each in 300 ms, and refuses another meanwhile, with `after` in what it
+    /// says. How often it was asked, and how often it refused.
+    fn narrow(after: &'static str) -> (Service, Arc<AtomicUsize>, Arc<AtomicUsize>) {
+        narrow_for(after, Duration::from_millis(300))
+    }
+
+    fn narrow_for(
+        after: &'static str,
+        long: Duration,
+    ) -> (Service, Arc<AtomicUsize>, Arc<AtomicUsize>) {
+        let (one, asked) = service(Some(200));
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base_url = format!("http://{}", listener.local_addr().unwrap());
+        let (refused, busy) = (Arc::<AtomicUsize>::default(), Arc::new(Mutex::new(())));
+        let (counted, no) = (asked.clone(), refused.clone());
+        thread::spawn(move || {
+            for mut stream in listener.incoming().flatten() {
+                let (busy, counted, no) = (busy.clone(), counted.clone(), no.clone());
+                thread::spawn(move || {
+                    let mut got = Vec::new();
+                    while !got.ends_with(b"}}") {
+                        let mut some = [0; 1_024];
+                        let n = stream.read(&mut some).unwrap();
+                        got.extend(&some[..n]);
+                    }
+                    counted.fetch_add(1, Ordering::Relaxed);
+                    let end = "content-length: 2\r\nconnection: close\r\n\r\n";
+                    let Ok(_makes) = busy.try_lock() else {
+                        no.fetch_add(1, Ordering::Relaxed);
+                        return write!(stream, "HTTP/1.1 429 x\r\n{after}{end}no").unwrap();
+                    };
+                    thread::sleep(long);
+                    write!(stream, "HTTP/1.1 200 x\r\n{end}").unwrap();
+                    stream.write_all(&[7, 0]).unwrap();
+                });
+            }
+        });
+        let setting = Setting {
+            base_url,
+            ..one.setting().clone()
+        };
+        (Service::new(setting).unwrap(), asked, refused)
+    }
+
+    /// Two sentences are made at the same time. The one that is too much for the service waits, until the other is made or
+    /// as long as it is told to, and both are said in the same voice.
+    #[test]
+    fn a_sentence_too_much_at_once_waits_and_keeps_its_voice() {
+        for (after, asks) in [("", 3), ("retry-after: 1\r\n", 3)] {
+            let (narrow, asked, refused) = narrow(after);
+            let (next, stood_in) = service(Some(200));
+            let (news, told) = mpsc::channel();
+            let voices = Arc::new(vec![Arc::new(narrow), Arc::new(next)]);
+            let mut making = Making::new("a", voices, news, runtime().unwrap());
+            making.make(0, "One. ".to_owned());
+            making.make(1, "Two.".to_owned());
+            let mut whole = Vec::new();
+            while whole.len() < 2 {
+                let one = told.recv_timeout(Duration::from_secs(5)).unwrap();
+                match one.made {
+                    Made::Sound(_) => {}
+                    Made::Whole => whole.push(one.nth),
+                    other => panic!("{other:?}"),
+                }
+            }
+            assert_eq!(asked.load(Ordering::Relaxed), asks, "{after}");
+            assert_eq!(refused.load(Ordering::Relaxed), 1, "{after}");
+            assert_eq!(stood_in.load(Ordering::Relaxed), 0, "{after}");
+        }
+    }
+
+    /// While a story's sentence waits for its second try, a timer comes. It waits behind nobody, and sounds within the time a
+    /// first sound may take, in whichever voice.
+    #[test]
+    fn whoever_comes_meanwhile_waits_behind_nobody() {
+        let (narrow, ..) = narrow_for("", Duration::from_millis(3_500));
+        let (next, _) = service(Some(200));
+        let voices = Arc::new(vec![Arc::new(narrow), Arc::new(next)]);
+        let (on, (news, told)) = (runtime().unwrap(), mpsc::channel());
+        let mut story = Making::new("story", voices.clone(), news.clone(), on.clone());
+        story.make(0, "One. ".to_owned());
+        story.make(1, "Two.".to_owned());
+        thread::sleep(Duration::from_millis(300));
+        let mut timer = Making::new("timer", voices, news, on);
+        timer.make(0, "Tea!".to_owned());
+        let came = std::time::Instant::now();
+        while told.recv_timeout(Duration::from_secs(9)).unwrap().ask != "timer" {}
+        assert!(
+            came.elapsed() < Duration::from_millis(4_500),
+            "{:?}",
+            came.elapsed()
+        );
+    }
+
+    /// Told to wait longer than anybody would for a first sound, the next voice says that sentence at once, and the one after
+    /// it is asked of the first again.
+    #[test]
+    fn a_long_wait_costs_one_sentence_its_voice_and_not_the_answer() {
+        let (busy, asked) = service_that(429, "retry-after: 60\r\n");
+        let (next, stood_in) = service(Some(200));
+        let began = std::time::Instant::now();
+        let said = [(0, Made::Sound(vec![14])), (0, Made::Whole)];
+        let two = [(1, Made::Sound(vec![14])), (1, Made::Whole)];
+        let all = made(vec![busy, next], &["One. ", "Two."]);
+        assert_eq!(all, [&said[..], &two].concat());
+        assert!(began.elapsed() < Duration::from_secs(1));
+        assert_eq!(asked.load(Ordering::Relaxed), 2);
+        assert_eq!(stood_in.load(Ordering::Relaxed), 2);
     }
 
     #[test]
@@ -577,5 +728,46 @@ mod tests {
         );
         assert_eq!(asked.load(Ordering::Relaxed), 1);
         assert_eq!(behind.load(Ordering::Relaxed), 1);
+    }
+
+    /// The first ask is too much. Asked again it begins, and the service says nothing more. Another answer's sentence is made
+    /// meanwhile.
+    #[test]
+    fn a_sentence_that_had_to_wait_holds_nobody_up_once_it_has_begun() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base_url = format!("http://{}", listener.local_addr().unwrap());
+        thread::spawn(move || {
+            let mut open = Vec::new();
+            for (nth, mut stream) in listener.incoming().flatten().enumerate() {
+                let mut got = Vec::new();
+                while !got.ends_with(b"}}") {
+                    let mut some = [0; 1_024];
+                    let n = stream.read(&mut some).unwrap();
+                    got.extend(&some[..n]);
+                }
+                let (status, length) = [(429, 2), (200, 4_000), (200, 2)][nth];
+                let head = format!("content-length: {length}\r\nconnection: close\r\n\r\n");
+                write!(stream, "HTTP/1.1 {status} x\r\n{head}").unwrap();
+                stream.write_all(&[7, 0]).unwrap();
+                open.push(stream);
+            }
+        });
+        let service = Service::new(Setting {
+            provider: Provider::ElevenLabs,
+            base_url,
+            key: "k".to_owned(),
+            voice: "Piper".to_owned(),
+            model: "m".to_owned(),
+            speed: 1.0,
+        });
+        let voices = Arc::new(vec![Arc::new(service.unwrap())]);
+        let (on, (news, told)) = (runtime().unwrap(), mpsc::channel());
+        let next = || told.recv_timeout(Duration::from_secs(10)).unwrap();
+        let mut hangs = Making::new("a", voices.clone(), news.clone(), on.clone());
+        hangs.make(0, "One.".to_owned());
+        assert_eq!(next().ask, "a");
+        let mut other = Making::new("b", voices, news, on);
+        other.make(0, "Two.".to_owned());
+        assert_eq!((next().ask, next().made), ("b".to_owned(), Made::Whole));
     }
 }

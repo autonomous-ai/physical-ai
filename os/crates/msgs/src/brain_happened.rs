@@ -8,6 +8,10 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 
+/// How long the minds refer back to the lamp's own words and deeds, including
+/// an announcement that the person can still ask Schedule to repeat.
+pub const OWN_KEEPS: std::time::Duration = std::time::Duration::from_secs(600);
+
 /// The kept list, oldest first. It holds what people said, so it stays on the lamp
 /// ([`crate::FIELDS_STAY_ON_THE_LAMP`]) and no skill is given it ([`crate::WorldView::for_skills`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -16,6 +20,10 @@ pub struct WorldHappened {
     /// number belongs only to this world. The words are not kept here.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub task_faces: std::collections::BTreeMap<String, u64>,
+    /// What voice said each line that gave the lamp work, by the number the ears gave it ([`crate::HeardSound::voice`],
+    /// contract 0.505): who gave it needn't sit in front of the eyes to be asked about it.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub task_voices: std::collections::BTreeMap<String, u64>,
     /// The newest picture the eyes looked at. The picture itself comes from `camera/glimpse`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub picture: Option<WorldPicture>,
@@ -50,6 +58,14 @@ pub struct Happened {
     /// When it began to be so, never after `at_us`: a line's first word; for an act, when it was
     /// asked for, which for words is before their first sound.
     pub since_us: u64,
+    /// Of `facing` and `facing_away`: since when the eyes can't tell any more whether it is still so (contract 0.509).
+    /// It stays with somebody who left the picture unseen. Gone once they can tell again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unsure_us: Option<u64>,
+    /// Of the same two: since when the eyes can tell it again, after they couldn't (contract 0.509). As late as `since_us` if
+    /// it was the first thing they saw then: nobody saw them turn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub again_us: Option<u64>,
     /// What it is about: a line for `heard` and `judged`, an ask for `said` and `outcome`, else as
     /// on `world/events`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -59,6 +75,14 @@ pub struct Happened {
     /// (contract 0.284).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub face: Option<HappenedFace>,
+    /// The numbers of those who were here before and whom that face is plainly not, by the eyes' prints of both (contract
+    /// 0.504). A number that isn't here says nothing: the eyes couldn't tell. It may come after the entry was told.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unlike: Vec<u64>,
+    /// Beside `face`, of what is told of one in view: whose face it was then, by memory's id (contract 0.478). Absent
+    /// when the eyes didn't know them, and once memory forgot. A line heard has its own (`heard.person`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person: Option<String>,
     /// Given exactly with `heard`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heard: Option<HappenedLine>,
@@ -68,9 +92,17 @@ pub struct Happened {
     /// Beside heard.called or its later judged entry, from the same verdict (0.425).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub said_to: Option<crate::SaidTo>,
+    /// Whether the line was for the lamp, beside heard.called or its later judged entry, from the same verdict
+    /// (`CallVerdict::to_the_lamp`). `called.open` alone doesn't say it: a stop is for the lamp and opens nothing.
+    /// A reader asks [`WorldHappened::to_the_lamp`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to_the_lamp: Option<bool>,
     /// Given exactly with `said`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub said: Option<HappenedSaid>,
+    /// Given exactly with `sign`: what the ring showed over its light, and how it looked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sign: Option<HappenedSign>,
     /// Given exactly with `outcome`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub went: Option<HappenedAct>,
@@ -108,6 +140,13 @@ pub struct HappenedLine {
     /// (contract 0.373). Absent, `face` did, or it can't be told.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unseen: bool,
+    /// Whether the eyes saw who said it: `unseen` is one of its answers. Absent while they looked and can't tell.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen_by: Option<crate::SpeakerSeen>,
+    /// With `nobody_in_view`: the numbers (`people[].face.n`) of the faces that were there while it was said, and didn't say it.
+    /// So whose voice it resembles is no proof that it was one of them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub not_by: Vec<u64>,
     /// Someone was turned to the lamp as it was said.
     pub faced: bool,
     /// Whether it was for the lamp, when `pai-mind` had settled it by then. Absent, it comes later
@@ -129,7 +168,7 @@ pub struct HappenedLine {
 /// What the lamp said, as `voice/line` said it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HappenedSaid {
-    /// Empty only for the voice's own care line, whose words are never told.
+    /// Empty for care and for private reads. Neither leaves its words here.
     pub text: String,
     /// The line it answers.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -201,11 +240,36 @@ pub struct HappenedAct {
     pub by_ask: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cause: Option<String>,
+    /// The line, touch or app's ask in which a person asked for it, as `act/turns` says, or its request where it is
+    /// work (contract 0.429). Absent: nobody is known to have. What it answers alone, as a nod in a reply does, is
+    /// `cause`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked_by: Option<String>,
     /// Of a talk: how many of its characters were played, spaces left out (contract 0.234).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heard: Option<u32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub undone: Vec<Undone>,
+    /// How the ring looked for it, where it was a sign of the ring's (contract 0.487), by the program that drew it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub looks: Option<crate::SignLooks>,
+}
+
+/// A sign the ring showed (contract 0.487). From when to when is the entry's.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HappenedSign {
+    pub what: crate::SignWhat,
+    pub looks: crate::SignLooks,
+}
+
+impl HappenedAct {
+    /// A whole talk or one of the lines spoken by the voice. Speaker
+    /// settings have the same actor but are deeds in their own right.
+    pub fn is_speech(&self) -> bool {
+        self.who == Actor::Voice
+            && (matches!(self.what.as_str(), "talk" | RobotOutcome::SAY)
+                || self.what.starts_with("say."))
+    }
 }
 
 impl From<&RobotOutcome> for HappenedAct {
@@ -220,8 +284,14 @@ impl From<&RobotOutcome> for HappenedAct {
             by: outcome.by.clone(),
             by_ask: outcome.by_ask.clone(),
             cause: outcome.cause.clone(),
+            // Work's request names a line only where a person asked for it there (`TasksRequest::cause`).
+            asked_by: outcome
+                .cause
+                .clone()
+                .filter(|_| outcome.who == Actor::Tasks),
             heard: outcome.heard,
             undone: outcome.undone.clone(),
+            looks: None,
         }
     }
 }
@@ -231,6 +301,21 @@ impl WorldHappened {
     pub const ENTRIES_MOST: usize = 64;
     /// The most bytes of words kept, the newest entry's always.
     pub const WORDS_MOST: usize = 32 * 1024;
+
+    /// Whether the line of `entry` was for the lamp, by the last word on it, which may stand in an entry of its own.
+    /// None while nobody has said. A line that opened nothing, from a `pai-world` that didn't say more, may have been a
+    /// stop, and is none too, unless it says whom else it was for.
+    pub fn to_the_lamp(&self, entry: &Happened) -> Option<bool> {
+        let later = (self.entries.iter().rev())
+            .find(|one| one.judged.is_some() && one.r#ref.is_some() && one.r#ref == entry.r#ref);
+        let (called, by) = match later {
+            Some(later) => (later.judged?, later),
+            None => (entry.heard.as_ref()?.called?, entry),
+        };
+        (by.to_the_lamp)
+            .or(called.open.then_some(true))
+            .or(by.said_to.map(|_| false))
+    }
 
     pub fn check(&self) -> Result<(), Invalid> {
         if self.entries.len() > Self::ENTRIES_MOST {
@@ -243,6 +328,50 @@ impl WorldHappened {
             return invalid("n is the last number given".into());
         }
         self.entries.iter().try_for_each(Happened::check)
+    }
+}
+
+/// Who said a line, in the three answers there are. It is asked by this alone ([`HappenedLine::said_by`]): a missing face is no
+/// "nobody", and `unseen: false` is no "seen" (`docs/three-answers.md`).
+///
+/// An entry may change after it was told, under its own number: [`Self::Somebody`] stays, the other two may still change, also
+/// into each other. A number tells which entries are new, and never that an old one is as it was.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SaidBy<'a> {
+    /// The eyes saw them say it: their passing id then, and memory's id where they were known.
+    Somebody {
+        face: &'a str,
+        person: Option<&'a str>,
+    },
+    /// The eyes looked all through it, and nobody in view said it.
+    NobodyInView,
+    /// They didn't look all through it, or looked and can't tell, or nothing is known yet.
+    CantTell,
+}
+
+impl<'a> SaidBy<'a> {
+    pub(crate) fn of(
+        face: Option<&'a str>,
+        person: Option<&'a str>,
+        seen_by: Option<crate::SpeakerSeen>,
+    ) -> Self {
+        match (face, seen_by) {
+            (Some(face), _) => Self::Somebody { face, person },
+            (None, Some(crate::SpeakerSeen::NobodyInView)) => Self::NobodyInView,
+            (None, _) => Self::CantTell,
+        }
+    }
+}
+
+impl HappenedLine {
+    /// Who said it, as far as the eyes saw. `unseen` is the word of an older `pai-world`.
+    pub fn said_by(&self) -> SaidBy<'_> {
+        let older = self.unseen.then_some(crate::SpeakerSeen::NobodyInView);
+        SaidBy::of(
+            self.face.as_deref(),
+            self.person.as_deref(),
+            self.seen_by.or(older),
+        )
     }
 }
 
@@ -261,6 +390,13 @@ impl Happened {
         if self.since_us > self.at_us {
             return invalid("since_us is after at_us".into());
         }
+        for (name, given) in [("unsure_us", self.unsure_us), ("again_us", self.again_us)] {
+            if let Some(us) = given
+                && (!matches!(self.kind, K::Facing | K::FacingAway) || us < self.since_us)
+            {
+                return invalid(format!("{name} is of a turn, and comes after it"));
+            }
+        }
         if self.kind.is_speech_edge() {
             return invalid(format!("{:?} is how a line was spoken", self.kind));
         }
@@ -269,10 +405,16 @@ impl Happened {
             (K::Judged, self.judged.is_some()),
             (K::Said, self.said.is_some()),
             (K::Outcome, self.went.is_some()),
+            (K::Sign, self.sign.is_some()),
         ] {
             if given != (self.kind == kind) {
                 return invalid(format!("{kind:?} and what it carries go together"));
             }
+        }
+        if let Some(person) = &self.person
+            && (self.face.is_none() || self.heard.is_some() || !crate::known::is_person_id(person))
+        {
+            return invalid("person is memory's id for the face it is about".into());
         }
         match &self.r#ref {
             Some(reference) => check_id("ref", reference)?,
@@ -298,6 +440,9 @@ impl Happened {
             if line.unseen && line.face.is_some() {
                 return invalid("heard.unseen is a line's that no face in view said".into());
             }
+            if !line.not_by.is_empty() && line.said_by() != SaidBy::NobodyInView {
+                return invalid("heard.not_by is a line's that no face in view said".into());
+            }
             if line.words.as_ref().is_some_and(|words| {
                 words.trim().is_empty() || words.len() > HearingLine::WORDS_MOST
             }) {
@@ -312,6 +457,14 @@ impl Happened {
         {
             return invalid("said_to needs the judgment that the line was not for the lamp".into());
         }
+        if let Some(for_it) = self.to_the_lamp {
+            let called = (self.judged).or_else(|| self.heard.as_ref()?.called);
+            if called.is_none_or(|called| called.open && !for_it)
+                || for_it && self.said_to.is_some()
+            {
+                return invalid("to_the_lamp goes with a judgment, and says what it says".into());
+            }
+        }
         if let Some(called) = &self.judged {
             called.check()?;
         }
@@ -319,8 +472,12 @@ impl Happened {
             if said.ended.is_some() && !said.cut {
                 return invalid("ended says how it was cut".into());
             }
-            if said.text.trim().is_empty() && said.own != Some(OwnLine::Care) {
-                return invalid("only the care line has no text".into());
+            if said.withheld == Some(crate::memory_record::Withheld::PrivateRead) {
+                if !said.text.is_empty() || said.by != LineBy::Skill || said.app.is_none() {
+                    return invalid("a private read names its skill and has no text".into());
+                }
+            } else if said.text.trim().is_empty() && said.own != Some(OwnLine::Care) {
+                return invalid("only care and private reads have no text".into());
             }
             if let Some(line) = &said.answers {
                 check_id("said.answers", line)?;

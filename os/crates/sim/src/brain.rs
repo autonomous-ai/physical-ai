@@ -13,10 +13,10 @@
 use pai_bus::Bus;
 use pai_msgs::{
     ActRequest, Audio, CallKind, CallVerdict, Called, ControlsState, FACED_BEFORE_US, FacedLooks,
-    Faces, GateStop, HeardSound, HearingHeard, HearingLine, HearingTurn, LineBy, LineSource,
-    MicrophonePrivacy, OpenLine, OpenedBy, PersonSlot, PhrasesEnd, SaidLine, SpeakerPlayed,
-    SpeakingState, Speech, StopBy, TurnState, Voice, VoicePhrase, VoiceSaying, VoiceState,
-    WordMark, WorldView,
+    Faces, GateStop, Health, HealthItem, HeardSound, HearingHeard, HearingLine, HearingTurn, Level,
+    LineBy, LineSource, MicrophonePrivacy, OpenLine, OpenedBy, PersonSlot, PhrasesEnd, SaidLine,
+    SpeakerPlayed, SpeakingState, Speech, StopBy, TurnState, Voice, VoicePhrase, VoiceSaying,
+    VoiceState, WordMark, WorldView,
 };
 use serde_json::json;
 use std::{
@@ -58,6 +58,8 @@ pub const SCENE_CLOCK_PARTS: &[&str] = &[
     "pai-act",
     // What a new lamp has met (`--new`), whose times are the scene's.
     "pai-setup",
+    // The lamp's own voice (`--lamp-speaks`): what it says and when; its asks' times stay the host's.
+    "pai-speak",
 ];
 /// `pai-skills` on a scene's clock: its own pair of flags, since its `--boot-id` names the boot a light's claim is on, which
 /// stays the host's (`docs/skills.md`, "On a scene's clock").
@@ -259,6 +261,7 @@ pub fn model(
         None => pai_model_standin::Script::parse(DEFAULT_ASKED_SCRIPT),
     }
     .map_err(io::Error::other)?;
+    let script = small_questions(script);
     let name = script.model.clone();
     let record = folder.join("asked.asked.jsonl");
     let _ = std::fs::remove_file(&record);
@@ -305,7 +308,7 @@ impl ScriptedFiles {
         token: "model.token",
         asked: "model.asked.jsonl",
         settings: "second.json",
-        also: Some(nothing_is_open),
+        also: Some(small_questions),
     };
     /// The stream's (`pai-thought`): `thought.token`, `thought.asked.jsonl` and `thought.json`.
     const THOUGHT: Self = Self {
@@ -428,27 +431,33 @@ pub fn thought_model(dir: &Path, script: Option<&Path>, clock: Option<&Path>) ->
 }
 
 /// The stream's other question, whether a skill fits this moment (`thought/fits.md`), is answered none unless the script
-/// answers it itself: its turns for a step, taken in their order, are never spent on it.
+/// answers it itself: its turns for a step, taken in their order, are never spent on it. So too whether what somebody
+/// waits for has happened (`thought/once.md`): not yet.
 fn no_skill_fits(mut script: pai_model_standin::Script) -> pai_model_standin::Script {
     let (mut turns, steps): (Vec<_>, Vec<_>) =
         (script.turns.into_iter()).partition(|turn| turn.first.is_some());
     turns.push(always(SKILLS_ASKED, "none"));
+    turns.push(always(ONCE_ASKED, "not yet"));
     turns.extend(steps);
     script.turns = turns;
     script
 }
 
-/// The mind's question after each answer, what it waits for from them now (`mind/waits_new.md`), is answered nothing unless
-/// the script answers it itself. It quotes their words and the lamp's, so a scene's turns for a talk fitted it: the lamp then
-/// waited for "Okay", and the turn was gone when the talk came.
-fn nothing_is_open(mut script: pai_model_standin::Script) -> pai_model_standin::Script {
-    let its_own = |turn: &pai_model_standin::Turn| {
+/// The mind asks its models small questions beside a talk: may somebody be hurt, do they count on something, do they want the
+/// rest of what was cut? A script that knows nothing of one gives its plain answer here, in either model. They quote their words
+/// and the lamp's, so a scene's turns for the talk fitted them: the turn was spent when the talk came, or the lamp waited for
+/// "Okay". And "person", what the model asked whom a line was said to says to everything else, is no answer to them, so the
+/// mind asked the talk's model as well. What a scene answers itself, by the question's own words, goes first.
+fn small_questions(mut script: pai_model_standin::Script) -> pai_model_standin::Script {
+    let known = |whole: &str, turn: &pai_model_standin::Turn| {
         (turn.first.as_ref())
-            .is_some_and(|first| WAITS_ASKED.to_lowercase().contains(&first.to_lowercase()))
+            .is_some_and(|first| whole.to_lowercase().contains(&first.to_lowercase()))
     };
-    if !script.turns.iter().any(its_own) {
-        script.turns.insert(0, always(WAITS_ASKED, "nothing"));
-    }
+    let (own, talk): (Vec<_>, Vec<_>) = (script.turns.into_iter())
+        .partition(|turn| SMALL_QUESTIONS.iter().any(|(whole, ..)| known(whole, turn)));
+    script.turns = own;
+    (script.turns).extend((SMALL_QUESTIONS.iter()).map(|(_, asked, plain)| always(asked, plain)));
+    script.turns.extend(talk);
     script
 }
 
@@ -464,12 +473,95 @@ fn always(first: &str, say: &str) -> pai_model_standin::Turn {
     }
 }
 
-/// What only that question's opening says.
-const WAITS_ASKED: &str =
-    "Is something open between you now that can't go on until they do their part";
+/// The small questions of the mind: each whole, the words that only it says, and its plain answer.
+const SMALL_QUESTIONS: [(&str, &str, &str); 16] = [
+    (
+        include_str!("../../mind/src/waits_new.md"),
+        "Is something open between you now that can't go on until they do their part",
+        "nothing",
+    ),
+    (
+        include_str!("../../mind/src/may_be_hurt.md"),
+        "May somebody there be hurt, ill, frightened or in danger",
+        "no",
+    ),
+    (
+        include_str!("../../mind/src/same_again.md"),
+        "Write what that is about, in one or two words",
+        "this: no",
+    ),
+    (
+        include_str!("../../mind/src/guest.md"),
+        "You are given what was said last in a room",
+        "no",
+    ),
+    (
+        include_str!("../../mind/src/guest-wait.md"),
+        "or when they are about to miss what they said they must not",
+        "no",
+    ),
+    (
+        include_str!("../../mind/src/counts_on.md"),
+        "Do they now count on it that the lamp has done something for them",
+        "no",
+    ),
+    (
+        include_str!("../../mind/src/rest.md"),
+        "should it go on with what they haven't heard yet",
+        "no",
+    ),
+    (
+        include_str!("../../mind/src/rest_first.md"),
+        "What do they want of it before it goes on",
+        "nothing",
+    ),
+    (
+        include_str!("../../mind/src/rest_later.md"),
+        "Do they also want to hear how one of those answers went on",
+        "none",
+    ),
+    (
+        include_str!("../../mind/src/same_job.md"),
+        "Is the person asking for a job already in progress or queued",
+        "no",
+    ),
+    (
+        include_str!("../../mind/src/still_on.md"),
+        "Is that for the very thing they had it forget",
+        "no",
+    ),
+    (
+        include_str!("../../mind/src/own_words.md"),
+        "yes if what was heard are your own words, come back",
+        "no",
+    ),
+    (
+        include_str!("../../mind/src/turn-belongs.md"),
+        "or asks whether they still want to go on with it",
+        "no",
+    ),
+    (
+        include_str!("../../mind/src/turn-now.md"),
+        "or when somebody has just come in and is to be greeted",
+        "no",
+    ),
+    (
+        include_str!("../../mind/src/turn-still.md"),
+        "Once they have let it be, the lamp needn't hold itself back for it",
+        "no",
+    ),
+    (
+        include_str!("../../mind/src/asked_for.md"),
+        "you are about to keep something for good, as what somebody asked of you",
+        "yes",
+    ),
+];
 
 /// What only that question's opening says.
 const SKILLS_ASKED: &str = "these are your skills, each with what it is for";
+
+/// The same of `thought/once.md`.
+const ONCE_ASKED: &str = "to do something once, as soon as something else happens";
 
 /// The line that says the lamp runs without the stream, when its binary isn't in `bin`.
 pub fn thought_missing(bin: &Path) -> Option<String> {
@@ -573,6 +665,23 @@ fn words(list: &[&str]) -> Vec<String> {
     list.iter().map(|word| (*word).to_owned()).collect()
 }
 
+/// `robot/health` of a lamp whose ear for its name is at work. No other part is told of here.
+fn its_name_is_heard() -> Health {
+    let name = HealthItem {
+        name: "name".to_owned(),
+        level: Level::Ok,
+        message: String::new(),
+        age_ms: 0,
+    };
+    Health {
+        level: Level::Ok,
+        message: String::new(),
+        items: vec![name],
+        missing: Vec::new(),
+        quiet_ms: 0,
+    }
+}
+
 /// The stand-in voice's hearing, for a lamp with no voice key: each finished line heard on `voice/heard` (`pai-sim hear TEXT DIR`,
 /// the page's phrase, a scene's `say` when `bus` is on the scene's clock) is said on `hearing/turn` and `hearing/line` as the real
 /// voice says it, for `pai-mind` to judge and `pai-mind` to answer. A stop or a pause judged over the lamp's words cuts them. Runs until the bus goes.
@@ -587,6 +696,10 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
     let mut listened =
         bus.publisher_declared(HearingHeard::TOPIC, &HearingHeard::declaration(), "voice")?;
     listened.stamp_monotonic_clock();
+    // The ear for its name, played with this one (`name/heard`), is at work, as `pai-health` says it on a lamp.
+    let mut health = bus.publisher_declared(Health::TOPIC, &Health::declaration(), "health")?;
+    health.stamp_monotonic_clock();
+    let mut health_said: Option<Instant> = None;
     // The button's stop, which the real voice reads for itself too (`hand_controls`), and the last one taken.
     let mut controls =
         bus.subscribe_typed(ControlsState::TOPIC, "sim_hear_lines", ControlsState::TYPE)?;
@@ -621,9 +734,11 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
         if let Some((turn, _)) =
             open_turn.take_if(|(_, since)| message.is_some() || since.elapsed() >= TURN_OPEN)
         {
+            // Only a line with words is kept open here, and the real hearing says so once it is read.
             let ended = HearingTurn {
                 state: TurnState::Ended,
                 since_us: now_us.max(1),
+                words: Some(true),
                 ..turn
             };
             turns.publish_json(now_us, &ended)?;
@@ -648,6 +763,12 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
                 shut = !lease.permitted || lease.physical_muted == Some(true);
             }
         }
+        // As `pai-hear`: the slide closed on a line ends it there, with none of its words, and the rest of it is nobody's.
+        if shut && let Some(turn) = begun.take() {
+            let (sound, ended) = over_without_words(turn, now_us, &faced);
+            hearing.publish_json(now_us, &sound)?;
+            turns.publish_json(now_us, &ended)?;
+        }
         // As the real ears say it: up to when what sounded is in a line that has begun, or in none.
         let open = open_turn.as_ref().map(|(turn, _)| turn);
         let decided = HearingHeard {
@@ -662,6 +783,10 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
             }),
         };
         listened.publish_json(now_us, &decided)?;
+        if health_said.is_none_or(|at| at.elapsed() >= Duration::from_secs(1)) {
+            health_said = Some(Instant::now());
+            health.publish_json(now_us, &its_name_is_heard())?;
+        }
         while let Some(state) = controls.recv(Duration::ZERO)? {
             let press = state.parse::<ControlsState>().ok();
             let press = press.and_then(|state| state.latest_stop);
@@ -688,7 +813,6 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
             continue;
         };
         if shut {
-            begun = None;
             continue;
         }
         if !line.finished && begun.is_none() {
@@ -727,22 +851,7 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
             && line.text.trim().is_empty()
             && let Some(turn) = begun.take()
         {
-            let seen = faced.during(turn.since_us, now_us);
-            let nobody = Called {
-                open: false,
-                why: None,
-            };
-            let sound = HearingLine {
-                words: None,
-                sound: Some(sounded(turn.since_us, now_us)),
-                ..heard_line(turn.line.clone(), "", nobody, seen, turn.since_us)
-            };
-            let ended = HearingTurn {
-                state: TurnState::Ended,
-                since_us: now_us.max(1),
-                words: Some(false),
-                ..turn
-            };
+            let (sound, ended) = over_without_words(turn, now_us, &faced);
             hearing.publish_json(now_us, &sound)?;
             turns.publish_json(now_us, &ended)?;
             continue;
@@ -791,6 +900,31 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
         open_turn = Some((turn, Instant::now()));
         hearing.publish_json(now_us, &line)?;
     }
+}
+
+/// A line that is over with no word told of it, and its turn's end.
+fn over_without_words(
+    turn: HearingTurn,
+    now_us: u64,
+    faced: &FacedLooks,
+) -> (HearingLine, HearingTurn) {
+    let seen = faced.during(turn.since_us, now_us);
+    let nobody = Called {
+        open: false,
+        why: None,
+    };
+    let sound = HearingLine {
+        words: None,
+        sound: Some(sounded(turn.since_us, now_us)),
+        ..heard_line(turn.line.clone(), "", nobody, seen, turn.since_us)
+    };
+    let ended = HearingTurn {
+        state: TurnState::Ended,
+        since_us: now_us.max(1),
+        words: Some(false),
+        ..turn
+    };
+    (sound, ended)
 }
 
 /// The sound of a line begun at `start_us` and over at `end_us`: how long it was, which is all of it a scene has.
@@ -929,10 +1063,13 @@ pub fn heard_line(
         called,
         who: None,
         face: None,
+        seen_by: None,
+        not_by: Vec::new(),
         faced,
         start_us: at_us.max(1),
         words: Some(words.trim().to_owned()),
         until_us: None,
+        voices: Vec::new(),
         person_sure: None,
         sound: None,
         opened: Some(OpenedBy::Person),
@@ -1103,7 +1240,7 @@ pub(crate) fn say_answer(
         if !marks.is_empty() {
             scope.spawn(|| tell_phrases(bus, of, marks, begins, phrases, gives_way));
         }
-        scope.spawn(|| tell_sound(bus, words, &sound_of, sounding, sound, gives_way));
+        scope.spawn(|| tell_sound(bus, words, &sound_of, sounding, sound, gives_way, false));
         let mut on_begun = || {
             begun_us = bus.now().monotonic_us;
             let _ = held(said).publish_json(begun_us, &begun);
@@ -1240,6 +1377,36 @@ fn sentences(words: &str) -> Vec<(u32, u32)> {
     found
 }
 
+/// Exact skill speech has the same sentence and playback facts as an answer.
+pub(crate) fn exact_sound(
+    bus: &Bus,
+    words: &str,
+    of: &str,
+    sound: &Mutex<Sound>,
+    private_read: bool,
+    speak: impl FnOnce(&mut dyn FnMut()) -> Option<&'static str>,
+) -> Option<&'static str> {
+    let (send, receive) = std::sync::mpsc::channel();
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            tell_sound(
+                bus,
+                words,
+                of,
+                receive,
+                sound,
+                &Break::default(),
+                private_read,
+            )
+        });
+        let stopped = speak(&mut || {
+            let _ = send.send(PhraseCue::Begun(bus.now().monotonic_us));
+        });
+        let _ = send.send(PhraseCue::Over(stopped.is_none()));
+        stopped
+    })
+}
+
 /// Tells where each sentence of `words` lies in the sound of the ask `of` (`voice/saying`), and that sound as it plays
 /// (`speaker/played`), as `pai-speak` and `pai-sound` do, at the pace a line with no speech engine is said.
 fn tell_sound(
@@ -1249,6 +1416,7 @@ fn tell_sound(
     cues: std::sync::mpsc::Receiver<PhraseCue>,
     sound: &Mutex<Sound>,
     gives_way: &Break,
+    private_read: bool,
 ) {
     let Ok(PhraseCue::Begun(begun_us)) = cues.recv() else {
         return;
@@ -1280,6 +1448,7 @@ fn tell_sound(
                 for (at, characters) in sentences(words) {
                     let its = words.chars().skip(at as usize);
                     let sentence = VoiceSaying {
+                        private_read,
                         of: of.to_owned(),
                         at,
                         words: its.take(characters as usize).collect(),
@@ -1302,6 +1471,7 @@ fn tell_sound(
 /// request, the line `of` it answers, and `cut` when it was not spoken to its end.
 pub fn reply_line(of: &str, words: &str, request: u64, cut: bool) -> SaidLine {
     SaidLine {
+        private_read: false,
         text: words.to_owned(),
         by: LineBy::Lamp,
         source: LineSource::Reply,
@@ -1516,7 +1686,7 @@ mod tests {
                 }
                 pieces
             });
-            scope.spawn(|| tell_sound(&bus, words, "a-7", cues, &sound, &Break::default()));
+            scope.spawn(|| tell_sound(&bus, words, "a-7", cues, &sound, &Break::default(), true));
             std::thread::sleep(Duration::from_millis(300));
             cue.send(PhraseCue::Over(false)).unwrap();
             hears.join().unwrap()
@@ -1526,6 +1696,7 @@ mod tests {
             let one: VoiceSaying = message.parse().unwrap();
             one.check().unwrap();
             assert_eq!(one.of, "a-7");
+            assert!(one.private_read);
             lie.push((one.at, one.words, one.from / 24, one.to.map(|to| to / 24)));
         }
         assert_eq!(
@@ -1615,26 +1786,88 @@ mod tests {
     fn a_scene_that_picks_no_skill_is_answered_none() {
         let asked = include_str!("../../../deploy/robots/lamp/thought/fits.md");
         assert!(asked.contains(SKILLS_ASKED));
+        assert!(include_str!("../../../deploy/robots/lamp/thought/once.md").contains(ONCE_ASKED));
         let script = r#"{"turns": [{"say": "a step"}, {"first": "these are your skills", "say": "sit-back"}]}"#;
         let script = no_skill_fits(pai_model_standin::Script::parse(script).unwrap());
         let said: Vec<&str> = script.turns.iter().map(|turn| turn.say.as_str()).collect();
-        assert_eq!(said, ["sit-back", "none", "a step"]);
+        assert_eq!(said, ["sit-back", "none", "not yet", "a step"]);
     }
 
-    /// Nor is a talk's turn on what the lamp waits for after it.
+    /// A new question of the mind's quotes what was said, so it eats the turns of scenes it has nothing to do with, and
+    /// they turn red. Whoever adds one says here what the virtual lamp answers it.
     #[test]
-    fn a_scene_that_plays_no_game_is_answered_nothing() {
-        assert!(include_str!("../../mind/src/waits_new.md").contains(WAITS_ASKED));
+    fn every_question_of_the_minds_has_its_place_here() {
+        // Whom a line was said to, which the asked script answers; and those a scene that comes to them answers itself.
+        const ELSEWHERE: [&str; 20] = [
+            "asks_them",
+            "at_a_longer_pause",
+            "at_a_pause",
+            "at_a_pause_yours",
+            "caller_words",
+            "for_me",
+            "for_me_yours",
+            "has_changed",
+            "heard_all",
+            "job-selection",
+            "let_off",
+            "need-danger",
+            "need-somebody",
+            "same_thing",
+            "same_words",
+            "still_sleep",
+            "taken_up",
+            "they_said",
+            "waits_over",
+            "waits_still",
+        ];
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../mind/src");
+        let mut nowhere = Vec::new();
+        for file in std::fs::read_dir(folder).unwrap() {
+            let file = file.unwrap().path();
+            if file.extension().is_none_or(|kind| kind != "md") {
+                continue;
+            }
+            let name = file.file_stem().unwrap().to_str().unwrap().to_owned();
+            let text = std::fs::read_to_string(&file).unwrap();
+            if !ELSEWHERE.contains(&name.as_str())
+                && SMALL_QUESTIONS.iter().all(|(whole, ..)| *whole != text)
+            {
+                nowhere.push(name);
+            }
+        }
+        assert!(
+            nowhere.is_empty(),
+            "no plain answer in SMALL_QUESTIONS, nor a name in ELSEWHERE: {nowhere:?}"
+        );
+    }
+
+    /// Nor is a talk's turn on a small question of the mind's; a scene's own answer to one comes first.
+    #[test]
+    fn a_small_question_never_spends_a_scenes_turn() {
+        for (at, (_, asked, _)) in SMALL_QUESTIONS.iter().enumerate() {
+            let says: Vec<usize> = (SMALL_QUESTIONS.iter().enumerate())
+                .filter(|(_, (whole, ..))| whole.contains(asked))
+                .map(|(file, _)| file)
+                .collect();
+            assert_eq!(says, [at], "{asked}");
+        }
         let said = |script: &str| -> Vec<String> {
-            let script = nothing_is_open(pai_model_standin::Script::parse(script).unwrap());
+            let script = small_questions(pai_model_standin::Script::parse(script).unwrap());
             script.turns.into_iter().map(|turn| turn.say).collect()
         };
+        let plain: Vec<&str> = SMALL_QUESTIONS.iter().map(|(.., plain)| *plain).collect();
         assert_eq!(
             said(r#"{"turns": [{"when": "hey", "say": "Hi."}]}"#),
-            ["nothing", "Hi."]
+            [plain.clone(), vec!["Hi."]].concat()
         );
-        let game = r#"{"turns": [{"first": "is something open", "say": "their guess"}]}"#;
-        assert_eq!(said(game), ["their guess"]);
+        let game = r#"{"turns": [{"when": "hey", "say": "Hi."}, {"first": "is something open", "say": "their guess"}]}"#;
+        assert_eq!(
+            said(game),
+            [vec!["their guess"], plain.clone(), vec!["Hi."]].concat()
+        );
+        // By any words of the question, not only by those the table knows it by.
+        let busy = r#"{"turns": [{"when": "hey", "say": "Hi."}, {"first": "Is that talk still going on?", "say": "yes"}]}"#;
+        assert_eq!(said(busy), [vec!["yes"], plain, vec!["Hi."]].concat());
     }
 
     #[test]
@@ -1782,6 +2015,7 @@ mod tests {
             ),
             ("pai-act", include_str!("../../act/src/main.rs")),
             ("pai-setup", include_str!("../../setup/src/main.rs")),
+            ("pai-speak", include_str!("../../speak/src/main.rs")),
         ];
         // In any order: each part's change adds its own line to both.
         let mut checked = sources.map(|(name, _)| name);
@@ -1868,6 +2102,19 @@ mod tests {
             }
         };
         assert!(!told.called.open);
+        // Its turn ends by saying that it had words, as the real hearing's does once a line is read: whoever waits for that
+        // waited until the next line.
+        let until = Instant::now() + Duration::from_secs(5);
+        let over = loop {
+            assert!(Instant::now() < until, "not over");
+            let turn = bus.latest(HearingTurn::TOPIC).unwrap().unwrap();
+            let turn = turn.parse::<HearingTurn>().unwrap();
+            if turn.line == told.line && turn.state == TurnState::Ended {
+                break turn;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        };
+        assert_eq!(over.words, Some(true));
         // A line that begins before its words is open under its id until they come, and keeps it.
         let begins = Speech {
             text: String::new(),
@@ -1889,7 +2136,7 @@ mod tests {
         heard.publish_json(bus.now().monotonic_us, &aside).unwrap();
         let told = hearing.recv(Duration::from_secs(5)).unwrap().unwrap();
         let told: HearingLine = told.parse().unwrap();
-        assert_eq!((told.line, told.start_us), (open.line, open.since_us));
+        assert_eq!((&told.line, told.start_us), (&open.line, open.since_us));
         // With the privacy slide closed nothing is heard: the line is on no topic of the stream's.
         let mut privacy = bus
             .publisher_declared(
@@ -1913,9 +2160,24 @@ mod tests {
             physical_muted: Some(true),
             no_slide: false,
         };
-        privacy.publish_json(scene_us, &lease).unwrap();
+        // It closes in the middle of a line: that line is over there, with none of its words.
+        heard.publish_json(bus.now().monotonic_us, &begins).unwrap();
         std::thread::sleep(Duration::from_millis(400));
         while hearing.recv(Duration::ZERO).unwrap().is_some() {}
+        privacy.publish_json(scene_us, &lease).unwrap();
+        let cut = hearing.recv(Duration::from_secs(5)).unwrap().unwrap();
+        let cut: HearingLine = cut.parse().unwrap();
+        assert!(cut.r#final && cut.words.is_none() && cut.line != open.line);
+        let turn = bus.latest(HearingTurn::TOPIC).unwrap().unwrap();
+        let until = Instant::now() + Duration::from_secs(5);
+        let mut turn = turn.parse::<HearingTurn>().unwrap();
+        while turn.state != TurnState::Ended {
+            assert!(Instant::now() < until, "left open: {turn:?}");
+            std::thread::sleep(Duration::from_millis(5));
+            let latest = bus.latest(HearingTurn::TOPIC).unwrap().unwrap();
+            turn = latest.parse().unwrap();
+        }
+        assert_eq!(turn.line, cut.line);
         heard.publish_json(bus.now().monotonic_us, &aside).unwrap();
         assert!(
             hearing.recv(Duration::from_millis(600)).unwrap().is_none(),

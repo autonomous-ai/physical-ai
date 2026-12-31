@@ -200,11 +200,12 @@ fn does(skill: &str, name: &str) -> Vec<(u64, String)> {
     does_on(skill, &trace(name))
 }
 
-/// Smoky air's run: the small lift, the amber breath and its line, at once.
-fn smoky_run(at: u64) -> Vec<(u64, String)> {
-    ["body.gesture", "light", "say"]
-        .map(|call| (at, call.to_owned()))
-        .to_vec()
+/// Smoky air's run: the small lift, the amber breath and its line, at once; and at `over` that the air is well again,
+/// where it stops calling.
+fn smoky_run(at: u64, over: Option<u64>) -> Vec<(u64, String)> {
+    let calls = ["body.gesture", "light", "say"].map(|call| (at, call.to_owned()));
+    let over = over.map(|over| (over, "ends".to_owned()));
+    calls.into_iter().chain(over).collect()
 }
 
 /// Every line of every trace is an `air/state` the sensor could send: an
@@ -298,7 +299,7 @@ fn the_traces_are_air_states_in_the_sensors_range_and_as_their_readme_says() {
 /// Smoke still makes the warning run. No second, unsolicited dust line.
 #[test]
 fn only_the_smoke_warning_starts_itself() {
-    assert_eq!(does("smoky-air", "smoke"), smoky_run(230));
+    assert_eq!(does("smoky-air", "smoke"), smoky_run(230, Some(415)));
     assert_eq!(does("dusty-air", "smoke"), []);
 }
 
@@ -322,7 +323,10 @@ fn dust_alone_starts_nothing() {
 /// shortened to pass. Dusty air still waits for a pick.
 #[test]
 fn a_cooking_spike_gets_smoky_airs_line_once_as_its_design_allows() {
-    assert_eq!(does("smoky-air", "cooking-spike"), smoky_run(255));
+    assert_eq!(
+        does("smoky-air", "cooking-spike"),
+        smoky_run(255, Some(390))
+    );
     assert_eq!(does("dusty-air", "cooking-spike"), []);
 }
 
@@ -360,7 +364,7 @@ fn a_rooms_own_readings_between_a_traces_spoil_the_replay() {
         crossed.push((at, payload));
         crossed.push((at + 2, ROOM.to_owned()));
     }
-    assert_eq!(does_on("smoky-air", &crossed), smoky_run(4_230));
+    assert_eq!(does_on("smoky-air", &crossed), smoky_run(4_230, None));
 }
 
 /// A skill's `[trigger]` table as `tools/air-replay.sh` reads it on a lamp:

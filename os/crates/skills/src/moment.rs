@@ -3,6 +3,7 @@
 //! moment its author wrote as `[[trigger]]` is told to it in words, in the units the facts have.
 
 use crate::{Skill, SkillKind, Test, Trigger, When};
+use pai_msgs::{SkillNeed, SkillStart};
 use serde_json::Value;
 
 /// When a skill is for, as it is told to whoever picks its moment.
@@ -78,6 +79,113 @@ pub(crate) fn set_time(skill: &Skill) -> Option<pai_msgs::SkillTime> {
     }
 }
 
+/// The same moments as numbers, for whoever tells what is so now beside them. What no number says (a pat,
+/// the lamp's name) stays in the words alone.
+pub fn starts(skill: &Skill) -> Vec<SkillStart> {
+    if !matches!(told(skill), Some(Told::Triggers(_))) {
+        return Vec::new();
+    }
+    let mut only: Vec<Option<SkillNeed>> = Vec::new();
+    for asks in &skill.conditions {
+        // As in the words: the lamp never starts a skill over somebody's.
+        if asks.topic != "voice/state" {
+            only.push(need(&asks.topic, &asks.test, asks.for_us, 0));
+        }
+    }
+    let mut starts: Vec<SkillStart> = Vec::new();
+    for trigger in &skill.triggers {
+        let mut needs = Vec::new();
+        let level = trigger.when != When::Changes && trigger.rise.is_none();
+        let mut once = level && (trigger.when == When::Appears || trigger.rearm);
+        if !level {
+            needs.push(None);
+        } else if trigger.topic != crate::LOCAL_CLOCK_TOPIC {
+            let (for_us, away_us) = (trigger.for_us, trigger.absent_for_us);
+            let own = need(&trigger.topic, &trigger.test, for_us, away_us);
+            // What no number says has no beginning to tell.
+            once &= own.is_some();
+            needs.push(own);
+        } else {
+            once &= trigger.during.is_some();
+        }
+        if let Some(window) = trigger.during {
+            let (from, to) = window.minutes();
+            let days = trigger.days.map(|days| days.each()).unwrap_or_default();
+            needs.push(Some(SkillNeed::Clock { from, to, days }));
+        }
+        needs.extend(only.iter().cloned());
+        let start = SkillStart {
+            in_words: needs.contains(&None),
+            needs: needs.into_iter().flatten().collect(),
+            once,
+            wait_s: (once && trigger.wait_us > 0).then(|| whole_s(trigger.wait_us)),
+            between_s: (trigger.cooldown_us > 0).then(|| whole_s(trigger.cooldown_us)),
+            once_a_day: trigger.once_per_day,
+        };
+        if !starts.contains(&start) {
+            starts.push(start);
+        }
+    }
+    // With no number at all there is nothing to hold against the facts.
+    if starts.iter().all(|start| start.needs.is_empty()) {
+        starts.clear();
+    }
+    starts
+}
+
+fn whole_s(us: u64) -> u32 {
+    (us / 1_000_000).try_into().unwrap_or(u32::MAX)
+}
+
+fn need(topic: &str, test: &Test, for_us: u64, away_us: u64) -> Option<SkillNeed> {
+    let for_s = whole_s(for_us);
+    // Only a whole number: a line of 8.5 is told as it stands in the words.
+    let whole = |line: f64| (line >= 0.0 && line.fract() == 0.0).then_some(line as u32);
+    Some(match (topic, test) {
+        ("room/presence", Test::NotEquals(field, Value::Bool(not))) => {
+            let is = Test::Equals(field.clone(), Value::Bool(!not));
+            return need(topic, &is, for_us, away_us);
+        }
+        ("room/presence", Test::Equals(field, Value::Bool(there))) if field == "someone" => {
+            match there {
+                true => SkillNeed::Here {
+                    for_s,
+                    away_s: whole_s(away_us),
+                },
+                false => SkillNeed::Gone { for_s },
+            }
+        }
+        ("room/presence", Test::Above(field, seconds)) if field == "nobody_s" => SkillNeed::Gone {
+            for_s: whole(*seconds)?.max(for_s),
+        },
+        ("humans/faces/tracked", Test::Faces(_)) => SkillNeed::Here {
+            for_s,
+            away_s: whole_s(away_us),
+        },
+        ("humans/faces/tracked", Test::NoFaces) => SkillNeed::OutOfView { for_s },
+        ("room/stood_up", Test::Above(field, seconds)) if field == "sitting_s" => {
+            SkillNeed::StoodUp {
+                sat_s: whole(seconds.floor())?,
+            }
+        }
+        (pai_msgs::SoundClasses::TOPIC, Test::Above(field, _)) if field == "scores.music" => {
+            SkillNeed::Music { for_s }
+        }
+        (pai_msgs::AirState::TOPIC, Test::Above(field, line)) => match field.as_str() {
+            "co2_ppm" => SkillNeed::Co2 {
+                over: whole(*line)?,
+                for_s,
+            },
+            "pm2_5" => SkillNeed::Dust {
+                over: whole(*line)?,
+                for_s,
+            },
+            _ => return None,
+        },
+        _ => return None,
+    })
+}
+
 fn of(trigger: &Trigger) -> String {
     let mut text = match trigger.when {
         When::Appears => begins(trigger),
@@ -131,8 +239,79 @@ fn begins(trigger: &Trigger) -> String {
     }
 }
 
+/// What a hand, a sound or the air is called in the facts beside the question: with the topic's name instead
+/// ("controls pet says ended is true") a model had to guess that it is the pat it is told of. None for what they
+/// don't tell.
+fn felt_or_heard(topic: &str, test: &Test) -> Option<&'static str> {
+    Some(match (topic, test) {
+        (pai_msgs::HeadPet::TOPIC, Test::Equals(field, Value::Bool(true))) if field == "ended" => {
+            "somebody has just stopped patting your head"
+        }
+        (pai_msgs::HeadPet::TOPIC, _) => "somebody pats your head",
+        (pai_msgs::NameHeard::TOPIC, _) => "somebody says your name",
+        (pai_msgs::TouchEvent::TOPIC, Test::Equals(field, on)) if field == "source" => {
+            match on.as_str()? {
+                "head" => "somebody touches your head",
+                "strip" => "somebody touches the strip on your base",
+                "primary" => "somebody presses the button on your base",
+                _ => return None,
+            }
+        }
+        (pai_msgs::TouchEvent::TOPIC, _) => "somebody touches you",
+        (pai_msgs::ControlGesture::TOPIC, Test::Equals(field, on))
+            if (field.as_str(), on.as_str()) == ("source", Some("headpad"))
+                || (field.as_str(), on.as_str()) == ("gesture", Some("pet")) =>
+        {
+            "somebody touches your head"
+        }
+        (pai_msgs::ControlGesture::TOPIC, _) => "somebody presses the button on your base",
+        (pai_msgs::SoundClasses::TOPIC, Test::Above(field, _)) => match field.as_str() {
+            "scores.laughter" => "somebody laughs",
+            "scores.music" => "music plays",
+            "scores.speech" => "somebody talks",
+            "scores.door" => "a door or a knock is heard",
+            "scores.footsteps" => "steps are heard",
+            _ => return None,
+        },
+        (pai_msgs::SoundClasses::TOPIC, Test::Below(field, _)) => match field.as_str() {
+            "scores.laughter" => "nobody laughs",
+            "scores.music" => "no music plays",
+            "scores.speech" => "nobody talks",
+            "scores.door" => "no door or knock is heard",
+            "scores.footsteps" => "no steps are heard",
+            _ => return None,
+        },
+        (pai_msgs::AirState::TOPIC, Test::Equals(field, value)) => {
+            match (field.as_str(), value.as_str()?) {
+                ("dust", "dusty") => "the air is dusty",
+                ("dust", "not_elevated") => "the air isn't dusty",
+                ("feel", "stuffy") => "the air is stuffy",
+                ("feel", "very_stuffy") => "the air is very stuffy",
+                _ => return None,
+            }
+        }
+        _ => return None,
+    })
+}
+
+/// What a number of `air/state` measures, as the facts name it, and its unit.
+fn in_the_air(field: &str) -> Option<(&'static str, &'static str)> {
+    match field {
+        "co2_ppm" => Some(("CO₂", "ppm")),
+        "pm2_5" => Some(("PM2.5", "µg/m³")),
+        _ => None,
+    }
+}
+
 /// What holds.
 fn holds(topic: &str, test: &Test) -> String {
+    // "Is not true" of a yes or no is the other one.
+    if let Test::NotEquals(field, Value::Bool(not)) = test {
+        return holds(topic, &Test::Equals(field.clone(), Value::Bool(!not)));
+    }
+    if let Some(told) = felt_or_heard(topic, test) {
+        return told.to_owned();
+    }
     match (topic, test) {
         ("room/presence", Test::Equals(field, Value::Bool(there))) if field == "someone" => {
             match there {
@@ -142,6 +321,9 @@ fn holds(topic: &str, test: &Test) -> String {
         }
         (crate::LOCAL_CLOCK_TOPIC, Test::Equals(field, Value::Bool(true))) if field == "known" => {
             "it is".to_owned()
+        }
+        ("room/presence", Test::Above(field, seconds)) if field == "nobody_s" => {
+            lasting("nobody is at the desk".to_owned(), (*seconds * 1e6) as u64)
         }
         ("humans/faces/tracked", Test::Faces(_)) => "somebody is in view".to_owned(),
         ("humans/faces/tracked", Test::NoFaces) => "nobody is in view".to_owned(),
@@ -159,9 +341,15 @@ fn holds(topic: &str, test: &Test) -> String {
                 )
             }
         }
-        // The facts tell the air by its feel, never by its number.
-        ("air/state", Test::Above(field, _)) if field == "co2_ppm" => {
-            "the air is stuffy".to_owned()
+        // The facts have the air's own numbers beside its feel, and where it turns stuffy or dusty is the sensor's word:
+        // an author's 700 or 8 is neither.
+        (pai_msgs::AirState::TOPIC, Test::Above(field, line)) if in_the_air(field).is_some() => {
+            let (what, unit) = in_the_air(field).unwrap_or_default();
+            format!("{what} is over {line} {unit}")
+        }
+        (pai_msgs::AirState::TOPIC, Test::Below(field, line)) if in_the_air(field).is_some() => {
+            let (what, unit) = in_the_air(field).unwrap_or_default();
+            format!("{what} is under {line} {unit}")
         }
         (topic, Test::Equals(field, value)) => {
             format!("{} says {field} is {}", plain(topic), word(value))
@@ -240,6 +428,42 @@ mod tests {
         assert_eq!(of("pep-talk"), None);
     }
 
+    /// The same two as numbers: what whoever picks the moment holds against the facts.
+    #[test]
+    fn a_guides_skill_gives_its_moment_in_numbers() {
+        let guide =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../sdk/guide/tutorials/skills");
+        let of = |name: &str| starts(&crate::load_with(&guide.join(name), false).unwrap());
+        let here = SkillNeed::Here {
+            for_s: 0,
+            away_s: 300,
+        };
+        let back = SkillStart {
+            needs: vec![here],
+            in_words: false,
+            once: true,
+            wait_s: None,
+            between_s: Some(1_800),
+            once_a_day: false,
+        };
+        assert_eq!(of("back-at-desk"), [back]);
+        let night = SkillNeed::Clock {
+            from: 1_350,
+            to: 180,
+            days: Vec::new(),
+        };
+        let left = SkillStart {
+            needs: vec![SkillNeed::Gone { for_s: 0 }, night],
+            in_words: false,
+            once: true,
+            wait_s: None,
+            between_s: Some(3_600),
+            once_a_day: false,
+        };
+        assert_eq!(of("goodnight"), [left]);
+        assert_eq!(of("pep-talk"), []);
+    }
+
     /// Lengths in the facts' units, the days, more than one moment, and a condition; the voice's
     /// own "resting" is left out.
     #[test]
@@ -281,7 +505,7 @@ mod tests {
                 "[[trigger]]\ntopic = \"air/state\"\nfield = \"co2_ppm\"\nabove = 1200\nfor = \"5m\"\n\
                  [[while]]\ntopic = \"voice/state\"\nfield = \"state\"\nequals = \"resting\""
             ),
-            "When the air is stuffy, for 5 min or more"
+            "When CO₂ is over 1200 ppm, for 5 min or more"
         );
         assert_eq!(
             of(
@@ -293,6 +517,83 @@ mod tests {
             "When somebody gets up and leaves the desk between 17:00 and 18:30 on mon, tue, wed, thu, fri"
         );
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// What a public skill may start by is told as the facts tell it, and never by a topic's name.
+    #[test]
+    fn a_pat_a_laugh_and_dust_are_told_as_the_facts_tell_them() {
+        let is = |field: &str, value: Value| Test::Equals(field.into(), value);
+        let not = |field: &str, value: Value| Test::NotEquals(field.into(), value);
+        for (topic, test, told) in [
+            (
+                "controls/pet",
+                is("ended", false.into()),
+                "somebody pats your head",
+            ),
+            (
+                "controls/pet",
+                Test::Above("swaps".into(), 3.0),
+                "somebody pats your head",
+            ),
+            (
+                "controls/touch",
+                is("source", "head".into()),
+                "somebody touches your head",
+            ),
+            (
+                "controls/touch",
+                is("gesture", "tap".into()),
+                "somebody touches you",
+            ),
+            (
+                "controls/gesture",
+                is("gesture", "double_tap".into()),
+                "somebody presses the button on your base",
+            ),
+            (
+                "name/heard",
+                Test::Above("score".into(), 0.9),
+                "somebody says your name",
+            ),
+            (
+                "ears/classes",
+                Test::Above("scores.laughter".into(), 0.5),
+                "somebody laughs",
+            ),
+            (
+                "ears/classes",
+                Test::Below("scores.music".into(), 0.2),
+                "no music plays",
+            ),
+            (
+                "air/state",
+                Test::Above("pm2_5".into(), 8.0),
+                "PM2.5 is over 8 µg/m³",
+            ),
+            (
+                "controls/pet",
+                is("ended", true.into()),
+                "somebody has just stopped patting your head",
+            ),
+            ("air/state", is("dust", "dusty".into()), "the air is dusty"),
+            (
+                "air/state",
+                Test::Below("co2_ppm".into(), 900.0),
+                "CO₂ is under 900 ppm",
+            ),
+            (
+                "room/presence",
+                not("someone", true.into()),
+                "nobody is at the desk",
+            ),
+            (
+                "room/presence",
+                Test::Above("nobody_s".into(), 60.0),
+                "nobody is at the desk, for 1 min or more",
+            ),
+        ] {
+            assert_eq!(holds(topic, &test), told, "{topic} {test:?}");
+        }
     }
 
     /// A lone time is a set time, on any combination of days, and then nobody picks its moment;

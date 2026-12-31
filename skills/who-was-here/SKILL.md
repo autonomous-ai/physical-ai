@@ -1,4 +1,6 @@
 ---
+group: While you're out
+position: 18
 name: who-was-here
 description: Call when someone asks whether anyone was at the lamp while they were away - "was anyone here while I was out?", "did someone come by?", "has anyone been at my desk?". The lamp answers from its record of the room over the last twelve hours, times only: when someone was there and for about how long. It cannot identify visitors. Only when asked.
 ---

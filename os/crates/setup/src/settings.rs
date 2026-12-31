@@ -6,7 +6,7 @@
 //! - answers `voice/set` (`pai_msgs::VoiceSetRequest`, contract 0.167), by
 //!   which `pai-act` has a setting changed that a person asked for:
 //!   `watching_desk`, the lamp's yes to look at the people here, and the
-//!   pace, `language` and `voice` it speaks in, by the change helper's own
+//!   pace, `language` and `voice` it speaks in, and its quiet night, by the change helper's own
 //!   steps ([`crate::change`]), said on the bus as the helper says them.
 //!
 //! An answer goes out once the setting is kept.
@@ -48,6 +48,7 @@ pub fn run(bus: &Bus, config: &Config, by_default: bool) -> io::Result<()> {
     )?;
     let keep = |name: &str, value: &str| match name {
         pai_msgs::WATCHING_DESK => watch(&config.consent, by_default, value == "on"),
+        pai_msgs::QUIET_AT_NIGHT => night(config, value),
         _ => speak(bus, config, name, value),
     };
     // `pai-health` misses it: without the yeses the lamp looks at nobody.
@@ -149,7 +150,7 @@ fn watch(folder: &Path, by_default: bool, on: bool) -> Kept {
         },
         // Keep the facts available for questions about pictures, even on a repeat.
         // The eyes still give their own disclosure before the camera opens.
-        note: on.then(|| VoiceSetReply::DESK_NOTE.to_owned()),
+        note: Some(VoiceSetReply::desk_note(on).to_owned()),
     })
 }
 
@@ -159,11 +160,7 @@ fn pace(language: &Path, own: Option<&str>, value: &str) -> Kept {
         return Err("this_voice_cannot_change_speed");
     }
     let path = language.with_file_name(pai_msgs::SPEECH_SPEED_FILE);
-    // Nothing kept is the voice's own pace.
-    let kept = std::fs::read_to_string(&path).unwrap_or_default();
-    let was = (pai_msgs::SPEECH_SPEEDS.into_iter())
-        .find(|speed| *speed == kept.trim())
-        .unwrap_or("normal");
+    let was = crate::voice_topic::speed(language);
     change::keep_line(&path, Some(value)).map_err(|_| "not_kept")?;
     let changed = was != value;
     Ok(VoiceSetReply {
@@ -174,13 +171,30 @@ fn pace(language: &Path, own: Option<&str>, value: &str) -> Kept {
     })
 }
 
+/// The owner's quiet hours, asked for at the lamp: kept as the app's own change is, for each part to read.
+fn night(config: &Config, value: &str) -> Kept {
+    let was = pai_local_time::quiet_setting_in(&config.quiet_hours);
+    let was = was.map(|set| set.map_or_else(|| "off".to_owned(), |window| window.setting()));
+    let (_, done) = change::answer(&json!({"quiet_hours": value}).to_string(), config, true);
+    let done = done.ok_or("not_kept")?;
+    eprintln!("pai-setup: settings: {}", done.said);
+    Ok(VoiceSetReply {
+        value: value.to_owned(),
+        changed: was.as_deref() != Some(value),
+        was,
+        note: None,
+    })
+}
+
 /// The language or the voice a person asked for (`name`), kept and said as
 /// the app's own change is.
 fn speak(bus: &Bus, config: &Config, name: &str, value: &str) -> Kept {
     let keys = Path::new(crate::keys::FOLDER);
     let voice = crate::voice_topic::read(&config.language, keys);
     if name == pai_msgs::SPEECH_SPEED {
-        return pace(&config.language, voice.own.as_deref(), value);
+        let reply = pace(&config.language, voice.own.as_deref(), value)?;
+        crate::voice_topic::publish(bus, &config.language, keys).map_err(|_| "not_confirmed")?;
+        return Ok(reply);
     }
     let now = if name == pai_msgs::VOICE {
         // One of the lamp's own voices would be kept and never heard.

@@ -161,9 +161,8 @@ pub const WIFI_RECOVERING: &str = "I can't reach my Wi-Fi, so I've opened setup.
 
 pub const SIGNED_OUT: &str = "I've been signed out. Please set me up again in the app.";
 
-/// The prepare-unplug skill's `[unplug]` lines (`skills/prepare-unplug`,
-/// pai-skills' `UnplugLines::built_in`): sent as exact words (#5777), so
-/// kept here to be said in the owner's language (#5777's P3).
+/// The body's fold lines (pai-skills' `UnplugLines::built_in`) are sent as exact words (#5777),
+/// so they are kept here to be said in the owner's language (#5777's P3).
 pub const UNPLUG_READY: &str = "My arm is folded. You can unplug me now.";
 pub const UNPLUG_FAILED: &str =
     "I could not confirm a safe folded position. Please do not unplug yet.";

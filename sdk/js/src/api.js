@@ -20,7 +20,7 @@ export const topics = Object.freeze({
   act_now: new Topic("act/now"),
   /** How one of the lamp's own acts goes, by the part that does it: `id`, `status` (`waits` from `pai-act` alone, `started`, `done`, `failed`, `stopped`), `kind` (`speech`, `move`, `light`, `timer`, `se`… */
   act_progress: new Topic("act/progress"),
-  /** What became of each `act/request`, from `pai-act` alone (`WRITERS`: `pai-act.service` as `pai`): `id`, `cause` (or none), `from`, `kind`, `turn` (`given`, `follows`, `waits` or `passed`), `why` (a… */
+  /** What became of each `act/request`, from `pai-act` alone (`WRITERS`: `pai-act.service` as `pai`): `id`, `cause` (or none), `asked_by` (who asked for it, where a person did), `from`, `kind`, `turn` (… */
   act_turns: new Topic("act/turns"),
   /** Optional v2 capability and closed-prefix counters for one observation publisher boot, including loss, rejection, unknown source intervals and the quiet tail. */
   actions_coverage: new Topic("actions/coverage"),
@@ -196,6 +196,8 @@ export const topics = Object.freeze({
   light_request: new Topic("light/request"),
   /** What the ring shows at rest, as `pai-light` settled it (light.md): `person`, the person's own light, with `person_at_ms`, when they asked for it (both absent while nobody has asked since the lamp s… */
   light_show: new Topic("light/show"),
+  /** What the ring shows over the light, told by the program that draws once the ring took the frame: `what`, the reason, by whoever chose to show it; `since_us`; `looks`, how it was drawn; and `of`, th… */
+  light_sign: new Topic("light/sign"),
   /** The ring's base setting, the light as it was set (by voice, the app, `actions/call`); a program's `pai.light()` doesn't show here, only in `light/drawn`. */
   light_state: new Topic("light/state"),
   /** `Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light. */
@@ -208,7 +210,7 @@ export const topics = Object.freeze({
   memory_forget_calls: new Topic("memory/forget_calls"),
   /** Memory has forgotten everything it kept under a person, asked by the app or by voice: the person's id only, or none for every person (memory.md). */
   memory_forgot: new Topic("memory/forgot"),
-  /** Memory was asked to forget one thing (`forget_about`) and is done, found or not (contract 0.108): `{}`, never what it was about. */
+  /** Memory was asked to forget one thing (`forget_about`) and is done, found or not (0.108, 0.493). */
   memory_forgot_one: new Topic("memory/forgot_one"),
   /** How often each of memory's pages was written since memory started (contract 0.115): `run`, `pages` (`person`, `yesterday`, `today`, `place`, `self`, `learned`, `moments`, and `asked`, what was aske… */
   memory_pages: new Topic("memory/pages"),
@@ -222,13 +224,13 @@ export const topics = Object.freeze({
   mic2_audio: new Topic("mic2/audio"),
   /** Microphone 2 at the same moment as `mic2/audio`, block for block, cleaned so that a person who speaks while the lamp does is kept. */
   mic2_over_voice: new Topic("mic2/over_voice"),
-  /** Legacy audio topic. */
+  /** Microphone 2 of a lamp put to sleep, from `pai-sound` to `pai-name` alone, for its name (0.521). */
   mic2_sleep_audio: new Topic("mic2/sleep_audio"),
   /** What the mind decided: `id`, `cause` (`line`, `moment`, `repair`), `cause_id`, `also` (the ids of the earlier lines it answers, absent when there is none, 0.117), all its `acts`, however many (`act`… */
   mind_decision: new Topic("mind/decision"),
-  /** `taken` (at most 32, only ids asked, `check_answers`), `said` (never of nothing taken), `why` (a short code, only when nothing was said) and `say` (the `voice/say` ask that carries the first words;… */
+  /** `taken` (the talk's id or none, `check_answers`), `said` (never of nothing taken), `why` (a short code, only when nothing was said) and `say` (the `voice/say` ask that carries the first words; with… */
   mind_moment_reply: new Topic("mind/moment/reply"),
-  /** The ask `mind/moment` (stem `pai_msgs/MindMoment`), from `pai-choice`: 1 to 32 `impulses` by id, `opening`, `deadline_ms`, and a step's `talk` (`MindTalk`: `id`, `what` 1 to 480 bytes, a step's own… */
+  /** The ask `mind/moment` (stem `pai_msgs/MindMoment`), from `pai-act`: a step's `talk` (`MindTalk`: `id`, `what` 1 to 480 bytes, a step's own bound, `answers` a line or none; contract 0.33; `args`, it… */
   mind_moment_request: new Topic("mind/moment/request"),
   /** Something like the lamp's name was heard in what its microphone hears (contract 0.342): `hearing`, which one it is, `score`, how sure `pai-name` is, from 0 to 1, how many milliseconds before this w… */
   name_heard: new Topic("name/heard"),
@@ -282,7 +284,7 @@ export const topics = Object.freeze({
   services_linked_request: new Topic("services/linked/request"),
   /** The owner's language as setup keeps it (`{language: "en" \\| "vi" \\| "ja" \\| "zh" \\| "ko" \\| "fr" \\| "da" \\| "es" \\| null}`), published kept by `pai-setup` at each start of the lamp (`pai-se`… */
   setup_language: new Topic("setup/language"),
-  /** What a new lamp has met since it was set up (`{began_ms?, ended_ms?, seen_ms?, face_ms?, petted_ms?, called_ms?, updating}`, contract 0.212): each the time it came true, and whether the first updat… */
+  /** What a new lamp has met since it was set up (`{began_ms?, ended_ms?, greeted_ms?, seen_ms?, face_ms?, petted_ms?, called_ms?, updating}`, contract 0.212): each the time it came true, and whether th… */
   setup_meeting: new Topic("setup/meeting"),
   /** The voice the lamp speaks in (`{voice: "Brian" \\| null, own?: "HeyGen"}`): the one chosen, else the language's; `own` names the service when it is the person's own, with `voice` null where the ser… */
   setup_voice: new Topic("setup/voice"),
@@ -374,7 +376,7 @@ export const topics = Object.freeze({
   voice_set_request: new Topic("voice/set/request"),
   /** Optional committed playout interval belonging to one matching audio generation */
   voice_sound: new Topic("voice/sound"),
-  /** Resting, listening, thinking or speaking, and `remark` while the words that sound answer nobody */
+  /** Resting, listening, thinking or speaking, `remark` while the words that sound answer nobody */
   voice_state: new Topic("voice/state"),
   /** A speech-to-text model opened or closed under the speech split, by `pai-voice`, for one line: `model` (`nova`, `parakeet`), `open`, `why` (`line`, `reread`), `request` (the voice's number for the l… */
   voice_stt: new Topic("voice/stt"),

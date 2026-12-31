@@ -74,6 +74,7 @@ fn world(holds: &[&str], here: Option<bool>) -> pai_msgs::WorldView {
         someone,
         since_us: 1,
         nobody_since_us: None,
+        unwatched: false,
         heard_us: None,
         felt_us: None,
         unseen_since_us: None,
@@ -607,20 +608,25 @@ mod sleep_name {
         const STEP_US: u64 = 50_000;
         let mut lamp = SleepingService::new();
         let mut breathes = |feels: Option<&str>| {
-            if let Some(kind) = feels {
-                let bus = lamp.bus.clone();
-                let answer = asked_to_feel(&bus, json!({"kind": kind}), || {
-                    lamp.step_by(STEP_US);
-                });
-                assert_eq!(answer["ok"], true, "{answer}");
-            }
+            // Named again as its breath is over.
+            let again = |lamp: &mut SleepingService, step: u32| {
+                if let Some(kind) = feels.filter(|_| step.is_multiple_of(104)) {
+                    let bus = lamp.bus.clone();
+                    let answer = asked_to_feel(&bus, json!({"kind": kind}), || {
+                        lamp.step_by(STEP_US);
+                    });
+                    assert_eq!(answer["ok"], true, "{answer}");
+                }
+            };
             // In, past the layer's blend and the breath's catch-up, and the feeling's own move.
-            for _ in 0..600 {
+            for step in 0..600 {
+                again(&mut lamp, step);
                 lamp.step_by(STEP_US);
             }
             let (mut in_full, mut out_full) = ((0.0, 0), (0.0, 0));
             let mut pace = 0.0;
-            for _ in 0..600 {
+            for step in 0..600 {
+                again(&mut lamp, 600 + step);
                 let output = lamp.step_by(STEP_US);
                 let breath = output.state.mood.unwrap().breath;
                 pace = breath.pace;
@@ -1231,7 +1237,15 @@ fn a_closed_switch_reads_from_the_last_word_of_the_gate() {
         (false, None, true),
     ]) {
         let why = why.map(str::to_owned);
-        out.publish_json(at, &GateSenses { open, why }).unwrap();
+        out.publish_json(
+            at,
+            &GateSenses {
+                open,
+                why,
+                name: false,
+            },
+        )
+        .unwrap();
         assert_eq!(runtime::privacy_muted_in(latest()), closed, "{at}");
     }
     // Closed, and nothing said since for longer than it lasts: still closed.
@@ -1246,6 +1260,7 @@ fn slide(closed: bool) -> GateSenses {
     GateSenses {
         open: !closed,
         why: closed.then(|| "slide".to_owned()),
+        name: false,
     }
 }
 
@@ -1271,7 +1286,7 @@ mod feeling_light {
     use pai_bus::{Publisher, Subscriber};
     use pai_expression::{feeling, glow, notice};
     use pai_msgs::ActLibrary;
-    use pai_msgs::{ActFrom, ActNow, ActRequest, ActionKind, FeltKind, WorldState};
+    use pai_msgs::{ActFrom, ActNow, ActRequest, ActionKind, FeltKind, VoiceState, WorldState};
     use serde_json::{Value, json};
     use std::time::Duration;
 
@@ -1285,11 +1300,16 @@ mod feeling_light {
         bus: Bus,
         voice: Publisher,
         joints: Publisher,
+        joints_say: bool,
         world: Publisher,
         asks: Subscriber,
         wall_ms: Arc<AtomicU64>,
         now_us: u64,
         state: Voice,
+        /// Whether it stands still in the middle of its words.
+        still: bool,
+        /// Whether what someone says is for the lamp, as far as it was heard.
+        called: bool,
         /// The moves it asked for.
         acts: Vec<ActRequest>,
         /// The person's own light, as the world says it.
@@ -1304,6 +1324,13 @@ mod feeling_light {
         world_says: bool,
         /// Whether the voice still says where it is.
         voice_says: bool,
+        /// Work that waits for a person's answer, and a look on the web, as the world has them.
+        waits: bool,
+        looks: bool,
+        /// The ask that tells what the look brought is there.
+        tells: bool,
+        /// Its `voice/state`, which goes with its timing.
+        voice_state: Publisher,
         /// What `pai-act` says has the head; none, and it says nothing.
         turns: Option<ActNow>,
         library: Publisher,
@@ -1321,6 +1348,9 @@ mod feeling_light {
         /// The ring's lifts for a person (`notice.rs`).
         lifts: usize,
         head: Option<&'static str>,
+        /// What it said it feels.
+        felt: Option<FeltKind>,
+        body_requested: bool,
         /// Listening, it knows of nobody who talks.
         no_line: bool,
     }
@@ -1364,6 +1394,8 @@ mod feeling_light {
                 library: publisher(ActLibrary::TOPIC, ActLibrary::declaration(), "act"),
                 there: Some(own_library()),
                 voice: publisher(VoiceTiming::TOPIC, VoiceTiming::declaration(), "voice"),
+                voice_state: publisher(VoiceState::TOPIC, VoiceState::declaration(), "voice"),
+                joints_say: true,
                 joints: publisher(JointState::TOPIC, JointState::declaration(), "body"),
                 world: world_from(&bus, WorldState::SOURCE),
                 asks: bus
@@ -1376,11 +1408,16 @@ mod feeling_light {
                 bus,
                 wall_ms,
                 state: Voice::Resting,
+                still: false,
+                called: false,
                 holds: Vec::new(),
                 here: None,
                 line_since: None,
                 world_says: true,
                 voice_says: true,
+                waits: false,
+                looks: false,
+                tells: false,
                 turns: Some(ActNow::default()),
                 _root: root,
             }
@@ -1404,8 +1441,29 @@ mod feeling_light {
                         }))
                         .unwrap()
                     }),
+                    looking: (self.looks)
+                        .then(|| {
+                            let mut look = json!({"line": "l-0", "since_us": 1});
+                            if self.tells {
+                                look["ask"] = json!("found-1");
+                            }
+                            serde_json::from_value(look).unwrap()
+                        })
+                        .into_iter()
+                        .collect(),
+                    verdict: (self.looks || self.called).then(|| {
+                        let line = if self.called { "l1" } else { "l-0" };
+                        serde_json::from_value(json!({"line": line, "waited_ms": 0, "at_us": 1,
+                            "called": {"open": true, "why": "name"}}))
+                        .unwrap()
+                    }),
                     ..Default::default()
                 });
+                if self.waits {
+                    let work = json!({"doing": [], "tasks": [{"id": 7, "status": "started",
+                        "line_us": 5, "waits_for": "person", "asks": 1}]});
+                    view.lamp = Some(serde_json::from_value(work).unwrap());
+                }
                 self.world.publish_json(self.now_us, &view).unwrap();
             }
             let mut timing = voice(self.now_us);
@@ -1415,6 +1473,11 @@ mod feeling_light {
             timing.accepting_input = self.line_since.is_some();
             if self.voice_says {
                 self.voice.publish_json(self.now_us, &timing).unwrap();
+                let mut state = json!({"state": self.state});
+                if self.still {
+                    state["holds"] = json!(true);
+                }
+                self.voice_state.publish_json(self.now_us, &state).unwrap();
             }
             let joints = JointState {
                 name: ["base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"]
@@ -1425,7 +1488,9 @@ mod feeling_light {
                 effort: vec![0.; 5],
                 commanded: vec![0.; 5],
             };
-            self.joints.publish_json(self.now_us, &joints).unwrap();
+            if self.joints_say {
+                self.joints.publish_json(self.now_us, &joints).unwrap();
+            }
             if let Some(turns) = &self.turns {
                 self.now.publish_json(self.now_us, turns).unwrap();
             }
@@ -1445,7 +1510,9 @@ mod feeling_light {
                 ask.check().unwrap();
                 if matches!(ask.action.kind, ActionKind::Act | ActionKind::Body) {
                     self.acts.push(ask);
-                } else if ask.cause.as_deref() == Some(notice::CAUSE) {
+                } else if [Some(notice::CAUSE), Some(ActRequest::WAITS)]
+                    .contains(&ask.cause.as_deref())
+                {
                     lifts += 1;
                 } else {
                     asks.push(ask);
@@ -1456,6 +1523,10 @@ mod feeling_light {
                 at_us: now,
                 asks,
                 lifts,
+                body_requested: output.body.is_some(),
+                felt: (output.state.mood.as_ref())
+                    .and_then(|mood| mood.felt.as_ref())
+                    .map(|felt| felt.kind),
                 head: names
                     .into_iter()
                     .find(|name| output.state.behaviours.iter().any(|said| said == name)),
@@ -1503,7 +1574,7 @@ mod feeling_light {
             let mut lamp = Lamp::new(NOON);
             assert!(asked(&lamp.run(2)).is_empty(), "nothing felt");
             let mut steps = lamp.feel(json!({"kind": kind}));
-            steps.extend(lamp.run(20));
+            steps.extend(lamp.run(3));
             let ring = steps.iter().position(|step| !step.asks.is_empty());
             assert!(ring.is_some(), "{kind:?}");
             assert_eq!(
@@ -1558,7 +1629,7 @@ mod feeling_light {
         assert!(acts(&mut lamp).is_empty(), "under its own words");
         lamp.state = Voice::Resting;
         lamp.holds = vec!["move"];
-        lamp.run(5);
+        lamp.run(2);
         assert!(acts(&mut lamp).is_empty(), "held");
         lamp.holds.clear();
         lamp.run(20);
@@ -1589,6 +1660,33 @@ mod feeling_light {
         assert!(lamp.acts.is_empty());
     }
 
+    /// Somebody begins a line into its words, and the voice stands still for them (`voice/state`, `holds`): so it was all 58
+    /// times that a line took a feeling in the middle of a reply (28 Dec, Brain Loop found it). It says on, 0.9 s later in the
+    /// middle, with what it felt. Where the line takes the word, that ends there.
+    #[test]
+    fn a_feeling_stays_while_the_voice_stands_still_for_somebody() {
+        for says_on in [true, false] {
+            let mut lamp = Lamp::new(NOON);
+            lamp.state = Voice::Speaking;
+            lamp.feel(json!({"id":"l-0","from":"talk","kind":"sad","strength":"small"}));
+            lamp.run(2);
+            (lamp.line_since, lamp.called) = (Some(lamp.now_us), true);
+            (lamp.state, lamp.still) = (Voice::Listening, true);
+            let still = lamp.run(12);
+            assert!(still.iter().all(|step| step.felt == Some(FeltKind::Sad)));
+            lamp.still = false;
+            lamp.state = if says_on {
+                Voice::Speaking
+            } else {
+                Voice::Thinking
+            };
+            let after = lamp.run(2);
+            let felt = says_on.then_some(FeltKind::Sad);
+            // One step may lie between the voice's word and what is felt.
+            assert!(after[1..].iter().all(|step| step.felt == felt), "{says_on}");
+        }
+    }
+
     /// On the lamp 4 of 71 feelings lost their move as `busy` (Pipeline, 25 Dec): asked beside another's
     /// move it is passed over, and it is asked once. So it comes as the head is free, if the feeling is
     /// still held then.
@@ -1609,7 +1707,7 @@ mod feeling_light {
             let mut lamp = Lamp::new(NOON);
             lamp.turns = kept.clone();
             lamp.feel(json!({"id": "t-1", "kind": "happy", "strength": "big"}));
-            lamp.run(20);
+            lamp.run(3);
             assert!(lamp.acts.is_empty(), "{kept:?}: {:?}", lamp.acts);
             lamp.turns = Some(ActNow::default());
             lamp.run(20);
@@ -1649,10 +1747,48 @@ mod feeling_light {
         }
     }
 
-    /// Whatever keeps the head from showing the feeling keeps the ring from
-    /// it, and so does the gate's hold on the lamp's own light.
     #[test]
-    fn the_ring_never_shows_a_feeling_the_head_may_not() {
+    fn the_ring_shows_a_feeling_without_joints_and_the_head_joins_when_they_return() {
+        let mut lamp = Lamp::new(NOON);
+        lamp.joints_say = false;
+        let mut alone = lamp.feels("happy");
+        alone.extend(lamp.run(2));
+        assert!(alone.iter().all(|step| !step.body_requested));
+        assert!(lamp.acts.is_empty());
+        let glow = asked(&alone);
+        let first = glow.first().expect("a light without a move");
+        assert_eq!(first.cause.as_deref(), Some(glow::CAUSE));
+        assert_eq!(first.action.what, "warm");
+        assert_eq!(first.action.args["level"], 4);
+        lamp.joints_say = true;
+        let together = lamp.run(2);
+        assert!(
+            together.iter().any(
+                |step| step.body_requested && step.head == Some(feeling::name(FeltKind::Happy))
+            )
+        );
+        let again = asked(&together);
+        assert!(!again.is_empty());
+        assert!(again.iter().all(|ask| ask.id == first.id));
+
+        lamp.feels("calm");
+        lamp.feels("happy");
+        lamp.joints_say = false;
+        lamp.run(1);
+        let stale = lamp.run(2);
+        // The internal posture eases out, but the arm gets no request.
+        assert!(stale.iter().all(|step| !step.body_requested));
+        assert!(!asked(&stale).is_empty());
+
+        // A loss of voice timing is still a stop, even on a tick that
+        // returns early, before the planner has computed a new glow.
+        lamp.voice_says = false;
+        lamp.run(1);
+        assert!(asked(&lamp.run(2)).is_empty());
+    }
+
+    #[test]
+    fn the_ring_respects_holds_pause_and_speech_with_or_without_joints() {
         type Kept = (&'static str, i32, fn(&mut Lamp));
         let kept: [Kept; 5] = [
             ("the gate holds own", NOON, |lamp| {
@@ -1672,15 +1808,18 @@ mod feeling_light {
             }),
         ];
         for (why, minute, keep) in kept {
-            let mut lamp = Lamp::new(minute);
-            keep(&mut lamp);
-            // The pause is looked at once a second of the host's own time.
-            if why == "paused" {
-                std::thread::sleep(Duration::from_millis(1_100));
+            for joints in [true, false] {
+                let mut lamp = Lamp::new(minute);
+                lamp.joints_say = joints;
+                keep(&mut lamp);
+                // The pause is looked at once a second of the host's own time.
+                if why == "paused" {
+                    std::thread::sleep(Duration::from_millis(1_100));
+                }
+                lamp.run(1);
+                assert!(asked(&lamp.feels("happy")).is_empty(), "{why}");
+                assert!(asked(&lamp.run(5)).is_empty(), "{why}, joints={joints}");
             }
-            lamp.run(1);
-            assert!(asked(&lamp.feels("happy")).is_empty(), "{why}");
-            assert!(asked(&lamp.run(5)).is_empty(), "{why}");
         }
     }
 
@@ -1735,7 +1874,7 @@ mod feeling_light {
     #[test]
     fn a_hold_in_the_middle_ends_the_ring_with_the_head() {
         let mut lamp = Lamp::new(NOON);
-        lamp.feels("happy");
+        lamp.feels("sad");
         let steps = lamp.run(3);
         let glow = asked(&steps);
         let last = glow.last().expect("a glow");
@@ -1758,14 +1897,144 @@ mod feeling_light {
     #[test]
     fn a_feeling_goes_on_when_the_world_goes_quiet_and_ends_by_its_own_time() {
         let mut lamp = Lamp::new(NOON);
-        lamp.feels("happy");
-        assert!(!asked(&lamp.run(10)).is_empty(), "it is felt");
+        lamp.feels("sad");
+        assert!(!asked(&lamp.run(2)).is_empty(), "it is felt");
         lamp.world_says = false;
-        lamp.run(5);
-        let steps = lamp.run(5);
+        lamp.run(4);
+        let steps = lamp.run(2);
         assert!(!asked(&steps).is_empty() && steps.iter().all(|step| step.head.is_some()));
-        lamp.run(75);
-        assert!(asked(&lamp.run(3)).is_empty(), "nobody named it again");
+        lamp.run(4);
+        assert!(asked(&lamp.run(3)).is_empty(), "its breath is over");
+    }
+
+    /// Through the program: somebody speaks into what it says. Its voice stands still for them, and as it says on no new move and
+    /// no second light is asked for.
+    #[test]
+    fn a_feeling_goes_on_with_the_words_it_was_said_with() {
+        let listens = |lamp: &mut Lamp| {
+            (lamp.state, lamp.still) = (Voice::Listening, true);
+            lamp.line_since = Some(lamp.now_us);
+            lamp.run(2);
+            (lamp.still, lamp.line_since) = (false, None);
+        };
+        // A light somebody works by was lifted for it before the words: not once more as they go on, nor after them.
+        let mut lamp = Lamp::new(NOON);
+        lamp.own_light = Some(Light::new(true, "white", 4).unwrap());
+        lamp.run(1);
+        let mut steps = lamp.feel(json!({"id": "t-1", "kind": "happy"}));
+        steps.extend(lamp.run(1));
+        assert_eq!(asked(&steps).len(), 1);
+        lamp.state = Voice::Speaking;
+        lamp.run(2);
+        listens(&mut lamp);
+        lamp.state = Voice::Speaking;
+        let mut steps = lamp.run(2);
+        assert_eq!(steps.last().unwrap().felt, Some(FeltKind::Happy));
+        lamp.state = Voice::Resting;
+        steps.extend(lamp.run(3));
+        assert!(asked(&steps).is_empty());
+    }
+
+    /// Through the program: an act with a beat has the head, and the feeling's light is asked for with that beat, for as long as
+    /// the act goes on. Then the light is the feeling's own again, or over.
+    #[test]
+    fn the_ring_goes_in_the_beat_of_the_act() {
+        let act = |beat: Option<u32>| {
+            let beat = beat.map(|every| match every {
+                // As an older `pai-act` says it, and with when the head is high.
+                400 => json!({"every_ms": every, "since_us": 1}),
+                _ => json!({"every_ms": every, "since_us": 1, "high_us": 77}),
+            });
+            let mut held = json!({"id": "a-1", "from": "thought", "kind": "act", "what": "happy_wiggle", "since_us": 1});
+            if let Some(beat) = beat {
+                held["beat"] = beat;
+            }
+            let queue = json!({"now": held, "waiting": []});
+            serde_json::from_value::<ActNow>(
+                json!({"head": queue, "voice": {"now": null, "waiting": []},
+                "skills": {"now": null, "waiting": []}}),
+            )
+            .ok()
+        };
+        let beats = |steps: &[Step]| {
+            let of = |ask: &&ActRequest| {
+                ask.action
+                    .args
+                    .get("pattern")
+                    .map(|made| made["beat_ms"].clone())
+            };
+            asked(steps).iter().filter_map(of).collect::<Vec<_>>()
+        };
+        // Its own there-and-back; and a quick one's two to a beat.
+        for (every, told) in [(1_292, 1_292), (400, 800)] {
+            let mut lamp = Lamp::new(NOON);
+            lamp.run(1);
+            lamp.feel(json!({"id": "t-1", "kind": "happy"}));
+            assert!(beats(&lamp.run(1)).iter().all(Value::is_null), "no act yet");
+            lamp.turns = act(Some(every));
+            lamp.run(1);
+            let steps = lamp.run(8);
+            assert!(steps.iter().all(|step| step.felt == Some(FeltKind::Happy)));
+            let said = beats(&steps);
+            let high = asked(&steps)[0].action.args["pattern"]["high_us"].as_u64();
+            assert_eq!(high, (every != 400).then_some(77));
+            assert!(
+                said.len() >= 8 && said.iter().all(|beat| *beat == told),
+                "{said:?}"
+            );
+            lamp.turns = Some(ActNow::default());
+            lamp.run(1);
+            let after = lamp.run(3);
+            assert!(
+                after.iter().all(|step| step.felt.is_none()),
+                "it goes with the act"
+            );
+            assert!(asked(&after).is_empty());
+        }
+        // A sadness only breathes, at its own pace, and stays with the act all the same.
+        let mut lamp = Lamp::new(NOON);
+        lamp.turns = act(Some(1_760));
+        lamp.feel(json!({"id": "t-1", "kind": "sad"}));
+        let steps = lamp.run(12);
+        assert!(beats(&steps).iter().all(Value::is_null));
+        assert!(steps.last().unwrap().felt.is_some());
+        // One without a beat changes nothing.
+        let mut lamp = Lamp::new(NOON);
+        lamp.turns = act(None);
+        lamp.feel(json!({"id": "t-1", "kind": "happy"}));
+        assert!(beats(&lamp.run(3)).iter().all(Value::is_null));
+        assert!(lamp.run(6).last().unwrap().felt.is_none());
+    }
+
+    /// Through the program: work that waits for them is seen once, after the lamp's own words; and while it looks something
+    /// up for them the point goes round though its voice rests.
+    #[test]
+    fn the_ring_says_that_work_waits_and_that_it_is_still_looking() {
+        let lifts = |steps: &[Step]| steps.iter().map(|step| step.lifts).sum::<usize>();
+        let points = |steps: &[Step]| {
+            let point = |ask: &&ActRequest| ask.cause.as_deref() == Some(ActRequest::THINKS);
+            asked(steps).into_iter().filter(point).count()
+        };
+        let mut lamp = Lamp::new(NOON);
+        lamp.here = Some(true);
+        lamp.run(1);
+        (lamp.waits, lamp.state) = (true, Voice::Speaking);
+        assert_eq!(lifts(&lamp.run(3)), 0, "it still says what it asks them");
+        lamp.state = Voice::Resting;
+        assert_eq!(lifts(&lamp.run(20)), 1);
+        (lamp.waits, lamp.looks) = (false, true);
+        let steps = lamp.run(4);
+        assert!(points(&steps) >= 4, "{}", points(&steps));
+        lamp.tells = true;
+        assert!(points(&lamp.run(2)) > 0, "its telling waits for its turn");
+        lamp.state = Voice::Speaking;
+        lamp.run(1);
+        assert_eq!(points(&lamp.run(2)), 0, "it says what came");
+        // The mind lets go of the look a moment after the last word.
+        lamp.state = Voice::Resting;
+        assert_eq!(points(&lamp.run(1)), 0, "it is told");
+        lamp.looks = false;
+        assert_eq!(points(&lamp.run(2)), 0);
     }
 
     /// The world says its picture at a change and else once a second, and a

@@ -112,6 +112,8 @@ AS_SHIPPED = (
     ":!os/crates/update/tests/fixtures/21233/",
     ":!os/crates/update/tests/fixtures/agent-scripts-616f50c1ce/",
     ":!os/deploy/lamp-4ace/*.service", ":!os/deploy/lamp-52e6/*.service",
+    # The old voice's unit lies beside its crate since it left the product; the updater's test holds the very texts lamps have.
+    ":!os/crates/voice/pai-voice.service", ":!os/crates/update/tests/stable_writes.rs",
     *(f":!os/deploy/product/*.{kind}" for kind in ("service", "socket", "timer", "path", "slice", "target", "conf")),
 )
 

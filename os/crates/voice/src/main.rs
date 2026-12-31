@@ -359,6 +359,7 @@ fn run() -> Result<()> {
                     light_requests,
                     light_keep,
                     output_caps,
+                    signs: None,
                 },
             )?;
         }

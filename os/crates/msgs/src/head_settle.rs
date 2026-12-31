@@ -188,6 +188,64 @@ pub fn aim(joints: &JointState) -> Option<[f64; 2]> {
     ])
 }
 
+/// Where each joint stood, in radians: where the camera was and where it pointed. Two poses may have one
+/// [`aim`] and show different things, as the arm carries the head up without turning it.
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Pose {
+    pub base_yaw: f64,
+    pub shoulder: f64,
+    pub elbow: f64,
+    pub head_roll: f64,
+    pub head_pitch: f64,
+}
+
+impl Pose {
+    /// `None` when the reading doesn't place every joint.
+    pub fn of(joints: &JointState) -> Option<Self> {
+        let of = |name: &str| {
+            let index = joints.name.iter().position(|joint| joint == name)?;
+            joints.position.get(index).copied()
+        };
+        let pose = Self {
+            base_yaw: of("base_yaw")?,
+            shoulder: of("shoulder")?,
+            elbow: of("elbow")?,
+            head_roll: of("head_roll")?,
+            head_pitch: of("head_pitch")?,
+        };
+        pose.check().then_some(pose)
+    }
+
+    pub fn check(&self) -> bool {
+        [
+            self.base_yaw,
+            self.shoulder,
+            self.elbow,
+            self.head_roll,
+            self.head_pitch,
+        ]
+        .iter()
+        .all(|at| at.is_finite())
+    }
+
+    /// The most the way from here to `now` moves a still thing in the picture, as a share of its width or
+    /// height: by the turn of the aim, or by any one joint alone, which carries the camera elsewhere though the
+    /// others turn its aim back.
+    pub fn moved(&self, now: &Self) -> f32 {
+        let aim = |pose: &Self| [pose.base_yaw, pose.head_pitch + pose.shoulder - pose.elbow];
+        let alone = [
+            (self.shoulder, now.shoulder),
+            (self.elbow, now.elbow),
+            (self.head_roll, now.head_roll),
+            (self.head_pitch, now.head_pitch),
+        ]
+        .map(|(was, now)| picture_moved([0.0, was], [0.0, now])[1]);
+        (picture_moved(aim(self), aim(now)).into_iter())
+            .chain(alone)
+            .fold(0.0, |most, moved| most.max(moved.abs()))
+    }
+}
+
 /// How far a turn of the aim from `was` to `now` moves a still thing in the
 /// product camera's picture, as shares of its width and height: the other
 /// way.

@@ -50,6 +50,19 @@ pub const POSTURES: [Posture; 4] = [
     },
 ];
 
+/// What of a joint's way down in its posture a move's `offset` of that joint takes over, in counts, as `down` is signed.
+///
+/// A move is drawn on a standing lamp. Where it goes the way the posture has gone already, it goes from the stand and not from
+/// the seat: the joint is as far down as the further of the two asks, never at their sum. `laugh` begun in a low seat threw
+/// the lamp 22 mm back where it is drawn to 16 (a lamp, 27 Dec). The other way they add, and the posture goes by its own time.
+pub fn taken_over(down: f32, offset: f32) -> f32 {
+    if down * offset > 0.0 {
+        down.signum() * down.abs().min(offset.abs())
+    } else {
+        0.0
+    }
+}
+
 /// The lamp's posture as it settles into it, sits in it and leaves it.
 #[derive(Clone, Copy, Debug)]
 pub struct Rest {
@@ -61,6 +74,8 @@ pub struct Rest {
     /// Another posture was asked for ([`Self::leave`]), and it isn't wholly
     /// out of this one yet.
     leaving: bool,
+    /// Somebody asked for a height and it stands there now: it settles into the tallest posture next.
+    stood_as_asked: bool,
 }
 
 impl Rest {
@@ -70,6 +85,7 @@ impl Rest {
             posture: 0,
             come: Come::default(),
             leaving: false,
+            stood_as_asked: false,
         }
     }
 
@@ -78,6 +94,13 @@ impl Rest {
     /// of it, it does so once that is over.
     pub fn leave(&mut self) {
         self.leaving = !self.come.is_out();
+    }
+
+    /// It stands at a height somebody asked for (`stand` is over). It settles into the tallest posture
+    /// next: in a lower one, asked to stand up tall, it would sink again by itself.
+    pub fn stood_as_asked(&mut self) {
+        self.stood_as_asked = true;
+        self.leave();
     }
 
     /// `step` seconds on. `energy` is the lamp's own, 0 to 1, while nothing
@@ -90,7 +113,11 @@ impl Rest {
             return;
         };
         if self.come.is_out() {
-            self.posture = self.another(energy);
+            self.posture = match std::mem::take(&mut self.stood_as_asked) {
+                // The tallest is the first of them.
+                true => 0,
+                false => self.another(energy),
+            };
         }
         // Settling is slower than reacting: twice as slow.
         self.come.step(step / (2.0 * EASE_SECONDS));
@@ -123,6 +150,7 @@ impl Rest {
     pub fn forget(&mut self) {
         self.come = Come::default();
         self.leaving = false;
+        self.stood_as_asked = false;
     }
 
     /// The posture it is in, once it has settled.
@@ -207,6 +235,23 @@ mod tests {
         assert_eq!(rest.down(), [0.0; 2], "it stands as asked");
     }
 
+    /// The further of the two where they go the same way, their sum where they don't, and no step between the cases.
+    #[test]
+    fn a_move_goes_from_the_stand_where_the_posture_has_gone_its_way() {
+        let at = |down: f32, offset: f32| down + offset - taken_over(down, offset);
+        assert_eq!(at(-130.0, -250.0), -250.0, "drawn further than it sits");
+        assert_eq!(at(-130.0, -40.0), -130.0, "it sits further already");
+        assert_eq!(at(-130.0, 90.0), -40.0);
+        assert_eq!(at(130.0, 250.0), 250.0, "a joint mounted the other way");
+        assert_eq!((at(0.0, -40.0), at(-130.0, 0.0)), (-40.0, -130.0));
+        let mut last = at(-130.0, 200.0);
+        for offset in (-300..200).rev() {
+            let now = at(-130.0, offset as f32);
+            assert!((last - now).abs() <= 1.0, "at {offset}");
+            last = now;
+        }
+    }
+
     #[test]
     fn it_stays_in_a_posture_until_something_takes_it_out_and_then_takes_another() {
         let mut rest = Rest::new(7);
@@ -245,6 +290,26 @@ mod tests {
         let now = settle(&mut rest, 0.5);
         settle(&mut rest, 0.5);
         assert_eq!(rest.posture(), Some(now));
+    }
+
+    #[test]
+    fn stood_up_as_asked_it_settles_tall_and_takes_another_posture_once_something_took_it_out() {
+        let mut rest = Rest::new(11);
+        for _ in 0..50 {
+            settle(&mut rest, 0.0);
+            rest.stood_as_asked();
+            assert_eq!(settle(&mut rest, 0.0), "upright", "tired, it sank again");
+            // Asked again while it stands so, it stays so.
+            rest.stood_as_asked();
+            assert_eq!(settle(&mut rest, 0.0), "upright");
+            leave(&mut rest);
+            assert_ne!(settle(&mut rest, 0.0), "upright", "it was asked once");
+        }
+        // Asked while a feeling has it out of its posture: tall once that is over.
+        leave(&mut rest);
+        rest.stood_as_asked();
+        leave(&mut rest);
+        assert_eq!(settle(&mut rest, 0.0), "upright");
     }
 
     #[test]
@@ -318,6 +383,7 @@ mod tests {
                 posture: index,
                 come: Come::WHOLE,
                 leaving: false,
+                stood_as_asked: false,
             };
             let mut breath = Breath::default();
             for step in 0..500 {
@@ -342,6 +408,10 @@ mod tests {
                                 pose[3..].iter_mut().zip(FOLDED).zip(down)
                             {
                                 *count += (folded - *count) * (down + sunk);
+                            }
+                            for joint in 3..5 {
+                                let offset = f32::from(clip.frames[frame][joint]);
+                                pose[joint] -= taken_over(pose[joint] - STAND[joint], offset);
                             }
                             pose
                         });

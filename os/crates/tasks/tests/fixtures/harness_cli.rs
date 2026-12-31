@@ -40,7 +40,11 @@ pub fn main() -> io::Result<()> {
             home.join("descendant.pid"),
             std::process::id().to_string().as_bytes(),
         )?;
-        thread::sleep(Duration::from_secs(5));
+        if let Ok(release) = fs::File::open(home.join("pipe.release")) {
+            release.lock()?;
+        } else {
+            thread::sleep(Duration::from_secs(5));
+        }
         private_write(home.join("descendant.finished"), b"")?;
         return Ok(());
     }
@@ -123,7 +127,13 @@ pub fn main() -> io::Result<()> {
                 Stdio::inherit()
             }
         };
-        let _descendant = Command::new(env::current_exe()?)
+        let mut holder = Command::new(env::current_exe()?);
+        if step["outside_group"] == true {
+            // Model another command inheriting the pipes while it spawns.
+            use std::os::unix::process::CommandExt;
+            holder.process_group(0);
+        }
+        let _descendant = holder
             .arg("__hold")
             .stdin(Stdio::null())
             .stdout(output())

@@ -6,9 +6,9 @@
 //!
 //! - **Asked here,** before they are said, the last of it beside [`crate::guest`]'s question: the
 //!   model that words a remark and judges at once whether to say it says it.
-//! - **In small questions,** each with one thing to judge: what is it about, and which of its lines was about that
-//!   too; then, side by side, was that line about the thing it named, did anybody take it up since, and may
-//!   somebody there be hurt. All of it in one question found 82 of 100 and silenced a new face's greeting 4 times
+//! - **In small questions,** each with one thing to judge. May somebody be hurt? At the same time, what is it
+//!   about, and which line was about that too? Then, side by side, was that line about the thing it named,
+//!   and did anybody take it up since? All in one question found 82 of 100 and silenced a new face's greeting 4 times
 //!   in 5 (Bench M2). Asked for the same sentence, a bag with twenty questions in it was new each time. It names
 //!   the thing first: picking the number alone it missed every second one. And the line is held to that name: that
 //!   two lines are about the same thing it denied of two about one bag (#12992).
@@ -24,15 +24,20 @@
 //! - **What can be known isn't asked:** the lamp's own lines are those said while whoever is there now was there.
 //!   With none of them there is nothing it can have brought up, and nobody is asked. Nor whether it was taken
 //!   up, when nobody has said a word since.
-//! - **Only the repeat stays unsaid,** and the thinking is told why. Where somebody may be hurt it is asked as
-//!   often as the lamp likes.
+//! - **The very same words are the same thing,** whoever is asked. Which line it was isn't asked then, of any line of the
+//!   visit: held against its last line alone, one sentence in between was enough for a word-for-word repeat. One question
+//!   decides, whether anything since is a reason to say them once more: "Welcome back!" is right at nine and at two. It is
+//!   asked too where somebody may be hurt: a "yes" to that, of a bag, let every repeat out (#13006, 27 Dec).
+//! - **Only a known repeat is reported as one.** An unanswered last check keeps the remark quiet for
+//!   lack of an answer. Where somebody may be hurt it is asked as often as the lamp likes.
 use crate::for_me::quoted;
-use crate::model::{Ask, Piece};
+use crate::model::{A_WORD, Ask, Piece};
 use crate::{Mind, Own, Sayer, ago};
-use pai_msgs::{Happened, WorldHappened};
+use pai_msgs::WorldHappened;
 use serde::Deserialize;
 use serde_json::Value;
 use std::time::{Duration, Instant};
+use tokio::sync::{mpsc, oneshot};
 
 /// What is it about, and which of its lines was about that too, if any?
 const SAME: &str = include_str!("same_again.md");
@@ -42,6 +47,8 @@ const THING: &str = include_str!("same_thing.md");
 const CHANGED: &str = include_str!("has_changed.md");
 /// Did anybody take that one up since?
 const TAKEN: &str = include_str!("taken_up.md");
+/// Is there a reason to say the very same words once more?
+const SAME_WORDS: &str = include_str!("same_words.md");
 /// May somebody there be hurt?
 const HURT: &str = include_str!("may_be_hurt.md");
 
@@ -212,10 +219,99 @@ pub(crate) struct Before {
     world: Option<Value>,
 }
 
-/// What somebody has left open, and the lamp's lines as the questions have them.
+/// The earlier remark a new one is about, and what became of it, as it was judged ([`Mind::left_open`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct About {
+    /// The voice's ask that carried it.
+    pub ask: String,
+    /// Whether anybody took it up since, where that is known.
+    pub taken_up: Option<bool>,
+}
+
+/// What the final words of a remark are, beside the earlier one its wish was about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Words {
+    /// The same once more: they stay unsaid.
+    Again,
+    /// To be said: something has changed, or that one wasn't left open.
+    New,
+    /// Nobody could tell in time, and nothing says that they are news: they stay unsaid.
+    Unknown,
+    /// To be said, and about something else than the wish was.
+    Another,
+}
+
+/// A positive answer about danger clears both the repeat and conversation checks.
+#[derive(Debug)]
+pub(crate) struct Warning;
+
+/// Once we know which earlier line and have the draft, the last two
+/// questions can start even while the middle two are being answered.
+struct Comparison {
+    same: mpsc::Receiver<Piece>,
+    changed: mpsc::Receiver<Piece>,
+}
+
+/// Two independent reasons to check the final words of a remark.
 pub(crate) struct Open {
-    line: Own,
-    its: String,
+    /// The one it is about, open or not. For who hears of the decision: nothing here goes by it.
+    about: Option<About>,
+    /// The last complete line when nothing has been heard or happened since.
+    exact: Option<String>,
+    /// Nobody could tell whether it was said before or taken up, and it is no danger: it waits.
+    unknown: bool,
+    /// A subject judged left open, with the lines as the questions have them.
+    subject: Option<(Own, String, usize)>,
+    early: Option<Comparison>,
+    /// Somebody may be hurt: it is said, unless it said just that already.
+    pub(crate) danger: bool,
+    /// What it is held against.
+    before: Before,
+}
+
+impl Open {
+    /// The last time it said just these words. Somebody may have talked into them: it has brought that up all the same.
+    fn said_before(&self, words: &str) -> Option<&Own> {
+        let bare = bare(words);
+        let mut its = self.before.its.iter().rev();
+        its.find(|line| {
+            let whole = format!("{} {}", line.text, line.unheard);
+            !bare.is_empty() && self::bare(&whole) == bare
+        })
+    }
+
+    /// The earlier remark that one of these words is about.
+    pub(crate) fn about(&self, words: &str) -> Option<About> {
+        let same = self.said_before(words).and_then(|line| line.of.last());
+        let known = self
+            .about
+            .as_ref()
+            .filter(|about| same.is_none_or(|ask| *ask == about.ask));
+        known.cloned().or_else(|| {
+            same.map(|ask| About {
+                ask: ask.clone(),
+                taken_up: None,
+            })
+        })
+    }
+}
+
+/// What [`Mind::judged`] says of a wish, as [`Open`] has it.
+#[derive(Default)]
+struct Judged {
+    about: Option<About>,
+    exact: Option<String>,
+    unknown: bool,
+    subject: Option<(Own, String, usize)>,
+    early: Option<Comparison>,
+}
+
+/// Words as they sound: without how they are written.
+fn bare(words: &str) -> Vec<String> {
+    (words.split(|c: char| !c.is_alphanumeric()))
+        .filter(|word| !word.is_empty())
+        .map(str::to_lowercase)
+        .collect()
 }
 
 /// By the lamp's last lines, `own`, what it brought up by itself, `remarks`, and who `world` has there `now`.
@@ -280,16 +376,11 @@ impl Before {
         let happened = happened.and_then(|list| WorldHappened::deserialize(list).ok());
         let from_us = u64::try_from(since.as_micros())
             .map_or(0, |since| crate::clock::now_us().saturating_sub(since));
-        let entries = happened.map(|list| list.entries).unwrap_or_default();
-        let elsewhere = |line: &Happened| {
-            let first = line.heard.as_ref().and_then(|heard| heard.called);
-            let later = (entries.iter().rev())
-                .find(|entry| entry.judged.is_some() && entry.r#ref == line.r#ref)
-                .and_then(|entry| entry.judged);
-            later.or(first).is_some_and(|called| !called.open)
-        };
-        let mut heard = (entries.iter()).filter(|entry| entry.heard.is_some());
-        theirs || heard.any(|line| line.at_us > from_us && !elsewhere(line))
+        theirs
+            || happened.is_some_and(|list| {
+                let mut heard = (list.entries.iter()).filter(|entry| entry.heard.is_some());
+                heard.any(|line| line.at_us > from_us && list.to_the_lamp(line) != Some(false))
+            })
     }
 }
 
@@ -342,74 +433,263 @@ impl Mind {
         (remarks, together)
     }
 
-    /// The line of the lamp's own that they left open and that the thinking's `wish` brings up once more, known by
-    /// `until`: none for anything new, nor where somebody there may be hurt. With a question nobody answers there
-    /// is none either: nothing is lost to it.
+    /// The wish is known before the words are. Only a clear yes makes it a
+    /// warning, including when this is the lamp's first remark in the room.
+    pub(crate) async fn may_be_hurt(
+        &self,
+        lately: &str,
+        wish: &str,
+        until: Instant,
+    ) -> Result<Option<String>, Warning> {
+        let hurt = format!(
+            "Said:\n{}\nThe lamp is about to say: {}",
+            lately.trim(),
+            quoted(wish)
+        );
+        let answer = self.small_word(HURT, hurt, until).await;
+        if answer.as_deref() == Some("yes") {
+            eprintln!("pai-mind: somebody may be hurt, so the warning need not wait");
+            return Err(Warning);
+        }
+        Ok(answer)
+    }
+
+    /// Keep the last uninterrupted line even if no question about the wish is
+    /// answered. A clear indication that somebody may be hurt overrides both checks.
     pub(crate) async fn left_open(
         &self,
         before: Before,
+        draft: oneshot::Receiver<String>,
         wish: &str,
         until: Instant,
-    ) -> Option<Open> {
-        let its = numbered(&before.its);
-        let same = self.small_answer(SAME, same_of(&its, wish), until).await?;
-        let (thing, n) = which(&same)?;
-        let line = before.its.get(n.checked_sub(1)?)?;
-        let world = before.world.as_ref();
-        let since = self.lately_since(&before.own, &before.now, world, line.ago);
-        let next = before.right_after(line, &since);
-        let taken = async {
-            // Its own words are no answer to it.
-            if next.is_empty() && !before.said_since(line.ago) {
-                return Some("no".to_owned());
-            }
-            let said = format!("The lamp said, {}: {}", ago(line.ago), quoted(&line.text));
-            let taken = format!("{said}\nSaid since:\n{next}{}", since.trim());
-            self.small_word(TAKEN, taken, until).await
+    ) -> Open {
+        let (judged, danger) = match self.judged(&before, draft, wish, until).await {
+            Ok(judged) => (judged, false),
+            Err(Warning) => (Judged::default(), true),
         };
-        let hurt = format!(
-            "Said:\n{}\nThe lamp is about to say: {}",
-            before.lately,
-            quoted(wish)
-        );
-        let about = format!("The thing: {thing}\nThe lamp said: {}", quoted(&line.text));
-        let (taken, about, hurt) = tokio::join!(
-            taken,
-            self.small_word(THING, about, until),
-            self.small_word(HURT, hurt, until)
-        );
-        let no = |word: &Option<String>| word.as_deref() == Some("no");
-        let open = about.as_deref() == Some("yes") && no(&taken) && no(&hurt);
+        Open {
+            about: judged.about,
+            exact: judged.exact,
+            unknown: judged.unknown,
+            subject: judged.subject,
+            early: judged.early,
+            danger,
+            before,
+        }
+    }
+
+    /// What the wish alone tells, where nobody may be hurt.
+    async fn judged(
+        &self,
+        before: &Before,
+        draft: oneshot::Receiver<String>,
+        wish: &str,
+        until: Instant,
+    ) -> Result<Judged, Warning> {
+        let world = before.world.as_ref();
+        let exact = before.its.last().filter(|line| {
+            !line.cut
+                && !before.next.iter().any(|other| other.ago < line.ago)
+                && !before.said_since(line.ago)
+                && self
+                    .lately_since(&before.own, &before.now, world, line.ago, &[])
+                    .is_empty()
+        });
+        let mut check = Judged {
+            exact: exact.map(|line| line.text.clone()),
+            ..Judged::default()
+        };
+        let its = numbered(&before.its);
+        // Danger depends only on the wish and the room. Give it the whole
+        // first round even if the subject is unknown or never comes back.
+        let subject = async {
+            let Some(same) = self.small_answer(SAME, same_of(&its, wish), until).await else {
+                return Err(());
+            };
+            let named = which(&same)
+                .and_then(|(thing, n)| Some((thing, before.its.get(n.checked_sub(1)?)?)));
+            let Some((thing, line)) = named else {
+                // Without its words: a no, or an answer that names none of them, which reads as one.
+                let said = same.rsplit_once(':').and_then(|(_, word)| first(word));
+                eprintln!(
+                    "pai-mind: what it wishes to bring up is about none of the {} things it said to them: {}",
+                    before.its.len(),
+                    match said.as_deref() {
+                        Some("no") => "no",
+                        _ => "the answer names no line of them",
+                    }
+                );
+                return Ok(None);
+            };
+            let since = self.lately_since(&before.own, &before.now, world, line.ago, &[]);
+            let next = before.right_after(line, &since);
+            let silent = next.is_empty() && !before.said_since(line.ago);
+            let taken = async {
+                // Its own words are no answer to it.
+                if silent {
+                    return Some("no".to_owned());
+                }
+                let said = format!("The lamp said, {}: {}", ago(line.ago), quoted(&line.text));
+                let taken = format!("{said}\nSaid since:\n{next}{}", since.trim());
+                self.small_word(TAKEN, taken, until).await
+            };
+            let about = format!("The thing: {thing}\nThe lamp said: {}", quoted(&line.text));
+            let judged = async { tokio::join!(taken, self.small_word(THING, about, until)) };
+            tokio::pin!(judged);
+            let (taken, about) = tokio::select! {
+                biased;
+                ready = &mut judged => ready,
+                Ok(words) = draft => {
+                    if check.exact.as_ref() != Some(&words) {
+                        check.early = Some(self.compare(line, &its, &words));
+                    }
+                    judged.await
+                }
+            };
+            Ok(Some((line, taken, about)))
+        };
+        // On a clear yes, let the words through without waiting for the subject.
+        let danger = self.may_be_hurt(&before.lately, wish, until);
+        let (matched, hurt) = tokio::try_join!(async { Ok(subject.await) }, danger)?;
+        // A remark waits where nobody could tell, and a warning goes out. Without a word on "hurt?" it may be one, unless it
+        // is known to be said already and left open: the first warning of a thing always goes.
+        let waits = hurt.as_deref() == Some("no");
+        let (line, taken, about) = match matched {
+            Ok(Some(matched)) => matched,
+            Ok(None) => return Ok(check),
+            Err(()) => {
+                check.unknown = waits;
+                return Ok(check);
+            }
+        };
+        let is = |word: &Option<String>, what: &str| word.as_deref() == Some(what);
+        let open = is(&about, "yes") && is(&taken, "no");
+        let clear = is(&about, "no") || is(&taken, "yes");
+        check.unknown = waits && !open && !clear;
         eprintln!(
             "pai-mind: it wishes to bring up what it said {}: about the same thing: {about:?}, taken up since: {taken:?}, somebody may be hurt: {hurt:?}",
             ago(line.ago),
         );
-        let line = line.clone();
-        open.then_some(Open { line, its })
+        if about.as_deref() == Some("yes") {
+            check.about = line.of.last().map(|ask| About {
+                ask: ask.clone(),
+                taken_up: match taken.as_deref() {
+                    Some("yes") => Some(true),
+                    Some("no") => Some(false),
+                    _ => None,
+                },
+            });
+        }
+        check.subject = open.then(|| (line.clone(), its, before.its.len()));
+        Ok(check)
     }
 
-    /// Whether its own `words`, worded by now, bring up nothing but what was left `open`: they are about one of
-    /// its lines, and tell of no change since. Known by `until`, else they are said.
-    pub(crate) async fn nothing_new(&self, open: &Open, words: &str, until: Instant) -> bool {
-        let Open { line, its } = open;
+    fn compare(&self, line: &Own, its: &str, words: &str) -> Comparison {
         let changed = format!(
             "The lamp said, {}: {}\nIt is about to say: {}",
             ago(line.ago),
             quoted(&line.text),
             quoted(words)
         );
-        let (same, changed) = tokio::join!(
-            self.small_answer(SAME, same_of(its, words), until),
-            self.small_word(CHANGED, changed, until)
-        );
-        let same = same.as_deref().and_then(which).is_some();
-        let again = same && changed.as_deref() == Some("no");
+        Comparison {
+            same: self.small_ask(SAME, same_of(its, words)),
+            changed: self.small_ask(CHANGED, changed),
+        }
+    }
+
+    /// Use a comparison only when this subject was actually left open.
+    /// An exact repeat still needs no further question.
+    pub(crate) async fn words_are(&self, open: &mut Open, words: &str, by: Instant) -> Words {
+        if open.exact.as_deref() == Some(words) && !open.danger {
+            return Words::Again;
+        }
+        if let Some(line) = open.said_before(words) {
+            return self.once_more(open, line, words, by).await;
+        }
+        if open.danger {
+            return Words::New;
+        }
+        let Some((line, its, count)) = &open.subject else {
+            if open.unknown {
+                return Words::Unknown;
+            }
+            return Words::New;
+        };
+        let comparison = open
+            .early
+            .take()
+            .unwrap_or_else(|| self.compare(line, its, words));
+        let subject = async {
+            let same = Self::small_reply(comparison.same, by).await;
+            let answer = same.as_deref().and_then(|s| s.rsplit_once(':'));
+            let word = answer.and_then(|(_, word)| first(word));
+            if word.as_deref() == Some("no") {
+                return Err(Words::Another);
+            }
+            let n = word.and_then(|s| s.parse::<usize>().ok());
+            Ok(n.filter(|n| (1..=*count).contains(n)))
+        };
+        let change = async {
+            let answer = Self::small_reply(comparison.changed, by).await;
+            match answer.as_deref().and_then(first).as_deref() {
+                Some("yes") => Err(Words::New),
+                Some("no") => Ok(Some(())),
+                _ => Ok(None),
+            }
+        };
+        // Either piece of news ends the wait. A repeat needs both answers.
+        let are = match tokio::try_join!(biased; subject, change) {
+            Err(news) => news,
+            Ok((Some(_), Some(()))) => Words::Again,
+            _ => Words::Unknown,
+        };
         eprintln!(
-            "pai-mind: it has brought this up before, {}: its words are about that too: {same}, they tell of a change: {changed:?}: it is {}",
+            "pai-mind: it has brought this up before, {}: {}",
             ago(line.ago),
-            if again { "left unsaid" } else { "said" }
+            match are {
+                Words::Again => "its words are left unsaid",
+                Words::New => "its words are said",
+                Words::Another => "its words are about something else, and said",
+                Words::Unknown => "no conclusive answer about the final words, kept quiet",
+            }
         );
-        again
+        are
+    }
+
+    /// The very same words as `line`: said only for a reason since. Without an answer they wait, and a warning goes out.
+    async fn once_more(&self, open: &Open, line: &Own, words: &str, by: Instant) -> Words {
+        let before = &open.before;
+        let since = self.lately_since(
+            &before.own,
+            &before.now,
+            before.world.as_ref(),
+            line.ago,
+            &[],
+        );
+        let next = before.right_after(line, &since);
+        let since = match format!("{next}{}", since.trim()) {
+            none if none.is_empty() => "- nothing".to_owned(),
+            since => since,
+        };
+        let (when, words) = (ago(line.ago), quoted(words));
+        let cut = match line.cut {
+            true => format!(" They heard only {} of it.", quoted(&line.text)),
+            false => String::new(),
+        };
+        let asked = format!(
+            "The lamp said, {when}: {words}{cut}\nSince then:\n{since}\nIt is about to say again: {words}"
+        );
+        let reason = self.small_word(SAME_WORDS, asked, by).await;
+        let are = match reason.as_deref() {
+            Some("yes") => Words::New,
+            Some("no") => Words::Again,
+            _ if open.danger => Words::New,
+            _ => Words::Unknown,
+        };
+        eprintln!(
+            "pai-mind: it said just these words {when}: a reason to say them once more: {reason:?}, {are:?}"
+        );
+        are
     }
 
     /// The model's one word to a small question, or none by `until`.
@@ -419,8 +699,16 @@ impl Mind {
 
     /// The model's answer to a small question, or none by `until`.
     async fn small_answer(&self, question: &str, asked: String, until: Instant) -> Option<String> {
-        let ask = Ask::line(question.trim_end(), &asked, Vec::new());
-        let mut pieces = self.model.ask(ask);
+        Self::small_reply(self.small_ask(question, asked), until).await
+    }
+
+    fn small_ask(&self, question: &str, asked: String) -> mpsc::Receiver<Piece> {
+        let ask = Ask::line(question.trim_end(), &asked, Vec::new())
+            .of("a small one before its own words", A_WORD);
+        self.model.ask(ask)
+    }
+
+    async fn small_reply(mut pieces: mpsc::Receiver<Piece>, until: Instant) -> Option<String> {
         let whole = async {
             let mut text = String::new();
             while let Some(piece) = pieces.recv().await {
@@ -601,17 +889,19 @@ mod tests {
     #[test]
     fn words_for_somebody_else_take_nothing_up() {
         let now_us = crate::clock::now_us();
-        let since = |called: Value, judged: Option<Value>| {
+        let for_it = |called: &Value, stop: bool| json!(called["open"] == true || stop);
+        let told = |called: Value, judged: Option<Value>, stop: bool| {
             let mut entries = vec![
                 json!({"n": 1, "kind": "heard", "at_us": now_us, "since_us": now_us,
                 "ref": "l-1", "heard": {"words": "The blue folder.", "faced": false}}),
             ];
             if !called.is_null() {
+                entries[0]["to_the_lamp"] = for_it(&called, stop);
                 entries[0]["heard"]["called"] = called;
             }
             entries.extend(judged.map(|judged| {
                 json!({"n": 2, "kind": "judged", "at_us": now_us, "since_us": now_us,
-                    "ref": "l-1", "judged": judged})
+                    "ref": "l-1", "to_the_lamp": for_it(&judged, stop), "judged": judged})
             }));
             let before = Before {
                 its: Vec::new(),
@@ -626,7 +916,11 @@ mod tests {
             );
             before.said_since(Duration::from_secs(60))
         };
+        let since = |called, judged| told(called, judged, false);
         let (closed, open) = (json!({"open": false}), json!({"open": true, "why": "name"}));
+        // A stop is a word to it, though it opens nothing.
+        assert!(told(closed.clone(), None, true));
+        assert!(told(Value::Null, Some(closed.clone()), true));
         assert!(since(Value::Null, None), "not known yet");
         assert!(!since(closed.clone(), None));
         assert!(!since(Value::Null, Some(closed.clone())));

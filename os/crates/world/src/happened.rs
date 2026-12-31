@@ -5,8 +5,9 @@ use crate::speaker::SaidBy;
 use pai_msgs::memory_record::Withheld;
 use pai_msgs::{
     CallVerdict, Called, Happened, HappenedAct, HappenedCut, HappenedFace, HappenedLine,
-    HappenedSaid, HearingLine, MindDecision, OwnLine, ReadAgain, RobotOutcome, SaidLine, Went,
-    WorldEventKind, WorldHappened, WorldPicture,
+    HappenedSaid, HappenedSign, HearingLine, LightSign, MindDecision, OwnLine, ReadAgain,
+    RobotOutcome, SaidLine, SeenTurned, SignLooks, SignWhat, Went, WorldEventKind, WorldHappened,
+    WorldPerson, WorldPicture,
 };
 use std::collections::VecDeque;
 
@@ -21,15 +22,22 @@ struct Line {
     /// When it was over, once it was read.
     heard_us: Option<u64>,
     care: bool,
+    /// Whose voice it was, where the ears gave it a number.
+    voice: Option<u64>,
     /// `pai-call`'s settled word, and whether an entry has told it.
     called: Option<Called>,
     said_to: Option<pai_msgs::SaidTo>,
+    to_the_lamp: Option<bool>,
 }
 
 /// The list, and what came since it was last told.
 #[derive(Debug, Default)]
 pub(crate) struct List {
+    /// When the lamp's newest words were told, and those before: an announcement is told as it starts, and one cut before a
+    /// sound of it was never said.
+    said_us: [u64; 2],
     pub(crate) task_faces: std::collections::BTreeMap<String, u64>,
+    pub(crate) task_voices: std::collections::BTreeMap<String, u64>,
     n: u64,
     entries: VecDeque<Happened>,
     /// Read since [`Self::told`], not numbered yet: the topics are read one after another, so what
@@ -40,6 +48,10 @@ pub(crate) struct List {
     withheld: VecDeque<(String, Withheld)>,
     /// The cut ends of the lamp's words, told before those words: the voice says the end at once.
     ends: VecDeque<(String, u64, HappenedCut)>,
+    /// Who asked for an act, by its id, as `act/turns` said it.
+    asked: VecDeque<(String, String)>,
+    /// How the ring looked for an act whose end isn't told yet, by its ask.
+    looked: VecDeque<(String, SignLooks)>,
     /// The asks whose cut end is told with their words.
     cut: VecDeque<String>,
     /// What was said by then goes: when the last forget was read here.
@@ -55,18 +67,20 @@ fn entry(kind: WorldEventKind, at_us: u64, since_us: u64, reference: Option<Stri
         kind,
         at_us,
         since_us: since_us.min(at_us),
+        unsure_us: None,
+        again_us: None,
         r#ref: reference,
         face: None,
+        person: None,
         heard: None,
         said_to: None,
+        to_the_lamp: None,
         judged: None,
         said: None,
         went: None,
+        sign: None,
+        unlike: Vec::new(),
     }
-}
-
-fn is_say(what: &str) -> bool {
-    what == "say" || what.starts_with("say.")
 }
 
 /// Replies arrive already marked cut. Announcements arrive at the start with all
@@ -76,6 +90,9 @@ fn apply_cut(told: &mut Happened, at_us: u64, end: HappenedCut) -> bool {
     let Some(said) = &mut told.said else {
         return false;
     };
+    if said.withheld == Some(Withheld::PrivateRead) && end.heard == Some(0) {
+        return false;
+    }
     if said.ended.is_some() {
         return true;
     }
@@ -145,12 +162,44 @@ impl List {
         at_us: u64,
         reference: Option<String>,
         since_us: u64,
-        face: Option<HappenedFace>,
+        (face, person): (Option<HappenedFace>, Option<String>),
     ) {
         self.new.push(Happened {
             face,
+            person,
             ..entry(kind, at_us, since_us, reference)
         });
+    }
+
+    /// Which way they are seen turned at `at_us`, if the eyes can tell. Their last turn says since when they can't, until it is
+    /// seen so again, and since when it is. Who leaves the picture keeps both, as nobody can ask the eyes about them any more.
+    pub(crate) fn seen_turned(&mut self, person: &WorldPerson, at_us: u64) {
+        let (track, seen) = (&person.track, person.turned);
+        let turn = (self.entries.iter_mut().chain(&mut self.new)).rfind(|told| {
+            matches!(
+                told.kind,
+                WorldEventKind::Facing | WorldEventKind::FacingAway
+            ) && told.r#ref.as_ref() == Some(track)
+        });
+        let Some(turn) = turn else { return };
+        match (seen, turn.kind) {
+            (None, _) => turn.unsure_us = turn.unsure_us.or(Some(at_us.max(turn.since_us))),
+            (Some(SeenTurned::To), WorldEventKind::Facing)
+            | (Some(SeenTurned::Away), WorldEventKind::FacingAway) => {
+                turn.unsure_us = None;
+                turn.again_us = person.again_us.filter(|again| *again >= turn.since_us);
+            }
+            // The other way: a turn of its own once it has held.
+            (Some(_), _) => {}
+        }
+    }
+
+    /// The face `n` is plainly none of `others`: each entry of it says so.
+    pub(crate) fn unlike(&mut self, n: u64, others: &[u64]) {
+        let of_it = |told: &&mut Happened| told.face.is_some_and(|face| face.n == n);
+        for told in (self.entries.iter_mut().chain(&mut self.new)).filter(of_it) {
+            others.clone_into(&mut told.unlike);
+        }
     }
 
     /// A line that is over, and who said it when that is known, or that nobody in view did (`unseen`). The
@@ -164,6 +213,7 @@ impl List {
         at_us: u64,
     ) {
         let known = self.line(&line.line);
+        let voice = known.voice;
         if known.heard_us.is_some() {
             // Coming is a repeat of the first words and NotRead found no replacement.
             if matches!(line.again, Some(ReadAgain::Better | ReadAgain::None)) {
@@ -176,6 +226,10 @@ impl List {
                         heard.words.clone_from(&line.words);
                         heard.words_unknown = line.words_unknown;
                         heard.sound = line.sound.or(heard.sound);
+                        // It is read again, and whose voice it is may be known better since the first time (`voices`).
+                        if let Some(sound) = &mut heard.sound {
+                            sound.voice = voice;
+                        }
                         heard.care |= line.care;
                     }
                     if line.care
@@ -189,14 +243,17 @@ impl List {
             return;
         }
         known.heard_us = Some(at_us);
+        known.voice = line.sound.and_then(|sound| sound.voice);
         known.care = line.care;
-        let said_to = known.said_to;
+        let (said_to, to_the_lamp) = (known.said_to, known.to_the_lamp);
         let heard = HappenedLine {
             words: line.words.clone(),
             who: line.who,
             face: line.face.clone(),
             person,
             unseen,
+            seen_by: line.seen_by,
+            not_by: line.not_by.clone(),
             faced: line.faced,
             called: known.called,
             opened: line.opened,
@@ -208,6 +265,7 @@ impl List {
             face: face_n.map(|n| HappenedFace { n, away_s: None }),
             heard: Some(heard),
             said_to,
+            to_the_lamp,
             ..entry(
                 WorldEventKind::Heard,
                 at_us,
@@ -215,6 +273,37 @@ impl List {
                 Some(line.line.clone()),
             )
         });
+    }
+
+    /// Whose voice `line` is, by all that has been heard since it was said (contract 0.512): its entry says so from now on, and
+    /// so does the work it gave.
+    pub(crate) fn voice_is(&mut self, line: &str, voice: Option<u64>, has_work: bool) {
+        if let Some(known) = self.lines.iter_mut().find(|known| known.id == line) {
+            known.voice = voice;
+        }
+        for told in self.entries.iter_mut().chain(&mut self.new) {
+            if told.r#ref.as_deref() == Some(line)
+                && let Some(sound) = told.heard.as_mut().and_then(|heard| heard.sound.as_mut())
+            {
+                sound.voice = voice;
+            }
+        }
+        if (self.task_voices.remove(line).is_some() || has_work)
+            && let Some(voice) = voice
+        {
+            self.task_voices.insert(line.to_owned(), voice);
+        }
+    }
+
+    /// The line that `work` came of, if whose voice it was is kept with it: not from before the last forget.
+    pub(crate) fn line_of<'a>(&self, work: &'a pai_msgs::TaskWork) -> Option<&'a String> {
+        let line = work.cause.as_ref()?;
+        (work.goal.is_some() && work.line_us > self.forgot_us).then_some(line)
+    }
+
+    /// The number of the voice that said `line`.
+    pub(crate) fn voice_of(&self, line: &str) -> Option<u64> {
+        self.lines.iter().find(|known| known.id == line)?.voice
     }
 
     /// Whether `line` was over before.
@@ -228,8 +317,8 @@ impl List {
         &mut self,
         line: &str,
         by: &SaidBy,
-        face_n: Option<u64>,
-        person: Option<String>,
+        (face_n, person): (Option<u64>, Option<String>),
+        not_by: Vec<u64>,
     ) {
         let mut its = (self.entries.iter_mut().chain(&mut self.new))
             .filter(|told| told.r#ref.as_deref() == Some(line));
@@ -241,7 +330,9 @@ impl List {
         if let Some(entry) = entry
             && let Some(heard) = &mut entry.heard
         {
-            heard.unseen = *by == SaidBy::Unseen;
+            heard.unseen = matches!(by, SaidBy::Unseen(_));
+            heard.not_by = not_by;
+            heard.seen_by = by.told();
             if let SaidBy::Face { face, who, .. } = by {
                 (heard.face, heard.who, heard.person) = (Some(face.clone()), *who, person);
                 entry.face = face_n.map(|n| HappenedFace { n, away_s: None });
@@ -257,6 +348,7 @@ impl List {
         let known = self.line(&verdict.line);
         let told = known.called.replace(verdict.called).is_some();
         known.said_to = verdict.said_to;
+        known.to_the_lamp = verdict.to_the_lamp();
         if told || known.heard_us.is_none() {
             return;
         }
@@ -269,11 +361,13 @@ impl List {
                 line.called = Some(verdict.called);
             }
             heard.said_to = verdict.said_to;
+            heard.to_the_lamp = verdict.to_the_lamp();
             return;
         }
         self.new.push(Happened {
             judged: Some(verdict.called),
             said_to: verdict.said_to,
+            to_the_lamp: verdict.to_the_lamp(),
             ..entry(
                 WorldEventKind::Judged,
                 verdict.at_us,
@@ -306,8 +400,12 @@ impl List {
     /// The lamp's words, as `voice/line` says them.
     pub(crate) fn said(&mut self, line: &SaidLine, at_us: u64) {
         let own_care = line.own == Some(OwnLine::Care);
-        let text = if own_care { "" } else { line.text.trim() };
-        if text.is_empty() && !own_care {
+        let text = if own_care || line.private_read {
+            ""
+        } else {
+            line.text.trim()
+        };
+        if text.is_empty() && !own_care && !line.private_read {
             return;
         }
         let said = HappenedSaid {
@@ -319,7 +417,11 @@ impl List {
             app: line.app.clone(),
             own: line.own,
             care: own_care,
-            withheld: why_withheld(&self.withheld, line.answers.as_ref(), line.ask.as_ref()),
+            withheld: if line.private_read {
+                Some(Withheld::PrivateRead)
+            } else {
+                why_withheld(&self.withheld, line.answers.as_ref(), line.ask.as_ref())
+            },
         };
         let mut told = Happened {
             said: Some(said),
@@ -334,7 +436,20 @@ impl List {
             }
             self.told_with_its_words(ask);
         }
+        self.said_us = [at_us, self.said_us[0]];
         self.new.push(told);
+    }
+
+    /// The words told at `at_us` were cut before a sound of them.
+    fn unsaid(&mut self, at_us: u64) {
+        if self.said_us[0] == at_us {
+            self.said_us[0] = self.said_us[1];
+        }
+    }
+
+    /// The lamp has said something after `at_us` that was heard.
+    pub(crate) fn said_since(&self, at_us: u64) -> bool {
+        self.said_us[0] > at_us
     }
 
     fn told_with_its_words(&mut self, ask: String) {
@@ -347,22 +462,32 @@ impl List {
     /// A cut read with its words is one entry. After publication the end keeps its own
     /// number too, for readers already past the announcement (contract 0.234).
     pub(crate) fn finish_say(&mut self, outcome: &RobotOutcome) {
-        if !is_say(&outcome.what) || outcome.outcome != Went::Cut {
+        // A cut is measured on a single line. The enclosing talk has its own ask.
+        // The voice can play a kept phrase and fail to make the rest. Its count
+        // still tells us what was heard. The failure stays a separate outcome.
+        let measured_failure = outcome.outcome == Went::Failed && outcome.heard.is_some();
+        if outcome.verb() != RobotOutcome::SAY
+            || !(outcome.outcome == Went::Cut || measured_failure)
+        {
             return;
         }
         let ended = HappenedCut::from(outcome);
         let its =
             |told: &Happened| told.r#ref.as_ref() == Some(&outcome.ask) && told.said.is_some();
         if let Some(at) = self.new.iter().position(its) {
+            let said_us = self.new[at].at_us;
             if apply_cut(&mut self.new[at], outcome.at_us, ended) {
                 self.told_with_its_words(outcome.ask.clone());
             } else {
+                self.unsaid(said_us);
                 self.new.remove(at);
             }
             return;
         }
         if let Some(at) = self.entries.iter().position(its) {
+            let said_us = self.entries[at].at_us;
             if !apply_cut(&mut self.entries[at], outcome.at_us, ended) {
+                self.unsaid(said_us);
                 self.entries.remove(at);
             }
             return;
@@ -374,10 +499,47 @@ impl List {
         self.ends.push_back(end);
     }
 
+    /// The act `id` was asked for in `by`. Told on another topic than its end, so either may be read first.
+    pub(crate) fn asked(&mut self, id: &str, by: &str) {
+        let mut told = self.entries.iter_mut().chain(&mut self.new);
+        if let Some(went) = told
+            .find(|told| told.went.is_some() && told.r#ref.as_deref() == Some(id))
+            .and_then(|told| told.went.as_mut())
+        {
+            went.asked_by = Some(by.to_owned());
+            return;
+        }
+        if self.asked.iter().any(|(ask, _)| ask == id) {
+            return;
+        }
+        if self.asked.len() == LINES_KEPT {
+            self.asked.pop_front();
+        }
+        self.asked.push_back((id.to_owned(), by.to_owned()));
+    }
+
+    /// In what a person asked for the act `id`, if anybody has said so.
+    pub(crate) fn asked_by(&self, id: &str) -> Option<String> {
+        let waits = self.asked.iter().find(|(ask, _)| ask == id);
+        waits.map(|(_, by)| by.clone()).or_else(|| {
+            let mut told = self.entries.iter().chain(&self.new);
+            let told =
+                told.find(|told| told.went.is_some() && told.r#ref.as_deref() == Some(id))?;
+            told.went.as_ref()?.asked_by.clone()
+        })
+    }
+
     /// What an act came to.
     pub(crate) fn outcome(&mut self, outcome: &RobotOutcome) {
+        let mut went = HappenedAct::from(outcome);
+        if let Some(at) = self.asked.iter().position(|(id, _)| *id == outcome.ask) {
+            went.asked_by = self.asked.remove(at).map(|(_, by)| by);
+        }
+        if let Some(at) = self.looked.iter().position(|(id, _)| *id == outcome.ask) {
+            went.looks = self.looked.remove(at).map(|(_, looks)| looks);
+        }
         self.new.push(Happened {
-            went: Some(HappenedAct::from(outcome)),
+            went: Some(went),
             ..entry(
                 WorldEventKind::Outcome,
                 outcome.at_us,
@@ -388,6 +550,40 @@ impl List {
                 Some(outcome.ask.clone()),
             )
         });
+    }
+
+    /// The ring showed `sign` until `until_us`. One that came of an ask is that ask's act, which has or gets its own entry:
+    /// how it looked goes there. What its voice and a hand on its head showed is told by themselves.
+    pub(crate) fn signed(&mut self, sign: LightSign, until_us: u64) {
+        let LightSign {
+            what: Some(what),
+            since_us: Some(since_us),
+            looks: Some(looks),
+            of,
+        } = sign
+        else {
+            return;
+        };
+        if matches!(what, SignWhat::Speaks | SignWhat::Hand) {
+            return;
+        }
+        let Some(ask) = of else {
+            self.new.push(Happened {
+                sign: Some(HappenedSign { what, looks }),
+                ..entry(WorldEventKind::Sign, until_us.max(since_us), since_us, None)
+            });
+            return;
+        };
+        let mut ends = self.entries.iter_mut().chain(&mut self.new);
+        let its = ends.find(|told| told.went.is_some() && told.r#ref.as_ref() == Some(&ask));
+        if let Some(went) = its.and_then(|told| told.went.as_mut()) {
+            went.looks = Some(looks);
+            return;
+        }
+        if self.looked.len() == LINES_KEPT {
+            self.looked.pop_front();
+        }
+        self.looked.push_back((ask, looks));
     }
 
     /// Lets go of the ends of `act`'s pieces, and gives their asks.
@@ -409,6 +605,10 @@ impl List {
     pub(crate) fn forget(&mut self, at_us: u64) {
         self.forgot_us = self.forgot_us.max(at_us);
         self.task_faces.clear();
+        self.task_voices.clear();
+        for told in self.entries.iter_mut().chain(&mut self.new) {
+            told.person = None;
+        }
     }
 
     /// The forget told at `told_us` is one of those let go for.
@@ -432,7 +632,7 @@ impl List {
         told.at_us <= self.forgot_us || line_us.is_some_and(|at| at <= self.forgot_us)
     }
 
-    /// The words of this say were told by its `said`: its end adds nothing.
+    /// A talk and its lines have already been told by their words.
     fn told_by_its_words(&self, told: &Happened) -> bool {
         let Some(went) = &told.went else { return false };
         let cut = || {
@@ -440,7 +640,7 @@ impl List {
                 .as_ref()
                 .is_some_and(|ask| self.cut.contains(ask))
         };
-        is_say(&went.what) && (went.outcome == Went::Did || (went.outcome == Went::Cut && cut()))
+        went.is_speech() && (went.outcome == Went::Did || (went.outcome == Went::Cut && cut()))
     }
 
     /// The list now: what is new is numbered in the order of its time.
@@ -476,6 +676,7 @@ impl List {
         }
         WorldHappened {
             task_faces: self.task_faces.clone(),
+            task_voices: self.task_voices.clone(),
             picture: self.picture,
             n: self.n,
             entries: self.entries.iter().cloned().collect(),

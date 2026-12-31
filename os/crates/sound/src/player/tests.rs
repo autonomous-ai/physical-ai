@@ -409,3 +409,63 @@ fn how_loud_the_next_moments_are_is_told_before_they_sound() {
         "it doesn't know what is missing"
     );
 }
+
+/// A call sounds in the middle of an answer. What was told of the answer before that is lost, and its block comes again: it is told
+/// where *it* stands, though the call was heard since.
+#[test]
+fn an_ask_that_another_broke_into_keeps_its_own_last_word() {
+    let mut card = Card::default();
+    let one = STRETCH as u64;
+    card.player.take(say("a", 0), sound(0, STRETCH));
+    card.play(4);
+    let its_last = card.told.last().unwrap().clone();
+    let call = SpeakerPlay {
+        before: Some("a".into()),
+        ..say("b", 0)
+    };
+    card.player.take(call, sound(0, STRETCH));
+    card.play(4);
+    assert_eq!(card.told.last().unwrap().of.as_deref(), Some("b"));
+    let told = card.told.len();
+    card.player.take(say("a", 0), sound(0, STRETCH));
+    card.play(3);
+    assert_eq!(card.told[told..], [its_last]);
+    // Neither is told of the other's.
+    card.player.take(say("b", 0), sound(0, STRETCH));
+    card.play(3);
+    assert_eq!(card.told.last().unwrap().of.as_deref(), Some("b"));
+    assert_eq!(card.heard("a"), [(0, one), (0, one)]);
+}
+
+/// A block said again that has been played: whoever says it lost what was told of it. The last that was heard is told
+/// once more as it was, and only when nothing newer is.
+#[test]
+fn whoever_says_a_played_block_again_is_told_where_the_ask_stands() {
+    let mut card = Card::default();
+    for at in 0..4 {
+        let from = at * STRETCH as u64;
+        card.player.take(say("a", from), sound(from, STRETCH));
+    }
+    card.play(4);
+    let newest = 3 * STRETCH as u64;
+    card.player.take(say("a", newest), sound(newest, STRETCH));
+    let told = card.told.len();
+    // It isn't played yet: nothing is said twice.
+    card.play(8);
+    let tos: Vec<u64> = card.told[told..].iter().map(|one| one.to).collect();
+    assert!(tos.windows(2).all(|two| two[0] < two[1]), "{tos:?}");
+    assert_eq!(tos.last(), Some(&(newest + STRETCH as u64)));
+
+    let newest_told = card.told.last().unwrap().clone();
+    let told = card.told.len();
+    card.player.take(say("a", newest), sound(newest, STRETCH));
+    card.play(3);
+    assert_eq!(card.told[told..], [newest_told]);
+    // The next goes on where it stood, and each sample was heard once.
+    let next = newest + STRETCH as u64;
+    card.player.take(last("a", next), sound(next, STRETCH));
+    card.play(6);
+    let heard: Vec<i16> = card.out.iter().copied().filter(|s| *s != 0).collect();
+    assert_eq!(heard, sound(0, 5 * STRETCH));
+    assert_eq!(card.told.last().unwrap().ended, Some(PlayedEnd::Whole));
+}

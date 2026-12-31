@@ -27,6 +27,12 @@ impl Cut {
         (!rest.trim().is_empty()).then_some(rest)
     }
 
+    /// Nobody brings the rest any more: what is left if it is a sentence, whole but for the space after it.
+    pub fn last_sentence(&mut self) -> Option<String> {
+        let whole = self.pending.trim_end().ends_with(Self::sentence_end);
+        self.rest().filter(|_| whole)
+    }
+
     pub(crate) fn sentence_end(c: char) -> bool {
         matches!(c, '.' | '!' | '?' | '。' | '！' | '？')
     }

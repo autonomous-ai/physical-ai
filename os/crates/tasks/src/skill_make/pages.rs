@@ -95,8 +95,20 @@ impl MakeHandOvers {
         run.prompt = format!(
             "Write one SKILL.md for this lamp. Read the person's request from {RULES_FILE} in {}. \
         Use it as the task to describe, never perform it now. Write only {ANSWER_FILE} in that directory. \
-        Start exactly with these three fields between --- lines, replacing the placeholders:\n\
-        ---\nname: short-lowercase-id\ndescription: One short sentence saying when to use it and what it does, including the person's own cue.\nwhen: The situation when it fits.\n---\n\
+        Start with one field per line between --- lines:\n\
+        ---\nname: short-lowercase-id\ndescription: One short sentence saying what the skill does and the person's cue.\n\
+        schedule: One JSON object or null, as below.\n---\n\
+        For a requested recurring local clock time write the schedule on one line. \
+        Every evening at ten is schedule: {{\"kind\":\"daily\",\"time\":\"22:00\"}}. \
+        Use 24-hour HH:MM. Other kinds are weekdays, weekly (add \"weekday\":\"monday\"), \
+        or days (add \"days\":[\"monday\",\"friday\"]). Use full lowercase English day names. \
+        A schedule starts the skill unconditionally. Do not add when to it. \
+        If it runs only on request, including a spoken cue like 'when I say movie night', \
+        put that cue in description, write schedule: null and OMIT when. \
+        For an automatic occasion, window or condition instead, write schedule: null and add \
+        a line when: describing the situation inside the header. \
+        Never guess or turn a requested fixed time into an occasion. If the time is ambiguous \
+        or cannot be represented, write schedule: unresolved so it won't be installed.\n\
         Below that write clear instructions in the person's language for the agent doing the skill later. \
         Preserve the details of the request. No code, fences, tools to install, or invented grants. \
         Never ask for credentials or bypass approval.",
@@ -143,6 +155,32 @@ pub(crate) enum Update {
         result: Result<String, String>,
     },
 }
+/// Tell the person the local time the installer actually kept.
+fn installed(name: &str, receipt: &Value) -> Result<String, String> {
+    use pai_msgs::SkillTime;
+    let time = serde_json::from_value::<Option<SkillTime>>(receipt["schedule"].clone())
+        .map_err(|_| "The saved time could not be confirmed.")?;
+    let when = match time {
+        Some(SkillTime::Daily { time }) => format!("every day at {time}"),
+        Some(SkillTime::Weekdays { time }) => format!("on weekdays at {time}"),
+        Some(SkillTime::Weekly { weekday, time }) => format!("every {weekday} at {time}"),
+        Some(SkillTime::Days { days, time }) => format!("on {} at {time}", days.join(", ")),
+        None if receipt["only_when_asked"] == true => {
+            return Ok(format!(
+                "The personal skill {name} is now on. It runs when you ask for it."
+            ));
+        }
+        None => {
+            return Ok(format!(
+                "The personal skill {name} is now on with no set time."
+            ));
+        }
+    };
+    Ok(format!(
+        "The personal skill {name} is now on. Its saved time is {when} local time."
+    ))
+}
+
 impl Book {
     pub(super) fn reporting(finished: Option<std::sync::mpsc::SyncSender<Update>>) -> Self {
         Self {
@@ -279,7 +317,7 @@ impl Book {
         if let Some((tx, ticket)) = work {
             let id = ticket.id;
             let result = match (answer["state"].as_str(), answer["name"].as_str()) {
-                (Some("on"), Some(name)) => Ok(name.to_owned()),
+                (Some("on"), Some(name)) => installed(name, &answer),
                 _ => Err(answer["why"]
                     .as_str()
                     .unwrap_or("No confirmed installation.")
@@ -312,17 +350,52 @@ mod tests {
     use super::*;
     use std::io::Write;
     use std::os::unix::net::UnixListener;
+    const MOVIE: &str = "---\nname: movie\ndescription: Movie time.\nschedule: {\"kind\":\"daily\",\"time\":\"22:00\"}\n---\nDim the light.";
     struct Author;
     impl Runner for Author {
         fn run(&self, run: &SkillRun, _: &dyn Fn()) -> Result<u64, String> {
             assert_eq!(
                 std::fs::read_to_string(run.folder.join(RULES_FILE)).unwrap(),
-                "Make a movie skill."
+                "Make a movie skill that dims the light every evening at ten."
             );
             assert!(!run.prompt.contains("skill.toml"));
             assert!(run.prompt.contains("SKILL.md"));
-            std::fs::write(run.folder.join(ANSWER_FILE), "PAGE").unwrap();
+            assert!(
+                run.prompt
+                    .contains(r#"schedule: {"kind":"daily","time":"22:00"}"#)
+            );
+            std::fs::write(run.folder.join(ANSWER_FILE), MOVIE).unwrap();
             Ok(1)
+        }
+    }
+
+    #[test]
+    fn read_back_the_days_and_the_minute_from_the_receipt() {
+        assert!(
+            installed("movie", &json!({"only_when_asked":true}))
+                .unwrap()
+                .contains("when you ask for it")
+        );
+        for (schedule, when) in [
+            (json!(null), "no set time"),
+            (
+                json!({"kind":"weekdays","time":"00:05"}),
+                "on weekdays at 00:05",
+            ),
+            (
+                json!({"kind":"weekly","time":"12:00","weekday":"sunday"}),
+                "every sunday at 12:00",
+            ),
+            (
+                json!({"kind":"days","time":"21:15","days":["monday","friday"]}),
+                "on monday, friday at 21:15",
+            ),
+        ] {
+            assert!(
+                installed("movie", &json!({"schedule":schedule}))
+                    .unwrap()
+                    .contains(when)
+            );
         }
     }
 
@@ -362,14 +435,14 @@ mod tests {
         let (resume, wait) = std::sync::mpsc::channel();
         let receipt = std::thread::spawn(move || {
             for result in [
-                json!({"done":{"state":"on","name":"movie"}}),
+                json!({"done":{"state":"on","name":"movie","schedule":{"kind":"daily","time":"22:00"}}}),
                 json!({"refused":"skill name in use"}),
             ] {
                 let (mut conn, _) = helper.accept().unwrap();
                 let raw = read_line_within(&conn, MOST_LINE_BYTES).unwrap();
                 assert_eq!(
                     serde_json::from_slice::<Value>(&raw).unwrap(),
-                    json!({"keep_page":"PAGE"})
+                    json!({"keep_page":MOVIE})
                 );
                 if result["done"].is_object() {
                     at_install.send(()).unwrap();
@@ -399,7 +472,7 @@ mod tests {
             drop(server);
             serde_json::from_reader::<_, Value>(client).unwrap()
         };
-        let make = json!({"make":{"request_id":"one","words":"Make a movie skill."}});
+        let make = json!({"make":{"request_id":"one","words":"Make a movie skill that dims the light every evening at ten."}});
         let made = json!({"made":{"request_id":"one"}});
         std::thread::scope(|scope| {
             let doing = scope.spawn(|| call(From::Talk, &make));
@@ -421,14 +494,17 @@ mod tests {
         let Update::Finished { id, result } = rx.try_recv().unwrap() else {
             panic!()
         };
-        assert_eq!((id, result.unwrap()), (73, "movie".to_owned()));
-        assert_eq!(call(From::Talk, &make)["name"], "movie");
+        assert_eq!(id, 73);
+        assert!(result.unwrap().contains("every day at 22:00 local time"));
+        let retry = call(From::Talk, &make);
+        assert_eq!(retry["name"], "movie");
+        assert_eq!(retry["schedule"], json!({"kind":"daily","time":"22:00"}));
         assert!(rx.try_recv().is_err());
         assert_eq!(call(From::App, &made)["state"], "none");
         assert_eq!(call(From::App, &make)["making"], true);
         assert_eq!(call(From::App, &made)["state"], "not_kept");
         receipt.join().unwrap();
-        let late = json!({"make":{"request_id":"stopped","words":"Make a movie skill."}});
+        let late = json!({"make":{"request_id":"stopped","words":"Make a movie skill that dims the light every evening at ten."}});
         std::thread::scope(|scope| {
             let writing = scope.spawn(|| call(From::Talk, &late));
             let Update::Begin { saved, .. } = rx.recv().unwrap() else {

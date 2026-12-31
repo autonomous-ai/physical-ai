@@ -42,6 +42,12 @@ pub struct ActTurn {
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cause: Option<String>,
+    /// [`crate::ActRequest::asked_by`]: the line, touch or app's ask in which a person asked for it (contract 0.429).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked_by: Option<String>,
+    /// The line it answers or was asked in, or the speech whose words it goes with (contract 0.443).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub of: Option<String>,
     pub from: ActFrom,
     pub kind: ActionKind,
     /// One of [`ActTurn::TURNS`]: `given` (sent to its part), `follows`
@@ -66,7 +72,7 @@ impl ActTurn {
     pub const TURNS: [&str; 4] = ["given", "follows", "waits", "passed"];
     /// Why one was passed over: codes only, never words, since this topic
     /// may leave the lamp.
-    pub const WHYS: [&str; 25] = [
+    pub const WHYS: [&str; 26] = [
         // A move marked in the lamp's words: its speech ended before its
         // phrase, its phrase had passed, its speech never came, or too many
         // waited.
@@ -84,6 +90,7 @@ impl ActTurn {
         "held",
         "shut",
         "world_holds",
+        "quiet_night",
         "unknown_move",
         "empty",
         "seen",
@@ -119,6 +126,12 @@ impl ActTurn {
         check_id("id", &self.id)?;
         if let Some(cause) = &self.cause {
             check_id("cause", cause)?;
+        }
+        if let Some(asked_by) = &self.asked_by {
+            check_id("asked_by", asked_by)?;
+        }
+        if let Some(of) = &self.of {
+            check_id("of", of)?;
         }
         if !Self::TURNS.contains(&self.turn.as_str()) {
             return invalid(format!(
@@ -181,6 +194,22 @@ pub struct ActHeld {
     pub what: Option<String>,
     /// Since when, on the lamp's one clock: its turn's start, or, while it waits, when it was asked.
     pub since_us: u64,
+    /// How long one there-and-back is of the move that the body plays for it now, and since when. None for a move that goes
+    /// only once, before the body has begun it, and for an act with a light of its own (contract 0.501).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beat: Option<ActBeat>,
+}
+
+/// The beat of a move ([`crate::DrawnMove::beat`]), so that what goes with it can go in time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ActBeat {
+    pub every_ms: u32,
+    /// Since when the body plays the move, on the lamp's one clock.
+    pub since_us: u64,
+    /// The first moment after that when the head is high in the beat. Every beat after it is one too. None from an older
+    /// `pai-act`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub high_us: Option<u64>,
 }
 
 impl ActNow {
@@ -443,6 +472,11 @@ impl ActAskReply {
     /// Whether `unit` may ask under the name `source` of a computer: a paired one's is
     /// `pai-control`'s to give, a developer's program's the bridge's.
     pub fn may_name(unit: Option<&str>, source: Option<&str>) -> bool {
+        // Only pai-act itself puts this source on the ring, after it has
+        // recognized an answer to a call from expression.
+        if source == Some(crate::LightRequest::CALLED) {
+            return false;
+        }
         let paired = source.is_some_and(|source| source.starts_with("control:"));
         match unit {
             Some(Self::DOOR) => source.is_none() || paired,

@@ -52,8 +52,9 @@ pub struct ScheduleCaller {
     /// when nobody is sure.
     #[serde(default)]
     pub setter: Option<String>,
-    /// It sees and changes every item, and what it sets is everyone's: the owner's app, and the
-    /// voice's private room (`PAI_PRIVATE_ROOM`, the owner's call on 6 Nov).
+    /// The owner's app and the voice in a private room (`PAI_PRIVATE_ROOM`) can
+    /// see and change every item. New items still keep their `setter`. Only
+    /// items without a setter belong to the room (contract 0.189).
     #[serde(default)]
     pub everyone: bool,
 }
@@ -69,7 +70,88 @@ impl ScheduleCaller {
     }
 }
 
-/// One pending occurrence, without the person's reminder text. The store keeps
+/// The part of a label that adds to the spoken kind. A caller may supply the
+/// kind itself as the required text. Keep the stored label intact.
+pub fn ring_label<'a>(kind: &str, text: &'a str) -> Option<&'a str> {
+    let label = text.trim();
+    (!label.is_empty() && !label.eq_ignore_ascii_case(kind)).then_some(label)
+}
+
+/// What is said of a due `kind` ("timer", or else a reminder) with no model to word it: how it begins, which the
+/// voice has kept as sound, and what it was for.
+pub fn ring_words(kind: &str, text: &str) -> String {
+    let begins = match kind {
+        "timer" => crate::RING_TIMER_DONE,
+        _ => crate::RING_REMINDER_DUE,
+    };
+    match ring_label(kind, text) {
+        Some(label) => format!("{begins} {label}"),
+        None => begins.to_owned(),
+    }
+}
+
+/// The words of a spoken occurrence. Only on the lamp, with the audience of schedule/next.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScheduleWords {
+    pub kind: ScheduledKind,
+    pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person: Option<String>,
+}
+
+impl ScheduleWords {
+    pub fn check(&self) -> Result<(), Invalid> {
+        if self.kind == ScheduledKind::Skill
+            || self.text.trim().is_empty()
+            || self.text.len() > 300
+            || self.text.chars().any(char::is_control)
+            || !self
+                .person
+                .as_deref()
+                .is_none_or(crate::known::is_person_id)
+        {
+            return crate::invalid("invalid spoken reminder or timer".into());
+        }
+        Ok(())
+    }
+}
+
+/// A delivery the voice acknowledged, oldest first in the list. Contract 0.430.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScheduleTold {
+    pub id: u64,
+    pub delivery: u64,
+    pub words: ScheduleWords,
+    pub said_unix_ms: i64,
+    /// The sound alone finished the timer. No words were spoken.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ring_only: bool,
+}
+
+impl ScheduleTold {
+    pub fn check_list(list: &[Self]) -> Result<(), Invalid> {
+        if list.len() > ScheduleNext::MOST {
+            return crate::invalid("too many spoken deliveries".into());
+        }
+        for (i, one) in list.iter().enumerate() {
+            one.words.check()?;
+            if (one.ring_only && one.words.kind != ScheduledKind::Timer)
+                || one.id == 0
+                || one.delivery == 0
+                || !(0..=SCHEDULE_MAX_UNIX_MS).contains(&one.said_unix_ms)
+                || list[..i]
+                    .iter()
+                    .any(|earlier| earlier.id == one.id && earlier.delivery == one.delivery)
+            {
+                return crate::invalid("invalid spoken delivery".into());
+            }
+        }
+        Ok(())
+    }
+}
+
+/// One pending occurrence, without the person's reminder text. On the lamp
+/// alone the oldest spoken one also carries its words. The store keeps
 /// this identity until an explicit durable acknowledgement, cancellation, or
 /// snooze. Renewing a bus heartbeat does not create another delivery.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -83,10 +165,23 @@ pub struct ScheduleNotice {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub late_by_ms: Option<u64>,
     pub late: bool,
+    /// On the lamp only, for the oldest spoken notice. Absent on older publishers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub words: Option<ScheduleWords>,
+    /// On the lamp only: it sounded during a call, and its words wait for the talk (contract 0.511).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub rang: bool,
+    /// On the lamp only: a wake-up call somebody set. It sounds as loud as they have the lamp by day, in their quiet night
+    /// too (contract 0.534).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub wake: bool,
 }
 
 impl ScheduleNotice {
     pub fn check(&self) -> Result<(), Invalid> {
+        if let Some(words) = &self.words {
+            words.check()?;
+        }
         if self.id == 0 || self.delivery == 0 {
             return Err(Invalid("schedule id and delivery must be positive".into()));
         }
@@ -120,6 +215,9 @@ pub struct ScheduleDue {
     /// or unavailable owners may still report counts but offer no notice.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub oldest: Option<ScheduleNotice>,
+    /// On the lamp only. Recent spoken deliveries, including those of a series.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub told: Vec<ScheduleTold>,
     /// First agent skill awaiting a start, independent of the spoken queue.
     /// The skill and the person's words stay on the private service.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -143,6 +241,17 @@ impl ScheduleDue {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
             .every(Duration::from_secs(1))
             .lasting(Duration::from_secs(3))
+    }
+
+    /// How the id of every ask begins that tells the oldest one, whichever program asks: so each finds the
+    /// other's, and its end.
+    pub fn asks_begin(&self) -> Option<String> {
+        let notice = self
+            .oldest
+            .as_ref()
+            .filter(|_| self.enabled && self.ready)?;
+        let store = self.store_id.get(..8)?;
+        Some(format!("due-{store}-{}-{}-", notice.id, notice.delivery))
     }
 
     /// Structural validation only. The receiver must independently validate
@@ -178,6 +287,16 @@ impl ScheduleDue {
         }
         if self.missed_skill && !(self.enabled && self.ready) {
             return Err(Invalid("a missed skill needs a ready schedule".into()));
+        }
+        ScheduleTold::check_list(&self.told)?;
+        if !(self.told.is_empty() || self.enabled && self.ready)
+            || self
+                .skill
+                .iter()
+                .chain(&self.yours)
+                .any(|n| n.words.is_some())
+        {
+            return crate::invalid("spoken deliveries need a ready speech queue".into());
         }
         if let Some(work) = &self.skill {
             if !self.enabled

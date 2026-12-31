@@ -695,3 +695,111 @@ fn a_gate_begun_again_ends_nothing_that_is_said() {
         assert_eq!(first(&mut told), before);
     }
 }
+
+/// The program itself, put to sleep: the name that sent it to sleep, told once more as it is over, wakes nothing, and
+/// called anew it hears at once. A gate begun again meanwhile sleeps on, and hears its name as well.
+#[test]
+fn a_sleeping_lamp_wakes_at_its_name_and_not_at_the_one_before() {
+    use pai_msgs::{GateMuteBy, GateMuteRequest, MuteReason, MutedBy, NameHeard};
+    let root = root("gn");
+    let state = root.path().join("state");
+    std::fs::create_dir(&state).unwrap();
+    let bus = Bus::new(root.path().join("bus")).unwrap();
+    let mut senses = bus
+        .subscribe_typed(GateSenses::TOPIC, "test", GateSenses::TYPE)
+        .unwrap();
+    let mut controls = bus
+        .publisher_declared(ControlsState::TOPIC, &ControlsState::declaration(), "test")
+        .unwrap();
+    let mut names = bus
+        .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "test")
+        .unwrap();
+    let start = || {
+        Running(
+            Command::new(env!("CARGO_BIN_EXE_pai-gate"))
+                .env_clear()
+                .env("LAMPOS_CONTAINER", "1")
+                .arg("--bus-root")
+                .arg(root.path().join("bus"))
+                .arg("--state-dir")
+                .arg(&state)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .unwrap(),
+        )
+    };
+    let mut says = |want: (bool, bool)| {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        loop {
+            let now = pai_bus::monotonic_us();
+            controls.publish_json(now, &slide(false, now)).unwrap();
+            let said = senses.recv(Duration::from_millis(100)).unwrap();
+            let said = said.and_then(|said| said.parse::<GateSenses>().ok());
+            if (said.as_ref()).is_some_and(|said| (said.open, said.name) == want) {
+                return;
+            }
+            assert!(Instant::now() < deadline, "never said {want:?}: {said:?}");
+        }
+    };
+    let mut heard = |hearing: u64| {
+        let name = NameHeard {
+            hearing,
+            score: 0.97,
+            ago_ms: 0,
+            rising: false,
+        };
+        names.publish_json(pai_bus::monotonic_us(), &name).unwrap();
+    };
+    let first = start();
+    says((true, false));
+    let called_us = pai_bus::monotonic_us();
+    let body = serde_json::to_value(GateMuteRequest {
+        muted: true,
+        reason: Some(MuteReason::Sleep),
+        muted_by: Some(MutedBy::Sleep),
+        by: GateMuteBy::Said,
+    })
+    .unwrap();
+    let (service, stem) = (GateMuteRequest::SERVICE, GateMuteRequest::STEM);
+    pai_bus::service::Client::new_private(&bus, service, stem, "test")
+        .unwrap()
+        .call("sleep-1", &body, Duration::from_secs(5))
+        .unwrap();
+    says((false, true));
+    // "Hey Lamp, go to sleep": the hearing of that name is over only now.
+    heard(called_us);
+    std::thread::sleep(Duration::from_millis(400));
+    says((false, true));
+    drop(first);
+    let reads = || {
+        let all = bus.subscribers(NameHeard::TOPIC).unwrap();
+        all.iter().any(|one| one.listening)
+    };
+    // The first one's last words may still be on their way: the second is there once it reads what is heard.
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while reads() {
+        assert!(Instant::now() < deadline, "the first gate is gone");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let _second = start();
+    while !reads() {
+        assert!(Instant::now() < deadline, "the second gate reads the names");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    std::thread::sleep(Duration::from_millis(300));
+    says((false, true));
+    heard(0);
+    let called = Instant::now();
+    says((true, false));
+    assert!(
+        called.elapsed() < Duration::from_secs(2),
+        "{:?}",
+        called.elapsed()
+    );
+    eprintln!("woke {:?} after its name", called.elapsed());
+    // Awake it stays, also with the gate begun once more.
+    let kept = std::fs::read_to_string(state.join("mute.json")).unwrap();
+    assert!(kept.contains("\"name\""), "{kept}");
+}

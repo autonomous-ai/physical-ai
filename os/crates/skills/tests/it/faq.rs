@@ -266,6 +266,9 @@ fn every_eval_question_is_answered_by_its_section() {
                 (skill, next, "is installed but off")
             }),
             ask.missing.as_ref().map(|skill| {
+                let installed = told_of(topic.clone(), &[skill], &[]);
+                let note = installed["next"].as_str().unwrap();
+                assert!(note.contains(&format!("{skill} is on")), "{note}");
                 let next = told_of(topic.clone(), &[], &[])["next"].take();
                 (skill, next, "is not on this lamp")
             }),
@@ -637,4 +640,30 @@ fn the_agent_answer_names_no_linked_accounts_and_says_where_this_lamps_is_read()
     assert!(!agent.contains("Linked accounts"), "{agent}");
     assert!(agent.contains("isn't an account you link"), "{agent}");
     assert!(agent.contains("I read with status"), "{agent}");
+}
+
+#[test]
+fn a_stale_manual_call_obeys_the_switch_but_unplug_stays_protected() {
+    use pai_msgs::{SkillTurn, SkillsTurnRequest};
+    let unplug = pai_skills::unplug::body_fold();
+    let mut engine = Engine::new(vec![faq(), unplug]);
+    let change = |skill: &str, to| SkillsTurnRequest {
+        skills: vec![skill.into()],
+        to: Some(to),
+    };
+    let read = |engine: &mut Engine, at| {
+        engine.tool("lamp_help", &serde_json::json!({"topic":"about"}), at)
+    };
+    assert!(read(&mut engine, 0).is_ok());
+    for to in [SkillTurn::OffUntilTomorrow, SkillTurn::Off] {
+        assert!(engine.turn(&change("prepare-unplug", to), 1).is_err());
+        assert_eq!(engine.turned("prepare-unplug", 1), SkillTurn::On);
+        engine.turn(&change("faq", to), 1).unwrap();
+        assert_eq!(
+            read(&mut engine, 2).err().as_deref(),
+            Some(pai_skills::TOOL_TURNED_OFF)
+        );
+        engine.turn(&change("faq", SkillTurn::On), 3).unwrap();
+        assert!(read(&mut engine, 4).is_ok());
+    }
 }

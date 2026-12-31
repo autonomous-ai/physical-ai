@@ -22,11 +22,12 @@ pub const TALK_GAP_MS: u64 = 300_000;
 /// against 19 to 20 with one conversation each (core-loop-m2 on #12464, 24 Dec, 01:0x).
 pub const MOST_BATCH: usize = 40;
 
-/// After this many rounds that got no further, a conversation with no list is passed over, so one
-/// the model never answers doesn't hold up all the talk after it.
+/// After this many rounds that got no further, a conversation with no list is asked a line at a time,
+/// and only a line the model doesn't answer is passed over: it holds up none of the talk around it.
 pub const STUCK_ROUNDS: u32 = 2;
-/// The most conversations passed over in one round: with the model out of reach none is answered,
-/// and each costs its whole wait.
+/// The most conversations passed over one after another in a round: with the model out of reach none is
+/// answered, and each costs its whole wait. As many lines of one conversation with no answer, one after
+/// another, and what is left of it is passed over as a whole: they hold up none of the talk after it.
 pub const MOST_PASSED: usize = 3;
 
 /// Start between conversations, once at the first opportunity and then at most
@@ -149,6 +150,8 @@ pub trait World {
 pub struct Made {
     pub entries: usize,
     pub lines: usize,
+    /// Lines that are on no list, as the model gave none with them.
+    pub passed: usize,
 }
 
 /// Memory's mark and each known speaker's place in their own talk.
@@ -202,6 +205,7 @@ impl Learner {
                     let all = all.get_or_insert_default();
                     all.entries += made.entries;
                     all.lines += made.lines;
+                    all.passed += made.passed;
                 }
                 Err(no) => why = why.or(Some(no)),
             }
@@ -217,9 +221,11 @@ impl Place {
     /// What's new since the last, a conversation at a time, each list written before the next
     /// conversation is read, so one that fails loses none before it. None when nothing is new.
     ///
-    /// A conversation with no list is asked again the next round. After [`STUCK_ROUNDS`] it's
-    /// passed over, but only once a later one is answered: while the model is out of reach
-    /// nothing is lost.
+    /// A conversation with no list is asked again the next round. After [`STUCK_ROUNDS`] its lines
+    /// are asked one at a time, so that what else was said in it, a correction too, still gets to
+    /// the list. A line with no list is passed over, and what is left of a conversation behind
+    /// [`MOST_PASSED`] of them, but only once a later one is answered: while the model is out of
+    /// reach nothing is lost.
     fn round(
         &mut self,
         world: &mut impl World,
@@ -246,8 +252,7 @@ impl Place {
         // position, so every surviving line must have a chance to enter the list.
         let page = world.page(memory_page::Page::LearnedOf(scope.to_owned()).ask())?;
         let after = page["through"].as_u64().unwrap_or_default();
-        let mut list = listed(page["text"].as_str().ok_or("memory gave no learned page")?);
-        let who = page["who"].as_str();
+        let list = listed(page["text"].as_str().ok_or("memory gave no learned page")?);
         let mut talk = Talk::after(after, MOST_LINES);
         for _ in 0..MOST_PAGES {
             let ask = json!({"op": "said_after", "after": talk.newest,
@@ -263,36 +268,54 @@ impl Place {
         let mut made = Made {
             entries: list.len(),
             lines: talk.lines.len(),
+            passed: 0,
         };
-        let (mut passed, mut why) = (0, None);
+        let mut on = Learned {
+            list,
+            who: page["who"].clone(),
+            mark,
+            scope,
+        };
+        // Conversations with no answer at all since the last one that had one, and lines passed over in all.
+        let (mut given_up, mut unanswered, mut why) = (0, 0, None);
         for batch in talk.batches() {
-            let mut input = input(world.told(None), &list, &batch, |at| world.told(Some(at)));
-            // Memory gives the name for this id, or no name on an older build. Keep ids local.
-            input["who"] = json!(who);
-            let new = match world.engine(&input) {
-                Ok(new) if taken(&list, &new) => new,
-                no => {
-                    let no = no.err().unwrap_or_else(|| {
-                        "the model gave an empty list: the list as it was is kept".into()
-                    });
-                    passed += 1;
-                    if self.stuck < STUCK_ROUNDS || passed > MOST_PASSED {
-                        return Err(no);
-                    }
-                    why = Some(no);
-                    continue;
-                }
+            let Some(mut no) = self.put(world, &mut on, &batch)? else {
+                (given_up, why) = (0, None);
+                (made.entries, made.passed) = (on.list.len(), unanswered);
+                continue;
             };
-            why = None;
-            let through = batch
-                .last()
-                .and_then(|line| line["id"].as_u64())
-                .ok_or("a batch has no last exchange")?;
-            world.remember(json!({"op": "learned", "from": mark, "list": new,
-                                  "person": scope, "through": through}))?;
-            self.after = through;
-            list = new;
-            made.entries = list.len();
+            if self.stuck < STUCK_ROUNDS {
+                return Err(no);
+            }
+            // The lines at its end that nothing was learned from. Behind a conversation with no answer at all the
+            // model may be out of reach, and then no line of the next is asked alone.
+            let mut silent = batch.len();
+            if batch.len() > 1 && given_up == 0 {
+                silent = 0;
+                for (at, line) in batch.iter().enumerate() {
+                    if let Some(still) = self.put(world, &mut on, std::slice::from_ref(line))? {
+                        no = still;
+                        silent += 1;
+                        if silent == MOST_PASSED {
+                            silent += batch.len() - at - 1;
+                            break;
+                        }
+                    } else {
+                        unanswered += std::mem::take(&mut silent);
+                        (made.entries, made.passed) = (on.list.len(), unanswered);
+                    }
+                }
+            }
+            if silent == 0 {
+                why = None;
+                continue;
+            }
+            unanswered += silent;
+            given_up += usize::from(silent == batch.len());
+            if given_up > MOST_PASSED {
+                return Err(no);
+            }
+            why = Some(no);
         }
         // The last one had no list: it is asked again.
         if let Some(why) = why {
@@ -300,6 +323,45 @@ impl Place {
         }
         Ok(Some(made))
     }
+
+    /// Learns `lines` into the list, and has it kept. Why the model gave none with them, if it didn't: then nothing
+    /// changes. An error is memory's.
+    fn put(
+        &mut self,
+        world: &mut impl World,
+        on: &mut Learned<'_>,
+        lines: &[Value],
+    ) -> Result<Option<String>, String> {
+        let mut input = input(world.told(None), &on.list, lines, |at| world.told(Some(at)));
+        // Memory gives the name for this id, or no name on an older build. Keep ids local.
+        input["who"] = json!(on.who.as_str());
+        let new = match world.engine(&input) {
+            Ok(new) if taken(&on.list, &new) => new,
+            Ok(_) => {
+                return Ok(Some(
+                    "the model gave an empty list: the list as it was is kept".into(),
+                ));
+            }
+            Err(no) => return Ok(Some(no)),
+        };
+        let through = lines
+            .last()
+            .and_then(|line| line["id"].as_u64())
+            .ok_or("a batch has no last exchange")?;
+        world.remember(json!({"op": "learned", "from": on.mark, "list": new,
+                              "person": on.scope, "through": through}))?;
+        self.after = through;
+        on.list = new;
+        Ok(None)
+    }
+}
+
+/// The list as a round has it by now, and whose it is.
+struct Learned<'a> {
+    list: Vec<String>,
+    who: Value,
+    mark: u64,
+    scope: &'a str,
 }
 
 #[cfg(test)]
@@ -319,7 +381,11 @@ mod tests {
         asked: usize,
         read: Vec<u64>,
         fails_on: Option<&'static str>,
+        /// The first so many lines are one conversation, and the model never answers one of them.
+        never: u64,
         out: bool,
+        /// All of it is one conversation.
+        at_once: bool,
         forgets_on: Option<&'static str>,
     }
 
@@ -365,7 +431,9 @@ mod tests {
                 .take(limit + 1)
                 .map(|(id, heard)| {
                     // Each line ten minutes on: a conversation of its own.
-                    json!({"id": id, "at_unix_ms": id * 600_000, "heard": heard, "said": ""})
+                    let together = self.at_once || *id <= self.never;
+                    let apart = if together { 1_000 } else { 600_000 };
+                    json!({"id": id, "at_unix_ms": id * apart, "heard": heard, "said": ""})
                 })
                 .collect();
             let more = exchanges.len() > limit;
@@ -416,7 +484,7 @@ mod tests {
             assert_eq!(input["notes"], json!([]));
             for line in input["talk"].as_array().unwrap() {
                 let heard = line["heard"].as_str().unwrap();
-                if self.fails_on == Some(heard) {
+                if self.fails_on == Some(heard) || heard.starts_with("never") {
                     return Err("no answer".into());
                 }
                 if self.forgets_on == Some(heard) {
@@ -535,6 +603,59 @@ mod tests {
         desk.out = false;
         learner.round(&mut desk).unwrap().unwrap();
         assert_eq!(desk.list, ["dog", "party", "cat", "tea"]);
+    }
+
+    /// One line the model never answers takes no other with it: what they put right in the same
+    /// conversation is on the list.
+    #[test]
+    fn only_the_line_never_answered_is_passed_over() {
+        for fails in ["dog", "job"] {
+            let (mut desk, mut learner) = (desk(), Learner::default());
+            (desk.at_once, desk.fails_on) = (true, Some(fails));
+            for _ in 0..STUCK_ROUNDS {
+                assert!(learner.round(&mut desk).is_err());
+                assert!(desk.list.is_empty());
+            }
+            let made = learner.round(&mut desk).unwrap().unwrap();
+            let left: Vec<&str> = (["dog", "job", "party"].into_iter())
+                .filter(|line| *line != fails)
+                .collect();
+            assert_eq!(desk.list, left);
+            assert_eq!((made.lines, made.passed), (3, 1));
+            assert_eq!(learner.round(&mut desk), Ok(None));
+        }
+        // Out of reach, none of its lines is passed over.
+        let (mut desk, mut learner) = (desk(), Learner::default());
+        (desk.at_once, desk.out) = (true, true);
+        for _ in 0..12 {
+            assert!(learner.round(&mut desk).is_err());
+        }
+        desk.out = false;
+        let made = learner.round(&mut desk).unwrap().unwrap();
+        assert_eq!(desk.list, ["dog", "job", "party"]);
+        assert_eq!(made.passed, 0);
+    }
+
+    /// Five lines the model never answers, all in one conversation, hold up none of the talk after it (Bench M2 (b) on
+    /// #13006). What is said in the next one gets to the list, and they are done with.
+    #[test]
+    fn a_conversation_never_answered_holds_up_none_after_it() {
+        for after in [vec![(6, "party")], vec![(6, "party"), (7, "cat")]] {
+            let (mut desk, mut learner) = (desk(), Learner::default());
+            desk.never = 5;
+            desk.talk = (1..)
+                .zip(["never 1", "never 2", "never 3", "never 4", "never 5"])
+                .collect();
+            desk.talk.extend(&after);
+            for _ in 0..STUCK_ROUNDS {
+                assert!(learner.round(&mut desk).is_err());
+            }
+            let made = learner.round(&mut desk).unwrap().unwrap();
+            let said: Vec<&str> = after.iter().map(|(_, line)| *line).collect();
+            assert_eq!(desk.list, said);
+            assert_eq!((made.entries, made.passed), (after.len(), 5));
+            assert_eq!(learner.round(&mut desk), Ok(None));
+        }
     }
 
     #[test]

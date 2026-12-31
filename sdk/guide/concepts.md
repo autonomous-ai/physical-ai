@@ -14,7 +14,7 @@ Connected means the bridge answers, not that every part behind it is ready: `pai
 ```text
   Python (import pai) ──┐
   pai (terminal)        ──┤
-  Mirror (browser)     ──┼──▶ ws://lamp-xxxx.local:8765 ──▶ BRIDGE ──┬──▶ TOPICS    pai.topics()
+  Robot viewer         ──┼──▶ ws://lamp-xxxx.local:8765 ──▶ BRIDGE ──┬──▶ TOPICS    pai.topics()
   any other language   ──┘        WebSocket, JSON                    └──▶ SERVICES  pai.services()
 
   CONNECTED: the bridge answers. The eyes, voice or body behind it may still be off or busy.

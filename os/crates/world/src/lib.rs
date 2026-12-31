@@ -9,6 +9,7 @@ pub mod contract;
 mod happened;
 mod here;
 pub mod known;
+mod listening;
 mod open_line;
 pub mod read;
 pub mod replay;
@@ -174,6 +175,10 @@ impl World {
         for (id, was) in &look.again {
             self.grown.here_before(id, was);
         }
+        for face in &look.faces.faces {
+            let others = look.unlike.get(&face.id).map_or(&[][..], Vec::as_slice);
+            self.grown.somebody_else(&face.id, others);
+        }
         self.signals.faces(look, at_us);
     }
 
@@ -239,9 +244,11 @@ impl World {
         let nobody_since = (!presence.someone)
             .then(|| at_us.saturating_sub(u64::from(presence.nobody_s) * 1_000_000));
         // The eyes say nothing while they don't look: who came and went meanwhile isn't known.
-        if (self.seen_here).is_some_and(|(at, _)| at_us.saturating_sub(at) > PRESENCE_US) {
-            self.grown.not_looked();
+        let still_us = (self.seen_here).map_or(0, |(at, _)| at_us.saturating_sub(at));
+        if still_us > PRESENCE_US {
+            self.grown.not_looked(still_us);
         }
+        self.grown.looks(at_us);
         self.seen_here = Some((at_us, nobody_since));
         self.who_is_here(at_us);
     }
@@ -304,21 +311,21 @@ impl World {
             && verdict.called.why == Some(CalledWhy::Name);
         if by_name && self.called_line.as_ref() != Some(&verdict.line) {
             self.called_line = Some(verdict.line.clone());
-            self.name_heard(at_us);
+            self.name_heard(&verdict.line, at_us);
         }
     }
 
-    fn name_heard(&mut self, at_us: u64) {
+    fn name_heard(&mut self, line: &str, at_us: u64) {
         self.called_at = Some(at_us);
-        self.open_lines.called(at_us);
+        self.open_lines.called(line);
         self.grown.called(at_us);
     }
 
     pub fn voice_state(&mut self, state: &VoiceState, at_us: u64) {
         self.grown.under_way.voice_state(state, at_us);
-        let was = self.voice.replace((at_us, state.state));
-        if was.is_some_and(|(_, voice)| voice == Voice::Speaking) && state.state != Voice::Speaking
-        {
+        let now = state.with_somebody();
+        let was = self.voice.replace((at_us, now));
+        if was.is_some_and(|(_, voice)| voice == Voice::Speaking) && now != Voice::Speaking {
             self.words_end(at_us, None);
         }
     }
@@ -437,7 +444,7 @@ impl World {
         if to_it
             && matches!(
                 by,
-                Some(speaker::SaidBy::Unseen | speaker::SaidBy::NotLooked)
+                Some(speaker::SaidBy::Unseen(_) | speaker::SaidBy::NotLooked)
             )
         {
             self.somebody_heard(at_us);
@@ -461,7 +468,7 @@ impl World {
     pub fn line(&mut self, line: &SaidLine, at_us: u64) {
         self.grown.happened.said(line, at_us);
         if let Some(ask) = &line.ask
-            && !line.text.trim().is_empty()
+            && (line.private_read || !line.text.trim().is_empty())
         {
             let playback = self.playback_of(ask);
             playback.words = true;
@@ -561,6 +568,7 @@ impl World {
             ..
         } = sound
         {
+            self.grown.ears.heard(at_us);
             if scores.speech >= SPEECH_SCORE && *own_voice != OwnVoiceEvidence::Present {
                 self.speech_score_at = Some(at_us);
             }
@@ -569,6 +577,9 @@ impl World {
             let quiet = self.lamp_quiet_through(length, at_us);
             self.laughter(scores.laughter, *own_voice, quiet, at_us);
             self.music(scores.music, styles, *own_voice, quiet, at_us);
+        }
+        if let SoundClasses::Unavailable { reason } = sound {
+            self.grown.ears.cannot(*reason, at_us);
         }
     }
 

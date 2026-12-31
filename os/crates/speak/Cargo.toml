@@ -24,6 +24,7 @@ rustix = { version = "1.1", features = ["fs"] }
 signal-hook = "0.4"
 serde_json.workspace = true
 base64 = "=0.22.1"
+futures-util = { version = "=0.3.34", default-features = false, features = ["std"] }
 # The voice's service: the versions and the TLS that pai-voice and pai-surround have.
 reqwest = { version = "0.13", default-features = false, features = ["stream", "rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }

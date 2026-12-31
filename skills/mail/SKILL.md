@@ -1,4 +1,6 @@
 ---
+group: Your day
+position: 2
 name: mail
 description: Someone asks about their mail, such as what is new, whether somebody wrote, or what a mail says, or wants one written, answered or sent, also to themselves, such as a list or a text you made for them.
 ---

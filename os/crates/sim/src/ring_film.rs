@@ -157,6 +157,7 @@ fn draw(face: &mut Face, given: &Given, doing: Mood, loud: u8, now_us: u64) -> S
     }
     face.pattern(given.pattern);
     face.feeling(given.feeling);
+    face.chosen(given.chosen);
     face.fade(given.fade_ms, now_us);
     face.pixels(given.pixels.as_deref());
     face.render(doing, loud, now_us, CEILING)
@@ -275,6 +276,8 @@ mod tests {
             kind: PatternKind::Breathe,
             period_ms: 4_000,
             low: 1,
+            beat_ms: None,
+            high_us: None,
         };
         let (down, up) = brightest(&given(5, Some(breath)), Mood::Resting, 8);
         assert!(up > down, "a breath from {down} to {up}");

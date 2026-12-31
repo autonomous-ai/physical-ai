@@ -680,8 +680,9 @@ pub fn apply_or(change: &Change, config: &Config, by_default: bool) -> io::Resul
             })
         }
         Change::QuietHours(window) => {
-            let setting = window.map(|window| window.setting());
-            let changed = keep_line(&config.quiet_hours, setting.as_deref())?;
+            // Off is kept too: with no line they never set it, and the lamp has a night of its own then.
+            let setting = window.map_or_else(|| "off".to_owned(), |window| window.setting());
+            let changed = keep_line(&config.quiet_hours, Some(&setting))?;
             Ok(Done {
                 data: quiet_hours_data(*window),
                 restart_schedule: false,
@@ -1828,7 +1829,7 @@ impl Ears for BusEars {
                             <= pai_update::quiet::STATE_LASTS.as_millis() as u64
                             && let Ok(said) = message.parse::<pai_msgs::VoiceState>()
                         {
-                            heard.push(Heard::State(said.state));
+                            heard.push(Heard::State(said.with_what_it_holds()));
                         }
                     }
                 }

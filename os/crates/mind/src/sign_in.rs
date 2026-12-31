@@ -149,18 +149,28 @@ pub fn answered(said: &Result<Value, String>) -> Value {
 /// [`SIGN_IN`], so only an answer that did may say them.
 pub const UNTOLD: &str = "(the code or the account sign_in_computer gave you)";
 
-/// Which of the two an answer was given, and so what the lamp did with it.
+/// A private answer whose words must be left out of later turns.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Secret {
     Code,
     Account,
+    Visits,
 }
 
 impl Secret {
+    pub fn withheld(self) -> pai_msgs::memory_record::Withheld {
+        use pai_msgs::memory_record::Withheld;
+        match self {
+            Self::Visits => Withheld::BetweenUs,
+            Self::Code | Self::Account => Withheld::SignIn,
+        }
+    }
+
     /// What stands for those words where the talk is told what the lamp said: what it did, so that
     /// a "yes" after it is known for an answer to that question.
     pub fn told(self) -> &'static str {
         match self {
+            Self::Visits => "(you answered a private question)",
             Self::Code => {
                 "(you told them the code sign_in_computer gave you, and where to type it)"
             }

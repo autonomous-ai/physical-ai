@@ -268,9 +268,9 @@ def _wait(socket, name, expected, loose=(), *, refresh=None):
             ready = False
         time.sleep(0.2)
     if not drawn:
-        raise ValueError("Mirror did not draw the room. Check build(ctx), visible geometry and WebGL.")
+        raise ValueError("The viewer did not draw the room. Check build(ctx), visible geometry and WebGL.")
     if missing:
-        raise ValueError("Chrome timed out waiting for guests in Mirror: " + ", ".join(sorted(missing))
+        raise ValueError("Chrome timed out waiting for guests in the viewer: " + ", ".join(sorted(missing))
                          + ". Check scene.json and challenge.json, then retry one room at a time.")
     if unseen:
         raise ValueError("physics.json loose objects not drawn: " + ", ".join(sorted(unseen)))
@@ -380,13 +380,13 @@ def _geometry(raw):
     try:
         data = json.loads(raw)
     except (TypeError, ValueError) as exc:
-        raise ValueError("Invalid roomGeometry JSON from Mirror") from exc
+        raise ValueError("Invalid roomGeometry JSON from the viewer") from exc
     if (not isinstance(data, dict) or "frame" not in data
             or not all(isinstance(data.get(key), list) for key in ("solids", "missing", "changes"))
             or not all(isinstance(item, str) for key in ("missing", "changes") for item in data[key])
             or not all(isinstance(item, dict) and {"part", "shape", "position", "size", "turn"} <= item.keys()
                        for item in data["solids"])):
-        raise ValueError("Invalid roomGeometry from Mirror. Check frame, solids, missing and changes.")
+        raise ValueError("Invalid roomGeometry from the viewer. Check frame, solids, missing and changes.")
     return data
 
 
@@ -483,7 +483,7 @@ def check(folder, cases, *, required, exporting=False, picture=False, opening=Fa
         cache, token = stamp
         cache.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         env_preview._write(cache, token.encode())
-    result = dict(drawn=True, people=people, message=f"Mirror drew {folder.name}. People: {', '.join(people) or 'none'}.")
+    result = dict(drawn=True, people=people, message=f"The viewer drew {folder.name}. People: {', '.join(people) or 'none'}.")
     if loose:
         result["loose"] = loose
         result["message"] += " Loose objects: " + ", ".join(loose) + "."

@@ -52,7 +52,7 @@ pub fn grant_named(name: &str) -> Option<&'static str> {
         .map(|(grant, _)| *grant)
 }
 
-const HELPER_WAIT: Duration = Duration::from_secs(8);
+pub const HELPER_WAIT: Duration = Duration::from_secs(8);
 pub const SERVICE_GRANT_CODES: [&str; 15] = [
     "gmail",
     "google_calendar",
@@ -98,12 +98,13 @@ pub enum Agreement {
     /// A yes of that name, for other bytes or other grants.
     Changed,
 }
-fn request(control: &Path, body: &Value) -> Result<Value, String> {
-    let answer = pai_schedule::client::exchange(control, body, Instant::now() + HELPER_WAIT)
-        .map_err(|error| match error.kind {
+fn request(control: &Path, body: &Value, within: Duration) -> Result<Value, String> {
+    let answer = pai_schedule::client::exchange(control, body, Instant::now() + within).map_err(
+        |error| match error.kind {
             pai_schedule::client::ErrorKind::Timeout => "pai-control didn't answer in time",
             _ => "pai-control couldn't be reached",
-        })?;
+        },
+    )?;
     if let Some(why) = answer["error"].as_str() {
         return Err(why.to_owned());
     }
@@ -114,10 +115,12 @@ pub fn agreed_by(
     name: &str,
     sha256: &str,
     grants: &[String],
+    within: Duration,
 ) -> Result<Agreement, String> {
     let answer = request(
         control,
         &json!({CHECK:{"name":name,"sha256":sha256,"grants":grants}}),
+        within,
     )?;
     match answer["agreed"].as_bool() {
         Some(true) => Ok(Agreement::Agreed),
@@ -127,5 +130,5 @@ pub fn agreed_by(
     }
 }
 pub fn forget_by(control: &Path, name: &str) -> Result<(), String> {
-    request(control, &json!({FORGET:name})).map(drop)
+    request(control, &json!({FORGET:name}), HELPER_WAIT).map(drop)
 }

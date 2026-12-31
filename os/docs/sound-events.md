@@ -24,6 +24,13 @@ a patch (982 ms) is heard three times, at the end, in the middle and at the
 begin of a second of silence. The answer is the surest of Speech,
 Child speech, Conversation, Narration and Whispering in the surest patch.
 
+Before padding, `ears/somebody` gives just its own copy of a quiet line one
+uniform gain toward 64 RMS in signed 16-bit samples (about −54 dBFS). The gain
+never exceeds 2 or the headroom of the loudest sample. Silence and louder lines
+keep their level. This avoids losing short, soft words in the log-mel features
+without changing the transcription, the room scores or the number of passes.
+Speech from a television is speech too. This score cannot say who called the lamp.
+
 It is answered only while the microphones are open. It needs no yes to room
 sounds (the PM on #12964, 26 Dec): what it is given is a line the hearing had
 already taken, never the room. The sound is overwritten with the answer, best

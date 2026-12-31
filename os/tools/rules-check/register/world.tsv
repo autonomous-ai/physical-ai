@@ -14,4 +14,5 @@ world/talk.rs QUIET_ENDS_RUN	signal	moved from pai-voice's room_told.rs with its
 world/view.rs ACCOUNT_US	plumbing	`AccountState::LASTS` in microseconds: past it nobody says that the account is signed out
 world/view.rs LIGHT_US	plumbing	the light topics' own LASTS, in microseconds
 world/view.rs MOTORS_US	plumbing	the topic's own LASTS, in microseconds
+world/view.rs MOVED_US	signal	the span a face's movement is measured over, its last second in view; told as a distance, and nothing is decided by it
 world/view.rs TIMERS_US	plumbing	the topic's own LASTS, in microseconds

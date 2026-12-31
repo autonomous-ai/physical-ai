@@ -311,7 +311,7 @@ async fn deepseeks_429_or_5xx_or_timeout_falls_back_to_duckduckgo() {
                 DEEPSEEK.to_owned(),
                 Duration::from_secs(3),
             ),
-            "timeout",
+            "still out",
         ),
         (
             (
@@ -326,7 +326,8 @@ async fn deepseeks_429_or_5xx_or_timeout_falls_back_to_duckduckgo() {
         let (relay, _) = server(vec![failure]).await;
         let (duck, duck_seen) = server(vec![page.clone()]).await;
         let (address, _) = searching(&relay, &duck, |search| {
-            search.within = (Duration::from_millis(300), Duration::from_secs(2));
+            search.slow = Duration::from_millis(300);
+            search.within = Duration::from_secs(2);
         })
         .await;
         let (status, body) = ask(address, &searched(SEARCH, "ducks+%26+lamps")).await;
@@ -343,6 +344,173 @@ async fn deepseeks_429_or_5xx_or_timeout_falls_back_to_duckduckgo() {
         assert!(asked.contains("user-agent: Mozilla/5.0"));
         assert!(!asked.contains(KEY), "the key never goes to the fallback");
     }
+}
+
+/// However the two of them do, a person's search ends within one deadline, with a page if either has one,
+/// and it is called empty only if DeepSeek says so.
+#[tokio::test]
+async fn the_first_engine_with_a_page_wins_and_one_deadline_holds_for_both() {
+    let ms = Duration::from_millis;
+    let deep = |body: &str, after| (200, "application/json", body.to_owned(), after);
+    let duck = |body: &str, after| (200, "text/html", body.to_owned(), after);
+    let (none, no_page) = (r#"{"results":[]}"#, "<html>no results</html>");
+    let blocked = (202, "text/html", "anomaly".to_owned(), ms(0));
+    let never = ms(9_000);
+    for (what, first, second, own, engine, asked_second, most) in [
+        (
+            "as usual",
+            deep(DEEPSEEK, ms(0)),
+            duck(DUCK_PAGE, ms(0)),
+            false,
+            Some("deepseek"),
+            0,
+            290,
+        ),
+        (
+            "slow, and the second is quicker",
+            deep(DEEPSEEK, never),
+            duck(DUCK_PAGE, ms(0)),
+            false,
+            Some("duckduckgo"),
+            1,
+            900,
+        ),
+        (
+            "slow, and still the first",
+            deep(DEEPSEEK, ms(500)),
+            duck(DUCK_PAGE, never),
+            false,
+            Some("deepseek"),
+            1,
+            1_000,
+        ),
+        (
+            "slow, and the second is blocked",
+            deep(DEEPSEEK, ms(500)),
+            blocked.clone(),
+            false,
+            Some("deepseek"),
+            1,
+            1_000,
+        ),
+        (
+            "empty, and the second has it",
+            deep(none, ms(0)),
+            duck(DUCK_PAGE, ms(0)),
+            false,
+            Some("duckduckgo"),
+            1,
+            900,
+        ),
+        (
+            "the second is empty, the first comes",
+            deep(DEEPSEEK, ms(600)),
+            duck(no_page, ms(0)),
+            false,
+            Some("deepseek"),
+            1,
+            1_100,
+        ),
+        (
+            "both empty",
+            deep(none, ms(0)),
+            duck(no_page, ms(0)),
+            false,
+            None,
+            1,
+            900,
+        ),
+        (
+            "the first is down, the second has nothing we can read",
+            (503, "text/plain", "down".to_owned(), ms(0)),
+            duck(no_page, ms(0)),
+            false,
+            None,
+            1,
+            900,
+        ),
+        (
+            "neither comes",
+            deep(DEEPSEEK, never),
+            duck(DUCK_PAGE, never),
+            false,
+            None,
+            1,
+            1_900,
+        ),
+        (
+            "the thinking's own waits for the first",
+            deep(DEEPSEEK, ms(600)),
+            duck(DUCK_PAGE, ms(0)),
+            true,
+            Some("deepseek"),
+            0,
+            1_100,
+        ),
+    ] {
+        let (relay, _) = server(vec![first]).await;
+        let (page, seen) = server(vec![second]).await;
+        let (address, _) = searching(&relay, &page, |search| {
+            search.slow = ms(300);
+            search.within = ms(1_500);
+        })
+        .await;
+        let raw = if own {
+            searched_for_itself("x")
+        } else {
+            searched(SEARCH, "x")
+        };
+        let began = Instant::now();
+        let (status, body) = ask(address, &raw).await;
+        let took = began.elapsed();
+        let answer: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(
+            answer["results"][0]["engine"].as_str(),
+            engine,
+            "{what}: {body}"
+        );
+        assert_eq!(
+            status,
+            if ["nei", "the first is down"]
+                .iter()
+                .any(|w| what.starts_with(w))
+            {
+                502
+            } else {
+                200
+            },
+            "{what}"
+        );
+        assert_eq!(seen.lock().unwrap().len(), asked_second, "{what}");
+        assert!(took < ms(most) + ms(400), "{what}: {took:?}");
+    }
+}
+
+/// Two questions in one line are two searches at once: the second waits up to a second for its turn, which
+/// is no reason to ask the other engine too.
+#[tokio::test]
+async fn a_search_that_waits_for_its_turn_is_not_slow() {
+    let (relay, _) = server(vec![json_answer(DEEPSEEK)]).await;
+    let (duck, seen) = server(vec![(
+        200,
+        "text/html",
+        DUCK_PAGE.to_owned(),
+        Duration::ZERO,
+    )])
+    .await;
+    let (address, _) = searching(&relay, &duck, |search| {
+        search.slow = Duration::from_millis(500);
+    })
+    .await;
+    let asked = searched(SEARCH, "x");
+    let both = tokio::join!(ask(address, &asked), ask(address, &asked));
+    for (status, body) in [both.0, both.1] {
+        assert!(
+            status == 200 && body.contains(r#""engine":"deepseek""#),
+            "{body}"
+        );
+    }
+    assert!(seen.lock().unwrap().is_empty());
 }
 
 #[test]

@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """pages.py on a small made-up brain: python3 -I os/tools/program-pages/pages-test.py"""
 import importlib.util
+import json
 import pathlib
 import tempfile
 import unittest
+from unittest.mock import patch
 
 HERE = pathlib.Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location("pages", HERE / "pages.py")
@@ -100,6 +102,67 @@ class Pages(unittest.TestCase):
         self.crate("a", "pai-a", "")
         self.data["topics"]["x/y"] = topic(link("pai-a", "pai-b"), link("pai-c", "pai-b", froms=("table",)))
         self.assertEqual(self.ends({"x/y": {"publish": {"pai-a": ["a:1"]}}}).at("x/y", "publish"), ({"pai-a"}, set(), set()))
+
+    def test_packaged_binaries_have_their_own_page_and_use_the_package_for_tests(self):
+        crate = self.crate("body", "pai-body", "")
+        deploy = self.repo / "os/deploy"
+        deploy.mkdir()
+        (deploy / "package-binaries.json").write_text(json.dumps({
+            "core": ["pai-body"], "optional": ["pai-body-worker"], "development": ["pai-voice"]}))
+        metadata = {"packages": [{"name": "pai-body", "manifest_path": str(crate / "Cargo.toml"),
+                                 "targets": [{"kind": ["bin"], "name": name, "src_path": f"{crate}/src/bin/{name}.rs"}
+                                             for name in ("pai-body", "pai-body-worker")]}]}
+        with patch.object(pages.subprocess, "check_output", return_value=json.dumps(metadata)):
+            packages = pages.inventory(self.repo)
+        self.assertEqual(set(packages), {"pai-body", "pai-body-worker"})
+        self.assertEqual(packages["pai-body-worker"].command(), "cargo test --locked -p pai-body")
+        self.assertEqual(packages["pai-body-worker"].entry.name, "pai-body-worker.rs")
+
+    def test_follow_sound_to_words_and_back_without_the_old_voice_or_a_reversed_topic(self):
+        programs = {p: pages.Program(p, self.crate(p, p, ""), self.repo / "unused")
+                    for p in ("pai-hear", "pai-sound", "pai-speak", "pai-mind", "pai-body", "pai-body-worker")}
+        (programs["pai-mind"].crate / "src/main.rs").write_text("ask(pai_msgs::SAY_ACTION);")
+        self.data["topics"]["hearing/turn"] = topic(link("pai-voice", "pai-mind"))
+        scan = {
+            "speaker/played": {"publish": {"pai-sound": [], "pai-hear": []}, "read": {"pai-hear": []}},
+            "hearing/line": {"publish": {"pai-hear": [], "pai-voice": []}, "read": {"pai-hear": []}},
+            "gate/senses": {"publish": {"pai-hear": []}, "read": {"pai-hear": []}},
+            "mic2/audio": {"publish": {"pai-sound": []}},
+            "speak/say": {"serve": {"pai-speak": []}},
+            "volume/call": {"serve": {"pai-volume": []}},
+            "body/move": {"serve": {"pai-body": []}},
+        }
+        names = pages.product_scan(scan, programs)
+        ends = pages.Ends(self.repo, self.data, names, pages.crates(self.repo), programs)
+        self.assertEqual(ends.at("hearing/turn", "publish"), ({"pai-hear"}, set(), set()))
+        self.assertEqual(ends.at("speaker/played", "publish")[0], {"pai-sound"})
+        self.assertIn("mic2/audio", ends.of("pai-hear", "read"))
+        self.assertNotIn("hearing/line", ends.of("pai-hear", "read"))
+        self.assertNotIn("gate/senses", ends.of("pai-hear", "publish"))
+        self.assertIn("speak/say", ends.of("pai-mind", "call"))
+        self.assertEqual(ends.at("speak/say", "serve")[0], {"pai-speak"})
+        self.assertEqual(ends.at("volume/call", "serve")[0], {"pai-sound"})
+        self.assertEqual(ends.at("body/move", "serve")[0], {"pai-body"})
+        self.assertFalse(ends.of("pai-body-worker", "serve"))
+
+    def test_task_bindings_include_only_the_chained_operations(self):
+        code = """
+const SKIP: &[&str] = &["unused"];
+const READS: &[&str] = &["status", "targets"];
+const APP: &[&str] = &["special"];
+const PERSON: &str = "answer_ask";
+for &op in READS.iter().chain(if app { APP } else { &[] }).chain(&[PERSON]).chain(&["answer"])
+{
+    let server = service::Server::bind_private(...);
+}
+"""
+        self.assertEqual(pages.task_services(code),
+                         {"tasks/status", "tasks/targets", "tasks/special", "tasks/answer_ask", "tasks/answer"})
+
+    def test_a_retired_service_in_the_design_is_not_an_actual_call(self):
+        self.crate("a", "pai-a", "")
+        self.data["services"]["voice/say"] = topic(link("pai-voice", "pai-a", keys=("p", "c")))
+        self.assertEqual(pages.rows_of(self.ends({}), None, "pai-a", "call", "serve", "–"), [])
 
     def test_a_page_not_finished_or_out_of_date_is_told(self):
         crate = self.crate("a", "pai-a", "const KEPT_FOR: u64 = 3;\n")

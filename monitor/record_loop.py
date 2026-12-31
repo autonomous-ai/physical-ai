@@ -14,13 +14,15 @@ import json
 import os
 import re
 import sys
+import zlib
 
 FOLDER = "/var/lib/pai-memory/Record"
 FORGETS = "forgets"                         # there while a forget isn't finished: nothing is shown
-FILE = re.compile(r"^day\.(\d{10})\.jsonl$")
+FILE = re.compile(r"^day\.(\d{10,13})\.jsonl$")
 HOUR_MS = 3600 * 1000
 LOOSE = ("voice", "light", "stop")          # not ids: each such row is a thing of its own
-READ_MOST = 64 << 20                        # bytes of the hour files read for one ask
+READ_MOST = 64 << 20                        # bytes of the hour files read for one ask, as they lie on the disk
+READ_AT_ONCE = 1 << 16
 SEND_MOST = 4 << 20
 
 
@@ -35,15 +37,49 @@ def came_from(row):
     return None
 
 
+def begun_ms(number):
+    """When a file's first row was, by the number in its name: a build before 28 Dec 2026 wrote one plain file an hour and
+    named it by the hour, since then it is packed, named by that time, and there is another after each start."""
+    return number * HOUR_MS if number < HOUR_MS else number
+
+
+def lines(f):
+    """(where it begins, the line) of each line of a file, plain or packed. A packed one is never held whole: an hour of the
+    lamp at work is 80 MB of text. One still being written, or cut, has no end and is read up to its last whole row."""
+    f.seek(0)
+    packed = f.read(2) == b"\x1f\x8b"
+    f.seek(0)
+    at = 0
+    if not packed:
+        for line in f:
+            yield at, line
+            at += len(line)
+        return
+    packs, rest = zlib.decompressobj(wbits=31), b""
+    while True:
+        some = f.read(READ_AT_ONCE)
+        try:
+            text = packs.decompress(some) if some else b""
+        except zlib.error:
+            text = b""
+        if not text and (not some or packs.eof):
+            break
+        *whole, rest = (rest + text).split(b"\n")
+        for line in whole:
+            yield at, line + b"\n"
+            at += len(line) + 1
+    if rest:
+        yield at, rest
+
+
 class Marks:
     """Where each row and part is, and what each came from: the rows themselves are read again only for the one shown."""
 
     def __init__(self, files):
         self.files, self.rows, self.parts, self.up = files, [], {}, {}
         for n, f in enumerate(files):
-            at = 0
-            for line in f:
-                here, at = (n, at, len(line)), at + len(line)
+            for at, line in lines(f):
+                here = (n, at, len(line))
                 try:
                     row = json.loads(line)
                 except ValueError:                  # the last line, half written or cut by a power loss
@@ -83,10 +119,15 @@ class Marks:
             i = self.up[i]
         return min(seen[seen.index(i):]) if i in seen else i       # a ring: the same one wherever it is come at
 
-    def line(self, here):
-        f = self.files[here[0]]
-        f.seek(here[1])
-        return json.loads(f.read(here[2]))
+    def read(self, wanted):
+        """The rows and parts at these places, by place: each file they are in is gone through once."""
+        found, wanted = {}, set(wanted)
+        for n in {here[0] for here in wanted}:
+            for at, line in lines(self.files[n]):
+                here = (n, at, len(line))
+                if here in wanted:
+                    found[here] = json.loads(line)
+        return found
 
 
 def parts_of(words, found):
@@ -119,13 +160,16 @@ def one_thing(marks, ask):
     out = {"id": i, "rows": [], "parts": {}, "before_ms": first[order[n - 1]] if n else None,
            "after_ms": first[order[n + 1]] if n + 1 < len(order) else None}
     left = SEND_MOST
+    rows, named = marks.read(here for _, here in things[i]), {}
+    for here, row in rows.items():
+        parts_of(row.get("words"), named.setdefault(here, []))
+    where = {(here[0], name) for here, names in named.items() for name in names}
+    parts = marks.read(marks.parts[one] for one in where if one in marks.parts)
     for _, here in things[i]:
-        row, named = marks.line(here), []
-        parts_of(row.get("words"), named)
-        texts = {}
-        for name in named:
+        row, texts = rows[here], {}
+        for name in named[here]:
             if name not in out["parts"] and (here[0], name) in marks.parts:
-                texts[name] = marks.line(marks.parts[(here[0], name)]).get("text")
+                texts[name] = parts[marks.parts[(here[0], name)]].get("text")
         size = here[2] + sum(len(t) for t in texts.values() if isinstance(t, str))
         if size > left:
             row.pop("words", None)
@@ -143,21 +187,20 @@ def read(folder, ask):
     if forgetting():
         return {"why": "forget"}
     try:
-        hours = {int(m.group(1)): m.group(0) for m in map(FILE.match, os.listdir(folder)) if m}
+        names = sorted((begun_ms(int(m.group(1))), m.group(0)) for m in map(FILE.match, os.listdir(folder)) if m)
     except OSError:
         return {"why": "no_record"}
     hour, files, size = ask["at_ms"] // HOUR_MS, [], 0
     try:
         for one in (hour, hour - 1, hour + 1):      # a thing can begin before the hour, and end after it
-            if one not in hours:
-                continue
-            f = open(os.path.join(folder, hours[one]), "rb")
-            files.append((one, f))
-            size += os.fstat(f.fileno()).st_size
+            opened = [(begun, open(os.path.join(folder, name), "rb")) for begun, name in names if begun // HOUR_MS == one]
+            files += opened
+            size += sum(os.fstat(f.fileno()).st_size for _, f in opened)
             if size > READ_MOST:
                 if one == hour:
                     return {"why": "too_much"}
-                files.pop()[1].close()
+                for _, f in opened:
+                    files.pop()[1].close()
                 break
         if not files:
             return {"why": "not_there"}

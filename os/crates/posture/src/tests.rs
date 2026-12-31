@@ -418,3 +418,58 @@ fn a_lamp_that_waits_for_a_hand_does_not_stand() {
     posture.joints(&joints(0.0, 0.0, 0.0), later);
     assert!(!posture.take(later).unwrap().waits_for_hand);
 }
+
+#[test]
+fn a_tall_move_and_its_return_leave_the_lamp_standing() {
+    let mut posture = Posture::new();
+    posture.limits(&limits(true));
+    posture.stand_motion(Some(StandMotion::Still), 1);
+    for (at, share, rate) in [(1, 0.75, 0.0), (80_001, 0.93, 50.0), (160_001, 0.75, -50.0)] {
+        posture.joints(&joints(share, 0.0, rate), at);
+        let reading = posture.now.unwrap();
+        assert_eq!(reading.stand, Stand::Standing);
+        assert_eq!(reading.since_us, 1);
+        assert_eq!(reading.share, (share * 100.0) as u8);
+        assert_eq!(reading.moving, rate != 0.0);
+    }
+}
+
+#[test]
+fn stand_controller_changes_are_distinct_from_gesture_motion() {
+    let mut posture = Posture::new();
+    posture.limits(&limits(true));
+    for (at, motion, share, want) in [
+        (1, StandMotion::Still, 0.0, Stand::Folded),
+        (2, StandMotion::Rising, 0.3, Stand::Rising),
+        (3, StandMotion::Still, 0.7, Stand::Standing),
+        (4, StandMotion::Folding, 0.6, Stand::Folding),
+        (5, StandMotion::Folding, 0.0, Stand::Folded),
+    ] {
+        posture.stand_motion(Some(motion), at);
+        posture.joints(&joints(share, 0.0, 0.0), at);
+        assert_eq!(posture.now.unwrap().stand, want);
+    }
+}
+
+#[test]
+fn a_hand_a_lost_body_and_an_older_body_leave_posture_to_the_joints() {
+    for source in ["hand", "lost", "old"] {
+        let mut p = Posture::new();
+        p.limits(&limits(true));
+        p.stand_motion(Some(StandMotion::Still), 1);
+        p.joints(&joints(0.9, 0.0, 0.0), 1);
+        let at = if source == "lost" {
+            BodyNow::LASTS.as_micros() as u64 + 2
+        } else {
+            80_001
+        };
+        if source == "hand" {
+            p.hand(true, at);
+        }
+        if source == "old" {
+            p.stand_motion(None, at);
+        }
+        p.joints(&joints(0.5, 0.0, -50.0), at);
+        assert_eq!(p.now.unwrap().stand, Stand::Folding, "{source}");
+    }
+}

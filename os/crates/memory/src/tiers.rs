@@ -781,8 +781,16 @@ impl Memory for Tiered {
         self.days.written_of(id).map_err(std::io::Error::other)
     }
 
+    fn forgot_from(&mut self) -> Option<u64> {
+        self.days.take_forgot_from()
+    }
+
     fn heard_people(&mut self) -> std::io::Result<Vec<String>> {
         self.days.heard_people().map_err(std::io::Error::other)
+    }
+
+    fn asked_with(&mut self, mark: &str) -> std::io::Result<Vec<(u64, String)>> {
+        self.days.asked_with(mark).map_err(std::io::Error::other)
     }
 
     fn answer(&mut self, line: &[u8], now_unix_ms: u64) -> protocol::Answer {

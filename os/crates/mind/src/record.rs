@@ -3,7 +3,7 @@
 //! `pai-memory` ([`pai_ipc::day_record`]). It is written as it goes, and it decides nothing.
 use crate::model::{Ask, By, Call, Model, Piece};
 use crate::{Decision, OWN_KEEPS, Own, PERSONA, clock};
-use pai_ipc::day_record::{About, DayRecord, part};
+use pai_ipc::day_record::{self, About, DayRecord, part};
 use pai_msgs::memory_record::{Part, Withheld};
 use serde_json::{Map, Value, json};
 use std::time::{Duration, Instant};
@@ -80,11 +80,6 @@ impl Telling {
         self.withheld
     }
 
-    /// Set when it was given a sign-in's code or account: its decision and memory go by it too.
-    pub fn sign_in(&self) -> Option<Withheld> {
-        self.withheld.filter(|why| *why == Withheld::SignIn)
-    }
-
     fn row(&self, what: &str, facts: Value, words: Value, parts: Vec<Part>) {
         let Some(about) = &self.about else { return };
         let mut all = fields(self.cause.clone());
@@ -115,12 +110,9 @@ impl Telling {
                 .zip(crate::READS)
                 .filter_map(|(none, name)| none.then_some(name))
                 .collect();
-            self.row(
-                "facts",
-                json!({"missing": missing}),
-                json!({"world": world}),
-                Vec::new(),
-            );
+            let (world, parts) = day_record::world(world.unwrap_or_default());
+            let words = json!({"world": world});
+            self.row("facts", json!({"missing": missing}), words, parts);
         }
     }
 
@@ -186,6 +178,11 @@ impl Telling {
             parts,
         );
         self.answered(pieces)
+    }
+
+    /// The talk goes on from its first `messages`: what an ask had after them was for that ask alone.
+    pub fn goes_on_from(&mut self, messages: usize) {
+        self.messages = messages;
     }
 
     /// `pieces` handed on as they come, and all of them written once they end or nobody reads on.

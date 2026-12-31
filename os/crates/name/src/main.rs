@@ -215,15 +215,20 @@ fn run(arguments: &Arguments) -> io::Result<()> {
     };
     let topic = format!("{}/audio", arguments.microphone);
     let mut sound = bus.subscribe_typed(&topic, NAME, Audio::TYPE)?;
+    // A lamp put to sleep hears its name: the same microphone, said for this program alone. At most one of the two
+    // comes at a time, so it waits on the one that came last.
+    let mut asleep = bus.subscribe_typed(Audio::SLEEP_TOPIC, NAME, Audio::TYPE)?;
+    let mut sleeps = false;
     let mut voice = own::Voice::on(&bus, NAME, own::its_name)?;
     let mut heard: Publisher =
         bus.publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), NAME)?;
     let mut health: Publisher =
         bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), NAME)?;
     log(&format!(
-        "started models={} loaded_ms={} listening_to={topic} sleep_source=off least={} quiet_below=off step_ms={} embedding={} stop_least=off rescue=off not_while_speaking=off bus_root={}",
+        "started models={} loaded_ms={} listening_to={topic} asleep={} least={} quiet_below=off step_ms={} embedding={} stop_least=off rescue=off not_while_speaking=off bus_root={}",
         arguments.models.display(),
         loaded.as_millis(),
+        Audio::SLEEP_TOPIC,
         arguments.least,
         arguments.step_ms,
         // Shared: the second model's layers once a frame for all the grids
@@ -257,7 +262,18 @@ fn run(arguments: &Arguments) -> io::Result<()> {
         pai_bus::monotonic_us().saturating_sub(ago_us)
     };
     loop {
-        let message = sound.recv(Duration::from_millis(100))?;
+        let wait = Duration::from_millis(100);
+        let (last, other) = match sleeps {
+            false => (&mut sound, &mut asleep),
+            true => (&mut asleep, &mut sound),
+        };
+        let message = match other.recv(Duration::ZERO)? {
+            Some(message) => {
+                sleeps = !sleeps;
+                Some(message)
+            }
+            None => last.recv(wait)?,
+        };
         let now = Instant::now();
         voice.read();
         // Behind, it hears sound that waited in its queue. What it hears is

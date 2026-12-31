@@ -1136,6 +1136,39 @@ fn every_call_is_one_turn_also_while_they_talk() {
     );
 }
 
+/// A call that is over stays over. The lamp's own words, minutes later, open a talk again, and with it that call
+/// came back: the head was taken for it at each line of a skill, and the skill's own move let go as `busy`
+/// (37 of 50 on the virtual lamp, 27 Dec).
+#[test]
+fn a_call_that_is_over_isnt_called_again_by_the_lamps_own_words() {
+    let mut attention = Attention::new();
+    let looks = |attention: &mut Attention, at| {
+        look(attention, at, vec![face("f1", 0.3, 0.3)]);
+        let asked = attention.ask(at, "0f3c-boot")?;
+        Some(asked.action.args["why"].clone())
+    };
+    attention.line_called("light", T0);
+    attention.conversation(true);
+    assert_eq!(looks(&mut attention, T0), Some(json!("called")));
+    // As long as they talk it lasts, however long.
+    for s in 1..60 {
+        assert_eq!(looks(&mut attention, T0 + s * S), None, "{s} s");
+    }
+    attention.conversation(false);
+    for s in 60..120 {
+        assert_eq!(looks(&mut attention, T0 + s * S), None, "{s} s");
+    }
+    // A skill's line: the talk is open while it is said.
+    attention.lamp_speaks(true);
+    attention.conversation(true);
+    assert_eq!(looks(&mut attention, T0 + 120 * S), None);
+    attention.lamp_speaks(false);
+    assert_eq!(looks(&mut attention, T0 + 123 * S), None);
+    // Their next call turns the head as ever.
+    attention.line_called("again", T0 + 125 * S);
+    assert_eq!(looks(&mut attention, T0 + 125 * S), Some(json!("called")));
+}
+
 /// A turn for a call names the call's line, also when the caller is found only once it is over and
 /// they say another: `pai-act` then knows whether what plays is its answer. The name's first sign
 /// has no line yet.

@@ -9,7 +9,7 @@
 //!
 //! - **A clip:** a WAV of 16-bit mono PCM at 24 kHz, the speaker path's, at
 //!   most 30 s, and no louder than the voice's own cap for a file sound
-//!   (no sample past -12 dBFS, no 10 ms past -30 dBFS RMS), the speaker's
+//!   (no sample past -12 dBFS, no 10 ms past -20 dBFS RMS), the speaker's
 //!   and the ear's bound. The voice reads it again with the same checks
 //!   when it plays it.
 //! - **A computer's store:** at most [`CLIPS_MOST`] clips and
@@ -37,12 +37,6 @@ pub const CLIP_RATE: u32 = 24_000;
 pub const CLIP_MOST_FRAMES: u32 = CLIP_RATE * 30;
 /// A clip's largest file.
 pub const CLIP_MOST_BYTES: usize = 44 + 2 * CLIP_MOST_FRAMES as usize + 4_096;
-/// No sample past this, as a skill's sound (`pai_skills::wav::SOUND_PEAK_DBFS`).
-pub const PEAK_DBFS: f64 = -12.0;
-/// No 10 ms louder than this, as RMS, as a skill's sound (`pai_skills::wav::SOUND_LOUDEST_DBFS`).
-pub const LOUDEST_DBFS: f64 = -30.0;
-/// The window the loudness is measured over: 10 ms.
-const WINDOW: usize = 240;
 /// The most clips one computer keeps.
 pub const CLIPS_MOST: usize = 64;
 /// The most bytes one computer's clips take in all: 20 MB.
@@ -299,47 +293,11 @@ pub(crate) fn safe_client(client: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
-/// The checks of a clip, made at upload, so that a computer learns of one the lamp refuses then and not when it plays.
-/// Nobody asks later how loud it is: 16-bit mono PCM at
-/// [`CLIP_RATE`], 1 to [`CLIP_MOST_FRAMES`] frames, no sample past
-/// [`PEAK_DBFS`] and no 10 ms louder than [`LOUDEST_DBFS`] RMS. Its frames.
+/// The checks of a clip, made at upload, so that a computer learns of one the lamp refuses then and not when it plays:
+/// a skill's sound's, but for its length. Its frames.
 pub fn check_clip(bytes: &[u8]) -> Result<u32, String> {
-    let reader = hound::WavReader::new(Cursor::new(bytes)).map_err(|_| "not a WAV file")?;
-    let spec = reader.spec();
-    if spec.channels != 1
-        || spec.bits_per_sample != 16
-        || spec.sample_format != hound::SampleFormat::Int
-        || spec.sample_rate != CLIP_RATE
-    {
-        return Err(format!("not 16-bit mono PCM at {CLIP_RATE} Hz"));
-    }
-    let frames = reader.duration();
-    if !(1..=CLIP_MOST_FRAMES).contains(&frames) {
-        return Err(format!("not 1 to {CLIP_MOST_FRAMES} frames (30 s at most)"));
-    }
-    let samples = reader
-        .into_samples::<i16>()
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|_| "a WAV file cut short")?;
-    let full = 32_767.0;
-    let peak = samples
-        .iter()
-        .map(|&sample| f64::from(sample).abs())
-        .fold(0.0, f64::max);
-    if peak > full * 10f64.powf(PEAK_DBFS / 20.0) {
-        return Err(format!("a peak past {PEAK_DBFS} dBFS"));
-    }
-    let loudest = samples
-        .chunks(WINDOW)
-        .map(|window| {
-            let power = window.iter().map(|&s| f64::from(s).powi(2)).sum::<f64>();
-            (power / window.len() as f64).sqrt()
-        })
-        .fold(0.0, f64::max);
-    if loudest > full * 10f64.powf(LOUDEST_DBFS / 20.0) {
-        return Err(format!("louder than {LOUDEST_DBFS} dBFS RMS over 10 ms"));
-    }
-    Ok(frames)
+    let samples = pai_skills::wav::decode_sound_with_limit(bytes, CLIP_MOST_FRAMES)?;
+    Ok(samples.len() as u32)
 }
 
 /// The clip written aside and renamed into place, 0600 in a 0700 folder,
@@ -429,12 +387,8 @@ mod tests {
     /// A clip kept here is one `pai-speak` plays, from the folder its unit names, and as loud at most as a skill's sound.
     #[test]
     fn a_clip_that_is_kept_is_one_the_speaker_plays() {
-        use pai_skills::wav::{SOUND_LOUDEST_DBFS, SOUND_PEAK_DBFS, decode_sound_with_limit};
+        use pai_skills::wav::decode_sound_with_limit;
         assert_eq!(CLIP_RATE, pai_msgs::Audio::SPEAKER_SAMPLE_RATE);
-        assert_eq!(
-            (PEAK_DBFS, LOUDEST_DBFS),
-            (SOUND_PEAK_DBFS, SOUND_LOUDEST_DBFS)
-        );
         let unit = include_str!("../../../deploy/product/pai-speak.service");
         assert!(unit.contains(&format!(
             "--recordings /var/lib/pai-control/{SOUNDS_FOLDER} "
@@ -546,12 +500,12 @@ mod tests {
             upload_with(&mut sounds, &clip, &wrong).unwrap_err().why,
             "sha256: not the clip's"
         );
-        let loud = wav(&vec![1_100_i16; 4_800]);
+        let loud = wav(&vec![3_500_i16; 4_800]);
         assert_eq!(
             upload(&mut sounds, "c_1", "a", &loud, 4_096, S)
                 .unwrap_err()
                 .why,
-            "clip: louder than -30 dBFS RMS over 10 ms"
+            "clip: louder than -20 dBFS RMS over 10 ms"
         );
         assert_eq!(
             upload(&mut sounds, "c_1", "a", b"not a wav", 4_096, S)

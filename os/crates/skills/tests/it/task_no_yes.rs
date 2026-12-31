@@ -290,6 +290,7 @@ impl OpenLease {
             let open = pai_msgs::GateSenses {
                 open: true,
                 why: None,
+                name: false,
             };
             while flag.load(std::sync::atomic::Ordering::Relaxed) {
                 let now = pai_ipc::monotonic_us();

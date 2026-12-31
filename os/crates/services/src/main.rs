@@ -132,10 +132,12 @@ fn main() -> ExitCode {
     if run_calls_on {
         say("skill runs' calls kept: the last 64 across all runs, no content, for the voice alone");
     }
+    let private_room = on(pai_env::var(linked_asked::PRIVATE_ROOM).ok().as_deref());
     let services = serve::Services::new(store::Store(store), Https, Gmail, backend)
         .with_skill_reads(skill_reads)
         .with_skill_writes(skill_writes)
         .with_skill_secrets(skill_secrets)
+        .in_private_room(private_room)
         .with_run_calls(run_calls_on);
     let tools_dir = run.join("tools");
     let opened = (|| -> io::Result<(UnixListener, UnixListener)> {
@@ -155,7 +157,6 @@ fn main() -> ExitCode {
     };
     let services = Arc::new(services);
     say(&format!("serving {}", run.display()));
-    let private_room = on(pai_env::var(linked_asked::PRIVATE_ROOM).ok().as_deref());
     linked_asked::start(services.clone(), private_room);
     read_asked::start(services.clone(), private_room);
     let admin_services = services.clone();

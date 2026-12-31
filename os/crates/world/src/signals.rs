@@ -1,18 +1,19 @@
 //! `world/state`'s `signals` (contract 0.149): the newest of each message, as it was said. What
 //! its writer would no longer say is left out, by the time the writer itself gives it.
 use pai_msgs::{
-    Activity, AtDesk, Bodies, BodyNow, CallVerdict, ControlGesture, ControlsState, DeskWork,
-    FacesAged, GateHold, GateSenses, GateStop, HandHeld, HeadDown, HeadFelt, HeadPet, HearingLine,
-    HearingTurn, HumanDoing, HumanDoingMore, HumanPosture, LastSeen, Light, MindState, NameHeard,
-    NameSaid, PatNow, RoomActivity, SaidAt, ScheduleDue, SeenAtWork, SeenMore, SlideSaid, StoodUp,
-    StopAsked, StopHeard, SuddenSound, TalkState, TouchEvent, TouchSource, TouchState, TurnState,
-    VoiceMute, VoiceNow, WorldSignals, WorldTalk,
+    Activity, AtDesk, Bodies, BodyNow, CallOpen, CallVerdict, ControlGesture, ControlsState,
+    DeskWork, FacesAged, GateHold, GateSenses, GateStop, HandHeld, HeadDown, HeadFelt, HeadPet,
+    HearingLine, HearingTurn, HumanDoing, HumanDoingMore, HumanPosture, LastSeen, Light, MindState,
+    NameHeard, NameSaid, PatNow, RoomActivity, SaidAt, ScheduleDue, SeenAtWork, SeenMore,
+    SlideSaid, StoodUp, StopAsked, StopHeard, SuddenSound, TalkState, TouchEvent, TouchSource,
+    TouchState, TurnState, VoiceMute, VoiceNow, WorldSignals, WorldTalk,
 };
 
 /// The newest of each, and when those that run out were said.
 #[derive(Debug, Default)]
 pub struct Signals {
     now: WorldSignals,
+    due_at: u64,
     turn_at: u64,
     /// The last forget, or the voice gone or begun again: a line begun by then is told no more.
     lines_over_us: u64,
@@ -22,6 +23,7 @@ pub struct Signals {
     head_left_us: Option<u64>,
     camera_at: u64,
     hold_at: u64,
+    open_at: u64,
     mind_at: u64,
     /// The talk's newest word, when it came, and since when it is about that line.
     talk: TalkState,
@@ -34,6 +36,9 @@ pub struct Signals {
     forgot_us: u64,
     mute_at: u64,
     body_at: u64,
+    /// Whether a move of its own plays, and until when the last one did.
+    moves: bool,
+    moved_at: u64,
     desk_at: u64,
     /// The sitting's last count, in seconds.
     sat_s: u32,
@@ -43,6 +48,11 @@ pub struct Signals {
     down: Option<(u64, u64)>,
     /// When whoever sat there before that was last seen.
     sat_before_us: Option<u64>,
+    /// When the eyes last began to tell of the desk: with their first word, or again after they had said nothing for
+    /// longer than the look away that ends no sitting.
+    desk_again_us: Option<u64>,
+    /// The same as this sitting began: a gap in the middle of it says nothing of the time before.
+    gap_before_us: Option<u64>,
     /// What the one at the desk was last seen doing, and when that was said.
     last_seen: Option<(u64, LastSeen)>,
     seen_more: Option<(u64, SeenMore)>,
@@ -95,6 +105,19 @@ impl Signals {
         self.turn_at = at_us;
     }
 
+    /// The newest line has ended, and the hearing still owes whether it had words.
+    pub fn owes_words(&self) -> bool {
+        let turn = self.now.turn.as_ref();
+        turn.is_some_and(|turn| turn.state == TurnState::Ended && turn.words.is_none())
+    }
+
+    /// The hearing is gone: what it owed never comes, and nobody waits for it.
+    pub fn hearing_gone(&mut self) {
+        if self.owes_words() {
+            self.now.turn = None;
+        }
+    }
+
     /// A line still being said, as it is now, until it is final. An older one's final words can
     /// come once a newer one has begun: they leave that one as it is.
     pub fn line(&mut self, line: &HearingLine) {
@@ -143,6 +166,10 @@ impl Signals {
             sure_percent: (heard.score.clamp(0.0, 1.0) * 100.0 + 0.001) as u8,
             rising: heard.rising,
         });
+    }
+
+    pub fn opens(&mut self, said: &CallOpen, at_us: u64) {
+        (self.now.open, self.open_at) = (said.open, at_us);
     }
 
     pub fn verdict(&mut self, verdict: &CallVerdict) {
@@ -238,7 +265,13 @@ impl Signals {
         self.now.sudden = Some(SaidAt { at_us, it: *sound });
     }
 
-    pub fn due(&mut self, due: &ScheduleDue) {
+    pub fn due(&mut self, due: &ScheduleDue, at_us: u64) {
+        self.due_at = at_us;
+        if due.enabled && due.ready {
+            self.now.told.clone_from(&due.told);
+        } else {
+            self.now.told.clear();
+        }
         let oldest = due.oldest.as_ref();
         // How late it is by now is the reader's to work out: it is no change.
         self.now.due =
@@ -259,6 +292,10 @@ impl Signals {
     pub fn hold(&mut self, hold: &GateHold, at_us: u64) {
         self.hold_at = at_us;
         self.now.told_to_wait.clone_from(&hold.told_to_wait);
+    }
+
+    pub(crate) fn gate_open(&self, now: u64) -> bool {
+        self.now.camera && now.saturating_sub(self.camera_at) <= us(GateSenses::LASTS)
     }
 
     /// The gate's word: whether the lamp's senses, so its camera too, may be open.
@@ -296,12 +333,31 @@ impl Signals {
 
     pub fn body_now(&mut self, now: &BodyNow, at_us: u64) {
         self.now.sits_since_us = now.sits_since_us;
+        self.now.arm_seat = now.arm_seat;
         self.body_at = at_us;
+        self.moves = now.ask.is_some() || now.reflex.is_some() || now.other;
+        // At rest since then: also where the move itself was never told here.
+        self.moved_at = if self.moves {
+            at_us
+        } else {
+            now.since_us.min(at_us)
+        };
+    }
+
+    /// When the lamp's own head moved last, as far as the body has told: now, while it moves.
+    pub fn moved_us(&self, now_us: u64) -> u64 {
+        let moves = self.moves && now_us.saturating_sub(self.body_at) <= us(BodyNow::LASTS);
+        if moves { now_us } else { self.moved_at }
     }
 
     pub fn desk(&mut self, seen: &RoomActivity, at_us: u64) {
         let still = at_us.saturating_sub(self.desk_at) <= us(RoomActivity::LASTS);
         let was = self.now.desk.filter(|_| still);
+        let gap_us = u64::from(RoomActivity::SITTING_GAP_S) * 1_000_000;
+        // Their first word ends a gap too: until then nobody knows that they looked.
+        if self.desk_at == 0 || at_us.saturating_sub(self.desk_at) > gap_us {
+            self.desk_again_us = Some(at_us);
+        }
         self.desk_at = at_us;
         // The eyes count in whole seconds: the first count stands, so that one state is no change.
         let began = |count_s: u32| at_us.saturating_sub(u64::from(count_s) * 1_000_000);
@@ -318,6 +374,7 @@ impl Signals {
             // yet: the eyes forgive a short look away.
             if self.sat.is_none_or(|(_, until)| since > until) {
                 self.sat_before_us = self.sat.map(|(_, until)| until);
+                self.gap_before_us = self.desk_again_us;
                 self.doing_gone();
             }
             self.sat = Some((since, at_us));
@@ -345,6 +402,7 @@ impl Signals {
                 false => self.sat.map(|(_, until)| until),
             },
             left_by: seen.left_by.filter(|_| !sits),
+            unwatched: false,
             first_today: None,
             last_seen: None,
             seen_more: None,
@@ -369,6 +427,7 @@ impl Signals {
         let when = |seen: bool, ago_s, was| seen.then(|| seen_at(ago_s, was, at_us));
         let now = LastSeen {
             since_us: seen_at(seen.looked_s, was.map(|was| was.since_us), at_us),
+            watched_s: seen.watched_s,
             drank_us: when(
                 seen.drank,
                 doing.drank_s_ago,
@@ -477,6 +536,11 @@ impl Signals {
         });
     }
 
+    /// Whether the talk says anything at `now_us`, as it does each second from its start.
+    pub(crate) fn talk_is_there(&self, now_us: u64) -> bool {
+        self.talk_at > 0 && now_us.saturating_sub(self.talk_at) <= us(TalkState::LASTS)
+    }
+
     /// The line being answered at `now_us`: the talk's while it is at it, else the voice's.
     fn talk_at(&self, now_us: u64) -> Option<WorldTalk> {
         let holds = |at: u64, within: u64| now_us.saturating_sub(at) <= within;
@@ -516,6 +580,10 @@ impl Signals {
     pub fn at(&self, now_us: u64, begun_us: u64) -> WorldSignals {
         let holds = |at: u64, within: u64| now_us.saturating_sub(at) <= within;
         let mut now = self.now.clone();
+        if !holds(self.due_at, lasts(&ScheduleDue::declaration())) {
+            now.due = None;
+            now.told.clear();
+        }
         now.faces = now.faces.filter(|look| holds(look.at_us, crate::SEEN_US));
         now.body = now.body.filter(|body| holds(body.at_us, us(Bodies::LASTS)));
         now.turn = now.turn.filter(|turn| {
@@ -534,6 +602,8 @@ impl Signals {
         }
         let mute = holds(self.mute_at, lasts(&VoiceMute::declaration()));
         now.mute = now.mute.filter(|_| mute);
+        let open = holds(self.open_at, us(CallOpen::LASTS));
+        now.open = now.open.filter(|ear| open && now_us < ear.until_us);
         now.told_to_wait
             .take_if(|_| !holds(self.hold_at, us(GateHold::LASTS)));
         if !holds(self.camera_at, us(GateSenses::LASTS)) {
@@ -542,6 +612,7 @@ impl Signals {
         }
         let body = holds(self.body_at, us(BodyNow::LASTS));
         now.sits_since_us = now.sits_since_us.filter(|_| body);
+        now.arm_seat = now.arm_seat.filter(|_| body);
         let desk = holds(self.desk_at, us(RoomActivity::LASTS));
         now.desk = now.desk.filter(|_| desk);
         if let Some(desk) = now.desk.as_mut()
@@ -553,6 +624,9 @@ impl Signals {
                 None if begun_us >= today => None,
                 _ => Some(before < today && since >= today),
             });
+            // Of a chair nobody was seen in, it is today that is told.
+            let of = desk.sat_until_us.or(self.today_us).unwrap_or(begun_us);
+            desk.unwatched = self.gap_before_us.is_some_and(|again| again > of);
             desk.last_seen = (self.last_seen)
                 .filter(|(at, _)| holds(*at, us(HumanDoing::LASTS)))
                 .map(|(_, seen)| seen);
@@ -594,6 +668,7 @@ impl Signals {
             mind.aware.take_if(|aware| !self.knows(aware.forgot_us));
             mind.saw.take_if(|saw| !self.knows(saw.forgot_us));
             (mind.people).take_if(|people| !self.knows(people.forgot_us));
+            (mind.chose).retain(|why| self.knows(why.notice.forgot_us));
             mind.withheld.take_if(|told| !after(told.at_us));
         }
         now.talk = self.talk_at(now_us);
@@ -606,6 +681,7 @@ impl Signals {
                 }
             }
             now.waits_for.clone_from(&self.talk.waits_for);
+            now.keeps.clone_from(&self.talk.keeps);
             now.rang = self.talk.rang;
         }
         // The talk's last word of it stands until it says another, or the time is over: a mind that begins
@@ -613,5 +689,43 @@ impl Signals {
         let in_need = self.talk.in_need_us;
         now.in_need_us = in_need.filter(|said_us| pai_care::still_in_need(*said_us, now_us));
         now
+    }
+}
+
+#[cfg(test)]
+mod schedule_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_due_timer_becomes_a_deed_then_goes_with_the_schedule() {
+        let words = json!({"kind":"timer", "text":"eggs"});
+        let mut state: ScheduleDue = serde_json::from_value(json!({
+            "stamp":{"clock_id":"test-boot","at_us":100,"sequence":1},
+            "store_id":"a".repeat(32),"revision":2,"enabled":true,"ready":true,
+            "pending":1,"waiting_for_clock":0,
+            "oldest":{"id":1,"delivery":1,"late":false,"due_unix_ms":1000,"words":words}
+        }))
+        .unwrap();
+        let mut signals = Signals::default();
+        signals.due(&state, 100);
+        let first = signals.at(110, 0);
+        assert_eq!(first.due, state.oldest);
+        assert!(first.told.is_empty());
+        state.oldest = None;
+        state.pending = 0;
+        state.told = serde_json::from_value(json!([{
+            "id":1,"delivery":1,"words":words,"said_unix_ms":2000
+        }]))
+        .unwrap();
+        signals.due(&state, 200);
+        signals.due(&state, 300);
+        let after = signals.at(310, 0);
+        assert!(after.due.is_none());
+        assert_eq!(after.told, state.told);
+        assert!(signals.at(4_000_000, 0).told.is_empty());
+        state.ready = false;
+        signals.due(&state, 4_000_001);
+        assert!(signals.at(4_000_002, 0).told.is_empty());
     }
 }

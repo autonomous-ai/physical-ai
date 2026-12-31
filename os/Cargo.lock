@@ -3408,6 +3408,7 @@ dependencies = [
 name = "pai-memory"
 version = "0.1.0"
 dependencies = [
+ "flate2",
  "pai-bus",
  "pai-env",
  "pai-ipc",
@@ -3480,6 +3481,7 @@ dependencies = [
  "pai-model-standin",
  "pai-msgs",
  "pai-schedule",
+ "pai-speak",
  "pai-volume",
  "pai-world",
  "reqwest",
@@ -3487,6 +3489,7 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
+ "sha2",
  "signal-hook",
  "tempfile",
  "tokio",
@@ -3524,6 +3527,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "unicode-normalization",
 ]
 
 [[package]]
@@ -3856,6 +3860,7 @@ dependencies = [
  "pai-msgs",
  "pai-ring",
  "pai-ring-loop",
+ "pai-sound",
  "pai-tasks",
  "pai-volume",
  "rustix",
@@ -3928,6 +3933,7 @@ name = "pai-speak"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "futures-util",
  "hound",
  "pai-bus",
  "pai-care",

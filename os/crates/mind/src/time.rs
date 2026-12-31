@@ -19,6 +19,11 @@ const DAYS: [&str; 7] = [
     "Tuesday",
     "Wednesday",
 ];
+/// A day of the week by its number, 0 being Monday.
+pub fn weekday(day: usize) -> &'static str {
+    DAYS[(day + 4) % 7]
+}
+
 const MONTHS: [&str; 12] = [
     "January",
     "February",
@@ -272,7 +277,8 @@ const SAY_WHEN: &str = "`when` is when it is due (first), as you say it aloud.";
 
 /// What `pai-schedule` answered, with each time something is due in words (`when`) in place of its digits. By `"clock":
 /// "14:35"` the talk said a wrong time for 7 of 12 short timers and none by the words, and only by its day did it see that
-/// "next Wednesday" was set for tomorrow (Bench M2's count, #12964, 26 Dec).
+/// "next Wednesday" was set for tomorrow (Bench M2's count, #12964, 26 Dec). One asked for by its length has that (`runs_for`,
+/// and `again_in` once it is snoozed) and no time beside it.
 pub fn when_in_words(answer: &mut Value, zone: &LocalTime, now_ms: u64) {
     match answer {
         Value::Array(all) => {
@@ -286,7 +292,12 @@ pub fn when_in_words(answer: &mut Value, zone: &LocalTime, now_ms: u64) {
                 for digits in ["due_unix_ms", "local", "clock"] {
                     fields.remove(digits);
                 }
-                fields.insert("when".into(), json!(due_in_words(zone, now_ms, due_ms)));
+                if !["runs_for", "again_in"]
+                    .iter()
+                    .any(|length| fields.contains_key(*length))
+                {
+                    fields.insert("when".into(), json!(due_in_words(zone, now_ms, due_ms)));
+                }
                 if let Some(say) = fields.get_mut("say") {
                     *say = json!(SAY_WHEN);
                 }
@@ -391,6 +402,16 @@ pub fn zone_now() -> Option<(LocalTime, u64)> {
     Some((LocalTime::zone("system").ok()?, crate::clock::wall_ms()?))
 }
 
+/// A local calendar day, counted from 1970-01-01, without inventing a time of day.
+pub fn named_day(day: i64) -> String {
+    let (year, month, date) = civil(day);
+    format!(
+        "{} {date} {} {year}",
+        DAYS[day.rem_euclid(7) as usize],
+        MONTHS[month - 1]
+    )
+}
+
 /// The day a line was said at `at_ms`, the day before it and the day after it, by date
 /// arithmetic in `zone`: "Thursday 17 December (the day before was Wednesday 16 December; the
 /// day after was Friday 18 December)", each with its year. So a time said in
@@ -400,23 +421,15 @@ pub fn zone_now() -> Option<(LocalTime, u64)> {
 pub fn said_day(zone: &LocalTime, now_ms: u64, at_ms: u64) -> String {
     let today = zone.day(now_ms);
     let day = zone.day(at_ms).min(today);
-    let named = |day: i64| {
-        let (year, month, date) = civil(day);
-        format!(
-            "{} {date} {} {year}",
-            DAYS[day.rem_euclid(7) as usize],
-            MONTHS[month - 1]
-        )
-    };
     let after = if day < today {
-        format!("; the day after was {}", named(day + 1))
+        format!("; the day after was {}", named_day(day + 1))
     } else {
         String::new()
     };
     format!(
         "{} (the day before was {}{after})",
-        named(day),
-        named(day - 1)
+        named_day(day),
+        named_day(day - 1)
     )
 }
 
@@ -645,6 +658,17 @@ mod tests {
             json!({"items": [{"id": 1, "text": "tea", "when": "today, Wednesday 23 December, half past two in the afternoon"}],
                 "said_recently": [{"due_clock": "14:00"}]})
         );
+        // By its length, as it was asked for, and no time.
+        let mut timer = json!({"ok": true, "result": {"id": 4, "due_unix_ms": now_ms + 20_000, "local": "x", "clock": "14:30",
+            "message": "It is saved.", "runs_for": "20 seconds"}});
+        when_in_words(&mut timer, &zone, now_ms);
+        assert_eq!(
+            timer["result"],
+            json!({"id": 4, "message": "It is saved.", "runs_for": "20 seconds"})
+        );
+        let mut snoozed = json!({"id": 4, "due_unix_ms": now_ms + 600_000, "local": "x", "clock": "14:40", "again_in": "10 minutes"});
+        when_in_words(&mut snoozed, &zone, now_ms);
+        assert_eq!(snoozed, json!({"id": 4, "again_in": "10 minutes"}));
         let refused = json!({"ok": false, "code": "bad_time"});
         let mut same = refused.clone();
         when_in_words(&mut same, &zone, now_ms);

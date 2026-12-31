@@ -39,50 +39,10 @@ pub(crate) fn as_seen(bus: &Bus, line: pai_msgs::HearingLine) -> pai_msgs::Heari
 }
 /// The count `pai-skills` last said (`skills/changed`, contract 0.115), with its run.
 type SkillsMark = Option<(String, u64)>;
-/// Each skill's brief as `pai-skills` answered it, kept until the skills change. With no count
-/// heard nothing would say so, and none is kept.
-#[derive(Default)]
-struct Briefs {
-    at: SkillsMark,
-    kept: std::collections::HashMap<String, Option<String>>,
-}
-
-impl Briefs {
-    /// `skill`'s brief as kept, with the skills now at `mark`.
-    fn kept(&mut self, mark: &SkillsMark, skill: &str) -> Option<Option<String>> {
-        if mark.is_none() || self.at != *mark {
-            self.kept.clear();
-            self.at.clone_from(mark);
-        }
-        self.kept.get(skill).cloned()
-    }
-
-    /// `skill`'s `brief`, asked when the skills were at `mark`.
-    fn keep(&mut self, mark: &SkillsMark, skill: &str, brief: &Option<String>) {
-        if mark.is_some() && self.at == *mark {
-            self.kept.insert(skill.to_owned(), brief.clone());
-        }
-    }
-}
-
-/// `pai-skills`, the one server whose briefs are taken.
+/// `pai-skills`, the one server whose list is taken.
 pub const SKILLS: Writer = Writer::new("pai-skills.service", "pai");
-/// How long `pai-skills` has to give a brief: off the answer's path only by being kept.
+/// How long `pai-skills` has to list its skills: off the answer's path only by being kept.
 pub const BRIEF_LIMIT: Duration = Duration::from_millis(300);
-/// The most bytes of a brief (contract 0.7).
-pub const BRIEF_MOST: usize = 300;
-
-/// A brief as `skills/brief` answered it: one line of at most [`BRIEF_MOST`] bytes, else none.
-pub fn brief_of(reply: &Value) -> Option<String> {
-    reply["brief"]
-        .as_str()
-        .map(str::trim)
-        .filter(|brief| {
-            !brief.is_empty() && brief.len() <= BRIEF_MOST && !brief.contains(['\n', '\r'])
-        })
-        .map(str::to_owned)
-}
-
 /// How long memory has to answer a recall, inside [`crate::RECALL_WITHIN`].
 pub const RECALL_LIMIT: Duration = Duration::from_millis(350);
 /// How long it has when the model itself thinks back, which it says as a person would: only a memory
@@ -95,9 +55,9 @@ pub const RECALL_BYTES: u64 = 32 * 1024;
 
 /// The world view and memory, read on the bus.
 pub struct BusSenses {
-    /// The topics read (the world view, the impulses), on the mind's clock.
+    /// The topics read (the world view), on the mind's clock.
     bus: Bus,
-    /// Memory's ask and the skills' brief, on the host's clock, as their servers judge a request's
+    /// Memory's ask and the skills' list, on the host's clock, as their servers judge a request's
     /// time on their own.
     asks: Bus,
     recall: Mutex<Option<Client>>,
@@ -121,9 +81,8 @@ pub struct BusSenses {
     /// What people let it look at (`consent/state`).
     consents: Arc<Consents>,
     calls: AtomicU64,
-    /// `skills/brief`'s client, and each skill's brief as it answered, kept until
-    /// `skills/changed` says another count.
-    briefs: Mutex<(Option<Client>, Briefs)>,
+    /// `skills/brief`'s client.
+    skills: Mutex<Option<Client>>,
     /// The skills the agent does by their page and those a person can turn off, and the mark they were listed at.
     listed: Mutex<(SkillsMark, Listed)>,
     skills_mark: Arc<Mutex<SkillsMark>>,
@@ -194,7 +153,9 @@ fn keep_skills_mark(bus: &Bus) -> Arc<Mutex<SkillsMark>> {
             })
     });
     if let Err(error) = reading {
-        eprintln!("pai-mind: skills/changed is not read, and each brief is asked anew: {error}");
+        eprintln!(
+            "pai-mind: skills/changed is not read, and the skills are listed anew each time: {error}"
+        );
     }
     mark
 }
@@ -371,6 +332,8 @@ struct SaidLately {
     next: VecDeque<(u64, String, String)>,
     /// When the newest forget came, of one thing or of everything: 0 before any.
     forgot_us: u64,
+    forgot_all_us: u64,
+    on_forget: Arc<tokio::sync::Notify>,
     /// When it began to hear of forgets: it holds nothing from before.
     began_us: u64,
 }
@@ -431,6 +394,8 @@ impl SaidLately {
             remarks: VecDeque::new(),
             next: VecDeque::new(),
             forgot_us: 0,
+            forgot_all_us: 0,
+            on_forget: Arc::default(),
             began_us: crate::clock::now_us(),
         }
     }
@@ -454,6 +419,8 @@ impl SaidLately {
             remarks,
             next,
             forgot_us,
+            forgot_all_us,
+            on_forget,
             began_us: _,
         } = self;
         while let Some(Ok(Some(message))) = ends.as_mut().map(|on| on.recv(Duration::ZERO)) {
@@ -521,13 +488,21 @@ impl SaidLately {
                     let at_us = message.header.at_us;
                     let answers = line.answers.as_ref();
                     let of = answers.and_then(|id| heard_at.iter().find(|(line, _)| line == id));
+                    // In a skill's own fixed words nothing else tells whose it is.
+                    let skill = (line.app.as_deref())
+                        .filter(|app| {
+                            line.by == pai_msgs::LineBy::Skill && *app != crate::acts::SAY_SKILL
+                        })
+                        .map(|app| format!("{}{app}", crate::held::A_SKILLS));
                     let line_kept = Kept {
                         at_us,
                         of_us: of.map_or(at_us, |(_, heard_us)| *heard_us),
                         text: line.text.trim().to_owned(),
                         cut: line.cut,
                         heard: None,
-                        of: line.answers.iter().chain(&line.ask).cloned().collect(),
+                        of: (line.answers.iter().chain(&line.ask).cloned())
+                            .chain(skill)
+                            .collect(),
                     };
                     // Not what a reminder or a skill has it say.
                     let said = line
@@ -552,8 +527,10 @@ impl SaidLately {
             }
         }
         // Read after the lines, so a line is never kept past a forget that came after it.
+        let previous = *forgot_us;
         if let Some(forgets) = forgets {
             while let Ok(Some(message)) = forgets.recv(Duration::ZERO) {
+                *forgot_all_us = message.header.at_us.max(*forgot_all_us);
                 *forgot_us = message.header.at_us.max(*forgot_us);
             }
         }
@@ -561,6 +538,9 @@ impl SaidLately {
             while let Ok(Some(message)) = forgets.recv(Duration::ZERO) {
                 *forgot_us = message.header.at_us.max(*forgot_us);
             }
+        }
+        if *forgot_us != previous {
+            on_forget.notify_waiters();
         }
         // Each time, as a line said before a forget may be read after it.
         kept.retain(|line| line.of_us > *forgot_us);
@@ -825,7 +805,7 @@ impl BusSenses {
             found: Mutex::new(None),
             consents,
             calls: AtomicU64::new(0),
-            briefs: Mutex::new((None, Briefs::default())),
+            skills: Mutex::default(),
             listed: Mutex::default(),
             skills_mark: keep_skills_mark(&asks),
             library,
@@ -843,14 +823,14 @@ impl BusSenses {
         if mark.is_some() && kept.0 == mark {
             return kept.1.clone();
         }
-        let Ok(mut held) = self.briefs.lock() else {
+        let Ok(mut client) = self.skills.lock() else {
             return Listed::default();
         };
-        if held.0.is_none() {
-            held.0 = self.brief_client().ok();
+        if client.is_none() {
+            *client = self.brief_client().ok();
         }
         let ask = json!({"skill": "", "all": true});
-        let asked = (held.0.as_mut()).and_then(|client| {
+        let asked = client.as_mut().and_then(|client| {
             client
                 .call(&crate::new_id("listed"), &ask, BRIEF_LIMIT)
                 .ok()
@@ -981,6 +961,27 @@ impl BusSenses {
         (!message.expired).then(|| message.parse().ok())?
     }
 
+    /// What keeps the volume low now, the night or a skill, and until when (`output/caps`). Nothing once somebody asked for more.
+    fn held_quiet(&self) -> Option<String> {
+        let caps: pai_msgs::OutputCaps = self.kept(pai_msgs::OutputCaps::TOPIC)?;
+        let now_ms = crate::clock::wall_ms()?;
+        let holds = caps.entries.iter().filter(|cap| cap.active_at(now_ms));
+        let tightest = holds
+            .filter(|cap| cap.volume_raw_max.is_some())
+            .min_by_key(|cap| cap.volume_raw_max)?;
+        let why = match tightest.source.as_str() {
+            pai_msgs::OutputCap::NIGHT => "it is your quiet night, and stays".to_owned(),
+            source => format!("your skill {} keeps it", source.strip_prefix("skill-")?),
+        };
+        let until = crate::time::zone_now().map_or_else(String::new, |(zone, _)| {
+            let at = crate::time::local_of(&zone, tightest.valid_until_unix_ms);
+            format!(" until {}", &at[at.len() - 5..])
+        });
+        Some(format!(
+            " Your voice is quiet now because {why} so{until}, unless somebody asks for louder."
+        ))
+    }
+
     fn consents(&self) -> Option<pai_msgs::ConsentState> {
         let held = self.consents.lock().ok()?;
         let (at, said) = held.as_ref()?;
@@ -998,6 +999,18 @@ impl BusSenses {
         #[cfg(not(all(target_os = "linux", not(test))))]
         let client = Client::new_private(&self.asks, service, kind, SOURCE);
         client
+    }
+}
+
+/// The lamp's quiet night as its owner `set` it, or what it does before they set any.
+fn quiet_at_night(set: Option<Option<pai_local_time::QuietWindow>>) -> Value {
+    match set {
+        Some(Some(night)) => json!(night.setting()),
+        Some(None) => json!("off"),
+        None => json!(format!(
+            "not set. Your light and voice are low from {} unless somebody turned that off before, and you may still speak first",
+            pai_local_time::UNSET_NIGHT
+        )),
     }
 }
 
@@ -1072,9 +1085,20 @@ pub fn recalled_lines(
         let Some(line) = recalled_line(entry, why) else {
             continue;
         };
-        let day = now
-            .zip(entry["at_unix_ms"].as_u64())
-            .map(|((zone, now_ms), at)| crate::time::said_day(zone, now_ms, at));
+        let stamp = now.zip(entry["at_unix_ms"].as_u64());
+        let day = stamp.map(|((zone, now_ms), at)| crate::time::said_day(zone, now_ms, at));
+        // Several exchanges can share a day. Only the explicit lookup needs
+        // the time beside each one. A kept fact's write time isn't an event.
+        let line = if why == Recalling::ThinkingBack
+            && entry["kind"] == "exchange"
+            && let Some(((zone, now_ms), at)) = stamp
+            && at <= now_ms
+        {
+            let minute = zone.minute_of_day(at);
+            format!("{:02}:{:02} {line}", minute / 60, minute % 60)
+        } else {
+            line
+        };
         if day != under {
             says_so(lines.last_mut(), left_out);
             (left_out, told_of_it) = (0, 0);
@@ -1148,6 +1172,7 @@ pub fn found(reply: &Value, now: Option<(&LocalTime, u64)>, why: Recalling) -> F
         .count() as u64;
     let those_days = reply["said_those_days"].as_u64().unwrap_or(0);
     Found {
+        brought: entries().count(),
         not_told: those_days.saturating_sub(said),
         lines: recalled_lines(reply, now, why),
         kept: entries()
@@ -1383,6 +1408,42 @@ impl Senses for BusSenses {
         (region, language)
     }
 
+    fn speech_settings(&self) -> String {
+        use pai_msgs::{SetupVoice, SpeakerVolume};
+        let mut text = String::new();
+        if let Some(level) = self.kept::<SpeakerVolume>(SpeakerVolume::TOPIC)
+            && level.check().is_ok()
+        {
+            let volume = level.volume;
+            let limit = match (volume, level.at_floor) {
+                (0, _) => ", muted",
+                (100, true) => ", at both step limits",
+                (100, false) => ", as loud as it goes",
+                (_, true) => ", as quiet as the 'quieter' step goes",
+                _ => "",
+            };
+            text = format!("Your speaking volume now: {volume} of 100{limit}.");
+            if volume > 0 {
+                text.push_str(&self.held_quiet().unwrap_or_default());
+            }
+        }
+        if let Some(voice) = self.kept::<SetupVoice>(SetupVoice::TOPIC)
+            && voice.check().is_ok()
+            && let Some(speed) = voice.speed
+        {
+            let limit = match speed.as_str() {
+                "slow" => ", as slow as it goes",
+                "fast" => ", as fast as it goes",
+                _ => "",
+            };
+            if !text.is_empty() {
+                text.push(' ');
+            }
+            text.push_str(&format!("Your speaking pace now: {speed}{limit}."));
+        }
+        text
+    }
+
     fn set_now(&self) -> Vec<(&'static str, bool)> {
         let looks =
             (self.consents()).map(|yes| yes.seen_activity.allowed || yes.face_expressions.allowed);
@@ -1475,6 +1536,25 @@ impl Senses for BusSenses {
         self.as_heard(line).map(|heard| as_seen(&self.bus, heard))
     }
 
+    fn heard_since(&self, since_us: u64) -> Vec<pai_msgs::HearingLine> {
+        let Ok(mut said) = self.said.lock() else {
+            return Vec::new();
+        };
+        said.read();
+        // What the second reading found to be no words nobody said.
+        let kept = said.heard_kept.iter().map(|(_, heard)| heard);
+        let since: Vec<_> = kept
+            .filter(|heard| {
+                heard.start_us > since_us && heard.again != Some(pai_msgs::ReadAgain::None)
+            })
+            .cloned()
+            .collect();
+        drop(said);
+        (since.into_iter())
+            .map(|heard| as_seen(&self.bus, heard))
+            .collect()
+    }
+
     fn heard_sound(&self, line: &str) -> Option<pai_msgs::HearingLine> {
         let mut said = self.said.lock().ok()?;
         said.read();
@@ -1518,6 +1598,14 @@ impl Senses for BusSenses {
         }
     }
 
+    fn forgot_all_us(&self) -> u64 {
+        self.said.lock().map_or(u64::MAX, |said| said.forgot_all_us)
+    }
+
+    fn on_forget(&self) -> Option<Arc<tokio::sync::Notify>> {
+        Some(self.said.lock().ok()?.on_forget.clone())
+    }
+
     fn forgot_us(&self) -> u64 {
         self.said.lock().map_or(0, |said| said.forgot_us)
     }
@@ -1527,23 +1615,6 @@ impl Senses for BusSenses {
             said.read();
             said.forgot_us.max(said.began_us)
         })
-    }
-
-    fn impulses(&self) -> Vec<pai_msgs::Impulse> {
-        // The skills' kept set, in date.
-        let now = crate::clock::now_us();
-        self.bus
-            .latest(pai_msgs::Impulses::TOPIC)
-            .ok()
-            .flatten()
-            .into_iter()
-            .filter(|message| !message.expired)
-            .filter_map(|message| message.parse::<pai_msgs::Impulses>().ok())
-            // Held to the contract's checks: an unchecked fact's free text never reaches the model.
-            .filter(|set| set.check().is_ok())
-            .flat_map(|set| set.impulses)
-            .filter(|impulse| impulse.until_us > now)
-            .collect()
     }
 
     fn doing(&self) -> Option<(String, f32)> {
@@ -1619,6 +1690,15 @@ impl Senses for BusSenses {
         Ok(seen)
     }
 
+    fn body_moves(&self) -> Option<bool> {
+        let said = self.bus.latest(pai_msgs::BodyPosture::TOPIC).ok()??;
+        let said = said
+            .parse::<pai_msgs::BodyPosture>()
+            .ok()
+            .filter(|_| !said.expired)?;
+        Some(said.moving)
+    }
+
     fn area(&self) -> Option<String> {
         let set = self.kept::<pai_msgs::SetupPlace>(pai_msgs::SetupPlace::TOPIC);
         set.filter(|set| set.check().is_ok())?.name
@@ -1639,13 +1719,17 @@ impl Senses for BusSenses {
                     now.map_or(0, |since| since.as_secs()),
                 )
             }
-            status::SETTINGS => status::settings(
-                self.kept(pai_msgs::SpeakerVolume::TOPIC).as_ref(),
-                self.kept(pai_msgs::SetupLanguage::TOPIC).as_ref(),
-                self.kept(pai_msgs::SetupVoice::TOPIC).as_ref(),
-                self.open(),
-                self.consents().as_ref(),
-            ),
+            status::SETTINGS => {
+                let mut told = status::settings(
+                    self.kept(pai_msgs::SpeakerVolume::TOPIC).as_ref(),
+                    self.kept(pai_msgs::SetupLanguage::TOPIC).as_ref(),
+                    self.kept(pai_msgs::SetupVoice::TOPIC).as_ref(),
+                    self.open(),
+                    self.consents().as_ref(),
+                );
+                told[pai_msgs::QUIET_AT_NIGHT] = quiet_at_night(pai_local_time::quiet_setting());
+                told
+            }
             status::COMPUTER => self
                 .with_computers(status::WITHIN, |answer| match answer {
                     Ok(answer) => status::computer(&answer),
@@ -1665,6 +1749,11 @@ impl Senses for BusSenses {
             )
         })
         .unwrap_or_default()
+    }
+
+    fn work_looks(&self) -> Option<pai_msgs::TaskStatus> {
+        self.kept::<pai_msgs::TaskStatus>(pai_msgs::TaskStatus::TOPIC)
+            .filter(|status| status.check().is_ok())
     }
 
     fn agent(&self) -> Option<String> {
@@ -1688,34 +1777,6 @@ impl Senses for BusSenses {
             },
         )
         .unwrap_or_else(|| status::none(why::AWAY))
-    }
-
-    fn brief(&self, skill: &str) -> Option<String> {
-        let Ok(mut held) = self.briefs.lock() else {
-            return None;
-        };
-        let (client, briefs) = &mut *held;
-        let mark = self.skills_mark.lock().ok().and_then(|mark| mark.clone());
-        if let Some(brief) = briefs.kept(&mark, skill) {
-            return brief;
-        }
-        if client.is_none() {
-            *client = self.brief_client().ok();
-        }
-        let asked = client.as_mut()?.call(
-            &crate::new_id("brief"),
-            &json!({"skill": skill}),
-            BRIEF_LIMIT,
-        );
-        match asked {
-            Ok(reply) => {
-                let brief = brief_of(&reply);
-                briefs.keep(&mark, skill, &brief);
-                brief
-            }
-            // Not served, or late: none this time, and asked again next moment.
-            Err(_) => None,
-        }
     }
 
     /// Asked anew only once the skills have changed, so a line waits for it once.
@@ -1898,6 +1959,7 @@ pub fn contract(decision: &Decision) -> Result<pai_msgs::MindDecision, String> {
                 // In the model's own words, for a move the lamp may not have. No code, it is left out
                 // here, and the decision isn't lost with it: nobody would hear that it answered.
                 setting: act.setting.clone().filter(|set| pai_msgs::is_code(set)),
+                looked_back: act.looked_back,
             })
         })
         .collect::<Result<Vec<_>, String>>()?;
@@ -1917,6 +1979,8 @@ pub fn contract(decision: &Decision) -> Result<pai_msgs::MindDecision, String> {
         quiet: decision.quiet.clone(),
         withheld: decision.withheld,
         over: decision.over,
+        about: decision.about.as_ref().map(|about| about.ask.clone()),
+        taken_up: decision.about.as_ref().and_then(|about| about.taken_up),
     })
 }
 
@@ -2023,31 +2087,5 @@ mod tests {
             found(&reply, None, Recalling::ThinkingBack),
             Found::default()
         );
-    }
-
-    /// Contract 0.115: a brief is kept while the skills stay at the count it was asked at, and
-    /// never while no count is heard.
-    #[test]
-    fn a_brief_is_kept_until_the_skills_change() {
-        let at = |n| Some(("a".to_owned(), n));
-        let warm = Some("a warm hello".to_owned());
-        let mut briefs = Briefs::default();
-        assert_eq!(briefs.kept(&None, "hello"), None);
-        briefs.keep(&None, "hello", &warm);
-        assert_eq!(
-            briefs.kept(&None, "hello"),
-            None,
-            "nothing would say it changed"
-        );
-        assert_eq!(briefs.kept(&at(1), "hello"), None);
-        briefs.keep(&at(1), "hello", &warm);
-        briefs.keep(&at(1), "dance", &None);
-        assert_eq!(briefs.kept(&at(1), "hello"), Some(warm.clone()));
-        assert_eq!(briefs.kept(&at(1), "dance"), Some(None), "it has none");
-        assert_eq!(briefs.kept(&at(2), "hello"), None);
-        assert_eq!(briefs.kept(&at(2), "dance"), None);
-        // pai-skills started again: its count began again.
-        briefs.keep(&at(2), "hello", &warm);
-        assert_eq!(briefs.kept(&Some(("b".to_owned(), 2)), "hello"), None);
     }
 }

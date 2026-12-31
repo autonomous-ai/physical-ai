@@ -6,6 +6,25 @@ use pai_bus::service::{Request, Server};
 use pai_msgs::Somebody;
 use std::{io, time::Duration};
 
+/// Keep a quiet line audible to the log-mel frontend. The same short word at
+/// half the level can otherwise look like a motor. Aim for -54 dBFS RMS (64
+/// in S16), lifting by at most 6 dB. Use one gain before padding so all the
+/// patches of a line agree. Leave normal levels and full-scale peaks alone.
+fn input_gain(sound: &[i16]) -> f32 {
+    let mut power = 0_u64;
+    let mut peak = 0_u16;
+    for &sample in sound {
+        let amplitude = sample.unsigned_abs();
+        peak = peak.max(amplitude);
+        power += u64::from(amplitude).pow(2);
+    }
+    if power == 0 {
+        return 1.0;
+    }
+    let rms = (power as f32 / sound.len() as f32).sqrt();
+    (64.0 / rms).clamp(1.0, 2.0).min(32768.0 / f32::from(peak))
+}
+
 /// The surest second in `sound`: a patch each half second from its begin, and the last one at its
 /// end, so that no part is left out. A sound shorter than a patch is heard at its end, in its
 /// middle and at its begin, with silence around it: where in the second a short word lies changes
@@ -20,7 +39,8 @@ pub fn surest(
     let long = patch.end_sample - patch.start_sample;
     let silence = long.saturating_sub(sound.len());
     let mut samples = vec![0.0; silence];
-    samples.extend(sound.iter().map(|&x| f32::from(x) / 32768.0));
+    let scale = input_gain(sound) / 32768.0;
+    samples.extend(sound.iter().map(|&x| f32::from(x) * scale));
     samples.resize(samples.len() + silence, 0.0);
     let last = samples.len() - long;
     let step = if silence > 0 {

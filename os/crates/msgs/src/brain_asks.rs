@@ -187,6 +187,12 @@ impl TalkPiece {
     /// The most bytes one piece's words have, as any `voice/say`'s.
     pub const MOST_BYTES: usize = 900;
 
+    /// The words of the next piece, taken off `text`: as many as one has.
+    pub fn next_words(text: &mut String) -> String {
+        let rest = text.split_off(text.floor_char_boundary(Self::MOST_BYTES));
+        std::mem::replace(text, rest)
+    }
+
     /// Whether it is a whole answer with no words and no marks: its line gets none.
     pub fn has_nothing(&self) -> bool {
         self.n == 1
@@ -219,23 +225,46 @@ impl TalkPiece {
     }
 }
 
-/// Everything waiting, at an opening (`mind/moment`, asked by `pai-policy`,
-/// served by `pai-mind`).
+/// What the lamp's stream of thought wants said (`mind/moment`, contract 0.33),
+/// asked by `pai-act` in its turn, served by `pai-mind`: the mind words it, as
+/// it words every line.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MindMomentRequest {
-    /// The impulses let through to the mind, by id.
-    pub impulses: Vec<String>,
+    /// What the stream wants said (contract 0.33): the mind words it, as it words every line.
+    pub talk: MindTalk,
     pub opening: Opening,
     /// How long the mind has, in milliseconds.
     pub deadline_ms: u32,
-    /// What the stream wants said (contract 0.33): the mind words it, as
-    /// it words every line. With one, `impulses` may be empty.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub talk: Option<MindTalk>,
+}
+
+/// Whether a line that nobody asked for fits the moment (`mind/moment`, `{"fits": {id, words}}`, contract 0.394): a
+/// skill's, whose words are its own. The mind words nothing: its reply takes the line's id, or says why it is left unsaid.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LineFits {
+    /// The line's ask on `act/request`.
+    pub id: String,
+    pub words: String,
+}
+
+impl LineFits {
+    /// The field of the request's body.
+    pub const ARG: &str = "fits";
+
+    /// The one `body` asks of; none when it asks something else, an error when it can't be read.
+    pub fn of(body: &serde_json::Value) -> Option<Result<Self, Invalid>> {
+        let asked = Self::deserialize(body.get(Self::ARG)?);
+        Some(match asked {
+            Ok(asked) if asked.words.len() <= TalkPiece::MOST_BYTES => {
+                check_id("fits", &asked.id).map(|()| asked)
+            }
+            _ => invalid("fits is an id and the line's words".into()),
+        })
+    }
 }
 
 /// A step's `talk` (contract 0.33): what to say, never the words, from
-/// `pai-choice`, which asks it only while speech is open, one at a time.
+/// `pai-act`, which asks it only while speech is open, one at a time.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MindTalk {
     /// The action's own id (`<step id>-<n>`): the reply's `taken` names it.
@@ -290,6 +319,10 @@ impl MindTalk {
     /// looked up by; `pai-thought` puts the look-up's id there, and the voice reads its pages by it
     /// ([`crate::thought_found`]).
     pub const LOOKED_UP: &str = "looked_up";
+    /// Which of the things to be done once this talk does (contract 0.433), by what would take it back
+    /// ([`crate::memory_asked::TakeBack`]). The voice says it only while that still stands, and one that is between the
+    /// two of them only while they are alone.
+    pub const ASKED: &str = "asked";
     /// The step's work for the agent, in its talk's args on `act/request`: `pai-act` sends it on
     /// as [`Self::task`], and never in `args`.
     pub const TASK: &str = "task";
@@ -330,30 +363,12 @@ impl MindMomentRequest {
     pub const SERVICE: &str = "mind/moment";
     pub const STEM: &str = "pai_msgs/MindMoment";
     pub const TOPIC: &str = "mind/moment/request";
-    /// The most impulses in one moment, as `skills/impulses` holds.
-    pub const MOST: usize = crate::Impulses::MOST;
-
     pub fn declaration() -> Declaration {
         service_declaration(Self::TYPE)
     }
 
     pub fn check(&self) -> Result<(), Invalid> {
-        if let Some(talk) = &self.talk {
-            talk.check()?;
-            if self.impulses.contains(&talk.id) {
-                return invalid(format!("talk {} is an impulse too", talk.id));
-            }
-        }
-        let fewest = usize::from(self.talk.is_none());
-        if self.impulses.len() < fewest || self.impulses.len() > Self::MOST {
-            return invalid(format!("impulses: {fewest} to {}", Self::MOST));
-        }
-        for (at, id) in self.impulses.iter().enumerate() {
-            check_id("impulse", id)?;
-            if self.impulses[..at].contains(id) {
-                return invalid(format!("impulse {id} twice"));
-            }
-        }
+        self.talk.check()?;
         if self.deadline_ms == 0 {
             return invalid("deadline_ms is 0".into());
         }
@@ -385,24 +400,16 @@ impl MindMomentReply {
         service_declaration(Self::TYPE)
     }
 
-    /// Its own sense: at most as many as a moment asks, no id twice, and
-    /// nothing said of nothing taken.
+    /// Its own sense: at most the one talk, and nothing said of nothing taken.
     pub fn check(&self) -> Result<(), Invalid> {
-        if self.taken.len() > MindMomentRequest::MOST {
-            return invalid(format!(
-                "taken {}: at most {}",
-                self.taken.len(),
-                MindMomentRequest::MOST
-            ));
+        if self.taken.len() > 1 {
+            return invalid(format!("taken {}: at most 1", self.taken.len()));
         }
-        for (at, id) in self.taken.iter().enumerate() {
+        for id in &self.taken {
             check_id("taken", id)?;
-            if self.taken[..at].contains(id) {
-                return invalid(format!("taken {id} twice"));
-            }
         }
         if self.said && self.taken.is_empty() {
-            return invalid("said something of no impulse".into());
+            return invalid("said something of no talk".into());
         }
         if let Some(why) = &self.why
             && (self.said || !is_code(why))
@@ -418,12 +425,7 @@ impl MindMomentReply {
     /// An answer to `asked`: it takes only what was asked.
     pub fn check_answers(&self, asked: &MindMomentRequest) -> Result<(), Invalid> {
         self.check()?;
-        let talk = asked.talk.as_ref().map(|talk| talk.id.as_str());
-        match self
-            .taken
-            .iter()
-            .find(|id| !asked.impulses.contains(id) && talk != Some(id.as_str()))
-        {
+        match self.taken.iter().find(|id| **id != asked.talk.id) {
             Some(id) => invalid(format!("took {id}, which was not asked")),
             None => Ok(()),
         }
@@ -593,6 +595,86 @@ pub struct DrawnMove {
     /// up for it first.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub as_it_is: bool,
+}
+
+impl DrawnMove {
+    /// How far a joint has to come back, as a share of its whole way, to have turned.
+    const TURNS_BACK: f32 = 0.25;
+
+    /// How long one there-and-back of the move is, by the joint that goes the furthest in all. None for a move that doesn't go
+    /// there and back at least twice: a sinking or a bow has no beat.
+    pub fn beat_ms(&self) -> Option<u32> {
+        let steps = u32::try_from(self.beat_steps()?).ok()?;
+        Some(steps * u32::from(self.step_ms))
+    }
+
+    /// Its beat ([`Self::beat_ms`]), and how long after it begins the head is first high in it, both in ms. The elbow lifts the
+    /// head and a nod its face: between them they say when it is high, on the 3D lamp to a twentieth of a beat for every
+    /// recording in which that can be seen.
+    pub fn beat(&self) -> Option<(u32, u32)> {
+        let steps = self.beat_steps()?;
+        let high = |frame: &[i16; 5]| f32::from(frame[4]) - f32::from(frame[0]);
+        // How it goes by itself, a slow rise or sinking of the whole left out.
+        let mean =
+            |frames: &[[i16; 5]]| frames.iter().map(high).sum::<f32>() / frames.len().max(1) as f32;
+        let (mut along, mut across) = (0.0, 0.0);
+        for (n, frame) in self.frames.iter().enumerate() {
+            let from = n.saturating_sub(steps / 2);
+            let to = (n + steps / 2 + 1).min(self.frames.len());
+            let at = high(frame) - mean(&self.frames[from..to]);
+            let (sin, cos) = (std::f32::consts::TAU * n as f32 / steps as f32).sin_cos();
+            along += at * cos;
+            across += at * sin;
+        }
+        let part = (across.atan2(along) / std::f32::consts::TAU).rem_euclid(1.0);
+        let every_ms = self.beat_ms()?;
+        Some((every_ms, (part * every_ms as f32) as u32))
+    }
+
+    /// One there-and-back in steps ([`Self::beat_ms`]).
+    fn beat_steps(&self) -> Option<usize> {
+        let way = |joint: usize| -> u32 {
+            let steps = self.frames.windows(2);
+            steps
+                .map(|two| u32::from(two[1][joint].abs_diff(two[0][joint])))
+                .sum()
+        };
+        let joint = (0..5).max_by_key(|joint| way(*joint))?;
+        let goes = || {
+            let at = self.frames.iter().map(|frame| f32::from(frame[joint]));
+            at.enumerate()
+        };
+        let (_, first) = goes().next()?;
+        let whole = goes().fold((first, first), |(low, high), (_, at)| {
+            (low.min(at), high.max(at))
+        });
+        let back = (whole.1 - whole.0) * Self::TURNS_BACK;
+        // Where it turned: the furthest it had been, once it has come back from there.
+        let (mut high, mut low, mut turns) = ((0, first), (0, first), Vec::new());
+        let mut rises = None;
+        for (n, at) in goes() {
+            if at > high.1 {
+                high = (n, at);
+            }
+            if at < low.1 {
+                low = (n, at);
+            }
+            if rises != Some(false) && high.1 - at > back {
+                turns.push(high.0);
+                (rises, low) = (Some(false), (n, at));
+            } else if rises != Some(true) && at - low.1 > back {
+                turns.push(low.0);
+                (rises, high) = (Some(true), (n, at));
+            }
+        }
+        let mut spans: Vec<usize> = turns.windows(3).map(|three| three[2] - three[0]).collect();
+        // Twice there and back has four turns at the least.
+        if spans.len() < 2 {
+            return None;
+        }
+        spans.sort_unstable();
+        Some(spans[spans.len() / 2]).filter(|steps| *steps > 0)
+    }
 }
 
 /// How a [`DrawnMove`] goes from one frame to the next.
@@ -812,12 +894,52 @@ pub enum SkillTime {
     Days { days: Vec<String>, time: String },
 }
 
+/// A temporary pause of a skill's own initiative. The deadline is fixed
+/// for the duration of the pause, even when the reader caches this list.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkillRest {
+    /// End on the lamp's monotonic clock, in microseconds.
+    pub until_us: u64,
+    pub reason: SkillRestReason,
+}
+
+/// Why the next suggestion is held back.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SkillRestReason {
+    Snoozed,
+    /// The skill's stop.done value for what the person already did.
+    Done(String),
+    Unnoticed,
+}
+
+/// Presentation only. The position is across the whole list, even if only
+/// some skills are installed. A section never grants access or changes a switch.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkillSection {
+    pub group: String,
+    pub order: std::num::NonZeroU16,
+}
+
+impl SkillSection {
+    pub fn valid(&self) -> bool {
+        one_line(&self.group, 80)
+    }
+
+    /// Ordered pages first. A stable sort keeps the previous order for other pages.
+    pub fn position(section: Option<&Self>) -> u32 {
+        section.map_or(u32::MAX, |s| u32::from(s.order.get()))
+    }
+}
+
 /// One skill in the stream's list: its name, what it does, the steps a
 /// `skills/run` may name in `args.on` (none for a skill of one), and what
 /// else it takes in `args` (contract 0.118).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SkillListed {
     pub skill: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub section: Option<SkillSection>,
     /// One line of at most [`SkillsBriefReply::BRIEF_MOST`] bytes.
     pub does: String,
     /// When it is for, for whoever picks its moment (contract 0.326): its author's own line, else what
@@ -826,6 +948,16 @@ pub struct SkillListed {
     /// word or at its set time, and a small act of the robot's own is its thinking's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub when: Option<String>,
+    /// What it does unasked, in the words a person would use for it, whoever starts it: the thinking, the
+    /// skill itself, its set time or another program (contract 0.513). One line of at most
+    /// [`SkillListed::WHEN_MOST`] bytes. Absent for one that waits to be asked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by_itself: Option<String>,
+    /// The same triggers as numbers (contract 0.489), one for each way it starts: whoever picks its moment
+    /// tells what is so now beside what is asked. Empty for one whose author says `when` in words, and
+    /// for what no number says.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub starts: Vec<SkillStart>,
     /// A person can request it through its own function. The moment
     /// picker uses `when` independently. Absent is no.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -851,12 +983,65 @@ pub struct SkillListed {
     /// How it stands (contract 0.296). Absent for one that is part of the robot itself, which nobody turns off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turned: Option<crate::SkillTurn>,
+    /// Current pause, more precise than the switch alone. No pause on older lists is reported.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rest: Option<SkillRest>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub on: Vec<String>,
     /// What `skills/run` takes in `args` for it, checked there as listed
     /// here; none for a skill that takes nothing.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub takes: Vec<SkillTakes>,
+}
+
+/// One way a skill starts, as far as its file says it in numbers (contract 0.489).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkillStart {
+    /// All of these at once, what sets it off first.
+    pub needs: Vec<SkillNeed>,
+    /// It asks for something more that no number says, a pat or the lamp's name: that stands in `when` alone.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub in_words: bool,
+    /// It starts as the first of `needs` comes to be so, with the others so already, and not again while that
+    /// goes on.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub once: bool,
+    /// With `once`, for how long it may still start when something else it asks for held it back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wait_s: Option<u32>,
+    /// At most once in this many seconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub between_s: Option<u32>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub once_a_day: bool,
+}
+
+/// One thing a [`SkillStart`] asks for. Each length is in seconds, 0 for no while at all.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum SkillNeed {
+    /// Somebody is there, for this long, and came after nobody was for `away_s`.
+    Here { for_s: u32, away_s: u32 },
+    /// Nobody is there.
+    Gone { for_s: u32 },
+    /// Nobody is in view, who may be there all the same.
+    OutOfView { for_s: u32 },
+    /// Somebody has just stood up, after sitting this long.
+    StoodUp { sat_s: u32 },
+    /// Music plays.
+    Music { for_s: u32 },
+    /// CO₂ in ppm.
+    Co2 { over: u32, for_s: u32 },
+    /// PM2.5 in µg/m³.
+    Dust { over: u32, for_s: u32 },
+    /// Local minutes of the day, `to` left out, on these days (0 is Monday; none named is every day).
+    /// The hours after midnight belong to the day it opened.
+    Clock {
+        from: u16,
+        to: u16,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        days: Vec<u8>,
+    },
 }
 
 /// One thing a skill takes in `args`, from its manifest's `[choice]` or
@@ -879,6 +1064,28 @@ impl SkillListed {
 
     pub fn check(&self) -> Result<(), Invalid> {
         check_skill(&self.skill)?;
+        if self
+            .section
+            .as_ref()
+            .is_some_and(|section| !section.valid())
+        {
+            return invalid("a skill group is one line of up to 80 bytes".into());
+        }
+        if let Some(rest) = &self.rest {
+            if rest.until_us == 0 || self.turned == Some(crate::SkillTurn::Off) {
+                return invalid("a resting skill needs a deadline and cannot be off".into());
+            }
+            if let SkillRestReason::Done(how) = &rest.reason
+                && (how.is_empty()
+                    || how.len() > 32
+                    || !how.as_bytes()[0].is_ascii_lowercase()
+                    || !how
+                        .bytes()
+                        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_'))
+            {
+                return invalid("a done rest names its stop choice".into());
+            }
+        }
         if !self.did_parts.is_empty() && self.did_ms.is_none() {
             return invalid("a skill's last parts go with the time they were tried".into());
         }
@@ -895,6 +1102,13 @@ impl SkillListed {
         if (self.when.as_deref()).is_some_and(|when| !one_line(when, Self::WHEN_MOST)) {
             return invalid(format!(
                 "{}: when a skill is for is 1 to {} bytes, one line",
+                self.skill,
+                Self::WHEN_MOST
+            ));
+        }
+        if (self.by_itself.as_deref()).is_some_and(|does| !one_line(does, Self::WHEN_MOST)) {
+            return invalid(format!(
+                "{}: what a skill does by itself is 1 to {} bytes, one line",
                 self.skill,
                 Self::WHEN_MOST
             ));

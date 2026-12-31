@@ -7,21 +7,19 @@ For a team that builds on Brain v3. The foundation is set so that a team joins i
 - **The messages** are in [the contract](brain-v3-contract.md).
 - **Who owns which program** is [brain-v3-owners.md](brain-v3-owners.md).
 
-Read against `first/brain-v3` on 21 Dec 2026.
+The request path and first pull request were checked on `first/brain-v3` on 28 December 2026. New here? Begin with [brain-v3-start.md](brain-v3-start.md).
 
 ## The shape of a program
 
-A program is one process with one job. It is one of three kinds:
+A program is one process with one job. For example, `pai-posture` reads joint angles and reports whether the lamp is standing. `pai-world` includes that fact in the state other programs read. `pai-mind` can now answer a question about the arm.
 
-- **A detector** turns raw data into a feature (`pai-posture`: joint angles into "standing").
-- **An actor** owns one output and takes asks for it (`pai-body`, `pai-voice`, `pai-light`, `pai-actions`, `pai-skills`, `pai-tasks`).
-- **A part that decides** reads the world and raises an impulse, or asks an actor directly. Only reflexes, the gaze and the idle life ask an actor directly.
+When the lamp initiates something, `pai-thought` asks for an action. `pai-act` decides when it can use the part it needs. Programs such as `pai-body`, `pai-light` and `pai-speak` operate the arm, ring and voice.
 
 It meets the other programs only on the bus, in three ways:
 
 - **It reads topics,** usually the world view, `world/state`.
 - **It publishes its own topics.**
-- **It asks an actor through that actor's one entrance,** a service.
+- **It calls a service** when the contract calls for a direct request and reply.
 
 A program that keeps to these can be added, replaced or removed without touching any other. Put its logic in a library with no bus in it, and keep the program around it thin.
 
@@ -29,20 +27,20 @@ A program that keeps to these can be added, replaced or removed without touching
 
 Nothing is built to a shape that isn't written down.
 
-- **A topic, a service or a field you need that the contract lacks:** ask on #11876 first. The PM changes [the contract](brain-v3-contract.md) in its own small commit with a version entry, then the code follows. No rule lives only in code.
+- **A topic, a service or a field you need that the contract lacks:** say so on [#13006](https://github.com/autonomous-ai/physical-ai/issues/13006) and get a number from first-hey. Your pull request brings the page, `contract/0.NNN.md`, whose first line names who writes it and who reads it, together with the code of both ends. No rule lives only in code.
 - **Its type goes in `pai_msgs`.** It has its `TYPE`, its `TOPIC` or `SERVICE`, its declaration and a `check()`. The declaration says its kind, how often it is said and how long it lasts: kept (latest) or event. Your program checks what it reads and says against that type, and never keeps a copy of the shape.
 - **A topic that grows keeps its type's name and its kind.** The bus refuses a publisher that names another type or kind for a topic.
 - **Your program's row in [brain-v3.md](brain-v3.md)'s programs table** says what it reads and publishes. The design check ([`brain-v3-design`](../tools/brain-v3-design/README.md)) reads its links from that table and the contract. The live test compares those links with what the lamp did. A link the lamp doesn't make yet is marked "not yet" in the row.
 
 ## 2. Topics and services, with named callers
 
-- **A topic has one writer program.** Declare its publisher (`Bus::publisher_declared`).
+- **Declare the publisher** with `Bus::publisher_declared`. Check the type’s allowed writers. Most topics have one. [`act/request`](act.md#actrequest) has five.
 - **When a topic's writer matters,** its reader names the units it takes it from: `Bus::subscribe_from` with a list compiled in (a type's `WRITERS`), never read from the bus's folders. The kernel names each message's sender, and anyone else's message is passed over. See [bus.md](bus.md), "Writers checked".
 - **A service has one server.**
   - **The server lists its callers,** each a unit and its user (`Writer::new("pai-mind.service", "pai")`). An actor knows its sender by its unit, never by what a message says about itself.
-  - **Every actor takes `pai-mind.service` as a caller,** beside its own callers.
+  - **Check each service’s own caller list** before you use it. Permission to publish on a topic does not give a program access to a service.
 - **A service is private** (`Server::bind_private`, `Client::new_private_from`) when either side carries a person's words, who they are, or what the lamp remembers. A private caller also names the server it takes answers from. Requests and answers then go only between the two; observers see a receipt with no content. See [bus.md](bus.md), "Private calls".
-- **No words on a topic.** Topics carry codes, counts and states. A person's words travel only by `hearing/line`, which stays on the lamp, and by private calls: `mind/hear`, `voice/say`, `memory/recall`.
+- **Keep personal words private.** Existing topics such as `hearing/line` and `world/state` can contain them. Send only the codes or counts a new topic needs. Use private calls for the words.
 - **`Writer::same_user()` is for a developer's stand-in only.** It is compiled off Linux, and no product service lists it.
 
 ## 3. No orphans, and the lanes
@@ -61,28 +59,12 @@ Two checks run on every draft.
     - `os/deploy/package-binaries.json`;
     - `pai-cloud`'s `UNITS`.
 
-## 4. Acting: a claim, the hold, one outcome
+## 4. Follow a request to the ring
 
-How the lamp acts is the same for every program, so that one act can be followed from its cause to its end ([`brain-v3-why`](../tools/brain-v3-why/README.md) does this from a recording).
-
-- **Every ask to an actor carries `{id, cause, claim}`.**
-  - **The id** is unique across your program's restarts, and is also the bus call's id.
-  - **The cause** is what the ask answers: the line, the impulse or the go, or null.
-  - **The claim** is `pai_msgs::arbitration::Claim`: `{source, priority, clock_id, until_us}`. It lapses at `until_us`, 30 s at most, unless it is renewed (`renews: id`).
-- **Priority, lowest first:** `idle`, `skill`, `conversation`, `safety`, `person`.
-  - Only `pai-mind`, `pai-controls` and the app's bridge may say `person`.
-  - Ask at the priority your part has (a skill's run is `skill`, the idle life `idle`). An actor refuses `person` from anyone else.
-- **The gate's hold.** Before the lamp does something of its own, ask `GateHold::holds(act, output)` with what `gate/hold` says. `act` is `Own`, `Owed` or `Person`, and `output` is `Speak`, `Move` or `Light`.
-  - Never read the scopes yourself. What is owed (a reminder, a timer, an agent's news) and what a person asked are never held.
-  - **An act is weighed once, by the part that starts it.** An actor doesn't weigh again what a run or a go already weighed.
-- **An actor ends each ask it takes with exactly one end on `act/progress`.**
-  - Its `ask` is the ask's id, its `cause` the ask's cause, and `what` the act's name (`say`, `move.nod`, `set_reminder`).
-  - Its `outcome` is `did`, `dropped`, `failed` or `cut`. `why` is a short code, and `by` names who cut or outranked it.
-  - Not two outcomes, and not none. A higher claim ends the act it takes over as `cut`.
-- **The lamp starting something by itself is an impulse,** not an act on a timer.
-  - A skill raises it on `skills/impulses` (the lamp's own needs on `mood/impulses`), and `pai-choice` lets it through at an opening.
-  - An impulse carries no words: its skill keeps them, and the mind words them.
-  - Something owed is renewed until its outcome says it was said, so it is never lost and never said twice.
+1. **A request.** A skill describes when it would help. When the lamp wants to start it, `pai-thought` can publish an [`ActRequest`](../crates/msgs/src/brain_thought.rs) on `act/request`. It carries an id, its cause, the time, who it comes from and the action. There is no `claim` field here. The permitted writers are `pai-thought`, `pai-mind`, `pai-attention`, `pai-expression` and `pai-gate` (for a stop).
+2. **A turn.** [`pai-act`](act.md#the-rank-and-the-turns) weighs competing requests. For example, a turn toward someone calling takes precedence over an idle gesture. A hold can keep the lamp from starting a greeting during someone else's conversation. A wish to speak goes to `pai-mind` for the words.
+3. **A claim on an output.** Follow a light action. When `pai-act` asks `pai-light` on `light/request`, that later request includes a claim with the source, priority, clock and expiry. The ring uses it to decide which light to show. Read [the light's contract](light.md) for the fields.
+4. **An outcome.** Follow the original id as `ask` on `act/progress`. Look for one end (`did`, `dropped`, `failed` or `cut`). If the action stopped, read `why` and `by`. [Trace a recorded action](../tools/brain-v3-why/README.md).
 
 ## 5. The scene clock
 
@@ -106,35 +88,72 @@ The acceptance scenes ([brain-v3-acceptance.md](brain-v3-acceptance.md)) play on
   - A new program joins B by its product unit, and one that is gone leaves it by the updater's `RETIRED`. There is no list to keep beside them.
 - **B is built from the branch's tip.** It goes on the main test lamp from a script whose SHA-256 a reviewer has read.
 - **The live test** (`os/tools/brain-v3-bench`, `live`) plays real lines aloud every 20 minutes. It records whether each was answered, cut or held, and whether its act was done. It also compares the design's links with the lamp's.
-- **To watch your program think on your own lamp,** run `pai monitor lamp-XXXX` in a checkout: Robot Monitor ([`monitor/`](../../monitor/README.md)). The last 10 minutes are a strip across the top, a cell for each step of its thought. One of them is open below, whole: what it had, what it made of it, and what came of it. It installs nothing on the lamp, and it listens on the lamp's bus as `pai-bus tap` does, so it waits while another holds the lamp under `lamp-lock.sh`. It shows the camera's pictures and the words heard and said, on your own computer alone, for at most 10 minutes.
-- **You don't install on a lamp yourself.** A test on a real lamp goes through the PM.
+- **To watch your program think on your own lamp,** run `pai monitor lamp-XXXX` in a checkout: Robot Monitor ([`monitor/`](https://github.com/autonomous-ai/physical-ai/blob/first/brain-v3/monitor/README.md)). The last 10 minutes are a strip across the top, a cell for each step of its thought. One of them is open below, whole: what it had, what it made of it, and what came of it. It installs nothing on the lamp, and it listens on the lamp's bus as `pai-bus tap` does, so it waits while another holds the lamp under `lamp-lock.sh`. It shows the camera's pictures and the words heard and said, on your own computer alone, for at most 10 minutes.
+- **The PM coordinates tests on shared lamps.** For your own lamp follow the [optional trial](brain-v3-start.md#3-on-your-own-lamp-optional).
 - **"It works" means the three proofs** in [brain-v3-first-program.md](brain-v3-first-program.md): the scenes on the virtual lamp, the voice's old rules accounted for, and the A/B bench on the main test lamp.
 
-## 7. Your draft
+## 7. Your first pull request
 
-- **A draft pull request into `first/brain-v3`**, one piece, small enough to read at once, with its tests and docs:
-  - your program's page;
-  - its row in [brain-v3.md](brain-v3.md);
-  - a Vietnamese copy where that page has one.
-- **It merges itself once its own checks are green:**
-  - formatting and clippy, every crate and target;
-  - the ARM64 build and tests;
-  - no orphans and the lanes;
-  - the name and path checks;
-  - the doc links.
+[Look at a merged example](https://github.com/autonomous-ai/physical-ai/pull/13014). It added the missing `pai-bus` program to the virtual lamp image and checked that it was there.
 
-  The review gate meant for `main` isn't one of them.
-- **One read at its head,** by someone who isn't its author: `READ-OK <full commit>` or `HOLD <full commit>`, saying what they ran. Post your READ ASK on #11876. A HOLD stops the merge until a new head answers it. Read one draft that isn't yours for each one you open.
-- **A change to when the lamp answers, speaks or moves** is tried with real people before it ships. Unprompted behaviour must look like something alive, not a machine.
+**Start at the repository root.** Claim the piece on [#13006](https://github.com/autonomous-ai/physical-ai/issues/13006). Substitute your name and change for `sam/posture-example`. The example uses the real package `pai-posture`. [Rustup](https://rustup.rs/) installs Cargo and reads [the pinned toolchain](../rust-toolchain.toml) inside `os/` to install rustfmt and Clippy.
+
+```sh
+git fetch origin first/brain-v3
+git switch -c sam/posture-example origin/first/brain-v3
+```
+
+Make one change, add a test, and update its page. For a new program include its row in [the design](brain-v3.md). Update the Vietnamese copy where there is one. For a new message or field get the number from first-hey on the issue, then add `os/docs/contract/0.NNN.md` with both ends in this PR.
+
+**Before review**, commit only your files, bring in the latest base, then test the result. Replace the package and branch with yours. If the merge conflicts, resolve and finish it before testing.
+
+```sh
+git status --short
+git fetch origin first/brain-v3
+git merge --no-edit origin/first/brain-v3
+cd os
+cargo fmt --all --check
+cargo clippy --locked -p pai-posture --all-targets -- -D warnings
+cargo test --locked -p pai-posture
+cd ..
+```
+
+**When those pass**, push your branch and copy the full commit printed last.
+
+```sh
+git push -u origin sam/posture-example
+git rev-parse HEAD
+```
+
+On GitHub open a pull request with base **`first/brain-v3`**. Name each affected team in the first line. For example, “PM's builders · pai-posture reports the folded position.” Say what changed for a person, how you tested it and what you could not try. For a behaviour change give a count, such as “answered 8 of 10 before and 10 of 10 after,” with the same cases both times. Changes to when the lamp answers, speaks or moves also need a trial with people before shipping.
+
+| Check | What it checks |
+|---|---|
+| Format and Clippy | Rust formatting and warnings across the workspace |
+| ARM64 | Build and tests for the processor architecture in the lamp |
+| [No orphans](../tools/no-orphans/README.md) | Each new topic has a reader and each service has a caller |
+| [Lanes](../tools/lanes/README.md) | The PR names the teams whose files it changes |
+| [Rules](../tools/rules-check/README.md) | New rules are accounted for and do not hard-code a judgment |
+| Names and paths | The change uses the expected names and files |
+
+The **lampOS review gate** is for `main` only. Brain v3 has a separate read. Ask another builder to check the change on [#13006](https://github.com/autonomous-ai/physical-ai/issues/13006), using your actual commit and PR link.
+
+```text
+READ ASK <full commit>
+<reader>, please check <PR link>. A folded lamp can now say it is folded.
+I ran the posture tests. I haven't tried a physical lamp.
+```
+
+The reader says what they checked and posts `READ-OK <full commit>` or `HOLD <full commit>`. After a HOLD, fix the problem, push and ask **the same reader** to lift it on the new commit. A push alone leaves the HOLD in place. Read one other piece for each request you make. Once the latest commit has its read and the required checks pass, **first-hey** joins it into Brain v3. Leave the merge to them.
 
 ## What never to do
 
 - **No switches.** Never add a setting that turns behaviour on or off. Two builds are compared on one lamp instead (decision 5 in [brain-v3.md](brain-v3.md)). CI refuses a new on/off `PAI_` setting in product code ([switches.md](switches.md)). A behaviour goes in the program that owns it, in a skill, or is deleted.
 - **No monoliths.** One program does one job. Something new is a program of its own or a skill, never one more mode in a program that has another job.
 - **No private sockets.** A new exchange between programs goes on the bus, as a topic or a service, never through a socket of its own. Today's sockets only shrink: each caller moves to the bus, and the socket goes with its last caller ([bus.md](bus.md), "Moving from sockets"). Only secrets, locks, device access and read-only settings stay off the bus.
-- **Never write into another team's program.** Ask its team for what you need on #11876.
+- **Never write into another team's program.** Ask its team for what you need on [#13006](https://github.com/autonomous-ai/physical-ai/issues/13006).
 - **Never read another program's files, processes or kept state behind the bus.** What it means for others, it publishes.
-- **Never put a person's words on a topic.** Never send them where nobody named the reader.
+- **Never put a person’s words on a new topic** or send them to an unnamed reader.
 - **Never weigh a hold yourself, and never hold what a person asked or what is owed.**
 - **Never end an ask with no outcome, or with two.**
 - **Never give the product a path that only a test made.** Test seams sit behind the bus's `test-seam` feature, and the virtual lamp's `sim-paths` never reaches a lamp's build.

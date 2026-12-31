@@ -15,7 +15,7 @@ use std::sync::Arc;
 pub const LIGHTS: &[&str] = &["warm", "dim", "lift", "settle"];
 /// The lamp's own line, thought better of: it says nothing.
 pub const QUIET: &str = "quiet";
-/// What it was told to wait in the middle of goes on: taught only beside the line that may ask for it ([`crate::held`]).
+/// An act that a "wait" ended begins again: taught only beside the line that may ask for it ([`crate::held`]).
 pub const GO_ON: &str = "go_on";
 /// How a model's own thoughts begin when they come as text, and how they end.
 const THINK: [(&str, &str); 2] = [("think", "</think>"), ("thinking", "</thinking>")];
@@ -48,7 +48,7 @@ pub enum Marked {
     /// A name from the same vocabulary as the thinking, never an act inferred from its words.
     Feel(String),
     Quiet,
-    /// The rest of the words a "wait" cut is said here, as it was written.
+    /// The act a "wait" ended begins again here.
     GoOn,
 }
 
@@ -130,10 +130,50 @@ pub fn voices(words: &str, marks: &[(Marked, usize)], goes_on: Option<&Marked>) 
         if told.last().is_some_and(|last| last.at as usize == at) {
             told.pop();
         }
-        let first = told.is_empty();
+        // A calm that ends what the words before were said with is heard, though this ask has told nothing yet.
+        let first = told.is_empty() && goes_on.and_then(Marked::felt).is_none();
         told.extend(mark.heard(told.len() + 1, u32::try_from(at).unwrap_or(u32::MAX), first));
     }
     told
+}
+
+/// What `pai-act` is asked of the feelings in `marks`, in words the voice says as `of`: each with the phrase it begins
+/// in, by its mark in `told`. One that goes on from `goes_on` or from the one before is no new feeling. No request with it:
+/// it has no phrase and is asked at once, a calm before any other, or one after the last word where the line had none.
+pub fn feelings(
+    (of, cause): (&str, &str),
+    words: &str,
+    marks: &[(Marked, usize)],
+    told: &[WordMark],
+    goes_on: Option<&Marked>,
+) -> Vec<(Marked, Option<ActRequest>)> {
+    let end = words.trim_end().chars().count();
+    let mut made: Vec<(Marked, Option<ActRequest>)> = Vec::new();
+    let feels = marks
+        .iter()
+        .filter(|(mark, _)| matches!(mark, Marked::Feel(_)));
+    let mut feels = feels.peekable();
+    while let Some((mark, at)) = feels.next() {
+        // Of two before the same word the last counts, as for the voice.
+        if feels.peek().is_some_and(|(_, next)| next == at) {
+            continue;
+        }
+        let before = made.last().map(|(mark, _)| mark).or(goes_on);
+        let late = *at >= end && before.is_some();
+        if late || before == Some(mark) {
+            continue;
+        }
+        let heard = told.iter().find(|heard| heard.at as usize == *at);
+        let request = heard.filter(|_| *at < end).and_then(|heard| {
+            let when = ActPhrase {
+                of: of.to_owned(),
+                mark: heard.id.clone(),
+            };
+            mark.request(heard.id.clone(), cause, Some(when))
+        });
+        made.push((mark.clone(), request));
+    }
+    made
 }
 
 impl Marked {
@@ -155,15 +195,18 @@ impl Marked {
         })
     }
 
-    fn named(name: &str, acts: &ActLibrary) -> Option<Self> {
+    fn named(name: &str, acts: &ActLibrary, care: bool) -> Option<Self> {
         if let Some(feeling) = name.strip_prefix("feel ") {
             let feeling = feeling.trim();
             pai_msgs::FeelAsk::named(feeling)?;
             return Some(Self::Feel(feeling.to_ascii_lowercase()));
         }
         let light = || LIGHTS.iter().copied().find(|known| *known == name);
-        (acts.acts.iter())
-            .find(|act| act.name == name)
+        // In a care turn the lamp answers in its own words: a named act is dropped like any
+        // unknown direction, never danced.
+        (!care)
+            .then(|| (acts.acts.iter()).find(|act| act.name == name))
+            .flatten()
             .map(|act| Self::Act(act.name.clone()))
             .or_else(|| light().map(Self::Light))
             .or_else(|| (name == QUIET).then_some(Self::Quiet))
@@ -180,7 +223,8 @@ impl Marked {
         nearest.first().map(|name| Self::Act((*name).to_owned()))
     }
 
-    /// Only acts and lights go with a voice cue. A feeling has no phrase to wait for.
+    /// Acts and lights go with a voice cue of their own. A feeling goes with the one that tells the voice how to say its
+    /// words ([`Self::heard`]).
     pub fn timed(&self) -> bool {
         matches!(self, Self::Act(_) | Self::Light(_))
     }
@@ -225,7 +269,7 @@ impl Marked {
                 answers: None,
                 args: Default::default(),
             },
-            when: when.filter(|_| self.timed()).map(ActWhen::Phrase),
+            when: when.map(ActWhen::Phrase),
             withheld: None,
             forgot_us: None,
             drawn: None,
@@ -264,6 +308,8 @@ pub struct Marks {
     acts: Arc<ActLibrary>,
     /// The functions it was offered, by name.
     functions: Vec<String>,
+    /// In a care turn a mark names only a feeling or a light, never an act by name.
+    care: bool,
     /// A `<`, `*` or `[` and what came after it, not yet closed.
     open: String,
     /// Inside `<think>`: `open` holds what has come of it.
@@ -279,9 +325,10 @@ pub struct Marks {
 }
 
 impl Marks {
-    pub fn of(acts: Arc<ActLibrary>) -> Self {
+    pub fn of(acts: Arc<ActLibrary>, care: bool) -> Self {
         Self {
             acts,
+            care,
             ..Self::default()
         }
     }
@@ -454,7 +501,7 @@ impl Marks {
             self.thinking = THINK
                 .iter()
                 .any(|(name, _)| inside.eq_ignore_ascii_case(name));
-            out.extend(Marked::named(&inside, &self.acts).map(Bit::Mark));
+            out.extend(Marked::named(&inside, &self.acts, self.care).map(Bit::Mark));
             return;
         }
         if opener == '*' {
@@ -476,7 +523,7 @@ impl Marks {
             self.maybe = capital(&inside).then_some(inside);
         } else {
             // `[nod]`, as the talker is taught to write them; any other is a direction, dropped.
-            out.extend(Marked::named(&inside, &self.acts).map(Bit::Mark));
+            out.extend(Marked::named(&inside, &self.acts, self.care).map(Bit::Mark));
         }
         self.marked = true;
     }
@@ -532,7 +579,12 @@ fn written(bits: Vec<Bit>) -> String {
 
 /// A whole text's clean words, and each mark with how many characters of them come before it.
 pub fn split(text: &str, acts: &Arc<ActLibrary>) -> (String, Vec<(Marked, usize)>) {
-    let mut marks = Marks::of(acts.clone());
+    split_as(text, acts, false)
+}
+
+/// [split], with the care turn's own door on an act by name.
+pub fn split_as(text: &str, acts: &Arc<ActLibrary>, care: bool) -> (String, Vec<(Marked, usize)>) {
+    let mut marks = Marks::of(acts.clone(), care);
     let mut bits = marks.push(text);
     bits.extend(marks.finish());
     let (mut words, mut found) = (String::new(), Vec::new());
@@ -612,7 +664,7 @@ own mistake is shy."
             .split('[')
             .skip(1)
             .filter_map(|of| of.split_once(']'));
-        marks.all(|(name, _)| Marked::named(name, acts).is_some())
+        marks.all(|(name, _)| Marked::named(name, acts, false).is_some())
     };
     let story: Vec<&str> = STORY.into_iter().filter(has).collect();
     let moments: Vec<&str> = MOMENTS.lines().filter(has).collect();
@@ -625,7 +677,7 @@ second sentence begins with a move or a light that acts out what happens in it, 
 one. {} What somebody follows with their own hands or eyes while you speak, like steps or a text to copy, needs \
 your voice alone, one thing at a time. What you say your body does, its mark does. A light you mark is an idea of your own that \
 goes with your words, and half a minute later it goes back by itself: \"[dim] Shh. Listen to the \
-rain.\" The light somebody asks you for is made by your light function, and it stays. The names are \
+rain.\" The light somebody asks you for is made by your light function, and it stays when your words are over. The names are \
 never heard. The lights: {}. Your acts, by name, and what each shows:\n{list}\n\n{}",
         story.join(" "),
         LIGHTS.join(", "),
@@ -686,7 +738,7 @@ mod tests {
     }
 
     fn all(pieces: &[&str]) -> Vec<Bit> {
-        let mut marks = Marks::of(todays());
+        let mut marks = Marks::of(todays(), false);
         let mut out: Vec<Bit> = Vec::new();
         let bits: Vec<Bit> = pieces.iter().flat_map(|piece| marks.push(piece)).collect();
         for bit in bits.into_iter().chain(marks.finish()) {
@@ -721,7 +773,7 @@ mod tests {
     fn a_light_somebody_asks_for_is_the_functions() {
         let note = note();
         assert!(note.contains(
-            "The light somebody asks you for is made by your light function, and it stays."
+            "The light somebody asks you for is made by your light function, and it stays when your words are over."
         ));
         assert!(!note.contains("turn my light down"), "{note}");
     }
@@ -750,7 +802,32 @@ mod tests {
         }
         assert_eq!(split("[quiet]"), (String::new(), vec![(Marked::Quiet, 0)]));
         assert_eq!(split("[thoughtful tilt] Hm."), ("Hm.".into(), Vec::new()));
-        assert_eq!(Marks::of(todays()).cleaned("[nod] Yeah."), "<nod> Yeah.");
+        assert_eq!(
+            Marks::of(todays(), false).cleaned("[nod] Yeah."),
+            "<nod> Yeah."
+        );
+    }
+
+    /// In a care turn an act by name is dropped like any unknown direction: it never dances. A
+    /// feeling still gives its gesture, and without care both go.
+    #[test]
+    fn a_care_turn_never_dances_by_a_mark() {
+        for care in [false, true] {
+            let (words, marks) = super::split_as("[dance_529] I'm here.", &todays(), care);
+            assert_eq!(words, "I'm here.", "{care}");
+            let danced = marks.contains(&(Marked::Act("dance_529".into()), 0));
+            assert_eq!(danced, !care, "{care}: {marks:?}");
+        }
+        for care in [false, true] {
+            let (words, marks) = super::split_as("[feel sad] I'm so sorry.", &todays(), care);
+            assert_eq!(words, "I'm so sorry.", "{care}");
+            assert!(
+                marks
+                    .iter()
+                    .any(|(mark, _)| matches!(mark, Marked::Feel(name) if name == "sad")),
+                "{care}: {marks:?}"
+            );
+        }
     }
 
     #[test]
@@ -772,7 +849,7 @@ mod tests {
         let secret =
             "Mira came by on Saturday 26 December, and I don't tell the others she was here.";
         let read = |text: &str| {
-            let mut marks = Marks::of(todays());
+            let mut marks = Marks::of(todays(), false);
             marks.offered(&[
                 json!({"type": "function", "function": {"name": "from_now_on"}}),
                 json!({"type": "function", "function": {"name": "recall"}}),
@@ -926,7 +1003,7 @@ mod tests {
             .filter(|name| !LIGHTS.contains(&name.as_str()))
             .filter(|name| {
                 !matches!(
-                    Marked::named(name, &ActLibrary::default()),
+                    Marked::named(name, &ActLibrary::default(), false),
                     Some(Marked::Feel(_))
                 )
             })

@@ -224,7 +224,7 @@ pub fn may(asker: Asker, ask: &Ask) -> bool {
         // The mind asks the person at the lamp; their answer comes through `keep_photo_face`, asked
         // of pai-act.
         Ask::PhotoHere => &[Act, Mind],
-        Ask::PhotoAsked(_) => &[Mind],
+        Ask::PhotoAsked(_) | Ask::VisitSharing(_) => &[Mind],
         Ask::PhotoYes(_) | Ask::PhotoNo(_) => &[Act],
         // A visitor's own yes or no, said at the lamp.
         Ask::VisitsYes(_) | Ask::VisitsNo(_) => &[Voice],
@@ -285,6 +285,7 @@ pub fn kind(ask: Option<&Ask>) -> &'static str {
         Some(Ask::PhotoAsked(_)) => "photo asked",
         Some(Ask::PhotoYes(_)) => "photo yes",
         Some(Ask::PhotoNo(_)) => "photo no",
+        Some(Ask::VisitSharing(_)) => "visit sharing",
         Some(Ask::VisitsYes(_)) => "visits yes",
         Some(Ask::VisitsNo(_)) => "visits no",
         Some(Ask::Forget(_)) => "forget",
@@ -438,6 +439,7 @@ mod tests {
                 r#"{"remember":"Generated Person","photo":"app-7.jpg"}"#,
                 &[Cloud],
             ),
+            (r#"{"visit_sharing":"p-be9688998f085098"}"#, &[Mind]),
             (r#"{"photo_here":true}"#, &[Act, Mind]),
             (r#"{"photo_asked":"Generated Person"}"#, &[Mind]),
             (r#"{"photo_yes":"Generated Person"}"#, &[Act]),
@@ -609,14 +611,14 @@ mod tests {
         let lines = requests();
         // A person's ask of their own face is one kind, with a line for each of its three wishes, and so
         // is a remembering, of a face named or of whoever is there.
-        assert_eq!(lines.len(), 21, "every request kind");
+        assert_eq!(lines.len(), 22, "every request kind");
         let mut kinds: Vec<&str> = lines
             .iter()
             .map(|(line, _)| kind(Some(&ask_of(line.as_bytes()).expect(line))))
             .collect();
         kinds.sort_unstable();
         kinds.dedup();
-        assert_eq!(kinds.len(), 18, "a line of each kind: {kinds:?}");
+        assert_eq!(kinds.len(), 19, "a line of each kind: {kinds:?}");
         for (line, allowed) in lines {
             let ask = ask_of(line.as_bytes()).expect(line);
             for (asker, named, in_session) in askers() {

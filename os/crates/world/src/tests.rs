@@ -60,6 +60,7 @@ fn state(voice: Voice) -> VoiceState {
 
 fn reply(text: &str, request: u64) -> SaidLine {
     SaidLine {
+        private_read: false,
         text: text.into(),
         by: LineBy::Lamp,
         source: LineSource::Reply,
@@ -75,6 +76,7 @@ fn reply(text: &str, request: u64) -> SaidLine {
 
 fn fixed(text: &str) -> SaidLine {
     SaidLine {
+        private_read: false,
         text: text.into(),
         by: LineBy::Lamp,
         source: LineSource::Exact,
@@ -98,6 +100,7 @@ fn senses(closed: Option<bool>) -> GateSenses {
     GateSenses {
         open: why.is_none(),
         why: why.map(Into::into),
+        name: false,
     }
 }
 
@@ -194,7 +197,7 @@ fn until(
 fn a_call_and_an_answer_then_a_follow_up_in_the_window() {
     let mut world = World::new();
     world.faces(&faces(vec![face("f1", true)]), T0);
-    world.name_heard(T0);
+    world.name_heard("l-1", T0);
     world.voice_state(&state(Voice::Listening), T0);
     world.heard(&heard("what time is it", true, 7), T0 + 2 * S);
     world.voice_state(&state(Voice::Thinking), T0 + 2 * S);
@@ -535,10 +538,12 @@ fn only_a_fresh_word_of_the_gates_tells_the_slide() {
     let shut = |why: &str| GateSenses {
         open: false,
         why: Some(why.into()),
+        name: false,
     };
     let no_reason = GateSenses {
         open: false,
         why: None,
+        name: false,
     };
     let old = UNIX - 10_000;
     for (said, unix_ms, slide, counted) in [
@@ -605,6 +610,28 @@ fn a_voice_that_stops_while_speaking_does_not_keep_the_window() {
     assert!(!minute.conversation_open, "{minute:?}");
     assert_eq!(minute.window_left_ms, 0);
     assert_eq!(minute.lamp_last_spoke_ms_ago, Some(60_000));
+}
+
+/// A remark that stands still, as people beside the lamp begin to speak, is no talk with it. An answer that does is one.
+/// The 20 s run from the last of its sound either way.
+#[test]
+fn what_it_holds_back_is_a_talk_only_with_somebody() {
+    for remark in [true, false] {
+        let mut world = World::new();
+        world.voice_state(&state(Voice::Speaking), T0);
+        let holds = VoiceState {
+            state: Voice::Listening,
+            remark,
+            holds: true,
+        };
+        world.voice_state(&holds, T0 + S);
+        let soon = world.snapshot(T0 + 3 * S, false);
+        assert_eq!(soon.lamp_last_spoke_ms_ago, Some(2_000));
+        assert_eq!(soon.window_left_ms, 18_000);
+        world.voice_state(&holds, T0 + 30 * S);
+        let late = world.snapshot(T0 + 30 * S, false);
+        assert_eq!(late.conversation_open, !remark, "{late:?}");
+    }
 }
 
 #[test]
@@ -826,7 +853,7 @@ fn a_talk_is_over_when_the_program_that_owes_its_last_line_begins_again() {
             look(&mut world, &mut ears, &mut counts);
         }
         let (now, line) = (monotonic_us(), format!("l-{hears_again}"));
-        world.name_heard(now - 16 * S);
+        world.name_heard("l-1", now - 16 * S);
         let turn = |state: &str, at: u64| -> HearingTurn {
             serde_json::from_value(
                 serde_json::json!({"line": line, "state": state, "since_us": at}),
@@ -940,5 +967,66 @@ fn a_turn_away_is_no_leaving_for_the_call_it_answered() {
     assert_eq!(
         world.snapshot(T0 + 17 * S, false).talking_to,
         TalkingTo::Unknown
+    );
+}
+
+#[test]
+fn a_private_read_is_a_spoken_turn_with_the_skill_but_no_account_words() {
+    for words_first in [true, false] {
+        let mut world = World::new();
+        world.voice_state(&state(Voice::Resting), T0);
+        let line = SaidLine {
+            ask: Some("a-1".into()),
+            private_read: true,
+            app: Some("morning-mail".into()),
+            by: LineBy::Skill,
+            ..fixed("")
+        };
+        if words_first {
+            world.line(&line, T0);
+        }
+        world.played(&samples("a-1", T0 + S), T0 + S);
+        if !words_first {
+            world.line(&line, T0);
+        }
+        let after = world.snapshot(T0 + 4 * S, false);
+        assert_eq!(after.window_left_ms, 17_000);
+        let events = world.grown.happened.told();
+        let mut said = events
+            .entries
+            .iter()
+            .filter_map(|entry| entry.said.as_ref());
+        let read = said.next().unwrap();
+        assert_eq!(read.app.as_deref(), Some("morning-mail"));
+        assert!(read.text.is_empty());
+        assert_eq!(
+            read.withheld,
+            Some(pai_msgs::memory_record::Withheld::PrivateRead)
+        );
+        events.check().unwrap();
+        assert!(said.next().is_none());
+    }
+}
+
+#[test]
+fn an_empty_sound_is_not_a_private_read() {
+    let mut world = World::new();
+    world.line(
+        &SaidLine {
+            ask: Some("a-2".into()),
+            app: Some("chime".into()),
+            by: LineBy::Skill,
+            ..fixed("")
+        },
+        T0,
+    );
+    assert!(
+        world
+            .grown
+            .happened
+            .told()
+            .entries
+            .iter()
+            .all(|entry| entry.said.is_none())
     );
 }

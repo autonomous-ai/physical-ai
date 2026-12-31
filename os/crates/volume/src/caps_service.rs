@@ -151,6 +151,8 @@ pub struct Service {
     looked_at: Option<u64>,
     attempted_at: Option<u64>,
     applied: Option<Option<u8>>,
+    /// Somebody went over a ceiling that still stands, at the last look.
+    waived: bool,
     volume: Value,
     volume_confirmed: bool,
     volume_required: bool,
@@ -230,6 +232,7 @@ impl Service {
             looked_at: None,
             attempted_at: None,
             applied: None,
+            waived: false,
             volume: json!({"required":false,"confirmed":false}),
             volume_confirmed: false,
             volume_required: false,
@@ -301,15 +304,19 @@ impl Service {
 
     fn apply_volume<M: Mixer>(
         &mut self,
-        wanted: Option<u8>,
+        (wanted, waived): (Option<u8>, bool),
         sound: &mut Option<Volume<M>>,
         now: u64,
         before_restriction: &mut impl FnMut(),
     ) {
+        let was_waived = std::mem::replace(&mut self.waived, waived);
+        if let Some(volume) = sound.as_mut() {
+            volume.set_waived(waived);
+        }
         self.volume_required = wanted.is_some();
         // At start, the level a cap lowered before a restart is handed back to
         // the control, so its release still gives it back (#6479).
-        let mut restored = false;
+        let mut restored = None;
         if self.applied.is_none()
             && let Some(kept) = self
                 .controller
@@ -318,12 +325,12 @@ impl Service {
             && let Some(volume) = sound.as_mut()
         {
             volume.restore_lowered(kept);
-            restored = true;
+            restored = Some(kept);
         }
         // With no restriction at a fresh start, there is no hardware change
         // or confirmation to obtain. Avoid polling the ordinary mixer, unless
         // a cap that ended while the voice was down left a level to give back.
-        if self.applied.is_none() && wanted.is_none() && !restored {
+        if self.applied.is_none() && wanted.is_none() && restored.is_none() {
             self.applied = Some(None);
             return;
         }
@@ -332,7 +339,7 @@ impl Service {
             && self
                 .attempted_at
                 .is_none_or(|at| now.saturating_sub(at) >= EVERY_US);
-        if self.applied == Some(wanted) && !retry {
+        if self.applied == Some(wanted) && was_waived == waived && !retry {
             return;
         }
         if wanted.is_some_and(|limit| {
@@ -344,7 +351,17 @@ impl Service {
             before_restriction();
         }
         self.applied = Some(wanted);
-        let result = sound.as_mut().map(|volume| volume.set_limit(wanted));
+        let result = sound.as_mut().map(|volume| {
+            let set = volume.set_limit(wanted);
+            let Some(kept) = restored.filter(|_| waived || wanted.is_some()) else {
+                return set;
+            };
+            set.and_then(|_| {
+                // The ceiling has just put its own level in the night's place.
+                volume.restore_lowered(kept);
+                volume.back_to_the_night()
+            })
+        });
         // Space retries after completion too: a slow failed mixer must not
         // cause back-to-back subprocess batches on the next idle pass.
         self.attempted_at = Some((self.clock)().at_us);
@@ -381,16 +398,20 @@ impl Service {
             },
             session_id: self.publisher.boot().into(),
             revision: snapshot.revision,
-            entries: snapshot
-                .active
-                .iter()
-                .map(|cap| OutputCap {
+            // One that holds nothing any more isn't told.
+            entries: (snapshot.active.iter())
+                .map(|cap| {
+                    let waived = snapshot.waived.contains(&cap.source);
+                    (cap, cap.volume_raw_max.filter(|_| !waived))
+                })
+                .filter(|(cap, volume)| cap.light_channel_max.is_some() || volume.is_some())
+                .map(|(cap, volume)| OutputCap {
                     source: cap.source.clone(),
                     token: cap.token.clone(),
                     issued_unix_ms: cap.issued_unix_ms,
                     valid_until_unix_ms: cap.valid_until_unix_ms,
                     light_channel_max: cap.light_channel_max,
-                    volume_raw_max: cap.volume_raw_max,
+                    volume_raw_max: volume,
                 })
                 .collect(),
         };
@@ -419,7 +440,10 @@ impl Service {
         before_restriction: &mut impl FnMut(),
     ) {
         self.apply_volume(
-            snapshot.effective.volume_raw_max,
+            (
+                snapshot.effective.volume_raw_max,
+                !snapshot.waived.is_empty(),
+            ),
             sound,
             (self.clock)().at_us,
             before_restriction,
@@ -443,6 +467,23 @@ impl Service {
                     "unavailable"
                 }
             );
+        }
+    }
+
+    /// Keeps that somebody has just asked for more than a ceiling allowed, if they did, so that it stays so after a restart.
+    pub(crate) fn went_over<M: Mixer>(&mut self, sound: &mut Option<Volume<M>>) {
+        let Some(raw) = sound.as_mut().and_then(Volume::take_went_over) else {
+            return;
+        };
+        let Some(controller) = self.controller.as_mut() else {
+            return;
+        };
+        match controller.waive_volume(raw) {
+            Ok(snapshot) => self.sync(snapshot, sound, &mut || {}),
+            Err(error) => {
+                eprintln!("pai-volume: a volume over the ceiling was not kept: {error}");
+                self.failed = true;
+            }
         }
     }
 
@@ -476,6 +517,7 @@ impl Service {
             None => caps::Snapshot {
                 revision: 0,
                 active: Vec::new(),
+                waived: Vec::new(),
                 effective: caps::Effective::default(),
             },
         };
@@ -573,6 +615,7 @@ impl Service {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::kept_volume::Kept;
     use std::sync::{
         Arc, Mutex,
         atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering},
@@ -893,8 +936,61 @@ mod tests {
         }
     }
 
+    /// Somebody went over the night's ceiling: nobody is told of it any more, its asker still finds it, and a restart in that
+    /// night brings neither the ceiling back nor the day's level, muted or not. The next night's holds again.
     #[test]
-    fn a_persons_change_after_a_restart_under_the_cap_stands_at_its_release() {
+    fn over_the_ceiling_is_kept_through_a_restart_and_ends_with_the_night() {
+        for muted in [false, true] {
+            let mut bench = Bench::new(false);
+            bench.service.tick(&mut bench.sound).unwrap();
+            bench.ask(json!({"op":"caps_put","cap":request("one", WALL)}));
+            let before = bench.latest();
+            assert_eq!(before.entries[0].volume_raw_max, Some(40));
+            let _ = bench.sound.as_mut().unwrap().up();
+            bench.service.went_over(&mut bench.sound);
+            assert_eq!(bench.mixer.raw.load(Ordering::SeqCst), 60);
+            let after = bench.latest();
+            assert!(after.revision > before.revision);
+            assert!(after.entries.iter().all(|cap| cap.volume_raw_max.is_none()));
+            assert_eq!(
+                after.entries.len(),
+                usize::from(request("one", WALL).light_channel_max.is_some())
+            );
+            let found = bench.ask(json!({"op":"caps_get"}));
+            assert_eq!(found["snapshot"]["active"][0]["volume_raw_max"], 40);
+            assert!(bench.service.ready());
+            if muted {
+                let _ = bench.sound.as_mut().unwrap().mute();
+            }
+            bench.advance(EVERY_US);
+            bench.service.tick(&mut bench.sound).unwrap();
+
+            let mut bench = restarted(bench);
+            // As the program starts: what the person left is set back before the ceilings are looked at.
+            let kept = match muted {
+                true => Kept::Muted(80),
+                false => Kept::Level(80),
+            };
+            (bench.sound.as_mut().unwrap().restore_kept(kept)).unwrap();
+            bench.service.tick(&mut bench.sound).unwrap();
+            if muted {
+                assert_eq!(bench.mixer.raw.load(Ordering::SeqCst), 0);
+                let _ = bench.sound.as_mut().unwrap().unmute();
+            }
+            assert_eq!(bench.mixer.raw.load(Ordering::SeqCst), 60, "{muted}");
+            // The control wasn't there yet, and what the person left is set back only now.
+            (bench.sound.as_mut().unwrap().restore_kept(Kept::Level(80))).unwrap();
+            assert_eq!(bench.mixer.raw.load(Ordering::SeqCst), 60, "{muted}");
+            release(&mut bench);
+            assert_eq!(bench.mixer.raw.load(Ordering::SeqCst), 80, "{muted}");
+            let now = bench.time.lock().unwrap().unix_ms.unwrap();
+            bench.ask(json!({"op":"caps_put","cap":request("two", now)}));
+            assert_eq!(bench.mixer.raw.load(Ordering::SeqCst), 40, "{muted}");
+        }
+    }
+
+    #[test]
+    fn a_persons_quieter_night_stands_through_a_restart_and_ends_with_the_cap() {
         let mut bench = Bench::new(false);
         bench.service.tick(&mut bench.sound).unwrap();
         bench.ask(json!({"op":"caps_put","cap":request("one", WALL)}));
@@ -904,11 +1000,13 @@ mod tests {
         assert_eq!(bench.mixer.raw.load(Ordering::SeqCst), 20);
         bench.advance(EVERY_US);
         bench.service.tick(&mut bench.sound).unwrap();
-        // A second restart reads what the person's change left kept: nothing.
+        // A second restart: what they left by day is set back first, and then the night is as they had it.
         let mut bench = restarted(bench);
+        (bench.sound.as_mut().unwrap().restore_kept(Kept::Level(80))).unwrap();
         bench.service.tick(&mut bench.sound).unwrap();
-        release(&mut bench);
         assert_eq!(bench.mixer.raw.load(Ordering::SeqCst), 20);
+        release(&mut bench);
+        assert_eq!(bench.mixer.raw.load(Ordering::SeqCst), 80);
     }
 
     /// A store an older build wrote has no level to give back: the lift
@@ -967,18 +1065,44 @@ mod tests {
         assert_eq!(bench.mixer.reads.load(Ordering::SeqCst), reads);
     }
 
+    /// A day of `day`, a night that allows 40, and somebody who asks for `night` in it (Customize's five on #13006, 27 Dec):
+    /// the program begins again, sets back what they left by day, and the night is as loud as they asked, up or down.
     #[test]
-    fn explicit_release_with_unknown_time_preserves_a_newer_person_choice() {
+    fn a_restart_in_the_night_keeps_what_they_asked_for_that_night() {
+        for (day, night) in [(10, 30), (80, 90), (30, 50), (80, 60), (80, 20), (40, 60)] {
+            let mut bench = Bench::new(false);
+            let set_back = |bench: &mut Bench| {
+                let sound = bench.sound.as_mut().unwrap();
+                sound.restore_kept(Kept::Level(day)).unwrap();
+                bench.service.tick(&mut bench.sound).unwrap();
+            };
+            set_back(&mut bench);
+            bench.ask(json!({"op":"caps_put","cap":request("one", WALL)}));
+            (bench.sound.as_mut().unwrap().to_share(night)).unwrap();
+            bench.service.went_over(&mut bench.sound);
+            bench.advance(EVERY_US);
+            bench.service.tick(&mut bench.sound).unwrap();
+            let mut bench = restarted(bench);
+            set_back(&mut bench);
+            let now = |bench: &Bench| bench.mixer.raw.load(Ordering::SeqCst);
+            assert_eq!(now(&bench), night, "day {day}");
+            release(&mut bench);
+            assert_eq!(now(&bench), day, "night {night}");
+        }
+    }
+
+    #[test]
+    fn explicit_release_with_unknown_time_gives_back_the_day() {
         let mut bench = Bench::new(true);
         bench.service.tick(&mut bench.sound).unwrap();
-        bench.sound.as_mut().unwrap().to_share(25).unwrap();
+        bench.sound.as_mut().unwrap().to_share(10).unwrap();
         let writes = bench.mixer.writes.load(Ordering::SeqCst);
         bench.time.lock().unwrap().unix_ms = None;
         let reply = bench.ask(json!({"op":"caps_remove","source":"bedtime","token":"one"}));
         assert_eq!(reply["accepted"], true);
         assert_eq!(reply["active"], false);
-        assert_eq!(bench.mixer.raw.load(Ordering::SeqCst), 10);
-        assert_eq!(bench.mixer.writes.load(Ordering::SeqCst), writes);
+        assert_eq!(bench.mixer.raw.load(Ordering::SeqCst), 80);
+        assert_eq!(bench.mixer.writes.load(Ordering::SeqCst), writes + 1);
         assert!(bench.latest().entries.is_empty());
         assert_eq!(
             bench.ask(json!({"op":"caps_put","cap":request("two", WALL + 1)}))["code"],

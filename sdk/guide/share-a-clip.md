@@ -1,13 +1,13 @@
 # Record and share a clip
 
-Show people what your simulated robot learned. Mirror makes an MP4 on your
+Show people what your simulated robot learned. The viewer makes an MP4 on your
 computer with the room, the robot and any available camera and audio feeds.
 Press Record to start a clip. Playing a Moment also captures that run.
 You decide whether to save or share the result.
 
 ## Before you start
 
-Run the SDK simulator and open [Mirror](tutorials/cli/08-live-view.md) in your browser.
+Run the SDK simulator and open [the live viewer](tutorials/cli/08-live-view.md) in your browser.
 Recording is unavailable in the physical robot view. Use Chrome, Edge or Safari on `localhost` or HTTPS.
 
 ## Record
@@ -31,7 +31,7 @@ with a small PhysicalAI mark in the corner.
   With the keyboard, focus a handle and use the arrow keys (Shift for 2 s).
 - **Share…** opens your computer's share sheet with the video attached:
   X, Messages, AirDrop, Mail and the rest. Where a browser can't share files,
-  Mirror saves the video and opens a ready X post. Attach the video you just
+  the viewer saves the video and opens a ready X post. Attach the video you just
   saved.
 - **Save** puts the MP4 in your Downloads folder.
 - **Discard** throws the clip away. After you save or share, it says **Done**.
@@ -41,7 +41,7 @@ recording. The speaker icon is available in every room.
 
 ## Clip a moment's run
 
-Moments don't need the Record button. While a moment plays, Mirror captures
+Moments don't need the Record button. While a moment plays, the viewer captures
 its whole run. At the end, press **🎬 Clip** on the result card or **🎬 Clip this run?**
 to open the clip panel with that run selected and its score on the title card, for example
 "Focus timer ✓ 3/3".

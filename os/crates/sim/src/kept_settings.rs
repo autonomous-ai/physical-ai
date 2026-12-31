@@ -38,6 +38,8 @@ struct Kept {
     reports: bool,
     /// None where they can't be kept.
     speech: Option<Speech>,
+    /// Its quiet night, none before anybody set one. Kept and answered here; the programs that go by it read the lamp's file.
+    night: Option<Option<pai_local_time::QuietWindow>>,
 }
 
 impl Kept {
@@ -46,6 +48,7 @@ impl Kept {
         by_voice: false,
         reports: true,
         speech: None,
+        night: None,
     };
 
     /// With the language and the voice kept too, or not.
@@ -66,13 +69,23 @@ impl Kept {
             .ok()
             .filter(|ask| ask.check().is_ok())
             .ok_or("bad_request")?;
+        if ask.name == pai_msgs::QUIET_AT_NIGHT {
+            let night = pai_local_time::QuietWindow::parse(&ask.value).map_err(|_| "not_kept")?;
+            let was = self.night.replace(night);
+            return Ok(json!(VoiceSetReply {
+                changed: was != Some(night),
+                was: was.map(|was| was.map_or_else(|| "off".to_owned(), |night| night.setting())),
+                value: ask.value,
+                note: None,
+            }));
+        }
         let (was, note) = if ask.name == pai_msgs::WATCHING_DESK {
             let on = ask.value == "on";
             let was = std::mem::replace(&mut self.watching, on);
             self.by_voice |= !on || !was;
             (
                 if was { "on" } else { "off" },
-                on.then(|| VoiceSetReply::DESK_NOTE.to_owned()),
+                Some(VoiceSetReply::desk_note(on).to_owned()),
             )
         } else {
             let speech = self.speech.as_mut().ok_or("not_kept")?;
@@ -197,6 +210,7 @@ pub fn serve(bus: &Bus, helper: bool) -> io::Result<()> {
             voice.publish_json(
                 now_us,
                 &SetupVoice {
+                    speed: Some(now.speed.to_owned()),
                     voice: Some(now.voice.to_owned()),
                     own: None,
                 },
@@ -250,12 +264,29 @@ mod tests {
     }
 
     #[test]
+    fn a_quiet_night_is_kept_and_so_is_none() {
+        let mut kept = Kept::FIRST;
+        for (value, was, changed) in [
+            ("23:00-08:00", None, true),
+            ("23:00-08:00", Some("23:00-08:00"), false),
+            ("off", Some("23:00-08:00"), true),
+        ] {
+            let told = kept.set(&ask(pai_msgs::QUIET_AT_NIGHT, value)).unwrap();
+            assert_eq!(
+                (told["was"].as_str(), told["changed"].as_bool()),
+                (was, Some(changed))
+            );
+        }
+    }
+
+    #[test]
     fn what_is_asked_for_is_kept_and_said() {
         let mut kept = Kept::FIRST;
         assert!(kept.consents().seen_activity.allowed && kept.sends().share);
         let off = ask(pai_msgs::WATCHING_DESK, "off");
         for (was, changed) in [("on", true), ("off", false)] {
-            let told = json!({"value": "off", "was": was, "changed": changed});
+            let note = VoiceSetReply::DESK_OFF_NOTE;
+            let told = json!({"value": "off", "was": was, "changed": changed, "note": note});
             assert_eq!(kept.set(&off), Ok(told));
         }
         let consents = kept.consents();

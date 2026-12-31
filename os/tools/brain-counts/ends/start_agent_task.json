@@ -1,0 +1,31 @@
+{
+ "function": {
+  "description": "Start long work the person asks for (writing or changing code, research, making a file or an app): the lamp's agent does it, and they are told when it is done. Call it when they ask for such work, or say yes to it, with the work in their words, whole. Its answer says whether the work began: tell them from that, in a few words, and say nothing of it before. If you aren't sure what they want, ask first. Never do the work yourself.",
+  "name": "start_agent_task",
+  "parameters": {
+   "properties": {
+    "beside": {
+     "description": "Only after you were told that work is going already, and they want this as well. Leave it out otherwise.",
+     "type": "boolean"
+    },
+    "on": {
+     "description": "Only when they said where this work is to be done: \"robot\" for yourself, or a computer as your status names it. Leave it out otherwise.",
+     "type": "string"
+    },
+    "task": {
+     "description": "The work, as the person asked for it.",
+     "type": "string"
+    },
+    "tell": {
+     "description": "They hear of the result either way. True when they said they want to (\"let me know when it's done\"). Leave it out otherwise.",
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "task"
+   ],
+   "type": "object"
+  }
+ },
+ "type": "function"
+}

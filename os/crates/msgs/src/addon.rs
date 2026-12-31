@@ -402,6 +402,8 @@ mod tests {
                     kind: PatternKind::Breathe,
                     period_ms: 8_000,
                     low: 1,
+                    beat_ms: None,
+                    high_us: None,
                 }),
             }),
             gesture: None,
@@ -554,6 +556,8 @@ mod tests {
                         kind: PatternKind::Breathe,
                         period_ms: 2_000,
                         low: 1,
+                        beat_ms: None,
+                        high_us: None,
                     }),
                 }),
                 ..glow()

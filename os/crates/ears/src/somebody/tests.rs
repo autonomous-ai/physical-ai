@@ -10,6 +10,37 @@ use std::{
     thread,
 };
 
+#[test]
+fn quiet_input_is_lifted_without_changing_silence_or_clipping_a_peak() {
+    for sound in [&[][..], &[0; 20], &[64, -64], &[300, -300]] {
+        assert_eq!(input_gain(sound), 1.0);
+    }
+    assert_eq!(input_gain(&[1, -1]), 2.0);
+    assert_eq!(input_gain(&[32, -32]), 2.0);
+    let mut isolated = vec![0; 480_000];
+    isolated[0] = i16::MIN;
+    assert_eq!(input_gain(&isolated), 1.0);
+}
+
+#[test]
+fn the_same_quiet_tone_has_the_same_features_across_the_lift() {
+    let frontend = Frontend::new();
+    let features = |level: i16| {
+        let sound: Vec<_> = (0..9_600)
+            .map(|i| if i % 16 < 8 { level } else { -level })
+            .collect();
+        let mut heard = Vec::new();
+        surest(&frontend, &sound, |patch| {
+            heard.extend_from_slice(patch);
+            Ok(0.5)
+        })
+        .unwrap();
+        heard
+    };
+    assert_eq!(features(32), features(64));
+    assert_ne!(features(64), features(128));
+}
+
 /// Features' loudest value stands in for the model's sureness.
 fn loudest(features: &[f32]) -> Result<f32, String> {
     Ok(features.iter().copied().fold(f32::MIN, f32::max))

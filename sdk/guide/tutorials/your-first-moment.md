@@ -15,7 +15,7 @@ Try a 25-minute focus round in less than a minute.
    plays the moment and the checklist ticks ✓ as it goes. The room speeds
    up during the round; the clock beside the timeline shows room time.
 
-4. **Try your program.** Press **</> Starter code**. Mirror shows a short
+4. **Try your program.** Press **</> Starter code**. The viewer shows a short
    program and copies it. Save it as `focus_timer.py` and run
    `python focus_timer.py` in the simulator's terminal. When it prints
    **Ready for Focus timer**, press **▶ Try my program**.

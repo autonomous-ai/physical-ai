@@ -60,6 +60,10 @@ pub struct HumanDoing {
 pub struct DoingsSeen {
     /// Seconds since the first picture it read in this count: what wasn't seen, wasn't for so long.
     pub looked_s: u32,
+    /// Of those, the seconds its eyes were on them: it looks for some seconds in each minute, and not in every one.
+    /// Absent from a writer that doesn't say (contract 0.465).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub watched_s: Option<u32>,
     pub drank: bool,
     pub ate: bool,
     #[serde(rename = "break")]
@@ -378,6 +382,7 @@ mod tests {
         // Which of them were seen, from a writer that says it.
         let drank = DoingsSeen {
             looked_s: 1500,
+            watched_s: Some(210),
             drank: true,
             ..Default::default()
         };
@@ -388,7 +393,7 @@ mod tests {
             },
             &text.replace(
                 "0.75}",
-                r#"0.75,"seen":{"looked_s":1500,"drank":true,"ate":false,"break":false}}"#,
+                r#"0.75,"seen":{"looked_s":1500,"watched_s":210,"drank":true,"ate":false,"break":false}}"#,
             ),
         );
         assert!(

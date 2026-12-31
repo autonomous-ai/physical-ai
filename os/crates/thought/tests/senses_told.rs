@@ -456,6 +456,7 @@ fn is_a_sense(input: Input) -> Result<(), &'static str> {
             Err("the switches as they stand: a press is told as it is made, the slide by the gate")
         }
         Input::Camera => Err("gate/senses, read a second time"),
+        Input::HearingHeard => Err("that sound comes in at all: what is heard has its own topics"),
         Input::VoiceState
         | Input::Line
         | Input::Playout
@@ -464,23 +465,27 @@ fn is_a_sense(input: Input) -> Result<(), &'static str> {
         | Input::Mind
         | Input::Talk
         | Input::Decision => Err("what it says and thinks itself"),
-        Input::BodyNow
-        | Input::Turns
-        | Input::Progress
-        | Input::Impulses
-        | Input::GateHold
-        | Input::Stop => Err("what it does, or is held from"),
-        Input::OwnLight | Input::LightShow | Input::LightDrawn | Input::LightState => {
-            Err("its own light")
+        Input::BodyNow | Input::Turns | Input::Progress | Input::GateHold | Input::Stop => {
+            Err("what it does, or is held from")
         }
+        Input::OwnLight
+        | Input::LightShow
+        | Input::LightSign
+        | Input::LightDrawn
+        | Input::LightState => Err("its own light"),
         Input::Mood | Input::Focus => Err("what it feels, and whom it attends to"),
         Input::Tasks | Input::Work | Input::SignIn | Input::Due | Input::Next => {
             Err("what it was asked for")
         }
-        Input::Mute | Input::Consent | Input::Forgot | Input::ForgotOne | Input::Verdict => {
-            Err("what may be taken in, and what is to be let go")
+        Input::Mute
+        | Input::Consent
+        | Input::Forgot
+        | Input::ForgotOne
+        | Input::Verdict
+        | Input::CallOpen => Err("what may be taken in, and what is to be let go"),
+        Input::Zone | Input::Meeting | Input::Account | Input::UpdateStatus => {
+            Err("what set-up and the app say")
         }
-        Input::Zone | Input::Meeting | Input::Account => Err("what set-up and the app say"),
     }
 }
 
@@ -512,6 +517,8 @@ fn line(at_us: u64, id: &str, words: Option<&str>) -> HearingLine {
         },
         who: None,
         face: None,
+        seen_by: None,
+        not_by: Vec::new(),
         faced: false,
         start_us: at_us - 1_000_000,
         words: words.map(Into::into),
@@ -521,6 +528,7 @@ fn line(at_us: u64, id: &str, words: Option<&str>) -> HearingLine {
         since_name: false,
         another_voice: false,
         sound: None,
+        voices: Vec::new(),
         person_sure: None,
         opened: None,
         care: false,
@@ -815,8 +823,8 @@ fn senses(at_us: u64, second: u64) -> Vec<Sense> {
             HumanDoingNow { doing: DoingNow::OnACall, confidence: 0.6 },
         ], checked!(HumanDoingNow)),
         sense(Input::Doing, [
-            HumanDoing { drank_s_ago: 600, ate_s_ago: 1_200, break_s_ago: 1_000, last: Doing::Drinking, confidence: 0.9, seen: Some(DoingsSeen { looked_s: 1_200, drank: true, ate: true, broke: true }) },
-            HumanDoing { drank_s_ago: 60, ate_s_ago: 100, break_s_ago: 300, last: Doing::Eating, confidence: 0.6, seen: Some(DoingsSeen { looked_s: 900, drank: false, ate: false, broke: false }) },
+            HumanDoing { drank_s_ago: 600, ate_s_ago: 1_200, break_s_ago: 1_000, last: Doing::Drinking, confidence: 0.9, seen: Some(DoingsSeen { looked_s: 1_200, watched_s: Some(168), drank: true, ate: true, broke: true }) },
+            HumanDoing { drank_s_ago: 60, ate_s_ago: 100, break_s_ago: 300, last: Doing::Eating, confidence: 0.6, seen: Some(DoingsSeen { looked_s: 900, watched_s: Some(84), drank: false, ate: false, broke: false }) },
         ], checked!(HumanDoing)),
         sense(Input::DoingMore, [
             HumanDoingMore { tired_s_ago: 100, tired_seen: 1, drank_seen: 1, ate_seen: 1, desk_work_s_ago: 5, desk_work: DeskWork::Computer, desk_s: 300, celebrate_seen: 1 + second / 6, yawn_seen: 1, yawn_s_ago: 100, stretch_seen: 1, stretch_s_ago: 200 },
@@ -867,8 +875,8 @@ fn senses(at_us: u64, second: u64) -> Vec<Sense> {
                     HealthItem { name: "body".into(), level: Level::Error, message: "it is warm".into(), age_ms: 100 }] },
         ], checked!(Health)),
         sense(Input::Senses, [
-            GateSenses { open: true, why: None },
-            GateSenses { open: false, why: Some("slide".into()) },
+            GateSenses { open: true, why: None, name: false, },
+            GateSenses { open: false, why: Some("slide".into()), name: false, },
         ], checked!(GateSenses)).together(&["open", "why"]),
     ]
 }

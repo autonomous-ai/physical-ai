@@ -2110,6 +2110,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 };
                 let reply = match ask {
                     // Put as the ask it is, above.
+                    Some(Ask::VisitSharing(id)) => who.people.visit_sharing(&id),
                     Some(Ask::Theirs(_)) => serde_json::json!({"error": "not_understood"}),
                     // The bus's match only while the camera is permitted, as
                     // its answer always was.
@@ -2861,6 +2862,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             && let Ok(joints) = message.parse::<pai_msgs::JointState>()
         {
             joint_history.push(&joints, message.header.at_unix_ms, message.expired);
+            if let Some(shelf) = glimpse.as_ref() {
+                shelf.joints(&joints, message.header.at_unix_ms, message.expired);
+            }
         }
         // Streaming at the working size for want of the full one: try the
         // full size again once nobody is in view and no look waits. A look

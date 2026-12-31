@@ -88,6 +88,7 @@ jobs:
           name: plays-${{ matrix.machine }}
           path: |
             /home/runner/.p/**/check.log
+            /home/runner/.p/**/drops.txt
             /home/runner/.p/**/chain.json
             /home/runner/.p/**/cases.json
             /home/runner/.p/**/made.scene

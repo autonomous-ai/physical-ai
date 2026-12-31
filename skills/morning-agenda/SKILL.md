@@ -1,4 +1,6 @@
 ---
+group: Your day
+position: 3
 name: morning-agenda
 description: Once a morning, as you start your day at the desk, the lamp reads you today's Google Calendar, how many events and then each time and title. Needs Google Calendar linked in the app and your face known to the lamp.
 when: Reads the person it lives with today's Google Calendar, as they start their day at the desk.

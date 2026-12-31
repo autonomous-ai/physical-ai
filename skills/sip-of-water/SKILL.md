@@ -1,4 +1,6 @@
 ---
+group: Your wellbeing
+position: 12
 name: sip-of-water
 description: After someone has sat at the desk a while without a drink, the lamp turns to them and its light breathes once, a slow cool blue, a hint to drink some water, with one short, friendly line suggesting a sip.
 when: Suggests a sip of water in one short, friendly line, for somebody who hasn't drunk for a long while.

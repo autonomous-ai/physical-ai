@@ -46,6 +46,17 @@ const WHO_SPEAKS: &str = "You can't tell who is speaking, so you kept no face. S
 /// Nobody can tell who said the line.
 const WHO_ASKED: &str = "cant_tell_who_asked";
 
+/// Whom the call `name` is for: whoever said its line. Of a forget that line may be gone with everything else they asked to
+/// be forgotten: then whoever the mind had settled on before (`caller`).
+pub(crate) fn whose<'a>(
+    name: &str,
+    said_it: Option<&'a str>,
+    caller: Option<&'a pai_msgs::ScheduleCaller>,
+) -> Option<&'a str> {
+    let settled = caller.filter(|_| name == FORGET_FACE);
+    said_it.or_else(|| settled?.asker.person.as_deref())
+}
+
 /// One call about a face, for the line said by `person`, whose passing `face` the eyes saw saying it.
 pub(crate) fn call(
     bus: &Bus,
@@ -403,6 +414,22 @@ mod tests {
         assert_eq!((not.accepted, not.why.as_str()), (false, "not_known"));
         played.join().unwrap();
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// "Forget me, my name and my face": the line that says who asked is gone before the face is (dev.sh, 27 Dec).
+    #[test]
+    fn a_forgotten_line_leaves_whom_the_mind_settled_on() {
+        let settled: pai_msgs::ScheduleCaller =
+            serde_json::from_value(json!({"asker": {"person": "p-ana"}})).unwrap();
+        let of = |name, said_it, caller| whose(name, said_it, caller);
+        assert_eq!(of(FORGET_FACE, None, Some(&settled)), Some("p-ana"));
+        assert_eq!(
+            of(FORGET_FACE, Some("p-ben"), Some(&settled)),
+            Some("p-ben")
+        );
+        assert_eq!(of(FORGET_FACE, None, None), None);
+        // Nothing else is anybody's by it.
+        assert_eq!(of(KEEP_PHOTO_FACE, None, Some(&settled)), None);
     }
 
     /// Nobody knows whose yes it was: the eyes are asked nothing, and the lamp says that it can't tell.

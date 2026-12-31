@@ -91,8 +91,7 @@ pub fn take_head_sleep(flags: &[String]) -> (bool, &[String]) {
     }
 }
 
-/// The core skill `prepare-unplug`'s function
-/// (`skills/prepare-unplug/skill.toml`): offered only by a Skills run with
+/// The body's fold function, offered by pai-skills only with
 /// `PAI_UNPLUG=on` (unplug.md).
 pub const UNPLUG_TOOL: &str = "prepare_to_unplug";
 

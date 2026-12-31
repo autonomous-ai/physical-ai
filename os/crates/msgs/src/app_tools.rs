@@ -14,7 +14,7 @@ use crate::Invalid;
 use crate::app_triggers::name_ok;
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 use std::time::Duration;
 
 /// At most this many tools an app.
@@ -49,6 +49,66 @@ pub fn tool_name_ok(name: &str) -> bool {
     name.len() <= NAME_MOST
         && bytes.next().is_some_and(|b| b.is_ascii_lowercase())
         && bytes.all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+}
+
+/// The same result for the talk and for the app's own diagnostics. Only
+/// safe field names and zero-based positions can reach the notice, never
+/// the omitted value. Positions refer to the original, unfiltered result.
+pub fn app_tool_result(result: &Value) -> (Value, Map<String, Value>) {
+    fn keep(
+        value: &Value,
+        path: &str,
+        depth: usize,
+        lost: &mut Map<String, Value>,
+    ) -> Option<Value> {
+        let reason = match value {
+            Value::String(words) => {
+                let next = path == "next";
+                match crate::app_fact::tidy(words, if next { 120 } else { 200 }) {
+                    Ok(line) => return Some(Value::String(line)),
+                    Err(crate::app_fact::Refused::TooLong) if next => "over 120 characters",
+                    Err(crate::app_fact::Refused::TooLong) => "over 200 characters",
+                    Err(_) if words.trim().is_empty() => return None,
+                    Err(_) => "no plain text",
+                }
+            }
+            Value::Array(_) | Value::Object(_) if depth >= 4 => "deeper than 4 levels",
+            Value::Array(items) => {
+                let items = items
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(i, item)| keep(item, &format!("{path}[{i}]"), depth + 1, lost));
+                return Some(Value::Array(items.collect()));
+            }
+            Value::Object(fields) => {
+                let mut kept = Map::new();
+                for (i, (key, value)) in fields.iter().enumerate() {
+                    if !tool_name_ok(key) {
+                        if !value.as_str().is_some_and(|text| text.trim().is_empty()) {
+                            lost.insert(format!("{path}[field {i}]"), json!("invalid field name"));
+                        }
+                        continue;
+                    }
+                    let child = if path.is_empty() {
+                        key.clone()
+                    } else {
+                        format!("{path}.{key}")
+                    };
+                    if let Some(value) = keep(value, &child, depth + 1, lost) {
+                        kept.insert(key.clone(), value);
+                    }
+                }
+                return Some(Value::Object(kept));
+            }
+            _ => return Some(value.clone()),
+        };
+        lost.insert(path.to_owned(), json!(reason));
+        None
+    }
+
+    let mut lost = Map::new();
+    let kept = keep(result, "", 0, &mut lost).unwrap_or_else(|| json!({}));
+    (kept, lost)
 }
 
 /// The function the model is given for `app`'s `tool`: `gym-coach` and

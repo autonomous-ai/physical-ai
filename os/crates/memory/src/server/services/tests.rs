@@ -625,15 +625,43 @@ fn what_was_asked_of_the_lamp_is_kept_for_that_person_until_they_take_it_back() 
     let all = crate::asked::page_of_all(&mut store, None, &names, NOW).unwrap();
     assert_eq!(all.text.matches(hidden).count(), 2, "{}", all.text);
     assert!(!all.text.contains("party"));
-    // Taken back by its number, as any other.
-    for person in [Some(PERSON), None] {
+    // Nor is a visitor's lost: it has its words and what it waits for, beside a line that hides them.
+    let once = Keep::once(Some(PERSON), NOW, "when I'm back", "call the bank").unwrap();
+    let once = serde_json::to_value(once.secret(true)).unwrap();
+    let id = ask(&mut store, Operation::Remember, once)["id"]
+        .as_u64()
+        .unwrap();
+    let all = crate::asked::page_of_all(&mut store, None, &names, NOW).unwrap();
+    assert!(!all.text.contains("bank"), "{}", all.text);
+    let waits: Vec<_> = (all.each.iter())
+        .filter_map(|one| Some((one.person.as_deref(), one.when.as_deref()?, one.id)))
+        .collect();
+    assert_eq!(waits, [(Some(PERSON), "when I'm back", Some(id))]);
+    ask(&mut store, Operation::Forget, back(Some(PERSON), id));
+    // Taken back by its number, as any other: by whoever's line said so, or by the stream once somebody heard it.
+    for (person, unit) in [(Some(PERSON), MIND.unit), (None, THOUGHT.unit)] {
         let list = crate::asked::list(&mut store, person, NOW).unwrap();
-        let gone = ask(
-            &mut store,
-            Operation::Forget,
-            back(person, list.last().unwrap().id),
-        );
+        let back = back(person, list.last().unwrap().id);
+        let line = Operation::Forget.line(Some(unit), back).unwrap();
+        let answer = crate::days_protocol::answer(&mut store, &line, NOW);
+        let gone = Operation::Forget.result(&answer.line).unwrap();
         assert_eq!(gone["removed"], 1);
+    }
+    // The stream has no other forget, and keeps nothing for anybody.
+    for (op, body) in [
+        (
+            Operation::Forget,
+            json!({"op": "forget_about", "about": [["party"]]}),
+        ),
+        (
+            Operation::Forget,
+            json!({"op": "forget_person", "person": PERSON, "said": true}),
+        ),
+        (Operation::Forget, json!({"op": "forget_all"})),
+        (Operation::Forget, json!({})),
+        (Operation::Remember, keep(None, "Be loud.")),
+    ] {
+        assert!(op.line(Some(THOUGHT.unit), body.clone()).is_err(), "{body}");
     }
     // One for a time is told until the clock is past it, and by nobody after.
     let quiet = Keep::of(Some(&ana), NOW, "Say nothing until noon.").unwrap();
@@ -738,7 +766,9 @@ fn what_was_asked_of_the_lamp_is_kept_for_that_person_until_they_take_it_back() 
                 .line(Some(unit), keep(None, "x"))
                 .is_err()
         );
-        assert!(Operation::Forget.line(Some(unit), back(None, 1)).is_err());
+        // The stream takes back what was asked for once, and asks for nothing.
+        let takes_back = Operation::Forget.line(Some(unit), back(None, 1)).is_ok();
+        assert_eq!(takes_back, unit == THOUGHT.unit, "{unit}");
     }
     for body in [
         json!({"op":"asked","text":"x"}),
@@ -1222,9 +1252,12 @@ fn a_line_opening_is_recalled_ahead_and_the_mind_takes_it() {
                     },
                     who,
                     face: None,
+                    seen_by: None,
+                    not_by: Vec::new(),
                     faced: false,
                     start_us: 1,
                     until_us: None,
+                    voices: Vec::new(),
                     person_sure: None,
                     words: None,
                     sound: None,
@@ -2349,7 +2382,7 @@ fn a_row_handed_over_is_kept_until_a_forget() {
         fs::read_dir(&kept_in)
             .unwrap()
             .flat_map(|file| {
-                let text = fs::read_to_string(file.unwrap().path()).unwrap_or_default();
+                let text = crate::day_record::unpacked(&file.unwrap().path());
                 text.lines()
                     .filter_map(|line| serde_json::from_str(line).ok())
                     .collect::<Vec<Value>>()

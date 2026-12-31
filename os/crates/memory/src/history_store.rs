@@ -142,7 +142,7 @@ impl Days {
             return Ok(false);
         };
         // Two things may be looked up for one line.
-        let text = store::tidy(&format!("{before} {text}"), store::SAID_BYTES);
+        let text = store::whole(&format!("{before} {text}"));
         tx.execute(
             "UPDATE entries SET text=?2 WHERE rid=?1",
             params![rid, text],
@@ -371,6 +371,16 @@ mod tests {
         assert_eq!(
             told["entries"][0]["found"], "On Fridays until nine. It costs ten.",
             "two things looked up for one line"
+        );
+        let extra = format!("{}The entrance is on Hawthorne.", "Open. ".repeat(210));
+        ask(
+            &mut store,
+            json!({"op":"found","id":1,"at_unix_ms":NOON,"text":extra}),
+        );
+        let long = ask(&mut store, json!({"op":"recall","query":"Hawthorne"}));
+        assert_eq!(
+            long["entries"][0]["found"],
+            format!("On Fridays until nine. It costs ten. {extra}")
         );
         let gone = ask(&mut store, json!({"op":"forget_about","about":[["nine"]]}));
         assert_eq!(gone["removed"], 1, "{gone}");

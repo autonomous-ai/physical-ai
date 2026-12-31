@@ -257,12 +257,37 @@ muted keep their own faces.
 | Glad (energy 0.40) | 1.06 | 4.9 s | a little sooner |
 | Lively (energy 0.70) | 1.25 | 4.2 s | sooner |
 
-**The feeling colours its words** (the PM's 23:49 on #12464, 23 Dec: joy
-couldn't be seen while it answered). The speaking face takes the colour of
-what it feels, `self.mood.felt` (`ring_face::speaking`), eased in over about a second even in the middle
-of an answer: from a cool white to an amber with the feeling's warmth. It follows
-the voice as before. Joy keeps more light between the words, sorrow less, and
-the loudest word reaches the colour's full glow with any feeling.
+**The ring moves with the feeling while the lamp speaks.** The first frame
+with both speech and a held feeling starts a gesture. It draws the energy,
+warmth and direction in `self.mood.felt` from `world/state`. Intermediate
+positions blend the drawings. The familiar poses look like this.
+
+| Feeling | First two seconds |
+|---|---|
+| Curious | A mint point looks up, pauses and looks back. |
+| Happy, excited, amused or playful | A golden smile lifts at the corners. |
+| Surprised | Two sides open out into a white O. |
+| Scared | A coral point recoils across the lower part of the ring. |
+| Shy | Two pink cheeks blush and tuck in. |
+| Sad | A blue arch sinks down behind a tear. |
+| Sleepy | A warm eyelid closes from above. |
+| Confused | Unequal violet arcs rock from side to side. |
+
+Each syllable lifts the drawing. It is as bright as the words it opens, which
+no level of the light changes; a light the lamp turned down dims both, and the
+night's limit holds for both. A feeling mostly arrives after the first word: it
+comes over the plain voice with the ease of a light that wakes (170 ms). The gesture settles
+from 2.25 to 3.25 seconds into motion on the lamp's breath. The breath carries
+a cold recoil low and opens a sudden intake wide, including at rest on a
+feeling light. Repeated readings of the same dials leave the gesture running.
+A change of dials or a new speaking turn starts it again. Without a held
+feeling the voice keeps its ordinary slow two-lobed turn.
+
+The gesture needs no light request. It cannot start, choose or extend a
+feeling. Speech with a feeling and resting frames share the flash bound.
+The worker still gives button warnings and the unplug picture priority.
+Privacy still goes through its own gate and writer. The recoil moves a small
+patch of mixed colour. The slide and reset use red alone across the ring.
 
 **A light the lamp turned down dims its words** (the PM's 04:46 on #12464, 24 Dec: it said it would dim, and the light
 stayed full). While a light `pai-act` asked for holds and is off, at level 1 or under the person's own level, the
@@ -284,7 +309,12 @@ feeling's shape (`Shape`, from its dials). Away, the breath draws in to the foot
 as one. One that comes `around` has a wide bright side going round once a breath. A feeling livelier than at rest beats
 in place of its breath: wholly from an energy of 0.8 on, about once a second, and quicker from 0.9 on, up to twice,
 so always under three flashes a second. One that comes `in_bursts` has its beats in half a breath, beginning with them, and
-rests for the other half: a laugh. A light that moves has its shape from its first moment, and fades in over the ring as
+rests for the other half: a laugh. While the head makes an act that goes there and back and brings no light, the light has
+the act's beat in place of its own (`beat_ms` of the pattern, from the move's own frames), is brightest while the head is high (`high_us`) and doesn't rest: people see one
+thing move. So it is under the act's words too, from the end of the feeling's opening gesture on. As the act begins and ends, the light goes over
+from the one time to the other at the pace a feeling comes in, never in a jump. Another light, as for somebody who
+calls or asks for blue, comes at once. An act too slow to beat with leaves the feeling its own,
+and a feeling that only breathes keeps its breath with any act. A light that moves has its shape from its first moment, and fades in over the ring as
 it was; the fade doesn't slow its own motion. Later changes ease in over about a second. A colour somebody chose stays,
 and nobody else's light is changed.
 
@@ -771,6 +801,14 @@ rest of the way in over 1.5 s. If `pai-light` hasn't asked for the ring within
 breathes every 10 s, and stays so, still ready to be asked: a lamp that
 never came up. No spinner and no blink.
 
+`pai-light` asks for the ring once the lamp is ready: it hears, understands and
+speaks (`world/state`'s `self.ready`). So the opening eye means "not yet" and
+the lamp's own light "talk to me", and a lamp whose hearing never comes turns
+pale too. A closed slide, a mute and a lamp put to sleep don't wait for that,
+and neither does a light that somebody asks for since the start
+(`light/command`): a lamp that can't hear is still a lamp. The one it kept from
+before the start waits.
+
 It comes with every start of `pai-light`, not only at power-on (#2848):
 `pai-light.service` wants it and starts after it, so the app's Restart, an
 update round's start and a crash each open the ring like an eye again before
@@ -894,8 +932,9 @@ that takes the light (`crates/ring-loop/src/ring_light.rs`). Started with
   computer's light (`control:<client>`, the SDK) stands over every light
   the lamp asks for itself below `safety`, and the person's preview from
   the app (`cloud`) over the SDK's ([light.md](light.md), "Which light
-  wins"). An
-  asker gives the light back early by asking with a time already passed.
+  wins"). To give the light back early, the asker sends a time already
+  past with the current request ID or no ID. An expired request with a
+  different ID leaves the current light in place.
   A claim holds 30 s at most, so a skill renews what it keeps. A
   `light/command` read gives way every request below `person` whose claim
   began before it, and it stays given way while its asker renews it

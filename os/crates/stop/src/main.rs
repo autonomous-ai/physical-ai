@@ -115,7 +115,7 @@ impl Voice {
         let speaking = &mut self.speaking;
         take(&mut self.state, |message| {
             if let Ok(state) = message.parse::<VoiceState>() {
-                *speaking = state.state == VoiceIs::Speaking;
+                *speaking = state.with_what_it_holds() == VoiceIs::Speaking;
             }
         });
         let (acting, body) = (&mut self.acting, &mut self.body);

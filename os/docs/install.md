@@ -268,9 +268,8 @@ on lamp-52e6 with the lead (20 Oct 11:35): one slow droop for a failed
 part, and the light back after; it adds no function. Prepare-to-unplug is
 enabled but stays hidden and inactive unless `PAI_UNPLUG=on`, which the
 product's Skills, Body, Expression and Voice units set since #5747.
-Bedtime and Morning is included enabled since #5753, after its nights on
-lamp-06c1 (#2803, #2804), with `PAI_OUTPUT_CAPS=on` in the Actions, Skills
-and voice units for its night ceilings; it adds no advertised tool. Watches
+The night's low light and volume are the lamp's own ([the night](bedtime-morning.md)),
+with `PAI_OUTPUT_CAPS=on` in the Actions, Skills and voice units; no skill has them any more. Watches
 you leave (#1669) is on in the product since #2834, with
 the eyes' `PAI_ACTIVITY=place`, and Music sway (#1669) since #5770, with
 the ears' sound classes (since #5748, YAMNet's files
@@ -360,7 +359,7 @@ Expression takes
 rest requests for Night sleep (#940): its rest leased to Expression
 and its claim on the night, with Expression's built-in sleep as the
 fallback for one release; `PAI_OUTPUT_CAPS=on` in the same units since
-#5753, for Bedtime and Morning's night caps. Actions
+#5753, for the night's caps. Actions
 requires its caps directory only when `PAI_OUTPUT_CAPS=on`.
 The paths come as `Environment=` lines, not as the binaries' `--daily-state`
 and `--caps-dir` options, so an older Actions or Skills from the channel
@@ -4282,19 +4281,16 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
   it sets no ask switch, since every run a skill starts by itself is
   raised as an impulse for `pai-choice`. Only in tests: no
   lamp has run the product unit with them yet.
-- Bedtime and Morning (#1672): an installed skill, enabled since #5753.
-  Host installation tests check that it is live with no function of its
-  own, that the Skills and Actions units declare their private durable
-  paths, and that `PAI_OUTPUT_CAPS=on` is in the Actions, Skills and voice
-  units (`the_product_runs_bedtime_and_morning_with_its_night_caps`). Its
-  nights on lamp-06c1 are #2803 and #2804; a played row on the product
-  build is still owed (#5753).
+- The night's low light and volume (#1672): the lamp's own, by its owner's quiet hours.
+  Host installation tests check that no skill brings them, that the Skills and Actions units
+  declare their private durable paths, and that `PAI_OUTPUT_CAPS=on` is in the Actions, Skills
+  and voice units (`the_product_keeps_its_nights_low`).
 
-## Prepare-to-unplug core skill (#1674)
+## Preparing to unplug
 
-Install includes `skills/prepare-unplug/{SKILL.md,skill.toml}`. It stays hidden
-and inactive unless `PAI_UNPLUG=on` is set on Skills, Body, Expression and
-Voice after the lamp checks in [unplug.md](unplug.md). The product sets it in
-all four units since #5747 (lamp-52e6's row 1 on #1699, 20 Oct). This skill prepares the physical arm; it is not OS shutdown.
+The body includes the [guarded fold](unplug.md). The product sets
+`PAI_UNPLUG=on` on Skills, Body, Expression and Voice. Installing or
+removing a skill cannot switch the fold on or off. An upgrade may leave
+the old folder on disk. The loader ignores it.
 
 The [developer kit product lifecycle](developer-kit-product.md) describes the shared developer setting, updater level 14 and failure recovery.

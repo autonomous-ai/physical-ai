@@ -6,23 +6,31 @@ import zipfile
 from pathlib import Path
 
 import pytest
-from pai import cli, env_check, env_publish, env_submit, environments
+from pai import cli, env_check, env_new, env_publish, env_submit, environments
 
-REAL = Path(__file__).resolve().parents[3] / "environments" / "shadow-story"
 SITE = "http://127.0.0.1:8800"
 answers = []                                       # what the site says, one after another; the last one stays
 
 
+@pytest.fixture(scope="module")
+def real(tmp_path_factory):
+    """What `pai env new night-desk` writes."""
+    made = tmp_path_factory.mktemp("real") / "night-desk"
+    made.mkdir()
+    env_new._write(made, "night-desk", "Ann Lee")
+    return made
+
+
 @pytest.fixture
-def folder(tmp_path, monkeypatch):
+def folder(tmp_path, monkeypatch, real):
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     monkeypatch.setenv("PAI_HOME", str(tmp_path / "home"))
     monkeypatch.setenv("PAI_SITE_URL", SITE)
     monkeypatch.setenv("PAI_ENVIRONMENTS", str(tmp_path / "catalog"))
     (tmp_path / "catalog").mkdir()
     monkeypatch.chdir(tmp_path)
-    made = tmp_path / "work" / "shadow-story"
-    shutil.copytree(REAL, made)
+    made = tmp_path / "work" / "night-desk"
+    shutil.copytree(real, made)
     return made
 
 
@@ -52,12 +60,12 @@ def test_a_valid_environment_is_sent_and_its_page_is_said(folder, sent, monkeypa
         monkeypatch.chdir(folder)
     assert cli.main(["env", "submit", *([] if inside else [str(folder)])]) == 0
     (method, path, body), *asked = sent
-    assert asked == [("GET", "/api/environments/shadow-story/status", None)] * 2
-    assert (method, path) == ("POST", "/api/environments/shadow-story")
-    assert {"environment.json", "challenge.json", "scene.json", "picture.jpg", "room/shadow-story.ts"} <= names(body)
+    assert asked == [("GET", "/api/environments/night-desk/status", None)] * 2
+    assert (method, path) == ("POST", "/api/environments/night-desk")
+    assert {"environment.json", "challenge.json", "scene.json", "picture.jpg", "room/night-desk.ts"} <= names(body)
     assert "AGENTS.md" not in names(body)
     said = capsys.readouterr().out
-    assert f"{SITE}/shadow-story" in said and "Only you can see it" in said
+    assert f"{SITE}/night-desk" in said and "Only you can see it" in said
 
 
 def test_one_the_site_refuses_says_why(folder, sent, capsys):
@@ -69,7 +77,7 @@ def test_one_the_site_refuses_says_why(folder, sent, capsys):
 
 def test_json_says_who_sees_it(folder, sent, capsys):
     assert cli.main(["env", "submit", str(folder), "--json"]) == 0
-    assert json.loads(capsys.readouterr().out) == {"environment": "shadow-story", "url": f"{SITE}/shadow-story", "state": "waiting"}
+    assert json.loads(capsys.readouterr().out) == {"environment": "night-desk", "url": f"{SITE}/night-desk", "state": "waiting"}
 
 
 def test_waiting_for_the_site_ends(folder, sent, monkeypatch, capsys):
@@ -95,15 +103,15 @@ def test_the_site_is_asked_as_whoever_is_signed_in(folder, monkeypatch, token):
 
     monkeypatch.setattr(env_submit, "signed_in", lambda: token)
     monkeypatch.setattr(env_publish.http.client, "HTTPConnection", Connection)
-    assert env_publish.published("shadow-story") is None
+    assert env_publish.published("night-desk") is None
     assert asked == [{"Authorization": f"Bearer {token}"} if token else {}]
     monkeypatch.setattr(Connection, "status", 401)
     with pytest.raises(env_publish.Unreachable, match="sign-in expired. Run pai login"):
-        env_publish.published("shadow-story")
+        env_publish.published("night-desk")
 
 
 def test_an_invalid_one_is_not_sent(folder, sent, capsys):
-    (folder / "room" / "shadow-story.ts").write_text("export const nothing = 1")
+    (folder / "room" / "night-desk.ts").write_text("export const nothing = 1")
     assert cli.main(["env", "submit", str(folder)]) != 0
     assert not sent and "must export build(ctx)" in capsys.readouterr().err
 
@@ -122,8 +130,8 @@ def test_a_secret_stays_home(folder, sent):
 
 
 def test_taking_it_off(folder, sent, capsys):
-    assert cli.main(["env", "submit", "shadow-story", "--remove"]) == 0
-    assert sent == [("DELETE", "/api/environments/shadow-story", None)]
+    assert cli.main(["env", "submit", "night-desk", "--remove"]) == 0
+    assert sent == [("DELETE", "/api/environments/night-desk", None)]
     assert "off the site" in capsys.readouterr().out
 
 
@@ -136,9 +144,9 @@ def site(folder, monkeypatch):
 
     def get(path, most):
         state["asked"].append(path)
-        if path == "/api/environments/shadow-story":
-            return json.dumps({"id": "shadow-story", "author": "Tam\x1b[31m Nguyen", "digest": state["digest"]}).encode()
-        if path == "/api/environments/shadow-story/source":
+        if path == "/api/environments/night-desk":
+            return json.dumps({"id": "night-desk", "author": "Ann\x1b[31m Lee", "digest": state["digest"]}).encode()
+        if path == "/api/environments/night-desk/source":
             out = io.BytesIO()
             with zipfile.ZipFile(out, "w") as archive:
                 for name, data in state["files"].items():
@@ -152,54 +160,54 @@ def site(folder, monkeypatch):
 
 def test_somebody_elses_code_needs_trust_then_opens(site):
     with pytest.raises(ValueError, match="--trust") as refused:
-        env_publish.fetch("shadow-story", False)
-    assert "\x1b" not in str(refused.value) and environments.created("shadow-story") is None
-    assert env_publish.fetch("shadow-story", True)
-    here = environments.created("shadow-story")
-    assert env_publish.from_site("shadow-story")
+        env_publish.fetch("night-desk", False)
+    assert "\x1b" not in str(refused.value) and environments.created("night-desk") is None
+    assert env_publish.fetch("night-desk", True)
+    here = environments.created("night-desk")
+    assert env_publish.from_site("night-desk")
     assert here and (here / "starter" / "main.py").is_file() and not (here / "examples").exists()
-    info, found = environments.resolve("shadow-story")
-    assert found == here and info["title"] == "Shadow Story"
-    environments.practice(here, "shadow-story", 0, kind="lamp")
-    assert env_publish.fetch("shadow-story", False)         # the version already trusted
+    info, found = environments.resolve("night-desk")
+    assert found == here and info["title"] == "Night Desk"
+    environments.practice(here, "night-desk", 0, kind="lamp")
+    assert env_publish.fetch("night-desk", False)         # the version already trusted
     site["digest"] = "two"
     with pytest.raises(ValueError, match="new version"):
-        env_publish.fetch("shadow-story", False)
-    assert env_publish.fetch("shadow-story", True)
+        env_publish.fetch("night-desk", False)
+    assert env_publish.fetch("night-desk", True)
 
 
 def test_what_is_here_opens_without_a_connection(site, folder, monkeypatch):
     from pai import env_new
     monkeypatch.setattr(env_new, "bundled", lambda name: False)
-    assert env_publish.bring("shadow-story", True)
-    here = environments.created("shadow-story")
+    assert env_publish.bring("night-desk", True)
+    here = environments.created("night-desk")
 
     def offline(path, most):
         raise env_publish.Unreachable("no connection")
 
     monkeypatch.setattr(env_publish, "_get", offline)
-    assert env_publish.bring("shadow-story", False) and environments.created("shadow-story") == here
+    assert env_publish.bring("night-desk", False) and environments.created("night-desk") == here
     with pytest.raises(env_submit.LampError, match="no connection"):
         env_publish.bring("quite-another-room", False)
     environments.remember(folder)
     monkeypatch.setattr(env_publish, "_get", lambda *a: pytest.fail("one's own environment is not asked for"))
-    assert not env_publish.bring("shadow-story", False)
+    assert not env_publish.bring("night-desk", False)
 
 
 def test_ones_own_environment_and_an_unknown_one_are_left_alone(site, folder):
     environments.remember(folder)
-    assert not env_publish.fetch("shadow-story", True) and not site["asked"]
+    assert not env_publish.fetch("night-desk", True) and not site["asked"]
     assert not env_publish.fetch("no-such-room", True)
-    assert not env_publish.fetch("../shadow-story", True)
+    assert not env_publish.fetch("../night-desk", True)
 
 
 @pytest.mark.parametrize("name", ["../escape.py", "/tmp/escape.py", "room/../../escape.py", "run.sh", ".pai-env.json"])
 def test_nothing_lands_that_an_environment_may_not_have(site, name):
     site["files"][name] = b"x"
     with pytest.raises(env_submit.LampError, match="is not the environment"):
-        env_publish.fetch("shadow-story", True)
-    assert environments.created("shadow-story") is None
+        env_publish.fetch("night-desk", True)
+    assert environments.created("night-desk") is None
 
 
-def test_the_test_folder_is_a_valid_environment():
-    env_check._validate(REAL)
+def test_the_test_folder_is_a_valid_environment(real):
+    env_check._validate(real)

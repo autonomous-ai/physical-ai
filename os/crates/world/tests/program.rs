@@ -167,6 +167,16 @@ fn base64(bytes: &[u8]) -> String {
     text
 }
 
+/// The signals of `moment` and of its replay are the same but for who has gone.
+fn but_for_gone(moment: &pai_world::replay::Moment) -> bool {
+    let without = |state: &serde_json::Value| {
+        let mut signals = state["signals"].clone();
+        signals.as_object_mut().unwrap().remove("gone");
+        signals
+    };
+    without(&moment.live) == without(&moment.replayed)
+}
+
 /// Brain v3's test rig: the real pai-world on a bus of its own, its topics
 /// recorded in the order they came as `pai-bus record-all` records them, and
 /// the replay (`pai_world::replay`) gives the world view pai-world said at
@@ -248,9 +258,15 @@ fn a_recording_replayed_gives_the_world_view_pai_world_said() {
         eyes.publish_json(pai_bus::monotonic_us(), &Faces { faces: list })
             .unwrap();
         // Listen as record-all does: every topic each look, in the order the
-        // messages were stamped.
-        let until = Instant::now() + Duration::from_millis(1_300);
-        while Instant::now() < until {
+        // messages were stamped. It ends with a moment of pai-world's, whose next
+        // one is a second away: what the eyes said as it was just saying one may
+        // have come before its look or after it, and no recording can tell which.
+        let from = Instant::now();
+        let mut just_said = false;
+        while from.elapsed() < Duration::from_millis(1_300)
+            || !just_said && from.elapsed() < Duration::from_secs(5)
+        {
+            just_said = false;
             let read_us = pai_bus::monotonic_us();
             let mut heard = Vec::new();
             for ear in &mut ears {
@@ -263,6 +279,7 @@ fn a_recording_replayed_gives_the_world_view_pai_world_said() {
                 n += 1;
                 if message.header.topic == WorldState::TOPIC {
                     moments += 1;
+                    just_said = true;
                 }
                 if message.header.topic == Faces::TOPIC && people == 2 {
                     two_at = Some(lines.len());
@@ -313,10 +330,14 @@ fn a_recording_replayed_gives_the_world_view_pai_world_said() {
     assert!(
         differing
             .iter()
-            // With nobody in view after them, it differs in when a face was
-            // last seen alone.
-            .all(|m| m.differences().contains(&"people_in_view".to_owned())
-                || (m.live["people_in_view"] == 0 && m.differences() == ["seen"])),
+            // After them it differs in how the one it never saw was last seen (`signals.gone`), and with nobody in view in
+            // when a face was last seen at all.
+            .all(|m| {
+                let seen = m.live["people_in_view"] == 0;
+                let later = (m.differences().iter())
+                    .all(|name| name == "signals" && but_for_gone(m) || name == "seen" && seen);
+                m.differences().contains(&"people_in_view".to_owned()) || later
+            }),
         "{:?}",
         differing
             .iter()

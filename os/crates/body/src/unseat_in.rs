@@ -11,7 +11,7 @@ use pai_msgs::{SelfTest, TouchSource, TouchState};
 
 const LOOK_EVERY_US: u64 = 100_000;
 /// The hold: a touch this long.
-const HOLD_US: u64 = 1_000_000;
+pub(crate) const HOLD_US: u64 = 1_000_000;
 
 /// A deliberate hold of the head pads or the button. Nothing counts until the
 /// hands have been seen off them, so a pad touched before is not one.

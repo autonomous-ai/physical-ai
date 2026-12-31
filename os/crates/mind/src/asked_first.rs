@@ -28,12 +28,13 @@
 //! or it has to know something for what they asked. Nothing is done with their answer but by the talk itself,
 //! which has all that was said, so it is no question of the kinds above. The thinking hasn't: it broke into
 //! 17 of 70 such moments, 13 of them as it was their turn (Brain Loop's count, 26 Dec), and is told now.
-use crate::model::{Ask, Call, Model, Piece};
-use crate::{Sayer, clock};
+use crate::for_me::quoted;
+use crate::model::{A_WORD, Ask, Call, Model, Piece};
+use crate::{Sayer, ago, clock};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 
 /// What waits for their answer.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -67,6 +68,8 @@ pub struct Asked {
     pub at_us: u64,
     /// When they were first asked it: what they were told of it since then counts.
     pub first_us: u64,
+    /// The skill version this question covered. A later proposal can concern other files.
+    pub skill_files: Option<String>,
     /// The lamp said something after it was told to ask: until then nobody was.
     pub said: bool,
     /// The words delivered in chat or confirmed by the voice. Empty for
@@ -84,6 +87,8 @@ pub enum Whose {
     Person(String),
     /// The number of their face ([`crate::Sayer::face_n`]): somebody the lamp doesn't know yet.
     Face(u64),
+    /// The number the ears gave their voice, where no face was seen ([`crate::Line::voice`]).
+    Voice(u64),
 }
 
 impl Whose {
@@ -95,26 +100,121 @@ impl Whose {
         person: Option<&str>,
         world: Option<&Value>,
     ) -> Option<String> {
+        // Of the lines answered beside it nobody says here whose voice they were.
+        if let Self::Voice(n) = self {
+            let theirs = line.face.is_none() && line.voice == Some(*n);
+            return theirs.then(|| line.words.clone());
+        }
+        let said: Vec<String> = crate::by_speaker(line, world)
+            .into_iter()
+            .filter(|(by, _)| self.is(by, world))
+            .map(|(_, words)| words)
+            .collect();
+        match self {
+            // Out of view by now, they were known as the line came.
+            Self::Person(id) if said.is_empty() && person == Some(id) => Some(match line.face {
+                Some(_) => line.said().theirs().words(),
+                // Whose the others are that no face was seen saying, nobody can tell.
+                None => line.words.clone(),
+            }),
+            _ => (!said.is_empty()).then(|| said.join("\n")),
+        }
+    }
+
+    fn is(&self, by: &Sayer, world: Option<&Value>) -> bool {
         // Nobody saw who said it: with one person there it was them.
         let alone = || {
             let people = world.and_then(|world| world["people"].as_array());
             people.is_some_and(|people| people.len() == 1)
         };
-        let theirs = |by: &crate::Sayer| match self {
+        match self {
             Self::Anybody => true,
             Self::Person(id) => by.person.as_ref() == Some(id),
             Self::Face(n) if by.face.is_none() => alone() && world_has(world, *n),
             Self::Face(n) => by.face_n == Some(*n),
+            Self::Voice(_) => false,
+        }
+    }
+
+    /// What was said behind their yes in `line` and takes it back, whomever it was said to: `heard` is what the ears
+    /// brought since. [`Self::words`] has only theirs, so whoever reads those finds a yes.
+    pub fn no_behind(
+        &self,
+        line: &crate::Line,
+        heard: Vec<crate::EarlierLine>,
+        world: Option<&Value>,
+    ) -> Option<No> {
+        let by = |one: &crate::EarlierLine| Sayer::seen(one.face.as_deref(), world);
+        let mut lines = line.said().pieces;
+        // Out of view by now, they said the newest: that is what was read for theirs.
+        let at = lines.iter().rposition(|one| self.is(&by(one), world));
+        let at = at.unwrap_or(lines.len().saturating_sub(1));
+        let mut behind = lines.split_off(at + 1);
+        let yes = lines.pop()?;
+        for one in heard {
+            let known = one.line == yes.line || behind.iter().any(|had| had.line == one.line);
+            if one.start_us > yes.start_us && !known {
+                behind.push(one);
+            }
+        }
+        let theirs = by(&yes);
+        let anothers = |one: &crate::EarlierLine| {
+            by(one).is(&theirs, world) == Some(false)
+                || (one.voice.zip(yes.voice)).is_some_and(|(one, two)| one != two)
         };
-        let said: Vec<String> = crate::by_speaker(line, world)
-            .into_iter()
-            .filter(|(by, _)| theirs(by))
-            .map(|(_, words)| words)
-            .collect();
-        match self {
-            // Out of view by now, they were known as the line came.
-            Self::Person(id) if said.is_empty() && person == Some(id) => Some(line.words.clone()),
-            _ => (!said.is_empty()).then(|| said.join("\n")),
+        let noes = behind
+            .iter()
+            .filter(|one| crate::repair::takes_back(&one.words));
+        noes.map(|one| match anothers(one) {
+            true => No::Anothers,
+            false => No::MayBeTheirs,
+        })
+        .max()
+    }
+}
+
+/// A no behind a yes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum No {
+    /// Of somebody known to be another: it makes them think again, once, and can't forbid it (the PM, 28 Dec).
+    Anothers,
+    /// Theirs, or nobody can tell.
+    MayBeTheirs,
+}
+
+/// The questions whose yes a no has held back, until the next yes is taken.
+#[derive(Default)]
+pub(crate) struct HeldBack(std::sync::Mutex<std::collections::VecDeque<Question>>);
+
+/// The agent's question, or the lamp's own and whom it asked.
+type Question = (Option<(u64, u64)>, String, Whose);
+
+impl HeldBack {
+    /// Whether their yes to `asked` waits, as `no` was said behind it.
+    pub fn holds(&self, asked: &Asked, no: Option<No>) -> bool {
+        let of = match asked.of {
+            For::Work { id, word } => (Some((id, word)), String::new(), asked.whose.clone()),
+            _ => (None, asked.whether.clone(), asked.whose.clone()),
+        };
+        let Ok(mut held) = self.0.lock() else {
+            return no.is_some();
+        };
+        let before = held.contains(&of);
+        held.retain(|one| *one != of);
+        let holds = no == Some(No::MayBeTheirs) || no == Some(No::Anothers) && !before;
+        if holds {
+            held.push_back(of);
+            while held.len() > crate::LINES_KEPT {
+                held.pop_front();
+            }
+        }
+        holds
+    }
+
+    /// The talk the lamp's own questions were asked in is over.
+    pub fn talk_over(&self) {
+        if let Ok(mut held) = self.0.lock() {
+            held.retain(|(work, ..)| work.is_some());
         }
     }
 }
@@ -136,6 +236,7 @@ impl Asked {
             while_last: false,
             line: String::new(),
             at_us: word,
+            skill_files: None,
             first_us: word,
             said: true,
             partial: false,
@@ -151,6 +252,42 @@ impl Asked {
             first_us,
             ..self
         }
+    }
+
+    /// Repeated words may concern different things. In particular two versions
+    /// of the same skill can ask for the same permissions.
+    pub(crate) fn same_request(&self, other: &Asked) -> bool {
+        self.whether == other.whether
+            && self.whose == other.whose
+            && self.skill_files == other.skill_files
+            && std::mem::discriminant(&self.of) == std::mem::discriminant(&other.of)
+            && match (self.call(), other.call()) {
+                (Some(a), Some(b)) => a.name == b.name && a.args == b.args,
+                _ => self.of == other.of,
+            }
+    }
+
+    /// A chat message is its own receipt. For speech the newer occurrence
+    /// takes the place of the older only once some of its words played.
+    pub(crate) fn delivered(
+        mut self,
+        open: &mut Vec<Self>,
+        receipt: Option<crate::aloud::Said>,
+        words: &str,
+    ) {
+        let Some(heard) = receipt.and_then(|said| said.heard(words)) else {
+            return;
+        };
+        self.partial = heard != words.trim();
+        self.question = heard.to_owned();
+        open.retain(|one| {
+            if !self.same_request(one) {
+                return true;
+            }
+            self.first_us = self.first_us.min(one.first_us);
+            false
+        });
+        open.push(self);
     }
 
     /// The call that waits for their yes, if one does.
@@ -182,8 +319,10 @@ impl Asked {
 
     /// When they were last asked it, by `own`, the lamp's last lines: an agent asks some time before there is
     /// a turn to say it in.
-    pub fn last_us(&self, own: &[crate::Own], now_us: u64) -> u64 {
-        let said = own.iter().filter(|own| own.lamps() && self.asked_in(own));
+    pub(super) fn last_us(&self, own: &[crate::Own], now_us: u64, links: &Readbacks) -> u64 {
+        let said = own
+            .iter()
+            .filter(|own| own.lamps() && !own.text.trim().is_empty() && links.belongs(self, own));
         let ago = said.map(|own| own.ago.as_micros()).min();
         let ago = ago.and_then(|ago| u64::try_from(ago).ok());
         ago.map_or(self.at_us, |ago| now_us.saturating_sub(ago))
@@ -256,6 +395,8 @@ pub enum Reply {
     Yes,
     /// A yes from before they were told all it is to: nothing is done with it, and they are asked again.
     TooSoon,
+    /// A yes, and somebody said no behind it ([`Whose::no_behind`]).
+    HeldBack,
     No,
     /// They put the question off.
     Later,
@@ -298,17 +439,14 @@ impl Readbacks {
         });
     }
 
-    /// Only parts of this question. Include a known prefix for the model, but
-    /// the last fragment at a cut has no end to attest a whole address.
-    pub fn heard(
-        &self,
-        asked: &Asked,
-        own: &[crate::Own],
-        now_us: u64,
-        mut say: Vec<String>,
-    ) -> (Vec<String>, String) {
+    /// Use the same voice pieces to choose which question was heard last
+    /// and to check that the person heard all of that question.
+    fn belongs(&self, asked: &Asked, part: &crate::Own) -> bool {
+        if asked.asked_in(part) {
+            return true;
+        }
         let For::Work { id, word } = asked.of else {
-            return (say, String::new());
+            return false;
         };
         let lines = self.lines.get(&(id, word));
         let linked = |of: &String| {
@@ -319,10 +457,25 @@ impl Readbacks {
                         .is_some_and(|(line, n)| n.parse::<u32>().is_ok() && lines.contains(line))
             })
         };
+        part.of.iter().any(linked)
+    }
+
+    /// Only parts of this question. Include a known prefix for the model, but
+    /// the last fragment at a cut has no end to attest a whole address.
+    pub fn heard(
+        &self,
+        asked: &Asked,
+        own: &[crate::Own],
+        now_us: u64,
+        mut say: Vec<String>,
+    ) -> (Vec<String>, String) {
+        let For::Work { .. } = asked.of else {
+            return (say, String::new());
+        };
         let first = Duration::from_micros(now_us.saturating_sub(asked.first_us));
         let mut parts = Vec::new();
         for part in said_since(own, first) {
-            if !known(part) || !(asked.asked_in(part) || part.of.iter().any(linked)) {
+            if !known(part) || !self.belongs(asked, part) {
                 continue;
             }
             let words = part.text.trim();
@@ -377,6 +530,7 @@ pub fn to_ask(word: &str) -> Ask {
         &format!("It wrote: \"{word}\""),
         Vec::new(),
     )
+    .of("whether the agent asks them", A_WORD)
 }
 
 /// Whether it does, by the pieces of [`to_ask`]. With no answer to that nothing is brought to it.
@@ -401,7 +555,7 @@ pub fn to_judge(asked: &Asked, own: &[crate::Own], words: &str, now_us: u64) -> 
         quoted(&heard),
         quoted(words)
     );
-    Some(Ask::line(WHAT_THEY_SAID, &told, Vec::new()))
+    Some(Ask::line(WHAT_THEY_SAID, &told, Vec::new()).of("what they said to a question", A_WORD))
 }
 
 /// The model's word for it, by the pieces of [`to_judge`].
@@ -438,7 +592,7 @@ pub fn all_told(will: &str, told: &str) -> Ask {
         quoted(will),
         quoted(told)
     );
-    Ask::line(HEARD_ALL, &given, Vec::new())
+    Ask::line(HEARD_ALL, &given, Vec::new()).of("whether they heard all", A_WORD)
 }
 
 /// What their yes is, by the pieces of [`all_told`]. With no answer to that nobody can say.
@@ -502,7 +656,7 @@ pub fn note(asked: &Asked, now_us: u64) -> String {
     // A yes of somebody it can't tell is none to it, and may well be meant as one (Reviewer 6 on #12964).
     let or_whose = match asked.whose {
         Whose::Anybody => "",
-        Whose::Person(_) | Whose::Face(_) => {
+        Whose::Person(_) | Whose::Face(_) | Whose::Voice(_) => {
             ", or you can't tell that it came from the one you asked, whose yes alone counts"
         }
     };
@@ -539,19 +693,29 @@ pub fn ask_again(mut ask: Value) -> Value {
     ask
 }
 
-/// What came of a skill's run (`began`), with what the person is asked now that it has begun.
-pub fn ask_them(mut began: Value, whether: &str) -> Value {
-    // One that waits for another act hasn't begun yet.
-    let begun = match began["state"] == crate::outcomes::NOT_BEGUN {
-        true => "It hasn't begun yet",
-        false => {
-            began["state"] = "started".into();
-            "It has begun, and only that"
-        }
-    };
-    began["next"] =
-        format!("{begun}. Tell them so, and ask them shortly {whether}. Then wait.").into();
-    began
+/// Only the completed first step opens a question. An accepted, queued,
+/// interrupted or unconfirmed run cannot collect a yes for a later fold.
+pub fn ask_them(result: &mut Value, whether: &str) -> bool {
+    if result["ok"] == true && result["state"] == "done" {
+        result["next"] = format!(
+            "Your arm is folded. Tell them so, and ask them shortly {whether}. Then wait. Keep power connected."
+        ).into();
+        return true;
+    }
+    result["next"] = match result["why"].as_str() {
+        Some("body_unavailable_warned" | "not_confirmed_warned") =>
+            "The skill already said it couldn't fold, asked them to keep their hands clear and warned that the arm could drop if power is lost. No question. If that was all, write only [quiet].",
+        _ => "No confirmed fold. Keep power connected. Tell them to keep their hands clear because your arm could drop if you lose power. Do not ask about turning off or claim readiness.",
+    }.into();
+    false
+}
+
+/// The same (`ask`), after a yes with somebody's no behind it.
+pub fn ask_after_a_no(mut ask: Value) -> Value {
+    ask["their_yes"] = "They have just said yes, but right behind it somebody said no. Nothing is done with that yes. \
+                        Tell them that somebody said no, and ask them again."
+        .into();
+    ask
 }
 
 /// What the model is told when it calls once more what their answer has let happen in this very
@@ -576,10 +740,14 @@ pub fn declared(mut function: Value) -> Value {
         .as_str()
         .unwrap_or_default();
     let about = format!(
-        "{about} It begins at once, and you are told what to ask them. What they say to that is then done \
+        "{about} It begins at once. Wait for confirmation before asking anything. What they say to that is then done \
          for you."
     );
     function["function"]["description"] = about.into();
+    function["function"]["parameters"]["properties"]["cancel"] = serde_json::json!({
+        "type":"boolean",
+        "description":"Only true if they take it back while you are folding, for example 'never mind'."
+    });
     function
 }
 
@@ -607,8 +775,11 @@ pub struct Waits {
 #[derive(Clone)]
 struct Wait {
     told: pai_msgs::TalkWait,
-    /// The words it asked for it with.
+    /// What they said, and the words it asked for it with then.
+    said: String,
     asked: String,
+    /// When they last said something to the lamp and it was still open after that.
+    last_us: u64,
     /// What was said to each other as it began, theirs and the lamp's. By the last words alone "Is it a
     /// bird?", "Yes!" was the game won: "think of an animal and I'll guess it" says what isn't found yet.
     began: (String, String),
@@ -623,8 +794,8 @@ struct Open {
     now: Option<Wait>,
     /// Nobody is here, or somebody else without the one it waits for ([`Waits::look`]).
     without_them: bool,
-    /// How often all was let go: a question begun before that finds nothing any more.
-    let_go: u64,
+    /// How often all was let go: a question begun before that is closed, at the model too, and finds nothing any more.
+    let_go: watch::Sender<u64>,
 }
 
 impl Waits {
@@ -645,6 +816,18 @@ impl Waits {
         let open = self.open.lock().ok()?;
         let told = open.now.as_ref().filter(|_| !open.without_them);
         told.map(|wait| wait.told.clone())
+    }
+
+    /// The same with the lines it came of, as a question about it is told them: none while it isn't told either.
+    pub(crate) fn open_since(&self, now_us: u64) -> Option<String> {
+        let open = self.open.lock().ok()?;
+        let wait = open.now.as_ref().filter(|_| !open.without_them)?;
+        let since = ago(Duration::from_micros(now_us.saturating_sub(wait.last_us)));
+        let (said, asked) = (quoted(&wait.said), quoted(&wait.asked));
+        let (what, long) = (&wait.told.what, since.trim_end_matches(" ago"));
+        Some(format!(
+            "- {since}, they said: {said}\n- {since}, you said: {asked}\nThe lamp still waits for {what}, for {long} now."
+        ))
     }
 
     /// Who is here now. While nobody is, or somebody else is known to be here without the one it waits for, it isn't
@@ -673,7 +856,7 @@ impl Waits {
     pub fn let_go(&self) {
         if let Ok(mut open) = self.open.lock() {
             open.now = None;
-            open.let_go += 1;
+            open.let_go.send_modify(|times| *times += 1);
         }
     }
 
@@ -686,27 +869,33 @@ impl Waits {
         they: String,
         lamp: String,
     ) -> impl Future<Output = ()> + Send {
-        let let_go = self.open.lock().map(|open| open.let_go).ok();
+        let let_go = self.open.lock().map(|open| open.let_go.subscribe()).ok();
         async move {
-            let _in_turn = self.in_turn.lock().await;
-            let Some(Ok(before)) = let_go.map(|let_go| self.since(let_go)) else {
+            let Some(mut let_go) = let_go else {
                 return;
             };
-            let now = waits_after(&*model, before, from, &they, &lamp).await;
-            if let Ok(mut open) = self.open.lock()
-                && Some(open.let_go) == let_go
-            {
-                // Whoever was answered was here: the one it waits for, unless they had left and another came.
-                open.without_them = now.as_ref().is_some_and(|wait| wait.left);
-                open.now = now;
+            // As it stood when this was called: seen, and not yet changed.
+            let ended = let_go.clone();
+            let asked = async {
+                let _in_turn = self.in_turn.lock().await;
+                let Ok(before) = self.open.lock().map(|open| open.now.clone()) else {
+                    return;
+                };
+                let now = waits_after(&*model, before, from, &they, &lamp).await;
+                if let Ok(mut open) = self.open.lock()
+                    && ended.has_changed().is_ok_and(|changed| !changed)
+                {
+                    // Whoever was answered was here: the one it waits for, unless they had left and another came.
+                    open.without_them = now.as_ref().is_some_and(|wait| wait.left);
+                    open.now = now;
+                }
+            };
+            tokio::select! {
+                biased;
+                _ = let_go.changed() => {}
+                () = asked => {}
             }
         }
-    }
-
-    /// What it waits for, when nothing was let go since `let_go`.
-    fn since(&self, let_go: u64) -> Result<Option<Wait>, ()> {
-        let open = self.open.lock().map_err(|_| ())?;
-        (open.let_go == let_go).then(|| open.now.clone()).ok_or(())
     }
 }
 
@@ -742,7 +931,9 @@ async fn waits_after(
                 "{opened}{last}So it was waiting for {}.\nThey said: \"{they}\"\nLamp said: \"{lamp}\"",
                 told.what
             );
-            let word = crate::for_me::first_word_of(model.ask(Ask::line(OVER, &told, Vec::new())));
+            let over =
+                Ask::line(OVER, &told, Vec::new()).of("whether what it waits for is over", A_WORD);
+            let word = crate::for_me::first_word_of(model.ask(over));
             let Ok(word) = word.await else {
                 return before;
             };
@@ -766,7 +957,9 @@ async fn waits_after(
             )
         }
     };
-    let Some(what) = whole_of(model.ask(Ask::line(question, &told, Vec::new()))).await else {
+    // Too long for `talk/state`, it is none in any case.
+    let ask = Ask::line(question, &told, Vec::new()).of("what it waits for", 200);
+    let Some(what) = whole_of(model.ask(ask)).await else {
         return before.filter(|_| on);
     };
     let what = what.strip_prefix(WAITING).unwrap_or(&what);
@@ -776,12 +969,17 @@ async fn waits_after(
     }
     match before {
         // The same still, whatever was said in between, and by whom.
-        Some(same) if on && same.told.what == what => Some(Wait { left, ..same }),
+        Some(same) if on && same.told.what == what => Some(Wait {
+            left,
+            last_us: clock::now_us().max(1),
+            ..same
+        }),
         before => {
             let since_us = clock::now_us().max(1);
             let told = pai_msgs::TalkWait { what, since_us };
             // The next thing in the same game goes on from how that one began, and is theirs who left it.
             let left = on && left;
+            let said = they.clone();
             let (began, from) = match before.filter(|_| on) {
                 Some(wait) if left => (wait.began, wait.from),
                 Some(wait) => (wait.began, from),
@@ -790,7 +988,9 @@ async fn waits_after(
             // Too long for `talk/state`, it would keep all of that from being said.
             told.check().is_ok().then_some(Wait {
                 told,
+                said,
                 asked: lamp,
+                last_us: since_us,
                 began,
                 from,
                 left,
@@ -800,7 +1000,7 @@ async fn waits_after(
 }
 
 /// All that `pieces` write, on one line; none of an answer that failed.
-async fn whole_of(mut pieces: mpsc::Receiver<Piece>) -> Option<String> {
+pub(crate) async fn whole_of(mut pieces: mpsc::Receiver<Piece>) -> Option<String> {
     let mut text = String::new();
     while let Some(piece) = pieces.recv().await {
         match piece {
@@ -844,6 +1044,13 @@ mod tests {
         assert_eq!(first.what, "their first guess");
         said("What time is it?", "Ten past four.").await;
         assert_eq!(now(), Some(first), "since then, not since the time");
+        // Asked about it, one is told the lines it came of, and for how long nobody has said anything.
+        let open = |later_s: u64| waits.open_since(clock::now_us() + later_s * 1_000_000);
+        let told = open(600).unwrap();
+        assert!(told.starts_with(
+            "- 10 min ago, they said: \"Think of an animal.\"\n- 10 min ago, you said: \"Got one!\"\n"
+        ));
+        assert!(told.ends_with("The lamp still waits for their first guess, for 10 min now."));
         let asked = model.asked();
         assert_eq!((asked[1].system.as_str(), asked.len()), (OVER, 3));
         // What it was waiting for is told by the words it was asked with, not by those in between.
@@ -853,7 +1060,7 @@ mod tests {
                 .starts_with("It began so:\nThey said: \"Think of an animal.\"\nLamp said: \"Got one!\"\n\nNow:\nSo it was")
         );
         said("A penguin?", "Yes! You got it!").await;
-        assert_eq!(now(), None);
+        assert_eq!((now(), open(0)), (None, None));
         // Both answers were given before the forget, and neither question was asked yet.
         let (one, two) = (said("Another!", "Okay!"), said("Come on!", "Got one!"));
         waits.let_go();
@@ -866,6 +1073,146 @@ mod tests {
         // The model can't be asked, and says nothing of whether it is over: it stands.
         said("Hm?", "Go on!").await;
         assert_eq!(now(), before);
+    }
+
+    /// Ana's yes, and what is said behind it, answered with it or only heard. A word that takes it back holds it, whoever says
+    /// it and to whom; one known to be another's only once.
+    #[test]
+    fn a_no_behind_a_yes_is_found_whomever_it_was_said_to() {
+        let ana = "p-1a2b3c4d5e6f7a8b";
+        let one = |n: u64, person: Value| json!({"person": person, "face": {"n": n, "ids": [format!("f{n}")]}});
+        let world = json!({"people": [one(1, ana.into()), one(2, Value::Null)]});
+        let said = |id: u64, words: &str, face: Option<&str>, voice: Option<u64>| crate::Line {
+            face: face.map(str::to_owned),
+            voice,
+            start_us: id,
+            ..crate::tests::line(&format!("l-{id}"), words)
+        };
+        let yes = |id| said(id, "Yes, send it.", Some("f1"), Some(7));
+        let no = |face, voice| said(2, "No, don't!", face, voice);
+        let (theirs, anothers) = (Some(No::MayBeTheirs), Some(No::Anothers));
+        for (what, lines, found) in [
+            (
+                "nobody can tell whose",
+                vec![yes(1), no(None, None)],
+                theirs,
+            ),
+            ("her voice", vec![yes(1), no(None, Some(7))], theirs),
+            (
+                "seen, to her friend",
+                vec![yes(1), no(Some("f1"), None)],
+                theirs,
+            ),
+            ("another voice", vec![yes(1), no(None, Some(8))], anothers),
+            ("another face", vec![yes(1), no(Some("f2"), None)], anothers),
+            ("before her yes", vec![no(None, None), yes(3)], None),
+            ("a yes again", vec![yes(1), no(None, None), yes(3)], None),
+            (
+                "nothing taken back",
+                vec![yes(1), said(2, "The kettle is on.", None, None)],
+                None,
+            ),
+            (
+                "and more behind it",
+                vec![yes(1), no(None, None), said(3, "Look, a bird.", None, None)],
+                theirs,
+            ),
+        ] {
+            let whose = Whose::Person(ana.into());
+            // Heard, and not among what is answered: said to somebody else, or not settled yet.
+            let last_yes = lines.iter().rposition(|one| one.words.starts_with("Yes"));
+            let answered = lines[last_yes.unwrap()].clone();
+            let heard: Vec<_> = lines.iter().map(crate::EarlierLine::of).collect();
+            let behind = whose.no_behind(&answered, heard, Some(&world));
+            assert_eq!(behind, found, "{what}, heard");
+            let empty = json!({"people": []});
+            let gone = whose.no_behind(
+                &answered,
+                vec![crate::EarlierLine::of(&no(None, None))],
+                Some(&empty),
+            );
+            assert_eq!(
+                gone.is_some(),
+                answered.start_us < 2,
+                "{what}, she is out of view"
+            );
+            // Her own later word is among those that are read, unless she says it to her friend.
+            if what == "seen, to her friend" {
+                continue;
+            }
+            let mut lines = lines;
+            let mut line = lines.pop().unwrap();
+            line.earlier = lines.iter().map(crate::EarlierLine::of).collect();
+            let behind = whose.no_behind(&line, Vec::new(), Some(&world));
+            assert_eq!(behind, found, "{what}, answered with it");
+        }
+    }
+
+    /// A friend's no makes them think again and can't forbid it; their own holds as often as it is said. The next question
+    /// begins without it.
+    #[test]
+    fn anothers_no_holds_a_yes_back_once() {
+        let asked = |word| Asked {
+            of: For::Work { id: 7, word },
+            whether: String::new(),
+            will: None,
+            whose: Whose::Person("p-1a2b3c4d5e6f7a8b".into()),
+            while_last: false,
+            line: "l-1".into(),
+            at_us: 1,
+            first_us: 1,
+            skill_files: None,
+            said: true,
+            question: String::new(),
+            partial: false,
+        };
+        let held = HeldBack::default();
+        for (word, no, holds) in [
+            (5, Some(No::Anothers), true),
+            (5, Some(No::Anothers), false),
+            // Taken: a later one to the same is new again.
+            (5, Some(No::Anothers), true),
+            (6, Some(No::Anothers), true),
+            (6, Some(No::MayBeTheirs), true),
+            (6, Some(No::MayBeTheirs), true),
+            (6, Some(No::Anothers), false),
+            (8, None, false),
+        ] {
+            assert_eq!(held.holds(&asked(word), no), holds, "{word} {no:?}");
+        }
+    }
+
+    /// Something is forgotten while the model is asked: the question is closed there, and finds nothing.
+    #[tokio::test]
+    async fn a_question_under_way_is_closed_as_all_is_let_go() {
+        struct Asked(std::sync::Mutex<Option<mpsc::Sender<Piece>>>);
+        impl Model for Asked {
+            fn ask(&self, _ask: Ask) -> mpsc::Receiver<Piece> {
+                let (tx, rx) = mpsc::channel(1);
+                *self.0.lock().unwrap() = Some(tx);
+                rx
+            }
+        }
+        let model = Arc::new(Asked(std::sync::Mutex::default()));
+        let waits = Arc::new(Waits::default());
+        let (they, lamp) = ("Think of an animal.".into(), "Got one!".into());
+        let asking = (waits.clone()).answered(model.clone(), Sayer::default(), they, lamp);
+        let asking = tokio::spawn(asking);
+        let within = Duration::from_secs(10);
+        let asked = async {
+            loop {
+                if let Some(asked) = model.0.lock().unwrap().take() {
+                    break asked;
+                }
+                tokio::task::yield_now().await;
+            }
+        };
+        let asked = tokio::time::timeout(within, asked).await.unwrap();
+        assert!(!asked.is_closed());
+        waits.let_go();
+        tokio::time::timeout(within, asked.closed()).await.unwrap();
+        asking.await.unwrap();
+        assert_eq!(waits.now(), None);
     }
 
     /// Ana's game isn't Ben's: with him alone there it isn't told, and it goes on once Ana is back.
@@ -911,6 +1258,48 @@ mod tests {
         assert_eq!(waits.now(), None, "nor once they were answered");
         assert!(!told(json!([one(5, None)])), "and after that");
         assert!(told(json!([one(5, Some(ana))])), "and she is back");
+    }
+
+    #[test]
+    fn a_repeat_replaces_a_heard_question_only_when_it_plays() {
+        use crate::aloud::Said;
+        let first = crate::photo::asked(4, "a");
+        let words = "May I remember you?";
+        let mut open = Vec::new();
+        first.clone().delivered(&mut open, Some(Said::Whole), words);
+        let heard = open.clone();
+        let later = crate::photo::asked(4, "b");
+        for receipt in [
+            None,
+            Some(Said::Nothing),
+            Some(Said::Unheard),
+            Some(Said::Cut(Some(0))),
+        ] {
+            later.clone().delivered(&mut open, receipt, words);
+            assert_eq!(open, heard);
+        }
+        later.delivered(&mut open, Some(Said::Cut(Some(5))), words);
+        assert_eq!(open.len(), 1);
+        assert_eq!(open[0].first_us, first.first_us);
+        assert_eq!(open[0].line, "b");
+        assert!(open[0].partial);
+    }
+
+    #[test]
+    fn a_skill_question_keeps_its_own_files_even_when_the_next_one_has_the_same_words() {
+        let ask = |digest: &str, line: &str| {
+            let needs =
+                serde_json::from_value(json!({"stands":"waiting","sha256":digest.repeat(32),
+                "may":["uses the camera"]}))
+                .unwrap();
+            crate::skill_yes::asked("photo-booth", &needs, "ana", line)
+        };
+        let old = ask("ab", "d-1");
+        let new = ask("cd", "d-2");
+        assert!(!old.same_request(&new));
+        assert!(old.same_request(&ask("ab", "d-3")));
+        assert_eq!(old.skill_files, Some("ab".repeat(32)));
+        assert_eq!(new.skill_files, Some("cd".repeat(32)));
     }
 
     fn own(ago: u64, text: &str, of: &str) -> crate::Own {
@@ -994,6 +1383,7 @@ mod tests {
             while_last: false,
             line: "l-1".into(),
             at_us: now_us - 60_000_000,
+            skill_files: None,
             first_us: now_us - 60_000_000,
             said: true,
             partial: false,
@@ -1060,6 +1450,21 @@ mod tests {
         let alone = json!({"people": [one("f4", LAN)]});
         let both = json!({"people": [one("f4", LAN), one("f5", 5)]});
         let other = json!({"people": [one("f5", 5)]});
+        // Asked by their voice, out of view: that voice answers, and no other, nor one without a number or with a face.
+        for (voice, face, theirs) in [
+            (Some(7), None, true),
+            (Some(8), None, false),
+            (None, None, false),
+            (Some(7), Some("f4"), false),
+        ] {
+            let line = crate::Line {
+                voice,
+                face: face.map(str::to_owned),
+                ..crate::tests::line("l-1", "tom@example.test")
+            };
+            let said = Whose::Voice(7).words(&line, None, None);
+            assert_eq!(said.as_deref(), theirs.then_some("tom@example.test"));
+        }
         let of = |line: &crate::Line, world| Whose::Face(LAN).words(line, None, Some(world));
         let before = crate::EarlierLine {
             line: "l-0".into(),
@@ -1070,6 +1475,7 @@ mod tests {
                 open: true,
                 why: None,
             },
+            ended_us: None,
             start_us: 1,
             early: false,
             voice: None,
@@ -1163,10 +1569,29 @@ mod tests {
 
     /// The last they were asked, by when it was said: an agent's question may have waited for its turn.
     #[test]
+    fn two_questions_on_one_tick_follow_the_voices_order() {
+        let a = Asked::of_work(7, 1, Whose::Anybody);
+        let b = Asked::of_work(8, 1, Whose::Anybody);
+        let mut links = Readbacks::default();
+        links.record(7, 1, "d-a");
+        links.record(8, 1, "d-b");
+        let lines = [
+            own(8, "Send to Ben?", "d-a-s1"),
+            own(2, "Send to Amy?", "d-b-s1"),
+        ];
+        let last = |ask: &Asked, heard: &[crate::Own]| ask.last_us(heard, 20_000_000, &links);
+        assert!(last(&a, &lines[..1]) > last(&b, &lines[..1]));
+        assert!(last(&a, &lines) < last(&b, &lines));
+    }
+
+    #[test]
     fn an_agents_question_is_as_new_as_the_line_that_said_it() {
         let now_us = 100_000_000;
         let asked = Asked::of_work(7, 40_000_000, Whose::Anybody);
-        assert_eq!(asked.last_us(&[], now_us), 40_000_000);
+        assert_eq!(
+            asked.last_us(&[], now_us, &Readbacks::default()),
+            40_000_000
+        );
         let lines = [
             own(30, "Shall I send it?", "work-01234567-7-40000000-41000000"),
             own(
@@ -1176,7 +1601,10 @@ mod tests {
             ),
             own(5, "It's to Ben.", "l-2"),
         ];
-        assert_eq!(asked.last_us(&lines, now_us), 70_000_000);
+        assert_eq!(
+            asked.last_us(&lines, now_us, &Readbacks::default()),
+            70_000_000
+        );
         // With nothing the voice has told of, nobody knows what they heard.
         assert!(to_judge(&asked, &[], "Yes.", now_us).is_none());
     }

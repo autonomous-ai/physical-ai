@@ -39,9 +39,10 @@ What it draws (`crates/light/src/ring.rs`):
 |---|---|---|
 | rests, listens or thinks | its own light, as settled below | `light/show`, read by the loop |
 | is spoken to and can't reach the internet | the offline breath | `hearing/turn`, `robot/online` |
-| speaks | the speaking face, as loud as its voice sounds | `voice/state`, `speaker/played` |
+| speaks | the speaking face, as loud as its voice sounds; not while its answer stands still because somebody speaks | `voice/state`, `voice/now`, `speaker/played` |
 | has its privacy slide closed | the red breath, or the look the person chose | `gate/senses`, `why: "slide"` |
-| was put to sleep | the person's light, else the asleep face | `gate/senses`, `why: "put_to_sleep"` |
+| was put to sleep | the person's light, else the asleep face. Their light keeps to the night's limit there too, also to one that begins or ends while it sleeps, and what they set it to meanwhile shows at once: "off" is dark | `gate/senses`, `why: "put_to_sleep"`; `output/caps`; `light/state` |
+| has started and isn't ready: it doesn't hear, understand or speak yet | the waking face, which `pai-light` leaves on the ring until it has had the ring once; a light that somebody asks for since the start (`light/command`) takes the ring all the same; a closed slide, a mute and sleep show at once, dark too: the waking face is asked to go | `world/state`'s `self.ready`, `gate/senses` |
 | is muted another way, or the gate says nothing | dark; on a lamp without a slide the asleep face | `gate/senses` |
 
 - **The gate's word lasts as long as it says** (`GateSenses::LASTS`). Without a
@@ -94,8 +95,8 @@ was from the voice), with the SDK placed in it:
 
    **Who may ask here:** of the lamp's own services `pai-act`, which checks
    who asks it, and `pai-bridge`, for the programs of people and of installed
-   apps, until the bridge asks `pai-act` too; never as a paired computer
-   (`control:…`). The kernel names the sender (`requests::sent_by_its_own`).
+   apps, until the bridge asks `pai-act` too. The bridge cannot name a paired computer
+   (`control:…`) or the call sign (`expression-called`). The kernel names the sender (`requests::sent_by_its_own`).
    One from any other `pai-*` service is refused, `dropped`, why `refused`,
    and counted as `not_theirs` in pai-light's diagnostic. With no service
    named (a person's own shell, a Mac), or one that isn't the lamp's (a CI
@@ -105,12 +106,26 @@ was from the voice), with the SDK placed in it:
    already exited names none, and its request is taken. This narrows the gap
    and doesn't close it (a kernel-held pidfd would, `pai_bus::caller`).
 2. Among equals, the newest claim. A renewal keeps its claim's place.
-3. The person's own light once no request holds. It also ends every request
-   below `person` that began before it, for as long as its asker renews that
-   one without a gap.
+3. The person's own light once no request holds. It ends earlier requests below
+   `person` even when renewed without a gap. The sign of a call follows the
+   new setting for the remainder of its own claim.
 
-Each asker has one request, its newest, for 30 s at most. At most 16 askers
-are kept. The whole rule, with why each part is so, is in
+**When somebody calls**, `pai-light` first settles the colour as usual.
+The lift and the circling point (`expression-called`) use that colour.
+The colour keeps its owner, order and expiry. A mark in an answer can
+supply the colour only while it would itself be showing. A safety light,
+a paired computer and the app's preview still have the ring to themselves.
+
+The sign carries its own ID on `light/show`. The ring confirms the
+colour and level it drew on `light/reached`. Neither the sign nor the
+colour it uses is reported as `outranked` by the other. The sign never
+writes `light/command` or changes the stored setting. See
+[the call and its answer](alive.md) for levels and the return to off.
+
+Each asker has one request, its newest valid one, for 30 s at most.
+An expired request releases the light only with the same ID or no ID.
+With another ID it ends as `expired` and leaves the current light alone.
+At most 16 askers are kept. The whole rule, with why each part is so, is in
 [ring-choreography.md](ring-choreography.md), "The lamp's own light".
 
 ## What it says
@@ -122,8 +137,38 @@ and each one holds 3 s:
 |---|---|
 | `person` | the person's own light. Absent while nobody has asked since the lamp started: the ring goes on with the one it kept |
 | `person_at_ms` | when they asked for it, on the wall clock. It always goes with `person` |
-| `request` | the request shown over it, as it was asked, while its `claim` holds |
+| `request` | the request shown over it while its `claim` holds. A call carries the colour and level to draw |
 | `taken_at_us` | when that request was last taken. A new time is a renewal. It always goes with `request` |
+| `chosen` | the light as the lamp chose it by itself, while `request` has what it feels breathing in it (contract 0.459) |
+| `more_at_ms` | when somebody last asked for the most light there is: a limit on the light whose window that word fell in lets it go until the window is over (contract 0.510) |
+
+**Whose a light is decides its name.** The ring keeps one light for each name (`claim.source`), and the rank
+decides between names. So what one asks never takes the place of another's:
+
+| the light | its name | rank |
+|---|---|---|
+| for a while, asked for by a person ("blue for ten minutes") | `light-theirs` | `conversation` |
+| marked in the lamp's words | `pai-act-said` | `conversation` |
+| for a while, the lamp's own idea | `light` | `skill` |
+| an act's (a dance), or a colour of the thinking's with no time | `pai-act` | its asker's |
+
+An idea of the lamp's own waits under a light that somebody asked for, 30 s at most, and is then told as `dropped`,
+`outranked`, by that name. `world/state`'s `self.light` has all four as the lamp's (`whose: lamp`), with `asked_by` for one
+a person asked for.
+
+**A light the lamp chose by itself is part of its mood.** The stream asks for one often, for 10 to 60 s, and
+it would cover the feeling's own light (`expression-feeling`, at `idle`). So while a feeling breathes at rest, it
+breathes in the chosen light: with the feeling's pace, depth and shape, down from the light's own level. A
+light at level 1 has nothing under it: `request` then says 2, and the ring keeps the breath under what a light at 1 does
+at rest, so one the lamp turned down gets no brighter for a feeling, beside somebody asleep perhaps. The colour stays as chosen. White goes a little cool with
+a cold feeling, as at rest. It stays as it is where a person, their computer, a skill or an agent asked for it, where the person works by a light of level 3 or more (a feeling only lifts
+that once), and where it is out or moves by itself. A light marked in an answer's words stays too: nobody
+knows of it whether the person asked. The ring dims the lamp's words by the level that was chosen.
+
+**What the ring shows over the light** is on `light/sign` ([contract](contract/0.487.md)), from the thread that draws and after the ring
+took the frame: `what` (a call, the thinking point, its voice, no internet, the slide, asleep, an update, a hand, a held button),
+`since_us`, `looks` and the ask it came `of`. The reason comes from the place that chose the frame (`ring_worker.rs`'s
+`held_sign` and `face_sign`, `ring_sign.rs`, `RingLight::sign`, `ring.rs`'s `slide_sign` and `dim_sign`), never from a colour.
 
 ## How an ask ends
 
@@ -224,7 +269,7 @@ claim}`, and answers its asker with what comes back
   `nobody`: it stays until they have left the place and the eyes have seen it empty (`here.seen_empty`). Asleep at the
   desk or in bed, in the dark, with the camera shut or the world silent it stays, so none grows bright on them. A person's stop leaves
   it too. While it shows, a step, a level or a colour they ask for goes from it and not from their own light under it.
-  One asked for when it is for no one never shows (`dropped`): `someone` with somebody there, `nobody` with nobody. It counts nothing itself: whether a light is for them, and when, is
+  One asked for when it is for no one is refused, with the reason: `someone` with somebody there or nobody known, `nobody` with nobody. It counts nothing itself: whether a light is for them, and when, is
   the thinking's.
 - **An agent's is its work's own** (`claim.source` `agent:<task>`), so it never takes the place of one a
   person asked for. `pai-act` takes it back here (`op: "withdraw"`) when the agent does, by its id, and

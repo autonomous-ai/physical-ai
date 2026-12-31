@@ -34,9 +34,9 @@
 use crate::feeds::GateFrom;
 use pai_bus::{Bus, Kind, Message, Subscriber};
 use pai_msgs::{
-    ActNow, ActRequest, ActTurn, AppCall, GateHold, HearingLine, HearingTurn, LineBy, LineSource,
-    MindCause, MindDecision, MindTurn, OwnLine, ReadAgain, SaidLine, Speech, SpokeKind, TalkingTo,
-    VoiceNow, VoiceState, WorldEvent, WorldState,
+    ActNow, ActRequest, ActTurn, AppCall, GateHold, HearingLine, HearingTurn, LightShow, LineBy,
+    LineSource, MindCause, MindDecision, MindMomentReply, OwnLine, ReadAgain, SaidLine, Speech,
+    SpokeKind, TalkingTo, VoiceNow, VoiceState, WorldEvent, WorldState,
 };
 use serde_json::{Map, Value, json};
 use std::{
@@ -70,11 +70,12 @@ const SAID_BY: &[pai_bus::Writer] = &[
 /// one: no program is told them. A hold names no line either. `hear2/turn` is the hearing part's while
 /// it runs beside the old voice.
 /// An object left with nothing in it goes too: that it is there would say the same.
-const NOT_TOLD: [(&str, &str); 13] = [
+const NOT_TOLD: [(&str, &str); 16] = [
     (HearingTurn::TOPIC, "words"),
     ("hear2/turn", "words"),
     ("voice/stt", "used"),
     (VoiceState::TOPIC, "remark"),
+    (VoiceState::TOPIC, "holds"),
     (VoiceNow::TOPIC, "owed"),
     (VoiceNow::TOPIC, "silent"),
     (VoiceNow::TOPIC, "heard"),
@@ -83,9 +84,15 @@ const NOT_TOLD: [(&str, &str); 13] = [
     ("schedule/due", "missed_skill"),
     ("schedule/due", "yours"),
     (WorldState::TOPIC, "heard.spoke_ms_ago"),
+    (WorldState::TOPIC, "self.light.asked_by"),
+    // The light as the lamp chose it stays on the lamp.
+    (LightShow::TOPIC, "chosen"),
     // Which models the lamp asks is its own matter.
     (MindDecision::TOPIC, "models"),
 ];
+/// A remark the lamp kept back is told as any line that waited past its time (contract 0.394), and in the mind's own
+/// answer and decision as one that is held.
+const OTHERS_TALK: &str = "others_are_talking";
 /// `world/state`'s field for what the lamp's last words were, told as any other words.
 const SPOKE_KIND: &str = "lamp_last_spoke_kind";
 /// The topics said again and again, and at once on a change, with their beat.
@@ -103,7 +110,7 @@ const NAMES_A_LINE: [(&str, &str); 3] = [
 ];
 /// The fields by which an act names what it came of. One that names a line belongs to it, so what
 /// becomes of an act whose line the bridge never heard is not told.
-const OF_A_LINE: [&str; 3] = ["asked_by", "by_ask", "cause"];
+const OF_A_LINE: [&str; 4] = ["asked_by", "by_ask", "cause", "of"];
 /// Who says what of the room is seen in `world/state` and `world/events`.
 const WORLD: &str = "lamp_world";
 /// How long after somebody spoke they still talk, and a voice was there lately, as `pai-world` has it.
@@ -224,9 +231,9 @@ pub struct Marks {
     /// The mind's decisions: the other lines an answer is to, and the answers
     /// it keeps back for care.
     decided: Subscriber,
-    /// What the mind takes up, what is asked of `pai-act` and what came of it:
-    /// the ids that grow from a marked line.
-    acts: [Subscriber; 4],
+    /// What is asked of `pai-act`, the turn it is given, and an app's calls: the ids that grow from
+    /// a marked line.
+    acts: [Subscriber; 3],
     grown: Ids,
     /// The lines that are over with no words in them. What the lamp does because of one is not told
     /// either: else a marked line would differ from it.
@@ -275,6 +282,30 @@ fn remove(body: &mut Map<String, Value>, path: &str) -> bool {
     took
 }
 
+/// Tells each `why` in `value` that is [`OTHERS_TALK`] as `instead`; whether there was one.
+fn why_kept_back(value: &mut Value, instead: &str) -> bool {
+    let mut took = false;
+    match value {
+        Value::Object(body) => {
+            for (field, item) in body {
+                if field == "why" && item == OTHERS_TALK {
+                    *item = instead.into();
+                    took = true;
+                } else {
+                    took |= why_kept_back(item, instead);
+                }
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                took |= why_kept_back(item, instead);
+            }
+        }
+        _ => {}
+    }
+    took
+}
+
 /// Whether messages of `topic` may tell of a line: the lamp's own do, a program's own never. Asked
 /// once for a feed, as it starts.
 pub fn is_judged(topic: &str) -> bool {
@@ -314,19 +345,18 @@ impl Marks {
                 part(
                     bus,
                     from,
-                    MindTurn::TOPIC,
-                    MindTurn::TYPE,
-                    MindTurn::WRITERS,
-                )?,
-                part(
-                    bus,
-                    from,
                     ActRequest::TOPIC,
                     ActRequest::TYPE,
                     ActRequest::WRITERS,
                 )?,
                 part(bus, from, ActTurn::TOPIC, ActTurn::TYPE, ActTurn::WRITERS)?,
-                part(bus, from, AppCall::TOPIC, AppCall::TYPE, MindTurn::WRITERS)?,
+                part(
+                    bus,
+                    from,
+                    AppCall::TOPIC,
+                    AppCall::TYPE,
+                    MindDecision::WRITERS,
+                )?,
             ],
             grown: Ids::default(),
             wordless: Ids::default(),
@@ -411,20 +441,12 @@ impl Marks {
         }
     }
 
-    /// Keeps the id of `body`, a turn of the mind's or an ask, if it is because of a marked line.
+    /// Keeps the id of `body`, an ask, its turn or an app's call, if it is because of a marked line.
     fn grows(&mut self, body: &Map<String, Value>) {
-        let lines = body.get("lines").and_then(Value::as_array);
-        let ids = || {
-            let lines = lines.into_iter().flatten();
-            lines.filter_map(|line| line.get("line").and_then(Value::as_str))
-        };
-        // One marked among several hides the answer to all; one with no words doesn't.
         // An app's call has an id of its own, by which its answer names it, and one line.
         let call = body.get("call");
         let asked_in = call.and(body.get("line")).and_then(Value::as_str);
-        let answers = ids().any(|line| self.marked.has(line) || self.unheard(line))
-            || ids().next().is_some() && ids().all(|line| self.untold(line))
-            || asked_in.is_some_and(|line| self.unheard(line));
+        let answers = asked_in.is_some_and(|line| self.unheard(line));
         let care = body.get("withheld").and_then(Value::as_str) == Some("care");
         if (answers || care || self.because("", body))
             && let Some(id) = body.get("id").or(call).and_then(Value::as_str)
@@ -519,9 +541,24 @@ impl Marks {
         };
         let topic = message.header.topic.as_str();
         let mut took = false;
+        if topic == WorldState::TOPIC
+            && let Some(own) = body.get_mut("self").and_then(Value::as_object_mut)
+            && let Some(line) = own
+                .get("light")
+                .and_then(|light| light["asked_by"].as_str())
+            && self.untold(line_of(line))
+        {
+            own.remove("light");
+            took = true;
+        }
         for (_, field) in NOT_TOLD.iter().filter(|(of, _)| *of == topic) {
             took |= (body.as_object_mut()).is_some_and(|body| remove(body, field));
         }
+        let instead = match topic == MindMomentReply::TOPIC {
+            true => "held",
+            false => "expired",
+        };
+        took |= why_kept_back(&mut body, instead);
         if topic == WorldState::TOPIC
             && let Some(kind) = body.get_mut(SPOKE_KIND)
         {
@@ -555,6 +592,10 @@ impl Marks {
             took = true;
         }
         took |= self.takes_out(&mut body);
+        // The time goes with the light it belongs to.
+        if topic == LightShow::TOPIC && body.get("request").is_none() {
+            took |= (body.as_object_mut()).is_some_and(|body| remove(body, "taken_at_us"));
+        }
         if took {
             message.payload = serde_json::to_vec(&body).ok()?;
         }
@@ -651,6 +692,9 @@ impl Marks {
         fields.remove("withheld");
         for (_, field) in NOT_TOLD.iter().filter(|(of, _)| *of == MindDecision::TOPIC) {
             remove(fields, field);
+        }
+        if fields.get("quiet").is_some_and(|why| why == OTHERS_TALK) {
+            fields.insert("quiet".to_owned(), "held".into());
         }
         message.payload = serde_json::to_vec(&body).ok()?;
         Some(message)
@@ -1071,6 +1115,124 @@ mod tests {
         }
     }
 
+    /// The light at rest is told as the lamp shows it, without the ask a person made for it.
+    #[test]
+    fn the_light_at_rest_is_told_without_who_asked_for_it() {
+        let root = std::env::temp_dir().join(format!("lr{}", std::process::id()));
+        let bus = Bus::new(&root).unwrap();
+        let marks = Marks::on(&bus, GateFrom::Simulator).unwrap();
+        let mut hearing = bus
+            .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "hear")
+            .unwrap();
+        let mut world = bus
+            .publisher_declared(WorldState::TOPIC, &WorldState::declaration(), "world")
+            .unwrap();
+        let mut reads = bus.subscribe(WorldState::TOPIC, "test").unwrap();
+        hearing
+            .publish_json(pai_bus::monotonic_us(), &line(json!({"line": "a-line-1"})))
+            .unwrap();
+        let light = |more: Value| {
+            let mut light = json!({"rgb": [0, 80, 0], "whose": "lamp", "ask": "k1", "drawn": true});
+            for (key, value) in more.as_object().unwrap() {
+                light[key] = value.clone();
+            }
+            json!({"seq": 1, "self": {"light": light}})
+        };
+        // A line this bridge heard, one from before it began, a touch, and nobody.
+        let mut tell = |body: &Value| {
+            world.publish_json(pai_bus::monotonic_us(), body).unwrap();
+            let message = reads.recv(Duration::from_secs(1)).unwrap().unwrap();
+            let mut marks = marks.lock().unwrap();
+            marks.read();
+            marks.for_programs(message).unwrap().json().unwrap()
+        };
+        for asked_by in [
+            json!({"asked_by": "a-line-1"}),
+            json!({"asked_by": "a-line-0"}),
+            json!({"asked_by": "touch-1"}),
+            json!({}),
+        ] {
+            assert_eq!(
+                tell(&light(asked_by.clone())),
+                light(json!({})),
+                "{asked_by}"
+            );
+        }
+        // A line that isn't told takes its light with it.
+        for (id, more) in [
+            ("a-line-2", json!({"care": true})),
+            ("a-line-3", json!({"words": null})),
+        ] {
+            let mut of = line(more);
+            of["line"] = json!(id);
+            hearing.publish_json(pai_bus::monotonic_us(), &of).unwrap();
+            let body = light(json!({"asked_by": id}));
+            assert_eq!(tell(&body), json!({"seq": 1, "self": {}}), "{id}");
+        }
+        drop((reads, world, hearing, marks));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// What programs get of `light/show` after a line that is told and one that isn't.
+    fn shown(name: &str) -> [Value; 2] {
+        let root = std::env::temp_dir().join(format!("{name}{}", std::process::id()));
+        let bus = Bus::new(&root).unwrap();
+        let marks = Marks::on(&bus, GateFrom::Simulator).unwrap();
+        let mut hearing = bus
+            .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "hear")
+            .unwrap();
+        let mut shows = bus
+            .publisher_declared(LightShow::TOPIC, &LightShow::declaration(), "light")
+            .unwrap();
+        let mut reads = bus.subscribe(LightShow::TOPIC, "test").unwrap();
+        let told = [("l1", json!({})), ("l2", json!({"words": null}))].map(|(id, more)| {
+            let mut of = line(more);
+            of["line"] = json!(id);
+            hearing.publish_json(pai_bus::monotonic_us(), &of).unwrap();
+            let mut show = light_show(id);
+            show["chosen"] = json!({"on": true, "colour": "pink", "level": 1});
+            shows.publish_json(pai_bus::monotonic_us(), &show).unwrap();
+            let message = reads.recv(Duration::from_secs(1)).unwrap().unwrap();
+            let mut marks = marks.lock().unwrap();
+            marks.read();
+            marks.for_programs(message).unwrap().json().unwrap()
+        });
+        drop((reads, shows, hearing, marks));
+        let _ = std::fs::remove_dir_all(root);
+        told
+    }
+
+    /// The person's own light with one over it that came of `line`.
+    fn light_show(line: &str) -> Value {
+        json!({
+            "person": {"on": true, "colour": "warm", "level": 2},
+            "person_at_ms": 7,
+            "request": {"id": "k1", "cause": line, "light": {"on": true, "colour": "pink", "level": 2}},
+            "taken_at_us": 5,
+        })
+    }
+
+    #[test]
+    fn light_shows_chosen_stays_on_the_lamp() {
+        for told in shown("lc") {
+            assert_eq!(told.get("chosen"), None, "{told}");
+        }
+    }
+
+    #[test]
+    fn a_lights_time_goes_with_the_light_it_belongs_to() {
+        let [mut with, mut without] = shown("lt");
+        for told in [&mut with, &mut without] {
+            told.as_object_mut().unwrap().remove("chosen");
+        }
+        assert_eq!(with, light_show("l1"));
+        let mut own = light_show("l2");
+        for gone in ["request", "taken_at_us"] {
+            own.as_object_mut().unwrap().remove(gone);
+        }
+        assert_eq!(without, own);
+    }
+
     #[test]
     fn a_decision_on_a_marked_line_or_a_withheld_one_is_not_told_at_all() {
         let root = std::env::temp_dir().join(format!("dd{}", std::process::id()));
@@ -1211,6 +1373,68 @@ mod tests {
         for line in [marked(), silent] {
             assert!(of_the_old_voice(SAID, "on", line.clone()).is_empty());
             assert!(of_the_old_voice(SaidLine::TOPIC, "ol", line).is_empty());
+        }
+    }
+
+    /// As any line that waited past its time (contract 0.394), each as its part says it.
+    #[test]
+    fn a_remark_kept_back_is_told_as_any_other_that_waited() {
+        let root = std::env::temp_dir().join(format!("kb{}", std::process::id()));
+        let bus = Bus::new(&root).unwrap();
+        let marks = Marks::on(&bus, GateFrom::Simulator).unwrap();
+        let told = |topic: &str, message: Value| {
+            assert!(is_judged(topic), "{topic}");
+            let mut publisher = bus.publisher(topic, Kind::Event, "part").unwrap();
+            let mut heard = bus.subscribe(topic, "test").unwrap();
+            publisher.publish_json(1, &message).unwrap();
+            let message = heard.recv(Duration::from_secs(1)).unwrap().unwrap();
+            let message = marks.lock().unwrap().for_programs(message).unwrap();
+            message.json().unwrap()
+        };
+        let end = |why: &str| {
+            json!({"id": "d5-1-s1", "status": "stopped", "kind": "speech", "what": "say", "cause": "d5-1",
+                "heard": 0, "why": why, "began": false, "at_us": 9_000_000, "took_ms": 6_000})
+        };
+        let passed = |why: &str| json!({"self": {"passed": [{"ask": "d5-1-s1", "act": "say", "outcome": "dropped", "why": why}]}});
+        let moment = |why: &str| json!({"taken": [], "why": why});
+        let expired = [end("expired"), passed("expired"), moment("held")];
+        let topics = ["act/progress", WorldState::TOPIC, MindMomentReply::TOPIC];
+        for (at, sent) in [end(OTHERS_TALK), passed(OTHERS_TALK), moment(OTHERS_TALK)]
+            .into_iter()
+            .enumerate()
+        {
+            let (topic, other) = (topics[at], expired[at].clone());
+            assert_eq!(told(topic, sent), told(topic, other.clone()), "{topic}");
+            assert_eq!(told(topic, other.clone()), other, "{topic}");
+        }
+        let decision = |why: &str| json!({"id": "d5-1", "cause": "moment", "cause_id": "m5", "said": false, "quiet": why});
+        assert_eq!(
+            told(MindDecision::TOPIC, decision(OTHERS_TALK)),
+            decision("held")
+        );
+        // Any other reason goes on as it was said.
+        for (topic, other) in [
+            ("act/progress", end("user_interrupted")),
+            (MindDecision::TOPIC, decision("superseded")),
+        ] {
+            assert_eq!(told(topic, other.clone()), other, "{topic}");
+        }
+    }
+
+    /// The word is the lamp's own: renamed there, it has to be renamed here.
+    #[test]
+    fn the_parts_say_it_by_the_word_that_is_looked_for() {
+        let word = format!("const OTHERS_TALK: &str = \"{OTHERS_TALK}\";");
+        for part in [
+            "speak/src/desk.rs",
+            "act/src/turns.rs",
+            "mind/src/moment.rs",
+        ] {
+            let file = format!("{}/../../os/crates/{part}", env!("CARGO_MANIFEST_DIR"));
+            assert!(
+                std::fs::read_to_string(&file).unwrap().contains(&word),
+                "{part}"
+            );
         }
     }
 

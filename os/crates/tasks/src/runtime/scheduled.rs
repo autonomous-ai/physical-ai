@@ -234,6 +234,7 @@ mod tests {
     fn scheduled_skill_code_is_not_sent_to_the_agent_and_ack_waits_for_the_turn() {
         let store = "0123456789abcdef0123456789abcdef";
         let due = ScheduleDue {
+            told: Vec::new(),
             stamp: pai_msgs::ClockStamp {
                 clock_id: "boot-a".into(),
                 at_us: 1_000,
@@ -249,11 +250,14 @@ mod tests {
             yours: Vec::new(),
             missed_skill: false,
             skill: Some(pai_msgs::ScheduleNotice {
+                words: None,
+                rang: false,
                 id: 2,
                 delivery: 3,
                 due_unix_ms: 1_000,
                 late: false,
                 late_by_ms: Some(0),
+                wake: false,
             }),
         };
         let (send, agent) = mpsc::sync_channel(1);

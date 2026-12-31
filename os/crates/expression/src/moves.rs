@@ -19,7 +19,7 @@
 use crate::gesture::Move;
 use pai_bus::{Bus, Subscriber};
 use pai_msgs::{
-    ActFrom, ActLibrary, ActNow, ActRequest, ActionKind, Felt, FeltStrength, StepAction,
+    ActBeat, ActFrom, ActLibrary, ActNow, ActRequest, ActionKind, Felt, FeltStrength, StepAction,
 };
 use std::{collections::BTreeSet, io, time::Duration};
 
@@ -29,8 +29,8 @@ pub struct Head {
     acts: Subscriber,
     library: Subscriber,
     names: BTreeSet<String>,
-    /// When it was last told, and whether nothing had the head then or waited for it.
-    told: Option<(u64, bool)>,
+    /// When it was last told, whether nothing had the head then or waited for it, and the beat of the act that has it.
+    told: Option<(u64, bool, Option<ActBeat>)>,
 }
 
 impl Head {
@@ -48,7 +48,8 @@ impl Head {
         while let Ok(Some(message)) = self.acts.recv(Duration::ZERO) {
             if let Ok(acts) = message.parse::<ActNow>() {
                 let free = acts.head.now.is_none() && acts.head.waiting.is_empty();
-                self.told = Some((now_us, free));
+                let beat = acts.head.now.and_then(|act| act.beat);
+                self.told = Some((now_us, free, beat));
             }
         }
         while let Ok(Some(message)) = self.library.recv(Duration::ZERO) {
@@ -58,9 +59,18 @@ impl Head {
                 self.names = library.acts.into_iter().map(|act| act.name).collect();
             }
         }
-        self.told.is_some_and(|(at_us, free)| {
-            free && Duration::from_micros(now_us.saturating_sub(at_us)) <= ActNow::LASTS
-        })
+        self.lately(now_us).is_some_and(|(free, _)| free)
+    }
+
+    /// The beat of the act that the head makes now, as [`Self::free`] last read it.
+    pub fn beat(&self, now_us: u64) -> Option<ActBeat> {
+        self.lately(now_us)?.1
+    }
+
+    fn lately(&self, now_us: u64) -> Option<(bool, Option<ActBeat>)> {
+        let (at_us, free, beat) = self.told?;
+        let old = Duration::from_micros(now_us.saturating_sub(at_us));
+        (old <= ActNow::LASTS).then_some((free, beat))
     }
 
     /// Whether `pai-act` has an act of that name, by the newest list it said. None before one came.

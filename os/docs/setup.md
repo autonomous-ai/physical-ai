@@ -767,8 +767,14 @@ config as its default site, and V1's page bundle.
 
 After the join, `runtime_phase` stays `preparing`. V1's page then keeps its
 "Preparing your robot's voice…" screen; at `ready` it would reload into its own
-settings, which need V1's server. The lamp's greeting, as in V1, is how the
-person learns it is done. V1's page takes the key from the account page's URL
+settings, which need V1's server. The built-in setup page shows that settings are saved and keeps polling.
+The status response can include `first_start` from a fresh `world/state` during
+the first meeting. Only the hearing state and active first update phase reach
+the page. It invites the person to say “Hey Lamp” when the lamp hears and can answer
+(`self.ready`, contract 0.442), the fact its own hello goes by; until then it waits.
+If the slide is shut or the microphone muted, the page explains what to do.
+Losing contact after setup was saved offers another status check without
+submitting the settings again. V1's page takes the key from the account page's URL
 (`?llm_api_key=…&device_id=…`) or, with `?debug=true`, in its AI step.
 `serve-own-page.json` answers on port 80 with
 `page: true`: this crate's own page (`src/page.html`, one step: network,
@@ -949,8 +955,9 @@ talk.
 - lamp-update, with the same switch, starts a round at once while the file
   is there and removes it when that round ends, whatever its outcome
   ([updates.md](updates.md), "The first update after setup").
-- `setup/meeting` says `updating` while it is there, so the lamp's mind knows it
-  is being updated and will start again soon, and can say so
+- `setup/meeting` says `updating` while the check is owed. Only a fresh
+  `update/status` with an active round tells the minds what is happening.
+  A check can end without a restart
   ([brain-v3-first-talk.md](brain-v3-first-talk.md)).
 - pai-cloud tells the app when an update starts and ends
   ([cloud.md](cloud.md), `update.started`, `update.ended`).
@@ -1063,7 +1070,9 @@ setup that stays running (`crates/setup/src/settings.rs`), as root:
   yes or a no by voice for seen activity and face expressions both, a stop with
   the app's mark raised under its lock, so no yes the app sent before it lands
   after it. A spoken yes returns a `note` about what the lamp looks for and
-  that it keeps no pictures. The talker can answer questions about storage.
+  that it keeps no pictures. A spoken no returns one too: it takes none by itself
+  now, one that a person asks for is still taken (contract 0.402), and the slide
+  or the mute shuts out every one. The talker can answer questions about storage.
   The eyes give the disclosure after that reply, before opening the camera.
   `language` and `voice`: by the change helper's own steps, checked by
   the same `parse`, then published as below. It answers once the setting is
@@ -1076,6 +1085,9 @@ setup that stays running (`crates/setup/src/settings.rs`), as root:
   uses its startup speed. The selected voice, volume and language stay
   the same. Recordings keep their original speed. Setup refuses the change
   for a personal voice service that cannot apply it.
+- **Its quiet night** too, `quiet_at_night`: two times (`22:00-07:00`) or `off`, kept in `/etc/pai/setup/quiet-hours` by the
+  same step as the app's own setting. `off` is kept as a word: with no line at all nobody ever set a night, and the lamp then
+  has [one of its own](bedtime-morning.md).
 - **At its start** it makes the consent folder ready: the nos an earlier setup
   kept, once, and the folder's revisions.
 

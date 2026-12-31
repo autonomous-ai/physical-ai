@@ -273,7 +273,9 @@ fn run(args: Args) -> Result<(), String> {
     let answered_within = (talks.is_some()).then_some(pai_mind::call::ANSWERED_WITHIN);
     match thinks_first(&args) {
         Ok(model) => mind.thinks_first_with(model),
-        Err(why) => eprintln!("pai-mind: nobody to ask what a line lets the lamp off: {why}"),
+        Err(why) => eprintln!(
+            "pai-mind: nobody to ask what a line lets the lamp off or whether an answer is counted on: {why}"
+        ),
     }
     let asking = match stream {
         Ok(model) => Some(Asking {
@@ -376,12 +378,12 @@ fn run(args: Args) -> Result<(), String> {
             .map_err(|error| format!("schedule/due thread: {error}"))?;
     }
     {
-        let (mind, bus) = (mind.clone(), bus.clone());
+        let (mind, handle, bus) = (mind.clone(), runtime.handle().clone(), bus.clone());
         std::thread::Builder::new()
             .name("mind-work".into())
             .spawn(move || {
                 let stop = AtomicBool::new(false);
-                if let Err(error) = pai_mind::owed::serve_work(&bus, &mind, &stop) {
+                if let Err(error) = pai_mind::owed::serve_work(&bus, &mind, &handle, &stop) {
                     eprintln!("pai-mind: what came of work is not said: {error}");
                 }
             })

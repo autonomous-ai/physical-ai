@@ -81,6 +81,7 @@ pub mod kit;
 pub mod kit_parts;
 pub mod kit_skills;
 pub mod kit_stand_ins;
+pub mod lamp_speaks;
 pub mod listen;
 pub mod manage;
 pub mod mic;

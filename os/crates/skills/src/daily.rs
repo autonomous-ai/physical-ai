@@ -151,6 +151,11 @@ impl Window {
         ((self.from + 1) % 1440 == self.to).then(|| self.opens())
     }
 
+    /// The local minutes it opens and closes at.
+    pub fn minutes(&self) -> (u16, u16) {
+        (self.from, self.to)
+    }
+
     /// When it opens, as `HH:MM`.
     pub fn opens(&self) -> String {
         format!("{:02}:{:02}", self.from / 60, self.from % 60)
@@ -218,6 +223,11 @@ impl Weekdays {
             };
         }
         Ok(Self(bits))
+    }
+
+    /// Each of them, 0 being Monday.
+    pub fn each(&self) -> Vec<u8> {
+        (0..7).filter(|day| self.0 & (1 << day) != 0).collect()
     }
 
     /// `time` on these days, using the shortest form that names exactly this set.

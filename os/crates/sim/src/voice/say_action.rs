@@ -8,7 +8,7 @@
 //! its call id, on the bus's clock (the scene's, on a scene). A claimed ask
 //! below a claim a say holds now is refused, `outranked`, and told `dropped`
 //! by the holder. Only closed codes cross the bus: the words go on
-//! `voice/line` alone, as the real voice's do.
+//! `voice/line` and the local echo channel `voice/saying`, as the real voice's do.
 //!
 //! A talk comes in pieces (`talk`, `n`; contract 0.153). The stand-in has no
 //! streaming voice: it gathers them and says the talk once its last piece is
@@ -29,8 +29,9 @@ use pai_bus::{
     service::Writer,
 };
 use pai_msgs::{
-    Actor, AnswerEnd, CallKind, CallVerdict, CalledWhy, Claim, HearingTurn, OwnSound, Priority,
-    RobotOutcome, SaidLine, Speech, TalkPiece, TurnState, VoiceNow, VoicePhrase, Went,
+    ActProgress, ActRequest, ActSort, Actor, AnswerEnd, CallKind, CallVerdict, CalledWhy, Claim,
+    GateMaySay, GateStop, HearingTurn, OwnSound, Priority, RobotOutcome, SaidLine, Speech,
+    TalkPiece, TurnState, VoiceNow, VoicePhrase, Went,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -51,8 +52,9 @@ pub const NAME: &str = pai_msgs::SAY_ACTION;
 pub const TYPE: &str = "pai_msgs/Say";
 /// A say's act, by name, on `act/progress`, as the real voice names it.
 const WHAT: &str = "say";
-/// How long the real voice's `hm` lasts (`pai-speak`, `own_sound`).
-const HM_MS: u32 = 300;
+/// How long the real voice's `hm` and `waking` last (`pai-speak`, `own_sound`).
+const HM_MS: u32 = 360;
+const WAKING_MS: u32 = 620;
 /// Who may ask it, as the real voice lists them. A caller let in
 /// as the same user has no unit, and an action's goal can be ended only by the unit that asked it.
 const CALLERS: [Writer; 8] = [
@@ -67,6 +69,10 @@ const CALLERS: [Writer; 8] = [
 ];
 /// Why a say a person stopped ended, as the real voice says it.
 const INTERRUPTED: &str = "user_interrupted";
+/// A person, as an end names them.
+const PERSON: &str = "person";
+/// Why one ended that the gate doesn't let be said, as `pai-speak` says it.
+const SHUT: &str = "shut";
 /// How long a called line waits for its talk before the stand-in takes the
 /// mind for gone.
 const ANSWER_WAIT: Duration = Duration::from_secs(20);
@@ -184,14 +190,14 @@ pub(super) fn went(ended: Ended, ask: &Ask) -> (Went, Option<String>, Option<Str
         (true, Some(INTERRUPTED)) => (
             Went::Cut,
             Some(INTERRUPTED.to_owned()),
-            Some("person".to_owned()),
+            Some(PERSON.to_owned()),
         ),
         (true, Some(why)) => (Went::Cut, Some(why.to_owned()), asker),
         (false, Some("cancelled")) => (Went::Dropped, Some("cancelled".to_owned()), asker),
         (false, Some(INTERRUPTED)) => (
             Went::Dropped,
             Some(INTERRUPTED.to_owned()),
-            Some("person".to_owned()),
+            Some(PERSON.to_owned()),
         ),
         (false, why) => (
             Went::Dropped,
@@ -213,6 +219,17 @@ struct Voices {
     talks: Arc<TalkTopics>,
     /// The answer that sounds now, where a call may come in between its sentences.
     answer: Arc<Mutex<Option<Arc<Break>>>>,
+    /// What begins to sound, by its cancel, and when.
+    begun: mpsc::Sender<(Arc<AtomicBool>, u64)>,
+}
+
+impl Voices {
+    /// What `cancelled` takes back begins to sound now: whoever asked for it is told ([`Door::begun`]).
+    fn begins(&self, cancelled: &Arc<AtomicBool>) -> u64 {
+        let at_us = self.bus.now().monotonic_us;
+        let _ = self.begun.send((Arc::clone(cancelled), at_us));
+        at_us
+    }
 }
 
 struct TalkTopics {
@@ -268,9 +285,46 @@ struct Taken {
     asked_us: u64,
     cancel: Arc<AtomicBool>,
     talk: Option<Talk>,
+    /// A person set it to sound at its time.
+    rings: bool,
+    /// Why it ended and by whom, where that isn't its asker's own taking back.
+    ended_by: Option<(&'static str, &'static str)>,
+    /// A person told the lamp to stop or to wait since it was asked.
+    quieted: bool,
+}
+
+/// Who ends an ask of `asked_us` by what the lamp `may` say, if anybody, as `Saying::goes_by` of `pai-speak` has it: a person,
+/// for as long as they want quiet, and in a fault the gate.
+fn shut_by(may: &GateMaySay, asked_us: u64, rings: bool, begun: bool) -> Option<&'static str> {
+    let unheard = !begun && !may.lets(rings);
+    (unheard || may.ends(asked_us)).then(|| may.ends_before_us.map_or("pai-gate", |_| PERSON))
 }
 
 impl Taken {
+    /// Ends it, if the lamp may not say it any more. What ended it before keeps the word.
+    fn goes_by(&mut self, may: &GateMaySay, done: &mpsc::Sender<(String, Ended)>, state: &State) {
+        if self.cancel.load(Ordering::SeqCst) {
+            return;
+        }
+        let begun = state.says(&self.cancel);
+        if let Some(by) = shut_by(may, self.asked_us, self.rings, begun) {
+            self.ends((SHUT, by), done);
+        }
+    }
+
+    fn ends(&mut self, by: (&'static str, &'static str), done: &mpsc::Sender<(String, Ended)>) {
+        self.ended_by = Some(by);
+        self.cancel.store(true, Ordering::SeqCst);
+        self.nobody_says(done);
+    }
+
+    /// Ended with its last piece not in, nobody is saying it: this is its end.
+    fn nobody_says(&self, done: &mpsc::Sender<(String, Ended)>) {
+        if self.talk.as_ref().is_some_and(|talk| talk.ended.is_none()) {
+            let _ = done.send((self.goal.clone(), not_begun("cancelled", Some(0))));
+        }
+    }
+
     /// Its talk, if it is one of `those`, isn't said any more unless it has begun.
     fn let_go(&self, done: &mpsc::Sender<(String, Ended)>, those: impl Fn(&Talk) -> bool) {
         let Some(talk) = self.talk.as_ref().filter(|talk| those(talk)) else {
@@ -294,6 +348,10 @@ fn speak(
     cancelled: &Arc<AtomicBool>,
     voices: &Voices,
 ) -> Ended {
+    // Over before it is looked at: an act's own waits for no turn, where that is seen of the others.
+    if cancelled.load(Ordering::SeqCst) {
+        return not_begun("cancelled", None);
+    }
     if body["act"] == true {
         return speak_for_an_act(body, ask, cancelled, voices);
     }
@@ -316,8 +374,13 @@ fn speak(
     // What a person asked to be told of, as a due reminder, starts in a pause of the talk.
     let own = body["skill"] == "mind" && !body["answers_line"].is_string();
     let quiet = its_moment(ask, voices);
-    let ready = || !own || late() || quiet();
-    let between = comes_between(body, ask).then_some(voices);
+    // A skill's lets whoever says a line finish, as `pai-speak` does; a warning waits for nobody.
+    let warns = body[pai_msgs::ActRequest::WARNS] == true;
+    let skills = body["skill"] != "mind" && !warns;
+    let answers = body["answers_line"].as_str().unwrap_or_default();
+    let over_them = || skills && anothers_line(&voices.bus, answers);
+    let ready = || late() || (!own || quiet()) && !over_them();
+    let between = (warns || comes_between(body, ask)).then_some(voices);
     let Some(_turn) = its_turn(&turn, cancelled, ready, between) else {
         return not_begun("cancelled", None);
     };
@@ -326,7 +389,19 @@ fn speak(
     }
     let at_us = voices.bus.now().monotonic_us;
     tell(&voices.lines, body, ask.map(|ask| ask.id.as_str()), at_us);
-    let stopped = uttered(body, cancelled, voices, &mut || {}, None);
+    let stopped = match (ask, body["text"].as_str()) {
+        (Some(ask), Some(words)) if body["exact"] == true && body["skill"].is_string() => {
+            crate::brain::exact_sound(
+                &voices.bus,
+                words,
+                &ask.id,
+                &voices.talks.sound,
+                body[pai_msgs::ActRequest::PRIVATE_READ] == true,
+                |begun| uttered(body, cancelled, voices, begun, None),
+            )
+        }
+        _ => uttered(body, cancelled, voices, &mut || {}, None),
+    };
     let over_us = voices.bus.now().monotonic_us;
     let ask = ask.map(|ask| ask.id.as_str());
     tell_worded(&voices.lines, body, ask, over_us, stopped.is_some());
@@ -356,6 +431,7 @@ fn speak_for_an_act(
         return make_a_sound(sound, cancelled, voices);
     }
     let line = SaidLine {
+        private_read: false,
         text: untagged(body["text"].as_str().unwrap_or_default()),
         by: pai_msgs::LineBy::Lamp,
         source: pai_msgs::LineSource::Cached,
@@ -387,9 +463,11 @@ fn its_sound(body: &Value) -> Option<OwnSound> {
 fn make_a_sound(sound: OwnSound, cancelled: &Arc<AtomicBool>, voices: &Voices) -> Ended {
     let ms = match sound {
         OwnSound::Hm => HM_MS,
+        OwnSound::Waking => WAKING_MS,
         OwnSound::Breath => OwnSound::BREATH_MS,
     };
     locked(&voices.state).sounds(cancelled);
+    voices.begins(cancelled);
     super::wait(Duration::from_millis(ms.into()), cancelled);
     let by_a_person = locked(&voices.state).over(cancelled);
     let cut = cancelled.load(Ordering::SeqCst).then_some("cancelled");
@@ -563,7 +641,7 @@ fn uttered(
     answer: Option<&Break>,
 ) -> Option<&'static str> {
     locked(&voices.state).begin(body, cancelled);
-    let from_us = voices.bus.now().monotonic_us;
+    let from_us = voices.begins(cancelled);
     begun();
     utter(body, cancelled, voices.phonon.as_deref());
     if let Some(answer) = answer {
@@ -737,6 +815,21 @@ impl Door {
         }
     }
 
+    /// `taken` began to sound at `at_us`: its asker is told, and so is `act/progress`, as by `pai-speak`.
+    fn begun(&mut self, taken: &Taken, at_us: u64) {
+        let begun = json!({"event": "begun", "at_us": at_us});
+        let _ = self.server.feedback(&taken.goal, &begun);
+        let Some(ask) = &taken.ask else {
+            return;
+        };
+        let ids = (ask.id.as_str(), ask.cause.as_deref());
+        let took_ms = at_us.saturating_sub(taken.asked_us) / 1_000;
+        let started = ActProgress::started(ids, ActSort::Speech, WHAT.into(), at_us, took_ms);
+        if self.outcomes.goes_on(&started).is_err() {
+            eprintln!("pai-sim: the stand-in voice's start was not said");
+        }
+    }
+
     fn tell(
         &mut self,
         ask: &Ask,
@@ -774,10 +867,14 @@ impl Door {
 struct Now {
     bus: Bus,
     verdicts: pai_bus::Subscriber,
+    /// Where the gate asks a stop of everybody, a hand's too.
+    stops: pai_bus::Subscriber,
     out: Publisher,
     waits: Option<(String, Instant)>,
     /// The newest line settled as said to the lamp.
     settled: Option<String>,
+    /// Somebody said a stop or a wait since that was last looked at: when. As the gate, by the first verdict that says so.
+    quieted_us: Option<u64>,
     told: Option<VoiceNow>,
 }
 
@@ -788,9 +885,11 @@ impl Now {
         Ok(Self {
             bus: bus.clone(),
             verdicts: bus.subscribe_typed(CallVerdict::TOPIC, "sim_say", CallVerdict::TYPE)?,
+            stops: bus.subscribe_typed(ActRequest::TOPIC, "sim_say", ActRequest::TYPE)?,
             out,
             waits: None,
             settled: None,
+            quieted_us: None,
             told: None,
         })
     }
@@ -808,6 +907,12 @@ impl Now {
     /// Reads the verdicts. The line it gives was just settled as said to the lamp: as `pai-speak` does
     /// (`Desk::settled`), the mind's talks that answer another and haven't begun aren't said.
     fn lets_go(&mut self) -> Option<String> {
+        // `pai-act` takes a talk back for the same stop, which is here before that.
+        while let Ok(Some(message)) = self.stops.recv(Duration::ZERO) {
+            if let Some(stop) = GateStop::read(&message) {
+                self.quieted_us = Some(stop.said());
+            }
+        }
         let mut newest = None;
         while let Ok(Some(message)) = self.verdicts.recv(Duration::ZERO) {
             let Ok(verdict) = message.parse::<CallVerdict>() else {
@@ -822,6 +927,7 @@ impl Now {
                 newest.clone_from(&self.settled);
             }
             if matches!(verdict.kind, Some(CallKind::Stop | CallKind::Pause)) {
+                self.quieted_us = Some(verdict.ended_us.unwrap_or(verdict.at_us));
                 self.waits = None;
             } else if verdict.settled
                 && verdict.called.open
@@ -906,6 +1012,7 @@ fn serve_on(
         outcomes,
         bus: bus.clone(),
     };
+    let (begun, begins) = mpsc::channel();
     let voices = Voices {
         lines,
         state,
@@ -913,26 +1020,58 @@ fn serve_on(
         phonon,
         talks: Arc::new(talk_topics(bus)?),
         answer: Arc::default(),
+        begun,
     };
     let mut now = Now::on(bus)?;
+    let mut gate = bus.subscribe_typed(GateMaySay::TOPIC, "sim_say", GateMaySay::TYPE)?;
+    // It stands until the gate says otherwise. A lamp with no gate is never muted.
+    let mut may: Option<GateMaySay> = None;
     let (done, ended) = mpsc::channel::<(String, Ended)>();
     let mut active: Vec<Taken> = Vec::new();
     loop {
-        if let Ok(Some(cancel)) = door.server.recv_cancel(Duration::ZERO)
-            && let Some(taken) = active.iter().find(|taken| taken.goal == cancel.goal_id)
-        {
-            taken.cancel.store(true, Ordering::SeqCst);
-            // With its last piece not in, nobody is saying it.
-            if taken.talk.as_ref().is_some_and(|talk| talk.ended.is_none()) {
-                let _ = done.send((cancel.goal_id, not_begun("cancelled", Some(0))));
+        // Got first and seen to last, as in `pai-speak`: its asker takes it back for what it heard, which is here by now.
+        let taken_back = door.server.recv_cancel(Duration::ZERO).ok().flatten();
+        while let Ok(Some(message)) = gate.recv(Duration::ZERO) {
+            let said = message.parse::<GateMaySay>().ok();
+            may = said.filter(|may| may.check().is_ok()).or(may);
+        }
+        if let Some(may) = &may {
+            let state = locked(&voices.state);
+            for taken in &mut active {
+                taken.goes_by(may, &done, &state);
             }
         }
         if let Some(line) = now.lets_go() {
-            for taken in &active {
+            for taken in &mut active {
                 let its_cause = taken.ask.as_ref().and_then(|ask| ask.cause.as_ref());
-                if its_cause != Some(&line) {
+                if its_cause == Some(&line) {
+                    continue;
+                }
+                let another = taken.talk.as_ref().is_some_and(|talk| talk.line != line);
+                let ended = taken.cancel.load(Ordering::SeqCst);
+                if another && !ended && locked(&voices.state).says(&taken.cancel) {
+                    // The words it was said over: they talk now.
+                    taken.ends((INTERRUPTED, PERSON), &done);
+                } else {
                     taken.let_go(&done, |talk| talk.line != line);
                 }
+            }
+        }
+        // What was asked since they said it isn't what they stopped.
+        if let Some(said_us) = now.quieted_us.take() {
+            for taken in active.iter_mut().filter(|taken| taken.asked_us <= said_us) {
+                taken.quieted = true;
+            }
+        }
+        if let Some(cancel) = taken_back
+            && let Some(taken) = (active.iter_mut()).find(|taken| taken.goal == cancel.goal_id)
+            && !taken.cancel.load(Ordering::SeqCst)
+        {
+            if taken.quieted {
+                taken.ends((INTERRUPTED, PERSON), &done);
+            } else {
+                taken.cancel.store(true, Ordering::SeqCst);
+                taken.nobody_says(&done);
             }
         }
         // As `Desk::stop` does: all that was asked before they said it ends.
@@ -942,11 +1081,23 @@ fn serve_on(
                 taken.let_go(&done, |_| true);
             }
         }
-        while let Ok((goal, how)) = ended.try_recv() {
+        loop {
+            let over = ended.try_recv();
+            // What is over began before that, and is told so first.
+            while let Ok((cancel, at_us)) = begins.try_recv() {
+                if let Some(taken) = (active.iter()).find(|it| Arc::ptr_eq(&it.cancel, &cancel)) {
+                    door.begun(taken, at_us);
+                }
+            }
+            let Ok((goal, how)) = over else {
+                break;
+            };
             let Some(at) = active.iter().position(|taken| taken.goal == goal) else {
                 continue;
             };
             let taken = active.remove(at);
+            let mut how = how;
+            how.stopped = (how.stopped).map(|why| taken.ended_by.map_or(why, |(why, _)| why));
             if let Some(talk) = &taken.talk {
                 now.over(&talk.line);
             }
@@ -965,7 +1116,10 @@ fn serve_on(
             };
             let _ = door.server.finish(&goal, result, &body);
             if let Some(ask) = &taken.ask {
-                door.tell(ask, went(how, ask), taken.asked_us, how.heard);
+                let (went, why, by) = went(how, ask);
+                let who = taken.ended_by.filter(|_| went != Went::Did);
+                let by = who.map(|(_, by)| by.to_owned()).or(by);
+                door.tell(ask, (went, why, by), taken.asked_us, how.heard);
             }
         }
         let talks = active.iter().filter_map(|taken| taken.talk.as_ref());
@@ -979,7 +1133,9 @@ fn serve_on(
                 // What answers nobody and came just after that verdict, as `Desk::may` has it.
                 if now.owed() && goal.body["answers"] == false {
                     door.refuse(goal, VoiceNow::ANSWER_FIRST, None);
-                } else if let Some(taken) = take(&mut door, goal, &mut active, &done, &voices) {
+                } else if let Some(taken) =
+                    take(&mut door, goal, &mut active, &done, &voices, may.as_ref())
+                {
                     active.push(taken);
                 }
             }
@@ -997,6 +1153,7 @@ fn take(
     active: &mut [Taken],
     done: &mpsc::Sender<(String, Ended)>,
     voices: &Voices,
+    may: Option<&GateMaySay>,
 ) -> Option<Taken> {
     let mut body = goal.body.clone();
     let asked_us = door.bus.now().monotonic_us;
@@ -1080,7 +1237,10 @@ fn take(
         return None;
     }
     let id = door.server.accept(goal).ok()?;
-    let cancel = Arc::new(AtomicBool::new(false));
+    let rings = body[ActRequest::RINGS] == true;
+    // Asked where it may not be said, it never begins.
+    let ended_by = (may.and_then(|may| shut_by(may, asked_us, rings, false))).map(|by| (SHUT, by));
+    let cancel = Arc::new(AtomicBool::new(ended_by.is_some()));
     if let Some(talk) = &mut talk {
         talk.between = comes_between(&body, ask.as_ref());
     }
@@ -1091,7 +1251,13 @@ fn take(
             asked_us,
             cancel,
             talk,
+            rings,
+            ended_by,
+            quieted: false,
         };
+        if ended_by.is_some() {
+            taken.nobody_says(done);
+        }
         say_if_whole(&taken, done, voices);
         return Some(taken);
     }
@@ -1107,6 +1273,9 @@ fn take(
         asked_us,
         cancel,
         talk: None,
+        rings,
+        ended_by,
+        quieted: false,
     })
 }
 

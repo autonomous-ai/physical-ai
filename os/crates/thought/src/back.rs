@@ -2,7 +2,7 @@
 //! ([`crate::thinking`]), what it attends to ([`crate::stream::Stream::attends`]) and what it noticed
 //! ([`Noticed`], 0.162). `pai-world` passes it on, and nobody else reads it.
 
-use pai_msgs::{MindNotice, MindState, MindWithheld, ThoughtAttends};
+use pai_msgs::{MindNotice, MindReason, MindState, MindWithheld, ThoughtAttends};
 
 /// What the thinking knows that the talk doesn't see for itself.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -10,6 +10,7 @@ pub struct Noticed {
     pub aware: Option<MindNotice>,
     pub saw: Option<MindNotice>,
     pub people: Option<MindNotice>,
+    pub chose: Vec<MindReason>,
     pub withheld: Option<MindWithheld>,
 }
 
@@ -43,7 +44,7 @@ impl Back {
         if let Some(said) = same
             && said.attends.as_ref() == attends
             && (&said.aware, &said.saw) == (&noticed.aware, &noticed.saw)
-            && said.people == noticed.people
+            && (&said.people, &said.chose) == (&noticed.people, &noticed.chose)
             && said.withheld == noticed.withheld
             && now_us.saturating_sub(said.at_us) < MindState::EVERY.as_micros() as u64
         {
@@ -58,6 +59,7 @@ impl Back {
             aware: noticed.aware,
             saw: noticed.saw,
             people: noticed.people,
+            chose: noticed.chose,
             withheld: noticed.withheld,
         };
         self.said = Some(state.clone());

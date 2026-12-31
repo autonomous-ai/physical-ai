@@ -576,14 +576,11 @@ def pick(rules, body):
     return out
 
 
-OUTCOME = {"ask": _id, "cause": _id, "who": _enum(*ACTORS), "what": _name,
-           "outcome": _enum("did", "dropped", "failed", "cut"), "why": _code, "by": _name, "at_us": _us,
-           "took_ms": _number(0, 10 ** 9, True)}
 # Topic -> {field: check}. Only these fields of these topics leave the lamp; everything else of a message is
 # dropped here. Brain v3's are the contract's (docs/brain-v3-contract.md: "no topic carries a person's words
 # or a name, except the private mind/thread"), taken as pai_msgs checks them: ids, codes, names, numbers.
 # Left out on purpose: hearing/line's `who` (a person's slot), world/state's people's tracks, world/events'
-# `ref` (a face's track, for most kinds; an outcome's ask is in robot/outcome already) and the
+# `ref` (a face's track, for most kinds; an act's id is in act/progress already) and the
 # feeling it carries (`self.mood.felt` stays on the lamp, pai_msgs::FIELDS_STAY_ON_THE_LAMP).
 FIELDS = {
     "voice/state": {"state": _enum(*VOICE)},
@@ -625,12 +622,11 @@ FIELDS = {
     "mind/decision": {"id": _id, "cause": _enum("line", "moment", "repair"), "cause_id": _id,
                       "acts": _list(8, _obj({"actor": _enum(*ACTORS), "verb": _name, "setting": _code})),
                       "said": _boolean, "quiet": _code, "over": _enum("whole", "cut")},
-    "robot/outcome": OUTCOME,
     # What the lamp feels is not listed: it stays on the lamp (pai_msgs::FIELDS_STAY_ON_THE_LAMP).
     "world/events": {"kind": _enum(*WORLD_EVENTS), "at_us": _us},
     # How each act goes: that it waits, its start, and its end once (contract: act/progress). `what` is never words.
     "act/progress": {"id": _id, "status": _enum("waits", "started", "done", "failed", "stopped"),
-                     "kind": _enum("speech", "move", "light", "timer", "setting"), "what": _name,
+                     "kind": _enum("speech", "move", "light", "timer", "setting", "skill", "work"), "what": _name,
                      "cause": _id, "asked_by": _id, "task": _number(0, 10 ** 12, True),
                      "heard": _number(0, 10 ** 6, True), "why": _code, "by": _name, "by_ask": _id,
                      "began": _boolean, "at_us": _us, "took_ms": _number(0, 10 ** 10, True)},

@@ -54,6 +54,7 @@ pub(crate) fn asked(face: u64, id: &str) -> Asked {
         while_last: false,
         line: id.to_owned(),
         at_us: now_us,
+        skill_files: None,
         first_us: now_us,
         said: true,
         // The voice says what was heard of it.
@@ -105,7 +106,9 @@ impl Mind {
             Yes::Said => None,
             Yes::Already(told) => Some(told),
             Yes::Cut => Some(acts::not_taken(crate::rules::why::CUT)),
-            Yes::AskFirst | Yes::SaidNo | Yes::TooSoon => Some(asked_first::ask_first(WHETHER)),
+            not_yet @ (Yes::AskFirst | Yes::SaidNo | Yes::TooSoon | Yes::HeldBack) => {
+                Some(not_yet.asks(asked_first::ask_first(WHETHER)))
+            }
         }
     }
 }

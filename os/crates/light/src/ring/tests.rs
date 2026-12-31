@@ -2,7 +2,7 @@ use super::*;
 use pai_bus::caller::Caller;
 use pai_bus::{Publisher, Writer};
 use pai_msgs::TurnState;
-use pai_ring::{EncodedFrame, FrameSink, GuardedRing, PrivacyLook};
+use pai_ring::{ChannelCeiling, EncodedFrame, FrameSink, GuardedRing, PrivacyLook};
 use pai_ring_loop::ring_worker::{Senses, run_with_sink_senses};
 use std::sync::Mutex;
 use std::time::Instant;
@@ -90,7 +90,11 @@ impl Lamp {
 
     fn may_hear(&mut self, open: bool, why: Option<&str>) {
         let why = why.map(str::to_owned);
-        let said = GateSenses { open, why };
+        let said = GateSenses {
+            open,
+            why,
+            name: false,
+        };
         self.gate.publish_json(monotonic_us(), &said).unwrap();
     }
 
@@ -143,6 +147,132 @@ fn declared(topic: &str) -> pai_bus::Declaration {
         VoiceState::TOPIC => VoiceState::declaration(),
         SpeakerPlayed::TOPIC => SpeakerPlayed::declaration(),
         _ => GateSenses::declaration(),
+    }
+}
+
+/// Somebody talks over an answer: `voice/state` still says that it speaks, but nothing of it sounds, and the ring shows
+/// no speaking face until it goes on.
+#[test]
+fn an_answer_that_stands_still_has_no_speaking_face() {
+    let root = tempfile::tempdir().unwrap();
+    let bus = Bus::new(root.path()).unwrap();
+    let mut told = told(&bus);
+    let mut voice = bus
+        .publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), "test")
+        .unwrap();
+    let mut answers = bus
+        .publisher_declared(VoiceNow::TOPIC, &VoiceNow::declaration(), "test")
+        .unwrap();
+    for (silent, shows) in [
+        (false, Some(RingPhase::Speaking)),
+        (true, None),
+        (false, Some(RingPhase::Speaking)),
+    ] {
+        let now = VoiceNow {
+            answers: Some("l-1".into()),
+            at_us: 1,
+            owed: false,
+            silent,
+            heard: None,
+        };
+        let begun = Instant::now();
+        loop {
+            let at = monotonic_us();
+            voice
+                .publish_json(at, &VoiceState::of(Voice::Speaking))
+                .unwrap();
+            answers.publish_json(at, &now).unwrap();
+            told.look();
+            if told.face(monotonic_us()) == shows {
+                break;
+            }
+            assert!(begun.elapsed().as_secs() < 5, "silent: {silent}");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+}
+
+/// Somebody speaks over an answer, and its voice stands still for them: within half a second the ring is drawn in its
+/// light again, where the sign that they were heard shows. As it goes on, its speaking face is back.
+#[test]
+fn a_voice_that_stands_still_gives_the_ring_back_within_half_a_second() {
+    use pai_msgs::Light;
+    use pai_ring_loop::ring_light::RingLight;
+    let mut lamp = Lamp::with(|root| Senses {
+        light: Some(RingLight::on(root).unwrap()),
+        ..Senses::default()
+    });
+    let bus = Bus::new(lamp.root.path()).unwrap();
+    let mut drawn = bus
+        .subscribe_typed("light/drawn", "test", Light::TYPE)
+        .unwrap();
+    let mut answers = bus
+        .publisher_declared(VoiceNow::TOPIC, &VoiceNow::declaration(), "test")
+        .unwrap();
+    let mut n = 0;
+    let mut frames = |lamp: &mut Lamp, many: u64| {
+        for _ in 0..many {
+            lamp.sounds(n, 0.8);
+            n += 1;
+        }
+    };
+    for round in 0..2 {
+        for silent in [false, true] {
+            let said = VoiceNow {
+                answers: Some("l-1".into()),
+                at_us: 1,
+                owed: false,
+                silent,
+                heard: None,
+            };
+            let begun = Instant::now();
+            answers.publish_json(monotonic_us(), &said).unwrap();
+            if silent {
+                while drawn.recv(Duration::ZERO).unwrap().is_none() {
+                    frames(&mut lamp, 1);
+                    assert!(begun.elapsed().as_secs() < 5, "never, round {round}");
+                }
+                let took = begun.elapsed();
+                println!("its light again after {took:?}");
+                assert!(took < Duration::from_millis(500), "{took:?}");
+            } else {
+                frames(&mut lamp, 25);
+                while drawn.recv(Duration::ZERO).unwrap().is_some() {}
+                frames(&mut lamp, 70);
+                let covered = drawn.recv(Duration::ZERO).unwrap().is_none();
+                assert!(covered, "the speaking face has the ring");
+            }
+        }
+    }
+}
+
+/// In the middle of an answer its next words aren't there yet: it keeps its speaking face, or the ring would fall to a
+/// dim light of their own and be back with the next sentence. Standing still for somebody, or thinking, it has none.
+#[test]
+fn a_gap_in_its_answer_does_not_take_its_face_away() {
+    let root = tempfile::tempdir().unwrap();
+    let bus = Bus::new(root.path()).unwrap();
+    let mut told = told(&bus);
+    let mut voice = bus
+        .publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), "test")
+        .unwrap();
+    for (state, holds, shows) in [
+        (Voice::Speaking, false, Some(RingPhase::Speaking)),
+        (Voice::Listening, true, None),
+        (Voice::Thinking, true, Some(RingPhase::Speaking)),
+        (Voice::Thinking, false, None),
+    ] {
+        let said = VoiceState {
+            holds,
+            ..VoiceState::of(state)
+        };
+        voice.publish_json(monotonic_us(), &said).unwrap();
+        let begun = Instant::now();
+        while told.face(monotonic_us()) != shows {
+            assert!(begun.elapsed().as_secs() < 2, "{said:?}");
+            std::thread::sleep(Duration::from_millis(2));
+            told.look();
+        }
     }
 }
 
@@ -249,6 +379,7 @@ fn the_gates_word_says_which_face_shows() {
             &GateSenses {
                 open,
                 why: why.clone(),
+                name: false,
             },
         )
         .unwrap();
@@ -260,6 +391,376 @@ fn the_gates_word_says_which_face_shows() {
     }
     let later = monotonic_us() + GateSenses::LASTS.as_micros() as u64 + 1;
     assert_eq!(told.hears(later), Hears::No, "the gate fell silent");
+}
+
+/// A night: they send the lamp to sleep with a bright light on, under the night's limit. Later they turn the light off in
+/// the app, then want a little of it again, and in the morning the lamp may hear.
+#[test]
+fn a_sleeping_lamp_keeps_to_the_night_and_to_what_they_do_with_the_light() {
+    let root = tempfile::tempdir().unwrap();
+    let bus = Bus::new(root.path()).unwrap();
+    let mut gate = bus
+        .publisher_declared(GateSenses::TOPIC, &GateSenses::declaration(), "test")
+        .unwrap();
+    let mut app = bus
+        .publisher_declared(
+            pai_msgs::Light::TOPICS[1],
+            &pai_msgs::Light::declaration(),
+            ring_light::SOURCE,
+        )
+        .unwrap();
+    let mut sets = |on, level| {
+        let light = pai_msgs::Light {
+            on,
+            ..pai_msgs::Light::new(true, "white", level).unwrap()
+        };
+        app.publish_json(monotonic_us(), &light).unwrap();
+        Instant::now()
+    };
+    let mut says = |open: bool| {
+        let why = (!open).then(|| "put_to_sleep".to_owned());
+        let senses = GateSenses {
+            open,
+            why,
+            name: false,
+        };
+        gate.publish_json(monotonic_us(), &senses).unwrap();
+    };
+    says(false);
+    let begun = sets(true, 5);
+    let (film, stop) = (Film::default(), Arc::new(AtomicBool::new(false)));
+    let mut signs = bus
+        .subscribe_typed(
+            pai_msgs::LightSign::TOPIC,
+            "test",
+            pai_msgs::LightSign::TYPE,
+        )
+        .unwrap();
+    let mut told = told(&bus);
+    let night = {
+        let (bus, film, stop) = (bus.clone(), film.clone(), Arc::clone(&stop));
+        std::thread::spawn(move || {
+            while !stop.load(Ordering::Relaxed) {
+                told.look();
+                if told.hears(monotonic_us()) != Hears::Asleep {
+                    std::thread::sleep(LOOK);
+                    continue;
+                }
+                dim(&bus, &mut told, Hears::Asleep, &stop, None, |(off, lit)| {
+                    let film = film.clone();
+                    let ring = move || pai_ring::asleep::AsleepRing::new(film);
+                    let lit = lit.filter(|_| !off)?;
+                    let ceiling = ChannelCeiling::new(30).unwrap();
+                    Some(ring_asleep::Asleep::light_within(
+                        ring,
+                        ceiling,
+                        Box::new(|_| 24),
+                        lit,
+                    ))
+                });
+            }
+        })
+    };
+    // The gate says its own again each second.
+    let mut sleeps = |ms: u64| {
+        for _ in 0..ms / 100 {
+            says(false);
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    };
+    let peaks = |from: Instant| -> Vec<u8> {
+        let film = film.0.lock().unwrap();
+        film.iter()
+            .filter(|(at, _)| *at >= from)
+            .map(|(_, peak)| *peak)
+            .collect()
+    };
+    sleeps(4_500);
+    let bright = peaks(begun);
+    let most = bright.iter().max().unwrap();
+    assert!((20..=24).contains(most), "{bright:?}");
+    // Turned down in the app it goes down, and is never dark on the way.
+    let lower = sets(true, 3);
+    sleeps(1_000);
+    let lower = peaks(lower);
+    assert!(lower.iter().all(|peak| *peak > 0), "{lower:?}");
+    assert!(lower.last().unwrap() < most, "{lower:?}");
+    let off = sets(false, 5);
+    sleeps(1_000);
+    let dark = peaks(off + Duration::from_millis(300));
+    assert!(dark.iter().all(|peak| *peak == 0), "{dark:?}");
+    assert_eq!(film.0.lock().unwrap().last().unwrap().1, 0, "it ends dark");
+    let little = sets(true, 1);
+    sleeps(1_000);
+    let little = peaks(little);
+    assert!(little.iter().any(|peak| *peak > 0), "{little:?}");
+    // Through each change of its face it is one sleep, with one beginning.
+    let mut asleep = std::collections::BTreeSet::new();
+    while let Some(message) = signs.recv(Duration::ZERO).unwrap() {
+        let sign: pai_msgs::LightSign = message.parse().unwrap();
+        assert_eq!(sign.what, Some(SignWhat::Asleep));
+        asleep.insert((sign.since_us, sign.looks.unwrap().moves == SignMoves::Dark));
+    }
+    let begun: std::collections::BTreeSet<_> = asleep.iter().map(|(since, _)| since).collect();
+    assert_eq!(
+        (begun.len(), asleep.len()),
+        (1, 2),
+        "lit and dark: {asleep:?}"
+    );
+    assert!(little.iter().all(|peak| *peak < 12), "{little:?}");
+    says(true);
+    std::thread::sleep(Duration::from_millis(400));
+    assert_eq!(
+        film.0.lock().unwrap().last().unwrap().1,
+        0,
+        "let go in the morning"
+    );
+    stop.store(true, Ordering::Relaxed);
+    night.join().unwrap();
+}
+
+/// After a start the waking face keeps the ring until the lamp hears, understands and speaks. What somebody did to shut its
+/// senses shows at once.
+#[test]
+fn its_light_waits_for_a_lamp_that_is_ready() {
+    let root = tempfile::tempdir().unwrap();
+    let bus = Bus::new(root.path()).unwrap();
+    let mut told = told(&bus);
+    assert!(told.wakes(monotonic_us()), "nothing is said yet");
+    let mut gate = bus
+        .publisher_declared(GateSenses::TOPIC, &GateSenses::declaration(), "test")
+        .unwrap();
+    let mut world = bus
+        .publisher_declared(
+            WorldState::TOPIC,
+            &WorldState::declaration(),
+            WorldState::SOURCE,
+        )
+        .unwrap();
+    for (open, why, ready, wakes) in [
+        (false, Some("unknown"), None, true),
+        (true, None, None, true),
+        (true, None, Some(false), true),
+        (false, Some("slide"), Some(false), false),
+        (false, Some("put_to_sleep"), Some(false), false),
+        (false, Some("muted"), Some(false), false),
+        (true, None, Some(false), true),
+        (true, None, Some(true), false),
+    ] {
+        let senses = GateSenses {
+            open,
+            why: why.map(str::to_owned),
+            name: false,
+        };
+        gate.publish_json(monotonic_us(), &senses).unwrap();
+        // As `pai-world` says it.
+        let said = serde_json::json!({
+            "people_in_view": 0, "known_in_view": 0, "facing_lamp": 0, "someone_talking": false,
+            "talking_to": "unknown", "voices_recent": 0, "conversation_open": false,
+            "window_left_ms": 0, "tasks_running": 0, "privacy": "open", "muted": false,
+            "quiet_hours": false, "room": "quiet", "at_ms": 1, "seq": 1,
+            "self": ready.map_or(serde_json::json!({}), |ready| serde_json::json!({ "ready": ready })),
+        });
+        let said: WorldView = serde_json::from_value(said).unwrap();
+        world.publish_json(monotonic_us(), &said).unwrap();
+        // Both are taken before it is asked: the last word of each is there to read.
+        told.look();
+        assert_eq!(
+            told.may_hear.as_ref().map(|(senses, _)| senses),
+            Some(&senses)
+        );
+        assert_eq!(told.ready, ready == Some(true));
+        assert_eq!(
+            told.wakes(monotonic_us()),
+            wakes,
+            "{open} {why:?} {ready:?}"
+        );
+    }
+}
+
+/// The name's ear doesn't come up, so the lamp is never ready. The light it kept from before the start waits. One that
+/// somebody asks for now takes the ring, also for a program that begins after they asked.
+#[test]
+fn a_light_somebody_asks_for_waits_for_no_part_of_the_lamp() {
+    let root = tempfile::tempdir().unwrap();
+    let bus = Bus::new(root.path()).unwrap();
+    let mut told = told(&bus);
+    let mut gate = bus
+        .publisher_declared(GateSenses::TOPIC, &GateSenses::declaration(), "test")
+        .unwrap();
+    let open = GateSenses {
+        open: true,
+        why: None,
+        name: false,
+    };
+    gate.publish_json(monotonic_us(), &open).unwrap();
+    let light = |topic, source: &str, colour: &str| {
+        let light = Light::new(true, colour, 3).unwrap();
+        bus.publisher_declared(topic, &Light::declaration(), source)
+            .unwrap()
+            .publish_json(monotonic_us(), &light)
+            .unwrap();
+    };
+    light(Light::TOPICS[1], ring_light::SOURCE, "warm");
+    told.look();
+    assert!(told.theirs.is_some(), "the kept one is known");
+    assert!(told.wakes(monotonic_us()), "and waits");
+    light(Light::TOPICS[0], "cloud", "blue");
+    told.look();
+    assert_eq!(told.hears(monotonic_us()), Hears::Yes);
+    assert!(!told.ready && !told.wakes(monotonic_us()), "theirs shows");
+    assert!(!Told::on(&bus).unwrap().wakes(monotonic_us()));
+}
+
+/// Through the loop that draws: at rest it tells no sign, called it tells that and which ask it was, and as it speaks it tells
+/// its voice. Each one is told with the time of its first frame, never before the ring has taken that.
+#[test]
+fn what_the_ring_shows_is_told_with_its_reason() {
+    use pai_msgs::{Claim, LightRequest, LightShow, LightSign, Priority};
+    use pai_ring_loop::ring_light::RingLight;
+    let mut lamp = Lamp::with(|root| {
+        let bus = Bus::new(root).unwrap();
+        // The test has pai-light's place.
+        let show = bus.subscribe_typed(LightShow::TOPIC, "ring", LightShow::TYPE);
+        let (mut light, begins) = RingLight::reading(root, None, show.ok()).unwrap();
+        light.take_requests(root, "boot").unwrap();
+        Senses {
+            light: Some((light, begins)),
+            signs: Some(Signs::on(root).unwrap()),
+            ..Senses::default()
+        }
+    });
+    let bus = Bus::new(lamp.root.path()).unwrap();
+    let mut told = bus
+        .subscribe_typed(LightSign::TOPIC, "test", LightSign::TYPE)
+        .unwrap();
+    let mut show = bus
+        .publisher_declared(LightShow::TOPIC, &LightShow::declaration(), "light")
+        .unwrap();
+    let theirs = Light::new(true, "blue", 2).unwrap();
+    let mut shows = |source: Option<&str>| {
+        let now = monotonic_us();
+        let request = source.map(|source| LightRequest {
+            claim: Claim {
+                source: source.into(),
+                priority: Priority::Conversation,
+                clock_id: "boot".into(),
+                until_us: now + 10_000_000,
+            },
+            light: Light::new(true, "blue", 3).unwrap(),
+            pattern: None,
+            fade_ms: None,
+            pixels: None,
+            drawn: None,
+            id: Some("ask-1".into()),
+            cause: Some("called".into()),
+        });
+        let said = LightShow {
+            person: Some(theirs.clone()),
+            person_at_ms: Some(1),
+            taken_at_us: request.as_ref().map(|_| now),
+            request,
+            chosen: None,
+            more_at_ms: None,
+        };
+        show.publish_json(now, &said).unwrap();
+    };
+    // The newest told since, after a while in which the lamp goes on as it is.
+    let mut n = 0;
+    let mut after = |lamp: &mut Lamp, speaks: bool| {
+        let begun_us = monotonic_us();
+        for _ in 0..30 {
+            if speaks {
+                lamp.sounds(n, 0.8);
+                n += 1;
+            } else {
+                lamp.may_hear(true, None);
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        }
+        let mut last = None;
+        while let Some(message) = told.recv(Duration::ZERO).unwrap() {
+            let sign: LightSign = message.parse().unwrap();
+            sign.check().unwrap();
+            last = Some(sign);
+        }
+        let sign = last.expect("said once a second at least");
+        let since = sign.since_us;
+        assert!(since.is_none_or(|since| since > begun_us && since <= monotonic_us()));
+        (sign.what, sign.of, sign.looks)
+    };
+    let looks = |moves| {
+        Some(pai_msgs::SignLooks {
+            colour: None,
+            moves,
+        })
+    };
+    shows(None);
+    std::thread::sleep(Duration::from_millis(600));
+    assert_eq!(after(&mut lamp, false), (None, None, None));
+    shows(Some("expression-called"));
+    let called = (Some(SignWhat::Called), Some("ask-1".to_owned()));
+    assert_eq!(
+        after(&mut lamp, false),
+        (called.0, called.1, looks(SignMoves::Brighter))
+    );
+    // The same light of somebody else's is no sign, whatever it was asked for.
+    shows(Some("skill:tea"));
+    assert_eq!(after(&mut lamp, false), (None, None, None));
+    let speaks = (Some(SignWhat::Speaks), None, looks(SignMoves::WithVoice));
+    assert_eq!(after(&mut lamp, true), speaks);
+}
+
+/// Why it doesn't hear is what its sign says; where the gate gives no reason it has none.
+#[test]
+fn a_lamp_that_does_not_hear_says_why_its_ring_is_dim() {
+    let root = tempfile::tempdir().unwrap();
+    let bus = Bus::new(root.path()).unwrap();
+    let mut told = told(&bus);
+    let mut gate = bus
+        .publisher_declared(GateSenses::TOPIC, &GateSenses::declaration(), "test")
+        .unwrap();
+    let lit = Some(Lit::of(true, "blue", 3).unwrap());
+    let (asleep, muted) = (Some(SignWhat::Asleep), Some(SignWhat::Muted));
+    for (why, theirs, face, what, moves) in [
+        (
+            "put_to_sleep",
+            (false, None),
+            true,
+            asleep,
+            Some(SignMoves::Breathes),
+        ),
+        (
+            "put_to_sleep",
+            (false, lit),
+            true,
+            asleep,
+            Some(SignMoves::Still),
+        ),
+        (
+            "put_to_sleep",
+            (true, lit),
+            false,
+            asleep,
+            Some(SignMoves::Dark),
+        ),
+        ("muted", (false, lit), false, muted, Some(SignMoves::Dark)),
+        ("unknown", (false, lit), false, None, None),
+    ] {
+        let senses = GateSenses {
+            open: false,
+            why: Some(why.into()),
+            name: false,
+        };
+        gate.publish_json(monotonic_us(), &senses).unwrap();
+        told.look();
+        let sign = told.dim_sign(told.hears(monotonic_us()), theirs, face);
+        assert_eq!(sign.as_ref().map(|sign| sign.what), what, "{why}");
+        assert_eq!(sign.map(|sign| sign.looks.moves), moves, "{why}");
+    }
+    let slide = |look| slide_sign(look).looks;
+    assert_eq!(slide(PrivacyLook::Dim).colour.as_deref(), Some("red"));
+    assert_eq!(slide(PrivacyLook::Off).moves, SignMoves::Dark);
 }
 
 /// The button as Controls has it: a finger on it for so long, or none.
@@ -356,13 +857,18 @@ fn a_line_said_to_a_lamp_offline_gets_the_offline_breath() {
     let mut line = named(HearingTurn::TOPIC, HearingTurn::declaration());
     let mut health = named(Online::TOPIC, Online::declaration());
     let mut told = told(&bus);
-    for (online, state, shows) in [
-        (Some(false), TurnState::Speaking, Some(Mood::Offline)),
-        (Some(false), TurnState::Pausing, Some(Mood::Offline)),
-        (Some(false), TurnState::Ended, None),
-        (Some(false), TurnState::GoesOn, None),
-        (Some(true), TurnState::Speaking, None),
-        (None, TurnState::Speaking, None),
+    let offline = Some(Mood::Offline);
+    for (online, line_id, state, shows) in [
+        (Some(false), "one", TurnState::Speaking, offline),
+        (Some(false), "one", TurnState::Pausing, offline),
+        (Some(false), "one", TurnState::Ended, None),
+        // The next one speaks already as the words of the first are read.
+        (Some(false), "two", TurnState::Speaking, offline),
+        (Some(false), "one", TurnState::Ended, offline),
+        (Some(false), "two", TurnState::Ended, None),
+        (Some(false), "three", TurnState::GoesOn, None),
+        (Some(true), "three", TurnState::Speaking, None),
+        (None, "three", TurnState::Speaking, None),
     ] {
         let now = monotonic_us();
         let said = Online {
@@ -372,7 +878,7 @@ fn a_line_said_to_a_lamp_offline_gets_the_offline_breath() {
         };
         health.publish_json(now, &said).unwrap();
         let turn = HearingTurn {
-            line: "one".into(),
+            line: line_id.into(),
             state,
             since_us: now,
             request: None,
@@ -382,6 +888,7 @@ fn a_line_said_to_a_lamp_offline_gets_the_offline_breath() {
         let senses = GateSenses {
             open: true,
             why: None,
+            name: false,
         };
         gate.publish_json(now, &senses).unwrap();
         let begun = Instant::now();
@@ -396,7 +903,7 @@ fn a_line_said_to_a_lamp_offline_gets_the_offline_breath() {
         assert_eq!(
             frame.map(|frame| frame.mood()),
             shows,
-            "{online:?} {state:?}"
+            "{online:?} {line_id} {state:?}"
         );
     }
 }

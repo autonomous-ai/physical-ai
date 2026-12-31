@@ -221,6 +221,8 @@ class Chain(unittest.TestCase):
         self.breaks(1, stopped(but(STOP, "hearing/heard", until_us=9 * S)), "the ears tell that they are past the word")
         self.breaks(1, stopped(but(STOP, "stop/settled", until_us=9 * S)), settled)
         self.breaks(1, stopped(STOP + [(10.3, "gate/hold", "gate", {"scopes": []})]), settled)
+        # That it held nothing, told in the very moment before it held, lets nothing go.
+        self.breaks(1, stopped([(10, "gate/hold", "gate", {"scopes": []})] + STOP))
         self.breaks(1, stopped([(12, *m[1:]) if m[1] == "gate/hold" and m[3]["why"] == "stop" else m for m in STOP]), settled)
         self.breaks(1, stopped(STOP + [end(12, "body", "m1", "started", "move", cause="t1")]), "no move goes on or begins")
         self.breaks(1, stopped(STOP + [(13, "voice/state", "speak", {"state": "speaking"})]), "nothing is said again until somebody speaks")
@@ -275,6 +277,23 @@ class Chain(unittest.TestCase):
         self.assertEqual([case["from"] for case in cases(TAP, None)[11]], [10 * S])
         # A hand that comes while it is silent stops no words.
         self.assertEqual(cases(without(TAP, "voice/state"), None)[11], [])
+        # Nor does one on its last word, which the gate asks no stop for. One it should have asked for is missed.
+        no_stop = lambda over: [m for m in without(TAP, "act/request", lambda b: (b.get("action") or {}).get("kind") == "stop")
+                                if m[1] != "voice/state"] + [(9, "voice/state", "voice", {"state": "speaking"}), (over, "voice/state", "voice", {"state": "resting"})]
+        self.assertEqual(cases(sorted(no_stop(10.1), key=lambda m: m[0]), None)[11], [])
+        # Told late, it came while the lamp still spoke, however short a time was left when it was told (Rebrand, 27 Dec).
+        def told_at(told, over):
+            rows = [(told, *m[1:]) if m[1] == "controls/touch" and m[3]["gesture"] == "touch" else m for m in no_stop(over)
+                    if m[1] != "controls/touch" or m[3]["gesture"] == "touch"]
+            rows += [(1, "act/request", "gate", {"id": "x"})] + [(9 + k / 10, "voice/state", "voice", {"state": "speaking"}) for k in range(1, int((over - 9) * 10))]
+            rows = sorted(rows, key=lambda m: m[0])
+            return [tapped(rows) for case in cases(rows, None)[11]]
+        self.assertEqual(told_at(10.05, 10.1), [])
+        self.assertEqual([steps[0] for steps in told_at(10.45, 10.5)], [(chain.WRONG, "told late")])
+        self.assertEqual([steps[0][0] for steps in told_at(11.25, 11.3)], [chain.WRONG])
+        self.assertEqual([steps[0][0] for steps in told_at(11.25, 11.0)], [chain.WRONG])
+        self.assertEqual([steps[1][0] for steps in told_at(10.05, 11.4)], [chain.WRONG])
+        self.assertEqual([case["from"] for case in cases(sorted(no_stop(11), key=lambda m: m[0]), None)[11]], [10 * S])
         self.assertEqual([(case["from"], case["there"]) for case in cases(PUSH, None)[12]], [(int(10.2 * S), None)])
         self.assertEqual([case["there"] for case in cases(PUSH, [])[12]], [False])
         self.assertEqual([(case["from"], case["there"]) for case in cases(PUSH, [10])[12]], [(10 * S, True)])
@@ -793,6 +812,11 @@ class Chain(unittest.TestCase):
         held = lambda *scopes: follow([(9.4, "gate/hold", "gate", {"scopes": list(scopes), "why": "stop"})] + rows[:2] + [(at + 9, *more) for at, *more in rows[2:]])
         self.assertEqual({how for how, _ in held("all")[2:]}, {chain.NOTHING})
         self.assertEqual({how for how, _ in held()[2:]}, {chain.WRONG})
+        # A pat with no tap: the head looks up in its own small moves, asked of nobody. That is an answer, past the shared action.
+        looks = lambda at, *names: follow([(1, "act/request", "gate", {"id": "x"})] + rows[:2] + [(at, "expression/state", "expression", {"behaviours": [*names, "breathing"]})])
+        self.assertEqual([how for how, _ in looks(10.2, "looking up at a tap")[2:]], [chain.OLD] + [chain.NOTHING] * 3)
+        self.assertEqual(looks(10.2)[2], (chain.WRONG, "nothing asked for"))
+        self.assertEqual(looks(12, "looking up at a tap")[2], (chain.WRONG, "nothing asked for"))
 
     def test_work_for_the_agent(self):
         def told(at, status, **more):
@@ -806,7 +830,11 @@ class Chain(unittest.TestCase):
             messages = bus(these)
             return chain.follow(7, messages, chain.cases_of(messages, None, 0)[7][0])
         self.breaks(7, follow(rows))
-        self.breaks(7, follow([m for m in rows if m[0] != 43.5]), "the tasks know it was told")
+        # They speak on and still count it as owed: wrong. A recording that ends before they do shows nothing of it.
+        still = [told(at, "done", untold=2) for at in (43.5, 44.5)]
+        self.breaks(7, follow([m for m in rows if m[0] != 43.5] + still), "the tasks know it was told")
+        for so_far in ([], still[:1]):
+            self.assertIn((chain.UNSEEN, "it ends before the tasks speak again"), follow([m for m in rows if m[0] != 43.5] + so_far))
         self.breaks(7, follow([m for m in rows if m[0] != 10.5 or m[1] != "act/progress"]), "the ask has one end, once the work is over")
         # Asked of the tasks themselves it needs no turn, and one that still goes on has no end yet.
         asked = (10, "tasks/request", "mind", {"id": "d1-a1", "from": "talk", "words": "g", "cause": "l1"})
@@ -818,6 +846,12 @@ class Chain(unittest.TestCase):
         self.breaks(7, follow(without(rows, "world/state", lambda b: b.get("tasks_running") == 0) + [goes(40.5, 1)]), "the world tells that it goes on, and that it is over")
         self.breaks(7, follow(rows + [(50, "mind/decision", "mind", {"id": "d3", "cause": "moment", "cause_id": "work-0a1b2c3d-1-2-9", "said": True, "says": ["d3-s1"]}),
                                       end(52, "speak", "d3-s1")]), "the talk words what came of it, once")
+        # Cut after its first piece, it goes on where it was: that is one telling, and each piece was said once.
+        cut = [m for m in rows if m[0] not in (41, 43)] + [
+            (41, "mind/decision", "mind", {"id": "d2", "cause": "moment", "cause_id": "work-0a1b2c3d-1-2-9", "said": True, "says": ["d2-s1", "d2-s2"]}),
+            end(42, "speak", "d2-s1"), end(42.5, "speak", "d2-s2", status="stopped", by="person"),
+            (42.8, "mind/decision", "mind", {"id": "d3", "cause": "moment", "cause_id": "work-0a1b2c3d-1-2-9", "said": True, "says": ["d3-s1"]}), end(43, "speak", "d3-s1")]
+        self.breaks(7, follow(cut))
         # What came of it, longer than the contract lets it be; and told by the thinking as well, or spoken of before it is there.
         note = "Seventeen balls, three clubs and a juggling handbook for beginners"
         came = lambda text: [(40, *told(40, "done", untold=2, note=text)[1:]) if m[0] == 40 else m for m in rows]
@@ -885,10 +919,11 @@ class Chain(unittest.TestCase):
     def test_a_scene_tells_what_was_said(self):
         import tempfile
         with tempfile.NamedTemporaryFile("w", suffix=".scene", delete=False) as out:
-            out.write("# a day\n0:10 say Hey Lamp, what day is it?\n1:12.5 stop sound stop\n80 say nice weather\n1:30 speak 1:35.5 and warm\n")
+            out.write("# a day\n0:10 say Hey Lamp, what day is it?\n1:12.5 stop sound stop\n80 say nice weather\n85 say nine times nine  # for the lamp\n86 say pass the salt # not for the lamp\n1:30 speak 1:35.5 and warm\n")
         try:
-            self.assertEqual([(s.a / S, s.e / S, s.words, s.sounded) for s in chain.scene_said(out.name)],
-                             [(10, 10, "Hey Lamp, what day is it?", False), (72.5, 72.5, "stop", True), (80, 80, "nice weather", False), (90, 95.5, "and warm", False)])
+            self.assertEqual([(s.a / S, s.e / S, s.words, s.sounded, s.ours) for s in chain.scene_said(out.name)],
+                             [(10, 10, "Hey Lamp, what day is it?", False, None), (72.5, 72.5, "stop", True, None), (80, 80, "nice weather", False, None),
+                              (85, 85, "nine times nine", False, True), (86, 86, "pass the salt", False, False), (90, 95.5, "and warm", False, None)])
         finally:
             os.unlink(out.name)
 

@@ -28,8 +28,9 @@ Hai loại tải là của chính thân đèn, không bao giờ là tay người
   ngưỡng tăng lên 700 trong lúc chuyển động, trong khi động cơ chỉ được phép đến 600: không bàn tay nào trên đầu đèn đang chuyển
   động được cảm nhận.
 - **Tải do đế và trục nghiêng (roll) tự xoay, và do nâng đầu đèn.** Động cơ chạy càng nhanh thì càng tốn lực, nên mỗi đơn vị (count) một giây mà
-  khớp thật sự xoay về phía đích được trừ 0,25 trước khi xét tải (`left_over`, `TURNING_COST`). Với trục gật (pitch) chỉ trừ khi
-  đi lên, ngược với trọng lượng của đầu đèn. Tính theo tốc độ thật, không theo tốc độ
+  khớp thật sự xoay về phía đích được trừ 0,25 trước khi xét tải (`left_over`, `TURNING_COST`). Với trục gật (pitch), khi đi lên
+  thì trừ đủ, vì phải nâng trọng lượng của đầu đèn. Khi đi xuống, trọng lượng tự xoay nó, nên chỉ trừ phần vượt quá tải mà nó mang khi đứng yên: ở 850 count một giây
+  nó đọc 292 dù không có ai gần, và đèn đã tưởng đó là một bàn tay (28/12). Tính theo tốc độ thật, không theo tốc độ
   được yêu cầu: tay làm đế chậm lại thì phần còn dư càng lớn. Khi đế bị xoay ra xa đích thì không trừ gì.
 - **Trọng lượng của chính đầu đèn.** Trục gật kết thúc động tác **đi lên** khi còn thiếu khoảng 32 count, tải đọc được khoảng 130. Khi
   đầu ở dưới đích không quá 50 (`WAKE_SETTLE`), dưới ngưỡng tải, và không có gì kéo đầu ra xa đích, đầu nghỉ ở đó (`rests_short`)
@@ -451,12 +452,21 @@ và lệnh giữ của nó theo đồng hồ ấy.
 ## Khi `pai-act` không còn (hợp đồng 0.151)
 
 Khi `pai-act` đã tắt hoặc bị treo, không ai khác kết thúc được việc nó đã bắt đầu. Vì vậy khi `act/now`
-quá 3 s (`act_in.rs`, `ActIn::left`), cái đang chạy dừng như khi có lệnh dừng, và cái đang chờ bị bỏ:
+quá 3 s (`pai_ipc::act_in`, `ActIn::left`), cái đang chạy dừng như khi có lệnh dừng, và cái đang chờ bị bỏ:
 `act/progress` là `cut` hoặc `dropped`, lý do `act_gone`, không do ai (`body::ACT_GONE`). Động tác an
 toàn vẫn chạy tiếp. Mỗi lần `pai-act` mất chỉ xảy ra một lần, và không xảy ra khi nó chưa từng có mặt.
 Đèn vẫn sống, đứng lên hay gập xuống theo đồng hồ của chính nó.
 
 ## Khi `pai-act` chia lượt (`body/move`, `body/now`)
+
+`stand_motion` cho biết bộ điều khiển đang nâng đèn, hạ đèn hay giữ nguyên độ cao. Khi đèn múa,
+cánh tay vẫn có thể chuyển động trong lúc bộ điều khiển giữ nguyên độ cao. `pai-posture` vẫn
+đo độ cao và chuyển động từ các khớp.
+
+Khi cơ chế bảo vệ buộc đèn ngồi xuống, `arm_seat` trên `body/now` cho biết thời điểm, khớp
+bị ảnh hưởng, nguyên nhân và cách đứng dậy. Đèn có thể tự đứng lên khi nguội hoặc cần người
+giữ nhẹ miếng cảm ứng trên đầu. `head_hold_us` là thời gian giữ tính bằng micrô giây.
+`pai-world` chuyển thông tin này cho bộ phận suy nghĩ để đèn giải thích một lần.
 
 `pai-act` là nơi duy nhất chia lượt cho cái đầu, nên thân đèn chỉ kiểm tra và báo lại:
 

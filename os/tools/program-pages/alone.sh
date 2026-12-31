@@ -13,7 +13,7 @@
 # One at a time: a second one needs a door of its own, `-- --listen 127.0.0.1:PORT`. A tap that says "no publisher is alive"
 # only means that nothing was said for a few seconds.
 #
-# Not here: pai-voice, pai-eyes, pai-ears, pai-name, pai-stop and pai-air need a microphone, a camera, a model or a sensor,
+# Not here: pai-sound, pai-hear, pai-speak, pai-eyes, pai-ears, pai-name, pai-stop and pai-air need a microphone, a camera, a model or a sensor,
 # and pai-tasks an agent; their pages say how. Works where Rust builds: macOS or Linux.
 set -eu
 

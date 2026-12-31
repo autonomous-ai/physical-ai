@@ -5,7 +5,7 @@
 use crate::channels::{CLIENT_TYPE, UNDECLARED, never_offered};
 
 /// The lamp's topics that programs are offered, in order.
-pub const OFFERED: [&str; 169] = [
+pub const OFFERED: [&str; 168] = [
     "account/state",
     "act/now",
     "act/progress",
@@ -105,7 +105,6 @@ pub const OFFERED: [&str; 169] = [
     "mic1/audio",
     "mic2/audio",
     "mic2/over_voice",
-    "mic2/sleep_audio",
     "mind/decision",
     "name/heard",
     "output/caps",
@@ -259,7 +258,7 @@ pub const ACTIONS: [&str; 2] = ["tasks/run", "voice/say"];
 
 /// The lamp's topics that somebody has looked at and that programs aren't offered, beside those that
 /// stay on the lamp (`pai_msgs::STAYS_ON_THE_LAMP`).
-pub const NOT_OFFERED: [&str; 15] = [
+pub const NOT_OFFERED: [&str; 17] = [
     // An agent's step names no ask, so whose line it came of can't be told.
     "agent/step",
     // What an installed skill's owner is asked by the lamp, and their yes or no.
@@ -273,6 +272,8 @@ pub const NOT_OFFERED: [&str; 15] = [
     "gate/may_say",
     "hearing/heard",
     "hearing/open",
+    // Why the ring shows a sign, and of which ask: with that an answer to a line shows that the line was there.
+    "light/sign",
     "memory/night",
     "relay/near",
     "services/change",
@@ -281,6 +282,8 @@ pub const NOT_OFFERED: [&str; 15] = [
     "tasks/ask_person",
     "tasks/asked",
     "tasks/read",
+    // Only the thinking receives the subject of a forget.
+    "thought/forget",
     "voices/whose",
 ];
 
@@ -288,7 +291,7 @@ pub const NOT_OFFERED: [&str; 15] = [
 /// what to read instead. While the bus has none, the bridge lists it still, so that a program that
 /// asks for it goes on without it and is told in one sentence. sdk/reference/gen.py reads this list
 /// to keep the names in the libraries.
-pub const GONE: [(&str, &str, &str); 26] = [
+pub const GONE: [(&str, &str, &str); 27] = [
     (
         "addon/ask",
         "pai_msgs/AddonAsk",
@@ -348,6 +351,11 @@ pub const GONE: [(&str, &str, &str); 26] = [
         "goals/state",
         "pai_msgs/Goals",
         "read quiet_hours (true or false) in world/state; focus windows and the nudge limit are gone",
+    ),
+    (
+        "mic2/sleep_audio",
+        "pai_msgs/Audio",
+        "it is the robot's own, for hearing its name while it sleeps; read name/heard, which tells when it was called",
     ),
     (
         "mood/nudge",

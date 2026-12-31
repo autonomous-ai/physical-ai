@@ -6,7 +6,7 @@
 No scene plays the real program: the virtual lamp stands in for it. Here it runs whole, on a store and a bus of its own,
 beside a scripted Harness (`harness`) that starts nothing. No model, no lamp, no word of a person's.
 
-Seven kinds: `one` job; `two` at once, each with its own answer; `refused`, which its agent never took; `twice`, the same
+Eight kinds: `one` job; `two` at once, each with its own answer; `refused`, which its agent never took; `uncertain`, whose launch could not be confirmed; `twice`, the same
 yes given two times; `anew`, `pai-tasks` killed and started again while the agent works; `cut`, the
 same while the job is being handed to it; `long`, whose answer is a list of eighty things. A job is right when
 - Harness was asked to start it once, no more;
@@ -18,13 +18,14 @@ import argparse, concurrent.futures, json, os, shutil, signal, socket, statistic
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MACHINE = "0123456789abcdef0123456789abcdef"
-KINDS = ("one", "two", "refused", "twice", "anew", "cut", "long")
+KINDS = ("one", "two", "refused", "uncertain", "twice", "anew", "cut", "long")
 # How long a play waits for what must come. Its watch looks at each job every half minute at the latest.
 PATIENCE = 45
 
 
 class Lamp:
-    def __init__(self, program):
+    def __init__(self, program, *, answer_ended=False):
+        self.answer_ended = answer_ended
         self.program, self.runs = program, 0
         self.dir = tempfile.mkdtemp(prefix="tc", dir="/tmp")
         for name in ("home", "bus", "state"):
@@ -46,7 +47,7 @@ class Lamp:
             os.remove(voice)
         self.log = open(self.path("log"), "a")
         self.process = subprocess.Popen(
-            [self.program, "serve", "--enable", "--watch", "--progress", "--close-told", "--boot-id", "count",
+            [self.program, "serve", "--enable", "--folder-missing", *(["--answer-ended", "--reply-named"] if self.answer_ended else []), "--watch", "--progress", "--close-told", "--boot-id", "count",
              "--dir", self.path("state", "store"), "--socket", self.path("state", "ask"), "--voice-socket", voice,
              "--bus-root", self.path("bus"), "--targets", self.path("targets.json"),
              "--harness", self.path("home", "harness")],
@@ -158,12 +159,13 @@ def play(program, kind, seed):
     """[(why it is wrong, or None, its times)] for each job of the play."""
     lamp, works = Lamp(program), 0.5 + (seed % 5) * 0.5
     try:
-        if kind == "refused":
-            job = lamp.prepared(1, "REFUSED")
+        if kind in ("refused", "uncertain"):
+            job = lamp.prepared(1, kind.upper())
             asked = time.monotonic()
             lamp.yes(1, job)
-            work = lamp.wait(lambda: lamp.work(job, "failed"), "never said to have failed")
-            if not work.get("why") and not work.get("note"):
+            status = "failed" if kind == "refused" else "unsure"
+            work = lamp.wait(lambda: lamp.work(job, status), f"never reported {status}")
+            if kind == "refused" and not work.get("why") and not work.get("note"):
                 raise Wrong("failed, and no reason")
             told(lamp, job, work)
             if (times := len(lamp.started(1))) != 1:

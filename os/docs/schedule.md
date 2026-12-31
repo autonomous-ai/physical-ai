@@ -137,14 +137,19 @@ Until 25 December 2026 `pai-actions` did.
   never a model's, and it comes without a `caller`
   beside it, as the line inside says whose it is. It takes up to 8192 bytes, as a line here does. A read inside it
   (`status`, `list`, `list_set`, `get`, `unscheduled_skills`, `list_reminders`) is refused with `bad_request`.
-- **`caller`** (`pai_msgs::ScheduleCaller`, `{"asker":{"person","owner"},"setter","everyone"}`) is whose
-  reminders the line hears and changes, and who one it sets is kept as. Without one it is the room's.
-  The app, and the voice in the private room, say `everyone`.
+- **`caller`** (`pai_msgs::ScheduleCaller`, `{"asker":{"person","owner"},"setter","everyone"}`).
+  The app and the voice in a private room set `everyone` to see and change every
+  item. A new timer or reminder keeps its `setter` even in a private room.
+  With private mode off, a voice request can list and change only the
+  asker's items and the room's. An item with no setter belongs to the room.
+  A request without a caller sees and changes only the room's items
+  ([0.189](contract/0.189.md)).
 - **Who set it.** When the setter is known, `list_reminders` gives `set_by` in words relative
   to the person asking. The private room still shares everything. The talker's private `schedule/call`
   reads (`get` on a pending item and `list` with `pending_only`) carry the setter's `person` as
   `schedule/next` already does. The talker uses it locally to describe the people at the lamp.
-  The id stays out of model prompts, tool results, `schedule/due` and ordinary socket replies.
+  The id also scopes `schedule/due` on the lamp. It stays out of model prompts, tool results,
+  ordinary socket replies, skills and SDK clients.
 - **How long it takes:** setting a timer took 20 ms asked of `pai-schedule` itself and 22 ms through
   `pai-act`, nearly all of it the store's write to disk; the list took 1.7 ms (medians of 100 each;
   the worst 43, 47 and 4 ms). That was an unoptimised build on a busy Mac; a lamp's disk is not in it.
@@ -825,8 +830,10 @@ lamp-06c1 at 11450, 11 Nov 01:30, "Call the plumber." was said, "snooze it"
 came 9 s later, and with the reminder already gone from the set list only
 `list_reminders` ran; the lamp said "Snoozing it for five minutes. Nothing
 is due right now, so there's nothing to snooze.", and the cancel after it
-found it "already gone"). For `SAID_SNOOZABLE_MS` (2 min) after it was said,
-its said-record entry keeps the item as it was (`Said::again`, optional
+found it "already gone"). A one-time item stays changeable for as long as
+the minds remember the announcement (`pai_msgs::OWN_KEEPS`, ten minutes).
+At exactly ten minutes its id is no longer offered for snooze or cancel.
+Until then the record keeps the original item (`Said::again`, optional
 stored metadata, so no `schema` bump), and survives a restart. `Snooze` of
 that id and its said delivery sets it again, as it was, then snoozes it: the
 delivery goes up by one and it is due `seconds` from now. `Cancel` of that id
@@ -1071,12 +1078,19 @@ period and a 3-second lifespan. The owner also publishes on revision and
 readiness changes. The period is `runtime::REPORT_EVERY`, given as
 `Config::report_every`; tests give 50 ms, so a test that reads the report
 does not wait a second for it (#1806). Its fields are `stamp`, `store_id`, `revision`, `enabled`,
-`ready`, the pending speech count, the waiting-for-clock count and two optional notices.
+`ready`, counts of pending speech and items waiting for the clock, and optional delivery details.
 `oldest` names the first timer or reminder and `skill` the first agent job. Each carries
-`id`, `delivery`, `due_unix_ms`, `late`, and optional `late_by_ms`. The optional `missed_skill` flag asks the talker to read a missed start privately. There is no
-reminder text in this topic. It is a hint to inspect durable work, not a queue
-of speech commands. Multiple due items remain in the private store even though
-the topic carries only the oldest of each kind.
+`id`, `delivery`, `due_unix_ms`, `late`, and optional `late_by_ms`. The optional `missed_skill` flag asks the talker to read a missed start privately. On the lamp,
+`oldest.words` carries the kind, label and optional setter for speech, and `oldest.rang` says that it
+sounded during a call and its words are held ([0.511](contract/0.511.md)). The last 16 completed deliveries
+appear in `told`, oldest first, with the same details and their acknowledgement times
+([0.430](contract/0.430.md)). These fields stay out of skills and SDK clients. The private store
+remains authoritative for all deliveries. The talk reads its own pending jobs in `yours`.
+
+The voice owns a delivery from its deadline until it is acknowledged. The
+thinking still receives `signals.due` for turn-taking. Its model sees upcoming
+countdowns and acknowledged announcements. The age of an announcement runs
+from `said_unix_ms`. A pending item appears in neither list.
 
 The consumer must validate the message shape, current host boot, shared
 monotonic age, bus publisher identity, and ordering. A restarted publisher's
@@ -1089,7 +1103,8 @@ pending work remains available through the socket and future publications.
 `diagnostics` reports item/pending/waiting counts, requests, wall trust, storage
 readiness, publication failures, and refused clients. It does not log reminder
 text or model arguments. Failure diagnostics are not an acknowledgement. There
-is no bus acknowledgement topic: completion is a guarded private `ack` request.
+is no bus acknowledgement topic. The talk sends a guarded private `ack` for
+speech or `rung` for a [sound alone](#during-a-phone-call).
 
 ## Skipping a reminder
 
@@ -1157,16 +1172,22 @@ build that saves the store drops the skips.
 | Tool | Required arguments | Optional arguments | Schedule operation |
 |---|---|---|---|
 | `set_timer` | `text` | `seconds`: the length they said. Without it nothing is set, the code is `no_length`, and the words say to ask them for how long: a length the call had to have was made up | `Set` with `After` |
-| `set_reminder` | `text` | `time`, as they said it (without it nothing is set and the code is `no_time`, as with a timer's length), `day`, `zone`, `fold` | `Set` with `At` |
+| `set_reminder` | `text` | `time`, as they said it (without it nothing is set and the code is `no_time`, as with a timer's length), `day`, `zone`, `fold` | `Set` with `At`. One for when something happens ("when I'm back") is the talk's `remind_when`: it never comes here, memory keeps it (contract 0.433) |
 | `repeat_reminder` | `text`, `time`, `every` | `weekday` (required for weekly), `zone` | `Set` with `Daily` or `Weekly` |
 | `list_reminders` | none (empty object allowed) | `pending_only` (default false), `after_id` (default 0) | `ListSet` with the line's `asker`, at most eight source items per page, only the line's own, and the room's (set by no one) |
 | `skip_reminder` | `day` and either `id` or `text` | `through`, `time` or `restore` | Skip part of one repeating reminder. If several reminders match, ask which one. |
 | `cancel_reminder` | `id`, or `text` | none | `Cancel` of the selected whole item/series, only the line's own or the room's; by `text`, the one item whose text holds the words (case and edge spaces aside), resolved from the line's own list, else the matches named and nothing cancelled |
-| `snooze_reminder` | `id`, `seconds` | none | `Get` then `Snooze` of the exact pending delivery, or of a one-time one said within two minutes (its said delivery, from `ListSet`'s `said`), only the line's own or the room's |
-| `move_reminder` (#8840) | `time`, `day`, and `id` or `text` | | The one reminder named, resolved from the line's own list as a cancel by `text` is: `Set` again with its words at `time`, keeping how it repeats (daily stays `Daily`, weekly keeps its weekday, once stays `At`), its zone, and for a one-time one the `day` said, or its own date where a caller leaves the day out; a repeating one takes no day; as the mover's, or as the room's when the old one was the room's (`list_set`'s `set_by_room`); then `Cancel` of the old one. Never neither: a failed `Set` changes nothing. A failed `Cancel` leaves both, told as not moved with `old_kept`, `old_id` and the new `id`. A `Set` whose reply is lost (`uncertain`) is told as uncertain with no `old_id`, so both may then be set, as when pai-schedule stops between the two. Several or none matching: named, nothing moves. A timer, or an `every` series, is not moved by clock: told so, nothing changes. A new id, not the old one: there is no edit op in pai-schedule, so a store an older build reads is the same |
-| `change_timer` | `id`, and `more_seconds` or `left_seconds` | | A timer that still runs rings so much later (below 0: sooner), or so long from now: `Get` for what is left of it, `Set` again with its words, then `Cancel` of the old one, as a move does it (never neither; `old_kept`). Less than nothing left, a reminder, or an id they don't have: told so, nothing changes. Before it there was no call for "Two more minutes", and the talk said yes and did nothing (Bench M2's count: 9 of 24 changes right, 21 with it) |
+| `snooze_reminder` | `id`, `seconds` | none | `Get` then `Snooze` of the exact pending delivery, or of a one-time item announced less than ten minutes ago (its said delivery, from `ListSet`'s `said`), only the line's own or the room's |
+| `move_reminder` (#8840) | `time`, `day`, and `id` or `text` | | The one reminder named, resolved from the line's own list as a cancel by `text` is: `Set` again with its words at `time`, keeping how it repeats (daily stays `Daily`, weekly keeps its weekday, once stays `At`), its zone, and for a one-time one the `day` said, or its own date where a caller leaves the day out; a repeating one takes no day; with the original setter, including no setter for a room reminder; then `Cancel` of the old one. Never neither: a failed `Set` changes nothing. A failed `Cancel` leaves both, told as not moved with `old_kept`, `old_id` and the new `id`. A `Set` whose reply is lost (`uncertain`) is told as uncertain with no `old_id`, so both may then be set, as when pai-schedule stops between the two. Several or none matching: named, nothing moves. A timer, or an `every` series, is not moved by clock: told so, nothing changes. A new id, not the old one: there is no edit op in pai-schedule, so a store an older build reads is the same |
+| `change_timer` | `id`, and `more_seconds` or `left_seconds` | | A timer that still runs rings so much later (below 0: sooner), or so long from now: `Get` for what is left of it, `Set` again with its words and original setter, then `Cancel` of the old one, as a move does it (never neither; `old_kept`). Less than nothing left, a reminder, or an id they don't have: told so, nothing changes. Before it there was no call for "Two more minutes", and the talk said yes and did nothing (Bench M2's count: 9 of 24 changes right, 21 with it) |
 
-Text is 1–300 UTF-8 bytes, nonblank and without controls. Seconds are whole
+The text for a reminder, timer or scheduled skill must fit in 300 UTF-8
+bytes. A `bad_text` refusal says whether the text is too long, blank or
+contains control characters. It leaves the schedule unchanged and omits
+the private text. A skill requested for later never starts immediately on
+refusal. The limit applies only to scheduled work.
+
+Seconds are whole
 integers from 1 through 31,536,000. `time` is exact `HH:MM`; `day` is `today`,
 `tomorrow`, `next`, or `YYYY-MM-DD` in 1970–9999. An omitted day means the next
 strictly future occurrence; for `move_reminder` it means the date the reminder
@@ -1307,7 +1328,7 @@ the 4,080-byte result. Its description adds `LIST_SAID`: asked what was set
 earlier, use both lists, "I reminded you at 10:49"; what is older than their
 seven days is in neither, and is `recall`'s (27 Dec: "Did I set a reminder
 about the rent last month?" was answered from the lists alone, "no"). Only Voice's `list_reminders` has it (`list_set`); the app's list
-has none. One said within the last two minutes (C68, above) also has its
+has none. One said less than ten minutes ago (C68, above) also has its
 `id`, and the result `said_note` (`JUST_SAID`): "snooze it" or "again in N minutes" is `snooze_reminder` with it,
 "cancel it" `cancel_reminder` (by id, or by its words, which also match it).
 `snooze_reminder` on a gone id reads the line's said record for its
@@ -1340,6 +1361,11 @@ The line and setter stay out of the list shown to the model.
 - Schedule checks every visible page for that request id. A retry while
   the timer is still there gets `status: "already_set"` and the same timer
   id. The elapsed time between requests plays no part.
+- A reminder by a time is known again the same way.
+- The mind names the line a deed was *first* asked in. When a new line cuts
+  the answer and the talk asks for the same thing over again, it is still the
+  first line's ask, and nothing new is set. "2", the lamp's own "two minutes"
+  heard as a line, had set the same reminder a second time (27 Dec).
 - With no line id, there is no evidence of a retry. An agent's own work
   keeps its existing request id prefix.
 - A different duration on the same line can set another timer. The first
@@ -1720,7 +1746,7 @@ outbox ([memory-days.md](memory-days.md)), and no Schedule request is added.
 - **No creator, nothing.** Outside the private room, a reminder set as the
   room's (nobody sure, an unknown face, the room's line) is never written,
   nor its ring or cancel. In the private room (`PAI_PRIVATE_ROOM`, on in
-  the product) the Schedule's item stays everyone's, but its record is kept
+  the product) everyone can hear and change the item. Its record is kept
   for the person a keep in the line would go to, else the owner, so it is
   never dropped while the lamp knows its owner (#7960's ROW on lamp-06c1:
   every voice reminder there kept no row). A ring or cancel of an id the voice did
@@ -1744,8 +1770,9 @@ and `a_forget_lets_them_go` (`service_records/reminder_rows.rs`).
 
 ## How a due one is said
 
-`schedule/due` says that one is due, by its id and delivery and never the
-person's words. `pai-mind` (`crates/mind/src/owed.rs`) reads the words from
+`schedule/due` names the oldest occurrence still waiting to sound. When
+all pending reminders have sounded, it names the oldest still owed words.
+`pai-mind` (`crates/mind/src/owed.rs`) checks the exact id and delivery and reads the words from
 `schedule/call` (`get`) and asks `pai-act` for a turn to talk, as for any
 remark; a person asked for it, so it ranks as theirs. The mind words it and
 the voice says it, as any talk. When the model has no words for it, or keeps quiet, the next
@@ -1773,6 +1800,32 @@ muted or its slide is shut it isn't asked, and stays due. The contract:
 Until Dec 24 the voice read `schedule/due` itself, with a ledger of what it
 had said (`PAI_SCHEDULE_SPEAK`, `PAI_SCHEDULE_DELIVERY_DIR`), and the
 Reminders skill asked for it. Both are gone.
+
+### During a phone call
+
+The lamp infers a call from visible activity. When `world/doing`
+shows `on_a_call` at the usual confidence, an ordinary timer or reminder
+still sounds at its deadline. The talk checks again before sending words
+in case the call began while it was writing. Wake-up calls stay as they are.
+
+The talk asks for `rings: true` and `ring: "timer"` without words. Only a
+matching, completed playback with `heard: 0` earns a private `rung` request.
+It uses the same store, revision, request id and occurrence guard as `ack`.
+A refused or interrupted sound stays due. A person's stop dismisses it.
+
+* A timer ends there. Its entry in `told` has `ring_only: true`. The talk
+  can name it if asked. The thinking gets no spoken announcement from it.
+* A reminder keeps its words on the original occurrence. Only the talk sees
+  `rang: true` on a pending read. Other alerts take their turns first.
+  The talk can answer a question about it. Once another activity is visible,
+  it says the words without another sound. When activity is unknown, a
+  conversation with the listener or their return after an observed absence
+  also gives the talk a chance to tell them. Losing sight of the caller alone
+  leaves the words pending. If the eyes are shut or reported down, the lamp
+  resumes ordinary delivery without waiting for a picture. The voice gate
+  still applies. The usual check decides whether an answer already told them
+  enough.
+  Restart, snooze, cancel and forget all use the same occurrence.
 
 ## What is still to come
 

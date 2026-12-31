@@ -1,9 +1,9 @@
-//! Moves and lights that wait for their phrase (the PM's 22:46 on #12464,
+//! Moves, lights and feelings that wait for their phrase (the PM's 22:46 on #12464,
 //! point 2): the talker marks a phrase and asks its move with `when`, and it
 //! goes as the voice begins that phrase (`voice/phrase`). Pure: what came and
 //! the time in, what to do out. A request waiting here holds no device, so
 //! the lamp's other moves go on; its turn, and the holds, are weighed only as
-//! it goes: a light as its phrase sounds, a move [`MOVE_LEAD_US`] before.
+//! it goes: a light or a feeling as its phrase sounds, a move [`MOVE_LEAD_US`] before.
 
 use pai_msgs::{ActRequest, ActionKind};
 use std::collections::VecDeque;
@@ -291,6 +291,40 @@ mod tests {
         assert_eq!(told(&phrases.poll(7 * S)), [("b2", "goes")]);
         phrases.ends("l-7", false);
         assert_eq!(told(&phrases.poll(8 * S)), [("b3", "speech_over")]);
+    }
+
+    /// A feeling goes with its word as a light does, by a name of its own answer (contract 0.517). A second answer to the
+    /// same line doesn't take the first one's word, and what was asked too late for a cut answer isn't let go by the
+    /// second one's (Rooms A, 28 Dec). One cut before its word never goes.
+    #[test]
+    fn a_feeling_goes_with_the_word_of_its_own_answer() {
+        const S: u64 = 1_000_000;
+        let feels = |answer: &str| {
+            let mark = format!("{answer}-f1");
+            let mut request = marked(&mark, "l-7", &mark);
+            request.action.kind = ActionKind::Feel;
+            request.action.what = "sad".into();
+            request.check().unwrap();
+            request
+        };
+        let mut phrases = Phrases::default();
+        phrases.wait(&feels("a"), 0);
+        phrases.begins("l-7", "a-f1", S);
+        assert!(phrases.poll(S - 1).is_empty());
+        assert_eq!(told(&phrases.poll(S)), [("a-f1", "goes")]);
+        phrases.ends("l-7", false);
+        phrases.wait(&feels("b"), S + S / 10);
+        assert!(phrases.poll(S + S / 10).is_empty());
+        phrases.begins("l-7", "b-f1", 3 * S);
+        assert_eq!(told(&phrases.poll(3 * S)), [("b-f1", "goes")]);
+
+        let mut phrases = Phrases::default();
+        phrases.wait(&feels("a"), 0);
+        phrases.ends("l-7", true);
+        assert_eq!(told(&phrases.poll(S)), [("a-f1", "speech_over")]);
+        phrases.wait(&feels("late"), S);
+        phrases.begins("l-7", "b-f1", 2 * S);
+        assert!(phrases.poll(2 * S).is_empty());
     }
 
     /// The two topics keep no order between them: a move asked just after its

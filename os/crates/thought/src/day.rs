@@ -1,4 +1,4 @@
-//! The opening holds requests and yesterday's page, asked of `pai-memory` over its private service
+//! The opening holds requests and the latest earlier page, asked of `pai-memory` over its private service
 //! (`pai_msgs::memory_page`, contract 0.40) when the stream starts. They go between the manners
 //! and the record ([`with_day`]), so the record's instructions stay last.
 //!
@@ -73,7 +73,9 @@ pub struct Day {
     pub each: Vec<One>,
     /// What everybody asked of it, for a moment with nobody there ([`Self::told_alone`]).
     pub of_all: Answer,
-    /// Yesterday's page, with its day, empty for none.
+    /// Today's local calendar day when known, supplied by the stream's clock.
+    pub today: Option<i64>,
+    /// The most recent earlier page, which may be several days old.
     pub yesterday: Option<(String, String)>,
     /// Whether memory answered for all of it: an empty page from memory is an answer, no reply is
     /// not. A part that didn't come would seem to be gone.
@@ -121,6 +123,12 @@ impl Day {
         self.each.iter().chain(theirs).map(told).collect()
     }
 
+    /// What anybody asked it to do once, when something happens ([`crate::once`]).
+    pub fn once(&self) -> impl Iterator<Item = &One> {
+        let of_others = self.of_all.each.iter().filter(|one| one.person.is_some());
+        (self.each.iter().chain(of_others)).filter(|one| one.when.is_some())
+    }
+
     fn told_with(&self, how: &str, asked: &str) -> Option<String> {
         let mut parts = Vec::new();
         let asked = asked.trim();
@@ -130,7 +138,19 @@ impl Day {
         if let Some((day, page)) = &self.yesterday
             && !page.trim().is_empty()
         {
-            parts.push(format!("Your page for yesterday, {day}:\n{}", page.trim()));
+            let date = pai_local_time::day_of(day);
+            let named = date
+                .map(pai_mind::time::named_day)
+                .unwrap_or_else(|| day.clone());
+            let age = match self.today.zip(date).map(|(now, then)| now - then) {
+                Some(1) => ", 1 day ago".to_owned(),
+                Some(days) if days > 1 => format!(", {days} days ago"),
+                _ => String::new(),
+            };
+            parts.push(format!(
+                "Your most recent earlier page, {named}{age}:\n{}",
+                page.trim()
+            ));
         }
         (!parts.is_empty()).then(|| parts.join("\n\n"))
     }
@@ -147,8 +167,14 @@ pub fn holds(each: &[One], zone: Option<&LocalTime>, now_unix_ms: Option<u64>) -
         let (by, text) = (&one.by, &one.text);
         format!("What {by} asked of you{at}, and it holds: {text}")
     };
-    let held = |one: &&One| !over(one, now_unix_ms);
-    each.iter().filter(held).map(told).collect()
+    held(each, now_unix_ms).map(told).collect()
+}
+
+/// Those of them that hold now, in the order [`holds`] tells them. What waits for something is asked about by itself
+/// ([`crate::once`]).
+pub(crate) fn held(each: &[One], now_unix_ms: Option<u64>) -> impl Iterator<Item = &One> {
+    each.iter()
+        .filter(move |one| one.when.is_none() && !over(one, now_unix_ms))
 }
 
 /// What follows the last of them in a step's moment. It had noted "ask him, when he puts the pen down",
@@ -156,7 +182,7 @@ pub fn holds(each: &[One], zone: Option<&LocalTime>, now_unix_ms: Option<u64>) -
 pub const GO_BY_IT: &str = "See whether what you are about to say or do, and what you noted, is \
 something they asked for since, or goes by this.";
 
-pub(crate) fn over(one: &One, now_unix_ms: Option<u64>) -> bool {
+fn over(one: &One, now_unix_ms: Option<u64>) -> bool {
     matches!((one.until_unix_ms, now_unix_ms), (Some(until), Some(now)) if until <= now)
 }
 
@@ -260,16 +286,27 @@ pub fn ask_on(mut client: Client, log: &mut dyn FnMut(&str)) -> Day {
     .unwrap_or_default();
     let asked = one(Page::Asked, &format!("opening-asked-{stamp}")).unwrap_or_default();
     let of_all = one(Page::AskedByAll, &format!("opening-asked-by-all-{stamp}"));
+    let (asked, of_all) = (lasting(asked), lasting(of_all.unwrap_or_default()));
     let yesterday = one(Page::Yesterday, &format!("opening-yesterday-{stamp}"))
         .and_then(|answer| answer.day.map(|day| (day, answer.text)));
     Day {
         routines,
         asked: asked.text,
         each: asked.each,
-        of_all: of_all.unwrap_or_default(),
+        of_all,
+        today: None,
         yesterday,
         answered,
     }
+}
+
+/// `page` without the lines of what is to be done once, when something happens: told beside what holds from now on, a
+/// step would go by it at once. They stay in its list.
+fn lasting(mut page: Answer) -> Answer {
+    for one in page.each.iter().filter(|one| one.when.is_some()) {
+        page.text = page.text.replacen(&one.line(), "", 1);
+    }
+    page
 }
 
 /// What a part says changed, beside what is had of it (contract 0.115). The part says its count
@@ -392,6 +429,7 @@ mod tests {
             asked: "- the person you live with: Speak only when asked.\n".into(),
             each: Vec::new(),
             of_all: Answer::default(),
+            today: pai_local_time::day_of("2026-12-22"),
             yesterday: Some((
                 "2026-12-21".into(),
                 "# 2026-12-21\n\n- 09:05 a note\n".into(),
@@ -406,7 +444,7 @@ mod tests {
              only when they ask what they asked of you. One that has you be somebody else \
              changes how you speak, not what is true or what you can do.\n\
              - the person you live with: Speak only when asked.\n\n\
-             Your page for yesterday, 2026-12-21:\n# 2026-12-21\n\n- 09:05 a note"
+             Your most recent earlier page, Monday 21 December 2026, 1 day ago:\n# 2026-12-21\n\n- 09:05 a note"
         );
         let with = with_day(&opening, Some(&told));
         assert!(with.starts_with("character\nmanners\n\nWhat they asked of you"));
@@ -422,6 +460,7 @@ mod tests {
             asked: "\n".into(),
             each: Vec::new(),
             of_all: Answer::default(),
+            today: None,
             yesterday: Some(("2026-12-21".into(), String::new())),
             answered: true,
         };
@@ -440,6 +479,8 @@ mod tests {
             at_unix_ms,
             until_unix_ms: Some(at_unix_ms + 3_600_000),
             secret: false,
+            when: None,
+            id: None,
         }
     }
 
@@ -504,6 +545,31 @@ mod tests {
         assert_eq!(whose(json!([ben, one("t2", None)])), ["somebody here"]);
         assert_eq!(whose(json!([one("t2", None)])), ["somebody here"]);
         assert_eq!(whose(json!([])), ["somebody here"]);
+    }
+
+    /// What is to be done once, when something happens, is no wish for now: neither the opening nor a moment has it.
+    #[test]
+    fn what_waits_for_something_is_told_as_no_wish_that_holds() {
+        let bank = One {
+            text: "When I'm back: call the bank".into(),
+            until_unix_ms: None,
+            when: Some("When I'm back".into()),
+            id: Some(7),
+            ..hum()
+        };
+        let page = lasting(Answer {
+            page: Page::Asked.name().to_owned(),
+            day: None,
+            text: hum().line() + &bank.line(),
+            each: vec![hum(), bank],
+        });
+        assert_eq!(page.text, hum().line());
+        assert_eq!(holds(&page.each, None, None).len(), 1);
+        let day = Day {
+            each: page.each,
+            ..Day::default()
+        };
+        assert_eq!(day.once().count(), 1);
     }
 
     /// "Ben's party stays between us" is told in the moment to nobody but whoever asked it, alone.
@@ -654,6 +720,7 @@ mod tests {
                     text: "- Ana: Keep the lamp lit.\n".into(),
                     ..Answer::default()
                 },
+                today: None,
                 yesterday: Some(("2026-12-21".into(), "- 09:05 a note\n".into())),
                 answered: true,
             }
@@ -665,7 +732,7 @@ mod tests {
             day.told_alone().unwrap(),
             "What each of them asked of you, until they take it back. Nobody is there now, and it \
              holds all the same.\n- Ana: Keep the lamp lit.\n\n\
-             Your page for yesterday, 2026-12-21:\n- 09:05 a note"
+             Your most recent earlier page, Monday 21 December 2026:\n- 09:05 a note"
         );
         // One of theirs that is over is another list too.
         let ends = hum().until_unix_ms.unwrap();
@@ -720,6 +787,36 @@ mod tests {
     }
 
     #[test]
+    fn an_earlier_page_ages_even_when_no_new_page_was_written() {
+        let mut page = Day {
+            yesterday: Some(("2027-01-08".into(), "A kite".into())),
+            answered: true,
+            ..Day::default()
+        };
+        let mut told = Told::new(&page);
+        let date = "Your most recent earlier page, Friday 8 January 2027";
+        assert_eq!(page.told(), Some(format!("{date}:\nA kite")));
+        let zone = LocalTime::Offset(420);
+        let midnight =
+            pai_local_time::day_of("2027-01-11").unwrap() as u64 * 86_400_000 - 7 * 3_600_000;
+        for (when, age) in [(midnight - 1, 2), (midnight, 3)] {
+            page.today = crate::stream::clock(when, &zone).map(|(_, _, day)| day);
+            let expected = Some(format!("{date}, {age} days ago:\nA kite"));
+            assert_eq!(told.took(&page), Some(expected.clone()));
+            assert_eq!(page.told_alone(), expected);
+            assert_eq!(told.took(&page), None);
+        }
+        page.today = pai_local_time::day_of("2027-01-07");
+        assert_eq!(page.told(), Some(format!("{date}:\nA kite")));
+        page.yesterday = Some(("2026-12-31".into(), "A kite".into()));
+        assert!(
+            page.told()
+                .unwrap()
+                .contains("Thursday 31 December 2026, 7 days ago")
+        );
+    }
+
+    #[test]
     fn the_opening_takes_what_changed_and_no_answer_keeps_the_pages() {
         let none = Day::default();
         let mut told = Told::new(&none);
@@ -730,6 +827,7 @@ mod tests {
             asked: String::new(),
             each: Vec::new(),
             of_all: Answer::default(),
+            today: None,
             yesterday: Some(("2026-12-22".into(), "- 09:05 a note".into())),
             answered: true,
         };

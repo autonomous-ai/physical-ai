@@ -1,10 +1,10 @@
-//! The lamp's one breath and what it feels, for the ring at rest (#1670, `docs/creature.md` "Its
+//! The lamp's one breath and what it feels, for the ring at rest and in speech (#1670, `docs/creature.md` "Its
 //! inner state": "mood shows only as pace and warmth"). `pai-expression` holds both and `pai-world`
 //! says them as `world/state`'s `self.mood`: the breath is a little quicker with energy, and the
 //! plain 5.2 s when calm. The ring's resting breath and Expression's head (`alive.rs`) take their
 //! phase from the one breath ([`pai_msgs::MoodBreath::phase_at`]), so the lamp breathes as one; with
 //! no fresh world the ring breathes the plain breath on the boot clock.
-//! Listening, thinking, speaking and muted are fixed and never take it.
+//! A held feeling also shapes the speaking face. Listening, thinking and mute do not take it.
 //!
 //! It only shapes the face; it never decides whether the ring may show
 //! anything. As with the
@@ -91,8 +91,8 @@ impl RingMood {
         breath
     }
 
-    /// What the lamp feels at the last [`Self::tick`], for the depth of the
-    /// resting breath ([`crate::ring_face::Face::feels`]). It stays here: the
+    /// What the lamp feels at the last [`Self::tick`], for the voice and the
+    /// depth of the resting breath ([`crate::ring_face::Face::feels`]). It stays here: the
     /// ring tells no one.
     pub fn felt(&self) -> Option<Dials> {
         self.felt

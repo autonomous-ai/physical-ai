@@ -121,7 +121,15 @@ mod tests {
         };
         let said = |gate: &mut pai_bus::Publisher, open: bool, why: Option<&str>| {
             let why = why.map(str::to_owned);
-            gate.publish_json(1, &GateSenses { open, why }).unwrap();
+            gate.publish_json(
+                1,
+                &GateSenses {
+                    open,
+                    why,
+                    name: false,
+                },
+            )
+            .unwrap();
         };
         let mut lasting = gate(GateSenses::LASTS);
         said(&mut lasting, false, Some("slide"));

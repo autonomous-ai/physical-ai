@@ -1000,7 +1000,7 @@ impl Ears for BusEars {
                         if age <= crate::quiet::STATE_LASTS.as_millis() as u64
                             && let Ok(said) = message.parse::<VoiceState>()
                         {
-                            heard.push(Heard::State(said.state));
+                            heard.push(Heard::State(said.with_what_it_holds()));
                         }
                     }
                 }
@@ -1513,8 +1513,15 @@ mod tests {
             (4, false, Some("controls_gone"), SlideState::Unknown),
         ] {
             let why = why.map(str::to_owned);
-            gate.publish_json(sequence, &GateSenses { open, why })
-                .unwrap();
+            gate.publish_json(
+                sequence,
+                &GateSenses {
+                    open,
+                    why,
+                    name: false,
+                },
+            )
+            .unwrap();
             let heard = ears.listen(Duration::from_millis(300));
             let closed = slide == SlideState::Closed;
             assert_eq!(

@@ -255,8 +255,8 @@ impl Server {
 
     pub fn refuse(&mut self, goal: Goal, reason: &str) -> io::Result<()> {
         self.check(&goal)?;
-        self.goals
-            .reply(goal.request, Ok(json!({"accepted":false,"reason":reason})))
+        let no = Ok(json!({"accepted":false,"reason":reason}));
+        answer(&mut self.goals, goal.request, no)
     }
 
     pub fn accept(&mut self, goal: Goal) -> io::Result<String> {
@@ -279,13 +279,8 @@ impl Server {
             self.refuse(goal, "status unavailable")?;
             return Err(error);
         }
-        // The service saves accepted replies for replay even if the
-        // requester has disconnected. Honor that decision on send loss.
-        if let Err(error) = self
-            .goals
-            .reply(goal.request, Ok(json!({"accepted":true,"goal_id":id})))
-            && error.kind() == io::ErrorKind::InvalidInput
-        {
+        let yes = Ok(json!({"accepted":true,"goal_id":id}));
+        if let Err(error) = answer(&mut self.goals, goal.request, yes) {
             self.active.remove(&id);
             self.snapshot()?;
             return Err(error);
@@ -300,22 +295,28 @@ impl Server {
             return Ok(None);
         };
         let Ok(Cancellation { goal_id }) = serde_json::from_value(request.body.take()) else {
-            self.cancels
-                .reply(request, Err("invalid cancellation".into()))?;
+            answer(
+                &mut self.cancels,
+                request,
+                Err("invalid cancellation".into()),
+            )?;
             return Ok(None);
         };
         let Some(active) = self.active.get_mut(&goal_id) else {
-            self.cancels.reply(request, Err(UNKNOWN_GOAL.into()))?;
+            answer(&mut self.cancels, request, Err(UNKNOWN_GOAL.into()))?;
             return Ok(None);
         };
         if !active.owned_by(&request.caller) {
-            self.cancels.reply(request, Err("not allowed".into()))?;
+            answer(&mut self.cancels, request, Err("not allowed".into()))?;
             return Ok(None);
         }
         let waiters = &mut active.waiters;
         if waiters.len() >= MAX_CANCELS {
-            self.cancels
-                .reply(request, Err("too many cancellations".into()))?;
+            answer(
+                &mut self.cancels,
+                request,
+                Err("too many cancellations".into()),
+            )?;
             return Ok(None);
         }
         let stop = waiters.is_empty().then(|| Cancel {
@@ -337,7 +338,7 @@ impl Server {
         }
         let mut sent = Ok(());
         for request in active.waiters.drain(..) {
-            sent = sent.and(self.cancels.reply(request, Err(reason.into())));
+            sent = sent.and(answer(&mut self.cancels, request, Err(reason.into())));
         }
         sent
     }
@@ -374,9 +375,23 @@ impl Server {
         }
         sent = sent.and(self.snapshot());
         for request in active.waiters {
-            sent = sent.and(self.cancels.reply(request, Ok(json!({"stopped":true}))));
+            let stopped = Ok(json!({"stopped":true}));
+            sent = sent.and(answer(&mut self.cancels, request, stopped));
         }
         sent
+    }
+}
+
+/// Answers whoever asked. One that has left, or can't be reached, is no failure of the server's: its other work
+/// goes on, and the service keeps the answer for one that asks again.
+fn answer(
+    asked: &mut service::Server,
+    request: Request,
+    answer: Result<Value, String>,
+) -> io::Result<()> {
+    match asked.reply(request, answer) {
+        Err(error) if error.kind() != io::ErrorKind::InvalidInput => Ok(()),
+        done => done,
     }
 }
 

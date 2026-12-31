@@ -24,6 +24,9 @@ use std::time::Duration;
 pub const NAME: &str = "status";
 /// What it runs on itself, which the mind alone can tell: beside [`OF`].
 pub const YOURSELF: &str = "yourself";
+/// Read by the talk alone on a speaker's own line.
+pub const VISITS: &str = "visit_sharing";
+pub const PRIVATE: &str = "Only the person asking can hear their own permission, when you know who is speaking and they are alone.";
 /// The computer's whole wait: `pai-tasks` answers from what it holds.
 pub const WITHIN: Duration = crate::acts::ASK_LIMIT;
 
@@ -36,11 +39,12 @@ pub fn tool() -> Value {
             Harness is signed in, the computers and agents work can go to, which are on, and where \
             new work goes now. \
             \"usage_reports\": whether you send health and crash reports to Autonomous. \
-            \"settings\": your volume, your language, which voice you speak in, whether your camera is open, and whether \
+            \"settings\": your volume, your language, speaking pace, which voice you speak in, whether your camera is open, and whether \
             you may notice what people do and read their faces. \
+            \"visit_sharing\": whether the person asking lets you tell others they came by. Their own permission, read in private. \
             \"yourself\": which language model you think with, and which agent (Hermes, OpenClaw) does your longer jobs.",
         "parameters": {"type": "object", "properties": {"of": {"type": "string",
-                "enum": ([&OF[..], &[YOURSELF]].concat())}},
+                "enum": ([&OF[..], &[YOURSELF, VISITS]].concat())}},
             "required": ["of"]},
     }})
 }

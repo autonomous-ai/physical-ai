@@ -70,6 +70,8 @@ struct Lamp {
     engine: Engine,
     sequence: u64,
     state: Voice,
+    /// The body says where its joints are.
+    joints: bool,
 }
 
 impl Lamp {
@@ -81,6 +83,7 @@ impl Lamp {
         let mut lamp = Self {
             engine: Engine::new(catalogue, true, CLOCK).unwrap(),
             sequence: 0,
+            joints: true,
             state,
         };
         let stamp = lamp.stamp(0);
@@ -124,19 +127,21 @@ impl Lamp {
             held: false,
             ring: pai_msgs::RingTurn::default(),
         }));
-        let stamp = self.stamp(at);
-        self.send(Input::Joints {
-            stamp,
-            value: JointState {
-                name: ["base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"]
-                    .map(str::to_owned)
-                    .to_vec(),
-                position: vec![0.0; 5],
-                commanded: vec![],
-                velocity: vec![],
-                effort: vec![],
-            },
-        });
+        if self.joints {
+            let stamp = self.stamp(at);
+            self.send(Input::Joints {
+                stamp,
+                value: JointState {
+                    name: ["base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"]
+                        .map(str::to_owned)
+                        .to_vec(),
+                    position: vec![0.0; 5],
+                    commanded: vec![],
+                    velocity: vec![],
+                    effort: vec![],
+                },
+            });
+        }
         let stamp = self.stamp(at);
         self.send(Input::Room {
             stamp,
@@ -172,7 +177,10 @@ impl Lamp {
             let lifted = out.body.unwrap().offsets.head_pitch.abs();
             assert!(self.state != Voice::Resting || lifted < 1e-9, "{lifted}");
             let glance = self.engine.take_glance();
-            asked.extend(glance.map(|(heard, clip)| startle::ask(clip, heard, at)));
+            asked.extend(glance.map(|(heard, clip, head)| {
+                assert!(head, "it is free");
+                startle::ask(clip, heard, at)
+            }));
         }
         asked
     }
@@ -231,6 +239,22 @@ fn a_sound_while_the_lamp_thinks_gets_a_glance_as_a_person_would() {
     lamp.step(200_000);
     lamp.sound(300_000, true);
     assert_eq!(lamp.watch(300_000, 1_900_000).len(), 1);
+}
+
+/// The ring starts where the head can't: a body that says nothing, as one that is off.
+#[test]
+fn with_no_body_it_still_starts_at_a_sound_once() {
+    let mut lamp = Lamp::new(true, Voice::Resting);
+    lamp.joints = false;
+    lamp.step(1_000_000);
+    lamp.sound(1_000_000, true);
+    let starts: Vec<bool> = (1..=24)
+        .filter_map(|step| {
+            lamp.step(1_000_000 + step * 100_000);
+            lamp.engine.take_glance().map(|(_, _, head)| head)
+        })
+        .collect();
+    assert_eq!(starts, [false]);
 }
 
 #[test]

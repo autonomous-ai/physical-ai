@@ -148,7 +148,7 @@ fn door_and_voice(
         bus.publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), "voice")
             .unwrap(),
     ));
-    let state = super::super::standing(&bus, false, None).unwrap();
+    let state = super::super::standing(&bus, false, None, false).unwrap();
     {
         let (bus, state) = (bus.clone(), Arc::clone(&state));
         thread::spawn(move || {
@@ -268,6 +268,49 @@ fn the_minds_caused_words_are_said_and_end_with_one_outcome_naming_its_cause() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A line tells that it begins as its first word sounds, to its asker and on `act/progress`, as `pai-speak` does: a skill moves
+/// and lights then. One that is never begun tells none.
+#[test]
+fn a_line_tells_that_it_begins_and_one_never_begun_doesnt() {
+    let (dir, bus, mut skills) = door("begins");
+    let mut acts = bus
+        .subscribe_typed(ActProgress::TOPIC, "t", ActProgress::TYPE)
+        .unwrap();
+    let mut next = || -> ActProgress {
+        let told = acts.recv(Duration::from_secs(25)).unwrap().unwrap();
+        told.parse().unwrap()
+    };
+    let asked = minds_words("fits-1", minds_claim("skill", 25_000_000), 20_000_000);
+    first_goal(&mut skills, "skill-1", &asked).unwrap();
+    let began = next();
+    assert_eq!(began.status, pai_msgs::ActStatus::Started);
+    assert_eq!(
+        (
+            began.id.as_str(),
+            began.cause.as_deref(),
+            began.what.as_str()
+        ),
+        ("skill-1", Some("fits-1"), "say")
+    );
+    let told = skills.feedback(Duration::from_secs(5)).unwrap().unwrap();
+    assert_eq!(told.body["event"], "begun");
+    assert_eq!(told.body["at_us"], began.at_us);
+    let end = next();
+    assert_eq!(
+        (end.id.as_str(), end.status),
+        ("skill-1", pai_msgs::ActStatus::Done)
+    );
+    assert!(end.at_us >= began.at_us);
+    let late = minds_words("fits-2", minds_claim("skill", 10_000_000), 0);
+    first_goal(&mut skills, "skill-2", &late).unwrap();
+    let end = next();
+    assert_eq!(
+        (end.id.as_str(), end.status, end.began),
+        ("skill-2", pai_msgs::ActStatus::Stopped, false)
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// The mind's own line is never said over a person: it begins once nobody is heard, or not at all
 /// when its time to start is over by then. Its answer to a line doesn't wait for the room.
 #[test]
@@ -311,6 +354,48 @@ fn the_minds_own_line_waits_while_someone_talks() {
     ask("d-1-s3", 300_000, None);
     let expired = Some("expired".to_owned());
     assert_eq!(ended(), ("d-1-s3".into(), Went::Dropped, expired));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A skill's line is never said over somebody's, as the real voice has it; a warning is, at once (27 Dec).
+#[test]
+fn a_skills_line_waits_for_whoever_says_one() {
+    let (dir, bus, mut act) = door("skill-waits");
+    let mut heard = bus
+        .subscribe_typed(SaidLine::TOPIC, "t", SaidLine::TYPE)
+        .unwrap();
+    let mut turns = bus
+        .publisher_declared(HearingTurn::TOPIC, &HearingTurn::declaration(), "t")
+        .unwrap();
+    let mut turn = |state, words| {
+        let now = pai_bus::monotonic_us();
+        let turn = HearingTurn {
+            line: "l-1".into(),
+            state,
+            since_us: now,
+            request: None,
+            words,
+        };
+        turns.publish_json(now, &turn).unwrap();
+    };
+    // Said again for as long as they speak, as the real voice says it.
+    let line = json!({"skill": "stuffy-air", "text": "Stuffy.", "exact": true, "cause": "s-1",
+        "claim": minds_claim("skill", 25_000_000), "expires_in_ms": 25_000});
+    turn(TurnState::Speaking, None);
+    assert!(first_goal(&mut act, "s-1", &line).is_ok());
+    for _ in 0..10 {
+        turn(TurnState::Speaking, None);
+        assert!(heard.recv(Duration::from_millis(50)).unwrap().is_none());
+    }
+    let mut smoke = line.clone();
+    smoke["text"] = json!("Smoke.");
+    smoke[ActRequest::WARNS] = json!(true);
+    assert!(first_goal(&mut act, "s-2", &smoke).is_ok());
+    let said = heard.recv(Duration::from_secs(5)).unwrap().unwrap();
+    assert_eq!(said.parse::<SaidLine>().unwrap().text, "Smoke.");
+    // A cough or a noise in the end keeps back nothing.
+    turn(TurnState::Ended, Some(false));
+    assert!(heard.recv(Duration::from_secs(10)).unwrap().is_some());
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -428,7 +513,7 @@ fn the_minds_say_on_the_hosts_clock_is_taken_while_the_voice_speaks_on_a_scenes(
             .publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), "voice")
             .unwrap(),
     ));
-    let state = super::super::standing(&scene, false, None).unwrap();
+    let state = super::super::standing(&scene, false, None, false).unwrap();
     {
         let (asks, scene) = (Bus::new(dir.join("b")).unwrap(), scene.clone());
         thread::spawn(move || serve(&asks, &scene, lines, state, None));
@@ -509,11 +594,12 @@ fn a_line_spoken_over_is_told_once_theirs_is_over() {
     let publisher = bus.publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), "voice");
     let voices = Voices {
         lines: Arc::new(Mutex::new(publisher.unwrap())),
-        state: super::super::standing(&bus, false, None).unwrap(),
+        state: super::super::standing(&bus, false, None, false).unwrap(),
         bus: bus.clone(),
         phonon: None,
         talks: Arc::new(talk_topics(&bus).unwrap()),
         answer: Arc::default(),
+        begun: mpsc::channel().0,
     };
     let mut turns = bus
         .publisher_declared(HearingTurn::TOPIC, &HearingTurn::declaration(), "voice")
@@ -709,6 +795,155 @@ fn a_stop_ends_what_was_asked_before_it_and_had_not_begun() {
     let _ = std::fs::remove_dir_all(root);
 }
 
+/// Under a mute a talk ends as `pai-speak` ends it, though its asker takes it back in the same moment: `shut`, by the person who
+/// asked for less, begun or not. What is asked after it, or was on its way, never begins, and is theirs too. What rings on a sleeping lamp is said.
+#[test]
+fn a_mute_ends_a_talk_by_the_person_and_lets_none_begin() {
+    let (root, bus, mut mind, voice) = door_and_voice("muted");
+    let wait = Duration::from_secs(10);
+    let mut acts = pai_ipc::act_ends::ends(&bus, "test").unwrap();
+    let mut gate = bus
+        .publisher_declared(GateMaySay::TOPIC, &GateMaySay::declaration(), "gate")
+        .unwrap();
+    let mut says = |may: pai_msgs::MaySay, asked: bool| {
+        let now = bus.now().monotonic_us;
+        let ends_before_us = asked.then_some(now);
+        let may = GateMaySay {
+            may,
+            ends_before_us,
+        };
+        gate.publish_json(now, &may).unwrap();
+    };
+    let talk = |n: u32, text: &str, ended: Option<&str>| {
+        json!({"talk": format!("t-{n}"), "n": 1, "text": text, "ended": ended, "answers_line": format!("h-{n}"),
+            "cause": format!("d-{n}"), "claim": minds_claim("skill", 20_000_000)})
+    };
+    let mut end = || {
+        let told: RobotOutcome = acts.recv(wait).unwrap().unwrap().parse().unwrap();
+        (told.ask, told.outcome, told.why, told.by)
+    };
+    let shut = |ask: &str, went: Went, by: &str| {
+        (
+            ask.to_owned(),
+            went,
+            Some(SHUT.to_owned()),
+            Some(by.to_owned()),
+        )
+    };
+
+    // Its turn had come, and no word of it: the ten of `made-mutes`.
+    let goal = first_goal(&mut mind, "say-1", &talk(1, "Just a", None)).unwrap();
+    says(pai_msgs::MaySay::Nothing, true);
+    let _ = mind.cancel("say-1-back", &goal, wait);
+    assert_eq!(end(), shut("say-1", Went::Dropped, "person"));
+
+    let after = talk(2, "Hello.", Some("whole"));
+    mind.goal("say-2", &after, wait).unwrap().unwrap();
+    assert_eq!(end(), shut("say-2", Went::Dropped, PERSON));
+    // An act's words and its sound wait for no turn, and begin as little (Results on #13006).
+    let mut lines = bus
+        .subscribe_typed(SaidLine::TOPIC, "test", SaidLine::TYPE)
+        .unwrap();
+    for (id, what) in [
+        ("act-1", json!({"text": "Prr."})),
+        ("act-2", json!({"sound": "hm"})),
+    ] {
+        let mut body = json!({"act": true, "exact": true, "cause": "d-2", "claim": minds_claim("skill", 20_000_000)});
+        body.as_object_mut()
+            .unwrap()
+            .extend(what.as_object().unwrap().clone());
+        mind.goal(id, &body, wait).unwrap().unwrap();
+        assert_eq!(end(), shut(id, Went::Dropped, PERSON));
+    }
+    // In a fault nobody asked for quiet.
+    says(pai_msgs::MaySay::Nothing, false);
+    thread::sleep(Duration::from_millis(200));
+    let fault = talk(5, "Hello.", Some("whole"));
+    mind.goal("say-5", &fault, wait).unwrap().unwrap();
+    assert_eq!(end(), shut("say-5", Went::Dropped, "pai-gate"));
+    assert!(lines.recv(Duration::from_millis(100)).unwrap().is_none());
+
+    says(pai_msgs::MaySay::All, false);
+    thread::sleep(Duration::from_millis(200));
+    let long = "One two three four five six seven eight nine ten. ".repeat(8);
+    let story = talk(3, &long, Some("whole"));
+    mind.goal("say-3", &story, wait).unwrap().unwrap();
+    let begun = Instant::now();
+    while locked(&voice).now.state != pai_msgs::Voice::Speaking {
+        assert!(begun.elapsed() < wait, "never begun");
+        thread::sleep(Duration::from_millis(5));
+    }
+    says(pai_msgs::MaySay::Set, true);
+    assert_eq!(end(), shut("say-3", Went::Cut, "person"));
+
+    let rings = json!({"text": "Your tea timer is done.", "exact": true, "rings": true, "cause": "d-4",
+        "claim": minds_claim("skill", 20_000_000)});
+    mind.goal("say-4", &rings, wait).unwrap().unwrap();
+    let rang = end();
+    assert_eq!((rang.0.as_str(), rang.1), ("say-4", Went::Did));
+    let _ = std::fs::remove_dir_all(root);
+}
+
+/// Words the mind takes back for a stop, a hand's too, a "wait" or a newer line said to the lamp are ended by whoever said that, begun or
+/// not, as `pai-speak` ends them; for a line that was for somebody else it is the mind's own.
+#[test]
+fn words_taken_back_for_what_a_person_said_end_by_the_person() {
+    let (root, bus, mut mind, voice) = door_and_voice("taken");
+    let wait = Duration::from_secs(10);
+    let mut acts = pai_ipc::act_ends::ends(&bus, "test").unwrap();
+    let mut call = bus
+        .publisher_declared(CallVerdict::TOPIC, &CallVerdict::declaration(), "call")
+        .unwrap();
+    let mut gate = bus
+        .publisher_declared(ActRequest::TOPIC, &ActRequest::declaration(), "gate")
+        .unwrap();
+    let long = "One two three four five six seven eight nine ten. ".repeat(8);
+    for (n, (kind, open, settled, end)) in [
+        (Some("pause"), false, true, (INTERRUPTED, PERSON)),
+        (Some("stop"), false, false, (INTERRUPTED, PERSON)),
+        (Some("touch"), false, false, (INTERRUPTED, PERSON)),
+        (None, true, true, (INTERRUPTED, PERSON)),
+        (None, false, true, ("cancelled", "pai-mind")),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let id = format!("say-{n}");
+        let story = json!({"talk": format!("t-{n}"), "n": 1, "text": long, "ended": "whole", "answers_line": format!("h-{n}"),
+            "cause": format!("d-{n}"), "claim": minds_claim("skill", 20_000_000)});
+        let goal = first_goal(&mut mind, &id, &story).unwrap();
+        let begun = Instant::now();
+        while locked(&voice).now.state != pai_msgs::Voice::Speaking {
+            assert!(begun.elapsed() < wait, "never begun");
+            thread::sleep(Duration::from_millis(5));
+        }
+        let now = bus.now().monotonic_us;
+        let why = open.then_some("name");
+        let verdict = json!({"line": format!("l-{n}"), "called": {"open": open, "why": why}, "waited_ms": 0,
+            "at_us": now, "kind": kind, "settled": settled, "ended_us": settled.then_some(now)});
+        if kind == Some("touch") {
+            let stop = GateStop {
+                id: "touch-1".into(),
+                by: pai_msgs::StopBy::Touch,
+                at_us: now,
+                said_us: None,
+            };
+            gate.publish_json(now, &stop.asks()).unwrap();
+        } else {
+            call.publish_json(now, &verdict).unwrap();
+        }
+        let _ = mind.cancel(&format!("{id}-stop"), &goal, wait);
+        let told: RobotOutcome = acts.recv(wait).unwrap().unwrap().parse().unwrap();
+        assert_eq!((told.ask.as_str(), told.outcome), (id.as_str(), Went::Cut));
+        let said = (told.why.as_deref(), told.by.as_deref());
+        assert_eq!(said, (Some(end.0), Some(end.1)), "{kind:?} {open}");
+        while locked(&voice).now.state == pai_msgs::Voice::Speaking {
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+    let _ = std::fs::remove_dir_all(root);
+}
+
 /// An act's own sound (contract 0.256) is said now, or not at all: told in its words without the tags, left out
 /// while somebody talks, and over the moment it is cancelled.
 #[test]
@@ -749,7 +984,7 @@ fn an_acts_sound_is_said_now_or_not_at_all() {
 /// `no_text`, no hand ever heard its "hm" on the virtual lamp. It is no speech, and it can be cut.
 #[test]
 fn its_own_sound_is_made_and_is_no_speech() {
-    let (dir, bus, mut act) = door("own");
+    let (dir, bus, mut act, voice) = door_and_voice("own");
     let mut lines = bus
         .subscribe_typed(SaidLine::TOPIC, "t", SaidLine::TYPE)
         .unwrap();
@@ -766,6 +1001,11 @@ fn its_own_sound_is_made_and_is_no_speech() {
     first_goal(&mut act, "h1", &sound("hm")).unwrap();
     assert_eq!(end(), ("h1".into(), Went::Did));
     let breath = first_goal(&mut act, "h2", &sound("breath")).unwrap();
+    let asked = Instant::now();
+    while locked(&voice).saying.is_empty() {
+        assert!(asked.elapsed() < Duration::from_secs(1), "never begun");
+        thread::sleep(Duration::from_millis(2));
+    }
     act.cancel("stop", &breath, Duration::from_secs(3)).unwrap();
     assert_eq!(end(), ("h2".into(), Went::Cut));
     let other = first_goal(&mut act, "h3", &sound("moo"));

@@ -187,8 +187,9 @@ impl UnderWay {
 
     /// `voice/state`: what the voice does, and since when.
     pub fn voice_state(&mut self, state: &VoiceState, at_us: u64) {
-        if self.voice.map(|(voice, _)| voice) != Some(state.state) {
-            self.voice = Some((state.state, at_us));
+        let now = state.with_somebody();
+        if self.voice.map(|(voice, _)| voice) != Some(now) {
+            self.voice = Some((now, at_us));
         }
     }
 

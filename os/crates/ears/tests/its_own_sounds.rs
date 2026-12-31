@@ -75,6 +75,7 @@ fn a_sound_of_its_own_that_is_no_speech_is_not_the_rooms() {
             let word = GateSenses {
                 open: true,
                 why: None,
+                name: false,
             };
             gate.publish_json(now, &word).unwrap();
             let rests = serde_json::json!({ "state": Voice::Resting });

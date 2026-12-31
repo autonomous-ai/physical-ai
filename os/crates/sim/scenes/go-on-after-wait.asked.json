@@ -1,0 +1,7 @@
+{
+  "model": "lamp-asked",
+  "turns": [
+    {"first": "Do they also want to hear how one of those answers went on", "when": "Somebody says now: \"Hey Lamp, go on", "again": true, "first_ms": 200, "every_ms": 10, "say": "1"},
+    {"again": true, "first_ms": 200, "every_ms": 10, "say": "person"}
+  ]
+}

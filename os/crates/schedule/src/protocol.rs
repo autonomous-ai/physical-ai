@@ -168,6 +168,12 @@ pub enum Request {
     /// and nothing is set, cancelled or said by it. An older build refuses
     /// it as `bad_request`, and its late reminders were never kept.
     Noticed {},
+    /// The scheduled sound played without speech. A reminder still owes its words.
+    Rung {
+        guard: Guard,
+        id: u64,
+        delivery: u64,
+    },
     // Saved exactly in the delivery ledger: a new field needs a `delivery::SCHEMA`
     // bump, or an older build refuses the whole ledger instead of setting it aside.
     Ack {
@@ -192,6 +198,7 @@ impl Request {
             | Self::Skip { guard, .. }
             | Self::Snooze { guard, .. }
             | Self::Forget { guard, .. }
+            | Self::Rung { guard, .. }
             | Self::Ack { guard, .. } => Some(guard),
             _ => None,
         }
@@ -231,6 +238,7 @@ impl Request {
             Self::Snooze { .. } => "snooze",
             Self::Forget { .. } => "forget",
             Self::Noticed {} => "noticed",
+            Self::Rung { .. } => "rung",
             Self::Ack { .. } => "ack",
         }
     }

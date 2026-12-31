@@ -8,6 +8,8 @@
 //! device is closed again before the wait returns, so the next cycle's ring
 //! worker is the only writer.
 
+use crate::ring_face::Lit;
+use crate::ring_worker::CapEase;
 use pai_ring::{
     ChannelCeiling, FrameSink,
     asleep::{AsleepRing, PEAK},
@@ -15,7 +17,7 @@ use pai_ring::{
 use std::{
     io,
     sync::{
-        Arc,
+        Arc, Mutex,
         atomic::{AtomicBool, Ordering},
     },
     thread::JoinHandle,
@@ -42,6 +44,15 @@ const STEP: Duration = Duration::from_millis(10);
 pub const TAP_SHOWS: Duration = Duration::from_millis(1_000);
 /// Its fade in, and its fade out, each.
 pub const TAP_FADE: Duration = Duration::from_millis(250);
+
+/// How much light there may be now, asked at each frame of the person's light (`output/caps`: the night's limit), with
+/// the frame's time on the monotonic clock.
+pub type Limit = Box<dyn FnMut(u64) -> u16 + Send>;
+
+/// Nothing limits the light but its ceiling: this is the most a ceiling can be.
+pub fn unlimited() -> Limit {
+    Box::new(|_| 120)
+}
 
 /// Whether the switch is on in this process's environment.
 pub fn enabled_from_environment() -> bool {
@@ -95,6 +106,8 @@ pub struct Asleep {
     /// With the person's light ([`Self::light_with`]): set before stopping,
     /// the painter leaves its last frame on the ring ([`Self::release`]).
     leave: Option<Arc<AtomicBool>>,
+    /// With the person's light: that light, as it is now ([`Self::turns_to`]).
+    light: Option<Arc<Mutex<Lit>>>,
     thread: Option<JoinHandle<()>>,
     done: Option<std::sync::mpsc::Receiver<()>>,
     /// How long stopping waits for the painter: [`STOP_DEADLINE`].
@@ -148,12 +161,23 @@ impl Asleep {
     /// `ceiling` ([`Self::sleeping_with`]).
     #[cfg(target_os = "linux")]
     pub fn sleeping(ceiling: u16, light: Option<crate::ring_face::Lit>) -> Option<Self> {
+        Self::sleeping_within(ceiling, unlimited(), light)
+    }
+
+    /// [`Self::sleeping`], with the person's light no brighter than `limit` says at each frame. The asleep face is under
+    /// the lowest limit there is ([`PEAK`]).
+    #[cfg(target_os = "linux")]
+    pub fn sleeping_within(
+        ceiling: u16,
+        limit: Limit,
+        light: Option<crate::ring_face::Lit>,
+    ) -> Option<Self> {
         let ceiling = ChannelCeiling::new(ceiling).ok()?;
-        Some(Self::sleeping_with(
-            pai_ring::linux::open_asleep,
-            ceiling,
-            light,
-        ))
+        let open = pai_ring::linux::open_asleep;
+        Some(match light {
+            Some(lit) => Self::light_within(open, ceiling, limit, lit),
+            None => Self::start_with(open, ceiling),
+        })
     }
 
     /// What a hand's sleep shows, on whatever `open` gives: the person's
@@ -180,12 +204,29 @@ impl Asleep {
         S: FrameSink + 'static,
         F: FnOnce() -> io::Result<AsleepRing<S>> + Send + 'static,
     {
+        Self::light_within(open, ceiling, unlimited(), lit)
+    }
+
+    /// [`Self::light_with`], no brighter than `limit` says at each frame.
+    pub fn light_within<S, F>(
+        open: F,
+        ceiling: ChannelCeiling,
+        limit: Limit,
+        lit: crate::ring_face::Lit,
+    ) -> Self
+    where
+        S: FrameSink + 'static,
+        F: FnOnce() -> io::Result<AsleepRing<S>> + Send + 'static,
+    {
         let leave = Arc::new(AtomicBool::new(false));
         let leaving = leave.clone();
+        let light = Arc::new(Mutex::new(lit));
+        let shows = light.clone();
         let mut asleep = Self::spawn(STOP_DEADLINE, move |stop| {
-            paint_light(open, ceiling, lit, (stop, &leaving))
+            paint_light(open, ceiling, limit, &shows, (stop, &leaving))
         });
         asleep.leave = Some(leave);
+        asleep.light = Some(light);
         asleep
     }
 
@@ -237,10 +278,17 @@ impl Asleep {
         Self {
             stop,
             leave: None,
+            light: None,
             thread,
             done: Some(done),
             stop_deadline,
         }
+    }
+
+    /// The person set their light to `lit`: it goes over into that, as on a lamp awake. False if it shows no light of theirs.
+    pub fn turns_to(&self, lit: Lit) -> bool {
+        let light = self.light.as_ref().and_then(|light| light.lock().ok());
+        light.map(|mut light| *light = lit).is_some()
     }
 
     /// Whether its painting is over: a tap's ends by itself.
@@ -432,25 +480,33 @@ pub fn face_ceiling(ceiling: Option<u16>, persons_light_off: bool) -> Option<u16
 }
 
 /// The person's light drawn at once ([`light_pixels`]) until stopped, then
-/// black, or left on the ring when told to `leave` (a wake).
+/// black, or left on the ring when told to `leave` (a wake). It is as bright as it would be awake: under the lower of
+/// `ceiling` and `limit`, eased as there.
 fn paint_light<S: FrameSink>(
     open: impl FnOnce() -> io::Result<AsleepRing<S>>,
     ceiling: ChannelCeiling,
-    lit: crate::ring_face::Lit,
+    mut limit: Limit,
+    light: &Mutex<Lit>,
     (stop, leave): (&AtomicBool, &AtomicBool),
 ) -> io::Result<()> {
     let mut ring = open()?;
     let mut face = crate::ring_face::Face::new();
+    let mut lit = *light.lock().map_err(|_| io::ErrorKind::Other)?;
     face.light(lit);
+    let mut cap = CapEase::new(0);
     let began = Instant::now();
     while !stop.load(Ordering::SeqCst) {
-        let pixels = light_pixels(
-            &mut face,
-            lit,
-            began.elapsed(),
-            pai_ipc::monotonic_us(),
-            ceiling,
-        );
+        let now_us = pai_ipc::monotonic_us();
+        cap.toward(limit(now_us), now_us);
+        if let Ok(now) = light.lock().map(|light| *light)
+            && now != lit
+        {
+            lit = now;
+            face.light(lit);
+        }
+        let under = u16::from(ceiling.get()).min(cap.now(now_us));
+        let ceiling = ChannelCeiling::new(under).map_err(io::Error::other)?;
+        let pixels = light_pixels(&mut face, lit, began.elapsed(), now_us, ceiling);
         if let Err(error) = ring.show_light(&pixels, ceiling) {
             let _ = ring.shutdown();
             return Err(error);
@@ -906,7 +962,7 @@ mod tests {
     /// in the dip, a level lower.
     #[test]
     fn the_persons_light_is_drawn_at_its_colour_and_level() {
-        use crate::ring_face::{Face, Lit, Mood};
+        use crate::ring_face::{Face, Mood};
         let lit = Lit::of(true, "blue", 4).unwrap();
         let ceiling = ceiling(48);
         let (mut drawn, mut theirs) = (Face::new(), Face::new());
@@ -938,6 +994,41 @@ mod tests {
                 .iter()
                 .all(|pixel| pixel.blue >= pixel.red && pixel.blue >= pixel.green)
         );
+    }
+
+    /// The night's limit holds while the lamp sleeps, also one that comes, or goes, in the middle of it: their light is
+    /// then as their ring would show it awake under the lower of the two.
+    #[test]
+    fn the_persons_light_keeps_to_the_nights_limit_while_it_sleeps() {
+        use std::sync::atomic::AtomicU16;
+        let frames = Frames::default();
+        let sink = frames.clone();
+        let limit = Arc::new(AtomicU16::new(24));
+        let now = limit.clone();
+        let lit = Lit::of(true, "white", 5).unwrap();
+        let asleep = Asleep::light_within(
+            move || AsleepRing::new(sink),
+            ceiling(48),
+            Box::new(move |_| now.load(Ordering::SeqCst)),
+            lit,
+        );
+        // Its dip is over, or a new limit eased in, some frames after `from`.
+        let peaks = |from: usize| -> Vec<u8> {
+            painted_until(&frames, |drawn| drawn.len() > from + 16);
+            let drawn = frames.0.lock().unwrap();
+            drawn.iter().skip(from).map(EncodedFrame::peak).collect()
+        };
+        let first = peaks(0);
+        assert!(first.iter().all(|peak| *peak <= 24), "{first:?}");
+        assert!(first.iter().any(|peak| *peak > 12), "it is lit: {first:?}");
+        for (most, over) in [(12, 0), (48, 12)] {
+            limit.store(most, Ordering::SeqCst);
+            let from = frames.0.lock().unwrap().len();
+            let eased = peaks(from).split_off(8);
+            let kept = |peak: &u8| (over + 1..=most).contains(&u16::from(*peak));
+            assert!(eased.iter().all(kept), "{most}: {eased:?}");
+        }
+        asleep.stop();
     }
 
     /// #1362: the person's light is read from what the ring's light said,

@@ -13652,6 +13652,7 @@ mod tests {
             Some(&pai_msgs::GateSenses {
                 open: true,
                 why: None,
+                name: false,
             }),
             2_000,
         );

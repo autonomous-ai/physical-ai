@@ -521,7 +521,8 @@ impl Lamp {
                     load += self.uneven * wave / 2.0;
                 }
                 let capped = |load: f32| self.load_cap.map_or(load, |cap| load.min(cap)).max(0.0);
-                // On its way down the head's weight does the motor's work. A hand is felt either way.
+                // On its way down the head's weight does the motor's work, until it goes quicker than that turns it
+                // (28 Dec: 28 at 100 counts a second, 196 at 650, 292 at most). A hand is felt either way.
                 let lowered = index == PITCH && wanted > servo.position;
                 // Held from below it, the motor pushes against the hand, not the weight.
                 let held = self.held_below.filter(|_| {
@@ -530,7 +531,7 @@ impl Lamp {
                 });
                 servo.load = match (lowered, held) {
                     (true, Some(pushes)) => pushes,
-                    (true, None) => capped(rest + pressed),
+                    (true, None) => capped(rest.max(load - rest) + pressed),
                     (false, _) => capped(load + pressed),
                 } as u16;
             }
@@ -2415,6 +2416,8 @@ fn spoken_to_it_stands_up_and_left_alone_it_folds_down_again() {
     lamp.overload_clears = 1;
     let news = spoken_to(&clock.time);
     let up = standing(100, 5);
+    use pai_msgs::StandMotion;
+    let mut phases = Vec::new();
     let mut highest = 0.0f32;
     let report = run_standing(
         &mut lamp,
@@ -2423,13 +2426,29 @@ fn spoken_to_it_stands_up_and_left_alone_it_folds_down_again() {
         Some(HOME),
         Some(up),
         news,
-        |glimpse| highest = highest.max(glimpse.stand),
+        |glimpse| {
+            highest = highest.max(glimpse.stand);
+            if let Some(motion) = glimpse.stand_motion
+                && phases.last() != Some(&motion)
+            {
+                phases.push(motion);
+            }
+        },
     );
     assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
     assert_eq!(report.standing, Some(up));
     assert_eq!(report.standing_refused, None);
     assert!(report.stood && report.retreats.is_empty());
     assert_eq!(highest, 1.0);
+    assert!(
+        phases.windows(3).any(|steps| steps
+            == [
+                StandMotion::Rising,
+                StandMotion::Still,
+                StandMotion::Folding
+            ]),
+        "{phases:?}"
+    );
 
     // The elbow's old flag: torque written once, to it alone, and it is
     // gone. Then the slow profile on all five.
@@ -5229,14 +5248,14 @@ fn breathing_run(
     (report, seen)
 }
 
-/// The same, its height asked over time, asked for a `shift` once, at `shift` seconds; and whether it
-/// sat in a posture of its own at each step.
+/// The same, its height asked over time, asked once for a move (a `shift`, a `stand`) at its second; and
+/// whether it sat in a posture of its own at each step.
 fn shifting_run(
     told: impl Fn(Duration) -> Breathing + 'static,
     seconds: u64,
     found_up: bool,
     share: impl Fn(Duration) -> Option<f32> + 'static,
-    shift: Option<u64>,
+    asks: Option<(&'static Clip, u64)>,
 ) -> (BodyReport, At<u16>, At<bool>) {
     let (mut lamp, mut clock) = folded(Duration::from_secs(seconds));
     lamp.arm_moves = true;
@@ -5264,7 +5283,7 @@ fn shifting_run(
     let told = Rc::new(told);
     let (mood_at, asked_at) = (clock.time.clone(), clock.time.clone());
     let (mood_told, seen_at) = (told.clone(), clock.time.clone());
-    let mut shift = shift.map(Duration::from_secs);
+    let mut asks = asks.map(|(clip, at)| (clip, Duration::from_secs(at)));
     let mut sits = Vec::new();
     let mut seen = Vec::new();
     let report = run_alive(
@@ -5279,9 +5298,9 @@ fn shifting_run(
         move || Some((mood_told(mood_at.get()).0, 60)),
         move || {
             let (_, breath, held) = told(asked_at.get());
-            let shifts = shift.take_if(|at| *at <= asked_at.get()).is_some();
+            let asks = asks.take_if(|(_, at)| *at <= asked_at.get());
             Asked {
-                gesture: shifts.then_some(&crate::clips::SHIFT),
+                gesture: asks.map(|(clip, _)| clip),
                 still: false,
                 paused: false,
                 seen: None,
@@ -5506,7 +5525,8 @@ fn a_shift_asked_for_gives_the_lamp_another_posture_which_it_keeps() {
         })
     };
     let quiet = move |_| (Mood::Resting, calm(), false);
-    let (report, seen, sits) = shifting_run(quiet, 110, true, |_| None, Some(40));
+    let (report, seen, sits) =
+        shifting_run(quiet, 110, true, |_| None, Some((&crate::clips::SHIFT, 40)));
     assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
     assert_eq!(report.stalls, [0; 5], "{report:?}");
     let (before, after) = (arm_between(&seen, 18, 38), arm_between(&seen, 55, 75));
@@ -5533,7 +5553,8 @@ fn a_shift_asked_for_gives_the_lamp_another_posture_which_it_keeps() {
         };
         (mood, calm(), false)
     };
-    let (report, seen, _) = shifting_run(talk, 110, true, |_| None, Some(45));
+    let (report, seen, _) =
+        shifting_run(talk, 110, true, |_| None, Some((&crate::clips::SHIFT, 45)));
     assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
     let (lowest, highest) = arm_between(&seen, 44, 59);
     assert!(
@@ -5543,12 +5564,44 @@ fn a_shift_asked_for_gives_the_lamp_another_posture_which_it_keeps() {
     let (before, after) = (arm_between(&seen, 18, 38), arm_between(&seen, 80, 100));
     assert!(!same(before, after), "it forgot the shift: {before:?}");
 
-    let (_, seen, sits) = shifting_run(quiet, 60, false, |_| None, Some(30));
+    let (_, seen, sits) =
+        shifting_run(quiet, 60, false, |_| None, Some((&crate::clips::SHIFT, 30)));
     let (lowest, highest) = arm_between(&seen, 20, 59);
     assert_eq!(lowest, highest, "folded, it stood up for a shift");
     assert!(
         sits.iter().all(|(_, sits)| !*sits),
         "folded, it said it sits so"
+    );
+}
+
+/// Asked to stand up tall by somebody, a lamp that sat low stands tall and stays so, breathing. It rose
+/// and sank again by itself (ten plays on the virtual lamp, #13006): 100%, then 56 to 88.
+#[test]
+fn asked_to_stand_up_tall_it_stays_tall() {
+    let quiet = |_| {
+        let calm = breathes(None).map(|asked| crate::breath::Asked {
+            rest: Some(0.0),
+            ..asked
+        });
+        (Mood::Resting, calm, false)
+    };
+    // From its seat at its full height, and from the height it was asked to sit at.
+    let up = |_: Duration| Some(1.0);
+    let from_low = |at: Duration| Some(if at.as_secs() < 40 { 0.6 } else { 1.0 });
+    let stand = Some((&crate::clips::STAND, 40));
+    let (report, seen, _) = shifting_run(quiet, 110, true, up, stand);
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    let (before, after) = (arm_between(&seen, 18, 38), arm_between(&seen, 55, 105));
+    assert!(
+        after.0 >= before.0 + 60 && after.1 >= before.1 + 60,
+        "it sank again: {before:?}, then {after:?}"
+    );
+    let (report, seen, _) = shifting_run(quiet, 110, true, from_low, stand);
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    let risen = arm_between(&seen, 55, 105);
+    assert!(
+        risen.0.abs_diff(after.0) <= 3 && risen.1.abs_diff(after.1) <= 3,
+        "from low it stands elsewhere: {risen:?}, not {after:?}"
     );
 }
 
@@ -12472,7 +12525,7 @@ fn what_its_own_motion_costs_goes_by_the_real_time_and_toward_the_goal() {
     // Reads `step` ms apart, the oldest first.
     let left = |goal: u16, step: u64, at: [u16; 5]| {
         let reads = std::array::from_fn(|back| (ms(100 + step * (4 - back as u64)), at[4 - back]));
-        left_over(300, goal, &reads, 0.01, true)
+        left_over(300, goal, &reads, 0.01, 0)
     };
     let steady = [2_000, 2_012, 2_024, 2_036, 2_048];
     assert_eq!(left(2_200, 20, steady), 150);
@@ -12487,6 +12540,43 @@ fn what_its_own_motion_costs_goes_by_the_real_time_and_toward_the_goal() {
     // A hand that turned it away and stops is not the joint getting faster toward its goal.
     let away = [2_048, 2_036, 2_024, 2_024, 2_024];
     assert_eq!(left(2_200, 20, away), 300);
+}
+
+/// The head's pitch on its way down in quick moves, nobody near, as the trial lamp read it on 28 December (#13006: speed and
+/// gain a second in counts, load). It carried 80 at rest. That was a hand at 06:23:40: over the bound, 240, for six reads.
+#[test]
+fn a_quick_nod_down_is_driven_by_the_motor_and_is_no_hand() {
+    let left = |speed: f32, gain: f32, load: u16, helps: u16| {
+        // The speed over the last two steps, and before that as much slower as it gained.
+        let (now, before) = (speed * 0.04, (speed - gain * 0.04).max(0.0) * 0.04);
+        let at = |back: usize| match back {
+            0..=2 => 1_900.0 - now * back as f32 / 2.0,
+            _ => 1_900.0 - now - before * (back - 2) as f32 / 2.0,
+        };
+        let reads = std::array::from_fn(|back| {
+            (
+                Duration::from_millis(200 - 20 * back as u64),
+                at(back).round() as u16,
+            )
+        });
+        left_over(load, 2_100, &reads, STARTING_COST[0], helps)
+    };
+    let quick = [
+        (450.0, 2_500.0, 244),
+        (725.0, 3_438.0, 292),
+        (850.0, 1_563.0, 272),
+        (763.0, 2_500.0, 252),
+        (825.0, 2_344.0, 260),
+    ];
+    for (speed, gain, load) in quick {
+        let went = left(speed, gain, load, 80);
+        assert!(went < 200, "{speed}: {went} of {load}");
+    }
+    // Slow, its weight does it all, and nothing is taken off. Nor where nobody knows its weight.
+    assert_eq!(left(200.0, 0.0, 180, 80), 180);
+    assert!(left(850.0, 1_563.0, 272, u16::MAX) >= 240);
+    // Stopped by a hand, it turns no more, and all of it is left.
+    assert_eq!(left(0.0, 0.0, 272, 80), 272);
 }
 
 /// lamp-06c1's head on 2026-10-23: resting, nobody at the lamp, it pushed
@@ -33532,7 +33622,7 @@ fn shipped_moves() -> Vec<&'static Clip> {
 #[test]
 fn under_body_v2_no_gesture_or_shipped_move_lowers_the_arm_past_its_support() {
     let shipped = shipped_moves();
-    assert!(shipped.len() >= 6, "{}", shipped.len());
+    assert!(shipped.len() >= 5, "{}", shipped.len());
     let clips = crate::clips::ALL
         .into_iter()
         .chain(crate::idle::MOVES)
@@ -33885,6 +33975,90 @@ fn a_moves_pitch_past_the_servos_window_does_not_end_the_body() {
             asked <= most - 20,
             "past the window: {asked} over {}",
             most - 20
+        );
+    }
+}
+
+/// A move is drawn on a standing lamp. Begun in its seat, `laugh` threw it 22 mm back, cut there, where it is drawn to 16: it was
+/// over before the lamp had come out of its posture (a lamp, 27 Dec). It leans back as far as it is drawn, or as it sits.
+#[test]
+fn a_move_begun_in_its_seat_leans_back_no_further_than_drawn() {
+    let ms = Duration::from_millis;
+    let up = [1_772, 2_047, 2_044, 2_641, 2_579];
+    let play = |clip: &'static Clip, sits: bool| {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(40));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let (asked_at, seen_at) = (clock.time.clone(), clock.time.clone());
+        let mood_at = clock.time.clone();
+        let (mut fates, mut seat, mut back) = (Vec::new(), 0u16, f64::MIN);
+        let (mut quickest, mut before) = (0u16, None::<[u16; 2]>);
+        let report = run_alive(
+            &mut lamp,
+            &mut clock,
+            Limits {
+                rest_glance: true,
+                ..gesture_limits()
+            },
+            Some(HOME),
+            Some(Standing::new([2_050, 2_047], up, 100, 6, 60, [950, 950]).unwrap()),
+            None,
+            // Woken, it stands up; then it has the time to settle into its seat.
+            move || {
+                let woken = mood_at.get() < ms(8_000);
+                Some((if woken { Mood::Reading } else { Mood::Resting }, 60))
+            },
+            move || Asked {
+                gesture: (asked_at.get() >= ms(26_000) && asked_at.get() < ms(26_020))
+                    .then_some(clip),
+                breath: breathes(None)
+                    .filter(|_| sits)
+                    .map(|asked| crate::breath::Asked {
+                        rest: Some(0.0),
+                        ..asked
+                    }),
+                ..Asked::default()
+            },
+            |glimpse| {
+                fates.extend(glimpse.gesture_fates.iter().map(|fate| fate.1));
+                let ([pitch, roll, yaw], arm) = (glimpse.goals, glimpse.arm_goals);
+                if seen_at.get() < ms(26_000) {
+                    seat = up[3].saturating_sub(arm[0]);
+                } else if seen_at.get() < ms(28_000) {
+                    let at = [yaw, arm[0], arm[1], roll, pitch].map(f32::from);
+                    back = back.max(crate::cog::lean_back_mm(at));
+                    let was = before.replace(arm).unwrap_or(arm);
+                    let moved = (0..2).map(|joint| arm[joint].abs_diff(was[joint]));
+                    quickest = moved.fold(quickest, u16::max);
+                }
+            },
+        );
+        assert!(
+            fates.contains(&"taken: it plays"),
+            "{}: {fates:?}",
+            clip.name
+        );
+        assert_eq!(report.tipping.refused, 0, "{}", clip.name);
+        (seat, back, quickest)
+    };
+    for name in ["laugh", "shock", "goodbye"] {
+        let clip = crate::v1_moves::played(name, None).unwrap();
+        let (stood, drawn, its_own) = play(clip, false);
+        let (sat, back, quickest) = play(clip, true);
+        eprintln!(
+            "{name}: drawn {drawn:.1} mm back, from {sat} counts down {back:.1} mm, {its_own} and {quickest} counts a step"
+        );
+        assert!(
+            stood < 5 && sat > 40,
+            "{name}: it sits {stood} and {sat} down"
+        );
+        // As it sits it may lean further back than a move that hardly leans at all.
+        let seat = [2_047, 2_047, 2_044, up[3] - sat, up[4] - sat].map(f32::from);
+        let most = drawn.max(crate::cog::lean_back_mm(seat) + 2.0);
+        assert!(back <= most + 0.5, "{name}: {back:.1} mm for {drawn:.1}");
+        assert!(
+            quickest <= its_own + 6,
+            "{name}: {quickest} counts a step for {its_own}"
         );
     }
 }

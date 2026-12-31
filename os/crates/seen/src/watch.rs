@@ -146,6 +146,7 @@ mod tests {
         GateSenses {
             open,
             why: (!open).then(|| "slide".into()),
+            name: false,
         }
     }
 
@@ -289,6 +290,7 @@ mod tests {
         let bad = GateSenses {
             open: false,
             why: None,
+            name: false,
         };
         readings.privacy(&bad, S);
         assert_eq!(

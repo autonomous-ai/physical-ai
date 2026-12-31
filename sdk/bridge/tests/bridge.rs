@@ -734,8 +734,8 @@ impl Drop for RealWorld {
 async fn all_a_program_gets(line: Value, answers: bool, real: bool) -> Vec<(String, Value)> {
     use pai_msgs::{
         ActNow, ActProgress, ActRequest, ActTurn, AppCall, AppCalled, GateHold, HearingLine,
-        HearingTurn, MindDecision, MindTurn, SaidLine, SpeakerPlay, SpeakerPlayed, Speech,
-        VoiceNow, VoicePhrase, VoiceState, WorldEvent, WorldState,
+        HearingTurn, MindDecision, SaidLine, SpeakerPlay, SpeakerPlayed, Speech, VoiceNow,
+        VoicePhrase, VoiceState, WorldEvent, WorldState,
     };
     let lamp = Lamp::start(|_, _| {}).await;
     let mut parts = std::collections::BTreeMap::new();
@@ -761,7 +761,6 @@ async fn all_a_program_gets(line: Value, answers: bool, real: bool) -> Vec<(Stri
         (VoiceState::TOPIC, VoiceState::declaration(), "speak"),
         (SaidLine::TOPIC, SaidLine::declaration(), "speak"),
         (SpeakerPlayed::TOPIC, SpeakerPlayed::declaration(), "sound"),
-        (MindTurn::TOPIC, MindTurn::declaration(), "mind"),
         (MindDecision::TOPIC, MindDecision::declaration(), "mind"),
         (ActRequest::TOPIC, ActRequest::declaration(), "mind"),
         (ActTurn::TOPIC, ActTurn::declaration(), "act"),
@@ -834,10 +833,9 @@ async fn all_a_program_gets(line: Value, answers: bool, real: bool) -> Vec<(Stri
             VoiceNow::TOPIC,
             json!({"answers": "l1", "owed": true, "at_us": 4}),
         );
-        let turn = json!({"id": "t1", "at_us": 4, "began_us": 4, "lines": [{"line": "l1"}]});
-        say(MindTurn::TOPIC, turn);
-        // The talk is asked in private: its turn is the first that names it.
-        let given = |id: &str, kind: &str| json!({"id": id, "cause": "t1", "from": "talk", "kind": kind, "turn": "given", "at_us": 5});
+        // The talk is asked in private: its turn is the first that names it, and says whose it is. The decision comes
+        // only at the end.
+        let given = |id: &str, kind: &str| json!({"id": id, "cause": "t1", "of": "l1", "from": "talk", "kind": kind, "turn": "given", "at_us": 5});
         say(ActTurn::TOPIC, given("t1-0", "talk"));
         let nod = json!({"id": "t1-1", "at_us": 5, "cause": "t1", "asked_by": "l1", "from": "talk",
             "action": {"kind": "body", "what": "nod"}});
@@ -1000,10 +998,16 @@ async fn a_line_of_care_is_told_as_one_with_no_words_on_every_topic() {
     let mut client = Client::connect(&lamp).await;
     client.subscribe(1, pai_msgs::VoiceState::TOPIC).await;
     tokio::time::sleep(Duration::from_millis(300)).await;
-    let answer = json!({"state": "speaking"});
-    for said in [&answer, &json!({"state": "speaking", "remark": true})] {
-        speaks.publish_json(pai_bus::monotonic_us(), said).unwrap();
-        assert_eq!(client.data(1).await, answer);
+    for (state, holds) in [("speaking", false), ("listening", true), ("thinking", true)] {
+        for remark in [false, true] {
+            let said = pai_msgs::VoiceState {
+                state: serde_json::from_value(json!(state)).unwrap(),
+                remark,
+                holds,
+            };
+            speaks.publish_json(pai_bus::monotonic_us(), &said).unwrap();
+            assert_eq!(client.data(1).await, json!({"state": state}));
+        }
     }
     // An ordinary line's are all told.
     let told = all_a_program_gets(json!({"words": "what is the time"}), true, false).await;
@@ -3100,6 +3104,36 @@ async fn a_topic_that_is_not_offered_says_so() {
     }
     came.sort_by_key(|(subscription, _)| *subscription);
     assert_eq!(came, [(3, json!("robot/health")), (4, json!("my/state"))]);
+}
+
+/// The room of a sleeping lamp, for its name alone (contract 0.521): a released program that asks for it by name is told what to
+/// read, gets none of it, and is no second listener there, which would keep the lamp from hearing its name.
+#[tokio::test]
+async fn whoever_asks_for_a_sleeping_lamps_room_is_told_so_and_does_not_listen_there() {
+    let topic = pai_msgs::Audio::SLEEP_TOPIC;
+    let lamp = Lamp::start(|_, _| {}).await;
+    let mut room = lamp
+        .bus
+        .publisher_declared(topic, &pai_msgs::Audio::declaration(), "sound")
+        .unwrap();
+    let mut client = Client::connect(&lamp).await;
+    client.subscribe(1, topic).await;
+    let said = status(&mut client).await;
+    assert!(said.contains("read name/heard"), "{said}");
+    for _ in 0..20 {
+        room.publish_json(1, &json!({"of": "the room"})).unwrap();
+        match tokio::time::timeout(Duration::from_millis(20), client.next()).await {
+            Ok(Event::Data { .. }) => panic!("some of it came"),
+            _ => assert!(
+                !lamp
+                    .bus
+                    .subscribers(topic)
+                    .unwrap()
+                    .iter()
+                    .any(|one| one.listening)
+            ),
+        }
+    }
 }
 
 /// A topic released programs know that nothing on the lamp says: it is listed still, and whoever asks

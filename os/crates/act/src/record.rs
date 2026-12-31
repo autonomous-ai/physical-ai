@@ -103,7 +103,7 @@ impl Record {
                 "light": request["light"], "pattern": request["pattern"],
                 "drawn": !request["pixels"].is_null(), "source": request["claim"]["source"],
                 "priority": request["claim"]["priority"], "cause": request["cause"],
-                "ask": request["id"],
+                "ask": request["id"], "chosen": show["chosen"],
             })
         });
         let shown = json!({"person": show["person"], "person_at_ms": show["person_at_ms"],

@@ -196,7 +196,8 @@ async fn whole_answer(
     use pai_mind::model::{Ask, Model, Piece};
     let mut pieces = chat.ask(Ask {
         messages,
-        tools: Vec::new(),
+        what: "a list to learn from",
+        ..Ask::default()
     });
     let mut text = String::new();
     let whole = tokio::time::timeout(LIST_WITHIN, async {
@@ -326,9 +327,10 @@ fn learning(root: PathBuf, config: PathBuf, between: Arc<BetweenTalks>, stop: Ar
             Ok(Some(made)) => {
                 said = None;
                 eprintln!(
-                    "pai-learn: the list: {} entries, from {} lines in {} ms",
+                    "pai-learn: the list: {} entries, from {} lines ({} passed over) in {} ms",
                     made.entries,
                     made.lines,
+                    made.passed,
                     started.elapsed().as_millis()
                 );
             }

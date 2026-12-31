@@ -71,7 +71,7 @@ pub fn ends_answer(stop: &GateStop, line: Option<&str>, began_us: Option<u64>) -
 /// `call/verdict` and `gate/hold`, read for a pause, a person's stop on `act/request`, and
 /// whether `pai-act` is there.
 pub struct PauseIn {
-    act: pai_body::act_in::ActIn,
+    act: pai_ipc::act_in::ActIn,
     verdicts: pai_bus::Subscriber,
     stops: pai_bus::Subscriber,
     hold: pai_bus::Subscriber,
@@ -118,7 +118,7 @@ impl PauseIn {
         #[cfg(not(all(target_os = "linux", not(test))))]
         let hold = bus.subscribe_typed(GateHold::TOPIC, SUBSCRIBER, GateHold::TYPE)?;
         Ok(Self {
-            act: pai_body::act_in::ActIn::on(bus, None),
+            act: pai_ipc::act_in::ActIn::on(bus, None),
             verdicts,
             stops,
             hold,

@@ -2,19 +2,17 @@
 //! each message is taken, and what a source gone means for the states that
 //! only it says.
 use crate::World;
-use crate::contract::{
-    BodyPosture, FocusSeen, GateHold, HearingTurn, Impulses, LineSeen, MindDecision,
-};
+use crate::contract::{BodyPosture, FocusSeen, GateHold, HearingTurn, LineSeen, MindDecision};
 use pai_bus::{Message, Notice, Subscriber, monotonic_us};
 use pai_msgs::{
     AccountState, ActProgress, ActRequest, ActTurn, AirState, Bodies, BodyGesture, BodyMotors,
-    BodyNow, CallVerdict, ConsentState, ControlGesture, ControlsState, ExpressionState, EyesLight,
-    Faces, FacesAged, GateSenses, GateStop, Hand, HeadPet, Health, HearingLine, HumanDoing,
-    HumanDoingMore, HumanDoingNow, HumanFamiliar, HumanGesture, HumanPosture, Light, LightShow,
-    MemoryForgot, MemoryForgotOne, MindState, NameHeard, RoomActivity, RoomPresence, SaidLine,
-    ScheduleDue, ScheduleNext, SetupMeeting, SetupZone, SoundClasses, SpeakerPlayed, StoodUp,
-    StopHeard, SuddenSound, TalkState, TaskSignIn, TaskStatus, TasksProgress, TouchEvent,
-    TouchState, VoiceMute, VoiceNow, VoicePlayout, VoiceState,
+    BodyNow, CallOpen, CallVerdict, ConsentState, ControlGesture, ControlsState, ExpressionState,
+    EyesLight, Faces, FacesAged, GateSenses, GateStop, Hand, HeadPet, Health, HearingLine,
+    HumanDoing, HumanDoingMore, HumanDoingNow, HumanFamiliar, HumanGesture, HumanPosture, Light,
+    LightShow, LightSign, MemoryForgot, MemoryForgotOne, MindState, NameHeard, RoomActivity,
+    RoomPresence, SaidLine, ScheduleDue, ScheduleNext, SetupMeeting, SetupZone, SoundClasses,
+    SpeakerPlayed, StoodUp, StopHeard, SuddenSound, TalkState, TaskSignIn, TaskStatus,
+    TasksProgress, TouchEvent, TouchState, VoiceMute, VoiceNow, VoicePlayout, VoiceState,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -82,6 +80,8 @@ pub enum Input {
     HearingLine,
     /// Brain v3: `call/verdict`, whether a line was for the lamp.
     Verdict,
+    /// Brain v3: `call/open`, whether a line begun now needs no name.
+    CallOpen,
     /// `memory/forgot` and `memory/forgot_one`: what was said before goes.
     Forgot,
     ForgotOne,
@@ -96,8 +96,6 @@ pub enum Input {
     Mood,
     /// Brain v3: `robot/health`.
     Health,
-    /// Brain v3: `skills/impulses`, what the lamp waits on.
-    Impulses,
     /// Brain v3: `gate/hold`.
     GateHold,
     /// A person's stop, as `pai-gate` asks it on `act/request`.
@@ -117,6 +115,10 @@ pub enum Input {
     Zone,
     /// `setup/meeting`: what a new lamp has met.
     Meeting,
+    /// Progress through microphone input, with no audio or words.
+    HearingHeard,
+    /// The updater's own report of its current round.
+    UpdateStatus,
     /// `schedule/next`: the timers and reminders still to come.
     Next,
     /// `tasks/progress`: the work started, how each piece stands and who asked for it.
@@ -150,12 +152,14 @@ pub enum Input {
     LightShow,
     /// Brain v3: `light/drawn`, what the ring drew.
     LightDrawn,
+    /// The sign the ring shows over it (contract 0.487).
+    LightSign,
     /// Brain v3: `light/state`, the person's own light as the ring keeps it.
     LightState,
 }
 
 impl Input {
-    pub const ALL: [Input; 64] = [
+    pub const ALL: [Input; 67] = [
         Input::Faces,
         Input::Bodies,
         Input::Familiar,
@@ -187,6 +191,7 @@ impl Input {
         Input::HearingTurn,
         Input::HearingLine,
         Input::Verdict,
+        Input::CallOpen,
         Input::Forgot,
         Input::ForgotOne,
         // An act's turn before its pieces' ends: with both waiting, a look reads one after the other.
@@ -195,7 +200,6 @@ impl Input {
         Input::Decision,
         Input::Mood,
         Input::Health,
-        Input::Impulses,
         Input::GateHold,
         Input::Stop,
         Input::Focus,
@@ -205,6 +209,8 @@ impl Input {
         Input::HowTheySit,
         Input::Zone,
         Input::Meeting,
+        Input::HearingHeard,
+        Input::UpdateStatus,
         Input::Next,
         Input::Work,
         Input::SignIn,
@@ -220,6 +226,7 @@ impl Input {
         Input::EyesLight,
         Input::LightShow,
         Input::LightDrawn,
+        Input::LightSign,
         Input::LightState,
     ];
 
@@ -234,6 +241,7 @@ impl Input {
             Input::LightShow if cfg!(target_os = "linux") => Some(LIGHT_SHOWN_BY),
             // One that says stop stops every motor: `pai-gate` takes it from here.
             Input::Verdict if cfg!(target_os = "linux") => Some(CallVerdict::WRITERS),
+            Input::CallOpen if cfg!(target_os = "linux") => Some(CallOpen::WRITERS),
             Input::BodyNow if cfg!(target_os = "linux") => Some(BodyNow::WRITERS),
             Input::Turns if cfg!(target_os = "linux") => Some(ActTurn::WRITERS),
             Input::Progress if cfg!(target_os = "linux") => Some(ActProgress::WRITERS),
@@ -265,10 +273,10 @@ impl Input {
             Input::Progress => (ActProgress::TOPIC, ActProgress::TYPE),
             Input::Decision => return (MindDecision::TOPIC, None),
             Input::Focus => return (FocusSeen::TOPIC, None),
-            Input::Impulses => return (Impulses::TOPIC, None),
             Input::GateHold => return (GateHold::TOPIC, None),
             Input::Stop => (ActRequest::TOPIC, ActRequest::TYPE),
             Input::Verdict => (CallVerdict::TOPIC, CallVerdict::TYPE),
+            Input::CallOpen => (CallOpen::TOPIC, CallOpen::TYPE),
             Input::Forgot => (MemoryForgot::TOPIC, MemoryForgot::TYPE),
             Input::ForgotOne => (MemoryForgotOne::TOPIC, MemoryForgotOne::TYPE),
             Input::Mood => (ExpressionState::TOPIC, ExpressionState::TYPE),
@@ -278,6 +286,8 @@ impl Input {
             Input::HowTheySit => (HumanPosture::TOPIC, HumanPosture::TYPE),
             Input::Zone => (SetupZone::TOPIC, SetupZone::TYPE),
             Input::Meeting => (SetupMeeting::TOPIC, SetupMeeting::TYPE),
+            Input::HearingHeard => (pai_msgs::HearingHeard::TOPIC, pai_msgs::HearingHeard::TYPE),
+            Input::UpdateStatus => (pai_msgs::UpdateStatus::TOPIC, pai_msgs::UpdateStatus::TYPE),
             Input::Next => (ScheduleNext::TOPIC, ScheduleNext::TYPE),
             Input::Work => (TasksProgress::TOPIC, TasksProgress::TYPE),
             Input::SignIn => (TaskSignIn::TOPIC, TaskSignIn::TYPE),
@@ -293,6 +303,7 @@ impl Input {
             Input::EyesLight => (EyesLight::TOPIC, EyesLight::TYPE),
             Input::LightShow => (LightShow::TOPIC, LightShow::TYPE),
             Input::LightDrawn => (LIGHT_DRAWN, Light::TYPE),
+            Input::LightSign => (LightSign::TOPIC, LightSign::TYPE),
             Input::LightState => (Light::TOPICS[1], Light::TYPE),
             Input::Faces => (Faces::TOPIC, Faces::TYPE),
             Input::Bodies => (Bodies::TOPIC, Bodies::TYPE),
@@ -441,7 +452,7 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
         Input::Tasks => message.parse::<TaskStatus>().map(|v| world.tasks(&v)),
         Input::Due => message
             .parse::<ScheduleDue>()
-            .map(|v| world.signals.due(&v)),
+            .map(|v| world.signals.due(&v, at)),
         Input::Sound => message.parse::<SoundClasses>().map(|v| world.sound(&v, at)),
         Input::Gesture => message
             .parse::<BodyGesture>()
@@ -553,6 +564,11 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
                 world.verdict(&v, at);
             }
         }),
+        Input::CallOpen => message.parse::<CallOpen>().map(|said| {
+            if said.check().is_ok() {
+                world.signals.opens(&said, at);
+            }
+        }),
         // By the clock here, whatever memory's own is: what was read by now is from before it.
         Input::Forgot => message
             .parse::<MemoryForgot>()
@@ -566,7 +582,6 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
             }
         }),
         Input::Health => message.parse::<Health>().map(|v| world.health(&v, at)),
-        Input::Impulses => message.parse::<Impulses>().map(|v| world.impulses(&v, at)),
         Input::GateHold => message.parse::<GateHold>().map(|v| world.gate_hold(&v, at)),
         // What anybody else asks there is no stop.
         Input::Stop => message.parse::<ActRequest>().map(|_| {
@@ -580,6 +595,11 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
             }
         }),
         Input::LightDrawn => message.parse::<Light>().map(|v| world.light_drawn(v, at)),
+        Input::LightSign => message.parse::<LightSign>().map(|v| {
+            if v.check().is_ok() {
+                world.light_sign(v, at);
+            }
+        }),
         Input::LightState => message.parse::<Light>().map(|v| world.light_kept(v, at)),
         Input::Focus => message.parse::<FocusSeen>().map(|v| world.focus(&v, at)),
         Input::DoingNow => message
@@ -603,6 +623,29 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
                 world.zone(v);
             }
         }),
+        Input::HearingHeard => {
+            if message.publisher_restarted || message.expired {
+                world.hearing_stopped();
+            }
+            message.parse::<pai_msgs::HearingHeard>().map(|v| {
+                if !message.expired && v.check().is_ok() {
+                    world.heard_through(v.until_us, clock.now_us);
+                }
+            })
+        }
+        Input::UpdateStatus => {
+            // The updater uses the wall clock, including for the kept value at startup.
+            let age = clock.now_unix_ms.saturating_sub(message.header.at_unix_ms);
+            let left = pai_msgs::UpdateStatus::LASTING.saturating_sub(Duration::from_millis(age));
+            world.update_phase(None);
+            message.parse::<pai_msgs::UpdateStatus>().map(|status| {
+                if !message.expired && !left.is_zero() && status.round.is_some() {
+                    let until = clock.now_us.saturating_add(crate::signals::us(left));
+                    let phase = serde_json::from_value(serde_json::Value::String(status.now)).ok();
+                    world.update_phase(phase.map(|p| (until, p)));
+                }
+            })
+        }
         Input::Meeting => message.parse::<SetupMeeting>().map(|v| {
             if v.check().is_ok() {
                 world.meeting(v);
@@ -683,7 +726,12 @@ fn senses(world: &mut World, message: &Message, clock: Clock, counts: &mut Count
 pub fn gone(world: &mut World, input: Input, now_us: u64) {
     match input {
         Input::VoiceState => world.voice_gone(now_us),
-        Input::Camera => world.signals.camera_gone(),
+        Input::Camera => {
+            world.signals.camera_gone();
+            world.hearing_stopped();
+        }
+        Input::HearingHeard => world.hearing_stopped(),
+        Input::UpdateStatus => world.update_phase(None),
         Input::HearingTurn => world.hearing_gone(),
         Input::Verdict | Input::Talk => world.mind_gone(),
         Input::Work => world.tasks_gone(),
