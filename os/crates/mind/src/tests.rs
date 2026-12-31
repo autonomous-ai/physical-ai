@@ -29678,7 +29678,7 @@ async fn the_first_words_of_a_visit_can_be_a_warning() {
     }
 }
 
-/// Answers of each danger by itself whether the lamp tells of it. `None` never comes.
+/// Answers of each danger by itself whether the lamp tells of it, `None` never comes. A no to any other small question, and it words the vase.
 struct OfEach {
     says: Vec<(&'static str, Option<&'static str>)>,
     asked: std::sync::Mutex<Vec<String>>,
@@ -29687,13 +29687,18 @@ struct OfEach {
 impl model::Model for OfEach {
     fn ask(&self, ask: model::Ask) -> mpsc::Receiver<model::Piece> {
         let part = |n: usize| ask.messages[n]["content"].as_str().unwrap_or_default();
-        assert_eq!(part(0), include_str!("that_danger.md").trim_end());
-        self.asked.lock().unwrap().push(part(1).to_owned());
-        let of = self
-            .says
-            .iter()
-            .find(|(danger, _)| part(1).contains(danger));
-        let answer = of.expect("a danger it saw").1;
+        let answer = if part(0) == include_str!("that_danger.md").trim_end() {
+            self.asked.lock().unwrap().push(part(1).to_owned());
+            let of = self
+                .says
+                .iter()
+                .find(|(danger, _)| part(1).contains(danger));
+            of.expect("a danger it saw").1
+        } else if part(0).contains("Answer with one word") {
+            Some("no")
+        } else {
+            return Scripted::new(vec![Turn::says(&["The vase!"])]).ask(ask);
+        };
         let (tx, rx) = mpsc::channel(2);
         tokio::spawn(async move {
             let Some(answer) = answer else {
@@ -29749,6 +29754,48 @@ async fn of_several_dangers_each_is_asked_of_by_itself() {
                 "{one}"
             );
         }
+    }
+}
+
+/// The same with the whole way before it: as a talk comes from the thinking, its dangers are still a line each where the question is asked.
+#[tokio::test]
+async fn a_talk_told_of_two_dangers_is_held_against_each() {
+    let model = Arc::new(OfEach {
+        says: vec![
+            ("the shelf falls", Some("no")),
+            ("the vase falls", Some("yes")),
+        ],
+        asked: std::sync::Mutex::default(),
+    });
+    let room = Arc::new(Room::default());
+    *room.world.lock().unwrap() = Some(json!({"happened": {"n": 0, "entries": []}}));
+    let stage = Arc::new(Stage {
+        says_end: Some(Went::Did),
+        ..Stage::default()
+    });
+    let mind = Mind::new(
+        model.clone(),
+        room,
+        Arc::new(Kept::default()),
+        stage.clone(),
+    );
+    let hurts = "What may well happen there next:  the shelf falls.\n\n What may well happen there next: the vase falls. ";
+    let talk = json!({"id": "s-7-1", "what": "warn her of the vase", "args": {(pai_msgs::MindTalk::HURTS): hurts}});
+    let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
+    let by = std::time::Instant::now() + Duration::from_millis(2_500);
+    let decision = mind.talk_by(talk, by, |_| {}).await;
+    assert!(decision.said, "{:?}", decision.quiet);
+    assert_eq!(*stage.said_warns.lock().unwrap(), [true]);
+    let asked = model.asked.lock().unwrap().clone();
+    for danger in ["the shelf falls.", "the vase falls."] {
+        let line = format!("What may well happen there next: {danger}");
+        assert!(
+            asked.iter().any(|one| one.lines().next() == Some(&line)),
+            "{danger} {asked:?}"
+        );
+    }
+    for one in &asked {
+        assert_eq!(one.lines().count(), 2, "one danger, and the words: {one}");
     }
 }
 
