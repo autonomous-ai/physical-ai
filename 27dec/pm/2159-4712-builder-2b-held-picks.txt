@@ -1,0 +1,15 @@
+9 of 92 picks have a call below -5.34
+
+| the pick held back | its calls below the point | today's question names it there, of 6 | the next question that gets through | names it there, of 6 | it still comes | the later text has it already | the lamp picked it again itself |
+|---|---:|---:|---:|---:|---|---|---:|
+| stuffy-air | 1 of 2 | 0 | 106 s | 0 | can’t be said | yes | 1334 s |
+| stuffy-air | 2 of 2 | 0 | 52 s | 0 | can’t be said | yes | 127 s |
+| stuffy-air | 1 of 2 | 1 | 41 s | 0 | no | yes | 81 s |
+| stuffy-air | 1 of 2 | 1 | 49 s | 1 | yes | yes | 739 s |
+| stuffy-air | 1 of 2 | 0 | 30 s | 2 | can’t be said | no | 30 s |
+| light-out | 1 of 2 | 0 | 52 s | 0 | can’t be said | no | not within the hour |
+| light-out | 1 of 2 | 0 | 22 s | 0 | can’t be said | yes | not within the hour |
+| rest-your-eyes | 1 of 8 | 4 | 20 s | 0 | no | yes | 147 s |
+| stand-up | 1 of 2 | 1 | 11 s | 0 | no | yes | 2296 s |
+
+it still comes 1 · it doesn't 3, 3 of them where the later text has it already · can't be said 5

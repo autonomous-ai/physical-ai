@@ -1,0 +1,12 @@
+parts: 2, whole: True
+
+| way | the point, from the first day | picks through | held back of those with none | picks held back that today's question names, 6 of 8 and more |
+|---|---:|---:|---:|---:|
+| `asked` | -6.10 | 98 of 100, 100 moments | 17 of 100 | 2 of 4 |
+
+| the lamp's pick, at that point | moments | `asked` |
+|---|---:|---:|
+| not-feeling-well | 3 | 100 of 100 |
+| stuffy-air | 97 | 98 of 100 |
+
+- `asked`: half held back again **MISSED** · 98 of 100 picks through **HELD** · no sure moment held back **MISSED**
