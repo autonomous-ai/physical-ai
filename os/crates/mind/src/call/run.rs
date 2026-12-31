@@ -598,7 +598,11 @@ impl Asking {
         // Asked about by its better words, its sound has called already and is what is in doubt.
         let by_sound = !better
             && (talk.as_ref()).is_some_and(|line| line.why == Some(pai_msgs::CalledWhy::Name));
-        let for_talk = self.talk.is_some();
+        // With nothing like its name in the sound no word behind a greeting was it: of 120 lines whose word was, each had that, and of
+        // 139 for somebody else 32 (the lists of 29 to 31 Dec, #13331). So people who greet each other are no question for the model.
+        let like_its_name = heard.sounds.name.is_some()
+            || (talk.as_ref()).is_some_and(|line| line.why == Some(pai_msgs::CalledWhy::Name));
+        let may_be_named = self.talk.is_some() && like_its_name;
         let talk = self.talk.clone().zip(talk);
         let (to, paused) = (told.clone(), line.clone());
         let taken: crate::model::Taken = Arc::new(move |_: &str| {
@@ -650,7 +654,8 @@ impl Asking {
                     };
                     // And beside both, whether the word behind the greeting is its name: asked after them, a clear call that was
                     // known for the lamp's in 1.2 s waited 1.5 s more for it (the test lamp, 28 Dec 14:01).
-                    let named = async { for_talk && for_me::confirm_name(&*model, &heard).await };
+                    let named =
+                        async { may_be_named && for_me::confirm_name(&*model, &heard).await };
                     for_me::whom_and(to, named).await
                 } => answer,
                 () = over => {
@@ -1342,6 +1347,9 @@ pub fn serve(
                         heard.waits = for_me::waits(&seen, now_us, &world, so_far.as_deref());
                         Some(heard.room(&world))
                     });
+                    if let Some(why) = call.no_stop_at_a_pause() {
+                        eprintln!("pai-call: {why}");
+                    }
                     // The other reading's words change nothing in it.
                     let better = line.again == Some(ReadAgain::Better);
                     if line.r#final && better != call.goes_by_better(&line.line) {

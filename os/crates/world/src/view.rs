@@ -273,6 +273,8 @@ pub(crate) struct Grown {
     /// The asks that never began, apart from what the lamp did.
     passed: VecDeque<LastAct>,
     posture: Option<(u64, BodyPosture)>,
+    /// How the base was turned, in radians to the right, at each word of it since a picture that still counts.
+    turns: VecDeque<(u64, f64)>,
     /// The time zone a person gave the lamp.
     zone: Option<String>,
     /// What the lamp has met since it was set up.
@@ -386,7 +388,7 @@ pub(crate) struct Grown {
     /// The same without what was only heard: a radio talks and laughs too.
     seen_to_stir: Option<u64>,
     /// When the camera was last shut, by the gate's word.
-    camera_shut_us: u64,
+    pub(crate) camera_shut_us: u64,
     /// The light at rest and whose it is, and when that was said: none while
     /// `pai-light` has heard nobody ask since it began.
     light: Option<(u64, Option<WorldLight>)>,
@@ -703,6 +705,17 @@ impl Grown {
             .is_some_and(|now| self.places.iter().any(|place| !place.in_picture(now)))
     }
 
+    /// The lamp's own look had somebody near before it in the picture taken at `at_us`: their place is what it looked at then. It may have
+    /// turned away since.
+    pub(crate) fn looked_at(&mut self, at_us: u64) {
+        let then = self.turns.iter().rev().find(|(at, _)| *at <= at_us);
+        let place = |(_, turned): &(u64, f64)| Place {
+            across: 0.5,
+            turned: *turned,
+        };
+        self.places = then.map(place).into_iter().collect();
+    }
+
     /// They look at `at_us`.
     pub(crate) fn looks(&mut self, at_us: u64) {
         self.looks_since.get_or_insert(at_us);
@@ -753,6 +766,7 @@ impl Grown {
             unwatched: false,
             heard_us: None,
             felt_us: None,
+            looked_us: None,
             unseen_since_us: None,
             last_sign_us: None,
             last_heard_us: None,
@@ -1470,6 +1484,12 @@ impl World {
                 .collect();
         }
         self.grown.posture = Some((at_us, *posture));
+        let turns = &mut self.grown.turns;
+        turns.push_back((at_us, posture.aim.yaw_rad));
+        // As far back as a picture counts for anybody, with the one before that.
+        while (turns.get(1)).is_some_and(|(at, _)| crate::here::HELD_US + at < at_us) {
+            turns.pop_front();
+        }
     }
 
     /// `body/motors`, from the body: how its motors are.
@@ -2678,6 +2698,7 @@ impl World {
             felt_us: (still.filter(|_| here.someone))
                 .and_then(|still| still.felt_us())
                 .filter(|felt| *felt >= here.since_us),
+            looked_us: self.by_look_us.filter(|_| here.someone),
             unseen_since_us: self.unseen_since,
             last_sign_us,
             // From when they are no longer taken to be there: the stay goes on for a minute more, and in that minute "people
