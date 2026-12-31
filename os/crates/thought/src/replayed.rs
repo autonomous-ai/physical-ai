@@ -898,7 +898,7 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
                     }
                     None => read = false,
                 },
-                Online::TOPIC => match said.parse::<Online>() {
+                pai_msgs::Online::TOPIC => match said.parse::<pai_msgs::Online>() {
                     Ok(said) => online = said.online,
                     Err(_) => read = false,
                 },
