@@ -1193,9 +1193,10 @@ fn another_voice_than_that_of_whoever_is_owed_an_answer_goes_on_beside_them() {
     answers(Some(&first.line));
     with.comes(TurnState::GoesOn);
     assert!(with.turn().began_after, "not one that was there before");
-    with.room.hears(2_000, false);
-    with.comes(TurnState::Ended);
-    with.told_quietly(|line| line.r#final && line.line == paused.line);
+    // Said once more now, it is no different.
+    with.answers(&paused, Finished::No, false);
+    // The quiet goes on until it is over: with no sound at all the ear ends any line, held open or not.
+    while with.room.over_in_quiet().line != paused.line {}
 
     // Somebody else, and nobody has asked the lamp in it.
     answers(Some(&first.line));
@@ -1213,6 +1214,9 @@ fn another_voice_than_that_of_whoever_is_owed_an_answer_goes_on_beside_them() {
     let said_us = with.room.clock.unwrap() - 300_000;
     with.name(said_us, true);
     with.comes(TurnState::Speaking);
+    // And it stays so, though the voice is another's as before.
+    thread::sleep(Duration::from_millis(100));
+    assert_ne!(with.turn().state, TurnState::GoesOn, "it was called");
 }
 
 /// A television speaks, and the caller calls into the same line. Where nobody parts it, it has the television's number, and whoever
@@ -1225,8 +1229,7 @@ fn called_into_a_televisions_line_nobody_who_goes_on_is_another() {
     let now = (with.bus).publisher_declared(pai_msgs::VoiceNow::TOPIC, &declared, "speak");
     with.speaks(RADIO, 2_000);
     with.calls(CALLER, 2_000);
-    with.room.hears(300, false);
-    let first = with.told_quietly(|line| line.r#final);
+    let first = with.room.over_in_quiet();
     let answers = pai_msgs::VoiceNow {
         answers: Some(first.line),
         at_us: monotonic_us(),
