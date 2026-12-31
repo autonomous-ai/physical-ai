@@ -2135,7 +2135,7 @@ impl Mind {
         .await
         .unwrap_or_else(|_| (Err("failed".to_owned()), None));
         // Also where the voice gave no answer: it may be saying them.
-        self.said_before(&said.ask, to.line(), world.as_ref());
+        self.said_to_whom(&said.ask, to.line(), world.as_ref());
         match &taken {
             Ok(_) => {
                 if let Ok(mut last) = self.last_say.lock() {
