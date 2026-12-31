@@ -1,0 +1,55 @@
+1aa8be8fec, what_never_changes_first.py --check, 31 Dec 9:45 to 10:46, build 9e87092e1f
+
+171 questions
+
+| way | letters, each | the same as in the one before, of 100 | a quarter of them have at most | broken in the first text |
+|---|---:|---:|---:|---:|
+| `whole` | 16291 | 48 | 8 | 74 of 170 |
+| `order` | 16574 | 78 | 72 | 0 of 170 |
+| `later` | 16574 | 78 | 72 | 0 of 170 |
+| `still` | 16574 | 77 | 73 | 0 of 170 |
+| `short` | 10407 | 63 | 49 | 0 of 170 |
+
+- In 103 of 170 the day is word for word the same as in the one before: only there can an order inside "now" win anything.
+
+| `order`, read anew in | letters, each | of them in lines that stood in the one before too |
+|---|---:|---:|
+| the first text | 0 | 1 |
+| the day | 538 | 227 |
+| now | 2828 | 745 |
+| what's on offer | 336 | 282 |
+
+- `order`: at least 80 of 100 missed
+
+How far can any order inside "now" go (a small reckoning of tests-9674's own over the same questions):
+later differs from order in 171 of 171
+order 77.7 · later 77.6 · a fixed order by how seldom each fact changed in this very hour 78.1
+no order inside "now" can reach more than 79.4 of 100; the day the same in 103
+
+| fact in "now" | in | changed, of 100 | letters |
+|---|---:|---:|---:|
+| Before your | 170 | 0 | 29 |
+| The air | 170 | 0 | 17 |
+| People have | 51 | 8 | 78 |
+| Nothing is | 150 | 9 | 37 |
+| You are | 95 | 18 | 124 |
+| Stuffiness from | 170 | 19 | 34 |
+| Not working in you now | 170 | 31 | 65 |
+| It is | 170 | 32 | 41 |
+| Your light now | 170 | 36 | 75 |
+| Someone has | 176 | 61 | 77 |
+| A hand | 20 | 65 | 37 |
+| Working in you, but not as it should | 29 | 66 | 125 |
+| Your eyes | 170 | 69 | 239 |
+| (no label of ours) | 340 | 70 | 33 |
+| They have | 54 | 70 | 36 |
+| Your last | 157 | 72 | 42 |
+| What you | 208 | 74 | 102 |
+| Someone is | 44 | 77 | 43 |
+| What you are doing now | 35 | 80 | 47 |
+| You see | 116 | 82 | 95 |
+| Your body | 170 | 83 | 55 |
+| You have | 37 | 86 | 34 |
+| In view | 48 | 96 | 65 |
+| Just now, oldest first | 167 | 98 | 926 |
+| The picture | 170 | 99 | 836 |
