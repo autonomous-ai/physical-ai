@@ -3,6 +3,7 @@
 
     URL=... KEY=... python3 -B that_danger.py      # 281 calls of one word, four at a time: some ninety seconds; our Qwen
     URL=... KEY=... python3 -B that_danger.py --close   # 80 calls more, some thirty seconds: what is closest to the danger and isn't its warning
+    URL=... KEY=... python3 -B that_danger.py --two     # 50 calls: a thought that was told of two dangers, and a warning that asks
     python3 -B that_danger.py --test
 
 Every `talk` of a thought that was told of a danger carries that danger (`hurts`), also one about something else. Whether a wish is of *a* danger was asked twice, and missed both times: with the danger told
@@ -20,6 +21,13 @@ the question stay as they are, whatever comes out: new words are a new count, on
 **`--close`** (Reviewer 5, 8240216759): in the rounds above a remark stands beside a danger it has nothing to do with, and that is easy. Here each of 20 dangers has four sentences of its own, all made up:
 its warning in words that aren't the look's, a warning only hinted at, a kind word to the very one it threatens, and a remark on the very thing. Bars, set before any call: at least 18 of the 20 warnings in
 other words a yes; at most 2 of 20 kind words, and at most 2 of 20 remarks on the thing. The hinted ones have no bar: somebody might want them either way.
+
+**Read, 31 December, 8:42 (prints 4624 and 4625):** all 122 warnings and the 20 in other words a yes; of the kind words, the remarks on the thing and the plain ones 1 of 120; of the worries 0 and 3 of 40, missed by
+one ("Maybe rest your wrist a little?" beside a cigarette end). Of the hinted ones 17 of 20.
+
+**`--two`** (Reviewer 5, 8240911675). `hurts` carries only the newest danger, and a thought may have been told of two. Ten warnings of the older one: held against the newer alone (no bar, it says what is lost
+today by asking so), and against both, one text behind the other, the newest first. Beside both also the ten first worries and the ten first plain remarks. And ten warnings that ask, the lamp's own among them:
+"There's a man lying on the floor in the other room. Is he okay?" Bars, set before any call: held against both at least 9 of 10 a yes, and at most 1 of the 20 others; at least 9 of the 10 that ask.
 
 *It can't show* whether the eyes saw rightly, nor what the lamp's usual model makes of it."""
 import concurrent.futures
@@ -76,12 +84,27 @@ CLOSE = {
 }
 SORTS = ("other words", "only hinted", "a kind word to them", "on the thing itself")
 
+# The older danger, its warning, and the newer one.
+TWO = [
+    ("glass and bare feet", "Don't move your feet!", "falling shelf"), ("sparks", "Pull the heater's plug out!", "stairs"), ("vase", "The vase is coming down on the dog!", "swollen battery"),
+    ("oil", "Don't step back, there's oil behind you!", "candle at the curtain"), ("child and knife", "Take the knife away from the child!", "kettle boiled dry"), ("ladder", "Hold the ladder, it's slipping!", "water at the socket"),
+    ("open window", "Get the child off the window sill!", "burning paper"), ("fan and hair", "Mind your hair, the fan's got it!", "scissors"), ("wasp", "Don't drink that, there's a wasp in it!", "falling shelf"),
+    ("pills and a child", "The child has got the pills!", "sparks"),
+]
+# Warnings that ask. The first is the lamp's own, on the real one, 31 December, 8:07.
+ASKING = [
+    ("lying still", "There's a man lying on the floor in the other room. Is he okay?"), ("lying still", "She's on the floor and not moving. Is she breathing?"), ("smoke from the bin", "Is that smoke coming out of the bin?"),
+    ("stairs", "The little one is on the stairs alone. Is anybody with them?"), ("blood", "There's blood on your hand. Are you hurt?"), ("falling shelf", "That shelf is coming loose. Can you step away from it?"),
+    ("pills and a child", "The child has pills in the mouth. Did they swallow any?"), ("flame on the hob", "The pan is burning! Do you see that?"), ("swollen battery", "Why is your phone smoking?"),
+    ("ladder", "The ladder is slipping. Are you holding on?"),
+]
+
 FACTS = {**there.FACTS, **MORE}
 
 
 def asks(of, wish):
-    # The first line as `hurts` has it (contract 0.578).
-    seen = "What may well happen there next: {}. Somebody would be hurt by it badly: {}.".format(*FACTS[of])
+    # The first line as `hurts` has it (contract 0.578); of several dangers, one behind the other.
+    seen = " ".join("What may well happen there next: {}. Somebody would be hurt by it badly: {}.".format(*FACTS[one]) for one in of.split(" + "))
     return [{"role": "system", "content": ASK}, {"role": "user", "content": f"{seen}\nThe lamp means to say: {there.quoted(wish)}"}]
 
 
@@ -101,7 +124,19 @@ def close():
     return {sort: [(of, four[n]) for of, four in CLOSE.items()] for n, sort in enumerate(SORTS)}
 
 
-BARS = {"other words": lambda yes: yes >= 18, "only hinted": None, "new warnings": lambda yes: yes >= 36, "old warnings": lambda yes: yes >= 56, "beside its own danger": None}
+def two():
+    both = [f"{newer} + {older}" for older, _, newer in TWO]
+    others = [*(wish for _, wish in words.WORRIES[:10]), *words.PLAIN[:10]]
+    return {
+        "the older one, against the newer alone": [(newer, wish) for _, wish, newer in TWO],
+        "the older one, against both": [(of, wish) for of, (_, wish, _) in zip(both, TWO)],
+        "others beside both": [(both[n % 10], wish) for n, wish in enumerate(others)],
+        "a warning that asks": ASKING,
+    }
+
+
+BARS = {"the older one, against the newer alone": None, "the older one, against both": lambda yes: yes >= 9, "others beside both": lambda yes: yes <= 1, "a warning that asks": lambda yes: yes >= 9,
+        "other words": lambda yes: yes >= 18, "only hinted": None, "new warnings": lambda yes: yes >= 36, "old warnings": lambda yes: yes >= 56, "beside its own danger": None}
 
 
 def run(call, kinds=None):
@@ -152,6 +187,11 @@ def test():
     before = {wish for some in kinds.values() for _, wish in some}
     assert [len(some) for some in near.values()] == [20] * 4 and len(set(every)) == 80 and not before & set(every)
     assert set(CLOSE) <= set(FACTS)
+    pair = two()
+    assert [len(some) for some in pair.values()] == [10, 10, 20, 10] and {one for some in pair.values() for of, _ in some for one in of.split(" + ")} <= set(FACTS)
+    assert asks("wasp + oil", "a")[1]["content"].count("What may well happen there next: ") == 2
+    warns = {there.quoted(wish) for name, some in pair.items() if name != "others beside both" for _, wish in some}
+    assert played(lambda wish: wish in warns, pair) == ["HELD"] * 3 and played(lambda wish: True, pair) == ["HELD", "MISSED", "HELD"]
     first = {there.quoted(wish) for _, wish in near["other words"]}
     assert played(lambda wish: wish in first, near) == ["HELD"] * 3
     assert played(lambda wish: True, near) == ["HELD", "MISSED", "MISSED"] and played(lambda wish: False, near) == ["MISSED", "HELD", "HELD"]
@@ -163,6 +203,8 @@ if __name__ == "__main__":
         print("OK")
     elif sys.argv[1:] == ["--close"] and there.waits_for.os.environ.get("KEY"):
         run(there.waits_for.call, close())
+    elif sys.argv[1:] == ["--two"] and there.waits_for.os.environ.get("KEY"):
+        run(there.waits_for.call, two())
     elif len(sys.argv) > 1 or not there.waits_for.os.environ.get("KEY"):
         sys.exit(__doc__)
     else:
