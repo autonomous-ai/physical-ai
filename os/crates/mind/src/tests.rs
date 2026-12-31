@@ -2540,6 +2540,88 @@ fn the_talker_is_not_told_the_signals_the_list_or_its_motors() {
     assert!(prompt(&library::todays(), Some(&bare), None, &[]).contains(&bare.to_string()));
 }
 
+/// Whatever comes new into `world/state` goes to the talk's model, unless [`NOT_TOLD`] names it: so the parts' numbers and whose the
+/// work's are came into each question (31 December). Each field of the world stands here or isn't told, and a new one turns this red until
+/// somebody has said which.
+#[test]
+fn each_field_of_the_world_is_told_on_purpose_or_not_at_all() {
+    // Where it stands, the struct it stands in, and what of that the model is told.
+    let told_on_purpose = [
+        (
+            "",
+            "WorldState",
+            "people_in_view known_in_view facing_lamp someone_talking talking_to voices_recent lamp_last_spoke_ms_ago \
+             lamp_last_spoke_kind conversation_open window_left_ms tasks_running privacy muted quiet_hours room at_ms seq",
+        ),
+        ("", "WorldView", "air_unavailable hold watching_s"),
+        (
+            "people",
+            "WorldPerson",
+            "track known familiar near facing speaking here_s",
+        ),
+        ("here", "WorldHere", "someone"),
+        (
+            "heard",
+            "WorldHeard",
+            "laughed_ms_ago music_playing_s music_stopped_ms_ago music_style_guess_best_first spoke_ms_ago called_ms_ago",
+        ),
+        (
+            "seen",
+            "WorldSeen",
+            "raised_hand_ms_ago face_ms_ago face_at",
+        ),
+        ("focus", "WorldFocus", "track why"),
+        // How the dust stands to its mark is told in words of its own ([`now::air_for_model`]).
+        (
+            "air",
+            "WorldAir",
+            "feel co2_ppm pm2_5_ug_m3 dust inside_warm_lamp_base_celsius inside_warm_lamp_base_humidity_percent",
+        ),
+        ("self", "WorldSelf", "passed waiting"),
+        ("self/mood", "Mood", "energy warmth"),
+    ];
+    // Those that hold others: what is in them is looked at by itself.
+    let holds = "state people here lamp air focus heard seen mood";
+    let sources = [
+        include_str!("../../msgs/src/world.rs"),
+        include_str!("../../msgs/src/brain_world.rs"),
+        include_str!("../../msgs/src/mood.rs"),
+    ];
+    let mut wrong = Vec::new();
+    for (place, name, told) in told_on_purpose {
+        let begins = format!("pub struct {name} {{");
+        let (_, of) = (sources.iter())
+            .find_map(|text| text.split_once(&begins))
+            .unwrap_or_else(|| panic!("{name}"));
+        let fields: Vec<&str> = (of.split("\n}").next().unwrap().lines())
+            .filter_map(|line| line.trim().strip_prefix("pub ")?.split_once(':'))
+            .map(|(field, _)| field.trim_start_matches("r#"))
+            .filter(|field| !holds.split(' ').any(|one| one == *field))
+            .collect();
+        for field in &fields {
+            let mut world = json!({ *field: "it is told" });
+            if place == "people" {
+                world = json!([world]);
+            }
+            for above in place.rsplit('/').filter(|above| !above.is_empty()) {
+                world = json!({ above: world });
+            }
+            let reaches = told_world(&world).to_string().contains("it is told");
+            if reaches != told.split(' ').any(|one| one == *field) {
+                wrong.push(format!("{name}.{field}"));
+            }
+        }
+        let gone = |one: &&str| !fields.contains(one);
+        wrong.extend(
+            (told.split(' ').filter(gone)).map(|one| format!("{name}.{one}, which is no more")),
+        );
+    }
+    assert_eq!(
+        wrong, [""; 0],
+        "is it told to the talk's model on purpose, or is its place in NOT_TOLD?"
+    );
+}
+
 /// A said line has memory's number as a kept one has, and both are what a correction may name: a
 /// told line is most often only said (M4, 29-30 Dec: "my sister Ffion works at the bakery" was
 /// never kept, so "actually … the library now" was kept beside it and the told line stayed).
