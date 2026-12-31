@@ -10,14 +10,14 @@ permissions:
 
 jobs:
   finds:
-    name: door-nod, eight times (${{ matrix.build }}, ${{ matrix.part }})
+    name: nod ${{ matrix.build }} ${{ matrix.ms }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4]
-        build: [52892266560]
+        ms: [300, 500, 700, 1000, 1500]
+        build: [52882666141, 52892266560]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -41,7 +41,8 @@ jobs:
           PAI_SIM_SPEAKER: silent
         run: |
           bad=0; mkdir -p "$HOME/red"
-          for n in 1 2 3 4 5 6 7 8; do
+          sed -i "s/\"first_ms\": 300/\"first_ms\": ${{ matrix.ms }}/" os/crates/sim/scenes/door-nod.model.json; grep first_ms os/crates/sim/scenes/door-nod.model.json
+          for n in 1 2 3 4; do
             rc=0
             python3 -B -I os/tools/brain-v3-acceptance/run-scene.py door-nod --root "$HOME/.p" --no-build > out.txt 2>&1 || rc=$?
             echo "RESULT play $n rc $rc load $(cut -d' ' -f1 /proc/loadavg)"
@@ -56,6 +57,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: red-${{ matrix.build }}-${{ matrix.part }}
+          name: red-${{ matrix.build }}-${{ matrix.ms }}
           path: /home/runner/red
           retention-days: 3
