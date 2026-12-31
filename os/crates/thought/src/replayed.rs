@@ -15,7 +15,7 @@ use tokio::sync::mpsc;
 
 const USAGE: &str = "usage: pai-thought replay FILE --waits FILE [--looks FILE] [--new-every N | --found FILE] [--whole-after-ms MS] [--wall MS] [--skills FILE [--tries did|dropped] [--skill-ms MS]] [--record FOLDER]\n\
   FILE              one JSON a line, by time: {\"t\": topic, \"at\": ms, \"b\": body}\n\
-  --waits           what each whole thought says it waits for, one line each, in turn and then from the first again\n\
+  --waits           what each whole thought says it waits for, one line each, in turn and then from the first again. With the clock in front, `at line`, each thought says what the newest of that day had said that had begun by the time this one is whole\n\
   --looks           when a look was another picture, one a line: `at`, how many ms its answer took (0), and `alone` where it had no older picture of that place beside it\n\
   --new-every       each Nth of those looks found something new (default 5)\n\
   --found           instead of each Nth: what a look would truly find, one line each: `at thing|who|them words`; `them`, of somebody there already, counts as a thing does, and so does one that doesn't say. The first of --looks\n\
@@ -33,7 +33,7 @@ const RECORD: &str = "seeing: nothing\nlistening: nothing\nthe people: nothing\n
 
 struct Given {
     file: PathBuf,
-    waits: Vec<String>,
+    waits: Waits,
     looks: Vec<Look>,
     new_every: usize,
     /// What a look would truly find, by time: in place of `new_every`.
@@ -45,6 +45,64 @@ struct Given {
     tries: Went,
     skill_ms: Option<u64>,
     record: Option<PathBuf>,
+}
+
+/// What the thoughts say they wait for.
+#[derive(Clone, Debug, PartialEq)]
+enum Waits {
+    InTurn(Vec<String>),
+    /// By the clock, the oldest first.
+    At(Vec<(u64, String)>),
+}
+
+impl Default for Waits {
+    fn default() -> Self {
+        Self::InTurn(Vec::new())
+    }
+}
+
+impl Waits {
+    /// The lines of `--waits`: all with a clock, or none.
+    fn read(text: &str) -> Result<Self, String> {
+        let said = |line: &str| {
+            let line = line.trim();
+            line.strip_prefix("waits for:")
+                .unwrap_or(line)
+                .trim()
+                .to_owned()
+        };
+        let lines: Vec<&str> = (text.lines().map(str::trim))
+            .filter(|line| !line.is_empty())
+            .collect();
+        let timed = lines.iter().map(|line| {
+            let (at, what) = line.split_once(char::is_whitespace)?;
+            Some((at.parse::<f64>().ok()? as u64, said(what)))
+        });
+        let mut timed: Vec<_> = timed.collect();
+        if lines.is_empty() {
+            return Err("--waits needs at least one line".to_owned());
+        }
+        if timed.iter().all(Option::is_none) {
+            return Ok(Self::InTurn(lines.into_iter().map(said).collect()));
+        }
+        if timed.iter().any(Option::is_none) {
+            return Err("--waits has the clock in front of each line, or of none".to_owned());
+        }
+        let mut at: Vec<_> = timed.drain(..).flatten().collect();
+        at.sort_by_key(|(at_ms, _)| *at_ms);
+        Ok(Self::At(at))
+    }
+
+    /// What the `n`th thought says, which is whole at `whole_ms`.
+    fn of(&self, n: usize, whole_ms: u64) -> &str {
+        match self {
+            Self::InTurn(lines) => &lines[n % lines.len()],
+            Self::At(lines) => {
+                let by = lines.partition_point(|(at_ms, _)| *at_ms <= whole_ms);
+                &lines[by.saturating_sub(1)].1
+            }
+        }
+    }
 }
 
 /// A skill it may pick, and which fact tells of each of its kinds.
@@ -192,12 +250,7 @@ fn given(mut args: impl Iterator<Item = String>) -> Result<Given, String> {
                 .map_err(|_| format!("{arg} is a number"))
         };
         match arg.as_str() {
-            "--waits" => {
-                let lines = read(value)?;
-                let lines = lines.lines().map(str::trim).filter(|line| !line.is_empty());
-                let lines = lines.map(|line| line.strip_prefix("waits for:").unwrap_or(line));
-                waits = Some(lines.map(|line| line.trim().to_owned()).collect::<Vec<_>>());
-            }
+            "--waits" => waits = Some(Waits::read(&read(value)?)?),
             "--looks" => {
                 for line in read(value)?.lines().filter(|line| !line.trim().is_empty()) {
                     looks.push(Look::read(line).ok_or("--looks has `at [ms] [alone]` a line")?);
@@ -233,9 +286,7 @@ fn given(mut args: impl Iterator<Item = String>) -> Result<Given, String> {
     looks.sort_by_key(|look: &Look| look.at_ms);
     Ok(Given {
         file: file.ok_or("a recording is needed")?,
-        waits: waits
-            .filter(|waits| !waits.is_empty())
-            .ok_or("--waits needs at least one line")?,
+        waits: waits.ok_or("--waits needs at least one line")?,
         looks,
         new_every,
         found,
@@ -344,7 +395,7 @@ struct Answers {
     whole_after_us: u64,
     /// The same of the question whether a skill fits.
     skill_us: u64,
-    waits: Vec<String>,
+    waits: Waits,
     asked: Mutex<Asked>,
     /// The picks of that day that are still to come about, by the replay's own clock.
     picks: Mutex<Vec<Picked>>,
@@ -364,7 +415,8 @@ impl Model for Answers {
         let (tx, rx) = mpsc::channel(2);
         let mut asked = self.asked.lock().unwrap();
         let answer = if ask.what == "a thought" {
-            let line = &self.waits[asked.thoughts % self.waits.len()];
+            let whole_us = self.now_us.load(Ordering::Relaxed) + self.whole_after_us;
+            let line = self.waits.of(asked.thoughts, whole_us / 1_000);
             asked.thoughts += 1;
             format!("{RECORD}{line}\nactions: none\n")
         } else {
@@ -835,7 +887,13 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
     let model = Arc::new(Answers {
         whole_after_us: given.whole_after_ms * 1_000,
         skill_us: given.skill_ms.unwrap_or(given.whole_after_ms) * 1_000,
-        waits: given.waits.clone(),
+        waits: match given.waits.clone() {
+            Waits::At(lines) => {
+                let mine = |(at_ms, said)| (us(at_ms) / 1_000, said);
+                Waits::At(lines.into_iter().map(mine).collect())
+            }
+            in_turn => in_turn,
+        },
         picks: Mutex::new(
             (given.picks.iter().cloned())
                 .map(|pick| Picked {
@@ -1420,7 +1478,7 @@ mod tests {
         let text: Vec<_> = of.iter().map(Value::to_string).collect();
         let given = Given {
             file: PathBuf::new(),
-            waits: waits.iter().map(|line| (*line).to_owned()).collect(),
+            waits: Waits::read(&waits.join("\n")).unwrap(),
             looks: looks
                 .iter()
                 .map(|at_s| Look {
@@ -1498,6 +1556,28 @@ mod tests {
         );
         assert_eq!(counted.took[WorldEvent::TOPIC], (3, 0));
         assert_eq!(counted.blind_ms, 0);
+    }
+
+    /// By the clock each says what the newest of that day had said, however many there are: the look promised in two minutes comes when it did.
+    #[tokio::test]
+    async fn a_wait_by_the_clock_is_the_one_of_that_moment() {
+        let at = |at_s: u64| 1_798_000_000_000 + at_s * 1_000;
+        let mut of: Vec<_> = (0..400).map(|at_s| world(at_s, "fresh", false)).collect();
+        of.push(event(100, "arrived"));
+        let waits: Vec<_> = [(0, "nothing"), (50, "laughter"), (102, "again in 2")]
+            .map(|(at_s, said)| format!("{} waits for: {said}", at(at_s)))
+            .into();
+        let waits: Vec<&str> = waits.iter().map(String::as_str).collect();
+        let counted = count(of, &waits, &[]).await;
+        let first: Vec<_> = began(&counted).into_iter().take(3).collect();
+        assert_eq!(first[..2], [(0, "first"), (100, "event")]);
+        assert_eq!(first[2].1, "looks up");
+        assert!((218..=226).contains(&first[2].0), "{first:?}");
+        assert!(Waits::read("5 nothing\nlaughter").is_err() && Waits::read(" ").is_err());
+        assert_eq!(
+            Waits::read("again in 4\nwaits for: 2 people").unwrap(),
+            Waits::InTurn(vec!["again in 4".to_owned(), "2 people".to_owned()])
+        );
     }
 
     /// A visit that began anew with nobody arrived is no turn to be told of since the door's 19:24, so none is told apart either.
@@ -1670,7 +1750,7 @@ mod tests {
         let look = |line: &str| Look::read(line).unwrap();
         let given = Given {
             file: PathBuf::new(),
-            waits: Vec::new(),
+            waits: Waits::default(),
             looks: vec![look("20000 4000"), look("40000 1000 alone"), look("60000")],
             new_every: 5,
             found: Some(vec![
@@ -1716,7 +1796,7 @@ mod tests {
         let at = |at_s: u64| 1_798_000_000_000 + at_s * 1_000;
         let given = Given {
             file: PathBuf::new(),
-            waits: vec!["nothing".to_owned()],
+            waits: Waits::read("nothing").unwrap(),
             looks: vec![Look::read(&format!("{} 4000 alone", at(100))).unwrap()],
             new_every: 5,
             found: Some(vec![(at(90), "thing a cup".to_owned())]),
@@ -1777,7 +1857,7 @@ mod tests {
             assert_eq!((skills.len(), picks.len()), (1, 9));
             let given = Given {
                 file: PathBuf::new(),
-                waits: vec!["nothing".to_owned()],
+                waits: Waits::read("nothing").unwrap(),
                 looks: Vec::new(),
                 new_every: 5,
                 found: None,
