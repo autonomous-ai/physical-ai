@@ -27596,9 +27596,9 @@ async fn the_streams_package_reaches_the_talker_and_what_it_keeps_goes_with_the_
     assert_eq!(decision.acts.len(), 2);
 }
 
-/// "The pan is on fire!", with a happy wiggle that the stream had in mind beside it: of a warning the talker isn't told the moves. Of any other remark it is.
+/// "The pan is on fire!", with a happy wiggle that the stream had in mind beside it: of a warning the talker is told the reason alone. Of any other remark it is told all.
 #[tokio::test]
-async fn a_warning_brings_no_move_along() {
+async fn a_warning_brings_no_dance_along() {
     let hurts =
         "What may well happen there next: the pan burns. Somebody would be hurt by it badly.";
     for (hurts, moves) in [(Some(hurts), false), (None, true)] {
@@ -27606,21 +27606,17 @@ async fn a_warning_brings_no_move_along() {
         let mind = bare(&model, &Arc::new(Stage::default()));
         let mut asked: pai_msgs::MindTalk = serde_json::from_value(json!({
             "id": "s-7-1", "what": "the pan is on fire",
-            "args": {"feeling": "scared", "moves": ["curious"], "light": "warm", "why": "you have just seen it"}}))
+            "args": {"feeling": "excited", "moves": ["curious"], "light": "warm", "why": "you have just seen it"}}))
         .unwrap();
         asked
             .args
             .extend(hurts.map(|hurts| (pai_msgs::MindTalk::HURTS.to_owned(), json!(hurts))));
         asked.check().unwrap();
         let told = mind.talk_of(&asked).with;
-        assert_eq!(told.contains("[curious]"), moves, "{told}");
-        for kept in [
-            "saying it: scared.",
-            "because: you have just seen it",
-            "[warm]",
-        ] {
-            assert!(told.contains(kept), "{kept}: {told}");
+        for glad in ["saying it: excited.", "[curious]", "[warm]"] {
+            assert_eq!(told.contains(glad), moves, "{glad}: {told}");
         }
+        assert!(told.contains("because: you have just seen it"), "{told}");
     }
 }
 
