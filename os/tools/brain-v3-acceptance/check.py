@@ -126,6 +126,9 @@ OWED_WAITS_AT_MOST_US = 120_000_000
 # aim took a face this near (its height a share of the picture's); a skill's look is the topic's other writer; and an
 # aim's sight is the focused face's box to this.
 AIM_WITHIN_US = 200_000
+# How often `world/state` is said at the least. A look at nobody after a look at nobody is no word of its own there, so
+# pai-attention, which looks by it alone, aims at nobody again only with the next word.
+WORLD_SAID_US = 1_000_000
 NEAR = 0.15
 AIM_WRITERS = ("attention", "skills")
 AIM_CLOSE = 0.01
@@ -1073,9 +1076,23 @@ def aims_the_focus(messages, report, speed=1.0):
     by_time = sorted(aims, key=lambda a: (a.at_us, a.n or 0))
     aim_times = [a.at_us for a in by_time]
 
+    # A look at nobody after a look at nobody, and nobody's body in view either: its aim says what the last one said, and
+    # comes with the world's next word. The first look at nobody and each with somebody have the bound above.
+    words = on(messages, "world/state")
+    told_at = [m.at_us for m in words]
+
+    def nobodys(look):
+        i = bisect.bisect_right(told_at, look.at_us) - 1
+        signals = (words[i].payload.get("signals") or {}) if i >= 0 else {}
+        return not look.payload.get("faces") and not signals.get("body")
+    again = {id(look) for before, look in zip(looks, looks[1:]) if nobodys(before) and nobodys(look)}
+
+    def bound_us(look):
+        return within_us + (WORLD_SAID_US if id(look) in again else 0)
+
     def aimed(look):
         i = bisect.bisect_left(aim_times, look.at_us)
-        return i < len(aim_times) and aim_times[i] <= look.at_us + within_us
+        return i < len(aim_times) and aim_times[i] <= look.at_us + bound_us(look)
 
     # An aim said and not recorded: the recorder's subscriber passes over a message read more than 50 ms after its
     # `expires_ms` (an aim's 250 ms is 25 ms of real time at ten times), so a recorder a moment behind loses aims that
@@ -1092,7 +1109,7 @@ def aims_the_focus(messages, report, speed=1.0):
     # stopped aiming. At ten times the bound is ten looks of the scene's clock, and pai-attention aims about two looks
     # in three, so one lost aim may stand for several looks.
     missing = sum(max(skipped(i), 0) for i in range(1, len(by_time)))
-    late = sorted((look for look in looks if look.at_us + within_us <= end and not aimed(look)),
+    late = sorted((look for look in looks if look.at_us + bound_us(look) <= end and not aimed(look)),
                   key=lambda m: (m.at_us, m.n or 0))
     unaimed, unknown, excused, covers = [], [], {}, {}
     for look in late:
@@ -1101,7 +1118,7 @@ def aims_the_focus(messages, report, speed=1.0):
             unknown.append(look)
         elif 0 < i < len(by_time) and excused.get(i, 0) < max(skipped(i), 0):
             excused[i] = excused.get(i, 0) + 1
-            covers[i] = look.at_us + within_us
+            covers[i] = look.at_us + bound_us(look)
             unknown.append(look)
         else:
             unaimed.append(look)
@@ -1111,23 +1128,24 @@ def aims_the_focus(messages, report, speed=1.0):
     for look in unaimed:
         aim = next((a for a in by_time if a.at_us > look.at_us), None)
         still_us = stood_still_us(messages, look, aim) if aim else 0
-        if still_us and aim.at_us - look.at_us - still_us * speed <= within_us:
+        if still_us and aim.at_us - look.at_us - still_us * speed <= bound_us(look):
             held[id(look)] = still_us
     stalled, unaimed = [m for m in unaimed if id(m) in held], [m for m in unaimed if id(m) not in held]
     # A look said just as a scene let hours pass had no time left either: its aim is the first after them.
     jumps = clock_jumps(messages)
-    over = [m for m in unaimed if any(m.at_us <= at < m.at_us + within_us and any(then <= a.at_us <= then + within_us for a in aims) for at, then in jumps)]
+    over = [m for m in unaimed if any(m.at_us <= at < m.at_us + bound_us(m) and any(then <= a.at_us <= then + bound_us(m) for a in aims) for at, then in jumps)]
     unaimed = [m for m in unaimed if m not in over]
     judged = len(looks) - len(unknown) - len(stalled) - len(over)
     bound = f"{AIM_WITHIN_US // 1000} ms" + (f" ({within_us // 1000} ms on the scene's clock at {speed:g} times)"
                                              if speed != 1 else "")
     lost = f"; {missing} aims said aren't in the recording" if missing else ""
+    late_at_nobody = f"; {len(again)} at nobody again, up to a second later" if again else ""
     if unaimed:
         said = f"{len(unaimed)} of {len(looks)} looks had no aim within {bound} ({ns(unaimed)}){whose_delay(messages, unaimed, aims)}"
     elif looks and not judged:
         said = f"none of {len(looks)} looks could be judged: nothing shown"
     else:
-        said = f"each of {judged} looks had pai-attention's aim within {bound}{lost}"
+        said = f"each of {judged} looks had pai-attention's aim within {bound}{lost}{late_at_nobody}"
     report.check(not unaimed and (judged or not looks), "aim-each-look", said)
     if stalled:
         longest = max(held[id(m)] for m in stalled) / 1000
