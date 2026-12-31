@@ -49,16 +49,16 @@ From the hardware: the camera.
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `camera/image` | – | `pai-bridge`, `pai-control`, `pai-npu`, `pai-seen` |
+| `camera/image` | – | `pai-bridge`, `pai-control`, `pai-npu`, `pai-seen`, `pai-world` |
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
 | `eyes/light` | – | `pai-world` |
-| `eyes/near` | – | – |
+| `eyes/near` | – | `pai-world` |
 | `humans/bodies/tracked` | – | `pai-eyes`, `pai-world` |
 | `humans/doing_now` | – | `pai-world` |
 | `humans/faces/tracked` | – | `pai-light`, `pai-seen`, `pai-selftest`, `pai-skills`, `pai-world` |
 | `humans/familiar` | – | `pai-world` |
 | `humans/gestures` | – | `pai-world` |
-| `humans/hands/tracked` | – | – |
+| `humans/hands/tracked` | – | `pai-world` |
 | `room/activity` | – | `pai-seen`, `pai-world` |
 | `room/presence` | – | `pai-seen`, `pai-skills`, `pai-world` |
 | `room/stood_up` | – | `pai-seen`, `pai-world` |

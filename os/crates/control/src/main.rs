@@ -313,6 +313,14 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
         // `skills/push_kept` (#10709).
         door = door.with_push_bus(bus.clone());
     }
+    // Both settings that are told here by the world too (contract 0.593), beside their own topics for one build: they still decide.
+    let _me = bus.as_ref().map(|bus| {
+        use pai_ipc::world_parts::{Me, Setting};
+        const BESIDE: &[Setting] = &[Setting::Language, Setting::Voice];
+        let log = |line: &str| eprintln!("pai-control: {line}");
+        Me::beside(bus, "control_me", "control", BESIDE, log)
+            .map_err(|error| eprintln!("pai-control: who it is, by the world: {error}"))
+    });
     let watch = Arc::new(Mutex::new(pai_control::watch::Watch::new()));
     let watching = watch.clone();
     // The camera from `camera/image` (#10152), only where the bus can say

@@ -74,6 +74,19 @@ optional `skill.json` naming the capabilities it needs (`presence`,
 Senses are **topics** on the bus ([bus.md](bus.md), [msgs.md](msgs.md));
 actions are **services**, one JSON line in and one out on a socket.
 
+**What `pai-skills` needs to know of now for itself comes from `world/state`** (`facts.rs`): what the voice is at, how many faces are in
+view, whether a wake-up call is due, why the body can't move, the light a person set, when somebody last asked for the most light, and the
+owner's quiet hours. For one build the source still decides beside it. The journal says of each whether the two are the same as it is first
+asked, each time they come apart and are the same again (`world/state beside the source: the desk, in a rest: not the same, by a world/state
+4 ms old`), and once an hour how often each was asked and was apart, one that was never asked too. The world keeps the eyes' last look for
+5 s, a skill's faces count for 2 or 3, so their own time is held against that; eyes that say nothing are an unknown desk and no empty one.
+**This changes on purpose once the source is gone:** a face that shows nobody by the eyes' own bar (contract 0.247) is somebody in
+`humans/faces/tracked`, and nobody in the world; and the world keeps somebody it knew a look before, though their face gets unsure as they turn
+away. So the desk is apart for a look or two now and then (some 1 look in 340, 31 December, 13:30), and that is no fault. The language and how lively the lamp is come
+from the part `me` in the same way, held beside `setup/language` and `character/energy` by the one reader all programs share
+(`pai_ipc::world_parts`). Not from there: a stop, a hand on the body, and what is muted or shut, which must hold also
+while `pai-world` hangs.
+
 Topics a skill can read today: `humans/faces/tracked` (faces, a passing id,
 whether turned to the lamp). For legacy messages, a skill can read
 a face's `pitch` and `looking`, and how its lips fit the sound (`speaking`'s
@@ -204,7 +217,8 @@ a second question.
 - **A kind is offered only where its fact is** (`[seen]`): Posture's neck, back, shoulders and forearms by
   `signals.desk.posture.region` in `world/state`,
   which says the kind's name. Without that reading only leaning in is left, and with that off Posture isn't asked about. Stuffy air's
-  two by `air.feel` (`very_stuffy` says `stuffy` as well) and `air.dust`: with one off, the other isn't said in its place. A kind offered so is
+  two by `air.feel` (`very_stuffy` says `stuffy` as well) and `air.dust`: with one off, the other isn't said in its place. A skill of one kind has its fact in the same way: Not feeling well by
+  `self.condition`, Light out by `self.light_for`. A kind offered so is
   told so in the skill question, as a met number is: `Now: air.feel says stuffy (met).` (`fits::seen_now`).
 - **The old folder gives way** where the new skill is on the lamp too, and stays where it isn't: nobody loses what they put on. One
   that somebody made themselves under that name stays too, with its own switch, and the kind leaves the moment to it.
@@ -10962,7 +10976,7 @@ Tests: `cargo test -p pai-skills --test it impulses::` (`a_skill_runs_only_when_
 
 ## What others ask of `pai-skills`
 
-- **`skills/brief`** (private, asked by `pai-mind` alone: `pai-mind.service` as pai, and off Linux or in the virtual lamp's container pai-skills' own user; contract 0.7): `{skill}` gives `{brief}`, the skill's manifest `brief` as loaded now, or `{"brief": null}` for a skill with none or not loaded; an ask not in the contract's shape is refused `bad_request`. Its thread passes each ask to the main loop, which answers within a second or the ask is answered `busy` and never carried out later (`AnsweredAsk`; a reply is kept by its call's id, so a caller asks again with a fresh one). Only the skill's name is journalled, never the brief.
+- **`skills/brief`** (private, asked by `pai-mind`, `pai-thought`, `pai-schedule` and, for the part `can` of what the lamp knows, `pai-world` (contract 0.609): `pai-mind.service` as pai and so on, and off Linux or in the virtual lamp's container pai-skills' own user; contract 0.7): `{skill}` gives `{brief}`, the skill's manifest `brief` as loaded now, or `{"brief": null}` for a skill with none or not loaded; an ask not in the contract's shape is refused `bad_request`. Its thread passes each ask to the main loop, which answers within a second or the ask is answered `busy` and never carried out later (`AnsweredAsk`; a reply is kept by its call's id, so a caller asks again with a fresh one). Only the skill's name is journalled, never the brief.
 - For any valid switch request (0.420), the skill engine reads the app’s saved switches first, even when the person only asks how they stand. It reports each distinct skill once, including any unchanged ones. `kept` tells whether the permanent state is saved or verified. A deliberate snooze has no `kept`, and neither does an unchanged switch whose file could not be read. A failed write reports `kept: false` on the affected switch. The change survives reloading the file until restart or a new choice. A repeat retries the save for that switch. Saving another switch leaves the temporary change out of the file. The act ends as `did` with the effect of the switch. The talk receives a note about the failed save even if it spoke when it asked for the change.
 - **`skills/turn`** (private, asked by `pai-act` alone, and pai-skills' own user as for `skills/brief`; contract 0.296; `Engine::turn`): `{skills, to?}` turns every skill named `on`, `off` or `off_until_tomorrow`, and answers how each stands; without `to` nothing changes. `off` is the app's switch, in the same file; `off_until_tomorrow` ends in the morning or at a restart; `on` ends both. `busy` is as for `skills/brief`: nothing was turned, and nothing will be. All of them or none: a name that isn't loaded is `no_skill`, and one with a core grant (`package::cannot_turn_off`) is `part_of_the_robot`.
 - **A skill that is a page** (`page = true` in `skill.toml`, contract 0.200): the lamp's agent does it by its `SKILL.md`, with the robot's own tools. It has no trigger, function or step; `skill.toml` says only `format`, `enabled`, `needs`, `kind`, `version` and `permissions` beside it, and there is something to read below `SKILL.md`'s front matter, or it doesn't load. `skills/brief` marks it (`page: true`), `skills/open` opens it, `skills/run` answers `not_runnable`. With `[permissions] camera = true` it waits for the owner's yes to its camera ([skill-format.md](skill-format.md)).
