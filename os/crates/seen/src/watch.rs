@@ -87,7 +87,8 @@ impl Numbers {
 /// begins to, so that it is mended before they go (the PM on #13331, 31 December: "the new way runs beside the old one before the old one goes").
 #[derive(Debug, Default)]
 pub struct Beside {
-    apart: bool,
+    /// How many steps in a row the two have been apart.
+    apart: u32,
     /// The standing up that the world hasn't told of, once that is told.
     missed_us: Option<u64>,
 }
@@ -96,12 +97,16 @@ impl Beside {
     /// The eyes count a sitting in whole seconds and say it once a second, and the world is told of all of it a moment later.
     const SAME_US: u64 = 2_000_000;
 
-    /// When this sitting began by each of the two; now, where nobody sits. What there is to tell, if anything.
+    /// When this sitting began by each of the two; now, where nobody sits. What there is to tell, if anything: only what is still so at the
+    /// next step, as the world says it some milliseconds after the eyes, and a step may fall in between (Hearing on #13331).
     pub fn sitting(&mut self, topic_us: u64, world_us: u64) -> Option<String> {
         let apart_us = topic_us.abs_diff(world_us);
-        let begins = apart_us > Self::SAME_US && !self.apart;
-        self.apart = apart_us > Self::SAME_US;
-        begins.then(|| {
+        self.apart = if apart_us > Self::SAME_US {
+            self.apart.saturating_add(1)
+        } else {
+            0
+        };
+        (self.apart == 2).then(|| {
             let apart_s = apart_us / 1_000_000;
             format!("the sitting began {apart_s} s apart by room/activity and by the world")
         })
@@ -392,6 +397,10 @@ mod tests {
     fn what_the_two_say_otherwise_is_told_once() {
         let mut beside = Beside::default();
         assert_eq!(beside.sitting(10 * S, 11 * S), None);
+        // One step between the two words of the same moment is no difference.
+        assert_eq!(beside.sitting(10 * S, 3_000 * S), None);
+        assert_eq!(beside.sitting(3_000 * S, 3_000 * S), None);
+        assert_eq!(beside.sitting(10 * S, 40 * S), None);
         assert!(
             beside
                 .sitting(10 * S, 40 * S)
@@ -400,6 +409,7 @@ mod tests {
         );
         assert_eq!(beside.sitting(11 * S, 41 * S), None);
         assert_eq!(beside.sitting(50 * S, 50 * S), None);
+        assert_eq!(beside.sitting(50 * S, 90 * S), None);
         assert!(beside.sitting(50 * S, 90 * S).is_some());
 
         let stood = Some(100 * S);
