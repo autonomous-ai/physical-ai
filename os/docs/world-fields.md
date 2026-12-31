@@ -23,7 +23,7 @@
 | `room` | what it knows of its place | 3 |
 | `happened` | what came to pass, each thing once and with its number | 9 |
 | `apps` | what developers' programs tell | not yet |
-| `now` | what is so at this moment | 150 |
+| `now` | what is so at this moment | 153 |
 
 ## `me`: who the lamp is
 
@@ -132,11 +132,14 @@
 | `self.passed` | The last 8 asks that never began, each with why | `act/progress` | 302 | yes | yes |
 | `self.mood` | How it feels | `expression/state` | 58 | in part | yes |
 | `self.health` | Its health, as a short code (`ok`, `hot`) | `robot/health` | 14 | yes | yes |
+| `self.condition` | Whether all of it works, or a part has failed | `robot/health` | – | yes | yes |
+| `self.failed_since_us` | Since when the last part that failed hasn't worked | `robot/health` | – | yes | yes |
 | `self.posture` | How it stands, since when, and whether somebody asked for it | `body/posture` | 7,940 | yes | yes |
 | `self.waiting` | What it has yet to say or do | `voice/state` | 17 | yes | yes |
 | `self.hand` | Whether a hand pushes the body, and since when | `body/hand` | 12 | yes | yes |
 | `self.motors` | How warm its motors are | `body/motors` | 1,359 | yes | yes |
 | `self.light` | The light it shows, and whose it is | `light/show` `light/drawn` `light/state` | 175 | in part | yes |
+| `self.light_for` | Whom that light burns for: somebody or nobody | `light/show` `light/state` `room/presence` | – | yes | yes |
 | `self.meeting` | What a new lamp hasn't met yet | `setup/meeting` | – | yes | yes |
 | `self.ready` | It hears, knows its name, understands and speaks | `gate/senses` `hearing/heard` `hearing/turn` `talk/state` `voice/state` | 10 | yes | yes |
 | `self.ready_us` | When it was ready for the first time since its ears were last opened, on this boot's clock | `gate/senses` | 1 | yes | yes |
