@@ -877,6 +877,9 @@ impl Fresh {
         self.new |= thing && !who;
         self.passed |= who;
         self.finds |= who;
+        if thing && !new.first {
+            self.came.push(On::Thing);
+        }
         self.looked.push((new.at_us, new.told()));
     }
 

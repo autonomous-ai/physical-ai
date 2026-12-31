@@ -2006,6 +2006,7 @@ fn a_look(what: &str, at_s: u64, who: bool) -> Fresh {
     fresh.saw(&crate::describe::New {
         what: what.into(),
         thing: !who,
+        first: what.starts_with("new"),
         who,
         anybody: true,
         others: false,
@@ -2014,6 +2015,26 @@ fn a_look(what: &str, at_s: u64, who: bool) -> Fresh {
         within_us: 20_000_000,
     });
     fresh
+}
+
+/// Its last thought may want to know what becomes of a thing: then one that moves, goes or lights up begins the next, and else it is told with it. One that wasn't there before is no answer to that name.
+#[tokio::test]
+async fn a_thing_that_moves_begins_one_for_whom_it_was_waited_for() {
+    for (waits_for, what, begins) in [
+        ("a thing that moves; again in 600", "gone, the cup", 1),
+        (
+            "a thing that moves; again in 600",
+            "changed, the lamp is lit",
+            1,
+        ),
+        ("a thing that moves; again in 600", "new, a cup", 0),
+        ("the air; again in 600", "gone, the cup", 0),
+    ] {
+        let (model, mut stream) = waits(waits_for).await;
+        let at = (60, 5);
+        let began = thoughts_in(&mut stream, &model, at, &plain(), false, finds(what, 60)).await;
+        assert_eq!(began, begins, "{waits_for}: {what}");
+    }
 }
 
 /// The cup goes, comes back and goes again before a thought begins: it is told all three, in their order, though two are the same words.
