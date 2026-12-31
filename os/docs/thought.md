@@ -538,10 +538,7 @@ talking with you, and you can't see whether anybody is turned to you": no direct
 than within the last second by as much as a move of the head takes, some six degrees, and it is one move to its end, whoever wished it. What moves again within the same act (`now.doing`) is that move still: most gestures hold still in their middle. A breath is under that. Until 30 December it was an act that had ended, or its base at rest elsewhere: a nod for somebody's
 face and a lamp that got up were none, and of 743 pages that said "you haven't moved" 83 were wrong, on a morning on which it took itself for stuck (#13196). A time that was so already as the program started is told as "at least". While its voice owes somebody
 an answer, or somebody is in need, it has no time to itself either, and neither is said: they may be out of the room, and each has its
-own line. `steps.md` goes by it: with somebody the curious kid, else the cat on its windowsill. **Still a long while beside somebody at work, the cat stirs
-a little by itself** (`steps.md`, `record.md`'s action selection, a third moment in `manners.md`): by the "last … ago" here, a glance
-at them, a small stretch or a tilt, never the one it did last, with no word, and settles again. Without it, Leo silent at the desk and
-the camera shut, the asked moments wished a move in 0 to 1 of 146 (Kai, 31 Dec, row E7): each moment with somebody at work took no action.
+own line. `steps.md` goes by it: with somebody the curious kid, else the cat on its windowsill.
 
 **Alone, whatever happens is one** (`WorldEventKind::starts_a_step_alone`, `Stream::alone`; step 1 of [when it thinks](when-it-thinks.md)): every
 other event of the world's but its own doing, any line with words, whoever it is for, a sign-in, a stop. In a room with people
