@@ -140,30 +140,34 @@ def test():
     print("test: green")
 
 
-def main():
+def given():
+    """The hour, its record, its bus and its letters, as they're told on the command line."""
     given = argparse.ArgumentParser()
-    given.add_argument("record", nargs="?")
-    given.add_argument("--from", dest="begin")
-    given.add_argument("--to")
-    given.add_argument("--sheet", type=pathlib.Path)
-    given.add_argument("--part")
-    given.add_argument("--marks", nargs=2, type=pathlib.Path)
-    given.add_argument("--bus", nargs="+")
-    given.add_argument("--test", action="store_true")
+    given.add_argument("record")
+    given.add_argument("--from", dest="begin", required=True)
+    given.add_argument("--to", required=True)
+    given.add_argument("--sheet", type=pathlib.Path, required=True)
+    given.add_argument("--part", required=True)
+    given.add_argument("--marks", nargs=2, type=pathlib.Path, required=True)
+    given.add_argument("--bus", nargs="+", required=True)
     given = given.parse_args()
-    if given.test:
+    given.since, given.until = (int(datetime.datetime.fromisoformat(text).replace(tzinfo=ZONE).timestamp() * 1000) for text in (given.begin, given.to))
+    return given
+
+
+def main():
+    if sys.argv[1:] == ["--test"]:
         return test()
-    if not all((given.record, given.begin, given.to, given.sheet, given.part, given.marks, given.bus)):
-        sys.exit(__doc__)
-    since, until = (int(datetime.datetime.fromisoformat(text).replace(tzinfo=ZONE).timestamp() * 1000) for text in (given.begin, given.to))
-    key = json.loads((given.sheet / "key.json").read_text())
-    with open(given.sheet / "doings.csv", encoding="utf-8") as file:
-        letter = letters(key, list(csv.DictReader(file)), given.part, [friend_.read_marks(path.read_text(), len(key["rows"]))[0] for path in given.marks])
+    its = given()
+    since, until = its.since, its.until
+    key = json.loads((its.sheet / "key.json").read_text())
+    with open(its.sheet / "doings.csv", encoding="utf-8") as file:
+        letter = letters(key, list(csv.DictReader(file)), its.part, [friend_.read_marks(path.read_text(), len(key["rows"]))[0] for path in its.marks])
     # The joints of the whole record: which place it had been at before.
-    _, times, poses = whose.read(given.bus, set())
+    _, times, poses = whose.read(its.bus, set())
     friend_.lost_remarks.real_talk.WANTED = friend_.TOPICS
-    told = sorted((row for file in given.bus for row in friend_.lost_remarks.real_talk.rows(file) if since <= row[0] < until), key=lambda row: row[0])
-    thoughts, looks = lost.the_thoughts(given.record)
+    told = sorted((row for file in its.bus for row in friend_.lost_remarks.real_talk.rows(file) if since <= row[0] < until), key=lambda row: row[0])
+    thoughts, looks = lost.the_thoughts(its.record)
     known = {name: one for name, one in begins(thoughts, looks, times, poses).items() if since - 60_000 <= one[0] < until}
     did = [one for one in friend_.doings(told) if since <= one[0] < until]
     worlds = [(at, where(body) != "nobody") for at, topic, body in told if topic == "world/state"]
