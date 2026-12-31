@@ -63,8 +63,16 @@ def lines(path):
     yield from every
 
 
+def once(paths):
+    """Each record once: while it is packed, or packed anew, it lies there both ways for a moment. Plain before gzip before xz."""
+    each = {}
+    for path in sorted(map(str, paths), key=lambda path: (path.endswith(".xz"), path.endswith(".gz"))):
+        each.setdefault(re.sub(r"\.(gz|xz)$", "", path), path)
+    return sorted(each.values())
+
+
 def rows(folder):
-    for path in sorted(glob.glob(os.path.join(folder, "day.*.jsonl*")), key=os.path.getmtime):
+    for path in sorted(once(glob.glob(os.path.join(folder, "day.*.jsonl*"))), key=os.path.getmtime):
         for line in lines(path):
             try:
                 yield json.loads(line)
@@ -278,6 +286,12 @@ def test():
         broken = [bytearray(pack(b"".join(b'{"at_ms": %d}\n' % (n * n * 7919) for n in range(2000)))) for pack in (gzip.compress, lzma.compress)]
         for one_of in broken:
             one_of[len(one_of) // 2] ^= 0xFF
+        file.write_bytes(plain)
+        for name, pack in ((".gz", gzip.compress), (".xz", lzma.compress)):
+            pathlib.Path(folder, file.name + name).write_bytes(pack(plain))
+            assert len(list(rows(folder))) == 4, "a day that lies there both ways counts once"
+        for name in (".gz", ".xz"):
+            pathlib.Path(folder, file.name + name).unlink()
         for unknown in (bz2.compress(plain * 200), gzip.compress(lzma.compress(plain * 200)), *map(bytes, broken), gzip.compress(plain) + bytes(broken[0])):
             file.write_bytes(unknown)
             try:
