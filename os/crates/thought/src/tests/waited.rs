@@ -2139,6 +2139,40 @@ async fn alone_it_gathers_what_happens_for_the_next_thought() {
     assert_eq!(stream.take_news().get("event"), Some(&1));
 }
 
+/// Its own wish to look up again begins one with nobody there too, and what was gathered since neither puts it off nor is missing in it ("a living thing", the product owner on #13331, 31 December).
+#[tokio::test]
+async fn alone_it_looks_up_again_when_it_had_wished_to() {
+    let (model, mut stream) = waits("another person; again in 5").await;
+    let mut begun = 0;
+    for n in 0..4_u64 {
+        let fresh = finds(&format!("moved, the mouse ({n})"), 60 + 60 * n);
+        begun += thoughts_in(
+            &mut stream,
+            &model,
+            (60 + 60 * n, 50),
+            &empty(),
+            false,
+            fresh,
+        )
+        .await;
+    }
+    assert_eq!(begun, 0, "before its time");
+    let begun = thoughts_in(
+        &mut stream,
+        &model,
+        (300, 20),
+        &empty(),
+        false,
+        Fresh::default(),
+    )
+    .await;
+    assert_eq!(begun, 1, "at its time");
+    let told = model.asked().pop().unwrap().words;
+    for n in 0..4 {
+        assert!(told.contains(&format!("moved, the mouse ({n})")), "{told}");
+    }
+}
+
 /// What others say to each other while nobody is at the lamp, and what happens in the room: as much as one thought is told whole begins one, and none of it is let go.
 #[tokio::test]
 async fn alone_it_takes_in_what_has_gathered_before_any_of_it_is_let_go() {
