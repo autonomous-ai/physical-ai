@@ -202,6 +202,7 @@ Given by then, and not in the branch yet:
 | 0.590 | `signals.now` in `world/state`: twelve facts of now it hadn't, and who has fallen silent | Stage |
 | 0.589 | `harm`, `cut_answer` and `first_words` on a line in `happened` | Stage |
 | 0.601 | `room`: what the lamp knows of the place it stands in, and `look/at` | Look-up |
+| 0.603 | `from` in the day's record: where each piece of a question's text came from | Builder 2b |
 
 ## The action list
 

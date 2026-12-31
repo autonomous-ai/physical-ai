@@ -29,6 +29,13 @@ fn topics(part: &str) -> &'static str {
     }
 }
 
+/// A message's words: with a picture its content is a list, and the words stand first in it.
+fn words(message: &Value) -> &str {
+    let content = &message["content"];
+    let words = content.get(0).map_or(content, |first| &first["text"]);
+    words.as_str().unwrap_or_default()
+}
+
 /// Each piece of `ask`'s messages in the order they are sent: its letters add up to all of them. The functions beside them
 /// aren't in it.
 pub(crate) fn of(ask: &Ask) -> Vec<Source> {
@@ -42,18 +49,15 @@ pub(crate) fn of(ask: &Ask) -> Vec<Source> {
             });
         }
     };
-    // What stands behind their line as a user's says of itself that nobody said it ([`crate::undone`]).
+    // What stands behind their line as a user's says of itself that nobody said it ([`crate::undone`]), or has no words: a
+    // picture it had asked for ([`crate::see`]).
     let ours = |one: &Value| {
-        let words = one["content"].as_str().unwrap_or_default();
-        words.starts_with(NOT_THEIRS) || crate::undone::is_a_fact(words)
+        let words = words(one);
+        words.is_empty() || words.starts_with(NOT_THEIRS) || crate::undone::is_a_fact(words)
     };
     let last_said = (ask.messages.iter()).rposition(|one| one["role"] == "user" && !ours(one));
     for (at, message) in ask.messages.iter().enumerate() {
-        let words = match &message["content"] {
-            Value::Array(content) => &content[0]["text"],
-            words => words,
-        };
-        let words = words.as_str().unwrap_or_default();
+        let words = words(message);
         if ask.parts.is_empty() {
             put(NOT_SAID, words);
         } else if at == 0 {
@@ -101,6 +105,9 @@ mod tests {
             .push(json!({"role": "tool", "content": "{\"at\":9}"}));
         ask.messages
             .push(json!({"role": "user", "content": crate::undone::fact(true)}));
+        ask.messages.push(json!({"role": "user", "content": [
+            {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,AAAA"}}
+        ]}));
         let fact = crate::undone::fact(true).chars().count();
         ask.parts = vec![("who it is", 15), ("time", 11), ("room", 13)];
         let told = |ask: &Ask| -> Vec<(&str, usize)> {
