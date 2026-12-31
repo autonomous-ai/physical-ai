@@ -1303,6 +1303,8 @@ fn run(args: Args) -> Result<(), String> {
         let mut faces = Faces::new(Arc::clone(&model));
         // How many looks it has asked for, for their names in the day's record.
         let mut looks = 0;
+        // By the look before: what it sees goes by that ([`stream::Stream::sleeps`]).
+        let mut asleep = false;
         // What the last step said it felt, for the day's descriptions.
         let mut mood = None;
         // A moment its model keeps for good, with its picture, handed to memory off this loop.
@@ -1785,6 +1787,17 @@ fn run(args: Args) -> Result<(), String> {
                 describer.knows_nobody();
             }
             match glimpses.taken() {
+                // Asleep it looks at nothing, but a glimpse in which much has changed wakes the look alone: somebody may lie asleep in that room.
+                Some(pai_thought::glimpse::Given::Picture(frame)) if view.awake && eyes_open && asleep => {
+                    let wall_ms = wall_ms.map(|wall_ms| wall_ms.saturating_sub(now.saturating_sub(frame.at_us) / 1_000));
+                    if let (Some(_), Some(at_ms)) = (&seen, wall_ms)
+                        && describer.show_asleep(&frame, now, at_ms)
+                        && let Some((ask, pictures, turned)) = describer.newly_asked()
+                    {
+                        looks += 1;
+                        describer.is_recorded(stream.look_asked(looks, &ask, (pictures, turned), &view, now));
+                    }
+                }
                 Some(pai_thought::glimpse::Given::Picture(frame)) if view.awake && eyes_open => {
                     // The wall clock when it was taken, not when it came.
                     let wall_ms = wall_ms.map(|wall_ms| wall_ms.saturating_sub(now.saturating_sub(frame.at_us) / 1_000));
@@ -1860,6 +1873,20 @@ fn run(args: Args) -> Result<(), String> {
             view.asked = pai_thought::day::holds(&asked, zone.as_ref(), wall);
             let once = newest_day.once();
             view.once = pai_thought::once::waiting(once, &view.world, zone.as_ref(), wall);
+            // An answer names its page: without one, memory hasn't said yet what they asked.
+            let of_all = Some(&newest_day.of_all).filter(|all| !all.page.is_empty() && !view.pages_out);
+            let sleeps = stream.sleeps(now, &view, of_all.map(|all| all.text.as_str()), describer.knows_a_danger());
+            if sleeps != asleep {
+                eprintln!("pai-thought: {}", if sleeps { "falls asleep, as nobody is around" } else { "awake again" });
+            }
+            if !sleeps {
+                describer.wakes();
+            }
+            asleep = sleeps;
+            let looks_on = view.awake;
+            known.asleep = asleep;
+            view.asleep = asleep;
+            view.awake &= !asleep;
             if taking.as_ref().is_none_or(|task| task.is_finished())
                 && let Some(back) = stream.heard_once(&view)
             {
@@ -1884,7 +1911,6 @@ fn run(args: Args) -> Result<(), String> {
                     let _ = came_in.send((ready.id, came));
                 }));
             }
-            let saw_now = view.awake;
             let mut clock = None;
             let mut today = None;
             if let (Some(zone), Some(wall)) = (&zone, wall) {
@@ -2121,7 +2147,7 @@ fn run(args: Args) -> Result<(), String> {
             match stream.wants_larger().filter(|_| eyes_open) {
                 // Before any newer picture: the eyes keep one frame, that of the last.
                 Some(of_us) => glimpses.ask_larger(of_us),
-                None if saw_now && eyes_open && stream.wants_picture(now) => glimpses.ask(),
+                None if looks_on && eyes_open && stream.wants_picture(now) => glimpses.ask(),
                 None => {}
             }
             if alive_us.is_none_or(|at| now.saturating_sub(at) >= ALIVE_EVERY_US) {
