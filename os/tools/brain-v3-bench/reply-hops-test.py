@@ -87,19 +87,11 @@ class Hops(unittest.TestCase):
         self.assertEqual(day("03:30"), datetime.datetime(2026, 12, 23, 3, 30))
         self.assertEqual(day("04:30"), datetime.datetime(2026, 12, 22, 4, 30))
 
-    def test_the_programs_still_write_these_lines(self):
-        """The formats are read from the programs' source, so a changed line fails here and not on a lamp."""
-        crates = os.path.join(HERE, "..", "..", "crates")
-        with open(os.path.join(crates, "voice", "src", "second_provider.rs")) as f:
-            voice = f.read()
-        with open(os.path.join(crates, "mind", "src", "lib.rs")) as f:
+    def test_the_mind_still_writes_its_line(self):
+        """The format is read from the program's source, so a changed line fails here and not on a lamp. The voice's three lines left with `pai-voice` on 26 December 2026:
+        they stand in kept journals alone, and the fixtures here hold them as they were."""
+        with open(os.path.join(HERE, "..", "..", "crates", "mind", "src", "lib.rs")) as f:
             mind = f.read()
-        with open(os.path.join(crates, "voice", "src", "second_provider", "net", "tts.rs")) as f:
-            self.assertIn("request {} {} piece {}: {} chars, sent {} ms after the words were heard on", f.read())
-        for said in ("heard {} words, the last {} ms after the line ended",
-                     "first answer audio {first_ms} ms after the words were heard",
-                     "first answer audio {} ms after the words were heard: its fixed line"):
-            self.assertIn(said, voice)
         for said in ("pai-mind: line {}: {ended}; first words {}, the end {} ms after it came; {} acts{}",
                      '"; model {}: {}, {}, {}"', '"{name} at {} ms"'):
             self.assertIn(said, mind)
