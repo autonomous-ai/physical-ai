@@ -12,6 +12,7 @@
 //! took ten remarks of 44 for one, most of them on the air. Put so it took none of 68 (28 Dec).
 use crate::guest::{Answer, means_to_say};
 use crate::moment::quiet;
+use crate::that_danger::ThatDanger;
 use crate::{Mind, now};
 use serde_json::Value;
 use std::time::Instant;
@@ -24,7 +25,7 @@ pub(crate) struct Asked {
     is_for: Answer,
     harm: Answer,
     /// Its eyes saw that somebody will be hurt: whether the wish tells of that ([`crate::that_danger`]).
-    that: Option<Answer>,
+    that: Option<ThatDanger>,
 }
 
 /// Who is with it, what was said lately, and `wish`. None where somebody is there, or nobody can say.
@@ -78,7 +79,7 @@ impl Mind {
         let Asked { is_for, harm, that } = asked;
         let that = async {
             match that {
-                Some(that) => Some(Self::guest_word(that, until).await),
+                Some(that) => Some(that.tells(until).await),
                 None => None,
             }
         };
@@ -87,7 +88,6 @@ impl Mind {
             Self::guest_word(harm, until),
             that
         );
-        let that = that.map(|that| that.map(|that| that == "yes"));
         let why = match (is_for.as_deref(), harm.as_deref(), that) {
             (Some("yes"), ..) | (_, Some("yes"), _) | (.., Some(None | Some(true))) => None,
             (Some("no"), Some("no"), Some(Some(false))) => Some(quiet::NO_DANGER),

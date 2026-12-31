@@ -16,7 +16,7 @@ use crate::marks::{self, Marked};
 use crate::model::{Ask, Call, Piece};
 use crate::owed::{Drafted, HeldBack, Wording as Owed};
 use crate::remembered::alone_in_view;
-use crate::that_danger::gives_way;
+use crate::that_danger::{ThatDanger, gives_way};
 use crate::{Decision, Mind, Sayer, new_id, person_with};
 use pai_bus::Bus;
 use pai_bus::service::{Request, Server, Writer};
@@ -711,7 +711,7 @@ struct Wording<'a> {
 /// its yes already.
 struct ItsOwn {
     words: String,
-    asked: Option<crate::guest::Answer>,
+    asked: Option<ThatDanger>,
 }
 
 /// Whether it is the quiet night that the lamp's owner set (`world/state`'s `quiet_hours`).
@@ -1451,9 +1451,9 @@ impl Mind {
     }
 
     /// By a clear yes. With a no, or no answer by `until`, it isn't said as it stands.
-    async fn is_a_warning_itself(asked: Option<crate::guest::Answer>, until: Instant) -> bool {
+    async fn is_a_warning_itself(asked: Option<ThatDanger>, until: Instant) -> bool {
         match asked {
-            Some(asked) => Self::guest_word(asked, until).await.as_deref() == Some("yes"),
+            Some(asked) => asked.tells(until).await == Some(true),
             None => true,
         }
     }
