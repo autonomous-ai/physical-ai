@@ -8,7 +8,7 @@ RECORD: the folder of the thinking's `day.*.jsonl`. FILES: `hearing/line` and `w
 
 **New things:**
 - **a find:** a look that ended whole and said that a thing or somebody was different (`changed: yes`); the same with only what they do; and a first look at a place, which has nothing to be held against.
-- **a line:** `hearing/line`, ended, with words in it. The ear tells a line again when it has read it better: that's one line, and its other words are a new thing of their own.
+- **a line:** `hearing/line`, ended, with words in it. The ear tells a line again when it has read it better: that's one line. Where a thought began between the two readings, the other words are a new thing of their own; where none did, the better reading takes the first one's place, as in the thinking.
 - **an event:** each of `world/events`. What the ear says of a voice going on and pausing, and `outcome`, are told in another form or by the line itself: they stand apart and in no sum.
 
 **Where it stands,** in the text a thought was asked with (causes `clock` and `change`):
@@ -201,9 +201,13 @@ def count(looks, lines_and_events, thoughts, since, until):
                 items.append((KINDS[5], at, (body.get("kind"), body.get("ref")), 300, 300))
         elif body.get("final") and body.get("words"):
             name, words = body["line"], norm(body["words"])
-            if words and words not in lines.setdefault(name, []):
-                items.append((KINDS[4] if lines[name] else KINDS[3], at, (name, words), 5_000 + 30_000, 5_000))
-                lines[name].append(words)
+            told = lines.setdefault(name, [])
+            if words and words not in [items[i][2][1] for i in told]:
+                if told and not any(items[told[-1]][1] < t[0] <= at for t in thoughts):
+                    items[told[-1]] = (*items[told[-1]][:2], (name, words), *items[told[-1]][3:])
+                else:
+                    told.append(len(items))
+                    items.append((KINDS[4] if told[:-1] else KINDS[3], at, (name, words), 5_000 + 30_000, 5_000))
     items.sort(key=lambda i: i[1])
     where, dropped = lay(items, thoughts)
     last = max((asked for asked, whole, *_ in thoughts if whole), default=0)
@@ -266,7 +270,7 @@ def test():
     day = [{"what": "part", "is": f"p{i}", "text": a.pop("_known")} for i, a in enumerate(asks, 1)] + asks
     day += [answer("a-1", 25), answer("a-2", 35), answer("a-3", 41, "failed"), answer("a-4", 55)]
     day += look(5, 10, "changed: yes\nthing: moved, a red cup by the lamp\nwho: no\ndoing: he waves\nseen: a desk") + look(6, 12, "changed: no\nthing: no\nseen: a desk") + look(7, 14, "changed: yes\nthing: no\nwho: came, a tall one\nseen: a desk") + look(8, 16, "seen: a window and a door") + look(9, 29.5, "seen: a lone chair")
-    told = [line(10, "l-1", "Good"), line(27, "l-2", "Well"), line(33, "l-3", "Only later"), line(34, "l-4", "Never"), line(70, "l-5", "Good"), line(71, "l-6", ""), event(15, "facing", "f1"), event(39, "arrived"), event(36, "face_gone", "f2"), event(37, "hand_on"), event(38, "paused"), line(28, "l-1", "Good"), line(29, "l-2", "Well then"), event(35, "facing", "f7"), event(35.4, "facing", "f7")]
+    told = [line(10, "l-1", "Good"), line(27, "l-2", "Well"), line(33, "l-3", "Only later"), line(34, "l-4", "Never"), line(70, "l-5", "Good"), line(71, "l-6", ""), event(15, "facing", "f1"), event(39, "arrived"), event(36, "face_gone", "f2"), event(37, "hand_on"), event(38, "paused"), line(28, "l-1", "Good"), line(31, "l-2", "Well then"), line(31.5, "l-2", "Well now then"), event(35, "facing", "f7"), event(35.4, "facing", "f7")]
     with tempfile.TemporaryDirectory() as folder:
         with open(folder + "/day.1.jsonl", "w") as f:
             f.write("\n".join(map(json.dumps, day)) + '\n{"half')
