@@ -223,7 +223,8 @@ impl Written {
         for row in self.rows.try_iter() {
             for part in &row.parts {
                 if self.had.insert(part.is.clone()) {
-                    let line = json!({"what": "part", "by": "stream", "is": part.is, "text": part.text});
+                    let line =
+                        json!({"what": "part", "by": "stream", "is": part.is, "text": part.text});
                     text += &format!("{line}\n");
                 }
             }
