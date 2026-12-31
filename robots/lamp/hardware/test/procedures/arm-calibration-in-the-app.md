@@ -61,7 +61,7 @@ One line for each step, in the manner of `wifi.set`: the app starts it with a
 
 | `event` | Fields | For a person it says |
 |---|---|---|
-| `loose` | `arm`: where the shoulder and the elbow lie now, for whoever keeps the arm program off; the app needs no more than the event | "The arm is loose now. …" |
+| `loose` | | "The arm is loose now. …" |
 | `done` | `joint`, `left` | "base: done" |
 | `waiting` | `left` | "still to move, to both ends: …" |
 | `all_done` | said again while nothing happens, like `waiting`: at most 200 s apart | "Every joint is done. …" |
@@ -161,9 +161,9 @@ A calibration by hand, as a program reads it:
    is more than 120, 300 and 100 counts off. A joint that reads right is left
    alone.
 8. Writes the new zero with the torque off: register 55 to 0, register 31 (two
-   bytes, 0x800 for a minus), register 55 to 1. The 0 is read back first: a servo
-   that is still locked would read the new number right only until the power goes,
-   so none is written to it. Then reads the zero and the position back. If they
+   bytes, 0x800 for a minus), register 55 to 1. A servo that is still locked would
+   read the new number right only until the power goes, so none is written to one
+   that hasn't taken the 0. Then reads the zero and the position back. If they
    don't fit within 8 counts, it writes the old number again.
 9. Starts `pai-body`.
 
@@ -174,8 +174,8 @@ arm can lie a quarter turn under its fold, so the number is wrong. One that read
 as much over it may just as well stand up: that is for the calibration by hand.
 
 After a calibration by hand that was cut short, the arm may still be held up. The
-quick repair then goes on only where the arm lies as it lay before that one,
-within 80 counts, whatever it reads. Otherwise it is `refused` with `loose: true`,
+quick repair then goes on only where the arm lies as it lay before that one, at
+most 80 counts higher, whatever it reads. Otherwise it is `refused` with `loose: true`,
 and `pai-body` stays off.
 
 `lamp.env` and the servos' limits are never touched. The numbers before are kept.
@@ -187,8 +187,10 @@ and `pai-body` stays off.
   program would start from there. So when the user cancels, closes the app,
   loses the connection or takes longer than 15 minutes, the arm stays loose and
   `pai-body` stays off until a calibration, the quick one too, has seen the arm
-  lie folded again, or the lamp is switched off and on. Cancelled before `loose`,
-  the arm was in nobody's hands, and `pai-body` starts again.
+  lie folded again, or the lamp is switched off and on. That counts from the moment
+  the servos let go, some seconds before `loose`: an arm lifted by then is loose,
+  too. Cancelled before `loose` with the arm still lying there, `pai-body` starts
+  again.
 - Nothing is written before all five joints are done and the arm lies folded and
   still.
 - Never two programs on the servo port.

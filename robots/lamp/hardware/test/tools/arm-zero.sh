@@ -295,18 +295,18 @@ def apart(a, b): return (a - b + 2048) % 4096 - 2048
 
 def set_zero(i, zero):
     """The servo's stored zero: unlock, write, lock. Then what it says itself. A servo that is still locked would read a new zero right only
-    until the power goes, so none is written to it."""
+    until the power goes, so none is written to one that hasn't taken the unlock."""
     v = 0x800 | -zero if zero < 0 else zero
-    for _ in range(5):
-        write(i, 55, 0)
-        if read(i, 55, 1) == 0:
-            write(i, 31, v & 0xFF, v >> 8); break
+    if write(i, 55, 0) or read(i, 55, 1) == 0:
+        write(i, 31, v & 0xFF, v >> 8)
     write(i, 55, 1); time.sleep(.1)
     return stored(i), position(i)
 
 
-for i in NAME:
-    read(i, 40, 1)               # all five are there, before anything is let go
+held = {i: position(i) for i in NAME}      # all five are there, before anything is let go
+if WAY and not loose():
+    with open(MARK, "w") as f:   # somebody may take the arm as soon as it gives way, before the word
+        f.write("%d,%d\n" % (held[2], held[3]))
 for _ in range(3):
     for i in NAME:
         write(i, 40, 0)
@@ -324,24 +324,26 @@ if moved:
     leave("the %s was moving. Keep your hands off the lamp and run it again." % " and the ".join(moved))
 
 
-def still_there():
-    """A calibration by hand was cut short, and the arm may still be held up. By a wrong zero it can read as folded there, so it counts as
-    folded only where it lay before, whatever it reads."""
+def held_up():
+    """The joints that somebody may still hold up, after the arm was let go for a calibration by hand. By a wrong zero they can read as
+    folded there, so they count as folded only where they lay before, or lower, whatever they read: a quarter turn lower at most, as a
+    joint raised by more than half a turn reads as lower, too."""
     try:
         lay = [int(v) for v in open(MARK).read().split(",")]
     except FileNotFoundError:
-        return
+        return []
     except (OSError, ValueError):
         lay = [0, 0]
-    up = [i for i, v in zip(FOLD, lay) if abs(apart(now[i], v)) > FOLDED]
-    if up:
-        leave("the %s is not all the way down. Lay the arm down, take your hands off and run it again." % names(up))
-    os.remove(MARK)
+    return [i for i, v in zip(FOLD, lay) if not -QUARTER <= apart(now[i], v) <= FOLDED]
 
 
 def folded_once():
     """The first way: one arm joint a quarter turn under its fold, everything else right. {servo: how far its zero has to go}"""
-    still_there()
+    up = held_up()
+    if up:
+        leave("the %s is not all the way down. Lay the arm down, take your hands off and run it again." % names(up))
+    if loose():
+        os.remove(MARK)
     if abs(apart(now[5], REST)) > HEAD:
         leave("the head does not lie in its folded place. Lay it down as in the photo and run it again.")
     off = {i: apart(now[i], FOLD[i]) for i in FOLD}
@@ -371,14 +373,13 @@ def by_hand():
     way = {i: 0 for i in NAME}; lo = dict(way); hi = dict(way); last = dict(now); at = {i: time.time() for i in NAME}; todo = [1, 2, 3, 4, 5]
     gone = {i: (0, 0) for i in NAME}                                                    # how far each joint has gone from end to end, and since when no further
     if JSON and order() == "cancel":
-        leave("cancelled.")                                                             # it was in nobody's hands yet
-    if not loose():
-        with open(MARK, "w") as f:
-            f.write("%d,%d\n" % (now[2], now[3]))
-    say("The arm is loose now. Hold the head with one hand all the time, so that it doesn't fall.", "loose", arm=[now[2], now[3]])
+        if not held_up():
+            os.remove(MARK)                                                             # taken back before the word: it was in nobody's hands
+        leave("cancelled.")
+    say("The arm is loose now. Hold the head with one hand all the time, so that it doesn't fall.", "loose")
     say("Move every joint slowly to both ends, as in the video, until it says done. Don't use force.")
     voice.say("My arm is loose now.", "Hold my head all the time, and move every joint slowly to both ends, until I say that it is done.")
-    until = time.time() + float(os.environ.get("ARM_ZERO_MOVE_S") or 900); told = time.time(); short = 0; first = every = float(os.environ.get("ARM_ZERO_REMIND_S") or 25); mark = dict(way); stands = None
+    until = time.time() + float(os.environ.get("ARM_ZERO_MOVE_S") or 900); told = time.time(); short = 0; first = every = float(os.environ.get("ARM_ZERO_REMIND_S") or 25); mark = dict(way); stands = None; spoke = told
 
     def follow():
         """Every joint read once. The way it went counts on past 4,095, and a number that jumps is no hand."""
@@ -404,11 +405,11 @@ def by_hand():
 
     def not_yet(sentence, more, *aloud):
         """What is wrong with the finish just said. It stands, and is said again, until somebody is at it."""
-        nonlocal told
+        nonlocal told, spoke
 
         def again():
             say(sentence, "again", **more); voice.say(*aloud)
-        again(); told = time.time(); return again
+        again(); told = spoke = time.time(); return again
 
     def entered():
         """Whether the owner says that the arm lies folded: Enter, or the program's `finish`."""
@@ -429,14 +430,14 @@ def by_hand():
             if todo:
                 voice.say(*["%s done." % NAME[i].capitalize() for i in done] + ["Still to move: %s." % names(todo)])
             else:
-                stands = all_done; stands()
+                stands = all_done; stands(); spoke = time.time()
         if time.time() > until:
             leave("the time is up.")
         if any(abs(way[i] - mark[i]) > 60 for i in NAME):
             mark = dict(way); every = first                    # somebody is at it; to an empty room it repeats itself ever more seldom
             if not todo: told = time.time(); stands = all_done
-        if not todo and time.time() - told > every:                                     # whoever follows it takes a longer silence for its end
-            told = time.time(); every = min(2 * every, 200); stands()
+        if not todo and (time.time() - told > every or time.time() - spoke > 8 * first):   # whoever follows it takes a longer silence for its end
+            told = spoke = time.time(); every = min(2 * every, 200); stands()
         if todo and time.time() - told > every:
             told = time.time(); every = min(2 * every, 200); say("  still to move, to both ends: " + ", ".join(NAME[i] for i in todo), "waiting", left=[NAME[i] for i in todo]); voice.say("Still to move: %s." % names(todo))
         if not entered():

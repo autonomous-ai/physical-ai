@@ -56,7 +56,7 @@ class Bus(threading.Thread):
                 p = buf[k:k + 4 + buf[k + 3]]; buf = buf[k + len(p):]
                 assert ~sum(p[2:-1]) & 0xFF == p[-1], "the script sent a packet with a wrong checksum"
                 i, inst, par = p[2], p[4], list(p[5:-1])
-                if i not in self.raw or (self.fault == "silent" and i == 4):
+                if i not in self.raw or (self.fault == "silent" and i == 4) or (self.fault == "locked" and inst == 3 and par[0] == 55):
                     continue
                 if self.fault == "bad line" and self.rnd.random() < .3:      # a third of the answers lost, cut or changed on the way
                     os.write(self.master, bytes([[0xFF], [0xFF, 0xFF, i, 4, 0, 9, 9, 9], []][self.rnd.randrange(3)])); continue
@@ -66,7 +66,7 @@ class Bus(threading.Thread):
                 elif inst == 3:
                     self.writes.append((i, par[0], par[1:]))
                     if par[0] == 40 and not (self.fault == "holds" and i == 2): self.torque[i] = par[1]
-                    if par[0] == 55 and self.fault != "locked": self.lock[i] = par[1]
+                    if par[0] == 55: self.lock[i] = par[1]
                     if par[0] == 31 and not self.lock[i] and self.fault != "keeps":
                         assert not self.torque[i], "the zero of a servo that still holds"; self.zero[i] = got(par[1] | par[2] << 8)
                 a = [i, len(data) + 2, 0] + data
@@ -77,6 +77,12 @@ def move(bus, i, to, speed=3500):
     """A hand turns joint i to this many counts from its folded place."""
     while abs(bus.angle[i] - to) > .5:
         step = min(speed * .004, abs(to - bus.angle[i])); bus.angle[i] += step if to > bus.angle[i] else -step; time.sleep(.004)
+
+
+def let_go(bus):
+    """Waits until the arm gives way."""
+    end = time.time() + 60
+    while any(bus.torque.values()) and time.time() < end: time.sleep(.01)
 
 
 def video(bus, enter, joints=(3, 2, 1, 4, 5), start={}, end={}, before_enter=lambda b: None):
@@ -279,6 +285,8 @@ CASES = {
     "for a program: not folded, then to the side, then right": dict(reads={2: 1057}, app=True, hand=lambda b, e: (video(b, e, end={2: 400}), time.sleep(5), move(b, 2, 0), move(b, 1, 700), e(), time.sleep(5), move(b, 1, 0), e())),
     "for a program: cancel": dict(reads={2: 1057}, app=True, hand=lambda b, e: (b.asked.wait(60), time.sleep(1), move(b, 3, 800), e("cancel"))),
     "for a program: cancel before it is loose": dict(reads={2: 1057}, app=True, hand=lambda b, e: (time.sleep(1), e("cancel"))),
+    "for a program: taken before the word": dict(reads={2: 1057}, app=True, hand=lambda b, e: (let_go(b), move(b, 3, 400), e("cancel"))),
+    "after one cut short, further down than it lay": dict(reads={}, mark="2167,2140"),
     "for a program: nobody says finish": dict(reads={2: 1057}, app=True, seconds="24", remind="2", hand=lambda b, e: video(b, lambda: 0)),
     "for a program: not folded, and nobody corrects it": dict(reads={2: 1057}, app=True, seconds="30", remind="2", hand=lambda b, e: video(b, e, end={2: 400})),
     "for a program: after one cut short, held up": dict(reads={}, app=True, mark="1043,2047"),
@@ -360,7 +368,7 @@ r = R["for a program: an update under way"]; check("for a program: an update und
 r = R["for a program: the servo keeps its old number"]; check("for a program: a number that isn't taken", r["code"] == 3 and events(r) == ["numbers", "refused"] and last(r)["why"] == "The servo did not take its new number, and has its old one again." and last(r)["loose"] is False and "start --no-block pai-body" in r["calls"], r)
 r = R["for a program: the body fails"]; check("for a program: set, but the arm did not start", r["code"] == 4 and events(r) == ["set", "numbers", "starting", "refused"] and last(r) == {"event": "refused", "why": "The number is set, but the arm did not start (failed).", "loose": False}, r)
 r = R["for a program: by hand"]; dones = [e for e in r["bus"].said if e["event"] == "done"]; words = " ".join(h["text"] for h in r["heard"])
-check("for a program: by hand, from loose to up", put_right(r) and r["bus"].said[0] == {"event": "loose", "arm": [1057, 2049]} and r["mark"] is None and [e for e in events(r) if e != "waiting"][1:] == ["done"] * 5 + ["all_done", "set", "numbers", "starting", "up"], r)
+check("for a program: by hand, from loose to up", put_right(r) and r["bus"].said[0] == {"event": "loose"} and r["mark"] is None and [e for e in events(r) if e != "waiting"][1:] == ["done"] * 5 + ["all_done", "set", "numbers", "starting", "up"], r)
 check("for a program: each joint once, with what is left", sorted(e["joint"] for e in dones) == sorted(NAMES.values()) and all(e["joint"] not in e["left"] for e in dones) and dones[-1]["left"] == [] and [len(e["left"]) for e in dones] == sorted((len(e["left"]) for e in dones), reverse=True), r)
 check("for a program: the lamp speaks of Done in the app, not of Enter or the screen", "Then take your hands off, and tap Done in the app." in words and "Enter" not in words and "screen" not in words, {**r, "out": words})
 r = R["for a program: by hand, nothing off"]; check("for a program: by hand, nothing off", r["code"] == 10 and events(r)[-3:] == ["all_done", "numbers", "nothing_to_do"] and again(r), r)
@@ -368,6 +376,8 @@ r = R["for a program: finish too early"]; check("for a program: finish too early
 r = R["for a program: not folded, then to the side, then right"]; w = [{k: v for k, v in e.items() if k != "event"} for e in r["bus"].said if e["event"] == "again"]
 check("for a program: not folded and not straight are said, and it goes on", put_right(r) and w == [{"why": "not_folded", "joint": ["shoulder"]}, {"why": "not_straight", "joint": ["base"]}], r)
 r = R["for a program: cancel before it is loose"]; check("for a program: cancelled before the arm was loose, it was in nobody's hands: the body starts again", r["code"] == 2 and events(r) == ["numbers", "refused"] and last(r)["loose"] is False and again(r) and r["mark"] is None, r)
+r = R["for a program: taken before the word"]; check("for a program: an arm taken before the word stays loose, also when it is cancelled then", held(r) and r["code"] == 2 and last(r)["loose"] is True and r["mark"] == "1057,2047" and "loose" not in events(r), r)
+r = R["after one cut short, further down than it lay"]; check("after a calibration cut short: an arm further down than it lay is folded, too", r["code"] == 10 and r["mark"] is None and "start --no-block pai-body" in r["calls"], r)
 r = R["for a program: nobody says finish"]; check("for a program: what is left to do is said again, so nobody takes it for gone", held(r) and events(r).count("all_done") >= 3, r)
 r = R["for a program: not folded, and nobody corrects it"]; w = [e for e in r["bus"].said if e["event"] == "again"]; check("for a program: what is wrong stands, and is said again", held(r) and len(w) >= 3 and all(e == {"event": "again", "why": "not_folded", "joint": ["shoulder"]} for e in w), r)
 r = R["for a program: after one cut short, held up"]; check("for a program, after one cut short, held up: refused, loose, and the body stays off", held(r) and r["code"] == 2 and last(r)["loose"] is True and "not all the way down" in last(r)["why"], r)
