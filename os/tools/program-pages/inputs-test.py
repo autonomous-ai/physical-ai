@@ -101,6 +101,23 @@ fn main() { for topic in TOPICS { listen(topic); } if NEVER.contains(&topic) {} 
         code = "impl Seen {\n    /// Its name.\n    pub const TOPIC: &str = \"e/seen\";\n}\nimpl Other {\n    fn x() {}\n}\n"
         self.assertEqual(inputs.of_types(code), {"Seen": "e/seen"})
 
+    def test_a_topic_heard_by_a_helper_of_another_crate_is_read(self):
+        code = '''use x;
+impl Energy {
+    fn on(bus: Bus) -> Self { bus.subscribe(TOPIC) }
+}
+impl Pause {
+    pub fn on(bus: &Bus) -> Self { said(bus) }
+}
+fn said(bus: &Bus) -> bool {
+    bus.subscribe(TOPIC)
+}
+impl Other { fn x(self) { self.said() } }
+'''
+        self.assertEqual([inputs.helpers_at(code, line) for line in (3, 9, 1)], [{"Energy"}, {"Pause", "said"}, set()])
+        helpers = {("body", "energy_in", "Energy"): {"a/energy"}, ("body", "energy_in", "Other"): {"a/other"}}
+        self.assertEqual(inputs.by_helpers("let e = pai_body::energy_in::Energy::on(bus); pai_body::energy_in::MOST", helpers), {"a/energy"})
+
     def test_a_topic_two_programs_say_is_nobodys_own(self):
         self.assertEqual(inputs.alone_says({"one": {"a/line", "a/mine"}, "two": {"a/line"}}), {"one": {"a/mine"}, "two": set()})
 

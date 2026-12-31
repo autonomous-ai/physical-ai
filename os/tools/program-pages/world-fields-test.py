@@ -38,6 +38,10 @@ pub struct WorldSignals {
     pub now: crate::WorldNow,
 }
 
+pub struct WorldMe {
+    pub language: Option<u8>,
+}
+
 pub struct WorldNow {
     pub paused: Option<bool>,
 }
@@ -55,10 +59,11 @@ impl WorldView {
     }
 }
 '''
-THERE = ["people_in_view", "room", "self.type", "signals.name", "signals.now.paused", "zone"]
+THERE = ["people_in_view", "room", "self.type", "signals.name", "signals.now.paused", "zone", "me/language"]
 LINES = ["# a remark", "people_in_view\tnow\ta/faces\t684\tFaces in view", "room\tnow\ta/line\t12\tBusy or quiet",
          "self.type\tnow\t-pai-world\t30000\tWhich it is", "signals.name\tnow\ta/name\t.\tIts name",
-         "signals.now.paused\tnow\ta/line\t.\tWhether it is paused", "zone\tme\ta/zone\t.\tThe time zone"]
+         "signals.now.paused\tnow\ta/line\t.\tWhether it is paused", "zone\tme\ta/zone\t.\tThe time zone",
+         "me/language\tme\ta/zone\t.\tThe language"]
 READ = {"a/faces", "a/line", "a/name", "a/zone"}
 
 
@@ -94,7 +99,7 @@ class Fields(unittest.TestCase):
 
     def test_what_stays_on_the_lamp(self):
         private = ["signals", "people.person"]
-        self.assertEqual([world.goes_out(field, private) for field in ("signals.name", "people", "people_in_view")], ["no", "in part", "yes"])
+        self.assertEqual([world.goes_out(field, private) for field in ("signals.name", "people", "people_in_view", "me/language")], ["no", "in part", "yes", "no"])
 
     def test_the_page(self):
         text = world.page(THERE, world.listed("\n".join(LINES))[0], ["signals"], table)

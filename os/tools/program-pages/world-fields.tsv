@@ -1,5 +1,5 @@
 # Each field of world/state, a line each: field, part, who says it (topics, or - and words), how often it changed in an hour, what it is.
-# The hour is 31 December 2026, 13:30 to 14:30, one lamp at a desk; . is a field that hour didn't have. fields.py makes os/docs/world-fields.md of it.
+# The hour is 31 December 2026, 13:30 to 14:30, one lamp at a desk; . is a field that hour didn't have. world_fields.py makes os/docs/world-fields.md of it.
 people_in_view	now	humans/faces/tracked	684	Faces in view now
 known_in_view	now	humans/familiar	1	Of them, how many the eyes recognise: 0 or 1, never who
 facing_lamp	now	humans/faces/tracked	494	Faces in view turned to the lamp
@@ -121,7 +121,47 @@ signals.waits_for	now	talk/state	8	What the talk waits for from somebody
 signals.keeps	now	talk/state	.	The answers of which the talk keeps the rest
 happened.task_faces	happened	tasks/progress	.	Which face said the line that gave it work
 happened.task_voices	happened	tasks/progress	.	Which voice said the line that gave it work
-happened.picture	raw	humans/faces/tracked	8532	When the newest picture was taken. Never the picture
+happened.picture	happened	humans/faces/tracked	8532	When the newest picture was taken. Never the picture
 happened.n	happened	-pai-world	2004	The number of the last entry
 happened.entries	happened	hearing/line call/verdict voice/line act/progress	2217	What happened, each thing once, with its number and its words
 happened.forgot_us	happened	memory/forgot memory/forgot_one	1	The newest forget this list knows of
+signals.now.silent	now	-pai-world, by the bus's own word	.	Which topics nobody says any more. What comes from one of them is unknown, and no "no"
+signals.now.online	now	robot/online	.	Whether the lamp reaches the internet
+signals.now.paused	now	robot/pause	.	Whether it is paused
+signals.now.acts	now	act/now	.	What has the head, the voice and the skills, and what waits for them
+signals.now.tasks_hold	now	act/holds/tasks	.	What the lamp's work has asked for and holds
+signals.now.lease	now	body/lease	.	Who has the body
+signals.now.may_say	now	gate/may_say	.	What the lamp may say. Absent is nothing at all. Whoever speaks asks the gate itself
+signals.now.care	now	voice/care	.	The voice's care line and its hold
+signals.now.relay	now	relay/near	.	Which nearer addresses of the relay there are
+signals.now.saying	now	voice/saying	.	The newest pieces of what it says aloud. One of a private read has no words here
+signals.now.words	now	hearing/word	.	The newest readings of a sound that may have been a stop
+signals.now.head_sent	now	body/gaze_command	.	Where the head was last sent, and when
+signals.now.head	now	body/joint_states	.	Whether the camera's aim turns, and since when
+signals.now.arm	now	body/joint_states	.	Whether the arm moves so that somebody sees it, and since when
+happened.taken_back	happened	-pai-world	.	The numbers of entries that were told and aren't so any more
+self.tasks_from	today	tasks/progress	.	Whose numbers the work's are, and which run of the tasks part said so
+signals.now.light_kept	now	light/state	.	The light a person set last, whoever has the ring now
+signals.now.most_light_asked_ms	now	light/show	.	When somebody last asked for the most light
+signals.now.meeting	now	setup/meeting	.	What a new lamp has met and hasn't, whole, also once all of it is met
+signals.now.air	now	air/state	.	The reading of the air, whole
+signals.now.asleep	now	expression/state	.	Whether it is asleep
+signals.now.room	now	look/at	.	Which part of the room it looked at last, and when
+signals.steps	now	hearing/line hearing/turn hearing/heard voice/state	.	Each step of what the hearing and the voice said, for whoever has to miss none
+signals.voice	now	voice/now	.	The answer it is at: whether it is still owed, stands still, and how much of it was heard
+signals.schedule	now	schedule/due	.	Whether the schedule runs, how many wait in it, and which skill is due
+happened.unheard	happened	voice/line act/progress	.	What it was to say and nobody heard to its end. No part of what happened
+parts.run_us	now	-pai-world	.	When this pai-world began: begun anew it counts from 1 again
+parts.forgot_us	now	-pai-world	.	The newest forget it knows of
+parts.n	now	-pai-world	.	The number of each part as it is now. Whoever holds another one asks for it
+signals.now.body	now	body/now	.	What the body does at this moment, whole
+signals.now.picture	now	-pai-world, by the eyes' word	.	When the newest picture was taken and where to ask for it. Never the picture
+me/character	me	setup/character	.	How somebody wrote that they would like it to be
+me/energy	me	character/energy	.	How lively it is, 1 to 5, and whether its owner chose that
+me/language	me	setup/language	.	Its owner's language
+me/voice	me	setup/voice	.	The voice it speaks in
+me/zone	me	setup/zone	.	The time zone a person gave it
+me/place	me	setup/place	.	The area it stands in, by a person's word
+room/n	room	-pai-world	.	This part's number: it rises when something in it changes
+room/places	room	look/at	.	The directions it has looked in, and when
+room/things	room	look/found	.	The things its looks have found new, gone, moved or changed. A model said so, and it may be wrong

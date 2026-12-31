@@ -8,25 +8,32 @@
 
 **A field that is missing is not a no.** Its source may be silent.
 
+`me/…` and `room/…` are parts said as messages of their own, `world/part/<name>`, only when they change. `parts` in `world/state` says which of each is so now, and a reader takes them by `PartsHeld` ([0.600](contract/0.600.md)).
+
 *Changes an hour:* counted on one lamp at a desk, on 31 December 2026 from 13:30 to 14:30, and only a first idea of how it is elsewhere. – is a field that hour didn't have.
 
 | Part | What it holds | Fields today |
 |---|---|---|
-| `me` | who the lamp is | 1 |
+| `me` | who the lamp is | 7 |
 | `can` | what it is able to do | not yet |
 | `known` | whom it knows | not yet |
-| `today` | the day, its timers and its work | 2 |
-| `room` | what it knows of its place | not yet |
-| `happened` | what came to pass, each thing once and with its number | 5 |
+| `today` | the day, its timers and its work | 3 |
+| `room` | what it knows of its place | 3 |
+| `happened` | what came to pass, each thing once and with its number | 8 |
 | `apps` | what developers' programs tell | not yet |
-| `now` | what is so at this moment | 116 |
-| `raw` | which picture and sound is the newest, never the picture itself | 1 |
+| `now` | what is so at this moment | 144 |
 
 ## `me`: who the lamp is
 
 | Field | What it is | Who says it | Changes an hour | Apps and skills get it |
 |---|---|---|---|---|
 | `zone` | The time zone it is in | `setup/zone` | – | yes |
+| `me/character` | How somebody wrote that they would like it to be | `setup/character` | – | no |
+| `me/energy` | How lively it is, 1 to 5, and whether its owner chose that | `character/energy` | – | no |
+| `me/language` | Its owner's language | `setup/language` | – | no |
+| `me/voice` | The voice it speaks in | `setup/voice` | – | no |
+| `me/zone` | The time zone a person gave it | `setup/zone` | – | no |
+| `me/place` | The area it stands in, by a person's word | `setup/place` | – | no |
 
 ## `today`: the day, its timers and its work
 
@@ -34,6 +41,15 @@
 |---|---|---|---|---|
 | `self.timers` | The timers and reminders to come | `schedule/next` | 1 | no |
 | `self.tasks` | The work begun since the start: how it stands, who asked for it | `tasks/progress` | – | no |
+| `self.tasks_from` | Whose numbers the work's are, and which run of the tasks part said so | `tasks/progress` | – | no |
+
+## `room`: what it knows of its place
+
+| Field | What it is | Who says it | Changes an hour | Apps and skills get it |
+|---|---|---|---|---|
+| `room/n` | This part's number: it rises when something in it changes | pai-world | – | no |
+| `room/places` | The directions it has looked in, and when | `look/at` | – | no |
+| `room/things` | The things its looks have found new, gone, moved or changed. A model said so, and it may be wrong | `look/found` | – | no |
 
 ## `happened`: what came to pass, each thing once and with its number
 
@@ -41,8 +57,11 @@
 |---|---|---|---|---|
 | `happened.task_faces` | Which face said the line that gave it work | `tasks/progress` | – | no |
 | `happened.task_voices` | Which voice said the line that gave it work | `tasks/progress` | – | no |
+| `happened.picture` | When the newest picture was taken. Never the picture | `humans/faces/tracked` | 8,532 | no |
 | `happened.n` | The number of the last entry | pai-world | 2,004 | no |
 | `happened.entries` | What happened, each thing once, with its number and its words | `hearing/line` `call/verdict` `voice/line` `act/progress` | 2,217 | no |
+| `happened.taken_back` | The numbers of entries that were told and aren't so any more | pai-world | – | no |
+| `happened.unheard` | What it was to say and nobody heard to its end. No part of what happened | `voice/line` `act/progress` | – | no |
 | `happened.forgot_us` | The newest forget this list knows of | `memory/forgot` `memory/forgot_one` | 1 | no |
 
 ## `now`: what is so at this moment
@@ -128,11 +147,34 @@
 | `seen.light` | Whether what it sees is dark | `humans/gestures` `humans/faces/tracked` | 3 | yes |
 | `news` | What changed lately, in one line of `pai-world`'s own words | pai-world, from what changed | 3,838 | yes |
 | `watching_s` | For how many seconds the eyes have looked without a stop | `room/presence` | 3,600 | yes |
+| `signals.now.silent` | Which topics nobody says any more. What comes from one of them is unknown, and no "no" | pai-world, by the bus's own word | – | no |
+| `signals.now.online` | Whether the lamp reaches the internet | `robot/online` | – | no |
+| `signals.now.paused` | Whether it is paused | `robot/pause` | – | no |
+| `signals.now.acts` | What has the head, the voice and the skills, and what waits for them | `act/now` | – | no |
+| `signals.now.tasks_hold` | What the lamp's work has asked for and holds | `act/holds/tasks` | – | no |
+| `signals.now.lease` | Who has the body | `body/lease` | – | no |
+| `signals.now.body` | What the body does at this moment, whole | `body/now` | – | no |
+| `signals.now.may_say` | What the lamp may say. Absent is nothing at all. Whoever speaks asks the gate itself | `gate/may_say` | – | no |
+| `signals.now.care` | The voice's care line and its hold | `voice/care` | – | no |
+| `signals.now.relay` | Which nearer addresses of the relay there are | `relay/near` | – | no |
+| `signals.now.saying` | The newest pieces of what it says aloud. One of a private read has no words here | `voice/saying` | – | no |
+| `signals.now.words` | The newest readings of a sound that may have been a stop | `hearing/word` | – | no |
+| `signals.now.head_sent` | Where the head was last sent, and when | `body/gaze_command` | – | no |
+| `signals.now.light_kept` | The light a person set last, whoever has the ring now | `light/state` | – | no |
+| `signals.now.most_light_asked_ms` | When somebody last asked for the most light | `light/show` | – | no |
+| `signals.now.meeting` | What a new lamp has met and hasn't, whole, also once all of it is met | `setup/meeting` | – | no |
+| `signals.now.air` | The reading of the air, whole | `air/state` | – | no |
+| `signals.now.asleep` | Whether it is asleep | `expression/state` | – | no |
+| `signals.now.picture` | When the newest picture was taken and where to ask for it. Never the picture | pai-world, by the eyes' word | – | no |
+| `signals.now.room` | Which part of the room it looked at last, and when | `look/at` | – | no |
+| `signals.now.head` | Whether the camera's aim turns, and since when | `body/joint_states` | – | no |
+| `signals.now.arm` | Whether the arm moves so that somebody sees it, and since when | `body/joint_states` | – | no |
 | `signals.listening` | Whether it can make out sounds in the room now | `gate/senses` | 9 | no |
 | `signals.faces` | The eyes' newest look, one with nobody in it too | `humans/faces/tracked` | 8,664 | no |
 | `signals.body` | The surest body in view | `humans/bodies/tracked` | 6,670 | no |
 | `signals.turn` | The line being said, and the newest one once it ended | `hearing/turn` | 4,019 | no |
 | `signals.line` | The line being said, with its words so far, so that the mind can begin on it | `hearing/line` | 3,378 | no |
+| `signals.steps` | Each step of what the hearing and the voice said, for whoever has to miss none | `hearing/line` `hearing/turn` `hearing/heard` `voice/state` | – | no |
 | `signals.name` | The newest time it heard its name, and how sure | `name/heard` | 143 | no |
 | `signals.verdict` | `pai-mind`'s newest word on a line, an early one too | `call/verdict` | 1,178 | no |
 | `signals.open` | A line begun now is for the lamp without its name | `call/open` | – | no |
@@ -165,9 +207,8 @@
 | `signals.gone` | Whose face has gone out of view, the newest first, four at most | `humans/faces/tracked` | 626 | no |
 | `signals.waits_for` | What the talk waits for from somebody | `talk/state` | 8 | no |
 | `signals.keeps` | The answers of which the talk keeps the rest | `talk/state` | – | no |
-
-## `raw`: which picture and sound is the newest, never the picture itself
-
-| Field | What it is | Who says it | Changes an hour | Apps and skills get it |
-|---|---|---|---|---|
-| `happened.picture` | When the newest picture was taken. Never the picture | `humans/faces/tracked` | 8,532 | no |
+| `signals.voice` | The answer it is at: whether it is still owed, stands still, and how much of it was heard | `voice/now` | – | no |
+| `signals.schedule` | Whether the schedule runs, how many wait in it, and which skill is due | `schedule/due` | – | no |
+| `parts.run_us` | When this pai-world began: begun anew it counts from 1 again | pai-world | – | no |
+| `parts.forgot_us` | The newest forget it knows of | pai-world | – | no |
+| `parts.n` | The number of each part as it is now. Whoever holds another one asks for it | pai-world | – | no |
