@@ -34,7 +34,7 @@ struct Now {
 pub struct ByTheWorld {
     states: Subscriber,
     /// The last, and until when it is good.
-    last: Option<(bool, u64)>,
+    last: Option<(Option<bool>, u64)>,
 }
 
 impl ByTheWorld {
@@ -45,7 +45,8 @@ impl ByTheWorld {
         })
     }
 
-    /// Whether the lamp sleeps, by the world as it stands at `now_us`; none while nobody says how the world stands.
+    /// Whether the lamp sleeps, by the world as it stands at `now_us`; none while it doesn't say, which is
+    /// never taken for "awake": read at a wrong place it would agree with a lamp that's awake for ever (Light and Welcome, #13392).
     pub fn says(&mut self, now_us: u64) -> Option<bool> {
         while let Ok(Some(state)) = self.states.recv(Duration::ZERO) {
             if state.header.source == WorldState::SOURCE
@@ -53,12 +54,12 @@ impl ByTheWorld {
                 && let Ok(said) = state.parse::<Said>()
             {
                 let lasts_us = WorldState::LASTS.as_micros() as u64;
-                self.last = Some((said.signals.now.asleep == Some(true), now_us + lasts_us));
+                self.last = Some((said.signals.now.asleep, now_us + lasts_us));
             }
         }
         self.last
             .filter(|(_, until_us)| now_us < *until_us)
-            .map(|(asleep, _)| asleep)
+            .and_then(|(asleep, _)| asleep)
     }
 }
 
@@ -168,7 +169,11 @@ mod tests {
             )
             .unwrap();
         assert_eq!(world.says(0), None, "nobody has said how it stands");
-        for (asleep, wanted) in [(Some(true), true), (Some(false), false), (None, false)] {
+        for (asleep, wanted) in [
+            (Some(true), Some(true)),
+            (None, None),
+            (Some(false), Some(false)),
+        ] {
             let now = WorldNow {
                 asleep,
                 ..WorldNow::default()
@@ -178,7 +183,7 @@ mod tests {
                 &serde_json::json!({"signals": {"now": now}}),
             )
             .unwrap();
-            assert_eq!(world.says(1), Some(wanted), "{asleep:?}");
+            assert_eq!(world.says(1), wanted, "{asleep:?}");
         }
         let lasts_us = WorldState::LASTS.as_micros() as u64;
         assert_eq!(world.says(lasts_us), Some(false));
