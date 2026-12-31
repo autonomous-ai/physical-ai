@@ -1775,12 +1775,40 @@ fn a_wait_beside_a_lamp_that_only_moves_is_somebodys_till_it_is_known_whose() {
         // Still at once, before anybody was asked.
         let first = said(&mut call, 102 * S);
         assert_eq!(first[0], ("l-1".into(), false, pause), "{of:?}");
-        assert!(call.sounds("l-1").stop, "it may be told as a wait");
+        let sounds = call.sounds("l-1");
+        assert!(
+            sounds.stop && sounds.still_by_words,
+            "it may be told as a wait"
+        );
         answer(&mut call, "l-1", of);
         let settled = settled_of(&mut call, 103 * S);
         assert_eq!(settled.kind == pause, stands, "{of:?}");
         assert!(!settled.called.open, "{of:?}");
         assert!(call.take(104 * S).is_empty(), "{of:?}: once");
+    }
+}
+
+/// Whoever calls the lamp with it, by its name or a tap, means the lamp: nobody is asked, and it is no call to answer (hear-m2 on #13331, 31 December).
+#[test]
+fn a_wait_with_the_lamps_name_or_behind_a_tap_is_the_lamps() {
+    for (text, taps) in [
+        ("Hey Lamp, wait.", false),
+        ("Hello Lamp, hold on.", false),
+        ("Wait.", true),
+    ] {
+        let mut call = Call::new();
+        call.acting(100 * S);
+        if taps {
+            call.tapped(99 * S + 600 * MS, 99 * S + 700 * MS, 99 * S + 700 * MS);
+        }
+        begun(&mut call, "l-1", 100 * S);
+        call.no_talk_is_open(true);
+        call.turn("l-1", TurnState::Ended, 101 * S);
+        words(&mut call, "l-1", text, 102 * S);
+        let settled = settled_of(&mut call, 102 * S);
+        assert_eq!(settled.kind, Some(CallKind::Pause), "{text}");
+        assert!(!settled.called.open, "{text}");
+        assert!(call.to_ask().is_empty(), "{text}");
     }
 }
 

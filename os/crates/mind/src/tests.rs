@@ -30381,7 +30381,14 @@ async fn a_new_line_invalidates_the_early_answer_about_their_talk() {
     assert_eq!(model.asked().len(), 2);
     *room.world.lock().unwrap() = Some(heard(now));
     let until = std::time::Instant::now() + Duration::from_secs(1);
-    let why = mind.guest_quiet("Here is an idea.", until, checking).await;
+    let why = mind
+        .guest_quiet(
+            "Here is an idea.",
+            until,
+            checking,
+            Some("a man looks for something to do"),
+        )
+        .await;
     assert_eq!(why, Some(moment::quiet::OTHERS_TALK));
     assert_eq!(model.asked().len(), 4);
     assert!(model.asked()[3].words.contains("Here is an idea."));
@@ -30398,7 +30405,9 @@ async fn a_new_line_invalidates_the_early_answer_about_their_talk() {
 /// thought saw says that it can't wait. That is told to this one question, and stands in no other ask.
 #[tokio::test]
 async fn whether_a_wish_can_wait_is_asked_with_what_its_thought_saw() {
-    struct BySight(std::sync::Mutex<Vec<(bool, bool)>>);
+    type Heard = (Arc<Room>, Value);
+    /// What it was asked, and what others say only as it finds the words.
+    struct BySight(std::sync::Mutex<Vec<(bool, bool)>>, Option<Heard>);
     impl model::Model for BySight {
         fn ask(&self, ask: model::Ask) -> mpsc::Receiver<model::Piece> {
             let all: String = ask.messages.iter().map(|one| one.to_string()).collect();
@@ -30409,7 +30418,11 @@ async fn whether_a_wish_can_wait_is_asked_with_what_its_thought_saw() {
                 all.contains("on the kitchen floor"),
             );
             self.0.lock().unwrap().push((wait, saw));
-            let answer = if ask.what == "a moment's words" {
+            let words = ask.what == "a moment's words";
+            if let (true, Some((room, talk))) = (words, &self.1) {
+                *room.world.lock().unwrap() = Some(talk.clone());
+            }
+            let answer = if words {
                 "Are you okay over there?"
             } else if is(include_str!("guest.md")) || wait && saw {
                 "yes"
@@ -30423,27 +30436,33 @@ async fn whether_a_wish_can_wait_is_asked_with_what_its_thought_saw() {
             rx
         }
     }
-    for (seeing, quiet) in [
-        (None, Some(moment::quiet::OTHERS_TALK)),
-        (Some("a man is lying  on the kitchen floor"), None),
+    let floor = Some("a man is lying  on the kitchen floor");
+    for (seeing, late, quiet) in [
+        (None, false, Some(moment::quiet::OTHERS_TALK)),
+        (floor, false, None),
+        (None, true, Some(moment::quiet::OTHERS_TALK)),
+        (floor, true, None),
     ] {
         let room = Arc::new(Room::default());
         let stage = Arc::new(Stage {
             says_end: Some(Went::Did),
             ..Stage::default()
         });
-        let model = Arc::new(BySight(Default::default()));
+        let at = crate::clock::now_us();
+        let others = json!({"happened": {"n": 7, "entries": [{
+            "kind": "heard", "n": 7, "at_us": at, "since_us": at, "ref": "h-1.2-3", "to_the_lamp": false,
+            "heard": {"words": "Did you call the bank?", "faced": false, "called": {"open": false}}
+        }]}});
+        let quiet_room = json!({"happened": {"n": 0, "entries": []}});
+        *room.world.lock().unwrap() = Some(if late { quiet_room } else { others.clone() });
+        let begins = late.then(|| (room.clone(), others));
+        let model = Arc::new(BySight(Default::default(), begins));
         let mind = Mind::new(
             model.clone(),
             room.clone(),
             Arc::new(Kept::default()),
             stage.clone(),
         );
-        let at = crate::clock::now_us();
-        *room.world.lock().unwrap() = Some(json!({"happened": {"n": 7, "entries": [{
-            "kind": "heard", "n": 7, "at_us": at, "since_us": at, "ref": "h-1.2-3", "to_the_lamp": false,
-            "heard": {"words": "Did you call the bank?", "faced": false, "called": {"open": false}}
-        }]}}));
         let mut talk = json!({"id": "s-7-1", "what": "ask if he is okay", "args": {}});
         if let Some(seeing) = seeing {
             talk["args"][pai_msgs::MindTalk::SEEING] = json!(seeing);
@@ -30451,13 +30470,13 @@ async fn whether_a_wish_can_wait_is_asked_with_what_its_thought_saw() {
         let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
         let by = std::time::Instant::now() + Duration::from_secs(2);
         let decision = mind.talk_by(talk, by, |_| {}).await;
-        assert_eq!(decision.quiet.as_deref(), quiet, "{seeing:?}");
+        assert_eq!(decision.quiet.as_deref(), quiet, "{seeing:?}, {late}");
         let asked = model.0.lock().unwrap().clone();
-        assert!(asked.iter().any(|(wait, _)| *wait), "{seeing:?}");
+        assert!(asked.iter().any(|(wait, _)| *wait), "{seeing:?}, {late}");
         let told = asked
             .iter()
             .all(|(wait, saw)| *saw == (*wait && seeing.is_some()));
-        assert!(told, "{seeing:?}: {asked:?}");
+        assert!(told, "{seeing:?}, {late}: {asked:?}");
     }
 }
 

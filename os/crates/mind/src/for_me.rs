@@ -130,6 +130,8 @@ pub struct Sounds {
     pub stop: bool,
     /// Voice state at the start, even when no words of the lamp's are available.
     pub over_words: bool,
+    /// It was its words, a "wait" and nothing else, that made the lamp still, as it only moved and no talk was open.
+    pub still_by_words: bool,
 }
 
 /// The line, and the room as it was said.
@@ -676,7 +678,13 @@ fn told_with(heard: &Heard, voices: &mut Voices) -> String {
             at.unsigned_abs()
         );
     }
-    if heard.sounds.stop {
+    if heard.sounds.still_by_words {
+        // Told below that something sounded like a "wait", and which answer that is, it was told nothing of what was so (Reviewer 1 on #13331, 31 Dec).
+        text.push_str(
+            "You were moving a little and said nothing, and no talk with you was open. At the words just said you went still. If it was you \
+             they told to hold on, answer wait. People say that to each other too, or on the phone: then answer as ever.\n",
+        );
+    } else if heard.sounds.stop {
         // What "wait" means is said: a line that only began with the word was taken for one, and got silence for an answer
         // (tests-9674's twenty and Builder 4's count on #12964, 26 Dec).
         text.push_str(
