@@ -13,6 +13,7 @@ An ask belongs to the stretch it was begun in.
 FILE: `world/state`, packed or not, either row form. **Minutes with somebody near:** the seconds in which somebody in `people` is `near`, by the eyes; an arm alone isn't one.
 What brought nothing, each by a fact of the record or the journal:
 - the look: "changed: no". A skill: broken off, "none", or a pick of which nothing was done. Any other: given up. *A thought without an act is shown apart: it isn't wasted by that alone.*
+*What the server knew of a text already isn't in it: our Qwen's answers say 0 for "not told" (Backend on #13331, 8247110157).*
 - whose words, where a thing is: `?`. Whether that answer changed anything isn't in either."""
 import argparse, base64, collections, glob, gzip, json, os, re, sys, time
 
@@ -22,7 +23,7 @@ BESIDE_S = 3.0
 
 
 def asks(folder):
-    """(over at, question, model or None, given up, begun at, letters, tokens told, tokens the server knew) of each ask."""
+    """(over at, question, model or None, given up, begun at, letters, tokens told) of each ask."""
     for name in ("pai-mind.txt", "pai-thought.txt"):
         path = os.path.join(folder, name)
         if not os.path.exists(path):
@@ -34,9 +35,9 @@ def asks(folder):
                     continue
                 at, rest = float(line.split(" ", 1)[0]), m[6]
                 by, whole = re.search(r"\bby (\S+)", rest), re.search(r"whole at (\d+) ms", rest)
-                tokens, known = re.search(r"; (\d+) tokens", rest), re.search(r"(\d+) known from before", rest)
+                tokens = re.search(r"; (\d+) tokens", rest)
                 took = int(m[2] or (whole or [0, 0])[1]) / 1000
-                yield at, m[3], by[1] if by else None, bool(m[1]), at - took, (m[4], m[5]), int(tokens[1]) if tokens else 0, int(known[1]) if known else 0
+                yield at, m[3], by[1] if by else None, bool(m[1]), at - took, (m[4], m[5]), int(tokens[1]) if tokens else 0
 
 
 def of_record(folder, start, end):
@@ -112,15 +113,14 @@ def table(journal, record, start, end, model, out=print, bus=()):
     if not here:
         sys.exit("no ask in that stretch: no count")
     elsewhere = collections.defaultdict(list)
-    for at, q, by, up, begun, size, _, _ in here:
+    for at, q, by, up, begun, size, _ in here:
         if by and model not in by.lower():
             elsewhere[q, size].append(begun)
-    n, up, twice, tokens, known = (collections.Counter() for _ in range(5))
-    for at, q, by, gone, begun, size, told, before in here:
+    n, up, twice, tokens = (collections.Counter() for _ in range(4))
+    for at, q, by, gone, begun, size, told in here:
         if by and model in by.lower():
             n[q] += 1
             tokens[q] += told
-            known[q] += before
         elif gone and q in ours:
             n[q] += 1
             up[q] += 1
@@ -131,15 +131,15 @@ def table(journal, record, start, end, model, out=print, bus=()):
     out(f"{(end - start) / 60:.0f} minutes; numbers as they are, not made into an hour" if abs(hours - 1) > 0.02 else "one hour")
     if bus:
         out("somebody near for {:.1f} of the {:.0f} minutes the world was told".format(*near(bus, start, end)))
-    out("\n| the question | calls | brought nothing | why | read, tokens each | of these known already |\n|---|---:|---:|---|---:|---:|")
+    out("\n| the question | calls | brought nothing | why | read, tokens each |\n|---|---:|---:|---|---:|")
     total = nothing = 0
 
     def row(name, qs, lost, why):
         nonlocal total, nothing
         calls, whole = sum(n[q] for q in qs), sum(n[q] - up[q] for q in qs)
         total, nothing = total + calls, nothing + (lost or 0)
-        read, knew = sum(tokens[q] for q in qs), sum(known[q] for q in qs)
-        out(f"| {name} | {calls} | {'?' if lost is None else lost} | {why} | {round(read / whole) if whole else '-'} | {f'{100 * knew / read:.0f} %' if read else '-'} |")
+        read = sum(tokens[q] for q in qs)
+        out(f"| {name} | {calls} | {'?' if lost is None else lost} | {why} | {round(read / whole) if whole else '-'} |")
     for q, name in ROWS:
         lost, why = up[q], f"{up[q]} given up" + (f", {twice[q]} of them beside another service" if twice[q] else "")
         if q == "what it sees" and looks:
@@ -153,7 +153,7 @@ def table(journal, record, start, end, model, out=print, bus=()):
             lost, why = None, "not in the record"
         row(name, [q], lost, why)
     row("others: " + ", ".join(sorted(rest)), rest, sum(up[q] for q in rest), f"{sum(up[q] for q in rest)} given up")
-    out(f"| **all** | **{total}** | **at least {nothing}** | {sum(up.values())} given up, where the journal names no model | | |")
+    out(f"| **all** | **{total}** | **at least {nothing}** | {sum(up.values())} given up, where the journal names no model | |")
     other = collections.Counter(by for _, _, by, *_ in here if by and model not in by.lower())
     out("\nasked of other services in the same time: " + (", ".join(f"{k} {v}" for k, v in other.most_common()) or "none"))
     return total, nothing, dict(n), dict(up), dict(twice)
