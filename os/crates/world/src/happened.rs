@@ -250,6 +250,12 @@ impl List {
         was.is_some_and(|was| was != mark)
     }
 
+    /// Whether an entry of `kind` is about `of`.
+    pub(crate) fn tells(&self, kind: WorldEventKind, of: &str) -> bool {
+        (self.entries.iter().chain(&self.new))
+            .any(|told| told.kind == kind && told.r#ref.as_deref() == Some(of))
+    }
+
     pub(crate) fn picture(&mut self, at_us: u64) {
         self.picture = Some(WorldPicture { at_us });
     }
