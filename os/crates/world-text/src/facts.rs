@@ -4,6 +4,7 @@
 //! whoever asks' own words and go in between ([`Say::Own`]).
 use crate::ago as since;
 use crate::now::{Now, for_how_long};
+use crate::text::{Text, WORLD};
 use pai_msgs::memory_record::Withheld;
 use serde::Deserialize;
 use serde_json::Value;
@@ -70,17 +71,31 @@ pub enum Say<'a> {
     Is(Fact),
     /// The words of whoever asks, as they are.
     Own(&'a str),
+    /// Words of theirs from what they read elsewhere, with its topic.
+    From(&'static str, &'a str),
 }
 
-/// The text of a question: its pieces in this order, and nothing between them.
-pub fn write(order: &[Say], world: &World) -> String {
-    let mut text = String::new();
+/// The text of a question: its pieces in this order, and nothing between them. `own` is the program that asks.
+pub fn write(own: &'static str, order: &[Say], world: &World) -> Text {
+    let mut text = Text::new(own);
     for say in order {
         match say {
-            Say::Is(fact) => text.push_str(&fact.told(world)),
-            Say::Own(words) => text.push_str(words),
+            // Two kinds stand among them: what its voice looks up, and what its agent is at.
+            Say::Is(Fact::Owes) => {
+                for owed in world.owes {
+                    let from = match owed.from {
+                        OwedFrom::Web => WORLD,
+                        _ => "tasks/progress",
+                    };
+                    text.now_from(from).push_str(&owed.told(world.now_us));
+                }
+            }
+            Say::Is(fact) => text.now_from(fact.from()).push_str(&fact.told(world)),
+            Say::Own(words) => text.now_from(own).push_str(words),
+            Say::From(from, words) => text.now_from(from).push_str(words),
         }
     }
+    text.now_from(own);
     text
 }
 
@@ -110,6 +125,22 @@ impl Fact {
         Self::Timers,
         Self::WaitsFor,
     ];
+
+    /// Where it comes from: a topic, and two while what is told together has two.
+    fn from(self) -> &'static str {
+        match self {
+            Fact::Time => "the clock",
+            Fact::Routines | Fact::Asked => "memory/page",
+            Fact::Who => "world/state and memory/page",
+            Fact::Accounts => "services/linked",
+            Fact::Now | Fact::NowButTouch => "world/state and act/now",
+            Fact::Owes => "world/state and tasks/progress",
+            Fact::Picture | Fact::Alone | Fact::Hand | Fact::Desk | Fact::Sits | Fact::InNeed => {
+                WORLD
+            }
+            Fact::Talk | Fact::Timers | Fact::WaitsFor => WORLD,
+        }
+    }
 
     /// In words, each line ended.
     pub fn told(self, of: &World) -> String {
