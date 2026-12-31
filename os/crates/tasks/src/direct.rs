@@ -387,11 +387,9 @@ pub fn process_config(engine: EngineKind) -> Option<pai_agent_gateway::process::
     };
     Some(pai_agent_gateway::process::Config {
         gate: Some(gate),
-        // A turn's kept files go as its work record does (#13400).
-        kept: Some((
-            crate::works::MOST_WORKS,
-            Duration::from_millis(crate::works::KEPT_MS),
-        )),
+        // As many turns' kept files as work records, the newest; no age
+        // limit (#13400, the Lead, 1 Jan).
+        kept: Some(crate::works::MOST_WORKS),
         ..pai_agent_gateway::process::Config::lamp(name)
     })
 }

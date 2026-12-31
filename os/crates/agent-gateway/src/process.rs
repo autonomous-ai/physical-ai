@@ -2,8 +2,8 @@
 //! own (Codex, Claude Code; #9646, #9647): each turn is one process of the
 //! agent's CLI, started in its turn's own folder (a spoken turn in a fresh
 //! folder under the work root, kept when it ends with the files the turn
-//! wrote in it, removed when it holds none, #13400, pruned past
-//! [`Config::kept`] and removed by the owner's "forget everything",
+//! wrote in it, removed when it holds none, #13400, the oldest past
+//! [`Config::kept`] pruned and all removed by the owner's "forget everything",
 //! [`forget`]; a skill's run in its
 //! `skill-*` run folder; a make in its `make-` folder) through
 //! the program
@@ -128,17 +128,17 @@ fn remove_entry(path: &std::path::Path) -> std::io::Result<()> {
     gone
 }
 
-/// The kept turn folders of the work root `root` past `kept` removed, as
-/// pai-tasks' work records go (`works::KEPT_MS`, `works::MOST_WORKS`): one
-/// not changed for `kept.1` (its folder's own mtime, set when its run
-/// ended, [`TurnFolder`]; one ahead of now counts as now) goes, then the
-/// ones changed longest ago until at most `kept.0` ended ones are left. A
-/// folder for which `open` says yes (a run not yet ended) is never one of
-/// them; nor is anything that is no folder. How many went; the first
+/// The kept turn folders of the work root `root` past the newest `most`
+/// removed, as pai-tasks' work records past `works::MOST_WORKS` go, with no
+/// age limit (the Lead, 1 Jan: a file made yesterday is still the
+/// person's): newest by the folder's own mtime, set when its run ended
+/// ([`TurnFolder`]; one ahead of now counts as now). A folder for which
+/// `open` says yes (a run not yet waited on) is never one of them nor
+/// counted; nor is anything that is no folder. How many went; the first
 /// error, the others gone anyway.
 fn prune(
     root: &std::path::Path,
-    kept: (usize, Duration),
+    most: usize,
     open: impl Fn(&str) -> bool,
 ) -> std::io::Result<usize> {
     let now = SystemTime::now();
@@ -153,14 +153,10 @@ fn prune(
             folders.push((changed, entry.path()));
         }
     }
-    // The newest first: past `kept.0`, or older than `kept.1`, each goes.
+    // The newest first: each past `most` goes.
     folders.sort_by_key(|folder| std::cmp::Reverse(folder.0));
     let (mut gone, mut first) = (0, None);
-    for (n, (changed, path)) in folders.into_iter().enumerate() {
-        let old = now.duration_since(changed).unwrap_or_default() >= kept.1;
-        if n < kept.0 && !old {
-            continue;
-        }
+    for (_, path) in folders.into_iter().skip(most) {
         match remove_entry(&path) {
             Ok(()) => gone += 1,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
@@ -239,10 +235,10 @@ pub struct Config {
     /// starts in a fresh folder in it, kept when its process ends with the
     /// files the turn wrote, removed when it holds none.
     pub work_dir: PathBuf,
-    /// How many kept turn folders stay, and how long one not changed stays,
-    /// looked at as each turn with no folder of its own starts ([`prune`]):
-    /// pai-tasks gives its work records' bounds. None: every one stays.
-    pub kept: Option<(usize, Duration)>,
+    /// How many kept turn folders stay, the newest, looked at as each turn
+    /// with no folder of its own starts ([`prune`]): pai-tasks gives its
+    /// work records' count. No age limit. None: every one stays.
+    pub kept: Option<usize>,
     /// The most runs at once.
     pub max_runs: usize,
     /// How long a stopped run's process group has after SIGTERM before
@@ -474,8 +470,8 @@ impl AgentSession for Session {
             format!("{:?}", self.engine).to_lowercase(),
             plain(&turn.task_id)
         ));
-        // Kept folders past the bounds go before a new one is made; a run
-        // not yet waited on keeps its own.
+        // Kept folders past the newest few go before a new one is made; a
+        // run not yet waited on keeps its own.
         if let (None, Some(kept)) = (&turn.folder, self.cfg.kept) {
             let open = |name: &str| self.children.keys().any(|run| run.0 == name);
             match prune(&self.cfg.work_dir, kept, open) {

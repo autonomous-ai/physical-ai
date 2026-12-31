@@ -4009,18 +4009,15 @@ fn the_lamps_codex_and_claude_sessions_are_gated_on_the_namespaced_wrapper() {
     assert!(process_config(EngineKind::Hermes).is_none());
 }
 
-/// #13400: the lamp's Codex and Claude Code sessions keep a turn's kept
-/// folder as a work record is kept ([`process_config`]): at most
-/// `works::MOST_WORKS`, none not changed for `works::KEPT_MS`.
+/// #13400: the lamp's Codex and Claude Code sessions keep as many kept
+/// turn folders as work records, the newest ([`process_config`]:
+/// `works::MOST_WORKS`), with no age limit (the Lead, 1 Jan).
 #[test]
 fn the_lamps_kept_turn_folders_go_as_its_work_records_do() {
     for engine in [EngineKind::Codex, EngineKind::Claude] {
         assert_eq!(
             process_config(engine).and_then(|cfg| cfg.kept),
-            Some((
-                crate::works::MOST_WORKS,
-                Duration::from_millis(crate::works::KEPT_MS)
-            )),
+            Some(crate::works::MOST_WORKS),
             "{engine:?}"
         );
     }

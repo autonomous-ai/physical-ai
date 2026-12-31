@@ -3987,14 +3987,14 @@ thư mục cấu hình của agent: việc nói trong một thư mục mới ri�
 `/var/lib/pai-<engine>/work/<run id>` (0700, tạo khi bắt đầu; khi tiến
 trình kết thúc, dù trả lời, hỏng hay bị dừng, bị xóa nếu lượt không ghi gì
 vào đó, nếu không thì được giữ trên đèn cùng các tệp lượt đã ghi, đầu ra của
-một việc ghi tệp, #13400: lượt sau chỉ đọc được, và được dọn như một bản ghi
-công việc (`works::KEPT_MS`, `works::MOST_WORKS`): mỗi khi một lượt nói bắt
-đầu, thư mục được giữ mà 12 giờ không đổi thì bị xóa (theo mtime của chính
-nó, được đặt khi run của nó kết thúc), rồi xóa các thư mục đổi lâu nhất cho
-tới khi còn nhiều nhất 20 thư mục đã kết thúc; run chưa được chờ xong thì giữ
-thư mục của nó, và thư mục mà lượt đã làm cho không đọc được thì vẫn còn
-(`process::Config::kept`,
-`kept_turn_folders_past_the_bounds_go_as_a_turn_starts`). Bị xóa hết khi đặt
+một việc ghi tệp, #13400: lượt sau chỉ đọc được. Mỗi khi một lượt nói bắt
+đầu, 20 thư mục đã kết thúc mới nhất được giữ, bằng số bản ghi công việc
+(`works::MOST_WORKS`), các thư mục cũ hơn bị xóa, cũ nhất trước (mới nhất
+theo mtime của chính thư mục, được đặt khi run của nó kết thúc); không có
+giới hạn tuổi, nên tệp làm hôm qua vẫn còn (Lead, 1/1). Run chưa được chờ
+xong thì giữ thư mục của nó và không bị tính, và thư mục mà lượt đã làm cho
+không đọc được thì vẫn còn (`process::Config::kept`,
+`kept_turn_folders_past_the_newest_go_as_a_turn_starts`). Bị xóa hết khi đặt
 lại (làm trống thư mục gốc work), khi chủ đèn "quên hết"
 (`forget_sessions`, bên dưới, cũng làm trống nó) hoặc khi gỡ agent (cả thư
 mục của nó bị xóa); thiếu thư mục gốc work thì

@@ -7314,13 +7314,14 @@ home: a spoken turn in a fresh folder of its own,
 `/var/lib/pai-<engine>/work/<run id>` (0700, made at its start; once its
 process ended, answered, failed or stopped, removed when the turn wrote
 nothing in it, else kept on the lamp with the turn's files, a file job's
-output, #13400: read-only to later turns, and pruned as a work record is
-(`works::KEPT_MS`, `works::MOST_WORKS`): as each spoken turn starts, a kept
-folder not changed for 12 hours goes (its own mtime, set when its run
-ended), then the ones changed longest ago until at most 20 ended ones are
-left; a run not yet waited on keeps its own, and a folder the turn made
-unreadable stays (`process::Config::kept`,
-`kept_turn_folders_past_the_bounds_go_as_a_turn_starts`). All of them are
+output, #13400: read-only to later turns. As each spoken turn starts, the
+newest 20 ended ones stay, as many as the work records
+(`works::MOST_WORKS`), and the older ones go, the oldest first (newest by
+the folder's own mtime, set when its run ended); there is no age limit, so
+a file made yesterday is still there (the Lead, 1 Jan). A run not yet waited
+on keeps its own and is not counted, and a folder the turn made unreadable
+stays (`process::Config::kept`,
+`kept_turn_folders_past_the_newest_go_as_a_turn_starts`). All of them are
 removed by a reset (which empties the work root), by the owner's "forget everything"
 (`forget_sessions`, below, which empties it too) or when the agent is
 taken out (its whole folder goes); the session is not ready without the
