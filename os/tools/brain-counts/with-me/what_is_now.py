@@ -18,9 +18,9 @@ HEADS = ("What you have done lately", "Events since", "Heard since", "A line you
 
 def program():
     """The program's own words, in one text."""
-    files = [path for name in ("world-text", "thought", "mind", "msgs") for path in sorted((CRATES / name / "src").rglob("*.rs"))]
-    # Without the tests: a name made up for one of them could be somebody's.
-    text = "\n".join(re.split(r"#\[cfg\(test\)\]\n(?:pub )?mod ", path.read_text(encoding="utf-8"))[0] for path in files if "test" not in path.stem and "tests" not in path.parts)
+    files = [path for name in ("world-text", "thought") for path in sorted((CRATES / name / "src").rglob("*.rs"))]
+    # Without the tests and the comments: a name in one of them could be somebody's.
+    text = "\n".join(line for file in (re.split(r"#\[cfg\(test\)\]\n(?:pub )?mod ", path.read_text(encoding="utf-8"))[0] for path in files if "test" not in path.stem and "tests" not in path.parts) for line in file.split("\n") if not line.lstrip().startswith("//"))
     return re.sub(r"\s+", " ", re.sub(r"\\\n\s*", "", text))
 
 
@@ -104,7 +104,7 @@ def test():
     assert letters["Nothing is pushing against your body."] == [38, 38] and letters["a line of other words"] == [24, 24], letters
     assert "| Nothing is pushing against your body. | 100 | 38 | 38 | 50 |" in said, said
     assert fields["room"] == len('{"room":"quiet"}') + len('{"room":"loud"}') - 2, fields
-    assert "Ana" not in own
+    assert not re.search(r"\b(?:Ana|Mai|Ben|Lan)\b", own)
     print("test: green")
 
 
