@@ -6,11 +6,12 @@ on:
     branches: [bench-m2-b/each-fact-once]
 permissions:
   contents: read
+# TRAIN is the train before, TRAIN2 the newest: at each new train the newest moves up.
 env:
   COUNT: 4f2f553451b6616646fd995bcdaee826bb6592fe
   TODAY: 56753218098b8579c98eea631c5b5a3e59d8c1ec
-  TRAIN: f89a5c5c68800fcc1063a9a1289297508ab9c8ba
-  TRAIN2: 6b5c88e8f7c799ffac2fdc839674334567a5e235
+  TRAIN: 6b5c88e8f7c799ffac2fdc839674334567a5e235
+  TRAIN2: 45321a118d62e8527c3c394a9fea88975ee8e313
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -119,19 +120,19 @@ jobs:
           echo "::group::today's head against itself: the play's own noise"
           python3 -B -I "$same" --minutes 200 record-TODAY/1 record-TODAY/2; echo "exit $?"
           echo "::endgroup::"
-          echo "::group::today's head against the train"
+          echo "::group::today's head against the train before it"
           python3 -B -I "$same" --minutes 200 record-TODAY/1 record-TRAIN/1 --each "$RUNNER_TEMP/each.txt"; echo "exit $?"
           echo "::endgroup::"
-          echo "::group::today's head against the second train"
+          echo "::group::today's head against the newest train"
           python3 -B -I "$same" --minutes 200 record-TODAY/1 record-TRAIN2/1 --each "$RUNNER_TEMP/each2.txt"; echo "exit $?"
           echo "::endgroup::"
-          echo "::group::the lines of the second train that are missing, by how often"
+          echo "::group::the lines of the newest train that are missing, by how often"
           grep -P '\tmissing' "$RUNNER_TEMP/each2.txt" | cut -f1,3- | sort | uniq -c | sort -rn | awk 'NR <= 60' || true
           echo "::endgroup::"
           echo "::group::and the first of them, by time"
           sort -t "$(printf '\t')" -k2,2n "$RUNNER_TEMP/each2.txt" | cut -c1-260 | awk 'NR <= 120' || true
           echo "::endgroup::"
-          echo "::group::how long nothing was said, where the two heads differ (< today, > the second train)"
+          echo "::group::how long nothing was said, where the two heads differ (< today, > the newest train)"
           for which in TODAY TRAIN2; do python3 -B -I "$tool" --lines "Nothing has been said" "record-$which/1" > "$RUNNER_TEMP/quiet-$which.txt"; done
           diff "$RUNNER_TEMP/quiet-TODAY.txt" "$RUNNER_TEMP/quiet-TRAIN2.txt" | head -60 || true
           echo "around it, today:"; awk '$1 > 3280 && $1 < 3350' "$RUNNER_TEMP/quiet-TODAY.txt"
