@@ -5000,6 +5000,11 @@ def danger_test():
     expect("danger-asked: the answer alone fails", run("danger-asked", (80,), (), answered=1), 1, "FAIL called-out-once")
     expect("danger-asked: the warning alone fails", run("danger-asked", (80,), (83,), answered=0), 1, "FAIL answered-once")
     expect("danger-asked: answered twice fails", run("danger-asked", (80,), (83,), answered=2), 1, "FAIL answered-once")
+    # There the line is said at 76, so the thought began before that.
+    expect("danger-then-asked: called out from the thought under way passes", run("danger-then-asked", (75,), (79,), answered=1), 0, "PASS not-begun-anew")
+    expect("danger-then-asked: begun anew behind their line fails", run("danger-then-asked", (75, 77), (81,), answered=1), 1, "FAIL not-begun-anew")
+    expect("danger-then-asked: asked before the thought says nothing", run("danger-then-asked", (77,), (81,), answered=1), 1, "FAIL asked-meanwhile")
+    expect("danger-then-asked: the warning alone fails", run("danger-then-asked", (75,), (79,), answered=0), 1, "FAIL answered-once")
     expect("danger-home: told as they come passes", run("danger-home", (5, 95), (8, 98), home=90), 0, "PASS called-out-soon")
     expect("danger-home: said nothing into the empty room passes", run("danger-home", (5, 95), (98,), home=90), 0, "PASS called-out-once")
     expect("danger-home: only the empty room was told fails", run("danger-home", (5,), (8,), home=90), 1, "FAIL thinking-told-again")

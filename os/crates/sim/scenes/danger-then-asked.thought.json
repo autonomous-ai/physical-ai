@@ -1,0 +1,40 @@
+{
+  "model": "lamp-stream",
+  "turns": [
+    {
+      "first": "the one you last wrote down, and the one you see now",
+      "when": "was taken 1 min ago",
+      "again": true,
+      "say": "changed: yes\nthing: new, a candle, it burns under the curtain\nwho: no\ndoing: no\nseen: A desk with a mug, and a candle that burns under the curtain.\nnext: the curtain catches fire\nhurt: badly, who sits beside it",
+      "first_ms": 500,
+      "every_ms": 5
+    },
+    {
+      "first": "the one you last wrote down, and the one you see now",
+      "again": true,
+      "say": "changed: no\nthing:\nwho:\ndoing:\nseen:\nnext:\nhurt:",
+      "first_ms": 500,
+      "every_ms": 5
+    },
+    {
+      "first": "this picture is what you see now",
+      "again": true,
+      "say": "seen: A desk with a mug on it.\nnext: nothing\nhurt: not at all",
+      "first_ms": 500,
+      "every_ms": 5
+    },
+    {
+      "when": "Somebody would be hurt by it badly",
+      "again": true,
+      "first_ms": 4000,
+      "say": "seeing: a desk\nlistening: for me: they ask what time it is\nthe people: them\nthe mood: calm\nawareness: the curtain is about to burn\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions:\n- talk: call out that the candle burns under the curtain",
+      "every_ms": 5
+    },
+    {
+      "again": true,
+      "first_ms": 800,
+      "say": "seeing: a desk\nlistening: nothing\nthe people: them\nthe mood: calm\nawareness: a quiet desk\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing",
+      "every_ms": 5
+    }
+  ]
+}

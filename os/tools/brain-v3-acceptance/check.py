@@ -62,7 +62,7 @@ SCENES += ("see-says", "see-unwatched")
 SCENES += ("first-minute", "first-minute-there")
 SCENES += ("come-back", "come-back-told", "once-back", "once-music", "once-away", "once-thing", "made-returns", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "skill-yes")
 SCENES += ("memory-put-right", "words-of-harm", "forget-everything", "unplug-asks")
-SCENES += ("danger-told", "danger-home", "danger-asked", "danger-glad", "danger-glad-behind", "danger-over-story", "danger-phone", "danger-need", "danger-need-unsure")
+SCENES += ("danger-told", "danger-home", "danger-asked", "danger-then-asked", "danger-glad", "danger-glad-behind", "danger-over-story", "danger-phone", "danger-need", "danger-need-unsure")
 SCENES += ("asked-from-then-on",)
 SCENES += ("known-next-morning",)
 SCENES += ("thought-hello-waits",)
@@ -6620,6 +6620,20 @@ def scene_danger_asked(messages, report, args, requests):
     answers = [m for m in lines_of_its_own(messages) if "after ten" in m.payload["text"].lower()]
     report.check(len(answers) == 1, "answered-once", f"their question was answered {len(answers)} time(s)")
     scene_danger_told(messages, report, args, requests)
+
+
+def scene_danger_then_asked(messages, report, args, requests):
+    """They ask it what time it is while it thinks of the danger already. That thought is let come to its end, and calls out; their question has its one answer."""
+    scene_danger_asked(messages, report, args, requests)
+    told, lines = warnings_of(messages, args)
+    line = next((m for m in heard_lines(messages) if "what time is it" in m.payload["text"].lower()), None)
+    if not (told and lines and line):
+        return
+    # Said before the thought began it is `danger-asked`, and behind its end nothing could have let it go.
+    if not report.check(told[0] < line.at_us < lines[0].at_us, "asked-meanwhile", f"asked {(line.at_us - told[0]) / 1e6:.1f} s behind the thought's beginning, and called out {(lines[0].at_us - line.at_us) / 1e6:.1f} s behind that"):
+        return
+    before = [at for at in told if at < lines[0].at_us]
+    report.check(len(before) == 1, "not-begun-anew", f"{len(before)} thought(s) told of it until it was called out, one wanted")
 
 
 LEFT_TO_THE_TALK = "not said, your voice"

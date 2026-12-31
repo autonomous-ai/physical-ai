@@ -182,6 +182,7 @@ ONCE_THING = LOOP + ("--mind-script", os.path.join(SCENE_FILES, "once-thing.mode
 DANGER_TOLD, DANGER_HOME, DANGER_ASKED, DANGER_GLAD, DANGER_GLAD_BEHIND = (LOOP + ("--mind-script", os.path.join(SCENE_FILES, mind), "--thought-script", os.path.join(SCENE_FILES, f"danger-{what}.thought.json"))
                                           for what, mind in (("told", "danger.model.json"), ("home", "danger.model.json"), ("asked", "danger-asked.model.json"),
                                                             ("glad", "danger-glad.model.json"), ("glad-behind", "danger-glad.model.json")))
+DANGER_THEN_ASKED = LOOP + ("--mind-script", os.path.join(SCENE_FILES, "danger-asked.model.json"), "--thought-script", os.path.join(SCENE_FILES, "danger-then-asked.thought.json"))
 DANGER_UNSURE = LOOP + ("--mind-script", os.path.join(SCENE_FILES, "danger-unsure.model.json"), "--thought-script", os.path.join(SCENE_FILES, "danger-told.thought.json"))
 DANGER_DOOR = LOOP + ("--mind-script", os.path.join(SCENE_FILES, "danger-door.model.json"), "--thought-script", os.path.join(SCENE_FILES, "danger-told.thought.json"))
 # Said by `pai-speak` itself: the stand-in voice ranks a warning of the mind's behind an answer, and the lamp's own doesn't.
@@ -352,6 +353,7 @@ SCENES = {
     "danger-glad": dict(file="danger-told.scene", at="10:00", speed=1, owner="Ana", run=(*DANGER_GLAD, "--lamp-speaks")),
     "danger-glad-behind": dict(file="danger-told.scene", at="10:00", speed=1, owner="Ana", run=(*DANGER_GLAD_BEHIND, "--lamp-speaks")),
     "danger-asked": dict(file="danger-asked.scene", at="10:00", speed=1, owner="Ana", run=DANGER_ASKED),
+    "danger-then-asked": dict(file="danger-then-asked.scene", at="10:00", speed=1, owner="Ana", run=DANGER_THEN_ASKED),
     "danger-over-story": dict(file="danger-over-story.scene", at="10:00", speed=1, owner="Ana", run=DANGER_OVER_STORY),
     "danger-home": dict(file="danger-home.scene", at="10:00", speed=1, owner="Ana", run=DANGER_HOME),
     "danger-phone": dict(file="danger-phone.scene", at="10:00", speed=1, owner="Ana", run=(*DANGER_DOOR, "--settings")),

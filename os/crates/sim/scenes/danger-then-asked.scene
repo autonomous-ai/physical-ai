@@ -1,0 +1,11 @@
+# As `danger-asked`, the other way round: the thought of the danger is under way already, and only then somebody asks the lamp what time it is. That thought has none of their words, so by the rule
+# for all others it is let go for theirs (`Stream::theirs_first`): before a film of a man who falls off a roof that was in its ninth second (the PM on #13331, 31 December). The thought takes four seconds here,
+# as on the lamp. The warning comes from it and not from the next one, and the question has its answer. Run it with
+# `pai-sim run DIR --kit --full --brain --mind-script danger-asked.model.json --thought-script danger-then-asked.thought.json`.
+0:00 camera open
+0:03 arrive
+0:03 known p-24d4b96f58da6d4a
+0:06 sit
+1:15 camera thing
+1:16.5 speak 1:17.5 Hey Lamp, what time is it?
+2:00 end
