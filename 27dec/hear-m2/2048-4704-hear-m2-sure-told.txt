@@ -1,0 +1,9 @@
+round 1 20:47:13
+round 2 20:47:47
+| | lines | taken, as today | taken, told |
+|---|---:|---:|---:|
+| lost calls, both answers | 7 | 2 | 2 |
+| lines among people, one answer or both | 24 | 1 | 9 |
+calls taken once told: ver-talk20/06 ver-talk20/09 · lines among people taken only once told: h0945/770 h1330/599 h1330/645 h1330/869 h1330/941 h1330/996 h1700/14 h1700/119
+other words than asked for: 0
+calls, 5 of 7: missed · none more among people: not held here, ask the lamp {'calls': 125, 'prompt_tokens': 86691, 'completion_tokens': 318}
