@@ -245,6 +245,10 @@ pub async fn read(
     let mut ahead = Ahead::new();
     // Since when they paused as that began, until it is told.
     let mut ahead_of = None;
+    // They went on while it was out: it isn't of all they said, and is no words of the line. Its sound is sent, so it is let to its end,
+    // and the next one begins behind it. Begun anew at each breath of people who talk on, 78 went out for one line and none was
+    // answered (31 Dec 2026).
+    let mut went_on = false;
     // Since when they pause, until the whole reading of a called line has begun there.
     let (mut called, mut unread) = (false, None);
     if live.is_none() {
@@ -300,7 +304,10 @@ pub async fn read(
     // Whether the words told at this pause are the second language's.
     let mut in_second = false;
     let spoke = loop {
-        if called && let Some(since_us) = unread.take() {
+        if called
+            && !went_on
+            && let Some(since_us) = unread.take()
+        {
             let (whole, sound) = (whole.clone(), sound.clone());
             ahead.spawn(async move { whole_read(&whole, &sound).await });
             ahead_of = Some(since_us);
@@ -380,7 +387,8 @@ pub async fn read(
                         }
                         // What the live reading has is everybody's.
                         (live, in_one, second) = (None, None, None);
-                        (words, ahead) = (Words::default(), Ahead::new());
+                        words = Words::default();
+                        (ahead, went_on) = (Ahead::new(), false);
                         by_then = [None, None];
                         break spoke;
                     }
@@ -417,7 +425,10 @@ pub async fn read(
                         if let Some(second) = &mut second {
                             second.speaks();
                         }
-                        (ahead, ahead_of) = (Ahead::new(), None);
+                        went_on = ahead_of.is_some();
+                        if !went_on {
+                            ahead = Ahead::new();
+                        }
                         true
                     }
                     Some(Sound::Pause { since_us, spoke }) => {
@@ -480,7 +491,9 @@ pub async fn read(
                 },
             },
             Some(read) = ahead.join_next(), if ahead_of.is_some() => {
-                if let Ok(read) = read {
+                if !std::mem::take(&mut went_on)
+                    && let Ok(read) = read
+                {
                     if let (Some(since_us), Read::Words(words)) = (ahead_of, &read.0) {
                         told(Told::Better(since_us, words.clone(), read.1.clone()));
                     }
@@ -517,6 +530,9 @@ pub async fn read(
             }
         }
     };
+    if went_on {
+        (ahead, ahead_of) = (Ahead::new(), None);
+    }
     none_so_far.1 = spoke;
     if let Some(second) = &mut second {
         second.over(spoke);
@@ -1006,6 +1022,130 @@ mod tests {
             again < 5 * SECOND,
             "{:.1} s of old sound",
             again as f64 / SECOND as f64
+        );
+    }
+
+    /// A called line with a pause at each of `pauses`, in seconds since it began, and somebody speaking again half a tenth later but for the
+    /// last, over at `over`. The better reader takes 0.4 s, and answers with how many seconds of sound it was given. How many recordings
+    /// it was sent before that, the better words told at a pause, and what goes with the line as its reading.
+    async fn better_at_pauses(
+        pauses: &[f64],
+        over: f64,
+    ) -> (usize, Vec<(u64, String)>, Vec<String>) {
+        use std::sync::{
+            Arc,
+            atomic::{AtomicUsize, Ordering::SeqCst},
+        };
+        let better = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = format!("http://{}/whole", better.local_addr().unwrap());
+        let asked = Arc::new(AtomicUsize::new(0));
+        let counts = asked.clone();
+        tokio::spawn(async move {
+            while let Ok((mut socket, _)) = better.accept().await {
+                counts.fetch_add(1, SeqCst);
+                tokio::spawn(async move {
+                    let (mut got, mut long, mut piece) = (Vec::new(), None, vec![0; 65_536]);
+                    while long.is_none_or(|long| got.len() < long) {
+                        match socket.read(&mut piece).await {
+                            Ok(more) if more > 0 => got.extend_from_slice(&piece[..more]),
+                            _ => return,
+                        }
+                        if long.is_none()
+                            && let Some(head) = got.windows(4).position(|four| four == b"\r\n\r\n")
+                        {
+                            let text = String::from_utf8_lossy(&got[..head]).to_lowercase();
+                            let body = text.split("content-length: ").nth(1).unwrap();
+                            let body = body.lines().next().unwrap().parse::<usize>().unwrap();
+                            long = Some(head + 4 + body);
+                        }
+                    }
+                    tokio::time::sleep(Duration::from_millis(400)).await;
+                    let seconds = got.len() / 32_000;
+                    let body = format!(
+                        r#"{{"results":{{"channels":[{{"alternatives":[{{"transcript":"{seconds}"}}]}}]}}}}"#
+                    );
+                    let answer = format!(
+                        "HTTP/1.1 200 OK\r\nconnection: close\r\ncontent-length: {}\r\n\r\n{body}",
+                        body.len()
+                    );
+                    let _ = socket.write_all(answer.as_bytes()).await;
+                });
+            }
+        });
+        let whole = Whole::new(&service(address)).unwrap();
+        let (to, sounds) = mpsc::unbounded_channel();
+        let (tells, mut told) = mpsc::unbounded_channel();
+        let reads = tokio::spawn(async move {
+            read(None.into(), &whole, sounds, |one| drop(tells.send(one))).await
+        });
+        to.send(Sound::Called).unwrap();
+        let mut at = 0.0;
+        for (n, pause) in pauses.iter().enumerate() {
+            tokio::time::sleep(Duration::from_secs_f64(pause - at)).await;
+            at = *pause;
+            // A second more of sound at each, whatever the clock says: so an answer tells which pause it is of.
+            to.send(Sound::Heard(vec![0; 16_000])).unwrap();
+            let since_us = n as u64 + 1;
+            to.send(Sound::Pause {
+                since_us,
+                spoke: since_us as f64,
+            })
+            .unwrap();
+            if n + 1 < pauses.len() {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+                at += 0.05;
+                to.send(Sound::Speaks).unwrap();
+            }
+        }
+        tokio::time::sleep(Duration::from_secs_f64(over - at)).await;
+        // Behind its end the line is read whole by itself, as there is no live reading here.
+        let asked = asked.load(SeqCst);
+        to.send(Sound::Over {
+            spoke: pauses.len() as f64,
+        })
+        .unwrap();
+        let (_, mut ahead) = reads.await.unwrap().expect("the line's sound");
+        let mut kept = Vec::new();
+        while let Some(read) = ahead.join_next().await {
+            if let Read::Words(words) = read.unwrap().0 {
+                kept.push(words);
+            }
+        }
+        let mut better = Vec::new();
+        while let Ok(one) = told.try_recv() {
+            if let Told::Better(since_us, words, _) = one {
+                better.push((since_us, words));
+            }
+        }
+        (asked, better, kept)
+    }
+
+    /// People who talk on breathe every two tenths of a second. One recording is out at a time, the next begins at the first pause behind it,
+    /// and none that they spoke on after is told or passes for the line.
+    #[tokio::test]
+    async fn while_others_talk_on_one_recording_is_out_at_a_time() {
+        let breaths: Vec<f64> = (0..10).map(|n| 0.1 + 0.2 * f64::from(n)).collect();
+        // Nine breaths in 1.8 s and the last pause, where each takes 0.4 s; all of them would be ten.
+        let (asked, better, kept) = better_at_pauses(&breaths, 3.2).await;
+        assert!((3..=6).contains(&asked), "{asked}");
+        assert_eq!(better, [(10, "10".to_owned())]);
+        assert_eq!(kept, ["10"]);
+    }
+
+    /// Over while a recording of half of it is still out, the line has no better words by that one.
+    #[tokio::test]
+    async fn a_recording_of_half_a_line_is_never_the_whole_lines_words() {
+        let (_, better, kept) = better_at_pauses(&[0.1, 0.25], 0.3).await;
+        assert!(better.is_empty() && kept.is_empty(), "{better:?} {kept:?}");
+    }
+
+    /// Who pauses once and stays quiet has the better words there, as ever.
+    #[tokio::test]
+    async fn the_one_pause_of_a_line_has_its_recording_at_once() {
+        let (asked, better, kept) = better_at_pauses(&[0.1], 0.8).await;
+        assert_eq!(
+            (asked, better, kept),
+            (1, vec![(1, "1".to_owned())], vec!["1".to_owned()])
         );
     }
 

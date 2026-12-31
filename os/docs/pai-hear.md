@@ -302,6 +302,8 @@ Read `again` to see which words count.
   nothing and is told to nobody: it is there without waiting if something calls the line.
 - **Called in the middle of a pause** (the first words have to say it, as the name wasn't sure by its sound), the line is
   read again from that moment on, not once it is over. Better words that are there already are told at once.
+  **One such reading is out at a time.** Who speaks on after a pause ends none that is under way: its sound is sent already. It is no
+  reading of the line then, and is told to nobody; the next begins at the pause they are in as it ends, or at the first one behind it.
 - **The better reader doesn't listen live from the name on.** It would be given a second and more in one burst, and works
   through that hardly faster than it was spoken: its last words came 0.84 s after the person's, or 0.59 s when asked twice
   (hear-m2, 24 Dec). The whole line in one request at the pause is there after about 0.7 s, with no connection to open.
