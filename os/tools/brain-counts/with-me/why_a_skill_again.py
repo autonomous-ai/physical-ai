@@ -45,6 +45,16 @@ WAYS = {"as today": lambda why: True,
         "nor by a time that went on": lambda why: why - {"a slight event", "a line not for it", NOTHING, MINUTE}}
 
 
+# Before the names on offer, behind the moment, since 31 December (`fits.rs`). Until then they stood in the first text, each beside its sentence.
+OFFER = "\nYou could use these now:\n"
+
+
+def on_offer(each):
+    """(the names that were on offer, the moment without them) of a question's texts, in either order."""
+    moment, new, names = each[-1].partition(OFFER)
+    return frozenset(re.findall(r"^- ([a-z0-9-]+)(?::|$)" if new else r"^- ([a-z0-9-]+): ", names if new else each[0], re.M)), moment
+
+
 def kind_of(entry):
     words = entry.split(': "')[0]
     if ': "' in entry:
@@ -93,8 +103,8 @@ def questions(folder, since, until):
             if len(each) < 2 or None in each:
                 last = None
                 continue
-            offered = frozenset(re.findall(r"^- ([a-z0-9-]+): ", each[0], re.M))
-            this = (offered, *read(each[-1], row["at_ms"]))
+            offered, moment = on_offer(each)
+            this = (offered, *read(moment, row["at_ms"]))
             if last and since <= row["at_ms"] < until:
                 asked[name] = (row["at_ms"], why(last, this))   # its time and reasons
             last = this
@@ -203,6 +213,9 @@ def show(found, hours):
 
 
 def test():
+    old = on_offer(["these are your skills:\n- stand-up: a break\n- sip-of-water: a sip You last did it 5 min ago.\n\nMoments:\n- They type: none.", "Now:\nquiet\n"])
+    new = on_offer(["these are your skills:\n- stand-up: a break\n- sip-of-water: a sip\n- light-out: x", "Now:\nquiet\n" + OFFER + "- stand-up\n- sip-of-water: You last did it 5 min ago.\nThe most recent of these was sip-of-water, 5 min ago.\n"])
+    assert old == new == (frozenset({"stand-up", "sip-of-water"}), "Now:\nquiet\n"), (old, new)
     import pathlib, tempfile  # noqa: E401
     assert [kind_of(one) for one in ('they said to you: "x"', 'heard in the room: "x"', "facing (f)", "petted (head)", "you nodded", 'you said: "x"', 'said to somebody else: "they said to you"', 'they spoke to themselves: "x"')] == \
         ["a line for it", "a line, for whom isn't told", "a slight event", "event petted", "its own", "its own", "a line not for it", "a line to themselves"]
