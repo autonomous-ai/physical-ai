@@ -1839,6 +1839,34 @@ async fn who_joins_has_come_before_the_event_says_so() {
     assert!(!told.contains("another person"), "{told}");
 }
 
+/// A part of the lamp fails with somebody there: a thought begins at once, and once. That it works again, or that the same one still doesn't, begins none; the next that fails does.
+#[tokio::test]
+async fn a_part_that_fails_begins_one_and_one_that_is_back_none() {
+    let (model, mut stream) = waits("the air; again in 6000").await;
+    let failed =
+        |since_us: u64| desk(json!({"self": {"condition": "failed", "failed_since_us": since_us}}));
+    let well = desk(json!({"self": {"condition": "well"}}));
+    for (at_s, view, thoughts) in [
+        (20, &well, 0),
+        (30, &failed(29_000_000), 1),
+        (40, &failed(29_000_000), 0),
+        (50, &well, 0),
+        (60, &failed(59_000_000), 1),
+        (70, &failed(69_000_000), 1),
+    ] {
+        let began = thoughts_in(
+            &mut stream,
+            &model,
+            (at_s, 8),
+            view,
+            false,
+            Fresh::default(),
+        )
+        .await;
+        assert_eq!(began, thoughts, "{at_s}");
+    }
+}
+
 /// They look at the lamp for a second while a thought about something else is under way, and away again: the next begins as that one ends, and is about it. Looked at by the one who was
 /// turned to it as that thought began, none does.
 #[tokio::test]
