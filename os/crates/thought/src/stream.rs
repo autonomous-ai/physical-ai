@@ -123,8 +123,8 @@ pub fn cause_name(cause: Cause) -> &'static str {
 }
 
 /// A failed step's wait before the next, doubling while failures run, so a relay that refuses
-/// or is down isn't asked once a second. It ends as the talk's model answers
-/// ([`Fresh::model_answered`]).
+/// or is down isn't asked once a second. It ends as the talk's model answers, or a look is
+/// ([`Fresh::model_answered`], [`Fresh::look_answered`]).
 pub const FAILED_WAIT: Duration = Duration::from_secs(5);
 /// The longest wait after failures in a row.
 pub const FAILED_WAIT_MOST: Duration = Duration::from_secs(60);
@@ -841,6 +841,9 @@ pub struct Fresh {
     /// The talk's model answered a person's line (`mind/decision`): after a failed step, the way to
     /// a model is open again.
     pub model_answered: bool,
+    /// The model that the steps ask answered a look, or what somebody's face shows. A look that had just seen a fire waited up to a minute for the thought (Radio on #13270, 31 December). It
+    /// ends the wait of a step that failed before it. One that came while the step was under way ends none: looks go on beside each step, and a slow model would be asked without a pause.
+    pub look_answered: bool,
     /// The id of the newest change among these: an event's ref.
     pub cause_id: Option<String>,
     /// Where the head was sent since, each time it was said and when (`body/gaze_command`, contract 0.558): the look at a thing
@@ -3778,6 +3781,27 @@ impl Stream {
     /// nothing of it is taken. Says the step let go.
     pub fn stopped(&mut self) -> Option<Out> {
         self.let_go_of_step("stopped")
+    }
+
+    /// What a look had called a danger was none by the next one, or is over (`safe`). What was told of it says so from then on, and it begins no thought; one that is under way with it is let go, with whatever it
+    /// would have called out.
+    fn is_no_danger(&mut self, safe: &[String]) -> Option<Out> {
+        for past in &mut self.past {
+            if let What::Looked(text, hurts) = &mut past.what
+                && hurts.as_ref().is_some_and(|told| safe.contains(told))
+            {
+                text.push_str(" You looked there once more: nobody would be hurt.");
+                *hurts = None;
+            }
+        }
+        let since_us = self.conversation.until_us();
+        let is_new = |past: &Happening| since_us.is_none_or(|after| past.came_us > after);
+        self.danger_waits &= safe.is_empty()
+            || (self.past.iter())
+                .any(|past| is_new(past) && matches!(past.what, What::Looked(_, Some(_))));
+        let running = self.running.as_ref()?;
+        let gone = (running.hurts.as_ref()).is_some_and(|told| safe.contains(told));
+        gone.then(|| self.let_go_of_step("no_danger"))?
     }
 
     /// Lets the step under way go at once, for `why`: its moment's words and events are kept for the
@@ -6976,6 +7000,8 @@ impl Stream {
         self.keep_to_room();
         if fresh.model_answered {
             self.model_answered_us = Some(now_us);
+        }
+        if fresh.model_answered || fresh.look_answered {
             // Whatever wait a failed step left is over.
             self.due_us = None;
         }
@@ -7194,6 +7220,7 @@ impl Stream {
             request.observe(view.works.as_ref(), &fresh.did, now_us);
         }
         let safe = std::mem::take(&mut fresh.safe);
+        out.extend(self.is_no_danger(&safe));
         let over = (self.for_room).take_if(|kept| warns_no_more(&mut kept.say, &safe));
         for kept in (over.into_iter())
             .chain(
