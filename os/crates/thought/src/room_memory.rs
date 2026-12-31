@@ -733,7 +733,10 @@ impl Room {
                 None => -1.0,
                 Some(from) => {
                     let together = both - view.mean[at] * other.mean[from];
-                    (2.0 * together + FLAT) / (view.spread[at] + other.spread[from] + FLAT)
+                    let alike =
+                        (2.0 * together + FLAT) / (view.spread[at] + other.spread[from] + FLAT);
+                    // The opposite of it is nothing like it; below 0 is what the view doesn't reach (the PM on #13392, 1 January).
+                    alike.max(0.0)
                 }
             })
             .collect()
@@ -994,6 +997,18 @@ mod tests {
             );
         }
         assert_eq!(round(&empty), [], "told once");
+    }
+
+    /// Dark where it was light and light where it was dark is as unlike as can be, and no place it has never seen.
+    #[test]
+    fn the_opposite_is_unlike_and_not_out_of_reach() {
+        let lamp = Room::new(HIGH, WIDE);
+        let seen = view(&room(), TURNS[0], 1.0);
+        let opposite: Vec<u8> = seen.iter().map(|point| 255 - point).collect();
+        let (one, other) = (lamp.view(1, &seen), lamp.view(2, &opposite));
+        let alike = lamp.alike(&one, &other, (0, 0));
+        assert!(alike.iter().all(|like| *like >= 0.0));
+        assert!(alike.iter().filter(|like| **like < LIKE).count() > alike.len() * 9 / 10);
     }
 
     /// By the joints a view from quite another stand isn't even tried, and one from beside is.

@@ -95,7 +95,7 @@ class Room:
         cut = np.s_[self.y + y:self.y + y + self.high, self.x + x:self.x + x + self.wide]
         grey, mean, spread = (a[cut] for a in other.wide)
         together = cv2.boxFilter(view.grey * grey, -1, (self.box, self.box)) - view.mean * mean
-        out = (2 * together + FLAT) / (view.spread + spread + FLAT)
+        out = np.maximum((2 * together + FLAT) / (view.spread + spread + FLAT), 0)      # the opposite of it is nothing like it, and below 0 is "doesn't reach"
         if y or x:                                                     # only what it shows with all that lies around it in the window
             out[cv2.dilate((mean < 0).astype(np.uint8), np.ones((self.box, self.box), np.uint8)) > 0] = -1
         return out
