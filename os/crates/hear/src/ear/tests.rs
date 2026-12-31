@@ -2477,10 +2477,10 @@ fn a_mute_behind_sleep_lets_go_of_them_too() {
     );
 }
 
-/// The world decides in which language the lamp hears; the setting's own topic only until the world has said once who the lamp is. What the world
-/// doesn't know leaves the one that was known.
+/// The world decides in which language the lamp hears, also that none is chosen; the setting's own topic for as long as the world knows no language,
+/// though it has said who the lamp is.
 #[test]
-fn the_language_is_the_worlds_and_its_topics_only_before_that() {
+fn the_language_is_the_worlds_and_its_topics_until_the_world_knows_it() {
     let mut room = Room::new("me");
     let bus = Bus::new(&room.root).unwrap();
     let mut setup = bus
@@ -2528,13 +2528,14 @@ fn the_language_is_the_worlds_and_its_topics_only_before_that() {
     };
     set("vi");
     assert_eq!(heard_in(&mut room), "vi", "no word of the world yet");
+    world_says(1, serde_json::json!({}));
+    set("fr");
+    assert_eq!(heard_in(&mut room), "fr", "the world knows none yet");
     let speaks = |code: Option<&str>| serde_json::json!({"language": {"language": code}});
-    world_says(1, speaks(Some("ko")));
+    world_says(2, speaks(Some("ko")));
     assert_eq!(heard_in(&mut room), "ko");
     set("ja");
     assert_eq!(heard_in(&mut room), "ko", "the world hasn't said so");
-    world_says(2, serde_json::json!({}));
-    assert_eq!(heard_in(&mut room), "ko", "not known is not none");
     world_says(3, speaks(None));
     assert_eq!(heard_in(&mut room), "en", "none is set");
 }

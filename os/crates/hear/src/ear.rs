@@ -1784,12 +1784,11 @@ pub fn serve(
                 its_topic = Some(set);
             }
         }
-        // The world decides, also that none is set; the setting's own topic only until the world has said once who the lamp is. What
-        // neither knows changes nothing: read as none, a home that speaks Vietnamese would get the English reader.
-        let known = match me.as_ref().and_then(Me::now) {
-            Some(me) => me.language,
-            None => its_topic.clone(),
-        };
+        // The world decides, also that none is set; the setting's own topic for as long as the world knows no language: a part `me` can come
+        // without it, as the world has just begun. What neither knows changes nothing: read as none, a home that speaks Vietnamese would
+        // get the English reader.
+        let by_the_world = me.as_ref().and_then(Me::now).and_then(|me| me.language);
+        let known = by_the_world.or_else(|| its_topic.clone());
         if let Some(known) = known.filter(|known| known.check().is_ok()) {
             ear.speaks(&known)?;
         }
