@@ -86,7 +86,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `call/pause` | event | `pai-hear`, `pai-speak`, `pai-world` |
 | `call/verdict` | kept | `pai-act`, `pai-body`, `pai-gate`, `pai-hear`, `pai-name`, `pai-speak`, `pai-tasks`, `pai-thought`, `pai-world` |
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
-| `hearing/line` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-memory`, `pai-mind`, `pai-name`, `pai-skills`, `pai-thought`, `pai-world` |
+| `hearing/line` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-name`, `pai-skills`, `pai-thought`, `pai-world` |
 | `mind/decision` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-speak`, `pai-thought`, `pai-world` |
 | `stop/settled` | kept | `pai-gate`, `pai-world` |
 | `talk/state` | kept | `pai-mind`, `pai-world` |
