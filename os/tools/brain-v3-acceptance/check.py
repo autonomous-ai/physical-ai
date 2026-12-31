@@ -71,6 +71,7 @@ SCENES += ("made-touches", "made-slide", "made-company", "made-beside")
 SCENES += ("made-airs", "made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night")
 SCENES += ("thought-gave-way", "thought-waited", "seam-tap-stop")
 SCENES += ("warning-talked-into",)
+SCENES += ("talk-no-world", "talk-with-world")
 SCENES += ("thought-no-room",)
 SCENES += ("door-hand", "door-pat", "door-still", "door-said", "door-kept", "door-phone", "door-hour", "door-anew", "door-cut", "door-nod")
 SCENES += ("due-no-model", "rings-on-the-phone", "news-on-the-phone", "held-at-the-last", "made-unnamed")
@@ -4667,6 +4668,65 @@ def scene_warning_talked_into(messages, report, args, requests):
     behind = played(answers[0])
     report.check(bool(behind) and behind[0]["start_us"] >= over, "answer-behind-it",
                  f"{(behind[0]['start_us'] - over) / 1e6:.1f} s behind it" if behind else "it never sounded")
+
+
+# The world counts as gone from 3 s behind its last word (`WorldState`'s life on the bus).
+WORLD_LASTS_US = 3_000_000
+FIRST_WORD_WITHIN_US = 2_500_000        # the product owner's: an answer without a wait
+
+
+def scene_talk_no_world(messages, report, args, requests):
+    """With `pai-world` gone the lamp answers as soon, stands still for whoever talks over it and goes on, and a "stop" holds."""
+    talk_over(messages, report, gone=True)
+
+
+def scene_talk_with_world(messages, report, args, requests):
+    """The same talk with nothing gone, to hold the times against."""
+    talk_over(messages, report, gone=False)
+
+
+def talk_over(messages, report, gone):
+    asks = [m for m in heard_lines(messages) if "what time is it" in m.payload["text"].lower()]
+    stops = [m for m in heard_lines(messages) if "stop" in m.payload["text"].lower()]
+    if not report.check(len(asks) == 3 and len(stops) == 1, "all-said", f"{len(asks)} of 3 questions and {len(stops)} of 1 stop were heard"):
+        return
+    worlds = [m.recv_us for m in on(messages, "world/state")]
+    first, last = asks[1].recv_us, stops[0].recv_us
+    silent = max(((b - a, a, b) for a, b in zip(worlds, worlds[1:])), default=(0, 0, 0))
+    if gone:
+        report.check(silent[1] + WORLD_LASTS_US < last and first < silent[2], "world-gone",
+                     f"the world said nothing for {silent[0] / 1e6:.0f} s, over the stop and the second question" if silent[0] else "the world never went")
+    else:
+        report.check(silent[0] < WORLD_LASTS_US, "world-there", f"never silent for longer than {silent[0] / 1e6:.1f} s")
+    parts = [m.payload for m in on(messages, "speaker/played") if m.payload.get("of") and m.payload.get("to", 0) > m.payload.get("from", 0) and m.payload.get("level", 1) > 0]
+    answers = {m.payload.get("answers"): m.payload.get("ask") for m in on(messages, "voice/line") if m.payload.get("by") == "lamp" and m.payload.get("answers")}
+    over = {m.payload["line"]: m.payload["since_us"] for m in on(messages, "hearing/turn") if m.payload.get("state") == "ended"}
+    ids = {m.recv_us: m.payload["line"] for m in on(messages, "hearing/line") if m.payload.get("final") and m.payload.get("words")}
+    for name, ask in zip(("before", "while-gone" if gone else "in-the-middle", "after"), asks):
+        # Its line's own id: the one with words nearest to when it was heard.
+        line = ids[min(ids, key=lambda at: abs(at - ask.recv_us))] if ids else None
+        sounds = [p["start_us"] for p in parts if p["of"] == answers.get(line)]
+        if not report.check(bool(sounds), f"answered-{name}", "the question was answered aloud" if sounds else "nobody heard an answer to it"):
+            continue
+        took = min(sounds) - over.get(line, ask.at_us)
+        report.check(took <= FIRST_WORD_WITHIN_US, f"first-word-{name}-ms", f"{took / 1000:.0f} ms behind their last word, at most {FIRST_WORD_WITHIN_US / 1000:.0f}")
+    # The story: the longest thing it says. Over it somebody talks, and it goes on; then it is stopped.
+    long_ = {}
+    for p in parts:
+        long_.setdefault(p["of"], []).append(p)
+    story = max(long_.values(), key=lambda its: its[-1]["end_us"] - its[0]["start_us"], default=[])
+    talked = [m.payload for m in on(messages, "hearing/turn") if m.payload.get("words") and m.payload["line"] not in ids.values()] or \
+             [m.payload for m in on(messages, "hearing/turn") if m.payload["line"] in {i for at, i in ids.items() if not any(abs(at - a.recv_us) < 500_000 for a in (*asks, *stops))}]
+    begun = min((t["since_us"] for t in talked if story and story[0]["start_us"] < t["since_us"] < story[-1]["end_us"]), default=None)
+    if report.check(begun is not None, "talked-over", "somebody talked over the story" if begun else "nobody talked over the story: nothing is shown"):
+        behind = next((p for p in story if p["start_us"] > begun + 200_000), None)
+        still = next(((a["end_us"], b["start_us"]) for a, b in zip(story, story[1:]) if b["start_us"] - a["end_us"] > 300_000 and b["start_us"] > begun), None)
+        report.check(still is not None and still[0] - begun <= 500_000, "stands-still",
+                     f"silent {(still[0] - begun) / 1000:.0f} ms behind their first sound, for {(still[1] - still[0]) / 1e6:.1f} s" if still else "it talked on over them")
+        report.check(behind is not None and still is not None, "goes-on", "and the story went on behind it" if behind and still else "the story never went on")
+    end = story[-1]["end_us"] if story else 0
+    late = end - stops[0].at_us
+    report.check(bool(story) and late <= STOP_WITHIN_US, "stop-holds", f"quiet {late / 1000:.0f} ms behind the stop" if story else "there was no story to stop")
 
 
 NO_ROOM = "green umbrella"   # the remark of thought-no-room
