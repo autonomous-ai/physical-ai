@@ -1,0 +1,46 @@
+# For the count `os/tools/brain-counts/whose-stay` alone (#13331): `pai-world` before the mend and with it, built for a Mac with an Intel
+# processor, as the day's record may not leave the one it lies on. Runs on this branch only and is never merged.
+name: whose-stay, pai-world for an Intel Mac
+on:
+  push:
+    branches: [bench-m2-b/whose-stay-intel]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 25
+    env:
+      OLD: ccabd048c2e820a76a0d6efcecd31c859d143f39
+      NEW: 749232fd83259ec065894d3a4821f6835e6f8143
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Rust 1.96.0
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.96.0 --target x86_64-apple-darwin
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: both programs, each from its own commit
+        run: |
+          set -euo pipefail
+          mkdir out
+          for which in OLD NEW; do
+            git fetch -q --depth 1 origin "${!which}"
+            git checkout -q --force "${!which}"
+            (cd os && cargo build --release --locked -p pai-world --target x86_64-apple-darwin --target-dir "$RUNNER_TEMP/target")
+            name=$(echo "pai-world-$which" | tr 'A-Z' 'a-z')
+            cp "$RUNNER_TEMP/target/x86_64-apple-darwin/release/pai-world" "out/$name"
+          done
+          git checkout -q --force "$GITHUB_SHA"
+      - name: they run, and the count's own test holds with them
+        run: |
+          softwareupdate --install-rosetta --agree-to-license > /dev/null 2>&1 || true
+          file out/*
+          python3 -B -I os/tools/brain-counts/whose-stay/whose_stay.py --test out/pai-world-old out/pai-world-new
+          shasum -a 256 out/* | tee "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pai-world-intel-mac
+          path: out/
+          retention-days: 5
