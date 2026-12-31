@@ -8,8 +8,7 @@ FOLDER of the journals: `pai-mind.txt` and `pai-thought.txt`, a line as `journal
 Counted from the journals, which name each ask when it's over, and the model that answered it.
 An ask belongs to the stretch it was begun in.
 - **whole:** answered to its end by our Qwen.
-- **given up:** the journal names no model there. It counts for our Qwen where that question was answered by it at least once in the stretch; a question that only another service answers is left out.
-  *beside another service:* the same question, as long to the letter, was answered there within 3 s: asked twice for one answer.
+- **given up:** the journal names no model there. It belongs to whoever answered that question for the most part in the stretch: one that begins at another service and comes to our Qwen when that fails isn't ours (Builder 4 on #13331, 8247987599).
 FILE: `world/state`, packed or not, either row form. **Minutes with somebody near:** the seconds in which somebody in `people` is `near`, by the eyes; an arm alone isn't one.
 What brought nothing, each by a fact of the record or the journal:
 - the look: "changed: no". A skill: broken off, "none", or a pick of which nothing was done. Any other: given up. *A thought without an act is shown apart: it isn't wasted by that alone.*
@@ -19,7 +18,6 @@ import argparse, base64, collections, glob, gzip, json, os, re, sys, time
 
 ASK = re.compile(r"\]: \S+: an ask( was given up at (\d+) ms(?:, without a word yet)?)?: (.+?), told (\d+) bytes, functions \d+, lines (\d+)(.*)")
 ROWS = (("what it sees", "the look"), ("whether a skill fits", "a skill"), ("whose words they are", "whose words"), ("a thought", "the thought"), ("where a thing is", "where a thing is"), ("who a line is for", "who a line is for"))
-BESIDE_S = 3.0
 
 
 def asks(folder):
@@ -109,14 +107,11 @@ def near(files, start, end):
 def table(journal, record, start, end, model, out=print, bus=()):
     every = list(asks(journal))
     here = [a for a in every if start <= a[4] < end]
-    ours = {q for _, q, by, *_ in here if by and model in by.lower()}
+    answered = collections.Counter((q, model in by.lower()) for _, q, by, *_ in here if by)
+    ours = {q for q, mine in answered if mine and answered[q, True] > answered[q, False]}
     if not here:
         sys.exit("no ask in that stretch: no count")
-    elsewhere = collections.defaultdict(list)
-    for at, q, by, up, begun, size, _ in here:
-        if by and model not in by.lower():
-            elsewhere[q, size].append(begun)
-    n, up, twice, tokens = (collections.Counter() for _ in range(4))
+    n, up, tokens = (collections.Counter() for _ in range(3))
     for at, q, by, gone, begun, size, told in here:
         if by and model in by.lower():
             n[q] += 1
@@ -124,7 +119,6 @@ def table(journal, record, start, end, model, out=print, bus=()):
         elif gone and q in ours:
             n[q] += 1
             up[q] += 1
-            twice[q] += any(abs(begun - other) < BESIDE_S for other in elsewhere[q, size])
     looks, skills, thoughts = of_record(record, start, end) if record else ({}, {}, {})
     hours, named = (end - start) / 3600, dict(ROWS)
     rest = [q for q in n if q not in named]
@@ -141,7 +135,7 @@ def table(journal, record, start, end, model, out=print, bus=()):
         read = sum(tokens[q] for q in qs)
         out(f"| {name} | {calls} | {'?' if lost is None else lost} | {why} | {round(read / whole) if whole else '-'} |")
     for q, name in ROWS:
-        lost, why = up[q], f"{up[q]} given up" + (f", {twice[q]} of them beside another service" if twice[q] else "")
+        lost, why = up[q], f"{up[q]} given up"
         if q == "what it sees" and looks:
             lost, why = looks["the same"], f'"changed: no", of {sum(looks.values())} in the record'
         elif q == "whether a skill fits" and skills:
@@ -156,7 +150,7 @@ def table(journal, record, start, end, model, out=print, bus=()):
     out(f"| **all** | **{total}** | **at least {nothing}** | {sum(up.values())} given up, where the journal names no model | |")
     other = collections.Counter(by for _, _, by, *_ in here if by and model not in by.lower())
     out("\nasked of other services in the same time: " + (", ".join(f"{k} {v}" for k, v in other.most_common()) or "none"))
-    return total, nothing, dict(n), dict(up), dict(twice)
+    return total, nothing, dict(n), dict(up)
 
 
 def test():
@@ -176,6 +170,7 @@ def test():
         with open(d + "/pai-thought.txt", "w") as f:
             for i in range(3):
                 f.write(line.format(1030.0 + i, "", "what it sees", 9, 7, whole.format("qwen/qwen4-35b-a3b")))
+            f.write(line.format(1035.0, " was given up at 600 ms", "what it sees", 9, 7, ""))
             f.write(line.format(1040.0, "", "a thought", 9, 7, whole.format("qwen/qwen4-35b-a3b")))
         with open(d + "/day.1.jsonl", "w") as f:
             say = lambda i, what, facts, text="", at=1030_000, by="stream": f.write(json.dumps({"id": i, "by": by, "what": what, "at_ms": at, "facts": facts, "words": {"text": text}}) + "\n")
@@ -191,9 +186,9 @@ def test():
         assert skills == {"none": 1, "broken off": 1, "a pick nothing was done of": 1, "done": 1}, skills
         assert thoughts == {"without an act": 1, "with an act": 1}, thoughts
         said = []
-        total, nothing, n, up, twice = table(d, d, 1000, 2000, "qwen", said.append)
-        assert n == {"who a line is for": 3, "what it sees": 3, "a thought": 1} and up == {"who a line is for": 2} and twice["who a line is for"] == 1, (n, up, twice)
-        assert total == 7 and nothing == 1 + 3 + 2, (total, nothing)
+        total, nothing, n, up = table(d, d, 1000, 2000, "qwen", said.append)
+        assert n == {"who a line is for": 1, "what it sees": 4, "a thought": 1} and up == {"what it sees": 1}, (n, up)
+        assert total == 6 and nothing == 1 + 3, (total, nothing)
         assert any("deepseek-flash 2" in x for x in said) and not any("cup" in x for x in said), said
         with open(d + "/bus.jsonl", "w") as f:
             for i in range(120):
@@ -204,7 +199,7 @@ def test():
         said.clear()
         table(d, d, 1000, 2000, "qwen", said.append, [d + "/bus.jsonl"])
         assert any("near for 0.5 of the 2" in x for x in said), said
-        assert table(d, None, 1000, 2000, "qwen", said.append)[1] == 2
+        assert table(d, None, 1000, 2000, "qwen", said.append)[1] == 1
     print("all as it should be")
 
 
