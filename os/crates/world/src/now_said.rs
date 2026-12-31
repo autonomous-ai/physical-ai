@@ -5,7 +5,7 @@ use pai_msgs::head_settle::{ASKED_RADIANS, Head, head_by};
 use pai_msgs::{
     ActHolds, ActNow, AirState, BodyLease, BodyNow, ExpressionState, GateMaySay, HeadSent,
     HearingWord, JointState, Light, LightShow, Moving, Online, Pause, SaidAt, SetupMeeting,
-    SpeakerVolume, TaskStatus, VoiceCare, VoiceSaying, WorldNow,
+    SpeakerPlayed, SpeakerVolume, TaskStatus, VoiceCare, VoiceSaying, WorldNow,
 };
 use std::collections::{BTreeSet, VecDeque};
 
@@ -178,11 +178,22 @@ impl NowSaid {
     }
 
     /// Whether anybody says `topic` still, by the bus's word alone: `notices` are those of one look, whose messages were taken before. One that was gone
-    /// and is back in it began anew, and what it has just said stands.
-    pub(crate) fn the_bus_says(&mut self, topic: &'static str, notices: &[Notice]) {
+    /// and is back in it began anew, and what it has just said stands. `promises`: whether the topic declares how often it is said, unknown before anybody has
+    /// said it. The bus takes the writer of one that doesn't for gone after a few seconds without a message, which is only that nothing happened: on the
+    /// simulated lamp `hearing/line` was "gone" for 171 of 233 seconds (#13331). Its last word stands, as the bus keeps it.
+    pub(crate) fn the_bus_says(
+        &mut self,
+        topic: &'static str,
+        promises: Option<bool>,
+        notices: &[Notice],
+    ) {
+        // Said every 20 ms, but only while something sounds: a pause between two words is no silence of whoever says it.
+        let promises = promises.map(|promises| promises && topic != SpeakerPlayed::TOPIC);
         for notice in notices {
             match notice {
+                Notice::SourceGone if promises == Some(false) => self.gone.remove(topic),
                 Notice::SourceGone => self.gone.insert(topic),
+                Notice::Late if promises == Some(false) => self.late.remove(topic),
                 Notice::Late => self.late.insert(topic),
                 Notice::SourceBack => self.gone.remove(topic),
                 Notice::OnTime => self.late.remove(topic),
@@ -238,5 +249,28 @@ impl NowSaid {
         now.air
             .take_if(|one| !holds(one.at_us, within(crate::view::AIR_US)));
         now
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The lamp is quiet between two words, and whoever plays them is there.
+    #[test]
+    fn a_pause_between_two_words_is_no_silent_speaker() {
+        let silent = |said: &NowSaid, topic: &str| said.at(1).silent.iter().any(|one| one == topic);
+        let mut said = NowSaid::default();
+        for notice in [Notice::Late, Notice::SourceGone] {
+            said.the_bus_says(SpeakerPlayed::TOPIC, Some(true), &[notice]);
+            assert!(!silent(&said, SpeakerPlayed::TOPIC));
+        }
+        // Nor is whoever says a line only as somebody speaks; one whom nobody has heard yet is.
+        let line = pai_msgs::HearingLine::TOPIC;
+        said.the_bus_says(line, None, &[Notice::SourceGone]);
+        assert!(silent(&said, line));
+        said.the_bus_says(line, Some(false), &[Notice::SourceBack]);
+        said.the_bus_says(line, Some(false), &[Notice::SourceGone]);
+        assert!(!silent(&said, line));
     }
 }
