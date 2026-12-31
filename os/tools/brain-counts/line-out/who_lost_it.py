@@ -4,7 +4,7 @@
     python3 -B -I who_lost_it.py JOURNAL...      the lamp's journal, plain, gzip or xz, with a date or `short-unix`; no model, no address and no word printed
     python3 -B -I who_lost_it.py --test
 
-The ear, the voice and the talk (`pai-hear`, `pai-speak`, `pai-mind`) each say "the relay's nearer server failed" by one and the same piece of code (`pai_ipc::near`), and the ear "no connection in time". Failures less than 30 s apart are one gap.
+The ear, the voice and the talk (`pai-hear`, `pai-speak`, `pai-mind`) each say "the relay's nearer server failed" by one and the same piece of code (`pai_ipc::near`), and the ear "no connection in time". A gap is the ear's failures less than 30 s apart. The talk and the thinking have sentences of their own for no answer ("the model failed", "no answer in time", "transport"): from 5 s before a gap to 5 s behind it they count as failing with it (Pipeline, 8241550704: the first version didn't know them and saw the ear alone). A slow model alone makes no gap.
   two programs and more in it    they ask different services over the same line: the line out of the lamp, or the relay's door
   the ear alone                  the speech service, or nobody else asked just then: how many lines the others wrote in the gap stands beside it
 Bar, set before any run: of the gaps of 10 s and more, half and more with two programs: whoever has the lamp's network and `pai-cloud` has to look. A quarter and fewer: it's the speech service. Between, or under 4 such gaps: no verdict."""
@@ -15,6 +15,8 @@ sys.path.insert(0, os.path.join(HERE, "..", "told_as_finished"))
 import changed
 
 FAILED = re.compile(r"nearer server failed|no connection in time")
+NO_ANSWER = re.compile(r"nearer server failed|no connection in time|model failed|no answer in time|\btransport\b")
+BESIDE = 5
 PROGRAM = re.compile(r"\b(pai-[a-z-]+)\[\d+\]:")
 CLOCK = re.compile(r"\b(\d\d):(\d\d):(\d\d)(?:\.\d+)?\b")
 DAY = re.compile(r"(\d{4}-\d\d-\d\d|[A-Z][a-z]{2} +\d{1,2})")
@@ -41,14 +43,14 @@ def rows(lines):
             last, at = seconds, days * 86_400 + seconds
             day = DAY.search(text[: program.start()])
             told = f"{day[1] if day else ''} {clock[1]}:{clock[2]}".strip()
-        yield at, told, program[1], bool(FAILED.search(text))
+        yield at, told, program[1], bool((FAILED if program[1] == "pai-hear" else NO_ANSWER).search(text))
 
 
 def gaps(told):
     out, beside = [], []
     for at, when, program, failed in told:
-        beside.append((at, program))
-        if not failed:
+        beside.append((at, program, failed))
+        if not failed or program != "pai-hear":
             continue
         if out and at - out[-1]["to"] <= 30:
             out[-1]["to"] = at
@@ -56,7 +58,9 @@ def gaps(told):
             out.append({"from": at, "to": at, "when": when, "who": collections.Counter()})
         out[-1]["who"][program] += 1
     for gap in out:
-        gap["others"] = collections.Counter(program for at, program in beside if gap["from"] <= at <= gap["to"] and program in ASK and program not in gap["who"])
+        near = [(program, failed) for at, program, failed in beside if gap["from"] - BESIDE <= at <= gap["to"] + BESIDE and program in ASK and program != "pai-hear"]
+        gap["who"].update(program for program, failed in near if failed)
+        gap["others"] = collections.Counter(program for program, _ in near if program not in gap["who"])
     return out
 
 
@@ -73,12 +77,12 @@ def report(some, out=print):
 def test():
     line = lambda clock, program, what: f"Dec 31 {clock} lamp {program}[12]: {program}: {what}\n"
     near, none = "the relay's nearer server failed (x): its own address is asked", "speech to text: no connection in time"
-    journal = [line("23:59:50", "pai-hear", near), line("23:59:55", "pai-mind", "said a secret"), line("00:00:05", "pai-hear", none), line("00:05:00", "pai-hear", near), line("00:05:12", "pai-mind", near), line("00:20:00", "pai-hear", near), "no program at all\n"]
+    journal = [line("23:59:50", "pai-hear", near), line("23:59:55", "pai-mind", "said a secret"), line("00:00:05", "pai-hear", none), line("00:05:00", "pai-hear", near), line("00:05:06", "pai-hear", none), line("00:05:12", "pai-mind", near), line("00:05:10", "pai-thought", "the model failed: no answer in time: transport"), line("00:12:00", "pai-mind", "the model failed: no answer in time"), line("00:20:00", "pai-hear", near), "no program at all\n"]
     some, said = gaps(rows(journal)), []
-    assert [(gap["to"] - gap["from"], dict(gap["who"])) for gap in some] == [(15, {"pai-hear": 2}), (12, {"pai-hear": 1, "pai-mind": 1}), (0, {"pai-hear": 1})], some
+    assert [(gap["to"] - gap["from"], dict(gap["who"])) for gap in some] == [(15, {"pai-hear": 2}), (6, {"pai-hear": 2, "pai-thought": 1}), (0, {"pai-hear": 1})], some
     report(some, said.append)
-    assert "3 gaps, 2 of 10 s" in said[0] and "| Dec 31 23:59 | 15 | pai-hear 2 | pai-mind 1 |" in said and "no verdict: two programs and more in 1 of 2" in said[-1] and "secret" not in "".join(said), said
-    report(some[1:2] * 4, said.append)
+    assert "3 gaps, 1 of 10 s" in said[0] and "| Dec 31 23:59 | 15 | pai-hear 2 | pai-mind 1 |" in said and "no verdict: two programs and more in 0 of 1" in said[-1] and "secret" not in "".join(said), said
+    report([{**some[1], "to": some[1]["from"] + 12}] * 4, said.append)
     assert "the line out" in said[-1]
     unix = gaps(rows(["1798681768.5 lamp pai-hear[1]: " + near, "1798681790.5 lamp pai-hear[1]: " + none]))
     assert unix[0]["to"] - unix[0]["from"] == 22

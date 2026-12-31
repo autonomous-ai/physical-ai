@@ -4,15 +4,17 @@
     python3 -B -I why_still_open.py [--from HH:MM --to HH:MM] BUS ...      no model, no word printed; the lines' ids with --ids
     python3 -B -I why_still_open.py --test
 
-Topics: hearing/line hearing/turn call/pause call/verdict. Counted are lines settled as called, never told with another voice, whose end (`hearing/turn` ended) lies 1.5 s and more behind their last sound (`start_us` and `sound.for_ms` of the line's last message).
+Topics: hearing/line hearing/turn call/pause call/verdict. Counted are lines settled as called, with no other voice known in them (`another_voice`; `theirs` and `others_follow` of `call/pause`), whose first words as a line that is over came 1.5 s and more behind their last sound (`start_us` and `sound.for_ms` of that message): as `among.py` has it.
+Put right at 9:30 on 31 December, behind the first run (0916), as its own control had failed (Mood 2, 8241670558): it had measured to the end of the turn alone, and a line over in time whose words came 5 s later was missing.
 By `turn.rs` a pause is told with its words, `pai-mind` is asked, and the line ends with the block behind its "yes"; a "no" keeps it open without an end; with no answer how it sounded decides, 0.4 to 1.5 s. So the time from the last sound to the end falls apart into
   they went on      the ear had later speech in the line than its last message says: then nothing was late, the last sound is told too early
   the words         until the pause was told with its words (0.2 s of quiet are in it by nature)
   asked             until `pai-mind` said yes, no or "not known" for the first time
   "not finished"    from a first no to the yes, or to the end
   by its sound      from "not known", or from the pause where nobody was asked, to the end
+  read once over    from the end of the line to its first words: the reader had them later, or the connection was gone
 and each line goes to the longest of them.
-Bar, set before any run: one of them holds half and more of the lines, and it's a piece for whoever has it: "asked" and "not finished" are `pai-mind`'s, the others the ear's. None does: they're several small ones, and nothing is built for this number. Under 20 lines: no verdict."""
+Bar, set before any run: one of them holds half and more of the lines, and it's a piece for whoever has it: "asked" and "not finished" are `pai-mind`'s, "read once over" the reader's and the line out, the others the ear's. None does: they're several small ones, and nothing is built for this number. Under 20 lines: no verdict."""
 import argparse, bisect, collections, datetime, os, statistics, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -21,8 +23,8 @@ import changed, why_it_took_them
 
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 TOPICS = ("hearing/line", "hearing/turn", "call/pause", "call/verdict")
-PARTS = ("they went on", "the words", "asked", '"not finished"', "by its sound")
-WHOSE = {"they went on": "the ear's count", "the words": "the ear's reader", "asked": "pai-mind's", '"not finished"': "pai-mind's", "by its sound": "the ear's"}
+PARTS = ("they went on", "the words", "asked", '"not finished"', "by its sound", "read once over")
+WHOSE = {"they went on": "the ear's count", "the words": "the ear's reader", "asked": "pai-mind's", '"not finished"': "pai-mind's", "by its sound": "the ear's", "read once over": "the ear's reader, or the line out"}
 
 
 def held(bus):
@@ -32,12 +34,14 @@ def held(bus):
             clock.append((at, at - body["at_us"] / 1000))
         if not body.get("line"):
             continue
-        one = lines.setdefault(body["line"], {"told": {}, "said": collections.defaultdict(list), "paused_us": 0, "over": None, "last": None, "other": False, "called": False, "finished": None})
+        one = lines.setdefault(body["line"], {"told": {}, "said": collections.defaultdict(list), "paused_us": 0, "over": None, "read": None, "last": None, "other": False, "called": False, "finished": None})
         if topic == "hearing/line":
-            one["other"] |= bool(body.get("another_voice") or body.get("since_name"))
-            if body.get("until_us") and body.get("words"):
+            one["other"] |= bool(body.get("another_voice"))
+            if body.get("until_us") and body.get("words") and not body.get("since_name"):
                 one["told"].setdefault(body["until_us"], at)
                 one["finished"] = (body.get("sound") or {}).get("finished", one["finished"])
+            if body.get("final"):
+                one["read"] = one["read"] or at
             if body.get("final") and one["last"] is None and body.get("start_us") and (body.get("sound") or {}).get("for_ms") is not None:
                 one["last"] = body["start_us"] + body["sound"]["for_ms"] * 1000
         elif topic == "hearing/turn":
@@ -45,30 +49,36 @@ def held(bus):
                 one["over"] = one["over"] or at
             elif body.get("state") == "pausing" and body.get("since_us"):
                 one["paused_us"] = max(one["paused_us"], body["since_us"])
-            one["other"] |= body.get("state") == "goes_on"
+        elif topic == "call/pause" and (body.get("theirs") or body.get("others_follow")):
+            one["other"] = True
         elif topic == "call/pause" and body.get("finished") in ("yes", "no", "not_known"):
             one["said"][body.get("until_us")].append((at, body["finished"]))
         elif topic == "call/verdict" and body.get("settled"):
             one["called"] = bool((body.get("called") or {}).get("open"))
     moments = [at for at, _ in clock]
-    wall = lambda us: us / 1000 + clock[min(bisect.bisect_left(moments, one["over"]), len(clock) - 1)][1]
+    wall = lambda us: us / 1000 + clock[min(bisect.bisect_left(moments, one["read"]), len(clock) - 1)][1]
     out = []
     for name, one in lines.items():
-        if not (one["called"] and one["over"] and one["last"] and clock) or one["other"]:
+        if not (one["called"] and one["read"] and one["last"] and clock) or one["other"]:
             continue
+        # A turn whose end wasn't told, or told behind the words: the words end it.
+        one["over"] = min(one["over"] or one["read"], one["read"])
         last, over = wall(one["last"]), one["over"]
-        if over - last < 1_500:
+        if one["read"] - last < 1_500:
             continue
         parts = dict.fromkeys(PARTS, 0.0)
+        parts["read once over"] = one["read"] - max(over, last)
         pause = max([us for us in one["told"] if us >= one["last"] - 100_000], default=None)
         later = wall(max(one["paused_us"], pause or 0))
         begins = last
-        if later - last > 300:
+        if over <= last:
+            begins = over = last
+        elif later - last > 300:
             parts["they went on"], begins = later - last, later
         told = one["told"].get(pause)
         answers = [row for row in one["said"].get(pause, []) if row[0] <= over + 100]
         if told is None or told > over:
-            parts["by its sound"] = over - begins
+            parts["by its sound"] = max(0, over - begins)
         else:
             parts["the words"] = max(0, told - begins)
             first = answers[0] if answers else None
@@ -77,7 +87,7 @@ def held(bus):
             else:
                 parts["asked"] = first[0] - told
                 parts['"not finished"' if first[1] == "no" else "by its sound"] = max(0, over - first[0])
-        out.append({"line": name, "ms": over - last, "parts": parts, "noes": sum(what == "no" for _, what in answers), "sounded": one["finished"]})
+        out.append({"line": name, "ms": one["read"] - last, "parts": parts, "noes": sum(what == "no" for _, what in answers), "sounded": one["finished"]})
     return out
 
 
@@ -117,15 +127,18 @@ def test():
     on = [turn(5_300, "on", "pausing", 5_000), pause(5_300, "on", 5_000), says(5_400, "on", 5_000, "yes"), *over(5_420, "on", 2_000)]
     soon = [pause(3_400, "soon", 3_000), says(3_500, "soon", 3_000, "yes"), *over(3_520, "soon", 2_000)]
     other = [line(3_300, "other", another_voice=True), *over(9_000, "other", 2_000)]
-    rows = held([*no, *slow, *late, *sound, *on, *soon, *other])
+    theirs = [(3_300, "call/pause", {"line": "theirs", "until_us": us(3_000), "finished": "yes", "theirs": [0, 2], "at_us": us(3_300)}), *over(9_000, "theirs", 2_000)]
+    # Over in time, and its words come five seconds later.
+    gone = [pause(3_400, "gone", 3_000), says(3_500, "gone", 3_000, "yes"), turn(3_520, "gone", "ended"), line(8_520, "gone", final=True, words="a secret", sound={"for_ms": 2_000}), called(8_600, "gone")]
+    rows = held([*no, *slow, *late, *sound, *on, *soon, *other, *theirs, *gone])
     found = {row["line"]: max(PARTS, key=row["parts"].get) for row in rows}
-    assert found == {"no": '"not finished"', "slow": "asked", "late": "the words", "sound": "by its sound", "on": "they went on"}, found
+    assert found == {"no": '"not finished"', "slow": "asked", "late": "the words", "sound": "by its sound", "on": "they went on", "gone": "read once over"}, found
     assert all(abs(sum(row["parts"].values()) - row["ms"]) < 1 for row in rows), rows
     said = []
     report(rows, out=said.append)
     assert "under 20 lines" in said[-1] and "secret" not in "".join(said)
     report([row for row in rows if row["line"] == "no"] * 12 + rows * 2, out=said.append)
-    assert "one cause, \"not finished\", pai-mind's: 14 of 22" in said[-1], said[-1]
+    assert "one cause, \"not finished\", pai-mind's: 14 of 24" in said[-1], said[-1]
     report(rows * 5, out=said.append)
     assert "several small ones" in said[-1]
     print("all as it should be")
