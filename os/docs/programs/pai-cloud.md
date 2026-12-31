@@ -18,7 +18,6 @@ The broker connection stays off until enabled. Each requested device action goes
 | `act/progress` | event | `pai-act`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-sound`, `pai-speak`, `pai-tasks` |
 | `air/state` | – | `pai-air` |
 | `board/state` | – | `pai-health` |
-| `call/verdict` | kept | `pai-mind` |
 | `chat/out` | – | – |
 | `devices/ask` | – | – |
 | `gate/muted` | kept | `pai-gate` |
@@ -35,6 +34,7 @@ The broker connection stays off until enabled. Each requested device action goes
 | `setup/meeting` | – | `pai-setup` |
 | `speaker/played` | – | `pai-sound` |
 | `update/status` | – | `lamp-update` |
+| `voice/state` | – | `pai-speak` |
 | `world/state` | kept | `pai-world` |
 
 ## What it writes
