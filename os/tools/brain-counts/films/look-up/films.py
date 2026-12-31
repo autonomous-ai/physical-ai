@@ -5,7 +5,8 @@
     python3 films.py --test
 
 `NAME.csv` beside it is its truth sheet, in Quiet 2's form (8237647665 on #13270); its seconds count from the first picture of the cut film. All are free: public domain, CC0 or CC BY(-SA), by the mark at their source. Those of 1951 to 1991 are acted.
-What none of them is: the lamp's own lens, height and light. Several have cuts, which a room never has: the sheet says at which second."""
+What none of them is: the lamp's own lens, height and light. `camera` in the list says what else a room never has: `still`, it stands; `moves`, it pans or is held in the hand, a little or much; `cuts`, there's a change of shot,
+which can look like somebody who came or left. Whoever counts comings and goings takes `still` alone (Learn, 8238516126)."""
 import csv
 import hashlib
 import json
@@ -58,6 +59,7 @@ def test():
     assert len({one["film"] for one in every}) == len(every)
     for one in every:
         assert {"film", "url", "sha256", "license", "from_s", "to_s", "by"} <= set(one) and one["url"].startswith("https://") and len(one["sha256"]) == 64, one["film"]
+        assert one["camera"] in ("still", "moves", "cuts"), one["film"]
         long = one["to_s"] - one["from_s"]
         assert 8 <= long <= 62, (one["film"], long)
         # The sheets come a commit later, so that the second reader sees none before writing theirs.
