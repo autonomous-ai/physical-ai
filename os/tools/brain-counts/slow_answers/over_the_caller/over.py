@@ -87,7 +87,7 @@ def each(folder):
         opened = bool(called & set(its)) or heard is not None
         unheard = opened and over is not None and over < HELD_MS and late
         before = bool(its) and min(begun[line] for line in its) < asks["from"] - BEFORE_MS
-        out.append({**one, "over": over, "opened": opened, "before": before, "unheard": unheard, "expired": unheard and one["after"] is None and bool(gave_up & set(its)), "held": opened and over is not None and over >= HELD_MS and late})
+        out.append({**one, "over": over, "opened": opened, "before": before, "unheard": unheard, "expired": unheard and one["after"] is None and its_own in gave_up, "held": opened and over is not None and over >= HELD_MS and late})
     return out
 
 
@@ -140,8 +140,9 @@ def test():
             told += [row(start + 500, "name/heard", score=0.95, ago_ms=0, rising=True), row(start + 900, "name/heard", score=name, ago_ms=300)]
         if n >= 7:
             told += [row(end + 300, "call/verdict", line=f"talker{n}", settled=True, called={"open": n == 9}, at_us=(end + 300) * 1000), row(end - 200, "hearing/turn", line=f"talker{n}", state="speaking"), row(end + 20_000, "hearing/turn", line=f"talker{n}", state="ended")]
-        if n == 9:
-            told.append(row(end + 8_600, "act/progress", id="s9", status="dropped", why="expired", kind="speech", cause=line, at_us=(end + 8_600) * 1000))
+        if n >= 8:
+            # An answer to the talker that was given up is none of the caller's.
+            told.append(row(end + 8_600, "act/progress", id=f"s{n}", status="dropped", why="expired", kind="speech", cause=line if n == 9 else "talker8", at_us=(end + 8_600) * 1000))
         if over is None:
             continue
         told += [row(end + over, "hearing/turn", line=line, state="ended"),
