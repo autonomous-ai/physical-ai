@@ -2156,6 +2156,9 @@ impl Mind {
         let (cause, answers) = (talk.id.to_owned(), talk.answers.to_owned());
         let call_id = crate::moment::say_id(&piece.talk, piece.n);
         let mut may_tell = self.told_in(&answers);
+        if piece.n == 1 && !piece.text.trim().is_empty() {
+            self.first_words_go(&answers);
+        }
         let first = (piece.n == 1).then(|| call_id.clone());
         let senses = first.as_ref().map(|_| self.senses.clone());
         let (taken, world) = tokio::task::spawn_blocking(move || {

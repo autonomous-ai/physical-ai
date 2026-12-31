@@ -7,6 +7,9 @@
 //! - Once they have heard some of it, only a line known to be another's leaves it alone, and none that calls the lamp by its
 //!   name: whoever talks into a story is listened to. A line said over the lamp's own voice has no number, so it is
 //!   "nobody can tell" nearly always (Mirror PM, 27 Dec).
+//! - A line that began before the answer's first words went to the voice was not said into it. Where nobody can tell whose that is, it
+//!   leaves the answer alone however much of it was heard: "a hundred and eighty minutes" was cut at its first letter by what two others
+//!   had been saying to each other all along, and nobody told the number again (the lamp, 30 Dec, #13270).
 //! - An answer that has run out once, with no moment to begin, gives way to whoever calls the lamp by its name, and both get
 //!   one answer: told from its beginning just then, it kept somebody waiting 17.6 s after their own call (the lamp, 28 Dec,
 //!   #13038). One that is only just ready stays. It gives way too where the name, or that it ran out, is known only with the
@@ -33,6 +36,8 @@ pub(crate) struct Behind {
     /// Newer lines, each with the line whose answer it leaves alone, the newest last.
     leaves: Mutex<VecDeque<(String, String)>>,
     voices: Mutex<Voices>,
+    /// The line answered last, and when the first words of its answer went to the voice.
+    first_words: Mutex<Option<(String, u64)>>,
     /// Newer lines of which nobody can tell whose they are, each asked whether it is the rest of the older one. The newest last.
     rests: Mutex<VecDeque<Rest>>,
 }
@@ -83,6 +88,22 @@ impl Mind {
         self.senses.voice_has(line) && !unheard
     }
 
+    /// The first words of the answer to `line` go to the voice now.
+    pub(crate) fn first_words_go(&self, line: &str) {
+        if let Ok(mut first) = self.behind.first_words.lock() {
+            *first = Some((line.to_owned(), crate::clock::now_us()));
+        }
+    }
+
+    /// Whether `newer` may have been said into the answer to `line`: some of it was heard, and `newer` didn't begin before its first
+    /// words went to the voice.
+    fn said_into(&self, newer: &Line, line: &str) -> bool {
+        let before = (self.behind.first_words.lock()).is_ok_and(|first| {
+            (first.as_ref()).is_some_and(|(of, at_us)| of == line && newer.start_us < *at_us)
+        });
+        !before && self.some_was_heard(line)
+    }
+
     pub(crate) fn answers_somebody(&self) -> bool {
         (self.behind.answered.lock()).is_ok_and(|answered| !answered.is_empty())
     }
@@ -111,7 +132,7 @@ impl Mind {
         let theirs = answered.last().map(|one| Same::of(one, line, world));
         if theirs == Some(Same::Unknown)
             && self.is_the_rest(line, &stays)
-            && !self.some_was_heard(&stays)
+            && !self.said_into(line, &stays)
         {
             if let Ok(mut leaves) = self.behind.leaves.lock() {
                 leaves.retain(|(newer, _)| *newer != line.line);
@@ -144,7 +165,7 @@ impl Mind {
         if unknown && crate::repair::takes_back(&line.words) {
             return None;
         }
-        if self.some_was_heard(&stays) && (unknown || calls()) {
+        if unknown && self.said_into(line, &stays) || calls() && self.some_was_heard(&stays) {
             return None;
         }
         if let Ok(mut leaves) = self.behind.leaves.lock() {
@@ -178,7 +199,7 @@ impl Mind {
                 && !crate::call::opening(&line.words).names
                 && !crate::repair::takes_back(&line.words)
                 && !self.has_left(&line.line, &first.line)
-                && !self.some_was_heard(&first.line)
+                && !self.said_into(line, &first.line)
                 && !self.only_one_is_there(world)
         }) else {
             return;

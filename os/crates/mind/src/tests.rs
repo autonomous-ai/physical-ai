@@ -20914,6 +20914,53 @@ async fn a_line_into_an_answer_they_hear_is_listened_to() {
     }
 }
 
+/// Two talked to each other beside whoever had asked, and their line, begun before the lamp had a word of its answer out, was taken for
+/// the lamp's: it ended "a hundred and eighty minutes" at the first letter, and nobody told the number again (30 Dec, #13270). Nobody
+/// talks into what hasn't begun. Theirs still takes it along, the rest of their question too, and so does whoever calls by name.
+#[tokio::test]
+async fn a_line_from_before_the_first_word_ends_no_answer_unless_it_is_theirs() {
+    let (others, calls) = ("we can sure", "Hey Lamp, what time is it?");
+    for (what, words, voice, ago_s, rest, stays) in [
+        ("begun before it", others, None, 30, "no", true),
+        (
+            "the rest of the question",
+            "in three hours",
+            None,
+            30,
+            "yes",
+            false,
+        ),
+        ("theirs", others, Some(7), 30, "no", false),
+        ("with the name", calls, None, 30, "no", false),
+        ("into it", others, None, 1, "no", false),
+    ] {
+        let (mind, _, room, _, _) = in_a_room(Room::default(), None, Vec::new());
+        *room.answering.lock().unwrap() = Some("h-1.2-3".into());
+        *room.silent.lock().unwrap() = Some(Some(1));
+        let _answers = mind.answers_to(&Line {
+            voice: Some(7),
+            ..said_ago("h-1.2-3", "how many minutes are", 31)
+        });
+        mind.first_words_go("h-1.2-3");
+        let mut line = Line {
+            voice,
+            ..said_ago("h-1.2-4", words, ago_s)
+        };
+        if what == "into it" {
+            line.start_us = crate::clock::now_us() + 1_000_000;
+        }
+        let world = json!({"here": {"someone": true}, "people": []});
+        let judge = Scripted::new(vec![Turn::says(&[rest])]);
+        let runtime = tokio::runtime::Handle::current();
+        mind.ask_if_it_is_the_rest(&line, Some(&world), (judge.clone(), &runtime));
+        while mind.may_be_a_rest(&line.line) {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        let left = mind.leaves(&line, Some(&world));
+        assert_eq!(left.is_some(), stays, "{what}");
+    }
+}
+
 /// An answer to somebody else has run out once without a moment to begin, and begins again. Whoever calls the lamp by name now
 /// isn't kept waiting behind it: 17.6 s of silence after one's own call (the lamp, 28 Dec, #13038). Both get one answer then.
 /// One that is only just ready stays, as does one that ran out where nobody calls by name (0.506). The voice is told at the
