@@ -3,6 +3,7 @@
 
     URL=… KEY=… python3 -B one_spot.py           420 calls, four at once, on a Mac (`sips`); it ends at a refusal
     python3 -B one_spot.py --from PRINT
+    URL=… KEY=… python3 -B one_spot.py --things  the same 420, the page without people beside the one that held
     python3 -B one_spot.py --dry FOLDER          makes the pictures and asks nobody
     python3 -B one_spot.py --test
 
@@ -23,6 +24,8 @@ Each two times, in two ways: `small`, both cut from pictures 320 wide, as the la
 - a thing where nothing but a shift was, or they alone moved: at most 3 of 60
 - the answer, by the middle, at most 120 letters
 - more than 4 of 420 without an answer: no verdict
+**It ran on 1 January, print 4721: both held,** `small` named 145 of 150, missed none both times, dreamt 3 of 60, 74 letters by the middle. In 80 of its 210 answers stands what a person there does, which `Person` tells already.
+**`--things`, `one_spot_things.md`: may people be left out of it?** Both ways are cut as `small` is; `small` is the page that held, `things` the new one. **Bars for `things`, before any call:** all of the above, and at most 50 letters by the middle, and somebody named in at most 10 of 210. *Else the page that held stays.*
 **What it can't show:** our own room, a thing laid down behind a hand, and whether the spot is the right one: that's the room's memory."""
 import argparse, collections, concurrent.futures, json, pathlib, re, statistics, sys, tempfile, time, urllib.error  # noqa: E401
 
@@ -32,13 +35,14 @@ import in_fields
 from apart import BOX_DRAWN, SMALL, WIDE, asked, drawn, pictures
 from in_fields import beside, still
 
-PAGE = in_fields.HERE / "one_spot.md"
+PAGES = {way: in_fields.HERE / ("one_spot_things.md" if way == "things" else "one_spot.md") for way in ("small", "large", "things")}
+LONG = {"things": 50}
 WAYS, ROUNDS, AT_ONCE, SHARE, ASIDE = ("small", "large"), 2, 4, .4, .02
 # In parts of the picture: the middle of what is drawn there.
 BOX, SCREEN, CUP, FACE = (.112, .86), (.3625, .86), (.92, .915), (.5, .4)
 CUP_SHAPES = beside(whole.CUP_DRAWN, 640)
 CASES = {"cup": (("new",), "cup", CUP), "box": (("new",), "box", BOX), "cup gone": (("gone",), "cup", CUP), "box gone": (("gone",), "box", BOX), "screen": (("changed", "new"), "screen", SCREEN), "still": ((), None, SCREEN), "person": ((), None, FACE)}
-LINE = re.compile(r"^spot · ([a-z ]+) · (\S+) · (small|large) · (\d) · (YES|no|\?) · (\d+) letters · ")
+LINE = re.compile(r"^spot · ([a-z ]+) · (\S+) · (small|large|things) · (\d) · (YES|no|\?) · (\d+) letters · ")
 
 
 def shapes(case, newer):
@@ -55,7 +59,7 @@ def window(middle, aside=0.0):
 
 
 def cut(rows, way, middle, aside, folder, name):
-    if way == "small":
+    if way != "large":
         rows = [bytes(row) for row in pictures._shrunk(WIDE, len(rows), rows, {"at": [.5, .5], "share": 1.0}, SMALL)]
     wide = len(rows[0]) // 3
     rows = [bytes(row) for row in pictures._shrunk(wide, len(rows), rows, window(middle, aside), SMALL)]
@@ -68,22 +72,22 @@ def cut(rows, way, middle, aside, folder, name):
 
 def room(job):
     """(name, {(case, way): (the older cut, the newer one)}) of one recording."""
-    number, one, folder = job
+    number, one, folder, ways = job
     own = folder / f"room-{number}"
     own.mkdir(exist_ok=True)
     first, second, two = still(one, 0, own), still(one, 1, own), {}
     for case, (_, _, middle) in CASES.items():
         both = drawn(first, shapes(case, False)), drawn(second, shapes(case, True))
-        for way in WAYS:
+        for way in ways:
             two[case, way] = tuple(cut(rows, way, middle, ASIDE if case == "still" and n else 0.0, own, f"{number}-{case.replace(' ', '-')}-{way}-{n}") for n, rows in enumerate(both))
     return str(number), two
 
 
-def rooms(folder):
+def rooms(folder, ways=WAYS):
     """Every third recording, three at a time: some half a minute."""
     every = json.loads((in_fields.HERE / "all.json").read_text(encoding="utf-8"))["stills"]
     with concurrent.futures.ProcessPoolExecutor(3) as many:
-        return list(many.map(room, [(number, one, folder) for number, one in enumerate(every, 1) if number % 3 == 0]))
+        return list(many.map(room, [(number, one, folder, ways) for number, one in enumerate(every, 1) if number % 3 == 0]))
 
 
 def read(answer):
@@ -104,9 +108,9 @@ def mark(case, answer):
     return "YES" if any(first[0] in how and whole.NAMES[name][1].search(part) for first, part in parts) else "no"
 
 
-def run(shown, ask):
-    page, ended = PAGE.read_text(encoding="utf-8").strip(), []
-    jobs = [(name, case, way, n, two[case, way]) for n in range(ROUNDS) for name, two in shown for case in CASES for way in (WAYS if n else WAYS[::-1])]
+def run(shown, ask, ways=WAYS):
+    pages, ended = {way: PAGES[way].read_text(encoding="utf-8").strip() for way in ways}, []
+    jobs = [(name, case, way, n, two[case, way]) for n in range(ROUNDS) for name, two in shown for case in CASES for way in (ways if n else ways[::-1])]
     print(f"{len(jobs)} calls, {AT_ONCE} at once", flush=True)
 
     def one(job):
@@ -114,7 +118,7 @@ def run(shown, ask):
             if ended:
                 return None
             try:
-                return ask(page, *job[4])
+                return ask(pages[job[2]], *job[4])
             except urllib.error.HTTPError as error:
                 if error.code < 500 and error.code != 429:
                     ended.append(error.code)
@@ -136,23 +140,25 @@ def run(shown, ask):
     return lines, len(jobs)
 
 
-def verdict(lines, many=420):
+def verdict(lines, many=420, ways=WAYS):
     got = {(case, name, way, int(n)): (said, int(letters)) for case, name, way, n, said, letters in (found.groups() for found in map(LINE.match, lines) if found)}
     count = lambda way, cases: sum(said == "YES" for (case, _, w, _), (said, _) in got.items() if w == way and case in cases)  # noqa: E731
     things, calm = [case for case, (how, *_) in CASES.items() if how], [case for case, (how, *_) in CASES.items() if not how]
-    print("\n| | small | large |\n|---|---:|---:|")
+    print(f"\n| | {ways[0]} | {ways[1]} |\n|---|---:|---:|")
     for case in CASES:
-        print(f"| {case}{': a thing all the same' if case in calm else ''}, of 30 | {count('small', [case])} | {count('large', [case])} |")
-    letters = {way: statistics.median([long for (_, _, w, _), (_, long) in got.items() if w == way] or [0]) for way in WAYS}
-    print(f"| couldn't be read | {sum(said == '?' for (_, _, w, _), (said, _) in got.items() if w == 'small')} | {sum(said == '?' for (_, _, w, _), (said, _) in got.items() if w == 'large')} |\n| letters, middle | {letters['small']:.0f} | {letters['large']:.0f} |")
+        print(f"| {case}{': a thing all the same' if case in calm else ''}, of 30 | {count(ways[0], [case])} | {count(ways[1], [case])} |")
+    letters = {way: statistics.median([long for (_, _, w, _), (_, long) in got.items() if w == way] or [0]) for way in ways}
+    print(f"| couldn't be read | {sum(said == '?' for (_, _, w, _), (said, _) in got.items() if w == ways[0])} | {sum(said == '?' for (_, _, w, _), (said, _) in got.items() if w == ways[1])} |\n| letters, middle | {letters[ways[0]]:.0f} | {letters[ways[1]]:.0f} |")
+    people = {way: sum(f" · {way} · " in line and bool(re.search(r"[·;/\"] *\"?somebody\b|spot: *\"?somebody\b", line)) for line in lines if LINE.match(line)) for way in ways}
+    print(f"| somebody named, of 210 | {people[ways[0]]} | {people[ways[1]]} |")
     out = {}
-    for way in WAYS:
+    for way in ways:
         named, dreams = count(way, things), count(way, calm)
         never = [f"{name} {case}" for case, name in sorted({key[:2] for key in got if key[0] in things}) if not any(got.get((case, name, way, n), ("",))[0] == "YES" for n in range(ROUNDS))]
         if many < 420 or many - len(got) > 4:
             out[way] = f"no verdict: {many - len(got)} of {many} without an answer"
         else:
-            misses = [what for what, missed in ((f"{named} of 150 named", named < 135), (f"{len(never)} of 75 never", len(never) > 3), (f"{dreams} of 60 a thing that isn't", dreams > 3), ("too long", letters[way] > 120)) if missed]
+            misses = [what for what, missed in ((f"{named} of 150 named", named < 135), (f"{len(never)} of 75 never", len(never) > 3), (f"{dreams} of 60 a thing that isn't", dreams > 3), ("too long", letters[way] > LONG.get(way, 120)), (f"somebody in {people[way]} of 210", way == "things" and people[way] > 10)) if missed]
             out[way] = "MISSED: " + "; ".join(misses) if misses else "HELD"
         print(f"\n**{way}: {out[way]}** · named {named} of 150, dreamt {dreams} of 60 · never: {', '.join(never) or 'none'}")
     return out
@@ -180,6 +186,11 @@ def test():
     for fault, word in (("", "HELD"), ("blind", "120 of 150"), ("four", "4 of 75 never"), ("dreams", "4 of 60"), ("long", "too long")):
         out = verdict(*run(shown, lamp(fault)))
         assert word in out["small"] and out["large"] == "HELD", (fault, out)
+    things = ("small", "things")
+    alone = [(name, {(case, way): two[case, "large"] for case in CASES for way in things}) for name, two in shown]
+    out = verdict(*run(alone, lamp(), things), things)
+    assert out["small"] == "HELD" and "somebody in 30" in out["things"], out
+    assert verdict(*run(alone, lambda *of: "spot: nothing" if "somebody" in (said := lamp()(*of)) else said, things), things)["things"] == "HELD"
     assert verdict(run(shown, lamp())[0][:400])["small"].startswith("no verdict")
     print("\ntest: green")
 
@@ -188,19 +199,21 @@ def main():
     given = argparse.ArgumentParser()
     given.add_argument("--from", dest="printed", type=pathlib.Path)
     given.add_argument("--dry", type=pathlib.Path)
+    given.add_argument("--things", action="store_true")
     given.add_argument("--test", action="store_true")
     given = given.parse_args()
     if given.test:
         return test()
+    ways = ("small", "things") if given.things else WAYS
     if given.printed:
-        return verdict(given.printed.read_text(encoding="utf-8").splitlines())
+        return verdict(given.printed.read_text(encoding="utf-8").splitlines(), ways=ways)
     if given.dry:
         given.dry.mkdir(parents=True, exist_ok=True)
-        return print(sum(len(two) for _, two in rooms(given.dry)) * ROUNDS, "calls")
+        return print(sum(len(two) for _, two in rooms(given.dry, ways)) * ROUNDS, "calls")
     if not apart.os.environ.get("KEY"):
         sys.exit("ended before the first call: KEY is not set")
     with tempfile.TemporaryDirectory() as made:
-        verdict(*run(rooms(pathlib.Path(made)), asked))
+        verdict(*run(rooms(pathlib.Path(made), ways), asked, ways), ways)
 
 
 if __name__ == "__main__":
