@@ -117,13 +117,19 @@ fn went(word: &str) -> Result<Went, String> {
 }
 
 /// The end of the run `ask`, as `pai-skills` says it.
-fn its_end(ask: &str, name: &str, went: Went, why: Option<&str>) -> Option<RobotOutcome> {
+fn its_end(
+    ask: &str,
+    name: &str,
+    went: Went,
+    why: Option<&str>,
+    now_us: u64,
+) -> Option<RobotOutcome> {
     let why = why.or(match went {
         Went::Dropped => Some(pai_mind::moment::quiet::OTHERS_TALK),
         Went::Failed => Some("failed"),
         _ => None,
     });
-    let end = json!({"ask": ask, "who": Actor::Skills, "what": name, "outcome": went, "why": why});
+    let end = json!({"ask": ask, "who": Actor::Skills, "what": name, "outcome": went, "why": why, "at_us": now_us + A_RUN_MS * 1_000, "took_ms": A_RUN_MS});
     serde_json::from_value(end).ok()
 }
 
@@ -1076,6 +1082,8 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
                         new.others =
                             sight.is_none_or(|sight| describer.bears_out_by(sight, &new.what));
                     }
+                    // Its older picture is the look before, whatever that found.
+                    new.known = new.others;
                     new.twice = tell.twice && says_came(&tell.what);
                     let begins = new.twice || new.anybody && (new.first || new.who && new.others);
                     counted.finds_nobody_there += usize::from(!new.anybody && !begins);
@@ -1211,7 +1219,7 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
                         let of_that_day = model.came_about(name, fit.asked_us / 1_000);
                         of_that_day.map_or((Went::Dropped, None), |pick| (pick.went, pick.why))
                     };
-                    let end = its_end(&act.id, name, how, why.as_deref())
+                    let end = its_end(&act.id, name, how, why.as_deref(), now)
                         .ok_or("the end of a run can't be made")?;
                     counted.picked.push(json!({"at": now_ms, "skill": name, "kind": fit.step, "again": again, "went": how, "why": end.why}));
                     ends.push((now_ms + A_RUN_MS, end));
@@ -1371,6 +1379,7 @@ fn finds(what: &str, now_us: u64, since_us: u64) -> pai_thought::describe::New {
         within_us: since_us,
         anybody: true,
         others: true,
+        known: true,
         twice: false,
         near,
         forgot_us: 0,
