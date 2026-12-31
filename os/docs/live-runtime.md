@@ -89,11 +89,13 @@ recording; accepted zero duration alone is not an audible-gap measurement.
 
 On a board that can switch its loudspeaker's amplifier, which is Hardware V2, the
 amplifier is off while only silence is written (#13268): it hisses while it is on,
-and this clock never stops. After half a second of silence it is off. The first sound
-switches it on and waits 80 ms behind silence, the amplifier's measured turn-on time, and
-nothing of it is lost. It begins switched on: after a power-on its first switch-on takes
-the USB sound board away for a second, and so not at the first word.
-`lamp-amp-auto.service` holds the line until the voice starts
+and this clock never stops. After half a second of silence it is off. The first chunk
+switches it on. Where it may be asleep, 0.4 s after the last chunk, the coordinator hands
+over eight chunks of silence first, 80 ms, the amplifier's measured turn-on time, so
+nothing of the first sound is lost. Each chunk has its own permit: a sound that waited at
+the speaker would outlive its 100 ms, which ends the voice. It begins switched on: after a
+power-on its first switch-on takes the USB sound board away for a second, and so not at
+the first word. `lamp-amp-auto.service` holds the line until the voice starts
 and again once it stops, and names it in `/run/pai-amp-mute-line`
 (`PAI_AMP_MUTE_LINE`), which the speaker's process reads itself: updaters refuse a
 `pai-voice.service` that takes settings from a file. Without it no line is touched.

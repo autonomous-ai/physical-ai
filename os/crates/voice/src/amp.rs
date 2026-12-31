@@ -1,8 +1,8 @@
 //! The loudspeaker's amplifier, on a board that can switch it off (Hardware V2, #13268).
 //!
 //! The card's clock never stops, so by the card nobody can tell whether anything is to be heard: only whoever writes the samples
-//! knows. An amplifier that is on hisses. So it is off while nothing but silence is written, and on again before the first sound,
-//! which waits until the amplifier has woken.
+//! knows. An amplifier that is on hisses. So it is off while nothing but silence is written, and on again with the first chunk of a
+//! reply. It takes a moment to wake, so the first chunks are silence ([`Lead`]).
 //!
 //! Which line switches it is told by the board's own setting ([`NAMED`]) and by nothing else: without it no line is ever
 //! touched. On Hardware V1 the same line is a touch pad.
@@ -17,9 +17,11 @@ const SETTING: &str = "PAI_AMP_MUTE_LINE=";
 /// Silence for so long, in samples, and it is off: half a second, and most pauses between two sentences leave it on. With two seconds the hiss was
 /// heard behind each answer (the hardware lead beside a lamp, 31 December 2026, #13268).
 const QUIET: usize = RENDER_RATE as usize / 2;
-/// How long it takes to wake, in samples: 80 ms. The data sheet of the TPA3138D2 says 50 (SLOS993); on a lamp a soft tone stood at nine
-/// tenths 77 ms after the line, 14 times alike (31 December 2026, #13268).
-const WAKES: usize = RENDER_RATE as usize * 2 / 25;
+/// How long it takes to wake, in chunks of 10 ms: 80 ms. The data sheet of the TPA3138D2 says 50 (SLOS993); on a lamp a soft tone stood at
+/// nine tenths 77 ms after the line, 14 times alike (31 December 2026, #13268).
+const WAKES: u8 = 8;
+/// So long after the last chunk was handed over it may be asleep: less than [`QUIET`], so it's never asleep and taken for awake.
+const MAY_SLEEP_US: u64 = 400_000;
 
 /// What switches it: true, it is on.
 pub(crate) type Switch = Box<dyn FnMut(bool) -> io::Result<()> + Send>;
@@ -29,8 +31,6 @@ pub(crate) struct Amp {
     /// None: this board has nothing to switch.
     switch: Option<Switch>,
     on: bool,
-    /// Samples of silence to write yet until it has woken.
-    wakes: usize,
     /// Samples of silence written since the last sound.
     quiet: usize,
 }
@@ -48,21 +48,10 @@ impl Amp {
         let mut amp = Self {
             switch,
             on: false,
-            wakes: 0,
             quiet: 0,
         };
         amp.on();
         amp
-    }
-
-    /// Before each block. `sound`: there is some in hand for it. Whether this block has to be silence all the same, as it still wakes.
-    pub(crate) fn wakes(&mut self, sound: bool, block: usize) -> bool {
-        if sound {
-            self.on();
-        }
-        let waits = self.wakes > 0;
-        self.wakes = self.wakes.saturating_sub(block);
-        waits
     }
 
     /// The card took some of what plays. A silence within it is part of it: switched off there, the amplifier was woken at the
@@ -73,44 +62,38 @@ impl Amp {
 
     /// Silence the card took.
     pub(crate) fn silence(&mut self, samples: usize) {
-        if self.wakes > 0 {
-            self.quiet = 0;
-            return;
-        }
         self.quiet = self.quiet.saturating_add(samples);
         if self.quiet >= QUIET {
             self.off();
         }
     }
 
-    fn on(&mut self) {
-        if !self.on && self.turns(true) {
-            self.wakes = WAKES;
+    /// A chunk is in hand for the card: it's on before that is written.
+    pub(crate) fn on(&mut self) {
+        if !self.on {
+            self.quiet = 0;
+            self.turns(true);
         }
     }
 
     /// Nothing is to be heard any more: silence for long enough, the card is gone, or the program ends.
     pub(crate) fn off(&mut self) {
-        self.wakes = 0;
         if self.on {
             self.turns(false);
         }
     }
 
-    /// Whether it did. One that can't be switched is taken for what was wanted: the sound goes on, and it is tried again at the next change.
-    fn turns(&mut self, on: bool) -> bool {
+    /// One that can't be switched is taken for what was wanted: the sound goes on, and it is tried again at the next change.
+    fn turns(&mut self, on: bool) {
         self.on = on;
-        let Some(switch) = &mut self.switch else {
-            return false;
-        };
-        switch(on)
-            .inspect_err(|error| {
-                eprintln!(
-                    "pai-voice: speaker: the amplifier isn't switched {}: {error}",
-                    if on { "on" } else { "off" }
-                );
-            })
-            .is_ok()
+        if let Some(switch) = &mut self.switch
+            && let Err(error) = switch(on)
+        {
+            eprintln!(
+                "pai-voice: speaker: the amplifier isn't switched {}: {error}",
+                if on { "on" } else { "off" }
+            );
+        }
     }
 }
 
@@ -118,6 +101,50 @@ impl Amp {
 impl Drop for Amp {
     fn drop(&mut self) {
         self.off();
+    }
+}
+
+/// The coordinator's side of it: while the amplifier may be asleep, silence is handed over ahead of the first sound, in chunks like any
+/// other. The sound itself can't wait at the speaker. A chunk's permit lasts 100 ms from the moment it is handed over, and it lies 10 to
+/// 30 ms in the card's queue after that: held back for 80 ms it lapsed there, which ended the voice at every sentence (hw-first on a lamp,
+/// 31 December 2026, #13279).
+#[derive(Default)]
+pub(crate) struct Lead {
+    /// This board has an amplifier to wake.
+    there: bool,
+    /// When the last chunk was handed over.
+    last_us: Option<u64>,
+    /// Chunks of silence to hand over yet.
+    left: u8,
+}
+
+impl Lead {
+    pub(crate) fn of_this_board() -> Self {
+        Self::on_a_board(std::fs::read_to_string(NAMED).is_ok_and(|named| place(&named).is_some()))
+    }
+
+    fn on_a_board(there: bool) -> Self {
+        Self {
+            there,
+            ..Self::default()
+        }
+    }
+
+    /// Before each chunk handed over at `now_us`: whether it is silence for the amplifier, and the sound comes behind it.
+    pub(crate) fn takes(&mut self, now_us: u64) -> bool {
+        if !self.there {
+            return false;
+        }
+        let since = self
+            .last_us
+            .replace(now_us)
+            .map(|last| now_us.saturating_sub(last));
+        if since.is_none_or(|since| since >= MAY_SLEEP_US) {
+            self.left = WAKES;
+        }
+        let silence = self.left > 0;
+        self.left = self.left.saturating_sub(1);
+        silence
     }
 }
 
@@ -190,48 +217,70 @@ mod tests {
         (Amp::new(Some(switch)), told)
     }
 
-    /// One block: whether it had to be silence though there was sound.
-    fn block(amp: &mut Amp, sound: bool) -> bool {
-        let waits = amp.wakes(sound, BLOCK);
-        if sound && !waits {
+    fn block(amp: &mut Amp, sound: bool) {
+        if sound {
+            amp.on();
             amp.sounds();
         } else {
             amp.silence(BLOCK);
         }
-        waits
     }
 
     #[test]
-    fn it_begins_on_and_is_off_after_a_quiet_half_second_until_a_sound_which_waits_for_it() {
+    fn it_begins_on_and_is_off_after_a_quiet_half_second_until_the_next_chunk() {
         let (mut amp, told) = amp(true);
         assert_eq!(*told.lock().unwrap(), [true], "on from the start");
-        (0..500).for_each(|_| _ = block(&mut amp, false));
+        (0..500).for_each(|_| block(&mut amp, false));
         assert_eq!(*told.lock().unwrap(), [true, false], "nobody spoke");
-        // The first sound waits 80 ms, and nothing of it is written before.
-        let waited = (0..100).take_while(|_| block(&mut amp, true)).count();
-        assert_eq!(waited, WAKES.div_ceil(BLOCK));
+        block(&mut amp, true);
         assert_eq!(*told.lock().unwrap(), [true, false, true]);
-        // A pause between two sentences leaves it on, and the next doesn't wait.
-        (0..QUIET / BLOCK - 1).for_each(|_| assert!(!block(&mut amp, false)));
-        assert!(!block(&mut amp, true));
+        // A pause between two sentences leaves it on.
+        (0..QUIET / BLOCK - 1).for_each(|_| block(&mut amp, false));
+        block(&mut amp, true);
         assert_eq!(told.lock().unwrap().len(), 3);
-        (0..QUIET / BLOCK).for_each(|_| assert!(!block(&mut amp, false)));
+        (0..QUIET / BLOCK).for_each(|_| block(&mut amp, false));
         assert_eq!(*told.lock().unwrap(), [true, false, true, false]);
-        assert!(block(&mut amp, true), "it wakes anew");
+        block(&mut amp, true);
         drop(amp);
         assert_eq!(told.lock().unwrap().last(), Some(&false), "and ends off");
+    }
+
+    /// Eight chunks of silence go ahead whenever it may be asleep, and none between chunks that follow each other. On a board without one
+    /// nothing goes ahead.
+    #[test]
+    fn silence_goes_ahead_only_where_it_may_be_asleep() {
+        let mut lead = Lead::on_a_board(true);
+        let mut at = 5_000_000;
+        let mut chunks = |lead: &mut Lead, wait_us: u64, many: usize| {
+            at += wait_us;
+            (0..many)
+                .map(|_| {
+                    at += 10_000;
+                    lead.takes(at)
+                })
+                .filter(|silence| *silence)
+                .count()
+        };
+        assert_eq!(chunks(&mut lead, 0, 50), 8, "the first after the start");
+        assert_eq!(chunks(&mut lead, 300_000, 50), 0, "a breath");
+        assert_eq!(
+            chunks(&mut lead, 390_000, 5),
+            5,
+            "a pause: it may be asleep"
+        );
+        assert_eq!(chunks(&mut lead, 0, 50), 3, "the rest of the eight");
+        assert_eq!(chunks(&mut Lead::default(), 9_000_000, 50), 0);
     }
 
     /// Somebody else holds the line, or it can't be switched: the lamp speaks all the same, and at once.
     #[test]
     fn one_that_cannot_be_switched_holds_up_no_word() {
         let (mut stuck, told) = amp(false);
-        assert!(!block(&mut stuck, true));
-        (0..=QUIET / BLOCK).for_each(|_| assert!(!block(&mut stuck, false)));
-        assert!(!block(&mut stuck, true));
+        block(&mut stuck, true);
+        (0..=QUIET / BLOCK).for_each(|_| block(&mut stuck, false));
+        block(&mut stuck, true);
         assert_eq!(*told.lock().unwrap(), [true, false, true]);
-        let mut none = Amp::new(None);
-        assert!(!block(&mut none, true));
+        block(&mut Amp::new(None), true);
     }
 
     #[test]

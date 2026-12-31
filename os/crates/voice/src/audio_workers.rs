@@ -2793,9 +2793,8 @@ fn speaker_passes(
                     output.times.clock_pass();
                 }
                 let mut wrote_speech = false;
-                // The first sound waits, behind silence, until the amplifier has woken.
-                let wakes = output.amp.wakes(pending.is_some(), RENDER_SAMPLES);
-                if let Some(partial) = pending.as_mut().filter(|_| !wakes) {
+                if let Some(partial) = pending.as_mut() {
+                    output.amp.on();
                     // Read before this write's reset report clears it (#3697).
                     let speaking = speech
                         .unfinished_owner()
@@ -2928,7 +2927,7 @@ fn speaker_passes(
                 // while the immutable old tail retires; it cannot extend that tail.
                 if speaker.clock_started()
                     && !wrote_speech
-                    && (pending.is_none() || wakes || speaker.is_retiring_tail())
+                    && (pending.is_none() || speaker.is_retiring_tail())
                 {
                     let write_started = Instant::now();
                     let silence = speaker
@@ -3919,14 +3918,14 @@ mod speaker_chunk_tests {
         assert_eq!(ended, Ok(()));
     }
 
-    /// #13268: an amplifier is off while only silence is written. The first sound switches it on and waits behind 80 ms of
-    /// silence, all of it is written, and half a second behind it the amplifier is off again.
+    /// #13268: an amplifier is off while only silence is written. The first chunk switches it on and is written at once, and
+    /// half a second behind the last the amplifier is off again.
     #[cfg_attr(
         target_os = "macos",
         ignore = "the Mac CI runner ends the worker early (reset, os error 54); runs on Linux"
     )]
     #[test]
-    fn the_first_sound_waits_for_the_amplifier_which_is_off_again_behind_the_last() {
+    fn the_first_chunk_switches_the_amplifier_on_and_it_is_off_again_behind_the_last() {
         let blocks: Arc<Mutex<Vec<bool>>> = Arc::default();
         // How many blocks the queue had been given at each change.
         let changes = Arc::new(Mutex::new(Vec::new()));
@@ -3967,9 +3966,9 @@ mod speaker_chunk_tests {
         let [(true, 0), (false, _), (true, on), (false, off)] = changes[..] else {
             panic!("{changes:?}, sound in blocks {sound:?}");
         };
-        assert_eq!(sound, [on + 8, on + 9], "80 ms, and no block lost");
-        // Up to the last sound `on + 10` blocks were written, and then half a second of silence.
-        assert_eq!(off, on + 10 + 50, "half a second behind the last");
+        assert_eq!(sound, [on, on + 1], "at once, and no block lost");
+        // Up to the last sound `on + 2` blocks were written, and then half a second of silence.
+        assert_eq!(off, on + 2 + 50, "half a second behind the last");
         rig.parent.control.send(Control::Stop).unwrap();
         assert_eq!(rig.worker.take().unwrap().join().unwrap(), Ok(()));
     }

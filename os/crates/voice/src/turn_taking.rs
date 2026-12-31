@@ -248,6 +248,8 @@ pub(crate) struct PlaybackMask {
     /// With onset fade (#5076), the gain the last reply
     /// chunk ended at; with the duplex mask only, off unless set.
     onset_fade: Option<f32>,
+    /// Silence ahead of the first sound while the amplifier wakes (#13268), on a board that has one to wake.
+    lead: crate::amp::Lead,
 }
 impl PlaybackMask {
     pub fn new(policy: TurnTaking) -> Self {
@@ -267,7 +269,17 @@ impl PlaybackMask {
             last_masked_speech_us: std::cell::Cell::new(None),
             listen_gaps: None,
             onset_fade: None,
+            lead: crate::amp::Lead::default(),
         }
+    }
+    /// Silence goes ahead of the first sound where this board has an amplifier to wake.
+    pub(crate) fn waking_the_amplifier(mut self, lead: crate::amp::Lead) -> Self {
+        self.lead = lead;
+        self
+    }
+    /// Whether the chunk handed over at `now_us` is silence for the amplifier ([`crate::amp::Lead::takes`]).
+    pub(crate) fn leads(&mut self, now_us: u64) -> bool {
+        self.lead.takes(now_us)
     }
     /// The conservative mask with ears. See the module documentation.
     pub fn duplex() -> Self {

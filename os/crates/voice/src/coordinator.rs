@@ -7111,7 +7111,8 @@ fn conversation_with_gate_inner(
         mask
     } else {
         PlaybackMask::new(rig.turn_taking)
-    };
+    }
+    .waking_the_amplifier(crate::amp::Lead::of_this_board());
     let mut heard_reply: Option<TurnOwner> = None;
     let mut policy_available = None;
     let mut capture_lineage: Option<CaptureLineage> = None;
@@ -18112,7 +18113,12 @@ fn dispatch_speaker_chunk(
         SPEAKER_PERMIT_LEASE_US
     };
     let permit = owner.issue_output(permit_at, current.plan, lease)?;
-    let (mut samples, final_chunk, first_notice) = if origin.local() {
+    // The amplifier wakes behind silence first (#13268), handed over as its own chunks: the reply's sound keeps a permit of its own.
+    let leads = (origin.local() || current.has_speaker_chunk())
+        && playback_mask.leads(permit_at.as_micros());
+    let (mut samples, final_chunk, first_notice) = if leads {
+        (vec![0; 240], false, false)
+    } else if origin.local() {
         let reserved = current.notice.reserve_chunk(monotonic_us())?;
         // A computer's exact line is shown speaking, by its own level.
         if origin == SpeechOrigin::ExactLine {
@@ -18141,10 +18147,11 @@ fn dispatch_speaker_chunk(
         .ok_or_else(|| io::Error::other("speaker counter exhausted"))?;
     let dispatch_at = monotonic_us();
     // Lowered while someone is heard over the reply (#5076, off unless set).
-    if origin == SpeechOrigin::Provider {
+    if origin == SpeechOrigin::Provider && !leads {
         playback_mask.fade(&mut samples);
     }
     if origin == SpeechOrigin::Provider
+        && !leads
         && let Some(gaps) = playback_mask.listen_gaps()
     {
         gaps.sent(permit.owner(), &samples, dispatch_at);
