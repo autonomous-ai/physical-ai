@@ -21,6 +21,8 @@ const EVERY_US: u64 = 1_000_000;
 const SAID_EVERY_US: u64 = 3_600_000_000;
 /// How long what the eyes said of a face or a body holds.
 const SEEN_US: u64 = 2_000_000;
+/// How long after a look's picture the memory may still say it: a thing has to lie still first, by the side for five seconds.
+const LATER_US: u64 = 8_000_000;
 
 struct Picture {
     at_us: u64,
@@ -54,12 +56,25 @@ struct Hour {
     took_us: u64,
     longest_us: u64,
     views: usize,
-    /// Looks of today that found something, or somebody, or nothing: how many the memory had asked for as well, of how many.
-    looks: [[u64; 2]; 5],
+    /// Looks of today by what they found ([`FOUND`]): for how many the memory had something as well, for how many it had something soon after, and how many there were.
+    looks: [[u64; 3]; 6],
 }
 
-/// What a look found, by kind.
-const FOUND: [&str; 5] = ["new", "gone", "moved or changed", "people", "nothing"];
+/// What a look found, by kind. The last has no older picture beside it: the lamp took the place for new.
+const FOUND: [&str; 6] = [
+    "new",
+    "gone",
+    "moved or changed",
+    "people",
+    "nothing",
+    "a place for the first time",
+];
+
+/// A look the memory had nothing for yet: what it found, and when its picture was taken.
+struct Waits {
+    found: usize,
+    at_us: u64,
+}
 
 /// The memory beside the looks.
 #[derive(Default)]
@@ -70,12 +85,18 @@ pub struct Beside {
     asked: VecDeque<(u64, Kind)>,
     /// When a look was last asked, by its picture's time, and the one before it.
     looked_us: (u64, u64),
+    /// Whether that look is still under way. What ends without one was asked of nobody: a picture that shows nothing else.
+    is_looking: bool,
+    /// Looks it may still say something for.
+    waits: VecDeque<Waits>,
     hour: Hour,
 }
 
 impl Beside {
     /// A picture for the looks came. Nothing waits for it.
     pub fn sees(&mut self, at_us: u64, jpeg: &[u8], pose: Option<Pose>, world: &Value) {
+        // Heard with each picture: a minute without a look would fill the way back, and the newest word would be lost.
+        self.hears();
         if (self.given_us).is_some_and(|given| at_us.saturating_sub(given) < EVERY_US) {
             return;
         }
@@ -101,36 +122,35 @@ impl Beside {
     pub fn let_go(&mut self) {
         (self.way, self.given_us) = (None, None);
         self.asked.clear();
+        self.waits.clear();
+        self.is_looking = false;
     }
 
     /// A look is asked of the picture taken at `at_us`.
     pub fn is_asked(&mut self, at_us: u64) {
         self.looked_us = (at_us, self.looked_us.0);
+        self.is_looking = true;
     }
 
     /// The look has `ended`, by its answer. What to say of it in the journal, and once an hour of all.
     pub fn compares(&mut self, ended: &Ended, now_us: u64) -> Vec<String> {
         self.hears();
         let mut lines = Vec::new();
-        if let Some(found) = found(ended) {
-            let (_, before) = self.looked_us;
+        let was_asked = std::mem::take(&mut self.is_looking);
+        if let Some(found) = found(ended).filter(|_| was_asked) {
+            let (at_us, before) = self.looked_us;
             // Since the look before: what it had said until then was there for that one.
-            let asked = self.asked.iter().filter(|(at_us, _)| *at_us > before);
-            let first = asked.min_by_key(|(at_us, _)| *at_us).copied();
-            self.hour.looks[found][1] += 1;
-            self.hour.looks[found][0] += u64::from(first.is_some());
-            let by_the_room = match first {
-                Some((at_us, kind)) => {
-                    let by_s = (self.looked_us.0 as f64 - at_us as f64) / 1e6;
-                    format!("{} {by_s:.1} s before its picture", word(kind))
+            let had = self.first_within(before, at_us);
+            self.hour.looks[found][2] += 1;
+            match had {
+                Some((said_us, kind)) => {
+                    self.hour.looks[found][0] += 1;
+                    lines.push(line(found, Some((kind, said_us)), at_us));
                 }
-                None => "nothing it doesn't know".to_owned(),
-            };
-            lines.push(format!(
-                "a look found {}; the room's memory: {by_the_room}",
-                FOUND[found]
-            ));
+                None => self.waits.push_back(Waits { found, at_us }),
+            }
         }
+        lines.extend(self.waited());
         if self.hour.since_us == 0 {
             self.hour.since_us = now_us;
         }
@@ -140,6 +160,30 @@ impl Beside {
                 since_us: now_us,
                 ..Hour::default()
             };
+        }
+        lines
+    }
+
+    /// What it said first of the pictures after `after_us` and until `until_us`.
+    fn first_within(&self, after_us: u64, until_us: u64) -> Option<(u64, Kind)> {
+        let within = |at_us: u64| after_us < at_us && at_us <= until_us;
+        let said = self.asked.iter().filter(|(at_us, _)| within(*at_us));
+        said.min_by_key(|(at_us, _)| *at_us).copied()
+    }
+
+    /// Of the looks it had nothing for: those it has said something for since, and those it had long enough for.
+    fn waited(&mut self) -> Vec<String> {
+        let mut lines = Vec::new();
+        for Waits { found, at_us } in std::mem::take(&mut self.waits) {
+            let until_us = at_us + LATER_US;
+            let since = self.first_within(at_us, until_us);
+            if since.is_none() && self.given_us.is_none_or(|given| given < until_us) {
+                self.waits.push_back(Waits { found, at_us });
+                continue;
+            }
+            self.hour.looks[found][1] += u64::from(since.is_some());
+            let said = since.map(|(said_us, kind)| (kind, said_us));
+            lines.push(line(found, said, at_us));
         }
         lines
     }
@@ -163,10 +207,12 @@ impl Beside {
             }
             self.asked.push_back((said.at_us, kind));
         }
+        let oldest = self.waits.iter().map(|one| one.at_us);
+        let wanted_us = oldest.fold(self.looked_us.1, u64::min);
         while self
             .asked
             .front()
-            .is_some_and(|(at_us, _)| *at_us <= self.looked_us.1)
+            .is_some_and(|(at_us, _)| *at_us <= wanted_us)
         {
             self.asked.pop_front();
         }
@@ -176,11 +222,11 @@ impl Beside {
 impl Hour {
     fn told(&self) -> String {
         let looks = (FOUND.iter().zip(&self.looks))
-            .map(|(found, [too, all])| format!("{found} {too} of {all}"))
+            .map(|(found, [too, later, all])| format!("{found} {too} + {later} of {all}"))
             .collect::<Vec<_>>();
         format!(
-            "the room's memory, an hour: it would have asked {} times and told {} back and {} bare without asking; of today's looks it had something as well, by what they found: {}; {} \
-             pictures, {} passed over, {} views, {} ms each, {} at the most",
+            "the room's memory, an hour: it would have asked {} times and told {} back and {} bare without asking; of today's looks it had something as well, + soon after, by what they found: {}; {} \
+             pictures, {} times too busy for one, {} views, {} ms each, {} at the most",
             self.new,
             self.back,
             self.bare,
@@ -194,6 +240,22 @@ impl Hour {
     }
 }
 
+/// What the journal says of one look whose picture was taken at `at_us`: what it `found`, and what the memory `said`, of which picture.
+fn line(found: usize, said: Option<(Kind, u64)>, at_us: u64) -> String {
+    let by_the_room = match said {
+        Some((kind, said_us)) => {
+            let by_s = said_us.abs_diff(at_us) as f64 / 1e6;
+            let side = if said_us > at_us { "after" } else { "before" };
+            format!("{} {by_s:.1} s {side} its picture", word(kind))
+        }
+        None => "nothing it doesn't know".to_owned(),
+    };
+    format!(
+        "a look found {}; the room's memory: {by_the_room}",
+        FOUND[found]
+    )
+}
+
 fn word(kind: Kind) -> &'static str {
     match kind {
         Kind::New => "new",
@@ -202,11 +264,12 @@ fn word(kind: Kind) -> &'static str {
     }
 }
 
-/// What it found, as its place in [`FOUND`]. None of a first look at a place, and of one that failed: those found nothing that a memory could have known.
+/// What it found, as its place in [`FOUND`]. None of one that failed.
 fn found(ended: &Ended) -> Option<usize> {
     match ended {
         Ended::Same { .. } => Some(4),
-        Ended::Failed(_) | Ended::Written { new: None, .. } => None,
+        Ended::Failed(_) => None,
+        Ended::Written { new: None, .. } => Some(5),
         Ended::Written { new: Some(new), .. } if new.thing => {
             let how = new
                 .what
@@ -360,19 +423,46 @@ mod tests {
         );
         assert!(!told[0].contains("cup"), "no word of a look");
 
+        // Until it had time to say something, nobody says that it hadn't.
         let at_us = sees(&mut beside, true, 3);
         beside.is_asked(at_us);
         let told = beside.compares(&finds("moved, the mouse", true, false), at_us);
+        assert!(told.is_empty(), "{told:?}");
+        let at_us = sees(&mut beside, true, 9);
+        beside.is_asked(at_us);
+        let first = Ended::Written {
+            at_ms: 0,
+            text: String::new(),
+            new: None,
+        };
+        let told = beside.compares(&first, at_us);
         assert_eq!(
             told,
             ["a look found moved or changed; the room's memory: nothing it doesn't know"]
         );
-        assert_eq!(beside.hour.looks, [[1, 1], [0, 0], [0, 1], [0, 0], [0, 0]]);
+        // The cup goes behind that look's picture: said after it.
+        let at_us = sees(&mut beside, false, 6);
+        beside.is_asked(at_us);
+        let told = beside.compares(&Ended::Failed(String::new()), at_us);
+        assert_eq!(told.len(), 1, "{told:?}");
+        assert!(
+            told[0].starts_with("a look found a place for the first time; the room's memory: ")
+                && told[0].ends_with(" s after its picture"),
+            "{told:?}"
+        );
+        let looks = beside.hour.looks;
+        assert_eq!(
+            (looks[0], looks[2], looks[5]),
+            ([1, 0, 1], [0, 0, 1], [0, 1, 1])
+        );
+        // A picture that shows nothing else is asked of nobody, and is no look.
+        let told = beside.compares(&Ended::Same { of_ms: 0, at_ms: 0 }, at_us);
+        assert!(told.is_empty() && beside.hour.looks == looks, "{told:?}");
 
         // An hour on it says how much it was, and counts anew.
-        let told = beside.compares(&Ended::Same { of_ms: 0, at_ms: 0 }, at_us + SAID_EVERY_US);
+        let told = beside.compares(&Ended::Failed(String::new()), at_us + SAID_EVERY_US);
         assert!(
-            told[1].contains("new 1 of 1, gone 0 of 0, moved or changed 0 of 1"),
+            told[0].contains("new 1 + 0 of 1, gone 0 + 0 of 0, moved or changed 0 + 0 of 1"),
             "{told:?}"
         );
         assert_eq!(beside.hour.pictures, 0);
