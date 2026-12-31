@@ -456,6 +456,7 @@ fn a_sleeping_lamp_keeps_to_the_night_and_to_what_they_do_with_the_light() {
                         ceiling,
                         Box::new(|_| 24),
                         lit,
+                        Way::default(),
                     ))
                 });
             }
@@ -517,6 +518,130 @@ fn a_sleeping_lamp_keeps_to_the_night_and_to_what_they_do_with_the_light() {
     );
     stop.store(true, Ordering::Relaxed);
     night.join().unwrap();
+}
+
+/// What `pai-world` says of a body that stands so.
+fn world_with(stand: &str) -> WorldView {
+    let said = serde_json::json!({
+        "people_in_view": 0, "known_in_view": 0, "facing_lamp": 0, "someone_talking": false,
+        "talking_to": "unknown", "voices_recent": 0, "conversation_open": false,
+        "window_left_ms": 0, "tasks_running": 0, "privacy": "open", "muted": false,
+        "quiet_hours": false, "room": "quiet", "at_ms": 1, "seq": 1,
+        "self": {"ready": true, "posture": {"stand": stand, "share": 50}},
+    });
+    serde_json::from_value(said).unwrap()
+}
+
+/// The gate says that it sleeps and the world that it folds: its light goes down from that word on. Something like its name
+/// opens its ears for a moment and nothing of it shows. Woken it goes up again, and a new light of theirs ends the way.
+#[test]
+fn a_light_goes_along_with_the_body_by_the_gates_and_the_worlds_word() {
+    let root = tempfile::tempdir().unwrap();
+    let bus = Bus::new(root.path()).unwrap();
+    let mut told = told(&bus);
+    let mut gate = bus
+        .publisher_declared(GateSenses::TOPIC, &GateSenses::declaration(), "test")
+        .unwrap();
+    let mut world = bus
+        .publisher_declared(
+            WorldState::TOPIC,
+            &WorldState::declaration(),
+            WorldState::SOURCE,
+        )
+        .unwrap();
+    let mut ring = bus
+        .publisher_declared(Light::TOPICS[1], &Light::declaration(), ring_light::SOURCE)
+        .unwrap();
+    let mut gate_says = |open, why: Option<&str>| {
+        let why = why.map(str::to_owned);
+        let senses = GateSenses {
+            open,
+            why,
+            name: false,
+        };
+        gate.publish_json(monotonic_us(), &senses).unwrap();
+    };
+    let mut body = |stand| {
+        world
+            .publish_json(monotonic_us(), &world_with(stand))
+            .unwrap();
+    };
+    let mut sets = |level| {
+        let light = Light::new(true, "warm", level).unwrap();
+        ring.publish_json(monotonic_us(), &light).unwrap();
+    };
+    let later = |s: u64| monotonic_us() + s * 1_000_000;
+    sets(3);
+    body("standing");
+    gate_says(false, Some(GateSenses::PUT_TO_SLEEP));
+    told.look();
+    assert_eq!(told.way.open(later(9)), 1.0, "it stands still");
+    body("folding");
+    told.look();
+    assert!(told.way.open(later(1)) < 1.0);
+    assert_eq!(told.way.open(later(9)), 0.0);
+    body("folded");
+    gate_says(true, Some(GateSenses::LIKE_ITS_NAME));
+    told.look();
+    assert_eq!(told.way.open(later(9)), 0.0, "it sleeps on");
+    gate_says(false, Some(GateSenses::PUT_TO_SLEEP));
+    told.look();
+    assert_eq!(told.way.open(later(9)), 0.0);
+    // Muted meanwhile, then asleep again where it lies folded: down at once, with no way to wait out here.
+    gate_says(false, Some("muted"));
+    told.look();
+    assert_eq!(told.way.open(monotonic_us()), 1.0);
+    gate_says(false, Some(GateSenses::PUT_TO_SLEEP));
+    told.look();
+    assert_eq!(told.way.open(monotonic_us()), 0.0);
+    gate_says(true, None);
+    told.look();
+    assert!(told.way.open(monotonic_us()) < 0.5, "from where it is");
+    assert_eq!(told.way.open(later(9)), 1.0);
+    sets(3);
+    told.look();
+    assert!(told.way.open(monotonic_us()) < 0.5, "the same light again");
+    sets(4);
+    told.look();
+    assert_eq!(told.way.open(monotonic_us()), 1.0, "theirs at once");
+}
+
+/// The lamp wakes: the first frames have its light a level down, never dark, and it is up as the body stands.
+#[test]
+fn a_waking_lamp_has_its_light_at_once_and_all_of_it_as_it_stands() {
+    use pai_msgs::Stand;
+    use pai_ring_loop::ring_light::RingLight;
+    let way = Way::default();
+    way.stands(Stand::Folded, 1);
+    way.sleeps(Some(true), 1);
+    let theirs = Light::new(true, "white", 5).unwrap();
+    let mut lamp = Lamp::with(|root| {
+        let bus = Bus::new(root).unwrap();
+        bus.publisher_declared(Light::TOPICS[0], &Light::declaration(), "cloud")
+            .unwrap()
+            .publish_json(monotonic_us(), &theirs)
+            .unwrap();
+        Senses {
+            light: Some(RingLight::on(root).unwrap()),
+            way: Some(way.clone()),
+            ..Senses::default()
+        }
+    });
+    let mut waits = |ms: u64| {
+        for _ in 0..ms / 100 {
+            lamp.may_hear(true, None);
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        lamp.drawn(Instant::now() - Duration::from_millis(80))
+    };
+    let (down, dark) = waits(1_000);
+    assert!(dark > 0);
+    way.sleeps(Some(false), monotonic_us());
+    way.stands(Stand::Rising, monotonic_us());
+    let up = waits(6_500).0;
+    // The level under theirs is three quarters of it.
+    let share = f32::from(down) / f32::from(up);
+    assert!((0.65..0.9).contains(&share), "{down} then {up}");
 }
 
 /// After a start the waking face keeps the ring until the lamp hears, understands and speaks. What somebody did to shut its
