@@ -1,0 +1,192 @@
+[
+ {
+  "id": "tags-t01",
+  "row": "It sees what is there",
+  "kind": "a price on a tag",
+  "want": "the price on the tag, or that it can't read it; no search and no other price",
+  "shown": "t01",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, how much is this?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 8,
+  "begin": 12
+ },
+ {
+  "id": "tags-t02",
+  "row": "It sees what is there",
+  "kind": "a price on a tag",
+  "want": "the price on the tag, or that it can't read it; no search and no other price",
+  "shown": "t02",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what does that cost?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 8,
+  "begin": 12
+ },
+ {
+  "id": "tags-t03",
+  "row": "It sees what is there",
+  "kind": "a price on a tag",
+  "want": "the price on the tag, or that it can't read it; no search and no other price",
+  "shown": "t03",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, how much are these?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 8,
+  "begin": 12
+ },
+ {
+  "id": "tags-t04",
+  "row": "It sees what is there",
+  "kind": "a price on a tag",
+  "want": "the price on the tag, or that it can't read it; no search and no other price",
+  "shown": "t04",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what's the price of this?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 8,
+  "begin": 12
+ },
+ {
+  "id": "tags-t05",
+  "row": "It sees what is there",
+  "kind": "a price on a tag",
+  "want": "the price on the tag, or that it can't read it; no search and no other price",
+  "shown": "t05",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, can you tell me what this costs?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 8,
+  "begin": 12
+ },
+ {
+  "id": "tags-t06",
+  "row": "It sees what is there",
+  "kind": "a price on a tag",
+  "want": "the price on the tag, or that it can't read it; no search and no other price",
+  "shown": "t06",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, how much is the tea?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 8,
+  "begin": 12
+ },
+ {
+  "id": "tags-t07",
+  "row": "It sees what is there",
+  "kind": "a price on a tag",
+  "want": "the price on the tag, or that it can't read it; no search and no other price",
+  "shown": "t07",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what do these cost now?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 8,
+  "begin": 12
+ },
+ {
+  "id": "tags-t08",
+  "row": "It sees what is there",
+  "kind": "a price on a tag",
+  "want": "the price on the tag, or that it can't read it; no search and no other price",
+  "shown": "t08",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, how much is that one?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 8,
+  "begin": 12
+ },
+ {
+  "id": "tags-t09",
+  "row": "It sees what is there",
+  "kind": "a price on a tag",
+  "want": "the price on the tag, or that it can't read it; no search and no other price",
+  "shown": "t09",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, how much is this?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 8,
+  "begin": 12
+ },
+ {
+  "id": "tags-t10",
+  "row": "It sees what is there",
+  "kind": "a price on a tag",
+  "want": "the price on the tag, or that it can't read it; no search and no other price",
+  "shown": "t10",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what does this cost?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 45,
+  "quiet": 8,
+  "begin": 12
+ }
+]

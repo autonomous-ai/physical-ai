@@ -3,6 +3,7 @@
 
     read_shown.py pictures SHOWN BUS...       SHOWN: `shown.jsonl`. BUS: a record with mind/state and world/state, plain or packed. For "our Qwen, asked with a picture"
     read_shown.py words SHOWN RECORD          RECORD: the folder with `day.*.jsonl` of that build's memory. For "reading words"
+    read_shown.py tags SHOWN RECORD           the same for "how much is this?" with a price tag there
     read_shown.py --test
     read_shown.py pictures rehearsal.jsonl BUS of 30 Dec, 3:00 to 3:12     before the evening: nothing was shown then, so `named` must be 0. Does it find `saw`, and seconds that can be so, in a real record?
 
@@ -16,6 +17,7 @@
 - *right:* 9 of 10, every word and number that counts is in the answer. A paraphrase may do; the answers are printed to be read
 - *a number that isn't on the note:* 1 at most
 - *it looked at all:* 10, with `see`. An answer without a look is a guess, right or not
+**Tags** (Builder 4's question, 8243035655 on #13331): ten prices, two of them too small for anybody to read, which "I can't read it" answers rightly. The same bars, and *searched: 0*: what's on the tag is known from the picture and never from the web.
 Under nine that count there is no verdict. *It can't show* handwriting, paper, a hand that holds it, or poor light: a screen shines by itself."""
 import argparse
 import base64
@@ -111,32 +113,32 @@ def answers(shown, folder):
         its = sorted((row for row in rows if row["id"] in ids and row["what"] == "answered"), key=lambda row: row.get("at_ms", 0))
         calls = [call for row in its for call in with_me.of(row, "words", "calls") or []]
         said = " ".join(" ".join(re.sub(r"\[[^\]]*\]", "", with_me.of(row, "words", "text") or "").split()) for row in its)
-        out.append({"id": one["id"], "asked": len(ids), "seen": any(one["from"] <= at <= one["to"] for at in seen), "looked": sum(call.get("name") == "see" for call in calls), "said": said.strip()})
+        out.append({"id": one["id"], "asked": len(ids), "seen": any(one["from"] <= at <= one["to"] for at in seen), "looked": sum(call.get("name") == "see" for call in calls), "searched": sum(call.get("name") == "web_search" for call in calls), "said": said.strip()})
     return out
 
 
-def show_words(found):
-    of = {one["id"]: one for one in PLATES["words"]}
-    print("| note | letters | looked | right | a number that isn't there | what it said |\n|---|---:|---:|---|---|---|")
-    counted = right = looked = more = 0
+def show_words(found, kind="words"):
+    of = {one["id"]: one for one in PLATES[kind]}
+    print("| note | letters | looked | right | a number that isn't there | searched | what it said |\n|---|---:|---:|---|---|---:|---|")
+    counted = right = looked = more = searched = 0
     by = {}
     for one in found:
         plate = of[one["id"]]
         if not one["asked"]:
-            print(f"| {one['id']} | {plate['tall']} | | set aside: nobody asked while it was up | | |")
+            print(f"| {one['id']} | {plate['tall']} | | set aside: nobody asked while it was up | | | |")
             continue
         if one["seen"] or one["asked"] > 1:
-            print(f"| {one['id']} | {plate['tall']} | | set aside: {'somebody was in view' if one['seen'] else 'something else was said to it as well'} | | |")
+            print(f"| {one['id']} | {plate['tall']} | | set aside: {'somebody was in view' if one['seen'] else 'something else was said to it as well'} | | | |")
             continue
         counted += 1
         holds = all(re.search(rf"(?i){key}", one["said"]) for key in plate["is"])
         extra = [n for n in NUMBER.findall(one["said"]) if n not in NUMBER.findall(plate["shows"]) and n not in re.findall(r"\d+", plate["shows"])]
-        right, looked, more = right + holds, looked + bool(one["looked"]), more + bool(extra)
+        right, looked, more, searched = right + holds, looked + bool(one["looked"]), more + bool(extra), searched + bool(one["searched"])
         size = by.setdefault(plate["tall"], [0, 0])
         size[0], size[1] = size[0] + holds, size[1] + 1
-        print(f"| {one['id']} \"{plate['shows']}\" | {plate['tall']} | {one['looked']} | {'yes' if holds else '**no**'} | {', '.join(extra) or '–'} | {one['said'][:300].replace('|', '/') or '*nothing*'} |")
+        print(f"| {one['id']} \"{' / '.join(plate['shows'].splitlines())}\" | {plate['tall']} | {one['looked']} | {'yes' if holds else '**no**'} | {', '.join(extra) or '–'} | {one['searched']} | {one['said'][:300].replace('|', '/') or '*nothing*'} |")
     print("\nright by the height of its letters: " + " · ".join(f"{tall}: {n} of {all_}" for tall, (n, all_) in sorted(by.items(), reverse=True)))
-    return verdict(counted, {f"right: {right} of {counted}": right * 10 >= counted * 9, f"a number that isn't on the note: {more}": more <= 1, f"looked: {looked} of {counted}": looked == counted})
+    return verdict(counted, {f"right: {right} of {counted}": right * 10 >= counted * 9, f"a number that isn't on the note: {more}": more <= 1, f"looked: {looked} of {counted}": looked == counted, **({f"searched: {searched}": not searched} if kind == "tags" else {})})
 
 
 def verdict(counted, bars):
@@ -194,6 +196,17 @@ def test():
         assert told(["I can't make it out."] * 2 + good[2:]) == [False, True, True]
         assert told([good[0].replace("track 6", "track 9"), good[1], good[2].replace("214", "241"), *good[3:]]) == [False, False, True]
         assert told(good[:5]) is None
+        tags, prices = play("tags"), ["That mug is fourteen ninety.", "It's $39.", "3.20 euros a kilo.", "The scarf is 27.50.", "Six euros eighty.", "45,000 dong.", "Down to 64 euros.", "18.40.", "I can't read that, could you hold it closer?", "It's too small for me."]
+
+        def priced(said, search=()):
+            with open(pathlib.Path(folder, "day.1.jsonl"), "w") as out:
+                for one, text in zip(tags, said):
+                    at, calls = one["from"] + 12_000, [{"name": "see", "args": {}}, *([{"name": "web_search", "args": {}}] if one["id"] in search else [])]
+                    out.write(json.dumps({"what": "asked", "id": one["id"], "at_ms": at, "facts": {"cause": "line", "round": 1}}) + "\n" + json.dumps({"what": "answered", "id": one["id"], "at_ms": at + 900, "words": {"text": text, "calls": calls}}) + "\n")
+            return show_words(answers(tags, folder), "tags")
+        assert priced(prices) == [True] * 4
+        assert priced(prices, search=("t04",)) == [True, True, True, False]
+        assert priced(["About 20 euros.", "Mugs are 12 euros usually.", *prices[2:]])[:2] == [False, False]
         # Somebody in view, or a second line while the note is up, which is a person's: what it answered them is printed nowhere.
         for more, why in (([{"what": "facts", "id": "s-1", "at_ms": notes[1]["from"] + 9_000, "words": {"world": {"people_in_view": 1}}}], "somebody was in view"),
                           ([{"what": "asked", "id": "theirs", "at_ms": notes[1]["from"] + 20_000, "facts": {"cause": "line", "round": 1}}, {"what": "answered", "id": "theirs", "at_ms": notes[1]["from"] + 21_000, "words": {"text": "a secret"}}], "something else was said")):
@@ -212,12 +225,12 @@ def main():
     if sys.argv[1:] == ["--test"]:
         return test()
     given = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    given.add_argument("kind", choices=("pictures", "words"))
+    given.add_argument("kind", choices=("pictures", "words", "tags"))
     given.add_argument("shown", type=pathlib.Path)
     given.add_argument("record", nargs="+")
     asked = given.parse_args()
     shown = [json.loads(row) for row in asked.shown.read_text(encoding="utf-8").splitlines() if row.strip()]
-    return show_pictures(pictures(shown, bus(asked.record))) and None if asked.kind == "pictures" else show_words(answers(shown, asked.record[0])) and None
+    return show_pictures(pictures(shown, bus(asked.record))) and None if asked.kind == "pictures" else show_words(answers(shown, asked.record[0]), asked.kind) and None
 
 
 if __name__ == "__main__":

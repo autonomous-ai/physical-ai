@@ -3,6 +3,7 @@
 
     show.py pictures --out FOLDER [--each 50] [--between 10]     twelve drawings, by the clock: for "our Qwen, asked with a picture". Nobody asks anything, the lamp looks by itself. 12 minutes
     show.py words --out FOLDER --follow PLAYED                   ten notes to read, each up before `words10.json` asks for it: PLAYED is the folder the player writes, with a line in `cases.jsonl` for each case that is over
+    show.py tags --out FOLDER --follow PLAYED                    ten price tags, as the notes, for `tags10.json`: "how much is this?"
     show.py words --out FOLDER --each 45                         the same by the clock, if the player writes its cases only at the end
     show.py --test
 
@@ -26,7 +27,7 @@ import urllib.request
 HERE = pathlib.Path(__file__).resolve().parent
 CHROME = os.environ.get("CHROME", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
 PAGE = """<!doctype html><meta charset=utf-8><title>shown</title><style>html,body{margin:0;height:100%;overflow:hidden;cursor:none;background:#555}
-#on{height:100%;display:flex;align-items:center;justify-content:center;text-align:center;background:#ccc;color:#000;font-family:Helvetica,Arial,sans-serif;font-weight:600;line-height:1.25;padding:0 4vw}</style><body><script>
+#on{height:100%;display:flex;align-items:center;justify-content:center;text-align:center;background:#ccc;color:#000;font-family:Helvetica,Arial,sans-serif;font-weight:600;line-height:1.25;white-space:pre-line;padding:0 4vw}</style><body><script>
 let was=-1;async function look(){try{const it=await(await fetch('/now')).json();if(it.n!==was){was=it.n;document.body.replaceChildren();if(it.shows){const on=document.createElement('div');on.id='on';on.textContent=it.shows;
 on.style.fontSize=(it.tall||70)+'vh';document.body.append(on)}requestAnimationFrame(()=>requestAnimationFrame(()=>fetch('/painted?'+it.n,{method:'POST'})))}}catch(e){}setTimeout(look,150)}look()</script>"""
 
@@ -107,7 +108,10 @@ def window(url, profile):
 
 def test():
     plates = json.loads((HERE / "plates.json").read_text(encoding="utf-8"))
-    assert [len(plates[kind]) for kind in ("pictures", "words")] == [12, 10] and len({one["id"] for kind in plates for one in plates[kind]}) == 22
+    assert [len(plates[kind]) for kind in ("pictures", "words", "tags")] == [12, 10, 10] and len({one["id"] for kind in plates for one in plates[kind]}) == 32
+    for kind in ("words", "tags"):
+        asked = json.loads((HERE / f"{kind}10.json").read_text(encoding="utf-8"))
+        assert [one["shown"] for one in asked] == [one["id"] for one in plates[kind]], kind
     with tempfile.TemporaryDirectory() as folder:
         file, played = pathlib.Path(folder, "shown.jsonl"), pathlib.Path(folder, "played")
         played.mkdir()
@@ -147,7 +151,7 @@ def test():
 
 def main():
     given = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    given.add_argument("kind", nargs="?", choices=("pictures", "words"))
+    given.add_argument("kind", nargs="?", choices=("pictures", "words", "tags"))
     given.add_argument("--out", type=pathlib.Path)
     given.add_argument("--follow", type=pathlib.Path)
     given.add_argument("--each", type=float, default=50)
@@ -158,7 +162,7 @@ def main():
     if asked.test:
         return test()
     if not asked.kind or not asked.out:
-        given.error("pictures or words, and --out")
+        given.error("pictures, words or tags, and --out")
     asked.out.mkdir(parents=True, exist_ok=True)
     if (asked.out / "shown.jsonl").exists():
         sys.exit(f"{asked.out / 'shown.jsonl'} is there already: a folder of its own for each run")
