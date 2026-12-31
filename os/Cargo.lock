@@ -3125,6 +3125,7 @@ dependencies = [
  "pai-skills",
  "pai-tasks",
  "pai-update",
+ "pai-world",
  "reqwest",
  "ring",
  "rumqttc",
