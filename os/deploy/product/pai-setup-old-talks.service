@@ -1,12 +1,10 @@
 # The old voice's records of talks (`pai-setup old-talks`), on a lamp whose build no longer has the old voice:
 # what the owner had goes on, two weeks at most, then gone. Only /var/lib/pai/voice/sessions/<run> and
-# first-output/first-output-<run>.jsonl are removed. A "forget" that still waits is sent to the account first; until
-# it is taken, nothing is removed. When nothing is left it writes /var/lib/pai/voice/onboarding/old-talks-done and is not run again.
+# first-output/first-output-<run>.jsonl are removed. Nothing is sent anywhere: a waiting "forget" (history-forget.json) lies as it is.
 # Started only by pai-setup-old-talks.timer. Where the old voice still runs, it does nothing.
 [Unit]
 Description=lampOS, the old voice's records of talks, two weeks at most (pai-old-talks)
-After=time-sync.target network-online.target
-ConditionPathExists=!/var/lib/pai/voice/onboarding/old-talks-done
+After=time-sync.target
 
 [Service]
 Type=oneshot

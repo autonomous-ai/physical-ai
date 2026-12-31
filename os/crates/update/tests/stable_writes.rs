@@ -409,10 +409,10 @@ fn added_digest(name: &str) -> Option<&'static str> {
         }
         // The old voice's records of talks, two weeks at most, and its daily timer.
         "product/pai-setup-old-talks.service" => {
-            Some("1dd9cfa3361881e2309f7826e2873cb8685bb653673f66255e2ec1b87eca98fa")
+            Some("2de0ea6fe449dff0cf9da0ea1c01c00d9d666ee242fe216ba71f7be72e03bd8c")
         }
         "product/pai-setup-old-talks.timer" => {
-            Some("14039c47dffbfbe6403be1334d33e3bf954ecc925238aad976033f63baf84a8e")
+            Some("35bfef05fec2e03434237e32beb05e406c60959eab1dd1363ea5982b5866fc9f")
         }
         // The programs in the old voice's place (#12964): the sound card, the words out of it, the words
         // into it, and the stop word.

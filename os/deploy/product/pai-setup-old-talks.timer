@@ -2,7 +2,6 @@
 [Unit]
 Description=lampOS, the old voice's records of talks, once a day
 PartOf=pai.target
-ConditionPathExists=!/var/lib/pai/voice/onboarding/old-talks-done
 ConditionPathExists=/var/lib/pai-setup/done
 
 [Timer]
