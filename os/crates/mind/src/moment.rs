@@ -169,7 +169,8 @@ impl Talk {
 /// The package the stream hands over with a `talk` (contract 0.97): how it feels, why it picked the
 /// skill whose line this is (told no reason, the talker made one up), and the moves and the light it had
 /// in mind, written as the marks the talker would use. What isn't one word, or no
-/// mark takes, is left out.
+/// mark takes, is left out. So are the moves beside a warning ([`MindTalk::HURTS`](pai_msgs::MindTalk::HURTS)): told in as many words that it didn't wiggle, our Qwen
+/// had a happy one in mind at 23 of 211 warnings (prints 4604 and 4607, 31 December). Which of its acts are glad ones nobody has to say.
 pub fn with_it(args: &BTreeMap<String, Value>, acts: &Arc<pai_msgs::ActLibrary>) -> String {
     use pai_msgs::MindTalk;
     let word = |value: &Value| {
@@ -184,7 +185,8 @@ pub fn with_it(args: &BTreeMap<String, Value>, acts: &Arc<pai_msgs::ActLibrary>)
     if let Some(why) = args.get(MindTalk::WHY).and_then(Value::as_str) {
         text.push_str(&format!("\nYou do it now because: {}", why.trim()));
     }
-    let moves = args.get(MindTalk::MOVES).and_then(Value::as_array);
+    let warns = args.contains_key(MindTalk::HURTS);
+    let moves = (args.get(MindTalk::MOVES).filter(|_| !warns)).and_then(Value::as_array);
     let named: Vec<String> = moves
         .into_iter()
         .flatten()
