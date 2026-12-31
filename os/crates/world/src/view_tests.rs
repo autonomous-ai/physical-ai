@@ -12306,7 +12306,6 @@ fn what_parts_say_of_now_stands_there_as_they_said_it() {
         .feed(Input::BodyNow, "body", T0, json!({"ask": null, "reflex": null, "other": false, "since_us": T0, "stand_motion": "rising"}))
         .feed(Input::MaySay, "gate", T0, json!({"may": "all"}))
         .feed(Input::Care, "voice", T0, json!({"line": "You can call somebody.", "still": true, "at_us": T0}))
-        .feed(Input::RelayNear, "cloud", T0, json!({"read_us": T0}))
         .feed(Input::HeadSent, "attention", T0, json!({"yaw": 0.1, "thing": {"look": 7}}))
         .feed(Input::Word, "hear", T0, json!({"word_us": T0, "from_us": T0 - S, "until_us": T0, "words": "stop"}));
     assert_eq!(run.counts.unreadable, 0);
@@ -12316,7 +12315,7 @@ fn what_parts_say_of_now_stands_there_as_they_said_it() {
         (said.paused, said.tasks_hold.unwrap().asks.len()),
         (Some(true), 1)
     );
-    assert!(said.acts.is_some() && said.lease.is_some() && said.relay.is_some());
+    assert!(said.acts.is_some() && said.lease.is_some());
     assert_eq!(
         said.body.unwrap().it.stand_motion,
         Some(StandMotion::Rising)
@@ -12334,7 +12333,7 @@ fn what_parts_say_of_now_stands_there_as_they_said_it() {
     assert!(later.may_say.is_none() && later.acts.is_some() && later.lease.is_some());
     let later = now(&mut run, T0 + 4 * S);
     assert!(later.acts.is_none() && later.lease.is_none() && later.body.is_none());
-    assert!(later.relay.is_some() && later.paused == Some(true) && later.tasks_hold.is_some());
+    assert!(later.paused == Some(true) && later.tasks_hold.is_some());
     // Words go with a forget.
     run.feed(Input::Forgot, "memory", T0 + 5 * S, json!({}));
     let after = now(&mut run, T0 + 5 * S);
@@ -12351,6 +12350,7 @@ fn what_is_shown_of_the_lamp_stands_there_whole() {
         json!({"sound_unix_ms": 1, "picture_unix_ms": 1, "name_unix_ms": 1, "call_unix_ms": 1});
     let light = json!({"on": true, "colour": "warm", "level": 4});
     run.feed(Input::LightState, "light", T0, light.clone())
+        .feed(Input::LightDrawn, "light", T0 + MS, json!({"on": true, "colour": "red", "level": 2}))
         .feed(Input::Meeting, "setup", T0, met)
         .feed(Input::Air, "air", T0, json!({"pm1_0": 1.5, "pm2_5": 3.0, "pm4_0": 4.0, "pm10": 5.0, "humidity": 41.0, "temperature": 30.0, "co2_ppm": 700, "feel": "fresh"}))
         .feed(Input::Mood, "expression", T0, json!({"stamp": {"clock_id": "c", "at_us": T0, "sequence": 1}, "enabled": true, "behaviours": [], "missing": [], "warnings": [], "body": true, "light": true, "asleep": true}));
@@ -12362,6 +12362,8 @@ fn what_is_shown_of_the_lamp_stands_there_whole() {
         serde_json::to_value(now.light_kept.unwrap()).unwrap()["level"],
         light["level"]
     );
+    let drawn = now.light_drawn.unwrap();
+    assert_eq!((drawn.at_us, drawn.it.level), (T0 + MS, 2));
     assert!(now.meeting.is_some() && now.asleep == Some(true));
     assert_eq!(now.air.unwrap().it.pm10, Some(5.0));
     let later = run.world.view(T0 + 60 * S, false).signals.unwrap().now;
@@ -12537,16 +12539,19 @@ fn who_has_fallen_silent_is_named() {
 #[test]
 fn what_one_begun_anew_has_just_said_stays() {
     use pai_bus::Notice;
-    use pai_msgs::RelayNear;
+    use pai_msgs::Online;
     let mut run = Replay::new();
     run.world.view(T0, false);
-    run.feed(Input::RelayNear, "cloud", T0, json!({"read_us": T0}));
+    run.feed(
+        Input::Online,
+        "health",
+        T0,
+        json!({"online": true, "from": "voice"}),
+    );
     let begun_anew = [Notice::SourceGone, Notice::SourceBack];
-    run.world
-        .now_said
-        .the_bus_says(RelayNear::TOPIC, &begun_anew);
+    run.world.now_said.the_bus_says(Online::TOPIC, &begun_anew);
     let now = run.world.view(T0, false).signals.unwrap().now;
-    assert!(now.relay.is_some() && now.silent.is_empty());
+    assert!(now.online.is_some() && now.silent.is_empty());
 }
 
 /// What a forget took doesn't come back with what is told of it later: a piece's end, a reading of a word heard before, a line's second reading said again.

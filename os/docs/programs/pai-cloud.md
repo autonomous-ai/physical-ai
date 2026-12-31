@@ -46,7 +46,7 @@ The broker connection stays off until enabled. Each requested device action goes
 | `character/energy` | – | `pai-body`, `pai-world` |
 | `chat/in` | – | – |
 | `devices/answer` | – | – |
-| `relay/near` | kept | `pai-hear`, `pai-mind`, `pai-speak`, `pai-world` |
+| `relay/near` | kept | `pai-hear`, `pai-mind`, `pai-speak` |
 | `reports/state` | – | `pai-act` |
 | `update/check` | – | `lamp-update` |
 | `update/engine_install` | – | `lamp-update` |

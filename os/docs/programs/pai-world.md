@@ -83,7 +83,6 @@ Only `happened` and `signals` hold words: `signals` has the line somebody is say
 | `mind/decision` | event | `pai-mind` |
 | `mind/state` | kept | `pai-thought` |
 | `name/heard` | – | `pai-name` |
-| `relay/near` | kept | `pai-cloud` |
 | `robot/health` | – | `pai-health` |
 | `robot/online` | – | `pai-health` |
 | `robot/pause` | – | `pai-keeper` |
