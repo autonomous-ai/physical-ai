@@ -1,6 +1,9 @@
 //! Whether somebody sits as they have sat before since they came: typing, leaning back, drinking, on the phone (the PM on #13392, 1 January; `Person` in
 //! `os/tools/brain-counts/looks/room/room_memory.py`, and held against it by `beside_the_script.py`). The same idea as the room's memory ([`crate::room_memory`]): their own picture, where
 //! the eyes have them, against every way they have been seen, by structure and never by brightness. It knows no name and no word, and goes with them.
+//!
+//! What they do a second time is told as well, on the phone at 9:12 and again at 11:40, in the words of then and with no model asked (Mirror PM on #13392). How long they have sat so counts
+//! only while they are seen, and what goes first of the ways is the one they haven't sat in for longest: the first one is the usual one (Reviewer 5 there).
 /// The size their picture is kept in.
 pub const HIGH: usize = 64;
 pub const WIDE: usize = 48;
@@ -20,23 +23,29 @@ const LIKE: f32 = 0.35;
 const MUCH: f32 = 0.2;
 /// For how long, in seconds: what they pass through is no way to sit.
 const REST_S: f32 = 2.5;
+/// From how long a gap between two pictures of them on nobody has seen how they sat meanwhile, in seconds.
+const GAP_S: f32 = 3.0;
 /// The most ways it remembers.
 const KEEP: usize = 40;
 /// How much their box may have changed its shape, as a logarithm: who has stood up is another shape.
 const SHAPE: f32 = 0.35;
 
 struct Way {
+    /// Its number, and when they were last seen so.
+    number: u64,
+    seen_us: u64,
     grey: Vec<f32>,
     mean: Vec<f32>,
     spread: Vec<f32>,
     shape: f32,
 }
 
-/// Whether they are seen for the first time, or in a way that is new.
+/// Whether they are seen for the first time, in a way that is new, or in another than last that they have sat in before.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Sits {
     First,
     New,
+    Back,
 }
 
 /// One person, since they came.
@@ -45,6 +54,10 @@ pub struct Person {
     ways: Vec<Way>,
     unlike_s: f32,
     at_us: Option<u64>,
+    /// The way they sit; and another of the known ones that they have begun to, for how long.
+    now: u64,
+    other: Option<(u64, f32)>,
+    numbers: u64,
 }
 
 /// Their picture out of one that is so high and so wide, a byte a point: `edges` from the left, from the top, how wide, how high, in shares of it. With what lies around them.
@@ -76,35 +89,82 @@ impl Person {
     /// Their picture taken at `at_us`, as [`cut`] gives it, in a box so many times as high as it is wide.
     pub fn sees(&mut self, at_us: u64, picture: &[u8], tall: f32) -> Option<Sits> {
         let way = Way::of(picture, tall.max(f32::MIN_POSITIVE).ln());
-        let since_s = (self.at_us).map_or(0.0, |was| at_us.saturating_sub(was) as f32 / 1e6);
+        let mut since_s = (self.at_us).map_or(0.0, |was| at_us.saturating_sub(was) as f32 / 1e6);
         self.at_us = Some(at_us);
+        if since_s > GAP_S {
+            since_s = 0.0;
+            self.unlike_s = 0.0;
+            self.other = self.other.map(|(other, _)| (other, 0.0));
+        }
         if self.ways.is_empty() {
-            self.ways.push(way);
+            self.remembers(at_us, way);
             return Some(Sits::First);
         }
-        let mut known = vec![f32::MIN; HIGH * WIDE];
-        for one in self
-            .ways
-            .iter()
-            .filter(|one| (one.shape - way.shape).abs() <= SHAPE)
-        {
-            way.holds_against(one, &mut known);
-        }
-        let unlike = known.iter().filter(|like| **like < LIKE).count() as f32 / known.len() as f32;
-        self.unlike_s = if unlike >= MUCH {
-            self.unlike_s + since_s
-        } else {
-            0.0
+        let Some(as_was) = self.is_as(&way) else {
+            self.other = None;
+            self.unlike_s += since_s;
+            if self.unlike_s < REST_S {
+                return None;
+            }
+            self.unlike_s = 0.0;
+            self.remembers(at_us, way);
+            return Some(Sits::New);
         };
-        if self.unlike_s < REST_S {
+        self.unlike_s = 0.0;
+        self.ways[as_was].seen_us = at_us;
+        let number = self.ways[as_was].number;
+        if number == self.now {
+            self.other = None;
             return None;
         }
-        self.unlike_s = 0.0;
+        let rests_s = match self.other {
+            Some((other, rests_s)) if other == number => rests_s + since_s,
+            _ => 0.0,
+        };
+        self.other = Some((number, rests_s));
+        if rests_s < REST_S {
+            return None;
+        }
+        (self.now, self.other) = (number, None);
+        Some(Sits::Back)
+    }
+
+    /// Which of the known ways it is most like, if the known ones together leave less than [`MUCH`] of it unlike. The way they sat last comes first: as soon as they are known the others needn't be
+    /// asked.
+    fn is_as(&self, way: &Way) -> Option<usize> {
+        let mut order: Vec<usize> = (0..self.ways.len())
+            .filter(|at| (self.ways[*at].shape - way.shape).abs() <= SHAPE)
+            .collect();
+        order.sort_by_key(|at| std::cmp::Reverse(self.ways[*at].seen_us));
+        let unlike = |known: &[f32]| {
+            known.iter().filter(|like| **like < LIKE).count() as f32 / known.len() as f32
+        };
+        let mut known = vec![f32::MIN; HIGH * WIDE];
+        let mut best: Option<(usize, f32)> = None;
+        for at in order {
+            let mut alike = vec![f32::MIN; HIGH * WIDE];
+            way.holds_against(&self.ways[at], &mut alike);
+            let alone = unlike(&alike);
+            if best.is_none_or(|(_, least)| alone < least) {
+                best = Some((at, alone));
+            }
+            (known.iter_mut().zip(&alike)).for_each(|(known, like)| *known = known.max(*like));
+            if unlike(&known) < MUCH {
+                return best.map(|(at, _)| at);
+            }
+        }
+        None
+    }
+
+    fn remembers(&mut self, at_us: u64, mut way: Way) {
+        self.numbers += 1;
+        (way.number, way.seen_us) = (self.numbers, at_us);
+        (self.now, self.other) = (way.number, None);
         self.ways.push(way);
         if self.ways.len() > KEEP {
-            self.ways.remove(0);
+            let longest = (0..self.ways.len()).min_by_key(|at| self.ways[*at].seen_us);
+            longest.map(|at| self.ways.remove(at));
         }
-        Some(Sits::New)
     }
 }
 
@@ -118,6 +178,8 @@ impl Way {
             .map(|(square, mean)| (square - mean * mean).max(0.0))
             .collect();
         Self {
+            number: 0,
+            seen_us: 0,
             grey,
             mean,
             spread,
@@ -247,11 +309,45 @@ mod tests {
         assert_eq!(says(&mut them, &mut second, &two, 2), [], "in passing");
         assert_eq!(says(&mut them, &mut second, &one, 4), []);
         assert_eq!(says(&mut them, &mut second, &two, 6), [Sits::New]);
+        // Both are known, and each going back is told once.
+        assert_eq!(says(&mut them, &mut second, &one, 6), [Sits::Back]);
         assert_eq!(says(&mut them, &mut second, &one, 6), []);
-        assert_eq!(says(&mut them, &mut second, &two, 6), [], "both are known");
+        assert_eq!(says(&mut them, &mut second, &two, 2), [], "in passing");
+        assert_eq!(says(&mut them, &mut second, &one, 1), []);
+        assert_eq!(says(&mut them, &mut second, &two, 6), [Sits::Back]);
+        assert_eq!(says(&mut them, &mut second, &one, 6), [Sits::Back]);
         // Turned down, the lamp shows them darker, and that is all.
         let dark: Vec<u8> = one.iter().map(|point| point / 2 + 20).collect();
         assert_eq!(says(&mut them, &mut second, &dark, 6), []);
+    }
+
+    /// The lamp looks away for a minute: nobody saw how they sat, and an arm in passing right behind it is no way to sit.
+    #[test]
+    fn what_nobody_saw_is_no_rest() {
+        let (mut them, mut second) = (Person::default(), 0);
+        let (one, two) = (sits(0), sits(1));
+        says(&mut them, &mut second, &one, 3);
+        assert_eq!(says(&mut them, &mut second, &two, 1), []);
+        second += 60;
+        assert_eq!(says(&mut them, &mut second, &two, 1), []);
+        assert_eq!(says(&mut them, &mut second, &two, 4), [Sits::New]);
+    }
+
+    /// They sit in more ways than it keeps, and type in between: typing is never forgotten.
+    #[test]
+    fn the_usual_way_stays() {
+        let (mut them, mut second, typing) = (Person::default(), 0, sits(0));
+        says(&mut them, &mut second, &typing, 2);
+        for seed in 0..KEEP as u64 + 3 {
+            // Each way another: its number stands for it, as drawn ones would grow alike.
+            them.remembers(second * 1_000_000, Way::of(&sits(1), 5.0 + seed as f32));
+            says(&mut them, &mut second, &typing, 1);
+        }
+        assert_eq!(them.ways.len(), KEEP);
+        assert!(
+            them.ways.iter().any(|way| way.number == 1),
+            "the first one, and the usual"
+        );
     }
 
     #[test]

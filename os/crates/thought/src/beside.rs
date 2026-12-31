@@ -52,9 +52,10 @@ struct Them {
 struct Said {
     at_us: u64,
     kind: Option<Kind>,
-    /// How many were seen for the first time, how many in a way that is new, and how many show no face.
+    /// How many were seen for the first time, how many in a way that is new, how many in another they have sat in before, and how many show no face.
     first: u64,
     sits: u64,
+    again: u64,
     faceless: u64,
     took_us: u64,
     views: usize,
@@ -79,6 +80,7 @@ struct Hour {
     views: usize,
     first: u64,
     sits: u64,
+    again: u64,
     faceless: u64,
     room: Looks,
     people: Looks,
@@ -251,9 +253,14 @@ impl Beside {
             hour.views = said.views;
             hour.first += said.first;
             hour.sits += said.sits;
+            hour.again += said.again;
             hour.faceless += said.faceless;
-            if said.first + said.sits > 0 {
-                let word = if said.sits > 0 { "new" } else { "first" };
+            let words = [
+                (said.sits, "new"),
+                (said.first, "first"),
+                (said.again, "back"),
+            ];
+            if let Some((_, word)) = words.into_iter().find(|(many, _)| *many > 0) {
                 self.people.said.push_back((said.at_us, word));
             }
             let Some(kind) = said.kind else {
@@ -281,7 +288,7 @@ impl Hour {
         };
         format!(
             "beside the looks, an hour, each with how many of today's looks it had something for as well, + soon after, by what they found. The room's memory would have asked {} times and told {} \
-             back and {} bare without asking: {}. The people's saw {} for the first time and {} times somebody in a way that was new, and {} times somebody without a face: {}. {} pictures, {} \
+             back and {} bare without asking: {}. The people's saw {} for the first time, {} times somebody in a way that was new and {} times in another they had sat in before, and {} times somebody without a face: {}. {} pictures, {} \
              times too busy for one, {} views, {} ms each, {} at the most",
             self.new,
             self.back,
@@ -289,6 +296,7 @@ impl Hour {
             looks(&self.room),
             self.first,
             self.sits,
+            self.again,
             self.faceless,
             looks(&self.people),
             self.pictures,
@@ -352,12 +360,12 @@ fn found(ended: &Ended) -> Option<usize> {
 struct Everybody(HashMap<String, Person>);
 
 impl Everybody {
-    /// How many are seen for the first time, how many in a way that is new, and how many show no face.
-    fn sees(&mut self, picture: &Picture, points: &[u8]) -> [u64; 3] {
+    /// How many are seen for the first time, how many in a way that is new, how many in another they have sat in before, and how many show no face.
+    fn sees(&mut self, picture: &Picture, points: &[u8]) -> [u64; 4] {
         self.0.retain(|who, _| picture.here.contains(who));
-        let mut said = [0; 3];
+        let mut said = [0; 4];
         for them in &picture.people {
-            said[2] += u64::from(them.faceless);
+            said[3] += u64::from(them.faceless);
             let Some(who) = &them.who else {
                 continue;
             };
@@ -367,6 +375,7 @@ impl Everybody {
             match person.sees(picture.at_us, &theirs, high / wide.max(f32::EPSILON)) {
                 Some(Sits::First) => said[0] += 1,
                 Some(Sits::New) => said[1] += 1,
+                Some(Sits::Back) => said[2] += 1,
                 None => {}
             }
         }
@@ -388,12 +397,13 @@ fn begins() -> Way {
             });
             let points = Grey::points(&picture.jpeg, LARGE_HIGH, LARGE_WIDE);
             let sits = points.map(|points| everybody.sees(&picture, &points));
-            let [first, sits, faceless] = sits.unwrap_or_default();
+            let [first, sits, again, faceless] = sits.unwrap_or_default();
             let said = Said {
                 at_us: picture.at_us,
                 kind: spot.map(|spot| spot.kind),
                 first,
                 sits,
+                again,
                 faceless,
                 took_us: began.elapsed().as_micros() as u64,
                 views: room.views(),

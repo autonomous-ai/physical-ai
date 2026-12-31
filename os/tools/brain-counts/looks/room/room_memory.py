@@ -6,6 +6,7 @@
                              ("back", share, past, spot)       a spot is in a state it has been in before: told in the words of then, no model asked
                              ("bare", share, past, spot)       something known is gone and nothing is there now, a bare table: told, no model asked
     Person.see(picture, box, seconds) -> "first" | "new" | None  somebody as they have not been seen since they came: ONE look, at them
+                                      "back"                    they sit in another way than last, and have before: told in the words of then, no model asked
 
 How, in five steps, on a small grey picture (the lamp's glimpses, 160x120; here 128x96):
 1. Where do the remembered views lie under this one? By the picture itself: phase correlation against all of them, the `top` highest are tried (and the two newest as they lie).
@@ -43,6 +44,7 @@ FLAT = 60.0                                                            # so that
 
 class View:
     def __init__(self, grey, at, box, window, people=()):
+        self.seen = at
         self.at, self.shows, self.states = at, None, {}                # which points it vouches for; {spot: (its points here, which state)}
         self.grey = cv2.GaussianBlur(grey.astype(np.float32), (3, 3), 0)
         self.somebody = np.zeros(grey.shape, bool)
@@ -78,7 +80,10 @@ class Room:
     def remember(self, view):
         self.views.append(view.with_margin(self.y, self.x))
         self.waves = view.waves[None] if self.waves is None else np.concatenate([self.waves, view.waves[None]])
-        self.views, self.waves = self.views[-self.keep:], self.waves[-self.keep:]
+        if len(self.views) > self.keep:                                # the one that hasn't lain under a picture for longest goes, and not the oldest: that may be the usual one
+            least = min(range(len(self.views)), key=lambda which: self.views[which].seen)
+            del self.views[least]
+            self.waves = np.delete(self.waves, least, 0)
 
     def lies(self, view, waves, top):
         """[(which view, rows, columns)]: how far each of the best lies aside"""
@@ -128,6 +133,7 @@ class Room:
             likeness = np.where(theirs & room, -1, likeness)           # what lay under somebody is no knowledge of the room; under them again it is
             if self.views[which].shows is not None:
                 likeness = np.where(self.moved(self.views[which].shows, y, x) > 0, likeness, -1)
+            self.views[which].seen = at
             if which not in lie or right > lie[which][2]:
                 lie[which], shown[which] = (y, x, right), likeness         # a view lies in one place only, where it fits best
         if not lie and room.mean() < .3:                               # somebody fills the picture: too little of the room to say where it lies
@@ -249,8 +255,9 @@ class Person:
     """One person's own picture, 48 wide and 64 high, held against every way they have been seen since they came: typing, leaning back, drinking, on the phone."""
     HIGH, WIDE = 64, 48
 
-    def __init__(self, like=.35, much=.2, rest=2.5, keep=40, off=4, shape=.35):
-        self.like, self.much, self.rest, self.keep, self.off, self.shape = like, much, rest, keep, off, shape
+    def __init__(self, like=.35, much=.2, rest=2.5, keep=40, off=4, shape=.35, gap=3.):
+        self.like, self.much, self.rest, self.keep, self.off, self.shape, self.gap = like, much, rest, keep, off, shape, gap
+        self.now, self.other, self.waited = None, None, 0.             # the way they sit, and another they have begun to, for how long
         self.box = max(5, (self.HIGH // 8) | 1)
         self.around = off + self.box // 2
         self.window = np.ones((self.HIGH + 2 * self.around, self.WIDE + 2 * self.around), np.float32)
@@ -276,18 +283,43 @@ class Person:
         return best
 
     def remember(self, view):
-        self.ways = (self.ways + [view])[-self.keep:]
+        self.ways.append(view)
+        if len(self.ways) > self.keep:                                 # what they haven't done for longest goes, and not what they did first: that is the usual
+            self.ways.remove(min(self.ways, key=lambda way: way.seen))
+        self.now, self.other = view, None
 
     def see(self, grey, box, at):
         view = View(self.cut(grey, box), at, self.box, self.window)
         view.shape = np.log(box[3] / box[2])
         passed, self.at = 0. if self.at is None else at - self.at, at
+        if passed > self.gap:                                          # nobody saw how they sat meanwhile
+            passed = self.since = self.waited = 0.
         if not self.ways:
             self.remember(view)
             return "first"
-        known = [self.alike(view, way) for way in self.ways if abs(way.shape - view.shape) <= self.shape]      # who has stood up is another shape
-        unlike = float((np.maximum.reduce(known) < self.like).mean()) if known else 1.
+        known, unlike, best = None, 1., None
+        for way in sorted(self.ways, key=lambda way: -way.seen):       # the way they sat last first: as soon as they are known the others needn't be asked
+            if abs(way.shape - view.shape) > self.shape:               # who has stood up is another shape
+                continue
+            alike = self.alike(view, way)
+            alone = float((alike < self.like).mean())
+            if best is None or alone < best[0]:
+                best = alone, way
+            known = alike if known is None else np.maximum(known, alike)
+            unlike = float((known < self.like).mean())
+            if unlike < self.much:
+                break
         self.since = self.since + passed if unlike >= self.much else 0.
+        if unlike < self.much:
+            way = best[1]
+            way.seen = at
+            self.waited = self.waited + passed if way is not self.now and way is self.other else 0.
+            self.other = way if way is not self.now else None
+            if self.other is not None and self.waited >= self.rest:
+                self.now, self.other, self.waited = way, None, 0.
+                return "back"
+            return None
+        self.other, self.waited = None, 0.
         if self.since < self.rest:
             return None
         self.since = 0.
@@ -322,10 +354,11 @@ def test():
     assert nobody == [None] * 4, nobody                                             # a box over a known room: nothing
     dark = lamp.see((look(room, 50, 80) * .6).astype(np.uint8), at + .5), lamp.see((look(room, 50, 80) * .6).astype(np.uint8), at + 2)
     assert dark == (None, None), dark                                               # its light goes down: nothing
-    one, two = (np.clip((cv2.GaussianBlur(noise.uniform(0, 255, (96, 128)).astype(np.float32), (0, 0), 8) - 127) * 12 + 127, 0, 255).astype(np.uint8) for _ in range(2))
+    draw = np.random.default_rng(3)
+    one, two = (np.clip((cv2.GaussianBlur(draw.uniform(0, 255, (96, 128)).astype(np.float32), (0, 0), 8) - 127) * 12 + 127, 0, 255).astype(np.uint8) for _ in range(2))
     them, box = Person(), (.25, .2, .5, .8)
     said = [them.see(p, box, n / 2) for n, p in enumerate([one] * 8 + [two] * 8 + [one] * 8 + [two] * 8)]
-    assert said[0] == "first" and said.count("new") == 1, said                      # one new way of sitting, then both are known
+    assert said[0] == "first" and said[1:].count("new") == 1 and said[1:].count("back") == 2, said      # one new way of sitting; each going back to one of the two is told
     print("test: green")
 
 
