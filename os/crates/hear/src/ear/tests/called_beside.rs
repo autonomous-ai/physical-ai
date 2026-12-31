@@ -671,18 +671,20 @@ impl WithRadio {
     /// quiet passes in a few milliseconds, so a line may be over before it. Then they say it again.
     fn known_caller(&mut self) -> HearingLine {
         let since = Instant::now();
-        loop {
+        for again in 0.. {
             self.speaks(CALLER, 1_500);
             let paused = self.others_pause(Finished::Yes);
             self.room.hears(1_000, false);
             let line = self.told_quietly(|line| line.r#final && line.line == paused.line);
             let voice = line.sound.as_ref().unwrap().voice;
             if voice == Some(u64::from(CALLER)) {
+                eprintln!("their voice was known, said again {again} times");
                 return line;
             }
             assert_eq!(voice, None, "taken for somebody else");
             assert!(since.elapsed() < CATCHES_UP, "never known whose voice");
         }
+        unreachable!()
     }
 
     /// The next line that is `one`, with nobody speaking.
