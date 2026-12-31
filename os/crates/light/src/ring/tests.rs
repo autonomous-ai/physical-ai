@@ -663,6 +663,7 @@ fn what_the_ring_shows_is_told_with_its_reason() {
             request,
             chosen: None,
             more_at_ms: None,
+            under: None,
         };
         show.publish_json(now, &said).unwrap();
     };

@@ -1889,7 +1889,10 @@ impl World {
         }
         let sign = (show.request.as_ref())
             .is_some_and(|request| LightOwner::is_a_sign(&request.claim.source));
+        // The light a sign is shown over, as `pai-light` tells it: also one asked for while it is up (#13320).
+        let under = show.under.as_ref().filter(|_| sign);
         if sign
+            && under.is_none()
             && let Some((at, Some(under))) = &mut self.grown.light
             && under.whose != LightOwner::Person
             && lit == self.grown.person_lit
@@ -1898,10 +1901,10 @@ impl World {
             *at = at_us;
             return;
         }
-        let light = if let Some(request) = show.request.as_ref().filter(|_| !sign) {
+        let light = if let Some(request) = under.or(show.request.as_ref().filter(|_| !sign)) {
             let source = request.claim.source.as_str();
             // What it feels breathes in a light it chose. That is no other light, nor one it asked to move.
-            let chosen = show.chosen.as_ref();
+            let chosen = show.chosen.as_ref().filter(|_| !sign);
             let moves = request.pattern.filter(|_| chosen.is_none());
             let mut asked = WorldLight {
                 light: chosen.unwrap_or(&request.light).clone(),
