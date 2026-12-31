@@ -180,6 +180,9 @@ pub struct World {
     grown: view::Grown,
     signals: signals::Signals,
     steps: steps::Steps,
+    /// When memory last told of a forget, and when it last said its mark of the newest one.
+    forget_told_us: u64,
+    marked_us: u64,
 }
 
 impl World {
