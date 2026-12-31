@@ -534,8 +534,9 @@ impl Serve {
                     }
                 }
                 Ok(Read::Play(ask, file)) => {
-                    // A warning's clip is as loud as its file as well: nobody asks for one.
-                    let as_it_is = ask.whose == pai_msgs::ActFor::Person || ask.warns;
+                    // A warning's clip is as loud as its file as well: nobody asks for one. So is what a person set to sound at its
+                    // time, their song at seven: it is to wake them, and by then a skill plays it.
+                    let as_it_is = ask.whose == pai_msgs::ActFor::Person || ask.warns || ask.rings;
                     let id = ask.id.clone();
                     let taken = writes_down(&self.ends, &ask, goal.deadline);
                     match taken.and_then(|()| self.desk.play(*ask)) {
