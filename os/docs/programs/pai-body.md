@@ -50,7 +50,7 @@ From the hardware: the servos' own readings.
 | `act/progress` | event | `pai-act`, `pai-bridge`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-tasks`, `pai-thought`, `pai-world` |
 | `body/gesture` | – | `pai-world` |
 | `body/hand` | – | `pai-controls`, `pai-posture`, `pai-selftest`, `pai-skills`, `pai-world` |
-| `body/joint_states` | – | `pai-control`, `pai-expression`, `pai-eyes`, `pai-posture`, `pai-selftest`, `pai-setup`, `pai-thought`, `pai-world` |
+| `body/joint_states` | – | `pai-control`, `pai-expression`, `pai-eyes`, `pai-posture`, `pai-selftest`, `pai-setup`, `pai-world` |
 | `body/lease` | kept | `pai-act`, `pai-mind`, `pai-stop`, `pai-world` |
 | `body/limits` | – | `pai-posture`, `pai-skills`, `pai-world` |
 | `body/motors` | – | `pai-world` |
