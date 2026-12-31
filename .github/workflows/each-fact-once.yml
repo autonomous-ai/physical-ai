@@ -10,8 +10,8 @@ permissions:
 env:
   COUNT: 4f2f553451b6616646fd995bcdaee826bb6592fe
   TODAY: 56753218098b8579c98eea631c5b5a3e59d8c1ec
-  TRAIN: 21b4be94ea7ccb20804ea6e476dba53797a6f18c
-  TRAIN2: 09856a3ea3bcf6cf31e6cc93067cd532c0c2f3f0
+  TRAIN: 33d0bdae1047b15a568a06a854534b6ca11da1a8
+  TRAIN2: dfd2a4b168aee0016ae4daa9e046b250b83def29
   CARD: b9742fafab7d140241febea4ae8fcf33a67bed7a
 jobs:
   build:
