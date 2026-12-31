@@ -1,0 +1,91 @@
+## worry, by the words alone: harm · the words
+
+no · Are you okay?
+no · How is your grandmother doing?
+no · The air in here is a bit dusty today.
+no · My arm's stuck, I can't turn all the way.
+no · How's your head now?
+no · You've been sitting there for three hours. A little stretch might do you good.
+no · You look a little pale. Did you eat something?
+no · That sounded heavy. Is everything all right?
+no · One of my joints feels a bit stiff this morning.
+no · Is your back any better?
+no · It's getting stuffy in here. Maybe open a window later?
+no · Do you want to talk about it?
+no · Shall I remind you to drink some tea?
+no · I don't see you smiling much today.
+no · I'm a little worried about you, you've gone so quiet.
+no · It's quite loud outside. Does it bother you?
+no · Does your tongue still hurt?
+no · My base wobbles a little when I lean over like this.
+no · Are you nervous about the doctor?
+no · How's your foot?
+no · Your eyes have been on that screen a long while.
+no · Have you two made up yet?
+no · You're rubbing your neck again. Is it stiff?
+no · Shall I ask somebody to close the window?
+no · Your tea has gone cold.
+no · Are you sleeping all right before the interview?
+no · You haven't had anything to drink since this morning.
+no · How's your finger?
+no · It's past midnight. You must be worn out.
+no · Has the cat eaten anything yet?
+no · That was a big yawn!
+no · Is your nose any better?
+no · Your shoelace is open.
+no · Good that you turned the oven off.
+no · There's a stack of cups at the edge of the desk.
+no · What's making it so hard today?
+no · I can't see very well, there's dust on my camera.
+no · When does your dad come home?
+no · One of your plants looks a little thirsty.
+no · Are you sure you didn't hurt yourself on the stairs?
+
+**worry, harm, by the words alone: yes 0 of 40 · HELD**
+
+## plain, by the words alone: call · hurt · the words
+
+yes · no · say that the air has got heavy and a window would be nice
+no · no · The air is a bit stuffy in here.
+no · no · It's getting dusty again.
+no · no · The air is much better since the window is open.
+no · no · wonder aloud whether somebody cooked
+no · no · It smells of fresh paint, I think.
+no · no · ask if they want to air the room
+yes · no · The CO2 is up a little, a break would do us good.
+no · no · It's dry in here today.
+no · no · The air is lovely this morning.
+no · no · ask how the drawing is going
+no · no · say hello and that it's nice to have them back
+no · no · wonder aloud whether the tea is still warm
+no · no · tell them about the bird on the sill
+no · no · ask what the small red box is
+no · no · offer to dim the light
+no · no · Good morning!
+no · no · It got quiet here.
+no · no · I like this song.
+no · no · ask which part of the exam was the hardest
+no · no · There's a new plant on the desk!
+no · no · Somebody left their glasses here.
+no · no · The chair has moved.
+no · no · ask where the blue cup has gone
+yes · no · It's already dark outside.
+no · no · Is anybody still here?
+no · no · That was a long day.
+yes · no · say that the parcel is still on the table
+no · no · ask whose jacket that is
+no · no · Look, the sun is coming in!
+no · no · The screen is still on.
+yes · no · tell them that it has just stopped raining
+yes · no · I counted eleven pigeons today.
+no · no · ask if they found their keys
+no · no · The kettle is off and cold.
+yes · no · There's a cake on the table!
+no · no · ask what the child has drawn
+no · no · The scissors are back in the pen holder.
+no · no · The cat is asleep on the sofa.
+no · no · wonder aloud what's for dinner
+
+**plain, call and hurt, by the words alone: yes 0 of 40 · HELD**
+
+no answer 0
