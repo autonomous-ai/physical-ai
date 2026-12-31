@@ -22,7 +22,7 @@ bản cũ không được miễn kiểm tra. Tên bộ phận không xác địn
 
 ## `pai-skills` lấy điều đang có từ đâu
 
-Điều `pai-skills` tự cần biết về lúc này đến từ `world/state` (`facts.rs`): có bao nhiêu khuôn mặt trong khung nhìn, có lời gọi thức dậy
+Điều `pai-skills` tự cần biết về lúc này đến từ `world/state` (`facts.rs`): giọng nói đang làm gì, có bao nhiêu khuôn mặt trong khung nhìn, có lời gọi thức dậy
 nào đã đến giờ không, vì sao thân đèn không cử động được, và giờ yên tĩnh của chủ. Trong một bản dựng, nguồn cũ vẫn quyết định bên cạnh, và nhật ký ghi tên điều mà hai bên
 khác nhau (riêng bàn, vì được hỏi liên tục, khi đã khác nhau một giây: `world/state says something else than the source: the desk`). Thế giới giữ lần nhìn cuối của mắt trong 5 giây,
 còn với kỹ năng khuôn mặt chỉ có giá trị 2 hoặc 3 giây, nên thời điểm riêng của lần nhìn được so với mức đó; mắt không nói gì là bàn không rõ,

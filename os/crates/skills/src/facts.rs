@@ -7,7 +7,7 @@
 //! What must hold also while `pai-world` hangs isn't here: a stop, a hand on the body, and what is shut or muted, where "not known" counts as private.
 use crate::clock;
 use pai_bus::Bus;
-use pai_msgs::{Level, WorldState, WorldView};
+use pai_msgs::{Level, Step, VoiceState, WorldState, WorldView};
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
@@ -18,12 +18,17 @@ pub fn world(bus: &Bus) -> Option<WorldView> {
     (u128::from(age_ms) <= WorldState::LASTS.as_millis()).then(|| told.parse().ok())?
 }
 
-/// How many faces the eyes saw within `lasts_ms` before `now_us`, and none where they said nothing: an unknown desk is no empty one, though `people_in_view` is 0 for
+/// How many faces the eyes saw less than `lasts_us` before `now_us`, and none where they said nothing: an unknown desk is no empty one, though `people_in_view` is 0 for
 /// both. The world keeps their last look for longer than a skill does.
-pub fn faces(world: &WorldView, now_us: u64, lasts_ms: u64) -> Option<usize> {
+pub fn faces(world: &WorldView, now_us: u64, lasts_us: u64) -> Option<usize> {
     let look = world.signals.as_ref()?.faces.as_ref()?;
-    let is_good = now_us.saturating_sub(look.at_us) < lasts_ms * 1_000;
+    let is_good = now_us.saturating_sub(look.at_us) < lasts_us;
     is_good.then_some(look.it.faces.faces.len())
+}
+
+/// What the voice is at, whole and with when it said so, and none where it says nothing: that is another thing than resting.
+pub fn voice(world: &WorldView) -> Option<&Step<VoiceState>> {
+    world.signals.as_ref()?.steps.voice.last()
 }
 
 /// Whether a wake-up call that somebody set is due.
@@ -103,10 +108,10 @@ mod tests {
     /// The eyes see nobody, or say nothing: both are 0 `people_in_view`, and only the first is an empty desk.
     #[test]
     fn an_unknown_desk_is_no_empty_one() {
-        assert_eq!(faces(&view(json!({})), 5, 2_000), None);
+        assert_eq!(faces(&view(json!({})), 5, 2_000_000), None);
         let nobody = view(json!({"faces": {"at_us": 5, "faces": []}}));
-        assert_eq!(faces(&nobody, 2_000_004, 2_000), Some(0));
-        assert_eq!(faces(&nobody, 2_000_005, 2_000), None);
+        assert_eq!(faces(&nobody, 2_000_004, 2_000_000), Some(0));
+        assert_eq!(faces(&nobody, 2_000_005, 2_000_000), None);
     }
 
     /// `pai-world` itself is told of the body, and the skill gives the same reason as from `robot/health`.
@@ -132,6 +137,44 @@ mod tests {
             assert_eq!(told, crate::body_down(Some(&health), None));
             assert_eq!(told.is_some(), down, "{told:?}");
         }
+    }
+
+    /// The voice says it on the bus and `pai-world` reads it: it is what it says, speaking also while it holds the rest of a line, and nothing once it is silent for 3 s.
+    #[test]
+    fn the_voice_is_at_what_it_says() {
+        use pai_msgs::Voice;
+        use pai_world::read::{Clock, Counts, Input, feed};
+        let dir = tempfile::tempdir_in("/tmp").unwrap();
+        let bus = Bus::new(dir.path()).unwrap();
+        let mut says = bus
+            .publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), "voice")
+            .unwrap();
+        let (mut world, mut counts) = (pai_world::World::new(), Counts::default());
+        let at = |view: &WorldView| voice(view).map(|step| step.it.with_what_it_holds());
+        assert_eq!(at(&world.view(5, false)), None);
+        for (n, (state, holds, is)) in (1..).zip([
+            (Voice::Resting, false, Voice::Resting),
+            (Voice::Listening, false, Voice::Listening),
+            (Voice::Speaking, false, Voice::Speaking),
+            (Voice::Listening, true, Voice::Speaking),
+            (Voice::Thinking, false, Voice::Thinking),
+        ]) {
+            let now_us = n * 1_000_000;
+            let state = VoiceState {
+                holds,
+                ..VoiceState::of(state)
+            };
+            says.publish_json(now_us, &state).unwrap();
+            let message = bus.latest(VoiceState::TOPIC).unwrap().unwrap();
+            let now_unix_ms = message.header.at_unix_ms;
+            let clock = Clock {
+                now_us,
+                now_unix_ms,
+            };
+            feed(&mut world, Input::VoiceState, &message, clock, &mut counts);
+            assert_eq!(at(&world.view(now_us, false)), Some(is));
+        }
+        assert_eq!(at(&world.view(5_000_000 + 3_000_001, false)), None);
     }
 
     #[test]
