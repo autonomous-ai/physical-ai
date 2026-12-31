@@ -216,6 +216,15 @@ mod tests {
         assert!(both(took("")).eq([true, false]));
         let nothing = took("").held(|_| None, || None);
         assert_eq!(nothing, [("today", false), ("who speaks", true)]);
+        // Whoever may have set the lamp up isn't nobody, though nothing else is known of them: with no part they'd be refused as its owner.
+        let mut new_owner = had("- 08:00 rain", "");
+        new_owner.person.as_mut().unwrap().may_have_set_up = true;
+        let new_owner = Took::of(Some(ANA), &new_owner).unwrap();
+        let without = new_owner.held(
+            |name| told(name).filter(|_| name == WorldToday::PART),
+            || None,
+        );
+        assert_eq!(without, [("today", true), ("who speaks", false)]);
         // Memory didn't answer.
         assert!(Took::of(None, &Remembered::default()).is_none());
     }
