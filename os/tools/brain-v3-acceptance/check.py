@@ -2047,7 +2047,17 @@ def page_lines(path):
 
 
 def scene_thought_pale(messages, report, args, requests):
-    """The picker is scripted. At the dimmest setting its silent droop comes with steady white."""
+    """A part fails: whether it feels ill is asked once that is so and not before, and not again while the same part is broken. The picker is scripted. At the
+    dimmest setting its silent droop comes with steady white."""
+    failed = [m for m in on(messages, "world/state") if (m.payload.get("self") or {}).get("condition") == "failed"]
+    if not need(report, failed, "a-part-failed", "`world/state` says that a part has failed"):
+        return
+    asked = [request_us(r) for r in args.thought_requests or [] if any("- not-feeling-well: " in text for text in texts(r))]
+    done = [m.at_us for m in on(messages, "skills/events")
+            if m.payload.get("skill") == "not-feeling-well" and m.payload.get("stage") == "done"]
+    report.check(asked and min(asked) >= failed[0].at_us, "asked-once-it-failed", f"{len(asked)} question(s) had it on offer")
+    report.check(done and not [at for at in asked if at > done[0] + 1e6], "told-until-it-clears",
+                 "asked about it again" if done else "it wasn't done")
     stages = [m.payload.get("stage") for m in on(messages, "skills/events")
               if m.payload.get("skill") == "not-feeling-well"]
     report.check(stages == ["answered", "done"], "one-skill", f"stages {stages}")
