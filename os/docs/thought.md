@@ -290,7 +290,7 @@ thought of the clock's. With the same before it, what it chose last still stands
   four people in 19 minutes (29 December, #13122), so nothing says which time is the first. The head looks up at them by itself (`pai-attention`), unless the thinking has it look at a thing just then.
 - **New is** what somebody or something did: who came, left, touched it or spoke to it, a sudden sound, the air, the
   slide, a mute, a part of it that fails, work that has ended, and of what people say to each other only that the room gets busy or
-  quiet. Beside that what its second look finds new where it looked before (a thing that came, is gone or changed, and until the room is `busy` who came into the picture or went; never how somebody sits now), the room as it first sees it standing after its eyes were shut, what it looked up, a routine as it falls due, and a
+  quiet. Beside that what its second look finds new where it looked before (a thing that came, is gone or changed, whoever sits down at its own desk, and until the room is `busy` who else came into the picture or went; never how somebody sits now), the room as it first sees it standing after its eyes were shut, what it looked up, a routine as it falls due, and a
   voice where nobody is, once `call/verdict` says that somebody spoke (not `nobody`, not the lamp's `own`), until the room is `busy`: that nobody is there says only that nobody is at the lamp. **Never what it did itself**, nor a face that came or went by its number alone.
 - **A line said with a face turned to it is no news by that.** Its verdict says what it was (`call/verdict`): one for the lamp is new by its call, one for
   somebody else is none, and one of which nobody could tell whom it was for is new. Two people at a desk talk past the lamp: of 61 such lines in two
@@ -878,7 +878,7 @@ the day.
   its age (`describe-again.md`). It never gets its old words: a mistake in them would be read as seen.
 - **The two pictures lie on each other** (`both.rs`, 31 December): both are cut to what both show, to the point, before they are asked of. The lamp breathes with its arm, and by 2 % of the width the model found something in 9 of 20
   pairs of an empty office, by 5 % in 17, unshifted in 1. Laid by how many points fit, at the step in light that most of them share, and not by how much they differ: summed up, whoever moved close by drew the picture after them. Every way is tried that lies at most two points of 160 from where the joints say that the head has gone, and what the shoulder and the elbow have carried it besides: somebody who fills the picture and moves drew the fit after them, and what stood behind them lay crookedly. Without the body's word it is what fits best. What is lost is the rim that one alone shows; what the thinking is shown is whole. Two that lie on each other already, or can't be read, go as they are.
-- **What is read of the answer:** its `changed:`, `thing:`, `who:`, `doing:` and `seen:` lines alone. On `changed: no` nothing is
+- **What is read of the answer:** its `changed:`, `thing:`, `who:`, `doing:`, `seen:` and `near:` lines alone. On `changed: no` nothing is
   written but until when the scene was seen the same.
 - **The same place** is one that the lamp's own move between the two (`Glimpse::pose`) shifted by at most 5 % of the
   picture's width and height, by the turn of the camera's aim or by any one joint alone (`Pose::moved`,
@@ -908,8 +908,8 @@ the day.
   | *the lamp until 30 December* | *682 and 435* | | |
 
   By the replay alone: a look with an older picture counts as one that finds, `unlike` isn't in the first row, and the second still has the old waiting for a still picture in it (the PM on #13270, 8225580705). One way more, not measured yet: the people in the older picture blanked out (#13196, 8224738839).
-- **Of what kind it is** the model says in fields of their own (30 December, the PM on #13196): `thing:` how (`new`, `gone`, `moved`, `changed`) and which, or no; `who:` `came` or `left` and who, or no; `doing:` what they do now. A `thing:` or `who:` that begins in no such way is none. On the lamp a mere yes stood for no thing at all in 15 of 22, and a name has to be found. All is told as before. What is a reason to ask the
-  thinking what it wants to do (`Fresh::saw`): a thing, always; who came or went, until the room is `busy`, and a thing that changed with them is no reason of its own, as whoever
+- **Of what kind it is** the model says in fields of their own (30 December, the PM on #13196): `thing:` how (`new`, `gone`, `moved`, `changed`) and which, or no; `who:` `came` or `left` and who, or no; `doing:` what they do now; `near:` whether somebody is at its own desk, if only by an arm. A `thing:` or `who:` that begins in no such way is none. On the lamp a mere yes stood for no thing at all in 15 of 22, and a name has to be found. All is told as before. What is a reason to ask the
+  thinking what it wants to do (`Fresh::saw`): a thing, always; **whoever has sat down at its own desk, where nobody was, always** (`Describer::sits_down`: somebody sat down beside it in an office and it saw an arm at the keys, and did nothing for 27 s, 31 December): once it is sure, whichever look that is, and whether that look calls them come or not. The second had them down as sitting at the desk, and nobody as having come; else who came or went, until the room is `busy`, and a thing that changed with them is no reason of its own, as whoever
   goes lays something bare; how somebody sits, never. In an
   office on 28 December 53 of 66 differences an hour were about somebody. In 18 an hour they only sat otherwise and nothing else was new, and in 31
   somebody came or went, in a busy room each time (#13080). Of somebody who comes in at the far end of a quiet room, or with their back to it,
@@ -919,6 +919,7 @@ the day.
   overlooks in 3 of 18:** then it isn't told of either.
 - **What it can't tell:** whether a thing is gone or only behind a hand. Asked for it as `covered`, for whether it was sure and for whether it was news (30 December, 175 looks), it called 1 of 15 hidden things covered,
   wasn't sure of 6 of 12 people who came or left, and called what was gone no news in 20 of 27. So none of it is asked.
+- **Whether somebody is at its own desk goes back to the world** (contract 0.580, `near` in `mind/state`, `Describer::near`), as the eyes know nobody by an arm: once a sense bears it out or a second picture has shown it too, and as of each later picture that shows nothing else. What is different on a desk where somebody sits, if only by an arm, didn't move by itself, and is a reason as where a sense has them. Nothing is asked for it: it is one short line in the look there is.
 - **What the stream is told of it:** the words of `thing:`, `who:` and `doing:`, what is different there, once, among what happened since
   the last moment, at the time its picture was taken and with how long before it had last looked there, also where that
   look found nothing new. A step's own older picture is of the same place as its newest too, or there is none. It is the lamp's own look: a thing or somebody that is new or gone
