@@ -140,6 +140,11 @@ impl Reader {
         self.held.told(name, monotonic_us())
     }
 
+    /// Whether there is a part `name` now, here or still to come; none while nobody says how the world stands.
+    pub fn names(&self, name: &str) -> Option<bool> {
+        self.held.names(name, monotonic_us())
+    }
+
     /// Why the last part that was missed isn't here.
     pub fn unanswered(&self) -> Option<&str> {
         self.unanswered.as_deref()
