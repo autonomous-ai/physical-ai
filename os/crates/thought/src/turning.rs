@@ -5,11 +5,10 @@
 //! camera's aim turns: two pictures in a row within a slow turn look alike, and by them the wait was over on the way in 20 to 51 of 100.
 use crate::describe::{SAME_PLACE, same_place};
 use crate::stream::{Frame, View};
-use pai_bus::{Bus, Header, Subscriber, Writer};
+use pai_bus::{Bus, Subscriber, Writer};
 use pai_msgs::body_command::{GAZE_TOPIC, GAZE_TYPE};
-use pai_msgs::head_settle::{ASKED_RADIANS, Head, Pose, SETTLE_AT_MOST_US, head_by};
-use pai_msgs::{JointState, Place};
-use std::collections::VecDeque;
+use pai_msgs::head_settle::{Pose, SETTLE_AT_MOST_US};
+use pai_msgs::{Moving, Place};
 
 /// Who sends the head to what the stream attends to. The bridge writes the same topic, for a computer's aims.
 pub const SENDERS: &[Writer] = &[Writer::new("pai-attention.service", "pai")];
@@ -28,55 +27,16 @@ pub fn sent(bus: &Bus, name: &str) -> std::io::Result<Subscriber> {
     bus.subscribe_typed(GAZE_TOPIC, name, GAZE_TYPE)
 }
 
-/// When a message was said, on the clock of `now_us`, which reads `wall_ms` by the wall. `at_us` tells it only where the header names the clock:
-/// `pai-body` counts from its own start, and held against the time of a picture that was always long ago, so on a lamp nothing would ever have
-/// waited (Bus on #13165). In a scene (`other`) a message that names none is the real body's, whose hours aren't the scene's.
-pub fn said_at_us(header: &Header, now_us: u64, wall_ms: Option<u64>, other: bool) -> Option<u64> {
-    match header.clock {
-        Some(_) => Some(header.at_us),
-        None if other => None,
-        None => {
-            let ago_ms = wall_ms?.saturating_sub(header.at_unix_ms);
-            Some(now_us.saturating_sub(ago_ms * 1_000))
-        }
-    }
-}
-
-/// What the body says of the camera's aim (`body/joint_states`).
+/// The moves of its body that somebody in the room sees, one after the other, by the world's word of its arm (`signals.now.arm`). It doesn't matter who moved it,
+/// nor whether an act was behind it. How it breathes is none.
 #[derive(Default)]
-pub struct Aim {
-    stands: Option<Option<u64>>,
-    good_until_us: u64,
+pub struct ArmMoves {
+    /// The world that said it, for one begun anew counts "since when" anew.
+    world: String,
+    last: Option<Moving>,
 }
 
-impl Aim {
-    /// Said at `at_us`, and good for `good_us`.
-    pub fn told(&mut self, at_us: u64, good_us: u64, joints: &JointState) {
-        let since = self.stands(at_us).flatten().unwrap_or(at_us);
-        self.stands = match head_by(joints, true) {
-            Head::Moving => Some(None),
-            Head::Stopped(_) => Some(Some(since)),
-            Head::Still(_) | Head::Absent => None,
-        };
-        self.good_until_us = at_us + good_us;
-    }
-
-    /// Since when it stands, or that it turns; none where the body hasn't said so lately.
-    pub fn stands(&self, now_us: u64) -> Option<Option<u64>> {
-        self.stands.filter(|_| now_us <= self.good_until_us)
-    }
-}
-
-/// Whether its body moves so that somebody in the room sees it, by what it says of all its joints (`body/joint_states`): one of them stands
-/// elsewhere than within the last second, by as much as makes a move of the head ([`ASKED_RADIANS`], some six degrees). How it breathes is under that. It
-/// doesn't matter who moved it, nor whether an act was behind it.
-#[derive(Default)]
-pub struct Moves {
-    second: VecDeque<(u64, Vec<f64>)>,
-    moves: bool,
-}
-
-/// What the body's newest word says of it.
+/// What the newest word says of it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Moved {
     Begins,
@@ -84,28 +44,30 @@ pub enum Moved {
     Stands,
 }
 
-impl Moves {
-    /// Whether it moved by its last word.
-    pub fn moving(&self) -> bool {
-        self.moves
-    }
-
-    /// Said at `at_us`.
-    pub fn told(&mut self, at_us: u64, joints: &JointState) -> Moved {
-        const SECOND_US: u64 = 1_000_000;
-        self.second.retain(|(was_us, was)| {
-            at_us.saturating_sub(*was_us) <= SECOND_US && was.len() == joints.position.len()
-        });
-        let elsewhere = |(_, was): &(u64, Vec<f64>)| {
-            let mut each = was.iter().zip(&joints.position);
-            each.any(|(was, is)| (is - was).abs() >= ASKED_RADIANS)
+impl ArmMoves {
+    /// `arm` as the world `boot` had it at `made_us`: what is new of it, and when that was.
+    pub fn told(&mut self, boot: &str, made_us: u64, arm: Option<Moving>) -> Vec<(u64, Moved)> {
+        let same_world = self.world == boot;
+        if !same_world {
+            boot.clone_into(&mut self.world);
+        }
+        let was = std::mem::replace(&mut self.last, arm).filter(|_| same_world);
+        let Some(arm) = arm else {
+            return Vec::new();
         };
-        let moves = self.second.iter().any(elsewhere);
-        self.second.push_back((at_us, joints.position.clone()));
-        match (std::mem::replace(&mut self.moves, moves), moves) {
-            (false, true) => Moved::Begins,
-            (true, true) => Moved::GoesOn,
-            (_, false) => Moved::Stands,
+        let another = was.is_some_and(|was| was.since_us != arm.since_us);
+        match (was.map(|was| was.moves), arm.moves) {
+            // As far as anybody saw it was under way already.
+            (None, true) => vec![(made_us, Moved::GoesOn)],
+            (Some(was), true) if !was || another => {
+                vec![(arm.since_us, Moved::Begins), (made_us, Moved::GoesOn)]
+            }
+            (_, true) => vec![(made_us, Moved::GoesOn)],
+            // It ended as it came to stand.
+            (Some(true), false) => vec![(arm.since_us, Moved::GoesOn)],
+            // It moved and stood again between two looks.
+            (Some(false), false) if another => vec![(arm.since_us, Moved::Begins)],
+            (_, false) => vec![(made_us, Moved::Stands)],
         }
     }
 }

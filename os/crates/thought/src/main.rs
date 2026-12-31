@@ -6,22 +6,20 @@ use pai_bus::{Bus, Message, Publisher, Subscriber};
 use pai_ipc::day_record::DayRecord;
 use pai_mind::model::{ChatModel, Model, Unset};
 use pai_mind::{door, route};
-use pai_msgs::JointState;
 use pai_msgs::memory_moment;
 use pai_msgs::{
     ActProgress, ActRequest, ActSort, ActStatus, Actor, HearingLine, LookAt, LookFound,
-    MemoryPages, MindDecision, Missed, Online, ReadAgain, RobotOutcome, SetupCharacter,
-    SkillsChanged, TaskSignIn, TasksRequest, ThoughtStep, Untaken, Went, WorldEvent,
-    WorldEventKind, WorldState,
+    MemoryPages, MindDecision, Missed, ReadAgain, RobotOutcome, SetupCharacter, SkillsChanged,
+    TaskSignIn, TasksRequest, ThoughtStep, Untaken, Went, WorldEvent, WorldEventKind, WorldState,
 };
 use pai_thought::describe::{Describer, Ended};
 use pai_thought::face::Faces;
 use pai_thought::moment::{self, Moments};
+use pai_thought::now_by;
 use pai_thought::seen::SeenDay;
 use pai_thought::stream::{self, DEFAULT_OPENING, Fresh, Out, Stream, View, cause_name};
 use pai_thought::thinking::{Known, Thinking};
 use pai_thought::told::Told as FromList;
-use pai_thought::turning::said_at_us;
 use serde_json::Value;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -919,29 +917,16 @@ fn on_a_call(bus: &Bus) -> bool {
     })
 }
 
-/// The view from the newest world state and the online word. `made` is which `pai-world` said that state, and when.
-fn view(
-    bus: &Bus,
-    known: &mut Known,
-    made: &mut Option<(String, u64)>,
-) -> (View, Option<pai_msgs::ActNow>) {
+/// The view from the newest world state. `made` is which `pai-world` said that state, and when.
+fn view(bus: &Bus, known: &mut Known, made: &mut Option<(String, u64)>) -> View {
     let world = (bus.latest(WorldState::TOPIC).ok().flatten()).filter(|world| !world.expired);
     *made = (world.as_ref()).map(|world| (world.header.boot.clone(), world.header.at_us));
     let world = world.and_then(|world| world.json().ok());
-    let online = bus
-        .latest(Online::TOPIC)
-        .ok()
-        .flatten()
-        .and_then(|message| message.parse::<Online>().ok())
-        .and_then(|online| online.online);
+    let now = world.as_ref().unwrap_or(&Value::Null);
+    let online = now_by::online(now);
     (known.online, known.world) = (online, world.is_some());
     let mut view = stream::view(world.as_ref(), online);
-    let act = (bus.latest(pai_msgs::ActNow::TOPIC).ok().flatten())
-        .filter(|act| !act.expired)
-        .and_then(|act| Some((act.header.at_us, act.parse::<pai_msgs::ActNow>().ok()?)));
-    let act = act.filter(|(_, act)| act.check().is_ok());
-    let acts = act.as_ref().map(|(_, act)| act.clone());
-    if let Some((at_us, mut act)) = act {
+    if let Some((at_us, mut act)) = now_by::acts(now) {
         let voice = act.voice.now.iter().chain(&act.voice.waiting);
         view.voice = Some((at_us, voice.map(|held| held.id.clone()).collect()));
         let head = act.head.now.iter().chain(&act.head.waiting);
@@ -952,8 +937,9 @@ fn view(
         view.now.chosen(&act);
         view.now.waits(&act);
     }
+    view.stands = now_by::stands(&view.world);
     view.works = pai_thought::told::works(&view.world);
-    (view, acts)
+    view
 }
 
 /// What the thinking before this one had been told of the world's list, by the last that it said.
@@ -1223,10 +1209,6 @@ fn run(args: Args) -> Result<(), String> {
     // Where the head is sent, so that the thought behind a look has seen what is there (contract 0.558).
     let mut sent = pai_thought::turning::sent(&bus, SOURCE)
         .map_err(|error| format!("{}: {error}", pai_msgs::body_command::GAZE_TOPIC))?;
-    // Whether that turn is over. Each word of it in turn and not the newest kept: a scene has two bodies on two clocks (Bus on #13165).
-    let mut joints = subscribe(JointState::TOPIC, JointState::TYPE)?;
-    let mut aim = pai_thought::turning::Aim::default();
-    let mut moves = pai_thought::turning::Moves::default();
     let mut out = bus
         .publisher_declared(ThoughtStep::TOPIC, &ThoughtStep::declaration(), SOURCE)
         .map_err(|error| format!("{}: {error}", ThoughtStep::TOPIC))?;
@@ -1360,10 +1342,11 @@ fn run(args: Args) -> Result<(), String> {
         // The skills a step asked for that reached nobody: told as any other ask that never began.
         let mut not_sent: Vec<stream::Did> = Vec::new();
         let mut skill_ends = SkillEnds::default();
+        let mut arm_moves = pai_thought::turning::ArmMoves::default();
         let mut from_world = pai_thought::told::FromTheWorld::from(told_before(&bus));
         let own = format!("{run}-");
-        let (mut parts_held, mut parts_at_us) = (pai_thought::now_beside::NowBeside::default(), 0_u64);
-        let (mut now_beside, mut sent_for) = (pai_thought::now_beside::NowBeside::default(), None::<u32>);
+        let (mut parts_held, mut parts_at_us) = (pai_thought::now_by::NowBeside::default(), 0_u64);
+        let (mut now_beside, mut sent_for) = (pai_thought::now_by::NowBeside::default(), None::<u32>);
         while !stop.load(Ordering::Relaxed) {
             tokio::time::sleep(TICK).await;
             well.turn();
@@ -1682,7 +1665,7 @@ fn run(args: Args) -> Result<(), String> {
                 ));
             }
             let was_made = made.clone();
-            let (mut view, acts_now) = view(&bus, &mut known, &mut made);
+            let mut view = view(&bus, &mut known, &mut made);
             // A `pai-world` that has begun anew is told what it can't have heard of its looks' finds (contract 0.606).
             if let Some((boot, made_us)) = made.as_ref().filter(|_| made != was_made) {
                 let forgot_us = || view.world["happened"]["forgot_us"].as_u64();
@@ -1738,41 +1721,19 @@ fn run(args: Args) -> Result<(), String> {
                     }
                 }
             }
-            // Both clocks read once a look, so that a step of the wall clock lasts one look.
-            let (read_us, wall_ms) = (pai_mind::clock::now_us(), pai_mind::clock::wall_ms());
-            let other = pai_mind::clock::other();
-            for message in take(&mut joints) {
-                if let Ok(said) = message.parse::<JointState>()
-                    && said.check().is_ok()
-                    && let Some(at_us) = said_at_us(&message.header, read_us, wall_ms, other)
-                {
-                    let good_us = message.header.expires_ms.map_or(0, |ms| ms * 1_000);
-                    aim.told(at_us, good_us, &said);
-                    fresh.body_says(at_us, moves.told(at_us, &said));
+            if let Some((boot, made_us)) = &made {
+                let arm = now_by::arm(&view.world);
+                for (at_us, moved) in arm_moves.told(boot, *made_us, arm) {
+                    fresh.body_says(at_us, moved);
                 }
             }
-            view.stands = aim.stands(read_us);
-            // The same by the world, held against it for one train (`now_beside.rs`).
+            // Where the head was sent, by the world, held against its own topic for one train more (`now_by.rs`).
             if !view.world.is_null() {
-                use pai_thought::now_beside::{self as now_by, held};
-                let world = &view.world;
-                let turns = |stands: Option<Option<u64>>| serde_json::json!(stands.map(|since| since.is_none()));
-                let hold = |hold: Option<pai_msgs::ActHolds>| serde_json::to_value(hold).unwrap_or_default();
-                let waits = stream.awaiting_skills().next().is_some();
-                let tasks = (waits.then(|| pai_ipc::act_ends::held(&bus, "tasks").ok().flatten())).flatten();
-                for (fact, topic, by_world) in [
-                    ("online", known.online.into(), now_by::online(world).into()),
-                    ("acts", held(acts_now.as_ref()), held(now_by::acts(world).map(|(_, acts)| acts).as_ref())),
-                    ("head moves", turns(view.stands), turns(now_by::stands(world))),
-                    ("arm moves", serde_json::json!(view.stands.is_some() && moves.moving()), serde_json::json!(now_by::arm(world).is_some_and(|arm| arm.moves))),
-                    ("head sent for", sent_for.into(), now_by::sent(world).and_then(|sent| sent.look).into()),
-                    ("work's asks", hold(tasks), hold(now_by::tasks_hold(world).filter(|_| waits))),
-                ] {
-                    if let Some(other) = now_beside.holds(read_us, fact, &topic, &by_world) {
-                        eprintln!("pai-thought: {other}");
-                    }
+                let by_world = now_by::sent(&view.world).and_then(|sent| sent.look);
+                if let Some(other) = now_beside.holds(now, "head sent for", &sent_for.into(), &by_world.into()) {
+                    eprintln!("pai-thought: {other}");
                 }
-                if let Some(count) = now_beside.count(read_us) {
+                if let Some(count) = now_beside.count(now) {
                     eprintln!("pai-thought: {count}");
                 }
             }
