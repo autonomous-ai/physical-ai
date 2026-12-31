@@ -31,7 +31,7 @@ def run(keys, where, ask):
     page = (hurt.OS / "deploy/robots/lamp/thought/describe-again.md").read_text(encoding="utf-8").strip()
     out = collections.Counter()
     for kind, film, now in keys:
-        later = min(now + AGAIN_S, second.long_of(where[film]) - 0.1)
+        later = min(now + AGAIN_S, second.long_of(where[film]) - 0.3)
         try:
             what = second.says(ask(page, hurt.WORDS, tuple(sizes.picture(where[film], at, 320) for at in (now, later))))
         except (OSError, KeyError) as error:
