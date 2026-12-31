@@ -637,6 +637,22 @@ fn awake() -> View {
     }
 }
 
+/// The same without a talk: then its head may go to a thing ([`View::has_its_head`]).
+fn turned_to_it() -> View {
+    View {
+        faced: true,
+        ..awake()
+    }
+}
+
+/// The same with a hand on it: it is asked what it wants to do, and there is no talk.
+fn a_hand_on_it() -> View {
+    View {
+        world: json!({"signals": {"head": {"hand": true}}}),
+        ..turned_to_it()
+    }
+}
+
 /// The same with somebody turned to it: it is asked at every step what it wants to do ([`crate::weigh`]).
 fn beside() -> View {
     View {
@@ -3461,7 +3477,7 @@ async fn where_a_thing_is_comes_from_a_question_of_its_own_at_every_step() {
             ..Fresh::default()
         };
         for later in [0, 300_000, 600_000] {
-            stream.poll(now_us + later, &beside(), std::mem::take(&mut fresh));
+            stream.poll(now_us + later, &a_hand_on_it(), std::mem::take(&mut fresh));
             let_pass(20).await;
             let Some(on) = stream.attends() else { continue };
             on.check().unwrap();
@@ -3589,7 +3605,7 @@ async fn a_thing_is_asked_for_only_where_it_may_be_seen() {
                 world: world.clone(),
                 nobody_here: *world == empty,
                 people: world["people"].as_array().map_or(0, |all| all.len() as u8),
-                ..beside()
+                ..turned_to_it()
             };
             let mut fresh = Fresh {
                 frames: vec![Frame {
@@ -3635,7 +3651,7 @@ async fn a_picture_of_who_left_while_it_was_asked_goes_nowhere() {
         let view = View {
             world: json!({"people": [{"face": {"n": face}}]}),
             people: 1,
-            ..beside()
+            ..turned_to_it()
         };
         let fresh = Fresh {
             frames: vec![Frame {
