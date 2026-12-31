@@ -1,0 +1,9 @@
+| right of 20 | ago | minute | second |
+|---|---|---|---|
+| `fresh` | 16 | 17 | 14 |
+| `quick` | 17 | 14 | 18 |
+| `long` | 20 | 16 | 15 |
+| `hour` | 17 | 16 | 15 |
+| `plain` | 19 | 20 | 20 |
+`minute`: right of the eighty 63, `ago` 70 · lost 9 [(10, 'fresh'), (18, 'fresh'), (22, 'quick'), (27, 'quick'), (42, 'long'), (45, 'long'), (59, 'long'), (65, 'hour'), (72, 'hour')] · unread 0 of 300 · **MISSED**
+`second`: right of the eighty 62, `ago` 70 · lost 11 [(6, 'fresh'), (10, 'fresh'), (37, 'quick'), (40, 'long'), (42, 'long'), (44, 'long'), (59, 'long'), (60, 'hour'), (61, 'hour'), (62, 'hour'), (69, 'hour')] · unread 0 of 300 · **MISSED**

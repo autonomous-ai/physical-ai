@@ -1,0 +1,10 @@
+| moments | way | asked | that act | any act, look or move | talks | broken |
+|---|---|---:|---:|---:|---:|---:|
+| again | `was` | 120 | 36 | 54 | 25 | 0 |
+| again | `why` | 120 | 51 | 63 | 16 | 0 |
+| fresh | `was` | 120 | 35 | 63 | 34 | 1 |
+| fresh | `why` | 120 | 20 | 64 | 29 | 1 |
+
+- 1. the same again at most half as often: MISSED
+- 2. what's new goes on: HELD
+- 3. no more talk, no more broken records: HELD
