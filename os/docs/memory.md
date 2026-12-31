@@ -2126,7 +2126,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   face at the lamp, not who spoke, so anyone in the room could say the
   yes. With `PAI_EYES_SPEAKING=on` in the voice's unit as well as the
   eyes' (the product's units pin both, #3038; and the bus and the eyes on the bus), the voice reads the eyes'
-  faces on its own thread ([`speaking_faces`](../crates/voice/src/speaking_faces.rs),
+  faces on its own thread ([`speaking_faces`](https://github.com/autonomous-ai/physical-ai/blob/8564cf9a9630d4e0c784040fa2010322a0a3e9bc/os/crates/voice/src/speaking_faces.rs),
   as `PAI_SECOND_SPEAKING_FACE` does). The yes runs the call only when,
   over the yes line's own sound, from its start to its end, the held
   person's face (the id the eyes give with their name, `{"known":true}`) is

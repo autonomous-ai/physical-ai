@@ -512,7 +512,7 @@ use the provider's supported `parameters` subset; runtime checks enforce byte
 and shape limits omitted from those declarations. List replies are bounded
 pages with complete text and an explicit next cursor. The model never supplies
 store revisions, acknowledgement tokens or Unix-clock arithmetic. See
-[Schedule](schedule.md#proposed-model-tools).
+[Schedule](schedule.md#model-tools).
 
 Only an actual durable mutation receipt is success. An unavailable service or
 proven refusal means the lamp cannot set it just now. A sent request with a
