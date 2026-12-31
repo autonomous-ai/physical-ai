@@ -1,0 +1,140 @@
+The PM's films through the looking and thinking on a Mac, 31 December, 7:31. film_algo.py over 9c567b6996's pages, our Qwen; eyes, ears and head not in it.
+
+######## --words one-by-one-person-detection
+one-by-one-person-detection.mp4 · 139 s · 3 pictures a second
+   0.0 s | THOUGHT   | (a new place) -> 1.2 s behind it: act: stand · look: desk · note: today: first look at this place today; a small white round table and wooden floor.
+   1.3 s | saw       | a small round white table with a silver metal cross-base stands on a polished wooden floor against a white wall; to the left is a black-framed flat screen mounted on the wall, and to the right is a light gray vertical column or do
+  11.3 s | look      | FOUND new, somebody standing in front of the table + somebody has come: somebody
+  11.3 s | THOUGHT   | (a find) -> 1.4 s behind it: none
+  22.1 s | look      | FOUND somebody has gone, and is not here any more: somebody
+  22.1 s | THOUGHT   | (a find) -> 1.2 s behind it: none
+  32.1 s | look      | FOUND moved, the small round table is now behind the person standing in the room + somebody has come: somebody
+  32.1 s | THOUGHT   | (a find) -> 1.1 s behind it: act: happy_wiggle · light: brighter {"seconds": 10}
+  42.0 s | look      | nothing new
+  53.9 s | look      | FOUND somebody has gone, and is not here any more: the person in the dark jacket and cap; somebody has come: the person with long blonde hair
+  53.9 s | THOUGHT   | (a find) -> 1.0 s behind it: none
+  63.4 s | look      | FOUND moved, the small round table is now directly behind the person instead of to their right
+  63.4 s | THOUGHT   | (a find) -> 1.0 s behind it: none
+  72.5 s | look      | FOUND somebody has gone, and is not here any more: somebody
+  72.5 s | THOUGHT   | (a find) -> 1.4 s behind it: none
+  83.2 s | look      | FOUND new, a person standing in front of the small table + somebody has come: somebody
+  83.2 s | THOUGHT   | (a find) -> 1.1 s behind it: act: happy_wiggle · light: brighter {"seconds": 10} · talk: Who is that?
+  92.5 s | look      | FOUND somebody has gone, and is not here any more: the person in black clothes
+  92.5 s | THOUGHT   | (a find) -> 0.8 s behind it: none
+ 102.9 s | look      | FOUND new, a person standing in front of the table + somebody has come: somebody
+ 102.9 s | THOUGHT   | (a find) -> 1.2 s behind it: none
+ 112.3 s | look      | nothing new
+ 122.4 s | look      | FOUND somebody has gone, and is not here any more: the person with long dark hair
+ 122.4 s | THOUGHT   | (a find) -> 0.8 s behind it: none
+ 133.3 s | look      | FOUND somebody has come: somebody
+ 133.3 s | THOUGHT   | (a find) -> 1.6 s behind it: none
+-- 24 quick looks, 12 thoughts, 76891 + 4305 tokens
+
+######## --words face-demographics-walking-and-pause
+face-demographics-walking-and-pause.mp4 · 91 s · 3 pictures a second
+   0.0 s | THOUGHT   | (a new place) -> 1.6 s behind it: act: stand · look: left · note: today: first look of the day; I see a hallway with a door and a window.
+   1.3 s | saw       | An empty hallway or room corner with white walls and a light brown floor. There are two dark-framed rectangular windows or glass panels set into the walls, one on the left wall and one on the right wall. A single round ceiling lig
+  11.3 s | look      | FOUND somebody has come: somebody
+  11.3 s | THOUGHT   | (a find) -> 1.2 s behind it: act: happy_wiggle · light: brighter {"seconds": 10} · talk: Hello! · when they turn to me: Hello!
+  22.0 s | look      | FOUND somebody has gone, and is not here any more: the person with glasses and a blue shirt
+  22.0 s | THOUGHT   | (a find) -> 0.8 s behind it: none
+  31.0 s | look      | FOUND somebody has come: somebody in a light dress and somebody in a vest
+  31.0 s | THOUGHT   | (a find) -> 1.2 s behind it: none
+  41.3 s | look      | only: they walk forward towards the light, getting much closer
+  51.9 s | look      | FOUND somebody has gone, and is not here any more: a woman with dark hair and a man with glasses and a vest
+  51.9 s | THOUGHT   | (a find) -> 1.1 s behind it: none
+  61.3 s | look      | FOUND somebody has come: three people
+  61.3 s | THOUGHT   | (a find) -> 2.3 s behind it: act: happy_wiggle · light: brighter {"seconds": 15} · talk: Hello! Who are you all?
+  70.7 s | look      | FOUND somebody has gone, and is not here any more: three people
+  70.7 s | THOUGHT   | (a find) -> 0.9 s behind it: none
+  81.0 s | look      | FOUND somebody has come: somebody
+  81.0 s | THOUGHT   | (a find) -> 1.8 s behind it: act: happy_wiggle · light: brighter {"seconds": 15} · talk: Hello!
+-- 12 quick looks, 8 thoughts, 48584 + 2473 tokens
+
+######## --words people-detection
+people-detection.mp4 · 50 s · 3 pictures a second
+   0.0 s | THOUGHT   | (a new place) -> 1.0 s behind it: look: right · act: stand
+   1.0 s | saw       | The picture shows an empty room with a polished wooden floor and white walls, featuring a central pillar, a doorway on the far left, and two tall windows on the back wall, with no people or desk objects present.
+  11.0 s | look      | nothing new
+  21.3 s | look      | FOUND somebody has come: somebody
+  21.3 s | THOUGHT   | (a find) -> 1.4 s behind it: act: happy_wiggle · light: brighter {"seconds": 30} · when they turn to me: hello
+  31.3 s | look      | FOUND somebody has gone, and is not here any more: the person in the grey shirt and shorts; somebody has come: three people, one in a plaid shirt, one in a dark dress, and one in a white shirt with a hat
+  31.3 s | THOUGHT   | (a find) -> 1.7 s behind it: act: happy_wiggle · light: brighter {"seconds": 15} · talk: Where did the grey shirt go? · note: today: The person in the grey shirt left, and three new people arrived.
+  42.6 s | look      | FOUND somebody has gone, and is not here any more: three people
+  42.6 s | THOUGHT   | (a find) -> 0.9 s behind it: none
+-- 6 quick looks, 4 thoughts, 24136 + 1342 tokens
+
+######## --words classroom
+classroom.mp4 · 33 s · 3 pictures a second
+   0.0 s | THOUGHT   | (a new place) -> 0.8 s behind it: none
+   1.7 s | saw       | Four people are in a room with blue chairs and white tables, one person on the far left wearing a dark long-sleeved shirt sits at a table, another person behind them and to the right wears a dark top and sits at a table, a third p
+  11.3 s | look      | FOUND moved, the man in the dark t-shirt from the front right table to a standing position behind the table
+  11.3 s | THOUGHT   | (a find) -> 1.0 s behind it: none
+  21.8 s | look      | only: the person on the right went from standing to sitting with arms crossed
+  31.0 s | look      | nothing new
+-- 5 quick looks, 2 thoughts, 13150 + 962 tokens
+
+######## --words --face head-pose-face-detection-female
+head-pose-face-detection-female.mp4 · 135 s · 3 pictures a second
+   0.0 s | THOUGHT   | (a new place) -> 1.5 s behind it: act: happy_wiggle · light: brighter {"seconds": 10} · talk: Hello!
+   1.0 s | saw       | somebody with long dark hair is sitting facing the camera, wearing a sleeveless dark top, their face is neutral and they seem calm, they are in front of a plain light-colored wall, and on the desk there is nothing visible except t
+  11.0 s | look      | only: somebody tilts their head to the side, previously sitting upright
+  21.3 s | look      | only: they tilt their head slightly more to the side than before
+  31.3 s | look      | only: somebody straightened their head up, now looking forward instead of tilted
+  41.0 s | look      | only: somebody looks forward, before somebody looked to the side
+  50.7 s | look      | nothing new
+  61.0 s | look      | only: lowered head, was looking forward
+  71.0 s | look      | FOUND smiles, they
+  71.0 s | THOUGHT   | (a find) -> 1.1 s behind it: act: happy_wiggle · light: brighter {"seconds": 10} · talk: Hi!
+  83.3 s | look      | only: stopped smiling, now looking straight ahead with neutral expression
+  93.3 s | look      | only: somebody tilts their head back to look up, having looked forward before
+ 103.0 s | look      | only: somebody lowered their head, looking down instead of up
+ 113.0 s | look      | only: looks forward now, looked down before
+ 123.0 s | look      | FOUND smiles, the person
+ 123.0 s | THOUGHT   | (a find) -> 1.2 s behind it: none
+ 133.3 s | look      | only: somebody looks forward, before somebody looked forward
+-- 14 quick looks, 3 thoughts, 24890 + 1589 tokens
+
+######## --words --face head-pose-face-detection-male
+head-pose-face-detection-male.mp4 · 134 s · 3 pictures a second
+   0.0 s | THOUGHT   | (a new place) -> 1.2 s behind it: act: happy_wiggle · light: brighter {"seconds": 10} · talk: Hello!
+   1.3 s | saw       | somebody is standing facing forward against a plain light-colored wall, they have short dark brown hair with a slightly spiky top, light stubble on their face, and are wearing a dark blue crew-neck t-shirt, their expression is neu
+  11.7 s | look      | only: somebody tilts their head to the side, before they held their head upright
+  21.3 s | look      | only: they are looking at the camera, they were looking at the camera
+  31.0 s | look      | only: they straightened their head up to look forward, whereas before they had their head tilted to the side
+  45.3 s | look      | nothing new
+  57.3 s | look      | nothing new
+  67.7 s | look      | nothing new
+  77.7 s | look      | FOUND smiles, somebody
+  77.7 s | THOUGHT   | (a find) -> 1.3 s behind it: act: happy_wiggle · light: brighter {"seconds": 30} · talk: ask who is smiling so big
+  87.7 s | look      | only: they stopped smiling and now have a neutral expression
+  97.7 s | look      | only: somebody looks forward, before somebody looked forward
+ 108.0 s | look      | nothing new
+ 117.7 s | look      | only: they turned their head to the left, previously they were looking forward
+ 127.3 s | look      | only: turned head to the right, before was looking left
+-- 13 quick looks, 2 thoughts, 19032 + 1367 tokens
+
+one-by-one-person-detection | came 6: 5 s, came 23: 9 s, came 50: 4 s, came 75: 8 s, came 92: 11 s, came 124: 9 s, left 19: 3 s, left 44: 10 s, left 69: 4 s, left 86: 6 s, left 119: 3 s, left 135: film over
+face-demographics-walking-and-pause | came 4: 7 s, came 28: 3 s, came 56: 5 s, came 75: 6 s, left 19: 3 s, left 44: 8 s, left 69: 2 s, left 86: film over
+people-detection | came 1: MISSED, came 15: 6 s, came 28: 3 s, came 43: film over, left 7: MISSED, left 21: 10 s, left 34: 9 s, left 47: film over
+
+words: told 22 of 24 (and 4 too near the film's end); half within 6.2 s, nine in ten 9.9; 9.0 quick looks and 5.1 thoughts a minute
+== words: gone 8, of these greeted 0 · come 10, greeted or spoken to 5
+   gone | somebody has gone, and is not here any more: the person with glasses a | none
+   gone | somebody has gone, and is not here any more: a woman with dark hair an | none
+   gone | somebody has gone, and is not here any more: three people | none
+   gone | somebody has gone, and is not here any more: somebody | none
+   gone | somebody has gone, and is not here any more: somebody | none
+   gone | somebody has gone, and is not here any more: the person in black cloth | none
+   gone | somebody has gone, and is not here any more: the person with long dark | none
+   gone | somebody has gone, and is not here any more: three people | none
+   come | somebody has come: somebody | act: happy_wiggle · light: brighter {"seconds": 10} · talk: Hello! · when they turn to me: Hello!
+   come | somebody has come: somebody in a light dress and somebody in a vest | none
+   come | somebody has come: three people | act: happy_wiggle · light: brighter {"seconds": 15} · talk: Hello! Who are you all?
+   come | somebody has come: somebody | act: happy_wiggle · light: brighter {"seconds": 15} · talk: Hello!
+   come | new, somebody standing in front of the table + somebody has come: some | none
+   come | moved, the small round table is now behind the person standing in the  | act: happy_wiggle · light: brighter {"seconds": 10}
+   come | new, a person standing in front of the small table + somebody has come | act: happy_wiggle · light: brighter {"seconds": 10} · talk: Who is that?
+   come | new, a person standing in front of the table + somebody has come: some | none
+   come | somebody has come: somebody | none
+   come | somebody has come: somebody | act: happy_wiggle · light: brighter {"seconds": 30} · when they turn to me: hello
