@@ -229,6 +229,8 @@ riêng). Các phần ở lại trên đèn và không kỹ năng nào đọc ch�
   mục giữ nguyên như topic của chính cài đặt đó nói. Mục không có mặt nghĩa là chưa biết, còn mục có mặt mà rỗng nghĩa là đã được đặt là
   không có gì: gặp trường hợp đầu, bên đọc giữ cái đang có; gặp trường hợp sau thì nhận. Bài kiểm tra:
   `who_the_lamp_is_is_a_part_said_only_as_a_setting_changes`.
+- **`known/<id>`, `today` và `can`** (contract [0.609](../contract/0.609.md)): từng người mà bộ nhớ biết, trang của chính đèn về hôm nay cùng những
+  ngày trước, và mọi kỹ năng theo đúng lời tác giả của nó. Sau một lần quên, chúng chỉ được đưa ra khi bộ nhớ đã nói rằng chúng có từ sau lần quên đó.
 
 ## Chạy
 

@@ -144,7 +144,9 @@ pub use room::*;
 mod changed;
 pub use changed::*;
 mod people_topics;
+mod world_known;
 pub use people_topics::*;
+pub use world_known::*;
 /// What the lamp remembers, as the mind has it (`memory/today`, `memory/week`, a person's own).
 pub mod memory_told;
 pub use memory_told::{
