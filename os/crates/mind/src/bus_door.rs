@@ -782,7 +782,11 @@ impl BusSenses {
 
     /// What the lamp can do and how that stands, by the world (contract 0.609); from `pai-skills` itself while the world can't say.
     fn listed(&self) -> Listed {
-        if let Some(listed) = self.listed_by_the_world() {
+        let by_world = self.listed_by_the_world();
+        if let Some(parts) = &self.parts {
+            parts.taken("the skills", by_world.is_some());
+        }
+        if let Some(listed) = by_world {
             return listed;
         }
         let Ok(mut client) = self.skills.lock() else {
@@ -802,7 +806,7 @@ impl BusSenses {
 
     fn listed_by_the_world(&self) -> Option<Listed> {
         use pai_msgs::{SkillNow, WorldCan};
-        let can: WorldCan = self.parts.as_ref()?.told(WorldCan::PART)??;
+        let can: WorldCan = self.parts.as_ref()?.told(WorldCan::PART)?;
         let mut world = self.world()?;
         let now: std::collections::BTreeMap<String, SkillNow> =
             serde_json::from_value(world["signals"]["now"]["skills"].take()).ok()?;
@@ -1907,10 +1911,12 @@ impl Senses for BusSenses {
     /// By the world ([`crate::parts_had`]); from memory itself while that can't say, as of somebody first heard.
     fn remembered(&self, person: Option<&str>) -> Remembered {
         use pai_msgs::memory_page::{SERVICE, TYPE};
-        if let Some(had) =
-            (self.parts.as_ref()).and_then(|parts| Remembered::by_world(parts, person))
-        {
-            return had;
+        if let Some(parts) = &self.parts {
+            let had = Remembered::by_world(parts, person);
+            parts.taken("memory's pages", had.is_some());
+            if let Some(had) = had {
+                return had;
+            }
         }
         let told = lent(
             &self.told,
