@@ -2294,6 +2294,21 @@ async fn what_was_gathered_keeps_its_own_minute() {
     assert!(told("the red cup").starts_with("  - 05:00: "), "{day}");
     assert!(told("a pen").starts_with("  - 05:59: "), "{day}");
     assert!(told("t-1").starts_with("  - arrived"), "{day}");
+    // With somebody there it stands as ever, also what was told two minutes later.
+    let changed = Fresh {
+        own: vec!["the light changed".into()],
+        ..Fresh::default()
+    };
+    for (at_s, fresh) in [
+        (morning + 40, changed),
+        (morning + 160, arrives("t-3")),
+        (morning + 180, arrives("t-4")),
+    ] {
+        thoughts_in(&mut stream, &model, (at_s, 3), &at_six, false, fresh).await;
+    }
+    let day: String = stream.history().into_iter().map(|(told, _)| told).collect();
+    let light = day.lines().find(|line| line.contains("the light changed"));
+    assert!(light.unwrap().starts_with("  - the light"), "{day}");
 }
 
 /// Its own wish to look up again begins one with nobody there too, and what was gathered since neither puts it off nor is missing in it ("a living thing", the product owner on #13331, 31 December).
