@@ -99,7 +99,8 @@ def is_new(text):
 def script(answers):
     """The thinking's script."""
     # One to a question of an earlier play (`asked`) is for the same question of this one, which may come a little sooner.
-    due = lambda one: {"from_s": round(max(0, FILM_S + one["at"] - (SOONER_S if one.get("asked") else 0)), 2)}
+    # With `when` it's for a question alone that has these words in it, as "The older one was taken" of a second look at a danger.
+    due = lambda one: {"from_s": round(max(0, FILM_S + one["at"] - (SOONER_S if one.get("asked") else 0)), 2), **({"when": one["when"]} if one.get("when") else {})}
     looks = sorted((one for one in answers if one["by"] == "look"), key=lambda one: one["at"])
     news = [{"first": AGAIN, **due(one), "whole": True, "first_ms": took(one), "every_ms": 1, "say": one["text"]} for one in looks if is_new(one["text"])]
     # The first look at a place writes down all of it. Asked of anew it has the newest of these before it.
@@ -108,6 +109,8 @@ def script(answers):
     # A thought, or a word of whoever's face it is, at the first question behind it, once.
     others = [{"first": first, **due(one), "whole": True, "first_ms": took(one), "every_ms": 1, "say": one["text"]}
               for by, first in (("them", THEM), ("thought", STEP)) for one in sorted((one for one in answers if one["by"] == by), key=lambda one: one["at"])]
+    news.sort(key=lambda turn: "when" not in turn)
+    others.sort(key=lambda turn: "when" not in turn)
     return news + firsts + others + [
         {"first": AGAIN, "again": True, "first_ms": 500, "every_ms": 1, "say": NOTHING_NEW},
         {"first": FIRST, "again": True, "first_ms": 500, "every_ms": 1, "say": "seen: a room"},
@@ -218,6 +221,8 @@ def test():
     turns = script(answers)
     assert [(turn["first"], turn.get("from_s"), turn["first_ms"]) for turn in turns[:3]] == [(AGAIN, 31.0, 1200), (FIRST, None, 1000), (STEP, 31.0, 1000)], turns[:3]
     assert script([{**answers[1], "asked": True}])[0]["from_s"] == 30.1
+    told = script([{"by": "look", "at": 5, "text": "changed: yes\nhurt: badly"}, {"by": "look", "at": 6, "when": "The older one was taken", "text": "changed: yes\nhurt: not at all"}])
+    assert [turn.get("when") for turn in told[:2]] == ["The older one was taken", None] and told[0]["from_s"] == 26, told[:2]
     assert turns[0]["whole"] and not any("changed: no" == turn["say"] for turn in turns) and turns[-2]["first"] == STEP and turns[-1] == {"again": True, "first_ms": 500, "every_ms": 1, "say": NOTHING}
     assert [(one["from"], one["until"], one["kind"]) for one in moments_of({"left": [7, 21], "came": [1, [15, 16]], "note": "x"})] == [(1.0, 7.0, "came"), (7.0, 15.0, "left"), (15.0, 21.0, "came"), (21.0, None, "left")] and moments_of("not written yet") == []
     assert is_new("**changed:** yes") and not is_new("changed: no\nseen: yes")
