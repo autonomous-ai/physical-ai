@@ -78,7 +78,7 @@ pub struct RingFrame {
     pub ceiling: u16,
     pub requested_at_us: u64,
     /// How loud the voice in play is, on the scale of
-    /// [`crate::ring_face::level_of`]: the person's while listening, the
+    /// [`pai_msgs::VoiceLevel::of`]: the person's while listening, the
     /// lamp's own while speaking. It shapes the frame and grants nothing.
     #[serde(default)]
     pub level: u8,

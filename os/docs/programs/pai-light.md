@@ -46,6 +46,7 @@ It decides which light the ring shows while the lamp rests, and says it on `ligh
 | `robot/online` | – | `pai-health` |
 | `speaker/played` | – | `pai-sound` |
 | `update/status` | – | `lamp-update` |
+| `voice/level` | kept | `pai-hear` |
 | `voice/now` | – | `pai-speak` |
 | `voice/state` | – | `pai-speak` |
 | `world/state` | kept | `pai-world` |
