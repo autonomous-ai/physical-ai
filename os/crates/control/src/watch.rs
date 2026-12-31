@@ -256,7 +256,6 @@ struct Shown {
     /// What the ring shows, also where a computer or a sign lies over the light.
     ring: Option<Value>,
     air: Option<Value>,
-    volume: Option<Value>,
 }
 
 impl Shown {
@@ -268,7 +267,6 @@ impl Shown {
             light: a_light(&now["light_kept"]),
             ring: a_light(&now["light_drawn"]),
             air: (now["air"].is_object()).then(|| air_reading(&now["air"])),
-            volume: loudness(&now["volume"]),
         }
     }
 }
@@ -566,6 +564,21 @@ impl Watch {
                 self.pet_told = told;
                 vec![Out::Event(EventKind::Touch, json!({"kind": "pet"}))]
             }
+            // The speaker's own word, not the world's: a computer that changes it is answered with the level that left, and must not be told
+            // the one before as it asks right after. Told when it differs from the one before, so the first heard (the one kept
+            // on the bus) is state, not news.
+            "speaker/volume" => {
+                let Some(now) = loudness(payload) else {
+                    return Vec::new();
+                };
+                let before = self.volume.replace(now.clone());
+                match before {
+                    Some(before) if before != now => {
+                        vec![Out::Event(EventKind::VolumeChanged, now)]
+                    }
+                    _ => Vec::new(),
+                }
+            }
             // Kept for `get` `body`, and told as `body.state`, in degrees
             // from the homes of the body's last limits.
             "body/joint_states" => {
@@ -639,13 +652,6 @@ impl Watch {
             self.light = light;
         }
         self.shows = said.ring.or(self.shows.take());
-        // Told when it differs from the one before, so the first heard is state, not news.
-        if let Some(volume) = said.volume {
-            let before = self.volume.replace(volume.clone());
-            if before.is_some_and(|before| before != volume) {
-                out.push(Out::Event(EventKind::VolumeChanged, volume));
-            }
-        }
         self.air = said.air.map(|air| (air, now_us));
         out.extend(self.air_news(now_us));
         out
@@ -995,7 +1001,6 @@ mod tests {
             "light/state" => now("light_kept"),
             "light/drawn" => now("light_drawn"),
             "air/state" => now("air"),
-            "speaker/volume" => now("volume"),
             _ => return (topic.to_owned(), said.clone()),
         };
         ("world/state".to_owned(), world)
@@ -1580,6 +1585,25 @@ mod tests {
         assert_eq!(talks(&json!({"seq": 1})), None);
     }
 
+    /// Whoever has just changed the volume is told that one, though the world still has the one before.
+    #[test]
+    fn the_volume_is_the_speakers_newest_word_whatever_the_world_still_says() {
+        let mut watch = Watch::new();
+        watch.take("speaker/volume", &json!({"volume": 40, "muted": false}), S);
+        let told = watch.take(
+            "speaker/volume",
+            &json!({"volume": 60, "muted": false}),
+            2 * S,
+        );
+        assert_eq!(told.len(), 1);
+        let mut view = pai_world::World::new().view(S, false);
+        let before = json!({"volume": 40, "muted": false});
+        view.signals.as_mut().unwrap().now.volume = Some(serde_json::from_value(before).unwrap());
+        let world = serde_json::to_value(&view).unwrap();
+        assert!(watch.take("world/state", &world, 2 * S + 1).is_empty());
+        assert_eq!(watch.state(StateKind::Volume)["level"], 60);
+    }
+
     /// By the world's own fields and types. What it stops knowing stays as it was, but for the air.
     #[test]
     fn what_is_shown_comes_from_the_worlds_own_fields() {
@@ -1599,21 +1623,10 @@ mod tests {
             at_us: S,
             it: serde_json::from_value(air).unwrap(),
         });
-        now.volume = Some(serde_json::from_value(json!({"volume": 40, "muted": false})).unwrap());
         let mut watch = Watch::new();
         watch.take("world/state", &serde_json::to_value(&view).unwrap(), S);
-        let shown = |watch: &Watch| {
-            (
-                watch.light.clone(),
-                watch.shows.clone(),
-                watch.volume.clone(),
-            )
-        };
-        let all = (
-            light,
-            Some(drawn),
-            Some(json!({"level": 40, "muted": false})),
-        );
+        let shown = |watch: &Watch| (watch.light.clone(), watch.shows.clone());
+        let all = (light, Some(drawn));
         assert_eq!(shown(&watch), all);
         assert_eq!(watch.state(StateKind::Air)["pm10"], 5.0);
         assert!(watch.take("world/state", &nobody, 2 * S).is_empty());

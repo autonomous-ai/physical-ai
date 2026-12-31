@@ -167,7 +167,6 @@ fn take(watch: &mut Watch, topic: &str, said: &Value, at: u64) -> Vec<Out> {
         "voice/state" => json!({"self": {"doing": [{"who": "voice"}]}}),
         "light/drawn" => now("light_drawn"),
         "air/state" => now("air"),
-        "speaker/volume" => now("volume"),
         _ => return watch.take(topic, said, at),
     };
     watch.take("world/state", &world, at)

@@ -3267,7 +3267,7 @@ pub(crate) fn wall_ms() -> u64 {
 
 /// The bus topics the door reads, each subscribed on its own thread, every
 /// message handed to `watch` and what it means delivered.
-pub const TOPICS: [&str; 20] = [
+pub const TOPICS: [&str; 21] = [
     "humans/faces/tracked",
     "humans/hands/tracked",
     "room/stood_up",
@@ -3285,6 +3285,7 @@ pub const TOPICS: [&str; 20] = [
     "controls/touch",
     "controls/pet",
     "board/state",
+    "speaker/volume",
     "body/limits",
     "body/joint_states",
     "diagnostics",
