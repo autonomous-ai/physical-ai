@@ -9,7 +9,7 @@ From the day's record (when each look was asked) and the bus's (`world/state`: t
 
 *Early*: asked less than 9.5 s behind the look before it, beside an older picture of its place, and not for a face that turned to it (`turned`). A question asked once more of the same newest picture is no look.
 *Kept back*: a second in which the condition would have held it: the ring moves (`ring_moves.py`), or its light or the sign over it is another than as the last look was asked. All else is *free*.
-A state stands till the next one, five seconds at the most. *Nobody there*: the world has nobody in view and nobody here in every state from ten seconds before.
+A state stands till the next one, five seconds at the most. One in which the eyes don't look (`seen` has no `light`) says too little: who is blind has no early looks, and that isn't the ring's doing. *Nobody there*: the world has nobody in view and nobody here in every state from ten seconds before.
 
 **Bars, before any run,** over the time with nobody there, five minutes kept back at least: early looks in it, a minute: at most 1 more than in the free time: by such a light the ring doesn't set it off, and the condition
 only costs flames · 3 more and above: it does, and the condition is needed · between: the look itself should say (`the-look-knows-its-light`).
@@ -58,7 +58,8 @@ def room(rows):
         if topic != WORLD:
             continue
         lamp, here = body.get("self") or {}, (body.get("here") or {}).get("someone")
-        there = True if body.get("people") or here or body.get("people_in_view") else None if here is None else False
+        looks_now = isinstance((body.get("seen") or {}).get("light"), dict)
+        there = None if not looks_now else True if body.get("people") or here or body.get("people_in_view") else None if here is None else False
         moves, light, sign = why_it_moves(lamp), lamp.get("light") or {}, lamp.get("sign") or {}
         is_ = None if moves is False else (light.get("on"), light.get("colour"), light.get("level"), sign.get("what"))
         out.append((ms, there, is_, moves not in (None, False)))
@@ -112,7 +113,7 @@ def report(found, looks_=0, bad=0):
 def test():
     import tempfile
     light = {"on": True, "level": 2, "colour": "warm", "whose": "person"}
-    world = lambda moves, someone=False, level=2: {"self": {"light": light | {"level": level} | ({"whose": "mood"} if moves else {})}, "here": {"someone": someone}, "people": []}  # noqa: E731
+    world = lambda moves, someone=False, level=2: {"self": {"light": light | {"level": level} | ({"whose": "mood"} if moves else {})}, "here": {"someone": someone}, "people": [], "seen": {"light": {"dark": False}}}  # noqa: E731
     # Ten minutes in which it breathes, ten in which it stands.
     told = room([(s * 1_000, WORLD, world(s < 600)) for s in range(1_200)])
     every = lambda gap, since, until: [(s * 1_000, True) for s in range(since, until, gap)]  # noqa: E731
@@ -132,6 +133,9 @@ def test():
     left = room([(s * 1_000, WORLD, world(False, s < 15)) for s in range(60)])
     assert count([(16_000, True), (20_000, True), (40_000, True), (44_000, True)], left)[True, False][1] == 1
     assert count([(0, True), (4_000, True)], [])[None] == [0, 1] and room([(1, WORLD, {"self": {}})])[0][2] is None
+    # A shut eye looks at nothing early, whatever the ring does.
+    blind = room([(s * 1_000, WORLD, world(s < 600) | {"seen": {}}) for s in range(1_200)])
+    assert count([], blind).keys() == {None} and "no verdict" in report(count([], blind))
     with tempfile.TemporaryDirectory() as folder:
         row = lambda name, at, pictures, new="another", what="asked": json.dumps({"by": "stream", "id": name, "what": what, "at_ms": at, "facts": {"pictures": pictures, "new": new}})  # noqa: E731
         (pathlib.Path(folder) / "day.1.jsonl").write_text("\n".join([row("a-look", 5, [1]), row("b-look", 9, [1, 2]), row("c-look", 11, [0, 2]), row("d-look", 15, [2, 3], "turned"), row("e-look", 19, [2, 4], "never seen"),
