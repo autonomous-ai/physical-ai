@@ -1695,6 +1695,56 @@ async fn a_lamp_that_looks_round_by_itself_comes_to_rest() {
     assert_eq!(began, 1);
 }
 
+/// It nods, folds, or a skill moves it: each carries the camera to a place it has no picture of, and that is its own doing, as long as the act has the head and until its small look has been there. What it saw
+/// is told with the next thought. Once something else has happened, or the head is turned for somebody, a new place is news.
+#[tokio::test]
+async fn what_it_sees_by_any_act_of_its_own_begins_no_thought() {
+    let (model, mut stream) = waits("laughter; again in 60").await;
+    let mut yaw = 0.0;
+    let mut meets = |at_s: u64| {
+        yaw += 0.4;
+        let mut fresh = Fresh::default();
+        fresh.meets(at_s * 1_000_000, pose(yaw));
+        fresh
+    };
+    let has = |ask: Option<(&str, u64)>| View {
+        own_head: ask.map(|(ask, since_s)| (ask.to_owned(), since_s * 1_000_000)),
+        ..plain()
+    };
+    let skill = || has(Some(("skill-7-move", 60)));
+    // A skill plays for half a minute, and then its head stands somewhere new.
+    for (at_s, view, thoughts) in [
+        (62, skill(), 0),
+        (88, skill(), 0),
+        (92, has(None), 0),
+        (99, has(None), 0),
+        (108, has(None), 1),
+    ] {
+        let fresh = meets(at_s);
+        let began = thoughts_in(&mut stream, &model, (at_s, 2), &view, false, fresh).await;
+        assert_eq!(began, thoughts, "at {at_s} s");
+    }
+    // What it saw meanwhile isn't lost.
+    let mut met = meets(131);
+    met.met(131_000_000, pose(9.0), "A shelf with a red box.");
+    let nods = has(Some(("run-9-0", 130)));
+    let began = thoughts_in(&mut stream, &model, (131, 2), &nods, false, met).await;
+    assert_eq!(began, 0);
+    let bang = Fresh {
+        events: vec!["sudden_sound".into()],
+        begins: true,
+        ..Fresh::default()
+    };
+    let began = thoughts_in(&mut stream, &model, (134, 3), &has(None), false, bang).await;
+    assert_eq!(began, 1);
+    let told = model.asked().pop().unwrap().words;
+    assert!(told.contains("saw: \"A shelf with a red box.\""), "{told}");
+    // Something else has happened since that nod.
+    let fresh = meets(138);
+    let began = thoughts_in(&mut stream, &model, (138, 2), &has(None), false, fresh).await;
+    assert_eq!(began, 1);
+}
+
 /// Somebody comes to a new place, a thought begins by it, and before that is whole they speak to the lamp and its head turns to them: that thought was told to nobody. What its small look
 /// had seen there is told with a later one, once. A thought that came whole has seen it, and nothing more is told. Nor is it where the camera's slide was what ended the thought.
 #[tokio::test]
