@@ -205,6 +205,11 @@ pub struct Desk {
     /// The lines in which somebody called the lamp, as it stands, and of which it isn't settled yet. More than one, where a
     /// line was parted: `owed` keeps the newest alone.
     called: Vec<String>,
+    /// It hears by the ReSpeaker Lite (#13224, as #12837 on the second route): the chip takes the lamp's own voice out,
+    /// so what is left of it reads as a person. A line begun over its voice doesn't make it stand still until a word.
+    lite: bool,
+    /// The lines in which a word was heard: the newest last.
+    worded: Vec<String>,
     tell: Vec<Tell>,
 }
 
@@ -241,6 +246,14 @@ fn line_of(stop: &GateStop) -> Option<&str> {
 }
 
 impl Desk {
+    /// A desk for a lamp that hears by the ReSpeaker Lite (`lite`).
+    pub fn on_a_lite() -> Self {
+        Self {
+            lite: true,
+            ..Self::default()
+        }
+    }
+
     /// The first of an ask's words. Refused, nothing is told of it: its asker has the answer.
     pub fn ask(&mut self, ask: Ask, piece: TalkPiece) -> Result<(), &'static str> {
         if self.has(&ask) {
@@ -492,7 +505,8 @@ impl Desk {
     }
 
     /// Where somebody's line is; none if nobody is there who hears. From its beginning until it is
-    /// settled the lamp says nothing ([`Desk::quiet`]).
+    /// settled the lamp says nothing ([`Desk::quiet`]); on the ReSpeaker Lite, of a line begun over its
+    /// voice, from its first word (#13224).
     pub fn talks(&mut self, turn: Option<HearingTurn>) {
         let words = turn.as_ref().is_some_and(|turn| turn.words == Some(true));
         let line = turn.as_ref().map(|turn| turn.line.clone());
@@ -539,6 +553,7 @@ impl Desk {
             self.goes_on.clear();
             (self.to_others, self.wordless) = (None, None);
             self.may_have_stopped = None;
+            self.worded.clear();
             self.unsettled.clear();
             self.unheard.clear();
             // Nobody will say of a line only half heard whom it was for.
@@ -565,6 +580,11 @@ impl Desk {
             }
             Some(false) => self.wordless = Some(turn.line.clone()),
             Some(true) => {
+                if !self.worded.contains(&turn.line) {
+                    self.worded.push(turn.line.clone());
+                    let old = self.worded.len().saturating_sub(LEAVES_KEPT);
+                    self.worded.drain(..old);
+                }
                 self.wordless.take_if(|line| *line == turn.line);
                 self.may_have_stopped.take_if(|line| *line == turn.line);
                 // Somebody is awake. What was said before the ring, and is only read now, tells nothing of that.
@@ -834,9 +854,22 @@ impl Desk {
         if saying.ended_by.is_some() || saying.ask.gives_way || saying.ask.warns {
             return false;
         }
+        // On the Lite a line begun over its voice is the lamp's own until a word is heard in it, also one that may have called
+        // it (#13224). A stop the stop model may have heard in it stands it still as ever.
+        let unworded = |line: &String| {
+            self.lite
+                && saying.over_it.contains(line)
+                && !self.worded.contains(line)
+                && !self.maybe_stop()
+                && self.may_have_stopped.as_ref() != Some(line)
+        };
         // Somebody called in a line, and it isn't known yet whether it was for the lamp. That may be an older line than the
         // newest, or one in a voice that was there already: a long line is parted where they called (contract 0.331).
-        if self.called.iter().any(|line| !saying.answers(line)) {
+        if self
+            .called
+            .iter()
+            .any(|line| !saying.answers(line) && !unworded(line))
+        {
             return true;
         }
         // What a person asked for, or is owed, waits for no voice that was there already, nor for people who talk to each
@@ -854,7 +887,7 @@ impl Desk {
         // It may begin in a pause of the very line it answers.
         let talks = self.talks.as_ref().is_some_and(|turn| {
             let pauses = saying.answers(&turn.line) && turn.state == TurnState::Pausing;
-            !pauses && !there_already(&turn.line)
+            !pauses && !there_already(&turn.line) && !unworded(&turn.line)
         });
         // A call cut out of a longer line is over before the rest of that line begins, a voice that was there already. Both
         // are asked about: whoever waits for no such voice still waits for the call.
@@ -863,6 +896,7 @@ impl Desk {
         let unsettled = self.newest.iter().chain(call).any(|line| {
             !saying.answers(line)
                 && !there_already(line)
+                && !unworded(line)
                 && !left_alone(&self.leaves, line, saying)
                 && self.unsettled.contains(line)
                 && !self.unheard.contains(line)
