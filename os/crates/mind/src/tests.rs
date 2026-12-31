@@ -183,6 +183,86 @@ async fn learned_lists_are_read_by_speaker_over_the_bus() {
     served.join().unwrap();
 }
 
+/// The world has the day and names nobody: that isn't that nobody is known. Whoever memory knows as the owner is told as that, by memory itself.
+#[test]
+fn whom_the_world_does_not_name_is_asked_of_memory() {
+    use pai_bus::service::{Caller, Server};
+    use pai_msgs::memory_page::{SERVICE, TYPE};
+    use pai_msgs::memory_told::{MemoryOfPerson, MemoryToday, MemoryTold};
+    use pai_msgs::{WorldPart, WorldState, WorldToday};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let caller = Caller {
+        pid: std::process::id(),
+        uid: 0,
+        unit: Some("pai-test.service".into()),
+    };
+    let callers = [pai_bus::Writer::new("pai-test.service", "root")];
+    let mut memory =
+        Server::bind_private_for_test(&bus, SERVICE, TYPE, "memory", &callers, caller).unwrap();
+    let stop = Arc::new(AtomicBool::new(false));
+    let served = std::thread::spawn({
+        let stop = stop.clone();
+        move || {
+            while !stop.load(Ordering::SeqCst) {
+                let Some(request) = memory.recv(Duration::from_millis(50)).unwrap() else {
+                    continue;
+                };
+                let whom = MemoryTold::asked(&request.body).unwrap();
+                let told = MemoryTold {
+                    person: whom.map(|_| MemoryOfPerson {
+                        owner: true,
+                        ..Default::default()
+                    }),
+                    today: MemoryToday {
+                        text: "by memory".into(),
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                };
+                memory.reply(request, Ok(json!(told))).unwrap();
+            }
+        }
+    });
+    let parts = parts_had::Parts::begin(&bus, |_| ()).unwrap();
+    let senses = bus_door::BusSenses::new(bus.clone()).with_parts(Some(parts));
+    let mut state = bus
+        .publisher_declared(WorldState::TOPIC, &WorldState::declaration(), "world")
+        .unwrap();
+    let topic = WorldPart::topic(WorldToday::PART).unwrap();
+    let mut today = bus
+        .publisher_declared(&topic, &WorldPart::declaration(), "world")
+        .unwrap();
+    let part = json!({"name": "today", "run_us": 1, "n": 1, "body": {"day": "2026-12-31", "text": "by the world"}});
+    let names = json!({"parts": {"run_us": 1, "n": {"today": 1}}});
+    let mut says = || {
+        let now_us = pai_bus::monotonic_us();
+        today.publish_json(now_us, &part).unwrap();
+        state.publish_json(now_us, &names).unwrap();
+    };
+    let of = |person| {
+        let had = senses.remembered(person);
+        let owner = had.person.is_some_and(|person| person.owner);
+        (had.today.map(|today| today.text), owner)
+    };
+    let began = std::time::Instant::now();
+    while of(None).0.as_deref() != Some("by the world") {
+        assert!(began.elapsed() < Duration::from_secs(10), "never here");
+        says();
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    // The first line of theirs, and one behind the world's next word: it still names nobody.
+    for _ in 0..2 {
+        assert_eq!(of(Some(ANA)), (Some("by memory".to_owned()), true));
+        says();
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    assert_eq!(of(None), (Some("by the world".to_owned()), false));
+    stop.store(true, Ordering::SeqCst);
+    served.join().unwrap();
+}
+
 /// Senses whose world view changes as it is read: each read takes the next, and the last stays.
 struct Changing(Mutex<Vec<Value>>);
 
