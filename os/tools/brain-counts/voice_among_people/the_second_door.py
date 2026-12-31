@@ -32,6 +32,7 @@ class Desk:
     def __init__(self):
         self.clear()
         self.called, self.last = [], None
+        self.over = set()
 
     def clear(self):
         self.open = self.newest = self.before = self.wordless = self.others = None
@@ -73,7 +74,8 @@ class Desk:
             if body.get("settled"):
                 self.called = [one for one in self.called if one != line]
                 self.unsettled.discard(line)
-            elif called and body.get("kind") not in ("stop", "pause") and line not in self.called:
+                self.over.add(line)
+            elif called and body.get("again") is None and line not in self.over and body.get("kind") not in ("stop", "pause") and line not in self.called:
                 self.called.append(line)
 
     def holds(self):
@@ -177,6 +179,9 @@ def test():
     # Somebody called in it: from there on nothing begins.
     got = count(talk(10_000, 18_000, "a", True, call=10_000))
     assert got["no call"] == 0 and got["the fact"] == 0, got
+    # Told as open once more behind its end, as the record has it at times: its answer ends that on the lamp, and here it holds nobody.
+    late = [(20_000, "call/verdict", {"line": "a", "called": {"open": True}, "kind": "start"}), (60_000, "call/pause", {"line": "b"})]
+    assert count(talk(10_000, 18_000, "a", True) + late)["held"] == 9
     # A noise and a radio hold nobody today either.
     assert not count([turn(at, "a", words=False) for at in range(10_000, 14_000, 100)])["held"]
     assert not count([turn(at, "a", "goes_on") for at in range(10_000, 14_000, 100)])["held"]
