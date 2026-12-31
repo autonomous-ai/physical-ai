@@ -174,7 +174,7 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.541 | none: a new face on a body that never left is the one who was there | who had only turned aside was greeted as back, twelve times in an hour (#13038) | World | built, not yet tested on a lamp | no |
 | 0.543 | `hearing/its_name`: what a sleeping lamp heard before something like its name opened its ears; `like_its_name` in `gate/senses` | its name's sound alone woke it for nothing, and missed 20 of 75 calls (#13038) | Hearing; Touch the gate's half | built, not yet tested on a lamp | no |
 
-From 0.544 on a number has no row here: its page in [`contract/`](contract/README.md) says what it covers. The next free number on 31 December 2026 is 0.578. The parts are whole numbers, so 0.100 comes after 0.99. **First-hey gives the numbers out on [#13270](https://github.com/autonomous-ai/physical-ai/issues/13270); one read off this page may already be taken.** 0.138 and 0.575 were withdrawn, and they and 0.145 stay unused; 0.557 and 0.559 are free again, the second became 0.565.
+From 0.544 on a number has no row here: its page in [`contract/`](contract/README.md) says what it covers. The next free number on 31 December 2026 is 0.579. The parts are whole numbers, so 0.100 comes after 0.99. **First-hey gives the numbers out on [#13270](https://github.com/autonomous-ai/physical-ai/issues/13270); one read off this page may already be taken.** 0.138 and 0.575 were withdrawn, and they and 0.145 stay unused; 0.557 and 0.559 are free again, the second became 0.565.
 
 Given by then, and not in the branch yet:
 
