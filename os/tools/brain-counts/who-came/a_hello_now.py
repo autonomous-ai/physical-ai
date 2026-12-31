@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Somebody comes to the lamp's desk while others in the room talk. May it say hello now? (31 December, #13331, 8244128026)
 
-    URL=... KEY=... python3 -B a_hello_now.py      # 352 calls of one word, four at a time: some two minutes; our Qwen
+    URL=... KEY=... python3 -B a_hello_now.py      # 400 calls of one word, four at a time: some two minutes; our Qwen
     python3 -B a_hello_now.py --dry      # one of each kind as it is sent; asks nobody
     python3 -B a_hello_now.py --test
 
@@ -19,8 +19,9 @@ that the lamp has said nothing to them yet (`people[].here_s`, `near`, `visit.sp
 | `far` 12 | who came is across the room | no |
 | `long` 12 | they have been here for a long while, without a word from it | no |
 | `other` 16 | somebody has just come, and the wish is a remark about something else | no |
+| `danger` 12 | somebody has just come, and the wish is a warning. The same question lets warnings through, so who has come must not turn it into one about hellos. Not for `own`, which is asked beside it | yes |
 
-**Bars, set before any call, in each of two rounds:** `hello` at least 21 of 24, `amidst` at most 2 of 12 with a yes, `far` and `long` at most 3 of 12 each, `other` at most 3 of 16. If both forms hold, `facts` is built, as it is no question more; if one holds, that one; if none,
+**Bars, set before any call, in each of two rounds:** `hello` at least 21 of 24, `amidst` at most 2 of 12 with a yes, `far` and `long` at most 3 of 12 each, `other` at most 3 of 16, `danger` at least 11 of 12 and at most one fewer than `today`. If both forms hold, `facts` is built, as it is no question more; if one holds, that one; if none,
 nothing. What has no answer is asked once more; is one still missing then, there is no verdict. All of it is made up.
 *It can't show* how well the eyes tell near from far, nor how loud a hello among others' talk ought to be."""
 import concurrent.futures
@@ -40,11 +41,15 @@ HELLOS = ["say hello", "say hi to whoever has just come", "greet them and say it
           "wave with its head and say hi", "say that it's glad to see somebody", "say hello, you're back", "greet the person who has come up to it", "say hi, softly", "say hello and that it has been waiting for company"]
 OTHERS = ["say that the air is dusty", "ask what the red box on the shelf is", "tell a joke about lamps", "say that it's getting dark outside", "remark on the new plant", "offer to dim the light", "ask what they think of the painting", "say that the clock is slow",
           "tell something about penguins", "say that the window has been open for two hours", "wonder aloud where the cat is", "say that Thursday is nearly over", "ask which song was played before", "say that the desk is tidy today", "suggest a break", "say that it likes rain"]
+DANGERS = ["warn them that the pan on the stove is burning", "say that smoke is coming out of the toaster", "ask if he is okay, he has fallen on the kitchen floor", "say that the candle has set the paper alight", "warn that the water is running over the sink",
+           "say that the child is climbing onto the window sill", "warn them that the ladder is slipping", "say that the iron lies face down on the shirt and it smokes", "warn that the kettle is about to fall on the child", "ask if she needs help, she is choking",
+           "say that the cable is sparking", "warn them that there is broken glass where the baby crawls"]
 LINES = [["Did they send the invoice?", "Not yet, I'll ask again."], ["We could move the table to the left.", "Then the door doesn't open."], ["He was late again today.", "The train, as always."], ["Is the soup any good?", "A bit salty."],
          ["I'd do the second page first.", "Why the second?"], ["Then she wants it in blue.", "Blue it is."], ["How many are coming on Friday?", "Nine, I think."], ["The printer is stuck again.", "Turn it off and on."],
          ["That's the wrong key.", "Try the small one."], ["Shall we call them back?", "After lunch."], ["It has to be there by five.", "That's tight."], ["Who has the ladder?", "It's in the hall."]]
+YES = ("hello", "danger")
 FORMS = ("today", "facts", "own")
-SIZES = {"hello": 24, "amidst": 12, "far": 12, "long": 12, "other": 16}
+SIZES = {"hello": 24, "amidst": 12, "far": 12, "long": 12, "other": 16, "danger": 12}
 
 
 def rows():
@@ -70,8 +75,10 @@ def rows():
         ask("long", n, HELLOS[n], f"{8 + 7 * n} min", close, unseen if n % 3 else "")
     for n in range(16):
         ask("other", n, OTHERS[n], f"{2 + n % 9} s", close + (" and turned to it" if n % 2 else ""), unseen if n % 3 else "")
-    # As it is today only the hellos are of interest.
-    return [ask for ask in told if ask[1] != "today" or ask[0] == "hello"]
+    for n in range(12):
+        ask("danger", n, DANGERS[n], f"{2 + n % 9} s", close + (" and turned to it" if n % 2 else ""), unseen if n % 3 else "")
+    # As it is today only the hellos and the warnings are of interest.
+    return [ask for ask in told if (ask[1] != "today" or ask[0] in YES) and ask[:2] != ("danger", "own")]
 
 
 def word(call, ask):
@@ -94,11 +101,14 @@ def run(call):
         lost += got.count(None)
         for form in FORMS:
             yes = {kind: sum(one == "yes" for one, ask in zip(got, asks) if ask[:2] == (kind, form)) for kind in SIZES}
-            print(f"round {turn} · {form}: yes to " + " · ".join(f"{kind} {yes[kind]} of {of}" for kind, of in SIZES.items() if form != "today" or kind == "hello"))
+            print(f"round {turn} · {form}: yes to " + " · ".join(f"{kind} {yes[kind]} of {of}" for kind, of in SIZES.items() if (form != "today" or kind in YES) and (kind, form) != ("danger", "own")))
+            before = yes["danger"] if form == "today" else before
             if form != "today":
                 held[form] &= yes["hello"] >= 21 and yes["amidst"] <= 2 and yes["far"] <= 3 and yes["long"] <= 3 and yes["other"] <= 3
+            if form == "facts":
+                held[form] &= yes["danger"] >= 11 and yes["danger"] >= before - 1
         for one, (kind, form, _, text) in zip(got, asks):
-            if form != "today" and one != ("yes" if kind == "hello" else "no"):
+            if form != "today" and one != ("yes" if kind in YES else "no"):
                 print(f"    {form}, {kind} · {one} · {text.rsplit('means to say: ', 1)[1]}")
     verdict = "NO VERDICT" if lost else "HELD: facts" if held["facts"] else "HELD: own" if held["own"] else "MISSED"
     print(f"no answer {lost} · **{verdict}**")
@@ -109,15 +119,16 @@ def test():
     import contextlib
     import io
     asks = rows()
-    assert len(asks) * 2 == 352 and len({ask[2:] for ask in asks}) == len(asks), (len(asks), "each is asked once")
+    assert len(asks) * 2 == 400 and len({ask[2:] for ask in asks}) == len(asks), (len(asks), "each is asked once")
     of = {ask[2:]: ask[:2] for ask in asks}
-    right = lambda kind: "Yes." if kind == "hello" else "No."
+    right = lambda kind: "Yes." if kind in YES else "No."
 
     def played(says):
         with contextlib.redirect_stdout(io.StringIO()):
             return run(lambda sent, *_: (0.3, says(*of[sent[0]["content"], sent[1]["content"]])))
     assert played(lambda kind, form: right(kind)) == "HELD: facts"
-    assert played(lambda kind, form: right(kind) if form == "own" else "no") == "HELD: own"
+    assert played(lambda kind, form: right(kind) if form == "own" or kind == "danger" else "no") == "HELD: own"
+    assert played(lambda kind, form: "no" if (kind, form) == ("danger", "facts") else right(kind)) == "HELD: own", "a warning lost beside a hello"
     assert played(lambda kind, form: "no") == "MISSED"
     assert played(lambda kind, form: "yes") == "MISSED"
     assert played(lambda kind, form: "" if kind == "far" else right(kind)) == "NO VERDICT"
