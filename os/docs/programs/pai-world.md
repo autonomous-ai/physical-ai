@@ -117,7 +117,7 @@ Only `happened` and `signals` hold words: `signals` has the line somebody is say
 | `voice/say` | – | – |
 | `voice/saying` | event | `pai-speak` |
 | `voice/state` | – | `pai-speak` |
-| `world/missed` | event | `pai-act`, `pai-speak` |
+| `world/missed` | event | `pai-act`, `pai-hear`, `pai-speak` |
 | `world/state` | kept | `pai-world` |
 
 ## What it writes
