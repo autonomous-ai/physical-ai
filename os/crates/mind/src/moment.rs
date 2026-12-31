@@ -117,6 +117,11 @@ pub const TALK_ASK: &str = "Say now, in one short spoken turn, what your own str
 chose to say, in your own voice: one or two short sentences in plain everyday words. Leave advice, \
 and the person's health, body and looks, out of it. What to say:";
 
+/// The same for a warning, a `talk` with [`Talk::hurts`]. Asked as for a remark, to leave a person's health and body out of it and to write [quiet] if it is better left unsaid, our Qwen lost 2 warnings
+/// of 20 (print 4617, 31 December).
+pub const WARN_ASK: &str = "Say now, in one short spoken turn, what your own stream of thought \
+chose to say, in your own voice: one or two short sentences in plain everyday words. What to say:";
+
 /// The person's line a `talk` answers: its id, and its words as heard (for the model only), if
 /// the mind heard that line lately; empty if not.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -169,7 +174,8 @@ impl Talk {
 /// The package the stream hands over with a `talk` (contract 0.97): how it feels, why it picked the
 /// skill whose line this is (told no reason, the talker made one up), and the moves and the light it had
 /// in mind, written as the marks the talker would use. What isn't one word, or no
-/// mark takes, is left out.
+/// mark takes, is left out. Of a warning it is told the reason alone ([`MindTalk::HURTS`](pai_msgs::MindTalk::HURTS)): told in as many words that it didn't wiggle, our Qwen
+/// had a happy one in mind at 23 of 211 warnings (prints 4604 and 4607, 31 December). Which of its acts are glad ones nobody has to say.
 pub fn with_it(args: &BTreeMap<String, Value>, acts: &Arc<pai_msgs::ActLibrary>) -> String {
     use pai_msgs::MindTalk;
     let word = |value: &Value| {
@@ -178,17 +184,19 @@ pub fn with_it(args: &BTreeMap<String, Value>, acts: &Arc<pai_msgs::ActLibrary>)
         (!word.is_empty() && word.len() <= 24 && plain).then(|| word.to_owned())
     };
     let mut text = String::new();
-    if let Some(feeling) = args.get(MindTalk::FEELING).and_then(word) {
+    let warns = args.contains_key(MindTalk::HURTS);
+    let kept = |name: &str| args.get(name).filter(|_| !warns);
+    if let Some(feeling) = kept(MindTalk::FEELING).and_then(word) {
         text.push_str(&format!("\nHow you feel saying it: {feeling}."));
     }
     if let Some(why) = args.get(MindTalk::WHY).and_then(Value::as_str) {
         text.push_str(&format!("\nYou do it now because: {}", why.trim()));
     }
-    let moves = args.get(MindTalk::MOVES).and_then(Value::as_array);
+    let moves = kept(MindTalk::MOVES).and_then(Value::as_array);
     let named: Vec<String> = moves
         .into_iter()
         .flatten()
-        .chain(args.get(MindTalk::LIGHT))
+        .chain(kept(MindTalk::LIGHT))
         .filter_map(Value::as_str)
         .map(|name| format!("[{}]", name.trim()))
         .filter(|mark| matches!(&marks::split(mark, acts), (words, found) if words.is_empty() && found.len() == 1))
@@ -276,10 +284,18 @@ pub fn talk_ask(
     let since = since.filter(|_| talk.answers.is_none() && !saying);
     let mut text = match found {
         Some(found) => crate::looked::of_its_own(found),
-        None => format!("{TALK_ASK} {}", what_to_say(talk, can)),
+        None => {
+            let ask = talk.hurts.as_ref().map_or(TALK_ASK, |_| WARN_ASK);
+            format!("{ask} {}", what_to_say(talk, can))
+        }
     };
     text.push_str(&talk.with);
     text.push_str(&its_work(talk, can));
+    if let Some(hurts) = &talk.hurts {
+        // Not told that its own eyes had seen it, it looked at what it knew of the room and said "I don't see a heater from here", or
+        // "Is that a bird on the sill?" of a child there; told, "Unplug it now!" (print 4619, 31 December).
+        text.push_str(&format!("\nWhat your eyes have just seen: {hurts}"));
+    }
     if let Some(since) = since {
         let said = since.said.iter().map(|line| (line.ago, line.told.as_str()));
         let mut all: Vec<_> = said.collect();
@@ -302,6 +318,8 @@ pub fn talk_ask(
             text.push('"');
         }
         Some(_) => text.push_str("\nIt answers what the person just said to you."),
+        // Whether it is said was weighed at the doors, and is once more of the words.
+        None if talk.hurts.is_some() => {}
         None if saying => text.push_str(
             "\nYou are still in the middle of saying something, and this would come right after it. \
 If it is already in what you are saying, or is better left unsaid now, write only [quiet].",
@@ -920,7 +938,7 @@ impl Mind {
             None => false,
         };
         if the_talks && hurts.is_some() {
-            let tells = self.tells_of_a_danger(&talk.what, hurts, until).await;
+            let tells = self.tells_of_a_danger(&talk.what, until).await;
             past = tells.unwrap_or(true).then_some(quiet::THE_TALKS);
             danger = Some(tells);
         }
@@ -957,7 +975,7 @@ impl Mind {
         if busy.is_some() && talk.answers.is_none() && !talk.asks_sign_in() {
             let tells = match danger {
                 Some(tells) => tells,
-                None => self.tells_of_a_danger(&talk.what, hurts, until).await,
+                None => self.tells_of_a_danger(&talk.what, until).await,
             };
             // Over its own answer only a clear yes: a wrong one breaks into the story they asked for.
             warns = tells.unwrap_or(hurts.is_some() && busy == Some(quiet::ON_A_CALL));
@@ -1039,7 +1057,7 @@ impl Mind {
             if chosen {
                 let _ = whom.set(self.ask_is_for(
                     &talk.what,
-                    talk.hurts.as_deref(),
+                    talk.hurts.is_some(),
                     &lately,
                     world.as_ref(),
                 ));
@@ -1124,16 +1142,9 @@ impl Mind {
                 .await;
         }
         if let Some(asked) = whom.into_inner().flatten()
-            && let Some(mut why) =
+            && let Some(why) =
                 Self::is_for_nobody(asked, by.checked_sub(TO_WORD_IT).unwrap_or(by)).await
         {
-            // Nobody it is for is over with the thinking as well (0.556). Its eyes saw a danger, and one no isn't enough for that.
-            if hurts.is_some() && why == quiet::NOBODY {
-                let until = by.checked_sub(MARGIN).unwrap_or(by);
-                why = self
-                    .unless_no_danger(quiet::NO_VERDICT, &lately, &talk.what, until)
-                    .await;
-            }
             // Taken: the stream is told why, and isn't asked for it again.
             let kept = Taken {
                 taken: vec![talk.id.clone()],
