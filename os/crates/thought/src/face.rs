@@ -134,6 +134,8 @@ pub struct Faces {
     /// Since when somebody is turned to it whom no answer has said yet to look at it; and whether a picture of that has been asked of.
     turned_us: Option<u64>,
     turn_asked: bool,
+    /// Whether anybody near is turned to it, by the eyes; it stands where they can't tell for a moment.
+    is_turned: bool,
     /// The last picture it had an answer to, small and grey: nothing else in it, nothing else in a face.
     answered: Option<Grey>,
     /// What the last answer noticed, until one says that it is over or nobody is here.
@@ -152,6 +154,7 @@ impl Faces {
             near: false,
             turned_us: None,
             turn_asked: false,
+            is_turned: false,
             answered: None,
             noticed: Vec::new(),
             asked: None,
@@ -166,22 +169,26 @@ impl Faces {
         if turned {
             (self.turned_us, self.turn_asked) = (Some(now_us), false);
         }
-        // Whom the eyes can't tell of for a moment hasn't turned away.
+        self.is_turned |=
+            turned || people().any(|one| one["near"] == true && one["turned"] == "to");
+        // Whom the eyes can't tell of for a moment hasn't turned away. A smile is over with the turn it was seen in: nobody looks for its end any more.
         if people().all(|one| one["turned"] == "away") {
-            self.turned_us = None;
+            (self.turned_us, self.is_turned) = (None, false);
+            self.noticed.clear();
         }
         if view.nobody_here && !view.sees_somebody() {
             (self.noticed, self.turned_us, self.answered) = (Vec::new(), None, None);
         }
     }
 
-    /// A new picture at `now_us`: asked of while somebody is near, once in [`crate::describe::EVERY`] and only where it shows something else than the last one;
-    /// at once where somebody has turned to it. Whether it is.
+    /// A new picture at `now_us`: asked of at once where somebody near has turned to it, and while they stay turned once in [`crate::describe::EVERY`] and only
+    /// where it shows something else than the last one: a smile may come in the middle of a long look. Whoever sits there and works is asked of not at all;
+    /// by the clock alone that was some 300 questions an hour (#13331). Whether it is.
     pub fn show(&mut self, frame: &Frame, now_us: u64) -> bool {
         let every = crate::describe::EVERY.as_micros() as u64;
         let due = (self.began_us).is_none_or(|began| now_us.saturating_sub(began) >= every);
         let turned = !self.turn_asked && self.turned_us.is_some_and(|since| frame.at_us >= since);
-        if self.running.is_some() || !self.near || !due && !turned {
+        if self.running.is_some() || !self.near || !(turned || due && self.is_turned) {
             return false;
         }
         let grey = Grey::of(&frame.jpeg);
@@ -355,7 +362,7 @@ mod tests {
         ]);
         let mut faces = Faces::new(model);
         for (at_us, answers) in [(10 * S, true), (30 * S, false)] {
-            faces.in_view(&view(true, None), false, at_us);
+            faces.in_view(&view(true, Some("to")), false, at_us);
             assert!(faces.show(&frame(at_us), at_us) && !faces.model_answered());
             ended(&mut faces).await;
             assert_eq!(faces.model_answered(), answers);
@@ -393,7 +400,7 @@ mod tests {
         let (model, mut faces) = faces(&looks.map(|(answer, _)| answer));
         for (n, (answer, want)) in looks.into_iter().enumerate() {
             let at_us = (n as u64 + 1) * 10 * S;
-            faces.in_view(&view(true, Some("away")), false, at_us);
+            faces.in_view(&view(true, Some("to")), false, at_us);
             assert!(faces.show(&frame(at_us), at_us), "{answer}");
             assert!(
                 !faces.show(&frame(at_us), at_us + 60 * S),
@@ -437,19 +444,21 @@ mod tests {
         );
     }
 
-    /// Nobody near, nothing is asked; and no more than once in ten seconds, but at once when somebody turns to it. That they look at it needs both: the eyes, and the
+    /// Nobody near, or nobody turned to it, nothing is asked; at once when somebody turns, and while they stay so once in ten seconds. That they look at it needs both: the eyes, and the
     /// picture. It is a reason once for each time they turn, and none of somebody the eyes don't see turn.
     #[tokio::test]
     async fn who_turns_to_it_is_looked_at_once() {
         let at_you = "them: looks at you";
-        let (model, mut faces) = faces(&[at_you, "them: no", at_you, at_you, at_you]);
+        let (model, mut faces) = faces(&["them: no", at_you, at_you, at_you]);
         faces.in_view(&view(false, Some("away")), false, S);
         assert!(!faces.show(&frame(S), S), "nobody is near");
         faces.in_view(&view(true, Some("away")), false, S);
-        assert!(faces.show(&frame(S), S));
-        assert_eq!(ended(&mut faces).await, None, "the eyes didn't see it");
-        faces.in_view(&view(true, Some("away")), false, 3 * S);
-        assert!(!faces.show(&frame(3 * S), 3 * S), "too soon");
+        assert!(!faces.show(&frame(S), S), "they sit there and work");
+        faces.in_view(&view(true, None), false, 3 * S);
+        assert!(
+            !faces.show(&frame(3 * S), 3 * S),
+            "nobody has seen them turn"
+        );
         // They turn: at once, and a picture from before that isn't of it.
         faces.in_view(&view(true, Some("to")), true, 4 * S);
         assert!(!faces.show(&frame(3 * S), 4 * S));
@@ -469,7 +478,7 @@ mod tests {
         faces.in_view(&view(true, Some("to")), true, 26 * S);
         assert!(faces.show(&frame(26 * S), 26 * S));
         assert!(ended(&mut faces).await.is_some_and(|new| new.begins));
-        assert_eq!(model.asked().len(), 5);
+        assert_eq!(model.asked().len(), 4);
         // They turn away before a picture came: nothing is asked for it.
         faces.in_view(&view(true, Some("to")), true, 27 * S);
         faces.in_view(&view(true, Some("away")), false, 28 * S);
@@ -477,11 +486,35 @@ mod tests {
         assert_eq!(faces.take_cost().turned, 2);
     }
 
+    /// A smile in the middle of a long look is found, and the next one behind another turn is new again, though no answer said that the first was over.
+    #[tokio::test]
+    async fn a_smile_is_over_with_its_turn() {
+        let (model, mut faces) = faces(&["no", "smiles", "smiles", "smiles"]);
+        faces.in_view(&view(true, Some("to")), true, S);
+        assert!(faces.show(&frame(S), S));
+        assert_eq!(ended(&mut faces).await, None);
+        assert!(!faces.show(&frame(5 * S), 5 * S), "too soon");
+        for (at_s, begins) in [(11, true), (21, false)] {
+            faces.in_view(&view(true, None), false, at_s * S);
+            assert!(faces.show(&frame(at_s * S), at_s * S));
+            assert_eq!(
+                ended(&mut faces).await.is_some_and(|new| new.begins),
+                begins
+            );
+        }
+        faces.in_view(&view(true, Some("away")), false, 31 * S);
+        assert!(!faces.show(&frame(31 * S), 31 * S), "turned away");
+        faces.in_view(&view(true, Some("to")), true, 600 * S);
+        assert!(faces.show(&frame(600 * S), 600 * S));
+        assert!(ended(&mut faces).await.is_some_and(|new| new.begins));
+        assert_eq!(model.asked().len(), 4);
+    }
+
     /// A forget or a closed camera: the picture under way and what was noticed go.
     #[tokio::test]
     async fn a_forget_leaves_nothing() {
         let (_model, mut faces) = faces(&["laughs", "laughs"]);
-        faces.in_view(&view(true, None), false, S);
+        faces.in_view(&view(true, Some("to")), false, S);
         assert!(faces.show(&frame(S), S));
         assert!(ended(&mut faces).await.is_some());
         assert!(faces.show(&frame(11 * S), 11 * S));
