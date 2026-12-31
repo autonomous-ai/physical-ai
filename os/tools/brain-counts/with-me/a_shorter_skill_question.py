@@ -101,6 +101,7 @@ def moments(folder, since, until):
             skill, each = kinds.pop(name, None) or (None, None)
             text = (of(row, "words", "text") or "").strip()
             if facts.get("ended") == "whole":
+                one["said"] = text
                 word = re.match(r"[^a-z0-9]*([a-z0-9_-]*)", text.lower())[1]
                 one["pick"] = (skill if each is None or word in each else None) if skill else named(text, one["offered"])
                 out.append(one)
