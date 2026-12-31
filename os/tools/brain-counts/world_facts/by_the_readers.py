@@ -9,7 +9,8 @@ AGREED.csv is the readers' sealed union (Results' form on #13196, 8220039737); o
 **A departure doesn't say that nobody is left, so that is asked straight** (Bench M2 on #13270): `--ask` writes a sheet, `moment_id,at_ms,anybody`, with the moment of each `left` and as many at which nothing was told, in the order of the clock and with nothing that parts
 them. A reader writes yes, no or unclear: is anybody at the lamp now? The sheet has clock times: it stays beside the record.
 **Both ways, as each hides the other's fault, and each word and each mark stands for one event only,** the nearest pair first, within NEAR seconds by when it was so (`since_us`) and not by when it was told:
-- *was it so?* `arrived`: an arrival of its own. `left`: a departure of its own, and nobody there by the sheet. Without an answer it isn't known, and counts for neither
+- *was it so?* `arrived`: an arrival of its own. `left`: a departure of its own, and nobody there by the sheet. Without an answer it isn't known, and counts for neither.
+  *Somebody turns away, packs up for 45 seconds and goes: nobody is there by the sheet, and the departure lies too far off to be this one's. How many of those there were stands below: a miss that may not be the lamp's* (Bench M2)
 - *did it know?* each arrival: an `arrived` or, beside somebody who was there, a `face_came`. Each departure: a `face_gone`, or a `left` that came with none. What comes with an `arrived` or a `left` within TOGETHER is that same event told twice
 A leaving is told some 80 s behind the last sign, and up to ten minutes later where the lamp didn't look at their place: **the record has to reach LATE, thirteen minutes, behind the stretch.** Reads `world/events`. Numbers alone, no words, no clock times: prints are public.
 """
@@ -80,7 +81,7 @@ def count(seen, told, start, end, anybody=None):
     out = ["| | the world told it | **and it was so** | not known | the readers saw it | **and the world knew** | could have been two | occasions, by the readers |", "|---|---:|---:|---:|---:|---:|---:|---:|"]
     for name, main, beside, theirs in (("who is here: somebody came", "arrived", "face_came", comes), ("who has left", "left", "face_gone", goes)):
         own, _ = pairs(theirs, of[main])
-        so = unknown = 0
+        so = unknown = empty = 0
         its = [w for w, one in enumerate(of[main]) if inside(one[2])]
         for w in its:
             matched = w in own.values()
@@ -89,6 +90,7 @@ def count(seen, told, start, end, anybody=None):
                 if matched and there not in ("yes", "no"):
                     unknown += 1
                     continue
+                empty += there == "no" and not matched
                 matched = matched and there == "no"
             so += matched
         # Each as one event: who came with the first is told as `arrived` and as a face; who goes last as a face that has gone, and that everybody has.
@@ -98,6 +100,8 @@ def count(seen, told, start, end, anybody=None):
         times = sorted(at)
         occasions = sum(k == 0 or when - times[k - 1] >= 60_000 for k, when in enumerate(times))
         out.append(f"| {name} | {len(its)} | **{part(so, len(its) - unknown)}** | {unknown} | {len(at)} | **{part(sum(inside(theirs[m][0]) for m in known), len(at))}** | {two} | {occasions} |")
+    if empty:
+        out += ["", f"**{empty} of the `left` that count as not so had nobody there by the sheet, and no departure within {NEAR // 1000} s:** they may have been so. Somebody has to look at them before they're the lamp's"]
     return "\n".join(out)
 
 
@@ -126,6 +130,10 @@ def test():
     assert row(one_stays, "left")[1:6] == ["1", "0 of 1", "0", "1", "1 of 1"], one_stays
     assert row(count([go(300)], [left(381, 301)], t0, end, {s(381): "no"}), "left")[1:3] == ["1", "1 of 1"]
     assert row(count([go(300)], [left(381, 301)], t0, end), "left")[1:4] == ["1", "none", "1"], "nobody was asked"
+    # Turned away at 301, packed up, and gone at 346: not so by the marks, and it says that this may be wrong. With somebody there it's the lamp's.
+    packed = count([go(346)], [left(381, 301)], t0, end, {s(381): "no"})
+    assert row(packed, "left")[1:3] == ["1", "0 of 1"] and "**1 of the `left`" in packed, packed
+    assert "of the `left`" not in count([go(346)], [left(381, 301)], t0, end, {s(381): "yes"}) and "of the `left`" not in one_stays
     # Never told; eleven minutes later another's face goes.
     assert row(count([go(300)], [(s(960), "face_gone", s(958))], t0, end), "left")[5] == "0 of 1"
     # Two go, five minutes apart, and one word for the second. Two come within four seconds, and one word.
