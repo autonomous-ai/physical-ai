@@ -15,11 +15,10 @@ use crate::model::Model;
 use crate::{Line, Mind, aloud};
 use pai_bus::{Bus, Message, Publisher, Subscriber};
 use pai_msgs::{
-    ActNow, ActRequest, Acting, AgainHad, BodyNow, BodyPosture, CallKind, CallOpen, CallPause,
-    CallVerdict, Called, Diagnostic, Finished, GateHold, GateSenses, GateStop, HearingLine,
-    HearingWord, Level, MindHearRequest, NameHeard, ReadAgain, SkillEvent, Step, StopHeard,
-    StopSettled, StopWord, TouchEvent, TouchGesture, TouchSource, TurnState, VoiceState,
-    WorldState, WorldView,
+    ActNow, ActRequest, Acting, AgainHad, BodyNow, CallKind, CallOpen, CallPause, CallVerdict,
+    Called, Diagnostic, Finished, GateHold, GateSenses, GateStop, HearingLine, HearingWord, Level,
+    MindHearRequest, NameHeard, ReadAgain, SkillEvent, Step, StopHeard, StopSettled, StopWord,
+    TouchEvent, TouchGesture, TouchSource, TurnState, VoiceState, WorldState, WorldView,
 };
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -1024,8 +1023,6 @@ pub fn serve(
     // name from before the sleep would be one that ended it.
     let (mut slept_us, mut ended_us, mut named_us) = (None, None, None);
     let mut heard_asleep = false;
-    let mut posture = bus.subscribe_typed(BodyPosture::TOPIC, SUBSCRIBER, BodyPosture::TYPE)?;
-    let mut body = of_the_body(bus, BodyNow::TOPIC, BodyNow::TYPE)?;
     let mut skills = bus.subscribe_typed(SkillEvent::TOPIC, SUBSCRIBER, SkillEvent::TYPE)?;
     let mut acting = Acting::new();
     let mut stops = stop_words(bus)?;
@@ -1097,24 +1094,8 @@ pub fn serve(
         if voice_until.take_if(|by| *by <= Instant::now()).is_some() {
             call.voice_gone();
         }
-        any |= take(&mut posture, &mut counts, |message| {
-            match message.parse::<BodyPosture>() {
-                Ok(body) if body.check().is_ok() => {
-                    acting.posture(&body, clock_now());
-                    true
-                }
-                _ => false,
-            }
-        });
-        any |= take(&mut body, &mut counts, |message| {
-            match message.parse::<BodyNow>() {
-                Ok(now) if now.check().is_ok() => {
-                    acting.body(&now, clock_now());
-                    true
-                }
-                _ => false,
-            }
-        });
+        let (body, arm_moves) = hears.body();
+        acting.by_world(body.as_ref(), arm_moves, clock_now());
         let (acts, leases) = hears.acts();
         for held in leases {
             acting.lease(&held, clock_now());
