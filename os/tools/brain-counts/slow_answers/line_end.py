@@ -12,10 +12,13 @@ Of each line that was settled as the lamp's: from the last sound anybody made in
   to its end  -> the line is over (`hearing/turn`, ended)
   its words   -> `hearing/line`, final
 And who ended it: the mind's yes; or the sound alone, as the mind hadn't answered or couldn't say; then the rest up to the end is waited on purpose as well, up to 1.5 s, and stands apart as `the sound's own time`.
+**What was there already:** the words that stood on `hearing/line` before the reader was through with the pause. Are they the same as those at the pause (letters alone, no commas, no capitals), whoever is asked could have been
+asked with them as soon as the pause was told, and the answer thrown away where they turn out otherwise. So: in how many they were the same, and how much sooner the question would have gone out; and how many questions would have been for nothing.
 Numbers, clocks and the ends of line ids: no word anybody said."""
 import argparse
 import collections
 import os
+import re
 import statistics
 import sys
 
@@ -23,6 +26,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import slow
 
 slow.WANTED = ("hearing/line", "hearing/turn", "call/verdict", "call/pause")
+same = lambda one, other: re.findall(r"[^\W_]+", (one or "").lower()) == re.findall(r"[^\W_]+", (other or "").lower())
 PARTS = ("quiet", "the reader", "to ask", "the mind", "the sound's own time", "to its end", "its words")
 
 
@@ -56,7 +60,12 @@ def ends(rows):
         for part, at in zip(PARTS, (told, read, asked, answer, None if yes else over, over, words)):
             parts[part] = max(0, at - now) if at is not None else 0
             now = max(now, at) if at is not None else now
-        yield {"line": name, "at": over, "parts": parts, "whole": now - off - since / 1_000,
+        at_it = next((body.get("words") for at, topic, body in its if topic == "hearing/line" and at == read and of_it(body)), None)
+        before = [(at, body["words"]) for at, topic, body in its if topic == "hearing/line" and read and at < read and not body.get("final") and body.get("words")]
+        # Asked with the newest words there were as the pause was told, or as they came behind it.
+        ready = None if not read else "none there" if not before else "the same" if same(before[-1][1], at_it) else "others"
+        sooner = read - max(told or read, next(at for at, words in before if same(words, at_it))) if ready == "the same" else 0
+        yield {"ready": ready, "sooner": max(0, sooner), "line": name, "at": over, "parts": parts, "whole": now - off - since / 1_000,
                "by": "the mind's yes" if yes else "the sound, the mind couldn't say" if by == "not_known" else "the sound, no answer yet" if asked and not by else "after its no" if by == "no" else "the sound, never asked"}
 
 
@@ -76,15 +85,21 @@ def report(some, out=print):
         kinds[one["by"]].append(one["whole"])
     for by, its in sorted(kinds.items(), key=lambda kind: -len(kind[1])):
         out(f"| {by} | {len(its)} | {s(middle(its))} | {s(middle(its, .9))} |")
+    known = [one for one in some if one["ready"]]
+    if known:
+        won = [one["sooner"] for one in known if one["ready"] == "the same"]
+        out(f"\nThe words at the pause, of {len(known)}: there before the reader was through {len(won)}" + (f", {s(statistics.fmean(won))} s sooner in the mean, {s(middle(won, .9))} nine in ten" if won else "") + f"; others were there, so a question for nothing {sum(one['ready'] == 'others' for one in known)}; none there {sum(one['ready'] == 'none there' for one in known)}")
     purpose = statistics.fmean(one["parts"]["quiet"] + one["parts"]["the sound's own time"] for one in some)
     out(f"\n**Waited on purpose: {s(purpose)} s in the mean; the rest, {s(statistics.fmean(one['whole'] for one in some) - purpose)} s, is somebody being asked or telling it.** The longest five: " + ", ".join(f"{slow.clock(one['at'])} {s(one['whole'])} …{one['line'][-8:]}" for one in sorted(some, key=lambda one: -one["whole"])[:5]))
 
 
 def test():
     off, rows = 1_700_000_000_000, []
-    def line(name, begins, pauses, over, words, called=True, read=None, asked=None, answer=None):
+    def line(name, begins, pauses, over, words, called=True, read=None, asked=None, answer=None, live=None):
         at = lambda ms: off + begins + ms
         rows.append((at(-900), "hearing/turn", {"line": name, "state": "speaking", "since_us": (begins - 900) * 1_000}))
+        if live:
+            rows.append((at(live[0]), "hearing/line", {"line": name, "final": False, "words": live[1]}))
         # An earlier pause, after which they went on.
         rows.append((at(-500), "hearing/turn", {"line": name, "state": "pausing", "since_us": (begins - 700) * 1_000}))
         for ms in range(pauses, over, 100):
@@ -97,8 +112,8 @@ def test():
         rows.append((at(over), "hearing/turn", {"line": name, "state": "ended", "since_us": begins * 1_000}))
         rows.append((at(words), "hearing/line", {"line": name, "final": True, "words": "their words"}))
         rows.append((at(words + 50), "call/verdict", {"line": name, "settled": True, "called": {"open": called}}))
-    line("yes", 10_000, 200, 1_110, 1_120, read=600, asked=650, answer=(1_100, "yes"))
-    line("slow", 20_000, 200, 1_500, 1_510, read=600, asked=650)
+    line("yes", 10_000, 200, 1_110, 1_120, read=600, asked=650, answer=(1_100, "yes"), live=(-100, "Their words,"))
+    line("slow", 20_000, 200, 1_500, 1_510, read=600, asked=650, live=(100, "their"))
     line("unasked", 30_000, 200, 600, 900)
     line("others", 40_000, 200, 900, 910, called=False, read=500, asked=510, answer=(890, "yes"))
     line("cant", 50_000, 200, 1_200, 1_210, read=500, asked=510, answer=(700, "not_known"))
@@ -109,8 +124,10 @@ def test():
     assert rounded("slow") == [200, 400, 50, 0, 850, 0, 10] and some["slow"]["by"] == "the sound, no answer yet", some["slow"]
     assert rounded("unasked") == [200, 0, 0, 0, 400, 0, 300] and some["unasked"]["by"] == "the sound, never asked", some["unasked"]
     assert rounded("cant") == [200, 300, 10, 190, 500, 0, 10] and some["cant"]["by"] == "the sound, the mind couldn't say", some["cant"]
+    assert [(some[name]["ready"], round(some[name]["sooner"])) for name in ("yes", "slow", "cant", "unasked")] == [("the same", 400), ("others", 0), ("none there", 0), (None, 0)], some
     told = []
     report(list(some.values()), told.append)
+    assert any("of 3: there before the reader was through 1, 0.40 s sooner in the mean" in one and "for nothing 1; none there 1" in one for one in told), told
     assert "**Waited on purpose: 0.64 s in the mean; the rest, 0.55 s," in told[-1] and not any("their" in one for one in told), told
     report([], told.append)
     assert "NOT COUNTED" in told[-1]
