@@ -226,7 +226,6 @@ pub const SERVICES: &[&str] = &[
     "thought/found",
     "voice/set",
     "volume/call",
-    "world/ask",
 ];
 
 /// The lamp's actions, by name, offered as the services are: what the bus tells of each.
@@ -282,6 +281,8 @@ pub const NOT_OFFERED: &[&str] = &[
     "thought/forget",
     "voice/talk",
     "voices/whose",
+    // What the lamp remembers of people is among what it answers with, by name.
+    "world/ask",
 ];
 
 /// Topics released programs know that nothing on this lamp says any more, each with its type and
