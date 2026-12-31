@@ -1104,9 +1104,7 @@ impl Mind {
             });
         }
         for (one, why, decided) in gone {
-            // What `answering` answered is kept, or not, as that answer ends: it waits no more.
-            let keep = why != quiet::FORGOTTEN && !answering.contains(&one.line);
-            self.kept_as_let_go(&one, keep);
+            self.kept_as_let_go(&one, why, answering.contains(&one.line));
             let line = one.line;
             self.nothing_to_say(&line).await;
             if !decided && !answering.contains(&line) {

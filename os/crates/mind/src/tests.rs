@@ -20684,10 +20684,11 @@ async fn a_tell_cut_in_on_and_ended_by_a_stop_or_a_mute_keeps_its_words_in_memor
 }
 
 /// A line still waiting as its unheard answer ended is owed its row, and a stop lets it go before the next line takes it along: its
-/// words are kept as it is let go of. One that waited for its first answer and was never answered is no row: nothing was owed.
+/// words are kept as it is let go of. One that waited for its first answer and was never answered is no row: nothing was owed. Nor
+/// is one let go of by a forget after it.
 #[tokio::test]
 async fn a_line_owed_its_row_and_let_go_of_by_a_stop_is_kept_then() {
-    for owed in [true, false] {
+    for (owed, forget) in [(true, false), (false, false), (true, true)] {
         let turns = vec![Turn::says(&["It is ten past five."])];
         let (mind, _, room, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
         let tell = said_ago("l-1", "My keys are in the blue folder.", 3);
@@ -20696,7 +20697,12 @@ async fn a_line_owed_its_row_and_let_go_of_by_a_stop_is_kept_then() {
             .unwrap()
             .push(aloud::Waiting::unheard(tell));
         assert!(!owed || mind.owes_its_row("l-1"));
-        room.judged.keep(&stop_said("l-s", 1_000));
+        match forget {
+            true => room
+                .forgot_us
+                .store(crate::clock::now_us(), Ordering::SeqCst),
+            false => room.judged.keep(&stop_said("l-s", 1_000)),
+        }
         let next = Line {
             start_us: crate::clock::now_us(),
             ..line("l-2", "What time is it?")
@@ -20709,16 +20715,63 @@ async fn a_line_owed_its_row_and_let_go_of_by_a_stop_is_kept_then() {
             .map(|row| row["heard"].as_str().unwrap())
             .collect();
         let kept = [
-            owed.then_some("My keys are in the blue folder."),
+            (owed && !forget).then_some("My keys are in the blue folder."),
             Some("What time is it?"),
         ];
         assert_eq!(
             heard,
             kept.into_iter().flatten().collect::<Vec<_>>(),
-            "{owed}: {rows:?}"
+            "{owed} {forget}: {rows:?}"
         );
-        assert!(!mind.waits("l-1"), "{owed}");
+        assert!(!mind.waits("l-1"), "{owed} {forget}");
     }
+}
+
+/// "Set a timer for ten minutes, my keys are in the blue folder", answered with the timer and no words, while memory tells of a forget
+/// done before the line began: the line was no part of it, and is kept, as on the chat door (with nobody named for it).
+#[tokio::test]
+async fn a_forget_told_while_a_line_is_answered_leaves_the_line_kept() {
+    let turns = vec![
+        Turn::says(&["", "", ""])
+            .every(Duration::from_millis(100))
+            .calling("set_timer", json!({"seconds": 600})),
+        Turn::says(&[]),
+    ];
+    let room = Arc::new(Room::default());
+    let stage = Stage {
+        says_end: Some(Went::Did),
+        settings: acts::settings(),
+        ..Stage::default()
+    };
+    let stage = Arc::new(stage.answering(ACT_CALL, Ok(json!({"ok": true, "result": {"id": 1}}))));
+    let mind = Mind::new(
+        Scripted::new(turns),
+        room.clone(),
+        Arc::new(Kept::default()),
+        stage.clone(),
+    );
+    let tell = said_ago(
+        "l-1",
+        "Set a timer for ten minutes, my keys are in the blue folder.",
+        3,
+    );
+    let before = tell.start_us - 500_000;
+    let forget = async {
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        room.forgot_us.store(before, Ordering::SeqCst);
+    };
+    tokio::join!(mind.hear_aloud(tell), forget);
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let rows = stage.journalled.lock().unwrap().clone();
+    let heard: Vec<_> = rows
+        .iter()
+        .map(|row| row["heard"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        heard,
+        ["Set a timer for ten minutes, my keys are in the blue folder."],
+        "{rows:?}"
+    );
 }
 
 /// Somebody called with a question, and before a word of its answer is heard somebody says something else to the lamp. Only one

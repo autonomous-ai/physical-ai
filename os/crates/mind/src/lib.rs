@@ -1312,6 +1312,9 @@ pub struct Mind {
     /// Of those, the ones whose words memory keeps with the answer that takes them along, or as they are let go of
     /// ([`Mind::owes_its_row`]). The newest [`LINES_KEPT`].
     unkept: std::sync::Mutex<std::collections::VecDeque<String>>,
+    /// The lines let go of as said before a forget ([`quiet::FORGOTTEN`]), whose words memory never keeps. The newest
+    /// [`LINES_KEPT`].
+    forgotten: std::sync::Mutex<std::collections::VecDeque<String>>,
     /// The talks begun beside the question whether their line was said to the lamp ([`begun`]).
     begun: std::sync::Mutex<std::collections::VecDeque<begun::Beginning>>,
     /// Whose answer is under way, and which newer lines leave it alone.
@@ -2005,6 +2008,7 @@ impl Mind {
             aloud_turn: tokio::sync::Mutex::default(),
             waiting: std::sync::Mutex::default(),
             unkept: std::sync::Mutex::default(),
+            forgotten: std::sync::Mutex::default(),
             begun: std::sync::Mutex::default(),
             behind: behind::Behind::default(),
             held_back: asked_first::HeldBack::default(),
@@ -2693,7 +2697,10 @@ impl Mind {
                 unkept.clear();
             }
             self.talk(pai_msgs::TalkState::forget);
-        } else if !answer.names_it {
+        } else if answer.names_it {
+            // Nothing of it is kept, whatever becomes of its lines.
+            self.kept_no_more(&said_by);
+        } else {
             // Of an answer nobody heard, a line still to be answered is kept with that answer, or as it is let go of
             // (Self::let_go_of_the_waiting). One let go of already, as it had acted or by a stop or a mute, waits for no
             // other answer, and is kept here (#13307: "set a timer and remember my keys are in the blue folder", cut in on, and
@@ -2701,12 +2708,12 @@ impl Mind {
             // Nobody found before a forget is told of after it: it may have been of them.
             let forgot = forgot_us != self.senses.forgot_us();
             let mut said_by = said_by;
-            // A care turn and a note keep nothing, whatever becomes of their lines. Of the others, one that waits no more
-            // after a forget may have been let go of as said before it.
+            // A care turn and a note keep nothing, whatever becomes of their lines. Of the others, one let go of as said
+            // before a forget is never kept.
             if unheard && !line.care && !line.is_note() {
                 said_by.retain(|one| match one.line.as_deref() {
                     Some(line) if self.owes_its_row(line) => false,
-                    Some(_) => !forgot,
+                    Some(line) => !self.was_forgotten(line),
                     None => true,
                 });
             }
@@ -3828,20 +3835,40 @@ impl Mind {
         waits
     }
 
-    /// `line`, let go of with no answer to take it along: its own words are kept now if `keep` and they were owed their
-    /// row ([`Self::owes_its_row`]). It is owed it no more.
-    fn kept_as_let_go(&self, line: &Line, keep: bool) {
+    /// `line`, let go of as `why` says: its own words are kept now if they were owed their row ([`Self::owes_its_row`]),
+    /// it was not said before a forget, and it is not one the answer that let it go `answered`, whose own end keeps it.
+    /// It is owed it no more.
+    fn kept_as_let_go(&self, line: &Line, why: &str, answered: bool) {
         let owed = self.unkept.lock().is_ok_and(|mut unkept| {
             let at = unkept.iter().position(|one| *one == line.line);
             at.and_then(|at| unkept.remove(at)).is_some()
         });
-        if owed && keep {
+        let forgotten = why == quiet::FORGOTTEN;
+        if forgotten && let Ok(mut lines) = self.forgotten.lock() {
+            lines.push_back(line.line.clone());
+            while lines.len() > LINES_KEPT {
+                lines.pop_front();
+            }
+        }
+        if owed && !forgotten && !answered {
             let world = self.senses.world();
             // Read as the answer's own line is, with the lamp's name as it was meant.
             let line = &line.clone().for_talk(self);
             let mut said_by = spoken(line, world.as_ref());
             said_by.retain(|one| one.line.as_deref() == Some(line.line.as_str()));
             self.journal(line, said_by, "");
+        }
+    }
+
+    /// Whether `line` was let go of as said before a forget.
+    fn was_forgotten(&self, line: &str) -> bool {
+        (self.forgotten.lock()).is_ok_and(|lines| lines.iter().any(|one| one == line))
+    }
+
+    /// The lines of `said_by` are owed no row any more.
+    fn kept_no_more(&self, said_by: &[Spoken]) {
+        if let Ok(mut unkept) = self.unkept.lock() {
+            unkept.retain(|one| !said_by.iter().any(|said| said.line.as_ref() == Some(one)));
         }
     }
 
@@ -3852,9 +3879,7 @@ impl Mind {
     /// recalled or learned as the person's words; nor a care turn. Off the answer's path, and a refusal changes
     /// nothing but the journal's line. Of an answer whose words no record may have, `said` is empty.
     fn journal(&self, line: &Line, said_by: Vec<Spoken>, said: &str) {
-        if let Ok(mut unkept) = self.unkept.lock() {
-            unkept.retain(|one| !said_by.iter().any(|said| said.line.as_ref() == Some(one)));
-        }
+        self.kept_no_more(&said_by);
         if said_by.is_empty() || line.is_note() || line.care {
             return;
         }
