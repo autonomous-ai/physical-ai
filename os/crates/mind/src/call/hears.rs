@@ -265,6 +265,11 @@ impl Hears {
         std::mem::take(&mut self.voice.new)
     }
 
+    /// Whether a line's own topic told something of it that the world hasn't yet: so far it isn't lost.
+    pub(super) fn has_a_line_on_its_way(&self) -> bool {
+        !self.lines.held.is_empty()
+    }
+
     /// Whether nobody says any more how far they have listened.
     pub(super) fn nobody_listens(&mut self) -> bool {
         match self.told {
@@ -331,7 +336,12 @@ mod tests {
             let steps = WorldSteps {
                 lines: lines
                     .iter()
-                    .map(|&(n, at_us, words)| step(n, at_us, words))
+                    .map(|&(n, at_us, words)| Step {
+                        n,
+                        at_us,
+                        boot: self.source.boot().into(),
+                        it: line(words),
+                    })
                     .collect(),
                 ..WorldSteps::default()
             };
@@ -349,15 +359,6 @@ mod tests {
     impl Drop for Desk {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.root);
-        }
-    }
-
-    fn step(n: u64, at_us: u64, words: &str) -> Step<HearingLine> {
-        Step {
-            n,
-            at_us,
-            boot: "ear-1".into(),
-            it: line(words),
         }
     }
 
@@ -393,7 +394,9 @@ mod tests {
             desk.words(t + WAITS_US).is_empty(),
             "the world may still say it"
         );
+        assert!(desk.hears.has_a_line_on_its_way());
         assert_eq!(desk.words(t + WAITS_US + 2), ["What time"]);
+        assert!(!desk.hears.has_a_line_on_its_way());
         // Late it tells it all the same.
         desk.world(&[(7, t, "What"), (8, t + 1, "What time")]);
         assert!(desk.words(t + S).is_empty());
