@@ -12,6 +12,7 @@ By `turn.rs` a pause is told with its words, `pai-mind` is asked, and the line e
   asked             until `pai-mind` said yes, no or "not known" for the first time
   "not finished"    from a first no to the yes, or to the end
   by its sound      from "not known", or from the pause where nobody was asked, to the end
+  not known here    more than 1.5 s that would be left to the sound: by `turn.rs` it can't be, so this script doesn't know it, and it's nobody's piece (Hear 2, 8241856567)
   read once over    from the end of the line to its first words: the reader had them later, or the connection was gone
 and each line goes to the longest of them.
 Bar, set before any run: one of them holds half and more of the lines, and it's a piece for whoever has it: "asked" and "not finished" are `pai-mind`'s, "read once over" the reader's and the line out, the others the ear's. None does: they're several small ones, and nothing is built for this number. Under 20 lines: no verdict."""
@@ -23,8 +24,8 @@ import changed, why_it_took_them
 
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 TOPICS = ("hearing/line", "hearing/turn", "call/pause", "call/verdict")
-PARTS = ("they went on", "the words", "asked", '"not finished"', "by its sound", "read once over")
-WHOSE = {"they went on": "the ear's count", "the words": "the ear's reader", "asked": "pai-mind's", '"not finished"': "pai-mind's", "by its sound": "the ear's", "read once over": "the ear's reader, or the line out"}
+PARTS = ("they went on", "the words", "asked", '"not finished"', "by its sound", "read once over", "not known here")
+WHOSE = {"they went on": "the ear's count", "the words": "the ear's reader", "asked": "pai-mind's", '"not finished"': "pai-mind's", "by its sound": "the ear's", "read once over": "the ear's reader, or the line out", "not known here": "nobody's yet"}
 
 
 def held(bus):
@@ -68,7 +69,8 @@ def held(bus):
             continue
         parts = dict.fromkeys(PARTS, 0.0)
         parts["read once over"] = one["read"] - max(over, last)
-        pause = max([us for us in one["told"] if us >= one["last"] - 100_000], default=None)
+        # The last pause there was, wherever it lies: a sound behind it without a word is no speech of theirs, and the mind had still been asked.
+        pause = max(one["told"], default=None)
         later = wall(max(one["paused_us"], pause or 0))
         begins = last
         if over <= last:
@@ -86,7 +88,17 @@ def held(bus):
                 parts["by its sound"] = over - told
             else:
                 parts["asked"] = first[0] - told
-                parts['"not finished"' if first[1] == "no" else "by its sound"] = max(0, over - first[0])
+                # A "no" may come behind "not known" as well: from there on it's the mind's.
+                no = next((at for at, what in answers if what == "no"), None)
+                parts['"not finished"'] = max(0, over - no) if no else 0
+                parts["by its sound"] = max(0, (no or over) - first[0])
+        if parts["by its sound"] > 1_600:
+            parts["not known here"], parts["by its sound"] = parts["by its sound"], 0.0
+        # What lies before the last sound is no waiting: a pause told and asked before it.
+        extra = sum(parts.values()) - (one["read"] - last)
+        for part in ("the words", "asked", '"not finished"'):
+            cut = min(parts[part], max(0, extra))
+            parts[part], extra = parts[part] - cut, extra - cut
         out.append({"line": name, "ms": one["read"] - last, "parts": parts, "noes": sum(what == "no" for _, what in answers), "sounded": one["finished"]})
     return out
 
@@ -130,15 +142,18 @@ def test():
     theirs = [(3_300, "call/pause", {"line": "theirs", "until_us": us(3_000), "finished": "yes", "theirs": [0, 2], "at_us": us(3_300)}), *over(9_000, "theirs", 2_000)]
     # Over in time, and its words come five seconds later.
     gone = [pause(3_400, "gone", 3_000), says(3_500, "gone", 3_000, "yes"), turn(3_520, "gone", "ended"), line(8_520, "gone", final=True, words="a secret", sound={"for_ms": 2_000}), called(8_600, "gone")]
-    rows = held([*no, *slow, *late, *sound, *on, *soon, *other, *theirs, *gone])
+    # A sound without a word 0.4 s behind the pause; the mind had said no to the pause, and that held it.
+    stir = [pause(3_400, "stir", 3_000), says(3_500, "stir", 3_000, "no"), *over(7_900, "stir", 2_400)]
+    odd = [pause(3_400, "odd", 3_000), says(3_500, "odd", 3_000, "not_known"), *over(7_900, "odd", 2_000)]
+    rows = held([*stir, *odd, *no, *slow, *late, *sound, *on, *soon, *other, *theirs, *gone])
     found = {row["line"]: max(PARTS, key=row["parts"].get) for row in rows}
-    assert found == {"no": '"not finished"', "slow": "asked", "late": "the words", "sound": "by its sound", "on": "they went on", "gone": "read once over"}, found
+    assert found == {"no": '"not finished"', "slow": "asked", "late": "the words", "sound": "by its sound", "on": "they went on", "gone": "read once over", "stir": '"not finished"', "odd": "not known here"}, found
     assert all(abs(sum(row["parts"].values()) - row["ms"]) < 1 for row in rows), rows
     said = []
     report(rows, out=said.append)
     assert "under 20 lines" in said[-1] and "secret" not in "".join(said)
     report([row for row in rows if row["line"] == "no"] * 12 + rows * 2, out=said.append)
-    assert "one cause, \"not finished\", pai-mind's: 14 of 24" in said[-1], said[-1]
+    assert "one cause, \"not finished\", pai-mind's: 16 of 28" in said[-1], said[-1]
     report(rows * 5, out=said.append)
     assert "several small ones" in said[-1]
     print("all as it should be")
