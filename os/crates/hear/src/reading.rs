@@ -1159,6 +1159,76 @@ mod tests {
         );
     }
 
+    /// Somebody stops, goes on for a moment and is done while the reading begun at their first pause is still out. The line isn't
+    /// left without one: what it ends with is a reading of its own, begun as it ends, not the one of half of it.
+    #[tokio::test]
+    async fn a_line_over_while_its_pause_waits_has_a_reading_of_its_own() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = format!("http://{}/whole", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            for words in ["half", "all"] {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                tokio::spawn(async move {
+                    let (mut got, mut piece) = (0, [0; 65_536]);
+                    // A second of sound and more.
+                    while got < 32_000 {
+                        match socket.read(&mut piece).await {
+                            Ok(more) if more > 0 => got += more,
+                            _ => return,
+                        }
+                    }
+                    tokio::time::sleep(Duration::from_millis(600)).await;
+                    let body = format!(
+                        r#"{{"results":{{"channels":[{{"alternatives":[{{"transcript":"{words}"}}]}}]}}}}"#
+                    );
+                    let answer = format!(
+                        "HTTP/1.1 200 OK\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                        body.len()
+                    );
+                    let _ = socket.write_all(answer.as_bytes()).await;
+                });
+            }
+        });
+        let whole = Whole::new(&service(address)).unwrap();
+        let live = live(
+            &["Hey Lamp", "what is", "this", "not", "asked", "for"],
+            Then::Stays,
+        )
+        .await;
+        let (says, sounds) = mpsc::unbounded_channel();
+        let (tells, mut told) = mpsc::unbounded_channel();
+        let reads = read(Some(live).into(), &whole, sounds, |one| {
+            drop(tells.send(one))
+        });
+        let speaks = async move {
+            says.send(Sound::Called).unwrap();
+            for since_us in [1, 2] {
+                says.send(Sound::Heard(vec![9; 16_000])).unwrap();
+                says.send(Sound::Heard(vec![0; 3_200])).unwrap();
+                says.send(Sound::Pause {
+                    since_us,
+                    spoke: 1.0,
+                })
+                .unwrap();
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                if since_us == 1 {
+                    says.send(Sound::Speaks).unwrap();
+                }
+            }
+            says.send(Sound::Over { spoke: 1.0 }).unwrap();
+        };
+        let ((), read) = tokio::join!(speaks, reads);
+        let (_, mut ahead) = read.expect("the line's sound");
+        let mut kept = Vec::new();
+        while let Some(one) = ahead.join_next().await {
+            kept.push(one.unwrap().0);
+        }
+        assert_eq!(kept, [Read::Words("all".into())]);
+        while let Ok(one) = told.try_recv() {
+            assert!(!matches!(one, Told::Better(..)), "{one:?}");
+        }
+    }
+
     /// A reader that didn't answer once is asked again right away, with nobody pausing.
     #[tokio::test]
     async fn what_follows_the_name_is_read_once_more_when_it_was_not_heard() {
