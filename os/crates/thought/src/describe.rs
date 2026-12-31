@@ -1945,6 +1945,14 @@ mod tests {
         assert_eq!(asked, [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100]);
     }
 
+    /// A look at a new place is asked for no more than a thought is told of it: asked for "fully" it wrote on past that nine times in ten, and 39 of 270 things stood there (31 December).
+    #[test]
+    fn a_first_look_is_asked_for_what_fits() {
+        let words = PROMPT.split("in at most ").nth(1).unwrap();
+        let words: usize = words.split(' ').next().unwrap().parse().unwrap();
+        assert!(words * 6 <= crate::stream::SAID_CHARS, "{words} words");
+    }
+
     /// A place it has no older picture of, with nobody there: what it saw is told with that. Not with somebody there, nor where the world wasn't known in between.
     #[tokio::test]
     async fn a_person_seen_where_nobody_is_may_be_none() {
