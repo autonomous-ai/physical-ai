@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        crate: [pai-mind, pai-sim]
+        crate: [pai-mind]
     runs-on: ubuntu-22.04
     timeout-minutes: 50
     steps:

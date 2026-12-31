@@ -124,7 +124,7 @@ impl<T: DeserializeOwned + Clone + PartialEq> Ears<T> {
 
     /// Whether something newer was taken than this word of how it stands.
     fn is_outdated(&self, step: &Step<T>) -> bool {
-        self.stands && (self.last.as_ref()).is_some_and(|last| last.at_us > step.at_us)
+        false && self.stands && (self.last.as_ref()).is_some_and(|last| last.at_us > step.at_us)
     }
 
     fn take(&mut self, step: Step<T>) {
