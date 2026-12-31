@@ -3984,8 +3984,12 @@ skill-start trên `PATH`, socket của pai-skills và pai-control theo cùng cô
 tắc như gateway Hermes; docs/install.md, "Codex and Claude Code on the lamp")
 dưới user của pai-tasks, trong một process group riêng, không bao giờ trong
 thư mục cấu hình của agent: việc nói trong một thư mục mới riêng của lượt,
-`/var/lib/pai-<engine>/work/<run id>` (0700, tạo khi bắt đầu và xóa khi
-tiến trình kết thúc, dù trả lời, hỏng hay bị dừng; thiếu thư mục gốc work thì
+`/var/lib/pai-<engine>/work/<run id>` (0700, tạo khi bắt đầu; khi tiến
+trình kết thúc, dù trả lời, hỏng hay bị dừng, bị xóa nếu lượt không ghi gì
+vào đó, nếu không thì được giữ trên đèn cùng các tệp lượt đã ghi, đầu ra của
+một việc ghi tệp, #13400: lượt sau chỉ đọc được, không bao giờ bị dọn, chỉ
+bị xóa khi đặt lại (làm trống thư mục gốc work) hoặc khi gỡ agent (cả thư
+mục của nó bị xóa); thiếu thư mục gốc work thì
 phiên không sẵn sàng), skill run trong thư mục run của nó
 (`/var/lib/pai-tasks/harnesses/pai-tasks/skill-<run id>`), make trong thư
 mục make của nó (`.../pai-tasks/lamp/make-...`):

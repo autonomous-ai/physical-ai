@@ -283,7 +283,8 @@ fn cwds(dir: &Path) -> Vec<String> {
 }
 
 /// #9646, #9647 (P3-1): each turn works in a fresh folder of its own in the
-/// work root, gone once its process ended, answered or stopped; a make's
+/// work root, gone once its process ended, answered or stopped, when the
+/// turn wrote nothing in it (one with files stays, #13400); a make's
 /// turn works in its own folder, which stays (pai-tasks removes it).
 #[test]
 fn each_turn_works_in_a_fresh_folder_gone_after_it() {
@@ -333,6 +334,63 @@ fn each_turn_works_in_a_fresh_folder_gone_after_it() {
         );
         assert!(own.is_dir());
     }
+}
+
+/// #13400: a turn's files outlive its process, answered, failed or
+/// stopped: its folder in the work root is kept with them, so a file job's
+/// output is still there to reach once the job is done.
+#[test]
+fn a_turns_files_are_kept_after_its_process_ends() {
+    // Answered: its end is told before its process exits, so the file is
+    // looked at once the process is gone (reaped), which may be just
+    // before the folder's drop runs: the failed and stopped ends below are
+    // told only after it.
+    let (dir, cfg) = fake(
+        CODEX,
+        "date > time-log.txt\necho $$ > \"$(dirname \"$0\")/pid\"",
+    );
+    let mut s = quiet(crate::codex::session(cfg));
+    let run = s.send(&turn("t1")).unwrap();
+    assert!(matches!(
+        s.wait(&run, Duration::from_secs(5)).unwrap(),
+        Outcome::Answered { .. }
+    ));
+    let pid_file = dir.path().join("pid");
+    until("its pid", || {
+        std::fs::read_to_string(&pid_file).is_ok_and(|p| p.ends_with('\n'))
+    });
+    let pid = std::fs::read_to_string(&pid_file).unwrap();
+    until("its process gone", || !alive(&pid));
+    let log = dir.path().join(&run.0).join("time-log.txt");
+    assert!(log.is_file(), "the answered turn's file is gone");
+    // Failed (gone with no end) and stopped: each end is told only after
+    // the process is gone, so the file is looked at once it is told.
+    let (dir, cfg) = fake("{\"type\":\"turn.started\"}\n", "date > time-log.txt");
+    let mut s = quiet(crate::codex::session(cfg));
+    let run = s.send(&turn("t2")).unwrap();
+    assert!(matches!(
+        s.wait(&run, Duration::from_secs(5)).unwrap(),
+        Outcome::Failed { .. }
+    ));
+    let log = dir.path().join(&run.0).join("time-log.txt");
+    assert!(log.is_file(), "the failed turn's file is gone");
+    let (dir, cfg) = fake(
+        "{\"type\":\"turn.started\"}\n",
+        "date > time-log.txt\nsleep 30",
+    );
+    let mut s = quiet(crate::codex::session(cfg));
+    let run = s.send(&turn("t3")).unwrap();
+    let log = dir.path().join(&run.0).join("time-log.txt");
+    until("its file written", || log.is_file());
+    s.abort(&run).unwrap();
+    assert!(matches!(
+        s.wait(&run, Duration::ZERO).unwrap(),
+        Outcome::Aborted {
+            confirmed: true,
+            ..
+        }
+    ));
+    assert!(log.is_file(), "the stopped turn's file is gone");
 }
 
 /// #9646, #9647 (P2-2 on #9947): a session whose gate says no (pai-tasks':

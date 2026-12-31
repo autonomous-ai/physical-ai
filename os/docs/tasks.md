@@ -7311,9 +7311,13 @@ pai-skills' and pai-control's sockets by the same switches as Hermes's
 gateway; docs/install.md, "Codex and Claude Code on the lamp"), as
 pai-tasks' user, in a process group of its own, never in the agent's config
 home: a spoken turn in a fresh folder of its own,
-`/var/lib/pai-<engine>/work/<run id>` (0700, made at its start and removed
-once its process ended, answered, failed or stopped; the session is not
-ready without the work root), a skill run's turn in its run folder
+`/var/lib/pai-<engine>/work/<run id>` (0700, made at its start; once its
+process ended, answered, failed or stopped, removed when the turn wrote
+nothing in it, else kept on the lamp with the turn's files, a file job's
+output, #13400: read-only to later turns, never pruned, removed only by a
+reset (which empties the work root) or when the agent is taken out (its
+whole folder goes); the session is not ready without the work root), a
+skill run's turn in its run folder
 (`/var/lib/pai-tasks/harnesses/pai-tasks/skill-<run id>`), a make's in
 its make folder (`.../pai-tasks/lamp/make-...`): the only
 folder the namespace binds writable for that turn, so nothing a turn writes

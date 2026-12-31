@@ -1,7 +1,8 @@
 //! [`Session`]: the [`AgentSession`] for an agent with no gateway of its
 //! own (Codex, Claude Code; #9646, #9647): each turn is one process of the
 //! agent's CLI, started in its turn's own folder (a spoken turn in a fresh
-//! folder under the work root, removed when it ends; a skill's run in its
+//! folder under the work root, kept when it ends with the files the turn
+//! wrote in it, removed when it holds none, #13400; a skill's run in its
 //! `skill-*` run folder; a make in its `make-` folder) through
 //! the program
 //! lamp-update wrote for it on the app's tap (`/usr/local/bin/<engine>`,
@@ -90,7 +91,8 @@ pub struct Config {
     /// The agent's program (lamp-update's wrapper).
     pub program: PathBuf,
     /// The work root ([`work_of`]): each turn with no folder of its own
-    /// starts in a fresh folder in it, removed when its process ends.
+    /// starts in a fresh folder in it, kept when its process ends with the
+    /// files the turn wrote, removed when it holds none.
     pub work_dir: PathBuf,
     /// The most runs at once.
     pub max_runs: usize,
@@ -221,7 +223,8 @@ fn follow(
         }
     }
     let status = child.wait();
-    // The turn's folder goes with its process, before its end is told.
+    // The turn's folder goes with its process when empty, before its end
+    // is told; one the turn wrote in stays, with its files (#13400).
     drop(folder);
     let mut runs = shared.lock();
     if runs.is_open(&run) {
@@ -244,8 +247,11 @@ fn follow(
 }
 
 /// A turn's fresh folder in the work root, made 0700 at its start and
-/// removed whole when dropped: when its process has ended (answered,
-/// failed or stopped), or when it never started.
+/// removed when dropped (when its process has ended, answered, failed or
+/// stopped, or when it never started) only while it is empty: the files a
+/// turn wrote, a file job's output, stay in it on the lamp (#13400). A
+/// later turn never starts in it (each its own fresh one) nor below it,
+/// so none reads them as its config.
 struct TurnFolder(PathBuf);
 
 impl TurnFolder {
@@ -259,7 +265,11 @@ impl TurnFolder {
 
 impl Drop for TurnFolder {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        // ponytail: a kept folder is never pruned (only setup's reset
+        // empties the work root, and taking the agent out removes it), so
+        // the work root grows with each turn that wrote files; prune by age
+        // here if its disk use matters.
+        let _ = std::fs::remove_dir(&self.0);
     }
 }
 
