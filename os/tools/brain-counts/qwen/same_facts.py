@@ -34,7 +34,7 @@ import nothing_is_lost as lost  # noqa: E402
 
 NEAR_S, FEW = 2.0, 10
 UNIT = {"s": 1, "min": 60, "h": 3600}
-AGE = re.compile(r"^(?:- )?(?:(\d+) (s|min|h)(?: (\d+) (min|s))? ago|(\d\d):(\d\d)(?::(\d\d))?)(?:, |: )(.*)$")
+AGE = re.compile(r"^(?:- )?(?:(\d+) (s|min|h)(?: (\d+) (min|s))? ago|(?:(?:the day before|\d+ days before), )?(\d\d):(\d\d)(?::(\d\d))?)(?:, |: )(.*)$")
 NUMBER = re.compile(r"\d+(?:\.\d+)?")
 TIMED = re.compile(r"(\d+(?:\.\d+)?)( s\b| min\b| h\b)?")
 # How the program's own lines begin. Of all else, and that may be somebody's words, no letter is printed.
@@ -381,6 +381,7 @@ def test():
     assert word == "HELD" and sums["thought"]["another minute"] == 24, (word, sums)
     assert run(day("09:03"), day("09:12", rows=1))[0] == "MISSED, 12 lost"
     assert run(day("09:12"), [(at, cause, words.replace("  - bang", "  - 09:03: bang")) for at, cause, words in day("09:12")])[0] == "HELD"
+    assert run(day("09:03"), [(at, cause, words.replace("  - bang", "  - the day before, 09:03: bang")) for at, cause, words in day("09:12")])[0] == "HELD"
     *_, names, _ = run(same, [(at, cause, words.replace('"said_to"', '"seen_by":"f1","said_to"')) for at, cause, words in same])
     assert names["thought", "told in addition", "field seen_by of a line heard"] == 12, names
     times = [30 + 10 * n for n in range(24)]

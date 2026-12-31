@@ -141,7 +141,7 @@ def known_of(texts):
 
 def fits(item, row):
     kind, _, must = item[:3]
-    row = re.sub(r"^\d\d:\d\d(:\d\d)?: ", "", row)  # a row of the day so far may carry its own minute
+    row = re.sub(r"^(?:(?:the day before|\d+ days before), )?\d\d:\d\d(:\d\d)?: ", "", row)  # a row of the day so far may carry its own minute
     if kind == KINDS[5]:
         name, ref = must
         m = re.match(r"(\w+)(?: \(([^)]*)\))?", row)
@@ -255,7 +255,7 @@ def show(found, apart, dropped, thoughts, since, until, out=print):
 
 
 def test():
-    assert fits((KINDS[5], 0, ("face_gone", "f2")), "10:03: face_gone (f2)") and not fits((KINDS[5], 0, ("face_gone", "f2")), "10:03: face_gone (f3)")
+    assert fits((KINDS[5], 0, ("face_gone", "f2")), "10:03: face_gone (f2)") and not fits((KINDS[5], 0, ("face_gone", "f2")), "10:03: face_gone (f3)") and fits((KINDS[5], 0, ("face_gone", "f2")), "the day before, 23:00: face_gone (f2)") and fits((KINDS[5], 0, ("face_gone", "f2")), "2 days before, 10:00: face_gone (f2)")
     at = datetime.datetime(2026, 12, 31, 13, 30, tzinfo=ZONE).timestamp() * 1000
     s = lambda n: at + n * 1000
     ask = lambda i, n, news, known="", cause="clock": {"id": f"a-{i}", "by": "stream", "what": "asked", "at_ms": s(n), "facts": {"cause": cause, "pictures": [n * 1_000_000]}, "words": {"messages": [{"role": "system", "content": "x"}, {"content": {"part": f"p{i}"}}, {"content": news}]}, "_known": known}
