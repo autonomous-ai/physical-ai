@@ -5,6 +5,8 @@
     python3 -B what_never_changes_first.py RECORD --day YYYY-MM-DD --from HH:MM --to HH:MM --check       how much is the same from the first letter on; no model, no key
     KEY=… python3 -B what_never_changes_first.py RECORD --day … --from … --to …                          the picks, by our Qwen, one at a time; URL and MODEL as with `with_me.py`
     KEY=… python3 -B what_never_changes_first.py RECORD --day … --from … --to … --kept                   each question once in its order, a single token as the answer: what the server says it had kept, and the time
+    KEY=… python3 -B what_never_changes_first.py RECORD … --part 1/4                                    the same picks in four runs side by side, each with moments of its own; then, without a model:
+    python3 -B what_never_changes_first.py --sum PRINT PRINT PRINT PRINT                                 what the four found together, and the verdict; none, if a part is missing or ended early
     python3 -B what_never_changes_first.py --test
 
 RECORD: the folder with `day.*.jsonl`, of a build that asked in the old order: the other questions are left out, and it says how many. **They are people's words. They go to the thinking's own model, as they did that day, and nowhere else: this prints numbers and the names of skills.**
@@ -231,13 +233,41 @@ def add(sums, hits, one, n, way, name, took, beside=False):
         sums[way, "named"] += bool(name)
 
 
-def count(found):
+def told_of(part, done, sums, hits):
+    """What a part found, in one line of its print, for `summed`."""
+    plain = lambda counted: [[key, much] for key, much in counted.items()]
+    return "PART " + json.dumps({"part": part, "done": done, "sums": plain(sums), "hits": plain(hits)})
+
+
+def summed(prints):
+    """The parts of one count together. Each must be there once and have come to its end: a verdict over fewer moments would be another count."""
+    each = [json.loads(line[5:]) for text in prints for line in text.split("\n") if line.startswith("PART ")]
+    of = {one["part"][1] for one in each}
+    there = sorted(one["part"][0] for one in each)
+    early = [one["part"][0] for one in each if not one["done"]]
+    if len(of) != 1 or there != list(range(1, max(of, default=0) + 1)) or early:
+        sys.exit(f"NO VERDICT: parts {there} of {sorted(of)}, ended early: {early}")
+    sums, hits = collections.Counter(), collections.Counter()
+    for one in each:
+        for kept_, counted in (("sums", sums), ("hits", hits)):
+            counted.update({tuple(key): much for key, much in one[kept_]})
+    return verdict(sums, hits)
+
+
+def share_of(picks, others, part):
+    """The jobs of a part: whole moments, so that all calls of one, in every way, are in one run."""
+    at, most = part
+    mine = lambda n: n % most == at - 1
+    return [(n, one) for n, one in enumerate(picks) if mine(n) for _ in range(shorter.TIMES)] + [(-1, one) for n, one in enumerate(others) if mine(n)]
+
+
+def count(found, part=None):
     picks = [one for one in found if one["pick"]]
     others = shorter.spread([one for one in found if not one["pick"]], shorter.OTHERS)
-    jobs = [(n, one) for n, one in enumerate(picks) for _ in range(shorter.TIMES)] + [(-1, one) for one in others]
+    jobs = share_of(picks, others, part or (1, 1))
     # Mixed, so that no kind of moment is asked in one go.
     jobs = [jobs[n] for start in range(7) for n in range(start, len(jobs), 7)]
-    print(f"\n{len(picks)} moments with a pick, {shorter.TIMES} times each way; {len(others)} others, once each: {len(jobs) * len(WAYS)} calls\n", flush=True)
+    print(f"\n{len(picks)} moments with a pick, {shorter.TIMES} times each way; {len(others)} others, once each{f'; of these part {part[0]} of {part[1]}' if part else ''}: {len(jobs) * len(WAYS)} calls\n", flush=True)
     sums, hits, late = collections.Counter(), collections.Counter(), 0
     for at, (n, one) in enumerate(jobs):
         for turn in range(len(WAYS)):
@@ -248,7 +278,7 @@ def count(found):
             except FAILS as why:
                 late += 1
                 if refused(why, late):
-                    verdict(sums, hits)
+                    print(told_of(part, False, sums, hits)) if part else verdict(sums, hits)
                     sys.exit("ended: it was refused, or two failed in a row")
                 continue
             name = shorter.named(text, one["offered"])
@@ -256,7 +286,7 @@ def count(found):
             add(sums, hits, one, n, way, name, took, beside)
         if at % 40 == 39:
             print(f"{at + 1} of {len(jobs)}", flush=True)
-    return verdict(sums, hits)
+    return print(told_of(part, True, sums, hits)) if part else verdict(sums, hits)
 
 
 def test():
@@ -302,6 +332,23 @@ def test():
         for turn in range(48):
             add(sums, hits, {"pick": None}, -1, way, "stand-up" if turn < wrong else None, 1.0)
     assert verdict(sums, hits) == {"order": (True, True, True), "quick": (False, False, False)}
+    # In parts it is the same count: every job once, a moment never in two of them, and the same verdict.
+    picks, others = [{"pick": f"p{n}"} for n in range(23)], [{"pick": None, "n": n} for n in range(48)]
+    parts = [share_of(picks, others, (at, 4)) for at in (1, 2, 3, 4)]
+    whole = share_of(picks, others, (1, 1))
+    assert len(whole) == 23 * shorter.TIMES + 48
+    assert sorted(map(str, whole)) == sorted(str(job) for jobs in parts for job in jobs)
+    assert not {n for n, _ in parts[0] if n >= 0} & {n for n, _ in parts[1] if n >= 0}
+    empty = collections.Counter()
+    prints = ["200 of 213\n" + told_of((1, 2), True, sums, hits), told_of((2, 2), True, empty, empty) + "\n"]
+    assert summed(prints) == {"order": (True, True, True), "quick": (False, False, False)}
+    for wrong in (prints[:1], prints + prints[:1], [prints[0], told_of((2, 2), False, empty, empty)], []):
+        try:
+            summed(wrong)
+        except SystemExit as why:
+            assert "NO VERDICT" in str(why)
+        else:
+            raise AssertionError(f"a verdict over {len(wrong)} parts")
     print("test: green")
 
 
@@ -313,9 +360,15 @@ def main():
     given.add_argument("--day", default=datetime.datetime.now(ZONE).strftime("%Y-%m-%d"))
     for what in ("--check", "--kept", "--test"):
         given.add_argument(what, action="store_true")
+    given.add_argument("--part", type=lambda text: tuple(map(int, text.split("/"))))
+    given.add_argument("--sum", nargs="+", type=pathlib.Path)
     given = given.parse_args()
     if given.test:
         return test()
+    if given.sum:
+        return summed([print_.read_text(encoding="utf-8") for print_ in given.sum])
+    if given.part and not (len(given.part) == 2 and 1 <= given.part[0] <= given.part[1]):
+        sys.exit("--part is one of so many: 1/4")
     ms = lambda clock: int(datetime.datetime.strptime(f"{given.day} {clock}", "%Y-%m-%d %H:%M").replace(tzinfo=ZONE).timestamp() * 1000)
     found, strange = asked(given.record, ms(given.begin), ms(given.to))
     everyone = all_of(found)
@@ -333,7 +386,7 @@ def main():
     if given.kept:
         return kept(found)
     answered = shorter.moments(given.record, ms(given.begin), ms(given.to))[0]
-    return count([{**one, "skills": everyone} for one in answered])
+    return count([{**one, "skills": everyone} for one in answered], given.part)
 
 
 if __name__ == "__main__":
