@@ -1479,6 +1479,14 @@ fn serve(
     // The character's energy level, read as the body reads it (#6893): a
     // `lively` trigger's cooldown and rearm follow it.
     let mut energy = Some(pai_body::energy_in::EnergyIn::on(bus.clone()));
+    // Who the lamp is, by the world (contract 0.593), beside the settings' own topics for one build: they still decide.
+    let _me = {
+        use pai_ipc::world_parts::{Me, Setting};
+        const BESIDE: &[Setting] = &[Setting::Language, Setting::Energy];
+        let log = |line: &str| eprintln!("pai-skills: {line}");
+        Me::beside(&bus, "skills_me", "skills", BESIDE, log)
+            .map_err(|error| eprintln!("pai-skills: who it is, by the world: {error}"))
+    };
     // A made skill's read told once that its service isn't linked (#5288's
     // fallback): kept in the state folder, so a restart never tells it
     // again. Nowhere to keep it, nothing is told.
