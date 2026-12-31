@@ -443,6 +443,8 @@ struct Place {
     /// Who was there as its picture was taken, and since. None where the world wasn't known all the while.
     sight: Option<Sight>,
     near: Near,
+    /// When the newest picture was taken of which the model itself said anything of that, here.
+    near_us: u64,
     /// Whether anything moved as its picture was taken: then a hand may have been before what lies there.
     moving: bool,
     /// The one written down before in which nothing moved, and who was in it, if something did in this one. Not just any such picture: what the model hasn't
@@ -885,8 +887,9 @@ impl Describer {
                 self.near = Some(pai_msgs::NearBy {
                     at_us: frame.at_us,
                     somebody: true,
-                    // Nobody was asked of this one: the model's word is as old as that place's own picture.
-                    asked_us: Some(place.frame.at_us.min(frame.at_us)),
+                    // Nobody was asked of this one: the model's word is older, and not as old as the picture that is kept, which a "changed: no" leaves in
+                    // its place. By that one whoever sat there quietly for ten minutes had gone, and came anew with the next look (Mirror PM on #13331).
+                    asked_us: Some(place.near_us.min(frame.at_us)),
                 });
             }
             self.unasked = Some(Ended::Same {
@@ -1010,6 +1013,9 @@ impl Describer {
         let was_near = (self.places.iter().rev())
             .find(|place| same_place(place.frame.pose, pose))
             .map_or(Near::Unknown, |place| place.near);
+        let was_near_us = (self.places.iter().rev())
+            .find(|place| same_place(place.frame.pose, pose))
+            .map(|place| place.near_us);
         // Whether the other picture has somebody at its own desk, and when that was taken.
         let mut again_near = None;
         let (answer, twice) = match (self.running.as_mut()?.coming.take(), answer) {
@@ -1053,6 +1059,8 @@ impl Describer {
         let near = (first.into_iter().chain(again_near))
             .fold(was_near, |near, (_, says)| near.then(says, sure));
         let newest = again_near.or(first);
+        let near_us = newest.map(|(at_us, _)| at_us).or(was_near_us);
+        let near_us = near_us.unwrap_or(frame.at_us);
         let had = matches!(was_near, Near::Maybe { .. } | Near::Somebody);
         if let Some((at_us, _)) = newest {
             match near {
@@ -1097,7 +1105,7 @@ impl Describer {
                 if let Some(place) = (self.places.iter_mut()).find(|one| one.frame.at_us == of_us) {
                     place.looked_us = frame.at_us;
                     place.answered = grey;
-                    place.near = near;
+                    (place.near, place.near_us) = (near, near_us);
                     // But for this: what the look before had overlooked is as dangerous where nothing has changed since.
                     if let Some(who) = hurt {
                         // Who has heard of it once isn't told anew each time they were out for a moment.
@@ -1175,6 +1183,7 @@ impl Describer {
                     to_nobody,
                     sight,
                     near,
+                    near_us,
                 });
                 if self.places.len() > MOST_PLACES {
                     self.places.remove(0);
@@ -2185,6 +2194,33 @@ mod tests {
                 panic!("not written");
             };
             assert_eq!(new.unwrap().anybody, proved);
+        }
+    }
+
+    /// Whoever sits there for long: a look that finds nothing changed says so too, and it's by that look that they're there in the pictures after it, not by the first one.
+    #[tokio::test]
+    async fn who_sits_there_for_long_is_there_by_the_newest_look_that_said_so() {
+        let there = "seen: An arm at the keys.\nnear: yes\nnext: they type\nhurt: not at all";
+        let same = "changed: no\nnear: yes\nnext: they type\nhurt: not at all";
+        let silent = "changed: no\nnext: they type\nhurt: not at all";
+        for (second, asked_s) in [(same, 660), (silent, 0)] {
+            let (model, mut describer) = describer(&[there, second]);
+            let somebody = View {
+                world: json!({"people": [], "here": {"someone": true}}),
+                ..View::default()
+            };
+            for at_s in [0, 1].into_iter().chain(660..690) {
+                describer.turns(&somebody, at_s * S);
+                let picture = desk(at_s * S, 0, at_s >= 660, None);
+                if describer.show(&picture, at_s * S, at_s) {
+                    ended(&mut describer).await;
+                }
+                describer.taken();
+            }
+            assert_eq!(model.asked.lock().unwrap().len(), 2, "{second}");
+            let near = describer.near().unwrap();
+            assert!(near.somebody && near.at_us >= 670 * S, "{near:?}");
+            assert_eq!(near.asked_us, Some(asked_s * S), "{second}");
         }
     }
 
