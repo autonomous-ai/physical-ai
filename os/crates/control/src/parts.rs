@@ -1941,7 +1941,7 @@ mod tests {
         lamp.pair_cue();
         assert!(act.asked().is_empty());
         let take = |topic: &str, payload: Value| {
-            watch.lock().unwrap().take(topic, &payload, 1_000_000);
+            watch.lock().unwrap().hears(topic, &payload, 1_000_000);
         };
         // A dim room (level 1, under the pulse's least): left quiet, not raised.
         take(
@@ -2018,7 +2018,7 @@ mod tests {
         let (lamp, act, _told) = with_acts(no, did);
         let watch = Arc::new(Mutex::new(crate::watch::Watch::new()));
         let light = json!({"on": true, "colour": "warm", "level": 3});
-        watch.lock().unwrap().take("light/state", &light, 1);
+        watch.lock().unwrap().hears("light/state", &light, 1);
         let mut lamp = lamp.watching(watch.clone());
         lamp.pair_cue();
         asked(&act, 1);
@@ -2045,7 +2045,7 @@ mod tests {
             json!({"to": "body", "move": "glad-lift", "light": "the light shown is not known"})
         );
         let light = json!({"on": true, "colour": "warm", "level": 3});
-        watch.lock().unwrap().take("light/state", &light, 0);
+        watch.lock().unwrap().hears("light/state", &light, 0);
         let small = r#"{"id":2,"op":"express","feeling":"glad","strength":0.25}"#;
         assert_eq!(
             answer(&mut lamp, "c_1", 2, &op(small)).unwrap(),
