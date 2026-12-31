@@ -92,6 +92,11 @@ impl Untaken {
             .then_some(missed)
     }
 
+    /// Somebody shut its senses: nothing of before is held any more.
+    pub fn shut(&mut self) {
+        self.held.clear();
+    }
+
     /// `world/state` came: of the world `boot`, made at `made_us`. `forgot_us` tells which forget it knows of, and is asked only where something is held: a state is
     /// large to read. What is to be said to it once more.
     pub fn world(
