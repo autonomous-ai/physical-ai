@@ -69,7 +69,7 @@ fn a_key_absent_present_and_removed() {
             answer,
             match service {
                 "deepseek" =>
-                    "that key works: the lamp's answers now come from api.deepseek.com with your key: it gets your words, what the lamp remembers that's sent with them, what the lamp has noticed around it, told in words, such as who is there, and what it sees when asked to look. When it doesn't answer, the lamp's own model does. What the lamp thinks and learns by itself goes to its own model, without your key: what it hears, and pictures of what's in front of it",
+                    "that key works: the lamp's answers now come from api.deepseek.com with your key: it gets what is said to the lamp, what else it has heard said in the room lately, what the lamp remembers that's sent with it, what the lamp has noticed around it, told in words, such as who is there, and what it sees when asked to look. When it doesn't answer, the lamp's own model does. What the lamp thinks and learns by itself goes to its own model, without your key: what it hears, and pictures of what's in front of it",
                 _ =>
                     "that key works: your speech now goes to Deepgram under your account and its retention terms",
             }
@@ -169,6 +169,7 @@ fn whoever_gave_a_key_long_ago_can_be_told_what_goes_where_today() {
             assert!(told.contains(goes), "{told}");
             // What goes with each line though nobody asked the lamp to look, whose answer it may be all the same, and what never goes there.
             for part in [
+                "what else it has heard said in the room lately",
                 "has noticed around it, told in words, such as who is there",
                 "When it doesn't answer, the lamp's own model does",
                 "thinks and learns by itself goes to its own model, without your key",

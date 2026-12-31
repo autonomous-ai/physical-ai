@@ -96,9 +96,10 @@ followed, and the only request setup or the helper makes with the key:
 
 - **2xx:** kept. The answer names where the person's data goes now:
   "that key works: the lamp's answers now come from api.deepseek.com with
-  your key: it gets your words, what the lamp remembers that's sent with
-  them, what the lamp has noticed around it, told in words, such as who is
-  there, and what it sees when asked to look. When it doesn't answer, the
+  your key: it gets what is said to the lamp, what else it has heard said in
+  the room lately, what the lamp remembers that's sent with it, what the lamp
+  has noticed around it, told in words, such as who is there, and what it
+  sees when asked to look. When it doesn't answer, the
   lamp's own model does. What the lamp thinks and learns by itself goes to
   its own model, without your key: what it hears, and pictures of what's in
   front of it", or for Deepgram, "that key works: your
