@@ -663,8 +663,14 @@ def happened_once(messages, report):
         who = was.get("person")
         nameless = lambda entry: {k: v for k, v in entry.items() if k != "person"}
         return bool(who) and "person" not in now and any(person == who and since <= at_us for since, person in forgotten) and still_says(nameless(was), now)
+    # What the talk made of a line, told otherwise, has a number of its own beside it in the same list, new there (0.592).
+    def became_otherwise(was, now, new):
+        rest = lambda entry: {**entry, "heard": {k: v for k, v in (entry.get("heard") or {}).items() if k != "became"}}
+        rights = {"n": now.get("n"), "what": "what_became"}
+        return bool((now.get("heard") or {}).get("became")) and any(e.get("rights") == rights for e in new) and still_says(rest(was), rest(now))
     for m, listed in lists:
         entries = listed.get("entries") or []
+        new = [e for e in entries if e.get("n") not in told]
         numbers = [e.get("n", 0) for e in entries]
         if numbers != sorted(set(numbers)) or (numbers and listed.get("n", 0) < numbers[-1]):
             unordered.append(m)
@@ -677,7 +683,7 @@ def happened_once(messages, report):
             before = told.get(e.get("n"), e)
             if tells_its_end(before, e, cuts):
                 ended_later.add(e.get("ref"))
-            elif not still_says(before, e) and not reads_better(before, e) and not forgets(before, e, m.at_us) and not takes_its_verdict(before, e, verdicts):
+            elif not still_says(before, e) and not reads_better(before, e) and not forgets(before, e, m.at_us) and not takes_its_verdict(before, e, verdicts) and not became_otherwise(before, e, new):
                 parts = sorted(k for k in {**before, **e} if before.get(k) != e.get(k))
                 changed.setdefault(e.get("n"), f"{e.get('kind')} {e.get('n')} in its {', '.join(parts)}")
             told[e.get("n")] = e

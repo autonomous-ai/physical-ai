@@ -5398,6 +5398,16 @@ def happened_test():
            run([line, said, nod], [became(early="start"), said, nod], [became(early="start", became=answered), said, nod]), 0, "PASS happened-numbers")
     expect("happened: what became of a line, told and then another, fails",
            run([became(became=answered), said, nod], [became(became={"answered": False}), said, nod]), 1, "FAIL happened-numbers")
+    otherwise = lambda n, what="what_became", of=line["n"]: {"n": n, "kind": "put_right", "at_us": 4, "rights": {"n": of, "what": what}}
+    cut, was = became(became={"answered": False}), became(became=answered)
+    expect("happened: told otherwise, with a number of its own for it, passes", run([was, said, nod], [cut, said, nod, otherwise(20)]), 0, "PASS happened-numbers")
+    expect("happened: with a number for another line, fails", run([was, said, nod], [cut, said, nod, otherwise(20, of=nod["n"])]), 1, "FAIL happened-numbers")
+    expect("happened: with one for its words, fails", run([was, said, nod], [cut, said, nod, otherwise(20, what="its_words")]), 1, "FAIL happened-numbers")
+    expect("happened: told otherwise once more, by the number of the time before, fails",
+           run([was, said, nod], [cut, said, nod, otherwise(20)], [was, said, nod, otherwise(20)]), 1, "FAIL happened-numbers")
+    expect("happened: gone again, with a number for it, fails", run([was, said, nod], [line, said, nod, otherwise(20)]), 1, "FAIL happened-numbers")
+    expect("happened: and with it another word changed fails",
+           run([was, said, nod], [became(became={"answered": False}, words="I need"), said, nod, otherwise(20)]), 1, "FAIL happened-numbers")
     expect("happened: what became of a line, told and gone again, fails", run([became(became=answered), said, nod], [line, said, nod]), 1, "FAIL happened-numbers")
     early, coming, failed = by(early="start"), by(again="coming"), by(again="not_read")
     expect("happened: taken for a call before that was settled, said after it was told, passes", run([line, said, nod], [early, said, nod]), 0, "PASS happened-numbers")
