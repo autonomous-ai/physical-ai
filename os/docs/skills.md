@@ -88,9 +88,9 @@ the source: the desk, in a rest: not the same, by a world/state 4 ms old`). *The
 | why the body can't move | the source, the world beside it |
 | when somebody last asked for the most light | the source, the world beside it |
 | the owner's quiet hours | the source, the world beside it |
-| the language | the source, the world beside it |
+| the language | the world (`me`); `setup/language` as long as it doesn't know it |
 | the voice, in a rest | the source, the world beside it |
-| how lively the lamp is | the source, the world beside it |
+| how lively the lamp is | the world (`me`); not known just now, the last level goes on |
 
 The world keeps the eyes' last look for 5 s, a skill's faces count for 2 or 3, so their own time is held against that; eyes that say nothing are an unknown desk
 and no empty one. **This changes on purpose once the source is gone:** a face that shows nobody by the eyes' own bar (contract 0.247) is somebody in

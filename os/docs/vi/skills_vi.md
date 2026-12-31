@@ -36,9 +36,9 @@ rest: not the same, by a world/state 4 ms old`). *Thế giới*: chỉ nó quy�
 | vì sao thân đèn không cử động được | nguồn cũ, thế giới bên cạnh |
 | lần cuối có người xin sáng nhất | nguồn cũ, thế giới bên cạnh |
 | giờ yên tĩnh của chủ | nguồn cũ, thế giới bên cạnh |
-| ngôn ngữ | nguồn cũ, thế giới bên cạnh |
+| ngôn ngữ | thế giới (`me`); `setup/language` khi nó chưa biết |
 | giọng nói, khi đang nghỉ | nguồn cũ, thế giới bên cạnh |
-| mức sôi nổi của đèn | nguồn cũ, thế giới bên cạnh |
+| mức sôi nổi của đèn | thế giới (`me`); khi chưa biết, mức cuối vẫn dùng tiếp |
 
 Thế giới giữ lần nhìn cuối của mắt trong 5 giây, còn với kỹ năng khuôn mặt chỉ có giá trị 2 hoặc 3 giây, nên thời điểm riêng của lần nhìn được so với mức đó; mắt
 không nói gì là bàn không rõ, không phải bàn trống. **Điều này thay đổi có chủ ý khi nguồn cũ không còn:** khuôn mặt không cho thấy ai theo mức của chính đôi mắt

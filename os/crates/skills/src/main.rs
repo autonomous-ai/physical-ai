@@ -15,6 +15,7 @@ macro_rules! eprintln {
 }
 
 use pai_bus::{Bus, Publisher, Subscriber};
+use pai_ipc::world_parts::Me;
 use pai_msgs::{
     ActFor, ActNow, ActProgress, ActionKind, Drawn, DrawnMove, DrawnPath, GateSenses, Hand,
     HearingLine, LampDid, Light, LightOutranked, LightReached, MessageOut, Pause,
@@ -1480,17 +1481,13 @@ fn serve(
         (Some(manager), Some(client))
     };
     let mut engine = Engine::new(Vec::new());
-    // The character's energy level, read as the body reads it (#6893): a
-    // `lively` trigger's cooldown and rearm follow it.
-    let mut energy = Some(pai_body::energy_in::EnergyIn::on(bus.clone()));
-    // Who the lamp is, by the world (contract 0.593), beside the settings' own topics for one build: they still decide.
-    let _me = {
-        use pai_ipc::world_parts::{Me, Setting};
-        const BESIDE: &[Setting] = &[Setting::Language, Setting::Energy];
+    // Who the lamp is, by the world (contract 0.593): its owner's language, and how lively it is, which a `lively` trigger's cooldown and rearm follow (#6893).
+    ME.get_or_init(|| {
         let log = |line: &str| eprintln!("pai-skills: {line}");
-        Me::beside(&bus, "skills_me", "skills", BESIDE, log)
-            .map_err(|error| eprintln!("pai-skills: who it is, by the world: {error}"))
-    };
+        Me::beside(&bus, "skills_me", "skills", &[], log)
+            .map_err(|error| log(&format!("who it is, by the world: {error}")))
+            .ok()
+    });
     // A made skill's read told once that its service isn't linked (#5288's
     // fallback): kept in the state folder, so a restart never tells it
     // again. Nowhere to keep it, nothing is told.
@@ -2095,9 +2092,10 @@ fn serve(
             // Whether the lamp rested last night, for a `yields_to` (#1672).
             engine.rested(manager.rested_day());
         }
-        if let Some(energy) = energy.as_mut() {
-            let level = energy.level();
-            engine.set_energy(level);
+        // Not known just now is no other level: the last one goes on.
+        let energy = who_it_is().and_then(|me| me.energy);
+        if let Some(energy) = energy.filter(|energy| (1..=5).contains(&energy.level)) {
+            engine.set_energy(energy.level);
         }
         let made = engine.clock_tick(now_us);
         say_dropped(&mut engine);
@@ -6086,20 +6084,36 @@ const TURN_OFF_WAIT: Duration = Duration::from_secs(2);
 /// P2): the lamp says `updating`, stands up at once, and is asked again.
 const OFF_UPDATING: &str = "an update is being installed: try again once it is done";
 
-/// The owner's language, as setup keeps it on the bus (`setup/language`, #10709's A41: published at each start of
-/// the lamp and after each new language). None when none is kept yet, or it can't be read or isn't setup's.
-fn owners_language(bus: &Bus) -> Option<pai_msgs::SetupLanguage> {
-    bus.latest(pai_msgs::SetupLanguage::TOPIC)
-        .ok()
-        .flatten()
-        .and_then(|message| message.parse::<pai_msgs::SetupLanguage>().ok())
-        .filter(|language| language.check().is_ok())
+/// Who the lamp is, by the world, once it has said so.
+static ME: std::sync::OnceLock<Option<Me>> = std::sync::OnceLock::new();
+
+fn who_it_is() -> Option<pai_msgs::WorldMe> {
+    ME.get()?.as_ref()?.now()
+}
+
+/// The owner's language, by the world; by its own topic as long as the world doesn't know it. "Keep your hands clear" is said in it, and to a home that doesn't speak
+/// English that can't wait for another program. None when none is set.
+fn owners_language(bus: &Bus) -> Option<String> {
+    let known = who_it_is().and_then(|me| me.language);
+    language_by(known, || {
+        let said = bus.latest(pai_msgs::SetupLanguage::TOPIC).ok()??;
+        said.parse().ok()
+    })
+}
+
+/// `known` is the world's word, which says itself whether one is chosen; none where it doesn't know, also as it has said who the lamp is and not yet this.
+fn language_by(
+    known: Option<pai_msgs::SetupLanguage>,
+    its_topic: impl FnOnce() -> Option<pai_msgs::SetupLanguage>,
+) -> Option<String> {
+    let set = known.or_else(its_topic)?;
+    set.check().is_ok().then_some(set.language)?
 }
 
 /// A line said word for word is written in English, and is said in the owner's language. Whoever asks for it knows that
 /// it is one: the voice, which gets a model's words as well, can't tell.
 fn in_owners_language(bus: &Bus, asking: &mut serde_json::Value) {
-    let language = owners_language(bus).and_then(|language| language.language);
+    let language = owners_language(bus);
     if let (Some(language), Some(true), Some(line)) =
         (language, asking["exact"].as_bool(), asking["text"].as_str())
     {
@@ -11732,6 +11746,32 @@ mod tests {
         assert!(outcome.contains("expired"), "{outcome}");
         assert!(outcome.contains("cancel published for r1"), "{outcome}");
         assert!(cancels(&bus).is_some());
+    }
+
+    /// The world decides in which language it speaks to them, also that none is chosen. The setting's own topic counts as long as the world doesn't know it: before it has
+    /// said who the lamp is, and as it has and this isn't in it yet (Rooms A on #13331, 31 December).
+    #[test]
+    fn the_language_is_the_worlds_and_its_topics_while_the_world_doesnt_know_it() {
+        let me = |me: serde_json::Value| serde_json::from_value::<pai_msgs::WorldMe>(me).unwrap();
+        let topic = || Some(pai_msgs::SetupLanguage::of_text(Some("vi")));
+        let is = |said: Option<String>| said.unwrap_or_default();
+        assert_eq!(is(language_by(None, topic)), "vi");
+        assert_eq!(is(language_by(None, || None)), "");
+        assert_eq!(is(language_by(me(json!({})).language, topic)), "vi");
+        assert_eq!(
+            is(language_by(
+                me(json!({"language": {"language": "ko"}})).language,
+                topic
+            )),
+            "ko"
+        );
+        assert_eq!(
+            is(language_by(
+                me(json!({"language": {"language": null}})).language,
+                topic
+            )),
+            ""
+        );
     }
 
     /// The warning about supporting the head is said in the owner's language, as it is by then. Only a line said word for word is
