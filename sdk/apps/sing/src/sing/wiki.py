@@ -1,7 +1,7 @@
 """A song not among its own, found on English Wikipedia: many articles on old songs carry the tune and its words as a
 LilyPond `<score>` (`\\relative c' { ... } \\addlyrics { ... }`). Only a song the article shows to be free to sing is
 taken (`free`): the latest year the article gives it (its infobox's dates, a category such as "1893 songs") before
-1930, or, when it gives no year, a sign of age: a category of traditional, folk or nursery songs or of the public
+1930, or, when it gives no year, a sign of age: a category of traditional or nursery songs or of the public
 domain, one of a century before the 20th, or MusicBrainz's writers' years before 1930 (`names.py`, `known_free`).
 Anything else (a song still under copyright) is not fetched for its words or tune.
 
@@ -17,20 +17,21 @@ import urllib.request
 API = "https://en.wikipedia.org/w/api.php"
 AGENT = "lamp-sing/0.1 (Autonomous lamp; singing a public-domain song; +https://github.com/autonomous-ai/physical-ai)"
 # Categories that are a sign of a song's age, matched against the whole category name: traditional songs, ballads
-# or children's songs, folk songs of a people (`PEOPLES`), nursery rhymes, the Child Ballads, sea shanties,
-# spirituals, German Volkslieder and Kinderlieder (read from a Wikibooks page's `Kategorie:` links), and the two
-# public-domain song categories. A genre that merely carries such a word ("Traditional pop songs", "Folk rock
+# or children's songs, nursery rhymes, the Child Ballads, sea shanties and spirituals of a people (`PEOPLES`), and
+# the two public-domain song categories. A genre that merely carries such a word ("Traditional pop songs", "Folk rock
 # songs"), a housekeeping category ("Articles incorporating text from public domain works") and what a song is
 # about or who it is for ("Songs about loneliness", children's songs, hymns, carols, lullabies, anthems) are no
 # sign: such songs are still written.
-# A people or a nation before "folk songs", "sea shanties" or "spirituals" ("Scottish folk songs"); any other first
-# word ("Protest folk songs", "Contemporary sea shanties") tells no age.
+# A people or a nation before "sea shanties" or "spirituals" ("African-American spirituals"); any other first word
+# ("Contemporary sea shanties") tells no age. Folk songs of a people ("American folk songs", a German "Volkslied")
+# are no sign alone: such songs were still written after 1930. Their year (the page's, or MusicBrainz's writers')
+# decides, or "traditional folk songs".
 PEOPLES = (r"traditional|english|scottish|irish|welsh|british|american|african-american|german|french|dutch|russian|"
            r"spanish|italian|australian|canadian|jewish|yiddish")
 FREE_CATEGORIES = re.compile(
     r"(?:[\w'-]+ )?traditional (?:songs|ballads|folk songs|children's songs)"
-    rf"|(?:(?:{PEOPLES}) )?(?:folk songs|sea shanties|spirituals)|(?:[\w'-]+ )?nursery rhymes|child ballads"
-    r"|(?:[\w'-]+ )?(?:volkslied|kinderlied)(?:er)?|songs in the public domain|public domain music", re.I)
+    rf"|(?:(?:{PEOPLES}) )?(?:sea shanties|spirituals)|(?:[\w'-]+ )?nursery rhymes|child ballads"
+    r"|songs in the public domain|public domain music", re.I)
 # A category that dates the song ("1893 songs", "1985 singles"), and one of a century before the 20th.
 YEAR_CATEGORY = re.compile(r"^(1[0-9]{3}|20[0-9]{2}) (?:songs|singles|compositions|hymns|poems)\b", re.I)
 OLD_CENTURY = re.compile(r"^1[0-9]th-century\b", re.I)
@@ -57,7 +58,7 @@ def years_of(wikitext: str, categories: list[str]) -> list[int]:
 def free(wikitext: str, categories: list[str], known_free: bool = False) -> bool:
     """Whether the page shows the song is free to sing. The latest year it gives decides (a tune of 1893 with words
     of 1955 is protected): before 1930 is free, later is not, whatever else says so. With no year on the page, a
-    sign of age is needed: a category of traditional, folk or nursery songs or of the public domain, one of a
+    sign of age is needed: a category of traditional or nursery songs or of the public domain, one of a
     century before the 20th, or `known_free` (MusicBrainz dates the writers before 1930, or the caller's own sign)."""
     years = years_of(wikitext, categories)
     if years:
