@@ -1,0 +1,198 @@
+{
+ "minutes": 60.0,
+ "kinds": {
+  "a thought": {
+   "n": 216,
+   "letters": 7872120,
+   "anew": 1236540,
+   "unlike": 7872120,
+   "written": 35108,
+   "pictures": 232750,
+   "by moment": {
+    "in view or heard": 56,
+    "nobody": 81,
+    "somebody near": 79
+   },
+   "written each": 164.05607476635515,
+   "in the record": true
+  },
+  "how somebody seems": {
+   "n": 71,
+   "letters": 50055,
+   "anew": 2521,
+   "unlike": 1278,
+   "written": 691,
+   "pictures": 5680,
+   "by moment": {
+    "somebody near": 71
+   },
+   "written each": 9.732394366197184,
+   "in the record": true
+  },
+  "the day so far": {
+   "n": 12,
+   "letters": 272405,
+   "anew": 272405,
+   "unlike": 272405,
+   "written": 4138,
+   "pictures": 0,
+   "by moment": {
+    "somebody near": 3,
+    "in view or heard": 4,
+    "nobody": 5
+   },
+   "written each": 344.8333333333333,
+   "in the record": false
+  },
+  "what a stop word was": {
+   "n": 1,
+   "letters": 731,
+   "anew": 731,
+   "unlike": 731,
+   "written": 2,
+   "pictures": 0,
+   "by moment": {
+    "somebody near": 1
+   },
+   "written each": 2.0,
+   "in the record": false
+  },
+  "what it sees": {
+   "n": 295,
+   "letters": 364660,
+   "anew": 6588,
+   "unlike": 364660,
+   "written": 31431,
+   "pictures": 38720,
+   "by moment": {
+    "in view or heard": 99,
+    "nobody": 118,
+    "somebody near": 78
+   },
+   "written each": 106.54576271186441,
+   "in the record": true
+  },
+  "where a thing is": {
+   "n": 36,
+   "letters": 12590,
+   "anew": 12590,
+   "unlike": 12590,
+   "written": 594,
+   "pictures": 15680,
+   "by moment": {
+    "in view or heard": 17,
+    "somebody near": 5,
+    "nobody": 14
+   },
+   "written each": 16.97142857142857,
+   "in the record": false
+  },
+  "whether a skill fits": {
+   "n": 188,
+   "letters": 2694057,
+   "anew": 1161696,
+   "unlike": 2694057,
+   "written": 93546,
+   "pictures": 0,
+   "by moment": {
+    "nobody": 63,
+    "in view or heard": 63,
+    "somebody near": 62
+   },
+   "written each": 508.4021739130435,
+   "in the record": true
+  },
+  "whether a stop word was its own": {
+   "n": 1,
+   "letters": 1097,
+   "anew": 1097,
+   "unlike": 1097,
+   "written": 2,
+   "pictures": 0,
+   "by moment": {
+    "somebody near": 1
+   },
+   "written each": 2.0,
+   "in the record": false
+  },
+  "whether it says that it looks again": {
+   "n": 1,
+   "letters": 873,
+   "anew": 873,
+   "unlike": 873,
+   "written": 11,
+   "pictures": 0,
+   "by moment": {
+    "somebody near": 1
+   },
+   "written each": 11.0,
+   "in the record": false
+  },
+  "whether it was answered": {
+   "n": 7,
+   "letters": 10750,
+   "anew": 10750,
+   "unlike": 10750,
+   "written": 10,
+   "pictures": 0,
+   "by moment": {
+    "in view or heard": 5,
+    "somebody near": 2
+   },
+   "written each": 2.0,
+   "in the record": false
+  },
+  "whether they count on the answer": {
+   "n": 1,
+   "letters": 965,
+   "anew": 965,
+   "unlike": 965,
+   "written": 21,
+   "pictures": 0,
+   "by moment": {
+    "somebody near": 1
+   },
+   "written each": 21.0,
+   "in the record": false
+  },
+  "whether they want not to be heard": {
+   "n": 3,
+   "letters": 2106,
+   "anew": 2106,
+   "unlike": 2106,
+   "written": 66,
+   "pictures": 0,
+   "by moment": {
+    "somebody near": 3
+   },
+   "written each": 33.0,
+   "in the record": false
+  },
+  "who a line is for": {
+   "n": 4,
+   "letters": 10796,
+   "anew": 10796,
+   "unlike": 10796,
+   "written": 8,
+   "pictures": 0,
+   "by moment": {
+    "somebody near": 4
+   },
+   "written each": 2.0,
+   "in the record": false
+  },
+  "whose words they are": {
+   "n": 3,
+   "letters": 3343,
+   "anew": 3343,
+   "unlike": 3343,
+   "written": 27,
+   "pictures": 0,
+   "by moment": {
+    "somebody near": 3
+   },
+   "written each": 9.0,
+   "in the record": false
+  }
+ }
+}
