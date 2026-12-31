@@ -2,7 +2,7 @@
 
 <!-- made by os/tools/program-pages/inputs.py from the code and inputs.tsv, not by hand -->
 
-`world/state` is what the lamp knows of now, and `happened` in it is what came to pass, each thing once and with its number ([world.md](world.md)). A program is to take from there what is so. This page has, by the code, who still goes round it. A topic is **taken twice** when `pai-world` reads it too, and the program doesn't say it itself. That alone doesn't say that all of it is in `world/state`: what is still missing there stands beside it.
+`world/state` is what the lamp knows of now, and `happened` in it is what came to pass, each thing once and with its number ([world.md](world.md)). A program is to take from there what is so. This page has, by the code, who still goes round it. A topic is **taken twice** when `pai-world` reads it too, and it isn't the program's own word alone. That alone doesn't say that all of it is in `world/state`: what is still missing there stands beside it.
 
 A new one that is taken twice turns the check red (`inputs.py --check`), and so does a line of [`inputs.tsv`](../../os/tools/program-pages/inputs.tsv) whose topic isn't read any more. Whoever does need one more says there why.
 
@@ -10,16 +10,15 @@ A new one that is taken twice turns the check red (`inputs.py --check`), and so 
 |---|---|---|---|---|
 | `pai-mind` | 48 | yes | 14 | 8 |
 | `pai-thought` | 26 | yes | 8 | 3 |
-| `pai-skills` | 34 | yes | 7 | 9 |
+| `pai-skills` | 34 | yes | 7 | 10 |
 | `pai-cloud` | 21 | – | 7 | 5 |
-| `pai-act` | 34 | yes | 5 | 9 |
+| `pai-control` | 38 | yes | 5 | 16 |
+| `pai-act` | 34 | yes | 5 | 10 |
 | `pai-seen` | 10 | yes | 5 | 2 |
 | `pai-light` | 25 | yes | 3 | 9 |
 | `pai-eyes` | 10 | yes | 3 | 1 |
-| `pai-tasks` | 7 | yes | 2 | 2 |
+| `pai-tasks` | 7 | yes | 2 | 3 |
 | `pai-setup` | 7 | yes | 2 | 1 |
-| `pai-posture` | 5 | – | 2 | 0 |
-| `pai-control` | 19 | yes | 1 | 6 |
 | `pai-memory` | 2 | yes | 1 | 0 |
 | `pai-selftest` | 15 | – | 0 | 10 |
 | `pai-gate` | 14 | – | 0 | 9 |
@@ -32,6 +31,7 @@ A new one that is taken twice turns the check red (`inputs.py --check`), and so 
 | `pai-controls` | 3 | – | 0 | 3 |
 | `pai-ears` | 4 | – | 0 | 3 |
 | `pai-keeper` | 2 | – | 0 | 2 |
+| `pai-posture` | 5 | – | 0 | 2 |
 | `pai-learn` | 2 | yes | 0 | 1 |
 | `pai-npu` | 3 | – | 0 | 1 |
 | `pai-same-voice` | 1 | – | 0 | 1 |
@@ -41,7 +41,7 @@ A new one that is taken twice turns the check red (`inputs.py --check`), and so 
 | `pai-bus` | 1 | – | 0 | 0 |
 | `pai-health` | 4 | – | 0 | 0 |
 | `pai-schedule` | 1 | – | 0 | 0 |
-| **all** |  |  | **60** | **119** |
+| **all** |  |  | **62** | **134** |
 
 Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-apps-manage`, `lamp-update`, `pai-bridge`.
 
@@ -51,12 +51,10 @@ Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-
 |---|---|---|
 | a fact: to be taken from `world/state` | `pai-act` | `body/posture` `light/show` `light/state` `voice/line` |
 |  | `pai-cloud` | `call/verdict` |
-|  | `pai-control` | `tasks/progress` |
 |  | `pai-eyes` | `hearing/turn` `update/status` `voice/state` |
 |  | `pai-light` | `expression/state` `humans/faces/tracked` `update/status` |
 |  | `pai-memory` | `hearing/line` |
 |  | `pai-mind` | `act/request` `body/posture` `call/verdict` `hearing/heard` `hearing/line` `hearing/turn` `schedule/due` `speaker/played` `talk/state` `tasks/progress` `voice/line` `voice/now` `voice/state` |
-|  | `pai-posture` | `body/hand` `body/now` |
 |  | `pai-seen` | `expression/state` `humans/faces/tracked` `room/activity` `room/presence` `room/stood_up` |
 |  | `pai-setup` | `voice/line` `voice/state` |
 |  | `pai-skills` | `humans/faces/tracked` `light/show` `light/state` `robot/health` `schedule/due` `voice/state` |
@@ -66,6 +64,7 @@ Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-
 |  | `pai-thought` | `mind/decision` |
 | a fact for the app's "try it" page, out of `happened`; `answer_times`, which measures the way itself, stays (Welcome) | `pai-cloud` | `act/progress` |
 | a fact the app shows; `world/state` says less than it needs (Welcome) | `pai-cloud` | `air/state` `gate/muted` `light/state` `robot/health` `setup/meeting` |
+| a fact that is shown (Welcome) | `pai-control` | `air/state` `humans/faces/tracked` `light/drawn` `light/state` `voice/state` |
 | a fact in `world/state`, and an answer for whoever asked for the act: which of the two is still to be said | `pai-mind` | `act/progress` |
 |  | `pai-thought` | `act/progress` |
 | the words for skills that listen are a fact, out of `happened`; that somebody speaks, and whether a private thing may be read aloud, stays straight (Mood 2) | `pai-skills` | `hearing/line` |
@@ -74,6 +73,9 @@ Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-
 
 | Why it stays | Program | Topics |
 |---|---|---|
+| the answer to its own asks, and it needs every one of them | `pai-act` | `act/progress` |
+|  | `pai-skills` | `act/progress` |
+|  | `pai-tasks` | `act/progress` |
 | an order: it is asked to do it | `pai-act` | `act/request` |
 |  | `pai-body` | `act/request` |
 |  | `pai-controls` | `act/request` |
@@ -87,7 +89,7 @@ Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-
 | a permission: it comes from whoever has the say, and runs out by itself | `pai-act` | `gate/hold` |
 |  | `pai-body` | `gate/hold` `gate/muted` |
 |  | `pai-cloud` | `gate/senses` |
-|  | `pai-control` | `gate/muted` |
+|  | `pai-control` | `gate/muted` `gate/senses` |
 |  | `pai-controls` | `gate/muted` |
 |  | `pai-ears` | `gate/senses` |
 |  | `pai-expression` | `gate/senses` |
@@ -105,14 +107,18 @@ Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-
 |  | `pai-thought` | `gate/senses` |
 | it serves the lamp when its mind is gone, and needs more than `world/state` says (Peter-actor) | `pai-act` | `hearing/line` `schedule/due` `tasks/progress` |
 | a reflex: a stop, a touch and its name have to work while `pai-world` hangs or begins anew | `pai-act` | `name/heard` |
+|  | `pai-control` | `controls/touch` `name/heard` |
 |  | `pai-gate` | `controls/touch` `name/heard` `stop/heard` |
 |  | `pai-hear` | `name/heard` `stop/heard` |
 |  | `pai-mind` | `controls/touch` `name/heard` `stop/heard` |
 | it measures how long an answer took, by the stamps of the sources: through the world it would measure the world (Welcome) | `pai-cloud` | `hearing/line` `mind/decision` `speaker/played` |
 | the app's update page has to work while `pai-world` itself is being replaced (Welcome) | `pai-cloud` | `update/status` |
 | the answer to its own question: a computer's turn and act, and what it may be told (Welcome) | `pai-control` | `act/progress` `hearing/line` `mind/decision` `tasks/status` `voice/line` |
+| a promise to developers: `control.md` gives it to a computer as an event, and a hand takes the arm from it at once (Welcome; the PM has still to say) | `pai-control` | `body/hand` `call/verdict` `controls/gesture` `controls/pet` `ears/classes` `room/stood_up` |
+| a permission: whether a computer's agent may still act, and for whom (Welcome) | `pai-control` | `tasks/progress` |
 | the world gets its facts from it: round the world it would be a circle | `pai-controls` | `body/hand` |
 |  | `pai-gate` | `call/open` `call/verdict` `controls/state` `hearing/heard` `hearing/turn` `voice/state` |
+|  | `pai-posture` | `body/hand` `body/now` |
 | whether the sound just now was its own: it is held against the sound as it comes (Hearing) | `pai-ears` | `speaker/played` `voice/state` |
 | the order of a talk, in tenths of a second, in front of the world | `pai-hear` | `call/verdict` `speaker/played` `voice/now` |
 |  | `pai-name` | `body/now` `body/posture` `call/verdict` `hearing/line` `speaker/played` `voice/line` `voice/state` |

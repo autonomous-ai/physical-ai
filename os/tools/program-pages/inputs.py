@@ -7,7 +7,7 @@
                          is an old one
 
 What a program reads comes from the code, by the same scan as its own page (pages.py). A topic is taken twice when
-`pai-world` reads it as well and the program doesn't say it itself: then `world/state` is to tell what is needed of it, and
+`pai-world` reads it as well and it isn't the program's own word alone: then `world/state` is to tell what is needed of it, and
 the program to take it from there. Those that are still taken twice stand in inputs.tsv by name, `open` with what becomes of
 it, or `kept` with why it stays. For the two that think and talk each topic `pai-world` doesn't read stands there as well,
 `beside`, with where it belongs. Python only: nothing is built.
@@ -17,6 +17,7 @@ import collections
 import importlib.util
 import json
 import pathlib
+import re
 import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -41,8 +42,32 @@ class Package:
         self.package, self.crate, self.entry = name, crate, crate / "src/main.rs"
 
 
+def by_lists(code, topic_of):
+    """The topics a program reads by way of a list: every name in a constant list of topics that it walks through. One it
+    only looks something up in (`contains`) is none. `topic_of` has the topic of each type that has one."""
+    found = set()
+    for name, inside in re.findall(r"(?:const|static) (\w+): (?:&(?:'static )?)?\[&(?:'static )?str(?:; ?\w+)?\] =\s*&?\[(.*?)\];", code, re.S):
+        topics = set(re.findall(r'"([a-z_]+(?:/[a-z_]+)+)"', inside))
+        topics |= {topic_of[kind] for kind in re.findall(r"(\w+)::TOPIC\b", inside) if kind in topic_of}
+        walked = re.compile(rf"\bin &?(?:\w+::)*{name}\b|\b{name}\s*\.(?:iter|into_iter|map)\(|\| (?:\w+::)*{name}\)")
+        if topics and any(name in line and walked.search(line) for line in code.splitlines()):
+            found |= topics
+    return found
+
+
+def of_types(code):
+    """{type: its topic}, for each `impl` with a `TOPIC` of its own."""
+    return {kind: topic for kind, body in re.findall(r"^impl (\w+) \{\n(.*?)^\}", code, re.S | re.M)
+            for topic in re.findall(r'pub const TOPIC: &(?:\'static )?str = "([^"]+)"', body)[:1]}
+
+
+def alone_says(said):
+    """{program: the topics that it says and no other program does}: only its own word is no second way."""
+    return {program: topics - set().union(*(other for name, other in said.items() if name != program)) for program, topics in said.items()}
+
+
 def ends(repo, saved):
-    """({program: the topics it reads}, {program: those of them it says itself}, the programs that can't be looked at:
+    """({program: the topics it reads}, {program: those of them that it alone says}, the programs that can't be looked at:
     they have no crate of their own name), from the code."""
     by = pages()
     manifest = json.loads((repo / "os/deploy/package-binaries.json").read_text())
@@ -52,8 +77,11 @@ def ends(repo, saved):
     topics = by.product_scan(by.scan(repo, saved), programs)
     links = by.Ends(repo, by.design(repo), topics, homes, programs)
     at = lambda program, kind: {t for t in links.of(program, kind) if program in links.at(t, kind)[0]}
-    read = {program: at(program, "read") for program in programs}
-    own = {program: read[program] & at(program, "publish") for program in programs}
+    whole = lambda folder: "\n".join(path.read_text() for path in sorted(folder.rglob("*.rs")) if "test" not in str(path.relative_to(folder)))
+    topic_of = of_types(whole(repo / "os/crates/msgs/src"))
+    read = {program: at(program, "read") | by_lists(whole(homes[program] / "src"), topic_of) & set(topics) for program in programs}
+    alone = alone_says({program: at(program, "publish") for program in programs})
+    own = {program: read[program] & alone[program] for program in programs}
     return read, own, [name for name in names if name not in homes]
 
 
@@ -102,7 +130,7 @@ def page(read, rows, unseen, table):
            "<!-- made by os/tools/program-pages/inputs.py from the code and inputs.tsv, not by hand -->", "",
            "`world/state` is what the lamp knows of now, and `happened` in it is what came to pass, each thing once and with its "
            "number ([world.md](world.md)). A program is to take from there what is so. This page has, by the code, who still "
-           "goes round it. A topic is **taken twice** when `pai-world` reads it too, and the program doesn't say it itself. "
+           "goes round it. A topic is **taken twice** when `pai-world` reads it too, and it isn't the program's own word alone. "
            "That alone doesn't say that all of it is in `world/state`: what is still missing there stands beside it.", "",
            "A new one that is taken twice turns the check red (`inputs.py --check`), and so does a line of "
            f"[`inputs.tsv`](../../{LIST}) whose topic isn't read any more. Whoever does need one more says there why.", ""]

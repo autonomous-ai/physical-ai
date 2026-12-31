@@ -87,5 +87,23 @@ class Inputs(unittest.TestCase):
             self.assertIn("is an old one", run("--check")[1])
 
 
+class FromTheCode(unittest.TestCase):
+    def test_a_list_that_is_walked_is_read_and_one_that_is_asked_is_not(self):
+        code = '''
+pub const TOPICS: [&str; 3] = ["a/line", "a/stop", Seen::TOPIC];
+const NEVER: &[&str] = &["b/pages", "c/own"];
+const MORE: &[&str] = &["d/one", Unknown::TOPIC];
+fn main() { for topic in TOPICS { listen(topic); } if NEVER.contains(&topic) {} MORE.iter().for_each(listen); }
+'''
+        self.assertEqual(inputs.by_lists(code, {"Seen": "e/seen"}), {"a/line", "a/stop", "e/seen", "d/one"})
+
+    def test_a_type_has_its_topic(self):
+        code = "impl Seen {\n    /// Its name.\n    pub const TOPIC: &str = \"e/seen\";\n}\nimpl Other {\n    fn x() {}\n}\n"
+        self.assertEqual(inputs.of_types(code), {"Seen": "e/seen"})
+
+    def test_a_topic_two_programs_say_is_nobodys_own(self):
+        self.assertEqual(inputs.alone_says({"one": {"a/line", "a/mine"}, "two": {"a/line"}}), {"one": {"a/mine"}, "two": set()})
+
+
 if __name__ == "__main__":
     unittest.main()

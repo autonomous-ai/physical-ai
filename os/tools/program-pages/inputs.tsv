@@ -3,6 +3,7 @@
 # own question, comes from whoever has the say (the PM on #13331, 31 December, in Welcome's and Builder 4's words).
 # open: a fact that pai-world reads too; the second way is to go. kept: it stays, with why. beside, for the thinking and the talk alone:
 # pai-world doesn't read it, with what it is. A line whose topic isn't read any more is to go.
+pai-act	act/progress	kept	the answer to its own asks, and it needs every one of them
 pai-act	act/request	kept	an order: it is asked to do it
 pai-act	body/now	kept	it answers at once, and has to while `pai-world` begins anew (Peter-actor)
 pai-act	body/posture	open	a fact: to be taken from `world/state`
@@ -36,12 +37,26 @@ pai-cloud	setup/meeting	open	a fact the app shows; `world/state` says less than 
 pai-cloud	speaker/played	kept	it measures how long an answer took, by the stamps of the sources: through the world it would measure the world (Welcome)
 pai-cloud	update/status	kept	the app's update page has to work while `pai-world` itself is being replaced (Welcome)
 pai-control	act/progress	kept	the answer to its own question: a computer's turn and act, and what it may be told (Welcome)
+pai-control	air/state	open	a fact that is shown (Welcome)
+pai-control	body/hand	kept	a promise to developers: `control.md` gives it to a computer as an event, and a hand takes the arm from it at once (Welcome; the PM has still to say)
+pai-control	call/verdict	kept	a promise to developers: `control.md` gives it to a computer as an event, and a hand takes the arm from it at once (Welcome; the PM has still to say)
+pai-control	controls/gesture	kept	a promise to developers: `control.md` gives it to a computer as an event, and a hand takes the arm from it at once (Welcome; the PM has still to say)
+pai-control	controls/pet	kept	a promise to developers: `control.md` gives it to a computer as an event, and a hand takes the arm from it at once (Welcome; the PM has still to say)
+pai-control	controls/touch	kept	a reflex: a stop, a touch and its name have to work while `pai-world` hangs or begins anew
+pai-control	ears/classes	kept	a promise to developers: `control.md` gives it to a computer as an event, and a hand takes the arm from it at once (Welcome; the PM has still to say)
 pai-control	gate/muted	kept	a permission: it comes from whoever has the say, and runs out by itself
+pai-control	gate/senses	kept	a permission: it comes from whoever has the say, and runs out by itself
 pai-control	hearing/line	kept	the answer to its own question: a computer's turn and act, and what it may be told (Welcome)
+pai-control	humans/faces/tracked	open	a fact that is shown (Welcome)
+pai-control	light/drawn	open	a fact that is shown (Welcome)
+pai-control	light/state	open	a fact that is shown (Welcome)
 pai-control	mind/decision	kept	the answer to its own question: a computer's turn and act, and what it may be told (Welcome)
-pai-control	tasks/progress	open	a fact: to be taken from `world/state`
+pai-control	name/heard	kept	a reflex: a stop, a touch and its name have to work while `pai-world` hangs or begins anew
+pai-control	room/stood_up	kept	a promise to developers: `control.md` gives it to a computer as an event, and a hand takes the arm from it at once (Welcome; the PM has still to say)
+pai-control	tasks/progress	kept	a permission: whether a computer's agent may still act, and for whom (Welcome)
 pai-control	tasks/status	kept	the answer to its own question: a computer's turn and act, and what it may be told (Welcome)
 pai-control	voice/line	kept	the answer to its own question: a computer's turn and act, and what it may be told (Welcome)
+pai-control	voice/state	open	a fact that is shown (Welcome)
 pai-controls	act/request	kept	an order: it is asked to do it
 pai-controls	body/hand	kept	the world gets its facts from it: round the world it would be a circle
 pai-controls	gate/muted	kept	a permission: it comes from whoever has the say, and runs out by itself
@@ -141,8 +156,8 @@ pai-name	speaker/played	kept	the order of a talk, in tenths of a second, in fron
 pai-name	voice/line	kept	the order of a talk, in tenths of a second, in front of the world
 pai-name	voice/state	kept	the order of a talk, in tenths of a second, in front of the world
 pai-npu	gate/senses	kept	a permission: it comes from whoever has the say, and runs out by itself
-pai-posture	body/hand	open	a fact: to be taken from `world/state`
-pai-posture	body/now	open	a fact: to be taken from `world/state`
+pai-posture	body/hand	kept	the world gets its facts from it: round the world it would be a circle
+pai-posture	body/now	kept	the world gets its facts from it: round the world it would be a circle
 pai-same-voice	gate/senses	kept	a permission: it comes from whoever has the say, and runs out by itself
 pai-seen	expression/state	open	a fact: to be taken from `world/state`
 pai-seen	gate/senses	kept	a permission: it comes from whoever has the say, and runs out by itself
@@ -164,6 +179,7 @@ pai-selftest	voice/state	kept	it tests or sets up the part itself: through the w
 pai-setup	controls/touch	kept	it tests or sets up the part itself: through the world it would test the world
 pai-setup	voice/line	open	a fact: to be taken from `world/state`
 pai-setup	voice/state	open	a fact: to be taken from `world/state`
+pai-skills	act/progress	kept	the answer to its own asks, and it needs every one of them
 pai-skills	act/request	kept	an order: it is asked to do it
 pai-skills	body/hand	kept	a reflex: a hand ends a skill's move at once (Mood 2)
 pai-skills	body/now	kept	which Expression or body it talks to, by the sender and its start: a copy can't say that (Mood 2)
@@ -191,6 +207,7 @@ pai-stop	body/now	kept	the order of a talk, in tenths of a second, in front of t
 pai-stop	body/posture	kept	the order of a talk, in tenths of a second, in front of the world
 pai-stop	voice/line	kept	the order of a talk, in tenths of a second, in front of the world
 pai-stop	voice/state	kept	the order of a talk, in tenths of a second, in front of the world
+pai-tasks	act/progress	kept	the answer to its own asks, and it needs every one of them
 pai-tasks	call/verdict	open	a fact: to be taken from `world/state`
 pai-tasks	memory/forgot	kept	an order: a forget waits for nobody, and isn't lost with `pai-world`
 pai-tasks	memory/forgot_one	kept	an order: a forget waits for nobody, and isn't lost with `pai-world`
