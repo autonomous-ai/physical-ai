@@ -27,14 +27,16 @@ def moments(rows):
 def answers(name, told):
     """`at` is the second from which a look can find it. The first look writes down the room."""
     out = [{"film": name, "at": 0.0, "came": 1.0, "by": "look", "text": "seen: a room"}]
-    for one in told:
-        who = {"came": "came, somebody", "left": "left, somebody", "unseen": f"came, {one['what']}"}.get(one["kind"], "no")
-        thing = "no" if one["kind"] in ("came", "left", "unseen") else f"{one['kind']}, {one['what']}"
-        at = one["from"] if one["kind"] in ("came", "left") else one["until"]
-        out.append({"film": name, "at": at, "came": at + 1, "by": "look", "text": f"changed: yes\nthing: {thing}\nwho: {who}\ndoing: no\nseen: {one['what']}"})
-        if one["kind"] == "unseen":
-            # Somebody of whom no sense knows is looked for twice, and counts if both looks say so.
-            out.append({**out[-1], "when": "The older one was taken"})
+    at = lambda one: one["from"] if one["kind"] in ("came", "left", "unseen") else one["until"]  # noqa: E731
+    for second in sorted({at(one) for one in told}):
+        # A look says all that is another by then, in one answer.
+        its = [one for one in told if at(one) == second]
+        who = [{"came": "came, somebody", "left": "left, somebody", "unseen": f"came, {one['what']}"}[one["kind"]] for one in its if one["kind"] in ("came", "left", "unseen")]
+        things = [f"{one['kind']}, {one['what']}" for one in its if one["kind"] not in ("came", "left", "unseen")]
+        text = f"changed: yes\nthing: {'; '.join(things) or 'no'}\nwho: {'; '.join(who) or 'no'}\ndoing: no\nseen: {'; '.join(one['what'] for one in its)}"
+        out.append({"film": name, "at": second, "came": second + 1, "by": "look", "text": text})
+        # What it finds is looked at once more, and a no would take it back.
+        out.append({**out[-1], "when": "The older one was taken"})
     return out
 
 
@@ -80,6 +82,16 @@ def thoughts(rows, film_s, begun_us, words):
     return [((row["scene_us"] - begun_us) / 1e6 - film_s, words in page) for page, row in pages if STEP in page and FIRST not in page and AGAIN not in page]
 
 
+def told_things(rows, film_s, begun_us, told):
+    """Of each thing: how long behind it a thought's question first tells of it, by the sheet's words."""
+    out = []
+    for one in told:
+        if one["kind"] in KINDS[2:6]:
+            at = next((at for at, tells in thoughts(rows, film_s, begun_us, one["what"]) if tells and at >= one["from"]), None)
+            out.append((one["what"], None if at is None else round(at - one["from"], 1)))
+    return out
+
+
 def read(played):
     with open(os.path.join(played, "cases.json"), encoding="utf-8") as file:
         case = json.load(file)["cases"][0]
@@ -96,6 +108,8 @@ def read(played):
             asked = thoughts(rows, case["film_from_s"], rows[0]["scene_us"], one["words"][0])
             of = next((at for at, tells in asked if tells and at >= one["from"]), None)
             print(f"{case['film']}: " + ("no thought is told of them" if of is None else f"a thought is told of them {of - one['from']:.1f} s behind their coming") + f"; {len(asked)} thoughts in all, {sum(at >= one['from'] for at, _ in asked)} behind it")
+    for what, late in told_things(rows, case["film_from_s"], rows[0]["scene_us"], told) if case["film"].startswith(("other", "away", "soon")) else []:
+        print(f"{case['film']}: {what}: " + ("NOT told to a thought" if late is None else f"told to a thought {late} s behind it"))
     return case["film"], told, found
 
 
@@ -120,7 +134,9 @@ def test():
     by = lambda until, at: seen(moments([{"from": "8.5", "until": until, "kind": "came", "what": "one"}]), [{"at": at, "older": 0, "again": True}])[0]["how"]  # noqa: E731
     assert by("27.5", 9.5) == "seen" and by("9", 9.5) == "too late" and by("", 40.0) == "seen"
     its = answers("a", told)
-    assert its[0]["text"] == "seen: a room" and its[1]["at"] == 4 and "thing: new, a cup" in its[1]["text"] and "who: came, somebody" in its[2]["text"]
+    assert its[0]["text"] == "seen: a room" and its[1]["at"] == 4 and "thing: new, a cup" in its[1]["text"] and its[2]["when"] and "who: came, somebody" in its[3]["text"]
+    both = answers("a", moments([{"from": "9", "until": "", "kind": "came", "what": "one"}, {"from": "9", "until": "", "kind": "new", "what": "a cup"}]))
+    assert len(both) == 3 and "thing: new, a cup\nwho: came, somebody" in both[1]["text"], both
     page = lambda words: {"body": {"messages": [{"content": [{"type": "text", "text": words}]}]}}  # noqa: E731
     two = looks([{"scene_us": 25_000_000, **page(AGAIN + " taken 7 s ago, taken 0 s ago")}, {"scene_us": 26_000_000, **page("else")}, {"scene_us": 21_000_000, **page(FIRST)}], 20, 0)
     assert two == [{"at": 5.0, "older": -2.0, "again": True}, {"at": 1.0, "older": None, "again": False}], two
