@@ -2372,6 +2372,8 @@ pub struct Stream {
     for_room: Option<ForRoom>,
     /// The runs of skills it picked whose end isn't told yet, each with whom it was for and when it was picked.
     skills_out: std::collections::VecDeque<(Fit, Who, u64, u64)>,
+    /// The run of a skill it picked, and the ask by which that wished to say something ([`Stream::lets_go_of_its_words`]).
+    words_of_runs: Vec<(String, String)>,
     /// The skills it picked whose run found no room, the longest waiting first ([`Stream::skill_for_room`]): each has its own place.
     skills_wait: Vec<SkillForRoom>,
     /// See [`Self::goes_on_wishing`].
@@ -2747,6 +2749,13 @@ struct ForRoom {
     there: bool,
 }
 
+impl ForRoom {
+    fn chosen_us(&self) -> u64 {
+        let chosen = self.say.action.args.get(pai_msgs::MindTalk::CHOSEN_US);
+        chosen.and_then(Value::as_u64).unwrap_or(self.say.at_us)
+    }
+}
+
 /// A skill whose run said nothing, as others were talking: kept as it was picked, and begun once there is room.
 struct SkillForRoom {
     fit: Fit,
@@ -2953,6 +2962,7 @@ impl Stream {
             turned_first: false,
             offered: std::collections::VecDeque::new(),
             for_room: None,
+            words_of_runs: Vec::new(),
             skills_out: std::collections::VecDeque::new(),
             skills_wait: Vec::new(),
             wished_before: Vec::new(),
@@ -4307,8 +4317,7 @@ impl Stream {
         kept.stepped |= stepped;
         kept.there |= !view.nobody_here;
         let stepped = kept.stepped;
-        let chosen = kept.say.action.args.get(pai_msgs::MindTalk::CHOSEN_US);
-        let chosen_us = chosen.and_then(Value::as_u64).unwrap_or(kept.say.at_us);
+        let chosen_us = kept.chosen_us();
         let theirs = Self::is_theirs(&kept.to, view);
         // A wish doesn't say for which of them it is (Welcome, 28 Dec): asked of whoever stayed, it may be the wrong one. So it waits
         // for the other. Whoever talks with somebody looks at them: of 1,033 faces that went out of view beside others, half were
@@ -4370,6 +4379,33 @@ impl Stream {
         let at = (self.skills_wait).partition_point(|other| other.chosen_us <= chosen_us);
         self.skills_wait.insert(at, kept);
         true
+    }
+
+    /// The act `ask` is told no more: another line says it.
+    fn lets_go_of_act(&mut self, ask: &str) {
+        (self.past).retain(|past| !matches!(&past.what, What::Act(act) if act.did.ask == ask));
+    }
+
+    /// The words of the skill's run `run` weren't said, and its own end says so and why.
+    fn lets_go_of_its_words(&mut self, run: &str) {
+        let (its, others) = (std::mem::take(&mut self.words_of_runs).into_iter())
+            .partition(|(of, _): &(String, String)| of == run);
+        self.words_of_runs = others;
+        for (_, ask) in its {
+            self.lets_go_of_act(&ask);
+        }
+    }
+
+    /// How often a wish that waits for room has found none, and for how long: nothing where it was refused once, as its act says that.
+    fn waits_since(again: u32, chosen_us: u64, now_us: u64) -> String {
+        match again {
+            0 => String::new(),
+            again => format!(
+                " There was none {} times in {}.",
+                again + 1,
+                for_how_long(now_us.saturating_sub(chosen_us))
+            ),
+        }
     }
 
     /// Whether what `fit` was picked for is so still: the skill is on, its kind is what the world says, and its maker's numbers are met.
@@ -5141,14 +5177,16 @@ impl Stream {
         }
         if let Some(kept) = &self.for_room {
             text.push_str(&format!(
-                "You keep this until there is room for it, and your voice says it then by itself: \"{}\".\n",
-                quoted(&kept.say.action.what)
+                "You keep this until there is room for it, and your voice says it then by itself: \"{}\".{}\n",
+                quoted(&kept.say.action.what),
+                Self::waits_since(kept.again, kept.chosen_us(), now_us)
             ));
         }
         for kept in &self.skills_wait {
             text.push_str(&format!(
-                "You keep this until there is room for it, and it begins then by itself: {}.\n",
-                kept.fit.words()
+                "You keep this until there is room for it, and it begins then by itself: {}.{}\n",
+                kept.fit.words(),
+                Self::waits_since(kept.fit.again, kept.chosen_us, now_us)
             ));
         }
         if !view.asked.is_empty() {
@@ -7292,9 +7330,14 @@ impl Stream {
         let heard = !fresh.lines.is_empty();
         for mut did in std::mem::take(&mut fresh.did) {
             let no_room = fresh.no_room.contains(&did.ask);
-            let kept = no_room
-                && (self.skill_found_no_room(&did.ask, view, now_us)
-                    || self.found_no_room(&did.ask, view, now_us));
+            let of_a_skill = no_room && self.skill_found_no_room(&did.ask, view, now_us);
+            let kept = of_a_skill || no_room && self.found_no_room(&did.ask, view, now_us);
+            if of_a_skill {
+                self.lets_go_of_its_words(&did.ask);
+            }
+            // That a wish found no room is told once, as it did so first. Tried again it is the same wish that still waits, and the moment says so, with how often
+            // (`waits_since`): told each time, one wish stood in a thought 67 times over (core-loop-m2 on #13392, 1 January).
+            let tried_again = kept && did.ask.contains(AGAIN);
             if let Some(at) = (self.skills_out.iter()).position(|(fit, ..)| fit.ask() == did.ask)
                 && let Some((fit, ..)) = self.skills_out.remove(at)
                 // Cut short, as with "not now", they have heard what it was about (Quiet 2 on #13392).
@@ -7311,6 +7354,12 @@ impl Stream {
             self.turning.ends(&did.ask, did.at_us);
             // "Just nod", and its voice had nodded: the thought behind it was told of a nod with no word of whose it was, and nodded once more (the PM on #13196, 30 December).
             let of = fresh.of_line.iter().find(|(ask, _)| *ask == did.ask);
+            if let Some((_, run)) = of
+                && (self.skills_out.iter()).any(|(fit, ..)| fit.ask() == *run)
+            {
+                self.words_of_runs.push((run.clone(), did.ask.clone()));
+                keep_newest(&mut self.words_of_runs, MOST_KEPT);
+            }
             if of.is_some_and(|(_, line)| self.has_heard(line, &fresh.heard)) {
                 did.went.push_str(FOR_THEM);
             }
@@ -7332,7 +7381,10 @@ impl Stream {
             }
             // Cut by its own next act or by another part of the lamp: 21 in two hours, and nothing it has to understand (Reviewer 1 on #13196, 30 December).
             let (broke, outdone) = (self.broke, fresh.outdone.contains(&did.ask));
-            self.keep_act(now_us, did);
+            match tried_again {
+                true => self.lets_go_of_act(&did.ask),
+                false => self.keep_act(now_us, did),
+            }
             if outdone {
                 self.broke = broke;
             }
