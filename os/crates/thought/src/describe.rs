@@ -953,7 +953,7 @@ impl Describer {
     }
 
     /// Whether the model has answered a look since this was last asked: not where a place showed nothing else and none was asked. It is the one the thoughts
-    /// ask, so the way to it is open ([`crate::stream::Fresh::model_answered`]).
+    /// ask, so the way to it is open ([`crate::stream::Fresh::look_answered`]).
     pub fn model_answered(&mut self) -> bool {
         std::mem::take(&mut self.model_answered)
     }

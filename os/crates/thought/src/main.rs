@@ -1833,7 +1833,7 @@ fn run(args: Args) -> Result<(), String> {
             if let Some(new) = faces.taken() {
                 fresh.noticed(&new);
             }
-            fresh.model_answered |= faces.model_answered();
+            fresh.look_answered |= faces.model_answered();
             if let (Some(seen), Some(wall_ms)) = (&mut seen, wall_ms) {
                 let kept = match describer.taken() {
                     Some(Ended::Written { at_ms, text, new }) => {
@@ -1861,7 +1861,7 @@ fn run(args: Args) -> Result<(), String> {
                 if let Err(error) = kept.and_then(|()| seen.tick(wall_ms)) {
                     eprintln!("pai-thought: the day's descriptions: {error}");
                 }
-                fresh.model_answered |= describer.model_answered();
+                fresh.look_answered |= describer.model_answered();
             }
             while let Ok((id, came)) = came.try_recv() {
                 let id: String = id;
