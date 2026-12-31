@@ -1,0 +1,6 @@
+504fde295c, smile_and_next.py, 31 Dec, the hour among people, 9:45 to 10:45, build 9e87092e1f
+
+1. somebody near for 1.2 min; asked 20 times; turns 20, skipped 0, 0 of 100; the longest time without 0 s
+   **not worth one**
+2. things that happened 4; 0.3 s in the middle, 2.5 the longest; over 5 s or none within a minute 0, of these with a look round under way 0
+   **no verdict, under ten**

@@ -1,0 +1,12 @@
+362ba8a50c, nobody.py, 31 Dec 10:09 to 10:12
+
+10:09:00 to 10:11:59, 3.0 min; lines that can't be read: 3
+never said in it: controls/touch, controls/pet, act/request, gate/senses
+the pads were read 100.0 of 100 s, bar 99: held
+states of the pads kept: 10.0 a second
+touches told: 0, bar 0: held
+stops by a touch: 0, bar 0: held
+a sleeping lamp's ears opened by a touch: 0
+the pads said something and no touch came of it: 0
+beside it, not judged: the arm felt a hand 6 times 10:10:35 10:10:37 10:10:47 10:11:15 10:11:18 10:11:23
+ROW | quarters of an hour with nobody there, no touch told | 0 of 0 | virtual 0, lamp 0

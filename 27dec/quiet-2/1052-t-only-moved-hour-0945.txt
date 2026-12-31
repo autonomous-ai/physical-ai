@@ -1,0 +1,27 @@
+33e3c4bde3, only_moved.py, 31 Dec, the hour among people, 9:45 to 10:45, build 9e87092e1f
+
+89 whole thoughts; begun by a look: 18
+
+**Somebody there**
+
+| the look's find | thoughts | did something | spoke |
+|---|---:|---:|---:|
+| new | 0 | 0 | 0 |
+| gone | 0 | 0 | 0 |
+| moved | 5 | 1 | 0 |
+| changed | 0 | 0 | 0 |
+| somebody came or left | 6 | 2 | 1 |
+| no find within 30 s | 3 | 0 | 0 |
+
+**Nobody there**
+
+| the look's find | thoughts | did something | spoke |
+|---|---:|---:|---:|
+| new | 0 | 0 | 0 |
+| gone | 0 | 0 | 0 |
+| moved | 2 | 1 | 0 |
+| changed | 1 | 0 | 0 |
+| somebody came or left | 1 | 1 | 0 |
+| no find within 30 s | 0 | 0 | 0 |
+
+**"moved" began 5 of 14, and 1 of them did something; the other three 0, and 0: no verdict, too few**

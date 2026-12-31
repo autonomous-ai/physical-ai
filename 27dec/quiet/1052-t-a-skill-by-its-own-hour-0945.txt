@@ -1,0 +1,58 @@
+36d78ed80e, a_skill_by_its_own.py, 31 Dec, the hour among people, 9:45 to 10:45, build 9e87092e1f
+
+160 questions in 60 min, 160 an hour: none 79 · let go 56 · a skill 25
+
+a "none" right behind a "none": 60. What had changed between the two:
+
+| | among others | it alone |
+|---|---:|---:|
+| a line not for it | 46 | 27 |
+| a slight event | 15 | 2 |
+| fact: who is in view | 7 | 0 |
+| fact: alone in view or not | 7 | 0 |
+| other skills on offer | 6 | 1 |
+| event room_busy | 6 | 0 |
+| event hand_off | 6 | 0 |
+| event hand_on | 6 | 0 |
+| fact: sitting at the desk | 5 | 0 |
+| event room_quiet | 3 | 1 |
+| fact: waiting for somebody | 3 | 0 |
+| fact: somebody here | 3 | 0 |
+| a line for it | 2 | 0 |
+| event arrived | 1 | 0 |
+| fact: told to wait | 1 | 0 |
+| only a time that went on | 1 | 1 |
+| event left | 1 | 0 |
+| fact: the air | 1 | 0 |
+| event air | 1 | 0 |
+
+| let go before it had an answer, why | how often | the next was asked within 5 s of it |
+|---|---:|---:|
+| over_it_happened | 28 | 23 |
+| over_facts_changed | 24 | 23 |
+| over_somebody_spoke | 3 | 3 |
+
+| asked only where there is a reason: | an hour | of today's | a "none" behind a "none" spared | picks at once | up to a minute late | later | lost |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| as today | 160 | 100 % | 0 | 25 | 0 | 0 | 0 |
+| time alone asks nothing | 151 | 94 % | 1 | 24 | 0 | 0 | 1 |
+| nor does nothing that is told | 146 | 91 % | 1 | 24 | 0 | 0 | 1 |
+| nor does a slight thing | 139 | 87 % | 3 | 22 | 2 | 0 | 1 |
+| only its own: the offer, words, what they did | 119 | 74 % | 6 | 19 | 2 | 0 | 3 |
+
+time alone asks nothing: stuffy-air lost
+
+nor does nothing that is told: stuffy-air lost
+
+nor does a slight thing: stuffy-air lost, 18 s, 5 s
+
+only its own: the offer, words, what they did: stuffy-air lost, 18 s, lost, lost, 15 s
+
+**let to its end when a fact changes:** 137 an hour, 86 % of today's; of 25 picks 3 over a minute late or lost · stuffy-air lost · stuffy-air lost · stuffy-air 5 s · stuffy-air lost: missed
+what read otherwise in the one asked behind it: only a time that went on 6 · a slight event 6 · nothing told 5 · fact: who is in view 4 · fact: sitting at the desk 2 · fact: a hand on it 1 · fact: stood up 1 · fact: alone in view or not 1 · a line not for it 1
+
+25 picks
+- time alone asks nothing: missed (94 % of the questions, 1 of 25 picks lost or over a minute late)
+- nor does nothing that is told: missed (91 % of the questions, 1 of 25 picks lost or over a minute late)
+- nor does a slight thing: missed (87 % of the questions, 1 of 25 picks lost or over a minute late)
+- only its own: the offer, words, what they did: missed (74 % of the questions, 3 of 24 picks lost or over a minute late)

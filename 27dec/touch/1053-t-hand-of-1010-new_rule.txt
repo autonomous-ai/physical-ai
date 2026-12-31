@@ -1,0 +1,25 @@
+362ba8a50c, new_rule.py, 31 Dec 10:09 to 10:12
+
+read: body/hand 2238, body/joint_states 2250, controls/touch_state 1790
+| push | s | a hand on the pads | still one by the rule | told to stop | still one with the slip | worked hardest |
+|---|---:|---|---|---|---|---|
+| 10:10:35 | 0.2 | no | no (and over its bound) | head_pitch | no | head_pitch 0.26 |
+| 10:10:37 | 0.3 | no | no (and over its bound) | head_pitch, head_roll | head_pitch | head_pitch 0.29 |
+| 10:10:47 | 0.2 | no | no (and over its bound) | – | no | head_roll 0.15 |
+| 10:11:15 | 0.2 | no | no (and over its bound) | head_pitch | no | head_pitch 0.27 |
+| 10:11:18 | 0.5 | no | no (and over its bound) | head_pitch, head_roll | head_pitch | head_pitch 0.46 |
+| 10:11:23 | 3.0 | no | head_pitch | head_pitch | no | head_pitch 0.18 |
+
+without a hand on the pads: 6, 4 s; still a hand by the rule of the afternoon, with every joint's bound: 6; with the slip: 2; too few for a verdict
+
+with a hand on the pads: 0, 0 s; still a hand by the rule of the afternoon, with every joint's bound: 0; with the slip: 0; too few for a verdict
+
+10:10:37
+  head_pitch: 1200: +0, +0, 0.00  1120: +0, +0, 0.00  1040: +0, +0, 0.00  960: +0, +0, 0.00  879: +0, +0, 0.00  800: +0, +0, 0.00  719: +0, +0, 0.00  640: +0, +0, 0.00  560: +0, +0, 0.00  480: +0, +0, 0.00  399: +0, +0, 0.00  320: -2, +0, 0.00  240: -13, +0, 0.06  160: -43, +0, 0.14  79: -86, +0, 0.29  0: +0, +0, 0.42  -82: +0, -45, 0.13*  -161: +0, -51, 0.09*  -240: +0, -33, 0.13*  -320: +0, -9, 0.03*  -400: +0, +6, 0.05  -480: +0, +8, 0.04*  -560: +0, +8, 0.04*  -640: +0, +8, 0.04*  -720: +0, +8, 0.04*  -800: +0, +8, 0.04*  -880: +0, +8, 0.04*  -960: +0, +8, 0.04*
+  head_roll: went +0 to +0, asked +22 to +13
+  base_yaw: went -107 to +0, asked -10 to -181
+
+10:11:18
+  head_pitch: 1200: +0, +0, 0.00  1120: +0, +0, 0.00  1040: +0, +0, 0.00  960: +0, +0, 0.00  880: +0, +0, 0.00  800: +0, +0, 0.00  720: +0, +0, 0.00  640: +0, +0, 0.00  560: +0, +0, 0.00  480: +0, +0, 0.00  400: -2, +0, 0.00  320: -13, +0, 0.06  240: -43, +0, 0.14  159: -86, +0, 0.29  80: -130, +0, 0.46  0: -38, -29, 0.37  -80: -67, -81, 0.09  -160: -85, -85, 0.06  -240: -100, -77, 0.05*  -320: -117, -76, 0.17*  -400: -138, -89, 0.18  -480: -157, -108, 0.18  -560: -172, -127, 0.17  -640: -179, -143, 0.15  -720: -179, -152, 0.11  -800: -180, -154, 0.12  -881: -180, -154, 0.12  -960: -180, -154, 0.12
+  head_roll: went +0 to +0, asked +23 to +24
+  base_yaw: went -54 to +57, asked +0 to +1

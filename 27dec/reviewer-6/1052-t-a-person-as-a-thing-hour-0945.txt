@@ -1,0 +1,9 @@
+5d3a0912cd, a_person_as_a_thing.py, 31 Dec, the hour among people, 9:45 to 10:45, build 9e87092e1f
+
+- looks with an older picture: 154
+- of these a find: 40
+- a thing alone: 23
+- a thing, and it's somebody: 1
+- of these with nobody who came or left: 1
+
+**somebody who has neither come nor gone, taken for a thing: 1 of 40 finds · seldom: nothing to mend**

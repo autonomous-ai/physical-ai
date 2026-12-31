@@ -1,0 +1,16 @@
+95f5796098, faces_on_the_lamp.py, 31 Dec, the hour among people, 9:45 to 10:45, build 9e87092e1f
+
+1.0 h
+
+| | all | an hour |
+|---|---:|---:|
+| asked of a face | 20 | 20 |
+| of these at once, as somebody turned | 12 | 12 |
+| no answer | 0 | 0 |
+| smiles or laughs | 0 | 0 |
+| **new, so it begins a thought** | 0 | 0 |
+| "looks at you" | 12 | 12 |
+| **behind a turn, so it begins one, at most** | 10 | 10 |
+| tired or sad: nothing is made of it | 10 | 10 |
+
+**"Looks at you" begins at most 10 thoughts an hour, 60 allowed: too few to say**

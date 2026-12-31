@@ -1,0 +1,13 @@
+00405a8e9e, a_shorter_skill_question.py --check, 31 Dec, the hour among people, 9:45 to 10:45, build 9e87092e1f
+
+104 questions with a whole answer, 25 with a skill: stuffy-air 24, light-out 1
+
+| in characters, of 104 questions | the middle one | the longest | of 100 of all |
+|---|---:|---:|---:|
+| the skills and the job | 3462 | 3512 | 21 |
+| the page of memory | 0 | 0 | 0 |
+| the summary and the day | 9837 | 18790 | 60 |
+| now | 2772 | 6967 | 19 |
+| all, as asked | 16622 | 24405 | 100 |
+| `near` | 8965 | 16792 | 58 |
+| `near+page` | 8965 | 16792 | 58 |

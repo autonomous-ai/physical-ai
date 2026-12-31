@@ -1,0 +1,54 @@
+33e3c4bde3, new_by_kind.py --bus, 31 Dec, the hour among people, 9:45 to 10:45, build 9e87092e1f
+
+| | whole thoughts | new | of 100 | occasions | |
+|---|---:|---:|---:|---:|---|
+| *in a talk, no kind of the row* | 18 | 13 | 72.2 | 5 | too few: counts 0 |
+| right after a talk | 21 | 17 | 81.0 | 4 | too few: counts 0 |
+| a sound | 1 | 1 | 100.0 | 1 | too few: counts 0 |
+| somebody comes or goes | 10 | 6 | 60.0 | 2 | too few: counts 0 |
+| people talk | 0 | 0 | - | 0 | too few: counts 0 |
+| somebody works | 0 | 0 | - | 0 | too few: counts 0 |
+| nobody there | 23 | 20 | 87.0 | 8 | too few: counts 0 |
+| *somebody here, out of sight, no kind of the row* | 16 | 11 | 68.8 | 3 | too few: counts 0 |
+
+Of the occasions, begun anew only because thoughts between had come to nothing, and left out above: none
+
+Each who came or left, whether a face was in view within a minute of it (of the last sign of them, for who left), and the first thought of its occasion; none where a talk or a sound went before:
+
+| | | a face | its occasion began, seconds after |
+|---|---|---|---|
+| 1 | arrived | no | 0 |
+| 2 | left | no | - |
+| 3 | arrived | yes | - |
+| 4 | left | yes | - |
+| 5 | arrived | yes | 38 |
+
+**1 of the 2 occasions with a face in view.** One without is a case only if somebody in the room says so.
+
+By the senses (`--bus`); `world/state` is missing for 0 of 100; the eyes said what somebody does 3358 times, working or reading in 1 of 100:
+
+| | whole thoughts | new | of 100 | occasions | |
+|---|---:|---:|---:|---:|---|
+| *in a talk, no kind of the row* | 18 | 13 | 72.2 | 5 | too few: counts 0 |
+| right after a talk | 26 | 22 | 84.6 | 6 | too few: counts 0 |
+| a sound | 0 | 0 | - | 0 | too few: counts 0 |
+| somebody comes or goes | 9 | 5 | 55.6 | 2 | too few: counts 0 |
+| people talk | 0 | 0 | - | 0 | too few: counts 0 |
+| somebody works | 0 | 0 | - | 0 | too few: counts 0 |
+| nobody there | 20 | 8 | 40.0 | 4 | too few: counts 0 |
+| *somebody here, out of sight, no kind of the row* | 16 | 11 | 68.8 | 2 | too few: counts 0 |
+
+Of these, begun by its small look alone, and how many of them say something new; with nobody there none of those stands as new in the table: in a talk 14, new 9 · right after a talk 13, new 10 · somebody comes or goes 6, new 4 · nobody there 11, new 9 · somebody here, out of sight 15, new 11
+
+As it was till 30 Dec, 11:00, with each face that came or went; no row stands on it:
+
+| | whole thoughts | new | of 100 | occasions | |
+|---|---:|---:|---:|---:|---|
+| *in a talk, no kind of the row* | 18 | 13 | 72.2 | 5 | too few: counts 0 |
+| right after a talk | 21 | 17 | 81.0 | 4 | too few: counts 0 |
+| a sound | 1 | 1 | 100.0 | 1 | too few: counts 0 |
+| somebody comes or goes | 24 | 16 | 66.7 | 9 | too few: counts 0 |
+| people talk | 0 | 0 | - | 0 | too few: counts 0 |
+| somebody works | 0 | 0 | - | 0 | too few: counts 0 |
+| nobody there | 23 | 20 | 87.0 | 8 | too few: counts 0 |
+| *somebody here, out of sight, no kind of the row* | 2 | 1 | 50.0 | 2 | too few: counts 0 |

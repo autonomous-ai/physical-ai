@@ -1,0 +1,8 @@
+6175334f1c, no_words.py, 31 Dec, the hour among people, 9:45 to 10:45, build 9e87092e1f
+
+| a gesture in an answer | asked | given | what else |
+|---|---:|---:|---|
+| **no words, the gesture is the answer** | 0 | 0 |  |
+| beside its words | 8 | 6 | held 1, waits 1 |
+
+**0 of 0 given: too few, no verdict**
