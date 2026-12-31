@@ -32,6 +32,7 @@ mod differs;
 pub mod door;
 pub mod for_me;
 pub mod forget_me;
+pub mod from_world;
 mod guest;
 pub mod held;
 pub mod http;
