@@ -10,10 +10,13 @@
 RECORD: the thinking's `day.*.jsonl`, plain, gzip or xz. JOURNAL: `pai-mind.txt` and `pai-thought.txt` (`journalctl -o short-unix`). BUS: `world/state`, for the moments.
 Counted by what stands beside it: which questions are ours by `calls_an_hour.py`, what's written by `written_by_kind.py`. A real hour in which they'd say another number ends with 1.
 
-- **Read anew:** the letters behind the longest beginning that a question shares with any of the same lamp's in the 120 s before (`--remembers`), all kinds. "Nothing kept": the whole text. *Our servers lie between the two (Backend, 8253567309: 35 to 56 of 100 known).*
+- **Read anew, three ways:** *a lamp's own text is kept:* the letters behind the longest beginning that a question shares with any of the same lamp's in the 120 s before (`--remembers`), all kinds. *Only what all lamps have alike is kept:* the letters behind the program's own words at its front, as the record says where each piece came from (contract 0.603; a look's and a face's first message, where it never changed). *Nothing kept:* the whole text.
+  With 100 lamps on a card it's the middle one to reckon with (Reviewer 6, 8260917351). A record from before 0.603 doesn't say it: such a question is taken as read whole, and counted.
 - **Written:** the server's own count, thinking aloud too; the record doesn't have that part. **A replay writes nothing:** each question gets what one of its kind wrote in the real hour on the average, and the table says "reckoned". So a head that asks seldom and thinks longer each time looks too good there.
 - **The seconds:** tokens written / WRITES + tokens read anew / READS. 3.7 letters a token. A thought's first picture 475 tokens and each other 80 (Backend, 8246744690: 122,000 for an hour's 1,076; so reckoned, it's 123,000).
 - **Lamps:** 3,600 s x `--share` / the seconds of an hour. 0.7 is what Backend would plan with (8259980277).
+- **A card:** an instance is two cards (Backend, 8261184551), so one writes 350 and reads 9,000 tokens a second, half of what an instance did on 31 December. *The reading is from one pair of questions; give the measured one by `--card`.*
+- **Where a head wins** (the PM, 8260874535): by what the record says began a question. What came of it is told of a real hour alone, as a replay's answers are given to it.
 - **The moments,** by `world/state` in the second it was asked: **near**, a face near; **in view or heard**, a face further off, or somebody spoke in the last 10 s; **nobody**, neither: they may still be there, turned away."""
 import argparse, bisect, collections, json, lzma, os, re, sys, tempfile, time  # noqa: E401
 import base64, gzip, pathlib  # noqa: E401
@@ -24,11 +27,13 @@ import same_beginning  # noqa: E402
 import written_by_kind  # noqa: E402
 
 LETTERS, BIG, SMALL, HEARD_MS, HOLE = 3.7, 475, 80, 10_000, 3
-CARDS = [("as measured, 31 December", 700.0, 17_500.0)]
+CARDS = [("one of today's", 350.0, 9_000.0)]
+A_PLACE, OURS, KEPT = "a place", "ours", ("anew", "unlike", "letters")
 MOMENTS = ("somebody near", "in view or heard", "nobody", "not known")
 KINDS = {"look": "what it sees", "fits": "whether a skill fits", "face": "how somebody seems"}
 LENGTHS = {"skills": "whether a skill fits", "small look": "what it sees", "full thought": "a thought", "face": "how somebody seems"}
-Q = collections.namedtuple("Q", "at kind letters anew pictures written thinking gone where")
+R = collections.namedtuple("R", "at kind letters anew unlike pictures new")
+Q = collections.namedtuple("Q", "at kind letters anew unlike pictures written thinking gone where")
 
 
 def kind_of(name):
@@ -47,8 +52,20 @@ def shared(one, other):
     return low
 
 
+def alike(facts):
+    """The letters at a question's front that are the program's own words, or None where the record doesn't say."""
+    pieces, front = facts.get("from") or [], 0
+    if not pieces or pieces[0].get("from") == "not said":
+        return None
+    for piece in pieces:
+        if piece.get("from") != OURS:
+            break
+        front += piece.get("letters") or 0
+    return front
+
+
 def of_record(folder, since, until, remembers):
-    """[(at s, kind, letters, anew, pictures)] of the thinking's questions, and how many had a part that isn't in the record."""
+    """(each of the thinking's questions, how many had a part that isn't in the record, how many of each kind don't say what all lamps have alike)"""
     parts, asked = {}, []
     for path in sorted(pathlib.Path(folder).glob("day.*.jsonl*")):
         for line in same_beginning.lines(path):
@@ -59,31 +76,35 @@ def of_record(folder, since, until, remembers):
             if row.get("what") == "part":
                 parts[row["is"]] = row.get("text") or ""
             elif row.get("what") == "asked" and row.get("by") == "stream" and since - remembers <= (row.get("at_ms") or 0) / 1000 < until:
-                asked.append((row["at_ms"] / 1000, str(row.get("id")), (row.get("facts") or {}).get("round") or 1, (row.get("words") or {}).get("messages") or []))
-    if not asked:
+                asked.append((row["at_ms"] / 1000, str(row.get("id")), row.get("facts") or {}, (row.get("words") or {}).get("messages") or []))
+    if not any(at >= since for at, *_ in asked):
         sys.exit("no question of the thinking's in that stretch of the record: no count")
 
     def text(content):
         if isinstance(content, dict):
             return parts[content["part"]] if "part" in content else content.get("text") or ""
         return content or "" if isinstance(content, str) or not content else "\n".join(map(text, content))
-    whole, lately, out, missing = {}, collections.deque(), [], 0
-    for at, name, round_, messages in sorted(asked, key=lambda one: one[0]):
+    lately, found, first, missing = collections.deque(), [], collections.defaultdict(set), 0
+    for at, name, facts, messages in sorted(asked, key=lambda one: one[0]):
         try:
-            page = "\0".join(text(one.get("content")) for one in messages)
+            texts = [text(one.get("content")) for one in messages]
         except KeyError:
             missing += at >= since
             continue
-        pictures = sum(part.get("text") == "a picture" for one in messages if isinstance(one.get("content"), list) for part in one["content"] if isinstance(part, dict))
-        if round_ > 1:      # Only what's new in it is written down.
-            page = whole.get(name, "") + "\0" + page
-        whole[name] = page
+        page, kind = "\0".join(texts), kind_of(name)
         while lately and at - lately[0][0] > remembers:
             lately.popleft()
         if at >= since:
-            out.append((at, kind_of(name), len(page), len(page) - max((shared(page, one) for _, one in lately), default=0), pictures))
+            first[kind].add(texts[0] if len(texts) > 1 else None)
+            found.append((R(at, kind, len(page), len(page) - max((shared(page, one) for _, one in lately), default=0), None, len(facts.get("pictures") or []), facts.get("new")), alike(facts), len(texts[0]) if texts else 0))
         lately.append((at, page))
-    return out, missing
+    out, unsaid = [], collections.Counter()
+    for one, front, opening in found:
+        if front is None and one.kind in (KINDS["look"], KINDS["face"]) and len(first[one.kind]) == 1 and None not in first[one.kind]:
+            front = opening
+        unsaid[one.kind] += front is None
+        out.append(one._replace(unlike=one.letters - (front or 0)))
+    return out, missing, +unsaid
 
 
 def of_journal(folder, since, until):
@@ -141,31 +162,31 @@ def where(seconds, at):
 def real(journal, record, seconds):
     """The journal's questions, each with its text from the record: the nearest of its kind within 2 s, each used once."""
     by_kind, out, none = collections.defaultdict(list), [], collections.Counter()
-    for at, kind, letters, anew, pictures in record:
-        by_kind[kind].append([at, letters, anew, pictures, False])
+    for one in record:
+        by_kind[one.kind].append([one.at, one, False])
     for at, kind, told, written, thinking, gone in sorted(journal):
         its = by_kind.get(kind, [])
         begin = bisect.bisect_left(its, at - 2, key=lambda one: one[0])
-        near = [one for one in its[begin:begin + 20] if abs(one[0] - at) <= 2 and not one[4]]
+        near = [one for one in its[begin:begin + 20] if abs(one[0] - at) <= 2 and not one[2]]
         if near:
             best = min(near, key=lambda one: abs(one[0] - at))
-            best[4] = True
-            _, letters, anew, pictures, _ = best
+            best[2] = True
+            letters, anew, unlike, pictures = best[1][2:6]
         else:
             none[kind] += 1
-            letters, anew, pictures = told, told, 0
-        out.append(Q(at, kind, letters, anew, pictures, written, thinking, gone, where(seconds, at)))
+            letters, anew, unlike, pictures = told, told, told, 0
+        out.append(Q(at, kind, letters, anew, unlike, pictures, written, thinking, gone, where(seconds, at)))
     return out, none
 
 
 def reckoned(record, hour, minutes, seconds):
     """A replay's questions with what one of each kind wrote in the real hour, and those that no replay of the thinking has, as they were in it."""
     out, none = [], collections.Counter()
-    for at, kind, letters, anew, pictures in record:
+    for at, kind, letters, anew, unlike, pictures, _ in record:
         its = hour["kinds"].get(kind)
         if not its:
             none[kind] += 1
-        out.append(Q(at, kind, letters, anew, pictures, its["written each"] if its else 0, 0, False, where(seconds, at)))
+        out.append(Q(at, kind, letters, anew, unlike, pictures, its["written each"] if its else 0, 0, False, where(seconds, at)))
     beside = {kind: its for kind, its in hour["kinds"].items() if not its["in the record"]}
     part = minutes / hour["minutes"]
     return out, none, {"n": sum(its["n"] for its in beside.values()) * part, "letters": sum(its["letters"] for its in beside.values()) * part, "written": sum(its["written"] for its in beside.values()) * part}
@@ -183,7 +204,7 @@ def of_lengths(path, hour, remembers):
         written = its["written each"] if its else r.get("tokens_out") or (r.get("letters_out") or 0) / LETTERS
         if not its and not r.get("tokens_out") and kind == "whether a skill fits":
             none["whether a skill fits, its thinking aloud"] += 1
-        out.append(Q(r["s"], kind, r["letters_in"], r["letters_in"] - same, r.get("pictures") or 0, written, 0, False, MOMENTS[3]))
+        out.append(Q(r["s"], kind, r["letters_in"], r["letters_in"] - same, r["letters_in"], r.get("pictures") or 0, written, 0, False, MOMENTS[3]))
     return out, none
 
 
@@ -191,14 +212,14 @@ def tokens_of_pictures(q):
     return BIG + (q.pictures - 1) * SMALL if q.pictures and q.kind == "a thought" else q.pictures * SMALL
 
 
-def cost(questions, writes, reads, kept=True, beside=None):
-    letters = sum(q.anew if kept else q.letters for q in questions) + (beside or {}).get("letters", 0)
+def cost(questions, writes, reads, kept="anew", beside=None):
+    letters = sum(getattr(q, kept) for q in questions) + (beside or {}).get("letters", 0)
     written = sum(q.written for q in questions) + (beside or {}).get("written", 0)
     return written / writes + (letters / LETTERS + sum(map(tokens_of_pictures, questions))) / reads
 
 
 def hour_of(questions, minutes, record):
-    kinds, had = {}, {one[1] for one in record}
+    kinds, had = {}, {one.kind for one in record}
     for kind in sorted({q.kind for q in questions}):
         its = [q for q in questions if q.kind == kind]
         whole = [q for q in its if not q.gone]
@@ -206,13 +227,35 @@ def hour_of(questions, minutes, record):
     return {"minutes": minutes, "kinds": kinds}
 
 
-def show(questions, minutes, cards, share, seconds=None, beside=None, none=None, missing=0, replay=False, out=print):
+def won(record, folder=None, since=0, until=0):
+    """[(what, how many, of how many)]: questions begun by a place it takes for new, and those that brought nothing."""
+    looks, thoughts, behind, skills, by = [one for one in record if one.kind == KINDS["look"]], 0, 0, 0, None
+    for one in sorted(record):
+        if one.kind == "a thought" and one.new:
+            thoughts, by = thoughts + 1, one.new
+        elif one.kind == KINDS["fits"]:
+            skills, behind = skills + 1, behind + (by == A_PLACE)
+    out = [("looks at a place \"never seen\"", sum(one.new == "never seen" for one in looks), len(looks)),
+           ("thoughts begun by such a place", sum(one.kind == "a thought" and one.new == A_PLACE for one in record), thoughts), ("skill questions behind these", behind, skills)]
+    if folder and list(pathlib.Path(folder).glob("day.*.jsonl")):
+        seen, _, done = calls_an_hour.of_record(folder, since, until)
+        out += [("looks that said \"nothing changed\"", seen["the same"], sum(seen.values())), ("thoughts that ended with nothing done", done["without an act"], sum(done.values()))]
+    return out
+
+
+def show(questions, minutes, cards, share, seconds=None, beside=None, none=None, missing=0, replay=False, unsaid=None, wins=(), out=print):
     writes, reads = cards[0][1:]
-    word = ", reckoned" if replay else ""
-    line = lambda name, its, took, more=None: (lambda n, anew, written: out(f"| {name} | {took} | {n:,.0f} | {anew / max(n, 1):,.0f} | {anew:,.0f} | {written:,.0f} | **{cost(its, writes, reads, True, more):,.0f}** |"))(  # noqa: E731
-        len(its) + (more or {}).get("n", 0), sum(q.anew for q in its) + (more or {}).get("letters", 0), sum(q.written for q in its) + (more or {}).get("written", 0))
-    head = lambda first, second: out(f"\n| {first} | {second} | questions | letters read anew, each | all | tokens written{word} | **seconds of a card** |\n|---|---:|---:|---:|---:|---:|---:|")  # noqa: E731
-    out(f"{minutes:.0f} minutes; the seconds for a card as \"{cards[0][0]}\": {writes:,.0f} tokens written a second, {reads:,.0f} read")
+    more = beside or {"n": 0, "letters": 0, "written": 0}
+    nothing = {"n": 0, "letters": 0, "written": 0}
+
+    def line(name, its, took, more=nothing):
+        n = len(its) + more["n"]
+        anew, unlike = (sum(getattr(q, how) for q in its) + more["letters"] for how in KEPT[:2])
+        out(f"| {name} | {took} | {n:,.0f} | {anew / max(n, 1):,.0f} · {unlike / max(n, 1):,.0f} | {(anew / LETTERS):,.0f} · {(unlike / LETTERS):,.0f} | {sum(map(tokens_of_pictures, its)):,.0f} | {sum(q.written for q in its) + more['written']:,.0f} | **{cost(its, writes, reads, 'anew', more):,.0f} · {cost(its, writes, reads, 'unlike', more):,.0f}** |")
+
+    def head(first, second):
+        out(f"\n| {first} | {second} | questions | letters read anew, each | all, in tokens | pictures, tokens | tokens written{', reckoned' if replay else ''} | **seconds of a card** |\n|---|---:|---:|---:|---:|---:|---:|---:|")
+    out(f"{minutes:.0f} minutes; a card writes {writes:,.0f} tokens a second and reads {reads:,.0f}. Where two numbers stand: a lamp's own text is kept for two minutes · only what all lamps have alike is kept")
     if seconds is not None:
         head("by moment", "minutes")
         told = collections.Counter(seconds.values())
@@ -221,21 +264,27 @@ def show(questions, minutes, cards, share, seconds=None, beside=None, none=None,
             if its or k < 3:
                 line(name, its, f"{told[k] / 60:.0f}" if k < 3 else "-")
     head("by question", "of them given up")
-    for kind, n in collections.Counter(q.kind for q in questions).most_common():
+    for kind, _ in collections.Counter(q.kind for q in questions).most_common():
         its = [q for q in questions if q.kind == kind]
         line(kind, its, sum(q.gone for q in its))
-    if beside and beside["n"]:
-        line("`pai-mind`'s own, as in the real hour", [], "-", beside)
-    line("**all**", questions, sum(q.gone for q in questions), beside)
-    out("\n| a card | tokens a second: written, read | seconds of it an hour, remembering · nothing kept | **lamps on it, remembering · nothing kept** |\n|---|---:|---:|---:|")
+    if more["n"]:
+        line("`pai-mind`'s own, as in the real hour", [], "-", more)
+    line("**all**", questions, sum(q.gone for q in questions), more)
+    if wins:
+        out("\n| where a head wins | how many | of |\n|---|---:|---:|")
+        for what, n, of in wins:
+            out(f"| {what} | {n} | {of} |")
+    out("\n| a card | tokens a second: written, read | seconds of it for an hour: own text kept · only what's alike · nothing | **lamps on it, the same three** |\n|---|---:|---:|---:|")
     lamps = []
     for name, writes, reads in cards:
-        two = [cost(questions, writes, reads, kept, beside) * 60 / minutes for kept in (True, False)]
-        lamps.append([3600 * share / one if one else 0 for one in two])
-        out(f"| {name} | {writes:,.0f}, {reads:,.0f} | {two[0]:,.0f} · {two[1]:,.0f} | **{lamps[-1][0]:,.0f} · {lamps[-1][1]:,.0f}** |")
+        three = [cost(questions, writes, reads, kept, more) * 60 / minutes for kept in KEPT]
+        lamps.append([3600 * share / one if one else 0 for one in three])
+        out(f"| {name} | {writes:,.0f}, {reads:,.0f} | {' · '.join(f'{one:,.0f}' for one in three)} | **{' · '.join(f'{one:,.0f}' for one in lamps[-1])}** |")
     out(f"\n*Each lamp as busy as this one, a card full to {100 * share:.0f} of 100.*")
     for kind, n in (none or {}).items():
         out(f"- {n} of \"{kind}\": " + ("nothing says what was written there, taken as none: **the seconds are too few**" if replay or seconds is None else "no text in the record, taken as read whole"))
+    for kind, n in (unsaid or {}).items():
+        out(f"- {n} of \"{kind}\" don't say what all lamps have alike in them: taken as read whole there")
     if missing:
         out(f"- {missing} left out, as a part of theirs isn't in the record: **the seconds are too few**")
     gone = [q for q in questions if q.gone]
@@ -265,30 +314,33 @@ def test():
                        + ask.format(9000.0, "", "a thought", 99, by.format(140, qwen, 0)))
         with open(folder + "/pai-mind.txt", "w") as file:
             file.write(ask.format(1012.0, "", "whose words they are", 370, by.format(70, qwen, 0)) + ask.format(1013.0, "", "the talk", 999, by.format(99, "deepseek-flash", 0)) + ask.format(1014.0, " was given up at 9 ms", "the talk", 9, ""))
-        row = lambda at, name, told, **more: json.dumps({"by": "stream", "what": "asked", "id": name, "at_ms": at, "facts": {"round": 1, **more}, "words": {"messages": told}}) + "\n"  # noqa: E731
+        row = lambda at, name, told, **more: json.dumps({"by": "stream", "what": "asked", "id": name, "at_ms": at, "facts": {"round": 1, "pictures": [1] if name == "boot-1-1" else [], **more}, "words": {"messages": told}}) + "\n"  # noqa: E731
         with open(folder + "/day.1.jsonl", "w") as file:
             file.write(json.dumps({"what": "part", "is": "p1", "text": "a" * 300}) + "\n")
-            file.write(row(1010_000, "boot-1-1", [{"content": {"part": "p1"}}, {"content": [{"type": "text", "text": "b" * 60}, {"type": "text", "text": "a picture"}]}]))
-            file.write(row(1020_000, "boot-1-1-fits", [{"content": {"part": "p1"}}, {"content": "c" * 439}]) + row(1020_500, "boot-1-1-fits", [{"content": "d" * 10}], round=2))
-            file.write(row(1030_000, "boot-1-2", [{"content": {"part": "p1"}}, {"content": "b" * 439}]) + row(1030_100, "boot-1-3", [{"content": {"part": "lost"}}]) + "half a li")
+            file.write(row(1010_000, "boot-1-1", [{"content": {"part": "p1"}}, {"content": "b" * 60}], new=A_PLACE, **{"from": [{"from": "ours", "letters": 200}, {"from": "memory", "letters": 160}, {"from": "ours", "letters": 9}]}))
+            file.write(row(1020_000, "boot-1-1-fits", [{"content": {"part": "p1"}}, {"content": "c" * 439}]) + row(1020_500, "boot-1-1-fits", [{"content": {"part": "p1"}}, {"content": "c" * 439}, {"content": "d" * 10}], round=2))
+            file.write(row(1030_000, "boot-1-2", [{"content": {"part": "p1"}}, {"content": "b" * 439}], new="line") + row(1030_100, "boot-1-3", [{"content": {"part": "lost"}}]) + "half a li")
         with open(folder + "/bus.jsonl", "w") as file:
             for second in range(1000, 1060):
                 world = {"people": [{"near": second < 1015}] if second < 1025 else [], "people_in_view": second < 1025, "heard": {"spoke_ms_ago": 9_000 if second < 1035 else 11_000}}
                 file.write(json.dumps({"t": "world/state", "at": second * 1000, "b": world}) + "\n" if second % 2 else json.dumps({"header": {"topic": "world/state", "at_unix_ms": second * 1000}, "payload_b64": base64.b64encode(json.dumps(world).encode()).decode()}) + "\n")
-        record, missing = of_record(folder, 1000, 1060, 120)
+        record, missing, unsaid = of_record(folder, 1000, 1060, 120)
         # The thought's second one shares the part and as much of what stands behind it; the skill's second question goes on from its first.
-        assert missing == 1 and [one[1:] for one in record] == [("a thought", 371, 371, 1), ("whether a skill fits", 740, 439, 0), ("whether a skill fits", 751, 11, 0), ("a thought", 740, 379, 0)], record
-        assert of_record(folder, 1000, 1060, 5)[0][3][3] == 740
+        assert missing == 1 and unsaid == {"a thought": 1, "whether a skill fits": 2} and [one[1:] for one in record] == [
+            ("a thought", 361, 361, 161, 1, A_PLACE), ("whether a skill fits", 740, 439, 740, 0, None), ("whether a skill fits", 751, 11, 751, 0, None), ("a thought", 740, 379, 740, 0, "line")], (record, unsaid)
+        assert of_record(folder, 1000, 1060, 5)[0][3].anew == 740
+        assert won(record) == [("looks at a place \"never seen\"", 0, 0), ("thoughts begun by such a place", 1, 2), ("skill questions behind these", 2, 2)] and won(record, folder, 1000, 1060)[4][1:] == (3, 3), won(record, folder, 1000, 1060)
+        assert alike({"from": [{"from": "not said", "letters": 5}]}) is None and alike({"from": [{"from": "memory", "letters": 5}]}) == 0
         seconds = moments([folder + "/bus.jsonl"], 1000, 1060)
         assert collections.Counter(seconds.values()) == {0: 15, 1: 20, 2: 25}
         journal = of_journal(folder, 1000, 1060)
         agrees(journal, folder, 1000, 1060)
         questions, none = real(journal, record, seconds)
         assert none == {"whose words they are": 1, "a thought": 1} and [(q.kind, q.anew, q.where) for q in questions] == [
-            ("a thought", 371, MOMENTS[0]), ("whose words they are", 370, MOMENTS[0]), ("whether a skill fits", 439, MOMENTS[1]), ("a thought", 379, MOMENTS[1]), ("a thought", 99, MOMENTS[2])], (none, questions)
-        lamps = show(questions, 1, [("a", 700, 17500), ("b", 1400, 35000)], 0.7, seconds, None, none, missing, out=said.append)
-        # 1,050 tokens written are 1.5 s; read anew 1,658 letters and one picture, some 0.05 s; a minute of it, so sixty times that an hour.
-        assert abs(cost(questions, 700, 17500) - (1.5 + (1658 / 3.7 + 475) / 17500)) < 1e-9 and abs(lamps[1][0] - 2 * lamps[0][0]) < 1e-9 and lamps[0][1] < lamps[0][0]
+            ("a thought", 361, MOMENTS[0]), ("whose words they are", 370, MOMENTS[0]), ("whether a skill fits", 439, MOMENTS[1]), ("a thought", 379, MOMENTS[1]), ("a thought", 99, MOMENTS[2])], (none, questions)
+        lamps = show(questions, 1, [("a", 700, 17500), ("b", 1400, 35000)], 0.7, seconds, None, none, missing, unsaid=unsaid, wins=won(record), out=said.append)
+        # 1,050 tokens written are 1.5 s; read anew 1,648 letters and one picture, some 0.05 s; a minute of it, so sixty times that an hour.
+        assert abs(cost(questions, 700, 17500) - (1.5 + (1648 / 3.7 + 475) / 17500)) < 1e-9 and abs(lamps[1][0] - 2 * lamps[0][0]) < 1e-9 and lamps[0][2] < lamps[0][1] < lamps[0][0]
         assert abs(lamps[0][0] - 3600 * 0.7 / 60 / cost(questions, 700, 17500)) < 1e-9
         assert any(one.startswith("| **all** | 1 | 5 |") for one in said) and any("1 left out" in one for one in said), said
         # The same record as a replay: each kind gets its real mean, and pai-mind's stands beside it as it was.
@@ -297,7 +349,7 @@ def test():
         assert not unknown and beside == {"n": 1, "letters": 370, "written": 70} and sum(q.written for q in again) == 140 * 2 + 700 * 2, (beside, again)
         # Half the questions, half the writing; one that no real hour had is named.
         fewer, _, _ = reckoned(record[:2], hour, 1, seconds)
-        assert sum(q.written for q in fewer) == 840 and reckoned([(1001, "another", 9, 9, 0)], hour, 1, {})[1] == {"another": 1}
+        assert sum(q.written for q in fewer) == 840 and reckoned([R(1001, "another", 9, 9, 9, 0, None)], hour, 1, {})[1] == {"another": 1}
         with open(folder + "/hour.jsonl", "w") as file:
             file.write(json.dumps({"s": 1, "kind": "skills", "letters_in": 740, "same_as_the_last_of_its_kind": 300, "seconds_since_that": 5, "pictures": 0, "letters_out": 37}) + "\n")
             file.write(json.dumps({"s": 2, "kind": "mind: x", "letters_in": 740, "same_as_an_earlier_one": 700, "same_as_the_last_of_its_kind": 0, "tokens_out": 5}) + "\n")
@@ -338,17 +390,17 @@ def main():
     seconds = moments(a.bus, since, until) if a.bus else {}
     if a.bus and not seconds:
         sys.exit("no world/state in that stretch: no count by moment")
-    record, missing = of_record(a.record, since, until, a.remembers)
+    record, missing, unsaid = of_record(a.record, since, until, a.remembers)
     if a.journal:
         journal = of_journal(a.journal, since, until)
         agrees(journal, a.journal, since, until)
         questions, none = real(journal, record, seconds)
         if a.save:
             pathlib.Path(a.save).write_text(json.dumps(hour_of(questions, minutes, record), indent=1) + "\n")
-        show(questions, minutes, cards, a.share, seconds, None, none, missing)
+        show(questions, minutes, cards, a.share, seconds, None, none, missing, unsaid=unsaid, wins=won(record, a.record, since, until))
     else:
         questions, none, beside = reckoned(record, hour, minutes, seconds)
-        show(questions, minutes, cards, a.share, seconds, beside, none, missing, replay=True)
+        show(questions, minutes, cards, a.share, seconds, beside, none, missing, replay=True, unsaid=unsaid, wins=won(record))
     return None
 
 
