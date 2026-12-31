@@ -1,0 +1,22 @@
+7d4333cbfc, one_remark.py, 31 Dec 1:00 to 6:05, lists among it; robot/outcome made from act/progress
+
+33 asks in 305 min: got out 16 · dropped, already_said 7 · held, others talk 7 · dropped, superseded 1 · dropped, unsaid 1 · dropped, nobody 1
+
+| nobody had said a word for | asked | held, others talk | got out | else |
+|---|---:|---:|---:|---:|
+| 0 to 10 s | 14 | 4 | 4 | 6 |
+| 10 to 20 s | 8 | 3 | 3 | 2 |
+| 20 to 30 s | 3 | 0 | 3 | 0 |
+| 30 to 60 s | 5 | 0 | 3 | 2 |
+| over 120 s | 3 | 0 | 3 | 0 |
+
+| the remark | thought of | asked for again | held | got out |
+|---|---:|---:|---:|---:|
+| talk | 23 | 0 | 7 | 7 |
+| skill light-out | 5 | 0 | 0 | 5 |
+| skill not-feeling-well | 3 | 0 | 0 | 3 |
+| skill wind-down | 1 | 0 | 0 | 1 |
+| skill morning-agenda | 1 | 0 | 0 | 0 |
+
+silences in that time, by the lines the ear told: 10 s and more 284 · 20 s and more 142 · 30 s and more 84 · 60 s and more 40 · 120 s and more 20
+asked with the last word under 30 s ago: 25, held 7: missed
