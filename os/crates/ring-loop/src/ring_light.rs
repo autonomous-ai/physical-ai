@@ -324,6 +324,19 @@ struct Reaching {
     renewed: bool,
 }
 
+/// How loud somebody speaks to the lamp, as `pai-hear` alone may say it. Without it the ring lights as ever.
+fn hears_voice(bus: &Bus) -> Option<Subscriber> {
+    let by = VoiceLevel::WRITERS;
+    (bus.subscribe_from(VoiceLevel::TOPIC, SOURCE, VoiceLevel::TYPE, by))
+        .inspect_err(|error| {
+            eprintln!(
+                "pai-light ring: {} is not heard: {error}",
+                VoiceLevel::TOPIC
+            );
+        })
+        .ok()
+}
+
 impl RingLight {
     /// The ring's light on the bus under `root`, and the light to begin
     /// with: the one last asked for, if the bus keeps one that there is,
@@ -362,10 +375,7 @@ impl RingLight {
         let mut shown = bus.publisher_declared(state, &Light::declaration(), SOURCE)?;
         shown.expires_after(Some(STATE_LASTS));
         let tests = bus.subscribe_typed(TEST_TOPIC, SOURCE, Light::TYPE)?;
-        let (level, by) = (VoiceLevel::TOPIC, VoiceLevel::WRITERS);
-        let voice = (bus.subscribe_from(level, SOURCE, VoiceLevel::TYPE, by))
-            .inspect_err(|error| eprintln!("pai-light ring: {level} is not heard: {error}"))
-            .ok();
+        let voice = hears_voice(&bus);
         let mut drawn = bus.publisher_declared(DRAWN_TOPIC, &Light::declaration(), SOURCE)?;
         drawn.expires_after(Some(STATE_LASTS));
         let kept = bus
