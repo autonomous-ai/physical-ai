@@ -10,6 +10,7 @@
 use crate::acts::SaidFor;
 use crate::asked_before::{Open, Warning, Words};
 use crate::clauses::Clauses;
+use crate::guest::Seen;
 use crate::guest::{Guest, NoDanger};
 use crate::looked::{Again, queries};
 use crate::marks::{self, Marked};
@@ -156,7 +157,7 @@ pub struct Talk {
     /// What its eyes said will happen and who is hurt by it badly ([`pai_msgs::MindTalk::HURTS`]).
     pub hurts: Option<String>,
     /// What its thought saw in its picture ([`pai_msgs::MindTalk::SEEING`]).
-    pub seeing: Option<String>,
+    pub seeing: Option<Seen>,
     /// What was asked of the lamp to be done once, as this does it ([`pai_msgs::MindTalk::ASKED`]).
     pub asked: Option<TakeBack>,
 }
@@ -469,7 +470,10 @@ impl Mind {
                 .and_then(Value::as_str)
                 .map(str::to_owned),
             hurts: told(pai_msgs::MindTalk::HURTS),
-            seeing: told(pai_msgs::MindTalk::SEEING),
+            seeing: told(pai_msgs::MindTalk::SEEING).map(|what| Seen {
+                what,
+                knew_us: talk.forgot_us.unwrap_or_else(|| self.senses.forgot_us()),
+            }),
             answers: talk.answers.as_ref().map(|line| Answers {
                 words: self.line_words(line).unwrap_or_default(),
                 line: line.clone(),
@@ -695,7 +699,7 @@ struct Wording<'a> {
     /// Its eyes saw that somebody will be hurt ([`Talk::hurts`]).
     hurts: bool,
     /// What its thought saw ([`Talk::seeing`]).
-    seeing: Option<&'a str>,
+    seeing: Option<&'a Seen>,
     /// Its rows of the day's record.
     telling: crate::record::Telling,
     /// Who it tells what was looked up, when it does: it may look again for them.
@@ -1374,10 +1378,7 @@ impl Mind {
             before_theirs,
             past,
             hurts: talk.hurts.is_some(),
-            // From before a forget it is told to nobody, also where the wish goes on: it says who sat there, and what they held.
-            seeing: talk.seeing.as_deref().filter(|_| {
-                (talk.forgot_us).is_none_or(|knew_us| knew_us >= self.senses.forgot_us())
-            }),
+            seeing: talk.seeing.as_ref(),
             telling,
             again,
             ahead,
