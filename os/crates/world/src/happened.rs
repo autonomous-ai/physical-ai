@@ -253,12 +253,22 @@ impl List {
             .any(|told| told.kind == kind && told.r#ref.as_deref() == Some(of))
     }
 
-    /// Whether the line `of` stands there with just these words.
-    pub(crate) fn tells_line(&self, of: &str, words: Option<&str>) -> bool {
-        (self.entries.iter().chain(&self.new)).any(|told| {
-            told.r#ref.as_deref() == Some(of)
-                && (told.heard.as_ref()).is_some_and(|heard| heard.words.as_deref() == words)
-        })
+    /// Whether what `line` says stands there: the same words read as far, or it is of an earlier reading than the one that is known.
+    pub(crate) fn tells_line(&self, line: &HearingLine) -> bool {
+        let over = |again| {
+            matches!(
+                again,
+                Some(ReadAgain::Better | ReadAgain::None | ReadAgain::NotRead)
+            )
+        };
+        (self.entries.iter().chain(&self.new))
+            .filter(|told| told.r#ref.as_ref() == Some(&line.line))
+            .filter_map(|told| told.heard.as_ref())
+            .any(|heard| {
+                line.again.is_none()
+                    || (over(heard.again) && !over(line.again))
+                    || (heard.again == line.again && heard.words == line.words)
+            })
     }
 
     pub(crate) fn picture(&mut self, at_us: u64) {

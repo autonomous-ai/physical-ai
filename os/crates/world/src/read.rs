@@ -11,11 +11,11 @@ use pai_msgs::{
     GateMaySay, GateSenses, GateStop, Hand, HeadPet, Health, HearingLine, HearingWord, HumanDoing,
     HumanDoingMore, HumanDoingNow, HumanFamiliar, HumanGesture, HumanPosture, JointState, Light,
     LightShow, LightSign, LookAt, LookFound, MemoryForgot, MemoryForgotOne, MemoryPages, MindState,
-    Missed, NameHeard, Online, Pause, RoomActivity, RoomPresence, SaidLine, ScheduleDue, ScheduleNext,
-    SetupCharacter, SetupLanguage, SetupMeeting, SetupPlace, SetupVoice, SetupZone, SoundClasses,
-    SpeakerPlayed, SpeakerVolume, StoodUp, StopHeard, SuddenSound, TalkState, TaskSignIn,
-    TaskStatus, TasksProgress, TouchEnded, TouchEvent, TouchState, VoiceCare, VoiceMute, VoiceNow,
-    VoiceSaying, VoiceState, body_command,
+    Missed, NameHeard, Online, Pause, RoomActivity, RoomPresence, SaidLine, ScheduleDue,
+    ScheduleNext, SetupCharacter, SetupLanguage, SetupMeeting, SetupPlace, SetupVoice, SetupZone,
+    SoundClasses, SpeakerPlayed, SpeakerVolume, StoodUp, StopHeard, SuddenSound, TalkState,
+    TaskSignIn, TaskStatus, TasksProgress, TouchEnded, TouchEvent, TouchState, VoiceCare,
+    VoiceMute, VoiceNow, VoiceSaying, VoiceState, body_command,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -874,7 +874,10 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
         }),
     };
     match read {
-        Ok(()) => counts.received += 1,
+        Ok(()) => {
+            world.said_on(input.topic_and_type().0, at);
+            counts.received += 1;
+        }
         Err(_) => counts.unreadable += 1,
     }
 }
@@ -882,14 +885,17 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
 /// What was said while this program was gone, taken as if it had come then. What stands in the list already is passed over: it may have been read by the
 /// one before this, and taken over from it.
 fn missed(world: &mut World, missed: Missed) -> std::io::Result<()> {
-    let (at, body) = (missed.at_us, missed.body);
+    let (at, body, boot) = (missed.at_us, missed.body, missed.boot);
     let named = |field: &str| body[field].as_str().map(str::to_owned);
     match missed.topic.as_str() {
         HearingLine::TOPIC => {
             let mut seen: LineSeen = serde_json::from_value(body.clone())?;
             let mut line: HearingLine = serde_json::from_value(body)?;
             // Its better words come under the same name: only what says nothing else is known.
-            if line.check().is_ok() && !world.tells_line(&line.line, line.words.as_deref()) {
+            if line.check().is_ok() && !world.tells_line(&line) {
+                if let Some(boot) = &boot {
+                    world.steps.line(&line, at, boot);
+                }
                 world.seen_said(&mut line, at);
                 seen.faced = line.faced;
                 world.hearing_line(&seen, at);
