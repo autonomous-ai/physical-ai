@@ -6025,7 +6025,7 @@ async fn a_skill_that_came_on_offer_meanwhile_is_asked_about_at_once() {
             (asks, picks),
             "{after}: {asked:?}"
         );
-        assert_eq!(asked[0].contains("- stuffy-air"), before == "stuffy");
+        assert_eq!(offers(&asked[0], "stuffy-air"), before == "stuffy");
     }
 }
 
