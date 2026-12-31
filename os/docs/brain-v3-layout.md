@@ -208,6 +208,7 @@ Given by then, and not in the branch yet:
 | 0.608 | `forgot_mark` in `happened`: a `pai-world` begun anew goes on with the world, unless something was forgotten | Stage |
 | 0.609 | the parts `known/<id>`, `today` and `can`: whom the lamp knows, its days, and what it can do | Stage |
 | 0.610 | `boot` in `world/missed`: a line that ended while `pai-world` was gone is a step for whoever judges it | Sounds |
+| 0.613 | `air.dusty_since_us` in `world/state`: since when it is dusty | Stage |
 
 ## The action list
 
