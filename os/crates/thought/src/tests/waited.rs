@@ -2107,8 +2107,8 @@ async fn alone_it_gathers_what_happens_for_the_next_thought() {
         });
         fresh
     };
-    // The same, and the look has them at the lamp's own desk.
-    let sits = || {
+    // The same, and the eyes have one more than before.
+    let known = || {
         let mut fresh = Fresh::default();
         fresh.saw(&crate::describe::New {
             what: "somebody has come: a man".into(),
@@ -2116,9 +2116,9 @@ async fn alone_it_gathers_what_happens_for_the_next_thought() {
             first: false,
             who: true,
             anybody: true,
-            others: false,
+            others: true,
             twice: true,
-            near: true,
+            near: false,
             at_us: 60_000_000,
             within_us: 20_000_000,
             forgot_us: 0,
@@ -2182,17 +2182,18 @@ async fn alone_it_gathers_what_happens_for_the_next_thought() {
             0,
         ),
         (
-            "somebody passes, others there",
+            "somebody of whom no sense knows, others there",
             plain(),
             comes("somebody has come: a man", 60),
-            0,
-        ),
-        (
-            "somebody comes to its desk, others there",
-            plain(),
-            sits(),
             1,
         ),
+        (
+            "one of whom the eyes know too, others there",
+            plain(),
+            known(),
+            0,
+        ),
+        ("the same with nobody there", empty(), known(), 1),
     ] {
         let (model, mut stream) = waits("another person; again in 600").await;
         let began = thoughts_in(&mut stream, &model, (60, 5), &view, false, fresh).await;
