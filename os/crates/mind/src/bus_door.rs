@@ -1308,13 +1308,20 @@ impl BusSenses {
 }
 
 impl BusSenses {
-    /// What the voice says it is at (`signals.voice`); none once it is gone.
+    /// What the voice says it is at (`signals.voice`); none once it is gone. While the world tells nothing of it, by its own
+    /// word: an answer nobody is told the voice still has is taken for lost, and taken back in the middle.
     fn voice_now(&self) -> Option<pai_msgs::VoiceNow> {
         use pai_msgs::VoiceNow;
-        let world = self.bus.latest(WORLD_TOPIC).ok()??;
-        let now = world.parse::<Part>().ok()?.voice()?.clone();
-        let age = self.bus.now().monotonic_us.saturating_sub(now.at_us);
-        (Duration::from_micros(age) <= VoiceNow::GOOD_FOR).then_some(now)
+        let now_us = self.bus.now().monotonic_us;
+        let in_date = |now: &VoiceNow| {
+            Duration::from_micros(now_us.saturating_sub(now.at_us)) <= VoiceNow::GOOD_FOR
+        };
+        let by_world = || {
+            let world = self.bus.latest(WORLD_TOPIC).ok()??;
+            world.parse::<Part>().ok()?.voice().cloned()
+        };
+        let itself = || self.bus.latest(VoiceNow::TOPIC).ok()??.parse().ok();
+        (by_world().filter(in_date)).or_else(|| itself().filter(in_date))
     }
 
     /// What has the voice's turn, and what waits for it (`act/now`).
@@ -1718,7 +1725,7 @@ impl Senses for BusSenses {
         use pai_msgs::camera_glimpse::{Glimpse, MOST_BYTES, NONE};
         let (id, asked) = (
             crate::new_id("see"),
-            serde_json::json!({"longest": LONGEST, "they_asked": they_asked}),
+            json!({"longest": LONGEST, "they_asked": they_asked}),
         );
         let given = lent(
             &self.eyes,
@@ -2194,6 +2201,32 @@ mod tests {
             assert_eq!(senses.may_say().may, by_itself, "{word:?} {may:?}");
             assert_eq!(senses.open(), open);
         }
+    }
+
+    /// An answer longer than the world's last picture of it is good for would be broken off in the middle (played, 31 Dec).
+    #[test]
+    fn an_answer_the_voice_has_is_still_there_while_the_world_is_silent() {
+        use pai_msgs::VoiceNow;
+        let dir = tempfile::tempdir().unwrap();
+        let bus = Bus::new(dir.path().join("bus")).unwrap();
+        let senses = BusSenses::reading(bus.clone(), bus.clone());
+        let mut voice =
+            (bus.publisher_declared(VoiceNow::TOPIC, &VoiceNow::declaration(), "voice")).unwrap();
+        let kind = pai_bus::Declaration::new("pai_msgs/WorldState", 1, pai_bus::Kind::Latest);
+        let mut world = (bus.publisher_declared(WORLD_TOPIC, &kind, "world")).unwrap();
+        let now_us = pai_bus::monotonic_us().max(20_000_000);
+        let old_us = now_us.saturating_sub(VoiceNow::GOOD_FOR.as_micros() as u64 * 2);
+        let has = |line: &str, at_us: u64| json!({"answers": line, "at_us": at_us});
+        // The world stopped a while ago, and the voice goes on.
+        let told = json!({"signals": {"voice": has("l-1", old_us)}});
+        world.publish_json(old_us, &told).unwrap();
+        assert!(!senses.voice_has("l-1"), "the voice is gone as well");
+        voice.publish_json(now_us, &has("l-1", now_us)).unwrap();
+        assert!(senses.voice_has("l-1"));
+        // Where the world tells, it is the world's word.
+        let told = json!({"signals": {"voice": has("l-2", now_us)}});
+        world.publish_json(now_us, &told).unwrap();
+        assert!(senses.voice_has("l-2") && !senses.voice_has("l-1"));
     }
 
     #[test]
