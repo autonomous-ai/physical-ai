@@ -1,9 +1,9 @@
-//! How things stand now, by the world (`world/state`'s `signals.now`, contract 0.590) beside the topics it is still taken from: whether the lamp is online, what has the
-//! voice, the head and its work, where the head was sent, and whether the head and the arm move (#13331, 31 December). The topics decide for this one train. What
-//! stands otherwise for longer than the world takes to say it again is written in the journal, by its name.
+//! How things stand now, by the world and by nobody else (`world/state`'s `signals.now`, contract 0.590): whether the lamp is online, what has the voice, the head and
+//! its work, and whether the head and the arm move. Where the head was sent is held against its own topic still (#13331, 31 December): what stands otherwise for
+//! longer than the world takes to say it again is written in the journal, by its name.
 use pai_msgs::{ActHolds, ActNow, HeadSent, Moving, SaidAt};
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::collections::BTreeMap;
 
 fn now<T: for<'a> Deserialize<'a>>(world: &Value, field: &str) -> Option<T> {
@@ -122,20 +122,10 @@ impl NowBeside {
     }
 }
 
-/// What of `act/now` the thinking goes by: whose ask has a device, and which wait for it.
-pub fn held(acts: Option<&ActNow>) -> Value {
-    acts.map_or(Value::Null, |acts| {
-        let ids = |one: &pai_msgs::ActQueue| {
-            let all = one.now.iter().chain(&one.waiting);
-            all.map(|held| held.id.clone()).collect::<Vec<_>>()
-        };
-        json!({"head": ids(&acts.head), "voice": ids(&acts.voice)})
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     /// What differs for a moment is the way it takes to come; what stays is written, once until they agree again.
     #[test]
