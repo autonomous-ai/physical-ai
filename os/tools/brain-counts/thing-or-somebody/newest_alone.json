@@ -1,0 +1,170 @@
+{
+ "what": "22 moments of AMI Meeting Corpus films (CC BY 4.0): what somebody sees who is shown the last three seconds",
+ "by": "Moves alone, written before any answer",
+ "moments": [
+  {
+   "moment": "comes-04",
+   "url": "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/TS3007a/video/TS3007a.Closeup4.avi",
+   "at_s": 955.5,
+   "shows": "another",
+   "what": "somebody comes from the left and bends down to sit; another one walks by behind"
+  },
+  {
+   "moment": "comes-10",
+   "url": "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/TS3003a/video/TS3003a.Closeup2.avi",
+   "at_s": 719.0,
+   "shows": "",
+   "what": "somebody in black comes from the right and stands there, looks to the right"
+  },
+  {
+   "moment": "comes-13",
+   "url": "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/TS3007a/video/TS3007a.Closeup2.avi",
+   "at_s": 582.0,
+   "shows": "down",
+   "what": "somebody comes from the right and bends down to sit, looks to the right"
+  },
+  {
+   "moment": "goes-1",
+   "url": "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/TS3003a/video/TS3003a.Closeup4.avi",
+   "at_s": 997.2,
+   "shows": "goes",
+   "what": "somebody who sat there gets up and leans out of the picture to the left"
+  },
+  {
+   "moment": "goes-2",
+   "url": "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/TS3003a/video/TS3003a.Closeup4.avi",
+   "at_s": 1466.9,
+   "shows": "goes",
+   "what": "somebody gets up, takes a laptop and goes out to the right with it"
+  },
+  {
+   "moment": "goes-3",
+   "url": "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/TS3007a/video/TS3007a.Closeup4.avi",
+   "at_s": 837.0,
+   "shows": "smiles",
+   "what": "somebody smiles, draws back and gets up to the left"
+  },
+  {
+   "moment": "goes-4",
+   "url": "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/TS3012d/video/TS3012d.Closeup4.avi",
+   "at_s": 2049.7,
+   "shows": "goes",
+   "what": "somebody bends down, gets up and goes out to the right"
+  },
+  {
+   "moment": "goes-5",
+   "url": "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/TS3012d/video/TS3012d.Closeup4.avi",
+   "at_s": 2166.4,
+   "shows": "goes",
+   "what": "somebody who sat there gets up, to the left"
+  },
+  {
+   "moment": "goes-7",
+   "url": "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/ES2008a/video/ES2008a.Closeup1.avi",
+   "at_s": 315.2,
+   "shows": "goes",
+   "what": "somebody stands, shows a device with cables and goes out to the right"
+  },
+  {
+   "moment": "goes-8",
+   "url": "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/ES2008a/video/ES2008a.Closeup3.avi",
+   "at_s": 232.9,
+   "shows": "goes",
+   "what": "somebody laughs, gets up and goes out to the right"
+  },
+  {
+   "moment": "moves-01",
+   "url": "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/TS3003a/video/TS3003a.Closeup4.avi",
+   "at_s": 1205.0,
+   "shows": "down",
+   "what": "somebody gets up a little, shifts their seat and sits straight before it"
+  },
+  {
+   "moment": "moves-02",
+   "url": "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/TS3003a/video/TS3003a.Closeup4.avi",
+   "at_s": 1246.0,
+   "shows": "",
+   "what": "somebody sits there, looks to the left, to the front and to the left"
+  },
+  {
+   "moment": "moves-03",
+   "url": "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/TS3012d/video/TS3012d.Closeup4.avi",
+   "at_s": 2074.0,
+   "shows": "down",
+   "what": "somebody stands, bends over to the right and sits down"
+  },
+  {
+   "moment": "moves-04",
+   "url": "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/TS3012d/video/TS3012d.Closeup4.avi",
+   "at_s": 2158.0,
+   "shows": "turns",
+   "what": "somebody who looked down turns their head away to the right"
+  },
+  {
+   "moment": "moves-05",
+   "url": "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/IB4002/video/IB4002.Closeup4.avi",
+   "at_s": 944.0,
+   "shows": "smiles",
+   "what": "somebody laughs and leans forward and back"
+  },
+  {
+   "moment": "moves-06",
+   "url": "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/IB4002/video/IB4002.Closeup4.avi",
+   "at_s": 1547.0,
+   "shows": "smiles",
+   "what": "somebody laughs, leans forward and back"
+  },
+  {
+   "moment": "moves-07",
+   "url": "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/TS3007a/video/TS3007a.Closeup4.avi",
+   "at_s": 1146.0,
+   "shows": "",
+   "what": "somebody rests the chin on a hand, then takes the hand away"
+  },
+  {
+   "moment": "moves-08",
+   "url": "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/TS3007a/video/TS3007a.Closeup4.avi",
+   "at_s": 703.0,
+   "shows": "smiles",
+   "what": "somebody smiles to the left, then sits back with a hand at the ear and thinks"
+  },
+  {
+   "moment": "moves-09",
+   "url": "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/ES2008a/video/ES2008a.Closeup1.avi",
+   "at_s": 436.0,
+   "shows": "another",
+   "what": "another one in green walks by behind whoever sits there, from the right to the left"
+  },
+  {
+   "moment": "moves-10",
+   "url": "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/ES2008a/video/ES2008a.Closeup1.avi",
+   "at_s": 742.0,
+   "shows": "hands",
+   "what": "somebody talks with both hands raised"
+  },
+  {
+   "moment": "moves-11",
+   "url": "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/ES2008a/video/ES2008a.Closeup3.avi",
+   "at_s": 384.0,
+   "shows": "another",
+   "what": "another one in green walks by behind whoever sits there, from the left to the right; they look after them"
+  },
+  {
+   "moment": "moves-12",
+   "url": "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/ES2008a/video/ES2008a.Closeup3.avi",
+   "at_s": 24.0,
+   "shows": "another",
+   "what": "another one goes out by the door behind whoever sits there, and shuts it"
+  }
+ ],
+ "films": {
+  "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/ES2008a/video/ES2008a.Closeup1.avi": "125f5e26933216c546749f12251ab955ea78e70804574439d2437ea484bc7b2a",
+  "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/ES2008a/video/ES2008a.Closeup3.avi": "0e3a55ebb194805eb326af9a866cda5a3d038243ae55d94b8e1a1f9a91880db7",
+  "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/IB4002/video/IB4002.Closeup4.avi": "5c7eb727aaa75efdf71dbaa09d556c39ac5f93be4ad94d79b84053024bff665e",
+  "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/TS3003a/video/TS3003a.Closeup2.avi": "4ecc8597cdb01a193dfcbc0ef03da4ee2085eafc5eab1f198c6d64d2cecb1d45",
+  "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/TS3003a/video/TS3003a.Closeup4.avi": "e06c6a70c662af21ad7590b1ac5becb47efc9bcc9da3ab26da33600a2a8feb7a",
+  "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/TS3007a/video/TS3007a.Closeup2.avi": "df41b300d1fdf7e76e4c4beb6e5f4194b70f42b225569f4d95ee409edcbf1343",
+  "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/TS3007a/video/TS3007a.Closeup4.avi": "c648e5fe904e6b8f1b66018bf2d0467ed479baee7faf521a9f5bfcaab2c308c4",
+  "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus/TS3012d/video/TS3012d.Closeup4.avi": "e5d7db958719a9e6dcd26994cee92f621967881af4a8f43911ce90f2e2894c89"
+ }
+}
