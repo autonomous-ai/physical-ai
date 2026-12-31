@@ -486,10 +486,10 @@ impl Ear {
     }
 
     fn tell_missed(&mut self, missed: impl IntoIterator<Item = Missed>) {
-        for missed in missed {
-            if let Err(error) = self.missed.publish_json(monotonic_us(), &missed) {
-                log(&format!("{}: {error}", Missed::TOPIC));
-            }
+        // What finds no room there is told again with the next `world/state`.
+        let said = (self.untaken).say(&mut self.missed, monotonic_us(), missed);
+        if let Err(error) = said {
+            log(&format!("{}: {error}", Missed::TOPIC));
         }
     }
 

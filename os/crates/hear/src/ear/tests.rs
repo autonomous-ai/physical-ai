@@ -2475,3 +2475,55 @@ fn a_mute_behind_sleep_lets_go_of_them_too() {
         came.map(|m| m.parse::<Missed>().unwrap())
     );
 }
+
+/// Others tell a new world so much at once that its queue is full: the line that found no room there comes with its next word.
+#[test]
+fn a_line_that_found_no_room_in_the_new_worlds_queue_is_told_again() {
+    let mut room = Room::new("no-room");
+    let bus = Bus::new(&room.root).unwrap();
+    let mut missed = bus.subscribe(Missed::TOPIC, "world").unwrap();
+    let begins = || {
+        let of = WorldState::declaration();
+        bus.publisher_declared(WorldState::TOPIC, &of, "world")
+            .unwrap()
+    };
+    let says = |world: &mut Publisher| {
+        let state = serde_json::json!({});
+        world.publish_json(monotonic_us(), &state).unwrap();
+        thread::sleep(Duration::from_millis(300));
+    };
+    says(&mut begins());
+    room.senses(true);
+    room.hears(1_000, true);
+    room.hears(700, false);
+    let line = room.over();
+    // Till one finds no room, large ones first: a short one would still find some.
+    let of = Missed::declaration();
+    let mut others = bus.publisher_declared(Missed::TOPIC, &of, "act").unwrap();
+    for bytes in [20_000, 1_000, 10] {
+        let filler = serde_json::json!({ "filler": "x".repeat(bytes) });
+        while others
+            .publish_json(monotonic_us(), &filler)
+            .unwrap()
+            .dropped
+            == 0
+        {}
+    }
+    let mut two = begins();
+    says(&mut two);
+    let mut lines = || {
+        let mut told = Vec::new();
+        while let Some(message) = missed.recv(Duration::ZERO).unwrap() {
+            told.extend(
+                message
+                    .parse::<Missed>()
+                    .ok()
+                    .map(|one| one.body["line"].clone()),
+            );
+        }
+        told
+    };
+    assert_eq!(lines(), Vec::<serde_json::Value>::new(), "no room for it");
+    says(&mut two);
+    assert_eq!(lines(), [line.line]);
+}
