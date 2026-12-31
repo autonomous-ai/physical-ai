@@ -332,7 +332,7 @@ impl MindTalk {
     /// it. Only `pai-thought` sets it, never the model. The look's word, not a proof, and the talk may be about
     /// something else: whether it is the warning is asked of its words alone.
     pub const HURTS: &str = "hurts";
-    /// What the thought behind this talk saw in its picture, in its own words. Only `pai-thought` sets it, never the model. It is told to
+    /// What the thought behind this talk saw in its picture, in its own words (contract 0.579). Only `pai-thought` sets it, never the model. It is told to
     /// the one question whether the talk can wait while others talk, and is neither worded nor kept.
     pub const SEEING: &str = "seeing";
     /// Which of the things to be done once this talk does (contract 0.433), by what would take it back
