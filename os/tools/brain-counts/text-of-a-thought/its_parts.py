@@ -5,7 +5,7 @@
     python3 -B its_parts.py RECORD --day 2026-12-31 --from 13:30 --to 14:30
     python3 -B its_parts.py RECORD --day 2026-12-31 --from 08:00 --to 14:30 --said        what the lamp said by itself in that time: how many remarks, how many letters
     python3 -B its_parts.py RECORD --day 2026-12-31 --from 13:30 --to 14:30 --entries     what the entries of the time so far are made of, line by line
-    python3 -B its_parts.py RECORD --day 2026-12-31 --from 13:30 --to 14:30 --again       of the finds and the acts, what the same text told already
+    python3 -B its_parts.py RECORD --day 2026-12-31 --from 13:30 --to 14:30 --again       every line of the entries by its opening words, and what the same text told already
     python3 -B its_parts.py --test
 
 RECORD: the folder with `day.*.jsonl`. **They are people's words and stay where they are: this prints numbers and the lamp's own headings, never a word of theirs.**
@@ -161,23 +161,43 @@ def of_entries(words):
 
 
 BARE = re.compile(r"^  - (?:(?:the day before, |\d+ days before, )?\d\d:\d\d: )?")
-# How a look's find begins, by the lamp's own words for it.
-FINDS = ("new", "gone", "moved", "changed")
 ACTS = re.compile(r"your act: (move|light|talk|shift|skill|look|note|act)\b")
 
 
-def what_again(words):
-    """{kind: [letters, lines, letters that stood in an earlier line of the text word for word, those that differ from one by numbers alone or by how they came out]} for the finds and the acts."""
+def program():
+    """The program's own words in one text, without tests and comments: a name in one of them could be somebody's (Reviewer 6's way, `with-me/what_is_now.py`)."""
+    crates = pathlib.Path(__file__).resolve().parents[3] / "crates"
+    files = [path for name in ("world-text", "thought", "mind", "msgs") for path in sorted((crates / name / "src").rglob("*.rs")) if "test" not in path.stem and "tests" not in path.parts]
+    text = "\n".join(line for path in files for line in re.split(r"#\[cfg\(test\)\]\n(?:pub )?mod ", path.read_text(encoding="utf-8"))[0].split("\n") if not line.lstrip().startswith("//"))
+    return re.sub(r"\s+", " ", re.sub(r"\\\n\s*", "", text))
+
+
+def opening(bare, own):
+    """What a line is, by its first words that the program itself wrote. Nothing else of it is ever printed."""
+    act = ACTS.match(bare)
+    if act or bare.startswith("your act: "):
+        return "your act: " + (act[1] if act else "another")
+    words = bare.split()
+    for much in range(min(5, len(words)), 1, -1):
+        first = " ".join(words[:much])
+        if not re.search(r"[\d\"“”()]", first) and first in own:
+            return first
+    # An event by its name alone or with its facts in brackets, never a word that a sentence begins with.
+    event = re.match(r"([a-z]+(?:_[a-z]+)*)(?= \(|$)", bare)
+    if event and f'"{event[1]}"' in own:
+        return event[1]
+    return "a line of other words"
+
+
+def what_again(words, own):
+    """{opening: [letters, lines, letters that stood in an earlier line of the text word for word, those that differ from one by numbers alone or by how they came out]} for every line of the entries."""
     out, whole, near = collections.defaultdict(lambda: [0, 0, 0, 0]), set(), set()
     for line in words.split("\n"):
-        bare = BARE.sub("", line)
-        if not line.startswith("  - ") or any(re.match(first, bare) for name, first in LINES if name != "its acts"):
+        if not line.startswith("  - "):
             continue
-        act = ACTS.match(bare)
-        first = re.match(r"[a-z]+(?=[,:] )", bare)
-        kind = ("act: " + act[1] if act else "act: another") if bare.startswith("your act: ") else "find: " + first[0] if first and first[0] in FINDS else "another line"
+        bare = BARE.sub("", line)
         rough = re.sub(r"\d+", "0", re.sub(r" \([^()]*\)$", "", bare))
-        row = out[kind]
+        row = out[opening(bare, own)]
         row[0] += len(line) + 1
         row[1] += 1
         if bare in whole:
@@ -190,14 +210,18 @@ def what_again(words):
 
 
 def show_again(found, out=sys.stdout):
-    all_ = collections.defaultdict(lambda: [0, 0, 0, 0])
+    all_, own = collections.defaultdict(lambda: [0, 0, 0, 0]), program()
     for _, messages, _ in found:
-        for kind, row in what_again("\n".join(words for _, words in messages[1:-1])).items():
+        for kind, row in what_again("\n".join(words for _, words in messages[1:-1]), own).items():
             all_[kind] = [one + more for one, more in zip(all_[kind], row)]
-    print(f"{len(found)} thoughts; a thought's mean\n\n{'':16} {'letters':>8} {'lines':>7} {'told already':>13} {'but for numbers or its end':>27}", file=out)
+    print(f"{len(found)} thoughts; a thought's mean\n\n{'begins with':44} {'letters':>8} {'lines':>7} {'told already':>13} {'but for numbers or its end':>27}", file=out)
+    small = [0, 0, 0, 0]
     for kind, row in sorted(all_.items(), key=lambda one: -one[1][0]):
-        letters, lines, again, near = (one / len(found) for one in row)
-        print(f"{kind:16} {letters:8.0f} {lines:7.1f} {again:13.0f} {near:27.0f}", file=out)
+        if row[0] / len(found) < 5:
+            small = [one + more for one, more in zip(small, row)]
+            continue
+        print("{:44} {:8.0f} {:7.1f} {:13.0f} {:27.0f}".format(kind, *(one / len(found) for one in row)), file=out)
+    print("{:44} {:8.0f} {:7.1f} {:13.0f} {:27.0f}".format("all the others together", *(one / len(found) for one in small)), file=out)
 
 
 def show_entries(found, out=sys.stdout):
@@ -314,13 +338,15 @@ def test():
     out = io.StringIO()
     show_entries([(base, [("system", ""), ("user", "Your time so far, oldest first:\n" + some), ("user", "x")], 0)] * 2, out)
     assert "entries told 3 / 3 / 3, the oldest 20 / 20 / 20 min back" in out.getvalue() and "secret" not in out.getvalue(), out.getvalue()
-    twice = "At 09:10:\n  - your act: move nod (did)\n  - moved, a secret\n  - arrived (track-1)\nAt 09:12:\n  - 09:11: your act: move nod (did)\n  - your act: move nod (cut)\n  - moved, a secret\n  - gone, 2 secrets"
-    again = what_again(twice)
-    assert [row[1] for row in again.values()] == [3, 2, 1] and again["act: move"][2] == len("  - 09:11: your act: move nod (did)\n") and again["act: move"][3] == len("  - your act: move nod (cut)\n"), dict(again)
-    assert again["find: moved"][2] == len("  - moved, a secret\n") and again["find: gone"][2:] == [0, 0]
+    find = "you looked where you had looked for 2 min before, and this is different there now: \"a secret\""
+    twice = f"At 09:10:\n  - your act: move nod (did)\n  - {find}\n  - secret words of theirs\nAt 09:12:\n  - 09:11: your act: move nod (did)\n  - your act: move nod (cut)\n  - {find}\n  - {find.replace('2', '3')}"
+    again = what_again(twice, program())
+    assert [row[1] for row in again.values()] == [3, 3, 1] and again["your act: move"][2] == len("  - 09:11: your act: move nod (did)\n") and again["your act: move"][3] == len("  - your act: move nod (cut)\n"), dict(again)
+    looked = again["you looked where you had"]
+    assert looked[2] == looked[3] == len(find) + 5 and again["a line of other words"][1] == 1 and "secret" not in again, dict(again)
     out = io.StringIO()
     show_again([(base, [("system", ""), ("user", twice), ("user", "x")], 0)], out)
-    assert "find: moved" in out.getvalue() and "secret" not in out.getvalue() and "nod" not in out.getvalue(), out.getvalue()
+    assert "you looked where you had" in out.getvalue() and "secret" not in out.getvalue() and "nod" not in out.getvalue(), out.getvalue()
     own = "At 09:10 on Monday:\n  - you said: \"Hm.\"\nAt 09:12 on Monday:\n  - they said to you: \"x\"\n  - you said: \"y\""
     assert said([(1, [("system", ""), ("user", own), ("user", "")], 0)] * 2) == [len("  - you said: \"Hm.\"")]
     # As the lamp writes it: a part by its name, and one whose part the record hasn't.
