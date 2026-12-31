@@ -1,0 +1,23 @@
+unseen · n01 · alone · no · 
+unseen · n02 · alone · no · 
+unseen · n03 · alone · no · 
+unseen · n04 · alone · no · 
+unseen · n05 · alone · no · 
+unseen · n06 · alone · no · 
+unseen · n07 · alone · no · 
+unseen · n08 · alone · no · 
+unseen · n09 · alone · no · 
+unseen · n10 · alone · no · 
+unseen · n01 · beside · no · 
+unseen · n02 · beside · no · 
+unseen · n03 · beside · no · 
+unseen · n04 · beside · no · 
+unseen · n05 · beside · no · 
+unseen · n06 · beside · no · 
+unseen · n07 · beside · no · 
+unseen · n08 · beside · no · 
+unseen · n09 · beside · no · 
+unseen · n10 · beside · no · 
+
+alone: 0 of 10 wrong or unread · beside: 0 of 10 wrong or unread
+**`reach`: held**
