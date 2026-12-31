@@ -266,14 +266,16 @@ fn listening(bus: &Bus) -> std::io::Result<(Subscriber, Held)> {
 /// Tells how the act `id` goes, as a gesture is told: it begins with its first move that does, and is
 /// over once the act is done; one stopped before, or of which nothing moved, was dropped, for that
 /// reason. So was one that `pai-act` has no longer and never said the end of, as when it went away.
+/// Nothing more is told once it is `over`.
 fn follow(
     mut progress: Subscriber,
     mut held: Held,
     id: &str,
+    over: &AtomicBool,
     mut tell: impl FnMut(&str, Option<String>),
 ) {
     let (mut began, mut there) = (false, true);
-    loop {
+    while !over.load(Ordering::Acquire) {
         // Its end may be said just after `act/now` has let it go: one more look then.
         there = there && held.still(id, Duration::ZERO);
         let mut wait = LOOK;
@@ -305,8 +307,8 @@ fn follow(
     }
 }
 
-/// Ends [`untold`] as it is let go: with its move's end, and with a bridge that stops in the middle,
-/// whose threads are waited for.
+/// Ends [`follow`] and [`untold`] as it is let go: with the gesture's or move's end, and with a bridge
+/// that stops in the middle, whose threads are waited for.
 struct Over(Arc<AtomicBool>);
 
 impl Drop for Over {
@@ -382,9 +384,11 @@ pub(crate) async fn call(
         // Given, or it may have been: its end frees the place.
         Ok(Ok(()) | Err(NotDone::Unknown)) => {
             let (shared, program) = (shared.clone(), asked.playing.program);
+            let over = Over(Arc::default());
+            let done = Arc::clone(&over.0);
             if !own {
-                tokio::task::spawn_blocking(move || {
-                    follow(progress, held, &id, |state, why| {
+                let follows = tokio::task::spawn_blocking(move || {
+                    follow(progress, held, &id, &done, |state, why| {
                         feed.say(match state {
                             // Busy is dropped with no word of why, as below.
                             "dropped" => dropped(&program, why.filter(|why| why != "busy")),
@@ -395,12 +399,14 @@ pub(crate) async fn call(
                     });
                     *shared.gestures.playing() = None;
                 });
+                tokio::spawn(async move {
+                    let _over = over;
+                    let _ = follows.await;
+                });
                 return sent;
             }
-            let over = Over(Arc::default());
             tokio::spawn(async move {
                 // The feed is held until its end, so that it is renamed and heard.
-                let done = Arc::clone(&over.0);
                 let untold = tokio::task::spawn_blocking(move || untold(progress, &id, &done));
                 let body = ended(heard, &program);
                 tokio::pin!(body);
@@ -525,9 +531,13 @@ mod tests {
                 says.publish_json(pai_ipc::monotonic_us(), &word).unwrap();
             }
             let mut told = Vec::new();
-            follow(progress, held, "g1", |state, why| {
-                told.push((state.to_owned(), why))
-            });
+            follow(
+                progress,
+                held,
+                "g1",
+                &AtomicBool::default(),
+                |state, why| told.push((state.to_owned(), why)),
+            );
             told
         };
         let word = |state: &str| (state.to_owned(), None);
@@ -572,9 +582,13 @@ mod tests {
             now.publish_json(pai_ipc::monotonic_us(), &word).unwrap();
         }
         let (mut words, since) = (Vec::new(), Instant::now());
-        follow(progress, held, "g1", |state, why| {
-            words.push((state.to_owned(), why))
-        });
+        follow(
+            progress,
+            held,
+            "g1",
+            &AtomicBool::default(),
+            |state, why| words.push((state.to_owned(), why)),
+        );
         assert_eq!(words, [gone()]);
         assert!(
             since.elapsed() < ActNow::LASTS,
