@@ -87,6 +87,40 @@ pub struct New {
     pub within_us: u64,
 }
 
+/// Somebody is about to be badly hurt, in the look's own words. Told only of a child at the top of open stairs our Qwen asked whose child it was, in 28 of 40 such moments it spoke and in 10 it warned; told this
+/// as well it warned in 35 (the PM and Reviewer 6 on #13270, 31 December).
+#[derive(Clone, PartialEq, Eq)]
+pub struct Hurt {
+    /// When the picture was taken.
+    pub at_us: u64,
+    /// What comes next there.
+    pub next: String,
+    /// Who would be hurt by it, and how.
+    pub who: String,
+    /// The older picture of the place had nothing of the kind: a candle that goes on standing at the curtain isn't called out every ten seconds. A look that failed in between says nothing of it.
+    pub anew: bool,
+}
+
+impl Hurt {
+    /// As the stream is told it, behind what the look has found.
+    pub fn told(&self) -> String {
+        let line = |says: &str, what: &str| {
+            let what = quoted(what.trim_end_matches('.'));
+            if what.is_empty() {
+                String::new()
+            } else {
+                format!("{says}: {what}.")
+            }
+        };
+        let next = line("What is about to happen there", &self.next);
+        let who = match self.who.is_empty() {
+            true => "It would hurt somebody badly.".to_owned(),
+            false => line("It would hurt somebody badly", &self.who),
+        };
+        format!("{next} {who}").trim_start().to_owned()
+    }
+}
+
 impl New {
     /// As the stream is told it, once, as something that happened: also what left is different. How long lay between the
     /// two looks stays true however long it is told.
@@ -172,6 +206,10 @@ pub struct Said {
     /// Who came into the picture or went out of it; empty when nobody did.
     pub who: String,
     pub doing: String,
+    /// What comes there next, and who would be badly hurt by it and how; the second empty when nobody would. Asked for a yes or a no it found 9 of 40 dangers, asked first what comes next and then how
+    /// badly 28 to 36 (the PM on #13270, 31 December). Only what begins with "badly" counts, so that nobody has to tell a no from its words.
+    pub next: String,
+    pub hurt: Option<String>,
     pub seen: Option<String>,
 }
 
@@ -232,6 +270,8 @@ pub fn read(answer: &str) -> Said {
             "seen" => said.seen = Some(rest.to_owned()).filter(|seen| !seen.is_empty()),
             "doing" if yes_or_no(rest) == Some(false) => {}
             "doing" => said.doing = rest.to_owned(),
+            "next" => said.next = rest.to_owned(),
+            "hurt" => said.hurt = behind_badly(rest),
             "who" => said.who = in_its_form(rest, &["came", "left"]),
             "thing" => {
                 let how = ["new", "gone", "moved", "changed"];
@@ -246,6 +286,17 @@ pub fn read(answer: &str) -> Said {
         had.push(label);
     }
     said
+}
+
+/// What stands behind the "badly" that a line begins with, or nothing.
+fn behind_badly(text: &str) -> Option<String> {
+    first_word(text).filter(|word| word.eq_ignore_ascii_case("badly"))?;
+    let behind = text.split_once(|c: char| !c.is_alphanumeric() && c != '*');
+    let what = behind.map_or("", |(_, what)| what);
+    Some(
+        what.trim_matches(|c: char| !c.is_alphanumeric() && c != ')' && c != '(')
+            .to_owned(),
+    )
 }
 
 /// A line that begins as the question gives it (`describe-again.md`), or nothing: "nobody" is nobody who came.
@@ -378,6 +429,8 @@ struct Place {
     left: bool,
     /// When the last picture of it was taken that showed this or nothing else.
     looked_us: u64,
+    /// Something was about to hurt somebody in it.
+    hurts: bool,
     /// Who was there as its picture was taken, and since. None where the world wasn't known all the while.
     sight: Option<Sight>,
     /// Whether anything moved as its picture was taken: then a hand may have been before what lies there.
@@ -518,6 +571,8 @@ pub struct Describer {
     /// The look just asked has no older picture of its place beside it: when its picture was taken, and how the lamp stood ([`Self::meets_a_place`]); and the same once it is written down.
     meets: Option<(u64, Option<Pose>)>,
     met: Option<(u64, Option<Pose>)>,
+    /// What the look that has just answered says is about to hurt somebody ([`Self::sees_hurt`]).
+    hurt: Option<Hurt>,
     /// Places that were met and aren't written down yet, and who was there: a look that fails keeps no picture, and the next one would meet them anew.
     unwritten: Vec<(Option<Pose>, Who, bool)>,
     /// The places it has written down, the last one written last.
@@ -548,6 +603,7 @@ impl Describer {
             asked: None,
             meets: None,
             met: None,
+            hurt: None,
             unwritten: Vec::new(),
             places: Vec::new(),
             laying: Laying::default(),
@@ -940,6 +996,13 @@ impl Describer {
                     .iter()
                     .rposition(|place| same_place(place.frame.pose, frame.pose));
                 let was = was.map(|at| self.places.remove(at));
+                let hurts = said.hurt.is_some();
+                self.hurt = said.hurt.take().map(|who| Hurt {
+                    at_us,
+                    next: std::mem::take(&mut said.next),
+                    who,
+                    anew: was.as_ref().is_none_or(|was| !was.hurts),
+                });
                 (self.places).retain(|place| !same_place(place.frame.pose, frame.pose));
                 // What is told as gone or changed may still stand in the older one, and its coming back would be nothing new.
                 let as_it_was = said.thing.as_deref() == Some("") || said.names_new();
@@ -970,6 +1033,7 @@ impl Describer {
                     somebody,
                     left: false,
                     looked_us: at_us,
+                    hurts,
                     sight,
                 });
                 if self.places.len() > MOST_PLACES {
@@ -1026,6 +1090,11 @@ impl Describer {
         self.met.take()
     }
 
+    /// What is about to hurt somebody by the look that has just answered, once.
+    pub fn sees_hurt(&mut self) -> Option<Hurt> {
+        self.hurt.take()
+    }
+
     /// The world isn't known just now: whoever comes and goes meanwhile, nobody will have told. So what it knew of before holds for no older picture any more.
     pub fn knows_nobody(&mut self) {
         self.senses = None;
@@ -1079,6 +1148,7 @@ impl Describer {
         self.held = None;
         self.newest = None;
         (self.meets, self.met) = (None, None);
+        self.hurt = None;
         self.unwritten.clear();
     }
 }
@@ -1904,6 +1974,83 @@ mod tests {
                 ),
             ]
         );
+    }
+
+    /// Something is about to hurt somebody: that counts the first time a place shows it, in its first picture too and with nobody there by the senses. Goes on standing there, it is told and counts for nothing
+    /// more, until a look has said no.
+    #[tokio::test]
+    async fn what_is_about_to_hurt_somebody_counts_the_first_time() {
+        let (_model, mut describer) = describer(&[
+            "next: they don't get up\nhurt: badly, somebody who lies on the floor\nseen: A floor.",
+            "changed: yes\nthing: no\nwho: no\ndoing: no\nnext: they still lie there\nhurt: Badly: who lies there.\nseen: A floor.",
+            "changed: yes\nthing: gone, a cup\nwho: no\nnext: nothing\nhurt: not at all\nseen: A floor.",
+            "changed: yes\nthing: new, a pan\nwho: no\nnext: The pan slides off the stove.\nhurt: **badly**, a child, by hot oil\nseen: A pan.",
+        ]);
+        let mut all = Vec::new();
+        for n in 0..4 {
+            let at_us = n * 60 * S;
+            assert!(describer.show(&frame(at_us, n as u8), at_us, n));
+            let Ended::Written { new, .. } = ended(&mut describer).await else {
+                panic!("not written");
+            };
+            let mut fresh = crate::stream::Fresh::default();
+            if let Some(new) = &new {
+                fresh.saw(new);
+            }
+            if let Some(hurt) = describer.sees_hurt() {
+                fresh.hurts(&hurt);
+            }
+            assert!(describer.sees_hurt().is_none(), "once");
+            let told = fresh.looked.pop().map(|(_, told)| told).unwrap_or_default();
+            assert!(fresh.looked.is_empty(), "one line for one look");
+            let behind = told.split_once("What is about to happen there: ");
+            all.push((fresh.danger, behind.map(|(_, what)| what.to_owned())));
+        }
+        let what = |what: &str| Some(what.to_owned());
+        assert_eq!(
+            all,
+            [
+                (
+                    true,
+                    what(
+                        "they don't get up. It would hurt somebody badly: somebody who lies on the floor."
+                    )
+                ),
+                (
+                    false,
+                    what("they still lie there. It would hurt somebody badly: who lies there.")
+                ),
+                (false, None),
+                (
+                    true,
+                    what(
+                        "The pan slides off the stove. It would hurt somebody badly: a child, by hot oil."
+                    )
+                ),
+            ]
+        );
+    }
+
+    /// Only a line that begins with "badly" says that somebody is about to be hurt: no way to say no is one, and a little isn't either.
+    #[test]
+    fn only_badly_is_a_danger() {
+        for (line, who) in [
+            (
+                "badly, a child on the sill, by the fall",
+                Some("a child on the sill, by the fall"),
+            ),
+            ("Badly.", Some("")),
+            ("a little, their finger", None),
+            ("not at all", None),
+            ("not badly", None),
+            ("There is no danger.", None),
+            ("yes, a cake with candles", None),
+            ("", None),
+        ] {
+            let said = read(&format!("next: it goes on\nhurt: {line}\nseen: A desk."));
+            assert_eq!(said.hurt.as_deref(), who, "{line}");
+            assert_eq!(said.seen.as_deref(), Some("A desk."), "{line}");
+        }
     }
 
     /// Only what is said in the question's own form is a thing or somebody, however else it says that there is none.
