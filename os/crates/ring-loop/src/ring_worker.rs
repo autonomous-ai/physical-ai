@@ -4,6 +4,7 @@ use crate::{
     ring_light::RingLight,
     ring_sight::RingSight,
     ring_sign::{Over, Sign, Signs},
+    ring_way::Way,
     ring_wire::{
         RingBlankReason, RingControl, RingEvent, RingFeedback, RingFrame, RingPhase, RingRejection,
     },
@@ -72,6 +73,8 @@ pub struct Senses {
     /// held 5 to 15 s ([`pai_msgs::shutdown_hold`]), the ring shows
     /// [`shutdown_warning`] in place of its face (#3697).
     pub button: Option<crate::ring_head::RingHead>,
+    /// The light's way with the body, as the lamp wakes ([`crate::ring_way`]).
+    pub way: Option<Way>,
     /// The reset button held, for the reset's red (#5929): from 2 s it
     /// blinks, from 5 s it stays ([`reset_warning`]), in place of the face.
     pub reset: Option<crate::ring_head::RingHead>,
@@ -256,6 +259,8 @@ pub struct RingOptions<'a> {
     pub output_caps: bool,
     /// Tells the signs; whoever draws other faces too keeps the same one for them ([`Signs`]).
     pub signs: Option<&'a Signs>,
+    /// The light's way with the body: the one that the sleep's face draws by too.
+    pub way: Option<&'a Way>,
 }
 
 /// Supervisor-only lifetime selection. This removes the finite test ceiling,
@@ -287,6 +292,7 @@ pub fn run_continuous(
         light_keep,
         output_caps,
         signs,
+        way,
     } = options;
     let caps = output_caps.then(|| open_caps(bus_root));
     let light = bus_root.and_then(|root| match RingLight::on_keeping(root, light_keep) {
@@ -353,6 +359,7 @@ pub fn run_continuous(
     let senses = Senses {
         caps,
         signs: signs.cloned(),
+        way: way.cloned(),
         unplug,
         night,
         update,
@@ -658,6 +665,7 @@ fn service(
         mut update,
         mut button,
         mut reset,
+        way,
     } = senses;
     // The shutdown's warning only with its switch (#3697); the button's
     // sleep cue whatever it is (#9208).
@@ -869,7 +877,9 @@ fn service(
                                 return draw(&mut face, &frame, at, ceiling.get());
                             }
                             face.hears();
-                            own_light(&mut face, at, ceiling.get(), update_share, night.as_mut())
+                            let share = with_the_body(&face, way.as_ref(), light.as_ref(), at);
+                            let share = share.unwrap_or(update_share);
+                            own_light(&mut face, at, ceiling.get(), share, night.as_mut())
                         });
                         let own = on_its_light && warning.is_none() && presentation.is_none();
                         let rests = own && face.rests_on_its_light(at);
@@ -1025,7 +1035,9 @@ fn service(
                     unplug.drew(at, presentation)?;
                 }
             } else {
-                let pixels = own_light(&mut face, at, ceiling.get(), update_share, night.as_mut());
+                let share = with_the_body(&face, way.as_ref(), light.as_ref(), at);
+                let share = share.unwrap_or(update_share);
+                let pixels = own_light(&mut face, at, ceiling.get(), share, night.as_mut());
                 let own_light = face.rests_on_its_light(at);
                 let over = Over {
                     light: light.as_ref(),
@@ -1352,18 +1364,32 @@ fn on_its_light(frame: &RingFrame, light: Option<&RingLight>) -> bool {
     frame.own_light || speaks && light.is_some_and(RingLight::performs)
 }
 
+/// How much of the person's light the body's way leaves, as the lamp wakes. None once it is over, and over any other
+/// light: an update's look waits for the end of the way, so that the two together go no lower than one level.
+fn with_the_body(
+    face: &Face,
+    way: Option<&Way>,
+    light: Option<&RingLight>,
+    at_us: u64,
+) -> Option<f32> {
+    let theirs = !light.is_some_and(|light| light.held().is_some() || light.pixels().is_some());
+    way.filter(|_| theirs && face.lit().on)
+        .map(|way| way.share(face.lit(), at_us))
+        .filter(|share| *share < 1.0)
+}
+
 /// The lamp's own light at `at_us`, at rest or in a turn that shows no face:
-/// under an update's look, and asleep at night with the asleep face easing
+/// `share` of it under an update's look or on the body's way, and asleep at night with the asleep face easing
 /// in; the person's light, on, wins, as at a hand's sleep (#3748).
 fn own_light(
     face: &mut Face,
     at_us: u64,
     ceiling: u8,
-    update_share: f32,
+    share: f32,
     night: Option<&mut crate::ring_night::RingNight>,
 ) -> [pai_ring::Rgb; PIXEL_COUNT] {
     let pixels = face.render(Mood::Resting, 0, at_us, ceiling);
-    let pixels = crate::ring_update::scaled(&pixels, update_share, ceiling);
+    let pixels = crate::ring_update::scaled(&pixels, share, ceiling);
     let lit = face.lit().on;
     match night.map_or(0.0, |night| night.tick(at_us, !lit)) {
         share if share > 0.0 => crate::ring_night::over(&pixels, share, at_us),
