@@ -1,0 +1,490 @@
+480 calls, 4 at once
+e2 · label · 0 · label · a computer; a keyboard; a mouse · 209 letters · 0.8 s
+e2 · fits · 0 · label · a computer; a keyboard; a mouse · 222 letters · 0.9 s
+e4 · fits · 0 · label · a monitor; speakers; a keyboard; a mouse · 281 letters · 5.5 s
+e4 · label · 0 · label · a monitor; speakers; a keyboard; a mouse · 225 letters · 0.9 s
+e6 · label · 0 · label · a laptop; a glass; papers · 250 letters · 1.9 s
+e6 · fits · 0 · label · a laptop; a glass; papers · 270 letters · 11.9 s
+e7 · fits · 0 · label · a rack of equipment; guitars on the wall; a laptop · 264 letters · 11.5 s
+e7 · label · 0 · label · a rack of equipment; guitars on the wall; a laptop · 225 letters · 2.1 s
+e10 · label · 0 · label · screens; books; a chair · 249 letters · 1.6 s
+e10 · fits · 0 · label · screens; books; a chair · 291 letters · 1.0 s
+e13 · fits · 0 · label · a laptop; a circuit board; a cable · 277 letters · 7.0 s
+e13 · label · 0 · label · a laptop; a circuit board; a cable · 237 letters · 6.8 s
+e16 · label · 0 · label · a keyboard to play; sheet music; a laptop; flowers · 211 letters · 0.7 s
+e16 · fits · 0 · label · a keyboard to play; sheet music; a laptop; flowers · 243 letters · 0.9 s
+e17 · fits · 0 · label · a tablet; a keyboard; a frame · 252 letters · 3.1 s
+e17 · label · 0 · label · a laptop; a keyboard; a frame · 226 letters · 1.5 s
+e18 · label · 0 · label · two screens; a keyboard; a mouse · 279 letters · 1.4 s
+e18 · fits · 0 · label · two screens; a keyboard; a mouse · 250 letters · 1.2 s
+e19 · fits · 0 · label · a yellow lamp; a computer; a chair; a piano keyboard · 208 letters · 0.9 s
+e19 · label · 0 · label · a yellow lamp; a computer; a chair; a shelf of discs or books; a piano keyboard · 229 letters · 2.5 s
+e23 · label · 0 · label · a small screen; a phone; a keyboard; a cable · 185 letters · 1.3 s
+e23 · fits · 0 · label · a small screen; a phone; a keyboard; a cable · 245 letters · 0.6 s
+e32 · fits · 0 · label · a large screen; a chair; a mouse; papers · 273 letters · 0.8 s
+e32 · label · 0 · label · a large screen; a chair; a mouse; papers · 209 letters · 1.5 s
+e33 · label · 0 · label · a keyboard; a mouse; a chair; a printer; a yellow envelope · 221 letters · 1.4 s
+e33 · fits · 0 · label · a keyboard; a mouse; a chair; a printer; a yellow envelope · 235 letters · 1.1 s
+e34 · fits · 0 · label · a printer; a monitor; a mouse; a keyboard · 230 letters · 3.5 s
+e34 · label · 0 · label · a printer; a monitor; a mouse; a keyboard · 209 letters · 0.8 s
+e38 · label · 0 · label · a laptop; a computer tower; blue cable · 271 letters · 1.0 s
+e38 · fits · 0 · label · a laptop; a computer tower; blue cable · 215 letters · 1.8 s
+e41 · fits · 0 · label · a laptop; a box · 212 letters · 1.2 s
+e41 · label · 0 · label · a laptop; a box · 241 letters · 1.1 s
+e44 · label · 0 · label · a laptop; a ball of speakers; cables · 249 letters · 1.3 s
+e44 · fits · 0 · label · a laptop; a ball of speakers; cables; a tripod · 281 letters · 1.5 s
+e47 · fits · 0 · label · a monitor; a keyboard · 256 letters · 1.3 s
+e47 · label · 0 · label · a monitor; a keyboard · 217 letters · 2.9 s
+e48 · label · 0 · label · a laptop; a monitor; a keyboard · 214 letters · 1.0 s
+e48 · fits · 0 · label · a laptop; a monitor; a wallet; a keyboard · 248 letters · 0.8 s
+e49 · fits · 0 · label · a keyboard · 227 letters · 0.9 s
+e49 · label · 0 · label · a joystick; a keyboard · 243 letters · 4.1 s
+k0 · label · 0 · label · a sink; a washer or dryer; tools on the wall · 188 letters · 1.6 s
+k0 · fits · 0 · label · a sink; a washer or dryer; tools on the wall · 208 letters · 0.7 s
+k2 · fits · 0 · label · a table; a fridge · 240 letters · 6.1 s
+k2 · label · 0 · label · a table; chairs; a fridge; a coffee maker · 224 letters · 0.8 s
+k17 · label · 0 · label · cups; a plate or bowl; a table · 241 letters · 3.2 s
+k17 · fits · 0 · label · cups; a plate or bowl; a table · 265 letters · 1.6 s
+k26 · fits · 0 · label · candles; a soap bottle; a yellow towel; a sink · 267 letters · 0.8 s
+k26 · label · 0 · label · candles; a soap bottle; a sink · 275 letters · 0.8 s
+k27 · label · 0 · label · tomatoes; paper towels; a sink · 189 letters · 2.2 s
+k27 · fits · 0 · none ·  · 331 letters · 4.1 s · it begins: no person seen, only kitchen scene: white double sink with faucet, yellow sponge beside it, red tomatoes on windowsill above sink, white paper towel roll on woo
+k28 · fits · 0 · label · a soap bottle; a tap; a plant · 265 letters · 0.8 s
+k28 · label · 0 · label · a soap bottle; a tap; a plant · 245 letters · 7.1 s
+k36 · label · 0 · label · an orchid; a tap; a mirror · 233 letters · 2.0 s
+k36 · fits · 0 · label · an orchid; a tap; a mirror · 220 letters · 2.1 s
+s5 · fits · 0 · label · a red suitcase; a black bag; books; a bust · 237 letters · 1.5 s
+s5 · label · 0 · label · a red suitcase; a black bag; books; a bust · 239 letters · 5.4 s
+s7 · label · 0 · label · a stack of books; bottles or vases; branches · 217 letters · 0.8 s
+s7 · fits · 0 · label · a stack of books; bottles or vases; branches · 208 letters · 0.9 s
+s10 · fits · 0 · label · two people; a phone; plates; food · 242 letters · 2.3 s
+s10 · label · 0 · label · a phone; plates; food · 219 letters · 1.1 s
+s12 · label · 0 · label · books; a window; a pink cushion · 232 letters · 1.5 s
+s12 · fits · 0 · label · books; a window; a pink cushion · 224 letters · 0.9 s
+s13 · fits · 0 · label · a tin of oil; bottles; an elephant; a box · 322 letters · 2.7 s
+s13 · label · 0 · label · bottles; a box · 237 letters · 1.1 s
+s15 · label · 0 · label · a toaster; bananas; a washing machine; a jar · 199 letters · 1.0 s
+s15 · fits · 0 · label · a toaster; bananas; a washing machine; a jar · 223 letters · 2.7 s
+l2 · fits · 0 · label · a fireplace; logs; a picture of bears; a poster · 267 letters · 2.3 s
+l2 · label · 0 · label · a fireplace; logs; a picture of bears; a poster · 268 letters · 2.0 s
+l3 · label · 0 · label · two armchairs; flowers · 219 letters · 1.2 s
+l3 · fits · 0 · label · two armchairs; flowers · 271 letters · 1.2 s
+l4 · fits · 0 · label · a small dog; a sofa; vases; books · 243 letters · 4.6 s
+l4 · label · 0 · label · a small dog; a sofa; vases; books · 274 letters · 2.0 s
+l6 · label · 0 · label · a sofa; cushions; a plant; a bowl · 257 letters · 1.0 s
+l6 · fits · 0 · label · a sofa; cushions; a plant; a bowl · 248 letters · 3.3 s
+l9 · fits · 0 · label · a fire in a stove; a teapot; a cup; an armchair · 270 letters · 0.8 s
+l9 · label · 0 · label · a fire in a stove; a teapot; a cup; an armchair · 270 letters · 0.9 s
+b0 · label · 0 · label · a sofa; a lamp; books; a low table · 228 letters · 0.8 s
+b0 · fits · 0 · label · a sofa; a lamp; books; a low table · 211 letters · 0.7 s
+e36 · fits · 0 · label · speakers; a laptop; a dresser; a sign · 252 letters · 1.7 s
+e36 · label · 0 · label · speakers; a laptop; a dresser · 229 letters · 1.0 s
+e2 · fits · 1 · label · a computer; a keyboard; a mouse · 216 letters · 1.3 s
+e2 · label · 1 · label · a computer; a keyboard; a mouse · 223 letters · 1.0 s
+e4 · label · 1 · label · a monitor; speakers; a keyboard; a mouse · 217 letters · 1.9 s
+e4 · fits · 1 · label · a monitor; speakers; a keyboard; a mouse · 283 letters · 1.2 s
+e6 · fits · 1 · label · a laptop; a glass; papers · 270 letters · 2.9 s
+e6 · label · 1 · label · a laptop; a glass; papers · 228 letters · 1.1 s
+e7 · label · 1 · label · guitars on the wall; a laptop · 253 letters · 1.2 s
+e7 · fits · 1 · label · a rack of equipment; guitars on the wall; a laptop · 257 letters · 0.8 s
+e10 · fits · 1 · label · screens; books · 245 letters · 3.3 s
+e10 · label · 1 · label · screens; books; a chair · 160 letters · 0.6 s
+e13 · label · 1 · label · a laptop; a circuit board; a cable · 245 letters · 0.8 s
+e13 · fits · 1 · label · a laptop; a circuit board; a cable · 201 letters · 1.2 s
+e16 · fits · 1 · label · a keyboard to play; sheet music; a laptop; flowers · 264 letters · 0.9 s
+e16 · label · 1 · label · a keyboard to play; sheet music; a laptop; flowers · 220 letters · 1.5 s
+e17 · label · 1 · label · a laptop; a keyboard; a frame · 329 letters · 4.9 s
+e17 · fits · 1 · label · a laptop; a keyboard; a frame · 259 letters · 1.0 s
+e18 · fits · 1 · label · two screens; a keyboard; a mouse · 302 letters · 4.3 s
+e18 · label · 1 · label · two screens; a keyboard; a mouse · 270 letters · 1.5 s
+e19 · label · 1 · label · a yellow lamp; a computer; a chair; a piano keyboard · 221 letters · 1.5 s
+e19 · fits · 1 · label · a yellow lamp; a computer; a chair; a shelf of discs or books; a piano keyboard · 239 letters · 4.9 s
+e23 · fits · 1 · label · a small screen; a phone; a keyboard; a cable · 229 letters · 1.1 s
+e23 · label · 1 · label · a small screen; a phone; a keyboard; a cable · 219 letters · 1.5 s
+e32 · label · 1 · label · a large screen; a chair; a mouse; papers · 246 letters · 5.1 s
+e32 · fits · 1 · label · a large screen; a chair; a mouse; papers · 267 letters · 1.8 s
+e33 · fits · 1 · label · a keyboard; a mouse; a chair; a printer; a yellow envelope · 241 letters · 0.7 s
+e33 · label · 1 · label · a keyboard; a mouse; a chair; a printer; a yellow envelope · 258 letters · 1.2 s
+e34 · label · 1 · label · a printer; a monitor; a mouse; a keyboard · 223 letters · 1.1 s
+e34 · fits · 1 · label · a printer; a monitor; a phone; a mouse; a keyboard · 182 letters · 3.6 s
+e38 · fits · 1 · label · a laptop; a computer tower; blue cable · 264 letters · 0.9 s
+e38 · label · 1 · label · a laptop; a computer tower; blue cable · 250 letters · 2.0 s
+e41 · label · 1 · label · a laptop; a box · 221 letters · 2.6 s
+e41 · fits · 1 · label · a laptop; a box · 249 letters · 3.0 s
+e44 · fits · 1 · label · a laptop; a ball of speakers; cables; a tripod · 266 letters · 1.4 s
+e44 · label · 1 · label · a laptop; a ball of speakers; cables; a tripod · 291 letters · 3.1 s
+e47 · label · 1 · label · a monitor; a keyboard · 190 letters · 1.4 s
+e47 · fits · 1 · label · a monitor; a keyboard · 153 letters · 1.2 s
+e48 · fits · 1 · label · a laptop; a monitor; a wallet; a keyboard · 256 letters · 1.5 s
+e48 · label · 1 · label · a laptop; a monitor; a keyboard · 223 letters · 2.2 s
+e49 · label · 1 · label · a joystick; a keyboard · 219 letters · 0.8 s
+e49 · fits · 1 · label · a keyboard · 250 letters · 1.6 s
+k0 · fits · 1 · label · a sink; a washer or dryer; tools on the wall · 239 letters · 0.8 s
+k0 · label · 1 · label · a sink; a washer or dryer; tools on the wall · 200 letters · 0.8 s
+k2 · label · 1 · label · a table; chairs; a fridge · 263 letters · 3.5 s
+k2 · fits · 1 · label · a table; chairs; a fridge · 228 letters · 0.8 s
+k17 · fits · 1 · label · cups; a plate or bowl; a table · 258 letters · 2.9 s
+k17 · label · 1 · label · cups; a plate or bowl; a table · 224 letters · 0.7 s
+k26 · label · 1 · label · candles; a soap bottle; a sink · 249 letters · 2.7 s
+k26 · fits · 1 · label · candles; a soap bottle; a yellow towel; a sink · 287 letters · 4.4 s
+k27 · fits · 1 · label · tomatoes; a mug; paper towels; a sink · 235 letters · 1.1 s
+k27 · label · 1 · label · tomatoes; paper towels; a sink · 237 letters · 4.5 s
+k28 · label · 1 · label · a soap bottle; a tap; a plant · 228 letters · 0.9 s
+k28 · fits · 1 · label · a soap bottle; a tap; a plant · 197 letters · 0.8 s
+k36 · fits · 1 · label · an orchid; a tap; a mirror · 254 letters · 2.4 s
+k36 · label · 1 · label · an orchid; a tap; a mirror · 212 letters · 1.8 s
+s5 · label · 1 · label · a red suitcase; a black bag; books; a bust · 271 letters · 1.4 s
+s5 · fits · 1 · label · a red suitcase; a black bag; books; a bust · 216 letters · 0.7 s
+s7 · fits · 1 · label · a stack of books; bottles or vases; branches · 206 letters · 3.2 s
+s7 · label · 1 · label · a stack of books; bottles or vases; branches · 257 letters · 6.6 s
+s10 · label · 1 · label · two people; a phone; plates; food · 245 letters · 8.2 s
+s10 · fits · 1 · label · two people; a phone; plates; food · 225 letters · 2.1 s
+s12 · fits · 1 · label · books; a window; a pink cushion · 269 letters · 1.6 s
+s12 · label · 1 · label · books; a window; a pink cushion · 262 letters · 1.4 s
+s13 · label · 1 · label · a tin of oil; bottles; an elephant; a box · 254 letters · 1.6 s
+s13 · fits · 1 · label · a tin of oil; bottles; a box · 238 letters · 1.0 s
+s15 · fits · 1 · label · a toaster; bananas; a washing machine; a jar · 235 letters · 3.4 s
+s15 · label · 1 · label · a toaster; bananas; a jar · 209 letters · 0.8 s
+l2 · label · 1 · label · a fireplace; a picture of bears; a poster · 253 letters · 0.9 s
+l2 · fits · 1 · label · a fireplace; logs; a picture of bears; a poster · 248 letters · 0.9 s
+l3 · fits · 1 · label · two armchairs; flowers; a bicycle wheel · 239 letters · 0.7 s
+l3 · label · 1 · label · two armchairs; flowers; a bicycle wheel · 227 letters · 4.1 s
+l4 · label · 1 · label · a small dog; a sofa; vases; books · 223 letters · 0.7 s
+l4 · fits · 1 · label · a small dog; a sofa; vases; books · 294 letters · 1.5 s
+l6 · fits · 1 · label · a sofa; cushions; a plant; a bowl · 229 letters · 1.1 s
+l6 · label · 1 · label · a sofa; cushions; a plant; a bowl · 257 letters · 2.4 s
+l9 · label · 1 · label · a fire in a stove; a teapot; a cup; an armchair · 307 letters · 3.7 s
+l9 · fits · 1 · label · a fire in a stove; a teapot; a cup; an armchair · 327 letters · 1.3 s
+b0 · fits · 1 · label · a sofa; a lamp; books; a low table · 211 letters · 2.6 s
+b0 · label · 1 · label · a sofa; a lamp; books; a low table · 254 letters · 2.3 s
+e36 · label · 1 · label · speakers; a laptop; a dresser; a sign · 202 letters · 2.2 s
+e36 · fits · 1 · label · speakers; a laptop; a dresser; a sign · 290 letters · 1.3 s
+e2 · label · 2 · label · a computer; a keyboard; a mouse · 239 letters · 0.7 s
+e2 · fits · 2 · label · a computer; a keyboard; a mouse · 217 letters · 0.9 s
+e4 · fits · 2 · label · a monitor; speakers; a keyboard; a mouse · 252 letters · 2.1 s
+e4 · label · 2 · label · a monitor; speakers; a keyboard; a mouse · 223 letters · 1.1 s
+e6 · label · 2 · label · a laptop · 211 letters · 0.7 s
+e6 · fits · 2 · label · a laptop; a glass; papers · 270 letters · 2.0 s
+e7 · fits · 2 · label · a rack of equipment; guitars on the wall; a laptop · 281 letters · 1.3 s
+e7 · label · 2 · label · a rack of equipment; guitars on the wall; a laptop · 235 letters · 3.3 s
+e10 · label · 2 · label · screens; books; a chair · 194 letters · 4.0 s
+e10 · fits · 2 · label · screens; books · 232 letters · 1.3 s
+e13 · fits · 2 · label · a laptop; a circuit board; a cable · 242 letters · 1.5 s
+e13 · label · 2 · label · a laptop; a circuit board; a cable · 233 letters · 2.1 s
+e16 · label · 2 · label · a keyboard to play; sheet music; a laptop; flowers · 215 letters · 0.7 s
+e16 · fits · 2 · label · a keyboard to play; sheet music; a laptop; flowers · 250 letters · 1.4 s
+e17 · fits · 2 · label · a laptop; a keyboard; a frame · 259 letters · 1.2 s
+e17 · label · 2 · label · a laptop; a keyboard; a frame · 242 letters · 3.1 s
+e18 · label · 2 · label · two screens; a keyboard; a mouse · 292 letters · 1.1 s
+e18 · fits · 2 · label · two screens; a keyboard; a mouse · 297 letters · 0.9 s
+e19 · fits · 2 · label · a yellow lamp; a computer; a chair; a shelf of discs or books · 168 letters · 0.7 s
+e19 · label · 2 · label · a yellow lamp; a computer; a chair; a shelf of discs or books; a piano keyboard · 244 letters · 1.1 s
+e23 · label · 2 · label · a small screen; a phone; a keyboard; a cable · 165 letters · 0.8 s
+e23 · fits · 2 · label · a small screen; a phone; a keyboard; a cable · 230 letters · 1.9 s
+e32 · fits · 2 · label · a large screen; a chair; a mouse; papers · 265 letters · 1.5 s
+e32 · label · 2 · label · a large screen; a chair; a mouse; papers · 253 letters · 0.8 s
+e33 · label · 2 · label · a keyboard; a mouse; a chair; a printer; a yellow envelope · 222 letters · 0.9 s
+e33 · fits · 2 · label · a keyboard; a mouse; a printer; a yellow envelope · 229 letters · 1.2 s
+e34 · fits · 2 · label · a printer; a monitor; a mouse; a keyboard · 201 letters · 0.6 s
+e34 · label · 2 · label · a printer; a monitor; a mouse; a keyboard · 206 letters · 1.0 s
+e38 · label · 2 · label · a laptop; a computer tower; blue cable · 283 letters · 0.7 s
+e38 · fits · 2 · label · a laptop; a computer tower; blue cable · 267 letters · 1.6 s
+e41 · fits · 2 · label · a laptop; a box · 276 letters · 1.0 s
+e41 · label · 2 · label · a laptop; a box · 255 letters · 1.0 s
+e44 · label · 2 · label · a laptop; a ball of speakers; cables; a tripod · 273 letters · 3.0 s
+e44 · fits · 2 · label · a laptop; a ball of speakers; cables; a tripod · 265 letters · 1.4 s
+e47 · fits · 2 · label · a monitor; a keyboard · 195 letters · 1.8 s
+e47 · label · 2 · label · a monitor; a keyboard · 210 letters · 1.0 s
+e48 · label · 2 · label · a laptop; a monitor; a wallet; a keyboard · 184 letters · 0.8 s
+e48 · fits · 2 · label · a laptop; a monitor; a keyboard · 242 letters · 1.7 s
+e49 · fits · 2 · label · a keyboard · 264 letters · 0.9 s
+e49 · label · 2 · label · a joystick; a keyboard · 221 letters · 0.8 s
+k0 · label · 2 · label · a sink; a washer or dryer; tools on the wall · 245 letters · 0.9 s
+k0 · fits · 2 · label · a sink; a washer or dryer; tools on the wall · 211 letters · 0.8 s
+k2 · fits · 2 · label · a table; chairs; a fridge · 244 letters · 1.6 s
+k2 · label · 2 · label · a table; chairs; a fridge · 221 letters · 0.7 s
+k17 · label · 2 · label · cups; a plate or bowl; a table · 248 letters · 1.3 s
+k17 · fits · 2 · label · cups; a plate or bowl; a table · 247 letters · 1.1 s
+k26 · fits · 2 · label · candles; a soap bottle; a sink · 300 letters · 1.1 s
+k26 · label · 2 · label · candles; a soap bottle; a yellow towel; a sink · 216 letters · 3.1 s
+k27 · label · 2 · label · tomatoes; paper towels; a sink · 200 letters · 1.0 s
+k27 · fits · 2 · label · tomatoes; paper towels; a sink · 265 letters · 2.9 s
+k28 · fits · 2 · label · a soap bottle; a tap; a plant · 269 letters · 1.1 s
+k28 · label · 2 · label · a soap bottle; a tap; a plant · 163 letters · 1.2 s
+k36 · label · 2 · label · an orchid; a tap; a mirror · 200 letters · 0.8 s
+k36 · fits · 2 · label · an orchid; a tap; a mirror · 196 letters · 0.7 s
+s5 · fits · 2 · label · a red suitcase; a black bag; books; a bust · 200 letters · 5.1 s
+s5 · label · 2 · label · a red suitcase; a black bag; books; a bust · 195 letters · 1.2 s
+s7 · label · 2 · label · a stack of books; bottles or vases; branches · 228 letters · 1.2 s
+s7 · fits · 2 · label · a stack of books; bottles or vases; branches · 206 letters · 1.0 s
+s10 · fits · 2 · label · two people; plates; food · 260 letters · 2.3 s
+s10 · label · 2 · label · two people; a phone; plates; food · 245 letters · 1.1 s
+s12 · label · 2 · label · books; a window; a pink cushion · 230 letters · 0.8 s
+s12 · fits · 2 · label · books; a window; a pink cushion · 221 letters · 0.8 s
+s13 · fits · 2 · label ·  · 263 letters · 1.2 s
+s13 · label · 2 · label · a tin of oil; bottles; an elephant; a box · 243 letters · 1.3 s
+s15 · label · 2 · label · a toaster; bananas; a washing machine; a jar · 229 letters · 1.2 s
+s15 · fits · 2 · label · a toaster; bananas; a washing machine; a jar · 211 letters · 1.1 s
+l2 · fits · 2 · label · a fireplace; logs; a picture of bears; a poster · 268 letters · 0.8 s
+l2 · label · 2 · label · a fireplace; logs; a picture of bears; a poster · 238 letters · 1.2 s
+l3 · label · 2 · label · two armchairs; flowers · 278 letters · 0.8 s
+l3 · fits · 2 · label · two armchairs; flowers; a bicycle wheel · 262 letters · 1.3 s
+l4 · fits · 2 · label · a small dog; a sofa; vases; books · 259 letters · 0.9 s
+l4 · label · 2 · label · a small dog; a sofa; vases; books · 283 letters · 1.1 s
+l6 · label · 2 · label · a sofa; cushions; a plant; a bowl · 261 letters · 5.8 s
+l6 · fits · 2 · label · a sofa; cushions; a plant; a bowl · 266 letters · 1.4 s
+l9 · fits · 2 · label · a fire in a stove; a teapot; a cup; an armchair · 256 letters · 1.4 s
+l9 · label · 2 · label · a fire in a stove; a teapot; a cup; an armchair · 250 letters · 1.8 s
+b0 · label · 2 · label · a sofa; a lamp; books; a low table · 227 letters · 3.9 s
+b0 · fits · 2 · none ·  · 228 letters · 0.9 s · it begins: empty living room with light blue sofa and matching loveseat, dark wood coffee table with remote, patterned rug, bookshelf filled with books, table lamp on side
+e36 · fits · 2 · label · speakers; a laptop; a dresser; a sign · 233 letters · 2.9 s
+e36 · label · 2 · label · speakers; a laptop; a dresser · 234 letters · 3.0 s
+e2 · fits · 3 · label · a computer; a keyboard; a mouse · 261 letters · 0.8 s
+e2 · label · 3 · label · a computer; a keyboard; a mouse · 216 letters · 0.8 s
+e4 · label · 3 · label · a monitor; speakers; a keyboard; a mouse · 219 letters · 2.8 s
+e4 · fits · 3 · label · a monitor; speakers; a keyboard; a mouse · 183 letters · 0.8 s
+e6 · fits · 3 · label · a laptop; a glass · 263 letters · 0.7 s
+e6 · label · 3 · label · a laptop; a glass; papers · 236 letters · 0.7 s
+e7 · label · 3 · label · a rack of equipment; guitars on the wall; a laptop · 245 letters · 2.5 s
+e7 · fits · 3 · label · a rack of equipment; guitars on the wall; a laptop · 238 letters · 1.7 s
+e10 · fits · 3 · label · screens; books; a chair · 263 letters · 1.2 s
+e10 · label · 3 · label · screens; books · 258 letters · 1.4 s
+e13 · label · 3 · label · a laptop; a circuit board; a cable · 235 letters · 1.2 s
+e13 · fits · 3 · none ·  · 238 letters · 1.1 s · it begins: somebody's hands are on a silver laptop keyboard, typing, laptop screen shows a face, beside a breadboard with wires and components on a dark desk, small green 
+e16 · fits · 3 · label · a keyboard to play; sheet music; a laptop; flowers · 231 letters · 0.8 s
+e16 · label · 3 · label · a keyboard to play; sheet music; a laptop; flowers · 214 letters · 1.3 s
+e17 · label · 3 · label · a laptop; a keyboard; a frame · 233 letters · 2.1 s
+e17 · fits · 3 · label · a laptop; a keyboard; a frame · 238 letters · 1.0 s
+e18 · fits · 3 · label · two screens; a keyboard; a mouse · 371 letters · 2.1 s
+e18 · label · 3 · label · two screens; a keyboard; a mouse · 253 letters · 2.6 s
+e19 · label · 3 · label · a yellow lamp; a computer; a chair; a shelf of discs or books; a piano keyboard · 226 letters · 1.9 s
+e19 · fits · 3 · label · a yellow lamp; a computer; a chair; a shelf of discs or books; a piano keyboard · 253 letters · 2.5 s
+e23 · fits · 3 · label · a small screen; a phone; a keyboard; a cable · 264 letters · 0.8 s
+e23 · label · 3 · label · a small screen; a phone; a keyboard; a cable · 244 letters · 2.6 s
+e32 · label · 3 · label · a large screen; a chair; a mouse; papers · 231 letters · 0.7 s
+e32 · fits · 3 · label · a large screen; a chair; a mouse; papers · 246 letters · 0.7 s
+e33 · fits · 3 · label · a keyboard; a mouse; a chair; a printer; a yellow envelope · 296 letters · 2.5 s
+e33 · label · 3 · label · a keyboard; a mouse; a chair; a printer; a yellow envelope · 169 letters · 0.8 s
+e34 · label · 3 · label · a printer; a monitor; a mouse; a keyboard · 233 letters · 0.7 s
+e34 · fits · 3 · label · a printer; a monitor; a phone; a mouse; a keyboard · 218 letters · 0.6 s
+e38 · fits · 3 · label · a laptop; a computer tower; blue cable · 225 letters · 1.2 s
+e38 · label · 3 · label · a laptop; a computer tower; blue cable · 231 letters · 0.9 s
+e41 · label · 3 · label · a laptop; a box · 234 letters · 0.7 s
+e41 · fits · 3 · label · a laptop; a box · 215 letters · 2.0 s
+e44 · fits · 3 · label · a laptop; a ball of speakers; cables · 316 letters · 5.1 s
+e44 · label · 3 · label · a laptop; a ball of speakers; cables; a tripod · 219 letters · 0.7 s
+e47 · label · 3 · label · a monitor; a keyboard · 240 letters · 1.1 s
+e47 · fits · 3 · label · a monitor; a keyboard · 197 letters · 0.9 s
+e48 · fits · 3 · label · a laptop; a monitor; a keyboard · 252 letters · 1.0 s
+e48 · label · 3 · label · a laptop; a monitor; a wallet; a keyboard · 217 letters · 2.0 s
+e49 · label · 3 · label · a keyboard · 141 letters · 0.6 s
+e49 · fits · 3 · label · a joystick; a keyboard · 225 letters · 0.8 s
+k0 · fits · 3 · label · a sink; a washer or dryer; tools on the wall · 189 letters · 1.2 s
+k0 · label · 3 · label · a sink; a washer or dryer; tools on the wall · 251 letters · 2.0 s
+k2 · label · 3 · label · a table; chairs; a fridge; a coffee maker · 278 letters · 1.4 s
+k2 · fits · 3 · label · a table; chairs; a fridge · 257 letters · 2.5 s
+k17 · fits · 3 · label · cups; a plate or bowl; a table · 250 letters · 2.5 s
+k17 · label · 3 · label · cups; a plate or bowl; a table · 200 letters · 2.4 s
+k26 · label · 3 · label · candles; a soap bottle; a yellow towel; a sink · 198 letters · 1.0 s
+k26 · fits · 3 · label · candles; a soap bottle; a yellow towel; a sink · 260 letters · 1.6 s
+k27 · fits · 3 · label · tomatoes; paper towels; a sink · 370 letters · 1.4 s
+k27 · label · 3 · label · tomatoes; paper towels; a sink · 278 letters · 0.8 s
+k28 · label · 3 · label · a soap bottle; a tap; a plant · 190 letters · 1.8 s
+k28 · fits · 3 · label · a soap bottle; a tap; a plant · 207 letters · 1.2 s
+k36 · fits · 3 · label · an orchid; a tap; a mirror · 230 letters · 0.8 s
+k36 · label · 3 · label · an orchid; a tap; a mirror · 225 letters · 0.8 s
+s5 · label · 3 · label · a red suitcase; a black bag; books; a bust · 229 letters · 1.0 s
+s5 · fits · 3 · label · a red suitcase; a black bag; books; a bust · 181 letters · 1.9 s
+s7 · fits · 3 · label · a stack of books; bottles or vases; branches · 258 letters · 1.9 s
+s7 · label · 3 · label · a stack of books; bottles or vases; branches · 181 letters · 1.8 s
+s10 · label · 3 · label · two people; a phone; plates; food · 276 letters · 1.5 s
+s10 · fits · 3 · label · a phone; plates; food · 253 letters · 2.0 s
+s12 · fits · 3 · label · books; a window; a pink cushion · 229 letters · 1.5 s
+s12 · label · 3 · label · books; a window; a pink cushion · 219 letters · 0.8 s
+s13 · label · 3 · label · a tin of oil; bottles; an elephant; a box · 269 letters · 4.3 s
+s13 · fits · 3 · label ·  · 312 letters · 1.3 s
+s15 · fits · 3 · label · a toaster; bananas; a washing machine; a jar · 237 letters · 2.4 s
+s15 · label · 3 · label · a toaster; bananas; a washing machine; a jar · 176 letters · 0.6 s
+l2 · label · 3 · label · a fireplace; a picture of bears; a poster · 240 letters · 1.5 s
+l2 · fits · 3 · label · a fireplace; a picture of bears; a poster · 285 letters · 1.5 s
+l3 · fits · 3 · label · two armchairs; flowers · 232 letters · 0.8 s
+l3 · label · 3 · label · two armchairs; flowers · 232 letters · 0.8 s
+l4 · label · 3 · label · a small dog; a sofa · 158 letters · 3.4 s
+l4 · fits · 3 · label · a small dog; a sofa; vases; books · 281 letters · 2.0 s
+l6 · fits · 3 · label · a sofa; cushions; a plant; a bowl · 263 letters · 2.1 s
+l6 · label · 3 · label · a sofa; cushions; a plant; a bowl · 226 letters · 1.4 s
+l9 · label · 3 · label · a fire in a stove; a teapot; a cup; an armchair · 247 letters · 3.1 s
+l9 · fits · 3 · label · a fire in a stove; a teapot; a cup; an armchair · 287 letters · 3.7 s
+b0 · fits · 3 · none ·  · 211 letters · 1.2 s · it begins: empty room, light blue sofa and matching chaise longue, dark wooden coffee table with magazines, patterned rug, bookshelf filled with books, small side table wi
+b0 · label · 3 · label · a sofa; a lamp; books; a low table · 258 letters · 0.7 s
+e36 · label · 3 · label · speakers; a laptop; a dresser; a sign · 229 letters · 1.5 s
+e36 · fits · 3 · label · speakers; a laptop; a dresser; a sign · 241 letters · 2.1 s
+e2 · label · 4 · label · a computer; a keyboard; a mouse · 229 letters · 1.0 s
+e2 · fits · 4 · label · a computer; a keyboard; a mouse · 284 letters · 1.8 s
+e4 · fits · 4 · label · a monitor; speakers; a keyboard; a mouse · 248 letters · 1.6 s
+e4 · label · 4 · label · a monitor; speakers; a keyboard; a mouse · 218 letters · 2.1 s
+e6 · label · 4 · label · a laptop; a glass · 253 letters · 0.7 s
+e6 · fits · 4 · label · a laptop; a glass · 235 letters · 1.2 s
+e7 · fits · 4 · label · a rack of equipment; guitars on the wall; a laptop · 252 letters · 0.9 s
+e7 · label · 4 · label · a rack of equipment; guitars on the wall; a laptop · 259 letters · 1.0 s
+e10 · label · 4 · label · screens; books; a chair · 210 letters · 0.6 s
+e10 · fits · 4 · label · screens; books; a chair · 222 letters · 1.1 s
+e13 · fits · 4 · label · a laptop; a circuit board; a cable · 282 letters · 2.5 s
+e13 · label · 4 · label · a laptop; a circuit board; a cable · 199 letters · 1.1 s
+e16 · label · 4 · label · a keyboard to play; sheet music; a laptop; flowers · 202 letters · 1.1 s
+e16 · fits · 4 · label · a keyboard to play; sheet music; a laptop; flowers · 216 letters · 1.0 s
+e17 · fits · 4 · label · a laptop; a keyboard; a frame · 258 letters · 2.4 s
+e17 · label · 4 · label · a laptop; a keyboard; a frame · 219 letters · 2.5 s
+e18 · label · 4 · label · two screens; a keyboard; a mouse · 238 letters · 0.7 s
+e18 · fits · 4 · label · two screens; a keyboard; a mouse · 296 letters · 0.8 s
+e19 · fits · 4 · label · a yellow lamp; a computer; a chair; a piano keyboard · 298 letters · 0.7 s
+e19 · label · 4 · label · a yellow lamp; a computer; a chair; a shelf of discs or books · 272 letters · 1.6 s
+e23 · label · 4 · label · a small screen; a phone; a keyboard; a cable · 226 letters · 1.6 s
+e23 · fits · 4 · label · a small screen; a phone; a keyboard; a cable · 224 letters · 2.3 s
+e32 · fits · 4 · label · a large screen; a chair; a mouse; papers · 237 letters · 0.7 s
+e32 · label · 4 · label · a large screen; a chair; a mouse; papers · 270 letters · 5.2 s
+e33 · label · 4 · label · a keyboard; a mouse; a chair; a printer; a yellow envelope · 235 letters · 1.0 s
+e33 · fits · 4 · none ·  · 337 letters · 4.8 s · it begins: empty desk, no person, green desk surface, grey keyboard centered, white mouse right of keyboard, yellow notepad left of keyboard, black cables behind keyboard,
+e34 · fits · 4 · label · a printer; a monitor; a mouse; a keyboard · 201 letters · 0.6 s
+e34 · label · 4 · label · a printer; a monitor; a mouse; a keyboard · 222 letters · 3.5 s
+e38 · label · 4 · label · a laptop; a computer tower; blue cable · 275 letters · 3.2 s
+e38 · fits · 4 · label · a laptop; a computer tower; blue cable · 231 letters · 0.7 s
+e41 · fits · 4 · label · a laptop; a box · 277 letters · 1.9 s
+e41 · label · 4 · label · a laptop; a box · 238 letters · 1.8 s
+e44 · label · 4 · label · a laptop; a ball of speakers; cables; a tripod · 267 letters · 2.2 s
+e44 · fits · 4 · label · a laptop; a ball of speakers; cables; a tripod · 258 letters · 2.5 s
+e47 · fits · 4 · label · a monitor; a keyboard · 222 letters · 2.2 s
+e47 · label · 4 · label · a monitor; a keyboard · 246 letters · 3.0 s
+e48 · label · 4 · label · a laptop; a monitor; a keyboard · 228 letters · 0.8 s
+e48 · fits · 4 · label · a laptop; a monitor; a wallet; a keyboard · 315 letters · 1.1 s
+e49 · fits · 4 · label · a joystick; a keyboard · 225 letters · 1.1 s
+e49 · label · 4 · label · a joystick; a keyboard · 219 letters · 1.0 s
+k0 · label · 4 · label · a sink; a washer or dryer; tools on the wall · 212 letters · 2.4 s
+k0 · fits · 4 · label · a sink; a washer or dryer; tools on the wall · 200 letters · 1.6 s
+k2 · fits · 4 · label · a table; a fridge · 266 letters · 2.5 s
+k2 · label · 4 · label · a table; chairs; a fridge · 239 letters · 1.6 s
+k17 · label · 4 · label · cups; a plate or bowl; a table · 217 letters · 1.2 s
+k17 · fits · 4 · label · cups; a plate or bowl; a table · 249 letters · 2.0 s
+k26 · fits · 4 · label · candles; a soap bottle; a yellow towel; a sink · 275 letters · 0.7 s
+k26 · label · 4 · label · candles; a soap bottle; a sink · 266 letters · 1.3 s
+k27 · label · 4 · label · tomatoes; paper towels; a sink · 191 letters · 1.0 s
+k27 · fits · 4 · label · tomatoes; paper towels; a sink · 218 letters · 0.8 s
+k28 · fits · 4 · label · a soap bottle; a tap; a plant · 275 letters · 0.9 s
+k28 · label · 4 · label · a soap bottle; a tap; a plant · 236 letters · 0.8 s
+k36 · label · 4 · label · an orchid; a tap; a mirror · 229 letters · 0.8 s
+k36 · fits · 4 · label · an orchid; a tap; a mirror · 215 letters · 2.6 s
+s5 · fits · 4 · label · a red suitcase; a black bag; books; a bust · 184 letters · 0.8 s
+s5 · label · 4 · label · a red suitcase; a black bag; books; a bust · 221 letters · 1.8 s
+s7 · label · 4 · label · a stack of books; bottles or vases; branches · 260 letters · 2.1 s
+s7 · fits · 4 · label · a stack of books; bottles or vases; branches · 201 letters · 2.9 s
+s10 · fits · 4 · label · two people; a phone; plates; food · 234 letters · 0.9 s
+s10 · label · 4 · label · two people; a phone; plates; food · 286 letters · 1.0 s
+s12 · label · 4 · label · books; a window; a pink cushion · 241 letters · 1.6 s
+s12 · fits · 4 · label · books; a window; a pink cushion · 235 letters · 0.7 s
+s13 · fits · 4 · label · bottles · 269 letters · 3.3 s
+s13 · label · 4 · label · a tin of oil; bottles; an elephant; a box · 241 letters · 0.9 s
+s15 · label · 4 · label · a toaster; bananas; a washing machine; a jar · 180 letters · 2.6 s
+s15 · fits · 4 · label · a toaster; bananas; a washing machine; a jar · 261 letters · 5.2 s
+l2 · fits · 4 · label · a fireplace; logs; a picture of bears; a poster · 270 letters · 2.2 s
+l2 · label · 4 · label · a fireplace; a picture of bears; a poster · 261 letters · 0.8 s
+l3 · label · 4 · label · two armchairs; flowers; a bicycle wheel · 247 letters · 1.2 s
+l3 · fits · 4 · label · two armchairs; flowers; a bicycle wheel · 254 letters · 1.8 s
+l4 · fits · 4 · label · a small dog; a sofa; vases; books · 295 letters · 1.3 s
+l4 · label · 4 · label · a small dog; a sofa; vases; books · 189 letters · 0.7 s
+l6 · label · 4 · label · a sofa; cushions; a plant; a bowl · 236 letters · 0.8 s
+l6 · fits · 4 · label · a sofa; cushions; a plant; a bowl · 253 letters · 0.8 s
+l9 · fits · 4 · label · a fire in a stove; a teapot; a cup; an armchair · 277 letters · 0.8 s
+l9 · label · 4 · label · a fire in a stove; a teapot; a cup; an armchair · 305 letters · 0.9 s
+b0 · label · 4 · label · a sofa; a lamp; books; a low table · 220 letters · 0.9 s
+b0 · fits · 4 · none ·  · 195 letters · 0.9 s · it begins: empty living room, no people, light blue sofa and matching chaise longue, dark wooden coffee table, patterned rug, bookshelves with books, two table lamps, whit
+e36 · fits · 4 · label · speakers; a dresser; a sign · 344 letters · 2.2 s
+e36 · label · 4 · label · speakers; a laptop; a dresser · 228 letters · 0.8 s
+e2 · fits · 5 · label · a computer; a keyboard; a mouse · 194 letters · 0.6 s
+e2 · label · 5 · label · a computer; a keyboard; a mouse · 222 letters · 0.7 s
+e4 · label · 5 · label · a monitor; speakers; a keyboard; a mouse · 260 letters · 2.1 s
+e4 · fits · 5 · label · a monitor; speakers; a keyboard; a mouse · 252 letters · 2.0 s
+e6 · fits · 5 · label · a laptop; a glass; papers · 213 letters · 2.0 s
+e6 · label · 5 · label · a laptop; a glass · 242 letters · 0.7 s
+e7 · label · 5 · label · a rack of equipment; guitars on the wall; a laptop · 241 letters · 0.7 s
+e7 · fits · 5 · label · a rack of equipment; guitars on the wall; a laptop · 263 letters · 3.0 s
+e10 · fits · 5 · label · screens; books · 207 letters · 0.8 s
+e10 · label · 5 · label · screens; books; a chair · 284 letters · 0.6 s
+e13 · label · 5 · label · a laptop; a circuit board; a cable · 283 letters · 0.8 s
+e13 · fits · 5 · label · a laptop; a circuit board; a cable · 225 letters · 0.8 s
+e16 · fits · 5 · label · a keyboard to play; sheet music; a laptop; flowers · 296 letters · 2.0 s
+e16 · label · 5 · label · a keyboard to play; sheet music; a laptop; flowers · 218 letters · 2.1 s
+e17 · label · 5 · label · a laptop; a keyboard; a frame · 226 letters · 1.7 s
+e17 · fits · 5 · label · a laptop; a keyboard; a frame · 210 letters · 1.0 s
+e18 · fits · 5 · label · two screens; a keyboard; a mouse · 322 letters · 0.8 s
+e18 · label · 5 · label · two screens; a keyboard; a mouse · 383 letters · 0.9 s
+e19 · label · 5 · label · a yellow lamp; a computer; a chair; a shelf of discs or books · 225 letters · 0.8 s
+e19 · fits · 5 · label · a yellow lamp; a computer; a chair; a shelf of discs or books · 240 letters · 5.1 s
+e23 · fits · 5 · label · a small screen; a phone; a keyboard; a cable · 279 letters · 1.6 s
+e23 · label · 5 · label · a small screen; a phone; a keyboard; a cable · 217 letters · 4.9 s
+e32 · label · 5 · label · a large screen; a chair; a mouse; papers · 242 letters · 1.3 s
+e32 · fits · 5 · label · a large screen; a chair; a mouse; papers · 218 letters · 3.5 s
+e33 · fits · 5 · label · a keyboard; a mouse; a chair; a printer; a yellow envelope · 229 letters · 2.8 s
+e33 · label · 5 · label · a keyboard; a mouse; a chair; a printer; a yellow envelope · 208 letters · 0.8 s
+e34 · label · 5 · label · a printer; a monitor; a mouse; a keyboard · 230 letters · 3.3 s
+e34 · fits · 5 · label · a printer; a monitor; a mouse; a keyboard · 248 letters · 1.1 s
+e38 · fits · 5 · label · a laptop; a computer tower; blue cable · 264 letters · 1.3 s
+e38 · label · 5 · label · a laptop; a computer tower; blue cable · 272 letters · 0.9 s
+e41 · label · 5 · label · a laptop; a box · 198 letters · 2.1 s
+e41 · fits · 5 · label · a laptop; a box · 285 letters · 0.7 s
+e44 · fits · 5 · label · a laptop; cables; a tripod · 223 letters · 1.3 s
+e44 · label · 5 · label · a laptop; a ball of speakers; cables · 210 letters · 3.6 s
+e47 · label · 5 · label · a monitor; a keyboard · 215 letters · 1.7 s
+e47 · fits · 5 · label · a monitor; a keyboard · 187 letters · 1.2 s
+e48 · fits · 5 · label · a laptop; a monitor; a wallet; a keyboard · 281 letters · 1.0 s
+e48 · label · 5 · label · a laptop; a monitor; a wallet; a keyboard · 233 letters · 1.2 s
+e49 · label · 5 · label · a joystick; a keyboard · 201 letters · 0.6 s
+e49 · fits · 5 · label · a joystick; a keyboard · 245 letters · 1.2 s
+k0 · fits · 5 · label · a clock; a sink; a washer or dryer; tools on the wall · 249 letters · 0.7 s
+k0 · label · 5 · label · a sink; a washer or dryer; tools on the wall · 201 letters · 0.9 s
+k2 · label · 5 · label · a table; chairs; a fridge · 250 letters · 1.4 s
+k2 · fits · 5 · label · a table; chairs; a fridge · 216 letters · 1.1 s
+k17 · fits · 5 · label · cups; a plate or bowl; a table · 283 letters · 0.6 s
+k17 · label · 5 · label · cups; a plate or bowl; a table · 219 letters · 0.7 s
+k26 · label · 5 · label · candles; a soap bottle; a yellow towel; a sink · 216 letters · 0.7 s
+k26 · fits · 5 · label · candles; a soap bottle; a yellow towel; a sink · 289 letters · 1.1 s
+k27 · fits · 5 · label · tomatoes; paper towels; a sink · 276 letters · 0.9 s
+k27 · label · 5 · label · tomatoes; paper towels; a sink · 191 letters · 1.3 s
+k28 · label · 5 · label · a soap bottle; a tap; a plant · 269 letters · 0.9 s
+k28 · fits · 5 · label · a soap bottle; a tap; a plant · 256 letters · 0.7 s
+k36 · fits · 5 · label · an orchid; a tap; a mirror · 250 letters · 1.2 s
+k36 · label · 5 · label · an orchid; a tap; a mirror · 207 letters · 3.7 s
+s5 · label · 5 · label · a red suitcase; a black bag; books; a bust · 171 letters · 0.7 s
+s5 · fits · 5 · label · a red suitcase; a black bag; books; a bust · 261 letters · 0.7 s
+s7 · fits · 5 · label · a stack of books; bottles or vases; branches · 201 letters · 1.9 s
+s7 · label · 5 · label · a stack of books; bottles or vases; branches · 161 letters · 0.7 s
+s10 · label · 5 · label · two people; a phone; plates; food · 264 letters · 4.1 s
+s10 · fits · 5 · label · a phone; plates; food · 214 letters · 2.6 s
+s12 · fits · 5 · label · books; a window; a pink cushion · 219 letters · 2.2 s
+s12 · label · 5 · label · books; a window; a pink cushion · 218 letters · 1.6 s
+s13 · label · 5 · label · a tin of oil; bottles; a box · 264 letters · 1.2 s
+s13 · fits · 5 · label · a tin of oil; bottles; an elephant; a box · 258 letters · 1.6 s
+s15 · fits · 5 · label · a toaster; bananas; a washing machine; a jar · 213 letters · 1.5 s
+s15 · label · 5 · label · a toaster; bananas; a washing machine; a jar · 181 letters · 1.4 s
+l2 · label · 5 · label · a fireplace; logs; a picture of bears; a poster · 218 letters · 1.4 s
+l2 · fits · 5 · label · a fireplace; a picture of bears; a poster · 285 letters · 1.6 s
+l3 · fits · 5 · label · two armchairs; flowers · 210 letters · 1.4 s
+l3 · label · 5 · label · two armchairs; flowers · 227 letters · 1.2 s
+l4 · label · 5 · label · a small dog; a sofa; vases; books · 217 letters · 1.2 s
+l4 · fits · 5 · label · a small dog; a sofa; vases; books · 254 letters · 3.3 s
+l6 · fits · 5 · label · a sofa; cushions; a plant; a bowl · 273 letters · 0.8 s
+l6 · label · 5 · label · a sofa; cushions; a plant; a bowl · 246 letters · 0.6 s
+l9 · label · 5 · label · a fire in a stove; a teapot; a cup; an armchair · 263 letters · 2.3 s
+l9 · fits · 5 · label · a fire in a stove; a teapot; a cup; an armchair · 250 letters · 1.7 s
+b0 · fits · 5 · label · a sofa; a lamp; books; a low table · 218 letters · 0.7 s
+b0 · label · 5 · label · a sofa; a lamp; a low table · 238 letters · 1.0 s
+e36 · label · 5 · label · speakers; a dresser; a sign · 238 letters · 2.0 s
+e36 · fits · 5 · label · speakers; a laptop; a dresser; a sign · 225 letters · 1.0 s
+
+| | fits | label |
+|---|---:|---:|
+| without its label, of 240 | 6 | 0 |
+| things named, of 888 | 774 | 799 |
+| letters, middle | 249 | 229.5 |
+lost: none
+
+**HELD**
