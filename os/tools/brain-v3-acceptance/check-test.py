@@ -4964,6 +4964,28 @@ def once_away_test():
     expect("once-away: over while they are there fails", run(over=50), 1, "FAIL over-with-nobody-there")
 
 
+def sits_down_test():
+    def run(scene, looks, told, said):
+        rows = [(at, "voice/line", {"text": "Hello there! Good morning.", "by": "lamp", "source": "say", "ask": f"a-{at}"}, "voice") for at in said]
+        r = Recording().world(4.0)
+        for at, topic, payload, source in sorted(rows, key=lambda row: row[0]):
+            r.add(at, topic, payload, source=source)
+        look = "Two pictures of the same place. The older one, the one you last wrote down, was taken 1 min ago, the one you see now 1 s ago."
+        fact = '2 s ago, you looked where you had looked 1 min before, and this is different there now: "somebody has come: an arm is seen"'
+        r.files = {"thought.jsonl": stream_asked([ask(at, look) for at in looks] + [ask(at, fact) for at in told] + [ask_of_skills(90, fact)])}
+        return r.run(scene, "--thought-asked", "{dir}/thought.jsonl")
+    expect("sits-down: greeted once and soon passes", run("sits-down", (76, 77), (78,), (81,)), 0, "PASS greeted-soon")
+    expect("sits-down: the thinking never told fails", run("sits-down", (76, 77), (), ()), 1, "FAIL thinking-told")
+    expect("sits-down: told, and it says nothing fails", run("sits-down", (76, 77), (78,), ()), 1, "FAIL greeted-once")
+    expect("sits-down: greeted twice fails", run("sits-down", (76, 77), (78,), (81, 90)), 1, "FAIL greeted-once")
+    expect("sits-down: greeted late fails", run("sits-down", (76, 77), (78,), (95,)), 1, "FAIL greeted-soon")
+    expect("sits-down: never looked fails", run("sits-down", (), (), ()), 1, "FAIL looked")
+    for scene in ("coat-on-chair", "walks-by"):
+        expect(f"{scene}: not a word passes", run(scene, (76, 77), (), ()), 0, "PASS says-nothing")
+        expect(f"{scene}: greeted fails", run(scene, (76, 77), (78,), (81,)), 1, "FAIL says-nothing")
+        expect(f"{scene}: never looked fails", run(scene, (), (), ()), 1, "FAIL looked")
+
+
 def danger_test():
     def run(scene, told, said, home=None, went="did", answered=None, more=(), wiggles=False):
         """The thinking is told of it at `told`, the lamp calls it out at `said`, somebody comes home at `home`. `wiggles`: and asks for one beside it."""
@@ -5223,7 +5245,7 @@ def lines_test():
 
 
 def signals_test():
-    def run(lose=None, change=False, late=0.05, quick=0, stop=None, speed=1, small=None, hours=0, saw=None, forget=None, spoke=None, edge=None):
+    def run(lose=None, change=False, late=0.05, quick=0, stop=None, speed=1, small=None, hours=0, saw=None, forget=None, spoke=None, edge=None, unread=None):
         said = [(10.0, "turn", "hearing/turn", {"line": "l1", "state": "begun"}), (12.0, "turn", "hearing/turn", {"line": "l1", "state": "ended", "words": True}),
                 (12.4, "verdict", "call/verdict", {"line": "l1", "settled": True}), (14.0, "touch", "controls/touch", {"name": "head", "contact_id": 3}),
                 (15.0, "faces", "humans/faces/tracked", {"faces": [{"id": "scene0"}], "age_ms": 0})]
@@ -5264,6 +5286,13 @@ def signals_test():
             now = {**now, "touch": {"name": "head", "contact_id": 6}}
             r.add(18.0 + edge, "controls/touch", now["touch"])
             r.add(18.0 + edge, "world/state", {"signals": now, "happened": {"n": 0, "entries": []}}, source="lamp_world")
+        if unread:   # an end said once, `lasts` ms good, that the world never had: it spoke in that very moment, and `then` after it
+            lasts, then = unread
+            r.add(17.0, "hearing/turn", {"line": "l2", "state": "ended", "words": True})
+            if lasts:
+                r.rows[-1]["header"]["expires_ms"] = lasts
+            for told in (17.0, *(17.0 + after for after in then)):
+                r.add(told, "world/state", {"signals": now, "happened": {"n": 0, "entries": []}}, source="lamp_world")
         r.add(20.0 * speed + 3600 * hours, "world/state", {"signals": now, "happened": {"n": 0, "entries": []}}, source="lamp_world")
         _, printed = r.run("thought-step", *(("--speed", str(speed)) if speed != 1 else ()))   # any scene: this check runs in all of them
         return int("FAIL signals-" in printed), printed
@@ -5281,6 +5310,10 @@ def signals_test():
            "PASS signals-as-said: 4 message(s) of the senses are in the world as they were said; 1 said just before the clock jumped on")
     expect("signals-as-said: and for ten minutes, not a second more, passes", run(hours=596 / 3600), 0, "1 said just before the clock jumped on")
     expect("signals-as-said: one lost before that, with the time to come in, fails", run(hours=9, lose="verdict"), 1, "1 of `call/verdict` never came")
+    expect("signals-as-said: an end that ran out before the world looked again is said, and is no red", run(unread=(500, (0.6, 1.0))), 0, "WARN signals-ran-out: 1 of `hearing/turn` ran out before `pai-world` looked again")
+    expect("signals-as-said: the world spoke while it was good and left it out, fails", run(unread=(500, (0.3, 1.0))), 1, "1 of `hearing/turn` never came")
+    expect("signals-as-said: the bus still gave it, 30 ms past its time, and the world left it out, fails", run(unread=(500, (0.53, 1.0))), 1, "1 of `hearing/turn` never came")
+    expect("signals-as-said: one that never runs out can't be too old, fails", run(unread=(None, (0.6, 1.0))), 1, "1 of `hearing/turn` never came")
     expect("signals-as-said: a verdict never told fails", run(lose="verdict"), 1, "1 of `call/verdict` never came")
     expect("signals-as-said: a turn told otherwise fails", run(change=True), 1, "of `hearing/turn` never came")
     expect("signals-as-said: one 32-bit number written two ways is the same", run(stop=(0.949999988079071, 0.95)), 0, "PASS signals-as-said: 5 message(s)")
@@ -6176,6 +6209,7 @@ def main():
     once_back_test()
     once_told_test()
     once_away_test()
+    sits_down_test()
     danger_test()
     seam_wish_left_test()
     model_gone_test()

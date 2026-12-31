@@ -1,0 +1,18 @@
+# Somebody sits down at the lamp's own desk while people talk in the room: an arm and a hand at the keyboard are all it sees of them, no face (the only visit in an hour among
+# people, 31 December, #13331). No face comes into view here, so by the eyes nobody is there. At 1:15 the camera's picture is another one (`camera thing`). What the look says of it is
+# scripted, and so is the thought's wish, a hello: the scene shows whether anything between them loses it, and not whether a model sees them. The room is busy by the talk before it, which
+# is over by then, so that a remark has its gap. The same scene is played with a coat over the chair (`coat-on-chair`) and with somebody who walks past far back (`walks-by`): there it keeps still.
+# The script can't see a picture. As in `once-thing` it goes by how old the one before is: over a minute only once the picture has changed. Run it with
+# `pai-sim run DIR --kit --full --brain --mind-script sits-down.model.json --thought-script sits-down.thought.json`.
+0:00 camera open
+0:10 say Did you see the mail?
+0:16 say Not yet, later.
+0:22 say The meeting moved.
+0:28 say To when?
+0:34 say Three, I think.
+0:40 say Fine by me.
+0:46 say The printer jammed.
+0:52 say I'll call them.
+0:58 say Good idea.
+1:15 camera thing
+2:00 end

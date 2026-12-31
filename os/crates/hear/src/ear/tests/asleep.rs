@@ -643,6 +643,44 @@ fn awake_a_name_that_only_the_piece_has_goes_with_the_line() {
     }
 }
 
+/// The first sign comes when most of "Hey Lamp" is said. Told that it was a greeting with the name, the ear takes its beginning for the caller's
+/// own, and the piece is read; not after two seconds of speech. Not told so, it is as before: somebody spoke.
+#[test]
+fn awake_the_beginning_of_a_greeting_is_nobody_who_spoke_before() {
+    for (name, sign_ms, greeted, named) in [
+        ("greeting-own", 1_200, Some(true), true),
+        ("greeting-late", 2_500, Some(true), false),
+        ("greeting-untold", 1_200, None, false),
+    ] {
+        let (mut room, _says) = asleep(name);
+        room.senses(true);
+        let begins_us = room.clock.unwrap();
+        room.voice = ITS_NAME;
+        // The piece ends a little behind the sign, and the test's reader writes the name only where all of it is this voice.
+        room.hears(sign_ms + 600, true);
+        room.voice = called_beside::RADIO;
+        room.hears(600, true);
+        let bus = Bus::new(&room.root).unwrap();
+        let mut names = bus
+            .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")
+            .unwrap();
+        let now_us = room.clock.unwrap();
+        let heard = NameHeard {
+            hearing: begins_us + sign_ms * 1_000,
+            score: 0.6,
+            ago_ms: u32::try_from((now_us - begins_us) / 1_000 - (sign_ms + 200)).unwrap(),
+            rising: false,
+            greeted,
+        };
+        thread::sleep(Duration::from_millis(300));
+        names.publish_json(now_us, &heard).unwrap();
+        thread::sleep(Duration::from_millis(300));
+        room.hears(600, true);
+        let line = room.over_in_quiet();
+        assert_eq!(line.sound.unwrap().named, named, "{name}");
+    }
+}
+
 /// Somebody has spoken for three seconds, and then something sounds a little like the lamp's name.
 #[test]
 fn awake_a_weak_name_behind_other_words_is_told_as_such() {

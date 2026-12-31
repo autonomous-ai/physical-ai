@@ -1308,6 +1308,8 @@ impl Ear {
     /// was counted, and hears the room anyhow. An ordinary "the lamp" in the piece is no call.
     fn reads_a_name(&mut self, heard: NameHeard, sent_us: u64) {
         if heard.rising
+            // It was no call after all.
+            || heard.score == 0.0
             || self.services.by != HeardBy::Parakeet
             || self.services.asleep.stays_here()
         {
@@ -1321,7 +1323,13 @@ impl Ear {
             return;
         }
         // Behind other words whom it was said to is asked, as ever. The mind can't tell: only a sure sound says what was before it.
-        if (self.turn).spoke_before(first_us.saturating_sub(NameHeard::SAID_BEFORE_US)) {
+        // The first sign comes when most of "Hey Lamp" is said. Where the listener took it for a greeting with the name, its beginning is
+        // the caller's own, however long it was: only what was said before the piece is somebody else's.
+        let before_us = match heard.greeted {
+            Some(true) => NameHeard::BEFORE_US,
+            _ => NameHeard::SAID_BEFORE_US,
+        };
+        if (self.turn).spoke_before(first_us.saturating_sub(before_us)) {
             return;
         }
         let at = |at_us: u64| {
