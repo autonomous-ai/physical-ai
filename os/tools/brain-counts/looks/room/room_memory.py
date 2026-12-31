@@ -30,6 +30,10 @@ With people in it (the PM, 929548b432, 1 January), `people` are the eyes' boxes:
 - What lies past all it remembers, or on the `rim`, where a wide lens is bent, stays new and is asked once it is `edge` of the picture.
 - Where there is no contrast (`plain`) nothing is there to look at: silent where nothing was known, else "bare".
 
+- By the side a thing smaller than that is asked once it has `stood` there, where something else was known (Mirror PM, `what_it_loses.py`). And the spot is the whole thing as far as a window reaches, not the
+  strip of it that was still first.
+**It can't tell** a red cup from a blue one of the same shape in the same place: it keeps no colours.
+
 It keeps no words and knows nobody. Not in it: the model's answer. On the lamp a spot is understood only once its look has an answer. Needs numpy and opencv."""
 import cv2
 import numpy as np
@@ -58,9 +62,9 @@ class View:
 
 
 class Room:
-    def __init__(self, high, wide, like=.45, area=.003, rest=1.0, keep=150, top=6, off=2, trust=.6, still=.6, edge=.03, beside=2.5, rim=.15, plain=40.):
+    def __init__(self, high, wide, like=.45, area=.003, rest=1.0, keep=150, top=6, off=2, trust=.6, still=.6, edge=.03, stood=5.0, beside=2.5, rim=.15, plain=40.):
         self.high, self.wide, self.like, self.area, self.rest, self.keep, self.top, self.trust, self.still = high, wide, like, area, rest, keep, top, trust, still
-        self.edge, self.beside, self.plain = edge, beside, plain
+        self.edge, self.stood, self.beside, self.plain = edge, stood, beside, plain
         self.middle = np.zeros((high, wide), bool)                     # the rim of a wide lens is bent, and a thing there is cut
         self.middle[int(high * rim):high - int(high * rim), int(wide * rim):wide - int(wide * rim)] = True
         self.box = max(5, (high // 8) | 1)
@@ -151,10 +155,13 @@ class Room:
         ripe[strip & (wide == 0)] = 0
         share, past = float(ripe[inner].mean()), float((ripe[inner] & (known[inner] < 0)).mean())
         seen = float((ripe[inner] & (known[inner] >= 0) & self.middle[inner]).mean())
-        if seen >= self.area or share - seen >= self.edge:             # NEW: one look, for all that is still there and unlike in one piece with it
+        long = float((ripe[inner] & (known[inner] >= 0) & (self.new[inner] >= self.stood)).mean())     # by the side, where something else was known: once it has stood there
+        if max(seen, long) >= self.area or share - seen >= self.edge:             # NEW: one look, for all that is still there and unlike in one piece with it
             _, piece = cv2.connectedComponents((unlike & still).astype(np.uint8))
             whole = np.isin(piece, np.unique(piece[ripe > 0])) & (piece > 0) | (cv2.dilate(ripe, np.ones((self.box, self.box), np.uint8)) > 0)
             view.shows = self.vouches(unlike & ~whole)
+            near = cv2.dilate(ripe, np.ones((2 * self.box + 1, 2 * self.box + 1), np.uint8)) > 0      # all of the thing, also what has been still for a moment less, else the look goes to its edge; and no further than a window, or it's half the table
+            ripe = np.maximum(ripe, (np.isin(piece, np.unique(piece[ripe > 0])) & (piece > 0) & near).astype(np.uint8))
             if past < .5 * share:
                 spot = cv2.dilate(ripe, np.ones((5, 5), np.uint8))
                 of = next((one for one, (points, _) in here.items() if (points & spot).sum() > .3 * min(points.sum(), spot.sum())), None)
