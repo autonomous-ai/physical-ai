@@ -21,7 +21,7 @@ use pai_msgs::{
     ReportsState, RobotOutcome, RobotTool, ScheduleAsker, ScheduleCaller, ServicesChangeReply,
     ServicesChangeRequest, ServicesLinkedReply, ServicesLinkedRequest, ServicesReadReply,
     ServicesReadRequest, SetupLanguage, SetupVoice, SpeakerVolume, TasksProgress, ToolCaller, Went,
-    WouldDo,
+    WorldState, WorldView, WouldDo,
     camera_glimpse::{self, Glimpse},
     status, timer_tool,
 };
@@ -470,7 +470,7 @@ impl Tools {
                 status::reports(state.as_ref(), now.map_or(0, |since| since.as_secs()))
             }
             status::SETTINGS => status::settings(
-                self.kept(SpeakerVolume::TOPIC).as_ref(),
+                self.volume().as_ref(),
                 self.kept(SetupLanguage::TOPIC).as_ref(),
                 self.kept(SetupVoice::TOPIC).as_ref(),
                 self.kept::<GateSenses>(GateSenses::TOPIC)
@@ -915,6 +915,12 @@ impl Tools {
                 }
             }
         }
+    }
+
+    /// How loud it is set, by `world/state`.
+    fn volume(&self) -> Option<SpeakerVolume> {
+        let world = self.kept::<WorldView>(WorldState::TOPIC)?;
+        world.signals?.now.volume
     }
 
     /// The value `topic` keeps, while it is in date.
@@ -1927,17 +1933,17 @@ pub(crate) mod tests {
         assert_eq!(status("usage_reports"), failed("away"));
         assert_eq!(status("settings")["result"]["camera"], "shut");
         let bus = Bus::new(&act.dir.0).unwrap();
-        let mut volume = bus
-            .publisher_declared(SpeakerVolume::TOPIC, &SpeakerVolume::declaration(), "test")
+        let mut world = bus
+            .publisher_declared(WorldState::TOPIC, &WorldState::declaration(), "test")
             .unwrap();
         let forty = SpeakerVolume {
             at_floor: false,
             volume: 40,
             muted: false,
         };
-        volume
-            .publish_json(pai_bus::monotonic_us(), &forty)
-            .unwrap();
+        let mut view = pai_world::World::new().view(pai_bus::monotonic_us(), false);
+        view.signals.as_mut().unwrap().now.volume = Some(forty);
+        world.publish_json(pai_bus::monotonic_us(), &view).unwrap();
         let told = status("settings");
         assert_eq!(told["ok"], true);
         assert_eq!(told["result"]["volume"], 40);

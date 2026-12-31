@@ -96,10 +96,10 @@ owner ticked. An unpaired caller gets `unpaired` and the connection closes.
 | `touch` | `kind` (`tap`, `pet`, `hold`), `where` | `controls/touch` (a head contact let go quickly is a `tap`), `controls/pet` (one `pet` for a contact), `controls/gesture` (a button's or the base's tap), `body/hand`. A head `hold` is not produced yet | none |
 | `button` | `press` (`press`, `long_press`) | `controls/gesture` | none |
 | `time` | the client's own schedule | the lamp's clock and zone | none |
-| `lamp.changed` | `lamp_state`: `talking`, `paused`, `private`, `asleep` (as read on lamp-75c9 on stable 12728, 13 Nov 2026; no lease holder and no quiet hours: a lease change is a `lease` event) and `muted_after_fault` (#8081, from code and unit tests, not yet read on a lamp): the lamp's mute is the restart guard's, put on after a fault and not the person's choice, so the lamp is deaf and every `say` is refused; from the gate's `gate/muted` with `muted_by` `restart_guard`; false for the person's button or sleep mute and for a computer's own mute. It never lifts a mute: that stays the owner's, with the lamp's own control or the owner's app, and a computer's `listen.set` `true` lifts only its own | `voice/state`, `robot/pause`, privacy, `voice/mute` | none |
+| `lamp.changed` | `lamp_state`: `talking`, `paused`, `private`, `asleep` (as read on lamp-75c9 on stable 12728, 13 Nov 2026; no lease holder and no quiet hours: a lease change is a `lease` event) and `muted_after_fault` (#8081, from code and unit tests, not yet read on a lamp): the lamp's mute is the restart guard's, put on after a fault and not the person's choice, so the lamp is deaf and every `say` is refused; from the gate's `gate/muted` with `muted_by` `restart_guard`; false for the person's button or sleep mute and for a computer's own mute. It never lifts a mute: that stays the owner's, with the lamp's own control or the owner's app, and a computer's `listen.set` `true` lifts only its own | `world/state`'s `self.doing` (whether its voice does anything), `robot/pause`, privacy, `voice/mute` | none |
 | `body.state` | `joints`: `pitch`, `roll`, `yaw`, `shoulder`, `elbow`, each `deg`, `counts`, `goal_deg`, `load`, `moving`, `temp_c`; `lamp`: `light`, `talking`, `private` ("Where the body is") | `body/joint_states`, the body's `diagnostics`, the light and the voice | `body` (proposed: a read-only `body_state`, Queue #3997) |
-| `air.changed` | `pm1_0`, `pm2_5`, `pm4_0`, `pm10` (µg/m³), `co2_ppm`, `humidity` (%), `temperature` (°C at the sensor, inside the base), each to a tenth (carbon dioxide whole) and left out while the sensor doesn't know it; `feel` (`fresh`, `fine`, `stuffy`, `very_stuffy`, `unknown`) | `air/state`, every 5 s. Told on the first reading, then when a value moves by its step (particles 5, carbon dioxide 50 ppm, humidity 3, temperature 0.5 °C, `watch::AIR_STEPS`), comes or goes, or `feel` changes; at most every 5 s, the newest held back until then | `air` |
-| `volume.changed` | `level` (0–100 of what the lamp allows), `muted` | `speaker/volume`, which pai-voice says after each change: the person's by voice or in the app, or a computer's | `volume` (or `speak`) |
+| `air.changed` | `pm1_0`, `pm2_5`, `pm4_0`, `pm10` (µg/m³), `co2_ppm`, `humidity` (%), `temperature` (°C at the sensor, inside the base), each to a tenth (carbon dioxide whole) and left out while the sensor doesn't know it; `feel` (`fresh`, `fine`, `stuffy`, `very_stuffy`, `unknown`) | `world/state`'s `signals.now.air`, a new reading every 5 s. Told on the first reading, then when a value moves by its step (particles 5, carbon dioxide 50 ppm, humidity 3, temperature 0.5 °C, `watch::AIR_STEPS`), comes or goes, or `feel` changes; at most every 5 s, the newest held back until then | `air` |
+| `volume.changed` | `level` (0–100 of what the lamp allows), `muted` | `world/state`'s `signals.now.volume`, which changes with each change of it: the person's by voice or in the app, or a computer's | `volume` (or `speak`) |
 | `lamp.said` | `text`, `by` (`lamp`, `computer`), `source` (`reply`, `exact`, `cached`), `cut` (true when cut short) | `voice/line` ("What the lamp says") | `speech` |
 | `task.progress` | `task`, `n` (counted from 1 for each task), `kind` (`call`), `tool`: a tool the agent took up, by its name. No arguments and no result: the bus has none. Only to the computer that started the task | `agent/step`, each `doing` that says a tool `started` | `agent` |
 | `task.done` | `task`, `state` (`finished`, `needs_input`, `stopped`, `failed`), `result` (when it finished with an answer: the agent's last words, asked of pai-tasks, cut short, untrusted text); once per task. Only to the computer that started it | `tasks/status` once settled (`idle` is `finished`) | `agent` |
@@ -240,10 +240,10 @@ blinks or flashes. A test in `pai-msgs` keeps the schema's lists in step.
 
 **State** (`get`, or the events above): presence (`count`, `near`,
 `facing`, never who), the light (the person's own, `on`, `colour` and
-`level` from `light/state`, and `shows`, what the ring draws now from
-`light/drawn`: the person's light, or one a computer or skill asked for
+`level` from `world/state`'s `signals.now.light_kept`, and `shows`, what the ring draws now from
+its `light_drawn`: the person's light, or one a computer or skill asked for
 over it; each left out until the lamp has said it; a ring that stops
-leaves `shows` at its last draw, though `light/drawn` itself lapses in 3 s;
+leaves `shows` at its last draw, though `light_drawn` itself lapses in 3 s;
 `shows.pixels`, optional, is the ring's 32 pixels, each `#rrggbb`, while a
 paired computer holds its own `light` with `rgb` or `pixels` and the ring says
 that light is the one it draws: pai-control keeps the request's pixels, never
@@ -254,8 +254,8 @@ draw them dimmer under its own channel ceiling; `body.state`'s light carries
 it too),
 mood
 (`energy` and `warmth` of `world/state`'s `self.mood`), and `lamp_state`.
-Whether the lamp talks comes from `voice/state`, the light from `light/state`, what the ring shows from `light/drawn`, the volume from `speaker/volume` and the air from `air/state`; for one build the door holds what
-`world/state` says of the five beside that (`self.doing`, `signals.now`), and the journal says once whether the two agree. How many are in view stays with the eyes: it also shuts a computer's microphone.
+Whether the lamp talks, the light a person set, what the ring shows, the volume and the air come from `world/state` alone (`self.doing`,
+`signals.now`). What the world doesn't know stays as it was last known; the air is then not known. How many are in view stays with the eyes: it also shuts a computer's microphone.
 
 **Never through this door:** transcripts, face prints or names. The
 camera's pictures go only with the `camera` grant ("The camera"), and the
@@ -579,9 +579,9 @@ in bytes, not characters, so `take_max_ms` and `say_max_chars`, which older lamp
 `phrase.heard` needs `phrases`, the ones to listen for, and `phrases` go
 only with it. A `get` reply carries each state asked for: `presence`,
 `light`, `mood`, `lamp_state` for `lamp`, and `volume` (`{level, muted}`, from
-`speaker/volume`; `null` until pai-voice has said it, and only with the
+`world/state`; `null` until the world has known it, and only with the
 `volume` grant, or `speak`). `air` (the `air` grant) is
-the newest `air/state` reading, as `air.changed` tells it, with `known:
+the newest reading `world/state` has, as `air.changed` tells it, with `known:
 true`. `device` (the `device` grant) is `board/state`'s `cpu_load`,
 `memory_used`, `disk_free`, `uptime_s` and `temperature_c`, with `known:
 true`. Either is only `{"known": false}` while there is no reading: no
@@ -696,7 +696,7 @@ sees the lamp handled; a read-only `body_state` grant is proposed on Queue
   - `moving`: turning at 5° a second or more (`MOVING_DEG_S`), since a held servo's reading wanders a count or two.
   - `temp_c`: from the body's once-a-second report, where each joint's `temperature_<joint>` follows its other facts. It is absent until the first report, and again once no report has said it for 5 s (`body_state::TEMPERATURE_KEPT_US`), so an old one never passes for now.
 - **A slow computer:** each connection holds only its newest `body.state` not yet sent, apart from its other events; a newer one takes its place, so a computer that reads slowly gets fewer, never a growing queue, and may get one after an event that came later.
-- **The lamp beside them:** the light it shows now (`light/drawn`, or `light/state` before that), whether it talks, and whether it is private.
+- **The lamp beside them:** the light it shows now (`shows`, or the person's own before that), whether it talks, and whether it is private.
 - **The model:** [lamp.model.json](lamp.model.json) is the lamp's kinematic model, written from the rigged CAD (`robots/lamp/hardware/cad/glb/lamp.glb`) by the JS SDK's `tools/lamp-model.js` and shipped in both SDKs as `model`. It holds the chain from the base out, each joint's bone, origin, axis and reach. Each joint's `zero_deg` and `sign` (its `deg` here, from its home, at the CAD's rest pose) are the CAD's until measured on a lamp. The JS SDK's `examples/twin/` draws the lamp with it, live.
 - **The cost:** each `body/joint_states` message, and every part's once-a-second `diagnostics`, now reaches pai-control's watch. Twelve and a half messages a second is an eighth of the privacy lease's hundred that once cost 1% of a core on lamp-75c9; the cost on a lamp is to be measured.
 
