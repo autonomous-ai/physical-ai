@@ -75,6 +75,8 @@ struct Told {
     voice: Option<u64>,
     /// How sure that is.
     sure: Option<u8>,
+    /// How likely it is the voice of whoever the lamp answered.
+    as_answered: Option<u8>,
     /// The loudest 100 ms of it over the room's own quiet.
     over_room_db: Option<u8>,
     opened: OpenedBy,
@@ -190,6 +192,7 @@ impl Told {
             finished: None,
             named: self.named,
             sure: self.sure,
+            as_answered: self.as_answered,
         }
     }
 
@@ -322,6 +325,7 @@ impl Lines {
             person_sure: None,
             voice: None,
             sure: None,
+            as_answered: None,
             over_room_db: None,
             opened,
             surely: None,
@@ -652,6 +656,14 @@ impl Lines {
         };
         (told.voice, told.sure) = (voice, sure);
         true
+    }
+
+    /// How likely `line` is in the voice of whoever the lamp answered: by the newest piece of it that was asked about.
+    pub fn as_answered(&mut self, line: &str, same: Option<u8>) {
+        let mut told = self.open.iter_mut().chain(&mut self.ended);
+        if let Some(told) = told.find(|told| told.line == line) {
+            told.as_answered = same;
+        }
     }
 
     /// Another reader than the one that began it has read `line`.

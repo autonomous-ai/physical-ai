@@ -321,6 +321,7 @@ impl Ear {
                 of,
                 since_us: from_us,
                 sound: piece.to_vec(),
+                against: None,
             });
             self.voices.asked_us.get_or_insert(from_us);
         }

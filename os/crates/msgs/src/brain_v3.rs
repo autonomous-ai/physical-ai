@@ -1160,6 +1160,12 @@ pub struct HeardSound {
     /// somebody's yes go by it takes [`Self::surely`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sure: Option<u8>,
+    /// How likely this is the voice of whoever said the line that the lamp answers, or answered last in this talk: in hundredths, against
+    /// all others heard lately and somebody new, as [`WhoseVoice::same`]. 0 is an answer. Absent when nobody can tell, which never means
+    /// somebody else, and for that line itself. A likeness by the sound alone, wrong at times: a fact for who judges whom a line is for,
+    /// never a bar.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub as_answered: Option<u8>,
 }
 
 impl HeardSound {
@@ -1200,6 +1206,9 @@ pub struct WhoseVoice {
     /// isn't known.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub beside: Vec<BesideOf>,
+    /// How likely this and what the ask names as `against` are one voice, in hundredths, rounded down. Absent when it can't tell.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub same: Option<u8>,
 }
 
 /// The voices that are likelier in something than not, beside the one whose it is ([`VoiceOf`]). Two lines with two numbers
