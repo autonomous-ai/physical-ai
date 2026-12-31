@@ -154,8 +154,8 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
     let mut world = World::new();
     // What happened is told from this start on: a forget may have come since an earlier one. Its
     // numbers go on from the clock: past any an earlier start gave, since entries come slower
-    // than microseconds. The kept view can't say it: the bus sends one before it keeps it.
-    world.happened_after(pai_bus::monotonic_us());
+    // than microseconds. This program's own clock, as the next start holds the list's number against it. The kept view can't say it: the bus sends one before it keeps it.
+    world.happened_after(now().0);
     // Every topic is listened to by now, the forgets too: one from here on is heard, and one before shows in memory's mark.
     let mark = kept::<MemoryPages>(&bus, MemoryPages::TOPIC);
     let mark = mark.as_ref().map(|pages| pages.forgot.as_str());
