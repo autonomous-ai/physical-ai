@@ -4260,6 +4260,8 @@ impl Stream {
             // and of 114 let go on 31 December 54 were so, each picked anew (tests-9674 on #13392).
             let hushed = self.hushed.filter(|over| kept.chosen_us < over.at_us);
             let why = (hushed.map(|over| over.why))
+                // Told in words alone nothing else says when its moment is over.
+                .or((!stands).then(|| self.over_since(kept.chosen_us)).flatten())
                 .or((went && !stands).then_some("they went before there was room for it"))
                 .or((!self.fits_still(&kept.fit, view, now_us)).then_some("it is no longer so"))
                 .or((room && !stands && theirs == Some(false)).then_some("somebody else is there"));

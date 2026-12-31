@@ -13066,6 +13066,53 @@ async fn a_skill_that_waits_for_room_outlasts_who_was_there_where_the_world_tell
     }
 }
 
+/// Picked for a head that has just come up, by a skill told in words alone: once the lamp has talked with them that moment is over, and nothing but the talk says so.
+#[tokio::test]
+async fn a_skill_told_in_words_alone_is_over_with_the_next_talk() {
+    let word = skill(
+        "quiet-focus",
+        "For a head that has just come up.",
+        &[],
+        false,
+    );
+    let (_, mut stream) = Picks::stream(&["quiet-focus: up"], &[word]);
+    let mut picks = picked(
+        &mut stream,
+        60_000_000,
+        &stale(false, "fine"),
+        Fresh::default(),
+    )
+    .await;
+    let mut fresh = no_room(&picks.remove(0).act_request().unwrap().id);
+    fresh.did[0].what = "quiet-focus".into();
+    assert!(
+        picked(&mut stream, 62_000_000, &stale(true, "fine"), fresh)
+            .await
+            .is_empty()
+    );
+    let said = it_said(70_000_000, "It's ten past ten.", Some("line-1"));
+    let mut begun = picked(&mut stream, 70_000_000, &stale(false, "fine"), said).await;
+    for at_s in [100, 200, 660] {
+        begun.extend(
+            picked(
+                &mut stream,
+                at_s * 1_000_000,
+                &stale(false, "fine"),
+                Fresh::default(),
+            )
+            .await,
+        );
+    }
+    let ids: Vec<_> = begun
+        .iter()
+        .map(|fit| fit.act_request().unwrap().id)
+        .collect();
+    assert!(
+        !ids.iter().any(|id| id.contains("-again-")),
+        "said after the talk: {ids:?}"
+    );
+}
+
 /// Two wait, each in its own place. In one pause one of them begins, the longest waiting first, and the other once somebody has spoken since.
 #[tokio::test]
 async fn two_skills_that_wait_for_room_come_in_two_pauses() {
