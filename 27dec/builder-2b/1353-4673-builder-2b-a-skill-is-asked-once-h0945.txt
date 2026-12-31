@@ -1,0 +1,21 @@
+160 questions in 60 min, 160 an hour: none 79 · let go 56 · a skill 25
+Nobody here at 76 of them. Of the picks 14 new, 11 the same thing again.
+
+| begun by | questions | none | let go | a skill | nobody here |
+|---|---:|---:|---:|---:|---:|
+| a rest in their talk, or else | 63 | 42 | 6 | 15 | 51 |
+| a whole thought | 42 | 24 | 14 | 4 | 16 |
+| one let go, asked anew: over_it_happened | 28 | 6 | 21 | 1 | 7 |
+| one let go, asked anew: over_facts_changed | 24 | 7 | 12 | 5 | 2 |
+| one let go, asked anew: over_somebody_spoke | 3 | 0 | 3 | 0 | 0 |
+
+| | an hour | of 100 | new picks at once | within a minute | later | lost | |
+|---|---:|---:|---:|---:|---:|---:|---|
+| as today | 160 | 100 | 14 | 0 | 0 | 0 |  |
+| nothing that changes or happens ends one | 108 | 68 | 12 | 2 | 0 | 0 | no verdict, 14 new picks |
+| … and with nobody here a line for somebody else asks none | 80 | 50 | 11 | 2 | 0 | 1 | no verdict, 14 new picks |
+| … and none whoever is here | 69 | 43 | 11 | 2 | 0 | 1 | no verdict, 14 new picks |
+
+- nothing that changes or happens ends one: stuffy-air 18 s · stuffy-air 56 s
+- … and with nobody here a line for somebody else asks none: stuffy-air lost · stuffy-air 18 s · stuffy-air 56 s
+- … and none whoever is here: stuffy-air lost · stuffy-air 18 s · stuffy-air 56 s

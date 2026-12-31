@@ -1,0 +1,6 @@
+| pictures called the same that are kept for a place | looks an hour | new places · "the same" · "changed" | of the readers' 75 seen moments within 5 s | 10 s | 20 s | 60 s |
+|---|---:|---:|---:|---:|---:|---:|
+| 1 (as built) | 237 | 155 · 64 · 18 | 53 | 67 | 73 | 75 |
+| 4 | 231 | 155 · 58 · 17 | 51 | 65 | 72 | 75 |
+| 12 | 231 | 155 · 58 · 17 | 51 | 65 | 72 | 75 |
+| 40 | 231 | 155 · 58 · 17 | 51 | 65 | 72 | 75 |
