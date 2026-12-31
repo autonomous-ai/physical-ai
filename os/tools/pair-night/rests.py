@@ -20,7 +20,7 @@ SOON_S = 300
 
 
 def told(text):
-    return [(float(m[1]), m[2]) for m in map(count.LINE.match, text.splitlines()) if m]
+    return count.read(text)
 
 
 def deaf(lines):
