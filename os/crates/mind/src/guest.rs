@@ -55,31 +55,38 @@ struct Talk(Vec<Said>);
 struct Said {
     at_us: u64,
     whom: &'static str,
-    /// Whether one of those said it to whom the lamp has said nothing yet ([`newcomers`]), as far as the eyes know.
-    by_them: Option<bool>,
+    /// The number of the face that said it, and else whether nobody in view did, as far as the eyes know.
+    face: Option<u64>,
+    unseen: bool,
     words: String,
 }
 
 impl Talk {
     fn question(&self, now_us: u64) -> String {
-        self.told(now_us, false)
+        self.told(now_us, None)
     }
 
     /// The same for whether somebody is to be greeted: with those before it to whom the lamp has said nothing yet, and who said each line as far as it
     /// is known. None with nobody new.
     fn with_newcomers(&self, world: &Value, now_us: u64) -> Option<String> {
         let new = newcomers(world);
-        (!new.is_empty()).then(|| format!("Who is here:\n{new}Said:\n{}", self.told(now_us, true)))
+        let who: String = new.iter().map(|one| one.told(self)).collect();
+        (!new.is_empty()).then(|| {
+            format!(
+                "Who is here:\n{who}Said:\n{}",
+                self.told(now_us, Some(&new))
+            )
+        })
     }
 
-    /// `with_who`: also who of those in view said a line, as far as it is known.
-    fn told(&self, now_us: u64, with_who: bool) -> String {
+    /// With `new`: also who of them said a line, as far as it is known.
+    fn told(&self, now_us: u64, new: Option<&[Newcomer]>) -> String {
         let line = |said: &Said| {
             let since = Duration::from_micros(now_us.saturating_sub(said.at_us));
-            let by = match said.by_them.filter(|_| with_who) {
-                Some(true) => ", by the one who came",
-                Some(false) => ", by nobody in view",
-                None => "",
+            let by = match new {
+                Some(new) if new.iter().any(|one| one.said(said)) => ", by the one who came",
+                Some(_) if said.unseen => ", by nobody in view",
+                _ => "",
             };
             format!(
                 "- {}, {}{by}: {}",
@@ -89,6 +96,37 @@ impl Talk {
             )
         };
         self.0.iter().map(line).collect::<Vec<_>>().join("\n")
+    }
+}
+
+/// Somebody in view to whom the lamp has said nothing since they came.
+struct Newcomer {
+    here_s: u64,
+    near: bool,
+    facing: bool,
+    face: Option<u64>,
+}
+
+impl Newcomer {
+    fn said(&self, line: &Said) -> bool {
+        self.face.is_some() && self.face == line.face
+    }
+
+    /// That they are talking themselves stands with them: beside their lines alone, four of twelve were greeted into their own talk (our Qwen, 31
+    /// December).
+    fn told(&self, talk: &Talk) -> String {
+        let since = crate::now::for_how_long(self.here_s.saturating_mul(1_000_000));
+        let near = match self.near {
+            true => "close to the lamp",
+            false => "across the room",
+        };
+        let turned = if self.facing { " and turned to it" } else { "" };
+        let talks = (talk.0.iter().rev().find(|line| self.said(line)))
+            .map(|line| format!(", talking themselves, {}", line.whom))
+            .unwrap_or_default();
+        format!(
+            "- somebody who came {since} ago, {near}{turned}{talks}; the lamp has said nothing to them yet\n"
+        )
     }
 }
 
@@ -128,27 +166,18 @@ pub(crate) struct Checking {
     hello: Option<Answer>,
 }
 
-/// Those in view to whom the lamp has said nothing since they came, a line each. A hello has its moment, and in an office, where somebody always
-/// talks, all of 13 were held (three films before a real lamp, 31 December).
-/// Empty where there is none, and where the world can't say.
-fn newcomers(world: &Value) -> String {
-    let people = world["people"].as_array().into_iter().flatten();
-    people
+/// Those in view to whom the lamp has said nothing since they came. A hello has its moment, and in an office, where somebody always talks, all of
+/// 13 were held (three films before a real lamp, 31 December). Empty where there is none, and where the world can't say.
+fn newcomers(world: &Value) -> Vec<Newcomer> {
+    (world["people"].as_array().into_iter().flatten())
         .filter(|one| one["visit"]["id"].is_string() && one["visit"]["spoken"] != true)
         .filter_map(|one| {
-            let here_s = one["here_s"].as_u64()?;
-            let near = match one["near"].as_bool()? {
-                true => "close to the lamp",
-                false => "across the room",
-            };
-            let turned = match one["facing"].as_bool() {
-                Some(true) => " and turned to it",
-                _ => "",
-            };
-            let since = crate::now::for_how_long(here_s.saturating_mul(1_000_000));
-            Some(format!(
-                "- somebody who came {since} ago, {near}{turned}; the lamp has said nothing to them yet\n"
-            ))
+            Some(Newcomer {
+                here_s: one["here_s"].as_u64()?,
+                near: one["near"].as_bool()?,
+                facing: one["facing"] == true,
+                face: one["face"]["n"].as_u64(),
+            })
         })
         .collect()
 }
@@ -158,10 +187,6 @@ fn newcomers(world: &Value) -> String {
 fn told(world: &Value, to: impl Fn(&str) -> Option<To>, forgot_us: u64) -> Option<Talk> {
     let list = WorldHappened::deserialize(world.get("happened")?).ok()?;
     let mut lines = Vec::new();
-    let new: Vec<u64> = (world["people"].as_array().into_iter().flatten())
-        .filter(|one| one["visit"]["spoken"] != true)
-        .filter_map(|one| one["face"]["n"].as_u64())
-        .collect();
     for entry in list.entries.iter().rev() {
         let Some(heard) = &entry.heard else { continue };
         let said_to = entry.r#ref.as_deref().and_then(&to);
@@ -176,11 +201,11 @@ fn told(world: &Value, to: impl Fn(&str) -> Option<To>, forgot_us: u64) -> Optio
         // though it is seen first whether they answer it.
         let judged = said_to.is_some_and(To::for_others) || list.to_the_lamp(entry).is_some();
         if let (Some(words), Some(whom), true) = (words, whom, judged) {
-            let by_new = (entry.face.as_ref()).is_some_and(|face| new.contains(&face.n));
             lines.push(Said {
                 at_us: entry.at_us,
                 whom,
-                by_them: by_new.then_some(true).or(heard.unseen.then_some(false)),
+                face: entry.face.as_ref().map(|face| face.n),
+                unseen: heard.unseen,
                 words: words.to_owned(),
             });
         }
@@ -647,7 +672,7 @@ mod tests {
         assert_eq!(
             with.unwrap(),
             "Who is here:\n\
-             - somebody who came 3 s ago, close to the lamp and turned to it; the lamp has said nothing to them yet\n\
+             - somebody who came 3 s ago, close to the lamp and turned to it, talking themselves, to another person; the lamp has said nothing to them yet\n\
              - somebody who came 8 min ago, across the room; the lamp has said nothing to them yet\n\
              Said:\n\
              - 10 s ago, to another person, by nobody in view: \"Is the window open?\"\n\
