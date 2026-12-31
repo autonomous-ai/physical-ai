@@ -16,7 +16,7 @@ No model, no key, a minute.
 - In `wider` also `posture`: its own fact is met, or they are told as leaned in close or as sitting badly.
 - `stuffy-air`, `smoky-air` and any other: as today. The air is held against the world already.
 
-**The lamps:** `all`, with the skills this one had; `core`, with only those that every home gets (`kind = "core"`).
+**The lamps:** `all`, with the skills this one had; `core`, with only the core ones (`kind = "core"`). With `--home` also `shipped`: of the core ones those that every home has today, so without `light-out`.
 
 **Bars, set on 31 December, 23:00, before any run, for each way and each lamp by itself:** every pick of both days had its facts, none lost; at most half of the questions left. Fewer than ten picks: no verdict on the first.
 
@@ -32,6 +32,8 @@ import argparse, collections, contextlib, datetime, io, json, pathlib, re, sys  
 import a_shorter_skill_question as shorter
 from with_me import ZONE
 
+# Of the core skills, those in every home today: the others stand in `install::NOT_PRODUCT_SKILLS` (Quiet 2, 8259681991).
+SHIPPED = {"not-feeling-well", "posture", "stuffy-air"}
 CORE = {"light-out", "not-feeling-well", "posture", "stuffy-air", "smoky-air"}
 READS = {"morning-mail", "morning-agenda", "tomorrows-plan"}
 THERE = READS | {"quiet-focus", "stand-up", "sip-of-water", "rest-your-eyes", "meal-check", "wind-down", "posture"}
@@ -56,7 +58,7 @@ def left(one, so, way, lamp):
     lines = dict(re.findall(r"^- ([a-z0-9-]+): (.*)$", one["parts"][0].split("\n\n")[0], re.M))
     out = []
     for name, line in lines.items():
-        if lamp == "core" and name not in CORE:
+        if lamp != "all" and name not in (CORE if lamp == "core" else SHIPPED):
             continue
         if name == "not-feeling-well" and not ("a part has failed" in so or way == "wider" and "a part works badly" in so):
             continue
@@ -114,13 +116,13 @@ def homes(found, spans=()):
     print(f"{len(found)} questions in {hours:.1f} h, {len(found) / hours:.0f} an hour; the air was over its line at {100 * sum(bool(AIR.search(one['parts'][3])) for one in found) / len(found):.0f} of 100; a part other than `tasks` had failed at {sum(bool(failed(one['parts'][3])) for one in found)}")
     print("\n| a healthy lamp | the air | questions left | of 100 | an hour | what still keeps them going |\n|---|---|---:|---:|---:|---|")
     out = {}
-    for lamp in ("core", "all"):
+    for lamp in ("shipped", "core", "all"):
         for air in ("clean", "once", "again"):
             each = home(found, lamp, air)
             much = sum(map(bool, each))
             out[lamp, air] = much
             by = collections.Counter(name for on in each for name in on).most_common()
-            print(f"| {'the core skills alone' if lamp == 'core' else 'all that this one had'} | `{air}` | {much} | {100 * much / len(found):.0f} | {much / hours:.0f} | {', '.join(f'{name} {n}' for name, n in by) or 'nothing'} |")
+            print(f"| { {'shipped': 'as it ships', 'core': 'with the light out beside it', 'all': 'all that this one had'}[lamp]} | `{air}` | {much} | {100 * much / len(found):.0f} | {much / hours:.0f} | {', '.join(f'{name} {n}' for name, n in by) or 'nothing'} |")
     return out
 
 
@@ -209,6 +211,8 @@ def test():
     with contextlib.redirect_stdout(io.StringIO()):
         left_ = homes(day)
     assert [left_["core", air] for air in ("clean", "once", "again")] == [1, 4, 7], left_
+    dark = {**one("You see no face now. The last one you saw was 3 min ago.\nYour light now: warm at level 2 of 5, your mood's glow, since 1 min ago.\n", core), "at": 0}
+    assert home([dark], "core", "clean") == [["light-out"]] and home([dark], "shipped", "clean") == [[]]
     print("test: green")
 
 
