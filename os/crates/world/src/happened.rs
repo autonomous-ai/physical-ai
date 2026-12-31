@@ -233,6 +233,7 @@ impl List {
                     to_the_lamp: told.to_the_lamp,
                     call: told.call,
                     early: heard.early,
+                    became: heard.became.clone(),
                 });
             } else if let Some(called) = told.judged
                 && let Some(line) = self.lines.iter_mut().find(|line| line.id == *id)
