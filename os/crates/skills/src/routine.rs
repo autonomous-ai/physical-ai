@@ -641,7 +641,7 @@ impl Manager {
                 },
             );
         let desk = match rests {
-            true => crate::facts::beside("the desk", desk, world),
+            true => crate::facts::beside_always("the desk", desk, world),
             false => desk,
         };
         for (name, source) in &mut self.sources {
