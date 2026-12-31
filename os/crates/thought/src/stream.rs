@@ -5354,7 +5354,13 @@ impl Stream {
         }
         match answer {
             Ok(text) => self.sleep.known = Some((asking.asked, crate::sleep::may(&text))),
-            Err(_) => self.sleep.failed = Some(asking.asked),
+            Err(why) => {
+                // A whole night awake costs what one did before: whoever counts nights finds it by this (Reviewer 6 on #13331, 31 December).
+                eprintln!(
+                    "pai-thought: couldn't ask whether it may sleep, so it stays awake until somebody has been around: {why}"
+                );
+                self.sleep.failed = Some(asking.asked);
+            }
         }
     }
 
