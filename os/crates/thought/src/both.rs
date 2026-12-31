@@ -14,6 +14,15 @@ const QUALITY: u8 = 90;
 /// them lay crookedly then (the PM on #13270, 31 December).
 const OFF: isize = 2;
 
+/// Whether its head has rolled between the two by more than that ([`OFF`]), by the joints: no shift lays them on each other then. Where the body hasn't said how it stood, nobody can say.
+pub(crate) fn has_rolled(was: Option<Pose>, now: Option<Pose>) -> bool {
+    let (Some(was), Some(now)) = (was, now) else {
+        return false;
+    };
+    let off = picture_moved([0.0, was.head_roll], [0.0, now.head_roll])[1].abs();
+    off * HIGH as f32 > OFF as f32
+}
+
 struct Light {
     points: Vec<u8>,
     wide: usize,

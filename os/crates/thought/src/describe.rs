@@ -24,6 +24,11 @@ pub const PROMPT: &str = include_str!("../../../deploy/robots/lamp/thought/descr
 pub const AGAIN: &str = include_str!("../../../deploy/robots/lamp/thought/describe-again.md");
 /// The least time between two descriptions' starts.
 pub const EVERY: Duration = Duration::from_secs(10);
+/// But at once where so many of 100 cells of a place show something else than when it was last asked of, so long behind the last look at the earliest, and never twice in a row: behind such a look
+/// the next waits its [`EVERY`]. A flame of four seconds, a fall or somebody who walks out fell between two looks: over 82 films it had a picture of 77 of 100 dangers and of 76 of 100 who came or
+/// went, and so it has 90 and 88, for 1.4 times the looks. Each time so much had changed it was 2.6 times (Look-up, `tools/brain-counts/films/when_to_look.py`, 31 December).
+const AT_ONCE: usize = 10;
+const SOONEST: Duration = Duration::from_secs(3);
 /// A description not whole in this long is let go.
 pub const WITHIN: Duration = Duration::from_secs(20);
 
@@ -187,6 +192,8 @@ pub struct Cost {
     pub new_place: u32,
     /// Of those asked, looks at a face that had turned to it ([`Describer::turns`]).
     pub turned: u32,
+    /// Of those asked, looks before their time as much had changed ([`AT_ONCE`]).
+    pub at_once: u32,
     /// Of those asked, a thing asked of again beside a still picture ([`Describer::once_more`]).
     pub once_more: u32,
     /// Not asked, once in [`EVERY`]: the place showed nothing else than when it was last asked.
@@ -320,8 +327,27 @@ fn is_new(thing: &str) -> bool {
 }
 
 /// Who came or went, said in whole words. As the label it is asked for it was taken for a place: told "left, the person with long hair" the stream greeted somebody who
-/// had just gone, 5 of 5 ("You're back!", the PM on #13270, 31 December).
+/// had just gone, 5 of 5 ("You're back!", the PM on #13270, 31 December). One goes and another comes between two looks, and both stand in the line, "left, ...; came, ...":
+/// 11 of 78 on films, the same day. So each of them; but behind a ";" only where the word stands as the label: "left hand in his pocket" is nobody who went (first-hey).
 fn come_or_gone(who: &str) -> String {
+    let each = who.split(';').map(str::trim).enumerate();
+    let each: Vec<_> = each
+        .map(|(n, one)| match n == 0 || is_label(one) {
+            true => one_who(one),
+            false => one.to_owned(),
+        })
+        .collect();
+    each.join("; ")
+}
+
+/// Whether a comma, a colon or nothing stands behind its first word.
+fn is_label(who: &str) -> bool {
+    let behind = first_word(who).and_then(|word| who.split_once(word));
+    let behind = behind.map(|(_, behind)| behind.trim_matches(|c: char| c == '*' || c == ' '));
+    behind.is_some_and(|behind| matches!(behind.chars().next(), None | Some(',' | ':' | '.')))
+}
+
+fn one_who(who: &str) -> String {
     let Some(word) = first_word(who) else {
         return String::new();
     };
@@ -427,6 +453,8 @@ struct Place {
     /// The last one the model gave an answer to, small and grey: what it said of that holds until the place shows something else. None if that
     /// couldn't be read, and then each is asked of.
     answered: Option<Grey>,
+    /// How the lamp stood at that one.
+    stood: Option<Pose>,
     who: Who,
     /// Whether anybody was in it at all, also by their body alone, whom `who` doesn't know.
     somebody: bool,
@@ -556,6 +584,9 @@ pub struct Describer {
     running: Option<Running>,
     cost: Cost,
     began_us: Option<u64>,
+    /// The last look was one of those ([`AT_ONCE`]), and how long behind the last one they may be ([`SOONEST`]).
+    at_once: bool,
+    soonest: Duration,
     /// The newest pictures, one a second, to tell one from another.
     views: Pictures,
     /// When a place last showed nothing else and wasn't asked of, and that, until it is taken ([`Self::taken`]).
@@ -600,6 +631,8 @@ impl Describer {
             running: None,
             cost: Cost::default(),
             began_us: None,
+            at_once: false,
+            soonest: SOONEST,
             views: Pictures::default(),
             unasked_us: None,
             unasked: None,
@@ -745,7 +778,16 @@ impl Describer {
             Some(held) => (&held.frame, held.at_ms, held.who.clone(), held.somebody),
             None => (frame, at_ms, self.who.clone(), self.somebody),
         };
-        if self.running.is_some() || !due && !turned {
+        let soon = self.running.is_none()
+            && !due
+            && !turned
+            && !self.at_once
+            && (self.began_us).is_some_and(|began| {
+                now_us.saturating_sub(began) >= self.soonest.as_micros() as u64
+            })
+            && seen
+            && self.is_much_else(frame);
+        if self.running.is_some() || !due && !turned && !soon {
             return false;
         }
         if !turned && self.is_known(frame, seen, now_us, at_ms) {
@@ -815,7 +857,27 @@ impl Describer {
                 .push((frame.pose, self.who.clone(), self.somebody));
         }
         self.began_us = Some(now_us);
+        self.at_once = soon;
+        self.cost.at_once += u32::from(soon);
         true
+    }
+
+    /// Whether the newest picture shows so much else than the one last asked of at that place that it's looked at now ([`AT_ONCE`]).
+    /// Not where its own head may be what makes the difference.
+    fn is_much_else(&self, frame: &Frame) -> bool {
+        // Of a place it comes back to the daylight alone may have made another. And two pictures are laid on each other across and down, but not turned: a roll of its own head by three degrees
+        // is ten cells with nothing moving in the room (Touch on #13270, 31 December).
+        let holds = |place: &&Place| {
+            let fresh = frame.at_us.saturating_sub(place.looked_us) < EVERY.as_micros() as u64;
+            fresh && !crate::both::has_rolled(place.stood, frame.pose)
+        };
+        let mut places = self.places.iter().rev();
+        let place = places.find(|place| same_place(place.frame.pose, frame.pose));
+        let answered = place
+            .filter(holds)
+            .and_then(|place| place.answered.as_ref());
+        (answered.zip(self.views.newest()))
+            .is_some_and(|(answered, newest)| newest.differs(answered) >= AT_ONCE)
     }
 
     /// Whether the model needn't be asked of this one, `seen` among those that are told apart. What it said last of the place holds while
@@ -1009,6 +1071,7 @@ impl Describer {
                 if let Some(place) = (self.places.iter_mut()).find(|one| one.frame.at_us == of_us) {
                     place.looked_us = frame.at_us;
                     place.answered = grey;
+                    place.stood = frame.pose;
                     // But for this: what the look before had overlooked is as dangerous where nothing has changed since.
                     if let Some(who) = hurt {
                         // Who has heard of it once isn't told anew each time they were out for a moment.
@@ -1066,6 +1129,7 @@ impl Describer {
                     still.told |= said.names_new();
                     Some(still)
                 });
+                let stands = frame.pose;
                 self.places.push(Place {
                     frame: Frame {
                         large: None,
@@ -1075,6 +1139,7 @@ impl Describer {
                     still,
                     at_ms,
                     answered: grey,
+                    stood: stands,
                     who,
                     somebody,
                     left: false,
@@ -1365,6 +1430,40 @@ mod tests {
                 Some("somebody has gone, and isn't here any more: the one on the left."),
             ),
             ("left", Some("somebody has gone, and isn't here any more")),
+            (
+                "left, the woman; came, the man with short hair",
+                Some(
+                    "somebody has gone, and isn't here any more: the woman; somebody has come: the man with short hair",
+                ),
+            ),
+            (
+                "came, somebody with a vest; left, somebody in white",
+                Some(
+                    "somebody has come: somebody with a vest; somebody has gone, and isn't here any more: somebody in white",
+                ),
+            ),
+            (
+                "came, a man; he waves",
+                Some("somebody has come: a man; he waves"),
+            ),
+            (
+                "came, a man; left hand in his pocket",
+                Some("somebody has come: a man; left hand in his pocket"),
+            ),
+            (
+                "came, a woman; left of the desk",
+                Some("somebody has come: a woman; left of the desk"),
+            ),
+            (
+                "came, a man; **left:** a woman",
+                Some(
+                    "somebody has come: a man; somebody has gone, and isn't here any more: a woman",
+                ),
+            ),
+            (
+                "came, a man; left",
+                Some("somebody has come: a man; somebody has gone, and isn't here any more"),
+            ),
             ("no", None),
         ] {
             let said = read(&format!(
@@ -1385,6 +1484,8 @@ mod tests {
             "changed: no",
             "changed: no",
         ]);
+        // What it tells is asked here, and not when it looks.
+        describer.soonest = EVERY;
         let still = looks(&mut describer, 0..60, false, false).await;
         assert_eq!(still, (vec![0], vec![10, 20, 30, 40, 50]));
         let hand = looks(&mut describer, 60..75, true, true).await;
@@ -1411,6 +1512,8 @@ mod tests {
             "changed: yes\nthing: new, a cup\nwho: no\nseen: A desk and a cup.",
             "changed: no",
         ]);
+        // What it tells is asked here, and not when it looks.
+        describer.soonest = EVERY;
         let mut asked = Vec::new();
         for at_s in 0..60 {
             let across = (20..23).contains(&at_s);
@@ -1450,6 +1553,8 @@ mod tests {
             ("I can't tell.", Some("new, a cup")),
         ] {
             let (model, mut describer) = describer(&answers(again));
+            // What it tells is asked here, and not when it looks.
+            describer.soonest = EVERY;
             let mut news = Vec::new();
             for at_s in 0..60 {
                 let across = (18..23).contains(&at_s);
@@ -1489,6 +1594,8 @@ mod tests {
             "changed: no",
             "changed: yes\nthing: new, a cup\nwho: no\nseen: A cup.",
         ]);
+        // What it tells is asked here, and not when it looks.
+        describer.soonest = EVERY;
         let mut news = Vec::new();
         for at_s in 0..46 {
             let moves = (at_s >= 15).then(|| 45 + at_s as usize % 2 * 40);
@@ -1581,6 +1688,8 @@ mod tests {
                 "changed: yes\nthing: new, a cup\nwho: no\nseen: A cup.",
                 "changed: no",
             ]);
+            // What it tells is asked here, and not when it looks.
+            describer.soonest = EVERY;
             let ana = View {
                 people: 1,
                 world: json!({"people": [{"face": {"n": 1}, "person": "ana"}]}),
@@ -1631,6 +1740,8 @@ mod tests {
             "changed: yes\nthing: new, a cup\nwho: no\nseen: A desk, a cup, a pen.",
             "changed: no",
         ]);
+        // What it tells is asked here, and not when it looks.
+        describer.soonest = EVERY;
         let mut news = Vec::new();
         for at_s in 0..70 {
             let across = (18..23).contains(&at_s);
@@ -1671,6 +1782,8 @@ mod tests {
             "changed: no",
             "changed: yes\nthing: changed, the film is over\nwho: no\nseen: A desk and a cup.",
         ]);
+        // What it tells is asked here, and not when it looks.
+        describer.soonest = EVERY;
         let mut asked = Vec::new();
         for at_s in 0..180 {
             let film = |x: usize, y: usize| match (x, y) {
@@ -2779,6 +2892,80 @@ mod tests {
         View {
             world: json!({"people": people.collect::<Vec<_>>(), "here": {"someone": true}}),
             ..View::default()
+        }
+    }
+
+    /// Where much of the place shows something else it's looked at at once, and not behind such a look again: somebody who walks to and fro at the desk is looked at twice in ten seconds at the most. A cup alone
+    /// waits for its time, and so does whatever comes right behind a look.
+    #[tokio::test]
+    async fn where_much_has_changed_it_looks_at_once() {
+        let picture = |at_s: u64, cup: bool, who: Option<isize>| Frame {
+            jpeg: crate::both::tests::office((0, 0), cup, who),
+            ..frame(at_s * S, 0)
+        };
+        let person = Some(60);
+        for (what, pictures, looks) in [
+            (
+                "nothing",
+                vec![(4, false, None), (11, false, None)],
+                vec![0],
+            ),
+            (
+                "a cup",
+                vec![(4, true, None), (9, true, None), (11, true, None)],
+                vec![0, 11],
+            ),
+            (
+                "somebody",
+                vec![(2, false, person), (4, false, person), (5, false, person)],
+                vec![0, 4],
+            ),
+            (
+                "who goes again, and comes",
+                vec![
+                    (4, false, person),
+                    (8, false, None),
+                    (12, false, person),
+                    (14, false, None),
+                    (18, false, person),
+                ],
+                vec![0, 4, 14, 18],
+            ),
+        ] {
+            let (_model, mut describer) = describer(&["seen: A desk."; 9]);
+            let mut looked = Vec::new();
+            for (at_s, cup, who) in [(0, false, None)].into_iter().chain(pictures) {
+                if describer.show(&picture(at_s, cup, who), at_s * S, at_s) {
+                    ended(&mut describer).await;
+                    looked.push(at_s);
+                }
+            }
+            assert_eq!(looked, looks, "{what}");
+        }
+        // Where its own head has rolled it waits for its time.
+        for (what, roll, looks) in [
+            ("it stands", 0.0, vec![0, 4]),
+            ("its head has rolled", 0.05, vec![0, 10]),
+        ] {
+            let (_model, mut describer) = describer(&["seen: A desk."; 9]);
+            let mut looked = Vec::new();
+            for at_s in [0, 4, 7, 10] {
+                let picture = Frame {
+                    pose: Some(Pose {
+                        base_yaw: 0.0,
+                        shoulder: 0.0,
+                        elbow: 0.0,
+                        head_roll: if at_s > 0 { roll } else { 0.0 },
+                        head_pitch: 0.2,
+                    }),
+                    ..picture(at_s, false, person.filter(|_| at_s > 0))
+                };
+                if describer.show(&picture, at_s * S, at_s) {
+                    ended(&mut describer).await;
+                    looked.push(at_s);
+                }
+            }
+            assert_eq!(looked, looks, "{what}");
         }
     }
 
