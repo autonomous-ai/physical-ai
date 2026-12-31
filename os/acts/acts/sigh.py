@@ -1,36 +1,58 @@
-# Learned from: https://mixkit.co/free-stock-video/face-of-a-woman-meditating-on-a-sunny-beach-44522/
-# 1.25–11.75 s, @rubenvelasco, Mixkit Stock Video Free License.
+# Drawn by eye. It is a little sunk and dim before it begins; the arm slowly grows while the face stays level, so the chest fills and
+# the head doesn't perk up, and a muted light creeps only two thirds up the ring. Letting go is quick at first and ever slower, the
+# head last and aside; it stays there, spent, and goes home late and dim.
+import math
 import random
 
-from pai_act.flow import Flow, fill, glow
+from pai_act.flow import Flow
 
 VOICE = "sighs"
+AMBER = (1, 0.42, 0.04)
 
 
 async def sigh(robot, size=1.0, speed=1.0):
-    """Draws one long breath, holds it a moment, then sinks with its head resting to one side."""
-    side = random.choice((-1, 1))
-    full = {"shoulder": 16, "elbow": 23, "nod": 5, "tilt": 3 * side, "turn": 4 * side}
-    spent = {"shoulder": -7, "elbow": -21, "nod": 7, "tilt": 18 * side, "turn": 12 * side}
-    pearl = (1, 0.93, 0.81)
+    """Already a little low, it fills its chest with one heavy breath, holds it, lets it go in one long sag that starts quickly and slows, and stays there, spent."""
+    side = -1  # it mostly rests turned a little this way: further on is away from you
+    arm = 1 / max(1, size)
+    full = 2.8  # the chest is full
+    go = full + 0.4 + random.uniform(0, 0.07)  # it lets go
+    out = go + 4.0  # all out
+    home = out + 2.0  # only now it goes home
+    top = 0.62  # how far up the ring the breath comes
+    left = 0.14  # the light that stays
+
+    def pose(elbow, nod, turn=0, lean=0):
+        return {"elbow": elbow * arm, "nod": nod * arm, "turn": turn * arm * side, "tilt": lean * arm * side}
+
+    def ease(x):
+        return (1 - math.cos(math.pi * min(1, max(0, x)))) / 2
+
+    def ring(beat, i):
+        if beat < 1.0:
+            level = 0.3 - 0.2 * ease(beat / 0.5)
+        elif beat < go:
+            level = 0.1 + (top - 0.1) * ease((beat - 1.0) / (full - 1.0))
+        else:
+            level = left + (top - left) * (1 - min(1, (beat - go) / (out - go))) ** 2
+        height = (1 + math.cos(math.tau * i / 32)) / 2  # 1 at the top of the ring, 0 at its foot
+        k = min(1, max(0, (level * 1.2 - height) / 0.2))
+        return tuple(0.17 * k * c for c in AMBER)
+
     await Flow(
         body=[
-            # Her shoulders climb to her ears and stay there until her lips part.
-            (4.5, full),
-            (5.6, full),
-            # Borrow the sideways release after the breath. Lift the chin as the arm sinks.
-            (7.4, {"shoulder": 11, "elbow": 16, "nod": 2, "tilt": 5 * side, "turn": 6 * side}),
-            (11, {"shoulder": -2, "elbow": -9, "nod": 3, "tilt": 13 * side, "turn": 10 * side}),
-            (15, spent),
-            (16, spent),
-            (20, {}),
+            (0.6, pose(-11, -4)),
+            (1.0, pose(-11, -4)),
+            (full, pose(6, -1)),
+            (go, pose(6, -1)),
+            # Out: the arm drops, the face stays level; the rest trails off, and the head goes last, aside.
+            (go + 1.0, pose(-10, 3, 1, 1)),
+            (go + 2.2, pose(-19, 3, 5, 4)),
+            (out, pose(-24, -3, 12, 8)),
+            (home, pose(-24, -3, 12, 8)),
+            (home + 2.4, {}),
         ],
-        light=[
-            (0, fill(pearl, 4.5, level=0.78, back=0.24)),
-            (5.6, fill(pearl, 9.4, level=0.78, back=0.12, down=True)),
-            (16, glow(pearl, 0.3), 4),
-        ],
-        beat=0.4 / speed,
+        light=[(0, ring)],
+        beat=random.uniform(0.98, 1.02) / speed,
         size=size,
-        follow=0.6,
-    ).play(robot, "white")
+        follow=0.1,
+    ).play(robot, "warm")
