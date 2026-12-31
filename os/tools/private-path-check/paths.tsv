@@ -64,7 +64,7 @@
 /run/pai-locks/motor	move	body
 /run/pai-memory/forget.sock	keep	Private deletion requests stay on this service socket. The service owner and the lampos group may call it (0660). #10554 reports only start time, duration and result on memory/forget_calls (PM ruled c7691466550).
 /run/pai-memory/memory.sock	move	memory
-/run/pai-mind	own	the mind's own 0700 folder, for typed.sock
+/run/pai-mind	own	the mind's own 0700 folder, for typed.sock (ruled c8242799718)
 /run/pai-mind/typed.sock	own	a line typed on the lamp itself, `pai-mind type` to the mind, root alone; it carries a person's words (ruled c8075430699)
 /run/pai-npu	own	a folder
 /run/pai-npu/faces.sock	moved	calls: pai-eyes asks pai-npu on the bus's private calls npu/look (a look's faces, mesh and print, the gaze's two and the hands' palm and hand), npu/asd, npu/body and npu/activity, each frame, crop, face or picture attached as a sealed memory file, taken only from pai-eyes.service and answered only by pai-npu.service, as the kernel names each (#10152)
