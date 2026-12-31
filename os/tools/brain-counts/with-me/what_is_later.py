@@ -2,7 +2,10 @@
 """Is anything later that somebody waits for? Two heads' `pai-thought replay` over the same recorded hour, held side by side, moment by moment (the PM's R, 8260816815 on #13392). No model, no key, seconds.
 
     python3 -B what_is_later.py HOUR TODAY NEW [--marks FILE]
+    python3 -B what_is_later.py HOUR TODAY NEW --around SECONDS...
     python3 -B what_is_later.py --test
+
+`--around`: what stood around a moment, that many seconds behind the hour's first line: the thoughts of both by their words, the events by their kinds, and who is turned to the lamp, each a letter (`*`: the eyes know them). No name and no word of anybody.
 
 HOUR: the recording as it was played, one JSON a line, {"t": topic, "at": ms, "b": body}; TODAY and NEW: what the two replays printed. `--marks`: moments that a reader of the hour marked, `at` in ms as the first word of each line:
 where a friend would act at once. **Prints kinds, counts and seconds: no words of anybody.**
@@ -26,7 +29,7 @@ MORE = 3_000
 # What the list of G gathers: words of a thought (`stream.rs`) and kinds of events. `turned again`: with nobody arrived since the last turn. `let go before`: begun anew, its reason stands at the thought before it.
 GATHERED = {"clock", "gathered", "looked", "a place", "a look", "picture", "first", "let go before", "turned again", "air", "room_quiet", "room_busy", "face_came", "face_gone", "facing", "facing_away",
             # The world's facts for the same, and what a thought said it waits for: in a replay that comes from a list, in turn, so with fewer thoughts another one waits.
-            "the air", "dark or light", "the light", "the room", "music", "looks up", "food or drink", "a stretch", "a thing that moves"}
+            "the air", "dark or light", "the light", "the room", "music", "looks up", "their talk", "their call", "another person", "laughter", "food or drink", "a stretch", "a thing that moves"}
 PASSES = "a look: somebody the eyes know too"
 GATHERED.add(PASSES)
 
@@ -104,6 +107,31 @@ def table(rows):
     return sum(later(today, new) for _, today, new in rows)
 
 
+def around(hour, today_file, new_file, seconds):
+    told = {"today": read(today_file)[0], "new": read(new_file)[0]}
+    with open(hour, encoding="utf-8") as lines:
+        rows = [row for row in (json.loads(line) for line in lines if '"world/' in line) if row.get("t") in ("world/events", "world/state")]
+    first = min(json.loads(line)["at"] for line in open(hour, encoding="utf-8") if line.strip())
+    letters = {}
+    for second in seconds:
+        at = first + second * 1000
+        shown = [(one[0], f"{name}: {one[1]}{' ' + ' '.join(one[2]) if one[2] else ''}") for name, thoughts in told.items() for one in thoughts]
+        was = None
+        for row in sorted(rows, key=lambda row: row["at"]):
+            if row["t"] == "world/events":
+                shown.append((row["at"], f"event {row['b'].get('kind')}"))
+                continue
+            there = [(letters.setdefault((one.get("visit") or {}).get("id"), f"p{len(letters) + 1}"), one) for one in row["b"].get("people") or [] if (one.get("visit") or {}).get("id")]
+            now = " ".join(f"{name}{'*' if one.get('person') else ''}{' turned' if one.get('facing') is True else ''}" for name, one in there) or "nobody"
+            if now != was:
+                shown.append((row["at"], f"in view: {now}"))
+                was = now
+        print(f"\n**around {second:g} s**\n")
+        for when, what in sorted(shown, key=lambda one: one[0]):
+            if at - 45_000 <= when <= at + 100_000 and not what.startswith(("event paused", "event outcome", "event talking")):
+                print(f"- {(when - at) / 1000:+.1f} {what}")
+
+
 def words(held):
     return {True: "HELD", False: "MISSED", None: "NO VERDICT"}[held]
 
@@ -178,6 +206,10 @@ def test():
             with contextlib.redirect_stdout(io.StringIO()):
                 assert compare(hour, beside("a", 0, word), beside("b", 9_000, word))[0] is held, word
         assert wait_by([(8_000, "turned", []), (20_000, "clock", [])], 10_000, "turned") == 0 and wait_by([(8_000, "clock", []), (20_000, "clock", [])], 10_000, "turned") == 10_000
+        seen = put("seen", [{"t": "act/now", "at": 0, "b": {}}] + [{"t": "world/state", "at": at, "b": {"people": [{"visit": {"id": "v-secret"}, "person": "name-secret", "facing": at > 60_000}]}} for at in (50_000, 59_000, 61_000)] + [{"t": "world/events", "at": 60_000, "b": {"kind": "arrived"}}])
+        with contextlib.redirect_stdout(io.StringIO()) as shown:
+            around(seen, today, today, [60.0])
+        assert all(line in shown.getvalue() for line in ("- -10.0 in view: p1*\n", "- +1.0 in view: p1* turned\n", "- +0.0 event arrived\n", "- +0.1 today: event arrived\n")) and "secret" not in shown.getvalue(), shown.getvalue()
         # Whom a look saw may not wait, a cup that was moved may.
         def by_a_look(name, kind, told):
             return put(name, [{"at": n * 60_000 + 100, "by": "event", "events": ["arrived"]} for n in range(1, 13)] + [{**end, "found": {"each": [{"at": 5, "kind": kind, "thought_s": told}]}}])
@@ -197,12 +229,15 @@ def main():
     given = argparse.ArgumentParser()
     given.add_argument("files", nargs="*")
     given.add_argument("--marks")
+    given.add_argument("--around", nargs="+", type=float)
     given.add_argument("--test", action="store_true")
     given = given.parse_args()
     if given.test:
         return test()
     if len(given.files) != 3:
         sys.exit(__doc__)
+    if given.around:
+        return around(*given.files, given.around)
     compare(*given.files, given.marks)
     return None
 
