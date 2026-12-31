@@ -125,6 +125,8 @@ struct Running {
 /// Looks at whoever is near, one picture at a time.
 pub struct Faces {
     model: Arc<dyn Model>,
+    /// Whether the model has answered since [`Self::model_answered`] was last asked.
+    model_answered: bool,
     running: Option<Running>,
     began_us: Option<u64>,
     /// Whether anybody is near by the world's word: whoever is further off has no face to read.
@@ -132,6 +134,8 @@ pub struct Faces {
     /// Since when somebody is turned to it whom no answer has said yet to look at it; and whether a picture of that has been asked of.
     turned_us: Option<u64>,
     turn_asked: bool,
+    /// Whether somebody near may be turned to it: not where all who are near are seen turned away. Whom the eyes can't tell of may.
+    may_be_turned: bool,
     /// The last picture it had an answer to, small and grey: nothing else in it, nothing else in a face.
     answered: Option<Grey>,
     /// What the last answer noticed, until one says that it is over or nobody is here.
@@ -144,11 +148,13 @@ impl Faces {
     pub fn new(model: Arc<dyn Model>) -> Self {
         Self {
             model,
+            model_answered: false,
             running: None,
             began_us: None,
             near: false,
             turned_us: None,
             turn_asked: false,
+            may_be_turned: false,
             answered: None,
             noticed: Vec::new(),
             asked: None,
@@ -159,7 +165,13 @@ impl Faces {
     /// Who is there at `now_us`, and whether somebody `turned` to it just now ([`crate::describe::Describer::turns`]).
     pub fn in_view(&mut self, view: &View, turned: bool, now_us: u64) {
         let people = || view.world["people"].as_array().into_iter().flatten();
-        self.near = people().any(|one| one["near"] == true);
+        let mut near = people().filter(|one| one["near"] == true).peekable();
+        self.near = near.peek().is_some();
+        self.may_be_turned = near.any(|one| one["turned"] != "away");
+        // A smile is over once they have turned away: nobody asks for its end then. With no face at all for a moment it isn't.
+        if self.near && !self.may_be_turned {
+            self.noticed.clear();
+        }
         if turned {
             (self.turned_us, self.turn_asked) = (Some(now_us), false);
         }
@@ -172,13 +184,15 @@ impl Faces {
         }
     }
 
-    /// A new picture at `now_us`: asked of while somebody is near, once in [`crate::describe::EVERY`] and only where it shows something else than the last one;
-    /// at once where somebody has turned to it. Whether it is.
+    /// A new picture at `now_us`: asked of while somebody is near who isn't seen turned away, once in [`crate::describe::EVERY`] and only where it shows
+    /// something else than the last one; at once where somebody has turned to it, and then of no picture from before that. Whether it is.
     pub fn show(&mut self, frame: &Frame, now_us: u64) -> bool {
         let every = crate::describe::EVERY.as_micros() as u64;
         let due = (self.began_us).is_none_or(|began| now_us.saturating_sub(began) >= every);
-        let turned = !self.turn_asked && self.turned_us.is_some_and(|since| frame.at_us >= since);
-        if self.running.is_some() || !self.near || !due && !turned {
+        let turn = self.turned_us.filter(|_| !self.turn_asked);
+        let turned = turn.is_some_and(|since| frame.at_us >= since);
+        let by_the_clock = due && self.may_be_turned && turn.is_none();
+        if self.running.is_some() || !self.near || !(turned || by_the_clock) {
             return false;
         }
         let grey = Grey::of(&frame.jpeg);
@@ -223,9 +237,15 @@ impl Faces {
         }
     }
 
+    /// Whether the model has answered such a question since this was last asked, as [`crate::describe::Describer::model_answered`].
+    pub fn model_answered(&mut self) -> bool {
+        std::mem::take(&mut self.model_answered)
+    }
+
     /// What the answer noticed that it hadn't before, once it has come.
     pub fn taken(&mut self) -> Option<New> {
         let answer = self.running.as_mut()?.call.taken()?;
+        self.model_answered |= answer.is_ok();
         let running = self.running.take()?;
         let took_ms = running.asked.elapsed().as_millis() as u64;
         self.cost.longest_ms = self.cost.longest_ms.max(took_ms);
@@ -337,6 +357,23 @@ mod tests {
         panic!("never ended");
     }
 
+    /// That the model answered is told once, whatever it said; one that failed is no answer.
+    #[tokio::test]
+    async fn an_answer_says_that_the_model_is_there() {
+        let model = Scripted::new(vec![
+            Turn::says(&["no"]),
+            Turn::says(&["x"]).ending(pai_mind::model::End::Failed),
+        ]);
+        let mut faces = Faces::new(model);
+        for (at_us, answers) in [(10 * S, true), (30 * S, false)] {
+            faces.in_view(&view(true, None), false, at_us);
+            assert!(faces.show(&frame(at_us), at_us) && !faces.model_answered());
+            ended(&mut faces).await;
+            assert_eq!(faces.model_answered(), answers);
+            assert!(!faces.model_answered());
+        }
+    }
+
     /// A smile is noticed once, until a look says that it is over, with the label or without; a laugh behind it is told alone. Of whoever seems tired nothing is made.
     #[tokio::test]
     async fn a_smile_is_noticed_once() {
@@ -367,7 +404,7 @@ mod tests {
         let (model, mut faces) = faces(&looks.map(|(answer, _)| answer));
         for (n, (answer, want)) in looks.into_iter().enumerate() {
             let at_us = (n as u64 + 1) * 10 * S;
-            faces.in_view(&view(true, Some("away")), false, at_us);
+            faces.in_view(&view(true, None), false, at_us);
             assert!(faces.show(&frame(at_us), at_us), "{answer}");
             assert!(
                 !faces.show(&frame(at_us), at_us + 60 * S),
@@ -419,7 +456,7 @@ mod tests {
         let (model, mut faces) = faces(&[at_you, "them: no", at_you, at_you, at_you]);
         faces.in_view(&view(false, Some("away")), false, S);
         assert!(!faces.show(&frame(S), S), "nobody is near");
-        faces.in_view(&view(true, Some("away")), false, S);
+        faces.in_view(&view(true, None), false, S);
         assert!(faces.show(&frame(S), S));
         assert_eq!(ended(&mut faces).await, None, "the eyes didn't see it");
         faces.in_view(&view(true, Some("away")), false, 3 * S);
@@ -449,6 +486,39 @@ mod tests {
         faces.in_view(&view(true, Some("away")), false, 28 * S);
         assert!(!faces.show(&frame(28 * S), 28 * S));
         assert_eq!(faces.take_cost().turned, 2);
+    }
+
+    /// Whoever sits there seen turned away is asked of not at all, whoever else is far back; where the eyes can't tell, as ever. And a smile is over once
+    /// they have turned away, not with a face lost for one look.
+    #[tokio::test]
+    async fn who_is_seen_turned_away_is_not_asked_about() {
+        let (model, mut faces) = faces(&["no", "smiles", "smiles", "smiles"]);
+        let mut works = view(true, Some("away"));
+        let people = works.world["people"].as_array_mut().unwrap();
+        people.push(json!({"near": false}));
+        for at_s in [1, 11, 600] {
+            faces.in_view(&works, false, at_s * S);
+            assert!(!faces.show(&frame(at_s * S), at_s * S), "they work");
+        }
+        // The first question of all goes to no picture in which they still look away.
+        faces.in_view(&view(true, Some("to")), true, 604 * S);
+        assert!(!faces.show(&frame(603 * S), 604 * S));
+        assert!(faces.show(&frame(604 * S), 604 * S));
+        assert_eq!(ended(&mut faces).await, None);
+        // A smile in the middle of a long look, and it goes on.
+        for (at_s, begins) in [(614, true), (624, false)] {
+            faces.in_view(&view(true, None), false, at_s * S);
+            assert!(faces.show(&frame(at_s * S), at_s * S));
+            let new = ended(&mut faces).await;
+            assert_eq!(new.is_some_and(|new| new.begins), begins);
+            faces.in_view(&View::default(), false, (at_s + 1) * S);
+        }
+        faces.in_view(&works, false, 634 * S);
+        assert!(!faces.show(&frame(634 * S), 634 * S));
+        faces.in_view(&view(true, None), false, 640 * S);
+        assert!(faces.show(&frame(640 * S), 640 * S));
+        assert!(ended(&mut faces).await.is_some_and(|new| new.begins));
+        assert_eq!(model.asked().len(), 4);
     }
 
     /// A forget or a closed camera: the picture under way and what was noticed go.
