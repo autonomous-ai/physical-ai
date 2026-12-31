@@ -155,6 +155,8 @@ pub struct Talk {
     pub looked_up: Option<String>,
     /// What its eyes said will happen and who is hurt by it badly ([`pai_msgs::MindTalk::HURTS`]).
     pub hurts: Option<String>,
+    /// What its thought saw in its picture ([`pai_msgs::MindTalk::SEEING`]).
+    pub seeing: Option<String>,
     /// What was asked of the lamp to be done once, as this does it ([`pai_msgs::MindTalk::ASKED`]).
     pub asked: Option<TakeBack>,
 }
@@ -431,6 +433,11 @@ impl Mind {
             .filter(|why| why.forgot_us >= self.senses.forgot_us());
             (self.held).is_a_skills(&talk.id, skill, why, crate::clock::now_us());
         }
+        let told = |name: &str| {
+            let words = talk.args.get(name)?.as_str()?.split_whitespace();
+            let words = words.collect::<Vec<_>>().join(" ");
+            (!words.is_empty()).then_some(words)
+        };
         Talk {
             id: talk.id.clone(),
             what: talk.what.clone(),
@@ -452,10 +459,8 @@ impl Mind {
             looked_up: (talk.args.get(pai_msgs::MindTalk::LOOKED_UP))
                 .and_then(Value::as_str)
                 .map(str::to_owned),
-            hurts: (talk.args.get(pai_msgs::MindTalk::HURTS))
-                .and_then(Value::as_str)
-                .map(|hurts| hurts.split_whitespace().collect::<Vec<_>>().join(" "))
-                .filter(|hurts| !hurts.is_empty()),
+            hurts: told(pai_msgs::MindTalk::HURTS),
+            seeing: told(pai_msgs::MindTalk::SEEING),
             answers: talk.answers.as_ref().map(|line| Answers {
                 words: self.line_words(line).unwrap_or_default(),
                 line: line.clone(),
@@ -680,6 +685,8 @@ struct Wording<'a> {
     past: Option<&'static str>,
     /// Its eyes saw that somebody will be hurt ([`Talk::hurts`]).
     hurts: bool,
+    /// What its thought saw ([`Talk::seeing`]).
+    seeing: Option<&'a str>,
     /// Its rows of the day's record.
     telling: crate::record::Telling,
     /// Who it tells what was looked up, when it does: it may look again for them.
@@ -764,6 +771,7 @@ impl Mind {
         let talk = Talk {
             looked_up: None,
             hurts: None,
+            seeing: None,
             asked: None,
             id: crate::owed::ahead_of(begins),
             what: crate::looked::WHAT.to_owned(),
@@ -1309,6 +1317,7 @@ impl Mind {
             before_theirs,
             past,
             hurts: talk.hurts.is_some(),
+            seeing: talk.seeing.as_deref(),
             telling,
             again,
             ahead,
@@ -1438,6 +1447,7 @@ impl Mind {
             before_theirs,
             past,
             hurts,
+            seeing,
             mut telling,
             again,
             ahead,
@@ -1489,7 +1499,7 @@ impl Mind {
             // What somebody asked to be told is owed to them, whatever they still mean to answer.
             let remark = wish.filter(|_| asked.is_none());
             (
-                self.check_talk(world, wish),
+                self.check_talk(world, wish, seeing),
                 self.check_their_turn(remark, world),
             )
         } else {
