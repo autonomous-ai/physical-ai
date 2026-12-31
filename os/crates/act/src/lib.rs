@@ -1585,9 +1585,8 @@ impl Act {
             };
             let header = &message.header;
             let forgot_us = || world["happened"]["forgot_us"].as_u64();
-            for missed in (self.untaken).world(&header.boot, header.at_us, forgot_us) {
-                self.tell_the_world(&missed);
-            }
+            let missed = (self.untaken).world(&header.boot, header.at_us, forgot_us);
+            self.tell_the_world(missed);
             newest = Some(world);
         }
         newest
@@ -1601,14 +1600,13 @@ impl Act {
     }
 
     fn holds_for_the_world(&mut self, topic: &str, at_us: u64, body: Value) {
-        if let Some(missed) = self.untaken.said(topic, at_us, body) {
-            self.tell_the_world(&missed);
-        }
+        let missed = self.untaken.said(topic, at_us, body);
+        self.tell_the_world(missed);
     }
 
-    fn tell_the_world(&mut self, missed: &Missed) {
+    fn tell_the_world(&mut self, missed: impl IntoIterator<Item = Missed>) {
         let now_us = self.bus.now().monotonic_us;
-        if let Err(error) = self.missed.publish_json(now_us, missed) {
+        if let Err(error) = self.untaken.say(&mut self.missed, now_us, missed) {
             (self.note)(format!("{} not said: {error}", Missed::TOPIC));
         }
     }
