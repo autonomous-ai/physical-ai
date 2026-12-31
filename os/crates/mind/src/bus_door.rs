@@ -7,7 +7,9 @@ use crate::{DECISION_TOPIC, Decision, Decisions};
 use crate::{Senses, WORLD_TOPIC};
 use pai_bus::service::{Client, Writer};
 use pai_bus::{Bus, Publisher};
+use pai_ipc::world_parts::Me;
 use pai_local_time::LocalTime;
+use pai_msgs::WorldMe;
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::io;
@@ -92,6 +94,8 @@ pub struct BusSenses {
     judged: Arc<crate::held::Calls>,
     said: Arc<Mutex<SaidLately>>,
     care: Arc<Mutex<Care>>,
+    /// Who the lamp is, by the world (contract 0.593).
+    me: Option<Me>,
 }
 
 /// `skills/changed`, from its one writer, checked by the kernel on a lamp.
@@ -759,6 +763,13 @@ impl BusSenses {
         self
     }
 
+    /// With who the lamp is as `me` reads it, for as long as these are there.
+    #[must_use]
+    pub fn with_me(mut self, me: Option<Me>) -> Self {
+        self.me = me;
+        self
+    }
+
     /// Topics on `bus` (on a scene, the scene's clock), and asks on `asks` (the host's clock):
     /// a request stamped on another boot's clock is dropped by its server unseen.
     pub fn reading(bus: Bus, asks: Bus) -> Self {
@@ -808,6 +819,7 @@ impl BusSenses {
             library,
             judged,
             asks,
+            me: None,
         }
     }
 
@@ -953,6 +965,17 @@ impl BusSenses {
     }
 
     /// The value `topic` keeps, while it is in date.
+    /// One of the settings in `me` (contract 0.593). Where the world hasn't said it, as in the first moments after a start of either, its own
+    /// topic is read: else those words would be in another language.
+    fn set<T: serde::de::DeserializeOwned>(
+        &self,
+        of: fn(WorldMe) -> Option<T>,
+        topic: &str,
+    ) -> Option<T> {
+        let me = self.me.as_ref().and_then(Me::now);
+        me.and_then(of).or_else(|| self.kept(topic))
+    }
+
     fn kept<T: serde::de::DeserializeOwned>(&self, topic: &str) -> Option<T> {
         let message = self.bus.latest(topic).ok()??;
         (!message.expired).then(|| message.parse().ok())?
@@ -1448,7 +1471,7 @@ impl Senses for BusSenses {
     }
 
     fn place(&self) -> (Option<String>, String) {
-        let set: Option<pai_msgs::SetupLanguage> = self.kept(pai_msgs::SetupLanguage::TOPIC);
+        let set = self.set(|me| me.language, pai_msgs::SetupLanguage::TOPIC);
         let language = (set.and_then(|set| set.language)).unwrap_or_else(|| "en".to_owned());
         let region = pai_care::region_here(&language);
         (region, language)
@@ -1473,7 +1496,7 @@ impl Senses for BusSenses {
                 text.push_str(&self.held_quiet().unwrap_or_default());
             }
         }
-        if let Some(voice) = self.kept::<SetupVoice>(SetupVoice::TOPIC)
+        if let Some(voice) = self.set(|me| me.voice, SetupVoice::TOPIC)
             && voice.check().is_ok()
             && let Some(speed) = voice.speed
         {
@@ -1757,12 +1780,12 @@ impl Senses for BusSenses {
     }
 
     fn area(&self) -> Option<String> {
-        let set = self.kept::<pai_msgs::SetupPlace>(pai_msgs::SetupPlace::TOPIC);
+        let set = self.set(|me| me.place, pai_msgs::SetupPlace::TOPIC);
         set.filter(|set| set.check().is_ok())?.name
     }
 
     fn character(&self) -> Option<String> {
-        let set = self.kept::<pai_msgs::SetupCharacter>(pai_msgs::SetupCharacter::TOPIC);
+        let set = self.set(|me| me.character, pai_msgs::SetupCharacter::TOPIC);
         set?.told()
     }
 
@@ -1779,8 +1802,10 @@ impl Senses for BusSenses {
             status::SETTINGS => {
                 let mut told = status::settings(
                     self.kept(pai_msgs::SpeakerVolume::TOPIC).as_ref(),
-                    self.kept(pai_msgs::SetupLanguage::TOPIC).as_ref(),
-                    self.kept(pai_msgs::SetupVoice::TOPIC).as_ref(),
+                    self.set(|me| me.language, pai_msgs::SetupLanguage::TOPIC)
+                        .as_ref(),
+                    self.set(|me| me.voice, pai_msgs::SetupVoice::TOPIC)
+                        .as_ref(),
                     self.open(),
                     self.consents().as_ref(),
                 );
