@@ -859,7 +859,8 @@ A thought is told the last ten minutes whole and what was before them by its pag
 oldest entry lies twenty minutes back, a second call writes the page from those more than ten back, at least
 4 at once, and the newest 4 always stay. The same when the history passes 24,000 characters: then it takes all but the
 newest 4 entries, what happened in them included, starting from the previous summary. It's swapped in at a
-quiet moment, with no step running and no change waiting, and what it holds is then told by it alone. A failed
+quiet moment, with no step running and no change waiting, and what it holds is then told by it alone. **What the lamp said by itself stands beside it word for word,** a day of it
+(`Conversation::said`): told in few words, it would say the same again. Answers go on the page alone. A failed
 summary is asked again only once the history has grown by another entry. After that, the opening is followed by
 the page and the entries since.
 

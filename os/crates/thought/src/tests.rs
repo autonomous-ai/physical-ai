@@ -1457,6 +1457,16 @@ async fn the_last_ten_minutes_are_told_whole_and_what_was_before_them_by_its_pag
         let at_us = (1 + 3 * n) * MINUTE;
         let line = || Fresh {
             events: vec![format!("knock {n}")],
+            said: vec![crate::stream::Said {
+                answers: (n == 1).then(|| "line-1".into()),
+                at_us,
+                text: format!("remark {n}"),
+                cut: false,
+                heard: None,
+                ask: None,
+                own: n != 2,
+                due: false,
+            }],
             ..Fresh::default()
         };
         said.extend(stream.poll(at_us, &awake(), line()));
@@ -1479,6 +1489,17 @@ async fn the_last_ten_minutes_are_told_whole_and_what_was_before_them_by_its_pag
     let asked = model.asked();
     let page = asked.iter().find(|ask| !ask.system.starts_with("opening"));
     let page = &page.expect("a page was asked for").words;
+    // Of what it said there its own remarks stay word for word: no answer, and nothing that a skill had it say.
+    let system = stream.conversation().ask(&[], "now").messages[0]["content"].clone();
+    let (_, said) = system
+        .as_str()
+        .unwrap()
+        .split_once("He worked all morning.")
+        .unwrap();
+    assert_eq!(
+        said,
+        "\n\nWhat you said by yourself in that time, word for word, oldest first:\n- 09:32 on Tuesday: \"remark 0\"\n- 09:32 on Tuesday: \"remark 3\""
+    );
     assert!(
         page.contains("knock 3") && !page.contains("knock 4"),
         "{page}"

@@ -38,6 +38,7 @@ thought/stream.rs KEPT_UNTOLD	plumbing	the size of a list in memory, twice what 
 thought/stream.rs OTHERS_REST_US	signal	When others have stopped talking: they are thought about once, then, and not at each sentence. The ear's measure of a rest, near the same with 5 s or 20; whatever they do or say to the lamp begins a thought at once
 thought/stream.rs RADIO_ALONE_US	signal	When others have stopped talking beside a television or a radio that goes on: the minute after which `pai-world` calls a talk over, told from whom each line was said to. What comes of it the thought decides
 thought/stream.rs SAID_ROOM	plumbing	the prompt's size limit for the moments it chose to keep, in characters
+thought/stream.rs SAID_US	plumbing	how long a list in memory keeps what the lamp said by itself, beside the page of the day: a day; it decides nothing
 thought/stream.rs THOUGHT_TEMPERATURE	signal	how freely the model words a step: a setting of the model, counted at 0.3, 0.7 and 1.0 (#13080). It decides nothing; what it thinks and does stays the model's
 thought/stream.rs TOGETHER_US	plumbing	how long a face may be out of sight and still count among who is around, to tell another person from a head that turned: over ten minutes none came back in 140 recorded minutes (30 December, Reviewer 1); it chooses nothing, a real event still has to come
 thought/stream.rs WHOLE_US	signal	how far back a thought is told everything word for word: what is older is told by the page of the day, which the model writes; it decides nothing (the PM on #13392, 1 January)
