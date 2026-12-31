@@ -20462,6 +20462,40 @@ async fn an_older_line_does_not_wait_for_its_own_answer() {
     }
 }
 
+/// A tell whose answer nobody heard a word of still waits, and a line with no words that cuts in before that answer begins (a
+/// bare call or a tap: the bus hands the mind no wordless line the stream alone took) takes it along. Memory keeps the tell's
+/// words as what was heard, once, with the answer: the empty line is no row and wipes nothing (#13307: on the old voice such a
+/// line kept the exchange with nothing heard).
+#[tokio::test]
+async fn a_line_with_no_words_cutting_in_keeps_the_tells_words_in_memory() {
+    let turns = vec![Turn::says(&["Noted, the blue folder."])];
+    let (mind, model, _, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+    let tell = said_ago("l-1", "My keys are in the blue folder.", 3);
+    mind.waiting
+        .lock()
+        .unwrap()
+        .push(aloud::Waiting::unheard(tell));
+    let cut_in = Line {
+        why: Some(pai_msgs::CalledWhy::Name),
+        start_us: crate::clock::now_us(),
+        ..line("l-2", "")
+    };
+    mind.hear_aloud(cut_in).await.expect("answered");
+    assert_eq!(model.asked().len(), 1);
+    assert!(
+        model.asked()[0].words.contains("blue folder"),
+        "{:?}",
+        model.asked()[0].words
+    );
+    journalled(&stage, 1).await;
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    let rows = stage.journalled.lock().unwrap().clone();
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert_eq!(rows[0]["heard"], "My keys are in the blue folder.");
+    assert_eq!(rows[0]["said"], "Noted, the blue folder.");
+    assert!(!mind.waits("l-1") && !mind.waits("l-2"));
+}
+
 /// Somebody called with a question, and before a word of its answer is heard somebody says something else to the lamp. Only one
 /// more of theirs takes the answer along. Another's is answered behind it, and so is one of which nobody can tell whose it is
 /// (27 Dec, #13006: three such lines, and whoever had called heard nothing for 13 s).
