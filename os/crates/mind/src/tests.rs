@@ -5193,6 +5193,7 @@ async fn its_own_remark_is_worded_knowing_the_story_it_is_still_telling() {
             asked: None,
             looked_up: None,
             hurts: None,
+            seeing: None,
             id: id.into(),
             what: "tell him a story".into(),
             answers: None,
@@ -5251,6 +5252,7 @@ async fn a_remark_that_waited_is_told_what_was_said_though_the_page_still_has_th
             asked: None,
             looked_up: None,
             hurts: None,
+            seeing: None,
             id: "s-1-1".into(),
             what: "tell him a story".into(),
             answers: None,
@@ -5304,6 +5306,7 @@ async fn what_the_thinking_may_not_keep_the_talk_does_not_either() {
             asked: None,
             looked_up: None,
             hurts: None,
+            seeing: None,
             id: "s-1-1".into(),
             what: "say you are here".into(),
             answers: None,
@@ -5429,6 +5432,7 @@ async fn a_row_knows_no_more_of_a_forget_than_all_it_was_told_from() {
                     asked: None,
                     looked_up: None,
                     hurts: None,
+                    seeing: None,
                     id: "s-1-1".into(),
                     what: "say you are here".into(),
                     answers: None,
@@ -19370,6 +19374,7 @@ async fn the_streams_talk_is_worded_in_one_call_with_its_awareness_and_said() {
         asked: None,
         looked_up: None,
         hurts: None,
+        seeing: None,
         id: "s-7-1".into(),
         what: "tell him the package came".into(),
         answers: None,
@@ -19542,6 +19547,7 @@ async fn a_talk_that_answers_a_line_reads_its_words_and_names_the_line() {
         asked: None,
         looked_up: None,
         hurts: None,
+        seeing: None,
         id: "s-9-2".into(),
         what: "tell her where the keys are".into(),
         answers: Some(moment::Answers {
@@ -19693,6 +19699,7 @@ async fn an_answer_with_no_turn_of_the_voices_gives_the_line_with_a_place_to_tur
             asked: None,
             looked_up: None,
             hurts: None,
+            seeing: None,
             id: format!("s-7-{}", answers.is_some()),
             what: "say something".into(),
             answers: answers.map(|line| moment::Answers {
@@ -25384,6 +25391,7 @@ async fn a_talk_answering_a_line_the_talker_heard_is_not_said_again() {
         asked: None,
         looked_up: None,
         hurts: None,
+        seeing: None,
         id: "t-1.2-0".into(),
         what: "tell him the time".into(),
         answers: Some(moment::Answers {
@@ -25473,6 +25481,7 @@ async fn its_own_words_know_what_they_said_last() {
             asked: None,
             looked_up: None,
             hurts: None,
+            seeing: None,
             id: "t-1.2-0".into(),
             what: "say hello to Ana".into(),
             answers: answers.then(|| moment::Answers {
@@ -25506,6 +25515,7 @@ async fn a_talk_answers_a_line_the_talker_was_left_silent_on() {
         asked: None,
         looked_up: None,
         hurts: None,
+        seeing: None,
         task: None,
         withheld: None,
         forgot_us: None,
@@ -25544,6 +25554,7 @@ async fn a_talk_answers_a_line_the_talker_was_left_silent_on() {
             asked: None,
             looked_up: None,
             hurts: None,
+            seeing: None,
             id: "t-1.2-1".into(),
             ..talk()
         };
@@ -30362,7 +30373,11 @@ async fn a_new_line_invalidates_the_early_answer_about_their_talk() {
         }]}})
     };
     let now = crate::clock::now_us();
-    let checking = mind.check_talk(Some(&heard(now - 1)), Some("suggest something"));
+    let checking = mind.check_talk(
+        Some(&heard(now - 1)),
+        Some("suggest something"),
+        Some("a man looks for something to do"),
+    );
     assert_eq!(model.asked().len(), 2);
     *room.world.lock().unwrap() = Some(heard(now));
     let until = std::time::Instant::now() + Duration::from_secs(1);
@@ -30370,6 +30385,80 @@ async fn a_new_line_invalidates_the_early_answer_about_their_talk() {
     assert_eq!(why, Some(moment::quiet::OTHERS_TALK));
     assert_eq!(model.asked().len(), 4);
     assert!(model.asked()[3].words.contains("Here is an idea."));
+    // What its thought saw is told anew with the words, and never where it is asked whether their talk goes on.
+    let told = |n: usize| {
+        model.asked()[n]
+            .words
+            .contains("a man looks for something to do")
+    };
+    assert_eq!([0, 1, 2, 3].map(told), [false, true, false, true]);
+}
+
+/// A man lies on a kitchen floor in a film while others talk: "ask if he is okay" was kept back as others were talking (31 December). Only what its
+/// thought saw says that it can't wait. That is told to this one question, and stands in no other ask.
+#[tokio::test]
+async fn whether_a_wish_can_wait_is_asked_with_what_its_thought_saw() {
+    struct BySight(std::sync::Mutex<Vec<(bool, bool)>>);
+    impl model::Model for BySight {
+        fn ask(&self, ask: model::Ask) -> mpsc::Receiver<model::Piece> {
+            let all: String = ask.messages.iter().map(|one| one.to_string()).collect();
+            let system = ask.messages[0]["content"].as_str().unwrap_or_default();
+            let is = |question: &str| system == question.trim_end();
+            let (wait, saw) = (
+                is(include_str!("guest-wait.md")),
+                all.contains("on the kitchen floor"),
+            );
+            self.0.lock().unwrap().push((wait, saw));
+            let answer = if ask.what == "a moment's words" {
+                "Are you okay over there?"
+            } else if is(include_str!("guest.md")) || wait && saw {
+                "yes"
+            } else {
+                "no"
+            };
+            let (tx, rx) = mpsc::channel(2);
+            for piece in [model::Piece::Text(answer.into()), model::Piece::Done] {
+                let _ = tx.try_send(piece);
+            }
+            rx
+        }
+    }
+    for (seeing, quiet) in [
+        (None, Some(moment::quiet::OTHERS_TALK)),
+        (Some("a man is lying  on the kitchen floor"), None),
+    ] {
+        let room = Arc::new(Room::default());
+        let stage = Arc::new(Stage {
+            says_end: Some(Went::Did),
+            ..Stage::default()
+        });
+        let model = Arc::new(BySight(Default::default()));
+        let mind = Mind::new(
+            model.clone(),
+            room.clone(),
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        let at = crate::clock::now_us();
+        *room.world.lock().unwrap() = Some(json!({"happened": {"n": 7, "entries": [{
+            "kind": "heard", "n": 7, "at_us": at, "since_us": at, "ref": "h-1.2-3", "to_the_lamp": false,
+            "heard": {"words": "Did you call the bank?", "faced": false, "called": {"open": false}}
+        }]}}));
+        let mut talk = json!({"id": "s-7-1", "what": "ask if he is okay", "args": {}});
+        if let Some(seeing) = seeing {
+            talk["args"][pai_msgs::MindTalk::SEEING] = json!(seeing);
+        }
+        let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
+        let by = std::time::Instant::now() + Duration::from_secs(2);
+        let decision = mind.talk_by(talk, by, |_| {}).await;
+        assert_eq!(decision.quiet.as_deref(), quiet, "{seeing:?}");
+        let asked = model.0.lock().unwrap().clone();
+        assert!(asked.iter().any(|(wait, _)| *wait), "{seeing:?}");
+        let told = asked
+            .iter()
+            .all(|(wait, saw)| *saw == (*wait && seeing.is_some()));
+        assert!(told, "{seeing:?}: {asked:?}");
+    }
 }
 
 /// Beside somebody in need (contract 0.339) its own words are said when they are of a danger and tell nothing of
