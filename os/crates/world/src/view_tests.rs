@@ -5419,6 +5419,99 @@ fn a_breath_held_unknown_keeps_since_when_it_is_stuffy() {
     assert_eq!(played(AIR_HELD_US / (5 * S) + 2), (None, None));
 }
 
+/// Whether all of it works, in one word, and since when the last part hasn't: a second one that fails is later than the first, one that only works badly is none,
+/// and one that is well again leaves the other as it was. It goes on through a new start, and is unknown where nobody heard it begin.
+#[test]
+fn whether_a_part_has_failed_is_one_word_and_since_when_the_last_did() {
+    use pai_msgs::SelfCondition::{Failed, Well};
+    let feed = |run: &mut Replay, s: u64, parts: &[(&str, &str)], missing: &[&str]| {
+        let item = |(name, level): &(&str, &str)| json!({"name": name, "level": level, "message": "", "age_ms": 0});
+        let items: Vec<Value> = parts.iter().map(item).collect();
+        let level = parts.first().map_or("ok", |(_, level)| *level);
+        let said = json!({"level": level, "message": "", "items": items, "missing": missing});
+        run.feed(Input::Health, "health", T0 + s * S, said);
+        let view = run.world.view(T0 + s * S, false);
+        let me = view.lamp.clone().unwrap();
+        let since = me.failed_since_us.map(|since| (since - T0) / S);
+        ((me.condition, since), view)
+    };
+    let mut run = Replay::new();
+    let nobody_said = run.world.view(T0, false).lamp.clone().unwrap();
+    assert_eq!(nobody_said.condition, None);
+    let (eyes, body) = (("eyes", "error"), ("body", "stale"));
+    for (s, parts, missing, told) in [
+        // It was so before anybody heard of it.
+        (0, vec![eyes], vec![], (Failed, None)),
+        (5, vec![("eyes", "ok")], vec![], (Well, None)),
+        (10, vec![("eyes", "warn")], vec![], (Well, None)),
+        // It worked badly for a while, and now it doesn't work.
+        (15, vec![eyes], vec![], (Failed, Some(15))),
+        (20, vec![eyes], vec![], (Failed, Some(15))),
+        (25, vec![body, eyes], vec![], (Failed, Some(25))),
+        (30, vec![eyes], vec![], (Failed, Some(15))),
+        // It may only be starting.
+        (32, vec![eyes], vec!["learn"], (Failed, Some(15))),
+        (
+            35,
+            vec![eyes, ("learn", "stale")],
+            vec![],
+            (Failed, Some(35)),
+        ),
+        // `pai-health` began anew: nobody has told that they are well again.
+        (37, vec![], vec!["eyes", "learn"], (Failed, Some(35))),
+    ] {
+        let ((condition, since), _) = feed(&mut run, s, &parts, &missing);
+        assert_eq!((condition.unwrap(), since), told, "{s}");
+    }
+    let (_, left) = feed(&mut run, 40, &[eyes, ("learn", "stale")], &["tasks"]);
+    let mut anew = Replay::new();
+    anew.world.takes_up(left, None, T0 + 42 * S);
+    assert_eq!(
+        feed(&mut anew, 45, &[eyes, ("learn", "stale")], &["tasks"]).0,
+        (Some(Failed), Some(35))
+    );
+    assert_eq!(
+        feed(&mut anew, 50, &[body, eyes], &["tasks"]).0,
+        (Some(Failed), Some(50)),
+        "one that fails after it is another"
+    );
+    assert_eq!(
+        feed(&mut anew, 53, &[("eyes", "ok")], &["tasks"]).0,
+        (None, None),
+        "none has failed, and of one nobody knows yet"
+    );
+    let silent = anew.world.view(T0 + 70 * S, false).lamp.clone().unwrap();
+    assert_eq!((silent.condition, silent.failed_since_us), (None, None));
+}
+
+/// Whom its light burns for: nobody only while nobody is at the lamp, and no word of it while it is off, a skill's, or nobody says who is there.
+#[test]
+fn whom_the_light_burns_for_is_told_while_it_is_its_own() {
+    use pai_msgs::LightFor::{Nobody, Somebody};
+    let warm = |on: bool| json!({"on": on, "colour": "warm", "level": 2});
+    let own = |on: bool| json!({"person": warm(on), "person_at_ms": 1_899_999_940_000_u64});
+    let at = T0 + 100 * S;
+    let skills = json!({"person": warm(true), "person_at_ms": 1_899_999_940_000_u64, "taken_at_us": at,
+        "request": {"claim": {"source": "skill:light-out", "priority": "skill", "clock_id": "boot", "until_us": at + 10 * S},
+            "light": warm(true)}});
+    for (show, someone, told) in [
+        (own(true), None, None),
+        (own(true), Some(true), Some(Somebody)),
+        (own(true), Some(false), Some(Nobody)),
+        (own(false), Some(false), None),
+        (skills, Some(false), None),
+    ] {
+        let mut run = Replay::new();
+        if let Some(someone) = someone {
+            run.presence(at, someone, if someone { 0 } else { 900 });
+        }
+        run.feed(Input::LightShow, "light", at, show.clone());
+        let me = run.world.view(at, false).lamp.clone().unwrap();
+        assert!(me.light.is_some());
+        assert_eq!(me.light_for, told, "{show} {someone:?}");
+    }
+}
+
 /// Since when it is dusty: from its first dusty reading, however stuffy it is beside that, through readings without one and a new start; over with the first that
 /// isn't; and unknown where nobody heard it begin.
 #[test]

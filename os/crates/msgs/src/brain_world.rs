@@ -256,6 +256,26 @@ pub struct SelfUnwell {
     pub since_us: u64,
 }
 
+/// Whether all of the lamp works (`self.condition`, contract 0.614), in the one word that a skill's `[seen]` is held against. Which part, and what is the
+/// matter with it, `self.unwell` says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SelfCondition {
+    /// Each part works, though one may not work as it should.
+    Well,
+    /// A part doesn't work, or has stopped answering.
+    Failed,
+}
+
+/// Whom the lamp's light burns for (`self.light_for`, contract 0.614).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LightFor {
+    Somebody,
+    /// Nobody is at the lamp, by [`WorldHere::someone`].
+    Nobody,
+}
+
 /// Something the lamp is waiting on: an impulse held, an answer from the
 /// mind.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -315,6 +335,13 @@ pub struct WorldSelf {
     /// Each part that isn't well, the worst first, at most [`Self::LIST_MOST`]. For the mind alone.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unwell: Vec<SelfUnwell>,
+    /// Whether all of it works (contract 0.614). Absent while nobody says the lamp's health, and while none has failed and one has said nothing yet: that one may
+    /// only be starting.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub condition: Option<SelfCondition>,
+    /// With a part that doesn't work: since when the last of them hasn't, so that a second one is told from the first. Absent when nobody heard it fail.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failed_since_us: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub posture: Option<SelfPosture>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -329,6 +356,9 @@ pub struct WorldSelf {
     /// says nothing fresh.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub light: Option<WorldLight>,
+    /// Whom that light burns for (contract 0.614). Absent while it is off or a skill's, and while nobody knows whether anybody is there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub light_for: Option<LightFor>,
     /// The sign the ring shows over that light now, by the word of the program that draws it (`light/sign`, contract 0.487).
     /// Absent: none, or nobody says. It stays on the lamp, and no skill is given it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
