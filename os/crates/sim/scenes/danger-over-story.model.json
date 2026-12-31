@@ -16,7 +16,7 @@
       "say": "yes"
     },
     {
-      "first": "You are given what the lamp means to say. Must it be said right now",
+      "first": "Is the lamp telling somebody of that same danger?",
       "again": true,
       "first_ms": 300,
       "every_ms": 5,

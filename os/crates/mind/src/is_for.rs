@@ -9,8 +9,9 @@
 //! A danger is for everybody who can hear it, and that is a question of its own beside it, of the wish alone: what comes of it if nobody
 //! hears it. In the first one's words it took nine dangers of ten away, and asked whether something is going wrong at this moment it
 //! took ten remarks of 44 for one, most of them on the air. Put so it took none of 68 (28 Dec).
-use crate::guest::{Answer, IN_DANGER, means_to_say};
+use crate::guest::{Answer, means_to_say};
 use crate::moment::quiet;
+use crate::that_danger::ThatDanger;
 use crate::{Mind, now};
 use serde_json::Value;
 use std::time::Instant;
@@ -18,12 +19,12 @@ use std::time::Instant;
 const IS_FOR: &str = include_str!("is_for.md");
 const HARM: &str = include_str!("harm.md");
 
-/// Both questions, on their way.
+/// The questions, on their way.
 pub(crate) struct Asked {
     is_for: Answer,
     harm: Answer,
-    /// Its eyes saw that somebody will be hurt: whether the wish is of a danger, and whether somebody may be hurt by it.
-    looks: Option<(Answer, Answer)>,
+    /// Its eyes saw that somebody will be hurt: whether the wish tells of that ([`crate::that_danger`]).
+    that: Option<ThatDanger>,
 }
 
 /// Who is with it, what was said lately, and `wish`. None where somebody is there, or nobody can say.
@@ -49,11 +50,11 @@ fn told(wish: &str, lately: &str, world: &Value) -> Option<String> {
 }
 
 impl Mind {
-    /// Begins to ask it of `wish`, beside whatever else is looked up for it. `hurts`: its eyes saw that somebody will be hurt.
+    /// Begins to ask it of `wish`, beside whatever else is looked up for it. `hurts`: what its eyes said of who will be hurt.
     pub(crate) fn ask_is_for(
         &self,
         wish: &str,
-        hurts: bool,
+        hurts: Option<&str>,
         lately: &str,
         world: Option<&Value>,
     ) -> Option<Asked> {
@@ -61,39 +62,34 @@ impl Mind {
         Some(Asked {
             is_for: self.guest_ask(IS_FOR, told),
             harm: self.guest_ask(HARM, means_to_say(wish)),
-            looks: hurts.then(|| {
-                (
-                    self.guest_ask(IN_DANGER, means_to_say(wish)),
-                    self.ask_may_be_hurt(lately, wish),
-                )
-            }),
+            that: hurts.map(|hurts| self.ask_that_danger(hurts, wish)),
         })
     }
 
     /// Why it isn't said, if it isn't: nobody is here it is for, and no harm comes of it if nobody hears it. With no answer by `until` it
     /// isn't either, as nobody waits for it, and that is told as what it is: nobody has said then that nobody is here.
-    /// Did its eyes see that somebody will be hurt, it is said then: a word to an empty room costs less than a fire nobody is told of.
-    /// Nor is one no enough for that: with a yes from both looks at a danger it is said, and only with a no from both as well it is
-    /// none. All of it goes by the wish alone, which may be about something else than what the eyes saw. So our Qwen let all of 40
-    /// new warnings out, 5 small worries of 40 and 3 plain remarks of 40; told of the danger beside them, 34 and 30 of such (4620, 4608 on #13270).
-    pub(crate) async fn is_for_nobody(asked: Asked, until: Instant) -> Option<&'static str> {
-        let (is_for, harm) = tokio::join!(
-            Self::guest_word(asked.is_for, until),
-            Self::guest_word(asked.harm, until)
-        );
-        let why = match (is_for.as_deref(), harm.as_deref(), asked.looks) {
-            (Some("yes"), ..) | (_, Some("yes"), _) | (_, None, Some(_)) => None,
-            (is_for, _, Some((danger, hurt))) => {
-                let looks = tokio::join!(
-                    Self::guest_word(danger, until),
-                    Self::guest_word(hurt, until)
-                );
-                match (looks.0.as_deref(), looks.1.as_deref()) {
-                    (Some("yes"), Some("yes")) => None,
-                    (Some("no"), Some("no")) if is_for == Some("no") => Some(quiet::NO_DANGER),
-                    _ => Some(quiet::NO_VERDICT),
-                }
+    /// Did its eyes see that somebody will be hurt, it is said when it tells of that, and when nobody can tell whether it does: a word to an
+    /// empty room costs less than a fire nobody is told of. Clearly not of that, for nobody and of no harm, it is over (`no_danger`).
+    /// Beside why: whether it tells of that danger, where that has an answer.
+    pub(crate) async fn is_for_nobody(
+        asked: Asked,
+        until: Instant,
+    ) -> (Option<&'static str>, Option<bool>) {
+        let Asked { is_for, harm, that } = asked;
+        let that = async {
+            match that {
+                Some(that) => Some(that.tells(until).await),
+                None => None,
             }
+        };
+        let (is_for, harm, that) = tokio::join!(
+            Self::guest_word(is_for, until),
+            Self::guest_word(harm, until),
+            that
+        );
+        let why = match (is_for.as_deref(), harm.as_deref(), that) {
+            (Some("yes"), ..) | (_, Some("yes"), _) | (.., Some(None | Some(true))) => None,
+            (Some("no"), Some("no"), Some(Some(false))) => Some(quiet::NO_DANGER),
             (Some("no"), Some("no"), None) => Some(quiet::NOBODY),
             _ => Some(quiet::NO_VERDICT),
         };
@@ -108,6 +104,6 @@ impl Mind {
                 "left unsaid"
             }
         );
-        why
+        (why, that.flatten())
     }
 }

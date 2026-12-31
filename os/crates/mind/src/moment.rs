@@ -17,6 +17,7 @@ use crate::marks::{self, Marked};
 use crate::model::{Ask, Call, Piece};
 use crate::owed::{Drafted, HeldBack, Wording as Owed};
 use crate::remembered::alone_in_view;
+use crate::that_danger::{ThatDanger, gives_way};
 use crate::{Decision, Mind, Sayer, new_id, person_with};
 use pai_bus::Bus;
 use pai_bus::service::{Request, Server, Writer};
@@ -101,8 +102,8 @@ pub mod quiet {
     /// Its own words, and none of a danger, while somebody is in need. As `pai-act` says of any hold: why stays
     /// on the lamp.
     pub const HELD: &str = "held";
-    /// Its eyes saw that somebody will be hurt, and what it would say of its own is of no danger: two questions said so, each clearly
-    /// (contract 0.578). Without both it is told as whatever else kept it, and is still open.
+    /// Its eyes saw that somebody will be hurt, and what it would say of its own clearly doesn't tell of that (contract 0.578), nor may it be
+    /// said for anything else. Without an answer it is told as whatever kept it, and is still open.
     pub const NO_DANGER: &str = "no_danger";
     /// It would have brought up once more what they left open ([`crate::asked_before`]).
     pub const ASKED_BEFORE: &str = "asked_before";
@@ -160,6 +161,13 @@ pub struct Talk {
     pub seeing: Option<Seen>,
     /// What was asked of the lamp to be done once, as this does it ([`pai_msgs::MindTalk::ASKED`]).
     pub asked: Option<TakeBack>,
+}
+
+/// What its eyes said, tidied: a line for each danger, as it came, and none that is empty.
+fn a_line_each(hurts: &str) -> String {
+    let tidy = |line: &str| line.split_whitespace().collect::<Vec<_>>().join(" ");
+    let lines = hurts.lines().map(tidy).filter(|line| !line.is_empty());
+    lines.collect::<Vec<_>>().join("\n")
 }
 
 impl Talk {
@@ -480,7 +488,10 @@ impl Mind {
             looked_up: (talk.args.get(pai_msgs::MindTalk::LOOKED_UP))
                 .and_then(Value::as_str)
                 .map(str::to_owned),
-            hurts: told(pai_msgs::MindTalk::HURTS),
+            hurts: (talk.args.get(pai_msgs::MindTalk::HURTS))
+                .and_then(Value::as_str)
+                .map(a_line_each)
+                .filter(|hurts| !hurts.is_empty()),
             seeing: told(pai_msgs::MindTalk::SEEING).map(|what| Seen {
                 what,
                 knew_us: talk.forgot_us.unwrap_or_else(|| self.senses.forgot_us()),
@@ -707,10 +718,12 @@ struct Wording<'a> {
     before_theirs: bool,
     /// What held it but for the danger its wish tells of ([`quiet`]): it holds words that are of none.
     past: Option<&'static str>,
-    /// Its eyes saw that somebody will be hurt ([`Talk::hurts`]).
-    hurts: bool,
+    /// What its eyes said of who will be hurt ([`Talk::hurts`]).
+    hurts: Option<&'a str>,
     /// What its thought saw ([`Talk::seeing`]).
     seeing: Option<&'a Seen>,
+    /// Said as it stands where the wording brings no warning. None beside somebody in need, whose words it may have in it.
+    its_own: Option<ItsOwn>,
     /// Its rows of the day's record.
     telling: crate::record::Telling,
     /// Who it tells what was looked up, when it does: it may look again for them.
@@ -724,6 +737,13 @@ struct Wording<'a> {
     asked: Option<TakeBack>,
     /// The looked-up answer's own care (0.339): a mark of its own words never names an act of it.
     care: bool,
+}
+
+/// A warning as the thinking wrote it, and whether it tells of the danger its eyes saw ([`crate::that_danger`]): none where a door has had
+/// its yes already.
+struct ItsOwn {
+    words: String,
+    asked: Option<ThatDanger>,
 }
 
 /// Whether it is the quiet night that the lamp's owner set (`world/state`'s `quiet_hours`).
@@ -993,8 +1013,8 @@ impl Mind {
             Some(line) => !due && self.is_the_talks(line, by).await,
             None => false,
         };
-        if the_talks && hurts.is_some() {
-            let tells = self.tells_of_a_danger(&talk.what, until).await;
+        if the_talks && let Some(hurts) = hurts {
+            let tells = self.is_that_danger(hurts, &talk.what, until).await;
             past = tells.unwrap_or(true).then_some(quiet::THE_TALKS);
             danger = Some(tells);
         }
@@ -1007,12 +1027,9 @@ impl Mind {
                     taken: vec![talk.id.clone()],
                     ..Taken::default()
                 };
-                let mut why = quiet::THE_TALKS;
-                if danger == Some(Some(false)) {
-                    let until = by.checked_sub(MARGIN).unwrap_or(by);
-                    why = self.unless_no_danger(why, "", &talk.what, until).await;
-                }
-                return self.quiet(&mut reply, kept, decide(false, Some(why))).await;
+                // Also after a clear no: they may be of another danger, which the thinking still has then.
+                let why = Some(quiet::THE_TALKS);
+                return self.quiet(&mut reply, kept, decide(false, why)).await;
             }
             // From here on it is the answer to that line: whose it is, what they said, and what was said since.
             talk.answers = Some(Answers {
@@ -1030,11 +1047,15 @@ impl Mind {
         // "How is your daughter's fever?" is a danger too by its words, and 4 of 40 such small worries would have come into any
         // call (print 4620; Reviewer 5 and the PM on #13270, 31 Dec).
         let mut warns = false;
-        if busy.is_some() && talk.answers.is_none() && hurts.is_some() {
+        if busy.is_some()
+            && talk.answers.is_none()
+            && let Some(hurts) = hurts
+        {
             let tells = match danger {
                 Some(tells) => tells,
-                None => self.tells_of_a_danger(&talk.what, until).await,
+                None => self.is_that_danger(hurts, &talk.what, until).await,
             };
+            danger = tells.map(Some).or(danger);
             // Over its own answer only a clear yes: a wrong one breaks into the story they asked for.
             warns = tells.unwrap_or(busy == Some(quiet::ON_A_CALL));
         }
@@ -1112,13 +1133,9 @@ impl Mind {
                 &[],
                 false,
             );
-            if chosen {
-                let _ = whom.set(self.ask_is_for(
-                    &talk.what,
-                    talk.hurts.is_some(),
-                    &lately,
-                    world.as_ref(),
-                ));
+            // Known to be that danger, it is for everybody who can hear it.
+            if chosen && danger != Some(Some(true)) {
+                let _ = whom.set(self.ask_is_for(&talk.what, hurts, &lately, world.as_ref()));
             }
             // Never give the account of a sign-in to another question. What somebody asked to be told once is theirs: that
             // the lamp said it would remind them is no remark they left open.
@@ -1177,9 +1194,10 @@ impl Mind {
                 .await;
         }
         if let Some(asked) = whom.into_inner().flatten() {
-            if let Some(why) =
-                Self::is_for_nobody(asked, by.checked_sub(TO_WORD_IT).unwrap_or(by)).await
-            {
+            let until = by.checked_sub(TO_WORD_IT).unwrap_or(by);
+            let (why, tells) = Self::is_for_nobody(asked, until).await;
+            danger = tells.map(Some).or(danger);
+            if let Some(why) = why {
                 // Taken: the stream is told why, and isn't asked for it again.
                 let kept = Taken {
                     taken: vec![talk.id.clone()],
@@ -1335,6 +1353,14 @@ impl Mind {
         let theirs = crate::lately::has_theirs(&own, &here, world.as_ref(), forgot_us);
         let spoken = spoken_in(theirs, set.as_deref().unwrap_or("en"));
         let ring = matches!(owed, Some(Owed::Plain(_)));
+        // Whoever words it may refuse, answer too late or make a remark of it, and she isn't to go unwarned for that (print 4619 on #13270, 31 December).
+        // What a door has asked of the wish isn't asked once more: without its yes there, it is no warning here either.
+        let its_own = (hurts.filter(|_| danger.is_none_or(|tells| tells == Some(true))))
+            .filter(|_| known && !self.somebody_in_need())
+            .map(|hurts| ItsOwn {
+                words: talk.what.clone(),
+                asked: (danger.is_none()).then(|| self.ask_that_danger(hurts, &talk.what)),
+            });
         let wording = Wording {
             world: world.as_ref(),
             id: &id,
@@ -1388,8 +1414,9 @@ impl Mind {
             lately,
             before_theirs,
             past,
-            hurts: talk.hurts.is_some(),
+            hurts,
             seeing: talk.seeing.as_ref(),
+            its_own,
             telling,
             again,
             ahead,
@@ -1489,6 +1516,14 @@ impl Mind {
         taken
     }
 
+    /// By a clear yes. With a no, or no answer by `until`, it isn't said as it stands.
+    async fn is_a_warning_itself(asked: Option<ThatDanger>, until: Instant) -> bool {
+        match asked {
+            Some(asked) => asked.tells(until).await == Some(true),
+            None => true,
+        }
+    }
+
     /// What a moment or a talk has to say, worded in one call and said: whole in one ask when the
     /// rest is written within [`WHOLE_WITHIN`] of the first words, else those by the deadline or
     /// nothing and the rest once written, unless a person's line or a newer moment came meanwhile.
@@ -1520,6 +1555,7 @@ impl Mind {
             past,
             hurts,
             seeing,
+            its_own,
             mut telling,
             again,
             ahead,
@@ -1595,7 +1631,12 @@ impl Mind {
         // The first words: one clause, before the deadline, with the marks before it. Any more the
         // same piece completed are kept for after it. Only marks, and no words: its choice too.
         let mut first = String::new();
-        let left = deadline.saturating_duration_since(Instant::now());
+        // Its own warning needs a moment to be weighed and taken once these haven't come.
+        let first_by = match its_own {
+            Some(_) => deadline.checked_sub(MARGIN).unwrap_or(deadline),
+            None => deadline,
+        };
+        let left = first_by.saturating_duration_since(Instant::now());
         let words = async {
             if ahead {
                 return None;
@@ -1635,8 +1676,17 @@ impl Mind {
             });
             words.await.ok()
         };
+        // Why no words came. Not told yet where the thinking's own may be said.
+        let mut no_words = None;
         let (mut first, mut rest, done) = match words.await {
             Some(Ok(first)) => first,
+            words @ (Some(Err(_)) | None) if its_own.is_some() => {
+                no_words = Some(match words {
+                    Some(Err(why)) => why,
+                    _ => quiet::LATE,
+                });
+                (String::new(), Vec::new(), true)
+            }
             Some(Err(why)) => {
                 let decision = decide(false, Some(why));
                 return self.quiet(reply, nothing, decision).await;
@@ -1688,7 +1738,7 @@ impl Mind {
         };
         let written = tokio::time::timeout(soon, written).await;
         // `ended`: no more comes, though the model may have failed. `whole`: it finished.
-        let (ended, mut whole) = (written.is_ok(), written == Ok(true));
+        let (mut ended, mut whole) = (written.is_ok(), written == Ok(true));
         if ended {
             first.push_str(&rest.join(" "));
             rest.clear();
@@ -1733,6 +1783,8 @@ impl Mind {
         let mut danger = false;
         // Somebody may be hurt, and it is no danger: a remark, that is said all the same, unless they have spoken since.
         let mut worry = false;
+        // Its eyes saw a danger, and its words clearly tell of something else.
+        let mut of_another = false;
         // What is known of others' talk, for a warning that shows later.
         let mut beside = Guest::default();
         let unfit = if to != SaidFor::Own {
@@ -1750,37 +1802,34 @@ impl Mind {
             danger = fits.is_ok();
             match fits {
                 Ok(()) => None,
-                Err(NoDanger(true)) if hurts => Some(
-                    self.unless_no_danger(quiet::HELD, &lately, &own_words, until)
-                        .await,
-                ),
+                Err(NoDanger(true)) if hurts.is_some() => Some(quiet::NO_DANGER),
                 Err(_) => Some(quiet::HELD),
             }
         } else if own_words.is_empty() {
             None
         } else if night {
             let until = deadline.checked_sub(MARGIN).unwrap_or(deadline);
-            danger = ended && self.may_be_a_warning(&own_words, until).await;
+            danger = ended && self.may_be_a_warning(&own_words, hurts, until).await;
             match danger {
                 true => None,
-                false if ended && hurts => Some(
-                    self.unless_no_danger(quiet::HELD, &lately, &own_words, until)
-                        .await,
-                ),
+                false if ended && hurts.is_some() => Some(quiet::NO_DANGER),
                 false => Some(quiet::HELD),
             }
         } else {
             // A known warning goes out even if the question about the room
             // is still unanswered by then. A missing answer is never a warning.
             let until = deadline.checked_sub(MARGIN).unwrap_or(deadline);
-            // Its eyes saw a danger: beside the others it is asked of the words too, and what keeps silent leaves the voice its margin.
-            let saw = hurts && past.is_none();
-            let last = if saw { until } else { deadline };
-            let mut seen = None;
-            let look = async {
-                if saw {
-                    seen = Some(self.may_be_hurt(&lately, &own_words, until).await);
+            // Its eyes saw a danger: beside the others it is asked whether the words tell of it, and what keeps silent leaves the voice its margin.
+            let last = if hurts.is_some() { until } else { deadline };
+            let mut that = std::pin::pin!(async {
+                match hurts {
+                    Some(hurts) => self.is_that_danger(hurts, &own_words, until).await,
+                    None => Some(false),
                 }
+            });
+            let mut tells = None;
+            let look = async {
+                tells = Some(that.as_mut().await);
                 Ok(())
             };
             let mut guest = std::pin::pin!(self.guest(&own_words, last, checking, seeing));
@@ -1793,28 +1842,38 @@ impl Mind {
             };
             match tokio::try_join!(left_open, asked, turn, look) {
                 Err(Warning) => {
-                    let until = deadline.checked_sub(MARGIN).unwrap_or(deadline);
-                    let guest = async {
-                        match known {
-                            Some(guest) => guest,
-                            None => guest.await,
-                        }
+                    let tells = match tells {
+                        Some(tells) => tells,
+                        None => that.await,
                     };
-                    match tokio::time::timeout_at(until.into(), guest).await {
-                        // No danger is a remark like any other, and what is known of others' talk counts for it: "Who is that?" had come in
-                        // by this door three times in an afternoon, at a breath of people who were talking (28 Dec, #13122).
-                        Ok(guest) => {
-                            let quiet = guest.quiet;
-                            let guest = std::future::ready(guest);
-                            danger = self
-                                .talks_over(guest, wish, &lately, &own_words, until)
-                                .await;
-                            worry = !danger;
-                            quiet.filter(|_| worry)
-                        }
-                        Err(_) => {
-                            danger = true;
-                            None
+                    of_another = hurts.is_some() && tells == Some(false);
+                    if tells != Some(false) {
+                        // The one its eyes saw, or nobody can tell: a warning, whatever else is said here, and asked no further.
+                        danger = true;
+                        None
+                    } else {
+                        let guest = async {
+                            match known {
+                                Some(guest) => guest,
+                                None => guest.await,
+                            }
+                        };
+                        match tokio::time::timeout_at(until.into(), guest).await {
+                            // No danger is a remark like any other, and what is known of others' talk counts for it: "Who is that?" had come in
+                            // by this door three times in an afternoon, at a breath of people who were talking (28 Dec, #13122).
+                            Ok(guest) => {
+                                let quiet = guest.quiet;
+                                let guest = std::future::ready(guest);
+                                danger = self
+                                    .talks_over(guest, wish, &lately, &own_words, until)
+                                    .await;
+                                worry = !danger;
+                                quiet.filter(|_| worry)
+                            }
+                            Err(_) => {
+                                danger = true;
+                                None
+                            }
                         }
                     }
                 }
@@ -1828,47 +1887,21 @@ impl Mind {
                         guest
                     };
                     let quiet = (guest.quiet.or(repeat)).or(turn.filter(|_| !guest.cant_wait));
-                    let until = deadline.checked_sub(MARGIN).unwrap_or(deadline);
-                    danger = guest.cant_wait
-                        && quiet.is_none()
-                        && self.may_hurt(&guest, &own_words, until).await;
                     // What nobody could tell is no reason to keep what its eyes saw, or to let the first word of anybody end it: with no
-                    // clear no it is a warning to the voice (Sounds on #13270, 31 Dec). A small worry is a remark, as without that.
-                    if !danger && matches!(quiet, None | Some(quiet::NO_VERDICT)) {
-                        danger = match seen {
-                            Some(Ok(None)) => true,
-                            Some(Err(Warning)) => {
-                                let guest = std::future::ready(guest.clone());
-                                self.talks_over(guest, wish, &lately, &own_words, until)
-                                    .await
-                            }
-                            Some(Ok(Some(_))) | None => false,
-                        };
-                        worry = seen.is_some() && !danger;
-                    }
+                    // clear no it is a warning to the voice (Sounds on #13270, 31 Dec).
+                    of_another = hurts.is_some() && tells == Some(Some(false));
+                    danger = gives_way(quiet, tells.flatten())
+                        || guest.cant_wait
+                            && quiet.is_none()
+                            && self.may_hurt(&guest, &own_words, until).await;
                     beside = guest;
                     quiet.filter(|_| !danger)
                 }
             }
         };
-        // It came this far as a danger. Are its words none, it waits like all else, and a small worry isn't said into a call. With
-        // no answer the first yes stands (Builder 4 and Reviewer 5 on #13270, 31 Dec).
-        let unfit = if let Some(why) = past
-            && !danger
-            && unfit.is_none()
-            && !own_words.is_empty()
-        {
-            let until = deadline.checked_sub(MARGIN).unwrap_or(deadline);
-            let none = worry
-                || matches!(
-                    self.may_be_hurt(&lately, &own_words, until).await,
-                    Ok(Some(_))
-                );
-            danger = !none;
-            none.then_some(why)
-        } else {
-            unfit
-        };
+        // It came this far as a danger. Do its words tell of another matter, it waits like all else. With no answer the first yes stands
+        // (Builder 4 and Reviewer 5 on #13270, 31 Dec).
+        let unfit = unfit.or(past.filter(|_| !danger && !own_words.is_empty()));
         let greets = beside.greets;
         // A thought from before what they said last isn't said behind the answer to that: "are you okay?", chosen while their
         // words weren't clear yet, came a second after the whole answer to them (#13006, 28 Dec). A danger is as true then,
@@ -1890,10 +1923,29 @@ impl Mind {
                     .talks_over(guest, wish, &lately, &own_words, until)
                     .await;
             }
-            (!danger).then_some(quiet::SUPERSEDED)
+            // As a warning that gave way to their words the thinking would wish it again each time, and each time it would be none.
+            (!danger).then_some(match of_another {
+                true => quiet::NO_DANGER,
+                false => quiet::SUPERSEDED,
+            })
         } else {
             unfit
         };
+        // The wording has brought no warning, and the wish is one: said as the thinking wrote it. Not where it was said already.
+        let said_before = matches!(unfit, Some(quiet::ALREADY_SAID | quiet::ASKED_BEFORE));
+        let unsaid =
+            (marks::split(&first, &library).1.iter()).any(|(mark, _)| *mark == Marked::Quiet);
+        let (mut danger, mut unfit) = (danger, unfit);
+        if let Some(own) = its_own.filter(|_| (!danger || unsaid) && !said_before)
+            && Self::is_a_warning_itself(own.asked, deadline).await
+        {
+            eprintln!("pai-mind: a warning was worded as none, so it is said as it was thought");
+            (first, rest, no_words) = (own.words, Vec::new(), None);
+            (ended, whole, danger, unfit) = (true, true, true, None);
+        }
+        if let Some(why) = no_words {
+            return self.quiet(reply, nothing, decide(false, Some(why))).await;
+        }
         // So that the voice can tell it from a remark, and a hello that may go beside their talk from one that waits for its end.
         let to = match to {
             _ if danger => SaidFor::Danger,
