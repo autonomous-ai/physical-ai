@@ -1,16 +1,26 @@
 #!/bin/bash
-# The new ear onto THIS lamp for one night, ACTING:   sudo ./there.sh FOLDER NUMBER [PROGRAM]        And back:   sudo ./back.sh
+# The new ear onto THIS lamp for one night, ACTING:   sudo ./there.sh FOLDER NUMBER BACK_AT [PROGRAM]        And back:   sudo ./back.sh
 #   FOLDER   what was fetched: six files, nothing else.   NUMBER   the sum of its SHA256SUMS, as it was told you.
+#   BACK_AT  when the lamp takes it back by itself if nobody has, WITH the zone, as a lamp's clock may run on another: "2027-01-01 06:10:00 Asia/Ho_Chi_Minh".
 #   PROGRAM  this branch's own pai-name, built for the lamp (default: pai-name beside this file).
-# Everything is checked before anything is laid. It lays a folder, a program and a unit file, starts pai-name anew and looks for up to
+# The lamp itself runs it, and this only watches: a connection that breaks, or Ctrl-C, stops the watching alone.
+# Everything is checked before anything is laid, and the clock back is set before the ear is laid: without it, no ear. It lays a folder, a program and a unit file, starts pai-name anew and looks for up to
 # 100 s whether the lamp hears. If anything is wrong it goes back by itself. Never lay the pieces one by one: with the unit file but
 # without its program "systemctl restart" reports no fault, and the lamp is deaf to its name.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd); unit=pai-name; N=/opt/pai/name; U=/etc/systemd/system/$unit.service.d; umask 022
 no() { echo "$1 Nothing done."; exit "$2"; }
-[ $# = 2 ] || [ $# = 3 ] || no "sudo ./there.sh FOLDER NUMBER [PROGRAM]" 2
+[ $# = 3 ] || [ $# = 4 ] || no 'sudo ./there.sh FOLDER NUMBER BACK_AT [PROGRAM], BACK_AT as "2027-01-01 06:10:00 Asia/Ho_Chi_Minh".' 2
 [ "$(id -u)" = 0 ] || no "As root, please." 2
-from=$(realpath "$1"); number=$2; program=$(realpath "${3:-$here/pai-name}")
+from=$(realpath "$1"); number=$2; back_at=$3; program=$(realpath "${4:-$here/pai-name}")
+if [ -z "${PAIR_THERE:-}" ]; then
+    rm -f /run/pair-there.end; since=$(date '+%F %T')
+    systemd-run --quiet --unit=pair-there --collect --setenv=PAIR_THERE=1 bash "$here/there.sh" "$from" "$number" "$back_at" "$program" || no "The lamp doesn't start it. Does it run already? sudo systemctl status pair-there" 2
+    journalctl -f -q -o cat -t bash -u pair-there --since "$since" & watch=$!
+    while systemctl is-active --quiet pair-there; do sleep 1; done; sleep 1; kill $watch 2>/dev/null
+    exit "$(cat /run/pair-there.end 2>/dev/null || echo 1)"
+fi
+trap 'echo $? > /run/pair-there.end' EXIT
 
 [ -f "$from/SHA256SUMS" ] || no "No SHA256SUMS in $from. From a zip it is the folder INSIDE that is meant." 6
 [ "$(sha256sum < "$from/SHA256SUMS" | cut -c1-64)" = "$number" ] || no "The sheet SHA256SUMS isn't the one with that number." 6
@@ -27,7 +37,12 @@ is=$(cat /var/lib/lampos-update/state.json 2>/dev/null | tr -d ' \n' | sed -n 's
 case "$is/" in "$want"*) ;; *) [ "$(sha256sum < "$N/current/pai-name" | cut -c1-64)" = "$want" ] || no "Made for the build $want, and this lamp has ${is:-another, unknown}." 4;; esac
 runtime=; for x in /opt/pai/voice/current/libonnxruntime.so.* /opt/pai/hear/current/libonnxruntime.so.*; do [ ! -f "$x" ] || runtime=$x; done; [ "$runtime" ] || no "No ONNX Runtime on this lamp." 8
 own=$(systemctl cat "$unit" | sed -n 's/^ExecStart=\(..*\)/\1/p' | tail -n 1); case "$own" in "$N"/current/pai-name\ *) ;; *) no "The unit starts something else: $own." 8;; esac
+LC_ALL=C systemd-analyze calendar "$back_at" 2>/dev/null | grep -q "Next elapse: [A-Z]" || no "\"$back_at\" is no time to come on this lamp, where it is $(date '+%F %T %Z')." 2
 echo "2. the program fits the build on this lamp"
+
+systemctl stop pair-back.timer 2>/dev/null || true; systemctl reset-failed pair-back.service pair-back.timer 2>/dev/null || true
+systemd-run --quiet --unit=pair-back --on-calendar="$back_at" --timer-property=AccuracySec=1s bash "$here/back.sh" --by-clock && systemctl is-active --quiet pair-back.timer || no "The clock for the way back can't be set." 9
+echo "   the clock is set: if nobody has by then, the lamp takes it back by itself at $back_at, in $(( ($(date -d "$(LC_ALL=C systemctl show -p NextElapseUSecRealtime --value pair-back.timer)" +%s) - $(date +%s)) / 60 )) minutes. A restart of the lamp forgets the clock, not the ear"
 
 . "$here/hears.sh"
 trap 'echo "BROKEN OFF. Going back by itself."; "$here/back.sh"; exit 1' ERR INT TERM

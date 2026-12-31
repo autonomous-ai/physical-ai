@@ -1,9 +1,12 @@
 #!/bin/bash
 # The pair off this lamp again, and pai-name as the build brought it. Nothing of it stays.   sudo ./back.sh
+# --by-clock: as there.sh sets it for the morning. Does nothing where somebody has gone back already.
 # The unit file goes FIRST: a pai-name that doesn't know the pair wouldn't start with it, and the lamp would be deaf to its name.
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd); unit=pai-name; N=/opt/pai/name; U=/etc/systemd/system/$unit.service.d
 [ "$(id -u)" = 0 ] || { echo "as root, please: sudo ./back.sh"; exit 2; }
+if [ "${1:-}" = --by-clock ] && [ ! -e "$U/pair.conf" ]; then echo "The pair is off this lamp already. Nothing done."; exit 0; fi
+systemctl stop pair-back.timer 2>/dev/null
 . "$here/hears.sh"
 # What the build had before the night, as there.sh wrote it down. We never touch it; this is the proof.
 before=$(cat "$N/trial/before" 2>/dev/null)
