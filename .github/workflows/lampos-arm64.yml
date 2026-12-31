@@ -710,6 +710,15 @@ jobs:
       - name: lamp-tasks static, no ELF interpreter (its byte copy is the skill-start launcher, #7133)
         working-directory: os
         run: bash deploy/build-lamp-tasks-static.sh target/release
+      - name: the film window alone, for a test lamp (never for a build)
+        run: sha256sum os/target/release/examples/film_window
+        working-directory: .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: film-window-arm64
+          path: os/target/release/examples/film_window
+          if-no-files-found: error
+          retention-days: 7
       - name: build the two selected artifact examples without filename collisions
         working-directory: os
         # Both controls and expression have replay_cost. Export expression's
