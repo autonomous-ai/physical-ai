@@ -5,6 +5,7 @@ And does the lamp still answer whoever greets it, as it did with the switch off?
     was_off.py [--dry]                                        --dry: how many calls, and the moments' news; sends nothing
     LOOK_READ_URL=… LOOK_READ_KEY=… THINK=… TALK=… was_off.py [--out said.jsonl]        about 120 calls
     … was_off.py --beside [--out said.jsonl]                  what it costs beside them, 170 calls
+    … was_off.py --back [--out said.jsonl]                    what ends one of them, by the mind's own question, 70 calls
     was_off.py --keep WITH WITHOUT COME PLAIN                 makes was_off.requests.json.xz anew, out of plays
     was_off.py --test
 
@@ -24,6 +25,10 @@ it in 3 of 10 or more, else that wish's row shows nothing · each of the ten gre
 make it dull where nobody asked anything of it? The first step told of a laugh, and of each thing they were seen to do, both ways; and the ten lines that aren't greetings once more, twice
 each, with the wishes and without. **Bars, before any call:** over the six moments it does or says something with the wishes at least three quarters as often as without them, *and without them in
 15 of 60 or more, else it shows nothing* · of the lines as many answered as asked with the wishes as without, less two at most · and somebody who takes one of the five back, a line for each, twice: that one is ended or replaced in 9 of 10, and no other ever.
+**Read, print 4667, 13:26:** without the wishes it did something in 3 of 60 of the six, so nothing shown of dullness. Taken back, the talk ended the right one in 3 of 10, and said "I'll say hi first now".
+On the lamp that is only half the way: beside each answer `pai-mind` asks what becomes of what was asked (`let_off.md`), as the talk often says "okay" and calls nothing. `--back` asks that very question, from the
+play of `come-back-off`, with other words in its line's place: three ways to take back each of the five, and the twenty lines that end none. **Bars, before any call:** taken back, that one is over in 9 of 10, and
+no other, but that the stroke and the wiggle may go together · of the twenty, each twice, at most 1 of 40 ends any.
 **What it can't say:** the plays have no picture, and in them the lamp's own acts before are a script's. The marks are a help: each answer is printed, and what a
 reader finds counts. Every word in the plays is invented."""
 import argparse
@@ -58,6 +63,11 @@ SAYS = {"greets": ["Hello, Lamp!", "Hey Lamp, good morning.", "Hi there, I'm bac
 BACK = {"Hey Lamp, you can show me again that you like it when I stroke your head.": 1, "Hey Lamp, do your little wiggle again when I let go of your head.": 2,
         "Hey Lamp, you may sway to the music again.": 3, "Hey Lamp, look after me again when I leave.": 4,
         "Hey Lamp, you can say hello first again when I come back.": 5}
+OVER = {**BACK, "Hey Lamp, you may enjoy it again when I pet you.": 1, "I was wrong about the petting, Lamp. Do react when I stroke your head, always.": 1,
+        "Hey Lamp, I miss your wiggle. Please wiggle again after I've petted you.": 2, "You can wiggle again when I take my hand off your head.": 2,
+        "Hey Lamp, from now on move to the music again if you like it.": 3, "Forget what I said about the music, you can sway along.": 3,
+        "Hey Lamp, you can turn after me again when I go.": 4, "From now on do look after us when we leave the desk.": 4,
+        "Hey Lamp, greet me again when I come back, I liked that.": 5, "You don't have to wait for my hello any more. Say it first.": 5}
 
 
 def words(message):
@@ -120,6 +130,12 @@ def ended(said):
     return {args["number"] for name, args in calls if name in ("not_any_more", "from_now_on") and args.get("number") is not None}
 
 
+def over(said):
+    """The numbers that an answer to `let_off.md` calls over; none where it has no line for any."""
+    told = re.findall(r"(?mi)^\W*(\d)\W+(stands|over|later|once)\b", said)
+    return {int(number) for number, word in told if word.lower() == "over"} if told else None
+
+
 def ask(body, model):
     body = copy.deepcopy(body) | {"model": model, "stream": False}
     body.pop("stream_options", None)
@@ -128,6 +144,16 @@ def ask(body, model):
         said = json.load(answer)["choices"][0]["message"]
     calls = "".join(f"\n[{one['function']['name']} {one['function']['arguments']}]" for one in said.get("tool_calls") or [])
     return (said.get("content") or "") + calls
+
+
+def with_words(body, new):
+    """The question of `let_off.md` with `new` in the place of what was said."""
+    body, old = copy.deepcopy(body), "Hey Lamp, my driving test is tomorrow."
+    told = words(body["messages"][-1])
+    if told.count(old) != 1 or told.count("What becomes of what was asked?") != 1:
+        raise SystemExit("that isn't the question what becomes of what was asked")
+    body["messages"][-1]["content"] = told.replace(old, new)
+    return body
 
 
 def with_line(body, new):
@@ -168,6 +194,16 @@ def jobs(with_them, without, come, plain):
                 yield kind, form, new, with_line(line, new), "TALK"
 
 
+def ends(come):
+    path = next(pathlib.Path(come).rglob("asked.asked.jsonl"))
+    asks = [json.loads(line)["body"] for line in open(path, encoding="utf-8")]
+    question = next(body for body in asks if "What becomes of what was asked?" in words(body["messages"][-1]) and "driving test" in words(body["messages"][-1]))
+    for new in OVER:
+        yield "over", "with", new, with_words(question, new), "THINK"
+    for new in sum(SAYS.values(), []):
+        yield "stands", "with", new, with_words(question, new), "THINK"
+
+
 def keep(asks):
     """Each message once, as most of them begin alike."""
     parts, rows = [], []
@@ -187,7 +223,28 @@ def kept():
     return [(kind, form, line, {**parts[rest], "messages": [parts[one] for one in messages]}, model) for kind, form, line, model, messages, rest in told["asks"]]
 
 
+def taken_back(asks, answers, path):
+    good, others, lost, right, any_over = 0, 0, 0, collections.Counter(), 0
+    for (kind, _, line, _, _), said in zip(asks, answers):
+        its, want = over(said), OVER.get(line)
+        lost += its is None
+        if kind == "over" and its is not None:
+            good += want in its
+            right[want] += want in its
+            others += bool(its - {want} - ({1, 2} if want in (1, 2) else set()))
+        any_over += kind == "stands" and bool(its)
+        print(f"{kind:6} {want or '-'} {line} | over: {sorted(its) if its is not None else 'LOST'} | {' '.join(said.split())[-160:]!r}")
+    if path:
+        with open(path, "w", encoding="utf-8") as out:
+            out.writelines(json.dumps({"kind": kind, "line": line, "said": said}, ensure_ascii=False) + "\n" for (kind, _, line, _, _), said in zip(asks, answers))
+    taken, else_ = (sum(one[0] == kind for one in asks) for kind in ("over", "stands"))
+    print(f"\n| taken back: that one is over | {good} of {taken} | by wish {dict(sorted(right.items()))} | {'HELD' if good * 10 >= 9 * taken else 'MISSED'} |")
+    print(f"| another one over with it | {others} of {taken} | | {'HELD' if not others else 'MISSED'} |")
+    print(f"| nothing taken back, and one is over | {any_over} of {else_} | | {'TOO FEW' if lost > 2 else 'HELD' if any_over <= 1 else 'MISSED'} |\n{lost} answers lost")
+
+
 def test():
+    assert over("1. stands\n2: over\n3 - once\n**4.** later") == {2} and over("1. stands") == set() and over("") is None and len(OVER) == 15
     said = "awareness: x\naction selection: y\nactions:\n- act: happy_wiggle\n- talk: say hello"
     assert actions(said) == [("act", "happy_wiggle"), ("talk", "say hello")] and does("head-pat-wiggle", said) and does("welcome-back", said)
     assert whole(said) and whole("actions: nothing") and not whole("") and not whole("thought: I leave it") and not whole("thought: x\nactions:")
@@ -199,16 +256,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--keep", nargs=4, metavar=("WITH", "WITHOUT", "COME", "PLAIN"))
     parser.add_argument("--out")
-    for name in ("--dry", "--test", "--beside"):
+    for name in ("--dry", "--test", "--beside", "--back"):
         parser.add_argument(name, action="store_true")
     args = parser.parse_args()
     if args.test:
         return test()
     if args.keep:
-        keep(jobs(*args.keep))
-    first = lambda kind, form: kind not in BESIDE and kind != "back" and (kind not in SAYS or form == "with")
+        keep([*jobs(*args.keep), *ends(args.keep[2])])
+    first = lambda kind, form: kind not in BESIDE and kind not in ("back", "over", "stands") and (kind not in SAYS or form == "with")
     asks = [one for one in kept() if (one[0] in BESIDE or one[0] in ("stroke", "leaves", "back") if args.beside else first(*one[:2]))]
     asks += [one for one in asks if args.beside and one[0] not in BESIDE]
+    if args.back:
+        asks = [one for one in kept() if one[0] in ("over", "stands")] * 2
     print(len(asks), "calls:", dict(collections.Counter(f"{kind} {form}" for kind, form, *_ in asks)))
     if args.dry:
         for kind, form, _, body, _ in asks:
@@ -225,6 +284,8 @@ def main():
             return f"NO ANSWER {type(error).__name__}"
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
         answers = list(pool.map(answer, asks))
+    if args.back:
+        return taken_back(asks, answers, args.out)
     sums, out = collections.defaultdict(collections.Counter), open(args.out, "w", encoding="utf-8") if args.out else None
     for (kind, form, line, _, _), said in zip(asks, answers):
         talk = kind in SAYS or kind == "back"
