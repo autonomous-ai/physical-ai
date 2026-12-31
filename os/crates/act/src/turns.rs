@@ -2370,12 +2370,12 @@ impl Turns {
     }
 
     /// Whether a move would stand up a lamp that a person had sit, with no person asking for it: what a person asked goes
-    /// before the lamp's own. A call by name lets it up, and a `stand` is a choice the minds make knowing whose the fold was.
+    /// before the lamp's own. Attention's look is the lamp's own too: it comes at the first sound of a line, before anybody
+    /// knows for whom it is. A settled call has the body stand up by itself (contract 0.376), and a `stand` is a choice the
+    /// minds make knowing whose the fold was.
     fn keeps_down(&self, request: &ActRequest) -> bool {
         use ActFrom::{App, Computer, Program};
-        let theirs = request.asked_by.is_some()
-            || matches!(request.from, App | Computer | Program)
-            || turns_to_a_line(request);
+        let theirs = request.asked_by.is_some() || matches!(request.from, App | Computer | Program);
         let sat = (self.posture.as_ref()).is_some_and(|last| {
             last.what.as_deref() == Some(BodyMoveRequest::FOLD) && last.asked_by.is_some()
         });

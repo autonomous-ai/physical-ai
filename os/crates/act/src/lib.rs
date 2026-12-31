@@ -5841,7 +5841,8 @@ mod tests {
     }
 
     /// A person has the lamp sit: no move of its own stands it up again, drawn or by name, and whoever asked hears why.
-    /// What a person asks for goes, and so do the turn to whoever calls it and a `stand` its minds choose.
+    /// Nor does a look at whoever speaks or seems to call: a settled call has the body stand up by itself. What a person asks
+    /// for goes, and so does a `stand` its minds choose.
     #[test]
     fn a_lamp_a_person_had_sit_isnt_stood_up_by_a_move_of_its_own() {
         let root = std::path::PathBuf::from(format!("/tmp/pact-sit-{}", std::process::id()));
@@ -5868,13 +5869,14 @@ mod tests {
             ask("expression", None, "drawn", json!({})),
             ask("thought", None, "look_left", json!({})),
             ask("agent", None, "drawn", json!({})),
+            ask("attention", None, "look", json!({"why": "heard"})),
+            ask("attention", None, "look", json!({"why": "called"})),
         ];
         let theirs = [
             ask("talk", Some("nod"), "drawn", json!({})),
             ask("skill", Some("dance"), "drawn", json!({})),
             ask("app", None, "drawn", json!({})),
             ask("computer", None, "drawn", json!({})),
-            ask("attention", None, "look", json!({"why": "called"})),
             ask("thought", None, "stand", json!({})),
             ask("thought", None, "fold", json!({})),
         ];
