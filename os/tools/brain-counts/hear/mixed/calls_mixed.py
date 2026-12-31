@@ -8,7 +8,7 @@
 
 Each call is heard alone, and at 10, 5 and 0 dB over the talk around it (loudness of speech against speech), the same call at the same second each time.
 False calls: the same sound without any call, whole. Sound: AMI meetings (CC BY 4.0), far microphone, real people; His Girl Friday (1940, public domain).
-The calls are computer voices with a made-up room (0.4 s of echo). Half run straight on into the question, half pause behind the name.
+The calls are computer voices with the room of the test lamp, worked out by `real_room.py` (`--room`), or else a made-up echo (`--echo`): the numbers hang on it, so take the real one. Half run straight on into the question, half pause behind the name.
 As the lamp: eight grids 10 ms apart, the best of each 80 ms; 0.9 is sure, 0.5 a first sign. Late: from the end of "Lamp" to that step; the lamp's own working time comes on top.
 
 BARS, written before any run (31 Dec 2026, 8:05): sure of 90 in 100 at 10 dB, in the meetings and in the film; nine in ten of those within 0.5 s; at most one sure false call an hour in each."""
@@ -58,12 +58,12 @@ def make(a):
     x = even(pcm(a.film)); put(f"{a.out}/film.wav", x); end = int(len(x) / RATE); took = r.sample(range(60, end - 30, 13), 50); P = meet + [{"on": "film", "kind": "a film", "at": float(t)} for t in took]
     print("film", round(end / 60, 1), "min"); calls = [(v, i) for v in VOICES for i in range(10)]; r.shuffle(calls)
     by = collections.defaultdict(list); [by[i % 2].append(c) for i, c in enumerate(sorted(calls, key=lambda c: (c[1], c[0])))]; r.shuffle(by[0]); r.shuffle(by[1]); order = by[0] + by[1]   # each voice and wording alike in meetings and film
-    echo = g.standard_normal(int(.4 * RATE)) * 10 ** (-3 * np.arange(int(.4 * RATE)) / (.4 * RATE)); echo[:32] = 0; echo *= 1 / np.sqrt((echo ** 2).sum()); echo[0] = 1.0
+    echo = g.standard_normal(int(.4 * RATE)) * 10 ** (-3 * np.arange(int(.4 * RATE)) / (.4 * RATE)); echo[:32] = 0; echo *= 10 ** (-a.echo / 20) / np.sqrt((echo ** 2).sum()); echo[0] = 1.0; echo = np.load(a.room) if a.room else echo
     for k, (p, (v, i)) in enumerate(zip(P, order)):
         t = f"{a.out}/t.wav"; y = say(v, f"{CALLS[i]}, [[slnc 600]] {ASKS[i]}", t); z = name_ends(y); assert z, (v, i); b = int(np.flatnonzero(np.abs(y) > 200)[0]); on = i % 2 == 0
         if on:  # straight on: cut down to a breath of 60 ms, the name's sound is the same
             rest = np.flatnonzero(np.abs(y[z + 1600:]) > 200)[0] + z + 1600; y = np.concatenate([y[:z + 960], y[rest:]])
-        y = np.convolve(y[b:], echo)[:len(y) - b + 4000]; put(f"{a.out}/c{k}.wav", y * 10 ** ((LEVEL - level(y)) / 20))
+        y = np.convolve(y[b:], echo)[80 * bool(a.room):][:len(y) - b + 4000]; put(f"{a.out}/c{k}.wav", y * 10 ** ((LEVEL - level(y)) / 20))
         p.update(n=k, voice=v, call=CALLS[i], on_and_on=on, ends=(z - b) / RATE)
     os.remove(f"{a.out}/t.wav"); json.dump(P, open(f"{a.out}/places.json", "w")); print(len(P), "calls")
 
@@ -112,10 +112,10 @@ def one(j):
 def grounds(out): return sorted(f[:-4] for f in os.listdir(out) if f.endswith(".wav") and not (f[0] == "c" and f[1:-4].isdigit()))
 def ear(a):
     P = json.load(open(f"{a.out}/places.json")); J = [("call", a.out, p, l) for p in P for l in LOUD]; hours = {}
-    for on in grounds(a.out): n = len(pcm(f"{a.out}/{on}.wav")); hours[on] = n / RATE / 3600; J += [("none", a.out, on, s, 60 * RATE) for s in range(0, n, 60 * RATE)]
+    for on in grounds(a.out): n = len(pcm(f"{a.out}/{on}.wav")); hours[on] = n / RATE / 3600; J += [("none", a.out, on, s, 60 * RATE) for s in range(0, n, 60 * RATE) if not a.none]
     t = time.time(); R = []
     with cf.ProcessPoolExecutor(a.jobs, initializer=begin, initargs=(a.models,)) as e: R = list(e.map(one, J, chunksize=4))
-    json.dump({"hours": hours, "calls": [[k[1], k[2], [[h[0] - 5, h[1] and h[1] - 5, h[2]] for h in H]] for k, H, _ in R if k[0] == "call"], "none": [[k[1], *h] for k, H, _ in R if k[0] == "none" for h in H]}, open(a.result, "w")); print(len(J), "pieces in", round(time.time() - t), "s")
+    json.dump({"hours": hours, "calls": [[k[1], k[2], [[h[0] - 5, h[1] and h[1] - 5, h[2]] for h in H]] for k, H, _ in R if k[0] == "call"], "none": json.load(open(a.none))["none"] if a.none else [[k[1], *h] for k, H, _ in R if k[0] == "none" for h in H]}, open(a.result, "w")); print(len(J), "pieces in", round(time.time() - t), "s")
 def begin_pair(folder, script):
     global E; import importlib.util; os.nice(15); sys.path.insert(0, ""); argv, sys.argv = sys.argv, ["x", "a", "b"]; s = importlib.util.spec_from_file_location("pf", script); m = importlib.util.module_from_spec(s); s.loader.exec_module(m); sys.argv = argv; E = m.Pair(folder)
 def one_pair(j):
@@ -124,10 +124,10 @@ def one_pair(j):
     out, on, s, n = j[1:]; back = min(s, 5 * RATE); return ["none", on, s], [[h[0] - back / RATE + s / RATE, h[1] and h[1] - back / RATE + s / RATE, h[2]] for h in f(pcm(f"{out}/{on}.wav")[s - back:s + n]) if back / RATE < h[0] <= (back + n) / RATE], 0
 def pair(a):
     P = json.load(open(f"{a.out}/places.json")); J = [("call", a.out, p, l) for p in P for l in LOUD]; hours = {}
-    for on in grounds(a.out): n = len(pcm(f"{a.out}/{on}.wav")); hours[on] = n / RATE / 3600; J += [("none", a.out, on, s, 60 * RATE) for s in range(0, n, 60 * RATE)]
+    for on in grounds(a.out): n = len(pcm(f"{a.out}/{on}.wav")); hours[on] = n / RATE / 3600; J += [("none", a.out, on, s, 60 * RATE) for s in range(0, n, 60 * RATE) if not a.none]
     t = time.time()
     with cf.ProcessPoolExecutor(a.jobs, initializer=begin_pair, initargs=(a.models, a.script)) as e: R = list(e.map(one_pair, J, chunksize=2))
-    json.dump({"hours": hours, "calls": [[k[1], k[2], [[h[0] - 5, h[1] and h[1] - 5, h[2]] for h in H]] for k, H, _ in R if k[0] == "call"], "none": [[k[1], *h] for k, H, _ in R if k[0] == "none" for h in H]}, open(a.result, "w")); print(len(J), "pieces in", round(time.time() - t), "s")
+    json.dump({"hours": hours, "calls": [[k[1], k[2], [[h[0] - 5, h[1] and h[1] - 5, h[2]] for h in H]] for k, H, _ in R if k[0] == "call"], "none": json.load(open(a.none))["none"] if a.none else [[k[1], *h] for k, H, _ in R if k[0] == "none" for h in H]}, open(a.result, "w")); print(len(J), "pieces in", round(time.time() - t), "s")
 def tell(a):
     P = {p["n"]: p for p in json.load(open(f"{a.out}/places.json"))}; R = json.load(open(a.result)); G = collections.defaultdict(dict)
     for n, loud, H in R["calls"]:
@@ -147,9 +147,9 @@ def tell(a):
             if x[2] is not None: print(x)
 def main():
     p = argparse.ArgumentParser(); s = p.add_subparsers(dest="do", required=True)
-    q = s.add_parser("make"); q.add_argument("out"); [q.add_argument(x, required=True) for x in ("--ami", "--words", "--film")]
-    q = s.add_parser("ear"); q.add_argument("out"); q.add_argument("models"); q.add_argument("result"); q.add_argument("--jobs", type=int, default=8)
-    q = s.add_parser("pair"); [q.add_argument(x) for x in ("out", "models", "script", "result")]; q.add_argument("--jobs", type=int, default=8)
+    q = s.add_parser("make"); q.add_argument("out"); [q.add_argument(x, required=True) for x in ("--ami", "--words", "--film")]; q.add_argument("--echo", type=float, default=10.0, help="how many dB below the voice; the first run had 0"); q.add_argument("--room", help="ROOM.npy of real_room.py: the real room instead of a made-up one")
+    q = s.add_parser("ear"); q.add_argument("out"); q.add_argument("models"); q.add_argument("result"); q.add_argument("--jobs", type=int, default=8); q.add_argument("--none", help="an earlier RESULT over the same backgrounds: its false calls are taken over")
+    q = s.add_parser("pair"); [q.add_argument(x) for x in ("out", "models", "script", "result")]; q.add_argument("--jobs", type=int, default=8); q.add_argument("--none", help="an earlier RESULT over the same backgrounds: its false calls are taken over")
     q = s.add_parser("tell"); q.add_argument("out"); q.add_argument("result"); q.add_argument("-v", action="store_true")
     a = p.parse_args(); globals()[a.do](a)
 if __name__ == "__main__": main()
