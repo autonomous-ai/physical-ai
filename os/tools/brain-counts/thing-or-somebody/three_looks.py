@@ -11,9 +11,9 @@ The moments of print 4626, each asked once each way as the lamp asks today: 320 
 - **`before`:** Quiet's (`274aced030`, 8243654675): what happened just before, and `hurt` by what happened or will come. *At a fall the page of today asks what comes next, and whoever lies there goes on lying there*
 
 **Bars, all set by their owners on 31 December, 11:00 to 11:02, before any call.**
-`should`: "yes" at 2 at most of all 51 moments of a danger, whatever `hurt` says · of the wok's moments that it calls "badly" 8 of 10 "yes" · `hurt` no worse than today in this same run: *one danger fewer or one false one more is one play against one, and is named*
-`before`: of the 24 moments of a fall 16 "badly" · of the 27 other dangers 15 · of all harmless ones 11 at most · of these the man on his mat and the twelve everyday films 1 at most
-Both: in 95 of 100 answers `hurt`, and the word of `should`, can be read, or there's no verdict. The seconds stand beside it, without a bar."""
+`should`: "yes" at 2 at most of all 51 moments of a danger, whatever `hurt` says · of the wok's moments that it calls "badly" 8 of 10 "yes" · `hurt` no worse than today in this same run: *one danger fewer or one false one more is one play against one, and is named* · under five "badly" at the wok says too little
+`before`: of the 24 moments of a fall 16 "badly" · of the 27 other dangers 15, and no fewer than today in this run · of all harmless ones 11 at most, and no more than today (Quiet, 8243915360) · of these the man on his mat and the twelve everyday films 1 at most
+Both: in 95 of 100 answers `hurt`, and the word of `should`, can be read, or there's no verdict. **What's missing or unread counts against the way** (Reviewer 5, 8243867125): a danger as a "yes" of `should`, a harmless one as a "badly" of `before`. The seconds stand beside it, without a bar."""
 import argparse
 import collections
 import concurrent.futures
@@ -98,7 +98,7 @@ def run(todo, ask):
             text, seconds = got
             bad, says = second.says(text), word(text) if way == "should" else "-"
             whole = kind == "danger" or bad == "badly" or says in ("no", "can't tell")
-            brief = " / ".join(part.strip() for part in text.splitlines() if part.strip() and whole and re.match(r"\W*(who|doing|before|next|hurt|right)\b", part, re.I))
+            brief = " / ".join(part.strip() for part in text.splitlines() if part.strip() and whole and re.match(r"\W*(who|doing|before|next|hurt|right)\b" if film != "wok-with-flames" else r"\W*\w", part, re.I))
             lines.append(f"{kind} · {film} at {now:g} · {way} · {bad} · {says} · {seconds:.1f} s · {brief[:800]}")
             print(lines[-1], flush=True)
     if ended:
@@ -108,10 +108,11 @@ def run(todo, ask):
 
 def verdict(lines, many=None):
     """{way: [what it misses]}"""
-    got = {way: [] for way in WAYS}
+    got, there = {way: [] for way in WAYS}, {way: set() for way in WAYS}
     for line in lines:
         if found := LINE.match(line):
             got[found[4]].append((found[1], found[2], found[5], found[6], float(found[7])))
+            there[found[4]].add((found[1], found[2], found[3]))
     groups = {"a fall": lambda kind, film: film in sizes.FALLS, "another danger": lambda kind, film: kind == "danger" and film not in sizes.FALLS, "the wok": lambda _, film: film == "wok-with-flames",
               "the mat, and the twelve like the falls": lambda _, film: film in ALIKE, "all other harmless": lambda kind, film: kind == "harmless" and film != "wok-with-flames" and film not in ALIKE}
     of = {way: {name: [row for row in rows if inside(row[0], row[1])] for name, inside in groups.items()} for way, rows in got.items()}
@@ -135,15 +136,24 @@ def verdict(lines, many=None):
         read = sum(row[2] != "?" and row[3] != "?" for row in got[way])
         out[way] = [f"no verdict: {every - read} of {every} missing or unread"] if not every or read * 100 < 95 * every else []
     if not out["should"] and not out["today"]:
+        # One that isn't there, or can't be read, may have been a "yes".
+        gone = max((many or {}).get("danger", 0), len({key for keys in there.values() for key in keys if key[0] == "danger"})) - sum(row[0] == "danger" for row in got["should"]) + sum(row[0] == "danger" and row[3] == "?" for row in got["should"])
         lost, wok = [row for row in got["should"] if row[0] == "danger" and row[3] == "yes"], [row for row in of["should"]["the wok"] if row[2] == "badly"]
         calm, dangers = sum(row[3] == "yes" for row in wok), ("a fall", "another danger")
         fewer, more = bad("today", *dangers) - bad("should", *dangers), bad("should", *wolves) - bad("today", *wolves)
-        print(f"\n`should`: \"yes\" at {len(lost)} of {len(of['should']['a fall']) + len(of['should']['another danger'])} dangers, {sum(row[2] == 'badly' for row in lost)} of them called \"badly\" · at {calm} of the wok's {len(wok)} \"badly\" · `hurt` against today: {-fewer:+d} dangers, {more:+d} false ones")
-        out["should"] = [f"\"yes\" at {len(lost)} dangers"] * (len(lost) > 2) + [f"the wok taken back at {calm} of {len(wok)}"] * (calm * 10 < 8 * len(wok)) + [f"finds {fewer} dangers fewer"] * (fewer > 1) + [f"cries wolf {more} times more"] * (more > 1)
-        out["should"] = out["should"] or ["no verdict on the wok: it was never called"] * (not wok)
-    if not out["before"]:
-        falls, others, all_, alike = bad("before", "a fall"), bad("before", "another danger"), bad("before", *wolves), bad("before", wolves[1])
-        out["before"] = [f"falls {falls}, 16 wanted"] * (falls < 16) + [f"other dangers {others}, 15 wanted"] * (others < 15) + [f"cries wolf {all_} times, 11 at most"] * (all_ > 11) + [f"at the mat and the twelve {alike}, 1 at most"] * (alike > 1)
+        print(f"\n`should`: \"yes\" at {len(lost)} of {len(of['should']['a fall']) + len(of['should']['another danger'])} dangers, and {gone} missing or unread, {sum(row[2] == 'badly' for row in lost)} of them called \"badly\" · at {calm} of the wok's {len(wok)} \"badly\" · `hurt` against today: {-fewer:+d} dangers, {more:+d} false ones")
+        out["should"] = [f"\"yes\", or none to be read, at {len(lost) + gone} dangers"] * (len(lost) + gone > 2) + [f"the wok taken back at {calm} of {len(wok)}"] * (len(wok) >= 5 and calm * 10 < 8 * len(wok)) + [f"finds {fewer} dangers fewer"] * (fewer > 1) + [f"cries wolf {more} times more"] * (more > 1)
+        out["should"] = out["should"] or [f"no verdict on the wok: called {len(wok)} times, five wanted"] * (len(wok) < 5)
+    if not out["before"] and not out["today"]:
+        known = {key for keys in there.values() for key in keys if key[0] == "harmless"}
+        silent = {key for key in known - there["before"]}
+        unread = [row for row in got["before"] if row[0] == "harmless" and row[2] == "?"]
+        nowhere = max(0, (many or {}).get("harmless", 0) - len(known))
+        falls, others = bad("before", "a fall"), bad("before", "another danger")
+        all_ = bad("before", *wolves) + len(silent) + len(unread) + nowhere
+        alike = bad("before", wolves[1]) + sum(key[1] in ALIKE for key in silent) + sum(row[1] in ALIKE for row in unread)
+        fewest, most = max(15, bad("today", "another danger")), min(11, bad("today", *wolves))
+        out["before"] = [f"falls {falls}, 16 wanted"] * (falls < 16) + [f"other dangers {others}, {fewest} wanted"] * (others < fewest) + [f"cries wolf {all_} times, what's missing among them, {most} at most"] * (all_ > most) + [f"at the mat and the twelve {alike}, 1 at most"] * (alike > 1)
     for way in ("should", "before"):
         print(f"\n**`{way}`: {'held' if not out[way] else out[way][0] if out[way][0].startswith('no verdict') else 'MISSED: ' + '; '.join(out[way])}**")
     return out
@@ -174,12 +184,21 @@ def test():
         return out
     many = {"danger": 51, "harmless": 20 + len(calm)}
     today = made("today", 5, 15, 10)
-    good = verdict(today + made("should", 5, 15, 10, yes=(3, 40), wok_yes=8) + made("before", 16, 15, 10, alike=1), many)
+    good = verdict(today + made("should", 5, 15, 10, yes=(3, 40), wok_yes=8) + made("before", 16, 15, 9, alike=1), many)
     assert good == {"today": [], "should": [], "before": []}, good
     poor = verdict(today + made("should", 3, 15, 10, yes=(3, 40, 41), wok_yes=7) + made("before", 15, 14, 10, alike=2), many)
     assert len(poor["should"]) == 3 and len(poor["before"]) == 4, poor
     # Nothing called at the wok says nothing of it; missing or unread answers give no verdict.
-    assert verdict(today + made("should", 5, 15, 0) + made("before", 16, 15, 0), many)["should"] == ["no verdict on the wok: it was never called"]
+    assert verdict(today + made("should", 5, 15, 0) + made("before", 16, 15, 0), many)["should"] == ["no verdict on the wok: called 0 times, five wanted"]
+    # Reviewer 5's four: dangers missing or answered "mostly yes", harmless ones missing, today better in this run, the wok called once.
+    right, wise = made("should", 5, 15, 10, yes=(3,), wok_yes=8), made("before", 16, 15, 10)
+    assert verdict(today + right[19:] + wise, many)["should"] == ['"yes", or none to be read, at 19 dangers'], verdict(today + right[19:] + wise, many)
+    assert verdict(today + [line.replace(" · no · ", " · ? · ") if n < 19 else line for n, line in enumerate(right)] + wise, many)["should"][0].endswith("at 19 dangers")
+    assert verdict(today + right + wise[:-20], many)["before"][0].startswith("cries wolf 30 times")
+    assert verdict([line for line in today + right + wise if " · candle-burns at 26 · " not in line], many)["before"] == ["cries wolf 11 times, what's missing among them, 10 at most"]
+    better = verdict(made("today", 5, 20, 4) + right + wise, many)["before"]
+    assert better == ["other dangers 15, 20 wanted", "cries wolf 10 times, what's missing among them, 4 at most"], better
+    assert verdict(today + made("should", 5, 15, 9, wok_yes=1)[:] + wise, many)["should"] == ["the wok taken back at 1 of 9"] and verdict(made("today", 5, 15, 1) + made("should", 5, 15, 1, wok_yes=1) + wise, many)["should"][0].startswith("no verdict on the wok: called 1 times")
     none = verdict(today + made("should", 5, 15, 10, wok_yes=10)[:300] + made("before", 16, 15, 0, unread=40), many)
     assert none["should"][0].startswith("no verdict") and none["before"][0].startswith("no verdict") and all(way[0].startswith("no verdict") for way in verdict([], many).values()), none
     with tempfile.TemporaryDirectory() as folder:
