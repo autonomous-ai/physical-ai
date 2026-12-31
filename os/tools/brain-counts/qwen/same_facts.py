@@ -13,7 +13,7 @@ places in a text alone; `--each` writes the lines themselves, for its owner's ey
 - **another number:** the same line with a number that's further off. *No loss by itself; many of one name are a fault to look at*
 - **told before:** an event told to the second, or a line by its id, that one of the five questions before it had already, and that stands in no fewer questions than it did. *No loss; named apart.*
 - **another minute:** a happening told by the minute, that stands in the new text as often, under a minute further off. A thought's rows of the day so far all stand under the thought's own minute, so another thought is another minute. *No fact gone; whether the time is the right one this can't say. Each needs one of its own.*
-- **left out on purpose:** by its name in `ON_PURPOSE`, each with who said so and why. *Counted and printed apart. That the reason holds in this hour this script doesn't check.*
+- **left out on purpose:** by its name in `ON_PURPOSE`, each with who said so and why. *Counted and printed apart. A piece that was not done isn't forgiven (Reviewer 6, 8255355777): it's missing by a name of its own, `PIECE`, and `pieces.py` says whether its whole act owns up to it.*
 - **missing:** none of these. By its name: where it stood
 **Gone from the whole time:** the happenings, by their letters alone, that stand in no question of the new head at all, of any kind and at any minute. *It's no verdict and forgives nothing: it says how many of the missing ones are a matter of when. The older half of the time so far goes into the page of the day now and then; does it go a minute earlier in the new head, all of it is missing in the questions between.*
 **Told in addition:** the fields that stand in the new questions of a kind and in none of the old. *No loss; what the model is told more is somebody's to want.*
@@ -35,7 +35,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import nothing_is_lost as lost  # noqa: E402
 
 NEAR_S, FEW = 2.0, 10
-ON_PURPOSE = {"your act: move.drawn (": "one piece of a whole act: the whole act is told by its name, with its own end and which piece wasn't done (the PM, 8255004463 on #13331)"}
+ON_PURPOSE = {"your act: move.drawn (did": "one piece of a whole act: the whole act is told by its name, with its own end and which piece wasn't done (the PM, 8255004463 on #13331)"}
 UNIT = {"s": 1, "min": 60, "h": 3600}
 AGE = re.compile(r"^(?:- )?(?:(\d+) (s|min|h)(?: (\d+) (min|s))? ago|(?:(?:the day before|\d+ days before), )?(\d\d):(\d\d)(?::(\d\d))?)(?:, |: )(.*)$")
 NUMBER = re.compile(r"\d+(?:\.\d+)?")
@@ -220,6 +220,8 @@ def pairs(before, after):
             two.add(k)
     return one
 
+PIECE = re.compile(r"your act: move\.drawn \((cut|dropped|failed|refused|[a-z]+)")
+
 
 def on_purpose(says):
     return next((name for name in ON_PURPOSE if name in says), None)
@@ -271,6 +273,8 @@ def count(before, after, zeros, ms):
                         how = "another minute"
                     if how == "missing" and on_purpose(says):
                         how = "left out on purpose"
+                    elif how == "missing" and (ended := PIECE.search(says)):
+                        place = f"a piece that was {ended[1]}"
                     c[how] += 1
                     c["facts"] += 1
                     if how != "stands":
@@ -407,6 +411,9 @@ def test():
     piece = [(at, cause, words.replace("  - bang", "  - your act: move.drawn (did)")) for at, cause, words in day("09:03")]
     word, sums, _, _ = run(piece, [(at, cause, words.replace("  - your act: move.drawn (did)\n", "").replace("\n  - your act: move.drawn (did)", "")) for at, cause, words in piece])
     assert word == "HELD" and sums["thought"]["left out on purpose"] and not sums["thought"]["missing"], (word, sums)
+    cut = [(at, cause, words.replace("(did)", "(dropped, held)")) for at, cause, words in piece]
+    word, _, names, _ = run(cut, [(at, cause, words.replace("  - your act: move.drawn (dropped, held)\n", "").replace("\n  - your act: move.drawn (dropped, held)", "")) for at, cause, words in cut])
+    assert word.startswith("MISSED") and names["thought", "missing", "a piece that was dropped"], (word, names)
     act = [(at, cause, words.replace("move.drawn", "act.lean")) for at, cause, words in piece]
     assert run(act, [(at, cause, words.replace("  - your act: act.lean (did)\n", "").replace("\n  - your act: act.lean (did)", "")) for at, cause, words in act])[0].startswith("MISSED")
     assert run(day("09:03"), [(at, cause, words.replace("  - bang", "  - the day before, 09:03: bang")) for at, cause, words in day("09:12")])[0] == "HELD"
