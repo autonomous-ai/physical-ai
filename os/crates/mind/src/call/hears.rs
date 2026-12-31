@@ -1,9 +1,11 @@
-//! What the judge takes in of the hearing and the voice: each step of it out of `world/state` (`signals.steps`, contract 0.604),
-//! the one place all programs go by. A stop, and a request, mustn't hang on that program alone: what a topic of theirs told and
+//! What the judge takes in of the hearing, the voice and what the lamp does: each step of it out of `world/state`
+//! (`signals.steps` and `signals.now`, contracts 0.604, 0.590), the one place all programs go by. A stop, and a request, mustn't hang on that program alone: what a topic of theirs told and
 //! the world didn't within [`Ears::waits_us`] is taken from there, each once whichever way it came, and said in the journal.
-use super::{SUBSCRIBER, run::MOST_AT_ONCE};
+use super::SUBSCRIBER;
+use super::run::{MOST_AT_ONCE, from_pai_act, of_the_body, word_reads};
 use pai_bus::{Bus, Subscriber};
-use pai_msgs::{HearingHeard, HearingLine, HearingTurn, Step, VoiceState, WorldState, WorldSteps};
+use pai_msgs::{ActNow, BodyLease, HearingHeard, HearingLine, HearingTurn, HearingWord};
+use pai_msgs::{Online, SaidAt, Step, VoiceState, WorldState, WorldSteps};
 use serde::{Deserialize, de::DeserializeOwned};
 use std::collections::VecDeque;
 use std::time::Duration;
@@ -15,7 +17,20 @@ const WAITS_US: u64 = 150_000;
 /// The same for how far the hearing has listened: the world tells it with whatever else it says, once a second at the least.
 const HEARD_WAITS_US: u64 = 1_500_000;
 
-/// The steps alone, of all that `world/state` says.
+/// `world/state` from `pai-world` alone, as the kernel names it (Linux, every lamp): what may stop the lamp is taken from it.
+#[cfg(all(target_os = "linux", not(test)))]
+fn from_the_world(bus: &Bus) -> std::io::Result<Subscriber> {
+    const ITSELF: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-world.service", "pai")];
+    bus.subscribe_from(WorldState::TOPIC, SUBSCRIBER, WorldState::TYPE, ITSELF)
+}
+
+/// Off Linux no kernel names a sender, and no test is `pai-world`'s unit: read by its type alone.
+#[cfg(any(not(target_os = "linux"), test))]
+fn from_the_world(bus: &Bus) -> std::io::Result<Subscriber> {
+    bus.subscribe_typed(WorldState::TOPIC, SUBSCRIBER, WorldState::TYPE)
+}
+
+/// Of all that `world/state` says, what is taken here.
 #[derive(Deserialize)]
 struct View {
     signals: Option<Signals>,
@@ -25,11 +40,36 @@ struct View {
 struct Signals {
     #[serde(default)]
     steps: WorldSteps,
+    #[serde(default)]
+    now: Now,
+}
+
+/// Of `signals.now` (contract 0.590) what the judge goes by.
+#[derive(Default, Deserialize)]
+struct Now {
+    online: Option<SaidAt<Online>>,
+    acts: Option<SaidAt<ActNow>>,
+    lease: Option<SaidAt<BodyLease>>,
+    #[serde(default)]
+    words: Vec<SaidAt<HearingWord>>,
+}
+
+/// What has no number of its own, as a step: when it was said tells one from the next.
+fn as_steps<T>(said: impl IntoIterator<Item = SaidAt<T>>) -> Vec<Step<T>> {
+    let step = |SaidAt { at_us, it }| Step {
+        n: at_us,
+        at_us,
+        boot: String::new(),
+        it,
+    };
+    said.into_iter().map(step).collect()
 }
 
 /// One topic, both ways.
 struct Ears<T> {
     source: Subscriber,
+    /// The world names its writer's start.
+    has_boot: bool,
     waits_us: u64,
     /// What the source told and the world hasn't yet, each with when it was read.
     held: VecDeque<(u64, Step<T>)>,
@@ -45,22 +85,26 @@ struct Ears<T> {
 }
 
 impl<T: DeserializeOwned + Clone + PartialEq> Ears<T> {
-    fn on(
-        bus: &Bus,
-        (topic, type_name): (&str, &str),
-        waits_us: u64,
-        now_us: u64,
-    ) -> std::io::Result<Self> {
-        Ok(Self {
-            source: bus.subscribe_typed(topic, SUBSCRIBER, type_name)?,
+    fn on(source: Subscriber, waits_us: u64, past_us: u64) -> Self {
+        Self {
+            source,
+            has_boot: true,
             waits_us,
             held: VecDeque::new(),
             taken: 0,
             last: None,
             had: VecDeque::new(),
-            past_us: now_us,
+            past_us,
             new: Vec::new(),
-        })
+        }
+    }
+
+    /// Of what stands in `signals.now`.
+    fn of_now(source: Subscriber, past_us: u64) -> Self {
+        Self {
+            has_boot: false,
+            ..Self::on(source, WAITS_US, past_us)
+        }
     }
 
     fn take(&mut self, step: Step<T>) {
@@ -85,6 +129,11 @@ impl<T: DeserializeOwned + Clone + PartialEq> Ears<T> {
             if !is_new || step.at_us <= self.past_us || self.had.contains(&step.at_us) {
                 continue;
             }
+            // How it stands now isn't what an older word of it says.
+            let newer = |last: &Step<T>| last.at_us > step.at_us;
+            if !self.has_boot && self.last.as_ref().is_some_and(newer) {
+                continue;
+            }
             self.held
                 .retain(|(_, held)| held.at_us > step.at_us || held.it != step.it);
             self.take(step);
@@ -105,7 +154,11 @@ impl<T: DeserializeOwned + Clone + PartialEq> Ears<T> {
             let step = Step {
                 n: 0,
                 at_us: message.header.at_us,
-                boot: message.header.boot,
+                boot: if self.has_boot {
+                    message.header.boot
+                } else {
+                    String::new()
+                },
                 it,
             };
             if self.had.contains(&step.at_us) {
@@ -144,33 +197,32 @@ pub(super) struct Hears {
     turns: Ears<HearingTurn>,
     heard: Ears<HearingHeard>,
     voice: Ears<VoiceState>,
+    online: Ears<Online>,
+    acts: Ears<ActNow>,
+    lease: Ears<BodyLease>,
+    words: Ears<HearingWord>,
 }
 
 impl Hears {
     pub(super) fn on(bus: &Bus, now_us: u64) -> std::io::Result<Self> {
+        let of = |topic, type_name| bus.subscribe_typed(topic, SUBSCRIBER, type_name);
         Ok(Self {
-            world: bus.subscribe_typed(WorldState::TOPIC, SUBSCRIBER, WorldState::TYPE)?,
+            world: from_the_world(bus)?,
             told: None,
             silent: true,
-            turns: Ears::on(
-                bus,
-                (HearingTurn::TOPIC, HearingTurn::TYPE),
-                WAITS_US,
-                now_us,
-            )?,
+            turns: Ears::on(of(HearingTurn::TOPIC, HearingTurn::TYPE)?, WAITS_US, now_us),
             heard: Ears::on(
-                bus,
-                (HearingHeard::TOPIC, HearingHeard::TYPE),
+                of(HearingHeard::TOPIC, HearingHeard::TYPE)?,
                 HEARD_WAITS_US,
                 now_us,
-            )?,
-            voice: Ears::on(bus, (VoiceState::TOPIC, VoiceState::TYPE), WAITS_US, now_us)?,
-            lines: Ears::on(
-                bus,
-                (HearingLine::TOPIC, HearingLine::TYPE),
-                WAITS_US,
-                now_us,
-            )?,
+            ),
+            voice: Ears::on(of(VoiceState::TOPIC, VoiceState::TYPE)?, WAITS_US, now_us),
+            // How things stand holds from before the judge began, too.
+            online: Ears::of_now(of(Online::TOPIC, Online::TYPE)?, 0),
+            acts: Ears::of_now(from_pai_act(bus)?, 0),
+            lease: Ears::of_now(of_the_body(bus, BodyLease::TOPIC, BodyLease::TYPE)?, 0),
+            words: Ears::of_now(word_reads(bus)?, now_us),
+            lines: Ears::on(of(HearingLine::TOPIC, HearingLine::TYPE)?, WAITS_US, now_us),
         })
     }
 
@@ -189,10 +241,14 @@ impl Hears {
                 continue;
             };
             // An older `pai-world` tells no step, and nobody hears or speaks where a newer one has none.
-            let steps = view.signals.map(|signals| signals.steps);
-            let Some(steps) = steps.filter(|steps| !steps.is_empty()) else {
+            let Some(Signals { steps, now }) = view.signals.filter(|told| !told.steps.is_empty())
+            else {
                 continue;
             };
+            self.online.by_world(as_steps(now.online));
+            self.acts.by_world(as_steps(now.acts));
+            self.lease.by_world(as_steps(now.lease));
+            self.words.by_world(as_steps(now.words));
             self.told = Some((now_us, steps.heard.is_some()));
             self.lines.by_world(steps.lines);
             self.turns.by_world(steps.turns);
@@ -229,6 +285,22 @@ impl Hears {
                 VoiceState::TOPIC,
                 self.voice.by_source(silent, now_us, &mut unreadable),
             ),
+            (
+                Online::TOPIC,
+                self.online.by_source(silent, now_us, &mut unreadable),
+            ),
+            (
+                ActNow::TOPIC,
+                self.acts.by_source(silent, now_us, &mut unreadable),
+            ),
+            (
+                BodyLease::TOPIC,
+                self.lease.by_source(silent, now_us, &mut unreadable),
+            ),
+            (
+                HearingWord::TOPIC,
+                self.words.by_source(silent, now_us, &mut unreadable),
+            ),
         ] {
             if late > 0 && !silent {
                 eprintln!(
@@ -239,7 +311,11 @@ impl Hears {
         let new = self.lines.new.len()
             + self.turns.new.len()
             + self.heard.new.len()
-            + self.voice.new.len();
+            + self.voice.new.len()
+            + self.online.new.len()
+            + self.acts.new.len()
+            + self.lease.new.len()
+            + self.words.new.len();
         (new as u64, unreadable)
     }
 
@@ -263,6 +339,35 @@ impl Hears {
 
     pub(super) fn voice(&mut self) -> Vec<Step<VoiceState>> {
         std::mem::take(&mut self.voice.new)
+    }
+
+    /// Whether the lamp reaches the internet, if it was told anew.
+    pub(super) fn online(&mut self) -> Option<Online> {
+        let new = std::mem::take(&mut self.online.new).into_iter();
+        new.map(|step| step.it).rfind(|says| says.check().is_ok())
+    }
+
+    /// What it does by whose word, and who has its body, told anew.
+    pub(super) fn acts(&mut self) -> (Vec<ActNow>, Vec<BodyLease>) {
+        let acts = std::mem::take(&mut self.acts.new).into_iter();
+        let lease = std::mem::take(&mut self.lease.new).into_iter();
+        (
+            acts.map(|step| step.it)
+                .filter(|one| one.check().is_ok())
+                .collect(),
+            lease
+                .map(|step| step.it)
+                .filter(|one| one.check().is_ok())
+                .collect(),
+        )
+    }
+
+    /// What was read of a sound that may have been a stop.
+    pub(super) fn words(&mut self) -> Vec<HearingWord> {
+        let new = std::mem::take(&mut self.words.new).into_iter();
+        new.map(|step| step.it)
+            .filter(|word| word.check().is_ok())
+            .collect()
     }
 
     /// Whether a line's own topic told something of it that the world hasn't yet: so far it isn't lost.
@@ -444,5 +549,45 @@ mod tests {
         desk.world(&[]);
         desk.told(t, "What");
         assert_eq!(desk.words(t), ["What"]);
+    }
+
+    /// How things stand comes by the world as well: said again it's the same and is told on, an older word of it is none, and where the
+    /// world is silent its own topic tells.
+    #[test]
+    fn how_things_stand_comes_by_the_world_too() {
+        let mut desk = Desk::new("stand");
+        let t = now_us();
+        let mut net = desk
+            .bus
+            .publisher_declared(Online::TOPIC, &Online::declaration(), "net")
+            .unwrap();
+        let reaches = |desk: &mut Desk| desk.hears.online().and_then(|says| says.online);
+        let says = |online: bool| json!({"online": online});
+        let mut world = |desk: &mut Desk, at_us: u64, online: bool| {
+            let mut now = says(online);
+            now["at_us"] = json!(at_us);
+            let line = json!({"line": "l-1", "final": false, "called": {"open": false}, "start_us": 1,
+                "n": 1, "at_us": t, "boot": "ear-1"});
+            let view = json!({"signals": {"steps": {"lines": [line]}, "now": {"online": now}}});
+            desk.world.publish_json(now_us(), &view).unwrap();
+        };
+        // Also as it stood before the judge began.
+        world(&mut desk, t - 5 * S, true);
+        desk.hears.look(t);
+        assert_eq!(reaches(&mut desk), Some(true));
+        net.publish_json(t + 1, &says(false)).unwrap();
+        desk.hears.look(t + 1);
+        assert_eq!(reaches(&mut desk), None, "the world has yet to say it");
+        desk.hears.look(t + WAITS_US + 2);
+        assert_eq!(reaches(&mut desk), Some(false));
+        world(&mut desk, t, true);
+        desk.hears.look(t + S);
+        assert_eq!(reaches(&mut desk), None, "from before");
+        world(&mut desk, t + S, true);
+        desk.hears.look(t + S);
+        assert_eq!(reaches(&mut desk), Some(true));
+        net.publish_json(t + 9 * S, &says(false)).unwrap();
+        desk.hears.look(t + 9 * S);
+        assert_eq!(reaches(&mut desk), Some(false));
     }
 }
