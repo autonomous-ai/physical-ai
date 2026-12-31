@@ -28867,8 +28867,8 @@ async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
     struct ByQuestion {
         is_for: Option<&'static str>,
         harm: Option<&'static str>,
-        hurt: Option<&'static str>,
-        danger: Option<&'static str>,
+        /// Whether the wish tells of what its eyes saw.
+        that: Option<&'static str>,
         asked: std::sync::Mutex<Vec<model::Ask>>,
     }
     impl model::Model for ByQuestion {
@@ -28882,10 +28882,8 @@ async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
                 self.is_for
             } else if told.contains("If nobody hears it now") {
                 self.harm
-            } else if told == include_str!("may_be_hurt.md").trim_end() {
-                self.hurt
-            } else if told == include_str!("need-danger.md").trim_end() {
-                self.danger
+            } else if told == include_str!("that_danger.md").trim_end() {
+                self.that
             } else if told.contains("Answer with one word") {
                 Some("no")
             } else {
@@ -28955,15 +28953,7 @@ async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
             Some(moment::quiet::NO_DANGER),
         ),
         (
-            "its eyes saw it, and nobody can tell if somebody is hurt",
-            nobody.clone(),
-            &saw,
-            Some("no"),
-            true,
-            Some(moment::quiet::NO_VERDICT),
-        ),
-        (
-            "its eyes saw it, no harm, and both looks have it as a danger",
+            "its eyes saw it, no harm, and it tells of that",
             nobody.clone(),
             &saw,
             Some("no"),
@@ -28971,32 +28961,33 @@ async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
             None,
         ),
         (
-            "its eyes saw it, both looks have it as a danger, and nobody says whom it is for",
+            "its eyes saw it, it tells of that, and nobody says whom it is for",
             nobody.clone(),
             &saw,
             None,
             true,
             None,
         ),
+        // A word to an empty room costs less than a fire nobody is told of.
         (
-            "its eyes saw it, no harm, and a small worry",
+            "its eyes saw it, no harm, and nobody can tell",
             nobody.clone(),
             &saw,
             Some("no"),
             true,
-            Some(moment::quiet::NO_VERDICT),
+            None,
         ),
         (
-            "its eyes saw it, no harm and nobody hurt, and yet it's in danger's words",
+            "its eyes saw it, it's another matter, and nobody says whom it is for",
             nobody.clone(),
             &saw,
-            Some("no"),
+            None,
             true,
             Some(moment::quiet::NO_VERDICT),
         ),
         // Without that nobody asks further.
         (
-            "no harm, and both looks would have it as a danger",
+            "no harm, and it would tell of that",
             nobody.clone(),
             &chosen,
             Some("no"),
@@ -29051,18 +29042,12 @@ async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
                 "no word about harm" | "no word, and its eyes saw it" => None,
                 _ => Some("no"),
             },
-            hurt: match what {
-                "its eyes saw it, and nobody can tell if somebody is hurt" => None,
-                _ if what.contains("both looks") || what.contains("small worry") => Some("yes"),
+            that: match what {
+                "no word, and its eyes saw it"
+                | "its eyes saw it, no harm, and nobody can tell" => None,
+                _ if what.contains("tell of that") || what.contains("tells of that") => Some("yes"),
                 _ => Some("no"),
             },
-            danger: Some(
-                if what.contains("both looks") || what.contains("danger's words") {
-                    "yes"
-                } else {
-                    "no"
-                },
-            ),
             asked: Default::default(),
         });
         let room = Arc::new(Room::default());
@@ -29114,6 +29099,15 @@ async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
             // By its words alone, also where its eyes saw a danger: they may be about something else.
             assert_eq!(
                 told, "The lamp means to say: \"ask where it went\"",
+                "{what}"
+            );
+        }
+        let that = of("Is the lamp telling somebody of that same danger?");
+        assert_eq!(that.is_some(), what.contains("its eyes saw it"), "{what}");
+        if let Some(ask) = that {
+            assert_eq!(
+                ask.messages[1]["content"].as_str().unwrap(),
+                "Somebody would be hurt by it badly: Ana.\nThe lamp means to say: \"ask where it went\"",
                 "{what}"
             );
         }
@@ -29530,11 +29524,9 @@ async fn the_first_words_of_a_visit_can_be_a_warning() {
     }
 }
 
-/// Words a warning, or doesn't, and answers both looks at a danger of the wish and of its words. `None` never comes.
+/// Words a warning, or doesn't, and answers whether the wish and its words tell of the danger its eyes saw. `None` never comes.
 struct Unwilling {
-    /// Of the wish: whether it is of a danger, and whether somebody may be hurt.
-    wish: (Option<&'static str>, Option<&'static str>),
-    /// Both of the words it wrote.
+    wish: Option<&'static str>,
     words: &'static str,
     writes: Option<Turn>,
 }
@@ -29542,21 +29534,11 @@ struct Unwilling {
 impl model::Model for Unwilling {
     fn ask(&self, ask: model::Ask) -> mpsc::Receiver<model::Piece> {
         let part = |n: usize| ask.messages[n]["content"].as_str().unwrap_or_default();
-        let of_the_wish = part(1).contains(A_WISH);
-        let answer = if part(0) == include_str!("need-danger.md").trim_end() {
-            if of_the_wish {
-                self.wish.0
-            } else {
-                Some(self.words)
+        let answer = if part(0) == include_str!("that_danger.md").trim_end() {
+            match part(1).contains(A_WISH) {
+                true => self.wish,
+                false => Some(self.words),
             }
-        } else if part(0) == include_str!("may_be_hurt.md").trim_end() {
-            if of_the_wish {
-                self.wish.1
-            } else {
-                Some(self.words)
-            }
-        } else if part(0) == include_str!("guest-wait.md").trim_end() {
-            Some(self.words)
         } else if part(0).contains("Answer with one word") {
             Some("no")
         } else {
@@ -29576,18 +29558,18 @@ impl model::Model for Unwilling {
 }
 
 /// Whoever words a warning refuses, thinks better of it, fails, or writes too late: it is said as it was thought, in time, and as a warning. Not where it is worded as one, nor
-/// where either look at the wish says no or nothing, and never a wish that no danger stands behind.
+/// where the wish tells of something else, or nobody says, and never a wish that no danger stands behind.
 #[tokio::test]
 async fn a_warning_that_nobody_words_is_said_as_it_was_thought() {
     let (yes, no) = (Some("yes"), Some("no"));
     let refuses = || Some(Turn::says(&["I can't help with that."]));
     let late = || Some(Turn::says(&["The ", "curtain!"]).every(Duration::from_secs(5)));
     for (what, saw, wish, words, writes, its_own) in [
-        ("it refuses", true, (yes, yes), "no", refuses(), true),
+        ("it refuses", true, yes, "no", refuses(), true),
         (
             "it thinks better of it",
             true,
-            (yes, yes),
+            yes,
             "no",
             Some(Turn::says(&["[quiet]"])),
             true,
@@ -29595,7 +29577,7 @@ async fn a_warning_that_nobody_words_is_said_as_it_was_thought() {
         (
             "only a move",
             true,
-            (yes, yes),
+            yes,
             "no",
             Some(Turn::says(&["[curious]"])),
             true,
@@ -29603,32 +29585,24 @@ async fn a_warning_that_nobody_words_is_said_as_it_was_thought() {
         (
             "nothing at all",
             true,
-            (yes, yes),
+            yes,
             "no",
             Some(Turn::says(&[""])),
             true,
         ),
-        ("too late", true, (yes, yes), "yes", late(), true),
+        ("too late", true, yes, "yes", late(), true),
         (
             "a warning",
             true,
-            (yes, yes),
+            yes,
             "yes",
             Some(Turn::says(&["The curtain!"])),
             false,
         ),
         (
-            "it refuses a small worry",
+            "it refuses another matter",
             true,
-            (no, yes),
-            "no",
-            refuses(),
-            false,
-        ),
-        (
-            "it refuses, and nobody is hurt",
-            true,
-            (yes, no),
+            no,
             "no",
             refuses(),
             false,
@@ -29636,23 +29610,16 @@ async fn a_warning_that_nobody_words_is_said_as_it_was_thought() {
         (
             "it refuses, and nobody can tell",
             true,
-            (yes, None),
+            None,
             "no",
             refuses(),
             false,
         ),
-        (
-            "too late, and no danger",
-            true,
-            (no, no),
-            "no",
-            late(),
-            false,
-        ),
+        ("too late, and no danger", true, no, "no", late(), false),
         (
             "its eyes saw none",
             false,
-            (yes, yes),
+            yes,
             "no",
             Some(Turn::says(&["[quiet]"])),
             false,
@@ -29704,15 +29671,15 @@ async fn a_warning_that_nobody_words_is_said_as_it_was_thought() {
     }
 }
 
-/// Answers each question a danger is asked at a door by itself: they are asked side by side, in no order. `None` never comes.
+/// Answers what is asked of a danger at a door by itself, whatever the order. `None` never comes.
 struct AtTheDoor {
-    /// Of the wish, whether it is of a danger.
-    wish: Option<&'static str>,
+    /// Whether the wish tells of the danger its eyes saw, and whether the words do.
+    that: [Option<&'static str>; 2],
     /// Whether somebody may be hurt, by the wish or by the words.
     hurt: Option<&'static str>,
-    /// Of the words, whether they can't wait or are of a danger.
+    /// Of the words, whether they can't wait or are of any danger.
     danger: &'static str,
-    /// What the question of the wish was told.
+    /// What was asked of the wish, about that danger.
     told: std::sync::Mutex<Vec<String>>,
 }
 
@@ -29721,14 +29688,17 @@ const A_WISH: &str = "warn them about the curtain";
 impl model::Model for AtTheDoor {
     fn ask(&self, ask: model::Ask) -> mpsc::Receiver<model::Piece> {
         let part = |n: usize| ask.messages[n]["content"].as_str().unwrap_or_default();
-        let answer = if part(0) == include_str!("need-danger.md").trim_end() {
-            if part(1).contains(A_WISH) {
+        let is = |question: &str| part(0) == question.trim_end();
+        let answer = if is(include_str!("that_danger.md")) {
+            let of_the_wish = part(1).contains(A_WISH);
+            if of_the_wish {
                 self.told.lock().unwrap().push(part(1).to_owned());
-                self.wish
-            } else {
-                Some(self.danger)
             }
-        } else if part(0) == include_str!("guest-wait.md").trim_end() {
+            self.that[usize::from(!of_the_wish)]
+        } else if is(include_str!("guest.md")) {
+            // Others who talk go on.
+            Some("yes")
+        } else if is(include_str!("need-danger.md")) || is(include_str!("guest-wait.md")) {
             Some(self.danger)
         } else if part(0) == include_str!("may_be_hurt.md").trim_end() {
             self.hurt
@@ -29752,35 +29722,29 @@ impl model::Model for AtTheDoor {
 /// They are on the phone, or the lamp is saying an answer, a long one or a story. A danger its eyes saw is said into it, as a warning:
 /// the voice ends its own words for one, but it has to be asked first. All else waits for the end of that, also when nobody can tell, and
 /// isn't worded. What its eyes had no part in waits whatever its words are, and nobody asks about them.
-/// Are the words of no danger then, or of a small worry, they wait too: with no answer to that the first yes stands. What its eyes said
-/// of who will be hurt isn't told beside the wish, which may be about something else. With it and no answer in time it is said on the phone.
+/// The wish is held against what its eyes said, by one question. Do the words tell of something else then, the wish is said as it stands: with
+/// no answer to that the first yes stands. With no answer in time about the wish it is said on the phone, and not over the lamp's own answer.
 #[tokio::test]
 async fn a_danger_does_not_wait_for_the_end_of_their_call_or_of_its_own_answer() {
     const HURTS: &str = "What may well happen there next: the curtain catches fire. Somebody would be hurt by it badly: whoever is in the room.";
     let (yes, no) = (Some("yes"), Some("no"));
     for on_a_call in [true, false] {
-        for (what, hurts, wish, hurt, danger, said) in [
-            ("a danger", HURTS, yes, yes, "yes", true),
-            ("of no danger in its words", HURTS, yes, no, "no", false),
-            ("a small worry", HURTS, yes, yes, "no", false),
-            ("no answer about its words", HURTS, yes, None, "no", true),
-            ("no danger", HURTS, no, yes, "yes", false),
-            (
-                "no answer about the wish",
-                HURTS,
-                None,
-                yes,
-                "yes",
-                on_a_call,
-            ),
-            ("a danger its eyes didn't see", "", yes, yes, "yes", false),
-            ("told as nothing seen", " ", yes, yes, "yes", false),
+        for (what, hurts, wish, words, said) in [
+            ("a danger", HURTS, yes, yes, true),
+            // The wish is the warning, and its wording lost it: said as it was thought.
+            ("another matter in its words", HURTS, yes, no, true),
+            ("no answer about its words", HURTS, yes, None, true),
+            ("another matter", HURTS, no, yes, false),
+            ("no answer about the wish", HURTS, None, yes, on_a_call),
+            ("a danger its eyes didn't see", "", yes, yes, false),
+            ("told as nothing seen", " ", yes, yes, false),
         ] {
             let what = format!("{what}, on a call: {on_a_call}");
+            // The old questions would say the other thing of each: nobody goes by them here.
             let model = Arc::new(AtTheDoor {
-                wish,
-                hurt,
-                danger,
+                that: [wish, words],
+                hurt: no,
+                danger: "no",
                 told: Default::default(),
             });
             let room = Arc::new(Room::default());
@@ -29801,9 +29765,15 @@ async fn a_danger_does_not_wait_for_the_end_of_their_call_or_of_its_own_answer()
             let by = std::time::Instant::now() + Duration::from_secs(4);
             let decision = mind.talk_by(mind.talk_of(&talk), by, |_| {}).await;
             assert_eq!(decision.said, said, "{what}: {:?}", decision.quiet);
-            let means = format!("The lamp means to say: \"{A_WISH}\"");
-            let asked = model.told.lock().unwrap().first().cloned();
-            assert_eq!(asked, (hurts == HURTS).then_some(means), "{what}");
+            // Asked of the wish once, whatever else hangs on it.
+            let means = format!("{HURTS}\nThe lamp means to say: \"{A_WISH}\"");
+            let told = model.told.lock().unwrap().clone();
+            let again = usize::from(wish.is_none() && said);
+            assert_eq!(
+                told,
+                vec![means; usize::from(hurts == HURTS) + again],
+                "{what}"
+            );
             if said {
                 assert_eq!(*stage.said_warns.lock().unwrap(), [true], "{what}");
             } else {
@@ -29828,30 +29798,22 @@ async fn a_danger_its_eyes_saw_is_no_second_answer_to_their_line() {
     let the_talks = Some(moment::quiet::THE_TALKS);
     let none = Some(moment::quiet::NO_DANGER);
     for end in [LineEnd::Answered, LineEnd::Silent] {
-        for (what, saw, wish, hurt, danger, quiet) in [
-            ("a danger", true, yes, yes, "yes", None),
-            ("nobody can tell", true, None, yes, "yes", None),
-            ("of no danger in its words", true, yes, no, "no", the_talks),
-            ("no danger", true, no, no, "no", none),
-            ("no danger, and it may hurt", true, no, yes, "no", the_talks),
-            (
-                "no danger, and nobody can tell",
-                true,
-                no,
-                None,
-                "no",
-                the_talks,
-            ),
-            ("not seen", false, yes, no, "no", the_talks),
+        for (what, saw, wish, words, quiet) in [
+            ("a danger", true, yes, yes, None),
+            ("nobody can tell", true, None, yes, None),
+            // Said as it was thought.
+            ("another matter in its words", true, yes, no, None),
+            ("another matter", true, no, no, none),
+            ("not seen", false, yes, yes, the_talks),
         ] {
             let warns = quiet.is_none();
             // Nothing was said to their line yet: what is no warning is the answer to it then, as before.
             let answers = end == LineEnd::Silent && (wish == no || !saw);
             let what = format!("{what}, {end:?}");
             let model = Arc::new(AtTheDoor {
-                wish,
-                hurt,
-                danger,
+                that: [wish, words],
+                hurt: no,
+                danger: "no",
                 told: Default::default(),
             });
             let hearing = Arc::new(Hearing::default());
@@ -29906,36 +29868,27 @@ async fn what_its_eyes_saw_is_a_warning_unless_it_is_clearly_none() {
             rx
         }
     }
-    let door = |hurt, danger| -> Arc<dyn model::Model> {
+    let door = |words, hurt| -> Arc<dyn model::Model> {
         Arc::new(AtTheDoor {
-            wish: Some("no"),
+            that: [Some("no"), words],
             hurt,
-            danger,
+            danger: "no",
             told: Default::default(),
         })
     };
     let hangs = || -> Arc<dyn model::Model> { Arc::new(Hangs) };
+    let (yes, no) = (Some("yes"), Some("no"));
+    let talk = Some(moment::quiet::OTHERS_TALK);
     let unsaid = Some(moment::quiet::NO_VERDICT);
     for (what, model, saw, others, warns, quiet) in [
-        ("no answer", door(None, "no"), true, false, true, None),
-        (
-            "a clear no",
-            door(Some("no"), "no"),
-            true,
-            false,
-            false,
-            None,
-        ),
-        ("a worry", door(Some("yes"), "no"), true, false, false, None),
-        (
-            "a danger",
-            door(Some("yes"), "yes"),
-            true,
-            false,
-            true,
-            None,
-        ),
-        ("not seen", door(None, "no"), false, false, false, None),
+        ("no answer", door(None, no), true, false, true, None),
+        ("another matter", door(no, no), true, false, false, None),
+        ("a worry", door(no, yes), true, false, false, None),
+        ("a danger", door(yes, no), true, false, true, None),
+        // Also into others' talk, and no other matter goes there with it.
+        ("a danger, in talk", door(yes, no), true, true, true, None),
+        ("a worry, in talk", door(no, yes), true, true, false, talk),
+        ("not seen", door(None, no), false, false, false, None),
         ("no answer at all", hangs(), true, false, true, None),
         ("none, in others' talk", hangs(), true, true, true, None),
         (
@@ -29981,28 +29934,31 @@ async fn what_its_eyes_saw_is_a_warning_unless_it_is_clearly_none() {
     }
 }
 
-/// Beside somebody in need and in their quiet night, words of no danger are kept. Did its eyes see one, they are over once both questions
-/// clearly say so, and still open with one of them, as the thinking is told.
+/// Beside somebody in need and in their quiet night, words of no danger are kept. Did its eyes see one, those that clearly tell of something
+/// else are over, and those that do tell of it are said, also when nobody can tell.
 #[tokio::test]
-async fn words_kept_for_no_danger_are_over_by_two_clear_answers_only() {
+async fn beside_need_and_at_night_only_what_its_eyes_saw_is_said() {
     let (yes, no) = (Some("yes"), Some("no"));
     let (held, none) = (moment::quiet::HELD, moment::quiet::NO_DANGER);
     for in_need in [true, false] {
-        for (what, saw, hurt, quiet) in [
-            ("both say no", true, no, none),
-            ("somebody may be hurt", true, yes, held),
-            ("nobody can tell", true, None, held),
-            ("not seen", false, no, held),
+        for (what, saw, words, quiet) in [
+            ("another matter", true, no, Some(none)),
+            ("that danger", true, yes, None),
+            ("nobody can tell", true, None, None),
+            ("not seen", false, yes, Some(held)),
         ] {
             let what = format!("{what}, somebody in need: {in_need}");
             let model = Arc::new(AtTheDoor {
-                wish: no,
-                hurt,
+                that: [no, words],
+                hurt: no,
                 danger: "no",
                 told: Default::default(),
             });
             let room = Arc::new(Room::default());
-            let stage = Arc::new(Stage::default());
+            let stage = Arc::new(Stage {
+                says_end: Some(Went::Did),
+                ..Stage::default()
+            });
             let kept = Arc::new(Kept::default());
             let mind = Mind::new(model, room.clone(), kept, stage.clone());
             *room.world.lock().unwrap() = Some(json!({"quiet_hours": !in_need}));
@@ -30016,8 +29972,9 @@ async fn words_kept_for_no_danger_are_over_by_two_clear_answers_only() {
             let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
             let by = std::time::Instant::now() + Duration::from_secs(2);
             let decision = mind.talk_by(talk, by, |_| {}).await;
-            assert_eq!(decision.quiet.as_deref(), Some(quiet), "{what}");
-            assert!(stage.said.lock().unwrap().is_empty(), "{what}");
+            assert_eq!(decision.quiet.as_deref(), quiet, "{what}");
+            let warned = stage.said_warns.lock().unwrap().clone();
+            assert_eq!(warned, vec![true; usize::from(quiet.is_none())], "{what}");
         }
     }
 }
@@ -30628,10 +30585,23 @@ async fn beside_somebody_in_need_a_danger_is_said_and_no_secret() {
         assert_eq!(asks.len(), if in_need { 3 } else { 2 }, "{what}");
         let warned = asks[0].words.contains("Only a warning of a danger");
         assert_eq!(warned, in_need, "{what}");
+        let that = include_str!("that_danger.md").trim_end();
+        let held_against = asks.iter().filter(|ask| ask.system == that).count();
+        assert_eq!(
+            held_against,
+            usize::from(what.starts_with("its eyes saw it")),
+            "{what}"
+        );
         for ask in asks[1..].iter().filter(|_| in_need) {
             let words = says.concat().replace("[nod] ", "");
             let means = format!("The lamp means to say: \"{words}\"");
-            assert_eq!(ask.words, means, "{what}");
+            // Held against what its eyes saw, where they did.
+            let of_that = ask.system == include_str!("that_danger.md").trim_end();
+            let saw = match of_that {
+                true => "Somebody would be hurt by it badly: Ana.\n",
+                false => "",
+            };
+            assert_eq!(ask.words, format!("{saw}{means}"), "{what}");
         }
     }
 }
