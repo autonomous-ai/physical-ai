@@ -4,7 +4,9 @@
 use super::SUBSCRIBER;
 use super::run::{MOST_AT_ONCE, from_pai_act, of_the_body, word_reads};
 use pai_bus::{Bus, Subscriber};
-use pai_msgs::{ActNow, BodyLease, HearingHeard, HearingLine, HearingTurn, HearingWord};
+use pai_msgs::{
+    ActNow, BodyLease, BodyNow, HearingHeard, HearingLine, HearingTurn, HearingWord, Moving,
+};
 use pai_msgs::{Online, SaidAt, Step, VoiceState, WorldState, WorldSteps};
 use serde::{Deserialize, de::DeserializeOwned};
 use std::collections::VecDeque;
@@ -50,6 +52,8 @@ struct Now {
     online: Option<SaidAt<Online>>,
     acts: Option<SaidAt<ActNow>>,
     lease: Option<SaidAt<BodyLease>>,
+    body: Option<SaidAt<BodyNow>>,
+    arm: Option<Moving>,
     #[serde(default)]
     words: Vec<SaidAt<HearingWord>>,
 }
@@ -200,6 +204,9 @@ pub(super) struct Hears {
     online: Ears<Online>,
     acts: Ears<ActNow>,
     lease: Ears<BodyLease>,
+    body: Ears<BodyNow>,
+    /// Whether the arm moves so that somebody sees it, by the world alone.
+    arm: Option<Moving>,
     words: Ears<HearingWord>,
 }
 
@@ -221,6 +228,8 @@ impl Hears {
             online: Ears::of_now(of(Online::TOPIC, Online::TYPE)?, 0),
             acts: Ears::of_now(from_pai_act(bus)?, 0),
             lease: Ears::of_now(of_the_body(bus, BodyLease::TOPIC, BodyLease::TYPE)?, 0),
+            body: Ears::of_now(of_the_body(bus, BodyNow::TOPIC, BodyNow::TYPE)?, 0),
+            arm: None,
             words: Ears::of_now(word_reads(bus)?, now_us),
             lines: Ears::on(of(HearingLine::TOPIC, HearingLine::TYPE)?, WAITS_US, now_us),
         })
@@ -248,6 +257,8 @@ impl Hears {
             self.online.by_world(as_steps(now.online));
             self.acts.by_world(as_steps(now.acts));
             self.lease.by_world(as_steps(now.lease));
+            self.body.by_world(as_steps(now.body));
+            self.arm = now.arm;
             self.words.by_world(as_steps(now.words));
             self.told = Some((now_us, steps.heard.is_some()));
             self.lines.by_world(steps.lines);
@@ -298,6 +309,10 @@ impl Hears {
                 self.lease.by_source(silent, now_us, &mut unreadable),
             ),
             (
+                BodyNow::TOPIC,
+                self.body.by_source(silent, now_us, &mut unreadable),
+            ),
+            (
                 HearingWord::TOPIC,
                 self.words.by_source(silent, now_us, &mut unreadable),
             ),
@@ -315,6 +330,7 @@ impl Hears {
             + self.online.new.len()
             + self.acts.new.len()
             + self.lease.new.len()
+            + self.body.new.len()
             + self.words.new.len();
         (new as u64, unreadable)
     }
@@ -359,6 +375,16 @@ impl Hears {
                 .map(|step| step.it)
                 .filter(|one| one.check().is_ok())
                 .collect(),
+        )
+    }
+
+    /// What the body plays, told anew, and whether its arm moves: `None` where nobody says.
+    pub(super) fn body(&mut self) -> (Option<BodyNow>, Option<bool>) {
+        let new = std::mem::take(&mut self.body.new).into_iter();
+        let arm = self.arm.filter(|_| !self.silent);
+        (
+            new.map(|step| step.it).rfind(|one| one.check().is_ok()),
+            arm.map(|arm| arm.moves),
         )
     }
 
@@ -568,13 +594,16 @@ mod tests {
             now["at_us"] = json!(at_us);
             let line = json!({"line": "l-1", "final": false, "called": {"open": false}, "start_us": 1,
                 "n": 1, "at_us": t, "boot": "ear-1"});
-            let view = json!({"signals": {"steps": {"lines": [line]}, "now": {"online": now}}});
+            let view = json!({"signals": {"steps": {"lines": [line]}, "now": {"online": now,
+                "body": {"ask": null, "reflex": null, "other": true, "since_us": 1, "at_us": at_us}, "arm": {"moves": true, "since_us": 1}}}});
             desk.world.publish_json(now_us(), &view).unwrap();
         };
         // Also as it stood before the judge began.
         world(&mut desk, t - 5 * S, true);
         desk.hears.look(t);
         assert_eq!(reaches(&mut desk), Some(true));
+        let (body, arm_moves) = desk.hears.body();
+        assert!(body.unwrap().other && arm_moves == Some(true));
         net.publish_json(t + 1, &says(false)).unwrap();
         desk.hears.look(t + 1);
         assert_eq!(reaches(&mut desk), None, "the world has yet to say it");
@@ -589,5 +618,10 @@ mod tests {
         net.publish_json(t + 9 * S, &says(false)).unwrap();
         desk.hears.look(t + 9 * S);
         assert_eq!(reaches(&mut desk), Some(false));
+        assert_eq!(
+            desk.hears.body().1,
+            None,
+            "nobody says whether the arm moves"
+        );
     }
 }
