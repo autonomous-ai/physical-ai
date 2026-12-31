@@ -1333,7 +1333,7 @@ checks, not physical latency or microphone-readiness measurements.
 ## Leased skill rest requests
 
 The live service takes generic skill-owned rest requests, each held to the gate
-below. The lamp doesn't fall asleep by itself ([alive.md](alive.md#one-sleep-rule)). The existing
+below. When it falls asleep by itself is `pai-thought`'s to say ([alive.md](alive.md#one-sleep-rule)). The existing
 renderer, name/touch/reminder/conversation reflexes, manual sleep and
 privacy behavior remain. `--enable` still independently
 controls actuator requests; the rest switch adds no writer or raw-joint
