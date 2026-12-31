@@ -84,6 +84,7 @@ class OldNames(unittest.TestCase):
                     "os/tools/test_run.py": "LAMP_X\n",
                     "os/tools/run-test.sh": "LAMP_X\n",
                     "os/docs/verification/cap.jsonl": "{\"LAMP_X\":1}\n",
+                    "os/tools/brain-v3-arm/arm.py": "UPDATER = \"/opt/lampOS/\"\n",
                     "os/docs/guide.md": "Set PAI_X.\n18 Dec: lamp-dbda still had /etc/lampOS/a.\n"})
         self.commit("kept")
         code, out = self.check()
