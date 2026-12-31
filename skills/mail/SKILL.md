@@ -17,9 +17,9 @@ Their mail is Gmail, service `gmail`.
 - `search`: `{"query": "from:anna is:unread"}`, as Gmail's own search takes it.
 - `message`, the whole of one: `{"id": "…"}`, the `id` it came with. The other two give only how each begins, so read it
   whole when they ask what somebody writes. If it ends in `…`, there is more of it than you can read: say so.
-- How many, such as how many unread mails they have: one `search`, `{"query": "is:unread"}`. Those it gave and its
-  `left_out` together are how many it found, and it finds 10 at most: at 10, say there are at least ten. No read gives
-  more than that, so one search is the whole answer.
+- How many, such as how many unread mails they have: one `search`, `{"query": "in:inbox is:unread", "count": 10}`.
+  Without `count` it finds 5 at most, so ask for 10. Those it gave and its `left_out` together are how many it found:
+  at 10, say there are at least ten. No read gives more than that, so one search is the whole answer.
 
 Then tell them what they asked, as a friend who has just looked: who wrote and what about, in a sentence or two. If
 there are many, say how many and tell the first ones.
