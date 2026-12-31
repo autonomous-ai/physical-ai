@@ -42,10 +42,11 @@ const NAME: &str = "name_pair";
 const TAIL_US: u64 = 1_000_000;
 /// From this warm on, by the board's warmest sensor and in this many readings in a row, the pair rests until it is this cool again. A call
 /// sets its larger model to work, and a sensor beside it jumps and is cool at the next reading: on a test lamp each of 11 rests was one
-/// reading, 6 of them begun by a call (31 Dec).
-const HOT_C: f32 = 80.0;
+/// reading, 6 of them begun by a call (31 Dec). The board slows its processors from 90. From 80 until under 75 the pair rested for a third of
+/// the time beside a television, and the board stayed as warm; by the same readings from 85 it wouldn't have (one evening of one lamp, 31 Dec).
+const HOT_C: f32 = 85.0;
 const HOT_READINGS: u32 = 2;
-const COOL_C: f32 = 75.0;
+const COOL_C: f32 = 80.0;
 /// What was said of the board counts for this long, as both topics say ([`BoardState::declaration`], [`BoardHeat::LASTS`]).
 const WARMTH_LASTS_US: u64 = 15_000_000;
 
@@ -822,9 +823,9 @@ mod tests {
     #[test]
     fn a_warm_board_stays_warm_until_it_has_cooled() {
         assert!(!is_hot(false, 87.0, false));
-        assert!(is_hot(false, 80.0, true));
-        assert!(is_hot(true, 75.0, false));
-        assert!(!is_hot(true, 74.9, false));
+        assert!(is_hot(false, 85.0, true));
+        assert!(is_hot(true, 80.0, false));
+        assert!(!is_hot(true, 79.9, false));
     }
 
     #[test]
@@ -858,12 +859,12 @@ mod tests {
         // Said, it hears; said no more, it rests.
         assert_eq!(says(Some(60.0)), (None, unknown));
         let hot = Some(HOT);
-        assert_eq!(says(Some(80.0)), (None, unknown), "one hot reading");
-        assert_eq!(says(Some(80.0)), (hot, unknown));
-        assert_eq!(says(Some(76.0)).0, hot);
+        assert_eq!(says(Some(85.0)), (None, unknown), "one hot reading");
+        assert_eq!(says(Some(85.0)), (hot, unknown));
+        assert_eq!(says(Some(81.0)).0, hot);
         // A board without a sensor says nothing: what was said before still counts for its time.
         assert_eq!(says(None).0, hot);
-        assert_eq!(says(Some(74.0)).0, None);
+        assert_eq!(says(Some(79.0)).0, None);
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -881,16 +882,16 @@ mod tests {
         };
         let five = 5_000_000;
         assert_eq!(
-            [70.0, 87.1, 70.0, 82.0, 74.0].map(|c| reads(c, five)),
+            [70.0, 87.1, 70.0, 86.0, 84.9].map(|c| reads(c, five)),
             [false; 5]
         );
         assert_eq!(
-            [80.0, 80.0, 76.0, 74.9].map(|c| reads(c, five)),
+            [85.0, 85.0, 81.0, 79.9].map(|c| reads(c, five)),
             [false, true, true, false]
         );
         // Two that are far apart aren't in a row.
         assert_eq!(
-            [reads(81.0, five), reads(81.0, WARMTH_LASTS_US + 1)],
+            [reads(86.0, five), reads(86.0, WARMTH_LASTS_US + 1)],
             [false, false]
         );
     }
@@ -978,14 +979,14 @@ mod tests {
         board.publish_json(1_000_000, &state(55.0)).unwrap();
         assert_eq!(hears(&mut lamp), None);
         for rests in [None, Some(HOT)] {
-            heat.publish_json(monotonic_us(), &said(80.0)).unwrap();
+            heat.publish_json(monotonic_us(), &said(85.0)).unwrap();
             assert_eq!(hears(&mut lamp), rests);
         }
         heat.publish_json(monotonic_us(), &said(60.0)).unwrap();
         assert_eq!(hears(&mut lamp), None);
         // The warmer of the two counts: here a sensor that is no processor's.
         for rests in [None, Some(HOT)] {
-            board.publish_json(2_000_000, &state(82.0)).unwrap();
+            board.publish_json(2_000_000, &state(86.0)).unwrap();
             assert_eq!(hears(&mut lamp), rests);
         }
         board.publish_json(3_000_000, &state(60.0)).unwrap();
@@ -997,6 +998,11 @@ mod tests {
         };
         heat.publish_json(monotonic_us(), &hot).unwrap();
         assert_eq!(hears(&mut lamp), Some(HEALTH_SAYS_HOT));
+        // As long as it says so, and no longer.
+        heat.publish_json(monotonic_us(), &hot).unwrap();
+        assert_eq!(hears(&mut lamp), Some(HEALTH_SAYS_HOT));
+        heat.publish_json(monotonic_us(), &said(79.0)).unwrap();
+        assert_eq!(hears(&mut lamp), None);
         let _ = std::fs::remove_dir_all(&root);
     }
 
