@@ -1,0 +1,13 @@
+d452c80f68, sent_for_nobody.py, 31 Dec 9:45 to 10:45, build 9e87092e1f
+
+28 lines sent at 338 pauses, 204.9 minutes of sound
+
+| the line was | lines | pauses | minutes | of 100 |
+|---|---:|---:|---:|---:|
+| the lamp's in the end | 1 | 2 | 0.1 | 0 |
+| somebody else's, its name sure in it | 9 | 201 | 147.3 | 72 |
+| somebody else's, only a sign of it | 18 | 135 | 57.5 | 28 |
+
+behind "said to others": 158.1 minutes, **77 of 100** · better words told there 1 of 10 · the lamp's own lines with it at their last pause 0 of 1
+
+**nothing need be sent of a line while that stands; under 20 of its own lines, so what callers lose isn't settled**

@@ -1,0 +1,13 @@
+d452c80f68, sent_for_nobody.py, 30 Dec, the day
+
+603 lines sent at 3230 pauses, 1022.9 minutes of sound
+
+| the line was | lines | pauses | minutes | of 100 |
+|---|---:|---:|---:|---:|
+| the lamp's in the end | 273 | 1220 | 336.1 | 33 |
+| somebody else's, its name sure in it | 78 | 736 | 359.3 | 35 |
+| somebody else's, only a sign of it | 252 | 1274 | 327.5 | 32 |
+
+behind "said to others": 384.2 minutes, **38 of 100** · better words told there 39 of 244 · the lamp's own lines with it at their last pause 22 of 273
+
+**doesn't help enough**
