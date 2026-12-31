@@ -1,6 +1,11 @@
 """E23 on #13317: Finn's own skill questions of a stretch, asked again as they were sent. Run ON the lamp, as root; no word leaves it.
 
     sudo KEY=... URL=... python3 -I replay_finn.py --day 2026-12-31 --from 14:00 --to 14:55 [--repeat 10] [--arm exact|no-parts|both]
+    sudo KEY=... URL=... python3 -I replay_finn.py --day 2026-12-31 --at 14:09:14 [--at ...] [--before 2] [--repeat 5] [--arm both]
+
+With `--at` (the time of a journal line "the skill NAME fits this moment"; more than one may be given) it takes, for each, the question
+whose answer came at that second or just before it, and the BEFORE questions asked before that one. FROM and TO, HH:MM or HH:MM:SS,
+narrow either way.
 
 It reads the day's record (`/var/lib/pai-memory/Record/day.*.jsonl`, gzip, `docs/memory.md` "The day's record"). It takes each
 question whether a skill fits (an `asked` row of cause `skills`, round 1) written by the wall clock between FROM and TO, rebuilds its
@@ -45,8 +50,10 @@ def named(answer, names):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--day", required=True, help="the lamp's local day, YYYY-MM-DD")
-    p.add_argument("--from", dest="since", required=True, help="HH:MM, local")
-    p.add_argument("--to", dest="until", required=True, help="HH:MM, local")
+    p.add_argument("--from", dest="since", help="HH:MM or HH:MM:SS, local")
+    p.add_argument("--to", dest="until", help="HH:MM or HH:MM:SS, local")
+    p.add_argument("--at", action="append", default=[], help="HH:MM:SS, local: a pick's journal time; may be given more than once")
+    p.add_argument("--before", type=int, default=0, help="with --at: this many questions before each one taken")
     p.add_argument("--repeat", type=int, default=10)
     p.add_argument("--arm", choices=("exact", "no-parts", "both"), default="both")
     p.add_argument("--record", default=RECORD)
@@ -54,8 +61,18 @@ def main():
     key, url = os.environ.get("KEY"), os.environ.get("URL")
     if not key or not url:
         sys.exit("KEY and URL must be set (the lamp's relay key and the pai-thought base); neither is printed")
-    at = lambda hhmm: int(datetime.datetime.strptime(f"{args.day} {hhmm}", "%Y-%m-%d %H:%M").timestamp() * 1000)
-    since, until = at(args.since), at(args.until)
+    def at(hhmm):
+        for form in ("%H:%M:%S", "%H:%M"):
+            try:
+                return int(datetime.datetime.strptime(f"{args.day} {hhmm}", f"%Y-%m-%d {form}").timestamp() * 1000)
+            except ValueError:
+                pass
+        sys.exit(f"not a time, HH:MM or HH:MM:SS: {hhmm}")
+
+    if not (args.at or (args.since and args.until)):
+        sys.exit("give --at, or --from and --to")
+    since = at(args.since) if args.since else 0
+    until = at(args.until) + (999 if args.until.count(":") == 2 else 59_999) if args.until else 1 << 62
 
     parts, asks = {}, []
     for path in sorted(glob.glob(os.path.join(args.record, "day.*.jsonl"))):
@@ -65,12 +82,27 @@ def main():
             elif (row.get("what") == "asked" and row.get("facts", {}).get("cause") == "skills"
                   and row.get("facts", {}).get("round") == 1 and since <= row.get("at_ms", 0) <= until):
                 asks.append(row)
-    answers = {}
+    answers, answered_ms = {}, {}
+    ids = {a["id"] for a in asks}
     for path in sorted(glob.glob(os.path.join(args.record, "day.*.jsonl"))):
         for row in rows(path):
-            if row.get("what") != "asked" and row.get("id") in {a["id"] for a in asks} and "text" in (row.get("words") or {}):
-                answers.setdefault(row["id"], row["words"]["text"])
-    print(f"{len(asks)} questions whether a skill fits between {args.since} and {args.until}", flush=True)
+            if row.get("what") == "answered" and row.get("id") in ids and row["id"] not in answered_ms:
+                answered_ms[row["id"]] = row.get("at_ms", 0)
+                answers[row["id"]] = (row.get("words") or {}).get("text")
+    asks.sort(key=lambda row: row.get("at_ms", 0))
+    if args.at:
+        chosen = set()
+        for when in args.at:
+            # The journal's line comes as the answer is taken: the answer's own time is at that second or a little before.
+            by = at(when) + 999
+            came = [n for n, one in enumerate(asks) if answered_ms.get(one["id"], 1 << 62) <= by]
+            if not came:
+                print(f"{when}: no question answered by then", flush=True)
+                continue
+            last = max(came, key=lambda n: answered_ms[asks[n]["id"]])
+            chosen.update(range(max(0, last - args.before), last + 1))
+        asks = [asks[n] for n in sorted(chosen)]
+    print(f"{len(asks)} questions whether a skill fits chosen", flush=True)
 
     failed = []
 
