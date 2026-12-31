@@ -1,0 +1,13 @@
+#!/bin/bash
+# film-on.sh NAME : ON the test lamp, as root. The eyes take their pictures from the film NAME (already in /var/lib/pai-film/films/NAME) and not from the camera, until film-off.sh. Nothing in /etc or in a build changes:
+# a drop-in under /run (gone with a restart of the lamp) lays two files over two paths for pai-eyes alone. The head is kept still by pai-attention's rest, as a film doesn't turn with the head.
+set -eu; F=/var/lib/pai-film; N=$1; [ -s $F/films/$N/film.mjpeg ] || { echo "no such film: $N"; exit 1; }
+grep -q test /var/lib/pai-film/may 2>/dev/null || { echo "not allowed: no test memory named"; exit 1; }
+for x in film.mjpeg film.idx film.json; do ln -sfn films/$N/$x $F/$x; done
+sed -e 's/^usb *= *"01da:5875"/driver = "rpicam"/' /etc/pai/robot.toml > $F/robot.toml; grep -A1 '^\[eyes\]' $F/robot.toml | grep -q rpicam || { echo "robot.toml has another form"; exit 1; }
+chmod 755 $F/rpicam-vid; chown -R root:root $F; chmod -R a+rX $F
+mkdir -p /run/systemd/system/pai-eyes.service.d
+printf '[Service]\nBindReadOnlyPaths=%s/robot.toml:/etc/pai/robot.toml\nBindReadOnlyPaths=%s/rpicam-vid:/usr/bin/rpicam-vid\n' $F $F > /run/systemd/system/pai-eyes.service.d/film.conf
+systemctl daemon-reload; systemctl stop pai-attention; systemctl restart pai-thought; systemctl restart pai-eyes
+for i in $(seq 1 40); do [ -s /run/pai-eyes/film-began ] && break; sleep .25; done
+echo "$N began $(cat /run/pai-eyes/film-began 2>/dev/null || echo NOT) eyes $(systemctl is-active pai-eyes) thought $(systemctl is-active pai-thought) attention $(systemctl is-active pai-attention || true)"
