@@ -12870,25 +12870,61 @@ fn the_head_and_the_arm_move_or_stand_since() {
     // The camera stands at once, and the arm once it has stood for a second.
     assert_eq!(say(4, 0.6, 0.0), (stands(4), moves(2)));
     assert_eq!(say(14, 0.6, 0.0), (stands(4), stands(14)));
-    run.world
-        .now_said
-        .the_bus_says(JointState::TOPIC, Some(true), &[Notice::Late]);
-    let now = run.world.view(T0 + 2 * S, false).signals.unwrap().now;
+    // 250 ms without a word, standing and in the middle of a move: late by the ten a second that are promised, and it's the same standing and the same move.
+    let mut late = |ms: u64, at: f64, speed: f64| {
+        let topic = JointState::TOPIC;
+        (run.world.now_said).the_bus_says(topic, Some(true), &[Notice::Late]);
+        let between = run.world.view(T0 + (ms - 10) * MS, false);
+        run.feed(Input::Joints, "body", T0 + ms * MS, joints(at, speed));
+        (run.world.now_said).the_bus_says(topic, Some(true), &[Notice::OnTime]);
+        let now = run.world.view(T0 + ms * MS, false).signals.unwrap().now;
+        let between = between.signals.unwrap().now;
+        assert_eq!(between.silent, [topic]);
+        ((between.head, between.arm), (now.head, now.arm))
+    };
+    let stood = (stands(4), stands(14));
+    assert_eq!(late(1_650, 0.6, 0.0), (stood, stood));
+    assert_eq!(late(1_900, 0.9, 1.0), (stood, (moves(19), moves(19))));
+    let moving = (moves(19), moves(19));
+    assert_eq!(late(2_150, 1.2, 1.0), (moving, moving));
+    // A second without one: nobody knows, and what it says then begins there.
+    let (between, then) = late(3_200, 1.2, 0.0);
+    assert_eq!(between, (None, None));
+    assert_eq!(then, (stands(32), stands(32)));
+    (run.world.now_said).the_bus_says(JointState::TOPIC, Some(true), &[Notice::SourceGone]);
+    let now = run.world.view(T0 + 3_210 * MS, false).signals.unwrap().now;
     assert_eq!(
         (now.head, now.arm, now.silent),
         (None, None, vec![JointState::TOPIC.to_owned()])
     );
     // Somebody else's joints are none of the lamp's.
-    run.feed(Input::Joints, "bridge", T0 + 3 * S, joints(0.0, 0.0));
+    run.feed(Input::Joints, "bridge", T0 + 4 * S, joints(0.0, 0.0));
     assert!(
         run.world
-            .view(T0 + 3 * S, false)
+            .view(T0 + 4 * S, false)
             .signals
             .unwrap()
             .now
             .head
             .is_none()
     );
+}
+
+/// Whether it sleeps is said five times a second and holds for half a second: a word that comes late is no waking, and one that doesn't come is over.
+#[test]
+fn a_late_word_of_its_sleep_wakes_nobody() {
+    use pai_bus::Notice;
+    use pai_msgs::ExpressionState;
+    let mut run = Replay::new();
+    run.world.view(T0, false);
+    run.world.now_said.asleep(Some(true), T0);
+    (run.world.now_said).the_bus_says(ExpressionState::TOPIC, Some(true), &[Notice::Late]);
+    let asleep = |run: &mut Replay, ms: u64| {
+        let view = run.world.view(T0 + ms * MS, false);
+        view.signals.unwrap().now.asleep
+    };
+    assert_eq!(asleep(&mut run, 450), Some(true));
+    assert_eq!(asleep(&mut run, 501), None);
 }
 
 /// Who is silent the bus says: no program there, or nothing for longer than was promised. Each ends by itself, and one that is both is silent until both
