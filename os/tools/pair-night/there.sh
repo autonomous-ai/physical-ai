@@ -49,7 +49,7 @@ systemd-run --quiet --unit=pair-back --on-calendar="$back_at" --timer-property=A
 echo "   the clock is set: if nobody has by then, the lamp takes it back by itself at $back_at, in $(( ($(date -d "$(LC_ALL=C systemctl show -p NextElapseUSecRealtime --value pair-back.timer)" +%s) - $(date +%s)) / 60 )) minutes. A restart of the lamp takes both away at once, the new ear and the clock"
 
 clock_on() { [ -n "$(systemctl show -p NextElapseUSecRealtime --value pair-back.timer 2>/dev/null)" ]; }
-trap 'echo "BROKEN OFF. Going back by itself."; "$here/back.sh"; exit 1' ERR INT TERM
+trap 'echo "BROKEN OFF. Going back by itself."; bash "$here/back.sh"; exit 1' ERR INT TERM
 install -d -m 755 "$Z" "$Z/pair" "$U"
 builds_own > "$Z/before"
 install -m 644 "$from"/* "$Z/pair/"; install -m 755 "$program" "$Z/pai-name"
@@ -65,4 +65,4 @@ systemctl daemon-reload; systemctl restart "$unit"; echo "3. laid, and $unit sta
 # The pair takes a few seconds to load, longer than today's ear.
 listens() { for _ in $(seq 30); do says "the pair hears the name from here on" && return 0; sleep 1; done; return 1; }
 if hears "$Z/pai-name" && listens && clock_on; then trap - ERR INT TERM; echo "THERE. The pair tells the lamp's name, and today's ear goes on beside it. Back: sudo ./back.sh"; exit 0; fi
-trap - ERR INT TERM; echo "NOT RIGHT. Going back by itself."; says_all; "$here/back.sh" || true; exit 1
+trap - ERR INT TERM; echo "NOT RIGHT. Going back by itself."; says_all; bash "$here/back.sh" || true; exit 1
