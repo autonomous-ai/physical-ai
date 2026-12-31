@@ -93,25 +93,6 @@ pub struct BusSenses {
     care: Arc<Mutex<Care>>,
 }
 
-/// `call/verdict`, from its one writer (this program's judge, `crate::call`), checked by the kernel on a lamp.
-#[cfg(all(target_os = "linux", not(test)))]
-pub(crate) fn subscribe_calls(bus: &Bus, name: &str) -> io::Result<pai_bus::Subscriber> {
-    use pai_msgs::CallVerdict;
-    bus.subscribe_from(
-        CallVerdict::TOPIC,
-        name,
-        CallVerdict::TYPE,
-        CallVerdict::WRITERS,
-    )
-}
-
-/// Off Linux no kernel names a writer, and a test on Linux is no `pai-mind.service`: typed only.
-#[cfg(not(all(target_os = "linux", not(test))))]
-pub(crate) fn subscribe_calls(bus: &Bus, name: &str) -> io::Result<pai_bus::Subscriber> {
-    use pai_msgs::CallVerdict;
-    bus.subscribe_typed(CallVerdict::TOPIC, name, CallVerdict::TYPE)
-}
-
 /// `skills/changed`, from its one writer, checked by the kernel on a lamp.
 #[cfg(all(target_os = "linux", not(test)))]
 fn subscribe_skills(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
@@ -197,18 +178,7 @@ fn subscribe_may_say(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
     bus.subscribe_typed(GateMaySay::TOPIC, "mind", GateMaySay::TYPE)
 }
 
-/// Reads `verdicts` into `calls` for as long as anyone else holds it.
-fn keep_calls(verdicts: pai_bus::Subscriber, calls: Arc<crate::held::Calls>) {
-    keep(verdicts, "mind-calls", calls, |calls, message| {
-        if let Ok(verdict) = message.parse::<pai_msgs::CallVerdict>()
-            && verdict.check().is_ok()
-        {
-            calls.keep(&verdict);
-        }
-    });
-}
-
-/// Reads `stops` into `calls`, as [`keep_calls`].
+/// Reads `stops` into `calls` for as long as anyone else holds it.
 fn keep_stops(stops: pai_bus::Subscriber, calls: Arc<crate::held::Calls>) {
     keep(stops, "mind-stops", calls, |calls, message| {
         if let Some(stop) = pai_msgs::GateStop::read(message) {
@@ -217,7 +187,7 @@ fn keep_stops(stops: pai_bus::Subscriber, calls: Arc<crate::held::Calls>) {
     });
 }
 
-/// Reads `may_say` into `calls`, as [`keep_calls`].
+/// Reads `may_say` into `calls`, as [`keep_stops`].
 fn keep_may_say(may_say: pai_bus::Subscriber, calls: Arc<crate::held::Calls>) {
     keep(may_say, "mind-may-say", calls, |calls, message| {
         if let Ok(may) = message.parse::<pai_msgs::GateMaySay>()
@@ -246,7 +216,7 @@ fn subscribe_consents(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
     bus.subscribe_typed(ConsentState::TOPIC, "mind", ConsentState::TYPE)
 }
 
-/// Reads `said` into `consents`, as [`keep_calls`].
+/// Reads `said` into `consents`, as [`keep_stops`].
 fn keep_consents(said: pai_bus::Subscriber, consents: Arc<Consents>) {
     keep(said, "mind-consents", consents, |consents, message| {
         if let Ok(now) = message.parse::<pai_msgs::ConsentState>()
@@ -764,10 +734,6 @@ impl BusSenses {
     /// a request stamped on another boot's clock is dropped by its server unseen.
     pub fn reading(bus: Bus, asks: Bus) -> Self {
         let judged = Arc::new(crate::held::Calls::default());
-        match subscribe_calls(&bus, "mind_pause") {
-            Ok(verdicts) => keep_calls(verdicts, Arc::clone(&judged)),
-            Err(error) => eprintln!("pai-mind: a pause is not heard: {error}"),
-        }
         match subscribe_stops(&bus) {
             Ok(stops) => keep_stops(stops, Arc::clone(&judged)),
             Err(error) => eprintln!("pai-mind: a press to stop is not known: {error}"),
@@ -1413,6 +1379,10 @@ impl Senses for BusSenses {
             ask.from == pai_msgs::ActFrom::Part || ask.asked_by.is_some_and(|by| !mine(&by))
         })
     }
+    fn judges(&self, verdict: &pai_msgs::CallVerdict) {
+        self.judged.keep(verdict);
+    }
+
     fn judged(&self) -> Option<crate::held::Judged> {
         self.judged.last()
     }

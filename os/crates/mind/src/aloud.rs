@@ -18,9 +18,8 @@ use pai_msgs::{
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::VecDeque;
-use std::sync::Arc;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 use tokio::sync::{mpsc, oneshot};
 
@@ -110,28 +109,44 @@ pub(crate) fn says_care(mind: &Mind, read: &MindHearRequest) -> bool {
     mind.care_of(&read.words, marked).turn
 }
 
-/// Reads `call/verdict` until `stop`, and has `mind` answer each line said to the lamp.
-pub fn serve(
-    bus: &pai_bus::Bus,
-    mind: Arc<Mind>,
-    runtime: tokio::runtime::Handle,
-    stop: &AtomicBool,
-) -> std::io::Result<()> {
+/// The judge's verdicts on their way to the answers, in order. They stay inside the program: `call/verdict` is for the others.
+#[derive(Default)]
+pub(crate) struct Verdicts {
+    waiting: Mutex<VecDeque<CallVerdict>>,
+    came: Condvar,
+}
+
+impl Verdicts {
+    /// The next one, waited for no longer than `wait`.
+    fn next(&self, wait: Duration) -> Option<CallVerdict> {
+        let waiting = self.waiting.lock().unwrap_or_else(PoisonError::into_inner);
+        let (mut waiting, _) = (self.came)
+            .wait_timeout_while(waiting, wait, |waiting| waiting.is_empty())
+            .unwrap_or_else(PoisonError::into_inner);
+        waiting.pop_front()
+    }
+}
+
+impl Mind {
+    /// The judge has said `verdict`: a pause, a stop and whom the line was said to are known here from now on, and
+    /// [`serve`] answers it.
+    pub(crate) fn has_judged(&self, verdict: &CallVerdict) {
+        self.senses.judges(verdict);
+        let waiting = self.verdicts.waiting.lock();
+        waiting
+            .unwrap_or_else(PoisonError::into_inner)
+            .push_back(verdict.clone());
+        self.verdicts.came.notify_one();
+    }
+}
+
+/// Takes the judge's verdicts until `stop`, and has `mind` answer each line said to the lamp.
+pub fn serve(mind: Arc<Mind>, runtime: tokio::runtime::Handle, stop: &AtomicBool) {
     const READ_EVERY: Duration = Duration::from_millis(500);
-    let mut verdicts = crate::bus_door::subscribe_calls(bus, "mind_answers")?;
     let mut settled: VecDeque<String> = VecDeque::new();
     let began_us = clock::now_us();
     while !stop.load(Ordering::SeqCst) {
-        let verdict = match verdicts.recv(READ_EVERY) {
-            Ok(Some(message)) => message.parse::<CallVerdict>().ok(),
-            Ok(None) => None,
-            Err(error) => {
-                eprintln!("pai-mind: call/verdict: {error}");
-                std::thread::sleep(READ_EVERY);
-                None
-            }
-        };
-        let Some(verdict) = verdict.filter(|verdict| verdict.check().is_ok()) else {
+        let Some(verdict) = mind.verdicts.next(READ_EVERY) else {
             continue;
         };
         // Said again for the line's second reading (contract 0.265): it is taken by the first read here,
@@ -160,7 +175,6 @@ pub fn serve(
         }
         take(Arc::clone(&mind), &runtime, &verdict, began_us, false);
     }
-    Ok(())
 }
 
 /// Has `mind` answer the line `verdict` is of, with the words that were heard of it. Where the verdict came first it
