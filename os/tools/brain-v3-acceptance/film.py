@@ -132,7 +132,7 @@ def fetch(films, name, answers, folder):
         with open(film, "rb") as file:
             if hashlib.sha256(file.read()).hexdigest() != its["sha256"]:
                 sys.exit(f"{name}: another film stands at its address")
-        make(film, its["truth_s"], answers, folder, its.get("from_s") or 0, its.get("to_s"))
+        make(film, its["truth_s"], answers, folder, its.get("from_s") or 0, its.get("to_s"), bool(its.get("somebody")))
 
 
 def moments_of(truth):
@@ -147,7 +147,7 @@ def moments_of(truth):
     return sorted(({"from": float(first(at)), "until": until(kind, at), "kind": named.get(kind, (kind, []))[0], "act": "either", "what": kind, "words": named.get(kind, (kind, []))[1]} for kind, its in truth.items() if isinstance(its, list) for at in its), key=lambda one: one["from"])
 
 
-def make(film, sheet, answers, folder, from_s=0, to_s=None):
+def make(film, sheet, answers, folder, from_s=0, to_s=None, somebody=False):
     name = os.path.splitext(os.path.basename(film))[0]
     os.makedirs(folder)
     long_s = pictures(film, os.path.join(folder, "pictures"), from_s, to_s)
@@ -156,12 +156,12 @@ def make(film, sheet, answers, folder, from_s=0, to_s=None):
         its = [one for one in map(json.loads, filter(str.strip, file)) if os.path.splitext(one.get("film", ""))[0] == name and "text" in one]
     if not its:
         sys.exit(f"no answer to {name} in {answers}")
-    put(folder, name, long_s, told, its)
+    put(folder, name, long_s, told, its, somebody)
 
 
-def put(folder, name, long_s, told, answers):
+def put(folder, name, long_s, told, answers, somebody=False):
     with open(os.path.join(folder, "film.json"), "w", encoding="utf-8") as out:
-        json.dump({"film": name, "long_s": long_s, "moments": told, "answers": answers}, out, indent=1)
+        json.dump({"film": name, "long_s": long_s, "somebody": somebody, "moments": told, "answers": answers}, out, indent=1)
 
 
 def scene(folder):
@@ -171,6 +171,9 @@ def scene(folder):
         film = json.load(file)
     by_faces = os.path.isfile(os.path.join(folder, "pictures", "faces.jsonl"))
     words, left_out = ([], 0) if by_faces else people(film["moments"])
+    if film.get("somebody") and not words and not by_faces:
+        # Somebody is in the picture all along, seen from behind or in part: the bodies would tell of them on a lamp.
+        words = [(FILM_S + 0.5, "arrive")]
     events = [(OPENS_S, "camera open"), (FILM_S, "camera film " + os.path.join(folder, "pictures")), *words, (round(FILM_S + film["long_s"] + BEHIND_S, 1), "end")]
     # What it wishes to say is said as the thinking wrote it: how the talk would word it is a count's to say.
     wishes = dict.fromkeys(wish.strip() for one in film["answers"] if one["by"] == "thought" for wish in re.findall(r"^\W*talk\W*?:[ *]*(.+)$", one["text"], re.I | re.M))
@@ -222,6 +225,9 @@ def test():
         put(folder, "a", 30.0, told, answers)
         events, _, cases, _, _ = scene(folder)
         assert events[0] == (0, "camera open") and events[1][1].startswith("camera film /") and events[-1] == (76.0, "end") and cases[0]["not_shown"] == 2 and cases[0]["people"] == "the sheet"
+        put(folder, "a", 30.0, [], answers, True)
+        assert (1.5, "arrive") in scene(folder)[0]
+        put(folder, "a", 30.0, told, answers)
         os.makedirs(os.path.join(folder, "pictures"))
         with open(os.path.join(folder, "pictures", "faces.jsonl"), "w"):
             pass
