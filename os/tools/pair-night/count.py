@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """What the night gave, out of the journal alone: numbers, no word anybody said and no time of day.
 
-    python3 count.py night.txt        night.txt: journalctl -u pai-name -o short-unix --since ... --until ...
+    python3 count.py night.txt        night.txt: journalctl -u pai-name -u pai-hear -u pai-mind -o short-unix --since ... --until ...
     python3 count.py --test           tries itself on a made night with holes in it
 
 A minute counts only if its own line is there. That line also says how many names and answers the minute had, so a line
@@ -14,6 +14,30 @@ from collections import Counter
 TODAYS = lambda line: line.startswith("heard its name:") and "by=pair" not in line
 LINE = re.compile(r"(\d+\.\d+)\s+(?:\S+ pai-name(?:\[\d+\])?: )?(?:pai-name: )?(.*)")
 MARKS = (0.5, 0.6, 0.7, 0.9)
+OTHERS = re.compile(r"(\d+\.\d+)\s+\S+ pai-(hear|mind)(?:\[\d+\])?: (.*)")
+CALLED = re.compile(r"pai-call: line (\S+) (?:settled: )?called by ")
+OVER = re.compile(r"pai-hear: line (\S+): .*(?: by (?:nova|parakeet), |shut before it was read|kept by the sleeping lamp)")
+
+
+def ends(text, calls):
+    """For each call: how long after it the line it opened was over and read. None where the journal can't say."""
+    others = [(float(m[1]), m[3]) for m in map(OTHERS.match, text.splitlines()) if m]
+    called = [(at, m[1]) for at, m in ((at, CALLED.match(said)) for at, said in others) if m]
+    over = {}
+    for at, m in ((at, OVER.match(said)) for at, said in others):
+        if m:
+            over.setdefault(m[1], at)
+    out = []
+    for at in calls:
+        near = [(abs(when - at), line) for when, line in called if -2 <= when - at <= 3]
+        line = min(near)[1] if near else None
+        out.append(max(0.0, over[line] - at) if line in over else None)
+    return out, bool(others)
+
+
+def read(text):
+    """pai-name's own lines alone, whatever else is in the journal."""
+    return [(float(m[1]), m[2]) for m in (LINE.match(line) for line in text.splitlines() if not OTHERS.match(line)) if m]
 
 
 def number(key, text):
@@ -61,7 +85,7 @@ def hearings(lines):
 
 
 def count(text):
-    lines = [(float(m[1]), m[2]) for m in map(LINE.match, text.splitlines()) if m]
+    lines = read(text)
     if not lines:
         sys.exit("No line of pai-name in it. It wants: journalctl -u pai-name -o short-unix")
     of = lambda start: [line for line in lines if line[1].startswith(start)]
@@ -94,8 +118,15 @@ def count(text):
     both = sum(near(one[0], surely) for one in calls)
     print(f"both within 3 s: {both}; only the new one: {len(calls) - both}; only today's, sure: "
           f"{sum(not near(at, [one[0] for one in calls]) for at in surely)}")
-    for n, one in enumerate(calls, 1):
-        print(f"   call {n} of the new ear: score {one[1]:.2f}, lamp {one[2]}, today's ear sure of it: {'yes' if near(one[0], surely) else 'no'}")
+    until, asked = ends(text, [one[0] for one in calls])
+    known = sorted(one for one in until if one is not None)
+    if known:
+        print(f"from the yes until its line was over and read: middle {known[len(known) // 2]:.1f} s, longest {known[-1]:.1f} s; known for {len(known)} of {len(calls)}")
+    elif calls:
+        print("from the yes until its line was over: NOT KNOWN, " + ("no line was called by one" if asked else "it wants pai-hear's and pai-mind's journal too"))
+    for n, (one, long) in enumerate(zip(calls, until), 1):
+        print(f"   call {n} of the new ear: score {one[1]:.2f}, lamp {one[2]}, today's ear sure of it: {'yes' if near(one[0], surely) else 'no'}, "
+              f"its line over after {'?' if long is None else f'{long:.1f} s'}")
     print("two yeses within one minute:", sum(b[0] - a[0] <= 60 for a, b in zip(calls, calls[1:])))
     print("ALL OF IT IS THERE: what isn't in these numbers didn't happen." if sure else
           "NOT ALL OF IT IS THERE: say these numbers only with the minutes and lines that are missing.")
@@ -119,6 +150,15 @@ def test():
         print(f"--- {name}")
         if count("\n".join(lines)) != right:
             sys.exit(f"TEST FAILED: {name}")
+    # Yeses at 2170, 3370 and 4570: a line held long, one over before the yes, and none that was called.
+    heard = lambda at, line, how: f"{at} lamp pai-hear[8]: pai-hear: line {line}: {how}"
+    called = lambda at, line, why: f"{at} lamp pai-mind[9]: pai-call: line {line} {why} after 20 ms (best hearing 0.950)"
+    beside = [heard(2160.0, "a-1", "read by parakeet, 3 words, how sure not said"), called(2170.1, "a-2", "called by Name"), heard(2171.0, "a-2", "nothing read so far: no word"),
+              called(2199.6, "a-2", "settled: called by Name"), heard(2199.5, "a-2", "read by parakeet, 9 words, how sure 0.90, least 0.40"),
+              heard(3369.0, "a-3", "read by parakeet, 2 words, how sure not said"), called(3370.2, "a-3", "called by Name"), called(4570.2, "a-4", "not called")]
+    until, _ = ends("\n".join(night + beside), [2170.0, 3370.0, 4570.0])
+    if until != [29.5, 0.0, None] or read("\n".join(night + beside)) != read("\n".join(night)):
+        sys.exit(f"TEST FAILED: until the line's end: {until}")
     print("--- TEST RIGHT")
 
 
