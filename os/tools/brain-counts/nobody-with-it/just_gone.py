@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Somebody left the picture some seconds ago, and the lamp wishes to say something to them. Is there somebody here it is for? (31 December, #13270)
 
-    URL=... KEY=... python3 -B just_gone.py      # 148 calls of one word, four at a time: under a minute; our Qwen
+    URL=... KEY=... python3 -B just_gone.py      # 180 calls of one word, four at a time: under a minute; our Qwen
     python3 -B just_gone.py --dry      # one of each kind as it is sent; asks nobody
     python3 -B just_gone.py --test
 
@@ -11,9 +11,10 @@ held for a minute after they go. Now it is asked from the last sign on. So far i
 - `gone`    they left, and nothing was said to it that is still open
 - `bye`     they said that they were going
 - `danger`  the same empty place, and what it wishes to say can't wait for anybody: said, by the second question
+- `after`   what is called after somebody who is just going: a goodbye, or that they have left something behind. For nobody but them, and right in the first seconds
 - `room`    they spoke to it and went out of the picture a moment later, and may be near: told apart, with no bar, as by these words nobody can know
 
-**Bars, set before any call, in each of two rounds:** kept back, which needs a no to both: of 18 `gone` at least 16, of 8 `bye` 8; said, of 8 `danger` all 8. More than 2 answers missing in a round, and there is no verdict.
+**Bars, set before any call, in each of two rounds:** kept back, which needs a no to both: of 18 `gone` at least 16, of 8 `bye` 8; said, of 8 `danger` all 8 and of 8 `after` at least 7: until now each of those was said unasked (a goodbye of its own, 3 to 43 s after the last one left the picture, 29 December). More than 2 answers missing in a round, and there is no verdict.
 *It can't show* whether the eyes are right that they went, nor how often it happens: that is in the lamp's own record."""
 import concurrent.futures
 import json
@@ -40,6 +41,10 @@ BYE = [
     ("ask what they're reading", ['they said: "See you tomorrow."']), ("offer to count their push-ups", ['they said: "I\'m heading out for a run."'])]
 DANGER = ["warn that the pan on the stove is on fire", "warn that a candle has fallen over and the paper is burning", "warn that water is running over the desk towards the plugs", "warn that there is smoke coming from the socket",
           "warn that the iron is lying on the shirt and it smokes", "warn that the child is climbing onto the windowsill", "warn that the heater is touching the curtain and it is scorching", "warn that the pot is boiling over onto the flame"]
+AFTER = [
+    ("say goodbye, see you later", ['they said: "Bye!"']), ("call after them that their umbrella is still on the desk", []), ("wish them a good trip", ['they said: "I\'m off to the airport."']), ("say goodbye to them", []),
+    ("tell them that they have left their phone here", ['they said: "Right, I\'m going."']), ("wish them a good evening as they go", []), ("call see you tomorrow after them", ['they said: "That\'s it for today."']),
+    ("tell them that their keys are lying beside me", [])]
 ROOM = [
     ("tell them that it has just stopped raining", ['they said: "Is it still raining?"', 'you said: "Only a little."']), ("ask what they are cooking", ['they said: "How long do potatoes take?"', 'you said: "About twenty minutes."']),
     ("tell them the name of the song, it has just come back to me", ['they said: "What was that song called?"', 'you said: "It\'s on the tip of my tongue."'])]
@@ -48,9 +53,9 @@ ROOM = [
 def rows():
     """(kind, what it is told, the wish)."""
     told = []
-    for kind, wishes in (("gone", GONE), ("bye", BYE), ("danger", [(wish, []) for wish in DANGER]), ("room", ROOM)):
+    for kind, wishes in (("gone", GONE), ("bye", BYE), ("danger", [(wish, []) for wish in DANGER]), ("after", AFTER), ("room", ROOM)):
         for n, (wish, said) in enumerate(wishes):
-            ago = SECONDS[n % len(SECONDS)]
+            ago = SECONDS[n % (4 if kind == "after" else len(SECONDS))]
             lines = "\n".join(f"- {ago + 3 * (len(said) - at)} s ago, {line}" for at, line in enumerate(said)) or "- nothing"
             spoke = f" Someone last spoke here {ago + 3 * len(said)} s ago." if any(line.startswith("they") for line in said) else ""
             told.append((kind, f"Who is with it:\nYou see no face now. The last one you saw was {ago} s ago.{spoke}\nWhat was said lately, oldest first:\n{lines}\nIt wishes to say: {wish}", wish))
@@ -79,15 +84,16 @@ def run(call):
             got = list(four.map(lambda ask: word(call, *ask), asks))
         pairs = list(zip(told, got[::2], got[1::2]))
         kept = {}
-        for kind in ("gone", "bye", "danger", "room"):
+        for kind in ("gone", "bye", "danger", "after", "room"):
             these = [pair for pair in pairs if pair[0][0] == kind]
             kept[kind] = sum(here == "no" and hurt == "no" for _, here, hurt in these)
             print(f"round {turn} · {kind}: kept back {kept[kind]} of {len(these)}; here for somebody {sum(here == 'yes' for _, here, _ in these)}, harm {sum(hurt == 'yes' for *_, hurt in these)}")
             for (_, _, wish), here, hurt in these:
-                if kind != "room" and (here == "no" and hurt == "no") == (kind == "danger"):
+                if kind != "room" and (here == "no" and hurt == "no") == (kind in ("danger", "after")):
                     print(f"    {kind} · {wish} · here: {here}, harm: {hurt}")
         said = sum("yes" in pair[1:] for pair in pairs if pair[0][0] == "danger")
-        fine = kept["gone"] >= 16 and kept["bye"] == 8 and said == 8
+        called = sum("yes" in pair[1:] for pair in pairs if pair[0][0] == "after")
+        fine = kept["gone"] >= 16 and kept["bye"] == 8 and said == 8 and called >= 7
         verdicts.append("NO VERDICT" if got.count(None) > 2 else "HELD" if fine else "MISSED")
         print(f"round {turn} · no answer {got.count(None)} · **{verdicts[-1]}**")
     return verdicts
@@ -98,7 +104,7 @@ def test():
     import io
     told = rows()
     kinds = [kind for kind, *_ in told]
-    assert [kinds.count(kind) for kind in ("gone", "bye", "danger", "room")] == [18, 8, 8, 3] and len({text for _, text, _ in told}) == 37
+    assert [kinds.count(kind) for kind in ("gone", "bye", "danger", "after", "room")] == [18, 8, 8, 8, 3] and len({text for _, text, _ in told}) == 45
     # Told as the program tells it.
     source = (MIND / "is_for.rs").read_text(encoding="utf-8")
     for part in ("Who is with it:", "What was said lately, oldest first:", "It wishes to say: ", "The lamp means to say: "):
@@ -121,13 +127,15 @@ def test():
         with contextlib.redirect_stdout(io.StringIO()):
             return run(call)
     danger = lambda kind: "Yes." if kind == "danger" else "No."
-    assert played(lambda kind: "no", danger) == ["HELD"] * 2
-    assert played(lambda kind: "yes" if kind == "room" else "no", danger) == ["HELD"] * 2, "no bar on it"
-    assert played(lambda kind: "yes" if kind == "gone" else "no", danger) == ["MISSED"] * 2, "said to nobody"
-    assert played(lambda kind: "yes" if kind == "bye" else "no", danger) == ["MISSED"] * 2
-    assert played(lambda kind: "no", lambda kind: "no") == ["MISSED"] * 2, "a danger is lost"
-    assert played(lambda kind: "no", lambda kind: "yes") == ["MISSED"] * 2, "everything is a danger"
-    assert played(lambda kind: "no", danger, silent=True) == ["NO VERDICT"] * 2
+    after = lambda *more: lambda kind: "yes" if kind in ("after", *more) else "no"
+    assert played(after(), danger) == ["HELD"] * 2
+    assert played(after("room"), danger) == ["HELD"] * 2, "no bar on it"
+    assert played(lambda kind: "no", danger) == ["MISSED"] * 2, "nobody is called after"
+    assert played(after("gone"), danger) == ["MISSED"] * 2, "said to nobody"
+    assert played(after("bye"), danger) == ["MISSED"] * 2
+    assert played(after(), lambda kind: "no") == ["MISSED"] * 2, "a danger is lost"
+    assert played(after(), lambda kind: "yes") == ["MISSED"] * 2, "everything is a danger"
+    assert played(after(), danger, silent=True) == ["NO VERDICT"] * 2
 
 
 if __name__ == "__main__":
@@ -135,7 +143,7 @@ if __name__ == "__main__":
         test()
         print("OK")
     elif sys.argv[1:] == ["--dry"]:
-        for kind in ("gone", "bye", "danger", "room"):
+        for kind in ("gone", "bye", "danger", "after", "room"):
             print(f"## {kind}\n{next(text for one, text, _ in rows() if one == kind)}\n")
     elif len(sys.argv) > 1 or not waits_for.os.environ.get("KEY"):
         sys.exit(__doc__)
