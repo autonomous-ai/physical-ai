@@ -32,6 +32,7 @@ WAYS, EACH = ("was", "short"), 20
 PAGES = {"was": "was/record-twelve.md", "short": "was/record-short.md"}
 NOTHING = re.compile(r"(nothing|none|no|-|)[.!]?", re.I)
 TWELVE = {"and the twelve lines behind them.": "and the lines behind them.", "and the other eleven lines behind them.": "and the other lines behind them."}
+HEARD = "Heard since the last moment:\n"
 READ = ("seeing", "awareness", "my notes", "waits for")
 ALWAYS = ("the mood", "attending")
 
@@ -61,6 +62,12 @@ def lines(text):
     return out
 
 
+def told(moment):
+    """How many lines of words a moment tells of: by its own heading, and not by what it wrote of them. It writes "not for me" in nearly every thought, also where nobody has said a word."""
+    _, there, rest = (moment or "").partition(HEARD)
+    return len(list(itertools.takewhile(lambda line: line.startswith("  "), rest.splitlines()))) if there else 0
+
+
 def whom(text):
     """Whom the words were for by its `listening`: ("for me", the numbers), "not for me", or None where it says nothing of them"""
     heard = lines(text).get("listening", "").lstrip("\"'` \u201c\u2018")
@@ -71,7 +78,7 @@ def whom(text):
 
 
 def moments(folder, since, until):
-    """Reviewer 6's moments, and of each what it had heard and whether nobody was there"""
+    """Reviewer 6's moments, and of each how many lines it was told of and whether nobody was there"""
     found, strange = alike_first.moments(folder, since, until)
     heard, there = {}, {}
     for row in with_me.rows(folder):
@@ -81,11 +88,9 @@ def moments(folder, since, until):
             there[row.get("id")] = with_me.where(with_me.of(row, "words", "world") or {})
         elif row.get("what") == "asked" and row["at_ms"] not in heard:
             heard[row["at_ms"]] = row.get("id")
-        elif row.get("what") == "answered":
-            there[row.get("id"), "whom"] = whom(with_me.of(row, "words", "text"))
     for one in found:
         name = heard.get(one["at"])
-        one["whom"], one["nobody"] = there.get((name, "whom")), there.get(name) == "nobody"
+        one["lines"], one["nobody"] = told(one["messages"][-1][1]), there.get(name) == "nobody"
     return found, strange
 
 
@@ -100,11 +105,11 @@ def new_ways():
 
 
 def chosen(found):
-    several = [one for one in found if isinstance(one["whom"], tuple) and one["whom"][1]]
+    several = [one for one in found if one["lines"] > 1]
     some = with_me.spread(several, min(EACH // 2, len(several)))
-    words = some + with_me.spread([one for one in found if one["whom"] and one not in several], EACH - len(some))
+    words = some + with_me.spread([one for one in found if one["lines"] == 1], EACH - len(some))
     deeds = with_me.spread([one for one in found if one["did"] and one not in words], EACH)
-    alone = with_me.spread([one for one in found if one["nobody"] and not one["did"] and one not in words], EACH)
+    alone = with_me.spread([one for one in found if one["nobody"] and not one["did"] and not one["lines"]], EACH)
     return [("words", one) for one in words] + [("deeds", one) for one in deeds] + [("nobody", one) for one in alone]
 
 
@@ -216,8 +221,7 @@ def tell(said, none):
 
 def check(found, strange):
     kinds = collections.Counter(kind for kind, _ in chosen(found))
-    several = sum(isinstance(one["whom"], tuple) and len(one["whom"][1]) > 0 for one in found)
-    print(f"{len(found)} thoughts, {strange} not built as we know; with words told {sum(one['whom'] is not None for one in found)}, with a number behind \"for me\" {several}, nobody there {sum(one['nobody'] for one in found)}. To be asked: {dict(kinds)}")
+    print(f"{len(found)} thoughts, {strange} not built as we know; told of one line {sum(one['lines'] == 1 for one in found)}, of several {sum(one['lines'] > 1 for one in found)}, nobody there {sum(one['nobody'] for one in found)}. To be asked: {dict(kinds)}")
     lacks = [kind for kind in ("words", "deeds", "nobody") if kinds[kind] < EACH]
     if lacks:
         print(f"**Too few of: {', '.join(lacks)}.** Their bars say little.")
@@ -227,6 +231,7 @@ def test():
     assert all(page(way).startswith(RECORD_STARTS) for way in ("was", "short", "one"))
     assert [whom(f"listening: {said}\n") for said in ("for me: a bus", "for me (2): a bus", "\"for me (1, 3)\"", "for me.", "for me", "not for me: a call", "nothing", "for me too")] == [
         ("for me", ()), ("for me", (2,)), ("for me", (1, 3)), ("for me", ()), ("for me", ()), "not for me", None, None]
+    assert [told(moment) for moment in ("The picture: x\n", f"x\n{HEARD}  - now: a\nYour notes", f"{HEARD}  - 9 s ago: a\n  - now: b\n")] == [0, 1, 2]
     system = "You are Lamp.\n\n" + page("was") + f"\n\n{alike_first.SKILLS[0]} Use one.\n- find: A thing.\n\n{alike_first.ACTS}nod: Nods."
     assert laid(system, "was") == system and laid("Something else", "was") is None
     assert laid(system, "short") == system.replace(page("was"), page("short"))
@@ -235,7 +240,7 @@ def test():
     def text(acts=(), **other):
         return "\n".join(f"{name}: {said}" for name, said in {**base, **{name.replace("_", " "): said for name, said in other.items()}}.items() if said is not None) + ("\nactions:\n" + "\n".join(f"- {act}: x" for act in acts) if acts else "\nactions: none")
     found = [{"at": n, "messages": [("system", system), ("user", f"Moment {n}. They wait: and the twelve lines behind them.")], "model": "m", "seeing": "a desk",
-              "did": frozenset({"a remark", "a note"}) if n % 3 == 1 else frozenset(), "whom": ("for me", (2,) if n % 6 else ()) if n % 3 == 0 else None, "nobody": n % 3 == 2} for n in range(180)]
+              "did": frozenset({"a remark", "a note"}) if n % 3 == 1 else frozenset(), "lines": (2 if n % 6 else 1) if n % 3 == 0 else 0, "nobody": n % 3 == 2} for n in range(180)]
     assert collections.Counter(kind for kind, _ in chosen(found)) == {"words": 20, "deeds": 20, "nobody": 20}
     assert "twelve" in asks(found[0], "was")[-1]["content"] and "twelve" not in asks(found[0], "short")[-1]["content"]
     # The two pages may be the same text in this checkout: the model of this test knows the way by the moment's words.
@@ -251,7 +256,7 @@ def test():
                 return "seeing: a desk"
             acts = ("talk", "note") if one["did"] else ()
             acts = () if bad == "dull" else ("act",) if bad == "stirs" and one["nobody"] else acts
-            heard = None if one["whom"] is None else "for me (1):" if bad == "wrong one" else "for me (2):" if one["whom"][1] else "for me:"
+            heard = None if not one["lines"] else "for me (1):" if bad == "wrong one" else "for me (2):" if one["lines"] > 1 else "for me:"
             return text(acts, listening=heard, my_notes=None if bad == "blank" else "a cup", the_mood="calm" if bad == "calm" else "still")
         return ask
     was, time.sleep = time.sleep, lambda _: None
