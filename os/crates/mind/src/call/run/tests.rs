@@ -3580,27 +3580,44 @@ async fn a_second_reading_brings_no_words_back_that_were_forgotten() {
         .unwrap();
     let senses = lamp.mind.clone().unwrap().senses.clone();
     let words = |line: &str| senses.heard_words(line);
+    // With no world here the judge hands each line over, a moment after its own topic told it.
+    let come = async |line: &str, want: Option<&str>| {
+        let by = Instant::now() + Duration::from_secs(5);
+        while words(line).as_deref() != want {
+            assert!(
+                Instant::now() < by,
+                "{line}: {:?}, not {want:?}",
+                words(line)
+            );
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
     lamp.reads("l-1", Some("I am Halen."), None);
-    assert_eq!(words("l-1").as_deref(), Some("I am Halen."));
+    come("l-1", Some("I am Halen.")).await;
     lamp.reads("l-1", Some("I am Helen."), Some("better"));
-    assert_eq!(words("l-1").as_deref(), Some("I am Helen."));
+    come("l-1", Some("I am Helen.")).await;
     lamp.reads("l-1", None, Some("none"));
-    assert_eq!(words("l-1").as_deref(), Some("I am Helen."));
     // Of a sound the first reader made words: said by nobody, and still there for who judges the line.
     lamp.reads("l-3", Some("Thank you."), Some("coming"));
-    assert_eq!(words("l-3").as_deref(), Some("Thank you."));
+    come("l-3", Some("Thank you.")).await;
+    assert_eq!(
+        words("l-1").as_deref(),
+        Some("I am Helen."),
+        "no word in the second reading"
+    );
     lamp.reads("l-3", None, Some("none"));
-    assert_eq!(words("l-3"), None);
+    come("l-3", None).await;
     let kept = senses.heard_line("l-3").unwrap();
     assert_eq!(kept.words.as_deref(), Some("Thank you."));
     // A second reading that failed says nothing of them: they are all there is.
     lamp.reads("l-4", Some("Good night."), Some("coming"));
+    come("l-4", Some("Good night.")).await;
     lamp.reads("l-4", Some("Good night."), Some("not_read"));
-    assert_eq!(words("l-4").as_deref(), Some("Good night."));
     let line = json!({"line": "l-2", "final": true, "called": {"open": false}, "start_us": monotonic_us(),
         "words": "I am Peter.", "again": "coming", "sound": {"for_ms": 900, "heard_by": "parakeet"}});
     lamp.lines.publish_json(monotonic_us(), &line).unwrap();
-    assert!(words("l-2").is_some());
+    come("l-2", Some("I am Peter.")).await;
+    assert_eq!(words("l-4").as_deref(), Some("Good night."));
     forgets
         .publish_json(monotonic_us(), &pai_msgs::MemoryForgot { person: None })
         .unwrap();
@@ -3609,6 +3626,9 @@ async fn a_second_reading_brings_no_words_back_that_were_forgotten() {
     better["again"] = json!("better");
     better["sound"]["heard_by"] = json!("nova");
     lamp.lines.publish_json(monotonic_us(), &better).unwrap();
+    // One behind it has come, so it was read as well.
+    lamp.reads("l-5", Some("Hello."), None);
+    come("l-5", Some("Hello.")).await;
     assert_eq!((words("l-1"), words("l-2")), (None, None));
 }
 
