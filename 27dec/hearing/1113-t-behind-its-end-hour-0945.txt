@@ -1,0 +1,11 @@
+be7000ff65, behind_its_end.py, 31 Dec 9:45 to 10:45, build 9e87092e1f, six journals
+
+5 called lines, from their end to their first words 0.01 s in the middle, nine in ten 1.30 s
+
+| under 1 s | 1 to 3 s | 3 to 5.5 s | 5.5 to 6.5 s | longer |
+|---:|---:|---:|---:|---:|
+| 4 | 1 | 0 | 0 | 0 |
+
+of 3 s and more: in a gap 0 · the ear alone 0 · neither 0
+
+**under 200 called lines: no verdict: 0 of 5 outside a gap**

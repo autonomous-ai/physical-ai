@@ -1,0 +1,9 @@
+9dea8ab3b4, which_reader_far.py --played, 15 plays of loud12-tv, loud12-many, among-30, 29 to 31 Dec
+
+| over the room | lines | the quick one is nearer | alike | the better one is nearer |
+|---|---:|---:|---:|---:|
+| 10 dB and more | 79 | 17 | 37 | 25 |
+| not told | 1 | 0 | 0 | 1 |
+| under 10 dB | 1 | 1 | 0 | 0 |
+
+20 lines began in no played sentence, or in two, and are left out. **not settled**

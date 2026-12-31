@@ -1,0 +1,8 @@
+9dea8ab3b4, which_reader_far.py, 30 Dec, the day
+
+| over the room | lines | fewer than half the words | nothing at all | seconds a word, middle: quick | better |
+|---|---:|---:|---:|---:|---:|
+| under 10 dB | 63 | 44 | 7 | 0.34 | 1.74 |
+| 10 dB and more | 198 | 121 | 21 | 0.37 | 1.43 |
+
+2 s a word and more: 119 of the 165 with fewer than half, 0 of the 96 others. **The sign will not do by itself**
