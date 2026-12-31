@@ -69,6 +69,10 @@ def read(played):
     # Which of its answers a question was given stands beside it. A thought begins with a find within some ms of its answer, by another clock's rounding.
     given = [(at + turns[n]["first_ms"] / 1000 - 0.3, found[1]) for at, _, n in asked if n < len(turns) and turns[n].get("whole") and (found := THING.search(turns[n]["say"]))]
     # A find may be asked of twice, the second time beside a still picture, and is then one find all the same.
+    # A mug that is told as new and later as moved: its own word stands in each of those, so there it's the whole phrase.
+    things = {found[1]: found[0].removeprefix("thing: ") for turn in turns if turn.get("whole") and (found := THING.search(turn["say"]))}
+    said = [line for turn in turns if turn.get("whole") for line in {re.sub(r"^thing: ", "", one) for one in turn["say"].split("\n") if one.startswith("thing: ")}]
+    phrase = lambda name: things[name] if len({line for line in said if has(name, line)}) > 1 else name
     # Looked at a second time much later, it's still the find of the first time.
     first = {}
     for at, name in given:
@@ -86,7 +90,7 @@ def read(played):
             until = called[n + 1][0] if n + 1 < len(called) else at + 25
             its = [messages for then, messages, _ in talk if at - 0.3 <= then < until - 0.3 and has(words, messages[-1])]
             answers.append((before[-1], any(has(before[-1], message) for messages in its for message in messages), len(its), any(has(before[-1], message) for then, messages, _ in thoughts if then <= at for message in messages[1:])))
-    return {"written": written, "thoughts": len(thoughts), "finds": {name: tell(name, at, thoughts) for at, name in given},
+    return {"written": written, "thoughts": len(thoughts), "finds": {name: tell(phrase(name), at, thoughts) for at, name in given},
             "lines": {f"{words} ({n})": tell(words, at, thoughts) for n, (at, words) in enumerate(others)}, "asked for": answers}
 
 
@@ -128,6 +132,11 @@ def test():
         assert read(folder)["asked for"] == [("ruler", False, 1, False)]
         (folder / "brain/model.asked.jsonl").unlink()
         assert read(folder)["asked for"] == [("ruler", False, 0, False)]
+        # Told as new, and in the next thought as moved: each once.
+        moved = dict(news("mug"), say="changed: yes\nthing: moved, the mug, now beside the lantern\nwho: no")
+        (folder / "made.thought.json").write_text(json.dumps({"turns": [news("mug"), moved, {"first": STEP, "again": True, "first_ms": 1, "say": "x"}]}))
+        put("brain/thought.asked.jsonl", [asked(10, 0, look), asked(11, 2, step, "new, a mug on the desk"), asked(20, 1, look), asked(21, 2, step, "moved, the mug, now beside the lantern")])
+        assert read(folder)["finds"] == {"mug": "once", "lantern": "once"}, read(folder)["finds"]
     print("ok")
 
 
