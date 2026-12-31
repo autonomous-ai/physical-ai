@@ -3234,7 +3234,7 @@ pub fn same_view(a: &WorldView, b: &WorldView) -> bool {
     same(&a.state, &b.state)
         && a.here == b.here
         && a.turn == b.turn
-        && a.lamp == b.lamp
+        && lamp_same(a.lamp.as_ref(), b.lamp.as_ref())
         && a.hold == b.hold
         && people_same(&a.people, &b.people)
         && a.air == b.air
@@ -3246,6 +3246,19 @@ pub fn same_view(a: &WorldView, b: &WorldView) -> bool {
         && signals_same(a.signals.as_ref(), b.signals.as_ref())
         && happened_same(a.happened.as_ref(), b.happened.as_ref())
         && a.parts == b.parts
+}
+
+/// The same lamp: everything but how far up it is at the moment, which moves with each gesture. That it stands, folds or lies is a
+/// change. In the night of 30 Dec that share alone was 28 of 100 words of the world, and each is read whole by every program.
+fn lamp_same(a: Option<&WorldSelf>, b: Option<&WorldSelf>) -> bool {
+    let without = |lamp: Option<&WorldSelf>| {
+        let mut lamp = lamp.cloned();
+        if let Some(posture) = lamp.as_mut().and_then(|lamp| lamp.posture.as_mut()) {
+            posture.share = 0;
+        }
+        lamp
+    };
+    a == b || without(a) == without(b)
 }
 
 /// The same signals: whoever says the same again, as most do each second, is no change, nor is a step told before.
