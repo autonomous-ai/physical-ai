@@ -545,10 +545,10 @@ pub struct Fresh {
     pub touched: Option<u64>,
     /// What came that a thought may have waited for ([`crate::waits`]).
     pub came: Vec<On>,
-    /// Its second look found that somebody came or left ([`Self::saw`]) and has somebody at the lamp's own desk, or that somebody smiles: that begins one, also with nobody there by any
-    /// sense. How somebody sits now is only told with the next.
+    /// Its second look found, twice, that somebody came or left of whom no sense knows ([`Self::saw`]), or that somebody smiles: that begins one, also with nobody there by any
+    /// sense, as nobody else would tell it. How somebody sits now is only told with the next.
     pub finds: bool,
-    /// The same of somebody elsewhere in the picture. With nobody there that begins one as well; with somebody there they pass, and are told with the next.
+    /// The same of somebody of whom the eyes know too: whoever comes to the lamp has an event of their own that begins one, and who passes, passes. With nobody there it begins one as well.
     pub passes: bool,
     /// Its second look found a thing that is new, gone or otherwise: that begins one while somebody is there, and is gathered with nobody ([`Stream::gathers`]).
     pub things: bool,
@@ -683,8 +683,8 @@ impl Fresh {
         let (thing, who) = new.borne_out();
         self.new |= thing && !who;
         self.passed |= who;
-        self.finds |= who && new.near;
-        self.passes |= who && !new.near;
+        self.finds |= who && !new.others;
+        self.passes |= who && new.others;
         self.things |= thing;
         self.perhaps |= new.near || new.who && new.anybody;
         self.firsts |= thing && new.first;
@@ -2635,7 +2635,7 @@ pub struct Stream {
     begun_by: Vec<String>,
     /// So has something its second look found ([`Fresh::finds`]).
     find_waits: bool,
-    /// Somebody has come or gone elsewhere in the picture ([`Fresh::passes`]).
+    /// Somebody has come or gone of whom the eyes know too ([`Fresh::passes`]).
     pass_waits: bool,
     /// The same of a thing ([`Fresh::things`]).
     thing_waits: bool,
@@ -8409,8 +8409,8 @@ impl Stream {
         // A look has seen somebody come or go, sit down, smile or look at it, also where no sense has them; or, with somebody there, a thing that wasn't here before. One that
         // was moved or changed, a place its head came by and what somebody is seen to do begin none by themselves: whichever of them it wants to know of it waits for by its
         // name. Of 57 thoughts that a find or a place had begun and that two readers found needless, 26 did again what one or two thoughts before had done, and of 21 that
-        // fitted 1 (Quiet 2 on #13331, 31 December). Nor does somebody who comes or goes elsewhere in the picture while others are there: they pass. In an hour at a desk 24 of the 53
-        // that were left began by such a look (tests-9674 on #13392, 1 January); whoever comes to the lamp has an event of their own, and the look its own word for its desk (`near`).
+        // fitted 1 (Quiet 2 on #13331, 31 December). Nor does somebody of whom the eyes know as well while others are there: whoever comes to the lamp had an event for it
+        // already, and who passes, passes. In an hour at a desk 24 of the 53 that were left began by such a look, and the senses knew of 8 who came or went (#13392, 1 January).
         // Alone, whoever may have come waits for no second look: by an arm at the desk alone a visit stood untold for 44 s (core-loop-m2 on #13331, 31 December).
         let seen_alone = if gathers {
             self.perhaps_waits || self.pass_waits
