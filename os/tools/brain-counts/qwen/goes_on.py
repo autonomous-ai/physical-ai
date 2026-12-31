@@ -2,6 +2,7 @@
 """The thoughts of a recorded hour as one running conversation, in the form `pai-thought` builds behind `--one-conversation` (`goes_on.rs`; #13331, 31 December): for a count of whether the lamp thinks as well by it, and of what a server reads anew.
 
     from goes_on import conversation, thoughts        for thought, messages, into in conversation(thoughts(FOLDER)): ...      `into` is how many thoughts stand before it in the text
+    from goes_on import skill_questions                                       for question, messages, into in skill_questions(FOLDER): ...      whether a skill fits, behind the newest thought
     goes_on.py RECORD [--from "2026-12-31 13:30" --to "2026-12-31 14:30"]      how long the texts get, and how many letters stand there as they did; numbers alone, no model
     goes_on.py --test
 
@@ -30,7 +31,7 @@ def thoughts(folder):
             if all(one["content"] is not None for one in messages):
                 asked[row["id"]] = {"at": row["at_ms"], "id": row["id"], "messages": messages}
         elif row.get("what") == "answered" and row.get("id") in asked and facts.get("ended") == "whole":
-            out.append(asked.pop(row["id"]) | {"answer": said.get("text") or ""})
+            out.append(asked.pop(row["id"]) | {"answer": said.get("text") or "", "ended": row["at_ms"]})
     return sorted((one for one in out if len(one["messages"]) > 1), key=lambda one: one["at"])
 
 
@@ -60,6 +61,38 @@ def conversation(those, answers=False):
                 messages, into = before["messages"] + added, before["into"] + 1
         before = {"opening": opening, "at": one["at"], "told": {*earlier, entry}, "messages": messages, "answer": one["answer"], "into": into}
         yield one, messages, into
+
+
+SKILLS, DAY, NOW = "these are your skills", "Your day so far, oldest first:\n", "Now:\n"
+
+
+def skill_questions(folder):
+    """(the question as it was asked, the messages it would be asked with behind the newest whole thought before it, how many thoughts stand there; None and the question's own messages where there is none to go on from)"""
+    kept, asked = {}, []
+    for row in with_me.rows(folder):
+        if row.get("what") == "part":
+            kept[row["is"]] = row["text"]
+        elif row.get("what") == "asked" and row.get("by") == "stream" and len((row.get("words") or {}).get("messages") or ()) == 2:
+            messages = [{"role": one["role"], "content": with_me.told(one.get("content"), kept)} for one in row["words"]["messages"]]
+            if all(one["content"] is not None for one in messages) and SKILLS in messages[0]["content"]:
+                asked.append({"at": row["at_ms"], "id": row["id"], "messages": messages})
+    ended = [(one["ended"], one, messages, into) for one, messages, into in conversation(thoughts(folder))]
+    for question in sorted(asked, key=lambda one: one["at"]):
+        before = [one for one in ended if one[0] <= question["at"]]
+        told, moment = (one["content"] for one in question["messages"])
+        day, _, now = moment.rpartition("\n" + NOW) if "\n" + NOW in moment else ("", "", moment.removeprefix(NOW))
+        if before and question["at"] - before[-1][1]["at"] <= KEPT_MS:
+            _, thought, messages, into = before[-1]
+            _, earlier, newest, _ = parts(thought["messages"])
+            had = {*earlier, newest.partition("\nYour notes from your last step:")[0]}
+            entries = [one.rstrip("\n") for one in ENTRY.split(day.partition(DAY)[2]) if one.strip()]
+            otherwise, last = [one for one in entries[:-1] if one not in had], [one for one in entries[-1:] if one not in had]
+            added = ["Of your time so far, this is how it reads by now:\n" + "\n".join(otherwise)] if otherwise else []
+            added = [{"role": "user", "content": text} for text in (*added, *last, told + "\n\n" + NOW + now)]
+            if sum(len(m["content"].encode()) for m in messages + added) <= MOST_BYTES:
+                yield question, messages + added, into + 1
+                continue
+        yield question, question["messages"], None
 
 
 def tell(those, inside):
@@ -105,8 +138,14 @@ def test():
             ask = {"at_ms": t["at"], "at_us": 1, "by": "stream", "id": t["id"]}
             laid = [{"role": "system", "content": {"part": "p"}}] + [m | {"content": [{"text": m["content"]}]} for m in t["messages"][1:]]
             rows += [{"what": "part", "is": "p", "text": system}, ask | {"what": "asked", "facts": {"cause": "clock"}, "words": {"messages": laid}}, ask | {"what": "answered", "at_ms": t["at"] + 1, "facts": {"ended": "whole"}, "words": {"text": t["answer"]}}]
+        skill = lambda at, day: {"at_ms": at, "at_us": 1, "by": "stream", "id": f"s-{at}", "what": "asked", "facts": {"cause": "skills"}, "words": {"messages": [{"role": "system", "content": "a lamp, and these are your skills, each\n- water"}, {"role": "user", "content": day + "Now:\nIt is late."}]}}  # noqa: E731
+        rows += [skill(those[2]["at"] + 5_000, f"{DAY}{a}\n{b2}\n{c}\n\n"), skill(those[2]["at"] + 200_000, "")]
         (pathlib.Path(folder) / "day.1.jsonl").write_text("\n".join(map(json.dumps, rows)) + "\n", encoding="utf-8")
         read = thoughts(folder)
+        near, far = skill_questions(folder)
+        assert (near[2], far[2]) == (3, None) and far[1] == far[0]["messages"]
+        assert [m["content"] for m in near[1]][-3:] == ["Of your time so far, this is how it reads by now:\n" + b2, c, "a lamp, and these are your skills, each\n- water\n\nNow:\nIt is late."], near[1][-3:]
+        assert near[1][:-3] == list(conversation(read))[-1][1]
         assert [t["messages"] for t in read] == [t["messages"] for t in those[:3]] and read[2]["answer"] == "record 2"
     out = tell(those[:5], lambda _: True)
     assert out["running"] < out["running, with its answers"] < out["today"] * 2
