@@ -32,7 +32,7 @@ rest: not the same, by a world/state 4 ms old`). *Thế giới*: chỉ nó quy�
 | có bao nhiêu khuôn mặt trong khung nhìn | nguồn cũ, thế giới bên cạnh |
 | có lời gọi thức dậy đã đến giờ | thế giới; nguồn cũ chỉ khi thế giới im lặng |
 | bàn, khi đang nghỉ | nguồn cũ, thế giới bên cạnh |
-| ánh sáng do người đặt | thế giới; nguồn cũ chỉ khi thế giới im lặng |
+| ánh sáng do người đặt | chỉ nguồn của nó: ánh sáng của kỹ năng dựa trên đó |
 | vì sao thân đèn không cử động được | nguồn cũ, thế giới bên cạnh |
 | lần cuối có người xin sáng nhất | thế giới; nguồn cũ chỉ khi thế giới im lặng |
 | giờ yên tĩnh của chủ | nguồn cũ, thế giới bên cạnh |
@@ -46,7 +46,8 @@ không nói gì là bàn không rõ, không phải bàn trống. **Điều này 
 không còn rõ khi quay đi. Vì vậy đôi khi bàn khác nhau trong một hai lần nhìn (khoảng 1 trên 340 lần, 31/12, 13:30), và đó không phải lỗi.
 
 **Không bao giờ lấy từ thế giới:** lệnh dừng, và cùng với nó là việc có ai đang được nghe khi một lần tìm hay một màn trình diễn đang chạy; bàn tay trên thân đèn; và
-những gì đang tắt tiếng hay đóng. Chúng phải giữ cả khi `pai-world` treo, và qua thế giới một lời vừa đổi đến chậm một chút.
+những gì đang tắt tiếng hay đóng. Chúng phải giữ cả khi `pai-world` treo, và qua thế giới một lời vừa đổi đến chậm một chút. **Cả ánh sáng mà
+kỹ năng dựa vào cũng không:** có người nói "tắt" đúng lúc một kỹ năng bắt đầu, nên nó theo lời mới nhất của vòng đèn.
 
 ## Nhật ký khi nạp
 
