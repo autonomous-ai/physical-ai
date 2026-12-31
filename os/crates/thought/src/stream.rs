@@ -701,10 +701,9 @@ impl Fresh {
         self.meets.push((at_us, pose));
     }
 
-    /// What such a look saw there, once it has answered.
+    /// What such a look saw there, once it has answered, as long as it is to be told ([`crate::describe::Describer::saw_there`]).
     pub fn met(&mut self, at_us: u64, pose: Option<pai_msgs::head_settle::Pose>, seen: &str) {
-        self.met
-            .push((at_us, pose, seen.chars().take(SAID_CHARS).collect()));
+        self.met.push((at_us, pose, seen.to_owned()));
     }
 
     /// Takes what it noticed of whoever is there ([`crate::face`]). It is a reason in a busy room too: it is of who is near, and not of who passes.
@@ -8092,7 +8091,7 @@ impl Stream {
             if !shown {
                 let told = format!(
                     "you looked at a place for the first time, or for the first time since somebody else was here, and saw: \"{}\"",
-                    quoted(&seen)
+                    seen.replace('"', "'").replace(['\n', '\r'], " ")
                 );
                 self.happens(now_us, at_us, What::Looked(told));
             }
