@@ -16,7 +16,8 @@ from with_me import ZONE, of, rows, told
 
 AGAIN_S, BEHIND_S, FEW = 60, 10, 10
 SEEN = ("a place", "a look", "looked")
-PLACES = ("doing it now", "asked for, waiting for its turn", "in what has happened", "somewhere else")
+BEFORE = "\n--- its time so far ---\n"
+PLACES = ("doing it now", "asked for, waiting for its turn", "in what has happened", "in its time so far", "somewhere else")
 restless = moved.restless
 
 
@@ -31,7 +32,8 @@ def thoughts(folder, since, until):
             continue
         elif what == "asked" and facts.get("cause") in ("clock", "change") and since <= row["at_ms"] < until:
             each = [told(one.get("content"), parts) or "" for one in of(row, "words", "messages") or []]
-            asked[row["id"]] = (row["at_ms"], facts.get("new") or "not said", each[-1] if each else "")
+            # The moment, and before it what stands between it and the opening: its time so far, and the newest entry of that with its last notes.
+            asked[row["id"]] = (row["at_ms"], facts.get("new") or "not said", (each[-1] if each else "") + BEFORE + "\n".join(each[1:-1]))
         elif what == "answered" and row["id"] in asked:
             at, why, text = asked.pop(row["id"])
             if facts.get("ended") == "whole":
@@ -61,7 +63,8 @@ def moves(found):
 
 
 def told_where(text, act):
-    """Where a thought's text has that act, the plainest first; None if nowhere. *In the first print, 16:30 on 31 December, only the list of what had happened was looked at, and one that still went on was "not named": 12 of 24 and 7 of 13 there are too few.*"""
+    """Where a thought's text has that act, the plainest first; None if nowhere. *In the first print, 16:30 on 31 December, only the list of what had happened was looked at, not what it does now nor its time so far, a message before that: 12 of 24 and 7 of 13 there are too few.*"""
+    text, _, earlier = text.partition(BEFORE)
     has = lambda begins: any(line.strip().startswith(begins) and re.search(rf"\b{act}\b", line) for line in text.split("\n"))  # noqa: E731
     if has("What you are doing now:"):
         return PLACES[0]
@@ -69,7 +72,7 @@ def told_where(text, act):
         return PLACES[1]
     if re.search(rf"\b{act}\b", text.split("What has happened", 1)[1] if "What has happened" in text else ""):
         return PLACES[2]
-    return PLACES[3] if re.search(rf"\b{act}\b", text) else None
+    return PLACES[3] if re.search(rf"\b{act}\b", earlier) else PLACES[4] if re.search(rf"\b{act}\b", text) else None
 
 
 def again(found, ran):
@@ -111,7 +114,7 @@ def show(twice, found, known):
 def test():
     text = "What has happened since, oldest first:\n  - 3 s ago, act listening: did, your ask\n"
     now = "What you are doing now: act listening (your own idea, for 2 s).\n"
-    assert [told_where(one, "listening") for one in (now + text, "Asked for and still waiting for its turn: act listening (your own idea, for 1 s).", text, "Your last move: listening", "What has happened since:\n  - 1 s ago, act curious: did")] == [*PLACES, None]
+    assert [told_where(one, "listening") for one in (now + text, "Asked for and still waiting for its turn: act listening (your own idea, for 1 s).", text, "nothing" + BEFORE + "At 14:02: you did act listening", "Your last move: listening", "What has happened since:\n  - 1 s ago, act curious: did")] == [*PLACES, None]
     found = [(1_000, "r-1", "event", "", "listening"), (5_000, "r-2", "a place", text, "listening"), (12_000, "r-3", "a place", "What has happened since:\n", None), (14_000, "r-4", "looked", text, "listening"), (90_000, "r-5", "a place", text, "listening"), (95_000, "r-6", "event", text, "curious")]
     bus = [(1_100, "act/request", {"id": "r-1-0", "from": "thought", "action": {"kind": "act", "what": "listening"}}), (1_200, "act/progress", {"id": "b-1", "kind": "move", "status": "started", "cause": "r-1-0"}), (4_000, "act/progress", {"id": "b-1", "kind": "move", "status": "done", "cause": "r-1-0"}),
            (5_100, "act/request", {"id": "r-2-0", "from": "thought", "action": {"kind": "act", "what": "listening"}}), (5_200, "act/progress", {"id": "r-2-0", "kind": "move", "status": "started"}), (15_000, "act/progress", {"id": "r-2-0", "kind": "move", "status": "done"})]
