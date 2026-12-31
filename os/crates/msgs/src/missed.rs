@@ -26,18 +26,20 @@ impl Missed {
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "world/missed";
     /// The events that the world alone brings to the others, and nobody says a second time.
-    pub const OF: [&str; 5] = [
+    pub const OF: [&str; 6] = [
         crate::HearingLine::TOPIC,
         crate::CallVerdict::TOPIC,
         crate::MindDecision::TOPIC,
         crate::SaidLine::TOPIC,
         crate::ActProgress::TOPIC,
+        crate::LookFound::TOPIC,
     ];
-    /// Those who say them: `pai-hear` what people said, `pai-speak` what the lamp said, and `pai-act` the rest, which all comes by it.
+    /// Those who say them: `pai-hear` what people said, `pai-speak` what the lamp said, `pai-thought` what its looks found, and `pai-act` the rest, which all comes by it.
     pub const WRITERS: &[Writer] = &[
         Writer::new("pai-hear.service", "pai"),
         Writer::new("pai-speak.service", "pai"),
         Writer::new("pai-act.service", "pai"),
+        Writer::new("pai-thought.service", "root"),
     ];
 
     pub fn declaration() -> Declaration {

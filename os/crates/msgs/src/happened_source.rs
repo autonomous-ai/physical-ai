@@ -27,6 +27,7 @@ impl Happened {
         let cut = said.cut
             && (said.ended.is_none() || said.source.is_none_or(|by| by == LineSource::Reply));
         Some(SaidLine {
+            withheld: said.withheld,
             private_read: said.withheld == Some(crate::memory_record::Withheld::PrivateRead),
             text: said.text.clone(),
             by: said.by,
