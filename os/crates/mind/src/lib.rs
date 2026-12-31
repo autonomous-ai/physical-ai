@@ -2688,6 +2688,15 @@ impl Mind {
             let model = self.model.clone();
             tokio::spawn((self.waits_for.clone()).answered(model, from, they, lamp));
         }
+        // Broken off by the model, cut, or refused by the voice, they may not have heard it: it waits on.
+        let heard = match to_be_said {
+            true => played == Some(aloud::Said::Whole),
+            false => true,
+        };
+        let tells = match heard && answer.said && ended == ended::WHOLE {
+            true => answer.told_of(),
+            false => Vec::new(),
+        };
         let decision = Decision {
             id,
             cause: "line".to_owned(),
@@ -2701,12 +2710,7 @@ impl Mind {
             withheld: answer.telling.withheld(),
             over: over.filter(|_| answer.said),
             about: None,
-            // Cut, or refused by the voice, they may not have heard it: it waits on.
-            tells: match played {
-                Some(aloud::Said::Whole) => answer.tells,
-                None if !to_be_said && ended == ended::WHOLE => answer.tells,
-                _ => Vec::new(),
-            },
+            tells,
         };
         self.told(&answer.telling, &decision, ended, &answer.text);
         // Overtaken by a newer line with nothing said or done, it is answered with that one or right
@@ -6362,7 +6366,8 @@ struct Answer {
     wishes: Vec<remembered::Wish>,
     /// What it was told the lamp would like to tell them, by its skill's name ([`its_wish`]), and which of it its words tell of.
     waits_told: Vec<String>,
-    tells: Vec<String>,
+    /// With how much of its words stood before that.
+    tells: Vec<(String, usize)>,
     /// Which of them, and of those still in doubt, its line lets the lamp off, asked beside it ([`let_off`]).
     let_off: Option<(let_off::Asking, let_off::AskedOf)>,
     before: Vec<pai_msgs::TaskExchange>,
@@ -6710,14 +6715,22 @@ impl Answer {
         yes.asks(ask)
     }
 
-    /// Its decision as its first words go: what it has done so far.
-    /// Its words tell of the wish of `skill`, if that was one it was told.
+    /// Here its words begin to tell of the wish of `skill`, if that was one it was told.
     fn tells_of(&mut self, skill: String) {
-        if self.waits_told.contains(&skill) && !self.tells.contains(&skill) {
-            self.tells.push(skill);
+        let known = |(told, _): &(String, usize)| *told == skill;
+        if self.waits_told.contains(&skill) && !self.tells.iter().any(known) {
+            self.tells.push((skill, self.text.trim_end().len()));
         }
     }
 
+    /// The wishes it has told them of: those with words behind their mark.
+    fn told_of(&self) -> Vec<String> {
+        let end = self.text.trim_end().len();
+        let told = self.tells.iter().filter(|(_, at)| *at < end);
+        told.map(|(skill, _)| skill.clone()).collect()
+    }
+
+    /// Its decision as its first words go: what it has done so far.
     fn begun(&self) -> Decision {
         Decision {
             id: self.id.clone(),
