@@ -13,7 +13,7 @@ Forty places with nobody in them, twenty desks and twenty elsewhere (`anywhere.j
 Written as one story, a line for each thing, is Reviewer 6's `one_look_for_a_while.py`.
 Each is asked twice.
 
-**Bar, set on 31 December, 15:20, before any call: zero loss.** What the three looks name both times and a way of one ask neither time is lost for it, and none may be. And nothing made up: where nothing happens it finds nothing both times that the three don't. The other way round stands beside it, as a
+**Bar, set on 31 December, 15:20, before any call: zero loss.** What the three looks name both times and the one ask doesn't, both times, is lost, as the lamp asks once (Reviewer 6, 8248980244); none may be. And nothing made up: where nothing happens it finds nothing both times that the three don't. The other way round stands beside it, as a
 measure of chance; it excuses nothing. Over 1 of 100 answers missing or unread, no verdict; and none where the three looks themselves name less than half of what happened, for any kind."""
 import argparse
 import collections
@@ -221,8 +221,8 @@ def verdict(lines):
             table[kind][way] += len(both[way])
             table[kind][way + " more"] += more[way]
         for way in WAYS[1:]:
-            lost[way] += [f"{kind}, {place}: {what}" for what in sorted(both["three"] - ever[way])]
-            won[way] += [f"{kind}, {place}: {what}" for what in sorted(both[way] - ever["three"])]
+            lost[way] += [f"{kind}, {place}: {what}" + (" (once in two)" if what in ever[way] else "") for what in sorted(both["three"] - both[way])]
+            won[way] += [f"{kind}, {place}: {what}" + (" (once in two)" if what in ever["three"] else "") for what in sorted(both[way] - both["three"])]
             if kind == "nothing" and more[way] and not any(one for _, one in has["three"]):
                 made[way].append(place)
     print("\n| what happens | times | to be named | by three looks, both times | each | something else besides, both times: three · each |\n|---|---:|---:|---:|---:|---:|")
@@ -264,8 +264,8 @@ def test():
         return out
     place = next(place for place, kind in every if kind == "comes")
     good, gone = told("three"), {(place, "comes", "box new", 0)}
-    assert verdict(good + told("each")) == {"each": []} and verdict(good + told("each", {(place, "comes", "box new", 1)}))["each"] == []
-    assert len(verdict(good + told("each", gone))["each"]) == 1 and verdict(told("three", {(place, "comes", "box new", 1)}) + told("each", gone))["each"] == []
+    assert verdict(good + told("each")) == {"each": []} and verdict(good + told("each", {(place, "comes", "box new", 1)}))["each"] == [f"comes, {place}: box new (once in two)"]
+    assert verdict(good + told("each", gone))["each"] == [f"comes, {place}: box new"] and verdict(told("three", {(place, "comes", "box new", 1)}) + told("each", gone))["each"] == []
     calm = next((place, kind) for place, kind in every if kind == "nothing")
     assert verdict(good + told("each", more={calm})) == {"each": [calm[0]]} and verdict(told("three", more={calm}) + told("each", more={calm}))["each"] == []
     assert verdict(good)["each"] == ["no verdict"]
