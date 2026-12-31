@@ -2047,7 +2047,7 @@ fn own_keys_are_checked_before_the_marker_and_never_fail_setup() {
             true,
             Verdict::Works,
             Some(
-                "that key works: the lamp's answers now come from api.deepseek.com with your key: it gets your words, what the lamp remembers that's sent with them, and what it sees when asked to look. What the lamp thinks and learns by itself goes to its own model, without your key: what it hears, and pictures of what's in front of it",
+                "that key works: the lamp's answers now come from api.deepseek.com with your key: it gets your words, what the lamp remembers that's sent with them, what the lamp has noticed around it, told in words, such as who is there, and what it sees when asked to look. When it doesn't answer, the lamp's own model does. What the lamp thinks and learns by itself goes to its own model, without your key: what it hears, and pictures of what's in front of it",
             ),
         ),
         (true, Verdict::Refused, Some("that key was refused")),

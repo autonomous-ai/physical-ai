@@ -69,7 +69,7 @@ fn a_key_absent_present_and_removed() {
             answer,
             match service {
                 "deepseek" =>
-                    "that key works: the lamp's answers now come from api.deepseek.com with your key: it gets your words, what the lamp remembers that's sent with them, and what it sees when asked to look. What the lamp thinks and learns by itself goes to its own model, without your key: what it hears, and pictures of what's in front of it",
+                    "that key works: the lamp's answers now come from api.deepseek.com with your key: it gets your words, what the lamp remembers that's sent with them, what the lamp has noticed around it, told in words, such as who is there, and what it sees when asked to look. When it doesn't answer, the lamp's own model does. What the lamp thinks and learns by itself goes to its own model, without your key: what it hears, and pictures of what's in front of it",
                 _ =>
                     "that key works: your speech now goes to Deepgram under your account and its retention terms",
             }
@@ -167,12 +167,18 @@ fn whoever_gave_a_key_long_ago_can_be_told_what_goes_where_today() {
             }
             let told = told.as_str().unwrap();
             assert!(told.contains(goes), "{told}");
-            let by_itself = "thinks and learns by itself goes to its own model, without your key";
-            assert_eq!(
-                told.contains(by_itself),
-                Service::MODELS.contains(&one),
-                "{told}"
-            );
+            // What goes with each line though nobody asked the lamp to look, whose answer it may be all the same, and what never goes there.
+            for part in [
+                "has noticed around it, told in words, such as who is there",
+                "When it doesn't answer, the lamp's own model does",
+                "thinks and learns by itself goes to its own model, without your key",
+            ] {
+                assert_eq!(
+                    told.contains(part),
+                    Service::MODELS.contains(&one),
+                    "{told}"
+                );
+            }
         }
     }
     let product = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../deploy/product");
