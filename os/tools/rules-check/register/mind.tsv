@@ -27,10 +27,6 @@ mind/for_me.rs AT_FIRST	plumbing	The answers at_a_pause.md asks the model for: o
 mind/for_me.rs LATER	plumbing	The same for at_a_longer_pause.md.
 mind/for_me.rs OR_NOBODY	plumbing	wording: two sentences of the judge's question, said otherwise once the ears have told how sure they are that a person spoke, so that "nobody" is an answer too; the model decides
 mind/for_me.rs To::WORDS	plumbing	The same for the judge's question; To::of reads each of them.
-mind/from_world.rs APART_US	plumbing	how long one of two ways to the same message may be behind the other before the journal says it is missing; it decides nothing and goes with the old way
-mind/from_world.rs COUNT_EVERY_US	plumbing	how often the journal has the count of what came by both ways; it goes with the old way
-mind/from_world.rs READ_EVERY	plumbing	how long a wait for the topics lasts before what is overdue is looked at
-mind/from_world.rs {topic} {both} by both, {differ} differ, {latest_ms} ms apart at most	plumbing	a line of the journal with counts, told to no model and to nobody
 mind/held.rs ASKED_KEPT	plumbing	how many answered lines are kept, to look one up by its id when the voice says nobody heard its answer
 mind/held.rs OFFERS_KEPT	plumbing	how many lines offered to an app, and lines one took, are kept, to look one up by its id
 mind/held.rs PICTURED_KEPT	plumbing	How many lines with a picture before their answer are remembered: as many lines as world/state keeps. The oldest goes first, and is then told as plain words.
