@@ -433,12 +433,13 @@ fn run(args: Args) -> Result<(), String> {
             .map_err(|error| format!("typed line thread: {error}"))?;
     }
     let hear = {
-        let (mind, handle, bus) = (mind.clone(), runtime.handle().clone(), bus.clone());
+        let (mind, handle) = (mind.clone(), runtime.handle().clone());
         std::thread::Builder::new()
             .name("mind-hear".into())
             .spawn(move || {
                 let stop = AtomicBool::new(false);
-                pai_mind::aloud::serve(&bus, mind, handle, &stop)
+                pai_mind::aloud::serve(mind, handle, &stop);
+                Ok(())
             })
             .map_err(|error| format!("call/verdict thread: {error}"))?
     };
