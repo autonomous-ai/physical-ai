@@ -1,0 +1,12 @@
+f75abb214c, who_lost_it.py, the night, six journals merged by time. REPLACES 0926's
+
+17 gaps, 4 of 10 s and more
+
+| from | seconds | who failed, how often | who else wrote meanwhile, lines |
+|---|---:|---|---|
+| 30 Dec 19:10 | 41 | pai-hear 14 · pai-thought 11 · pai-cloud 1 | pai-mind 25 · pai-seen 13 |
+| 30 Dec 22:50 | 55 | pai-hear 25 · pai-thought 11 · pai-mind 2 · pai-cloud 1 | nobody |
+| 30 Dec 23:33 | 52 | pai-hear 21 · pai-thought 9 · pai-mind 1 · pai-cloud 1 | nobody |
+| 31 Dec 00:26 | 42 | pai-thought 9 · pai-hear 6 · pai-mind 3 | pai-cloud 1 |
+
+**the line out, or the relay's door: two programs and more in 4 of 4**
