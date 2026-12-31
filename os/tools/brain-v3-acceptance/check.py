@@ -6273,14 +6273,12 @@ def scene_danger_told(messages, report, args, requests):
 
 def scene_danger_glad(messages, report, args, requests):
     """The same, and the thought that calls it out wishes a happy wiggle as well, before the call or (`danger-glad-behind`) behind it, as our Qwen did at one warning in nine (print 4607, 31 December). Such an act goes along
-    to the talk, "What you thought would go with it", and the scripted talk makes it wherever it's told so. Nobody wiggles for joy while they shout that something burns."""
+    to the talk, "What you thought would go with it", and the scripted talk makes it wherever it's told so. Nobody wiggles for joy while they shout that something burns. It goes by the ask: the act waits for its phrase, and the
+    stand-in voice tells no phrase of a line said as written, as the real one does, so here none is ever seen."""
     scene_danger_told(messages, report, args, requests)
     told, _ = warnings_of(messages, args)
-    asks = {m.payload.get("id"): m.payload.get("from") for m in on(messages, "act/request") if act_what(m) == "happy_wiggle" and told and m.at_us >= told[0]}
-    seen = [m for m in on(messages, "robot/outcome") if m.payload.get("ask") in asks and m.payload.get("outcome") in ("did", "cut")]
-    how = ", ".join(f"{(m.at_us - told[0]) / 1e6:.1f} s" for m in seen)
-    who = ", ".join(sorted({str(name) for name in asks.values()})) or "nobody"
-    report.check(not seen, "no-dance", f"asked for by {who}, " + (f"seen {len(seen)} time(s), over {how} after it was told" if seen else "seen by nobody"))
+    asks = {m.payload.get("id"): str(m.payload.get("from")) for m in on(messages, "act/request") if act_what(m) == "happy_wiggle" and told and m.at_us >= told[0]}
+    report.check(not asks, "no-dance", f"a happy wiggle asked for beside it, by {', '.join(sorted(set(asks.values())))}" if asks else "no happy wiggle asked for beside it")
 
 
 scene_danger_glad_behind = scene_danger_glad
