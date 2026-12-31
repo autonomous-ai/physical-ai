@@ -1213,6 +1213,22 @@ fn turns_anew(world: &Value, told: &[(String, Option<String>)]) -> bool {
         .any(|(_, person)| there > told.len() || !knew.is_empty() && person.is_some())
 }
 
+/// Who has turned to it since the last thought began, in their order, and who is turned to it now. Whoever waited stands first: a face lost and found is another visit, and
+/// [`are_told`] lays the new one in the place of the one that's gone (Quiet 2 on #13392, 1 January).
+fn and_now(
+    mut waited: Vec<(String, Option<String>)>,
+    world: &Value,
+) -> Vec<(String, Option<String>)> {
+    for one in turned_to_it(world) {
+        match waited.iter_mut().find(|(visit, _)| *visit == one.0) {
+            // Known by now, maybe.
+            Some(before) => before.1 = one.1.or(before.1.take()),
+            None => waited.push(one),
+        }
+    }
+    waited
+}
+
 /// A whole thought with `world` before it was told that `turned` had turned to it. A face lost and found is another visit of the same one: it stands in the place of the
 /// visit that is gone, unless more are there than were told of. Counted as one more each time, one person was as many as their face had been lost, and a second who
 /// sat down beside them and turned to it was no news.
@@ -6949,15 +6965,7 @@ impl Stream {
         let came = self.waits_for.begins(self.come(view), now_us);
         self.running = Some(Running {
             came: (came, self.came_since.len()),
-            turned: {
-                let mut turned = turned_to_it(&view.world);
-                for one in std::mem::take(&mut self.turned_waits) {
-                    if !turned.iter().any(|(visit, _)| *visit == one.0) {
-                        turned.push(one);
-                    }
-                }
-                turned
-            },
+            turned: and_now(std::mem::take(&mut self.turned_waits), &view.world),
             world: view.world.clone(),
             shown: places,
             asked_of: asked.then(|| self.weigh.now()),
@@ -9283,6 +9291,27 @@ mod stream_state {
         let is = |whole: usize| about((&told, whole), Cause::Clock, &None, "for me (2): a bus");
         assert_eq!(is(KEPT_UNTOLD).as_deref(), Some("l-2"));
         assert_eq!(is(MOST_PER_MOMENT).as_deref(), Some("l-10"));
+    }
+
+    /// One face, lost and found while they waited, is one who has turned to it: whoever sits beside them and turns to it next is news.
+    #[test]
+    fn who_glanced_twice_is_one_and_the_next_is_news() {
+        let sees = |visits: &[(&str, bool)]| {
+            let one = |(id, facing): &(&str, bool)| json!({"visit": {"id": id}, "facing": facing});
+            json!({"people": visits.iter().map(one).collect::<Vec<_>>()})
+        };
+        let now = sees(&[("v-2", true)]);
+        let mut told = Vec::new();
+        let turned = and_now(vec![("v-1".to_owned(), None)], &now);
+        are_told(&mut told, turned, &now);
+        assert_eq!(told, [("v-2".to_owned(), None)]);
+        assert!(!turns_anew(&now, &told));
+        assert!(turns_anew(&sees(&[("v-2", false), ("v-3", true)]), &told));
+
+        let knows = json!({"people": [{"visit": {"id": "v-2"}, "facing": true, "person": "p-1"}]});
+        let known = vec![("v-2".to_owned(), Some("p-1".to_owned()))];
+        assert_eq!(and_now(told, &knows), known);
+        assert_eq!(and_now(known.clone(), &now), known);
     }
 
     /// By a step of 9:00:30: its own minute, the same morning, the day before on either side of midnight, and further back.
