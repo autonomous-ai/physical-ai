@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """Is anything later that somebody waits for? Two heads' `pai-thought replay` over the same recorded hour, held side by side, moment by moment (the PM's R, 8260816815 on #13392). No model, no key, seconds.
 
-    python3 -B what_is_later.py HOUR TODAY NEW [--marks FILE]
+    python3 -B what_is_later.py HOUR TODAY NEW [--marks FILE] [--waits-by-the-clock]
     python3 -B what_is_later.py HOUR TODAY NEW --around SECONDS...
     python3 -B what_is_later.py --test
+
+`--waits-by-the-clock`: both replays were given `--waits` with the clock in front (8264735395), so each thought waits for what was said at that moment. Only then do "looks up" and the names a thought wrote have the first bar.
+A replay with the waits in turn must never be held against one by the clock; the two printed files don't say which they are.
 
 `--around`: what stood around a moment, that many seconds behind the hour's first line: the thoughts of both by their words, the events by their kinds, and who is turned to the lamp, each a letter (`*`: the eyes know them). No name and no word of anybody.
 
@@ -28,8 +31,10 @@ import argparse, bisect, collections, contextlib, io, json, pathlib, sys, tempfi
 MORE = 3_000
 # What the list of G gathers: words of a thought (`stream.rs`) and kinds of events. `turned again`: with nobody arrived since the last turn. `let go before`: begun anew, its reason stands at the thought before it.
 GATHERED = {"clock", "gathered", "looked", "a place", "a look", "picture", "first", "let go before", "turned again", "air", "room_quiet", "room_busy", "face_came", "face_gone", "facing", "facing_away",
-            # The world's facts for the same, and what a thought said it waits for: in a replay that comes from a list, in turn, so with fewer thoughts another one waits.
-            "the air", "dark or light", "the light", "the room", "music", "looks up", "their talk", "their call", "another person", "laughter", "food or drink", "a stretch", "a thing that moves"}
+            # The world's facts for the same.
+            "the air", "dark or light", "the light", "the room", "music"}
+# What a thought said it waits for: with the list in turn another one waits as soon as there are fewer thoughts, so no bar. By the clock it has one.
+WAITED_FOR = {"looks up", "their talk", "their call", "another person", "laughter", "food or drink", "a stretch", "a thing that moves"}
 PASSES = "a look: somebody the eyes know too"
 GATHERED.add(PASSES)
 
@@ -136,7 +141,8 @@ def words(held):
     return {True: "HELD", False: "MISSED", None: "NO VERDICT"}[held]
 
 
-def compare(hour, today_file, new_file, marks=None):
+def compare(hour, today_file, new_file, marks=None, by_the_clock=False):
+    no_bar = GATHERED if by_the_clock else GATHERED | WAITED_FOR
     (today, sum_today), (new, sum_new) = read(today_file), read(new_file)
     if sum_today["minutes"] != sum_new["minutes"] or {t: one["read"] for t, one in sum_today["topics"].items() if t == "world/events"} != {t: one["read"] for t, one in sum_new["topics"].items() if t == "world/events"}:
         sys.exit("the two replays aren't of the same hour")
@@ -157,12 +163,14 @@ def compare(hour, today_file, new_file, marks=None):
     if each and "kind" not in each[0]:
         print("**the new replay doesn't say of which kind each find was, so somebody whom a look saw has no bar here**")
     by_it += [(kinds[one["kind"]], ms(told_today[one["at"]]), ms(one["thought_s"])) for one in each if one.get("kind") in kinds and told_today.get(one["at"]) is not None]
-    gathered = [one for one in by_it if one[0] in GATHERED]
-    by_it = [one for one in by_it if one[0] not in GATHERED]
+    gathered = [one for one in by_it if one[0] in no_bar]
+    by_it = [one for one in by_it if one[0] not in no_bar]
     print("\n**What began a thought today**\n")
     late = table(by_it)
     print("\n**What began one today and is gathered on purpose, no bar**\n")
     table(gathered)
+    if by_the_clock:
+        print("\n*Said by whoever ran it: both replays had their waits by the clock.*")
     print("\n**What was told along with another, no bar**\n")
     table(along)
     marked = []
@@ -205,6 +213,10 @@ def test():
         for word, held in (("touch", False), ("a word nobody knows yet", False), ("own", False), ("looks up", True)):
             with contextlib.redirect_stdout(io.StringIO()):
                 assert compare(hour, beside("a", 0, word), beside("b", 9_000, word))[0] is held, word
+                # By the clock the look it promised has a bar like a hand.
+                if word == "looks up":
+                    assert compare(hour, beside("a", 0, word), beside("b", 9_000, word), by_the_clock=True)[0] is False
+                    assert compare(hour, beside("a", 0, word), beside("b", 2_000, word), by_the_clock=True)[0] is True
         assert wait_by([(8_000, "turned", []), (20_000, "clock", [])], 10_000, "turned") == 0 and wait_by([(8_000, "clock", []), (20_000, "clock", [])], 10_000, "turned") == 10_000
         seen = put("seen", [{"t": "act/now", "at": 0, "b": {}}] + [{"t": "world/state", "at": at, "b": {"people": [{"visit": {"id": "v-secret"}, "person": "name-secret", "facing": at > 60_000}]}} for at in (50_000, 59_000, 61_000)] + [{"t": "world/events", "at": 60_000, "b": {"kind": "arrived"}}])
         with contextlib.redirect_stdout(io.StringIO()) as shown:
@@ -229,6 +241,7 @@ def main():
     given = argparse.ArgumentParser()
     given.add_argument("files", nargs="*")
     given.add_argument("--marks")
+    given.add_argument("--waits-by-the-clock", action="store_true")
     given.add_argument("--around", nargs="+", type=float)
     given.add_argument("--test", action="store_true")
     given = given.parse_args()
@@ -238,7 +251,7 @@ def main():
         sys.exit(__doc__)
     if given.around:
         return around(*given.files, given.around)
-    compare(*given.files, given.marks)
+    compare(*given.files, given.marks, given.waits_by_the_clock)
     return None
 
 
