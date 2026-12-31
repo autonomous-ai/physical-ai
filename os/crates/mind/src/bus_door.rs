@@ -1490,6 +1490,19 @@ impl Senses for BusSenses {
             }
             text.push_str(&format!("Your speaking pace now: {speed}{limit}."));
         }
+        // All it is told is in English. So was its good night to "go to sleep" in Vietnamese, three times of three on the
+        // lamp (31 Dec). An English lamp needs no word of it.
+        let code = self.place().1;
+        if code != "en"
+            && let Some((_, name)) = pai_msgs::LANGUAGES.iter().find(|(known, _)| *known == code)
+        {
+            if !text.is_empty() {
+                text.push(' ');
+            }
+            text.push_str(&format!(
+                "The language you are set to: {name}. You speak it here, and with somebody who speaks another to you, theirs."
+            ));
+        }
         text
     }
 

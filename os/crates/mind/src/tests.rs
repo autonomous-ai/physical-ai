@@ -19024,6 +19024,29 @@ fn who_the_lamp_is_comes_by_the_world_and_before_its_word_by_the_topic() {
     assert_eq!(senses.area().as_deref(), Some("Hue"));
 }
 
+/// The talk is told which language the lamp is set to; an English one is told nothing of it.
+#[test]
+fn the_language_it_is_set_to_is_told_beside_its_pace() {
+    use pai_msgs::SetupLanguage;
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let senses = bus_door::BusSenses::new(bus.clone());
+    let mut setup =
+        (bus.publisher_declared(SetupLanguage::TOPIC, &SetupLanguage::declaration(), "setup"))
+            .unwrap();
+    for (code, told) in [
+        (json!("en"), ""),
+        (json!("vi"), "The language you are set to: Vietnamese."),
+        (json!(null), ""),
+    ] {
+        let set = json!({"language": code});
+        setup.publish_json(pai_bus::monotonic_us(), &set).unwrap();
+        let now = senses.speech_settings();
+        assert!(now.starts_with(told), "{now}");
+        assert_eq!(now.is_empty(), told.is_empty(), "{now}");
+    }
+}
+
 /// How loud the lamp is set and how its agents were last found come by the world, and by their own topics where it hasn't said them.
 #[test]
 fn how_loud_it_is_and_how_its_agents_stand_come_by_the_world() {

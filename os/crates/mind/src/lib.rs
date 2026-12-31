@@ -1038,7 +1038,7 @@ pub trait Senses: Send + Sync + 'static {
     fn time_at(&self, _unix_ms: u64) -> Option<String> {
         self.time()
     }
-    /// How loud and fast the speaker is set to talk, when their owners say.
+    /// How loud and fast the speaker is set to talk, and in which language where that isn't English, when their owners say.
     fn speech_settings(&self) -> String {
         String::new()
     }
