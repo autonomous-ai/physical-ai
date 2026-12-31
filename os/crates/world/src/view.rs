@@ -2576,6 +2576,11 @@ impl World {
         self.grown.happened.picture(at_us);
     }
 
+    /// Whether the list has an entry of `kind` about `of`.
+    pub(crate) fn tells(&self, kind: WorldEventKind, of: &str) -> bool {
+        self.grown.happened.tells(kind, of)
+    }
+
     /// `happened` alone, as [`World::view`] gives it.
     #[cfg(test)]
     pub fn happened(&mut self) -> WorldHappened {

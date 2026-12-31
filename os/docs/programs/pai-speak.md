@@ -40,6 +40,7 @@ The speaker device and volume belong to [sound](pai-sound.md). The caller suppli
 | `voice/phrase` | event | `pai-act` |
 | `voice/saying` | event | `pai-mind`, `pai-name`, `pai-stop`, `pai-world` |
 | `voice/state` | – | `lamp-update`, `pai-body`, `pai-bridge`, `pai-ears`, `pai-expression`, `pai-eyes`, `pai-gate`, `pai-keeper`, `pai-light`, `pai-mind`, `pai-name`, `pai-selftest`, `pai-setup`, `pai-skills`, `pai-stop`, `pai-world` |
+| `world/missed` | event | `pai-world` |
 
 ## Services and actions
 
