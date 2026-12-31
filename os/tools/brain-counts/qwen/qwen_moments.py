@@ -10,11 +10,11 @@ from collections import Counter, deque
 import csv
 import io
 import re
-import zlib
 
 from door_lag import Index, number
 from lamp_d4 import LIMIT_MS, TEN_MIN, alike, bag, timestamp, with_me
 from qwen_hours import windows
+from qwen_input import records
 
 KINDS = ("arrival", "after-talk")
 
@@ -246,8 +246,8 @@ if __name__ == "__main__":
             if opts.sheet:
                 with open(opts.sheet, encoding="utf-8-sig", newline="") as stream:
                     events = sheet(stream, start, stop)
-            display(candidates(with_me.rows(folder), history, start, stop), events)
-        except (ValueError, csv.Error, zlib.error, OSError, OverflowError):
+            display(candidates(records(folder), history, start, stop), events)
+        except (ValueError, csv.Error, OSError, OverflowError):
             raise SystemExit("Check record coverage, conflicts, sheet and clocks. No score.") from None
     else:
         parser.error("Give RECORD DAY FROM TO --history-from TIME [--sheet FILE] or --test")

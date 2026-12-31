@@ -9,7 +9,7 @@ Use actual ICT HH:MM[:SS] times on DAY, not scheduled starts. Include files
 on both sides. The PM's two hours can straddle builds. The second baseline
 begins at the actual start of the build still running when the witness starts.
 Use --exclude FROM TO for earlier witness rehearsals (repeatable). Use
-closed exports: truncated gzip files invalidate the run. Record edges
+closed plain, gzip or xz exports. Truncation invalidates a packed file. Record edges
 are necessary but don't prove that there are no gaps.
 Medians of clock/change steps by ask time, not all auxiliary questions.
 Compare first text (even if cut) separately from whole answer time.
@@ -26,16 +26,15 @@ was wanted where none was sent. Check capture continuity independently.
 """
 import argparse
 import base64
-import gzip
 import json
 import pathlib
-import zlib
 from collections import Counter, defaultdict
 from statistics import median
 
 from door_lag import Index, number
 from lamp_d4 import timestamp, with_me
 from qwen_hours import HOUR, windows
+from qwen_input import lines, records
 
 
 def timing(index, start, stop, exclude):
@@ -96,32 +95,31 @@ def prompt(row):
     return "ordinary"
 
 
-def opened(path):
-    with path.open("rb") as raw:
-        packed = raw.read(2) == b"\x1f\x8b"
-    return (gzip.open if packed else open)(path, "rb")
-
-
 def bus(files):
     for name in files:
         path = pathlib.Path(name)
         if path.is_dir():
-            path = next((path / f for f in ("bus.jsonl", "bus.jsonl.gz", "rec.jsonl") if (path / f).is_file()), path)
-        with opened(path) as stream:
-            for line in stream:
-                if b'act/request' not in line and b'act/progress' not in line:
-                    continue
-                row = json.loads(line)
-                if "header" in row:
-                    header = row["header"]
-                    topic, at = header["topic"], header["at_unix_ms"]
-                    body = json.loads(base64.b64decode(row["payload_b64"]))
-                else:
-                    topic, at, body = row["t"], row["at"], row["b"]
-                if topic in ("act/request", "act/progress"):
-                    if not number(at) or not isinstance(body, dict):
-                        raise ValueError("Malformed bus row")
-                    yield at, topic, body
+            choices = [path / (base + suffix) for base in ("bus.jsonl", "rec.jsonl")
+                       for suffix in ("", ".gz", ".xz") if (path / (base + suffix)).is_file()]
+            if len(choices) != 1:
+                raise ValueError("Specify the bus files explicitly")
+            path = choices[0]
+        for line in lines(path):
+            if line.strip() and not line.lstrip().startswith(b"{"):
+                raise ValueError("Invalid bus export")
+            if b'act/request' not in line and b'act/progress' not in line:
+                continue
+            row = json.loads(line)
+            if "header" in row:
+                header = row["header"]
+                topic, at = header["topic"], header["at_unix_ms"]
+                body = json.loads(base64.b64decode(row["payload_b64"]))
+            else:
+                topic, at, body = row["t"], row["at"], row["b"]
+            if topic in ("act/request", "act/progress"):
+                if not number(at) or not isinstance(body, dict):
+                    raise ValueError("Malformed bus row")
+                yield at, topic, body
 
 
 def actions(asks, rows, window=None):
@@ -205,7 +203,9 @@ def report(rows, start, stop, files):
 
 
 def test():
+    import gzip
     import io
+    import lzma
     import tempfile
     from contextlib import redirect_stdout
 
@@ -268,8 +268,8 @@ def test():
                                payload_b64=base64.b64encode(json.dumps(body).encode()).decode())
                 lines.append(json.dumps(row))
             content = "\n".join(lines).encode()
-            for packed in (True, False):
-                path.write_bytes(gzip.compress(content) if packed else content)
+            for pack in (gzip.compress, lzma.compress, bytes):
+                path.write_bytes(pack(content))
                 assert list(bus([folder])) == late
         source = ask("s", 0, 900)
         source[0]["words"] = {"messages": [{"content": "private. This once write your actions first, as ..."}]}
@@ -302,17 +302,12 @@ def main():
 
     def observed(start, stop):
         low = high = None
-        for path in sorted(pathlib.Path(args.record).glob("day.*.jsonl*")):
-            with opened(path) as stream:
-                for line in stream:
-                    if not line.strip():
-                        continue
-                    row = json.loads(line)
-                    at = with_me.of(row, "at_ms")
-                    if number(at):
-                        low = at if low is None else min(at, low)
-                        high = at if high is None else max(at, high)
-                    yield row
+        for row in records(args.record):
+            at = with_me.of(row, "at_ms")
+            if number(at):
+                low = at if low is None else min(at, low)
+                high = at if high is None else max(at, high)
+            yield row
         if low is None or low > start or high < stop:
             raise ValueError("Short record")
 
@@ -329,5 +324,5 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (OSError, EOFError, zlib.error, ValueError, KeyError, TypeError, AttributeError) as error:
+    except (OSError, EOFError, ValueError, KeyError, TypeError, AttributeError) as error:
         raise SystemExit(f"Incomplete input ({type(error).__name__}). Check files and windows.") from None

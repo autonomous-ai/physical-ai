@@ -31,12 +31,12 @@ groups exchangeable and cannot establish equal speed.
 import argparse
 import csv
 import random
-import zlib
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from typing import Optional
 
-from lamp_d4 import timestamp, with_me
+from lamp_d4 import timestamp
+from qwen_input import records
 
 
 NEVER = 10**15
@@ -282,7 +282,7 @@ def compare(old, new, friend=None):
                 if key in seen:
                     raise ValueError("Repeated event across sheets.")
                 seen.add(key)
-            index = Index.read(with_me.rows(record))
+            index = Index.read(records(record))
             if not index.asks:
                 raise ValueError("No Qwen thought starts in record.")
             side = Count()
@@ -322,7 +322,7 @@ def main():
         return
     elif args.check:
         record, day, start, end = args.check
-        check(Index.read(with_me.rows(record)), timestamp(day, start), timestamp(day, end))
+        check(Index.read(records(record)), timestamp(day, start), timestamp(day, end))
     else:
         compare(args.old, args.new, args.friend)
 
@@ -330,5 +330,5 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (OSError, csv.Error, ValueError, OverflowError, zlib.error):
+    except (OSError, csv.Error, ValueError, OverflowError):
         raise SystemExit("Check record, sheet columns, unique events and clocks. No comparison.") from None

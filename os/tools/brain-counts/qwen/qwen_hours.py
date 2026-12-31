@@ -12,13 +12,13 @@ answers only. The two percentiles are not additive. No network or saved text.
 """
 import argparse
 import io
-import zlib
 from collections import Counter
 from contextlib import redirect_stdout
 from datetime import datetime
 
 from door_lag import Index, number, rank
 from lamp_d4 import timestamp, with_me
+from qwen_input import records
 
 HOUR = 3_600_000
 
@@ -159,8 +159,8 @@ if __name__ == "__main__":
     elif len(args.window) == 4:
         folder, *bounds = args.window
         try:
-            report(with_me.rows(folder), *windows(*bounds))
-        except (OSError, ValueError, OverflowError, zlib.error):
+            report(records(folder), *windows(*bounds))
+        except (OSError, ValueError, OverflowError):
             raise SystemExit("Check the record and ICT time range.") from None
     else:
         parser.error("Give RECORD YYYY-MM-DD FROM TO or --test.")

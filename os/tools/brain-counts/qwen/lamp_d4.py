@@ -30,6 +30,7 @@ from datetime import datetime, timedelta
 import math
 import re
 
+from qwen_input import records
 from what_it_sees import TEN_MIN, alike, bag, field, somebody, with_me
 
 LIMIT_MS = 2_000
@@ -294,7 +295,7 @@ def test():
         with gzip.open(pathlib.Path(folder, "day.fixture.jsonl.gz"), "wt") as out:
             for row in reversed(rows):
                 print(json.dumps(row), file=out)
-        sums, times, audit = measure(with_me.rows(folder), start, end, start-TEN_MIN, "alone")
+        sums, times, audit = measure(records(folder), start, end, start-TEN_MIN, "alone")
     line = sums["alone"]
     assert (line["asked"], line["whole"], line["incomplete"], line["missing"]) == (6, 4, 1, 1)
     assert (line["new"], line["repeated"], line["too_short"]) == (2, 1, 1)
@@ -406,7 +407,7 @@ def main():
         history = max(history, timestamp(args.day, args.history_from))
         if history > start:
             parser.error("History cannot begin after the count.")
-    rows = (row for folder in args.record for row in with_me.rows(folder))
+    rows = (row for folder in args.record for row in records(folder))
     groups = {} if args.by_length else None
     phases = {} if args.phases else None
     sums, times, audit = measure(rows, start, end, history, args.kind, exclude, groups, phases)
@@ -427,4 +428,7 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["--test"]:
         test()
     else:
-        main()
+        try:
+            main()
+        except (OSError, ValueError):
+            raise SystemExit("Check record and clocks. No score.") from None

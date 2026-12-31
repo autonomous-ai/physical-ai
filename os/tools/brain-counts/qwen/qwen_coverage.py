@@ -12,11 +12,10 @@ unbroken sequence needs independent confirmation of a single run.
 """
 import argparse
 import re
-import zlib
 
 from door_lag import Index
-from lamp_d4 import with_me
 from qwen_hours import windows
+from qwen_input import records
 
 
 def audit(rows, start, stop):
@@ -79,8 +78,8 @@ if __name__ == "__main__":
     elif len(opts.args) == 4:
         folder, day, begin, end = opts.args
         try:
-            n, gaps, reason = audit(with_me.rows(folder), *windows(day, begin, end))
-        except (ValueError, OSError, OverflowError, zlib.error):
+            n, gaps, reason = audit(records(folder), *windows(day, begin, end))
+        except (ValueError, OSError, OverflowError):
             raise SystemExit("Check record and clocks. Coverage unknown.") from None
         print("Starts", n, "missing numbers", gaps if gaps is not None else "unknown", reason)
         if gaps != 0:
