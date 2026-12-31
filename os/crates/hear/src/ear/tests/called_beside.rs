@@ -1164,9 +1164,19 @@ fn another_voice_than_that_of_whoever_is_owed_an_answer_goes_on_beside_them() {
         with.room.hears(1_000, false);
         with.told_quietly(|line| line.r#final && line.line == paused.line)
     };
-    with.speaks(CALLER, 1_500);
-    let first = ends(&mut with);
-    assert_eq!(first.sound.unwrap().voice, Some(u64::from(CALLER)));
+    // Whose voice it is is asked at the pause, and no line waits for the answer: here a second of quiet passes in a few milliseconds,
+    // so a line may be over before it. Then they say it again.
+    let since = Instant::now();
+    let first = loop {
+        with.speaks(CALLER, 1_500);
+        let line = ends(&mut with);
+        let voice = line.sound.as_ref().unwrap().voice;
+        if voice == Some(u64::from(CALLER)) {
+            break line;
+        }
+        assert_eq!(voice, None, "taken for somebody else");
+        assert!(since.elapsed() < CATCHES_UP, "never known whose voice");
+    };
 
     // Theirs, and they go on: the answer waits, and the pause is theirs.
     answers(Some(&first.line));
