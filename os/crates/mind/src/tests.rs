@@ -25257,7 +25257,8 @@ async fn a_talk_answering_a_line_takes_its_words_from_the_lines_heard() {
             false,
             false,
             None,
-            Some("Say it in Danish.")
+            Some("Say it in Danish."),
+            None
         )
         .ends_with("It answers what the person just said to you.")
     );
@@ -25297,7 +25298,7 @@ async fn a_talk_answering_a_line_the_mind_was_not_handed_has_its_words() {
             answers: Some(id.into()),
             args: Default::default(),
         });
-        moment::talk_ask(&talk, None, false, false, None, None)
+        moment::talk_ask(&talk, None, false, false, None, None, None)
     };
     assert!(ask("h-1.2-3").ends_with("just said to you: \"guess what\""));
     assert!(ask("h-1.2-4").ends_with("It answers what the person just said to you."));
@@ -27619,7 +27620,8 @@ async fn a_warning_is_worded_as_one_and_brings_no_dance_along() {
         assert!(told.contains("because: you have just seen it"), "{told}");
         // Nor is it asked to leave a person's health out of it, or whether it is better left unsaid: that is weighed at the doors.
         for saying in [false, true] {
-            let ask = moment::talk_ask(&mind.talk_of(&asked), None, false, saying, None, None);
+            let ask =
+                moment::talk_ask(&mind.talk_of(&asked), None, false, saying, None, None, None);
             for kept_back in ["health, body and looks", "[quiet]"] {
                 assert_eq!(ask.contains(kept_back), moves, "{kept_back}: {ask}");
             }
@@ -27627,11 +27629,88 @@ async fn a_warning_is_worded_as_one_and_brings_no_dance_along() {
                 ask.contains("one or two short sentences in plain everyday words.")
                     && ask.contains("What to say: the pan is on fire")
             );
-            // Its eyes saw it, and whoever words it is told what: a remark has none.
-            let seen =
-                "What your eyes have just seen: What may well happen there next: the pan burns.";
-            assert_eq!(ask.contains(seen), !moves, "{ask}");
-            assert_eq!(ask.contains("your eyes"), !moves, "{ask}");
+            assert!(!ask.contains("your eyes"), "{ask}");
+        }
+    }
+}
+
+/// Says whether a wish warns of the very danger its eyes saw, or never does, and keeps what each was asked.
+struct ThatOne(
+    Option<&'static str>,
+    std::sync::Mutex<Vec<(String, String)>>,
+);
+
+impl model::Model for ThatOne {
+    fn ask(&self, ask: model::Ask) -> mpsc::Receiver<model::Piece> {
+        let part = |n: usize| ask.messages[n]["content"].as_str().unwrap_or_default();
+        let last = ask.messages.last().unwrap()["content"].to_string();
+        self.1.lock().unwrap().push((part(0).to_owned(), last));
+        let answer = if part(0) == include_str!("that_danger.md").trim_end() {
+            self.0
+        } else if part(0).contains("Answer with one word") {
+            Some("no")
+        } else {
+            Some("How was the book?")
+        };
+        let (tx, rx) = mpsc::channel(2);
+        tokio::spawn(async move {
+            let Some(answer) = answer else {
+                return tokio::time::sleep(Duration::from_secs(60)).await;
+            };
+            let _ = tx.send(model::Piece::Text(answer.to_owned())).await;
+            let _ = tx.send(model::Piece::Done).await;
+        });
+        rx
+    }
+}
+
+/// Whoever words the warning of what its eyes have just seen is told what that was. The danger goes with each wish of that thought: beside
+/// one about something else it stays untold, as it does where nobody can tell in time, and the words come all the same.
+#[tokio::test]
+async fn what_its_eyes_saw_is_told_beside_the_warning_of_that_alone() {
+    const HURTS: &str =
+        "What may well happen there next: the pan burns. Somebody would be hurt by it badly.";
+    let that = include_str!("that_danger.md").trim_end();
+    for (hurts, says, told) in [
+        (HURTS, Some("yes"), true),
+        (HURTS, Some("no"), false),
+        (HURTS, Some("perhaps"), false),
+        (HURTS, None, false),
+        ("", Some("yes"), false),
+    ] {
+        let model = Arc::new(ThatOne(says, Default::default()));
+        let room = Arc::new(Room::default());
+        *room.world.lock().unwrap() = Some(json!({"happened": {"n": 0, "entries": []}}));
+        let stage = Arc::new(Stage {
+            says_end: Some(Went::Did),
+            ..Stage::default()
+        });
+        let mind = Mind::new(model.clone(), room, Arc::new(Kept::default()), stage);
+        let talk = json!({"id": "s-7-1", "what": "ask how the book was", "args": {(pai_msgs::MindTalk::HURTS): hurts}});
+        let talk: pai_msgs::MindTalk = serde_json::from_value(talk).unwrap();
+        let by = std::time::Instant::now() + Duration::from_secs(3);
+        let decision = mind.talk_by(mind.talk_of(&talk), by, |_| {}).await;
+        assert!(decision.said, "{says:?}: {:?}", decision.quiet);
+        let asks = model.1.lock().unwrap().clone();
+        let worded: Vec<_> = (asks.iter().filter(|ask| ask.1.contains("What to say: "))).collect();
+        assert_eq!(worded.len(), 1, "{says:?}");
+        let line = format!("What your eyes have just seen: {HURTS}");
+        assert_eq!(
+            worded[0].1.contains(&line),
+            told,
+            "{says:?}: {}",
+            worded[0].1
+        );
+        assert_eq!(worded[0].1.contains("your eyes"), told, "{says:?}");
+        // The question has the danger and the wish, and nobody is asked where its eyes saw none.
+        let of_that: Vec<_> = asks.iter().filter(|ask| ask.0 == that).collect();
+        assert_eq!(of_that.len(), usize::from(!hurts.is_empty()), "{says:?}");
+        for ask in of_that {
+            assert!(
+                ask.1.contains(HURTS) && ask.1.contains("ask how the book was"),
+                "{}",
+                ask.1
+            );
         }
     }
 }
@@ -30431,14 +30510,19 @@ async fn beside_somebody_in_need_a_danger_is_said_and_no_secret() {
             true,
         ),
     ] {
+        // Of what its eyes saw it is asked first whether this is the warning of that.
+        let saw = what.starts_with("its eyes saw it");
         let mut turns = vec![Turn::says(says)];
+        if saw {
+            turns.insert(0, word("yes"));
+        }
         turns.extend(asked);
         let (mind, model, _, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
         if in_need {
             mind.place.goes_on(std::time::Instant::now());
         }
         let mut talk = json!({"id": "s-7-1", "what": "tell them of the pan"});
-        if what.starts_with("its eyes saw it") {
+        if saw {
             talk["args"] =
                 json!({(pai_msgs::MindTalk::HURTS): "Somebody would be hurt by it badly: Ana."});
         }
@@ -30452,7 +30536,7 @@ async fn beside_somebody_in_need_a_danger_is_said_and_no_secret() {
         // The body keeps still beside them: the words go without what was marked in them.
         let moves = asked_of_act(&stage).len();
         assert_eq!(moves, usize::from(!in_need), "{what}");
-        let asks = model.asked();
+        let asks = &model.asked()[usize::from(saw)..];
         // With nobody in need, only whether they are a warning.
         assert_eq!(asks.len(), if in_need { 3 } else { 2 }, "{what}");
         let warned = asks[0].words.contains("Only a warning of a danger");

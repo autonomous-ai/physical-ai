@@ -272,7 +272,8 @@ words and ask if you should."
 /// remark: that didn't do it already ([`DID_IT`]), but a remark may no longer fit after it. Told the lamp's words
 /// alone, it began a story behind "Thanks, that's enough for now" (the main test lamp, 27 Dec).
 /// `spoken`: the language of a remark of its own ([`spoken_in`]). `found`: what the look-up it tells of
-/// came to, told as the talk's own finds are and not by the thought's words for it.
+/// came to, told as the talk's own finds are and not by the thought's words for it. `seen`: the danger its eyes have just seen, where
+/// the wish is the warning of that very one ([`Mind::warns_of_that`]).
 pub fn talk_ask(
     talk: &Talk,
     found: Option<&Value>,
@@ -280,6 +281,7 @@ pub fn talk_ask(
     saying: bool,
     since: Option<&Since>,
     spoken: Option<&str>,
+    seen: Option<&str>,
 ) -> String {
     let since = since.filter(|_| talk.answers.is_none() && !saying);
     let mut text = match found {
@@ -291,9 +293,10 @@ pub fn talk_ask(
     };
     text.push_str(&talk.with);
     text.push_str(&its_work(talk, can));
-    if let Some(hurts) = &talk.hurts {
+    if let Some(hurts) = seen {
         // Not told that its own eyes had seen it, it looked at what it knew of the room and said "I don't see a heater from here", or
-        // "Is that a bird on the sill?" of a child there; told, "Unplug it now!" (print 4619, 31 December).
+        // "Is that a bird on the sill?" of a child there; told, "Unplug it now!" (print 4619, 31 December). Beside
+        // a wish about something else it kept that from being said, in 7 of 20 against 1 (print 4622).
         text.push_str(&format!("\nWhat your eyes have just seen: {hurts}"));
     }
     if let Some(since) = since {
@@ -1118,6 +1121,7 @@ impl Mind {
             learned,
             had,
             found,
+            is_that_one,
         ) = tokio::join!(
             // Written for its time, it is told that time: "at nine" would be asked at one minute to nine.
             self.time(if ahead { self.comes_at(&talk.id) } else { None }),
@@ -1128,7 +1132,8 @@ impl Mind {
             ),
             self.learned(person),
             had,
-            found
+            found,
+            self.warns_of_that(hurts, &talk.what, until)
         );
         // What somebody asked to be told once is as true after their next line.
         let before_theirs = known && talk.asked.is_none() && self.spoke_since(talk.chosen_us);
@@ -1273,6 +1278,7 @@ impl Mind {
                         !saying.is_empty(),
                         since.as_ref(),
                         Some(&spoken),
+                        hurts.filter(|_| is_that_one),
                     );
                     if own_words && self.somebody_in_need() || night {
                         ask.push_str(ONLY_A_WARNING);

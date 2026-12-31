@@ -24,6 +24,8 @@ const CANT_WAIT: &str = include_str!("guest-wait.md");
 /// tell how somebody is or what they said. "Can't it wait?" alone took a secret for as urgent as a fire, 22 of
 /// 24 times; the two together were right in 80 of 80 (Bench M2 (b) on #12992, 26 Dec).
 pub(crate) const IN_DANGER: &str = include_str!("need-danger.md");
+/// Whether a wish is the warning of the danger its eyes have just seen, and not of another one: a fever is a danger too.
+const THAT_DANGER: &str = include_str!("that_danger.md");
 /// What the two of [`Mind::is_danger`] are called.
 pub(crate) const A_DANGER: &str = "whether it is a danger";
 const ABOUT_SOMEBODY: &str = include_str!("need-somebody.md");
@@ -422,6 +424,24 @@ impl Mind {
             Ok(Some(word)) if word == "no" => quiet::NO_DANGER,
             _ => why,
         }
+    }
+
+    /// Whether `wish` warns of just the danger its eyes have seen, `hurts` ([`pai_msgs::MindTalk::HURTS`]): that goes with each wish of the
+    /// thought, also with one about something else. Only a clear yes by `until`.
+    pub(crate) async fn warns_of_that(
+        &self,
+        hurts: Option<&str>,
+        wish: &str,
+        until: Instant,
+    ) -> bool {
+        let Some(hurts) = hurts else { return false };
+        let asked = format!("{hurts}\n{}", means_to_say(wish));
+        let said = Self::guest_word(self.guest_ask(THAT_DANGER, asked), until).await;
+        eprintln!(
+            "pai-mind: whether it warns of the danger its eyes have just seen: {}",
+            said.as_deref().unwrap_or("not known")
+        );
+        said.as_deref() == Some("yes")
     }
 
     pub(crate) fn guest_ask(&self, question: &str, asked: String) -> Answer {
