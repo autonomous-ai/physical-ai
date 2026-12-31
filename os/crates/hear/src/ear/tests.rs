@@ -2402,3 +2402,41 @@ fn a_world_begun_anew_is_told_the_lines_it_cant_have_heard() {
     let mut four = begins();
     assert_eq!(told(&mut four, None), [], "read for certain before");
 }
+
+/// Whoever mutes the lamp leaves none of their words waiting for a world that is gone. What put it to sleep the world is still told.
+#[test]
+fn a_mute_lets_go_of_the_lines_held_for_the_world_and_sleep_does_not() {
+    for asleep in [false, true] {
+        let mut room = Room::new(if asleep { "held-asleep" } else { "held-muted" });
+        let bus = Bus::new(&room.root).unwrap();
+        let mut missed = bus.subscribe(Missed::TOPIC, "world").unwrap();
+        let begins = || {
+            let of = WorldState::declaration();
+            let mut says = bus
+                .publisher_declared(WorldState::TOPIC, &of, "world")
+                .unwrap();
+            let state = serde_json::json!({});
+            says.publish_json(monotonic_us(), &state).unwrap();
+            thread::sleep(Duration::from_millis(300));
+        };
+        begins();
+        room.senses(true);
+        room.hears(1_000, true);
+        room.hears(700, false);
+        let line = room.over();
+        room.senses.lock().unwrap().asleep = asleep;
+        room.senses(false);
+        thread::sleep(Duration::from_millis(300));
+        begins();
+        let mut told = Vec::new();
+        while let Some(message) = missed.recv(Duration::ZERO).unwrap() {
+            told.push(message.parse::<Missed>().unwrap().body["line"].clone());
+        }
+        let wanted = if asleep {
+            vec![line.line.into()]
+        } else {
+            vec![]
+        };
+        assert_eq!(told, wanted as Vec<serde_json::Value>, "asleep: {asleep}");
+    }
+}
