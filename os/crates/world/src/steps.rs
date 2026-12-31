@@ -3,14 +3,17 @@
 use pai_msgs::{HearingHeard, HearingLine, HearingTurn, Step, VoiceState, WorldSteps};
 use std::collections::VecDeque;
 
+/// Of how many lines that are over it is known since when: many more than are being read a second time at once.
+const OVER_KEPT: usize = 32;
+
 /// The steps kept, and the number the next one gets.
 #[derive(Debug, Default)]
 pub struct Steps {
     n: u64,
     /// Memory last forgot then: what was said of a line by then is told no more, read late or not.
     forgot_us: u64,
-    /// The lines a forget took that were over: the hearing says one's second reading again until the judge has it, each time as of then.
-    forgotten: VecDeque<String>,
+    /// The newest lines that are over, and when each was first told so.
+    over: VecDeque<(String, u64)>,
     lines: VecDeque<Step<HearingLine>>,
     turns: VecDeque<Step<HearingTurn>>,
     heard: Option<Step<HearingHeard>>,
@@ -50,14 +53,30 @@ impl Steps {
 
     /// `hearing/line`, as the hearing said it. It says some again until they are had: the same once more is no step.
     pub fn line(&mut self, line: &HearingLine, at_us: u64, boot: &str) {
-        if at_us <= self.forgot_us
-            || self.forgotten.contains(&line.line)
-            || still(&mut self.lines, line, at_us, boot)
-        {
+        // Asked first: that a line was over by the forget is to be known also where that is read behind it.
+        if self.is_forgotten(line, at_us) || at_us <= self.forgot_us {
+            return;
+        }
+        if still(&mut self.lines, line, at_us, boot) {
             return;
         }
         let step = self.step(line.clone(), at_us, boot);
         keep(&mut self.lines, step);
+    }
+
+    /// Whether `line` was over by the forget: its second reading comes later, and is said again until it is had. One that was
+    /// still being said goes on.
+    fn is_forgotten(&mut self, line: &HearingLine, at_us: u64) -> bool {
+        if let Some((_, over_us)) = self.over.iter().find(|(id, _)| *id == line.line) {
+            return *over_us <= self.forgot_us;
+        }
+        if line.r#final {
+            if self.over.len() >= OVER_KEPT {
+                self.over.pop_front();
+            }
+            self.over.push_back((line.line.clone(), at_us));
+        }
+        false
     }
 
     /// `hearing/turn`. The hearing says a line's turn again every 100 ms: the same once more is no step, and says only that
@@ -94,19 +113,6 @@ impl Steps {
     /// Memory forgot at `at_us`: what was told of a line by then goes.
     pub fn forget(&mut self, at_us: u64) {
         self.forgot_us = self.forgot_us.max(at_us);
-        // One still open goes on: somebody is just speaking.
-        let over = self
-            .lines
-            .iter()
-            .filter(|step| step.at_us <= at_us && step.it.r#final);
-        for id in over.map(|step| step.it.line.clone()).collect::<Vec<_>>() {
-            if !self.forgotten.contains(&id) {
-                self.forgotten.push_back(id);
-            }
-        }
-        while self.forgotten.len() > WorldSteps::MOST {
-            self.forgotten.pop_front();
-        }
         self.lines.retain(|step| step.at_us > at_us);
     }
 
@@ -314,5 +320,35 @@ mod tests {
         );
         steps.voice_gone();
         assert!(!same(&again, &steps.at(2 * S + 2 * MS), None));
+    }
+
+    /// What was said before a forget comes back by no later message: not by the line's better reading, nor by that said again. One
+    /// still being said goes on.
+    #[test]
+    fn a_forgotten_lines_second_reading_is_no_step() {
+        let mut steps = Steps::default();
+        let of = |id: &str, is_over: bool, words: &str| HearingLine {
+            line: id.into(),
+            r#final: is_over,
+            ..line(words, None)
+        };
+        steps.line(&of("l-1", true, "I met Ann"), 2 * S, "ear-1");
+        // Long pushed out by newer steps.
+        for word in 0..2 * WorldSteps::MOST {
+            steps.line(&of("l-2", false, &format!("And {word}")), 3 * S, "ear-1");
+        }
+        steps.forget(3 * S);
+        for at_us in [4 * S, 5 * S] {
+            steps.line(&of("l-1", true, "I met Anne"), at_us, "ear-1");
+        }
+        // Told before the forget and read behind it.
+        steps.line(&of("l-0", true, "Ann"), 2 * S, "ear-1");
+        steps.line(&of("l-0", true, "And Ann"), 5 * S, "ear-1");
+        assert!(steps.at(5 * S).lines.is_empty());
+        steps.line(&of("l-2", true, "And now?"), 5 * S, "ear-1");
+        steps.line(&of("l-2", true, "And how?"), 6 * S, "ear-1");
+        let told = steps.at(6 * S).lines;
+        let words: Vec<_> = told.iter().map(|step| step.it.words.as_deref()).collect();
+        assert_eq!(words, [Some("And now?"), Some("And how?")]);
     }
 }
