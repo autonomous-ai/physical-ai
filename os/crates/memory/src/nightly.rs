@@ -1077,7 +1077,9 @@ impl Apply<'_> {
     /// a person has one of at a time ([`ONE_AT_A_TIME`]) or a record
     /// carries a correction cue ([`search::corrects`], "moved to",
     /// "instead"). A kept thing (settle) has no kind: one shared word ties
-    /// it, as `similar`, the one way it is shown, found it by its words.
+    /// it, as a kept thing is a person's own words, not the model's label;
+    /// one `similar` found by another record or a short word shares none
+    /// and is an add.
     /// ponytail: a kind is a topic and a cue is everyday speech ("Actually,
     /// we adopted a cat"), so a same-kind slip with a cue, or one sharing two
     /// words, still replaces; and a true correction with one shared word or
@@ -3414,7 +3416,7 @@ mod tests {
                 true,
                 None,
             ),
-            // Only the cited line names the old row's word.
+            // Only the cited line names the old row's words.
             (
                 "I love jazz.",
                 "taste",
@@ -3882,6 +3884,22 @@ mod tests {
             NOW + 10,
         );
         assert_eq!(got["reasons"], json!({"restates":1}), "{got}");
+        assert_eq!(s.active(old), Some(true));
+        // An update citing a line that shares no word with the kept thing,
+        // shown by another record of the day, is an add.
+        let mut s = Scratch::new("settle-kept-unrelated");
+        let (old, _) = apprentices(&mut s);
+        let joined = s.say(NOW - DAY_MS + 2, "Lena joined my choir today.", "Nice.");
+        let input = settle_prepare(&mut s, NOW - DAY_MS, NOW, true);
+        let got = settle_apply(
+            &mut s,
+            &input,
+            json!({"facts":[{"kind":"other","claim":"Lena joined their choir.","cites":[joined],
+                "settle":"update","supersedes":old}]}),
+            true,
+            NOW + 10,
+        );
+        assert_eq!(got["accepted"]["fact"], 1, "{got}");
         assert_eq!(s.active(old), Some(true));
     }
 

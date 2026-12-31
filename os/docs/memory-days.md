@@ -2292,8 +2292,9 @@ profile kind `work`) or a cited record carries a correction cue
 word is not enough: "love" or "favourite" is shared by unrelated facts
 ("Loves the new cat." does not replace "Loves jazz.", nor "Favourite soup
 is mushroom now." "Favourite colour is blue."). A kept thing (settle) has
-no kind, so one shared word ties it (`similar`, the one way it is shown,
-finds it by its words). So a move or a new job, in any words or language,
+no kind, so one shared word ties it (it is the person's own words, not the
+model's label); one `similar` found through another record or a short word
+shares none and is an add. So a move or a new job, in any words or language,
 and a taste change sharing two words or said with a cue still replace the
 old row. Otherwise the id is a slip: the item, checked as an add
 (`restates` included), is added and the old row stays ("just adopted a cat

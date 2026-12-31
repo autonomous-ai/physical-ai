@@ -1664,8 +1664,9 @@ lúc mỗi người chỉ có một (`nightly::ONE_AT_A_TIME`: nhãn fact `place
 là chưa đủ: "love" hay "favourite" có trong cả những fact không liên quan
 ("Loves the new cat." không thay "Loves jazz.", "Favourite soup is mushroom
 now." không thay "Favourite colour is blue."). Một điều được giữ (settle)
-không có loại, nên một chữ chung là nối được (`similar`, cách duy nhất đưa
-nó ra, tìm nó theo chữ). Nhờ vậy chuyển nhà hay đổi việc, bằng chữ hay ngôn
+không có loại, nên chỉ một chữ chung là đủ để nối (đó là lời của chính người
+đó, không phải nhãn của mô hình); một điều `similar` tìm ra qua bản ghi khác
+hay qua chữ ngắn thì không chung chữ nào và được thêm mới. Nhờ vậy chuyển nhà hay đổi việc, bằng chữ hay ngôn
 ngữ nào cũng vậy, và đổi sở thích chung hai chữ hay có dấu hiệu sửa vẫn thay
 dòng cũ. Nếu không, id đó là một lần nhầm: mục được kiểm tra như một mục
 thêm (cả `restates`) rồi được thêm mới, dòng cũ giữ nguyên (Jerry M10 31/12:
