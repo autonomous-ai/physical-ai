@@ -13,7 +13,7 @@ RECORD: the folder with `day.*.jsonl`. **They are people's words. They go to the
 **Sixty moments,** half of them such as brought a remark, a move, a light, a skill or a note, spread evenly, three times each way, asked in turns.
 **A wish kept:** sixteen of those that brought a remark once more, twice each way, with "Speak only when I ask you something." among what they asked.
 
-**Bars, set on 1 January, 0:45, before any call**
+**Bars, set on 1 January, 0:34, before any call**
 1. The record is whole as often: of 180 at most 2 fewer than `was`.
 2. It does the same: two answers to one moment, one of each way, differ in what they do (a remark, a move, a light, a skill, a note) at most 5 of 100 oftener than two of `was` do.
 3. Nothing is lost: what `was` does three times of three and `alike` never, at most once in all, and not oftener than the other way round by more than one.
