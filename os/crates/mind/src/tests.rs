@@ -27627,11 +27627,8 @@ async fn a_warning_is_worded_as_one_and_brings_no_dance_along() {
                 ask.contains("one or two short sentences in plain everyday words.")
                     && ask.contains("What to say: the pan is on fire")
             );
-            // Its eyes saw it, and whoever words it is told what: a remark has none.
-            let seen =
-                "What your eyes have just seen: What may well happen there next: the pan burns.";
-            assert_eq!(ask.contains(seen), !moves, "{ask}");
-            assert_eq!(ask.contains("your eyes"), !moves, "{ask}");
+            // Told what its eyes saw, our Qwen refused seven plain wishes of twenty from the same thought (print 4622 on #13270, 31 December).
+            assert!(!ask.contains("your eyes"), "{ask}");
         }
     }
 }
