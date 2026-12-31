@@ -16,10 +16,9 @@ use std::sync::Mutex;
 pub const FACES: &str = "the faces, for reading aloud";
 pub const DESK: &str = "the desk, in a rest";
 pub const VOICE_AT_REST: &str = "the voice, in a rest";
-pub const WAKES: &str = "a wake-up call is due";
 pub const BODY: &str = "why the body can't move";
 pub const QUIET: &str = "the quiet hours";
-const ALL: [&str; 6] = [FACES, DESK, VOICE_AT_REST, WAKES, BODY, QUIET];
+const ALL: [&str; 5] = [FACES, DESK, VOICE_AT_REST, BODY, QUIET];
 
 /// The picture, and how old it is.
 pub struct Now {
