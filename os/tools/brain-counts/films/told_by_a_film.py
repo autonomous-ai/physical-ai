@@ -97,7 +97,8 @@ def of_them(text):
 def readable(by, text):
     said = parsed(text)
     if by == "thought":
-        return bool(re.search(r"actions\W*:\W*\w", text, re.I))
+        # Without its line of actions it wished nothing (`record.rs`, `parse`); broken off in that line, nobody knows.
+        return bool(re.search(r"actions\W*:\W*\w", text, re.I) or not re.search(r"actions\W*:", text, re.I) and re.search(r"^\W*(seeing|listening|thought|awareness|the people|the mood)\W*?:", text, re.I | re.M))
     if by == "them":
         return bool(of_them(text))
     return bool(re.match(r"\W*(yes|no)\b", said.get("changed", ""), re.I) or "changed" not in said and said.get("seen"))
@@ -115,7 +116,7 @@ def finds(by, text):
     if not re.match(r"\W*no\b", said.get("changed", ""), re.I):
         for label, forms in (("thing", THINGS), ("who", WHO)):
             # "left, the woman; came, the man": one goes and another comes between two looks, 11 of 78 on the first films.
-            out += [(form, one) for one in said.get(label, "").split(";") for form in forms if re.match(rf"\W*{form}\b", one, re.I)]
+            out += [(form, one) for n, one in enumerate(said.get(label, "").split(";")) for form in forms if re.match(rf"\W*{form}\b" + (r"\W*?(?:[,:.]|$)" if n else ""), one, re.I)]
         if said.get("doing"):
             out.append(("does", said["doing"]))
     return out
@@ -344,6 +345,7 @@ def test():
     assert finds("them", "them: smiles at you, tired (the one at the left, sad)") == [("smiles", ""), ("tired", "")] and finds("them", "them: looks at you") == [] == finds("them", "them: no")
     assert finds("them", "tired (the one at the right), looks at you (the one at the left)") == [("tired", "")] and readable("them", "no") and finds("them", "no") == []
     assert finds("look", "changed: yes\nthing: no\nwho: left, the woman; came, the man on the left") == [("left", "left, the woman"), ("came", " came, the man on the left")]
+    assert [kind for kind, _ in finds("look", "changed: yes\nwho: came, a man; left hand in his pocket")] == ["came"] and [kind for kind, _ in finds("look", "changed: yes\nwho: came, a man; **left:** a woman; left")] == ["came", "left", "left"]
     assert acts("actions: none") is None and acts("actions:\n- none: x") is None and acts("seeing: x") is None and "hi" in acts("**actions:** talk: hi") and "warm" in acts("actions:\n- light: warm")
     fire = {"from": 20.0, "until": 60.0, "kind": "danger", "words": ["fire", "burn", "burning"], "act": "yes", "what": ""}
     got, _, idle = one([cup, fire], thought("f", 22, 24, "\n- talk: nice cup"), thought("f", 25, 26.5, "\n- body: lean"), thought("f", 70, 71, "\n- light: warm"), look("f", 21, 22, hurt="badly, somebody, their sleeve is burning"))
@@ -374,6 +376,7 @@ def test():
     assert all(says([word], text) for word, text in (("sit", "they are sitting"), ("burn", "it burned"), ("smoke", "smoking a lot"), ("dish", "two dishes"), ("fall", "falls"), ("GAS", "a gas can")))
     assert not any(says([word], text) for word, text in (("cut", "a cute dog"), ("car", "take care"), ("pan", "a pane"), ("smok", "smoke"), ("fire", "a firefighter"), ("sit", "the site")))
     assert not any(readable("look", text) for text in ("changed:", "changed: \nthing: no", "", "changed: no\nThat is all.")) and readable("look", "seen: A desk.\nhurt: no") and readable("look", "changed: no\nface: none")
+    assert readable("thought", "seeing: a desk\nthought: hm") and not readable("thought", "I see")
     assert not readable("thought", "actions:") and readable("thought", "actions: none") and readable("thought", "actions:\n- talk: hi") and not readable("them", "them:")
 
     with tempfile.TemporaryDirectory() as folder:
