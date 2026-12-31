@@ -1083,7 +1083,7 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
                             sight.is_none_or(|sight| describer.bears_out_by(sight, &new.what));
                     }
                     // Its older picture is the look before, whatever that found.
-                    new.known = new.others;
+                    new.known = new.others || new.who && !says_came(&tell.what);
                     new.twice = tell.twice && says_came(&tell.what);
                     let begins = new.twice || new.anybody && (new.first || new.who && new.others);
                     counted.finds_nobody_there += usize::from(!new.anybody && !begins);
