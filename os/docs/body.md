@@ -1800,7 +1800,7 @@ leans are not yet measured on a lamp.
   its line (on the host, a stand at the line keeps the arm where level 1 has it).
 
 How often clips start of themselves per level is `energy.rs` `GESTURE`, read under the same switch by
-Expression and pai-skills (each with `energy_in::EnergyIn`, from `character/energy`; the voice no longer, since ruling 1 of 23 Dec):
+Expression (from the world, as the body) and pai-skills (`energy_in::EnergyIn`, from `character/energy`; the voice no longer, since ruling 1 of 23 Dec):
 
 | level | fill (answers with no cue) | fill gap, s | pause nod gap, s | `lively` cooldown | rearm |
 |---|---|---|---|---|---|
