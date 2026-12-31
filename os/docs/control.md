@@ -99,7 +99,7 @@ owner ticked. An unpaired caller gets `unpaired` and the connection closes.
 | `lamp.changed` | `lamp_state`: `talking`, `paused`, `private`, `asleep` (as read on lamp-75c9 on stable 12728, 13 Nov 2026; no lease holder and no quiet hours: a lease change is a `lease` event) and `muted_after_fault` (#8081, from code and unit tests, not yet read on a lamp): the lamp's mute is the restart guard's, put on after a fault and not the person's choice, so the lamp is deaf and every `say` is refused; from the gate's `gate/muted` with `muted_by` `restart_guard`; false for the person's button or sleep mute and for a computer's own mute. It never lifts a mute: that stays the owner's, with the lamp's own control or the owner's app, and a computer's `listen.set` `true` lifts only its own | `world/state`'s `self.doing` (whether its voice does anything), `robot/pause`, privacy, `voice/mute` | none |
 | `body.state` | `joints`: `pitch`, `roll`, `yaw`, `shoulder`, `elbow`, each `deg`, `counts`, `goal_deg`, `load`, `moving`, `temp_c`; `lamp`: `light`, `talking`, `private` ("Where the body is") | `body/joint_states`, the body's `diagnostics`, the light and the voice | `body` (proposed: a read-only `body_state`, Queue #3997) |
 | `air.changed` | `pm1_0`, `pm2_5`, `pm4_0`, `pm10` (µg/m³), `co2_ppm`, `humidity` (%), `temperature` (°C at the sensor, inside the base), each to a tenth (carbon dioxide whole) and left out while the sensor doesn't know it; `feel` (`fresh`, `fine`, `stuffy`, `very_stuffy`, `unknown`) | `world/state`'s `signals.now.air`, a new reading every 5 s. Told on the first reading, then when a value moves by its step (particles 5, carbon dioxide 50 ppm, humidity 3, temperature 0.5 °C, `watch::AIR_STEPS`), comes or goes, or `feel` changes; at most every 5 s, the newest held back until then | `air` |
-| `volume.changed` | `level` (0–100 of what the lamp allows), `muted` | `world/state`'s `signals.now.volume`, which changes with each change of it: the person's by voice or in the app, or a computer's | `volume` (or `speak`) |
+| `volume.changed` | `level` (0–100 of what the lamp allows), `muted` | `speaker/volume`, which pai-voice says after each change: the person's by voice or in the app, or a computer's | `volume` (or `speak`) |
 | `lamp.said` | `text`, `by` (`lamp`, `computer`), `source` (`reply`, `exact`, `cached`), `cut` (true when cut short) | `voice/line` ("What the lamp says") | `speech` |
 | `task.progress` | `task`, `n` (counted from 1 for each task), `kind` (`call`), `tool`: a tool the agent took up, by its name. No arguments and no result: the bus has none. Only to the computer that started the task | `agent/step`, each `doing` that says a tool `started` | `agent` |
 | `task.done` | `task`, `state` (`finished`, `needs_input`, `stopped`, `failed`), `result` (when it finished with an answer: the agent's last words, asked of pai-tasks, cut short, untrusted text); once per task. Only to the computer that started it | `tasks/status` once settled (`idle` is `finished`) | `agent` |
@@ -254,9 +254,9 @@ draw them dimmer under its own channel ceiling; `body.state`'s light carries
 it too),
 mood
 (`energy` and `warmth` of `world/state`'s `self.mood`), and `lamp_state`.
-Whether the lamp talks, the light a person set, what the ring shows, the volume and the air come from `world/state` alone (`self.doing`,
-`signals.now`). What the world doesn't know stays as it was last known; the air is then not known. An agent that asks for the settings gets no volume for as long as
-`pai-world` is away; language and voice come from their own topics then. How many are in view stays with the eyes: it also shuts a computer's microphone.
+Whether the lamp talks, the light a person set, what the ring shows and the air come from `world/state` alone (`self.doing`,
+`signals.now`). What the world doesn't know stays as it was last known; the air is then not known. The volume stays with the speaker's own
+word: whoever changes it is answered with the new level, and isn't told the one before as they ask right after. How many are in view stays with the eyes: it also shuts a computer's microphone.
 
 **Never through this door:** transcripts, face prints or names. The
 camera's pictures go only with the `camera` grant ("The camera"), and the
@@ -580,7 +580,7 @@ in bytes, not characters, so `take_max_ms` and `say_max_chars`, which older lamp
 `phrase.heard` needs `phrases`, the ones to listen for, and `phrases` go
 only with it. A `get` reply carries each state asked for: `presence`,
 `light`, `mood`, `lamp_state` for `lamp`, and `volume` (`{level, muted}`, from
-`world/state`; `null` until the world has known it, and only with the
+`speaker/volume`; `null` until pai-voice has said it, and only with the
 `volume` grant, or `speak`). `air` (the `air` grant) is
 the newest reading `world/state` has, as `air.changed` tells it, with `known:
 true`. `device` (the `device` grant) is `board/state`'s `cpu_load`,
