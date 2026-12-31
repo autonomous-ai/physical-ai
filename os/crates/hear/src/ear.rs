@@ -67,8 +67,9 @@ const JUDGE: &str = "call.";
 const LOOK: Duration = Duration::from_millis(20);
 const REPORT: Duration = Duration::from_millis(950);
 
-/// What Parakeet, the reader of the room's lines, reads: told that it hears Vietnamese it writes English nonsense (30 Dec 2026). A
-/// language belongs here once it was counted that it can.
+/// What Parakeet, the reader of the room's lines, was counted to read in a room. By its card it also has French, Danish and Spanish, and
+/// neither Vietnamese, Japanese, Chinese nor Korean: told that it hears Vietnamese it writes English nonsense (30 Dec 2026). One it isn't
+/// counted in goes to the better reader, as all did before the split.
 const PARAKEET_READS: [&str; 1] = ["en"];
 
 /// Where sound becomes words, and where a computer opens the next line.
