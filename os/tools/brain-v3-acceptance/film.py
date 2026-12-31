@@ -5,6 +5,7 @@
     film.py fetch FILMS.json NAME ANSWERS.jsonl FOLDER       the same from a list with addresses and checksums, as `first/count-prints` has them
     run-scene.py made-film --seed FOLDER                     plays it
     ../brain-counts/films/film_way.py FOLDER PLAYED          what came of each moment
+    film.py asks PLAYED OUT.jsonl                            the looks it asked for, whole, with their pictures: for our Qwen
     film.py --test
 
 **The sheet** is a film's truth, `from,until,kind,words,act,what`, and an **answer** {"film", "at", "came", "by": look, them or thought, "text"}, both as `brain-counts/films/told_by_a_film.py` has them.
@@ -12,6 +13,10 @@
 **What is real there:** the gate, the world, the thinking, the talk, the acts, the body and the light, and when each looks and speaks. **What isn't:** the eyes, unless `pai-sim film-faces FOLDER/pictures`
 has read the film with their own code: then its faces are the ones who are there. Else who is there comes from the sheet, `came` and `left`, two at most, a third is counted and not shown. Which of the two it was
 stands in the play's cases, as `people`. *Somebody with their back to the lamp has no face; on a lamp the bodies tell of them, and those are read on its own chip alone.* And no model looks at the film: our Qwen's answers were given on a computer that looked at its own seconds. They're the script.
+
+**Twice, and the answers fit.** The first play has answers to a computer's own seconds. `asks` takes from it the very questions the real program asked, each with its two pictures, `{"film", "at", "by", "asked", "body"}`. Our
+Qwen answers those, `{"film", "at", "came", "by", "asked", "text"}` with the same `at` and `asked`, and the second play is told what it would see at that second. *The program looks when somebody comes and at its own pace, so two
+plays ask within some tenths of a second of each other; a thought's question hangs on what the looks said, so thoughts come from a play with the right looks.*
 
 **How an answer finds its question.** The thinking asks when it wants to. A look that found something new is given to the first question behind its picture's second, once, and waits until one comes: a model
 would see it then as well. A look that found nothing is given to every other. So nobody is told of a thing before the film shows it. **How far the two lie apart** stands in
@@ -30,7 +35,7 @@ import urllib.request
 OPENS_S, FILM_S = 0, 1       # the slide opens with the scene, and the film begins a second on
 BEHIND_S = 45                # how long the last picture stands: what the film's end brings is said by then
 EVERY_MS, WIDE, HIGH = 200, 320, 240
-MOST_PEOPLE = 2
+SOONER_S = 0.9               # two plays of a film of 139 s asked their 21 looks within 0.8 s of each other
 # How each question of the thinking's begins (`deploy/robots/lamp/thought`): its first look at a place, one beside an older picture, one at whoever is there.
 FIRST = "this picture is what you see now. Write down"
 AGAIN = "the one you last wrote down, and the one you see now"
@@ -89,7 +94,8 @@ def is_new(text):
 
 def script(answers):
     """The thinking's script."""
-    due = lambda one: {"from_s": round(FILM_S + one["at"], 2)}
+    # One to a question of an earlier play (`asked`) is for the same question of this one, which may come a little sooner.
+    due = lambda one: {"from_s": round(max(0, FILM_S + one["at"] - (SOONER_S if one.get("asked") else 0)), 2)}
     looks = sorted((one for one in answers if one["by"] == "look"), key=lambda one: one["at"])
     news = [{"first": AGAIN, **due(one), "whole": True, "first_ms": took(one), "every_ms": 1, "say": one["text"]} for one in looks if is_new(one["text"])]
     # The first look at a place writes down all of it. Asked of anew it has the newest of these before it.
@@ -172,6 +178,24 @@ def scene(folder):
     return events, turns, [{"film": film["film"], "film_from_s": FILM_S, "people": "the eyes' own finder" if by_faces else "the sheet", "not_shown": left_out, "moments": film["moments"]}], None, script(film["answers"])
 
 
+def asks(played, out):
+    with open(os.path.join(played, "cases.json"), encoding="utf-8") as file:
+        name = json.load(file)["cases"][0]["film"]
+    with open(os.path.join(played, "brain", "thought.asked.jsonl"), encoding="utf-8") as file:
+        rows = [one for one in map(json.loads, filter(str.strip, file)) if one.get("scene_us")]
+    kept = []
+    for row in rows:
+        content = row["body"]["messages"][0]["content"]
+        page = content if isinstance(content, str) else " ".join(part.get("text", "") for part in content)
+        by = "look" if FIRST in page or AGAIN in page else "them" if THEM in page else "thought" if STEP in page else None
+        at = (row["scene_us"] - rows[0]["scene_us"]) / 1e6 - FILM_S
+        if by and at >= 0:
+            kept.append({"film": name, "at": round(at, 2), "by": by, "asked": True, "body": row["body"]})
+    with open(out, "w", encoding="utf-8") as file:
+        file.writelines(json.dumps(one, ensure_ascii=False) + "\n" for one in kept)
+    print(f"{name}: " + ", ".join(f"{sum(one['by'] == by for one in kept)} {by}" for by in ("look", "them", "thought")))
+
+
 def test():
     told = [{"from": 2.0, "until": 9.0, "kind": "came", "act": "yes", "what": "one", "words": []}, {"from": 3.0, "until": None, "kind": "came", "act": "yes", "what": "two", "words": []},
             {"from": 4.0, "until": None, "kind": "came", "act": "yes", "what": "three", "words": []}, {"from": 9.0, "until": None, "kind": "left", "act": "no", "what": "gone", "words": []},
@@ -184,6 +208,7 @@ def test():
                {"film": "a", "at": 22.0, "came": 23.0, "by": "look", "text": "changed: no"}, {"film": "a", "at": 11.0, "came": 12.0, "by": "thought", "text": "actions: none"}]
     turns = script(answers)
     assert [(turn["first"], turn.get("from_s"), turn["first_ms"]) for turn in turns[:3]] == [(AGAIN, 12.0, 1200), (FIRST, None, 1000), (STEP, 12.0, 1000)], turns[:3]
+    assert script([{**answers[1], "asked": True}])[0]["from_s"] == 11.1
     assert turns[0]["whole"] and not any("changed: no" == turn["say"] for turn in turns) and turns[-2]["first"] == STEP and turns[-1] == {"again": True, "first_ms": 500, "every_ms": 1, "say": NOTHING}
     assert [(one["from"], one["until"], one["kind"]) for one in moments_of({"left": [7, 21], "came": [1, [15, 16]], "note": "x"})] == [(1.0, 7.0, "came"), (7.0, 15.0, "left"), (15.0, 21.0, "came"), (21.0, None, "left")] and moments_of("not written yet") == []
     assert is_new("**changed:** yes") and not is_new("changed: no\nseen: yes")
@@ -201,6 +226,15 @@ def test():
         with open(os.path.join(folder, "pictures", "faces.jsonl"), "w"):
             pass
         events, _, cases, _, _ = scene(folder)
+        os.makedirs(os.path.join(folder, "brain"))
+        with open(os.path.join(folder, "cases.json"), "w") as out:
+            json.dump({"cases": cases}, out)
+        with open(os.path.join(folder, "brain", "thought.asked.jsonl"), "w") as out:
+            for at_us, page in ((5_000_000, "hello"), (5_500_000, STEP), (8_000_000, "You. " + AGAIN), (9_000_000, "skills")):
+                out.write(json.dumps({"scene_us": at_us, "turn": 0, "body": {"messages": [{"role": "system", "content": page}]}}) + "\n")
+        asks(folder, os.path.join(folder, "asks.jsonl"))
+        with open(os.path.join(folder, "asks.jsonl")) as file:
+            assert [(one["at"], one["by"]) for one in map(json.loads, file)] == [(2.0, "look")]
         assert len(events) == 3 and cases[0]["people"] == "the eyes' own finder" and cases[0]["not_shown"] == 0
     print("ok")
 
@@ -211,6 +245,8 @@ if __name__ == "__main__":
         test()
     elif asked[:1] == ["make"] and len(asked) == 5:
         make(*asked[1:])
+    elif asked[:1] == ["asks"] and len(asked) == 3:
+        asks(*asked[1:])
     elif asked[:1] == ["fetch"] and len(asked) == 5:
         fetch(*asked[1:])
     else:
