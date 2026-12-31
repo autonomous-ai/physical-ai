@@ -362,14 +362,13 @@ pub(crate) struct Pick {
 impl Fitting {
     pub fn ask(
         model: &Arc<dyn Model>,
-        opening: &str,
+        ask: Ask,
         page: &str,
         moment: String,
         public: String,
         n: u64,
         offered: Vec<String>,
     ) -> (Self, Ask) {
-        let ask = asked(opening, &moment);
         let asking = Self {
             n,
             moment,
@@ -459,7 +458,8 @@ impl Fitting {
     }
 }
 
-fn asked(opening: &str, moment: &str) -> Ask {
+/// The question: by itself what it is told before the moment, and the moment.
+pub(crate) fn asked(opening: &str, moment: &str) -> Ask {
     Ask {
         messages: vec![
             json!({"role": "system", "content": opening}),

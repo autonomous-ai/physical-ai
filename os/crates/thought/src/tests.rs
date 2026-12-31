@@ -3742,8 +3742,13 @@ impl Model for Picks {
     fn ask(&self, ask: pai_mind::model::Ask) -> tokio::sync::mpsc::Receiver<Piece> {
         let told = ask.messages[0]["content"].as_str().unwrap_or_default();
         let answer =
-            if told.contains("one of your skills") || told.contains("these are your skills") {
-                let moment = ask.messages[1]["content"].as_str().unwrap_or_default();
+            // The question may stand behind the last thought's text.
+            if told.contains("one of your skills")
+                || (ask.messages.iter())
+                    .any(|m| m["content"].to_string().contains("these are your skills"))
+            {
+                let all = ask.messages[1..].iter().filter_map(|m| m["content"].as_str());
+                let moment = all.collect::<Vec<_>>().join("\n");
                 self.asked.lock().unwrap().push(format!("{told}\n{moment}"));
                 (self.answers.lock().unwrap().pop_front())
                     .unwrap_or("none")
@@ -3899,6 +3904,49 @@ async fn whether_a_skill_fits_is_asked_behind_a_thought_alone() {
         let _ = picked(&mut stream, (3_600 + n) * S, &sits(n + 1), Fresh::default()).await;
     }
     assert_eq!(picks.asked().len(), 2);
+}
+
+/// Behind the newest thought: its words, what has come since, then the skills and how things are now, as ever. The answer picks one as ever. With its camera shut
+/// since, it is asked by itself.
+#[tokio::test]
+async fn whether_a_skill_fits_may_stand_behind_the_newest_thought() {
+    const S: u64 = 1_000_000;
+    let water = skill("sip-of-water", "A hint to drink.", &[], false);
+    let (picks, stream) = Picks::stream(&["sip-of-water: dry"], &[water]);
+    let mut stream = stream.asking_skills_behind();
+    let mut began = Vec::new();
+    for at_s in 60..64 {
+        let fresh = match at_s {
+            60 => judged(59 * S, "I'm so thirsty."),
+            62 => Fresh {
+                events: vec!["petted (head)".into()],
+                begins: true,
+                ..Fresh::default()
+            },
+            _ => Fresh::default(),
+        };
+        began.extend(picked(&mut stream, at_s * S, &awake(), fresh).await);
+    }
+    assert_eq!(began[0].skill.name, "sip-of-water");
+    let asked = picks.asked().remove(0);
+    assert!(asked.starts_with("opening\n"), "{asked}");
+    let at = |what: &str| {
+        asked
+            .find(what)
+            .unwrap_or_else(|| panic!("no {what}: {asked}"))
+    };
+    assert!(at("so thirsty") < at("these are your skills"));
+    assert!(at("these are your skills") < at("- sip-of-water: A hint to drink."));
+    assert!(at("- sip-of-water: A hint to drink.") < at("\nNow:\n"));
+    assert!(!asked.contains("Your day so far, oldest first"), "{asked}");
+    // Neither its shut camera nor a forget leaves a thought to stand behind.
+    assert!(stream.has_a_thought_to_ask_behind());
+    stream.eyes_closed();
+    assert!(!stream.has_a_thought_to_ask_behind());
+    let _ = picked(&mut stream, 70 * S, &awake(), judged(69 * S, "Is it late?")).await;
+    assert!(stream.has_a_thought_to_ask_behind());
+    stream.afresh("opening".into());
+    assert!(!stream.has_a_thought_to_ask_behind());
 }
 
 /// A question whether a skill fits that failed got no "none": it is asked again by itself, after a pause that grows, though no other thought comes whole
