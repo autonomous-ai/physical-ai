@@ -295,7 +295,7 @@ thought of the clock's. With the same before it, what it chose last still stands
 - **Not asked,** the moment says `Nothing is new since you last chose what to do, and what you chose stands. …` and that a living
   thing beside someone now and then shifts a little by itself. What the step writes to do with its light or skills isn't taken, nor
   kept in its history (`record::thinks_and_moves`). A note, a look-up and what it feels are. **So is what it has to say:** its
-  voice weighs that, and a pan that smokes may be seen by nothing but its own picture. **So is a move or a look of its own:** with
+  voice weighs that, and a pan that smokes may be seen by nothing but its own picture. **So is a move or a look of its own, not standing up or lying down:** with
   those taken out too, and the moment saying it stays as it is, 197 of 208 steps in 39 minutes beside somebody silent at the desk did
   nothing and none moved (Kai, 31 December, row E7). Its eyes stay on what they were on.
 - **Its own moves are few, and never the same twice running** (`manners.md`, #13318). Two moments show it: beside somebody

@@ -645,7 +645,7 @@ pub fn without_steps_of_light(record: &mut Record) -> Vec<usize> {
 }
 
 /// Of a step that wasn't asked what it wants to do: what only thinks stays, a note, a look-up and what it means to do later, and what it
-/// has to say, which its voice weighs and which may be a danger that nothing else has told of. So does a move or a look of its own: with
+/// has to say, which its voice weighs and which may be a danger that nothing else has told of. So does a move or a look of its own, not standing up or lying down: with
 /// those taken out it never stirred in 39 minutes beside somebody silent at the desk (Kai, 31 Dec, E7). Its light and skills are taken
 /// out, and its eyes stay on what they were on, if it `looks` at anything yet. The lines of those taken out, for [`without`].
 pub fn thinks_and_moves(record: &mut Record, looks: bool) -> Vec<usize> {
@@ -661,7 +661,10 @@ pub fn thinks_and_moves(record: &mut Record, looks: bool) -> Vec<usize> {
     let mut out = Vec::new();
     record.actions.retain(|act| {
         let written = lines.next();
-        let stays = thinks.contains(&act.kind);
+        // It doesn't stand up or lie down by itself beside somebody: that is asked of it.
+        let lies_or_stands = act.kind == Kind::Body
+            && [BodyMoveRequest::STAND, BodyMoveRequest::FOLD].iter().any(|word| act.what.starts_with(word));
+        let stays = thinks.contains(&act.kind) && !lies_or_stands;
         match stays {
             true => record.lines.extend(written),
             false => out.extend(written),

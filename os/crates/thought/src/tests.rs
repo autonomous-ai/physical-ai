@@ -11530,15 +11530,15 @@ const THINKS: [&str; 3] = ["note", "web_search", "moves"];
 /// Not asked, a step keeps its own move and look beside what only thinks, and its light and skills are taken out with the lines that
 /// wrote them: with no move a lamp beside somebody silent at the desk never stirred (Kai, 31 Dec, E7).
 #[test]
-fn a_step_not_asked_keeps_its_move_and_look_and_not_its_light_or_skill() {
+fn a_step_not_asked_keeps_its_move_and_look_and_not_its_light_skill_or_fold() {
     let mut record = record::parse(
-        "thought: they work\nactions:\n- act: stretch\n- light: warm\n- look: left\n- skill: dance\n- note: today: they work",
+        "thought: they work\nactions:\n- act: stretch\n- light: warm\n- look: left\n- skill: dance\n- body: fold\n- body: stand\n- note: today: they work",
     )
     .unwrap();
     let out = record::thinks_and_moves(&mut record, false);
     let kinds = Vec::from_iter(record.actions.iter().map(|act| act.kind));
     assert_eq!(kinds, [Kind::Act, Kind::Body, Kind::Note]);
-    assert_eq!(out.len(), 2);
+    assert_eq!(out.len(), 4);
 }
 
 /// It thinks by the clock and is asked what it wants to do once there is something new: at first, and as something came. In between it
