@@ -527,9 +527,12 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
         }
         Input::Hand => message.parse::<Hand>().map(|v| world.hand(&v, at)),
         Input::Motors => message.parse::<BodyMotors>().map(|v| world.motors(v, at)),
-        Input::Mind => message
-            .parse::<MindState>()
-            .map(|v| world.signals.mind(v, at)),
+        Input::Mind => message.parse::<MindState>().map(|v| {
+            if let Some(near) = v.near.filter(|_| v.check().is_ok()) {
+                world.looked_near(&near, at);
+            }
+            world.signals.mind(v, at);
+        }),
         Input::Talk => message
             .parse::<TalkState>()
             .map(|v| world.signals.talk(v, at)),
