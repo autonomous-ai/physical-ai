@@ -91,7 +91,7 @@ def show(did, behind):
     if behind:
         print(f"- the world is behind by {behind[len(behind) // 2] // 1000} ms in the middle, {behind[-1] // 1000} at most")
     print(f"- standings up only the world has: {did['made up']}")
-    print(f"- since when they sit: {did['words']} words of the world's beside the eyes', both with somebody sitting in {did['sat']}; times apart: {did['apart']}")
+    print(f"- since when they sit: {did['words']} words of the world's beside the eyes', both with somebody sitting in {f'{SAT} or more' if did['sat'] >= SAT else f'fewer than {SAT}'}; times apart: {did['apart']}")
     print(word(did))
 
 
