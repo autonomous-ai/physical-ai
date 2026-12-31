@@ -1986,6 +1986,44 @@ fn a_bang() -> Fresh {
     }
 }
 
+/// Nobody is at the lamp: what no sense bears out as well as all else that its looks find is gathered, and told whole. As soon as as much waits as one thought is told, one takes it in, so that nothing is ever let go;
+/// and what was said in the evening is there still.
+#[tokio::test]
+async fn a_night_of_finds_is_gathered_and_every_one_is_told() {
+    let (model, mut stream) = waits("another person; again in 600").await;
+    let evening = heard_words("l-1", "my exam is at nine tomorrow");
+    thoughts_in(&mut stream, &model, (16, 2), &plain(), false, evening).await;
+    let before = model.asked().len();
+    for n in 0..30_u64 {
+        let fresh = finds(&format!("moved, the grey mouse ({n})"), 100 + 200 * n);
+        let at = (100 + 200 * n, 2);
+        thoughts_in(&mut stream, &model, at, &empty(), false, fresh).await;
+    }
+    assert_eq!(model.asked().len() - before, 2, "one for each twelve");
+    let comes = Fresh {
+        events: vec!["arrived (t-1)".into()],
+        begins: true,
+        ..Fresh::default()
+    };
+    let at = (6_200, 5);
+    let began = thoughts_in(&mut stream, &model, at, &plain(), false, comes).await;
+    assert_eq!(began, 1);
+    let asked = &model.asked()[before..];
+    let words: Vec<_> = asked.iter().map(|ask| ask.words.as_str()).collect();
+    for n in 0..30 {
+        let told = words
+            .iter()
+            .filter(|told| told.contains(&format!("mouse ({n})")));
+        assert_eq!(told.count(), 1, "{n}");
+    }
+    assert!(words.iter().all(|told| !told.contains("not kept")));
+    assert!(
+        json!(asked[0].messages)
+            .to_string()
+            .contains("my exam is at nine")
+    );
+}
+
 fn empty() -> View {
     View {
         nobody_here: true,
@@ -2071,6 +2109,20 @@ async fn alone_it_gathers_what_happens_for_the_next_thought() {
         }],
         ..Fresh::default()
     };
+    let perhaps = |anybody: bool| {
+        let mut fresh = Fresh::default();
+        fresh.saw(&crate::describe::New {
+            what: "somebody has come: an arm".into(),
+            thing: false,
+            who: true,
+            anybody,
+            others: false,
+            twice: false,
+            at_us: 60_000_000,
+            within_us: 20_000_000,
+        });
+        fresh
+    };
     let left = || Fresh {
         events: vec!["left".into()],
         begins: true,
@@ -2099,6 +2151,18 @@ async fn alone_it_gathers_what_happens_for_the_next_thought() {
             across.clone(),
             finds("new, a red cup", 60),
             1,
+        ),
+        (
+            "an arm at the desk, and no second look says so",
+            empty(),
+            perhaps(true),
+            1,
+        ),
+        (
+            "the same where no sense knows of anybody",
+            empty(),
+            perhaps(false),
+            0,
         ),
         ("a bang, somebody across", across, bang(), 1),
         (

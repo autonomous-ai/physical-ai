@@ -751,6 +751,8 @@ pub struct Fresh {
     pub finds: bool,
     /// Its second look found a thing that is new, gone or otherwise: that begins one while somebody is there, and is gathered with nobody ([`Stream::gathers`]).
     pub things: bool,
+    /// Its look has seen somebody come or go, some sense knows of somebody about, and no second look has borne it out: with nobody else there that begins one at once, told as unsure.
+    pub perhaps: bool,
     /// Which events begin one ([`Self::begins`]), for the record alone: the kind of each, or that one was lost on the way.
     pub begun_by: Vec<String>,
     pub stirred_id: Option<String>,
@@ -880,6 +882,7 @@ impl Fresh {
         self.passed |= who;
         self.finds |= who;
         self.things |= thing;
+        self.perhaps |= new.who && new.anybody;
         self.looked.push((new.at_us, new.told()));
     }
 
@@ -2853,6 +2856,8 @@ pub struct Stream {
     find_waits: bool,
     /// The same of a thing ([`Fresh::things`]).
     thing_waits: bool,
+    /// The same of somebody who may have come or gone ([`Fresh::perhaps`]).
+    perhaps_waits: bool,
     /// So has something to weigh that comes with no event: what somebody was seen to do ([`crate::weigh::Deeds`]), the room as its eyes open, or the word
     /// on a line that a thought was told before anybody knew whom it was for.
     weigh_waits: bool,
@@ -3219,6 +3224,7 @@ impl Stream {
             begun_by: Vec::new(),
             find_waits: false,
             thing_waits: false,
+            perhaps_waits: false,
             weigh_waits: false,
             own: 0,
             broke: 0,
@@ -6809,7 +6815,8 @@ impl Stream {
             broke: self.broke,
             due: view.world["signals"]["due"]["id"].clone(),
         });
-        (self.event_waits, self.find_waits, self.thing_waits) = (false, false, false);
+        (self.event_waits, self.find_waits) = (false, false);
+        (self.thing_waits, self.perhaps_waits) = (false, false);
         (self.talk_waits, self.deed_waits) = (false, None);
         self.was_ready |= is_ready(&view.world);
         // A thought about their words that goes by what it saw before is shown no picture, and leaves the look and the place to the next (Reviewer 1 on #13270,
@@ -7373,6 +7380,7 @@ impl Stream {
         keep_newest(&mut self.came_since, MOST_KEPT);
         self.find_waits |= fresh.finds;
         self.thing_waits |= fresh.things;
+        self.perhaps_waits |= fresh.perhaps;
         self.has_its_head = view.has_its_head();
         if changed && fresh.cause_id.is_some() {
             self.faced.clone_from(&fresh.cause_id);
@@ -8323,7 +8331,13 @@ impl Stream {
             return Some(A_PLACE);
         }
         // A look has seen somebody come or go, sit down, smile or look at it, also where no sense has them; or, with somebody there, a thing that is new here or gone.
-        if self.find_waits || self.thing_waits && !gathers {
+        // Alone, whoever may have come waits for no second look: by an arm at the desk alone a visit stood untold for 44 s (core-loop-m2 on #13331, 31 December).
+        let seen_alone = if gathers {
+            self.perhaps_waits
+        } else {
+            self.thing_waits
+        };
+        if self.find_waits || seen_alone {
             return Some("looked");
         }
         // Whoever set it up may have sat there since before it could say a word, and waits to know whether it hears them: its first hello (`first-minute-there`).
