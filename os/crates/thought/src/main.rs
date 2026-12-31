@@ -632,16 +632,24 @@ fn outcome_told(outcome: &RobotOutcome, run: &str, now_us: u64, fresh: &mut Fres
     });
 }
 
-/// A refused skill may have no work on tasks/progress. Its end is written on
-/// act/holds/tasks before it is sent on act/progress. Read that same end if
-/// the message was missed, and remember it in case the message is only late.
+/// A refused skill may have no work in the world's list. Its end stands in what
+/// the work holds (`signals.now.tasks_hold`) before it is sent on act/progress.
+/// Read that same end if the message was missed, and remember it in case the
+/// message is only late.
 #[derive(Default)]
 struct SkillEnds {
     recovered: std::collections::VecDeque<String>,
 }
 
 impl SkillEnds {
-    fn recover(&mut self, bus: &Bus, stream: &Stream, run: &str, now: u64, fresh: &mut Fresh) {
+    fn recover(
+        &mut self,
+        list: Option<&pai_msgs::ActHolds>,
+        stream: &Stream,
+        run: &str,
+        now: u64,
+        fresh: &mut Fresh,
+    ) {
         fresh.did.retain(|did| !self.recovered.contains(&did.ask));
         let missing: Vec<_> = stream
             .awaiting_skills()
@@ -650,7 +658,7 @@ impl SkillEnds {
         if missing.is_empty() {
             return;
         }
-        let Ok(Some(list)) = pai_ipc::act_ends::held(bus, "tasks") else {
+        let Some(list) = list else {
             return;
         };
         for id in missing {
@@ -1342,6 +1350,7 @@ fn run(args: Args) -> Result<(), String> {
         // The skills a step asked for that reached nobody: told as any other ask that never began.
         let mut not_sent: Vec<stream::Did> = Vec::new();
         let mut skill_ends = SkillEnds::default();
+        let mut work_holds: Option<pai_msgs::ActHolds> = None;
         let mut arm_moves = pai_thought::turning::ArmMoves::default();
         let mut from_world = pai_thought::told::FromTheWorld::from(told_before(&bus));
         let own = format!("{run}-");
@@ -1418,7 +1427,7 @@ fn run(args: Args) -> Result<(), String> {
                     fresh.began.push(act.id);
                 }
             }
-            skill_ends.recover(&bus, &stream, &run, now, &mut fresh);
+            skill_ends.recover(work_holds.as_ref(), &stream, &run, now, &mut fresh);
             for found in lookups.taken(now) {
                 eprintln!("pai-thought: {}: it {}", found.ask.id, found.journal());
                 fresh.found.push(found);
@@ -1727,6 +1736,7 @@ fn run(args: Args) -> Result<(), String> {
                     fresh.body_says(at_us, moved);
                 }
             }
+            work_holds = now_by::tasks_hold(&view.world);
             // Where the head was sent, by the world, held against its own topic for one train more (`now_by.rs`).
             if !view.world.is_null() {
                 let by_world = now_by::sent(&view.world).and_then(|sent| sent.look);
@@ -2752,11 +2762,6 @@ mod tests {
         use serde_json::json;
 
         for sent in [false, true] {
-            let dir = tempfile::tempdir_in("/tmp").unwrap();
-            let bus = Bus::new(dir.path()).unwrap();
-            let mut out = bus
-                .publisher_declared(&ActHolds::topic("tasks"), &ActHolds::declaration(), "tasks")
-                .unwrap();
             let ask = "seeing: a desk\nlistening: nothing\nactions:\n- task: be a cat waking up {\"skill\": \"act-it-out\"}";
             let rest = "seeing: a desk\nlistening: nothing\nactions: none";
             let model = Scripted::new(vec![Turn::says(&[ask]), Turn::says(&[rest])]);
@@ -2785,8 +2790,7 @@ mod tests {
             };
             let mut list = ActHolds::default();
             list.ends(refusal("other-1-0"));
-            out.publish_json(2_100_000, &list).unwrap();
-            ends.recover(&bus, &stream, "run", 3_000_000, &mut fresh);
+            ends.recover(Some(&list), &stream, "run", 3_000_000, &mut fresh);
             assert!(fresh.did.is_empty());
             stream.poll(3_000_000, &view, fresh);
             assert_eq!(model.asked().len(), 1);
@@ -2796,9 +2800,8 @@ mod tests {
             if sent {
                 list.told(&act.id);
             }
-            out.publish_json(3_100_000, &list).unwrap();
             let mut fresh = Fresh::default();
-            ends.recover(&bus, &stream, "run", 4_000_000, &mut fresh);
+            ends.recover(Some(&list), &stream, "run", 4_000_000, &mut fresh);
             assert_eq!(fresh.did.len(), 1);
             stream.poll(4_000_000, &view, fresh);
             let_pass(20).await;
@@ -2812,7 +2815,7 @@ mod tests {
             assert!(!words.contains("not begun yet"), "{words}");
             let mut late = Fresh::default();
             outcome_told(&act.end().unwrap(), "run", 5_000_000, &mut late);
-            ends.recover(&bus, &stream, "run", 5_000_000, &mut late);
+            ends.recover(Some(&list), &stream, "run", 5_000_000, &mut late);
             assert!(late.did.is_empty());
         }
     }
