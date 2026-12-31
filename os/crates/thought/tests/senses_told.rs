@@ -466,7 +466,7 @@ fn is_a_sense(input: Input) -> Result<(), &'static str> {
         | Input::Talk
         | Input::Decision => Err("what it says and thinks itself"),
         // Told by the look that found it, to the thinking itself.
-        Input::Found => Err("what its own looks found"),
+        Input::Found | Input::LookedAt => Err("what its own looks found, and where"),
         Input::BodyNow | Input::Turns | Input::Progress | Input::GateHold | Input::Stop => {
             Err("what it does, or is held from")
         }

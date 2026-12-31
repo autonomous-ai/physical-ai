@@ -11720,6 +11720,49 @@ fn a_look_that_shows_nobody_takes_nobody_away() {
     assert!(!run.world.view(T0 + 3 * S, false).here.unwrap().someone);
 }
 
+/// Where a look looked and what thing it found there is the room's, by the wall clock of its picture; a forget takes the things (contract 0.601).
+#[test]
+fn the_room_is_what_its_looks_have_found() {
+    let mut run = Replay::new();
+    run.world.view(T0, false);
+    let look = |at: u64, thing: Option<&str>, forgot_us: u64| {
+        let mut look = json!({"at_us": at, "forgot_us": forgot_us, "pose": {"base_yaw": 0.1, "shoulder": 0.2, "elbow": 0.4, "head_roll": 0.0, "head_pitch": 0.1}});
+        if let Some(thing) = thing {
+            (look["thing"], look["since_us"]) = (json!(thing), json!(at - S));
+        }
+        look
+    };
+    assert_eq!(run.world.looked_last(), None);
+    run.feed(Input::LookedAt, "thought", T0 + 3 * S, look(T0, None, 0));
+    let cup = look(T0 + 3 * S, Some("new, a cup, at the left"), 0);
+    run.feed(Input::LookedAt, "thought", T0 + 3 * S, cup);
+    let room = run.world.room().clone();
+    room.check().unwrap();
+    let [place] = &room.places[..] else {
+        panic!("{:?}", room.places)
+    };
+    let [cup] = &room.things[..] else {
+        panic!("{:?}", room.things)
+    };
+    assert_eq!(
+        (cup.what.as_str(), cup.lies.as_str()),
+        ("a cup", "at the left")
+    );
+    assert!(cup.is_first_seen() && cup.place == place.n);
+    // By when the pictures were taken, and not by when the answers came: here the wall clock stands still between the two.
+    assert_eq!(cup.since_ms - place.since_ms, 3_000);
+    let last = run.world.looked_last().unwrap();
+    assert_eq!(
+        (last.n, last.place, last.looked_us),
+        (room.n, place.n, T0 + 3 * S)
+    );
+    run.feed(Input::Forgot, "memory", T0 + 6 * S, json!({}));
+    let late = look(T0 + 5 * S, Some("gone, the cup"), 0);
+    run.feed(Input::LookedAt, "thought", T0 + 7 * S, late);
+    let after = run.world.room();
+    assert!(after.things.is_empty() && after.places.len() == 1 && after.n > room.n);
+}
+
 fn a_find(at: u64, what: &str, forgot_us: u64) -> Value {
     json!({"at_us": at, "since_us": at - S, "what": what, "thing": true, "nobody_between": true, "forgot_us": forgot_us})
 }

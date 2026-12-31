@@ -9,7 +9,7 @@ use pai_msgs::{
     BodyNow, CallOpen, CallVerdict, ConsentState, ControlGesture, ControlsState, ExpressionState,
     EyesLight, Faces, FacesAged, GateSenses, GateStop, Hand, HeadPet, Health, HearingLine,
     HumanDoing, HumanDoingMore, HumanDoingNow, HumanFamiliar, HumanGesture, HumanPosture, Light,
-    LightShow, LightSign, LookFound, MemoryForgot, MemoryForgotOne, MindState, NameHeard,
+    LightShow, LightSign, LookAt, LookFound, MemoryForgot, MemoryForgotOne, MindState, NameHeard,
     RoomActivity, RoomPresence, SaidLine, ScheduleDue, ScheduleNext, SetupMeeting, SetupZone,
     SoundClasses, SpeakerPlayed, StoodUp, StopHeard, SuddenSound, TalkState, TaskSignIn,
     TaskStatus, TasksProgress, TouchEnded, TouchEvent, TouchState, VoiceMute, VoiceNow, VoiceState,
@@ -95,6 +95,8 @@ pub enum Input {
     Decision,
     /// What a look of the lamp's own found.
     Found,
+    /// Where one looked, for the room.
+    LookedAt,
     /// Brain v3: `expression/state`, for what the lamp feels.
     Mood,
     /// Brain v3: `robot/health`.
@@ -162,7 +164,7 @@ pub enum Input {
 }
 
 impl Input {
-    pub const ALL: [Input; 68] = [
+    pub const ALL: [Input; 69] = [
         Input::Faces,
         Input::Bodies,
         Input::Familiar,
@@ -204,6 +206,7 @@ impl Input {
         Input::Decision,
         // Behind the forgets: one that it doesn't know of is let go.
         Input::Found,
+        Input::LookedAt,
         Input::Mood,
         Input::Health,
         Input::GateHold,
@@ -256,6 +259,7 @@ impl Input {
             Input::Played if cfg!(target_os = "linux") => Some(SpeakerPlayed::WRITERS),
             Input::Camera if cfg!(target_os = "linux") => Some(GateSenses::WRITERS),
             Input::Found if cfg!(target_os = "linux") => Some(LookFound::WRITERS),
+            Input::LookedAt if cfg!(target_os = "linux") => Some(LookAt::WRITERS),
             Input::Mind if cfg!(target_os = "linux") => Some(MindState::WRITERS),
             Input::Talk if cfg!(target_os = "linux") => Some(TalkState::WRITERS),
             Input::Senses if cfg!(target_os = "linux") => Some(GateSenses::WRITERS),
@@ -279,6 +283,7 @@ impl Input {
             Input::Turns => (ActTurn::TOPIC, ActTurn::TYPE),
             Input::Progress => (ActProgress::TOPIC, ActProgress::TYPE),
             Input::Found => (LookFound::TOPIC, LookFound::TYPE),
+            Input::LookedAt => (LookAt::TOPIC, LookAt::TYPE),
             Input::Decision => return (MindDecision::TOPIC, None),
             Input::Focus => return (FocusSeen::TOPIC, None),
             Input::GateHold => return (GateHold::TOPIC, None),
@@ -711,6 +716,12 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
         Input::Found => message.parse::<LookFound>().map(|v| {
             if v.check().is_ok() {
                 world.found(v);
+            }
+        }),
+        Input::LookedAt => message.parse::<LookAt>().map(|v| {
+            if v.check().is_ok() {
+                let ago_ms = clock.now_us.saturating_sub(v.at_us) / 1_000;
+                world.looked(&v, clock.now_unix_ms.saturating_sub(ago_ms));
             }
         }),
         Input::Decision => message.parse::<MindDecision>().map(|v| {

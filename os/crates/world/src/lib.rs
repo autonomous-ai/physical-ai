@@ -13,6 +13,7 @@ mod listening;
 mod open_line;
 pub mod read;
 pub mod replay;
+mod room;
 mod said;
 mod same_body;
 mod signals;

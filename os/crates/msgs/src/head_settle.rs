@@ -228,6 +228,14 @@ impl Pose {
         .all(|at| at.is_finite())
     }
 
+    /// Where the middle of the picture lies, across and down, in widths and heights of the picture: two of these a whole apart have nothing in common.
+    pub fn aims(&self) -> [f32; 2] {
+        picture_moved(
+            [self.base_yaw, self.head_pitch + self.shoulder - self.elbow],
+            [0.0, 0.0],
+        )
+    }
+
     /// The most the way from here to `now` moves a still thing in the picture, as a share of its width or
     /// height: by the turn of the aim, or by any one joint alone, which carries the camera elsewhere though the
     /// others turn its aim back.
