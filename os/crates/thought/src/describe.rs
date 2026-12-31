@@ -80,6 +80,8 @@ pub struct New {
     pub others: bool,
     /// Whether another picture, taken since, was said to show it too that somebody came ([`Describer::asks_who_came`]).
     pub twice: bool,
+    /// Whether the look has somebody at its own desk, if only by an arm: also on one picture's word alone ([`Near::Maybe`]).
+    pub near: bool,
     /// When the newer picture was taken.
     pub at_us: u64,
     /// Since it last looked there, also where that look found nothing new: longer ago it wasn't.
@@ -99,6 +101,8 @@ impl New {
             anybody: !find.nobody_between,
             others: !find.unseen,
             twice: find.twice,
+            // The list doesn't say: the thinking has its own finds at once, with it.
+            near: false,
             at_us: told.at_us,
             within_us: told.at_us.saturating_sub(told.since_us),
             forgot_us: 0,
@@ -1273,6 +1277,7 @@ impl Describer {
                         anybody,
                         others,
                         twice,
+                        near: matches!(near, Near::Maybe { .. } | Near::Somebody),
                         at_us,
                         within_us: beside.within_us,
                         forgot_us,
@@ -1515,6 +1520,7 @@ mod tests {
             anybody: false,
             others: false,
             twice: true,
+            near: false,
             at_us: 70,
             within_us: 20,
             forgot_us: 5,
@@ -2513,7 +2519,7 @@ mod tests {
             let mut fresh = crate::stream::Fresh::default();
             fresh.saw(&found);
             assert_eq!(
-                (fresh.finds, fresh.looked.len()),
+                (fresh.finds || fresh.things, fresh.looked.len()),
                 (borne_out.0 || borne_out.1, 1),
                 "{n}"
             );

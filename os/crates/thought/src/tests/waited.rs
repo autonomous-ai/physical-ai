@@ -1978,56 +1978,357 @@ async fn whom_the_eyes_find_again_after_a_new_start_have_not_joined() {
     );
 }
 
-/// A night in an empty office: every ten minutes a look finds a mouse that has moved, and nobody was there. None begins a thought. The first of the morning is told the newest of them and
-/// how many more there were, and what was said in the evening stands there still.
+fn a_bang() -> Fresh {
+    Fresh {
+        events: vec!["sudden_sound".into()],
+        begins: true,
+        ..Fresh::default()
+    }
+}
+
+/// Nobody is at the lamp: what no sense bears out as well as all else that its looks find is gathered, and told whole. As soon as as much waits as one thought is told, one takes it in, so that nothing is ever let go;
+/// and what was said in the evening is there still.
 #[tokio::test]
-async fn a_night_of_finds_that_nobody_can_have_made_leaves_room_for_the_evening() {
+async fn a_night_of_finds_is_gathered_and_every_one_is_told() {
     let (model, mut stream) = waits("another person; again in 600").await;
     let evening = heard_words("l-1", "my exam is at nine tomorrow");
     thoughts_in(&mut stream, &model, (16, 2), &plain(), false, evening).await;
-    let empty = View {
-        nobody_here: true,
-        ..desk(json!({"here": {"someone": false}, "people": []}))
-    };
     let before = model.asked().len();
-    for n in 0..150_u64 {
-        let mut fresh = Fresh::default();
-        fresh.saw(&crate::describe::New {
-            what: format!("moved, the grey mouse, now at the far edge of the desk, beside the lamp's own foot ({n})"),
-            thing: true,
-            who: false,
-            anybody: false,
-            others: false,
-            twice: false,
-            at_us: (100 + 200 * n) * 1_000_000,
-            within_us: 200_000_000,
-            forgot_us: 0,
-        });
-        thoughts_in(
-            &mut stream,
-            &model,
-            (100 + 200 * n, 1),
-            &empty,
-            false,
-            fresh,
-        )
-        .await;
+    for n in 0..30_u64 {
+        let fresh = finds(&format!("moved, the grey mouse ({n})"), 100 + 200 * n);
+        let at = (100 + 200 * n, 2);
+        thoughts_in(&mut stream, &model, at, &empty(), false, fresh).await;
     }
-    assert_eq!(model.asked().len(), before);
+    assert_eq!(model.asked().len() - before, 2, "one for each twelve");
     let comes = Fresh {
         events: vec!["arrived (t-1)".into()],
         begins: true,
         ..Fresh::default()
     };
-    thoughts_in(&mut stream, &model, (31_000, 5), &plain(), false, comes).await;
-    let told = json!(model.asked().pop().unwrap().messages).to_string();
-    let finds = told.matches("grey mouse").count();
-    assert_eq!(finds, crate::stream::MOST_PER_MOMENT, "{told}");
+    let at = (6_200, 5);
+    let began = thoughts_in(&mut stream, &model, at, &plain(), false, comes).await;
+    assert_eq!(began, 1);
+    let asked = &model.asked()[before..];
+    let words: Vec<_> = asked.iter().map(|ask| ask.words.as_str()).collect();
+    for n in 0..30 {
+        let told = words
+            .iter()
+            .filter(|told| told.contains(&format!("mouse ({n})")));
+        assert_eq!(told.count(), 1, "{n}");
+    }
+    assert!(words.iter().all(|told| !told.contains("not kept")));
     assert!(
-        told.contains("(149)") && told.contains("(138 more since the last moment, not kept)"),
+        json!(asked[0].messages)
+            .to_string()
+            .contains("my exam is at nine")
+    );
+}
+
+fn empty() -> View {
+    View {
+        nobody_here: true,
+        people: 0,
+        ..desk(json!({"here": {"someone": false}, "people": []}))
+    }
+}
+
+/// A look at `at_s` finds a thing, as a sense bears out.
+fn finds(what: &str, at_s: u64) -> Fresh {
+    a_look(what, at_s, false)
+}
+
+/// It finds that somebody has come, and another picture shows them too.
+fn comes(what: &str, at_s: u64) -> Fresh {
+    a_look(what, at_s, true)
+}
+
+fn a_look(what: &str, at_s: u64, who: bool) -> Fresh {
+    let mut fresh = Fresh::default();
+    fresh.saw(&crate::describe::New {
+        what: what.into(),
+        thing: !who,
+        who,
+        anybody: true,
+        others: false,
+        twice: who,
+        near: false,
+        at_us: at_s * 1_000_000,
+        within_us: 20_000_000,
+        forgot_us: 0,
+    });
+    fresh
+}
+
+/// The cup goes, comes back and goes again before a thought begins: it is told all three, in their order, though two are the same words.
+#[tokio::test]
+async fn the_same_find_twice_is_told_twice() {
+    let (model, mut stream) = waits("another person; again in 600").await;
+    for (n, what) in ["gone, the cup", "new, the cup", "gone, the cup"]
+        .iter()
+        .enumerate()
+    {
+        let at_s = 60 + 20 * n as u64;
+        let fresh = finds(what, at_s);
+        thoughts_in(&mut stream, &model, (at_s, 5), &empty(), false, fresh).await;
+    }
+    thoughts_in(&mut stream, &model, (130, 5), &plain(), false, a_bang()).await;
+    let told = model.asked().pop().unwrap().words;
+    let at = |what: &str| -> Vec<_> { told.match_indices(what).map(|(at, _)| at).collect() };
+    let (gone, new) = (at("gone, the cup"), at("new, the cup"));
+    assert!(gone.len() == 2 && new.len() == 1, "{told}");
+    assert!(gone[0] < new[0] && new[0] < gone[1], "{told}");
+}
+
+/// With somebody there a thing that is otherwise and a new place begin a thought. With nobody there they are gathered, as are a bang and its own act that was cut, and whoever comes has a lamp that knows all of
+/// it. What somebody waits for, or did, begins one as ever; so does somebody whom only a look has seen.
+#[tokio::test]
+async fn alone_it_gathers_what_happens_for_the_next_thought() {
+    let bang = || Fresh {
+        events: vec!["sudden_sound".into()],
+        begins: true,
+        begun_by: vec!["sudden_sound".into()],
+        // As `main` says of whatever happens in an empty room.
+        stirred: true,
+        ..Fresh::default()
+    };
+    let place = || {
+        let mut fresh = Fresh::default();
+        fresh.meets(60_000_000, pose(0.8));
+        fresh
+    };
+    let looked_up = || Fresh {
+        found: vec![crate::lookup::Found {
+            at_us: 60_000_000,
+            ask: crate::lookup::Ask {
+                id: "run-1-0".into(),
+                words: "small blue bird".into(),
+                line: None,
+                withheld: false,
+            },
+            came: Ok(vec![
+                "A web page (birds.example) says: \"Kingfisher\"".into(),
+            ]),
+        }],
+        ..Fresh::default()
+    };
+    let perhaps = |anybody: bool| {
+        let mut fresh = Fresh::default();
+        fresh.saw(&crate::describe::New {
+            what: "somebody has come: an arm".into(),
+            thing: false,
+            who: true,
+            anybody,
+            others: false,
+            twice: false,
+            near: false,
+            at_us: 60_000_000,
+            within_us: 20_000_000,
+            forgot_us: 0,
+        });
+        fresh
+    };
+    // Beside somebody of whom only an arm is to be seen.
+    let near = || {
+        let mut fresh = Fresh::default();
+        fresh.saw(&crate::describe::New {
+            what: "new, a hand on the keys".into(),
+            thing: true,
+            who: false,
+            anybody: false,
+            others: false,
+            twice: false,
+            near: true,
+            at_us: 60_000_000,
+            within_us: 20_000_000,
+            forgot_us: 0,
+        });
+        fresh
+    };
+    let left = || Fresh {
+        events: vec!["left".into()],
+        begins: true,
+        begun_by: vec!["left".into()],
+        ..Fresh::default()
+    };
+    let across = View {
+        people: 1,
+        ..empty()
+    };
+    for (what, view, fresh, begins) in [
+        ("a find", empty(), finds("new, a red cup", 60), 0),
+        ("a place", empty(), place(), 0),
+        ("a bang", empty(), bang(), 0),
+        ("its act cut", empty(), an_end("run-1-0", "cut, a hand"), 0),
+        ("everybody left", empty(), left(), 1),
+        ("what it had looked up", empty(), looked_up(), 1),
+        (
+            "somebody, by a look alone",
+            empty(),
+            comes("somebody has come: an arm", 60),
+            1,
+        ),
+        (
+            "a find, somebody across",
+            across.clone(),
+            finds("new, a red cup", 60),
+            1,
+        ),
+        (
+            "an arm at the desk, and no second look says so",
+            empty(),
+            perhaps(true),
+            1,
+        ),
+        (
+            "the same where no sense knows of anybody",
+            empty(),
+            perhaps(false),
+            0,
+        ),
+        ("a thing, and an arm beside it", empty(), near(), 1),
+        ("a bang, somebody across", across, bang(), 1),
+        (
+            "a find, somebody there",
+            plain(),
+            finds("new, a red cup", 60),
+            1,
+        ),
+        ("a place, somebody there", plain(), place(), 1),
+        (
+            "they come, by a look",
+            plain(),
+            comes("somebody has come: a man", 60),
+            1,
+        ),
+    ] {
+        let (model, mut stream) = waits("another person; again in 600").await;
+        let began = thoughts_in(&mut stream, &model, (60, 5), &view, false, fresh).await;
+        assert_eq!(began, begins, "{what}");
+    }
+    let (model, mut stream) = waits("another person; again in 600").await;
+    for (at_s, fresh) in [
+        (60, finds("new, a red cup", 60)),
+        (70, bang()),
+        (80, place()),
+    ] {
+        let began = thoughts_in(&mut stream, &model, (at_s, 5), &empty(), false, fresh).await;
+        assert_eq!(began, 0);
+    }
+    let comes = Fresh {
+        events: vec!["arrived (t-1)".into()],
+        begins: true,
+        ..Fresh::default()
+    };
+    let began = thoughts_in(&mut stream, &model, (90, 5), &plain(), false, comes).await;
+    let told = model.asked().pop().unwrap().words;
+    assert!(
+        began == 1 && told.contains("a red cup") && told.contains("sudden_sound"),
         "{told}"
     );
-    assert!(told.contains("my exam is at nine"), "{told}");
+    assert_eq!(stream.take_news().get("event"), Some(&1));
+}
+
+/// A laugh in an empty room is gathered, and begins one where the last thought said it waits for laughter: that is its own open question.
+#[tokio::test]
+async fn alone_what_it_said_it_waits_for_begins_one() {
+    for (waits_for, begins) in [("laughter; again in 600", 1), ("the air; again in 600", 0)] {
+        let (model, mut stream) = waits(waits_for).await;
+        let laugh = Fresh {
+            events: vec!["laughed".into()],
+            begins: true,
+            begun_by: vec!["laughed".into()],
+            stirred: true,
+            came: vec![crate::waits::On::Laughter],
+            ..Fresh::default()
+        };
+        let began = thoughts_in(&mut stream, &model, (60, 5), &empty(), false, laugh).await;
+        assert_eq!(began, begins, "{waits_for}");
+    }
+}
+
+/// Its own wish to look up again begins one with nobody there too, and what was gathered since neither puts it off nor is missing in it ("a living thing", the product owner on #13331, 31 December).
+#[tokio::test]
+async fn alone_it_looks_up_again_when_it_had_wished_to() {
+    let (model, mut stream) = waits("another person; again in 5").await;
+    let mut begun = 0;
+    for n in 0..4_u64 {
+        let fresh = finds(&format!("moved, the mouse ({n})"), 60 + 60 * n);
+        begun += thoughts_in(
+            &mut stream,
+            &model,
+            (60 + 60 * n, 50),
+            &empty(),
+            false,
+            fresh,
+        )
+        .await;
+    }
+    assert_eq!(begun, 0, "before its time");
+    let begun = thoughts_in(
+        &mut stream,
+        &model,
+        (300, 20),
+        &empty(),
+        false,
+        Fresh::default(),
+    )
+    .await;
+    assert_eq!(begun, 1, "at its time");
+    let told = model.asked().pop().unwrap().words;
+    for n in 0..4 {
+        assert!(told.contains(&format!("moved, the mouse ({n})")), "{told}");
+    }
+}
+
+/// What others say to each other while nobody is at the lamp, and what happens in the room: as much as one thought is told whole begins one, and none of it is let go.
+#[tokio::test]
+async fn alone_it_takes_in_what_has_gathered_before_any_of_it_is_let_go() {
+    let long = "they go on about the holidays and who takes the dog ".repeat(5);
+    let (model, mut stream) = waits("another person; again in 600").await;
+    let before = model.asked().len();
+    for n in 0..60_u64 {
+        let line = heard_words(&format!("l-{n}"), &format!("({n}) {long}"));
+        thoughts_in(&mut stream, &model, (60 + 10 * n, 2), &empty(), false, line).await;
+    }
+    for n in 0..30_u64 {
+        let event = Fresh {
+            own: vec![format!("the light changed ({n})")],
+            ..Fresh::default()
+        };
+        thoughts_in(
+            &mut stream,
+            &model,
+            (700 + 10 * n, 2),
+            &empty(),
+            false,
+            event,
+        )
+        .await;
+    }
+    thoughts_in(
+        &mut stream,
+        &model,
+        (1_100, 3),
+        &plain(),
+        false,
+        Fresh {
+            events: vec!["arrived (t-1)".into()],
+            begins: true,
+            ..Fresh::default()
+        },
+    )
+    .await;
+    let asked = model.asked().split_off(before);
+    assert!(asked.len() < 12, "{}", asked.len());
+    assert!(stream.take_news().contains_key("gathered"));
+    let told = |what: &str| asked.iter().filter(|ask| ask.words.contains(what)).count();
+    for n in 0..60 {
+        assert_eq!(told(&format!("({n}) they go on")), 1, "line {n}");
+    }
+    for n in 0..30 {
+        assert_eq!(told(&format!("the light changed ({n})")), 1, "event {n}");
+    }
+    assert_eq!(told("not kept"), 0);
 }
 
 /// One goes and another comes into their place before the world has the place empty: nobody "arrives", and there are no more than before. By the eyes' word that it's plainly another face that begins a thought,
