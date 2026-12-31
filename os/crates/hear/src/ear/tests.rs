@@ -2388,6 +2388,7 @@ fn a_world_begun_anew_is_told_the_lines_it_cant_have_heard() {
                 topic: HearingLine::TOPIC.into(),
                 at_us: message.header.at_us,
                 body,
+                boot: Some(message.header.boot.clone()),
             });
         }
     }

@@ -32,6 +32,10 @@ pub struct WorldNow {
     /// How the lamp's agents were last found, whole (`tasks/status`): which of the work runs, which has settled, and what nobody could read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agents: Option<TaskStatus>,
+    /// The skills that are off, rest, wait for the camera or have run, by name (`skills/brief`): one that isn't named is on and hasn't run. Absent while
+    /// nobody can say it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skills: Option<std::collections::BTreeMap<String, crate::SkillNow>>,
     /// How loud the lamp is set (`speaker/volume`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub volume: Option<SpeakerVolume>,

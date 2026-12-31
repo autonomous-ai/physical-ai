@@ -12,6 +12,10 @@ use pai_msgs::{
 };
 use serde_json::{Value, json};
 
+/// `world/state`'s `unknown`.
+#[path = "unknown_tests.rs"]
+mod unknown;
+
 const S: u64 = 1_000_000;
 const MS: u64 = 1_000;
 /// The lamp's monotonic clock at the start of every sequence.
@@ -508,8 +512,8 @@ fn what_the_talk_looks_up_is_told_until_it_says_that_it_is_over() {
     assert_eq!(told(&mut run, T0 + 7 * s), json!([]));
 }
 
-/// The line the voice answers now is `signals.talk` with the talk's words to it (contract 0.162): each
-/// new word is a new moment, words to another line or from before a forget aren't told, and it lasts
+/// The line the voice answers now is `signals.talk` with the talk's words to it (contract 0.162):
+/// words to another line or from before a forget aren't told, and it lasts
 /// as long as the voice says so.
 #[test]
 fn the_talk_is_told_while_the_voice_answers_and_what_was_noticed_until_a_forget() {
@@ -550,7 +554,8 @@ fn the_talk_is_told_while_the_voice_answers_and_what_was_noticed_until_a_forget(
     voice(&mut run, T0 + s, json!("l-1"));
     assert_eq!(talk(&mut run, T0 + s), told("l-1", T0, "Once a fox "));
     let more = run.world.view(T0 + s, false);
-    assert!(!same_view(&first, &more));
+    // Further on in the same answer: that comes with whatever is said of the world next.
+    assert!(same_view(&first, &more));
     voice(&mut run, T0 + 2 * s, json!("l-1"));
     says(&mut run, T0 + 2 * s, "l-1", "Once a fox ");
     assert!(same_view(&more, &run.world.view(T0 + 2 * s, false)));
@@ -3513,6 +3518,87 @@ fn a_reader_of_todays_world_state_reads_the_grown_one_as_before() {
     assert_eq!(back, view);
 }
 
+/// The answer grows piece by piece as it is written. That it has words now is said at once; what more it has comes with the next word, and that it is empty again
+/// behind a forget at once.
+#[test]
+fn how_far_an_answer_is_written_comes_with_the_next_word() {
+    let view = |said: &str| {
+        let mut view = Replay::new().world.view(T0, false);
+        view.signals.as_mut().unwrap().talk = Some(pai_msgs::WorldTalk {
+            line: "l-1".into(),
+            since_us: T0,
+            said: said.into(),
+            withheld: None,
+            forgot_us: None,
+        });
+        view
+    };
+    assert!(!same_view(&view(""), &view("Ü")));
+    assert!(same_view(&view("Ü"), &view("Über dir ist")));
+    assert!(!same_view(&view("Über dir ist"), &view("")));
+}
+
+/// Nobody there, look after look, is one thing to tell. Each look with somebody in it is told at once, and so is the first without.
+#[test]
+fn a_look_at_nobody_after_another_comes_with_the_next_word() {
+    let mut run = Replay::new();
+    let mut cadence = ViewCadence::default();
+    let mut said = |at: u64, somebody: bool| -> Option<u64> {
+        let face = face_json("f1", 0.3, true, None);
+        let faces = if somebody { json!([face]) } else { json!([]) };
+        let look = json!({ "faces": faces, "age_ms": 90 + at / MS % 7 });
+        run.feed(Input::Faces, "eyes", at, look);
+        let view = cadence.take(run.world.view(at, false), at, false)?;
+        Some(view.signals?.faces?.at_us)
+    };
+    assert_eq!(said(T0, false), Some(T0));
+    assert_eq!(said(T0 + 300 * MS, false), None);
+    assert_eq!(said(T0 + 600 * MS, false), None);
+    // The newest look comes with the second's word.
+    assert_eq!(said(T0 + S, false), Some(T0 + S));
+    for at in [1_200, 1_400, 1_600] {
+        assert_eq!(said(T0 + at * MS, true), Some(T0 + at * MS));
+    }
+    assert_eq!(said(T0 + 1_800 * MS, false), Some(T0 + 1_800 * MS));
+    // Somebody's back: no face, and each look is told, as the head follows them by it.
+    let points = vec![json!({"x": 0.5, "y": 0.25, "score": 0.5}); 17];
+    let back = json!({"stamp": 1.0, "model": "m", "bodies": [{"score": 0.5, "keypoints": points}]});
+    let mut run = Replay::new();
+    let mut cadence = ViewCadence::default();
+    run.feed(Input::Bodies, "eyes", T0, back);
+    for at in [T0, T0 + 200 * MS, T0 + 400 * MS] {
+        run.feed(Input::Faces, "eyes", at, json!({"faces": []}));
+        assert!(cadence.take(run.world.view(at, false), at, false).is_some());
+    }
+}
+
+/// How far up it is moves with each gesture, and nobody waits for it: it comes with the next word. That it folds comes at once.
+#[test]
+fn how_far_up_it_is_comes_with_the_next_word_and_that_it_folds_at_once() {
+    let mut run = Replay::new();
+    let mut cadence = ViewCadence::default();
+    let mut said = |at: u64, stand: &str, share: u8| -> Option<(Stand, u8)> {
+        let now = json!({ "stand": stand, "share": share, "aim": { "yaw_rad": 0.1, "pitch_rad": -0.2 },
+            "moving": true, "at_us": at, "since_us": T0 - 5 * S });
+        run.feed(Input::Posture, "posture", at, now);
+        let view = cadence.take(run.world.view(at, false), at, false)?;
+        let posture = view.lamp?.posture?;
+        Some((posture.stand, posture.share))
+    };
+    assert_eq!(said(T0, "standing", 100), Some((Stand::Standing, 100)));
+    assert_eq!(said(T0 + 200 * MS, "standing", 97), None);
+    assert_eq!(said(T0 + 400 * MS, "standing", 94), None);
+    assert_eq!(
+        said(T0 + 600 * MS, "folding", 90),
+        Some((Stand::Folding, 90))
+    );
+    assert_eq!(said(T0 + 800 * MS, "folding", 70), None);
+    assert_eq!(
+        said(T0 + 1_600 * MS, "folding", 40),
+        Some((Stand::Folding, 40))
+    );
+}
+
 #[test]
 fn a_view_is_said_at_once_on_a_change_and_each_second() {
     let mut run = Replay::new();
@@ -5705,12 +5791,13 @@ fn act(ask: &str, what: &str, outcome: &str, at: u64) -> Value {
 
 /// The view without what happened, as it is sent.
 fn beside_the_list(mut view: WorldView) -> String {
-    // The words of a line stand there too, for a moment.
+    // `unknown` has names of fields only, such as `focus`: no words. The words of a line stand in the steps too, for a moment.
     if let Some(signals) = &mut view.signals {
         signals.steps = pai_msgs::WorldSteps::default();
     }
     serde_json::to_string(&WorldView {
         happened: None,
+        unknown: Vec::new(),
         ..view
     })
     .unwrap()
@@ -6583,8 +6670,8 @@ fn the_room_is_in_the_list_and_the_list_is_bounded() {
     list.check().unwrap();
 }
 
-/// The view carries the list. An entry has it said at once, and so has each look of the eyes, one
-/// with nobody in it too; the same message again waits for the next second.
+/// The view carries the list. An entry has it said at once; a second look at nobody waits for the next
+/// second, or for whatever is news before that.
 #[test]
 fn the_view_carries_what_happened_and_says_an_entry_at_once() {
     let mut run = Replay::new();
@@ -6597,7 +6684,7 @@ fn the_view_carries_what_happened_and_says_an_entry_at_once() {
     assert!(cadence.take(view, T0 + 40 * MS, false).is_none());
     run.feed(Input::Faces, "eyes", T0 + 50 * MS, look);
     let view = run.world.view(T0 + 50 * MS, false);
-    assert!(cadence.take(view, T0 + 50 * MS, false).is_some());
+    assert!(cadence.take(view, T0 + 50 * MS, false).is_none());
     run.feed(
         Input::HearingLine,
         "voice",
@@ -8318,6 +8405,22 @@ fn how_long_a_head_was_down_is_known_once_it_is_up() {
     assert_eq!(down(3_300, "head_down", 0, 3_300), Some((3_300, None)));
     // Somebody else sits down.
     assert_eq!(down(3_400, "at_desk", 0, 0), None);
+}
+
+/// "At the desk" of a sitting the eyes don't know well enough yet doesn't say that nobody has their head down.
+#[test]
+fn whether_the_eyes_know_a_sitting_is_told_with_it() {
+    let mut run = Replay::new();
+    for (n, baseline) in (0..).zip([false, true]) {
+        let at = T0 + n * 10 * S;
+        let sat = 5 + n * 10;
+        let seen =
+            json!({"state": "at_desk", "for_s": sat, "sitting_s": sat, "baseline": baseline});
+        run.feed(Input::Desk, "eyes", at, seen);
+        assert_eq!(run.counts.unreadable, 0);
+        let desk = run.world.view(at, false).signals.unwrap().desk;
+        assert_eq!(desk.unwrap().baseline, baseline);
+    }
 }
 
 /// Since when somebody sits is one time through a sitting, whatever their face shows and though the
@@ -12711,7 +12814,7 @@ fn the_head_and_the_arm_move_or_stand_since() {
     assert_eq!(say(14, 0.6, 0.0), (stands(4), stands(14)));
     run.world
         .now_said
-        .the_bus_says(JointState::TOPIC, &[Notice::Late]);
+        .the_bus_says(JointState::TOPIC, Some(true), &[Notice::Late]);
     let now = run.world.view(T0 + 2 * S, false).signals.unwrap().now;
     assert_eq!(
         (now.head, now.arm, now.silent),
@@ -12746,7 +12849,11 @@ fn who_has_fallen_silent_is_named() {
     );
     let now = |run: &mut Replay| run.world.view(T0, false).signals.unwrap().now;
     assert!(now(&mut run).silent.is_empty());
-    let says = |run: &mut Replay, topic, notice| run.world.now_said.the_bus_says(topic, &[notice]);
+    let says = |run: &mut Replay, topic, notice| {
+        run.world
+            .now_said
+            .the_bus_says(topic, Some(true), &[notice])
+    };
     says(&mut run, Online::TOPIC, Notice::Late);
     says(&mut run, Online::TOPIC, Notice::SourceGone);
     says(&mut run, GateMaySay::TOPIC, Notice::SourceGone);
@@ -12777,7 +12884,9 @@ fn what_one_begun_anew_has_just_said_stays() {
         json!({"online": true, "from": "voice"}),
     );
     let begun_anew = [Notice::SourceGone, Notice::SourceBack];
-    run.world.now_said.the_bus_says(Online::TOPIC, &begun_anew);
+    run.world
+        .now_said
+        .the_bus_says(Online::TOPIC, Some(true), &begun_anew);
     let now = run.world.view(T0, false).signals.unwrap().now;
     assert!(now.online.is_some() && now.silent.is_empty());
 }

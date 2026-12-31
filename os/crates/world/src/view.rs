@@ -2577,6 +2577,14 @@ impl World {
         self.grown.happened.picture(at_us);
     }
 
+    /// How the skills stand, as they last gave their list.
+    pub fn skills_stand(
+        &mut self,
+        stand: Option<&std::collections::BTreeMap<String, pai_msgs::SkillNow>>,
+    ) {
+        self.now_said.skills(stand);
+    }
+
     /// Whether the list has an entry of `kind` about `of`.
     pub(crate) fn tells(&self, kind: WorldEventKind, of: &str) -> bool {
         self.grown.happened.tells(kind, of)
@@ -2587,7 +2595,7 @@ impl World {
         self.grown.happened.tells_find(found)
     }
 
-    /// Whether `line` stands in the list just as it is told.
+    /// Whether the line `of` stands in the list with just these words.
     pub(crate) fn tells_line(&self, line: &pai_msgs::HearingLine) -> bool {
         self.grown.happened.tells_line(line)
     }
@@ -3074,6 +3082,7 @@ impl World {
             // Said by the program, once each part is out (contract 0.600).
             parts: None,
             happened: None,
+            unknown: Vec::new(),
         };
         let called = self
             .called_at
@@ -3129,6 +3138,7 @@ impl World {
                         call: pai_msgs::camera_glimpse::SERVICE.to_owned(),
                     });
         }
+        view.unknown = self.unknown(&view, now_us);
         view
     }
 
@@ -3234,8 +3244,9 @@ pub fn same_view(a: &WorldView, b: &WorldView) -> bool {
     same(&a.state, &b.state)
         && a.here == b.here
         && a.turn == b.turn
-        && a.lamp == b.lamp
+        && lamp_same(a.lamp.as_ref(), b.lamp.as_ref())
         && a.hold == b.hold
+        && a.unknown == b.unknown
         && people_same(&a.people, &b.people)
         && a.air == b.air
         && a.air_unavailable == b.air_unavailable
@@ -3248,15 +3259,41 @@ pub fn same_view(a: &WorldView, b: &WorldView) -> bool {
         && a.parts == b.parts
 }
 
+/// The same lamp: everything but how far up it is at the moment, which moves with each gesture. That it stands, folds or lies is a
+/// change. In the night of 30 Dec that share alone was 28 of 100 words of the world, and each is read whole by every program.
+fn lamp_same(a: Option<&WorldSelf>, b: Option<&WorldSelf>) -> bool {
+    let without = |lamp: Option<&WorldSelf>| {
+        let mut lamp = lamp.cloned();
+        if let Some(posture) = lamp.as_mut().and_then(|lamp| lamp.posture.as_mut()) {
+            posture.share = 0;
+        }
+        lamp
+    };
+    a == b || without(a) == without(b)
+}
+
 /// The same signals: whoever says the same again, as most do each second, is no change, nor is a step told before.
 fn signals_same(a: Option<&WorldSignals>, b: Option<&WorldSignals>) -> bool {
     let without = |signals: Option<&WorldSignals>| {
         let mut signals = signals.cloned();
         if let Some(signals) = &mut signals {
             signals.now = signals.now.without_when_said();
+            // The answer as it is being written: whoever begins on something reads how far it is, and nobody waits for the next piece of it. That it has
+            // words now is a change. On the simulated lamp its pieces alone were 595 of 3,518 words of the world.
+            if let Some(talk) = signals.talk.as_mut().filter(|talk| !talk.said.is_empty()) {
+                "words".clone_into(&mut talk.said);
+            }
             // The voice says each second that it is still at it.
             if let Some(voice) = &mut signals.voice {
                 voice.at_us = 0;
+            }
+            // The eyes looked again, and again at nobody: 19 of 100 words in the night of 30 Dec. The first such look comes at once.
+            // Somebody with their back to the lamp has a body and no face, and the head is aimed at them by it at each look.
+            if let Some(look) = &mut signals.faces
+                && look.it.faces.faces.is_empty()
+                && signals.body.is_none()
+            {
+                (look.at_us, look.it.age_ms) = (0, None);
             }
         }
         if let Some(mind) = signals.as_mut().and_then(|signals| signals.mind.as_mut()) {

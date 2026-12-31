@@ -15,6 +15,8 @@ pub struct Steps {
     /// The newest lines that are over, and when each was first told so.
     over: VecDeque<(String, u64)>,
     lines: VecDeque<Step<HearingLine>>,
+    /// The steps of lines that were said while this program was gone, by number, and when it was told of them: from then on they are held.
+    late: VecDeque<(u64, u64)>,
     turns: VecDeque<Step<HearingTurn>>,
     heard: Option<Step<HearingHeard>>,
     voice: VecDeque<Step<VoiceState>>,
@@ -62,6 +64,18 @@ impl Steps {
         }
         let step = self.step(line.clone(), at_us, boot);
         keep(&mut self.lines, step);
+    }
+
+    /// The same of one said at `at_us`, that it was told of only at `now_us`.
+    pub fn line_missed(&mut self, line: &HearingLine, at_us: u64, boot: &str, now_us: u64) {
+        let before = self.n;
+        self.line(line, at_us, boot);
+        if self.n > before {
+            if self.late.len() >= WorldSteps::MOST {
+                self.late.pop_front();
+            }
+            self.late.push_back((self.n, now_us));
+        }
     }
 
     /// Whether `line` was over by the forget: its second reading comes later, and is said again until it is had. One that was
@@ -123,9 +137,15 @@ impl Steps {
             let held = steps.iter().filter(|step| step.at_us >= since_us);
             held.cloned().collect()
         }
+        let since_us = now_us.saturating_sub(crate::signals::us(WorldSteps::HELD));
+        let told_us = |step: &Step<HearingLine>| {
+            let late = self.late.iter().find(|(n, _)| *n == step.n);
+            late.map_or(step.at_us, |(_, told_us)| step.at_us.max(*told_us))
+        };
+        let lines = self.lines.iter().filter(|step| told_us(step) >= since_us);
         let heard_since_us = now_us.saturating_sub(crate::signals::us(HearingHeard::LASTS));
         WorldSteps {
-            lines: held(&self.lines, now_us),
+            lines: lines.cloned().collect(),
             turns: held(&self.turns, now_us),
             heard: (self.heard.clone()).filter(|step| step.at_us >= heard_since_us),
             voice: held(&self.voice, now_us),
@@ -350,5 +370,28 @@ mod tests {
         let told = steps.at(6 * S).lines;
         let words: Vec<_> = told.iter().map(|step| step.it.words.as_deref()).collect();
         assert_eq!(words, [Some("And now?"), Some("And how?")]);
+    }
+
+    /// A question that ended while this program was gone for longer than a step is held is there once it is told of, as of then, and for as long as any other.
+    #[test]
+    fn a_line_told_of_late_is_held_from_then_on() {
+        let mut steps = Steps::default();
+        let mut whole = line("What time is it", None);
+        (whole.r#final, whole.line) = (true, "l-1".into());
+        let held = crate::signals::us(WorldSteps::HELD);
+        let told_us = 2 * S + 3 * held;
+        steps.line_missed(&whole, 2 * S, "ear-1", told_us);
+        let there = steps.at(told_us + held).lines;
+        assert_eq!(there.len(), 1);
+        assert_eq!(
+            (there[0].at_us, &*there[0].boot, &there[0].it),
+            (2 * S, "ear-1", &whole)
+        );
+        assert!(steps.at(told_us + held + 1).lines.is_empty());
+        // From before a forget: not at all.
+        let mut steps = Steps::default();
+        steps.forget(2 * S);
+        steps.line_missed(&whole, 2 * S, "ear-1", told_us);
+        assert!(steps.at(told_us).lines.is_empty());
     }
 }

@@ -25,6 +25,9 @@ HERE = pathlib.Path(__file__).resolve().parent
 REPO = HERE.parents[2]
 WORLD = "pai-world"
 MINDS = ("pai-thought", "pai-mind")
+PEOPLE = "memory/people/<person>"
+# It holds the two ways of a setting against each other for the journal, and gives nobody what the topic said.
+COMPARES = "crates/ipc/src/world_parts.rs"
 KINDS = ("open", "kept", "beside")
 PAGE, LIST = "os/docs/inputs.md", "os/tools/program-pages/inputs.tsv"
 
@@ -96,6 +99,14 @@ def helpers_at(code, line):
 def by_helpers(code, helpers):
     """The topics a program listens to by a type or a function of another crate, `helpers` being {(crate, module, name): topics}."""
     used = set(re.findall(r"\bpai_(\w+)::(\w+)::(\w+)", code))
+    for crate, names in re.findall(r"\buse pai_(\w+)::\{([^;]*)\};", code):
+        used |= {(crate, module, name) for module, inside in re.findall(r"\b(\w+)::\{([^{}]*)\}", names) for name in re.findall(r"\w+", inside)}
+        used |= {(crate, module, name) for module, name in re.findall(r"\b(\w+)::(\w+)", names)}
+        # `own::{self, take}` and a bare `own`: what the code calls by that module's name.
+        for module in set(re.findall(r"\b([a-z]\w*)(?=::\{\s*self\b|\s*(?:,|$))", names)):
+            used |= {(crate, module, name) for name in re.findall(rf"(?<![\w:]){module}::(\w+)", code)}
+    used |= {(crate, module, name) for crate, module, names in re.findall(r"\buse pai_(\w+)::(\w+)::\{([^;]*)\};", code)
+             for name in re.findall(r"\w+", names)}
     # A type may be named without its module, where its crate hands it on: `pai_msgs::ConsentFollow`.
     short = set(re.findall(r"\bpai_(\w+)::([A-Z]\w+)", code))
     short |= {(crate, name) for crate, names in re.findall(r"\buse pai_(\w+)::\{([^;]*)\};", code) for name in re.findall(r"\b[A-Z]\w+", names)}
@@ -107,13 +118,21 @@ def by_own_functions(files, topic_of):
     """The topics a program names to a function of its own that reads the one it is given."""
     found = set()
     for code in files:
+        # A topic may have been given a name first, with others: `let (pages, changed) = (A::TOPIC, B::TOPIC);`.
+        called = {}
+        for names, those in re.findall(r"\blet \(([\w, ]+)\) = \(([\w:, ]+)\);", code):
+            called.update(zip(names.split(", "), those.split(", ")))
         for name, arg, body in re.findall(r"\bfn (\w+)(?:<[^>]*>)?\([^)]*?\b(\w+): &(?:'static )?str[^)]*\)[^{;]*\{(.*?)\n {0,4}\}", code, re.S):
             if re.search(r"\.(?:latest|subscribe\w*)\(\s*&?%s\b" % arg, body):
                 for call in re.findall(r"\b%s(?:::<.*?>)?\(([^;{]*?)\)" % name, code):
+                    call = re.sub(r"(?<![\w:.])\w+\b(?!::)", lambda one: called.get(one[0], one[0]), call)
                     found |= {topic_of[one] for one in re.findall(r"\b(\w+)::TOPIC\b", call) if one in topic_of}
         # And those it puts into the list it makes at run time of what it listens to.
         for more in re.findall(r"\btopics\.(?:push|extend)\((.*?)\);", code, re.S):
             found |= {topic_of[one] for one in re.findall(r"\b(\w+)::TOPIC\.to_owned\(\)", more) if one in topic_of}
+        # And everybody memory has a page of, by the folder those topics stand in.
+        if re.search(r"\bread_dir\([^;]*\bPEOPLE_TOPICS\b", code):
+            found.add(PEOPLE)
     return found
 
 
@@ -133,7 +152,9 @@ def ends(repo, saved):
     scan = by.scan(repo, saved)
     topics = by.product_scan(scan, programs)
     links = by.Ends(repo, by.design(repo), topics, homes, programs)
-    at = lambda program, kind: {t for t in links.of(program, kind) if program in links.at(t, kind)[0]}
+    says = lambda program: {t for t in links.of(program, "publish") if program in links.at(t, "publish")[0]}
+    # Whoever only names a topic's type may have it from the world: listening is what counts.
+    listens = lambda program: {topic for topic, ends in topics.items() if program in ends.get("read", {})}
     files = lambda folder: [TESTS.sub("", path.read_text()) for path in sorted(folder.rglob("*.rs"))
                             if "test" not in str(path.relative_to(folder))]
     whole = lambda folder: "\n".join(files(folder))
@@ -142,14 +163,15 @@ def ends(repo, saved):
     for topic, uses in scan.items():
         for place in {place for places in uses.get("read", {}).values() for place in places}:
             found = re.match(r"(crates/([\w-]+)/src/(\w+)\.rs):(\d+)", place)
-            for name in helpers_at((repo / "os" / found[1]).read_text(), int(found[4])) if found else ():
+            for name in helpers_at((repo / "os" / found[1]).read_text(), int(found[4])) if found and found[1] != COMPARES else ():
                 helpers.setdefault((found[2].replace("-", "_"), found[3], name), set()).add(topic)
     read = {}
     for program in programs:
         parts = files(homes[program] / "src")
         code = "\n".join(parts)
-        read[program] = at(program, "read") | (by_lists(code, topic_of) | by_own_functions(parts, topic_of)) & set(topics) | by_helpers(code, helpers)
-    alone = alone_says({program: at(program, "publish") for program in programs})
+        others = {key: found for key, found in helpers.items() if key[0] != homes[program].name.replace("-", "_")}
+        read[program] = listens(program) | (by_lists(code, topic_of) | by_own_functions(parts, topic_of)) & set(topics) | by_helpers(code, others)
+    alone = alone_says({program: says(program) for program in programs})
     own = {program: read[program] & alone[program] for program in programs}
     return read, own, [name for name in names if name not in homes]
 
