@@ -1475,18 +1475,31 @@ fn how_they_sounded_goes_with_the_words_at_a_pause() {
         let bus = Bus::new(&room.root).unwrap();
         let _judge = bus.subscribe(HearingLine::TOPIC, "call").unwrap();
         room.senses(true);
-        room.hears(1_000, true);
-        room.hears(1_000, false);
-        let line = loop {
-            let line = room.line().expect("the words at the pause");
-            if line.until_us.is_some() {
-                break line;
+        // How it sounded is known a block of sound after it is asked, and no words wait for it: here they may come before. Then they
+        // say it again.
+        let since = Instant::now();
+        loop {
+            room.hears(1_000, true);
+            room.hears(1_000, false);
+            let line = loop {
+                let line = room.line().expect("the words at the pause");
+                if line.until_us.is_some() {
+                    break line;
+                }
+            };
+            assert_eq!(line.check(), Ok(()));
+            room.hears(1_000, false);
+            assert_eq!(room.over().sound.unwrap().finished, None, "{name}");
+            let finished = line.sound.unwrap().finished;
+            if finished == sounded {
+                break;
             }
-        };
-        assert_eq!(line.check(), Ok(()));
-        assert_eq!(line.sound.unwrap().finished, sounded, "{name}");
-        room.hears(1_000, false);
-        assert_eq!(room.over().sound.unwrap().finished, None, "{name}");
+            assert_eq!(finished, None, "{name}");
+            assert!(
+                since.elapsed() < Duration::from_secs(30),
+                "{name}: never told"
+            );
+        }
     }
 }
 
