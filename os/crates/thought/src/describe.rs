@@ -857,13 +857,12 @@ impl Describer {
     }
 
     /// What makes the newest picture another than the one last asked of at that place, for the day's record alone, so that a "changed: no" can be laid to its cause: how many of 100 cells and which, by row
-    /// and column, which of them lie still, how the two were laid on each other and by how much the whole is brighter, whether the lamp's own light was another, or moves, and whether its head has rolled. Numbers of the picture, and nothing of what is in it.
+    /// and column, which of them lie still, how the two were laid on each other and by how much the whole is brighter. Numbers of the picture, and nothing of what is in it.
     fn what_differs(&self, frame: &Frame) -> Vec<String> {
         let mut places = self.places.iter().rev();
         let place = places.find(|place| same_place(place.frame.pose, frame.pose));
-        let both =
-            place.and_then(|place| Some((place, self.views.newest()?, place.answered.as_ref()?)));
-        let Some((place, newest, answered)) = both else {
+        let both = place.and_then(|place| Some((self.views.newest()?, place.answered.as_ref()?)));
+        let Some((newest, answered)) = both else {
             return Vec::new();
         };
         let others = newest.others(answered);
@@ -872,19 +871,13 @@ impl Describer {
             cells.collect::<Vec<_>>().join(" ")
         };
         let (right, down, brighter) = newest.beside(answered);
-        let mut told = vec![
+        vec![
             format!("differs {}", newest.differs(answered)),
             format!("cells {}", named(&others)),
             format!("still {}", named(&self.views.lie_still(&others))),
             format!("laid {right},{down}"),
             format!("brighter {brighter}"),
-        ];
-        let lit = !self.shines.is_as(&place.lit);
-        let stood = place.stood.and(frame.pose).is_some();
-        let rolled = stood && crate::both::has_rolled(place.stood, frame.pose);
-        told.extend(lit.then(|| "own light".to_owned()));
-        told.extend(rolled.then(|| "head rolled".to_owned()));
-        told
+        ]
     }
 
     /// The look it has just asked its model for, once, for the day's record: with a thought only when it is needed, the looks are what else says what
