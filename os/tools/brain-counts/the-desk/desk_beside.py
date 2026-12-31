@@ -7,6 +7,8 @@
 REC: `pai-bus record-all`, plain, .gz or .xz, one recording's files in their order.
 - **The sitting:** since when they've sat there, by `room/activity` (`sitting_s`) and by `signals.desk.sitting_since_us`, looked at every 100 ms as `pai-seen` does and by its own rule: more than 2 s apart, and still so at the next step. Only while both speak.
   How often it begins to be so, in how many of the steps it is, and which of the two says that nobody sits.
+  **And why** (added after 30 December had 34 of them, 0.4 s each): the eyes say whole seconds, once a second, and `pai-seen` counts them back from now and not from when they were said. So with their word late the old way moves on by itself, and the world stands still.
+  If that's all, then in every such step the two are apart by no more than the eyes' word is old and one second for the whole seconds, and held against each other as that word comes, they are the same. A step apart by more is another fault, and is counted.
 - **The standing up:** each `room/stood_up`, and whether `signals.stood_up` has it, by the eyes' own time, before 2 s are over, and how soon.
 
 **Bars, set before any run:** no difference of the sitting, and every standing up told within 2 s: then the eyes' topics go out of `pai-seen`. One of either: it's looked at by its place in the record first, and the old way stays.
@@ -36,10 +38,10 @@ def said(paths, window):
 
 
 def count(rows):
-    out = {"steps": 0, "apart": 0, "begins": 0, "the world says nobody sits": 0, "room/activity says nobody sits": 0, "sittings": 0, "states": 0, "stood": 0, "told_ms": [], "never": 0, "cut": 0}
+    out = {"steps": 0, "apart": 0, "begins": 0, "the world says nobody sits": 0, "room/activity says nobody sits": 0, "sittings": 0, "states": 0, "stood": 0, "told_ms": [], "never": 0, "cut": 0, "explained": 0, "words": 0, "words_apart": 0}
     desk = world = None          # (when it was read, what it says)
     step = apart = 0
-    sat, waits, last = False, [], 0
+    sat, waits, last, heard = False, [], 0, None
 
     def looks(until):
         nonlocal step, apart
@@ -53,6 +55,7 @@ def count(rows):
                 apart = apart + 1 if far else 0
                 if apart >= 2:
                     out["apart"] += 1
+                    out["explained"] += world[2] is not None and desk[2] and abs(topic_us - world_us) <= step - desk[0] + 1_000_000 + STEP_US
                 if apart == 2:
                     out["begins"] += 1
                     if world[2] is None:
@@ -62,9 +65,9 @@ def count(rows):
             step += STEP_US
 
     for recv_us, topic, at_us, _, words in rows:
-        if recv_us < last:
+        if recv_us < last - 1_000_000:
             sys.exit("No count: the record goes back in time. One recording at a time, please.")
-        last = recv_us
+        last = recv_us = max(last, recv_us)         # laid together by another clock some lie a few milliseconds back
         step = step or recv_us
         looks(recv_us)
         if topic == ACTIVITY:
@@ -77,7 +80,12 @@ def count(rows):
         else:
             out["states"] += 1
             signals = words.get("signals") or {}
-            world = (recv_us, at_us, (signals.get("desk") or {}).get("sitting_since_us"))
+            since = (signals.get("desk") or {}).get("sitting_since_us")
+            if desk and desk[2] and desk is not heard and recv_us - desk[0] <= SAME_US:       # the world's first word behind the eyes'
+                heard = desk
+                out["words"] += 1
+                out["words_apart"] += since is None or abs(desk[0] - desk[1] * 1_000_000 - since) > SAME_US
+            world = (recv_us, at_us, since)
             has = (signals.get("stood_up") or {}).get("at_us")
             for one in [one for one in waits if one == has]:
                 if recv_us - one <= SAME_US:
@@ -95,6 +103,8 @@ def show(out):
     print("| | |\n|---|---:|")
     print(f"| sittings begun, by `room/activity` | {out['sittings']} |\n| **times the two began to differ in the sitting** | **{out['begins']}** |")
     print(f"| … steps they did | {out['apart']} |")
+    print(f"| … of these by the eyes' word being late alone | {out['explained']} |")
+    print(f"| the eyes' words while somebody sits | {out['words']} |\n| **… apart from the world as they come** | **{out['words_apart']}** |")
     for who in ("the world says nobody sits", "room/activity says nobody sits"):
         print(f"| … {who} | {out[who]} |")
     told = sorted(out["told_ms"])
@@ -106,22 +116,25 @@ def show(out):
     print(f"\n**The sitting: {sitting}. The standing up: {stood}.**")
 
 
-def made(late=False, silent=False):
-    """Six sittings of 20 s with 10 s in between, each ended by a standing up; `late`: the world says a sitting 5 s after it began; `silent`: it never tells of a standing up."""
+def made(late=False, silent=False, lost=False):
+    """Six sittings of 20 s with 10 s in between, each ended by a standing up; `late`: the world says a sitting 5 s after it began; `silent`: it never tells of a standing up; `lost`: a word of the eyes in each sitting comes 0.9 s late, and began just before a whole second."""
     at = lambda now, topic, words: json.dumps({"recv_us": now, "header": {"topic": topic, "at_us": now, "at_unix_ms": 1_800_000_000_000 + now // 1000, "boot": "a"}, "payload_b64": base64.b64encode(json.dumps(words).encode()).decode()})
     yield json.dumps({"declaration": {"topic": WORLD}})
     stood = None
     for second in range(1, 181):
         now, into = second * 1_000_000, second % 30
         sits = into < 20
-        yield at(now, ACTIVITY, {"state": "at_desk" if sits else "away", "for_s": 0, "sitting_s": into if sits else 0, "baseline": True})
+        slow = 900_000 if lost and into == 10 else 0
+        if slow:
+            yield at(now + 4_000, WORLD, {"signals": {"desk": {"state": "at_desk", "sitting_since_us": now - 10_900_000}}})
+        yield at(now + slow, ACTIVITY, {"state": "at_desk" if sits else "away", "for_s": 0, "sitting_s": into if sits else 0, "baseline": True})
         if into == 20:
             stood = now + 1_000
             yield at(stood, STOOD, {"sitting_s": 20})
-        signals = {"desk": {"state": "at_desk", **({"sitting_since_us": now - into * 1_000_000} if sits and not (late and into < 5) else {})}}
+        signals = {"desk": {"state": "at_desk", **({"sitting_since_us": now - into * 1_000_000 - (900_000 if lost else 0)} if sits and not (late and into < 5) else {})}}
         if stood and now - stood < 5_000_000 and not silent:
             signals["stood_up"] = {"at_us": stood, "sitting_s": 20}
-        yield at(now + 4_000, WORLD, {"signals": signals})
+        yield at(now + slow + 4_000, WORLD, {"signals": signals})
 
 
 def test():
@@ -134,6 +147,12 @@ def test():
             assert want in told.stdout, (name, told.stdout, told.stderr)
         out = count(said([pathlib.Path(folder) / "late.jsonl.gz"], None))
         assert (out["begins"], out["the world says nobody sits"], out["stood"], len(out["told_ms"]), out["never"]) == (6, 6, 6, 6, 0), out
+        lost = pathlib.Path(folder) / "lost.jsonl"
+        lost.write_text("\n".join(made(lost=True)) + "\n")
+        out = count(said([lost], None))
+        assert out["begins"] == 6 and out["explained"] == out["apart"] and out["words_apart"] == 0, out
+        late = count(said([pathlib.Path(folder) / "late.jsonl.gz"], None))
+        assert late["explained"] < late["apart"] and late["words_apart"], late
     print("test: ok")
 
 
