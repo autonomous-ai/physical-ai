@@ -12,7 +12,7 @@
 - "play": 1, 2, 3 in each line if a film was played more than once.
 All but the first two may be missing; then the table says so, and doesn't guess. One thing it does guess, and marks with ~: words without "for" belong to the last thought before them that wished a talk.
 
-**Named** is a moment by a look (or `them`), as `told_by_a_film.py` reads it. The lamp also knows of somebody by its senses, which no look tells: where none named it, the first thought of a picture in its time that wished anything is shown, marked "unnamed".
+**Named** is a moment by a look (or `them`), as `told_by_a_film.py` judges it: "came, one person" of two who came is open for both. One thought stands beside one moment, and beside the next as "the same thought". The lamp also knows of somebody by its senses, which no look tells: where none named it, the first thought of a picture in its time that wished anything is shown, marked "unnamed".
 A thought after it that began when the moment was over says so.
 Whether that was meant for this moment nobody here can say. **All that was wished, said and held stands below the table with its second, for whoever reads it.**"""
 import argparse, collections, json, math, os, statistics, sys, tempfile  # noqa: E401
@@ -100,19 +100,36 @@ def of_a_play(rows, long_s):
     return looks, thoughts, beside, len(answers) - len(kept), off is not None
 
 
-def way(moment, looks, thoughts, beside):
+def ways_of(moments, looks, thoughts, beside):
+    """What became of each moment. A look that names one of several is open for them. One thought, with its words, stands beside one moment alone: the first in whose time it began, else the first that led to it."""
+    seen = told.judged(moments, looks)[0]
+    rows = [way(moment, one, looks, thoughts, beside) for moment, one in zip(moments, seen)]
+    for thought in [one for one in thoughts if sum(used is one for _, used in rows) > 1]:
+        its = [n for n, (_, used) in enumerate(rows) if used is thought]
+        owner = next((n for n in its if moments[n]["from"] - told.EARLY_S <= thought["began"] <= moments[n]["until"]), its[0])
+        for n in its:
+            if n != owner:
+                rows[n][0].update(first=None, last=None, ended=f"the same thought as beside {moments[owner]['from']:g} s, {moments[owner]['kind']}")
+    return [row for row, _ in rows]
+
+
+def way(moment, seen, looks, thoughts, beside):
+    """(its row, the thought in it or None)"""
     out = dict.fromkeys(("looked", "named", "thought", "wished", "first", "last"))
     behind = lambda at: max(0.0, at - moment["from"])  # noqa: E731
-    ended = lambda how: {**out, "ended": how}  # noqa: E731
+    ended = lambda how, thought=None: ({**out, "ended": how}, thought)  # noqa: E731
     in_time = lambda row: moment["from"] - told.EARLY_S <= row["at"] <= moment["until"]  # noqa: E731
     there = [row for row in looks if row["by"] == told.by_of(moment) and in_time(row)]
     if there:
         out["looked"] = behind(min(row["at"] for row in there))
-    named = lambda row: any(kind == moment["kind"] and (not moment["words"] or told.says(moment["words"], words)) for kind, words in told.finds(row["by"], row["text"]))  # noqa: E731
-    found = next((row for row in there if named(row)), None)
-    if found:
-        out["named"] = behind(found["came"])
-        thought = next((one for one in thoughts if one["began"] >= found["came"]), None)
+    if seen["open"]:
+        out["named"] = "open"
+        return ended("OPEN: a look names one, and of which of several nobody can say")
+    if seen["found"] is not None:
+        out["named"] = seen["found"]
+        # An answer that was there before the moment's second is so only by the second that two sheets may lie apart.
+        named = moment["from"] + seen["found"] if seen["found"] else min(row["came"] for row in there if row["came"] <= moment["from"])
+        thought = next((one for one in thoughts if one["began"] >= named), None)
         if thought is None:
             return ended("no thought after it")
         how = "only once it was over: " if thought["began"] > moment["until"] else ""
@@ -125,17 +142,19 @@ def way(moment, looks, thoughts, beside):
             return ended("a look can't be read" if not all(told.readable(row["by"], row["text"]) for row in there) else "looked at, not named, and wished nothing")
     out.update(thought=behind(thought["began"]), wished=behind(thought["came"]))
     if not thought["wishes"]:
-        return ended(how + {"yes": "wished nothing", "no actions": "wished nothing, it wrote no line of actions", None: "the thought can't be read"}[a_thought(thought["text"])])
+        return ended(how + {"yes": "wished nothing", "no actions": "wished nothing, it wrote no line of actions", None: "the thought can't be read"}[a_thought(thought["text"])], thought)
     its = [row for row in beside if row["thought"] is thought]
     said, held, done = ([row for row in its if row["by"] == by] for by in BESIDE)
     if said:
         out.update(first=behind(said[0]["at"]), last=None if any(row.get("to") is None for row in said) else behind(max(row["to"] for row in said)))
-        return ended(how + ("~" if said[0]["guessed"] else "") + "said")
-    if held:
-        return ended(how + "held: " + held[0]["text"])
-    if any(kind == "talk" for kind, _ in thought["wishes"]):
-        return ended(how + "a word was wished, and none is in the export")
-    return ended(how + ("; ".join(f"{row['text']}: {row.get('ended', '?')}" for row in done) or "wished " + ", ".join(kind for kind, _ in thought["wishes"]) + "; its end isn't in the export"))
+        how += ("~" if said[0]["guessed"] else "") + "said"
+    elif held:
+        how += "held: " + held[0]["text"]
+    elif any(kind == "talk" for kind, _ in thought["wishes"]):
+        how += "a word was wished, and none is in the export"
+    else:
+        how += "; ".join(f"{row['text']}: {row.get('ended', '?')}" for row in done) or "wished " + ", ".join(kind for kind, _ in thought["wishes"]) + "; its end isn't in the export"
+    return ended(how, thought)
 
 
 def cell(value):
@@ -155,7 +174,7 @@ def show(films, plays, sheets, out=print):
             out("\nNOT COUNTED: no answer of a picture of the film")
             continue
         moments = [one for one in sheets[film] if one["kind"] in told.KINDS]
-        ways[film, play] = [way(moment, looks, thoughts, beside) for moment in moments]
+        ways[film, play] = ways_of(moments, looks, thoughts, beside)
         out("\n| from | the film | friend | looked | named | thought | wished | heard | to | the way ended |\n|---:|---|---|---:|---:|---:|---:|---:|---:|---|")
         for moment, one in zip(moments, ways[film, play]):
             out(f"| {moment['from']:g} | {moment['kind']}: {moment['what'].replace('|', '/')} | {moment['act']} | " + " | ".join(cell(one[key]).replace("|", "/") for key in ("looked", "named", "thought", "wished", "first", "last", "ended")) + " |")
@@ -169,7 +188,7 @@ def show(films, plays, sheets, out=print):
         out("\n### All plays of a film together\n\n| film | from | the film | plays | named | in the middle | heard | in the middle |\n|---|---:|---|---:|---:|---:|---:|---:|")
         for film, mine in many.items():
             for m, moment in enumerate([one for one in sheets[film] if one["kind"] in told.KINDS]) if len(mine) > 1 else ():
-                got = {key: [ways[film, play][m][key] for play in mine if ways[film, play][m][key] is not None] for key in ("named", "first")}
+                got = {key: [ways[film, play][m][key] for play in mine if isinstance(ways[film, play][m][key], float)] for key in ("named", "first")}
                 out(f"| {film} | {moment['from']:g} | {moment['kind']}: {moment['what'].replace('|', '/')} | {len(mine)} | " + " | ".join(f"{len(all_)} | {cell(statistics.median(all_) if all_ else None)}" for all_ in got.values()) + " |")
     return ways
 
@@ -229,6 +248,21 @@ def test():
         smile = {**came, "kind": "smiles"}
         one, printed, _ = play(long, line(at=12, came=13, by="them", text="I look.\nsmiles at you\n"), line(at=11, came=12, by="them", text="them: no"), thought(13, 14, hello + "\nactions:" + hello), moments=(smile,))
         assert one["named"] == 3.0 and printed.count("talk: hello") == 1
+        # Two who come, one find, one "Hello!" (Quiet 2, 31 December): nobody can say who was meant, and it's heard once.
+        two = ({**came, "from": 2.0, "until": 60.0}, {**came, "from": 3.0, "until": 60.0})
+        both = lambda *rows, moments=two: next(iter(show(*read(put("e.jsonl", "".join(json.dumps(row) + "\n" for row in rows))), {"walk": list(moments)}, lambda line: None).values()))  # noqa: E731
+        hi = [thought(5, 6, hello, id="s-1"), said(7, to=8, **{"for": "s-1"})]
+        got = both(long, look(4, 5, "came, one person"), *hi)
+        assert [(one["named"], one["first"]) for one in got] == [("open", None)] * 2 and got[1]["ended"].startswith("OPEN")
+        got = both(long, look(4, 5), *hi)
+        assert [one["first"] for one in got] == [5.0, None] and got[0]["ended"] == "unnamed: said" and got[1]["ended"] == "the same thought as beside 2 s, came"
+        # The next one has a find of their own, and one line may name who left and who came.
+        assert [one["named"] for one in both(long, look(4, 5, "came, one person"), look(22, 23, "came, a second"), moments=(two[0], {**two[1], "from": 20.0}))] == [3.0, 3.0]
+        assert [one["named"] for one in both(long, look(22, 23, "left, the woman; came, the man"), moments=({**two[0], "kind": "left", "from": 20.0}, {**two[1], "from": 21.0}))] == [3.0, 2.0]
+        # Seen too late that one had left, and the next is there already: the hello is the next one's.
+        gone_by = ({**came, "kind": "left", "from": 7.0, "until": 15.0}, {**came, "from": 15.0})
+        got = both(long, look(14, 15.2, "left, a man"), look(16, 17, "came, a man"), thought(17.5, 19, hello, id="s-1"), said(20, **{"for": "s-1"}), moments=gone_by)
+        assert [(one["first"], one["ended"]) for one in got] == [(None, "the same thought as beside 15 s, came"), (5.0, "said")], got
         # Three plays are three, and Quiet 2's reader gets one of them at most.
         three = [{**row, "play": n} for n in (1, 2, 3) for row in (base if n < 3 else [long, look(12, 13)])]
         _, printed, got = play(*three)
