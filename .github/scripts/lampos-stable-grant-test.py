@@ -254,9 +254,9 @@ class Stable(unittest.TestCase):
 
     def test_a_level_18_build_takes_no_first_wave_or_gate_but_can_be_paused(self):
         self.level(18)
-        self.refused("a first grant needs updater 19 to 21")
+        self.refused("a first grant needs updater 19 or 20")
         self.gate()
-        self.refused("a first grant needs updater 19 to 21")
+        self.refused("a first grant needs updater 19 or 20")
         self.inputs.update(gate_ids="", share_bps="0")
         self.dispatch()
         self.assertEqual(self.served()["share_bps"], 0)
@@ -267,17 +267,11 @@ class Stable(unittest.TestCase):
         self.assertEqual((self.served()["share_bps"], self.served()["revision"]),
                          (int(self.inputs["share_bps"]), 1))
 
-    def test_a_level_21_build_takes_a_first_wave(self):
-        self.level(21)
-        self.dispatch()
-        self.assertEqual((self.served()["share_bps"], self.served()["revision"]),
-                         (int(self.inputs["share_bps"]), 1))
-
     def test_any_other_level_is_refused_even_for_a_pause(self):
-        self.inputs["share_bps"] = "0"
-        for level in (17, 22):
+        for level in (17, 21):
             with self.subTest(level=level):
                 self.level(level)
+                self.inputs["share_bps"] = "0"
                 self.refused("wrong signed build policy")
 
     def gate(self):
