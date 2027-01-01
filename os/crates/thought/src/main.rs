@@ -1750,7 +1750,7 @@ fn run(args: Args) -> Result<(), String> {
                     if let (Some(_), Some(at_ms)) = (&seen, wall_ms) {
                         beside.sees(frame.at_us, &frame.jpeg, frame.pose, &view.world);
                         describer.room_says(beside.saw_a_spot(frame.at_us));
-                        describer.people_are_at(pai_thought::beside::boxes(&view.world, frame.at_us));
+                        describer.people_are_at(pai_thought::beside::boxes(&view.world, frame.at_us), frame.pose);
                         if describer.show(&frame, now, at_ms) {
                             beside.is_asked(describer.asks_of().unwrap_or(frame.at_us));
                         }
