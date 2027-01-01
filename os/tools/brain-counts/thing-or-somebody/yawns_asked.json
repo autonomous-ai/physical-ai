@@ -1,0 +1,375 @@
+{
+ "from": "AMI corpus, CC BY 4.0, the close cameras of yawns_in_films.py. When the lamp would look, by the past alone: the lips 0.10 apart for the fourth look in a row and 0.12 at the widest, the mouth no wider than usual, the face not turned further than 1.5, and shut in three of four looks of the three seconds before. `is`: a yawn by ear or eye (yawns_in_films.json), or another thing; what is in doubt, behind a hand or in profile is asked and counts nowhere.",
+ "moments": [
+  {
+   "film": "TS3003d.Closeup4",
+   "at": 1745.25,
+   "is": "yawn"
+  },
+  {
+   "film": "TS3003d.Closeup4",
+   "at": 1937.25,
+   "is": "yawn"
+  },
+  {
+   "film": "TS3003d.Closeup4",
+   "at": 2491.5,
+   "is": "yawn"
+  },
+  {
+   "film": "TS3004d.Closeup2",
+   "at": 297.0,
+   "is": "yawn"
+  },
+  {
+   "film": "TS3004d.Closeup2",
+   "at": 532.5,
+   "is": "yawn"
+  },
+  {
+   "film": "TS3004d.Closeup2",
+   "at": 578.5,
+   "is": "other"
+  },
+  {
+   "film": "TS3004d.Closeup2",
+   "at": 2403.0,
+   "is": "other"
+  },
+  {
+   "film": "TS3004d.Closeup2",
+   "at": 2483.0,
+   "is": "other"
+  },
+  {
+   "film": "TS3004d.Closeup3",
+   "at": 846.25,
+   "is": "other"
+  },
+  {
+   "film": "TS3004d.Closeup3",
+   "at": 1959.0,
+   "is": "yawn"
+  },
+  {
+   "film": "TS3004d.Closeup3",
+   "at": 2083.0,
+   "is": "yawn"
+  },
+  {
+   "film": "TS3004d.Closeup4",
+   "at": 895.0,
+   "is": "other"
+  },
+  {
+   "film": "TS3004d.Closeup4",
+   "at": 1545.75,
+   "is": "yawn"
+  },
+  {
+   "film": "TS3005d.Closeup1",
+   "at": 79.25,
+   "is": "other"
+  },
+  {
+   "film": "TS3005d.Closeup1",
+   "at": 114.25,
+   "is": "other"
+  },
+  {
+   "film": "TS3005d.Closeup1",
+   "at": 1877.75,
+   "is": "other"
+  },
+  {
+   "film": "TS3005d.Closeup1",
+   "at": 2142.5,
+   "is": "other"
+  },
+  {
+   "film": "TS3005d.Closeup4",
+   "at": 479.75,
+   "is": "other"
+  },
+  {
+   "film": "TS3005d.Closeup4",
+   "at": 702.75,
+   "is": "other"
+  },
+  {
+   "film": "TS3005d.Closeup4",
+   "at": 861.0,
+   "is": "other"
+  },
+  {
+   "film": "TS3005d.Closeup4",
+   "at": 1093.25,
+   "is": "other"
+  },
+  {
+   "film": "TS3005d.Closeup4",
+   "at": 2122.0,
+   "is": "other"
+  },
+  {
+   "film": "TS3006d.Closeup1",
+   "at": 2153.5,
+   "is": "other"
+  },
+  {
+   "film": "TS3006d.Closeup2",
+   "at": 2749.75,
+   "is": "other"
+  },
+  {
+   "film": "TS3007d.Closeup1",
+   "at": 312.25,
+   "is": "other"
+  },
+  {
+   "film": "TS3007d.Closeup1",
+   "at": 1873.5,
+   "is": "yawn"
+  },
+  {
+   "film": "TS3007d.Closeup1",
+   "at": 2066.75,
+   "is": "other"
+  },
+  {
+   "film": "TS3007d.Closeup1",
+   "at": 2575.5,
+   "is": "other"
+  },
+  {
+   "film": "TS3007d.Closeup2",
+   "at": 785.0,
+   "is": "yawn"
+  },
+  {
+   "film": "TS3007d.Closeup2",
+   "at": 1004.0,
+   "is": "other"
+  },
+  {
+   "film": "TS3007d.Closeup3",
+   "at": 2143.0,
+   "is": "other"
+  },
+  {
+   "film": "TS3007d.Closeup4",
+   "at": 123.5,
+   "is": "other"
+  },
+  {
+   "film": "TS3007d.Closeup4",
+   "at": 2422.5,
+   "is": "doubt"
+  },
+  {
+   "film": "TS3007d.Closeup4",
+   "at": 2590.75,
+   "is": "yawn"
+  },
+  {
+   "film": "TS3008d.Closeup1",
+   "at": 1784.25,
+   "is": "yawn"
+  },
+  {
+   "film": "TS3008d.Closeup1",
+   "at": 2075.0,
+   "is": "yawn"
+  },
+  {
+   "film": "TS3008d.Closeup3",
+   "at": 75.25,
+   "is": "other"
+  },
+  {
+   "film": "TS3008d.Closeup3",
+   "at": 883.5,
+   "is": "other"
+  },
+  {
+   "film": "TS3008d.Closeup3",
+   "at": 2114.75,
+   "is": "other"
+  },
+  {
+   "film": "TS3008d.Closeup3",
+   "at": 2143.5,
+   "is": "other"
+  },
+  {
+   "film": "TS3008d.Closeup4",
+   "at": 61.75,
+   "is": "other"
+  },
+  {
+   "film": "TS3008d.Closeup4",
+   "at": 979.25,
+   "is": "doubt"
+  },
+  {
+   "film": "TS3008d.Closeup4",
+   "at": 1845.0,
+   "is": "other"
+  },
+  {
+   "film": "TS3008d.Closeup4",
+   "at": 2184.75,
+   "is": "other"
+  },
+  {
+   "film": "TS3008d.Closeup4",
+   "at": 2354.25,
+   "is": "yawn"
+  },
+  {
+   "film": "TS3008d.Closeup4",
+   "at": 2464.0,
+   "is": "yawn"
+  },
+  {
+   "film": "TS3008d.Closeup4",
+   "at": 2697.25,
+   "is": "yawn"
+  },
+  {
+   "film": "TS3009d.Closeup3",
+   "at": 1706.75,
+   "is": "other"
+  },
+  {
+   "film": "TS3009d.Closeup3",
+   "at": 1935.5,
+   "is": "other"
+  },
+  {
+   "film": "TS3009d.Closeup4",
+   "at": 622.75,
+   "is": "other"
+  },
+  {
+   "film": "TS3010d.Closeup1",
+   "at": 58.5,
+   "is": "other"
+  },
+  {
+   "film": "TS3010d.Closeup1",
+   "at": 64.75,
+   "is": "other"
+  },
+  {
+   "film": "TS3010d.Closeup1",
+   "at": 1859.75,
+   "is": "other"
+  },
+  {
+   "film": "TS3010d.Closeup2",
+   "at": 802.5,
+   "is": "other"
+  },
+  {
+   "film": "TS3010d.Closeup4",
+   "at": 549.5,
+   "is": "other"
+  },
+  {
+   "film": "TS3010d.Closeup4",
+   "at": 918.0,
+   "is": "other"
+  },
+  {
+   "film": "TS3011d.Closeup3",
+   "at": 83.5,
+   "is": "other"
+  },
+  {
+   "film": "TS3012d.Closeup1",
+   "at": 684.25,
+   "is": "other"
+  },
+  {
+   "film": "TS3012d.Closeup3",
+   "at": 349.5,
+   "is": "other"
+  },
+  {
+   "film": "TS3012d.Closeup3",
+   "at": 494.5,
+   "is": "other"
+  },
+  {
+   "film": "TS3012d.Closeup3",
+   "at": 1017.5,
+   "is": "other"
+  },
+  {
+   "film": "TS3012d.Closeup3",
+   "at": 1125.75,
+   "is": "other"
+  },
+  {
+   "film": "TS3012d.Closeup3",
+   "at": 1148.5,
+   "is": "other"
+  },
+  {
+   "film": "TS3012d.Closeup3",
+   "at": 1226.25,
+   "is": "other"
+  },
+  {
+   "film": "TS3012d.Closeup3",
+   "at": 1386.5,
+   "is": "other"
+  },
+  {
+   "film": "TS3012d.Closeup3",
+   "at": 1410.25,
+   "is": "other"
+  },
+  {
+   "film": "TS3012d.Closeup3",
+   "at": 1434.5,
+   "is": "other"
+  },
+  {
+   "film": "TS3012d.Closeup3",
+   "at": 1501.0,
+   "is": "other"
+  },
+  {
+   "film": "TS3012d.Closeup3",
+   "at": 1510.0,
+   "is": "other"
+  },
+  {
+   "film": "TS3012d.Closeup3",
+   "at": 1559.5,
+   "is": "other"
+  },
+  {
+   "film": "TS3012d.Closeup3",
+   "at": 1578.5,
+   "is": "other"
+  },
+  {
+   "film": "TS3012d.Closeup3",
+   "at": 1703.5,
+   "is": "other"
+  },
+  {
+   "film": "TS3012d.Closeup3",
+   "at": 1715.25,
+   "is": "other"
+  },
+  {
+   "film": "TS3012d.Closeup3",
+   "at": 2246.75,
+   "is": "other"
+  }
+ ]
+}

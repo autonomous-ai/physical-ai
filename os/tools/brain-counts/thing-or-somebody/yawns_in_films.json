@@ -1,5 +1,5 @@
 {
- "from": "AMI corpus, CC BY 4.0. `by` ear: marked as a yawn by the corpus itself; eye: seen on strips of every moment of the net. `shows`: yawn, the mouth can be seen; hand, one before it; side, in profile; doubt, eyes rubbed with the mouth open.",
+ "from": "AMI corpus, CC BY 4.0. `by` ear: marked as a yawn by the corpus itself; eye: seen on strips of every moment of the net. `shows`: yawn, the mouth can be seen; hand, one before it; side, in profile; doubt, eyes rubbed with the mouth open. \"eye, later\": found at 12:10 on 1 January, after the rule had run, as every opening of the 18 hours was looked at through a wider net (lips 0.11 apart for three looks, face turned up to 1.5).",
  "marks": [
   {
    "film": "TS3003d.Closeup4",
@@ -126,6 +126,66 @@
    "at": 2422.5,
    "shows": "doubt",
    "by": "eye"
+  },
+  {
+   "film": "TS3004d.Closeup2",
+   "at": 532.5,
+   "shows": "yawn",
+   "by": "eye, later"
+  },
+  {
+   "film": "TS3004d.Closeup3",
+   "at": 1958.5,
+   "shows": "yawn",
+   "by": "eye, later"
+  },
+  {
+   "film": "TS3004d.Closeup3",
+   "at": 2083.0,
+   "shows": "yawn",
+   "by": "eye, later"
+  },
+  {
+   "film": "TS3007d.Closeup2",
+   "at": 787.0,
+   "shows": "yawn",
+   "by": "eye, later"
+  },
+  {
+   "film": "TS3008d.Closeup1",
+   "at": 2075.8,
+   "shows": "yawn",
+   "by": "eye, later"
+  },
+  {
+   "film": "TS3009d.Closeup3",
+   "at": 1973.5,
+   "shows": "hand",
+   "by": "eye, later"
+  },
+  {
+   "film": "TS3005d.Closeup4",
+   "at": 1174.8,
+   "shows": "doubt",
+   "by": "eye, later"
+  },
+  {
+   "film": "TS3007d.Closeup1",
+   "at": 1639.5,
+   "shows": "doubt",
+   "by": "eye, later"
+  },
+  {
+   "film": "TS3007d.Closeup1",
+   "at": 2057.5,
+   "shows": "doubt",
+   "by": "eye, later"
+  },
+  {
+   "film": "TS3008d.Closeup4",
+   "at": 979.8,
+   "shows": "doubt",
+   "by": "eye, later"
   }
  ]
 }

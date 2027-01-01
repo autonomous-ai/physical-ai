@@ -15,8 +15,8 @@ meetings of the AMI corpus (CC BY 4.0), TS3003d to TS3012d and one of ES2014d. T
 - no voice of theirs meanwhile. Here by the corpus's own words, the best a lamp could know; the count without it stands beside
 
 **Bars (the PM's):** 9 of 10 yawns; in an hour of people talking at most one that wasn't. A yawn behind a hand or seen from the side can't be had by points: those are counted apart, and named.
-**Read, 1 January 2027: MISSED.** First half 6 of 8 with 1 wrong in 7.5 hours, the second, unseen, **1 of 6** with 4 in 10.5. The hills are as the rule has them, but people sit further turned, yawn for a second only, speak right behind it or stifle it. Fitted to
-all 18 hours the most is 11 of 14 at 0.9 wrong an hour, and they yawned 0.8 times an hour. So no judge; at most a reason to look.
+**Read, 1 January 2027: MISSED.** Of the yawns with the mouth to be seen 6 of 12 on the first half with 1 wrong in 7.5 hours, and on the second, which the rule hadn't seen, **1 of 7** with 4 in 10.5. (First told as 6 of 8 and 1 of 6: I had passed over five.)
+The hills are as the rule has them, but people sit further turned, yawn for a second only, speak right behind it or stifle it. Fitted to all 18 hours the most is 13 of 19 at 0.8 wrong an hour, and they yawned once an hour. So no judge; as a reason to look see `yawns_asked.py`.
 *It can't show* the lamp's own lens and light, a face as near as at a desk, other people than students of 2005, most of them men; nor a yawn that nobody heard and that this net (`--list`) passes over as well."""
 import argparse, json, pathlib, re, statistics, sys, zipfile  # noqa: E401
 
