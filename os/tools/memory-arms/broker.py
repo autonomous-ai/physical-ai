@@ -7,8 +7,9 @@
     broker.py PORT COUNTS --stand-in answers with made-up facts, to try an arm with no model at all
 
 It listens on this machine alone, and takes the OpenAI chat form on any path that ends in /chat/completions. An arm needs
-no key. BENCH_STREAM=1 hands a stream on as the model writes it, and counts when its first words came. COUNTS gets one JSON object a call: when, how long, the shape of reply asked for, the tokens, how it ended, never a word of it."""
-import json, os, re, sys, threading, time, urllib.error, urllib.request
+no key. BENCH_STREAM=1 hands a stream on as the model writes it, and counts when its first words came.
+BENCH_WHOLE=1 reads the model's stream to its end first and hands it on untouched only if it is whole: else 502, and whoever asks may ask again. COUNTS gets one JSON object a call: when, how long, the shape of reply asked for, the tokens, how it ended, never a word of it."""
+import http.client, json, os, re, sys, threading, time, urllib.error, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT, COUNTS, STAND_IN = int(sys.argv[1]), sys.argv[2], "--stand-in" in sys.argv
@@ -103,6 +104,8 @@ class Door(BaseHTTPRequestHandler):
         begun, streamed = time.time(), asked.pop("stream", False)
         asked.pop("stream_options", None)
         asked |= {"model": MODEL, **WITH}
+        if streamed and not STAND_IN and os.environ.get("BENCH_WHOLE") == "1":
+            return self.whole(asked, begun)
         if streamed and not STAND_IN and os.environ.get("BENCH_STREAM") == "1":
             return self.pass_on(asked, begun)
         status, body = self.stand_in(asked) if STAND_IN else self.relay(asked)
@@ -170,6 +173,39 @@ class Door(BaseHTTPRequestHandler):
         with LOCK, open(COUNTS, "a", encoding="utf-8") as rows:
             rows.write(json.dumps({"at": round(begun, 3), "s": round(time.time() - begun, 3), "first": first, "status": status, "for": self.path.split("/")[1],
                                    "in": used.get("prompt_tokens"), "out": used.get("completion_tokens")}) + "\n")
+
+    def whole(self, asked, begun):
+        """The model's own stream, all of it or nothing: whole is one whose every choice ended with a reason and that said [DONE]. One try."""
+        ask = urllib.request.Request(RELAY + "/chat/completions", json.dumps({**asked, "stream": True, "stream_options": {"include_usage": True}}).encode(),
+                                     {"content-type": "application/json", "authorization": "Bearer " + KEY, "user-agent": "bench/1"})
+        status, body, used, ends, done, broke = 200, b"", {}, {}, False, None
+        try:
+            with urllib.request.urlopen(ask, timeout=WAIT) as answer:
+                for line in answer:
+                    body += line
+                    done = done or line.strip() == b"data: [DONE]"
+                    if line.startswith(b"data: {"):
+                        row = json.loads(line[6:])
+                        used = row.get("usage") or used
+                        for choice in row.get("choices", []):
+                            ends[choice.get("index", 0)] = choice.get("finish_reason") or ends.get(choice.get("index", 0))
+        except urllib.error.HTTPError as error:
+            status, body = error.code, error.read()
+        except (OSError, http.client.HTTPException, ValueError) as error:
+            broke = type(error).__name__
+        if status == 200 and (broke or not done or not ends or not all(ends.values())):
+            status, broke = 502, broke or "ended without a reason"
+            body = json.dumps({"error": {"message": "the answer was not whole: " + broke}}).encode()
+        with LOCK, open(COUNTS, "a", encoding="utf-8") as rows:
+            rows.write(json.dumps({"at": round(begun, 3), "s": round(time.time() - begun, 3), "status": status, "for": self.path.split("/")[1], "in": used.get("prompt_tokens"),
+                                   "out": used.get("completion_tokens"), "ended": list(ends.values()), **({"broke": broke} if broke else {})}) + "\n")
+        if status != 200:
+            return self.reply(status, body)
+        self.send_response(200)
+        self.send_header("content-type", "text/event-stream")
+        self.send_header("content-length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
 
     def as_a_stream(self, answer):
         """The whole answer in one piece, for a client that asked for a stream."""

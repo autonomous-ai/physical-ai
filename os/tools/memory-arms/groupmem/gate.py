@@ -4,13 +4,13 @@
     gate.py PORT BROKER_PORT FROM TO     hours of the day in Viet Nam as 00:45 07:00
 
 Waiting, it sends a byte a minute that means nothing in either form (white space before JSON, a comment line in a stream), so that no client gives up."""
-import http.client, json, os, sys, threading, time
+import http.client, json, os, select, sys, threading, time
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT, BROKER, FROM, TO = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3], sys.argv[4]
 HERE, ONE = os.environ.get("GATE_AT") or os.path.dirname(os.path.abspath(__file__)), threading.Lock()
-LAST_S = 120  # a call may take this long: none begins later than that before the end
+LAST_S = 180  # a call may take this long: none begins later than that before the end
 REST_S = float(os.environ.get("GATE_REST_S", "30"))
 TICK = float(os.environ.get("GATE_TICK_S", "60"))
 
@@ -55,6 +55,8 @@ class Door(BaseHTTPRequestHandler):
                         time.sleep(0.2)
                 line = http.client.HTTPConnection("127.0.0.1", BROKER, timeout=900)
                 line.request("POST", self.path, body, {"content-type": "application/json"})
+                while not select.select([line.sock], [], [], 0.5)[0]:
+                    wait()  # the broker reads the answer to its end first: meanwhile the arm is kept waiting too
                 answer = line.getresponse()
                 if answer.status not in (429, 500, 502, 503, 504, 524) or tries == 40:
                     break

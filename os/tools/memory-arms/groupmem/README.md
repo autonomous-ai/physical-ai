@@ -15,6 +15,9 @@ export BENCH_RELAY_FILE=…                      # the relay's file; neither its
 
 - `gate.py` lets one call at a time through, from 0:45 to 7:00 in Viet Nam, and none while `FOLDER/STOP` is there. An arm that
   waits is kept waiting. A call the server fails on (429, 5xx) is asked again after 30 s, 40 times at the most.
+- Mastra asks for streams. The broker reads each one to its end (`BENCH_WHOLE=1`) and hands on only a whole one; of a broken one Mastra sees nothing and
+  the gate asks again. Before, one broken answer threw a whole part away.
+- `ONLY="Healthcare Manufacturing" ./run.sh mastra FOLDER` takes only these parts, in this order.
 - `ours` and `mastra` can't run at the same time: the second says that the port is taken.
 - `ours` goes on where it stopped. Mastra keeps its notes in the running program: a part that broke off begins anew, once; one that is through isn't
   begun again. So let it wait at the gate by day, and don't stop it.

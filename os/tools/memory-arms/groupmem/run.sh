@@ -23,7 +23,7 @@ prepare)
 ours|mastra)
   [ -d "$F/data/Manufacturing" ] || { echo "run.sh prepare first"; exit 1; }
   : "${BENCH_RELAY_FILE:?the relay\'s file, please}"
-  export BENCH_MODEL=qwen/qwen4-35b-a3b BENCH_MODEL_WITH='{"reasoning_effort":"none"}' BENCH_RELAY_ROUTE=${BENCH_RELAY_ROUTE:-api/v1/ai/v1/qwen/v1} BENCH_WAIT_S=90 BENCH_STREAM=1 BENCH_AT_ONCE=1
+  export BENCH_MODEL=qwen/qwen4-35b-a3b BENCH_MODEL_WITH='{"reasoning_effort":"none"}' BENCH_RELAY_ROUTE=${BENCH_RELAY_ROUTE:-api/v1/ai/v1/qwen/v1} BENCH_WAIT_S=90 BENCH_WHOLE=1 BENCH_AT_ONCE=1
   B=${BROKER_PORT:-18779}; P=${GATE_PORT:-18778}
   for p in $B $P; do lsof -nP -iTCP:$p -sTCP:LISTEN > /dev/null && { echo "port $p is taken: does the other half run? One at a time"; exit 1; }; done
   python3 -B "$A/broker.py" $B "$F/calls.jsonl" ${STAND_IN:+--stand-in} > "$F/broker.log" 2>&1 & one=$!
