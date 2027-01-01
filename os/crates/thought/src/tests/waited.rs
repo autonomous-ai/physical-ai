@@ -443,6 +443,103 @@ async fn a_hand_is_not_over_while_nobody_can_say() {
     assert_eq!(at(40, 20, &again, Fresh::default()).await, 1);
 }
 
+/// What a look at their face noticed, as [`crate::face::Faces`] gives it.
+fn a_face(at_s: u64, words: &str, glance: bool) -> Fresh {
+    let mut fresh = Fresh::default();
+    fresh.noticed(&crate::face::New {
+        words: words.into(),
+        begins: true,
+        glance,
+        only_looks: glance && !words.contains("laughs"),
+        at_us: at_s * 1_000_000,
+    });
+    fresh
+}
+
+/// Four who talk look up at it again and again. The first of it begins a thought; the next ones are counted, and told with the next thought, whatever that begins by. Only once something has happened in
+/// between does a look at it begin one again, and by no clock. A smile does each time.
+#[tokio::test]
+async fn who_looks_at_it_again_begins_no_second_thought() {
+    let (model, mut stream) = waits("the air; again in 600").await;
+    let glance = |at_s: u64| a_face(at_s, "looks at you", true);
+    let bang = || a_bang();
+    for (at_s, what, fresh, thoughts, told) in [
+        (20, "the first", glance(20), 1, "\"looks at you\""),
+        (30, "the second", glance(30), 0, ""),
+        (40, "the third", glance(40), 0, ""),
+        (50, "the fourth", glance(50), 0, ""),
+        (
+            60,
+            "a smile",
+            a_face(60, "smiles at you", false),
+            1,
+            "somebody looked at you 3 times more in 20 s, by a picture each",
+        ),
+        (70, "a look behind it", glance(70), 1, "\"looks at you\""),
+        (80, "one more", glance(80), 0, ""),
+        (
+            90,
+            "a bang",
+            bang(),
+            1,
+            "somebody looked at you once more, by a picture",
+        ),
+        (100, "a look behind that", glance(100), 1, ""),
+        (
+            110,
+            "they laugh as they look",
+            a_face(110, "laughs, looks at you", true),
+            0,
+            "",
+        ),
+    ] {
+        let began = thoughts_in(&mut stream, &model, (at_s, 8), &plain(), false, fresh).await;
+        assert_eq!(began, thoughts, "{at_s}, {what}: {:?}", stream.take_news());
+        if !told.is_empty() {
+            let words = model.asked().pop().unwrap().words;
+            assert!(words.contains(told), "{at_s}, {what}: {words}");
+        }
+    }
+}
+
+/// Somebody works in silence, and nothing else happens. They look at it, and half an hour later once more: that is answered too, as it has looked up by itself in between. A look right behind
+/// another isn't.
+#[tokio::test]
+async fn who_looks_at_it_after_a_long_quiet_is_answered_again() {
+    let (model, mut stream) = waits("the air; again in 5").await;
+    let mut answered = Vec::new();
+    for at_s in (20..2_000).step_by(20) {
+        let fresh = match at_s {
+            20 | 40 | 1_820 | 1_840 => a_face(at_s, "looks at you", true),
+            _ => Fresh::default(),
+        };
+        let _ = thoughts_in(&mut stream, &model, (at_s, 18), &plain(), false, fresh).await;
+        if stream.take_news().contains_key("a glance") {
+            answered.push(at_s);
+        }
+    }
+    assert_eq!(answered, [20, 1_820]);
+}
+
+/// A look at it that comes with something else is lost in neither: both are told.
+#[tokio::test]
+async fn a_look_at_it_beside_something_else_is_told() {
+    let (model, mut stream) = waits("the air; again in 600").await;
+    let mut both = a_face(20, "looks at you", true);
+    both.new = true;
+    both.events = vec!["sudden_sound".into()];
+    both.begins = true;
+    assert_eq!(
+        thoughts_in(&mut stream, &model, (20, 8), &plain(), false, both).await,
+        1
+    );
+    let words = model.asked().pop().unwrap().words;
+    assert!(
+        words.contains("looks at you") && words.contains("sudden_sound"),
+        "{words}"
+    );
+}
+
 /// Of the rest only what the last thought had named, and once; what it left out waits for the next.
 #[tokio::test]
 async fn what_a_thought_waits_for_begins_the_next() {

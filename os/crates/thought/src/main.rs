@@ -1757,16 +1757,17 @@ fn run(args: Args) -> Result<(), String> {
                     let wall_ms = wall_ms.map(|wall_ms| wall_ms.saturating_sub(now.saturating_sub(frame.at_us) / 1_000));
                     if let (Some(_), Some(at_ms)) = (&seen, wall_ms) {
                         beside.sees(frame.at_us, &frame.jpeg, frame.pose, &view.world);
+                        describer.people_are_at(pai_thought::beside::boxes(&view.world, frame.at_us), frame.pose);
                         if describer.show(&frame, now, at_ms) {
-                            beside.is_asked(frame.at_us);
+                            beside.is_asked(describer.asks_of().unwrap_or(frame.at_us));
                         }
                         if let Some((at_us, pose)) = describer.meets_a_place() {
                             fresh.meets(at_us, pose);
                         }
-                        if let Some((ask, pictures, turned)) = describer.newly_asked() {
+                        if let Some((ask, pictures)) = describer.newly_asked() {
                             looks += 1;
                             let differed = describer.differed();
-                            describer.is_recorded(stream.look_asked(looks, &ask, (pictures, turned), &differed, &view, now));
+                            describer.is_recorded(stream.look_asked(looks, &ask, pictures, &differed, &view, now));
                         }
                     }
                     // Its answer is kept nowhere but in the day's record, so it needs no day of its own.
@@ -2129,14 +2130,14 @@ fn run(args: Args) -> Result<(), String> {
                 let cost = describer.take_cost();
                 if cost.asked + cost.written + cost.same + cost.failed + cost.unasked > 0 {
                     eprintln!(
-                        "pai-thought: descriptions in the last minute: {} asked, {} written, {} \
-                         the same, {} failed, {} as somebody turned to it, {} once more beside a still picture, {} of a place it kept no picture of, {} with no word of how it stood, the longest \
+                        "pai-thought: descriptions in the last minute: {} asked, {} pictures that had waited went along with them, {} written, {} \
+                         the same, {} failed, {} once more beside a still picture, {} of a place it kept no picture of, {} with no word of how it stood, the longest \
                          {} ms, {} not asked as nothing else was there",
                         cost.asked,
+                        cost.along,
                         cost.written,
                         cost.same,
                         cost.failed,
-                        cost.turned,
                         cost.once_more,
                         cost.new_place,
                         cost.unplaced,
