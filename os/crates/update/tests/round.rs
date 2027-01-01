@@ -97,6 +97,8 @@ mod self_cuts;
 mod self_recovery;
 #[path = "round/self_retry.rs"]
 mod self_retry;
+#[path = "round/there_and_back.rs"]
+mod there_and_back;
 #[path = "round/writer_refresh.rs"]
 mod writer_refresh;
 

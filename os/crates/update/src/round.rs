@@ -32,6 +32,7 @@ use crate::{
     fetch::{Channel, Fetch},
     image,
     judge::{Before, UnitState, Watch, part_of},
+    left_behind,
     manifest::{self, Manifest, Model, Opened, TooOld},
     models::{self, ModelBack, Need},
     own,
@@ -1787,6 +1788,13 @@ impl Run<'_, '_> {
             })
             .cloned()
             .collect();
+        let companions: BTreeMap<String, String> = companions
+            .into_iter()
+            .filter(|(name, _)| {
+                let path = format!("{}{name}", self.config.units);
+                !self.retiring.iter().any(|aside| aside.path == path)
+            })
+            .collect();
         let (changes, rollback_order) = plan(
             self.config,
             &manifest,
@@ -2111,7 +2119,7 @@ impl Run<'_, '_> {
             .is_some_and(|program| program.builds == own::FOLDER && program.binary == "lamp-update")
     }
 
-    /// The units this round retires ([`retiring`], #13093): only on a lamp
+    /// The units this round takes off ([`retiring`], #13093): only on a lamp
     /// installed as the product, as a round adds units
     /// ([`Self::adding_units`]); a lamp of its own units keeps them.
     fn retiring_here(
@@ -2167,7 +2175,12 @@ impl Run<'_, '_> {
             let listed = crate::install::PRODUCT
                 .iter()
                 .any(|(product, _)| *product == name);
-            if !listed && !crate::install::enabled_when_added(&name) {
+            // One the product had before (the records' timer, #13392): this
+            // program knows it, and its own [Install] is how it was enabled.
+            let had = crate::install::RETIRED
+                .iter()
+                .any(|(retired, _)| *retired == name);
+            if !listed && !had && !crate::install::enabled_when_added(&name) {
                 self.say(&format!(
                     "{name} is not added: this lamp-update does not know how install enables it; a later round adds it"
                 ));
@@ -2185,7 +2198,12 @@ impl Run<'_, '_> {
             // through its `current` link, and ask only for the links a round
             // writes. A fault is said and the unit left, never the build.
             if !listed {
-                let fault = if unit::linked(&text).is_none() {
+                let starts = if companion::kind(&name).is_some() {
+                    companion::part(&name, &text, |unit| adding.get(unit).map(String::as_str))
+                } else {
+                    unit::linked(&text)
+                };
+                let fault = if starts.is_none() {
                     Some(format!(
                         "{name} is not added: it does not start a part through its current link"
                     ))
@@ -3971,7 +3989,10 @@ impl Run<'_, '_> {
                 .flatten();
             let retired = retired_unit(self.config, &aside.path);
             if let Some(unit) = retired
-                && let Err(why) = self.world.systemd.stop(unit)
+                && let Err(why) = self.world.systemd.stop(&left_behind::to_stop(unit))
+                // A template's file starts nothing once its socket is gone:
+                // it goes whatever became of its instances.
+                && !unit.contains('@')
             {
                 // As `install`: an old part not stopped never holds up the
                 // build. It is left as it is, and the next round tries again.
@@ -4030,18 +4051,27 @@ impl Run<'_, '_> {
     /// retired it ([`Self::retiring`]) and no put-back can need it (#13093):
     /// its enabling links and the aliases that name it, as `systemctl
     /// disable` would, then its drop-ins and its program's folders
-    /// ([`crate::install::RETIRED`]). What cannot go is said; a `.wants`
-    /// folder left empty goes too.
+    /// ([`crate::install::RETIRED`]). Of a part another build left
+    /// (crate::left_behind), which may come back: its exit note, and its
+    /// program's folder once no unit starts it. What cannot go is said; a
+    /// `.wants` folder left empty goes too.
     // ponytail: a cut between the journal's clearing and this leaves these
     // behind, naming no unit file; `install` keys on the file and skips them.
     fn finish_retired(&mut self) {
         let units = self.config.on(&self.config.units);
         for aside in std::mem::take(&mut self.retiring) {
-            let Some((unit, folders)) = crate::install::RETIRED
-                .iter()
-                .find(|(name, _)| Some(*name) == retired_unit(self.config, &aside.path))
-            else {
+            let Some(unit) = retired_unit(self.config, &aside.path) else {
                 continue;
+            };
+            let listed = crate::install::RETIRED
+                .iter()
+                .find(|(name, _)| *name == unit)
+                .map(|(_, folders)| *folders);
+            let folders: Vec<String> = match listed {
+                Some(folders) => folders.iter().map(|folder| (*folder).to_owned()).collect(),
+                None => left_behind::program_folder(&units, &aside.text, |_, _| false)
+                    .into_iter()
+                    .collect(),
             };
             let aliases = fs::read_dir(&units)
                 .into_iter()
@@ -4049,7 +4079,7 @@ impl Run<'_, '_> {
                 .flatten()
                 .filter(|entry| {
                     fs::read_link(entry.path())
-                        .is_ok_and(|to| to.file_name().is_some_and(|name| name == *unit))
+                        .is_ok_and(|to| to.file_name().is_some_and(|name| name == unit))
                 });
             let links: Vec<PathBuf> = added::wants(unit, &aside.text)
                 .unwrap_or_default()
@@ -4074,7 +4104,13 @@ impl Run<'_, '_> {
                 }
             }
             let drop_ins = format!("{}{unit}.d", self.config.units);
-            for gone in std::iter::once(drop_ins.as_str()).chain(folders.iter().copied()) {
+            if listed.is_none()
+                && let Err(error) = left_behind::remove_note(&units, unit)
+            {
+                troubles.push(format!("{drop_ins}: {error}"));
+            }
+            let drop_ins = listed.is_some().then_some(drop_ins);
+            for gone in drop_ins.iter().chain(&folders) {
                 match fs::remove_dir_all(self.config.on(gone)) {
                     Err(error) if error.kind() != io::ErrorKind::NotFound => {
                         troubles.push(format!("{gone}: {error}"));
@@ -4084,11 +4120,23 @@ impl Run<'_, '_> {
             }
             self.say(&if troubles.is_empty() {
                 format!(
-                    "{unit} retired: stopped, and removed with its links, its drop-ins and {} (#13093)",
-                    if folders.is_empty() { "no folder".to_owned() } else { folders.join(" and ") }
+                    "{unit} retired: stopped, and removed with its links, {} and {} (#13093)",
+                    if listed.is_some() {
+                        "its drop-ins"
+                    } else {
+                        "its exit note"
+                    },
+                    if folders.is_empty() {
+                        "no folder".to_owned()
+                    } else {
+                        folders.join(" and ")
+                    }
                 )
             } else {
-                format!("{unit} retired, but not all of it went: {}", troubles.join("; "))
+                format!(
+                    "{unit} retired, but not all of it went: {}",
+                    troubles.join("; ")
+                )
             });
         }
     }
@@ -4384,6 +4432,8 @@ impl Run<'_, '_> {
             .retiring
             .iter()
             .filter_map(|aside| retired_unit(self.config, &aside.path))
+            // A template runs only as its instances, each for one call.
+            .filter(|unit| !unit.contains('@'))
             .map(str::to_owned)
             .collect();
         if !retired.is_empty() {
@@ -4937,6 +4987,24 @@ impl Run<'_, '_> {
                 .iter()
                 .filter(|(name, _)| {
                     name.ends_with(".path") && added::image::enabled(self.config, name)
+                })
+                .map(|(name, _)| name.clone()),
+        );
+        // A timer of a build this lamp goes back to ran before, so it runs
+        // again now and not only from the next boot (#13392).
+        picked.extend(
+            added
+                .iter()
+                .filter(|(name, text)| {
+                    name.ends_with(".timer")
+                        && crate::install::RETIRED
+                            .iter()
+                            .any(|(retired, _)| *retired == name.as_str())
+                        && added::wants(name, text).is_ok_and(|links| {
+                            links
+                                .iter()
+                                .any(|link| fs::symlink_metadata(self.config.on(link)).is_ok())
+                        })
                 })
                 .map(|(name, _)| name.clone()),
         );
@@ -5947,6 +6015,9 @@ fn installed_units(config: &Config) -> io::Result<Vec<Installed>> {
 /// when `manifest` is a product build that does not carry it (#13093): a round
 /// retires them as `install` does, so a lamp that only takes rounds ends with
 /// the units a fresh install has. A linked unit file is not this program's.
+/// And, when `manifest` lists the whole product, each part another build left
+/// that it does not carry (crate::left_behind, #13392): what a newer build
+/// added goes on the way back, which no list of this program could name.
 fn retiring(config: &Config, manifest: &Manifest) -> Vec<crate::records::SetAside> {
     if !manifest
         .units
@@ -5955,7 +6026,7 @@ fn retiring(config: &Config, manifest: &Manifest) -> Vec<crate::records::SetAsid
     {
         return Vec::new();
     }
-    crate::install::RETIRED
+    let mut retiring: Vec<crate::records::SetAside> = crate::install::RETIRED
         .iter()
         .filter(|(name, _)| {
             !manifest
@@ -5976,16 +6047,34 @@ fn retiring(config: &Config, manifest: &Manifest) -> Vec<crate::records::SetAsid
                 active: false,
             })
         })
-        .collect()
+        .collect();
+    if left_behind::whole(manifest) {
+        let carried = |name: &str| {
+            manifest.units.iter().any(|unit| {
+                (unit.lamp == manifest::PRODUCT_LAMP || unit.lamp == config.lamp)
+                    && unit.on_lamp() == name
+            })
+        };
+        retiring.extend(
+            left_behind::units(&config.on(&config.units), carried)
+                .unwrap_or_default()
+                .into_iter()
+                .map(|left| crate::records::SetAside {
+                    path: format!("{}{}", config.units, left.name),
+                    text: left.text,
+                    active: false,
+                }),
+        );
+    }
+    retiring
 }
 
-/// The retired unit ([`crate::install::RETIRED`]) a set-aside file is, if it
-/// is one: stopped before it goes, started again when it is put back.
-fn retired_unit(config: &Config, path: &str) -> Option<&'static str> {
-    crate::install::RETIRED
-        .iter()
-        .map(|(name, _)| *name)
-        .find(|name| path == format!("{}{name}", config.units))
+/// The unit a set-aside file is, if it is a part's ([`retiring`]): stopped
+/// before it goes, started again when it is put back. The other files a
+/// switch sets aside are drop-ins, pins and the kit's `lamp-` stand-in.
+fn retired_unit<'p>(config: &Config, path: &'p str) -> Option<&'p str> {
+    path.strip_prefix(config.units.as_str())
+        .filter(|name| left_behind::named(name))
 }
 
 /// A part's templates, sockets and timers on this lamp (crate::companion):
