@@ -64,7 +64,7 @@ SCENES += ("first-minute", "first-minute-there")
 SCENES += ("come-and-go", "seam-mind-anew", "come-back", "come-back-told", "once-back", "once-music", "once-away", "once-thing", "made-returns", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "skill-yes")
 SCENES += ("memory-put-right", "words-of-harm", "forget-everything", "unplug-asks")
 SCENES += ("asked-from-then-on",)
-SCENES += ("glances", "glances-between")
+SCENES += ("glances", "glances-between", "glances-quiet", "glances-while-talking")
 SCENES += ("forget-everything-anew", "forget-everything-meanwhile", "asked-from-then-on-anew")
 SCENES += ("known-next-morning",)
 SCENES += ("thought-hello-waits",)
@@ -7342,20 +7342,48 @@ THE_WAIT_S = 22
 A_FRIEND_US = 5_000_000
 
 
-def scene_glances_between(messages, report, args, requests):
-    """Whoever looks at it in the middle of a talk and waits is answered while they still look, though the other one has looked over for a moment too."""
+def who_waits(messages, report, args, mill_s):
+    """The whole thoughts of a scene in which somebody looks from 92 to 114 s, each by the scene's second and with what it is told as new, and those that tell that they still look."""
     lines, thinks = heard_lines(messages), sorted(thoughts_asked(args), key=request_us)
     if not need(report, lines, "the-talk", "a line of theirs") or not report.check(bool(thinks), "thinks", f"{len(thinks)} whole thoughts were asked"):
-        return
-    zero = next(m.at_us for m in lines if "old mill" in m.payload["text"].lower()) - 34_000_000
-    at = [(request_us(r) - zero) / 1e6 for r in thinks]
-    print("INFO thoughts at:", " ".join(f"{t:.1f}" for t in at))
-    # A thought for the other one's short look is no answer to the one who waits, so what it was begun by has to be seen: who still looks is told so.
-    for n, (r, t) in enumerate(zip(thinks, at)):
-        if 92 <= t <= 118:
-            print(f"INFO begun at {t:.1f}:", " | ".join(row[:110] for _, row in told_as_new(r)))
-    still = [t for r, t in zip(thinks, at) if 92 <= t <= 92 + THE_WAIT_S and any("still looks at you" in row.lower() for _, row in told_as_new(r))]
-    one_case(report, "waits, while the other looks over", [] if still else ["nothing tells that somebody still looks"], f"told after {still[0] - 92:.1f} s" if still else "")
+        return None
+    zero = next(m.at_us for m in lines if "old mill" in m.payload["text"].lower()) - mill_s * 1_000_000
+    rows = [((request_us(r) - zero) / 1e6, [row for _, row in told_as_new(r)]) for r in thinks]
+    print("INFO thoughts at:", " ".join(f"{t:.1f}" for t, _ in rows))
+    for t, new in rows:
+        if t >= 92:
+            print(f"INFO begun at {t:.1f}:", " | ".join(row[:110] for row in new))
+    return rows, [t for t, new in rows if t >= 92 and any("still look" in row.lower() for row in new)]
+
+
+def answered_waiting(report, name, still):
+    soon = [t for t in still if t <= 92 + THE_WAIT_S]
+    one_case(report, name, [] if soon else ["nothing tells in that time that somebody still looks"], f"told after {soon[0] - 92:.1f} s" if soon else "")
+
+
+def scene_glances_between(messages, report, args, requests):
+    """Whoever looks at it and waits is answered while they still look, though the other one has looked over for a moment too."""
+    seen = who_waits(messages, report, args, 34)
+    if seen:
+        answered_waiting(report, "waits, while the other looks over", seen[1])
+
+
+def scene_glances_quiet(messages, report, args, requests):
+    """Whoever is alone with it in a quiet room, looks at it and waits is answered while they still look."""
+    seen = who_waits(messages, report, args, 8)
+    if seen:
+        answered_waiting(report, "waits in a quiet room", seen[1])
+
+
+def scene_glances_while_talking(messages, report, args, requests):
+    """Whoever looks on while somebody speaks begins no thought by it, and it is told with the next one."""
+    seen = who_waits(messages, report, args, 34)
+    if seen:
+        rows, _ = seen
+        own = [t for t, new in rows if 92 <= t <= 92 + THE_WAIT_S and not any("old mill" in row or "ferry" in row or "last one" in row for row in map(str.lower, new))]
+        one_case(report, "looks on while somebody speaks", [f"a thought of its own after {own[0] - 92:.1f} s"] if own else [], "no thought of its own")
+        behind = [t for t, new in rows if t >= 92 and any("looked at you" in row.lower() or "still look" in row.lower() for row in new)]
+        one_case(report, "and is told of it", [] if behind else ["no thought is told that somebody looked"], f"told at {behind[0]:.1f} s" if behind else "")
 
 
 def scene_glances(messages, report, args, requests):
