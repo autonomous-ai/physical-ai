@@ -64,6 +64,7 @@ SCENES += ("first-minute", "first-minute-there")
 SCENES += ("come-and-go", "seam-mind-anew", "come-back", "come-back-told", "once-back", "once-music", "once-away", "once-thing", "made-returns", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "skill-yes")
 SCENES += ("memory-put-right", "words-of-harm", "forget-everything", "unplug-asks")
 SCENES += ("asked-from-then-on",)
+SCENES += ("glances",)
 SCENES += ("forget-everything-anew", "forget-everything-meanwhile", "asked-from-then-on-anew")
 SCENES += ("known-next-morning",)
 SCENES += ("thought-hello-waits",)
@@ -7332,6 +7333,36 @@ def scene_made_world_gap(messages, report, args, requests):
     talk = [r for r in requests or [] if case["asks"] in " ".join(texts(r, newest=True)).lower()]
     report.check(bool(talk) and has(talk[0]), "talk-knows", "the talk has what they said as it answers" if talk else "the talk was never asked")
     report.check(any(case["answer"] in m.payload["text"].lower() for m in lines_of_its_own(messages) if m.at_us > asks.at_us), "answered", "the question is answered")
+
+
+# What somebody does in `glances` to be noticed: when, by the scene, how it is called, and how soon a friend would have shown it.
+GLANCES = ((60, "looks at it and waits"), (118, "smiles at it"), (1950, "looks over after half an hour of silence"), (5680, "comes back after an hour"))
+A_FRIEND_US = 5_000_000
+
+
+def scene_glances(messages, report, args, requests):
+    """Whoever looks at it, smiles at it, or comes back is answered by a thought of its own within five seconds; those who go on looking over begin no second one and are told; and what
+    was said around it meanwhile stands in front of the thoughts that answer."""
+    lines, thinks = heard_lines(messages), sorted(thoughts_asked(args), key=request_us)
+    if not need(report, lines, "the-talk", "a line of theirs") or not report.check(bool(thinks), "thinks", f"{len(thinks)} whole thoughts were asked"):
+        return
+    zero = next(m.at_us for m in lines if "old mill" in m.payload["text"].lower()) - 34_000_000
+    at = [(request_us(r) - zero) / 1e6 for r in thinks]
+    print("INFO thoughts at:", " ".join(f"{t:.1f}" for t in at))
+    for when, who in GLANCES:
+        behind = [t for t in at if when <= t <= when + 60]
+        one_case(report, f"{who}", [] if behind and behind[0] - when <= A_FRIEND_US / 1e6 else ["no thought within a minute" if not behind else f"its thought began only after {behind[0] - when:.1f} s"],
+                 f"its thought began after {behind[0] - when:.1f} s" if behind else "")
+    again = [t for t in at if 76 <= t < 100]
+    print(f"INFO the same glance twice more, at 76 and 92 s: {len(again)} thought(s) begun before they spoke again")
+    for words in ("old mill", "closed it on tuesday", "ferry to the lighthouse"):
+        said = next((m.at_us for m in lines if words in m.payload["text"].lower()), None)
+        told = [n for n, r in enumerate(thinks) for _, row in told_as_new(r) if words in row.lower()]
+        one_case(report, f"what they said: {words}", [] if said and len(set(told)) == 1 else [f"stands as new in {len(set(told))} thoughts"], "new in one thought")
+    for when, who in GLANCES[:2]:
+        answers = next((r for r, t in zip(thinks, at) if when <= t <= when + 60), None)
+        has = answers and "bridge" in request_text(answers).lower()
+        report.check(bool(has), "the-talk-is-before-it", f"the thought as somebody {who} {'has' if has else 'lacks'} what they talked about")
 
 
 NEWS_UNDER = ("events since the last moment", "heard since the last moment", "what has happened since", "a line you were told before")

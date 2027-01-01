@@ -418,6 +418,9 @@ SCENES = {
     # The skills of its cases, beside those every lamp has, as if their owner had put them on.
     # One program killed and not started again: what a home still has without it. The number says which (made-scene.py, ONE_GONE).
     # The world gone for a while between what they say and a question about it (made-scene.py, WORLD_GONE).
+    # Whoever looks at it, smiles at it or comes back is answered, also after half an hour of silence.
+    "glances": dict(file="glances.scene", at="10:00", speed=1, record=True,
+                    run=LOOP + ("--thought-script", os.path.join(SCENE_FILES, "glances.thought.json"))),
     # Its worst moments to end, by the number, and none of what it had taken in is lost.
     "made-world-anew": dict(made="world-anew", at="10:00", speed=1, record=True, run=(*LOOP, "--lamp-speaks")),
     "made-world-gap": dict(made="world-gap", at="10:00", speed=1, run=LOOP),
@@ -652,7 +655,7 @@ SCENES = {
                                run=("--brain", "--thought-script", THOUGHT_TALK, "--mind-script", THOUGHT_REPLY_OVER)),
 }
 # The scenes of the stream: their checks read its scripted model's requests too.
-STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "door-", "first-", "seam-", "repeat-", "mind-", "come-", "once-", "made-forgets")) or name in ("night-rest", "sleep-wakes", "skill-light-out", "made-world-gap", "made-world-anew", "made-returns", "made-airs", "made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night", "asked-from-then-on", "asked-from-then-on-anew", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "known-next-morning", "skill-yes", "forget-everything", "forget-everything-anew", "forget-everything-meanwhile", "unplug-asks"))
+STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "door-", "first-", "seam-", "repeat-", "mind-", "come-", "once-", "made-forgets")) or name in ("night-rest", "sleep-wakes", "skill-light-out", "made-world-gap", "made-world-anew", "glances", "made-returns", "made-airs", "made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night", "asked-from-then-on", "asked-from-then-on-anew", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "known-next-morning", "skill-yes", "forget-everything", "forget-everything-anew", "forget-everything-meanwhile", "unplug-asks"))
 # A Unix socket's name holds 103 bytes on a Mac, its folder's with it. The longest a lamp makes is where `pai-act` takes
 # the answer of its longest-named service. Past that a part can't ask, and may say little of it: "do the work yourself"
 # ended `unavailable` (26 Dec), and `pai-thought` got no picture and said "0 given" (24 Dec).
