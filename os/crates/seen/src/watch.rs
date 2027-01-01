@@ -47,6 +47,40 @@ pub const WORLD_LAST_US: u64 = WorldState::LASTS.as_micros() as u64;
 pub struct Numbers {
     #[serde(default)]
     people: Vec<Numbered>,
+    #[serde(default)]
+    signals: Desk,
+}
+
+/// And of the desk since when somebody has sat there, and when somebody stood up and left: the world has both from the eyes' `room/activity` and `room/stood_up`.
+#[derive(Clone, Copy, Debug, Default, serde::Deserialize)]
+struct Desk {
+    #[serde(default)]
+    desk: Option<Sits>,
+    #[serde(default)]
+    stood_up: Option<Stood>,
+}
+
+#[derive(Clone, Copy, Debug, serde::Deserialize)]
+struct Sits {
+    #[serde(default)]
+    sitting_since_us: Option<u64>,
+}
+
+#[derive(Clone, Copy, Debug, serde::Deserialize)]
+struct Stood {
+    at_us: u64,
+}
+
+impl Numbers {
+    /// Since when they have sat at the desk, a short look away forgiven; absent while nobody sits.
+    pub fn sitting_since_us(&self) -> Option<u64> {
+        self.signals.desk?.sitting_since_us
+    }
+
+    /// When somebody stood up and left, for as long as the world tells it.
+    pub fn stood_up_us(&self) -> Option<u64> {
+        Some(self.signals.stood_up?.at_us)
+    }
 }
 
 #[derive(Clone, Debug, serde::Deserialize)]
@@ -287,6 +321,32 @@ mod tests {
     use pai_msgs::{ClockStamp, Face, SeenBy};
 
     const S: u64 = 1_000_000;
+
+    /// The world's own words for the desk, as `pai-world` writes them, are what this program reads there.
+    #[test]
+    fn the_desk_stands_in_the_world_too() {
+        let desk = pai_msgs::AtDesk {
+            sitting_since_us: Some(7 * S),
+            ..serde_json::from_value(serde_json::json!({"state": "at_desk", "since_us": 7 * S}))
+                .unwrap()
+        };
+        let stood = pai_msgs::StoodUp {
+            sitting_s: 90,
+            side: None,
+        };
+        let stood = pai_msgs::SaidAt {
+            at_us: 9 * S,
+            it: stood,
+        };
+        let world = serde_json::json!({"signals": {"desk": desk, "stood_up": stood}});
+        let says: Numbers = serde_json::from_value(world).unwrap();
+        assert_eq!(
+            (says.sitting_since_us(), says.stood_up_us()),
+            (Some(7 * S), Some(9 * S))
+        );
+        let none: Numbers = serde_json::from_value(serde_json::json!({"signals": {}})).unwrap();
+        assert_eq!((none.sitting_since_us(), none.stood_up_us()), (None, None));
+    }
 
     fn senses(open: bool) -> GateSenses {
         GateSenses {

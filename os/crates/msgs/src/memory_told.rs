@@ -51,6 +51,9 @@ pub struct WeekDay {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MemoryWeek {
     pub days: Vec<WeekDay>,
+    /// With none of those days: the newest page from before them, however long ago (contract 0.609), as behind a holiday.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub earlier: Option<WeekDay>,
     /// The newest forget's mark, as [`crate::MemoryPages`] has it: this was said after that forget
     /// and is without what went. A reader that kept something made from an earlier one lets it go
     /// when this differs, so a forget it was busy or down for reaches it too.
@@ -224,8 +227,13 @@ impl MemoryWeek {
 
     pub fn check(&self) -> Result<(), Invalid> {
         run_ok(&self.forgot)?;
-        for day in &self.days {
+        for day in self.days.iter().chain(&self.earlier) {
             day_ok(&day.day)?;
+        }
+        if (self.earlier.as_ref())
+            .is_some_and(|day| !self.days.is_empty() || day.text.len() > WEEK_BYTES)
+        {
+            return invalid("earlier: one page, where the week has none".into());
         }
         if self.days.len() > WEEK_DAYS || !self.days.is_sorted_by(|a, b| a.day < b.day) {
             return invalid(format!("days: at most {WEEK_DAYS}, oldest first"));
@@ -392,6 +400,7 @@ mod tests {
     #[test]
     fn a_week_is_whole_days_oldest_first() {
         let week = |days: &[&str]| MemoryWeek {
+            earlier: None,
             days: days
                 .iter()
                 .map(|day| WeekDay {

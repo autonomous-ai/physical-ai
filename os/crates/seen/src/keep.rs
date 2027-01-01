@@ -61,7 +61,7 @@
 //!   gap in ms and the centres' distance against the width; on a wipe for
 //!   another face, what failed (the gap, the place, or the faces in view).
 //!   Passing ids are the eyes', gone with the face, never a name.
-//! - **The next sitting** ([`Seat`]) counts from `room/activity`'s arrival,
+//! - **The next sitting** ([`Seat`]) counts from the arrival the world has,
 //!   as ever, but never from before the last time the chair emptied: 120 s
 //!   closed ([`Why::Expired`]), or a held sitting ended on another face
 //!   ([`crate::hold::End::OtherFace`]). `room/activity`'s `sitting_s` is
@@ -576,13 +576,13 @@ pub fn chair_emptied(sitting: Step, held_other_face: bool) -> bool {
 /// readings.
 #[derive(Clone, Copy, Debug)]
 pub struct Begin {
-    /// `room/activity`'s arrival (a gap under two minutes forgiven), or now.
+    /// The arrival the world has from the eyes (a gap under two minutes forgiven), or now.
     pub arrived_us: u64,
     /// `PAI_SEEN_MORE_DOINGS` on.
     pub more: bool,
     /// `PAI_SEEN_BREAK_IS_STANDING` on.
     pub break_is_standing: bool,
-    /// When the last `room/stood_up` came.
+    /// When the world last told of a standing up (the eyes' `room/stood_up`).
     pub stood_up_us: Option<u64>,
 }
 
@@ -741,6 +741,12 @@ impl Seat {
             } else {
                 begun
             });
+        }
+        // Tiredness, desk work and celebrating only while the opt-in is on: otherwise what was
+        // seen is forgotten, of a sitting set aside too.
+        if !now.inputs.opted_in {
+            let aside = self.aside.iter_mut().map(|(.., sitting)| sitting);
+            (self.sitting.iter_mut().chain(aside)).for_each(Sitting::forget_more);
         }
         plan
     }

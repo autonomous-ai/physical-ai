@@ -5,14 +5,17 @@ use crate::World;
 use crate::contract::{BodyPosture, FocusSeen, GateHold, HearingTurn, LineSeen, MindDecision};
 use pai_bus::{Message, Notice, Subscriber, monotonic_us};
 use pai_msgs::{
-    AccountState, ActProgress, ActRequest, ActTurn, AirState, Bodies, BodyGesture, BodyMotors,
-    BodyNow, CallOpen, CallVerdict, ConsentState, ControlGesture, ControlsState, ExpressionState,
-    EyesLight, Faces, FacesAged, GateSenses, GateStop, Hand, HeadPet, Health, HearingLine,
-    HumanDoing, HumanDoingMore, HumanDoingNow, HumanFamiliar, HumanGesture, HumanPosture, Light,
-    LightShow, LightSign, MemoryForgot, MemoryForgotOne, MindState, NameHeard, RoomActivity,
-    RoomPresence, SaidLine, ScheduleDue, ScheduleNext, SetupMeeting, SetupZone, SoundClasses,
-    SpeakerPlayed, StoodUp, StopHeard, SuddenSound, TalkState, TaskSignIn, TaskStatus,
-    TasksProgress, TouchEnded, TouchEvent, TouchState, VoiceMute, VoiceNow, VoiceState,
+    AccountState, ActHolds, ActNow, ActProgress, ActRequest, ActTurn, AirState, Bodies,
+    BodyGesture, BodyLease, BodyMotors, BodyNow, CallOpen, CallVerdict, ConsentState,
+    ControlGesture, ControlsState, Energy, ExpressionState, EyesLight, Faces, FacesAged,
+    GateMaySay, GateSenses, GateStop, Hand, HeadPet, Health, HearingLine, HearingWord, HumanDoing,
+    HumanDoingMore, HumanDoingNow, HumanFamiliar, HumanGesture, HumanPosture, JointState, Light,
+    LightShow, LightSign, LookAt, LookFound, MemoryForgot, MemoryForgotOne, MemoryPages, MindState,
+    Missed, NameHeard, Online, Pause, RoomActivity, RoomPresence, SaidLine, ScheduleDue,
+    ScheduleNext, SetupCharacter, SetupLanguage, SetupMeeting, SetupPlace, SetupVoice, SetupZone,
+    SkillsChanged, SoundClasses, SpeakerPlayed, SpeakerVolume, StoodUp, StopHeard, SuddenSound,
+    TalkState, TaskSignIn, TaskStatus, TasksProgress, TouchEnded, TouchEvent, TouchState,
+    VoiceCare, VoiceMute, VoiceNow, VoiceSaying, VoiceState, body_command,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -93,6 +96,29 @@ pub enum Input {
     Turns,
     /// Brain v3: `mind/decision`, the cause of the reply to a line.
     Decision,
+    /// Memory's mark of its newest forget, on `memory/pages`.
+    ForgetMark,
+    /// What a look of the lamp's own found.
+    Found,
+    Volume,
+    /// Whether the skills are there to say how they stand: `remembered` asks them.
+    Skills,
+    /// What was said while this program was gone.
+    Missed,
+    /// The twelve of `signals.now` (contract 0.590).
+    Online,
+    Paused,
+    ActNow,
+    TasksHold,
+    Lease,
+    MaySay,
+    Care,
+    Saying,
+    Word,
+    HeadSent,
+    Joints,
+    /// Where one looked, for the room.
+    LookedAt,
     /// Brain v3: `expression/state`, for what the lamp feels.
     Mood,
     /// Brain v3: `robot/health`.
@@ -114,6 +140,13 @@ pub enum Input {
     HowTheySit,
     /// `setup/zone`: the time zone a person gave the lamp.
     Zone,
+    /// `setup/character`, `character/energy`, `setup/language`, `setup/voice` and `setup/place`: who the lamp is and where
+    /// it lives, for `world/me` alone.
+    Character,
+    Energy,
+    Language,
+    Voice,
+    Place,
     /// `setup/meeting`: what a new lamp has met.
     Meeting,
     /// Progress through microphone input, with no audio or words.
@@ -159,8 +192,13 @@ pub enum Input {
     LightState,
 }
 
+/// What the work of the lamp has (`ActHolds::topic`).
+const TASKS_HOLD: &str = "act/holds/tasks";
+/// Who sends the head to what the lamp attends to. The bridge writes the same topic, for a computer's aims.
+const TURNS_THE_HEAD: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-attention.service", "pai")];
+
 impl Input {
-    pub const ALL: [Input; 67] = [
+    pub const ALL: [Input; 89] = [
         Input::Faces,
         Input::Bodies,
         Input::Familiar,
@@ -196,10 +234,28 @@ impl Input {
         Input::CallOpen,
         Input::Forgot,
         Input::ForgotOne,
+        Input::ForgetMark,
         // An act's turn before its pieces' ends: with both waiting, a look reads one after the other.
         Input::Turns,
         Input::Progress,
         Input::Decision,
+        // Behind the forgets: one that it doesn't know of is let go.
+        Input::Found,
+        Input::Volume,
+        Input::Skills,
+        Input::Missed,
+        Input::Online,
+        Input::Paused,
+        Input::ActNow,
+        Input::TasksHold,
+        Input::Lease,
+        Input::MaySay,
+        Input::Care,
+        Input::Saying,
+        Input::Word,
+        Input::HeadSent,
+        Input::Joints,
+        Input::LookedAt,
         Input::Mood,
         Input::Health,
         Input::GateHold,
@@ -210,6 +266,11 @@ impl Input {
         Input::DoingMore,
         Input::HowTheySit,
         Input::Zone,
+        Input::Character,
+        Input::Energy,
+        Input::Language,
+        Input::Voice,
+        Input::Place,
         Input::Meeting,
         Input::HearingHeard,
         Input::UpdateStatus,
@@ -251,6 +312,17 @@ impl Input {
             Input::Stop if cfg!(target_os = "linux") => Some(GateStop::WRITERS),
             Input::Played if cfg!(target_os = "linux") => Some(SpeakerPlayed::WRITERS),
             Input::Camera if cfg!(target_os = "linux") => Some(GateSenses::WRITERS),
+            Input::ForgetMark if cfg!(target_os = "linux") => Some(MemoryPages::WRITERS),
+            Input::Skills if cfg!(target_os = "linux") => Some(SkillsChanged::WRITERS),
+            Input::Found if cfg!(target_os = "linux") => Some(LookFound::WRITERS),
+            Input::Missed if cfg!(target_os = "linux") => Some(Missed::WRITERS),
+            Input::ActNow if cfg!(target_os = "linux") => Some(ActNow::WRITERS),
+            Input::Lease if cfg!(target_os = "linux") => Some(BodyLease::WRITERS),
+            Input::MaySay if cfg!(target_os = "linux") => Some(GateMaySay::WRITERS),
+            Input::Care if cfg!(target_os = "linux") => Some(VoiceCare::WRITERS),
+            Input::Word if cfg!(target_os = "linux") => Some(HearingWord::WRITERS),
+            Input::HeadSent if cfg!(target_os = "linux") => Some(TURNS_THE_HEAD),
+            Input::LookedAt if cfg!(target_os = "linux") => Some(LookAt::WRITERS),
             Input::Mind if cfg!(target_os = "linux") => Some(MindState::WRITERS),
             Input::Talk if cfg!(target_os = "linux") => Some(TalkState::WRITERS),
             Input::Senses if cfg!(target_os = "linux") => Some(GateSenses::WRITERS),
@@ -273,6 +345,23 @@ impl Input {
             Input::HearingLine => return (HearingLine::TOPIC, None),
             Input::Turns => (ActTurn::TOPIC, ActTurn::TYPE),
             Input::Progress => (ActProgress::TOPIC, ActProgress::TYPE),
+            Input::ForgetMark => (MemoryPages::TOPIC, MemoryPages::TYPE),
+            Input::Found => (LookFound::TOPIC, LookFound::TYPE),
+            Input::Volume => (SpeakerVolume::TOPIC, SpeakerVolume::TYPE),
+            Input::Skills => (SkillsChanged::TOPIC, SkillsChanged::TYPE),
+            Input::Missed => (Missed::TOPIC, Missed::TYPE),
+            Input::Online => (Online::TOPIC, Online::TYPE),
+            Input::Paused => (Pause::TOPIC, Pause::TYPE),
+            Input::ActNow => (ActNow::TOPIC, ActNow::TYPE),
+            Input::Lease => (BodyLease::TOPIC, BodyLease::TYPE),
+            Input::MaySay => (GateMaySay::TOPIC, GateMaySay::TYPE),
+            Input::Care => (VoiceCare::TOPIC, VoiceCare::TYPE),
+            Input::Saying => (VoiceSaying::TOPIC, VoiceSaying::TYPE),
+            Input::Word => (HearingWord::TOPIC, HearingWord::TYPE),
+            Input::Joints => (JointState::TOPIC, JointState::TYPE),
+            Input::TasksHold => (TASKS_HOLD, ActHolds::TYPE),
+            Input::HeadSent => (body_command::GAZE_TOPIC, body_command::GAZE_TYPE),
+            Input::LookedAt => (LookAt::TOPIC, LookAt::TYPE),
             Input::Decision => return (MindDecision::TOPIC, None),
             Input::Focus => return (FocusSeen::TOPIC, None),
             Input::GateHold => return (GateHold::TOPIC, None),
@@ -287,6 +376,11 @@ impl Input {
             Input::DoingMore => (HumanDoingMore::TOPIC, HumanDoingMore::TYPE),
             Input::HowTheySit => (HumanPosture::TOPIC, HumanPosture::TYPE),
             Input::Zone => (SetupZone::TOPIC, SetupZone::TYPE),
+            Input::Character => (SetupCharacter::TOPIC, SetupCharacter::TYPE),
+            Input::Energy => (Energy::TOPIC, Energy::TYPE),
+            Input::Language => (SetupLanguage::TOPIC, SetupLanguage::TYPE),
+            Input::Voice => (SetupVoice::TOPIC, SetupVoice::TYPE),
+            Input::Place => (SetupPlace::TOPIC, SetupPlace::TYPE),
             Input::Meeting => (SetupMeeting::TOPIC, SetupMeeting::TYPE),
             Input::HearingHeard => (pai_msgs::HearingHeard::TOPIC, pai_msgs::HearingHeard::TYPE),
             Input::UpdateStatus => (pai_msgs::UpdateStatus::TOPIC, pai_msgs::UpdateStatus::TYPE),
@@ -388,7 +482,7 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
     // So is the mute, which the gate says each second by the host's clock, on
     // a scene's desk too.
     let at = match input {
-        Input::Gesture | Input::Hand | Input::Motors | Input::Mute => clock.now_us,
+        Input::Gesture | Input::Hand | Input::Motors | Input::Mute | Input::Joints => clock.now_us,
         _ => message.header.at_us,
     };
     // The first state of a voice begun again: the one before it is gone,
@@ -436,9 +530,10 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
         Input::NameHeard => message.parse::<NameHeard>().map(|v| {
             world.signals.name(&v, at);
         }),
-        Input::VoiceState => message
-            .parse::<VoiceState>()
-            .map(|v| world.voice_state(&v, at)),
+        Input::VoiceState => message.parse::<VoiceState>().map(|v| {
+            world.steps.voice(&v, at, &message.header.boot);
+            world.voice_state(&v, at);
+        }),
         Input::Line => message.parse::<SaidLine>().map(|v| world.line(&v, at)),
         Input::Played => message.parse::<SpeakerPlayed>().map(|v| {
             if v.check().is_ok() {
@@ -449,7 +544,10 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
             world.signals.mute(&v, at);
             world.mute(&v, at);
         }),
-        Input::Tasks => message.parse::<TaskStatus>().map(|v| world.tasks(&v)),
+        Input::Tasks => message.parse::<TaskStatus>().map(|v| {
+            world.tasks(&v);
+            world.now_said.agents(v);
+        }),
         Input::Due => message
             .parse::<ScheduleDue>()
             .map(|v| world.signals.due(&v, at)),
@@ -490,6 +588,7 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
         Input::BodyNow => message.parse::<BodyNow>().map(|v| {
             if v.check().is_ok() {
                 world.signals.body_now(&v, at);
+                world.now_said.body(v, at);
             }
         }),
         Input::Desk => message.parse::<RoomActivity>().map(|v| {
@@ -517,19 +616,23 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
             let age_ms = clock.now_unix_ms.saturating_sub(message.header.at_unix_ms);
             if let Some(sent) = clock.now_us.checked_sub(age_ms.saturating_mul(1_000)) {
                 world.air(&v, sent);
+                world.now_said.air(v, sent);
             }
         }),
         // The body alone says where a hand is, as pai-controls reads it
         // (`touch_runtime::pushed_now`): anyone else's is passed over.
-        Input::Hand | Input::Motors if message.header.source != BODY => {
+        Input::Hand | Input::Motors | Input::Joints if message.header.source != BODY => {
             counts.unreadable += 1;
             return;
         }
         Input::Hand => message.parse::<Hand>().map(|v| world.hand(&v, at)),
         Input::Motors => message.parse::<BodyMotors>().map(|v| world.motors(v, at)),
-        Input::Mind => message
-            .parse::<MindState>()
-            .map(|v| world.signals.mind(v, at)),
+        Input::Mind => message.parse::<MindState>().map(|v| {
+            if let Some(near) = v.near.filter(|_| v.check().is_ok()) {
+                world.looked_near(&near, at);
+            }
+            world.signals.mind(v, at);
+        }),
         Input::Talk => message
             .parse::<TalkState>()
             .map(|v| world.signals.talk(v, at)),
@@ -549,12 +652,16 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
         // Said by `pai-hear`.
         Input::HearingTurn => message.parse::<HearingTurn>().map(|v| {
             world.hearing_boot(&message.header.boot);
+            if v.check().is_ok() {
+                world.steps.turn(&v, at, &message.header.boot);
+            }
             world.hearing_turn(&v, at);
         }),
         Input::HearingLine => message.parse::<LineSeen>().and_then(|mut seen| {
             let mut line = message.parse::<HearingLine>();
             let whole = line.as_mut().ok().filter(|line| line.check().is_ok());
             if let Some(line) = whole {
+                world.steps.line(line, at, &message.header.boot);
                 world.seen_said(line, at);
                 seen.faced = line.faced;
                 world.hearing_line(&seen, at);
@@ -582,6 +689,8 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
             .parse::<MemoryForgotOne>()
             .map(|_| world.forget(clock.now_us, message.header.at_us)),
         Input::Mood => message.parse::<ExpressionState>().map(|v| {
+            // As the ring and the ears take it: not with Expression switched off.
+            world.now_said.asleep(v.asleep.map(|_| v.says_asleep()), at);
             if let Some(mood) = v.mood {
                 world.mood(mood, at);
             }
@@ -597,15 +706,22 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
         Input::LightShow => message.parse::<LightShow>().map(|v| {
             if v.check().is_ok() {
                 world.light_show(&v, at, clock.now_us, clock.now_unix_ms);
+                world.now_said.most_light_asked(v.more_at_ms, at);
             }
         }),
-        Input::LightDrawn => message.parse::<Light>().map(|v| world.light_drawn(v, at)),
+        Input::LightDrawn => message.parse::<Light>().map(|v| {
+            world.now_said.light_drawn(v.clone(), at);
+            world.light_drawn(v, at);
+        }),
         Input::LightSign => message.parse::<LightSign>().map(|v| {
             if v.check().is_ok() {
                 world.light_sign(v, at);
             }
         }),
-        Input::LightState => message.parse::<Light>().map(|v| world.light_kept(v, at)),
+        Input::LightState => message.parse::<Light>().map(|v| {
+            world.now_said.light_kept(v.clone(), at);
+            world.light_kept(v, at);
+        }),
         Input::Focus => message.parse::<FocusSeen>().map(|v| world.focus(&v, at)),
         Input::DoingNow => message
             .parse::<HumanDoingNow>()
@@ -625,15 +741,32 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
         }),
         Input::Zone => message.parse::<SetupZone>().map(|v| {
             if v.check().is_ok() {
+                world.me.said(|me| me.zone = Some(v.clone()));
                 world.zone(v);
             }
         }),
+        Input::Character => message
+            .parse::<SetupCharacter>()
+            .map(|v| world.me.said(|me| me.character = Some(v))),
+        Input::Energy => message
+            .parse::<Energy>()
+            .map(|v| world.me.said(|me| me.energy = Some(v))),
+        Input::Language => message
+            .parse::<SetupLanguage>()
+            .map(|v| world.me.said(|me| me.language = Some(v))),
+        Input::Voice => message
+            .parse::<SetupVoice>()
+            .map(|v| world.me.said(|me| me.voice = Some(v))),
+        Input::Place => message
+            .parse::<SetupPlace>()
+            .map(|v| world.me.said(|me| me.place = Some(v))),
         Input::HearingHeard => {
             if message.publisher_restarted || message.expired {
                 world.hearing_stopped();
             }
             message.parse::<pai_msgs::HearingHeard>().map(|v| {
                 if !message.expired && v.check().is_ok() {
+                    world.steps.heard(&v, at, &message.header.boot);
                     world.heard_through(v.until_us, clock.now_us);
                 }
             })
@@ -653,12 +786,14 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
         }
         Input::Meeting => message.parse::<SetupMeeting>().map(|v| {
             if v.check().is_ok() {
+                world.now_said.meeting(v);
                 world.meeting(v);
             }
         }),
         Input::Work => message.parse::<TasksProgress>().map(|v| {
             if v.check().is_ok() {
                 world.work(v);
+                world.work_by(&message.header.boot);
             }
         }),
         Input::SignIn => message.parse::<TaskSignIn>().map(|v| {
@@ -699,16 +834,115 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
                 return;
             }
         },
+        Input::Volume => (message.parse()).map(|v| world.now_said.volume(v)),
+        Input::Skills => message.parse::<SkillsChanged>().map(|_| ()),
+        Input::Online => (message.parse()).map(|v| world.now_said.online(v, at)),
+        Input::Paused => (message.parse()).map(|v| world.now_said.paused(v)),
+        Input::ActNow => (message.parse()).map(|v| world.now_said.acts(v, at)),
+        Input::TasksHold => (message.parse()).map(|v| world.now_said.tasks_hold(v)),
+        Input::Lease => (message.parse()).map(|v| world.now_said.lease(v, at)),
+        Input::MaySay => (message.parse()).map(|v| world.now_said.may_say(v, at)),
+        Input::Care => (message.parse()).map(|v| world.now_said.care(v)),
+        Input::Saying => (message.parse()).map(|v| world.now_said.saying(v)),
+        Input::Word => (message.parse()).map(|v| world.now_said.word(v, at)),
+        // Of where the head goes only what it is for: the rest is the body's.
+        Input::HeadSent => message.json().map(|aim| {
+            let look = aim["thing"]["look"].as_u64();
+            let look = look.and_then(|look| u32::try_from(look).ok());
+            world.now_said.head_sent(at, look);
+        }),
+        Input::Joints => (message.parse()).map(|v| world.now_said.joints(&v, at)),
+        Input::ForgetMark => message.parse::<MemoryPages>().map(|v| {
+            if v.check().is_ok() {
+                world.forgot_mark(&v.forgot, at, message.header.at_us);
+            }
+        }),
+        Input::Found => message.parse::<LookFound>().map(|v| {
+            if v.check().is_ok() {
+                world.found(v);
+            }
+        }),
+        Input::Missed => message.parse::<Missed>().and_then(|missed| {
+            if missed.check().is_ok() {
+                self::missed(world, missed, at)?;
+            }
+            Ok(())
+        }),
+        Input::LookedAt => message.parse::<LookAt>().map(|v| {
+            if v.check().is_ok() {
+                let ago_ms = clock.now_us.saturating_sub(v.at_us) / 1_000;
+                world.looked(&v, clock.now_unix_ms.saturating_sub(ago_ms));
+            }
+        }),
         Input::Decision => message.parse::<MindDecision>().map(|v| {
             if v.check().is_ok() {
-                world.decision(&v);
+                world.decision(&v, at);
             }
         }),
     };
     match read {
-        Ok(()) => counts.received += 1,
+        Ok(()) => {
+            world.said_on(input.topic_and_type().0, at);
+            counts.received += 1;
+        }
         Err(_) => counts.unreadable += 1,
     }
+}
+
+/// What was said while this program was gone, taken as if it had come then. What stands in the list already is passed over: it may have been read by the
+/// one before this, and taken over from it.
+fn missed(world: &mut World, missed: Missed, told_us: u64) -> std::io::Result<()> {
+    let (at, body) = (missed.at_us, missed.body);
+    let named = |field: &str| body[field].as_str().map(str::to_owned);
+    match missed.topic.as_str() {
+        HearingLine::TOPIC => {
+            let mut seen: LineSeen = serde_json::from_value(body.clone())?;
+            let mut line: HearingLine = serde_json::from_value(body)?;
+            // Its better words come under the same name: only what says nothing else is known.
+            if line.check().is_ok() && !world.tells_line(&line) {
+                // Whoever goes by the steps takes it from there: a question that ended in the gap is judged and answered.
+                if let Some(boot) = &missed.boot {
+                    world.steps.line_missed(&line, at, boot, told_us);
+                }
+                world.seen_said(&mut line, at);
+                seen.faced = line.faced;
+                world.hearing_line(&seen, at);
+                world.line_over(&line, at);
+            }
+        }
+        SaidLine::TOPIC => {
+            let kind = pai_msgs::WorldEventKind::Said;
+            if !named("ask").is_some_and(|ask| world.tells(kind, &ask)) {
+                world.line(&serde_json::from_value(body)?, at);
+            }
+        }
+        LookFound::TOPIC => {
+            let found: LookFound = serde_json::from_value(body)?;
+            if found.check().is_ok() && !world.tells_find(&found) {
+                world.found(found);
+            }
+        }
+        CallVerdict::TOPIC => {
+            let verdict: CallVerdict = serde_json::from_value(body)?;
+            if verdict.check().is_ok() {
+                world.verdict(&verdict, at);
+            }
+        }
+        MindDecision::TOPIC => {
+            let decision: MindDecision = serde_json::from_value(body)?;
+            if decision.check().is_ok() {
+                world.decision(&decision, at);
+            }
+        }
+        _ => {
+            let kind = pai_msgs::WorldEventKind::Outcome;
+            let act: ActProgress = serde_json::from_value(body)?;
+            if act.check().is_ok() && !world.tells(kind, &act.id) {
+                world.act_goes(&act);
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The gate's word on the senses, taken only while it lasts: one read later is of a slide that may have
@@ -730,16 +964,25 @@ fn senses(world: &mut World, message: &Message, clock: Clock, counts: &mut Count
 /// without them; the rest are events, or run out by their own age.
 pub fn gone(world: &mut World, input: Input, now_us: u64) {
     match input {
-        Input::VoiceState => world.voice_gone(now_us),
+        Input::VoiceState => {
+            world.steps.voice_gone();
+            world.voice_gone(now_us);
+        }
         Input::Camera => {
             world.signals.camera_gone();
             world.hearing_stopped();
         }
-        Input::HearingHeard => world.hearing_stopped(),
+        Input::HearingHeard => {
+            world.steps.hearing_gone();
+            world.hearing_stopped();
+        }
         Input::UpdateStatus => world.update_phase(None),
         Input::HearingTurn => world.hearing_gone(),
         Input::Verdict | Input::Talk => world.mind_gone(),
         Input::Work => world.tasks_gone(),
+        // One under way that nobody goes on with is none.
+        Input::SignIn => world.sign_in_gone(),
+        Input::Gesture => world.body_gone(now_us),
         _ => {}
     }
 }
@@ -801,8 +1044,11 @@ pub fn look_on(
         // Gone now, by the bus's latest word on the source: a gone and a
         // back noticed together are a source that began again, whose new
         // messages were just taken.
-        let gone_now = subscriber
-            .notices()
+        let notices = subscriber.notices();
+        let (topic, _) = input.topic_and_type();
+        let promises = subscriber.declaration().map(|it| it.period().is_some());
+        world.now_said.the_bus_says(topic, promises, &notices);
+        let gone_now = notices
             .into_iter()
             .rev()
             .find(|notice| matches!(notice, Notice::SourceGone | Notice::SourceBack))

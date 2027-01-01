@@ -9,7 +9,7 @@
 //! with `{"ahead": LINE}` gives what was kept for that line, privately, as
 //! any recall: to pai-mind and pai-thought alone.
 //!
-//! - **A line opens** on `hearing/line`, a line id not seen before.
+//! - **A line opens** in `world/state` (`signals.steps.lines`, which has each step of `hearing/line` in order), a line id not seen before.
 //! - **Who says it:** only a person the line is placed on: `hearing/line`'s
 //!   `who`, which the voice gives only for the one seen saying it (the
 //!   contract). That slot must be the one person in view and known in the
@@ -38,7 +38,7 @@
 //! - **Kept** until the next line opens or [`KEPT_FOR_US`] pass; a forget
 //!   drops it at once.
 use pai_bus::{Bus, Declaration, Kind, Publisher, Subscriber};
-use pai_msgs::{HearingLine, PersonSlot};
+use pai_msgs::{HearingLine, PersonSlot, WorldState, WorldSteps};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::io::{self, BufRead, BufReader, Write};
@@ -348,7 +348,7 @@ impl Kept {
     }
 }
 
-/// Lines opening, and placed, from `hearing/line`.
+/// Lines opening, and placed.
 #[derive(Debug, Default)]
 pub struct Lines {
     last: Option<String>,
@@ -356,7 +356,7 @@ pub struct Lines {
 }
 
 impl Lines {
-    /// What `hearing/line` changes, if anything: a line id not seen before
+    /// What a line's next step changes, if anything: a line id not seen before
     /// opens it, with the slot it is placed on if any; a later message of
     /// the same line that places it, takes its placement back or moves it to
     /// another slot gives the slot it has now (or none). What a second reading makes of a line
@@ -369,6 +369,51 @@ impl Lines {
         self.last = Some(heard.line.clone());
         self.who = heard.who;
         Some((heard.line.clone(), heard.who))
+    }
+}
+
+/// Of all that `world/state` says, the lines alone.
+#[derive(Deserialize)]
+struct View {
+    signals: Option<Signals>,
+}
+
+#[derive(Deserialize)]
+struct Signals {
+    #[serde(default)]
+    steps: WorldSteps,
+}
+
+/// The lines out of `world/state` (`signals.steps.lines`), which has each step of them in order.
+struct FromWorld {
+    world: Subscriber,
+    /// The newest step taken. What was said before this began is nobody's opening.
+    taken: u64,
+    began_us: u64,
+}
+
+impl FromWorld {
+    fn on(bus: &Bus, began_us: u64) -> io::Result<Self> {
+        Ok(Self {
+            world: bus.subscribe_typed(WorldState::TOPIC, NAME, WorldState::TYPE)?,
+            taken: 0,
+            began_us,
+        })
+    }
+
+    /// What was told of since the last look, the oldest first.
+    fn since(&mut self) -> Vec<HearingLine> {
+        let mut new = Vec::new();
+        while let Ok(Some(message)) = self.world.recv(Duration::ZERO) {
+            let signals = message.parse::<View>().ok().and_then(|view| view.signals);
+            for step in signals.into_iter().flat_map(|signals| signals.steps.lines) {
+                if step.n > self.taken && step.at_us > self.began_us {
+                    new.push(step.it);
+                }
+                self.taken = self.taken.max(step.n);
+            }
+        }
+        new
     }
 }
 
@@ -406,7 +451,7 @@ pub fn recall(socket: &Path, who: &str) -> io::Result<Value> {
     serde_json::from_str(&answer).map_err(io::Error::from)
 }
 
-/// Starts the watcher: it reads `hearing/line` on the bus at `root`,
+/// Starts the watcher: it reads `world/state` on the bus at `root`,
 /// recalls on `socket` when a line is placed on a person the eyes know,
 /// keeps the answer in `kept`, asks the eyes again while it is kept and says
 /// `memory/ahead`, on `clock`, until `stop`.
@@ -420,7 +465,7 @@ pub fn watch(
     let bus = clock.bus(root)?;
     let world = bus.clone();
     let eyes = root.to_owned();
-    let heard = bus.subscribe_typed(HearingLine::TOPIC, NAME, HearingLine::TYPE)?;
+    let by_world = FromWorld::on(&bus, clock.now_us())?;
     let mut out = bus.publisher_declared(TOPIC, &MemoryAhead::declaration(), NAME)?;
     if matches!(clock, Clock::Scene(_)) {
         // Its stamps are that clock's, so a reader on it judges them by it.
@@ -447,7 +492,7 @@ pub fn watch(
                 None => line,
             };
             run(
-                heard,
+                by_world,
                 out,
                 &socket,
                 &kept,
@@ -470,7 +515,7 @@ struct Ask<'a> {
 }
 
 fn run(
-    mut heard: Subscriber,
+    mut by_world: FromWorld,
     mut out: Publisher,
     socket: &Path,
     kept: &Shared,
@@ -483,11 +528,9 @@ fn run(
     while !stop.load(Ordering::Relaxed) {
         let mut opened = None;
         let mut any = false;
-        while let Ok(Some(message)) = heard.recv(Duration::ZERO) {
+        for line in by_world.since() {
             any = true;
-            if let Ok(newest) = message.parse::<HearingLine>()
-                && let Some(change) = lines.heard(&(ask.seen)(newest))
-            {
+            if let Some(change) = lines.heard(&(ask.seen)(line)) {
                 opened = Some(change);
             }
         }
