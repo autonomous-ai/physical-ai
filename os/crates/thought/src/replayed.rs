@@ -1465,6 +1465,8 @@ fn finds(what: &str, now_us: u64, since_us: u64) -> pai_thought::describe::New {
         what: what.to_owned(),
         first: !who && (words.trim().is_empty() || pai_thought::describe::is_new(words)),
         thing: !who,
+        // The list doesn't say it, and nothing that begins a thought hangs on it alone.
+        stood: false,
         who,
         at_us: now_us,
         within_us: since_us,
