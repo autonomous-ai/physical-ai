@@ -821,7 +821,7 @@ What the lamp hears, sees and feels: microphones, sounds, its name, touch, butto
 | [`mic2/over_voice`](#topic-mic2-over_voice) | `pai_msgs/Audio` | event | at least every 20 ms | not seen on the lamp read | Microphone 2 at the same moment as `mic2/audio`, block for block, cleaned so that a person who speaks while the lamp does is kept. |
 | [`name/heard`](#topic-name-heard) | `pai_msgs/NameHeard` | event | as it happens | none in 4 s | Something like the lamp's name was heard in what its microphone hears (contract 0.342): `hearing`, which one it is, `score`, how sure `pai-name` is, from 0 to 1, how many milliseconds before this w… |
 | [`stop/heard`](#topic-stop-heard) | `pai_msgs/StopHeard` | event | as it happens | off on a product lamp | A stop word heard in what the microphone hears, by `pai-stop` alone (`WRITERS`): `score` when it reached the bar, 0 to 1, `ago_ms`, how long before this was sent, `word_us` (0.338), when that was o… |
-| [`stop/looked`](#topic-stop-looked) | `pai_msgs/StopLooked` | event | as it happens | not seen on the lamp read | What the stop model makes of a hint over the lamp's own voice, looked at twice (0.551), by `pai-stop` alone (`WRITERS`), once for each score of 0.3 and more: `word_us`, when the hint came, on the s… |
+| [`stop/looked`](#topic-stop-looked) | `pai_msgs/StopLooked` | event | as it happens | not seen on the lamp read | What the stop model makes of a word it told over the lamp's own voice, looked at twice (0.551, 0.620), by `pai-stop` alone (`WRITERS`), once for each such `stop/heard`: `word_us`, that `stop/heard`… |
 | [`stop/settled`](#topic-stop-settled) | `pai_msgs/StopSettled` | latest | at least every 1 s; each good for 3 s | not seen on the lamp read | Up to which stop word `pai-mind`, its one writer (`WRITERS`), knows what each was (0.338): `until_us`, a `StopHeard.word_us`; 0 before any. |
 
 <a id="topic-air-state"></a>
@@ -1716,17 +1716,17 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/StopLooked` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-What the stop model makes of a hint over the lamp's own voice, looked at twice (0.551), by `pai-stop` alone (`WRITERS`), once for each score of 0.3 and more: `word_us`, when the hint came, on the sound's own clock; `heard`, how sure the model is of a word in the second before it, in `mic2/over_voice`; `alone`, the same without what the speaker was given; each 0 to 1. `sure()` is both together. `stop/heard` of the same word comes with it or up to a second later, or never. What the sound tells, no verdict: "stopped" sounds nearly the same. In the record alone for now, read by nobody
+What the stop model makes of a word it told over the lamp's own voice, looked at twice (0.551, 0.620), by `pai-stop` alone (`WRITERS`), once for each such `stop/heard`: `word_us`, that `stop/heard`'s; `heard`, how sure the model is of a word in the second before the block it was told in, in `mic2/over_voice`; `alone`, the same without what the speaker was given; each 0 to 1. `sure()` is both together. It comes a part of a second after its `stop/heard`. What the sound tells, no verdict: "stopped" sounds nearly the same. In the record alone for now, read by nobody
 
-- **Published by:** `pai-stop`: each hint of a stop word over the lamp's own voice, looked at again without that voice (0.551, stop-word.md)
+- **Published by:** `pai-stop`: each stop word told over the lamp's own voice, looked at again without that voice (0.551, 0.620, stop-word.md)
 - **Listened to by:** nobody yet: it is for the record
 
 Fields of `StopLooked` (`crates/msgs/src/sound_pair.rs`):
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
-| `word_us` | integer | µs | When the hint came, on the clock of the sound: the end of the block in which the score first reached `StopLooked::HINT`. |
-| `heard` | number | 0 to 1 | How sure the model is of a stop word in the second before it, from 0 to 1, in the sound as it was heard. |
+| `word_us` | integer | µs | The `word_us` of the `stop/heard` it is of. |
+| `heard` | number | 0 to 1 | How sure the model is of a stop word in the second before the block it was told in, from 0 to 1, in the sound as it was heard. |
 | `alone` | number | 0 to 1 | The same, from 0 to 1, in the same sound without what the speaker was given. |
 
 Example values (made up from the type, not from a lamp):

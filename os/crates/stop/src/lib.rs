@@ -4,7 +4,7 @@
 //! - [`Once`]: when a run of scores is one word.
 //! - [`speech`]: whether someone speaks as it is heard.
 //! - [`own`]: whether the word is one the lamp is saying itself.
-//! - [`again`]: over its own voice, a second look at each hint, without that voice ([`behind`]).
+//! - [`again`]: over its own voice, a second look at each word told, without that voice ([`behind`]).
 //!
 //! It keeps the last four seconds of sound in memory while it listens, writes none, and never prints or passes on a word of
 //! the lamp's.

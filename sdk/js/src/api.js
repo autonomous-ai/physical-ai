@@ -320,7 +320,7 @@ export const topics = Object.freeze({
   speaker1_play: new Topic("speaker1/play"),
   /** A stop word heard in what the microphone hears, by `pai-stop` alone (`WRITERS`): `score` when it reached the bar, 0 to 1, `ago_ms`, how long before this was sent, `word_us` (0.338), when that was o… */
   stop_heard: new Topic("stop/heard"),
-  /** What the stop model makes of a hint over the lamp's own voice, looked at twice (0.551), by `pai-stop` alone (`WRITERS`), once for each score of 0.3 and more: `word_us`, when the hint came, on the s… */
+  /** What the stop model makes of a word it told over the lamp's own voice, looked at twice (0.551, 0.620), by `pai-stop` alone (`WRITERS`), once for each such `stop/heard`: `word_us`, that `stop/heard`… */
   stop_looked: new Topic("stop/looked"),
   /** The lamp's own engines' health and readiness and the engine choice (#10724 step 1, tasks.md): `default`, the lamp's default agent as last read (absent until one is read), and for each engine with a… */
   tasks_engines: new Topic("tasks/engines"),

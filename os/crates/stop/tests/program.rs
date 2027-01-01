@@ -41,6 +41,11 @@ fn without_the_front_end_it_says_why_and_fails() {
     assert_eq!(ended.code(), Some(2));
 }
 
+/// Where the program run as `name` writes its log.
+fn log_of(name: &str) -> PathBuf {
+    PathBuf::from(format!("/tmp/pstop-{}-{name}.log", std::process::id()))
+}
+
 /// Plays the clip after 1 s of silence, 20 ms at a time as the voice does,
 /// while the lamp says `lamp` (its sound beginning with the silence) and its
 /// body, when `moving` tells of it, moves or is still. `placed` is where the voice says a sentence of it lies. The hearings, and how long after the clip's first sample each came.
@@ -68,7 +73,9 @@ fn played_as(
     } else {
         clip
     };
-    let mut sound = vec![0u8; 32_000];
+    // A look is of four seconds: the test of one has five of silence before.
+    let lead = if name.starts_with("look") { 5 } else { 1 };
+    let mut sound = vec![0u8; 32_000 * lead];
     sound.extend(&clip);
     sound.extend(vec![0u8; 32_000]);
     let root = PathBuf::from(format!("/tmp/pstop-{}-{name}", std::process::id()));
@@ -91,7 +98,7 @@ fn played_as(
             .args(["--models", &models, "--bus-root", root.to_str().unwrap()])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
+            .stderr(std::fs::File::create(log_of(name)).unwrap())
             .spawn()
             .unwrap(),
     );
@@ -225,7 +232,7 @@ fn played_as(
     let _ = std::fs::remove_dir_all(&root);
     let heard = heard
         .into_iter()
-        .map(|(stop, at)| (stop, at.saturating_sub(Duration::from_secs(1))))
+        .map(|(stop, at)| (stop, at.saturating_sub(Duration::from_secs(lead as u64))))
         .collect();
     (heard, asked)
 }
@@ -287,4 +294,35 @@ fn a_persons_stop_is_heard_once_and_the_lamps_own_is_not() {
     assert_eq!(asked.len(), usize::from(with_call));
     let (unsaid, _) = played("unsaid", "", None, None);
     assert_eq!(unsaid.len(), 1, "it listens when no one tells of the body");
+}
+
+/// Over the lamp's own voice the sound is looked at again once for each word told on `stop/heard`, when it is told, and the
+/// look is that word's own (`word_us`). No `pai-sound` runs here, so the log says of each look that it didn't get its sound.
+#[test]
+#[ignore = "needs the front-end models and a clip: PAI_STOP_MODELS and PAI_STOP_SOUND"]
+fn the_second_look_is_of_the_word_that_was_told() {
+    let story = "The little boat went slowly down the river to the old mill.";
+    let looks = |name: &str| -> Vec<u64> {
+        let log = std::fs::read_to_string(log_of(name)).unwrap();
+        let _ = std::fs::remove_file(log_of(name));
+        log.lines()
+            .filter_map(|line| line.split("not looked at again: word_us=").nth(1))
+            .map(|rest| rest.split(' ').next().unwrap().parse().unwrap())
+            .collect()
+    };
+    // The lamp's own word, sounding just when the clip does, is told to nobody, and not looked at either.
+    let own = "The little boat waited, and the river went on.";
+    let now = VoiceSentence {
+        request: 1,
+        at: 0,
+        characters: 46,
+        from_ms: 4_500,
+        to_ms: Some(7_500),
+    };
+    let (heard, _) = played("look-own", own, Some(false), Some(now));
+    assert!(heard.is_empty(), "{heard:?}");
+    assert_eq!(looks("look-own"), Vec::<u64>::new());
+    let (heard, _) = played("look", story, Some(false), None);
+    assert_eq!(heard.len(), 1);
+    assert_eq!(looks("look"), vec![heard[0].0.word_us]);
 }

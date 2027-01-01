@@ -55,15 +55,14 @@ pub fn both(attached: &[u8]) -> Option<(Vec<i16>, Vec<i16>)> {
     Some((samples(heard), samples(played)))
 }
 
-/// `stop/looked`: what `pai-stop`'s model makes of a hint of a stop word over the lamp's own voice, a part of a second later. Said
-/// once for each hint, the ones that reached no bar too, so `stop/heard` may have come before it or never. It is what the sound
-/// tells, no verdict: a word like it, as "stopped" or "shop", sounds nearly the same.
+/// `stop/looked`: what `pai-stop`'s model makes of a stop word it told on `stop/heard` over the lamp's own voice, looked at again,
+/// a part of a second later. Said once for each such word. It is what the sound tells, no verdict: a word like it, as "stopped"
+/// or "shop", sounds nearly the same.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct StopLooked {
-    /// When the hint came, on the clock of the sound: the end of the block in which the score first reached
-    /// [`StopLooked::HINT`]. The `word_us` of a `stop/heard` of the same word is this or a little later.
+    /// The `word_us` of the `stop/heard` it is of.
     pub word_us: u64,
-    /// How sure the model is of a stop word in the second before it, from 0 to 1, in the sound as it was heard.
+    /// How sure the model is of a stop word in the second before the block it was told in, from 0 to 1, in the sound as it was heard.
     pub heard: f32,
     /// The same, from 0 to 1, in the same sound without what the speaker was given.
     pub alone: f32,
@@ -74,8 +73,6 @@ impl StopLooked {
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "stop/looked";
     pub const WRITERS: &[Writer] = &[Writer::new("pai-stop.service", "pai")];
-    /// From this score on, over its own voice, a hint is looked at again.
-    pub const HINT: f32 = 0.3;
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
@@ -97,7 +94,7 @@ impl StopLooked {
             }
         }
         if self.word_us == 0 {
-            return invalid("a hint came at some time".into());
+            return invalid("a word came at some time".into());
         }
         Ok(())
     }

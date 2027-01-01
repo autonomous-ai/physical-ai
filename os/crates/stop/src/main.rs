@@ -5,7 +5,7 @@
 use pai_bus::{Bus, Notice, Subscriber, monotonic_us};
 use pai_msgs::{
     ActNow, Acting, Audio, BodyLease, BodyNow, BodyPosture, Diagnostic, Level, MicrophoneSound,
-    SkillEvent, StopHeard, StopLooked, Voice as VoiceIs, VoiceState,
+    SkillEvent, StopHeard, Voice as VoiceIs, VoiceState,
 };
 use pai_name::{
     follows::{Follows, Source},
@@ -17,7 +17,7 @@ use pai_name::{
 use pai_stop::{
     Bar, LEAST, LEAST_OVER_A_MOVE, LEAST_OVER_ITS_VOICE, LISTENS_ON_US, MODEL, Nears, Once,
     STEP_MS,
-    again::{self, Hint, Kept},
+    again::{self, Kept, Told},
     own::stop_words,
     speech::Speech as Speaks,
 };
@@ -178,7 +178,7 @@ struct Counts {
     own: u64,
     /// The model's words with nobody speaking.
     bare: u64,
-    /// Hints over its voice that were looked at again, and those that came while one still was.
+    /// Words told over its voice that were looked at again, and those that came while one still was.
     looked: u64,
     not_looked: u64,
 }
@@ -240,7 +240,6 @@ fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
     ));
     let mut bar = Bar::default();
     let mut once = Once::default();
-    let mut hints = Once::default();
     let mut kept = Kept::default();
     let mut bare = Once::default();
     let mut speaks = Speaks::new();
@@ -269,7 +268,6 @@ fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
             hearer.forget();
             bar.forget();
             once.forget();
-            hints.forget();
             kept.forget();
             bare.forget();
             speaks.forget();
@@ -308,7 +306,6 @@ fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
                         hearer.forget();
                         bar.forget();
                         once.forget();
-                        hints.forget();
                         kept.forget();
                         bare.forget();
                         speaks.forget();
@@ -355,22 +352,6 @@ fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
                                     ));
                                 }
                                 let with_speech = if spoke { score.name } else { 0.0 };
-                                // Under its own voice a hint is enough to look again.
-                                if least <= LEAST_OVER_ITS_VOICE
-                                    && hints.score(with_speech, StopLooked::HINT, now)
-                                    && let Some(sound) = kept.all()
-                                {
-                                    let until_us = message.header.at_us;
-                                    let hint = Hint {
-                                        word_us: until_us.max(1),
-                                        until_us,
-                                        sound,
-                                    };
-                                    match looks.try_send(hint) {
-                                        Ok(()) => counts.looked += 1,
-                                        Err(_) => counts.not_looked += 1,
-                                    }
-                                }
                                 if !once.score(with_speech, least, now) {
                                     continue;
                                 }
@@ -408,6 +389,20 @@ fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
                                     "heard a stop word: score={score:.3} lamp={}",
                                     voice.doing(monotonic_us())
                                 ));
+                                // Over its own voice the word that was told is looked at again, as it is told.
+                                if least <= LEAST_OVER_ITS_VOICE
+                                    && let Some(sound) = kept.all()
+                                {
+                                    let told = Told {
+                                        word_us,
+                                        until_us: message.header.at_us,
+                                        sound,
+                                    };
+                                    match looks.try_send(told) {
+                                        Ok(()) => counts.looked += 1,
+                                        Err(_) => counts.not_looked += 1,
+                                    }
+                                }
                             }
                         }
                         Err(why) => {

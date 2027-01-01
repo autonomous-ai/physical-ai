@@ -2,10 +2,10 @@
 //!
 //! Under its own voice a soft "stop" reaches the bar seldom, and where it does no reader may be able to write it. What hides it
 //! is what the canceller leaves of that voice, and in a piece that is over it can be taken out far better ([`crate::behind`]). So
-//! each hint, far under the bar, is looked at once more: the same model over the last seconds as they were heard, and over
+//! each word told on `stop/heard` there is looked at once more: the same model over the last seconds as they were heard, and over
 //! the same seconds without the lamp's voice. A person's word stays in both; what was only the lamp's goes in the second.
 //!
-//! It is told, and decides nothing here. It looks once, as the hint comes, and never again until it likes the answer.
+//! It is told, and decides nothing here. It looks once, as the word is told, and never again until it likes the answer.
 use crate::behind;
 use pai_bus::{Bus, monotonic_us, service::Calls};
 use pai_msgs::{StopLooked, sound_pair};
@@ -72,8 +72,9 @@ impl Kept {
     }
 }
 
-/// A hint, and the four seconds that end with it.
-pub struct Hint {
+/// A word that was told, and the four seconds that end with the block it was told in.
+pub struct Told {
+    /// The `word_us` of its `stop/heard`.
     pub word_us: u64,
     /// The stamp of the block it came in: what `pai-sound` is asked by.
     pub until_us: u64,
@@ -95,52 +96,52 @@ pub fn look(hearer: &mut Model, sound: &[i16]) -> Result<f32, String> {
     Ok(most.clamp(0.0, 1.0))
 }
 
-/// Both looks at a hint, `heard` and `played` as `pai-sound` gave them.
+/// Both looks at a word, `heard` and `played` as `pai-sound` gave them.
 pub fn both(
     hearer: &mut Model,
-    hint: &Hint,
+    told: &Told,
     heard: &[i16],
     played: &[i16],
 ) -> Result<StopLooked, String> {
     Ok(StopLooked {
-        word_us: hint.word_us,
-        heard: look(hearer, &hint.sound)?,
+        word_us: told.word_us,
+        heard: look(hearer, &told.sound)?,
         alone: look(hearer, &behind::clean(heard, played))?,
     })
 }
 
-/// Looks at hints again on a thread of its own, with a model of its own, so that listening never waits for it, nor for its start. One
-/// at a time: a hint that comes while one is looked at isn't kept for later, when nobody would need it any more. What can't begin
-/// is logged, and then no hint is taken: a stop word is heard without it as ever.
+/// Looks at told words again on a thread of its own, with a model of its own, so that listening never waits for it, nor for its start. One
+/// at a time: a word that comes while one is looked at isn't kept for later, when nobody would need it any more. What can't begin
+/// is logged, and then no word is taken: a stop word is heard without it as ever.
 pub fn start(
     bus: &Bus,
     name: &'static str,
     model: impl FnOnce() -> io::Result<Model> + Send + 'static,
     log: fn(&str),
-) -> SyncSender<Hint> {
-    let (gives, hints) = mpsc::sync_channel(0);
+) -> SyncSender<Told> {
+    let (gives, words) = mpsc::sync_channel(0);
     let bus = bus.clone();
     let looks = move || {
-        let looked = model().and_then(|hearer| run(&bus, name, hearer, &hints, log));
+        let looked = model().and_then(|hearer| run(&bus, name, hearer, &words, log));
         if let Err(error) = looked {
-            log(&format!("no hint is looked at again: {error}"));
+            log(&format!("no word is looked at again: {error}"));
         }
     };
     let began = std::thread::Builder::new()
         .name("looks-again".into())
         .spawn(looks);
     if let Err(error) = began {
-        log(&format!("no hint is looked at again: {error}"));
+        log(&format!("no word is looked at again: {error}"));
     }
     gives
 }
 
-/// Looks at each hint until there come none any more, and says what it made of it. What fails is logged and left out.
+/// Looks at each word until there come none any more, and says what it made of it. What fails is logged and left out.
 fn run(
     bus: &Bus,
     name: &str,
     mut hearer: Model,
-    hints: &Receiver<Hint>,
+    words: &Receiver<Told>,
     log: fn(&str),
 ) -> io::Result<()> {
     let mut says = bus.publisher_declared(StopLooked::TOPIC, &StopLooked::declaration(), name)?;
@@ -151,12 +152,12 @@ fn run(
         name,
         sound_pair::SERVER,
     );
-    while let Ok(hint) = hints.recv() {
+    while let Ok(told) = words.recv() {
         let began_us = monotonic_us();
         let ask = sound_pair::SoundPair {
-            until_us: hint.until_us,
+            until_us: told.until_us,
         };
-        let id = format!("stop-{}", hint.word_us);
+        let id = format!("stop-{}", told.word_us);
         let answer = calls.call_attached(
             &id,
             &serde_json::json!(ask),
@@ -169,19 +170,23 @@ fn run(
                 let bytes = answer.1.unwrap_or_default();
                 sound_pair::both(&bytes).ok_or("no pair of sounds came".into())
             })
-            .and_then(|(heard, played)| both(&mut hearer, &hint, &heard, &played));
+            .and_then(|(heard, played)| both(&mut hearer, &told, &heard, &played));
         match looked {
             Ok(looked) => {
                 let _ = says.publish_json(monotonic_us(), &looked);
                 log(&format!(
-                    "looked again: heard={:.3} without_its_voice={:.3} sure={:.2} took_ms={}",
+                    "looked again: word_us={} heard={:.3} without_its_voice={:.3} sure={:.2} took_ms={}",
+                    looked.word_us,
                     looked.heard,
                     looked.alone,
                     looked.sure(),
                     (monotonic_us() - began_us) / 1_000
                 ));
             }
-            Err(why) => log(&format!("not looked at again: {why}")),
+            Err(why) => log(&format!(
+                "not looked at again: word_us={} {why}",
+                told.word_us
+            )),
         }
     }
     Ok(())
@@ -225,24 +230,24 @@ mod tests {
         }
     }
 
-    /// Without a second model, or a thread for it, nobody takes a hint, and whoever gives one goes on.
+    /// Without a second model, or a thread for it, nobody takes a word, and whoever gives one goes on.
     #[test]
     fn where_it_cannot_begin_the_ear_goes_on() {
         let root = std::env::temp_dir().join(format!("stop-again-{}", std::process::id()));
         let bus = Bus::new(&root).unwrap();
         let none = || Err(io::Error::other("no memory for it"));
         let gives = start(&bus, "stop", none, |_| ());
-        let mut hint = Hint {
+        let mut word = Told {
             word_us: 1,
             until_us: 1,
             sound: Vec::new(),
         };
         let until = std::time::Instant::now() + Duration::from_secs(5);
         loop {
-            match gives.try_send(hint) {
+            match gives.try_send(word) {
                 Ok(()) => panic!("nobody is there to take it"),
                 Err(mpsc::TrySendError::Disconnected(_)) => break,
-                Err(mpsc::TrySendError::Full(back)) => hint = back,
+                Err(mpsc::TrySendError::Full(back)) => word = back,
             }
             assert!(std::time::Instant::now() < until, "it never ended");
             std::thread::sleep(Duration::from_millis(1));

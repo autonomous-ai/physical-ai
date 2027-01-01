@@ -8,7 +8,7 @@ use pai_name::{
 };
 use pai_stop::{
     MODEL, STEP_MS,
-    again::{self, Hint},
+    again::{self, Told},
 };
 use std::{path::Path, time::Instant};
 
@@ -28,7 +28,7 @@ fn main() -> std::io::Result<()> {
     let mut hearer = Quiet::new(hearer);
     for folder in args {
         let file = |name: &str| samples(&Path::new(&folder).join(name));
-        let hint = Hint {
+        let hint = Told {
             word_us: 1,
             until_us: 1,
             sound: file("over.pcm")?,
