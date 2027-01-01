@@ -326,6 +326,10 @@ fn over_note(line: &Line, told: bool) -> String {
         (true, true) => "You were speaking and moving when they said this.",
         (true, false) => "You were speaking when they said this.",
         (false, true) => "You were moving, or doing a skill, when they said this.",
+        (false, false) if was.stopped => {
+            return "\n\nYou were still and silent when they said this. It was a stop: nothing of your own was left to end."
+                .to_owned();
+        }
         (false, false) => return String::new(),
     };
     // It stood: nothing of the lamp's own is left to stop, and what else they may mean is in the words.

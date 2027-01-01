@@ -24499,10 +24499,10 @@ async fn a_stop_and_a_wait_have_a_decision_too() {
 
 /// "Hey Lamp, stop that." over a move is a stop, and may mean the work in hand too: the talk hears it, is told that the stop has
 /// ended what the lamp did, and stops the only work going (the Alex lamp, 1 Jan, #13440: the work went on). Its words may come behind
-/// the verdict. "Stop it." is a stop alone, and so is either over the lamp's own words: those they wanted no more of.
+/// the verdict. "Stop it." is a stop alone, and so is either over the lamp's own words, those they wanted no more of, or with no work.
 #[tokio::test]
 async fn stop_that_over_a_move_reaches_the_work_and_over_its_words_it_is_a_stop_alone() {
-    use pai_msgs::{CallKind, HearingLine, StopOver, TurnState, Voice};
+    use pai_msgs::{CallKind, HearingLine, StopOver, TasksProgress, TurnState, Voice};
     let root = bus_root();
     let bus = pai_bus::Bus::new(root.path()).unwrap();
     let model = Scripted::new(vec![
@@ -24527,14 +24527,25 @@ async fn stop_that_over_a_move_reaches_the_work_and_over_its_words_it_is_a_stop_
     let mut voice = bus
         .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
         .unwrap();
-    for (n, (id, words, speaks)) in [
-        ("h-2", "Hey Lamp, stop it.", false),
-        ("h-3", "Hey Lamp, stop that.", true),
-        ("h-4", "Hey Lamp, stop that.", false),
+    let mut tasks = bus
+        .publisher_declared(TasksProgress::TOPIC, &TasksProgress::declaration(), "tasks")
+        .unwrap();
+    let work = json!([{"id": 7, "ask": "d-0-a1", "line_us": 1, "status": "started"}]);
+    for (n, (id, words, speaks, work)) in [
+        ("h-2", "Hey Lamp, stop it.", false, &work),
+        ("h-3", "Hey Lamp, stop that.", true, &work),
+        ("h-4", "Hey Lamp, stop that.", false, &work),
+        ("h-5", "Hey Lamp, stop that.", false, &json!([])),
     ]
     .into_iter()
     .enumerate()
     {
+        let going = json!({"store_id": "a".repeat(32), "since_us": 1, "tasks": work});
+        let going: TasksProgress = serde_json::from_value(going).unwrap();
+        going.check().unwrap();
+        tasks.publish_json(crate::clock::now_us(), &going).unwrap();
+        tasks.alive().unwrap();
+        world.tells();
         // As the judge itself tells a stop that was heard in the sound, and written.
         let end_us = crate::clock::now_us();
         let start_us = end_us - 1_000_000;
@@ -24576,7 +24587,7 @@ async fn stop_that_over_a_move_reaches_the_work_and_over_its_words_it_is_a_stop_
         .collect();
     let quiet = |line: &str| (line.to_owned(), Some("stop".to_owned()));
     assert_eq!(told[..2], [quiet("h-2"), quiet("h-3")]);
-    assert_eq!(told[2], ("h-4".to_owned(), None));
+    assert_eq!(told[2..], [("h-4".to_owned(), None), quiet("h-5")]);
     let asks = handed.asks();
     assert_eq!(asks.len(), 1);
     assert_eq!((asks[0].0, asks[0].2.as_str()), ("stop", "7"));
@@ -32281,6 +32292,37 @@ async fn a_stop_in_the_sound_is_told_with_what_lay_over_the_words() {
         // Its words were cut by the sound, and a move only waits for them.
         let waits = system.contains("that stops nothing by itself");
         assert_eq!(waits, told == Some("The noise of your moving lay over it"));
+    }
+}
+
+/// A stop that stood is told as one, over a move and to a still lamp alike, and nothing about its words being written wrong.
+#[tokio::test]
+async fn a_stop_that_stood_is_told_as_one() {
+    use pai_msgs::OverWhat::Move;
+    for (over, told) in [
+        (
+            vec![Move],
+            "It was a stop, and what you were doing has ended by it.",
+        ),
+        (
+            vec![],
+            "It was a stop: nothing of your own was left to end.",
+        ),
+    ] {
+        let (mind, model, _, _) = acting(vec![Turn::says(&["Okay."])], Stage::default());
+        let said = Line {
+            was: Some(LineWas {
+                over,
+                stop_sound: true,
+                stopped: true,
+                ended_us: Some(77),
+            }),
+            ..line("l-181", "Stop that.")
+        };
+        hear(&mind, said).await;
+        let system = &model.asked()[0].system;
+        assert!(system.contains(told), "{system}");
+        assert!(!system.contains("may be written wrong"), "{system}");
     }
 }
 

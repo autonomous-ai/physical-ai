@@ -13,7 +13,7 @@ use crate::{CutHeard, EarlierLine, LineWas};
 use pai_bus::service::Server;
 use pai_msgs::{
     AnswerEnd, AnswerOver, CallKind, CallVerdict, CalledWhy, HeardBy, HearingLine, MindHearRequest,
-    OwnLine, ReadAgain, TalkPiece, Went, trouble,
+    OwnLine, ReadAgain, TalkPiece, Went, WorkStatus, trouble,
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -46,10 +46,15 @@ fn may_ask_more(verdict: &CallVerdict) -> bool {
 }
 
 /// `verdict`, a stop that stood, as the talk takes it where its words, `heard`, point at a thing ("Hey Lamp, stop that."): a line said
-/// to the lamp, which may mean the work in hand (contract 0.185, #13440). None for any other.
-fn asks_more(verdict: &CallVerdict, heard: Option<&HearingLine>) -> Option<CallVerdict> {
+/// to the lamp, which may mean the work in hand (contract 0.185, #13440). None for any other, nor with no work there.
+fn asks_more(
+    mind: &Mind,
+    verdict: &CallVerdict,
+    heard: Option<&HearingLine>,
+) -> Option<CallVerdict> {
     let words = heard.and_then(|heard| heard.words.as_deref())?;
-    (may_ask_more(verdict) && crate::call::points_at_a_thing(words)).then(|| CallVerdict {
+    let may = may_ask_more(verdict) && crate::call::points_at_a_thing(words);
+    (may && mind.has_work_in_hand()).then(|| CallVerdict {
         called: pai_msgs::Called {
             open: true,
             why: Some(CalledWhy::ForMe),
@@ -224,7 +229,7 @@ fn take(
         }
         return;
     }
-    let asks_more = asks_more(verdict, heard.as_ref());
+    let asks_more = asks_more(&mind, verdict, heard.as_ref());
     if asks_more.is_none() && may_ask_more(verdict) {
         mind.answers_nothing(verdict);
     }
@@ -1151,6 +1156,20 @@ impl Mind {
                 one.decided |= lines.contains(&one.line.line);
             }
         }
+    }
+
+    /// Whether work somebody asked for is there to stop: begun, or asked for and not answered yet. So it is too while nobody can tell.
+    fn has_work_in_hand(&self) -> bool {
+        let Some(tasks) = &self.tasks else {
+            return false;
+        };
+        let world = self.senses.world();
+        let work = (world.as_ref())
+            .and_then(|world| self.current_work(world).or_else(|| crate::work::of(world)));
+        let goes = |one: &pai_msgs::TaskWork| {
+            matches!(one.status, WorkStatus::Started | WorkStatus::Unsure) && !one.awaiting_stop()
+        };
+        !tasks.unanswered().is_empty() || work.is_none_or(|work| work.iter().any(goes))
     }
 
     /// The settled `verdict` is of a line that has no answer: one begun for it is dropped. Whoever follows a line by its id hears
