@@ -58,7 +58,7 @@ def asked(picture):
         return json.load(answer)["choices"][0]["message"].get("content") or ""
 
 
-def made(folder):
+def made(folder, talks=True):
     """[(glad, plain or talks, the picture, its number)]; a picture that its source gives otherwise now is left out, and named"""
     out = []
     for number, one in enumerate(json.loads((HERE / "them.json").read_text(encoding="utf-8"))["pictures"], 1):
@@ -69,7 +69,7 @@ def made(folder):
             except (OSError, ValueError) as error:
                 print(f"{number} · {kind} · left out: {error}")
     for number, one in enumerate(json.loads((HERE / "all.json").read_text(encoding="utf-8"))["stills"], 1):
-        for again in range(3) if number not in in_fields.LEFT_OUT else ():
+        for again in range(3) if talks and number not in in_fields.LEFT_OUT else ():
             try:
                 out.append(("talks", in_fields.jpeg(in_fields.still(one, 0, folder), folder, f"talks-{number}-0"), number))
                 break
