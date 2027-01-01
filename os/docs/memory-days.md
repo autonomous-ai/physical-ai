@@ -873,7 +873,7 @@ while it runs (#820, [memory.md](memory.md)); this client still reads the file
 once. Startup file access is outside the note/call budgets.
 
 With someone the eyes know at the lamp (#764,
-[memory.md](memory.md#each-persons-own-764)), every request above names
+[memory.md](memory-software-v2.md#each-persons-own-764)), every request above names
 their person id: `remember`, `forget_last` (and for a `forget {about}` the `kept` listing and each `forget {id}` of
 `forget {about}`, #2176; with no match of theirs it also lists the room's,
 whose only forgettable things are those the session had), their `session_open` beside the
@@ -902,7 +902,7 @@ session snapshots or voice identity authorization.
 With `PAI_MEMORY_RULES=on` as well (passed to the provider like
 `PAI_MEMORY_DAYS`; ignored with the legacy memory), the Days client also
 keeps what a person teaches and corrects as rules
-([memory.md](memory.md#what-a-person-teaches-and-corrects-813)). They use
+([memory.md](memory-software-v2.md#what-a-person-teaches-and-corrects-813)). They use
 existing requests only, in the scope `r-<hex>` beside the known person's
 `p-<hex>`, or `r-everyone` for the room: `kept` with `max_bytes` 16,384
 (the store's most, so every rule is read), `remember` to keep one after
@@ -1560,7 +1560,7 @@ supersedes,active}`. Unused text fields are empty; non-observations have
 `category:null`. Query normalization uses NFC and lowercase, folds
 Vietnamese `đ` to `d`, then FTS5's Unicode tokenizer removes diacritics.
 The first 16 distinct terms of at least two characters are ORed as literal
-tokens. Punctuation cannot become an FTS operator. No stemming, phrase
+tokens. Punctuation cannot become an FTS operator. Words are taken whole, unless a recall asks with `"stem":true` ([memory.md](memory.md#requests)); no phrase
 reasoning, translation or semantic similarity is claimed. Matching a common
 word is evidence to inspect, not evidence that a question is answerable.
 

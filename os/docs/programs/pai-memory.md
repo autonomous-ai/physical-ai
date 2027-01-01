@@ -30,12 +30,12 @@ Everything the lamp remembers from one day to the next, on its own disk. No othe
 | Topic | Kind | Read by |
 |---|---|---|
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
-| `memory/ahead` | kept | `pai-mind`, `pai-thought`, `pai-world` |
+| `memory/ahead` | kept | `pai-mind`, `pai-thought` |
 | `memory/forgot` | – | `pai-mind`, `pai-seen`, `pai-tasks`, `pai-thought`, `pai-world` |
 | `memory/forgot_one` | – | `pai-mind`, `pai-tasks`, `pai-thought`, `pai-world` |
 | `memory/pages` | kept | `pai-mind`, `pai-thought`, `pai-world` |
 | `memory/people/<person>` | – | `pai-thought`, `pai-world` |
-| `memory/rules` | – | `pai-world` |
+| `memory/rules` | – | `pai-expression`, `pai-thought` |
 | `memory/today` | kept | `pai-world` |
 | `memory/week` | kept | `pai-world` |
 

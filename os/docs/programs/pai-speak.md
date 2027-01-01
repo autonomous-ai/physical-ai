@@ -16,6 +16,7 @@ The speaker device and volume belong to [sound](pai-sound.md). The caller suppli
 
 | Topic | Kind | Written by |
 |---|---|---|
+| `act/now` | – | `pai-act` |
 | `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-thought` |
 | `call/pause` | event | `pai-mind` |
 | `call/verdict` | kept | `pai-mind` |
@@ -31,13 +32,13 @@ The speaker device and volume belong to [sound](pai-sound.md). The caller suppli
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `act/holds/speak` | – | `pai-act`, `pai-world` |
+| `act/holds/speak` | – | `pai-act` |
 | `act/progress` | event | `pai-act`, `pai-bridge`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-tasks`, `pai-thought`, `pai-world` |
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
-| `speaker/play` | – | `pai-sound`, `pai-world` |
+| `speaker/play` | – | `pai-sound` |
 | `voice/line` | – | `lamp-update`, `pai-act`, `pai-bridge`, `pai-control`, `pai-name`, `pai-setup`, `pai-stop`, `pai-world` |
 | `voice/now` | – | `pai-act`, `pai-bridge`, `pai-expression`, `pai-hear`, `pai-light`, `pai-mind`, `pai-world` |
-| `voice/phrase` | event | `pai-act`, `pai-world` |
+| `voice/phrase` | event | `pai-act` |
 | `voice/saying` | event | `pai-mind`, `pai-name`, `pai-stop`, `pai-world` |
 | `voice/state` | – | `lamp-update`, `pai-body`, `pai-bridge`, `pai-ears`, `pai-expression`, `pai-eyes`, `pai-gate`, `pai-keeper`, `pai-light`, `pai-mind`, `pai-name`, `pai-selftest`, `pai-setup`, `pai-skills`, `pai-stop`, `pai-world` |
 | `world/missed` | event | `pai-world` |

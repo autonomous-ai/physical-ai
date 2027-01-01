@@ -1,23 +1,20 @@
 # Trạng thái thế giới (`pai-world`, `world/state`)
 
-Bước 2 của vòng lặp lõi (#9152, #9154): các giác quan của đèn được gộp thành
-một ảnh chụp duy nhất của khoảnh khắc hiện tại để các phần khác đọc, thay vì
-mỗi phần tự ghép lại căn phòng. pai-world không quyết định gì và không làm
-cử động gì. Unit sản phẩm khởi động nó sau khi thiết lập.
+Các giác quan của đèn và những việc chính nó làm được gộp thành một bức tranh duy nhất của khoảnh khắc hiện tại để các chương
+trình khác đọc, thay vì mỗi chương trình tự ghép lại căn phòng. pai-world không quyết định gì và không làm cử động gì. Unit sản
+phẩm khởi động nó sau khi thiết lập.
 
 ```
- humans/faces/tracked ─┐
- humans/familiar ──────┤
- room/presence ────────┤
- name/heard ───────────┤
- hearing/line, call/verdict, voice/state, voice/line, voice/playout, speaker/played
- gate/muted, gate/senses ───► pai-world ──► world/state  (khi thay đổi, và mỗi giây một lần)
- tasks/status ─────────┤                         │
- schedule/due ─────────┤                         ├─► Policy (bước 3, công tắc riêng)
- humans/gestures ──────┤                         │
- ears/sudden ──────────┤                         │
- ears/classes ─────────┘                         └─► "điều tôi biết lúc này" của giọng nói (công tắc riêng)
+ mắt          humans/faces/tracked, humans/familiar, room/presence ─┐
+ tai nghe     hearing/line, hearing/turn, name/heard, call/verdict ─┤              ┌─► world/state      bức tranh lúc này:
+ giọng nói    voice/state, voice/line, speaker/played ──────────────┤              │                    khi thay đổi, và mỗi giây
+ cổng         gate/muted, gate/senses ──────────────────────────────┼─► pai-world ─┼─► world/events     mỗi thay đổi, một lần
+ hành động    act/progress, act/turns, body/…, light/… ─────────────┤              ├─► world/part/<name> những gì nó biết, theo phần
+ còn lại      ears/…, air/state, controls/…, schedule/…, tasks/… ───┘              └─► world/doing      chỉ cho pai-mind và pai-thought
 ```
+
+Mọi topic nó đọc, và mọi chương trình đọc nó, nằm trong [trang ngắn của nó](../programs/pai-world.md), được tạo từ code. Mọi trường
+của `world/state`, kèm lời giải thích và nguồn, nằm trong [world-fields.md](../world-fields.md), cũng được tạo từ code.
 
 ## Nội dung
 
@@ -33,8 +30,8 @@ một lần, mỗi giá trị có hiệu lực 3 giây.
 | `someone_talking` | Một câu của người được nghe trong 2 giây gần nhất và không bị phán là không của ai (`spoke_ms_ago`), hoặc điểm tiếng nói của tai từ 0,6 trở lên trong một khoảng nghe không có giọng của chính đèn | `hearing/line`, `ears/classes` |
 | `talking_to` | `lamp` khi câu mới nhất có người nói thành tiếng là dành cho đèn; `each_other` khi câu đó không dành cho đèn và có từ hai người trong tầm nhìn; `unknown` trong các trường hợp còn lại, và 30 giây sau khi câu được phán quyết. Câu gõ và câu của máy tính không cho biết gì về căn phòng | `hearing/line`, và `call/verdict` đã chốt của nó |
 | `voices_recent` | 0 khi không có câu nào được nói thành tiếng trong 60 giây, 1 khi có; không tính câu bị phán là không của ai (`spoke_ms_ago`) | `hearing/line`, `call/verdict` |
-| `lamp_last_spoke_ms_ago` | Lời mới nhất của đèn kết thúc cách đây bao lâu; 0 khi giọng nói báo đang nói (trạng thái được phát trong 3 giây). Vắng mặt cho đến khi đèn đã nói | `voice/playout`, `speaker/played` khớp mã yêu cầu với một `voice/line` có lời, `voice/state` rời `speaking`, `voice/line` của một câu trả lời |
-| `lamp_last_spoke_kind` | `answer` (trả lời một yêu cầu), `reminder` (một câu không có yêu cầu, trong 60 giây sau một lời nhắc đến hạn), `greeting` (không còn từ khi lời chào của giọng nói trên `voice/arrival` bị bỏ, #2825: không chương trình nào gửi `voice/arrival`, và pai-world không còn đọc nó, 21/12/2026), `other` | `voice/line`, `schedule/due` |
+| `lamp_last_spoke_ms_ago` | Lời mới nhất của đèn kết thúc cách đây bao lâu; 0 khi giọng nói báo đang nói (trạng thái được phát trong 3 giây). Vắng mặt cho đến khi đèn đã nói | `speaker/played` khớp mã yêu cầu với một `voice/line` có lời, `voice/state` rời `speaking`, `voice/line` của một câu trả lời |
+| `lamp_last_spoke_kind` | `answer` (trả lời một yêu cầu), `reminder` (một lời gọi đã hẹn, được người nói đánh dấu `own: reminder`), `other`; `greeting` có trong kiểu dữ liệu nhưng không bao giờ được nói | `voice/line` |
 | `conversation_open` | Đèn đang nghe một câu mà nó biết là dành cho mình, đang nghĩ câu trả lời hoặc đang nói (theo trạng thái giọng nói phát trong 3 giây), cửa sổ đang mở, một lời gọi được cho qua trong 15 giây mang theo của nó (cho đến khi pai-mind nói câu chứa lời gọi đó không dành cho đèn, kể cả bằng một `call/verdict` sớm khi họ vẫn còn đang nói câu đó, và kể cả khi câu đó không có từ nào), hoặc có người đang nói một câu thuộc cuộc trò chuyện đó: câu bắt đầu khi cuộc trò chuyện đang mở, hoặc câu trong đó đèn được gọi. Câu như vậy giữ cuộc trò chuyện mở cho đến khi `call/verdict` cho biết câu dành cho ai (contract 0.318). Câu bắt đầu khi cuộc trò chuyện chỉ mở vì một lời gọi thì đi theo lời gọi đó: nếu đó không phải là lời gọi, câu ấy không thuộc cuộc trò chuyện nào. Mọi câu khác, kể cả của tivi, không mở gì | `voice/state`, `name/heard`, `hearing/turn`, `call/verdict` |
 | `window_left_ms` | `pai-world` tính số mili giây còn lại trong khoảng 20 giây sau khi đèn nói xong, kể cả khi trả lời hay nhắc việc (#9133). Giá trị là 20.000 khi đèn đang nói và 0 khi khoảng này kết thúc. Nếu `pai-speak` dừng hoặc khởi động lại, khoảng này cũng kết thúc. | như `lamp_last_spoke_ms_ago` |
 | `tasks_running` | Số tác vụ agent đang làm, đang khởi động hoặc đang cài đặt | `tasks/status` |
@@ -65,15 +62,18 @@ Mỗi trạng thái chỉ đáng tin trong chừng mực topic của nó cam k�
 
 ## Những gì nó không bao giờ nói
 
-`world/state` chỉ có số đếm và trạng thái, trừ `happened`, nơi có những gì đã được nói (Brain v3, bên dưới). Lời của một câu được nghe hoặc được nói chỉ được
-đọc để lấy thời điểm và số yêu cầu rồi bỏ đi; không trường nào của
-`WorldState` là văn bản, nên không thể có lời nói, tên, mã khuôn mặt hay hình
-ảnh trong đó. Một bài kiểm tra đưa các từ canary qua mọi đầu vào và xác nhận
-không từ nào đến được ảnh chụp (`crates/world/src/tests.rs`).
+Các trường ở trên chỉ là số đếm và trạng thái: không trường nào của `WorldState` là văn bản, nên không thể có lời nói, tên, mã
+khuôn mặt hay hình ảnh trong đó. Một bài kiểm tra đưa các từ canary qua mọi đầu vào và xác nhận không từ nào lọt vào
+(`crates/world/src/tests.rs`).
 
-## Brain v3: phần thêm (chỉ trên first/brain-v3)
+Những gì người và đèn đã nói nằm trong các trường do Brain v3 thêm (bên dưới): `happened`, `signals` (câu đang được nói, câu trả
+lời đến lúc này, điều đang được tra cứu) và mục tiêu của một công việc trong `self.tasks`. Chúng ở lại trên đèn và không kỹ năng
+nào nhận được (`WorldView::for_skills`). Không có hình ảnh trong bất cứ gì nó nói. Tên của một người nằm trong phần
+`known/<id>` của họ ([0.609](../contract/0.609.md)), trong `today`, trang của bộ nhớ về một ngày, và ở nơi có ai đó nói ra tên ấy.
 
-Trên nhánh Brain v3 (`docs/brain-v3-contract.md`), `world/state` thêm các trường sau, sau các trường ở trên. Trường nào chưa biết thì bị bỏ ra, nên chương trình đọc `WorldState` hiện nay vẫn đọc tin như cũ. Các kiểu là của `pai_msgs` (`WorldView`, `crates/msgs/src/brain_world.rs`).
+## Brain v3: phần thêm
+
+Cho Brain v3 (`docs/brain-v3-contract.md`), `world/state` thêm các trường sau, sau các trường ở trên. Trường nào chưa biết thì bị bỏ ra, nên chương trình đọc `WorldState` hiện nay vẫn đọc tin như cũ. Các kiểu là của `pai_msgs` (`WorldView`, `crates/msgs/src/brain_world.rs`).
 
 | Trường | Ý nghĩa | Từ |
 |---|---|---|
@@ -111,7 +111,7 @@ Trên nhánh Brain v3 (`docs/brain-v3-contract.md`), `world/state` thêm các tr
 | `seen` | `{raised_hand_ms_ago, face_ms_ago, face_at, light}`. `light{dark, since_us, before_us}` (contract 0.301): những gì mắt thấy có tối không, theo lời của chính mắt (`eyes/light`), đổi thành như vậy lúc nào, và trước đó đổi theo chiều ngược lại lúc nào; vắng mặt khi mắt không nhìn, và mỗi thời điểm vắng mặt khi mắt không thấy lúc nó đổi, như sau khi camera đóng. Đây là trạng thái, không bao giờ là sự kiện: một bộ phim làm nó đổi vài giây một lần. `face_ms_ago` (contract 0.115): lần cuối có khuôn mặt trong khung hình cách đây bao lâu, là 0 khi đang có, dù đã lâu đến đâu; vắng mặt cho đến khi thấy một khuôn mặt kể từ lúc `pai-world` chạy. `face_at{x, y}`: chỗ cuối cùng của khuôn mặt gần nhất trong khung hình, từ 0 đến 1 tính từ góc trên bên trái, khi không còn ai trong khung hình, để đèn biết họ đi về phía nào. `raised_hand_ms_ago`: một bàn tay giơ lên với đèn của người ở gần, giữ 60 s sau lần cuối mắt báo. Mắt báo một lần, khi tay đã giữ khoảng 1,25 s, và không báo lại khi vẫn đang theo tay đó, nên một bàn tay còn giơ cũng cũ dần. Chỉ có tuổi của nó: vị trí bàn tay và độ chắc chắn của mắt bị bỏ đi. Chỉ có trên đèn có model bàn tay (eyes.md, "Gestures") | `humans/gestures`, `humans/faces/tracked` |
 | `watching_s` | Mắt đã nhìn liên tục được bao nhiêu giây (contract 0.115, 0.454). Vắng mặt khi mắt không nhìn, và trước lời đầu tiên của mắt: sau nắp trượt đóng thì không ai quan sát. Một khoảng thời gian vắng mặt nghĩa là việc đó chưa xảy ra trong chừng ấy giây: ngay sau khi khởi động thì đó không phải là "chưa bao giờ" | lúc nó khởi động |
 | `zone` | Múi giờ nơi đặt đèn (`Asia/Ho_Chi_Minh`), khi đã có người chọn (contract 0.190). Trước đó thì vắng mặt, vì múi giờ có sẵn trong bản cài không cho biết đèn đang ở đâu | `setup/zone` |
-| `air` | `{feel, co2_ppm, since_us?, stuffy_since_us?, dusty_since_us?}` (`dusty_since_us`, contract 0.613: từ khi nào `dust` cho biết không khí nhiều bụi; `stuffy_since_us`, contract 0.490: từ khi nào không khí bắt đầu ngột ngạt, dù sau đó tệ hơn hay đỡ hơn), trong 15 s kể từ lúc bus gửi mẫu (`at_unix_ms`). Đọc lại mẫu đã lưu không làm mới thời hạn. `since_us` (contract 0.326) là từ khi nào không khí như vậy, vắng mặt khi không nghe thấy lúc nó đổi. Một lần đo không biết (`unknown`) không phải là một lần đổi: thời gian tính tiếp theo lần cuối biết được, nếu lần đó không cũ quá 15 giây, hoặc 3 phút khi từ đó chỉ có các lần đo không biết, không lần nào cách nhau quá 15 giây (pai-air giữ CO₂ là không biết khi có hơi thở sát cảm biến; `AIR_HELD_US`). `feel` tệ hơn thì đổi ngay, theo các mốc của `air/state`, còn đỡ hơn thì chỉ đổi khi số đo đã xuống dưới mốc 100 ppm, bằng mức mà cảm biến có thể sai (`still_feels`): quanh mốc 2.000 ppm nó đã đổi 32 lần một giờ (30/12/2026). `co2_ppm` là số đo nguyên như vậy | `air/state` |
+| `air` | `{feel, co2_ppm, pm2_5_ug_m3?, dust?, pm2_5_times_dust_mark?, inside_warm_lamp_base_celsius?, inside_warm_lamp_base_humidity_percent?, since_us?, stuffy_since_us?, dusty_since_us?}`; khi không có số đo, `air_unavailable` bên cạnh nói vì sao: `sensor_not_fitted` hoặc `no_reading_now` (`dusty_since_us`, contract 0.613: từ khi nào `dust` cho biết không khí nhiều bụi; `stuffy_since_us`, contract 0.490: từ khi nào không khí bắt đầu ngột ngạt, dù sau đó tệ hơn hay đỡ hơn), trong 15 s kể từ lúc bus gửi mẫu (`at_unix_ms`). Đọc lại mẫu đã lưu không làm mới thời hạn. `since_us` (contract 0.326) là từ khi nào không khí như vậy, vắng mặt khi không nghe thấy lúc nó đổi. Một lần đo không biết (`unknown`) không phải là một lần đổi: thời gian tính tiếp theo lần cuối biết được, nếu lần đó không cũ quá 15 giây, hoặc 3 phút khi từ đó chỉ có các lần đo không biết, không lần nào cách nhau quá 15 giây (pai-air giữ CO₂ là không biết khi có hơi thở sát cảm biến; `AIR_HELD_US`). `feel` tệ hơn thì đổi ngay, theo các mốc của `air/state`, còn đỡ hơn thì chỉ đổi khi số đo đã xuống dưới mốc 100 ppm, bằng mức mà cảm biến có thể sai (`still_feels`): quanh mốc 2.000 ppm nó đã đổi 32 lần một giờ (30/12/2026). `co2_ppm` là số đo nguyên như vậy | `air/state` |
 
 `world/state` vẫn được gửi ngay khi có thay đổi và mỗi giây một lần, và kèm mỗi sự kiện. Từ contract 0.149, không thay đổi nào phải chờ: pai-world ngủ cho đến khi có tin trên một topic nó đọc, và khi không có tin thì chỉ nhìn lại theo nhịp bus yêu cầu ở người đọc (`Bus::looks_every`, 200 ms); đó cũng là lúc những gì hết hạn chỉ vì thời gian trôi được báo. Khi có tin, nó chỉ đọc những topic đang có tin chờ (`pai_bus::ready_or`); còn mọi topic thì được nhìn lại theo đúng nhịp `looks_every` ấy. Riêng `touch.ms_ago`, các thời gian trong `heard` và `seen`, `news`, `here_s` của một người và việc đèn đang vươn lên tới đâu (`self.posture.share`, đổi theo từng cử động), thay đổi thì không tính là thay đổi, một lần nhìn không thấy ai ngay sau một lần không thấy ai cũng vậy, miễn là cũng không thấy thân người nào (ai quay lưng lại đèn thì có thân mà không có mặt) và phần suy nghĩ không đang chú ý đến một vật có vị trí (đầu đèn ở lại đó nhờ hướng nhắm của từng lần nhìn), còn mỗi lần nhìn khác của mắt thì có (điều `news` kể đến cùng sự kiện của nó). Mỗi bản được kiểm bằng `WorldView::check` trước khi gửi.
 
@@ -129,7 +129,7 @@ Trên nhánh Brain v3 (`docs/brain-v3-contract.md`), `world/state` thêm các tr
 | `line` | câu đang được nói, kèm các lời đã nghe được đến lúc đó, để tâm trí bắt đầu suy nghĩ sớm (contract 0.158). Có `who` và `face` khi mắt thấy đúng một miệng trong khung hình đang nói câu đó: tai không thể biết khuôn mặt nào (`speaker.rs`, contract 0.324). Mất đi khi câu có lời cuối cùng: lời đó nằm trong `happened`, và chỉ lời đó mới tính | `hearing/line`, chưa phải bản cuối |
 | `steps` | `{lines[], turns[], heard, voice}`: các tin mới nhất của `hearing/line` (đang nói và đã xong), `hearing/turn` và `voice/state`, mỗi loại tối đa 8 tin và giữ 3 giây, cùng tin cuối của `hearing/heard`, mỗi tin nguyên vẹn như bên viết đã nói, kèm `n`, `at_us` và `boot`. `n` chỉ tăng, kể cả khi `pai-world` khởi động lại, nên người đọc lấy mỗi tin một lần; `boot` khác là một lần khởi động khác của bên viết. `line` và `turn` chỉ giữ tin mới nhất ([0.604](../contract/0.604.md)) | `hearing/line`, `hearing/turn`, `hearing/heard`, `voice/state` |
 | `name` | `{began_us, at_us, sure}`: tên của đèn, từ dấu hiệu đầu tiên. `sure` khi đúng là tên; một lần nghe nhầm thì vẫn chưa chắc | `name/rising`, `name/heard` |
-| `nearly_name` | `{began_us, at_us}`: một âm giống tên của đèn, từ dấu hiệu đầu tiên, dù sau đó nó là gì (contract 0.259). Không bao giờ là lời gọi | `name/nearing` |
+| `name` | `{hearing, began_us, at_us, sure_percent, rising}`: một âm thanh giống tên đèn, từ dấu hiệu đầu tiên, và `pai-name` chắc đến đâu cho đến lúc này, 0 đến 100 (contract 0.342). Có phải là lời gọi hay không thì `verdict` mới nói | `name/heard` |
 | `verdict` | kết luận mới nhất về một câu, cả kết luận sớm | `call/verdict`, chỉ từ `pai-mind` |
 | `stop` | `{id, by, said_us, at_us}`: lần dừng mới nhất một người yêu cầu, đúng như `pai-gate` xin: `said`, hoặc `touch` cho nút bấm và cho bàn tay đặt lên đầu khi đèn đang nói. Nó kết thúc những gì được yêu cầu trước `said_us`, không động tới những gì yêu cầu sau đó | `act/request`, chỉ từ `pai-gate` |
 | `stop_heard` | `{at_us, score, ago_ms, word}`: lần nghe mới nhất của mô hình dừng | `stop/heard`, chỉ từ `pai-stop` |
@@ -175,10 +175,10 @@ Mục có `heard.called` hoặc mục `judged` đến sau có thể kèm `said_t
 - **Một câu không rõ lời** được ghi rõ: `heard.words_unknown`, khi việc chuyển giọng nói thành chữ bị lỗi ở câu đó (contract 0.165). Không có dấu này mà cũng không có `words` thì đó là một âm thanh không có lời nào.
 - **Khi có lệnh quên** (`memory/forgot`, `memory/forgot_one`), mọi lời nói trước đó bị xoá, cả câu trả lời đến sau cho một câu từ trước. Những việc đã làm thì còn.
 - **Nó biết đến lệnh quên nào:** `forgot_us` (contract 0.238), là lúc bộ nhớ báo lệnh quên mới nhất, theo thời điểm ghi trong tin đó. Nếu `pai-world` khởi động sau lệnh ấy, đó là lúc nó bắt đầu. Khi đó danh sách không còn gì được nói cho đến thời điểm ấy. Bên nào giữ thứ được làm ra từ danh sách thì giữ thời điểm này bên cạnh.
-- **Danh sách ngắn:** 64 mục mới nhất, hoặc 32 KiB lời nói. Nó chỉ nằm trong bộ nhớ: khởi động lại thì không giữ mục nào, và số bắt đầu từ đồng hồ của đèn, lớn hơn mọi số đã cấp. Khi `pai-world` khởi động lại, nó tiếp tục danh sách từ lời cuối của chính nó mà bus còn giữ, kèm cả lời nói, trừ khi trong lúc đó có điều gì đã được quên ([0.608](../contract/0.608.md)).
+- **Danh sách ngắn:** 64 mục mới nhất, hoặc 32 KiB lời nói. Nó chỉ nằm trong bộ nhớ, và số của nó đi tiếp từ đồng hồ của đèn, lớn hơn mọi số đã cấp. Khi `pai-world` khởi động lại, nó tiếp tục danh sách từ lời cuối của chính nó mà bus còn giữ, kèm cả lời nói, trừ khi trong lúc đó có điều gì đã được quên ([0.608](../contract/0.608.md)).
 - **Nó ở lại trên đèn,** không kỹ năng nào đọc được, và không lời nào vào nhật ký hay chẩn đoán. Câu nói về tự làm hại bản thân giữ dấu `care`, và câu trả lời cho nó cũng vậy.
 
-**Điều gì đã thay đổi: `world/events`.** Một topic sự kiện, `{kind, at_us, ref, since_us}`: mỗi khi có gì trong bức tranh thay đổi thì có một sự kiện. `at_us` là lúc nó được báo, còn `since_us` là lúc nó bắt đầu như vậy (contract 0.115): `left` được báo khoảng 80 s sau dấu hiệu cuối cùng của một người (khuôn mặt, giọng nói, lần chạm, tên đèn), hoặc muộn hơn nếu trong lúc đó đèn nhìn chỗ khác, và `since_us` là dấu hiệu đó; một thay đổi của khuôn mặt phải giữ một lúc mới được báo, và `since_us` là lúc nó được đọc thấy lần đầu. Mười loại khiến dòng suy nghĩ (`pai-thought`) bước ngay: `arrived`, `left`, `face_came`, `facing`, `touch`, `called`, `laughed`, `faced_line`, `hand_raised` và `sudden_sound` (`WorldEventKind::starts_a_step`, #12464). Các loại còn lại chờ bước kế tiếp, kể cả `task_ended`, vì talker nói tin của task ngay: một câu nghe được kéo theo `talking`, `paused`, `conversation` và lúc chúng kết thúc, và nếu mỗi loại là một bước thì trong căn phòng đông người nói sẽ không còn nhịp nào.
+**Điều gì đã thay đổi: `world/events`.** Một topic sự kiện, `{kind, at_us, ref, since_us}`: mỗi khi có gì trong bức tranh thay đổi thì có một sự kiện. `at_us` là lúc nó được báo, còn `since_us` là lúc nó bắt đầu như vậy (contract 0.115): `left` được báo khoảng 80 s sau dấu hiệu cuối cùng của một người (khuôn mặt, giọng nói, lần chạm, tên đèn), hoặc muộn hơn nếu trong lúc đó đèn nhìn chỗ khác, và `since_us` là dấu hiệu đó; một thay đổi của khuôn mặt phải giữ một lúc mới được báo, và `since_us` là lúc nó được đọc thấy lần đầu. Loại nào khiến một suy nghĩ bắt đầu ngay, loại nào đi cùng suy nghĩ kế tiếp, là việc [`pai-thought`](../thought.md) nói.
 
 | Về | `kind` | `ref` |
 |---|---|---|
@@ -191,6 +191,10 @@ Mục có `heard.called` hoặc mục `judged` đến sau có thể kèm `said_t
 | Task | `task_began`, `task_ended` | không có |
 | Chính đèn | `muted`, `unmuted`, `slide_shut`, `slide_open`, `quiet_hours`, `quiet_hours_over`, `health` | không có; với `health` là mã mới của nó (`warn:body`) |
 | Một hành động kết thúc | `outcome` | id của yêu cầu |
+
+Tám loại nữa chỉ nằm trong `happened` và không bao giờ là một sự kiện riêng (`WorldEventKind::is_of_the_list_alone`): `heard`,
+`judged`, `said`, `sign` (một dấu hiệu của vòng sáng đã xong), `put_right` (một mục đã báo được sửa lại), `turned` (một dữ kiện mà
+không loại nào khác báo), `anew` (`pai-world` bắt đầu lại, và không ai biết điều gì đã xảy ra ở giữa) và `found` (điều một lần nhìn tìm thấy).
 
 - **pai-world không cân nhắc gì.** Nó báo mọi thay đổi nó biết và không bao giờ nói lúc này có phải lúc thích hợp hay không: dòng suy nghĩ đánh giá điều đó. Đến ngày 23/12/2026 `world/state` có trường `open` (`settled`, `busy`, ...) do một quy tắc viết tay ở đây tính ra. Trường đó đã bỏ; `here` và `turn` là các dữ kiện nó che đi.
 - **Khuôn mặt khuất khỏi hình được báo mất muộn.** Khi `here` báo có người, một khuôn mặt chỉ có `face_gone` sau 60 s, không phải 2 s, hoặc khi họ rời đi, dù còn ai khác trong khung hình: khuôn mặt tìm lại được trong thời gian đó được coi là của cùng một người, nên cúi xuống bàn rồi ngẩng lên không tạo sự kiện nào.
@@ -208,18 +212,8 @@ trạng thái lượt nói qua `hearing/turn` và gửi câu nghe được qua `
 Nếu người dùng gõ câu hỏi, `pai-mind` cũng có thể gửi câu đó qua `hearing/line`.
 `pai-world` đọc cả hai chủ đề. Xem [cách đèn trả lời và phát âm thanh](../voice-path.md).
 
-**Cách hoạt động trước đây.** Phần còn lại của mục này mô tả luồng xử lý của
-`pai-voice` trong `crates/voice/src/hearing.rs`, trước khi chuyển sang `pai-hear`.
-
-- **Lượt nói** lấy từ `voice/activity` (người đó có đang nói trong lượt nghe của giọng nói hay không, được gửi mỗi 100 ms trên mọi đèn). Một câu mở ra khi bắt đầu nói (`speaking`), ngừng khi im (`pausing`) và tiếp tục khi nói lại (`resumed`). Câu kết thúc (`ended`) khi giọng nói chuyển sang nghĩ hoặc nói (`voice/state`; trạng thái nghỉ không kết thúc câu, vì một câu không có dấu hiệu gọi vẫn được báo là nghỉ trong lúc đang nghe), khi lời được nghe trọn (`voice/heard` có `finished`, cho request của câu), khi activity của giọng nói ngừng 1 s, hoặc khi một request mới bắt đầu. Khi câu còn mở, lượt nói được gửi mỗi 100 ms, và một lần nữa khi câu kết thúc. `since_us` là lúc trạng thái đó bắt đầu, còn `request` là số của giọng nói cho câu đó, nhờ đó giọng nói chuyển câu cho `pai-mind` với cùng id.
-- **Câu nói** được gửi khi mở ra, chưa phải bản cuối, kèm điều đã gọi nó theo những gì biết lúc đó: tên được nghe trong 5 s trước đó (`name`), hoặc một lần chạm trong 10 s trước đó (`touch`). Câu được gửi lại, vẫn chưa phải bản cuối, ngay khi tên hoặc một lần chạm đến trong lúc câu còn mở, để bên đọc quay sang người gọi ngay. Khi câu kết thúc, nó được gửi bản cuối kèm phán quyết của giọng nói cho request đó (`voice/turn`): `answered` là câu nói với đèn, kèm lý do (tên, chạm, nếu không thì `window`); `held_back`, hoặc không có phán quyết trong 3 s, là câu không nói với đèn. Phán quyết đến trước lời thì chờ lời 0,5 s.
-- **Người nói câu** (`who`) là người mà mắt thấy đang nói câu đó, không bao giờ chỉ vì là khuôn mặt duy nhất trong khung hình (theo hợp đồng). Giọng nói đọc các khuôn mặt của mắt (`humans/faces/tracked`) và, theo quy tắc riêng của nó về ai đã nói một câu (`speaking_faces.rs`, một khuôn mặt được đọc là đang nói trong ít nhất một nửa số lần nhìn suốt câu), gán câu đang mở cho khuôn mặt duy nhất được thấy đang nói, đánh số như chương trình này đánh số `people` của `world/state` (gần nhất trước, tối đa bốn). Không có khuôn mặt nào, hoặc hơn một, thì câu không gán cho ai. Một lần gán xuất hiện, đổi chỗ hoặc bị rút lại trong lúc câu còn mở được gửi ngay, chưa phải bản cuối, để `pai-memory` nhớ lại trước lượt; bản cuối giữ lần gán sau cùng. `pai-mind` đọc cùng `who` đó ở đây.
-- **Lời đã nói và âm thanh của nó:** mọi câu nghe được khi đèn thức đều được gửi, dù nói với đèn hay không, và bản cuối mang `words` (từ `voice/heard`) và `sound` (dài bao lâu, và chỗ to nhất so với mức yên của phòng theo `ears/level`), cho `pai-thought`. Ở đây không quyết định câu nào được trả lời. Lời của chính đèn bị nghe lại được bỏ ra (`own_echo.rs`), và lời của một câu chưa từng mở thì thành một câu riêng.
-- **Tắt tiếng và nút trượt riêng tư dừng nó:** khi `voice/mute` báo đã tắt, hoặc giấy phép của giọng nói (`voice/privacy`) đóng, im 2 s, hay chưa có trên đèn bật tuyến riêng tư, câu đang mở kết thúc, các câu đang chờ được gửi không kèm lời, và không gửi gì thêm cho đến khi micro mở lại. Lời đến muộn của một câu trước lúc tắt tiếng bị bỏ.
-- Chương trình này không bao giờ đọc lời. Id của câu là thẻ khởi động của tiến trình này và một số đếm (`<tag>-line-<n>`), nên sau khi khởi động lại sẽ là id mới.
-- Tên và lần chạm được đọc từ `name/heard` và `controls/touch` (một lần chạm khi điều khiển chạm đang tắt không tính là gọi).
-
-pai-world đọc `hearing/turn` của giọng nói, và `turn` của world view cho thấy điều đó. Với `hearing/line`, nó chỉ đọc id, câu đã xong chưa, có lời không và có `faced` không, cho `faced_line`. Lời đã nói chỉ đi vào `happened`.
+Với `hearing/line`, nó lấy cả lời: lời đi vào `happened` và, khi câu còn đang được nói, vào `signals.line`. Chính câu đó cho biết có
+ai quay về phía đèn lúc nó được nói hay không (`faced`), cho `faced_line`.
 
 ## Những gì nó biết, chia thành phần (`world/part/<name>`)
 
@@ -247,7 +241,7 @@ mà bus chấp nhận (`[a-z][a-z0-9_]{0,31}`; một bài kiểm tra giữ mọi
 theo quy tắc đó, #9161). Mỗi giây một lần nó báo tình trạng trên
 `diagnostics` dưới tên phần `world` (pai-health coi một phần im lặng 5 giây
 là đã cũ): số tin đã nhận, số tin không đọc được, số lần đọc thất bại, số lần
-đọc nút trượt bị kiểm tra của chính giọng nói từ chối (`refused`), và số lần
+đọc nút trượt (`gate/senses`) bị chính kiểm tra của nó từ chối (`refused`), và số lần
 đọc nút trượt sau khi lease đã hết (`late`), tất cả tính từ khi khởi động. Nó
 ở mức `warn` khi có tin không đọc được, có lần đọc thất bại hoặc có lần đọc
 nút trượt bị từ chối kể từ lần báo trước. Trong các lần đọc nút trượt đang chờ

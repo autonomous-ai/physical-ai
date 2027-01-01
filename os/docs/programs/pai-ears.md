@@ -35,6 +35,7 @@ sounds only with a person's yes to room sounds. It keeps no sound.
 
 | Topic | Kind | Written by |
 |---|---|---|
+| `consent/state` | – | `pai-setup` |
 | `gate/senses` | kept | `pai-gate` |
 | `mic1/audio` | – | `pai-ears` |
 | `speaker/played` | – | `pai-sound` |
@@ -47,10 +48,10 @@ From the hardware: microphone 1.
 | Topic | Kind | Read by |
 |---|---|---|
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
-| `ears/classes` | – | `pai-world` |
-| `ears/level` | – | `pai-hear`, `pai-world` |
+| `ears/classes` | – | `pai-control`, `pai-world` |
+| `ears/level` | – | `pai-hear` |
 | `ears/sudden` | – | `pai-world` |
-| `mic1/audio` | – | `pai-control`, `pai-ears`, `pai-sound`, `pai-world` |
+| `mic1/audio` | – | `pai-control`, `pai-ears`, `pai-sound` |
 
 ## Services and actions
 

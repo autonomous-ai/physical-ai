@@ -42,14 +42,14 @@ From the hardware: touch pads, button, slide.
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `controls/gesture` | – | `pai-world` |
-| `controls/pet` | – | `pai-light`, `pai-world` |
+| `controls/gesture` | – | `pai-control`, `pai-world` |
+| `controls/pet` | – | `pai-control`, `pai-light`, `pai-world` |
 | `controls/state` | – | `pai-gate`, `pai-selftest`, `pai-world` |
-| `controls/touch` | – | `pai-gate`, `pai-mind`, `pai-setup`, `pai-world` |
+| `controls/touch` | – | `pai-control`, `pai-gate`, `pai-mind`, `pai-setup`, `pai-world` |
 | `controls/touch_ended` | – | `pai-world` |
 | `controls/touch_state` | – | `pai-body`, `pai-light`, `pai-selftest`, `pai-world` |
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
-| `robot/shutdown_request` | – | `pai-setup`, `pai-world` |
+| `robot/shutdown_request` | – | `pai-setup` |
 
 ## Services and actions
 
