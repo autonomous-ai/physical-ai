@@ -4,56 +4,12 @@
 //! listens where a person over that voice is kept (`mic2/over_voice`). Lines begin by `mic2/audio`, where the person is taken
 //! out with the lamp. So the sound such a word was heard in is read by itself (`hearing/word`, contract 0.356): whoever
 //! judges the word has the words of the sound that has it.
-//!
-//! **Since when somebody speaks beside the lamp.** They count as the lamp's own voice at first, so their line opens late: of 320 words over it
-//! 137 had lost their beginning (ten on #13392, 1 Jan), and "For potato." was read for "How long for a potato?". When a line begins stays
-//! as it is, as the lamp would begin lines of its own by this sound. But one that has begun is read from where speech began here ([`Speaks`]).
-use crate::{
-    speech::Speech,
-    turn::{ASKED_AT, BLOCK, BLOCK_US},
-};
+use crate::turn::{BLOCK, BLOCK_US};
 use pai_msgs::StopHeard;
 use std::collections::VecDeque;
 
 /// Kept, in microseconds: all that one hearing of a word is made from, and as long again as one may take to be told.
-pub(crate) const KEPT_US: u64 = StopHeard::HEARD_OF_US + 1_000_000;
-
-/// Since when somebody speaks in this sound, without a pause.
-pub struct Speaks {
-    speech: Speech,
-    since_us: Option<u64>,
-    quiet: u16,
-}
-
-impl Default for Speaks {
-    fn default() -> Self {
-        Self {
-            speech: Speech::older(),
-            since_us: None,
-            quiet: 0,
-        }
-    }
-}
-
-impl Speaks {
-    /// The next block, heard at `at_us`.
-    pub fn hears(&mut self, at_us: u64, block: &[i16; BLOCK]) {
-        if self.speech.of(block).older {
-            self.since_us.get_or_insert(at_us);
-            self.quiet = 0;
-        } else {
-            self.quiet = self.quiet.saturating_add(1);
-            if self.quiet >= ASKED_AT {
-                self.since_us = None;
-            }
-        }
-    }
-
-    /// Since when, where the lamp itself has sounded until `lamp_us`, after they had begun. Else `mic2/audio` has all of it.
-    pub fn beside_the_lamp(&self, lamp_us: u64) -> Option<u64> {
-        self.since_us.filter(|since_us| *since_us < lamp_us)
-    }
-}
+const KEPT_US: u64 = StopHeard::HEARD_OF_US + 1_000_000;
 
 /// What that microphone heard lately, each piece by when its last sample was heard.
 #[derive(Default)]
