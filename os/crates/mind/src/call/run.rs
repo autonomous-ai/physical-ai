@@ -858,6 +858,7 @@ impl Asking {
         let silence = for_me::Quiet {
             word: since(pause.since_us),
             sound: (until_us > pause.since_us).then_some(quiet),
+            others: pause.others,
         };
         let waited = pause.waited.clone();
         let task = self.runtime.spawn(async move {
@@ -1482,6 +1483,9 @@ pub fn serve(
                         call.done_with(&asked, until_us);
                     }
                     let said = call.finished(&line, until_us, quiet, finished, now_us);
+                    if others_follow {
+                        call.said_others(&line, until_us, quiet);
+                    }
                     if let Some(mut said) = said {
                         said.others_follow = others_follow
                             && said.finished == Finished::No
