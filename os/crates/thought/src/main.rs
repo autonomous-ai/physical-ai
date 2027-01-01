@@ -118,10 +118,10 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
     })
 }
 
-/// The opening: the files in order, or the built-in one.
+/// The opening: the files in order, or the built-in one, which begins with who this robot is ([`pai_mind::robot::who`]).
 fn opening(files: &[PathBuf]) -> Result<String, String> {
     if files.is_empty() {
-        return Ok(DEFAULT_OPENING.to_owned());
+        return Ok(begun_by(pai_mind::robot::who()));
     }
     let mut parts = Vec::new();
     for file in files {
@@ -130,6 +130,14 @@ fn opening(files: &[PathBuf]) -> Result<String, String> {
         parts.push(text.trim().to_owned());
     }
     Ok(parts.join("\n\n"))
+}
+
+/// The built-in opening with `who` in place of who the lamp is.
+fn begun_by(who: &str) -> String {
+    match DEFAULT_OPENING.strip_prefix(pai_mind::CHARACTER) {
+        Some(rest) => format!("{who}{rest}"),
+        None => DEFAULT_OPENING.to_owned(),
+    }
 }
 
 /// `opening` with the day's parts memory gives now (piece 13), said in the journal by which
@@ -185,8 +193,9 @@ fn with_character(opening: &str, told: Option<&str>) -> String {
     let Some(told) = told else {
         return opening.to_owned();
     };
-    let (who, rest) = match opening.strip_prefix(pai_mind::CHARACTER) {
-        Some(rest) => (pai_mind::CHARACTER, rest),
+    let who = pai_mind::robot::who();
+    let (who, rest) = match opening.strip_prefix(who) {
+        Some(rest) => (who, rest),
         None => ("", opening),
     };
     format!("{who}{told}\n{rest}")
@@ -1025,6 +1034,7 @@ fn door_line(args: &Args) -> Result<(door::Line, String), String> {
 }
 
 fn run(args: Args) -> Result<(), String> {
+    pai_mind::robot::installed("pai-thought");
     let opening = opening(&args.openings)?;
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -2681,6 +2691,10 @@ mod tests {
     #[test]
     fn the_opening_is_its_files_in_order_or_the_built_in_one() {
         assert_eq!(opening(&[]).unwrap(), DEFAULT_OPENING);
+        // Another robot's begins with who that one is, and goes on as the lamp's.
+        let another = begun_by("You are Reachy Mini.\n");
+        assert!(another.starts_with("You are Reachy Mini.\n") && !another.contains("You are Lamp"));
+        assert!(DEFAULT_OPENING.ends_with(&another["You are Reachy Mini.\n".len()..]));
         let dir = tempfile::tempdir().unwrap();
         let (a, b) = (dir.path().join("a.md"), dir.path().join("b.md"));
         std::fs::write(&a, "character\n").unwrap();

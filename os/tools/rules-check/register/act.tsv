@@ -14,3 +14,4 @@ act/settings.rs TURNED_WITHIN	plumbing	how long pai-skills has to answer an ask,
 act/tasks.rs MOST_WORK	plumbing	How much of a work's own words go back in one answer; it decides nothing.
 act/tasks.rs TASK_LIMIT	plumbing	how long one call to pai-tasks is waited for; moved from pai-mind
 act/tasks.rs UNSURE	plumbing	The codes of a call whose answer did not come: a stop that was sent is told as unconfirmed.
+act/turns.rs WARM_WITHIN	plumbing	how far a drawn pixel's channel shares may be from warm's TINT and still be the lamp's resting amber: the SDK draws glow("warm", l) linearly (flow.py _lit, share x level, no gamma), so its pixels match the TINT exactly and 0.12 only absorbs rounding at low levels; no other colour is within it

@@ -1,3 +1,5 @@
+import type { World } from "./world.js";
+
 export declare const DEFAULT_PORT: 8765;
 
 export interface Status {
@@ -51,6 +53,7 @@ export interface Skills {
 export declare class Robot {
   readonly program: Programs;
   readonly skill: Skills;
+  readonly world: World;
   say(text: string, options?: {timeout?: number}): Promise<{outcome: string}>;
   gesture(name: string, options?: MotionOptions): Promise<Record<string, unknown>>;
   move(frames: number[][], options?: MotionOptions & {name?: string; stepMs?: number}): Promise<Record<string, unknown>>;

@@ -143,17 +143,17 @@ owed and with the answer itself, and has no memory of its own: a newer line said
 behind an answer that was over before the verdict came nothing is owed. The mind offers what rings again behind it. What ends says `user_interrupted`, as by any line, and nothing here tells more. Where
 that verdict is lost, `world/state` tells the line once a second, and `in_need_us` with it: what rings then ends as well.
 
-**How an answer is cut** (`cut.rs`). Each piece is made into sound by itself, two at a time. A piece ends with its sentence. Only the
-first may end sooner, behind its fourth word, so that it is heard while the rest is written. The words behind it are held until
-their sentence ends, or until their writer says that they are whole for now (`whole_so_far`, [0.554](contract/0.554.md)): it stops to look
-something up, and "Let me check the weather" is said to its end meanwhile. Until 30 December "weather" waited for the find: 19 of 21
-silences in the middle of a sentence, in 460 answers of one night on a real lamp (#13196).
+**How an answer is cut** (`cut.rs`). Each piece is made into sound by itself, two at a time, and ends with its sentence, the first
+too (#13228). Until 30 December the first ended behind its fourth word, to be heard sooner, and what came late behind it broke the
+sentence. What isn't a whole sentence yet is held until it ends, or until its writer says that the words are whole for now
+(`whole_so_far`, [0.554](contract/0.554.md)): it stops to look something up, and "Let me check the weather" is said to its end meanwhile.
+Until 30 December "weather" waited for the find: 19 of 21 silences in the middle of a sentence, in 460 answers of one night on a real
+lamp (#13196).
 
 **A voice that breaks off within a sentence** ends the answer as failed. What had come of that sentence is still said, and what they
 heard of it is told (`heard`, `voice/line`), so `pai-mind` says that the rest is lost, and not that it has no answer. A sentence that
 broke off before its turn isn't said at all.
-
-**A piece that comes late** leaves a pause, as the sentence before it has ended. If the talk's writer is gone, its end
+**A piece that comes late** leaves a pause, as the sentence before it has ended. A later sentence begins only once all its sound is here, or 2 s of it (`NEXT_LEAD`): its service sends it in bursts, and one begun on its first burst broke off inside a word while the rest came (#13224). The first words after a timer's or reminder's ring are such a later sentence too, so they may follow the ring after a breath. If the talk's writer is gone, its end
 is told as failed.
 
 **The relay's nearer server:** while `pai-cloud` names one, the lamp's own voice is asked there, in the same voice and
@@ -275,6 +275,12 @@ what is heard (the [list](programs/pai-sound.md)).
 | `coming` | How loud it goes on right after `end_us`, one level for each 20 ms, up to ten, as far as `pai-sound` has the sound in hand: a head needs a moment to get to a word. A `dropped` takes them back |
 | `ended` | Once an ask is over: `whole` when every sample sounded, `dropped`, or `failed`, a gap included |
 
+- **The amplifier is off while only silence is written** (#13268), on a board that can switch it, which is Hardware V2: it hisses
+  while it is on, and the card's clock never stops. After half a second of silence with no sound in hand (two seconds the first time after a start) it is off, so also while the lamp sleeps or the
+  slide is closed. The first sound switches it on and waits 80 ms, the amplifier's turn-on time as measured on a lamp; nothing of it is lost, and
+  `speaker/played` tells the time it really sounds. It begins switched on: after a power-on its first switch-on takes the USB sound
+  board away for a second, and so not at the first word. `lamp-amp-auto.service` holds the line until `pai-sound` starts and again
+  once it stops, and names it in `/run/pai-amp-mute-line` (`PAI_AMP_MUTE_LINE`). Without that file no line is touched
 - **Silence inside an ask is told in the journal too** (#13224), once it ends, in one line:
   `pai-sound: <ask> ended with silence in it: N ms never came, in K stretch(es), the first M ms in; N ms paused with
   nothing in hand, ...`. *Never came* is a stretch in the middle whose sound never arrived, a later one being there (the
@@ -301,7 +307,7 @@ what is heard (the [list](programs/pai-sound.md)).
 - **Its own sounds with no words**, "hm?", "mmm?" out of a sleep and the breath it falls asleep with, are acts of the library (0.304):
   `pai-expression` asks for one as a hand taps the head, is about to put the lamp to sleep or wakes it, and `pai-act` has `pai-speak`
   make its sound (`sound`). They are no speech, and any words end them.
-- **Other sounds** go the same way, through `pai-speak`: a recording, a paired computer's sound, the self-test's tone.
+- **Other sounds** go the same way, through `pai-speak`: a recording, a paired computer's sound, the self-test's tone. A clip that a person asked for or set for a time, or a warning's, is as loud as its file; one a skill or a computer plays by itself is turned down to a sound of the lamp's own (`OwnSound::DBFS`), if it is louder. The lamp's recorded words (`--notices`) stay as they are.
   A skill's, a computer's and set-up's are asked of `pai-act` as a talk with `args.file`, and take the voice's turn as words do.
 
 ## What else the old voice does

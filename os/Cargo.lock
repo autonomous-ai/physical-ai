@@ -3503,6 +3503,7 @@ dependencies = [
  "pai-local-time",
  "pai-model-standin",
  "pai-msgs",
+ "pai-robot-file",
  "pai-schedule",
  "pai-speak",
  "pai-volume",
@@ -3934,6 +3935,7 @@ dependencies = [
 name = "pai-sound"
 version = "0.1.0"
 dependencies = [
+ "gpiocdev",
  "pai-audio",
  "pai-bus",
  "pai-env",

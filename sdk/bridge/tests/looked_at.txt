@@ -18,7 +18,7 @@ lamps/near: lamps at_us
 lamps/sent: id got at_us
 lamps/speaking: from on ms words name at_us
 light/request: claim light pattern fade_ms pixels drawn id cause gone
-light/show: person person_at_ms request taken_at_us chosen more_at_ms
+light/show: person person_at_ms request taken_at_us chosen more_at_ms under
 light/sign: what since_us looks of
 mind/decision: id cause cause_id also acts models said says quiet withheld over about taken_up tells
 relay/near: read_us chat speech listening

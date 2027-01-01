@@ -365,7 +365,10 @@ pub fn opening(
             None => told,
         })
         .collect();
-    with_page(&PROMPT.trim().replace("SKILLS", &list.join("\n")), page)
+    with_page(
+        &pai_mind::robot::asked(PROMPT.trim()).replace("SKILLS", &list.join("\n")),
+        page,
+    )
 }
 
 /// Those of its kinds that a fact of the world tells of and that are offered, as that fact holds ([`Skill::as_it_is`]): "air.feel
@@ -530,7 +533,7 @@ impl Fitting {
             job: serde_json::Value::Null,
         });
         if skill.steps.len() > 1 {
-            let told = (STEP.trim())
+            let told = pai_mind::robot::asked(STEP.trim())
                 .replace("STEPS", &skill.steps.join(", "))
                 .replace("SKILL", &format!("{}: {}", skill.name, skill.when));
             let ask = asked(&with_page(&told, &self.page), &self.moment);

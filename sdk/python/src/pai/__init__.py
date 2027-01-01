@@ -9,6 +9,7 @@
         ...
     pai.subscribe("body/joint_states", print)   # or a function called with each message
     pai.latest("air/state")                     # the kept value, or None
+    pai.world.now()["people_in_view"]           # what the robot knows of the moment; "unknown" when it can't tell
     pai.publish("my/topic", {"x": 1})            # queued: pai.flush() waits until it has gone out
     pai.call("voice/say", {"text": "Hello"})    # {"outcome": "spoken"}
     pai.say("Hello")                            # the same, word for word, tried again if not made in time
@@ -58,11 +59,12 @@ from .client import (
     deployed,
     move_counts,
 )
+from ._world import UNKNOWN, World
 from .errors import LampError, LampWarning, NotConnected, ServiceError, Timeout, UnknownService, UnknownTopic
 from .jpeg import thumbnail
 
 __all__ = [
-    "robot", "program", "skill", "env",
+    "robot", "program", "skill", "env", "world",
     "now",
     "sleep",
     "COLOURS",
@@ -80,6 +82,7 @@ __all__ = [
     "SlowTask",
     "Subscription",
     "Timeout",
+    "UNKNOWN",
     "UnknownService",
     "UnknownTopic",
     "__version__",
@@ -217,6 +220,7 @@ def say(text: str, *, retries: int = 1, timeout: float | None = client._SAY_WITH
 
 
 program = client.Program(_the_lamp)
+world = World(_the_lamp)
 
 
 def think_fast(

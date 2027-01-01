@@ -45,7 +45,7 @@ Made from the code by `os/tools/program-pages/pages.py`, not by hand: 190 topics
 | `apps/triggers` | The triggers of the apps running now, the newest kept (`apps/triggers`) | latest | 10 s | 30 s | `pai-control` | `pai-mind` |
 | `attachments/arrived` | Where an attachment from the app is and what it is | event | – | 120 s | `pai-cloud` | – |
 | `attention/focus` | Whom the lamp attends to, and why | – | – | – | `pai-attention` | `pai-world` |
-| `board/heat` | The board's heat now | latest | 5 s | 15 s | `pai-health` | `lamp-update`, `pai-npu`, `pai-seen` |
+| `board/heat` | The board's heat now | latest | 5 s | 15 s | `pai-health` | `lamp-update`, `pai-name`, `pai-npu`, `pai-seen` |
 | `board/state` | The computer the lamp runs on (`board/state`): the numbers, for programs and plots | latest | 5 s | 15 s | `pai-health` | `pai-cloud`, `pai-control`, `pai-health`, `pai-name` |
 | `body/gaze_command` | Where the head is to aim | – | – | – | `pai-attention` | `pai-body`, `pai-thought`, `pai-world` |
 | `body/gesture` | A gesture of the body's began, ended or was dropped (`body/gesture`), said where pai-body's journal says `gesture NAME`, `gesture over` and `gesture NAME dropped: ...` | event | – | – | `pai-body` | `pai-world` |
@@ -97,7 +97,7 @@ Made from the code by `os/tools/program-pages/pages.py`, not by hand: 190 topics
 | `gate/senses` | Whether the senses may take anything in (`gate/senses`) | latest | 0.5 s | 1.5 s | `pai-gate` | `lamp-update`, `pai-cloud`, `pai-control`, `pai-ears`, `pai-expression`, `pai-eyes`, `pai-hear`, `pai-learn`, `pai-light`, `pai-mind`, `pai-npu`, `pai-same-voice`, `pai-seen`, `pai-skills`, `pai-sound`, `pai-thought`, `pai-world` |
 | `hearing/heard` | Up to which moment `pai-hear` has decided about what it hears (`hearing/heard`, contract 0.338): what sounded before then belongs to a line that has begun, or to none | latest | 0.1 s | 1 s | `pai-hear` | `pai-gate`, `pai-mind`, `pai-world` |
 | `hearing/line` | A heard line (`hearing/line`): every one heard while the lamp is awake, said to it or not | event | – | – | `pai-hear`, `pai-mind` | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-name`, `pai-skills`, `pai-thought`, `pai-world` |
-| `hearing/turn` | The turn (`hearing/turn`): where the line a person is saying is, so the body can nod at a pause and stop at a cut-in | latest | – | 0.5 s | `pai-hear` | `pai-bridge`, `pai-eyes`, `pai-gate`, `pai-light`, `pai-mind`, `pai-speak`, `pai-world` |
+| `hearing/turn` | The turn (`hearing/turn`): where the line a person is saying is, so the body can nod at a pause and stop at a cut-in | latest | – | 0.5 s | `pai-hear` | `pai-bridge`, `pai-gate`, `pai-light`, `pai-mind`, `pai-speak`, `pai-world` |
 | `hearing/word` | What stands in the sound a stop word was heard in (`hearing/word`, contract 0.356) | event | – | – | `pai-hear` | `pai-mind`, `pai-world` |
 | `humans/bodies/tracked` | One run's bodies: at most one with MoveNet SinglePose, none when the run found no person | latest | – | 1 s | `pai-eyes` | `pai-eyes`, `pai-world` |
 | `humans/doing` | The sitting's timers: how long the person has not been seen drinking, eating or taking a break, and the last thing seen | latest | 30 s | 90 s | `pai-seen` | `pai-world` |

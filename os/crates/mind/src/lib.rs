@@ -58,6 +58,7 @@ mod record;
 pub mod remembered;
 pub mod repair;
 mod rest;
+pub mod robot;
 pub mod route;
 pub mod rules;
 mod said;
@@ -1662,7 +1663,7 @@ pub fn prompt_remembering(
 /// What of the prompt is the same from line to line, its first part: who the lamp is. What it remembers moves with
 /// who speaks and as the day's notes grow, so it comes right after.
 pub(crate) fn who_it_is(acts: &pai_msgs::ActLibrary, character: Option<&str>) -> String {
-    let mut text = String::from(PERSONA);
+    let mut text = String::from(robot::persona());
     if let Some(character) = character {
         text.push_str("\n\n");
         text.push_str(character);

@@ -1,6 +1,6 @@
 """What does somebody tell the lamp about something it does by itself? The question of `crates/mind/src/a_no.md`, to the word as `a_no.rs` asks it.
 
-    URL=… KEY=… MODEL=… python3 -B ask.py          68 small calls, one at a time (LAMP_SENSOR_RELAY_KEY alone will do)
+    URL=… KEY=… MODEL=… python3 -B ask.py          68 small calls, one at a time (PAI_SENSOR_RELAY_KEY alone will do)
     python3 -B ask.py --left                       with the 66 behind a skill they had turned off as well. The program doesn't ask there: 29 of 36
                                                    plain lines with "again" were taken for "turn it on" (28 Dec)
     python3 -B ask.py --check                      no model is asked
@@ -41,9 +41,9 @@ def main():
         return
     line = next(line.split() for line in (OS / "deploy/robots/lamp/models").read_text().splitlines() if line.startswith("pai-thought "))
     model, base = os.environ.get("MODEL", line[1]), os.environ.get("URL", line[2])
-    secret, failed, sums = os.environ.get("KEY") or os.environ.get("LAMP_SENSOR_RELAY_KEY"), 0, {}
+    secret, failed, sums = os.environ.get("KEY") or os.environ.get("PAI_SENSOR_RELAY_KEY"), 0, {}
     if not secret:
-        sys.exit("neither KEY nor LAMP_SENSOR_RELAY_KEY is set")
+        sys.exit("neither KEY nor PAI_SENSOR_RELAY_KEY is set")
     for skill, words, right, left in rows:
         body = {"model": model, "stream": False, "reasoning_effort": "low", "messages": [{"role": "user", "content": question(skill, words, left)}]}
         request = urllib.request.Request(base.rstrip("/") + "/chat/completions", json.dumps(body).encode(),

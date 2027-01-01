@@ -18,13 +18,13 @@ A new one that is taken twice turns the check red (`inputs.py --check`), and so 
 | `pai-selftest` | 15 | – | 0 | 0 | 11 |
 | `pai-body` | 19 | yes | 0 | 0 | 10 |
 | `pai-gate` | 14 | – | 0 | 0 | 10 |
-| `pai-name` | 12 | – | 0 | 0 | 8 |
+| `pai-name` | 13 | – | 0 | 0 | 8 |
 | `pai-speak` | 11 | yes | 0 | 0 | 8 |
 | `pai-stop` | 10 | – | 0 | 0 | 8 |
 | `pai-expression` | 18 | yes | 0 | 0 | 7 |
 | `pai-hear` | 13 | yes | 0 | 1 | 6 |
-| `pai-eyes` | 11 | yes | 0 | 0 | 6 |
 | `pai-seen` | 9 | yes | 0 | 0 | 6 |
+| `pai-eyes` | 10 | yes | 0 | 0 | 5 |
 | `pai-tasks` | 7 | yes | 0 | 0 | 5 |
 | `pai-ears` | 5 | – | 0 | 0 | 4 |
 | `pai-setup` | 7 | yes | 0 | 0 | 4 |
@@ -41,7 +41,7 @@ A new one that is taken twice turns the check red (`inputs.py --check`), and so 
 | `pai-bus` | 1 | – | 0 | 0 | 0 |
 | `pai-health` | 4 | – | 0 | 0 | 0 |
 | `pai-memory` | 1 | yes | 0 | 0 | 0 |
-| **all** |  |  | **3** | **24** | **221** |
+| **all** |  |  | **3** | **24** | **220** |
 
 Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-apps-manage`, `lamp-update`, `pai-bridge`.
 
@@ -149,8 +149,8 @@ Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-
 |  | `pai-posture` | `body/hand` `body/joint_states` `body/now` |
 | whether the sound just now was its own: it is held against the sound as it comes (Hearing) | `pai-ears` | `speaker/played` `voice/state` |
 | a stream and no fact of now: held against the time of each picture (Look-up, Hearing) | `pai-eyes` | `body/joint_states` |
-| held against each picture and sound as it comes: the world makes who is speaking from what it says (laptop team, Look-up) | `pai-eyes` | `hearing/turn` `voice/state` |
 | the updater's word, which has to hold in the middle of an update (laptop team) | `pai-eyes` | `update/status` |
+| held against each picture and sound as it comes: the world makes who is speaking from what it says (laptop team, Look-up) | `pai-eyes` | `voice/state` |
 | the order of a talk, in tenths of a second, in front of the world | `pai-hear` | `call/verdict` `speaker/played` `voice/now` |
 |  | `pai-name` | `body/now` `body/posture` `call/verdict` `hearing/line` `speaker/played` `voice/line` `voice/saying` `voice/state` |
 |  | `pai-speak` | `call/verdict` `hearing/turn` `mind/decision` `speaker/played` |

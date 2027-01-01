@@ -4334,6 +4334,36 @@ fn a_sign_over_the_light_is_not_told_as_the_light() {
     }
 }
 
+/// A light the talk asked for while the lamp thinks is the lamp's light at once: the sign over it says which one it lies on
+/// (#13320, Kai 31 Dec: "Change lights to yellow" was told as the red before it, and every next sign was asked red).
+#[test]
+fn a_light_asked_for_under_a_sign_is_told_as_the_light() {
+    let light_of = |colour: &str| json!({"on": true, "colour": colour, "level": 2});
+    let request = |source: &str, colour: &str, id: &str, taken: u64| {
+        json!({"claim": {"source": source, "priority": "conversation", "clock_id": "boot",
+            "until_us": taken + 10 * S}, "light": light_of(colour), "id": id})
+    };
+    let taken = T0 + 100 * S;
+    let mut run = Replay::new();
+    let mut at = taken;
+    let mut told = |show: serde_json::Value| {
+        at += S;
+        run.feed(Input::LightShow, "light", at, show);
+        let light = run.world.view(at, false).lamp.unwrap().light.unwrap();
+        (light.whose, light.light.colour)
+    };
+    let red = request("pai-act", "red", "l1", taken);
+    let shown = told(json!({"request": red, "taken_at_us": taken}));
+    assert_eq!((shown.0, shown.1.as_str()), (LightOwner::Lamp, "red"));
+    let sign = request("expression-called", "white", "c1", taken);
+    let up = told(json!({"request": sign, "taken_at_us": taken, "under": red}));
+    assert_eq!(up, shown);
+    let yellow = request("pai-act", "yellow", "l2", taken);
+    let set = told(json!({"request": sign, "taken_at_us": taken, "under": yellow}));
+    assert_eq!((set.0, set.1.as_str()), (LightOwner::Lamp, "yellow"));
+    assert_eq!(told(json!({"request": sign, "taken_at_us": taken})), set);
+}
+
 /// A "wait" said to the lamp is a fact in the picture as long as the gate says so (contract 0.346).
 #[test]
 fn a_wait_the_gate_knows_of_is_told_while_the_gate_says_it() {

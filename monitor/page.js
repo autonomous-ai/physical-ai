@@ -1,5 +1,5 @@
-// page.js: the strip of moments across the top, and the one that is open, whole, in three columns: what it had, what it
-// made of it, what came of it. What each holds is moments.js's; the closed sections below are sections.js's.
+// page.js: the strip of moments across the top, and the one that is open, whole, in three columns: what it had (input.js), what
+// it made of it, what came of it. What each holds is moments.js's; the closed sections below are sections.js's.
 // All of it comes from serve.py on this computer, is held 10 minutes in this page's memory, and is never saved.
 "use strict";
 const WINDOW_MS = MomentsLib.KEEP_MS;
@@ -163,56 +163,6 @@ const TURN = { given: ["let through", "ok"], follows: ["follows another", ""], w
 const WENT = { did: ["done", "ok"], dropped: ["dropped", "warn"], failed: ["failed", "bad"], cut: ["cut short", "warn"] };
 const WHY_FOR = { name: "it heard its name", window: "the talk was still open", touch: "it was touched", computer: "from the computer", for_me: "a model judged it was for the robot", typed: "typed" };
 
-const NEAR_MS = 4000;             // a picture further from the moment is not the one it had
-function picture(m) {
-  if (past) return h("div", { class: "cap" }, m.kind === "step" ? m.made.raw && m.made.raw.seen_at_us ? `It was shown a picture, taken at ${clock(m.had.seen)}. The record keeps none.` : "It was shown no picture." : "The record keeps no picture.");
-  const cv = h("canvas", { width: 640, height: 480 }), cap = h("div", { class: "cap" }, "looking for the picture it had…"), g = cv.getContext("2d");
-  const say = text => { g.fillStyle = "#000"; g.fillRect(0, 0, 640, 480); cap.textContent = text; };
-  say("looking for the picture it had…");
-  const at = Math.round(m.had.seen);
-  fetch("/media/frame.jpg?at=" + at).then(async r => {
-    if (r.status !== 200) return say("no picture kept from then: the camera was shut, or this page was not open yet");
-    const taken = +r.headers.get("X-Taken-At"), off = taken - at;
-    if (Math.abs(off) > NEAR_MS) return say("no picture kept from this moment");
-    g.drawImage(await createImageBitmap(await r.blob()), 0, 0, 640, 480);
-    const faces = M.latest("humans/faces/tracked", taken + 400), fresh = faces && taken - faces[0] < 1500 ? faces[1].faces || [] : [];
-    const focus = M.latest("attention/focus", taken + 400), track = focus && taken - focus[0] < 1500 ? focus[1].track : null;
-    g.lineWidth = 4; g.font = "20px sans-serif";
-    for (const f of fresh) {
-      g.strokeStyle = g.fillStyle = f.id === track ? "#35c257" : "#d6d6dc";
-      g.strokeRect(f.xmin * 640, f.ymin * 480, (f.xmax - f.xmin) * 640, (f.ymax - f.ymin) * 480);
-      g.fillText(f.id + (f.facing ? ", facing it" : ""), f.xmin * 640 + 4, Math.max(20, f.ymin * 480 - 8));
-    }
-    cap.textContent = `${clock(taken)}, ${Math.abs(off) < 100 ? "as it looked" : span(Math.abs(off)) + (off < 0 ? " before" : " after") + " it looked"}; ${fresh.length ? fresh.length + (fresh.length > 1 ? " faces" : " face") : "no face"} marked`;
-  }).catch(() => say("this page's server is not answering"));
-  return h("div", {}, cv, cap);
-}
-function heardRow(x) {
-  return h("div", { class: "answer", title: x.id }, go({ open: "line", id: x.id }, x.text ? "“" + x.text + "”" : "a line, its words not kept"),
-    h("span", {}, x.unknown ? x.unknown : x.called ? "for it: " + (WHY_FOR[x.why] || plain(x.why) || "no reason given") : "not for it" + (x.score != null ? `: scored ${x.score.toFixed(2)}` : ""),
-      x.by ? `; step ${x.by.step ? MomentsLib.number(x.by.step) : "?"} judged it ${x.by.for_me ? "was" : "was not"} for it` : "", x.who ? `; said by ${x.who}` : ""));
-}
-const BY = { heard: "heard", judged: "judged", said: "it said", did: "it did", room: "in the room" };
-function happenedRow(e) {
-  const t = MomentsLib.tell(e), all = from(), known = t.open && (t.open.open === "line" ? all.lines.has(t.open.id) : all.outcomes.has(t.open.id) || all.requests.has(t.open.id)), first = t.quote ? "“" + t.quote + "”" : t.words[0];
-  return h("div", { class: "hap", title: `entry ${e.n}` + (e.ref ? ", " + e.ref : "") }, h("span", { class: "q" }, clock(e.at) + "  " + BY[t.by]),
-    h("div", {}, known ? go(t.open, first) : first, h("span", { class: "q" }, (t.quote ? t.words : t.words.slice(1)).map(w => ", " + w).join(""))));
-}
-function fact(v) { return v.text === "yes" ? v.name : v.text === "no" ? v.name + ": no" : (v.name ? v.name + ": " : "") + plain(v.text); }
-function inColumn(m) {
-  const d = m.had, facts = h("table", { class: "facts" }, d.facts.map(r => h("tr", {}, h("td", {}, r.name),
-    h("td", {}, r.values.map((v, i) => [i ? ", " : "", h("span", { class: v.changed ? "new" : "dim" }, fact(v))])),
-    h("td", {}, r.ages.map(a => (a.name ? a.name + " " : "") + span(a.ms)).join(", ")))));
-  return h("section", { class: "col" }, h("h3", {}, "In: what it had"),
-    h("div", { class: "seen" }, picture(m), h("div", {},
-      d.cause && [h("h3", {}, "It began because"), h("div", {}, d.cause.open ? go(d.cause, d.cause.text) : h("span", { title: d.cause.id }, d.cause.text))],
-      m.kind === "line" && d.happened && d.heard[0] && !d.happened.entries.some(e => e.ref === m.id && e.heard) && [h("h3", {}, "It heard"), heardRow(d.heard[0])],
-      d.happened ? [h("h3", { title: d.happened.exact ? "The entries of pai-world's list that it read" : "By time: this build doesn't say how far it had read" }, "What had happened since" + (d.happened.exact ? "" : ", by time")),
-        d.happened.entries.length ? d.happened.entries.map(happenedRow) : h("div", { class: "dim" }, "nothing new")] : [
-      h("h3", {}, "It heard"), d.heard.length ? d.heard.map(heardRow) : h("div", { class: "dim" }, "nothing new"),
-      h("h3", {}, "Since the moment before"), d.events.length ? h("div", {}, d.events.map(e => plain(e.kind) + (e.n > 1 ? " ×" + e.n : "")).join(", ")) : h("div", { class: "dim" }, "nothing happened")])),
-    h("h3", {}, "The world then, and how old each fact was"), d.facts.length ? facts : h("div", { class: "dim" }, "nothing from pai-world yet"));
-}
 function thoughtColumn(m) {
   const t = m.made, col = h("section", { class: "col" }, h("h3", {}, "Thought: what it made of it"));
   if (t.none) col.append(h("p", {}, "No model was asked: " + t.none.replace("no model: ", "a reflex of pai-") + "."));
@@ -246,8 +196,9 @@ function render() {
   const list = runs(), pick = live ? (list.length ? { kind: "step", id: list[list.length - 1].last.id } : null) : picked;
   opened = past ? past.M ? past.M.open(past.kind, past.id, []) : null : pick && M.open(pick.kind, pick.id, words.items);
   if (!opened && !live && !past && (picked || !location.hash) && M.newest) { live = true; picked = null; noLink(); return render(); }     // a forget took it, or its ten minutes
+  const sent = opened && opened.kind === "step" ? stepRecord(opened) : null, input = sent && [sent.why || (sent.got ? "sent" : sent.live ? "live" : "reading"), sentRaw, sentPick];
   const run = opened && !past && opened.kind === "step" ? M.runs().find(r => r.steps.some(s => s.id === opened.id)) : null;
-  const key = opened ? JSON.stringify([opened.kind, opened.id, opened.act, run && run.steps.length, opened.result, opened.had, opened.made, opened.came]) : past ? past.why : "";
+  const key = opened ? JSON.stringify([opened.kind, opened.id, opened.act, run && run.steps.length, opened.result, opened.had, opened.made, opened.came, input]) : past ? past.why : "";
   if (key !== shownKey) {
     shownKey = key;
     const box2 = $("moment"), tops = [...box2.querySelectorAll(".col")].map(c => c.scrollTop), same = box2.dataset.id === (opened && opened.id);

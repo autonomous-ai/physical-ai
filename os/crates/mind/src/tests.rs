@@ -2574,6 +2574,22 @@ fn the_persona_gives_work_that_takes_a_while_to_the_agent() {
     let does = start["function"]["description"].as_str().unwrap();
     assert!(does.contains("Say what its answer says."));
     assert!(does.contains(&format!("once it has begun: \"{AGENT_ON_IT}")));
+    // Work on their computer that goes on over a span of time is the agent's too: told only of kinds of work, the talk
+    // answered such a job itself and handed nothing over (Jade, 31 Dec 04:05, G3; #13309). What the lamp keeps up itself
+    // (its quiet, its light, a reminder) isn't named by its time alone, here or in the persona.
+    assert!(
+        does.contains("written down again and again over a span they set"),
+        "{does}"
+    );
+    let on_one = (tasks::tools(&["mac".to_owned()]).into_iter())
+        .find(|tool| tool["function"]["name"] == tasks::START_TASK)
+        .unwrap();
+    let on_one = on_one["function"]["description"].as_str().unwrap();
+    assert!(
+        on_one.contains("done on their computer again and again over a span they set"),
+        "{on_one}"
+    );
+    assert!(!PERSONA.contains("over a span"));
 }
 
 /// What the talk would say of work handed over, which only the function's text holds.
@@ -5607,6 +5623,8 @@ async fn a_talk_about_the_thinkings_look_up_is_worded_from_its_pages() {
             "{asked}"
         );
         assert!(asked.contains("write only [quiet]"), "{asked}");
+        let nothing = crate::moment::NOTHING_OF_ITS_OWN;
+        assert_eq!(asked.contains(nothing), pages, "{asked}");
     }
 }
 
@@ -19569,6 +19587,14 @@ fn what_a_search_found_is_told_with_a_price_may_be_out_of_date() {
     assert!(search::TELLING.contains("autonomous.ai's own product page"));
 }
 
+/// Pages that don't name what was asked are not told as its answer: a made-up name got a trust's
+/// price as its own (lamp-361f, 31 Dec, #13308).
+#[test]
+fn what_a_search_found_about_something_else_is_not_told_as_theirs() {
+    assert!(search::TELLING.contains("say you found nothing for it"));
+    assert!(search::TELLING.contains("price or hours is not the asked thing's"));
+}
+
 /// One talk, at most one said decision (the main test lamp's double hello, 21 Dec 14:20): asked
 /// again for one the mind already said, it gives it back as taken, and nothing more is said or
 /// asked of the model.
@@ -20890,6 +20916,40 @@ async fn an_older_line_does_not_wait_for_its_own_answer() {
         assert_eq!(stage.said.lock().unwrap().len(), 2, "{what}");
         assert!(!mind.waits("l-79") && !mind.waits("l-80"), "{what}");
     }
+}
+
+/// A tell whose answer nobody heard a word of still waits, and a line with no words that cuts in before that answer begins (a
+/// bare call or a tap: the bus hands the mind no wordless line the stream alone took) takes it along. Memory keeps the tell's
+/// words as what was heard, once, with the answer: the empty line is no row and wipes nothing (#13307: on the old voice such a
+/// line kept the exchange with nothing heard).
+#[tokio::test]
+async fn a_line_with_no_words_cutting_in_keeps_the_tells_words_in_memory() {
+    let turns = vec![Turn::says(&["Noted, the blue folder."])];
+    let (mind, model, _, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+    let tell = said_ago("l-1", "My keys are in the blue folder.", 3);
+    mind.waiting
+        .lock()
+        .unwrap()
+        .push(aloud::Waiting::unheard(tell));
+    let cut_in = Line {
+        why: Some(pai_msgs::CalledWhy::Name),
+        start_us: crate::clock::now_us(),
+        ..line("l-2", "")
+    };
+    mind.hear_aloud(cut_in).await.expect("answered");
+    assert_eq!(model.asked().len(), 1);
+    assert!(
+        model.asked()[0].words.contains("blue folder"),
+        "{:?}",
+        model.asked()[0].words
+    );
+    journalled(&stage, 1).await;
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    let rows = stage.journalled.lock().unwrap().clone();
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert_eq!(rows[0]["heard"], "My keys are in the blue folder.");
+    assert_eq!(rows[0]["said"], "Noted, the blue folder.");
+    assert!(!mind.waits("l-1") && !mind.waits("l-2"));
 }
 
 /// "Hey Lamp, set a timer and remember my keys are in the blue folder": the timer is asked for, and the next line cuts in before a

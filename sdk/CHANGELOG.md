@@ -28,6 +28,8 @@ kit needs: see [Publish your app](../os/crates/tasks/script-helper/README.md#pub
 
 ## 0.1.113rc18.dev0 · not released
 
+- `pai.world` gives what the robot knows of the moment, by parts, in Python and JavaScript: `now()`, `me()`, `can()`, `apps()`, and `listen()` for each new `now()`. What the robot can't tell is the word `"unknown"`, never 0 or `False`. `known()`, `today()` and `happened()` are `"unknown"` for now. [The guide](guide/world.md), and the [tea timer](examples/tea_timer.py).
+- The simulator's rooms say `here` in `world/state`, as a robot does: whether somebody is at it, and since when.
 - What a program still has queued as it ends goes out first: a light given back, or a last `pai.publish`,
   was lost without `pai.close()` or `pai.flush()`.
 - `python -m pai.sim_worker --brain-demo` plays a scripted story of the lamp's new mind on the simulated bus, for a page that shows it.

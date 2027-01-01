@@ -156,8 +156,9 @@ ACT_NOD_CALLED = LOOP + ("--mind-script", os.path.join(SCENE_FILES, "act-nod-cal
 SKILL_START = ("--kit", *SKILL_DANCE[:-1], os.path.join(SCENE_FILES, "skill-start.model.json"))
 # `beside`: a script that runs with the lamp, as an agent's would, and the moves it asks `pai-act` for.
 SKILL_DANCE_MOVES = ("skill-moves.py", "act.bob", "act.tilt", "act.music_groove", "act.bob")
-# Moves first, so that his yes and the lamp's own "Here I go." are over; its work lasts as long as the ten acts.
-ACT_SOUNDS_MOVES = ("skill-moves.py", *("act.bob",) * 4, *("act.four_sounds",) * 10)
+# Moves first, so that his yes and the lamp's own "Here I go." are over; its work lasts as long as the ten acts. They are the scenes' own:
+# with the library's `bob` the lines fell beside the sounds as soon as `bob` was drawn anew and took longer (#13163).
+ACT_SOUNDS_MOVES = ("skill-moves.py", *("act.before_the_sounds",) * 4, *("act.four_sounds",) * 10)
 ACT_SOUNDS = (*SKILL_DANCE[:2], "--tasks-for", "150", *SKILL_DANCE[4:])
 SKILL_LOOK_MOVES = ("skill-moves.py", "aim_desk", "aim_left", "aim_right")
 CUT_THEN_GO_ON = os.path.join(SCENE_FILES, "cut-then-go-on.model.json")
@@ -493,6 +494,9 @@ SCENES = {
     "act-two-marks": dict(file="act-two-marks.scene", at="10:00", speed=1, run=ACT_TWO_MARKS),
     "act-nod-called": dict(file="act-nod-called.scene", at="10:00", speed=1, run=ACT_NOD_CALLED),
     "act-dance-stop": dict(file="act-dance-stop.scene", at="10:00", speed=1, run=("--brain", "--mind-script", ACT_DANCE)),
+    # A hand on the base stops what moves it: an asked dance, and a peek of its own.
+    "hand-dance": dict(file="hand-dance.scene", at="10:00", speed=1, run=("--brain", "--mind-script", ACT_DANCE)),
+    "hand-own-move": dict(file="hand-own-move.scene", at="10:00", speed=1, run=("--brain", "--thought-script", THOUGHT_CURIOUS)),
     "act-dance-wait": dict(file="act-dance-wait.scene", at="10:00", speed=1, run=("--brain", "--mind-script", ACT_DANCE_WAIT)),
     "go-on-after-wait": dict(file="go-on-after-wait.scene", at="10:00", speed=1, run=("--brain", "--mind-script", GO_ON_AFTER_WAIT,
                                                                                          "--asked-script", os.path.join(SCENE_FILES, "go-on-after-wait.asked.json"))),

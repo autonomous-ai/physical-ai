@@ -17,6 +17,7 @@ pub mod ring_sight;
 pub mod ring_sign;
 pub mod ring_unplug;
 pub mod ring_update;
+pub mod ring_way;
 pub mod ring_wire;
 pub mod ring_worker;
 #[cfg(test)]

@@ -8912,6 +8912,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // which went on without them: nothing moved them, so no hand is on them
     // unless they feel one (`felt`).
     let mut stopped_short: [Option<ReachStop>; 3] = [None; 3];
+    // Steps left, after a hand's hold of a joint ran out, for which nothing
+    // new is begun until that joint's way back reaches its goal: a hand that
+    // only holds it reads nothing, and the way back is what meets it again
+    // (lamp-b028, 31 Dec: a dance taken 2.2 s after the hold, under the hand).
+    let mut back_from_hand = [0u16; 3];
     // Such a joint that a move was asked of meanwhile: it plays, but not past
     // where it stopped until this step, when its hold would have ended, nor
     // for as long as the move lasts: ended inside it, the goal would jump at
@@ -9635,6 +9640,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         let in_hand_now = (0..3)
             .any(|index| easing[index] > 0 && (felt[index] || stopped_short[index].is_none()))
             || test_held;
+        // Nor is a gesture begun while a joint a hand held is on its way back.
+        let hand_lately = in_hand_now || back_from_hand.iter().any(|left| *left > 0);
         // An unprompted gesture, a skill's or idle life's, is an invitation:
         // whatever `--arbitration`, it ends the moment a conversation begins
         // or a hand comes on the lamp, and eases out as one ended for a
@@ -10012,7 +10019,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 && !asked_now.paused
                 && !asked_now.asleep
                 && leaving.is_none()
-                && !in_hand_now
+                && !hand_lately
                 && awake_until.is_none_or(|until| now >= until)
             {
                 awake_until = Some(now + up.awake);
@@ -10532,8 +10539,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 Some(("dropped: it is stopping", None))
             } else if slumped {
                 Some(("dropped: it let go and lies where it slumped", None))
-            } else if in_hand_now || stalled_hand.iter().any(|steps| *steps > 0) {
-                // Also in the moment after a hand ended a move, while no joint is held yet.
+            } else if hand_lately || stalled_hand.iter().any(|steps| *steps > 0) {
+                // Also in the moment after a hand ended a move, while no joint is held yet,
+                // and while a joint let go by a hand is on its way back (`back_from_hand`).
                 Some((
                     if asked_now.replace {
                         crate::moves::PERSON_USING
@@ -12543,6 +12551,15 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         };
         // A joint that met resistance is asked nothing for now, at rest or not.
         let held = easing.map(|left| left > 0);
+        for index in 0..3 {
+            // A hand's hold ends this step: its way back has two seconds to arrive.
+            back_from_hand[index] =
+                if easing[index] == 1 && (felt[index] || stopped_short[index].is_none()) {
+                    EASE_STEPS
+                } else {
+                    back_from_hand[index].saturating_sub(1)
+                };
+        }
         for left in &mut easing {
             *left = left.saturating_sub(1);
         }
@@ -14168,6 +14185,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     || (felt[index] && pressing));
             if written[index].abs_diff(is.position) <= HAND_MOVED {
                 near_goal_at[index] = is.position;
+            }
+            // Back at its goal and its goal back where it is wanted: no hand
+            // stopped its way back (`back_from_hand`).
+            let back = |at: f32| (at - f32::from(is.position)).abs() <= ARRIVED_COUNTS;
+            if !held[index] && back(f32::from(written[index])) && back(wanted_of[index]) {
+                back_from_hand[index] = 0;
             }
             off_track[index] = if written[index].abs_diff(is.position) > astray {
                 off_track[index].saturating_add(1)

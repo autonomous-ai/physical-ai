@@ -177,6 +177,8 @@ pub struct Serve {
     open: HashMap<String, Open>,
     /// The folders whose recordings it plays.
     recordings: Vec<PathBuf>,
+    /// Those with the lamp's own words among its recordings.
+    notices: Vec<PathBuf>,
     /// The lines whose sound it keeps.
     kept: Option<Kept>,
     /// `pai-sound` has let go of what one that ran before had said and not ended.
@@ -298,6 +300,7 @@ impl Serve {
             act: ActIn::on(bus.clone(), None),
             passed: None,
             recordings: Vec::new(),
+            notices: Vec::new(),
             kept: None,
             begun: false,
             under_way_until: 0,
@@ -336,9 +339,16 @@ impl Serve {
         self.bus.now().monotonic_us
     }
 
-    /// The folders whose recordings it plays; none without.
+    /// The folders whose recordings it plays; none without. They are other programs': a skill's, a paired computer's.
     pub fn playing(mut self, folders: Vec<PathBuf>) -> Self {
         self.recordings = folders;
+        self
+    }
+
+    /// The folders with the lamp's own words, recorded for a time with no network: they are as loud as it speaks, whoever has
+    /// them played.
+    pub fn with_notices(mut self, folders: Vec<PathBuf>) -> Self {
+        self.notices = folders;
         self
     }
 
@@ -536,6 +546,9 @@ impl Serve {
                     }
                 }
                 Ok(Read::Play(ask, file)) => {
+                    // A warning's clip is as loud as its file as well: nobody asks for one. So is what a person set to sound at its
+                    // time, their song at seven: it is to wake them, and by then a skill plays it.
+                    let as_it_is = ask.whose == pai_msgs::ActFor::Person || ask.warns || ask.rings;
                     let id = ask.id.clone();
                     let taken = writes_down(&self.ends, &ask, goal.deadline);
                     match taken.and_then(|()| self.desk.play(*ask)) {
@@ -543,7 +556,7 @@ impl Serve {
                             let Some(goal) = self.accepts(goal, &id) else {
                                 continue;
                             };
-                            self.read(&id, file)?;
+                            self.read(&id, file, as_it_is)?;
                             self.takes(id, goal, None);
                         }
                         Err(why) => self.says_no(goal, why)?,
@@ -703,14 +716,22 @@ impl Serve {
         });
     }
 
-    /// The recording's sound, read beside this loop: a slow disk makes no gap in what sounds now.
-    fn read(&self, ask: &str, file: PathBuf) -> io::Result<()> {
+    /// The recording's sound, read beside this loop: a slow disk makes no gap in what sounds now. A clip that no person
+    /// asked for is no louder than a sound of the lamp's own; `as_it_is`: one they asked for, or a warning's.
+    fn read(&self, ask: &str, file: PathBuf, as_it_is: bool) -> io::Result<()> {
         let (ask, news) = (ask.to_owned(), self.news.0.clone());
-        let folders = self.recordings.clone();
+        let (clips, notices) = (self.recordings.clone(), self.notices.clone());
         thread::Builder::new()
             .name("speak-recording".to_owned())
             .spawn(move || {
-                let made = match recording::read(&file, &folders) {
+                let clip = |_| -> io::Result<Vec<i16>> {
+                    let samples = recording::read(&file, &clips)?;
+                    Ok(match as_it_is {
+                        true => samples,
+                        false => recording::no_louder_than_its_own(samples),
+                    })
+                };
+                let made = match recording::read(&file, &notices).or_else(clip) {
                     Ok(samples) => vec![Made::Sound(samples), Made::Whole],
                     Err(why) => {
                         eprintln!("pai-speak: {ask}: its recording can't be read ({why})");

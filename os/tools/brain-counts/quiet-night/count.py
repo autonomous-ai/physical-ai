@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Does the talk set the lamp's quiet night when somebody asks for one, and only then?
 
-    LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… TALK=… [EXTRA='{…}'] python3 -B count.py [--out FILE]
+    PAI_SENSOR_RELAY_BASE=… PAI_SENSOR_RELAY_KEY=… TALK=… [EXTRA='{…}'] python3 -B count.py [--out FILE]
     python3 -B count.py --check        sends nothing: checks the lines, the request and the scoring
 
 The request is the one `pai-mind` sent on the virtual lamp for a light (`../asked-lights/request.json`), with the setting's words as

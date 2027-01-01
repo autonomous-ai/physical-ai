@@ -33,6 +33,7 @@ It keeps no sound: a fraction of a second, then only numbers.
 
 | Topic | Kind | Written by |
 |---|---|---|
+| `board/heat` | – | `pai-health` |
 | `board/state` | – | `pai-health` |
 | `body/now` | – | `pai-body` |
 | `body/posture` | kept | `pai-posture` |

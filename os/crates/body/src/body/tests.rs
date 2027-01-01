@@ -15594,6 +15594,95 @@ fn a_gesture_waiting_when_the_lamp_is_put_to_sleep_is_dropped() {
     assert_eq!(steps.last().unwrap().1, 0.0);
 }
 
+/// A hand that pushed the head's roll and then only holds it there (Finn,
+/// lamp-b028, 31 Dec 08:54, E19): the joint gave way where the hand put it,
+/// so its goal is where it is, it reads no load and the hold runs out after
+/// two seconds. A gesture asked then must not play under the hand: the
+/// joint's way back to its pose goal is what finds the hand still there.
+#[test]
+fn a_hand_still_on_the_head_after_its_hold_drops_the_next_gesture() {
+    let ms = Duration::from_millis;
+    // Inside the roll's window (30 from home), and farther than a joint at
+    // rest wakes for (`WAKE_COUNTS`).
+    let held_at = f32::from(HOME[1]) - 28.0;
+    let (report, fates, steps) = skill_run(
+        14,
+        standing(100, 60),
+        giving_way(GiveWay::Return),
+        |lamp| {
+            // The push: the hand takes the roll 28 counts down, pressing.
+            lamp.hand = Some((ms(6_000), ms(7_000), ROLL, held_at));
+            lamp.strains = vec![(ms(6_000), ms(7_000), ROLL, 300)];
+            // The hold: from then on the hand keeps the roll where it is,
+            // read as a load only while its goal pushes up into the hand.
+            lamp.pinned = Some((ROLL, 400));
+            // Let go before the run ends: its way home there is not judged.
+            lamp.turns_again = Some((ms(12_500), ms(60_000)));
+        },
+        // Awake: a lamp at rest lies where a hand left it, and has no way back.
+        || Some((Mood::Listening, 100)),
+        // Asked again and again, as a dance asks its figures.
+        |now| Asked {
+            gesture: (ms(7_500)..ms(12_000))
+                .contains(&now)
+                .then_some(&crate::clips::NOD),
+            ..Asked::default()
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert!(report.stood, "{report:?}");
+    assert!(report.eased[1] >= 2, "{report:?}");
+    assert!(steps.iter().all(|step| step.2.is_none()), "{fates:?}");
+    assert_eq!(report.gestures, 0, "{fates:?}");
+    assert!(
+        fates
+            .iter()
+            .all(|fate| *fate == ("nod", "dropped: a hand holds it")),
+        "{fates:?}"
+    );
+}
+
+/// The same hand let go as its hold ends: the way back reaches its goal and
+/// the next gesture plays; nothing waits for a hand that is gone.
+#[test]
+fn a_hand_let_go_after_its_hold_lets_the_next_gesture_play() {
+    let ms = Duration::from_millis;
+    let held_at = f32::from(HOME[1]) - 28.0;
+    let (report, fates, steps) = skill_run(
+        14,
+        standing(100, 60),
+        giving_way(GiveWay::Return),
+        |lamp| {
+            lamp.hand = Some((ms(6_000), ms(7_000), ROLL, held_at));
+            lamp.strains = vec![(ms(6_000), ms(7_000), ROLL, 300)];
+        },
+        || Some((Mood::Listening, 100)),
+        |now| Asked {
+            gesture: (ms(7_500)..ms(12_000))
+                .contains(&now)
+                .then_some(&crate::clips::NOD),
+            ..Asked::default()
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert!(report.eased[1] >= 1, "{report:?}");
+    // Taken soon after the hold runs out, never held off for good.
+    let first = steps
+        .iter()
+        .find(|step| step.2.is_some())
+        .map(|step| step.0);
+    assert!(
+        first.is_some_and(|at| at <= ms(10_000)),
+        "{first:?} {fates:?}"
+    );
+    assert!(
+        !fates
+            .iter()
+            .any(|fate| fate.1 == crate::moves::ENDED_BY_HAND),
+        "{fates:?}"
+    );
+}
+
 /// Held by a hand where it gave way, a folded lamp that may stand is asked
 /// nothing new: it is not stood up, and the gesture is dropped and said.
 #[test]
@@ -29994,8 +30083,23 @@ fn a_gesture_never_asks_the_arm_under_its_fold() {
 fn a_gesture_never_asks_the_arm_of_a_lamp_asked_down_under_its_fold() {
     let up = standing(100, 5);
     assert!(up.pose[0] >= Limits::FOLDED.pitch_floor, "no low stand");
+    // A bow as an act sends one, whole and at once: its elbow as deep as the one that sat the team's lamp down.
+    const BOW: [[i16; 5]; 5] = [
+        [0; 5],
+        [0, 0, 0, -60, -200],
+        [60, 0, 0, -120, -340],
+        [60, 0, 0, -120, -340],
+        [0; 5],
+    ];
+    let bow: &'static Clip = Box::leak(Box::new(Clip {
+        name: "bows-as-drawn",
+        step_ms: 800,
+        frames: &BOW,
+    }));
+    crate::moves::kept_for_test(bow);
     let mut under = Vec::new();
-    for clip in crate::clips::ALL {
+    let own = crate::clips::ALL.iter().copied().map(|clip| (0.3, clip));
+    for (share, clip) in own.chain([(0.3, bow), (0.15, bow)]) {
         let (mut lamp, mut clock) = folded(Duration::from_secs(30));
         lamp.arm_moves = true;
         lamp.overload_clears = 1;
@@ -30014,17 +30118,17 @@ fn a_gesture_never_asks_the_arm_of_a_lamp_asked_down_under_its_fold() {
                 asked |= due;
                 Asked {
                     gesture: Some(clip).filter(|_| due),
-                    stand_share: Some(0.3),
+                    stand_share: Some(share),
                     ..Asked::default()
                 }
             },
             |glimpse| seen.push(glimpse.arm_goals),
         );
-        assert_eq!(report.gestures, 1, "{}: {report:?}", clip.name);
+        assert_eq!(report.gestures, 1, "{} at {share}: {report:?}", clip.name);
         let least = [0, 1].map(|index| seen.iter().map(|goals| goals[index]).min().unwrap());
         let by = [0, 1].map(|index| up.folded[index].saturating_sub(least[index]));
         if by != [0, 0] {
-            under.push((clip.name, by));
+            under.push((share, clip.name, by));
         }
     }
     assert!(under.is_empty(), "counts under the fold: {under:?}");

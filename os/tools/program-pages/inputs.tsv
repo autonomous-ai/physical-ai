@@ -87,7 +87,6 @@ pai-expression	voice/state	kept	it answers at once, and has to while `pai-world`
 pai-eyes	body/joint_states	kept	a stream and no fact of now: held against the time of each picture (Look-up, Hearing)
 pai-eyes	consent/state	kept	a permission: it comes from whoever has the say, and runs out by itself
 pai-eyes	gate/senses	kept	a permission: it comes from whoever has the say, and runs out by itself
-pai-eyes	hearing/turn	kept	held against each picture and sound as it comes: the world makes who is speaking from what it says (laptop team, Look-up)
 pai-eyes	update/status	kept	the updater's word, which has to hold in the middle of an update (laptop team)
 pai-eyes	voice/state	kept	held against each picture and sound as it comes: the world makes who is speaking from what it says (laptop team, Look-up)
 pai-gate	act/now	kept	the world gets its facts from it: round the world it would be a circle

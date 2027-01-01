@@ -3505,7 +3505,14 @@ so they are the conversation's.
   whatever plays, as before.
 - A person's hand wins next: a gesture asked while a hand holds a joint
   where it gave way is dropped as `held by a hand`, and one asked of a
-  lamp that slumped is dropped as before.
+  lamp that slumped is dropped as before. So is one asked once that hold
+  has run out, while the joint is on its way back to its goal, for up to
+  two seconds (`back_from_hand`): a hand that only holds a joint still
+  reads no load, and it is the way back that meets it again and holds the
+  joint once more. Let go, the joint arrives and the next gesture plays
+  (lamp-b028, 31 Dec: a dance was taken 2.2 s after the hold, under the
+  hand). A lamp at rest lies where the hand left it and has no way back:
+  there the two seconds alone hold the next gesture off.
 - A gesture the body itself has to let go of (servo reads missed for a tenth of a
   second, a joint that can't keep up, an arm that has to sit down) goes home by the
   same ease as the next one, and no longer as fast as a gesture may go. While no read

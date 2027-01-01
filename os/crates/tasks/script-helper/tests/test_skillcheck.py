@@ -45,7 +45,8 @@ def test_every_skill_in_the_repo_passes():
         pytest.skip("not in the repository")
     failed = {f.name: check(f).errors for f in folders if not check(f).ok}
     assert not failed, failed
-    assert len(folders) >= 32
+    # The product's 27 and the one example. A skill taken out on purpose lowers this with it.
+    assert len(folders) >= 28
 
 
 def test_a_plain_skill_passes(tmp_path):

@@ -507,6 +507,14 @@ jobs:
         if: matrix.part == 3 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py act-dance-stop --root "$HOME/.p" --no-build
         continue-on-error: true
+      - name: "a hand on its base while it dances: the dance stops there, it stays still in the hand, and nothing jerks after"
+        if: matrix.part == 3 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py hand-dance --root "$HOME/.p" --no-build
+        continue-on-error: true
+      - name: "a hand on its base in a peek of its own: the peek stops there, it stays still in the hand, and nothing jerks after"
+        if: matrix.part == 3 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py hand-own-move --root "$HOME/.p" --no-build
+        continue-on-error: true
       - name: "wait, said into the hype dance: it ends as with a stop, and the lamp knows that it was told to wait"
         if: matrix.part == 5 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py act-dance-wait --root "$HOME/.p" --no-build

@@ -37,6 +37,10 @@ KNOWN = {
     ("os/tools/virtual-lamp/entrypoint.sh", "RELAY_KEY"):
         "the container's forwarder is handed PAI_RELAY_KEY from the key file and reads no other name; "
         "LAMP_RELAY_KEY is lamp-sim's, and the launcher passes neither into the container",
+    ("os/tools/look-count/run.sh", "RELAY_KEY"): "a count's own script, first written after the rename (25 Dec)",
+    ("sdk/python/src/pai/agent_tools.py", "CONTROL_SOCKET"):
+        "first written after the rename (24 Dec); pai-tasks starts it from the same release and sets neither name",
+    ("sdk/python/src/pai/agent_tools.py", "CONTROL_TOKEN"): "as its CONTROL_SOCKET",
 }
 # Recorded captures of old scripts: no release reads them.
 NOT_A_RELEASE = ":!os/docs/verification"
