@@ -46,6 +46,7 @@ pub mod hermes_schedule;
 pub mod image;
 pub mod install;
 pub mod judge;
+mod left_behind;
 pub mod left_stopped;
 pub mod legacy_21233;
 pub mod manifest;

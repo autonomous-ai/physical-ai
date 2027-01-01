@@ -268,9 +268,11 @@ class Stable(unittest.TestCase):
                          (int(self.inputs["share_bps"]), 1))
 
     def test_any_other_level_is_refused_even_for_a_pause(self):
-        self.level(17)
-        self.inputs["share_bps"] = "0"
-        self.refused("wrong signed build policy")
+        for level in (17, 21):
+            with self.subTest(level=level):
+                self.level(level)
+                self.inputs["share_bps"] = "0"
+                self.refused("wrong signed build policy")
 
     def gate(self):
         ident = hashlib.sha256(b"lampos-rollout/1\0lamp-0007").hexdigest()
