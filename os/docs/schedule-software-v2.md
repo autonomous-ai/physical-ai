@@ -15,7 +15,7 @@ new one set.
 ## Questions about reminders, and the calls that were forced
 
 **Reading the earlier voice examples.** In Software V3, `pai-mind` asks for
-the list and `pai-schedule` validates the arguments. See [who asks](#who-asks-and-how)
+the list and `pai-schedule` validates the arguments. See [who asks](schedule.md#who-asks-and-how)
 for the current caller and setter rules. References below to the provider,
 second route, forced calls, `crates/voice` and its environment switches
 describe the earlier voice client. They are not instructions for V3.
@@ -269,8 +269,8 @@ Lamp check owed: 10 timer lines with the length cut from the clip all ask,
 
 ## First's Voice integration contract
 
-**Earlier client.** For Software V3 use [the current calls](#calling-schedule)
-and [delivery by the talker](#how-a-due-one-is-said).
+**Earlier client.** For Software V3 use [the current calls](schedule.md#calling-schedule)
+and [delivery by the talker](schedule.md#how-a-due-one-is-said).
 
 Exactly one logical consumer must own delivery. There is no claim/lease API to
 arbitrate multiple independent speakers. That consumer needs durable local

@@ -9,7 +9,7 @@ const past = "Your time so far, oldest first:\nAt 14:00 on Tuesday 22 December 2
 const picture = '{"people_in_view":1,"air":{"co2_ppm":500},"heard":{"spoke_ms_ago":%},"room":"quiet"}';
 const moment = (o) => `A new moment (clock).
 It is 14:0${o.minute || 5} on Tuesday 22 December 2026.
-The picture: ${picture.replace("%", o.spoke || 9000)}
+The picture: ${picture.replaceAll("%", o.spoke || 9000)}
 In view (f1): Robin, the person you live with, for ${o.here || 60} s.
 Your body: standing, ${o.up || 80}% up, for ${o.stood || 40} s.
 A sentence of a newer build.
