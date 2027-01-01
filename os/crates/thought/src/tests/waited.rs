@@ -632,6 +632,57 @@ async fn who_looks_on_is_answered() {
     }
 }
 
+/// The first look of a newcomer, amid somebody's who was counted and goes on, answers the newcomer and not them. And one who looks on by a look that was answered begins none, but the next thought is told of it.
+#[tokio::test]
+async fn who_looks_on_behind_a_newcomers_look_is_answered() {
+    let (model, mut stream) = waits("the air; again in 600").await;
+    let look = |at_s: u64, who: &str, waits: bool| {
+        let mut fresh = a_face_of(at_s, "looks at you", true, &[who]);
+        fresh.glances[0].waits = waits;
+        if waits {
+            fresh.glances[0].told = "somebody still looks at you".into();
+        }
+        fresh
+    };
+    let two = desk(
+        json!({"people": [{"track": "v-1", "visit": {"id": "v-1"}}, {"track": "v-2", "visit": {"id": "v-2"}}]}),
+    );
+    for (at_s, who, waits, by) in [
+        (20, "v-1", false, "a glance"),
+        (40, "v-1", false, ""),
+        (46, "v-2", false, "a glance"),
+        (56, "v-1", true, "looks on"),
+        (66, "v-2", true, ""),
+    ] {
+        stream.take_news();
+        let _ = thoughts_in(
+            &mut stream,
+            &model,
+            (at_s, 5),
+            &two,
+            false,
+            look(at_s, who, waits),
+        )
+        .await;
+        let news: Vec<_> = stream
+            .take_news()
+            .into_keys()
+            .filter(|by| *by != "first")
+            .collect();
+        assert_eq!(
+            news,
+            Vec::from_iter(Some(by).filter(|by| !by.is_empty())),
+            "{at_s}"
+        );
+    }
+    assert_eq!(
+        thoughts_in(&mut stream, &model, (80, 5), &two, false, a_bang()).await,
+        1
+    );
+    let words = model.asked().pop().unwrap().words;
+    assert!(words.contains("somebody still looks at you"), "{words}");
+}
+
 /// A look at it that comes with something else is lost in neither: both are told.
 #[tokio::test]
 async fn a_look_at_it_beside_something_else_is_told() {
