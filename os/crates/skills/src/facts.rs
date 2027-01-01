@@ -15,13 +15,11 @@ use std::sync::Mutex;
 
 /// Each fact that is held beside its source, by the name it has in the journal.
 pub const DESK: &str = "the desk, in a rest";
-pub const BODY: &str = "why the body can't move";
 pub const QUIET: &str = "the quiet hours";
 // A line each, so that one can go without the others.
 #[rustfmt::skip]
 const ALL: &[&str] = &[
     DESK,
-    BODY,
     QUIET,
 ];
 
