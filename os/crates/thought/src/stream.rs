@@ -9547,7 +9547,9 @@ mod stream_state {
     fn a_step_its_agent_reached_is_its_agent_saying_how_it_goes() {
         let step = pai_msgs::TaskWork::step(1);
         let v = view(json!({"skill":null,"untold":step}));
-        let owed = Owed::of_the_agent(&v).next().unwrap();
+        let owed = Owed::of_the_agent(v.works.as_ref(), &v.world)
+            .next()
+            .unwrap();
         assert_eq!(
             owed.from,
             OwedFrom::AgentSaid(pai_msgs::WorkStatus::Started)
