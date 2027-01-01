@@ -384,6 +384,7 @@ fn event_told(event: &WorldEvent, no_start: bool) -> String {
         return format!("{kind}: the last sign of anybody was {long} before that");
     }
     match &event.r#ref {
+        Some(code) if event.kind == WorldEventKind::Health => pai_thought::fits::health_told(code),
         Some(reference) => format!("{kind} ({reference})"),
         None => kind,
     }
@@ -2230,6 +2231,16 @@ mod tests {
             since_us: None,
         };
         assert_eq!(event_told(&air, false), "air (stuffy)");
+        // The health's code is told in words (#13317).
+        let health = WorldEvent {
+            kind: WorldEventKind::Health,
+            r#ref: Some("warn:seen".into()),
+            ..air.clone()
+        };
+        assert_eq!(
+            event_told(&health, false),
+            "health: working in you, but not as it should: seen"
+        );
         // Its feel is no id: a step it starts keeps the id before.
         let before = Some("line-3".to_owned());
         assert_eq!(stirred_id(&air, before.clone()), before);
