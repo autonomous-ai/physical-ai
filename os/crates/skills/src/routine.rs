@@ -4,6 +4,7 @@
 use crate::{
     Skill,
     daily::{Moment, Window},
+    facts,
 };
 use pai_bus::{Bus, Publisher};
 use pai_local_time::LocalTime;
@@ -623,13 +624,23 @@ impl Manager {
             })
             .and_then(|message| message.parse::<Faces>().ok())
             .filter(|faces| faces.check().is_ok())
-            .map_or(Desk::Unknown, |faces| {
-                if faces.faces.is_empty() {
-                    Desk::Empty
-                } else {
-                    Desk::Face
-                }
+            .map(|faces| faces.faces);
+        let desk_of = |faces: Option<usize>| match faces {
+            None => Desk::Unknown,
+            Some(0) => Desk::Empty,
+            Some(_) => Desk::Face,
+        };
+        let there = desk.as_deref().map(facts::who_is_there);
+        let desk = desk_of(desk.map(|faces| faces.len()));
+        if self.sources.values().any(|source| source.active.is_some()) {
+            let world = facts::world(&self.bus);
+            facts::beside(facts::VOICE_AT_REST, voice, world.as_ref(), |world| {
+                facts::voice(world, now, VOICE_FRESH_US)
             });
+            facts::beside(facts::DESK, desk_of(there), world.as_ref(), |world| {
+                desk_of(facts::faces(world, now, crate::FACE_LIFESPAN_MS * 1_000))
+            });
+        }
         for (name, source) in &mut self.sources {
             let Some(active) = &mut source.active else {
                 continue;

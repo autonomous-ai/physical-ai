@@ -3,7 +3,7 @@
 use pai_msgs::{LightSign, SignLooks, SignMoves, SignWhat};
 use std::time::Duration;
 
-/// Why each sign shows, while it does and once it is over. None for one that is told as the act it is ([`crate::lately`]), and for its voice and a hand on
+/// Why each sign shows, while it does and once it is over. None for one that is told as the act it is (`pai-mind`'s `lately`), and for its voice and a hand on
 /// its head, which are told by themselves.
 fn reason(what: SignWhat) -> Option<(&'static str, &'static str)> {
     Some(match what {

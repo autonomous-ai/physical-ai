@@ -31,7 +31,7 @@ use pai_seen::{
     pose::{self, Pose},
     sitting::BREAK_IS_STANDING,
     switched_on,
-    watch::{Numbers, Readings},
+    watch::{Beside, Numbers, Readings},
 };
 use std::{
     io,
@@ -224,6 +224,11 @@ struct Inputs {
     stood_up: Subscriber,
     /// `room/activity`'s sitting length and when it was read.
     sitting_s: Option<(u32, u64)>,
+    /// When `room/stood_up` was last said.
+    stood_up_us: Option<u64>,
+    /// The same two by the world, and when it said so ([`Beside`]).
+    world_says: Option<(Option<u64>, Option<u64>, u64)>,
+    beside: Beside,
 }
 
 /// What came in one step besides the gate's readings.
@@ -246,6 +251,9 @@ impl Inputs {
             activity: typed(RoomActivity::TOPIC, RoomActivity::TYPE)?,
             stood_up: typed(StoodUp::TOPIC, StoodUp::TYPE)?,
             sitting_s: None,
+            stood_up_us: None,
+            world_says: None,
+            beside: Beside::default(),
         })
     }
 
@@ -258,6 +266,32 @@ impl Inputs {
                 now_us.saturating_sub(u64::from(sitting_s).saturating_mul(1_000_000))
             }
             _ => now_us,
+        }
+    }
+
+    /// What the world says of the desk otherwise than the eyes' own topics, for the journal: the topics still count.
+    fn compares(&mut self, now_us: u64) {
+        let lately = |at_us: u64, last_us: u64| now_us.saturating_sub(at_us) <= last_us;
+        let Some((since_us, stood_us, said_us)) = self.world_says else {
+            return;
+        };
+        let desk_said =
+            (self.sitting_s).filter(|(_, at)| lately(*at, RoomActivity::LASTS.as_micros() as u64));
+        // Of a world that has fallen silent, or eyes that have, nothing is to be compared.
+        let Some((sitting_s, at_us)) =
+            desk_said.filter(|_| lately(said_us, pai_seen::watch::WORLD_LAST_US))
+        else {
+            return;
+        };
+        // Counted back from when the eyes said it: from now, a word of theirs that comes late would seem a difference by itself (30 December, 34 times).
+        let topic_us = match sitting_s {
+            0 => now_us,
+            _ => at_us.saturating_sub(u64::from(sitting_s).saturating_mul(1_000_000)),
+        };
+        let apart = self.beside.sitting(topic_us, since_us.unwrap_or(now_us));
+        let missed = self.beside.stood_up(self.stood_up_us, stood_us, now_us);
+        for told in apart.into_iter().chain(missed) {
+            eprintln!("pai-seen: {told}");
         }
     }
 
@@ -274,6 +308,7 @@ impl Inputs {
             readings.tracked(&faces, now);
         }
         if let Some((numbers, said_us)) = kept_numbers(&self.world) {
+            self.world_says = Some((numbers.sitting_since_us(), numbers.stood_up_us(), said_us));
             readings.numbers(numbers, said_us);
         }
         if let Some(state) = newest::<ExpressionState>(&mut self.expression) {
@@ -282,9 +317,15 @@ impl Inputs {
         if let Some(activity) = newest::<RoomActivity>(&mut self.activity) {
             self.sitting_s = Some((activity.sitting_s, now));
         }
+        let stood_up = newest_said::<StoodUp>(&mut self.stood_up);
+        self.stood_up_us = stood_up
+            .as_ref()
+            .map(|(_, at_us)| *at_us)
+            .or(self.stood_up_us);
+        self.compares(now);
         Came {
             forgot: forgot(&mut self.forgot),
-            stood_up: newest::<StoodUp>(&mut self.stood_up).is_some(),
+            stood_up: stood_up.is_some(),
         }
     }
 }
@@ -806,6 +847,132 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    /// Whether a sense may be used (the slide, a mute), whether the lamp sleeps, what is to be forgotten and whether somebody is there to see come
+    /// straight from whoever has the say: a world that says yes to all of it opens nothing, and one that says no shuts nothing.
+    #[test]
+    fn what_it_may_do_never_comes_from_the_world() {
+        use pai_seen::gate::{Closed, may_request};
+        use serde_json::{Value, json};
+        /// What each topic says now, all of it said again before every look: nothing here has run out on a busy machine.
+        struct Lamp {
+            bus: Bus,
+            says: Vec<(&'static str, Publisher, Value)>,
+            inputs: Inputs,
+            readings: Readings,
+        }
+        impl Lamp {
+            fn says(&mut self, topic: &'static str, declared: pai_bus::Declaration, what: Value) {
+                if let Some(one) = self.says.iter_mut().find(|one| one.0 == topic) {
+                    one.2 = what;
+                    return;
+                }
+                let mut out = (self.bus)
+                    .publisher_declared(topic, &declared, "test")
+                    .unwrap();
+                out.stamp_monotonic_clock();
+                self.says.push((topic, out, what));
+            }
+
+            /// The gate comes to be `want`, and is never open before.
+            fn comes_to(&mut self, opted_in: bool, want: Result<(), Closed>) {
+                let began = Instant::now();
+                loop {
+                    for (_, out, what) in &mut self.says {
+                        out.publish_json(monotonic_us(), what).unwrap();
+                    }
+                    self.inputs.read(&mut self.readings);
+                    let gate = may_request(&self.readings.inputs(opted_in, monotonic_us()));
+                    if gate == want {
+                        return;
+                    }
+                    assert!(gate.is_err(), "open, and not {want:?}");
+                    let waited = began.elapsed();
+                    assert!(waited < Duration::from_secs(20), "{gate:?}, not {want:?}");
+                }
+            }
+        }
+        let root = std::env::temp_dir().join(format!("seen-may-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let bus = Bus::new(&root).unwrap();
+        let mut lamp = Lamp {
+            inputs: Inputs::subscribe(&bus).unwrap(),
+            bus,
+            says: Vec::new(),
+            readings: Readings::default(),
+        };
+        let face = json!({"id": "f1", "xmin": 0.3, "ymin": 0.3, "xmax": 0.5, "ymax": 0.6, "confidence": 0.9});
+        let world = |yes: bool| {
+            let faces = if yes { vec![face.clone()] } else { vec![] };
+            json!({
+                "privacy": if yes { "open" } else { "closed" }, "muted": !yes,
+                "here": {"someone": yes, "since_us": 1},
+                "me": {"asleep": !yes},
+                "signals": {
+                    "camera": yes, "faces": {"at_us": 1, "faces": faces},
+                    "eyes_shut": if yes { Value::Null } else { json!({"why": "desk"}) },
+                },
+            })
+        };
+        let shut = |why: &str| json!({"open": false, "why": why, "name": false});
+        let expression = |asleep: bool| {
+            let state = ExpressionState {
+                stamp: pai_msgs::ClockStamp {
+                    clock_id: "test-boot".into(),
+                    at_us: 1_000,
+                    sequence: 1,
+                },
+                enabled: true,
+                turn: None,
+                request: None,
+                behaviours: vec![if asleep { "asleep" } else { "breath" }.into()],
+                missing: Vec::new(),
+                warnings: Vec::new(),
+                body: false,
+                light: false,
+                asleep: Some(asleep),
+                mood: None,
+            };
+            serde_json::to_value(state).unwrap()
+        };
+        // The world says yes to everything, and nobody who has the say has said a word.
+        lamp.says(WorldState::TOPIC, WorldState::declaration(), world(true));
+        lamp.comes_to(false, Err(Closed::NoOptIn));
+        lamp.comes_to(true, Err(Closed::PrivacyUnknown));
+        // The slide, and a person's mute with the slide open: the gate has the say on both.
+        let gate = GateSenses::declaration;
+        for why in ["slide", "muted"] {
+            lamp.says(GateSenses::TOPIC, gate(), shut(why));
+            lamp.comes_to(true, Err(Closed::PrivacyClosed));
+            lamp.says(
+                GateSenses::TOPIC,
+                gate(),
+                json!({"open": true, "name": false}),
+            );
+            lamp.comes_to(true, Err(Closed::PresenceUnknown));
+        }
+        let someone = json!({"someone": true, "nobody_s": 0, "by": "face"});
+        lamp.says(RoomPresence::TOPIC, RoomPresence::declaration(), someone);
+        // A face in view still comes from the eyes' own topic.
+        lamp.comes_to(true, Err(Closed::PresenceUnknown));
+        lamp.says(Faces::TOPIC, Faces::declaration(), json!({"faces": [face]}));
+        lamp.comes_to(true, Err(Closed::SleepUnknown));
+        let declared = ExpressionState::declaration;
+        lamp.says(ExpressionState::TOPIC, declared(), expression(true));
+        lamp.comes_to(true, Err(Closed::Asleep));
+        // All who have the say say yes, and the world no.
+        lamp.says(ExpressionState::TOPIC, declared(), expression(false));
+        lamp.says(WorldState::TOPIC, WorldState::declaration(), world(false));
+        lamp.comes_to(true, Ok(()));
+        // Nothing of the world is a forget: that is memory's own word.
+        assert!(!lamp.inputs.read(&mut lamp.readings).forgot);
+        let mut memory = (lamp.bus)
+            .publisher_declared(MemoryForgot::TOPIC, &MemoryForgot::declaration(), "memory")
+            .unwrap();
+        memory.publish_json(monotonic_us(), &json!({})).unwrap();
+        assert!(lamp.inputs.read(&mut lamp.readings).forgot);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     /// Whose `f1` is by a world that says so `age_us` ago, read now and asked `later_us` after.
     fn whose_f1(name: &str, age_us: u64, later_us: u64) -> Option<String> {
         let root = std::env::temp_dir().join(format!("seen-{name}-{}", std::process::id()));
@@ -922,6 +1089,10 @@ mod tests {
             .publisher_declared(ConsentState::TOPIC, &ConsentState::declaration(), "voice")
             .unwrap();
         voice.stamp_monotonic_clock();
+        let mut world = bus
+            .publisher_declared(WorldState::TOPIC, &WorldState::declaration(), "world")
+            .unwrap();
+        world.stamp_monotonic_clock();
         let config = parse(args(&format!("serve --bus-root {}", bus_root.display()))).unwrap();
         let stop = Arc::new(AtomicBool::new(false));
         let serving = {
@@ -953,10 +1124,17 @@ mod tests {
             ..ConsentState::default()
         };
         // The first value that says `want`, within `within`, the voice saying
-        // `state` (if any) every 100 ms meanwhile; each lasts.
+        // `state` (if any) every 100 ms meanwhile; each lasts. The world says the opposite all along: whether
+        // the yes stands is never taken from there.
         let mut until = |want: bool, state: Option<&ConsentState>, within: Duration| {
             let started = Instant::now();
+            let shut = match state.is_some_and(|state| state.seen_activity.allowed) {
+                true => serde_json::json!({"why": "desk"}),
+                false => serde_json::Value::Null,
+            };
+            let says = serde_json::json!({"signals": {"eyes_shut": shut}});
             while started.elapsed() < within {
+                world.publish_json(pai_bus::monotonic_us(), &says).unwrap();
                 if let Some(state) = state {
                     voice.publish_json(pai_bus::monotonic_us(), state).unwrap();
                 }

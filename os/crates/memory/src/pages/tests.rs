@@ -1,5 +1,5 @@
 use super::*;
-use pai_bus::Subscriber;
+use pai_bus::{Bus, Subscriber};
 use serde_json::json;
 
 use std::os::unix::fs::PermissionsExt;
@@ -1082,6 +1082,35 @@ fn a_forget_goes_on_when_its_mark_cannot_be_written() {
 }
 
 /// A change is said on the bus, and again each second for a reader that came late.
+/// On a scene's clock the mark is told at the scene's time, as the forget it is of is. By the computer's, some 25 s ahead of a scene, `pai-world` took all that was said
+/// in those for said before the forget, and let it go.
+#[test]
+fn on_a_scenes_clock_the_mark_has_the_scenes_time() {
+    let (dir, root) = (Scratch::new("told-scene"), Scratch::new("told-scene-bus"));
+    let pages = Arc::new(Pages::open(&dir.0, LocalTime::zone("UTC").unwrap(), 30).unwrap());
+    let file = dir.0.join("scene-clock");
+    std::fs::write(&file, "7000000 1798020000000\n").unwrap();
+    let clock = crate::ahead::Clock::scene(&file, "scene").unwrap();
+    let mut heard = (clock.bus(&root.0).unwrap())
+        .subscribe_typed(MemoryPages::TOPIC, "test", MemoryPages::TYPE)
+        .unwrap();
+    // The thinking asks memory on the host's clock, and hears there that a page changed. On Linux its bus knows the host's boot.
+    let host = Bus::new(&root.0).unwrap().boot_id(Some("host"));
+    let mut on_the_hosts = host
+        .subscribe_typed(MemoryPages::TOPIC, "asks", MemoryPages::TYPE)
+        .unwrap();
+    let stop = Arc::new(AtomicBool::new(false));
+    let telling = tell(&clock, &root.0, pages, Arc::clone(&stop), |_| {}).unwrap();
+    let message = heard.recv(Duration::from_secs(5)).unwrap().expect("told");
+    let host_has = on_the_hosts.recv(Duration::from_secs(3)).unwrap();
+    assert!(host_has.is_some(), "nobody on the host's clock hears it");
+    assert_eq!(message.header.at_us, 7_000_000);
+    assert_eq!(message.parse::<MemoryPages>().unwrap().at_us, 7_000_000);
+    assert!(!message.expired);
+    stop.store(true, Ordering::Relaxed);
+    telling.join().unwrap();
+}
+
 #[test]
 fn a_changed_page_is_told_on_the_bus() {
     let dir = Scratch::new("told");
@@ -1092,7 +1121,14 @@ fn a_changed_page_is_told_on_the_bus() {
         .subscribe_typed(MemoryPages::TOPIC, "test", MemoryPages::TYPE)
         .unwrap();
     let stop = Arc::new(AtomicBool::new(false));
-    let telling = tell(&bus, Arc::clone(&pages), Arc::clone(&stop), |_| {}).unwrap();
+    let telling = tell(
+        &crate::ahead::Clock::Host,
+        bus.root(),
+        Arc::clone(&pages),
+        Arc::clone(&stop),
+        |_| {},
+    )
+    .unwrap();
     let next = |heard: &mut Subscriber| -> MemoryPages {
         heard
             .recv(Duration::from_secs(5))

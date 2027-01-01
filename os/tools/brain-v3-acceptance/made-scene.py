@@ -1201,6 +1201,9 @@ def skills(draw):
             # A kind of it is offered only while the sensor says so. The air stays as it is, or the last question wouldn't have the skill in it
             # to say that it was done.
             events.append((now - 4, f"air {AIR_TURNS[kind][0]}"))
+        if picks == "posture/leaning_in":
+            # So is this one, only while the eyes see him lean in.
+            events.append((now - 4, "leans in"))
         # The first hearing is still unaddressed. When the call verdict arrives the
         # stream can drop that question and ask again. Save the one pick for the
         # words as told once it is known whom they were for, even if the earlier question was cancelled.

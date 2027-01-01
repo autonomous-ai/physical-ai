@@ -35,21 +35,23 @@ The broker connection stays off until enabled. Each requested device action goes
 | `setup/meeting` | – | `pai-setup` |
 | `speaker/played` | – | `pai-sound` |
 | `update/status` | – | `lamp-update` |
+| `voice/state` | – | `pai-speak` |
+| `world/state` | kept | `pai-world` |
 
 ## What it writes
 
 | Topic | Kind | Read by |
 |---|---|---|
 | `account/state` | – | `pai-world` |
-| `agent/step` | – | `pai-bridge`, `pai-control` |
-| `attachments/arrived` | – | – |
-| `character/energy` | – | `pai-body` |
-| `chat/in` | – | – |
-| `devices/answer` | – | – |
-| `relay/near` | kept | `pai-hear`, `pai-mind`, `pai-speak` |
-| `reports/state` | – | `pai-act` |
-| `update/check` | – | `lamp-update` |
-| `update/engine_install` | – | `lamp-update` |
+| `agent/step` | – | `pai-bridge`, `pai-control`, `pai-world` |
+| `attachments/arrived` | – | `pai-world` |
+| `character/energy` | – | `pai-world` |
+| `chat/in` | – | `pai-world` |
+| `devices/answer` | – | `pai-world` |
+| `relay/near` | kept | `pai-hear`, `pai-mind`, `pai-speak`, `pai-world` |
+| `reports/state` | – | `pai-act`, `pai-world` |
+| `update/check` | – | `lamp-update`, `pai-world` |
+| `update/engine_install` | – | `lamp-update`, `pai-world` |
 
 ## Services and actions
 

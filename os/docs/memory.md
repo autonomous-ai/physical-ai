@@ -61,7 +61,7 @@ notifications. Callers that still use sockets need no changes.
 | `memory/forget` | same | pai-cloud.service as pai | Only `forget_person` with a known person ID |
 | `memory/forget` | same | pai-control.service as pai | Only `forget_app_facts` with an installed app source |
 | `memory/person` | `pai_msgs/MemoryPerson` | pai-skills.service as pai | Only `{"who": "owner"}`: the owner's name, below |
-| `memory/page` | `pai_msgs/MemoryPage` | pai-thought.service and pai-learn.service as root, pai-mind.service as pai | Only the page asks: yesterday's, today's, the place's, its own, one person's or a `learned` list, below ("The pages"); and, to pai-mind alone, all that is told in one answer (`told`, contract 0.239), to pai-thought that answer's one person (0.245) |
+| `memory/page` | `pai_msgs/MemoryPage` | pai-thought.service and pai-learn.service as root, pai-mind.service and pai-world.service (`told` only) as pai | Only the page asks: yesterday's, today's, the place's, its own, one person's or a `learned` list, below ("The pages"); and, to pai-mind and pai-world alone, all that is told in one answer (`told`, contracts 0.239 and 0.609), to pai-thought that answer's one person (0.245) |
 | `memory/remember` | same | pai-thought.service as root (contract 0.103) | Only `{op: moment, at_unix_ms, feeling?, text}` with its JPEG attached, at most 512 KiB: kept for good as `Pages/moments/<unix ms>.jpg` and `.md`, never the store. Refused `no_picture`, `bad_picture`, `bad_moment`, or `full` at 512 MiB of moments |
 | `memory/remember` | same | pai-learn.service as root (contract 0.100) | Only `{op: learned, begin: true}`, answered the lists' mark, and `{op: learned, from: mark, list: [text]}`, at most 40, with `person` for one person's: that `learned` page, replaced, or refused `forgotten` when something was forgotten since the mark (below, "The pages"); never the store |
 | `memory/remember` | same | pai-learn.service as root (contract [0.527](contract/0.527.md)) | Only `{op: left_there, speaker, number, at_unix_ms}`: what the lamp asked in that exchange of theirs, they left there. Answered `left`, false when it is gone or isn't theirs |
@@ -457,7 +457,7 @@ With `--bus-root`, memory recalls when a person's line opens, so the mind
 reads what it knows of them at the end of the line with no search on the
 answer's path (`docs/brain-v3.md`, the hippocampus; `src/ahead.rs`).
 
-- **A line opens** on `hearing/line`, a line id not seen before: the id
+- **A line opens** in `world/state` (`signals.steps.lines`), a line id not seen before: the id
   the mind answers the same line under.
 - **For whom:** only the person the line is placed on. `hearing/line`'s
   `who` is that person's slot, and the voice gives it only for the one seen
@@ -470,8 +470,8 @@ answer's path (`docs/brain-v3.md`, the hippocampus; `src/ahead.rs`).
   than one, no world view or no eyes' answer: nothing is recalled. A line
   placed only after it opened is recalled then; a later message of the line
   that takes its placement back, or moves it to another slot, drops what was
-  kept (and recalls again for the new slot). Until the voice says
-  `hearing/line`, nothing is recalled ahead. The name is read and never
+  kept (and recalls again for the new slot). Until the world tells
+  of a line, nothing is recalled ahead. The name is read and never
   kept or said; the id stays in pai-memory.
 - **Still them:** while a recall is kept, memory asks the eyes again every
   0.5 s, on its watcher's thread (never the store's loop), with the same
@@ -580,6 +580,7 @@ the app (pai-cloud's `faces.rs`) and one asked by voice
   and how often each page was written since, a forget and the day's turn
   included. No word, and no name: `person` counts any person's page. A reader
   asks `memory/page` when a count moved, never on a clock.
+  On a scene's clock it has the scene's time, as the forgets told have.
 - **A program that was down during a forget** learns of it from `forgot` on
   the same topic: a mark that is another one after each forget of any kind
   (one thing by the app's socket too), kept in `pages/forgot`, so a restart
