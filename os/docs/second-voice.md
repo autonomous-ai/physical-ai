@@ -3037,7 +3037,7 @@ When the coordinator switches (below):
   on #1722, 16:44). That round is
   told for the line's admitted person or room alone, as every other turn
   is, never for the session's sticky person
-  ([memory.md](memory.md#second-route-context-scope)). Only those calls are run, with no round after; any
+  ([memory.md](memory-software-v2.md#second-route-context-scope)). Only those calls are run, with no round after; any
   words are dropped and nothing is played. The turn ends when that round
   does, given up after `HELD_WITHIN` (6 s); a line begun meanwhile replaces
   it, and words carried from a line it cut short are answered beside it.
