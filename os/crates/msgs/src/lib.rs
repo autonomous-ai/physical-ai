@@ -158,8 +158,8 @@ pub use memory_told::{
 /// (#7685), what the lamp did and why (#7757), how the near face seems
 /// (`humans/seems`, #1671: a mood is read on the lamp and never sent out),
 /// and what the person at the desk is doing as the lamp's eyes read it
-/// (`humans/doing_now`, #10529), and as Brain v3's world passes it to the
-/// mind (`world/doing`, contract 0.5), and the faces' marks, mouths and
+/// (`humans/doing_now`, #10529), and as Brain v3's world passes it on
+/// (`world/doing`, contract 0.5), and the faces' marks, mouths and
 /// gazes as the vision programs pass them to each other (contract 0.13:
 /// landmarks and where a face looks are for the lamp's own parts), and how
 /// loud the voice in play is (`voice/level`, contract 0.23: drawn from the

@@ -3621,7 +3621,7 @@ Deciding, remembering and working: the policy, the world, tasks, skills, apps, t
 | [`tasks/sign_in`](#topic-tasks-sign_in) | `pai_msgs/TaskSignIn` | latest | as it happens | not seen on the lamp read | How far signing a person's computer in has come (contract 0.235): `stands` (`none`, `starting`, `code`, `asking`, `answered`, `done`, `failed`), the sign-in's `id`, `since_us` (when it came to stan… |
 | [`tasks/status`](#topic-tasks-status) | `pai_msgs/TaskStatus` | latest | as it happens | 1 in 4 s | How each piece of work handed over is going (tasks.md): the store, the run of the tasks part that counted the changes (counts begin again at each run), and for each task its engine, `AgentState`, s… |
 | [`think/slow/events`](#topic-think-slow-events) | `json` | event | as a job goes | none in 4 s | Events of a job handed to the lamp's agent with `think/slow`, made by the bridge (`sdk/bridge/src/slow.rs`). |
-| [`world/doing`](#topic-world-doing) | `pai_msgs/WorldDoing` | latest | at least every 1 s; each good for 3 s | not seen on the lamp read | What the person at the lamp is doing, for `pai-thought` alone (contract 0.5, #10529): `track` (the nearest face's, null when cleared or nobody in view), `kind` (the eyes' kind as a code, `none` whe… |
+| [`world/doing`](#topic-world-doing) | `pai_msgs/WorldDoing` | latest | at least every 1 s; each good for 3 s | not seen on the lamp read | What the person at the lamp is doing, for the recordings alone (contract 0.5, #10529): `track` (the nearest face's, null when cleared or nobody in view), `kind` (the eyes' kind as a code, `none` wh… |
 | [`world/events`](#topic-world-events) | `pai_msgs/WorldEvent` | event | as it happens | not seen on the lamp read | `kind` (`arrived`, `left`, `paused`, `touch`, `outcome`, `hand_on`, `hand_off`, and a kind for each other change in the picture: the table in world.md), `at_us`, `ref` (null when none). |
 | [`world/missed`](#topic-world-missed) | `pai_msgs/Missed` | event | as it happens | not seen on the lamp read | What was said on one of `Missed::OF` (`hearing/line`, `call/verdict`, `mind/decision`, `voice/line`, `act/progress`) while `pai-world` was gone, said to it once more (contract 0.606): `topic`, `at_`… |
 | [`world/state`](#topic-world-state) | `pai_msgs/WorldState` | latest | at least every 1 s; each good for 3 s | none in 4 s | One snapshot of the moment from pai-world (world.md, #9154): `people_in_view`, `known_in_view` (a count, never who, never more than `people_in_view`) and `facing_lamp`; `someone_talking`, `talking_`… |
@@ -5332,10 +5332,10 @@ Events of a job handed to the lamp's agent with `think/slow`, made by the bridge
 
 **Type** `pai_msgs/WorldDoing` v1 · **Kind** latest · **Rate** at least every 1 s; each good for 3 s · **Seen** not seen on the lamp read
 
-What the person at the lamp is doing, for `pai-thought` alone (contract 0.5, #10529): `track` (the nearest face's, null when cleared or nobody in view), `kind` (the eyes' kind as a code, `none` when cleared), `sure` (0 to 1), `since_s`. Written by `pai-world` while `humans/doing_now` is fresh (15 s at most) and the seen-activity yes holds, cleared at once when either ends. Stays on the lamp (`STAYS_ON_THE_LAMP`); no skill reads it (`NEVER_READ`)
+What the person at the lamp is doing, for the recordings alone (contract 0.5, #10529): `track` (the nearest face's, null when cleared or nobody in view), `kind` (the eyes' kind as a code, `none` when cleared), `sure` (0 to 1), `since_s`. Written by `pai-world` while `humans/doing_now` is fresh (15 s at most) and the seen-activity yes holds, cleared at once when either ends. Stays on the lamp (`STAYS_ON_THE_LAMP`); no skill reads it (`NEVER_READ`)
 
 - **Published by:** `pai-world`
-- **Listened to by:** `pai-thought`
+- **Listened to by:** none that the scan of the code finds
 
 Fields of `WorldDoing` (`crates/msgs/src/brain_world.rs`):
 
