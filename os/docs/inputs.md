@@ -40,7 +40,7 @@ A new one that is taken twice turns the check red (`inputs.py --check`), and so 
 | `pai-attention` | 1 | yes | 0 | 0 | 0 |
 | `pai-bus` | 1 | – | 0 | 0 | 0 |
 | `pai-health` | 4 | – | 0 | 0 | 0 |
-| `pai-memory` | 2 | yes | 0 | 0 | 0 |
+| `pai-memory` | 1 | yes | 0 | 0 | 0 |
 | **all** |  |  | **3** | **24** | **221** |
 
 Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-apps-manage`, `lamp-update`, `pai-bridge`.

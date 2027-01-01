@@ -128,6 +128,13 @@ impl Other { fn x(self) { self.said() } }
         for code in ('pai_ipc::ends::held(bus, part); say("tasks")', 'pai_ipc::ends::says(bus, "tasks")'):
             self.assertEqual(inputs.named_to(code, helpers), set(), code)
 
+    def test_a_messages_own_type_reads_only_where_its_reading_function_is_called(self):
+        code = "impl Rules {\n    pub fn declaration() {}\n\n    pub fn holds_on(bus: &Bus) -> bool {\n        bus.latest(Self::TOPIC)\n    }\n}\n"
+        self.assertEqual([inputs.asked_at(code, line) for line in (1, 2, 5)], ["", "declaration", "holds_on"])
+        helpers = {("msgs", "lib", "Rules::holds_on"): {"a/rules"}}
+        self.assertEqual(inputs.by_helpers("if pai_msgs::Rules::holds_on(&bus) {}", helpers), {"a/rules"})
+        self.assertEqual(inputs.by_helpers("use pai_msgs::{Rules, Air}; (Rules::TOPIC, Rules::declaration())", helpers), set())
+
     def test_a_helper_named_without_its_module_counts_too(self):
         helpers = {("msgs", "consent_state", "Follow"): {"a/yes"}, ("msgs", "consent_state", "follow"): {"a/no"}}
         for code in ("pai_msgs::Follow::start(bus)", "use pai_msgs::{\n    Air, Follow,\n};", "pai_msgs::consent_state::Follow::start(bus)"):
