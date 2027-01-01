@@ -7433,7 +7433,8 @@ def scene_glances_between(messages, report, args, requests):
     """Whoever looks at it and waits is answered while they still look, though the other one has looked over for a moment too."""
     seen = who_waits(messages, report, args, 34)
     if seen:
-        answered_waiting(report, "waits, while the other looks over", seen[1])
+        # The other one looks over from 98 s on: a look told before that is the one who waits.
+        answered_waiting(report, "waits, while the other looks over", sorted(set(seen[1] + [t for t in by_their_look(seen[0]) if 92 <= t < 98])))
 
 
 def scene_glances_quiet(messages, report, args, requests):
@@ -7469,8 +7470,9 @@ def scene_glances_while_talking(messages, report, args, requests):
         # A line of theirs may ride along in a thought that the look began, so what counts is whether it's told as "still looks" while they still do.
         own = [t for t, new in rows if 92 <= t <= 92 + THE_WAIT_S and any("still looks at you" in row.lower() for row in new)]
         one_case(report, "looks on while somebody speaks", [f"that look began a thought after {own[0] - 92:.1f} s"] if own else [], "began no thought by it")
-        behind = [t for t, new in rows if t >= 92 and any("looked at you" in row.lower() or "still look" in row.lower() for row in new)]
-        one_case(report, "and is told of it", [] if behind else ["no thought is told that somebody looked"], f"told at {behind[0]:.1f} s" if behind else "")
+        for words in ("ferry to the lighthouse", "quarter past nine", "feeds the cat"):
+            told = [t for t, new in rows if any(words in row.lower() for row in new)]
+            one_case(report, f"what they said: {words}", [] if len(told) == 1 and told[0] <= 154 else [f"told at {told}, and they looked over at 150 s"], "new in one thought, by the next look at the latest")
 
 
 def scene_glances(messages, report, args, requests):
