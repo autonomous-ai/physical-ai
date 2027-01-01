@@ -13467,3 +13467,39 @@ fn a_forget_told_by_its_event_and_by_its_mark_is_one() {
         assert_eq!(words.collect::<Vec<_>>(), stays, "{comes:?}");
     }
 }
+
+/// The body is known by where its shoulders are alone: who steps in close before somebody, or sits down on their chair within the
+/// second, goes on as them, also where the eyes' print says that it is plainly another. Good enough for a hello, and no proof of
+/// who it is: nobody's picture may be kept by it (#13392, 1 January).
+#[test]
+fn who_steps_in_close_before_somebody_goes_on_as_them() {
+    let visit = |between: Option<f32>, then: f32, unlike: &Value| {
+        let (_, _, view) = at_the_desk(140, |half| {
+            let (faces, body): (&'static [_], _) = match half {
+                0..120 => (&[("f1", 0.5, None)], Some(0.5)),
+                // The newcomer is before them for one look, and no face is found.
+                120 => (&[], between),
+                _ if then < 0.6 => (&[("f2", 0.5, None)], Some(0.5)),
+                _ => (&[("f2", 0.75, None)], Some(0.75)),
+            };
+            Half {
+                faces,
+                unlike: unlike.clone(),
+                body,
+                moves: false,
+                yaw: Some(0.0),
+            }
+        });
+        assert_eq!(view.people.len(), 1);
+        view.people[0].visit.as_ref().unwrap().id.clone()
+    };
+    let another = json!({"f2": ["f1"]});
+    for between in [Some(0.42), None] {
+        assert!(
+            visit(between, 0.5, &another).ends_with("-f1"),
+            "{between:?}"
+        );
+    }
+    // Beside where they were it is another body, and another visit.
+    assert!(visit(None, 0.75, &another).ends_with("-f2"));
+}
