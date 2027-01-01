@@ -2478,7 +2478,8 @@ fn play_paced(
                 } else {
                     0
                 },
-                baseline: false,
+                // As the eyes have it: whoever sits closer than before has a before.
+                baseline: state == Activity::LeaningIn,
                 yawns: 0,
             };
             out.activity.publish_json(now_us, &value)?;
@@ -4230,6 +4231,39 @@ mod tests {
             [None, Some("pause".to_owned()), Some("stop".to_owned())]
         );
         assert_eq!(played.lines, 0);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// What it says of whoever sits there is a word that the contract takes: refused, `pai-world` never heard that somebody leaned in (Radio on #13392, 1 January).
+    #[test]
+    fn whoever_leans_in_is_told_as_the_eyes_would() {
+        let dir = folder("leans");
+        let events =
+            parse("0 arrive\n0:01 sit\n0:02 leans in\n0:04 leans back\n0:06 end\n").unwrap();
+        let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
+        let bus = clock.bus(&dir.join("bus")).unwrap();
+        let reader = Clock::attach(&dir.join("clock"))
+            .unwrap()
+            .bus(&dir.join("bus"))
+            .unwrap();
+        let mut said = reader
+            .subscribe_typed(RoomActivity::TOPIC, "scene_test", RoomActivity::TYPE)
+            .unwrap();
+        let mut states = Vec::new();
+        play(&events, &clock, &bus, |_| {
+            while let Some(message) = said.recv(Duration::ZERO).unwrap() {
+                let one = message.parse::<RoomActivity>().unwrap();
+                one.check().unwrap();
+                if states.last() != Some(&one.state) {
+                    states.push(one.state);
+                }
+            }
+            true
+        })
+        .unwrap();
+        states.retain(|state| *state != Activity::Away);
+        let (sits, leans) = (Activity::AtDesk, Activity::LeaningIn);
+        assert_eq!(states, [sits, leans, sits]);
         let _ = fs::remove_dir_all(&dir);
     }
 
