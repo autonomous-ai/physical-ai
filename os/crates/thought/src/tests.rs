@@ -4680,6 +4680,57 @@ async fn that_no_part_told_as_not_working_is_told_to_the_skill_question() {
     }
 }
 
+/// A change of the lamp's health is told to the skill question in the words of now, not as the world's code: "health (warn:seen)"
+/// stood among what had just happened when `not-feeling-well` was picked with every part still working (Finn, 31 Dec, #13317).
+#[tokio::test]
+async fn a_change_of_health_is_told_in_words_to_the_skill_question() {
+    // The words themselves, not built from the code's constants.
+    for (code, words) in [
+        (
+            "warn:seen",
+            "health: working in you, but not as it should: seen",
+        ),
+        (
+            "warn",
+            "health: a part of you is working, but not as it should",
+        ),
+        ("error:camera", "health: not working in you now: camera"),
+        ("stale:voice", "health: not working in you now: voice"),
+        ("error", "health: a part of you is not working now"),
+        ("ok", "health: no part of you is told as not working now"),
+        ("odd", "health (odd)"),
+    ] {
+        assert_eq!(crate::fits::health_told(code), words, "{code}");
+    }
+    let unwell = skill(
+        "not-feeling-well",
+        "Droops once, when a part of the lamp itself has failed.",
+        &[],
+        false,
+    );
+    let (model, mut stream) = Picks::stream(&[], &[unwell]);
+    let slow = json!({"part": "seen", "level": "warn", "since_us": 60_000_000,
+        "says": "the perception service is busy or unreachable: its frames are held back"});
+    let world = json!({"self": {"health": "warn:seen", "unwell": [slow]}});
+    let view = View {
+        now: pai_mind::now::Now::of(&world),
+        world,
+        ..awake()
+    };
+    let fresh = Fresh {
+        events: vec![crate::fits::health_told("warn:seen")],
+        ..Fresh::default()
+    };
+    picked(&mut stream, 48 * 60_000_000, &view, fresh).await;
+    let asked = model.asked().pop().unwrap();
+    let just_now = &asked[asked.find("Just now, oldest first:").expect(&asked)..];
+    assert!(
+        just_now.contains("health: working in you, but not as it should: seen"),
+        "{asked}"
+    );
+    assert!(!asked.contains("warn:seen"), "{asked}");
+}
+
 /// Whether they are alone, and which accounts are linked, is told to the skill question: "a few minutes at
 /// the desk, alone" left the model guessing at both. An account linked since asks it anew.
 #[tokio::test]
