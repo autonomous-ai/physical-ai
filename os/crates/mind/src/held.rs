@@ -2396,6 +2396,7 @@ mod tests {
         let was = LineWas {
             over: vec![OverWhat::Words, OverWhat::Move],
             stop_sound: true,
+            stopped: false,
             ended_us: None,
         };
         assert_eq!(
@@ -2573,6 +2574,7 @@ moving too, which makes a sound of its own. "
             let was = |over, stop_sound| LineWas {
                 over: vec![over],
                 stop_sound,
+                stopped: false,
                 ended_us: None,
             };
             let stop = "was cut off by a sound like somebody saying stop.";

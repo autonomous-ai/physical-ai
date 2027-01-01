@@ -359,7 +359,7 @@ A call cut out beside a radio has its own line. The time of the speech places th
 4. **The mind answers only a line settled as called,** also one called by its name or a touch whose words didn't come (0.198: its model is told that, and what `sound` says of it), and a sound with no words that cut its answer and was settled as no stop and no pause: its model then says what is said next, as a talk whose `answers_line` is that sound's line, in the turn the voice keeps open for it (0.110). So the mind waits for no second message about a line.
 5. **With `pai-mind` gone, no other program judges.** `pai-health` shows it as not heard from. The voice keeps the line, and says it again once `pai-mind` is back; `start_us` tells how old it is. A press still stops the lamp, as it never passes `pai-mind`.
 
-What a line asks beyond a bare stop or pause ("never mind", "stop that task") is a request, for the model.
+What a line asks beyond a bare stop or pause ("never mind", "stop that task") is a request, for the model. "Stop that" is a stop, and the talk hears it too unless it was said over the lamp's own words (#13440).
 
 **Until this is built,** the voice also calls a line with "Hey Lamp" in its words, and judges a stop from the words itself. While `pai-mind` runs, the voice answers what it calls (the PM's 13:35 on #12464, 23 Dec 2026); while it doesn't, the voice's own copy of the rule does.
 

@@ -38,6 +38,26 @@ fn asks_for_quiet(verdict: &CallVerdict) -> bool {
     matches!(verdict.kind, Some(CallKind::Stop | CallKind::Pause))
 }
 
+/// Whether the settled `verdict`, a stop, may ask more than that by its words. One said over the lamp's own words is about those:
+/// it ends them, and nothing is said to it.
+fn may_ask_more(verdict: &CallVerdict) -> bool {
+    let stop = verdict.settled && verdict.kind == Some(CallKind::Stop) && verdict.again.is_none();
+    stop && !verdict.line.is_empty() && !verdict.over.contains(&pai_msgs::OverWhat::Words)
+}
+
+/// `verdict`, a stop that stood, as the talk takes it where its words, `heard`, point at a thing ("Hey Lamp, stop that."): a line said
+/// to the lamp, which may mean the work in hand (contract 0.185, #13440). None for any other.
+fn asks_more(verdict: &CallVerdict, heard: Option<&HearingLine>) -> Option<CallVerdict> {
+    let words = heard.and_then(|heard| heard.words.as_deref())?;
+    (may_ask_more(verdict) && crate::call::points_at_a_thing(words)).then(|| CallVerdict {
+        called: pai_msgs::Called {
+            open: true,
+            why: Some(CalledWhy::ForMe),
+        },
+        ..verdict.clone()
+    })
+}
+
 /// A heard line, with what its settled `verdict` says of it. One with no words is the lamp's to
 /// answer when the person called it (their name for it, a tap): none for one only the stream took as
 /// for the lamp, which had words to judge by or nothing.
@@ -160,18 +180,9 @@ pub fn serve(mind: Arc<Mind>, runtime: tokio::runtime::Handle, stop: &AtomicBool
                 settled.pop_front();
             }
         }
-        if verdict.settled && ours(&verdict).is_none() {
-            mind.drop_begun(&verdict.line, "not_called");
-            // Whoever follows a line by its id hears what became of this one too (contract 0.349).
-            // Told again for the line's second reading, it was told.
-            let theirs = verdict.to_the_lamp() == Some(true) && !verdict.line.is_empty();
-            if theirs && verdict.again.is_none() {
-                let pause = verdict.kind == Some(CallKind::Pause);
-                mind.decides_nothing(
-                    &verdict.line,
-                    if pause { quiet::PAUSE } else { quiet::STOP },
-                );
-            }
+        // A stop that may ask more is known by its words ([`take`]).
+        if verdict.settled && ours(&verdict).is_none() && !may_ask_more(&verdict) {
+            mind.answers_nothing(&verdict);
         }
         take(Arc::clone(&mind), &runtime, &verdict, began_us, false);
     }
@@ -213,7 +224,15 @@ fn take(
         }
         return;
     }
-    let Some(id) = ours(verdict) else { return };
+    let asks_more = asks_more(verdict, heard.as_ref());
+    if asks_more.is_none() && may_ask_more(verdict) {
+        mind.answers_nothing(verdict);
+    }
+    let verdict = asks_more.as_ref().unwrap_or(verdict);
+    let to_it = asks_more.as_ref().map(|stop| stop.line.as_str());
+    let Some(id) = to_it.or_else(|| ours(verdict)) else {
+        return;
+    };
     let read_again = heard.as_ref().is_some_and(is_read_again);
     let Some(line) = heard.and_then(|heard| line_of(heard, verdict)) else {
         eprintln!("pai-mind: line {id}: said to the lamp, and its words aren't here");
@@ -1131,6 +1150,20 @@ impl Mind {
             for one in waiting.iter_mut() {
                 one.decided |= lines.contains(&one.line.line);
             }
+        }
+    }
+
+    /// The settled `verdict` is of a line that has no answer: one begun for it is dropped. Whoever follows a line by its id hears
+    /// what became of a stop or a pause too (contract 0.349). Told again for the line's second reading, it was told.
+    fn answers_nothing(&self, verdict: &CallVerdict) {
+        self.drop_begun(&verdict.line, "not_called");
+        let theirs = verdict.to_the_lamp() == Some(true) && !verdict.line.is_empty();
+        if theirs && verdict.again.is_none() {
+            let pause = verdict.kind == Some(CallKind::Pause);
+            self.decides_nothing(
+                &verdict.line,
+                if pause { quiet::PAUSE } else { quiet::STOP },
+            );
         }
     }
 

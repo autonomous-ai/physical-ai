@@ -230,6 +230,11 @@ by a model, with the words as backup, and `pai-call` decides.
   one is it, whatever the rest was written as ("Hey land, stop"), but not
   "Hey, don't stop" or, with the name right, "Hey Lamp, bus stop": its words
   don't take the pause back.
+  **"Stop that" is a stop too, and may mean the work in hand:** "that" right behind a stop word points at a thing
+  (`points_at_a_thing`). Said over a move or to a still lamp, the talk hears it as a line for the lamp as well (`aloud.rs`,
+  `asks_more`) and is told that the stop has ended what the lamp was doing, so its `stop_agent_task` can stop that work (the Alex
+  lamp, 1 Jan 2027, #13440: the work went on). Over the lamp's own words it is a stop alone: those they wanted no more of.
+  "Stop it" and "stop" are a stop alone always.
   Words come after the line, so they don't stop what the lamp began to say
   since. A stop the model heard in the line was asked before that began, so the words that
   tell it end a remark begun meanwhile too (the test lamp, 26 Dec). Its verdict says when the line

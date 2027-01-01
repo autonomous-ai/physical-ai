@@ -139,6 +139,8 @@ pub struct EarlierLine {
 pub struct LineWas {
     pub over: Vec<pai_msgs::OverWhat>,
     pub stop_sound: bool,
+    /// It was a stop, which has ended what the lamp was at: what it asks beyond that is the talk's to answer.
+    pub stopped: bool,
     pub ended_us: Option<u64>,
 }
 
@@ -147,6 +149,7 @@ impl From<&pai_msgs::CallVerdict> for LineWas {
         Self {
             over: settled.over.clone(),
             stop_sound: settled.stop_sound,
+            stopped: settled.kind == Some(pai_msgs::CallKind::Stop),
             ended_us: settled.ended_us,
         }
     }
@@ -257,7 +260,9 @@ impl Line {
             sure: _,
         } = self;
         // When it ended is told to nobody.
-        let over = |was: &Option<LineWas>| (was.clone()).map(|was| (was.over, was.stop_sound));
+        let over = |was: &Option<LineWas>| {
+            (was.clone()).map(|was| (was.over, was.stop_sound, was.stopped))
+        };
         [
             (!aloud::same_words(words, &other.words), "other_words"),
             (!self.called_as(other), "called_otherwise"),
@@ -323,6 +328,10 @@ fn over_note(line: &Line, told: bool) -> String {
         (false, true) => "You were moving, or doing a skill, when they said this.",
         (false, false) => return String::new(),
     };
+    // It stood: nothing of the lamp's own is left to stop, and what else they may mean is in the words.
+    if was.stopped {
+        return format!("\n\n{at} It was a stop, and what you were doing has ended by it.");
+    }
     // Under the lamp's own sound the words come out wrong: of 16 stops heard over a story on the test
     // lamp, 5 were written as something else and answered (hear-m2, 26 Dec). Its words the sound has
     // cut, but a move or a show only waits and goes on, so that is told as it is, with what it can do:
