@@ -138,7 +138,9 @@ fresh joints and a quiet room. It starts 240 ms into that pause, rises to a
 offset through 650 ms, and returns to zero at 1.2 seconds. The start-to-start
 cooldown is four seconds; an energy level above 1
 shortens it to 3.75 down to 3 s at level 5, never longer than the catalogue's
-(`pai_body::energy::pause_cooldown_us`, #6893, [body.md](body.md)). The shape changes only head pitch and has no light
+(`pai_body::energy::pause_cooldown_us`, #6893, [body.md](body.md)). The level is `world/state`'s, from its part `me`
+(`pai_ipc::world_parts`). While `pai-world` is gone or late the last goes on; before it has said one the cooldown is the
+catalogue's, the longest. The shape changes only head pitch and has no light
 modulation.
 
 `Behaviour.continue_in` defaults to `[]`. Its only permitted extension is
@@ -293,6 +295,10 @@ under it, as deep as ever.
   authored. It comes back slowly, from nothing, after.
 - A stalled loop never makes it jump: one step counts at most 100 ms of coming in.
 - While it shows, `expression/state`'s behaviours name it, as `happy in the head`.
+- Each light it asks of the ring (`glow.rs`) is said in the journal once, never for its renewals and at most once in
+  2 s: `pai-expression: the feeling's light: happy, warm at 4, warmth 1.00: shown`, or `held under the lamp's light
+  (light-theirs or its own)` (or another's) where the world last said that light is on the ring. A new ask within the
+  2 s is counted in the next line, and a skipped ask may be printed again when it renews (`glow::tests::each_glow_ask_is_said_once_shown_or_held_under_anothers_light`).
 - The sizes stay inside the catalogue's limits, which clamp the sum as for every layer. Authored, not yet
   looked at on a lamp: that is the lamp check for this piece.
 

@@ -10,7 +10,7 @@ apps/trigger: turn line app trigger phrase at_ms
 body/gesture: name state source why by mark
 body/now: ask reflex other since_us sits_since_us stand_motion arm_seat
 gate/hold: scopes why word_us told_to_wait
-hearing/turn: line state since_us request words began_after
+hearing/turn: line state since_us request words began_after faint
 lamps/ask/reply: accepted why
 lamps/ask/request:
 lamps/heard: id from to mine text in_a_row at_us
@@ -18,9 +18,9 @@ lamps/near: lamps at_us
 lamps/sent: id got at_us
 lamps/speaking: from on ms words name at_us
 light/request: claim light pattern fade_ms pixels drawn id cause gone
-light/show: person person_at_ms request taken_at_us chosen more_at_ms
+light/show: person person_at_ms request taken_at_us chosen more_at_ms under
 light/sign: what since_us looks of
-mind/decision: id cause cause_id also acts models said says quiet withheld over about taken_up
+mind/decision: id cause cause_id also acts models said says quiet withheld over about taken_up tells
 relay/near: read_us chat speech listening
 speaker/played: of from to start_us end_us level coming ended
 voice/heard: text finished locale request
@@ -31,7 +31,7 @@ voice/phrase: of mark at_us ended
 voice/said: text finished locale request
 voice/state: state remark holds
 world/events: kind at_us ref since_us
-world/state: people_in_view known_in_view facing_lamp someone_talking talking_to voices_recent lamp_last_spoke_ms_ago lamp_last_spoke_kind conversation_open window_left_ms tasks_running privacy muted quiet_hours room at_ms seq self turn here hold people air focus touch heard seen news watching_s zone air_unavailable
+world/state: people_in_view known_in_view facing_lamp someone_talking talking_to voices_recent lamp_last_spoke_ms_ago lamp_last_spoke_kind conversation_open window_left_ms tasks_running privacy muted quiet_hours room at_ms seq self turn here hold people air focus touch heard seen news watching_s zone air_unavailable unknown
 
 # Shows what the lamp does or what the room sounds like, and names no line: told as it is.
 actions/done: server caller operation outcome reason elapsed_us request_id

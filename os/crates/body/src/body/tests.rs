@@ -23,6 +23,10 @@ struct Servo {
     /// higher acceleration reads back as this, as the STS3215s capped at 50
     /// do (#7946). 254 on most.
     max_acceleration: u8,
+    /// Its own P, D and I (registers 21 to 23).
+    gains: [u8; 3],
+    /// Whether it answers a read of them.
+    says_gains: bool,
 }
 
 /// Something that happens to one servo at a given time.
@@ -232,6 +236,8 @@ fn folded(cancel_at: Duration) -> (Lamp, Clock) {
         keeps_force: true,
         range: (0, 4_095),
         max_acceleration: 254,
+        gains: [32, 32, 0],
+        says_gains: true,
     };
     let time = Rc::new(Cell::new(Duration::ZERO));
     (
@@ -577,6 +583,7 @@ impl Lamp {
                 10 => servo.range.0.to_le_bytes()[1],
                 11 => servo.range.1.to_le_bytes()[0],
                 12 => servo.range.1.to_le_bytes()[1],
+                21..=23 => servo.gains[usize::from(register) - 21],
                 40 => servo.torque,
                 41 => servo.acceleration,
                 85 => servo.max_acceleration,
@@ -664,6 +671,9 @@ impl Lamp {
                                 servo.temperature = *glitch;
                             }
                             *reads += 1;
+                        }
+                        if address == 21 && !servo.says_gains {
+                            continue;
                         }
                         let data = self.registers_of(&servo, address, count);
                         self.answer(asked, &data);
@@ -919,6 +929,66 @@ fn a_servo_with_the_usual_cap_runs_at_what_is_asked() {
         "{:?}",
         lamp.registers
     );
+}
+
+#[test]
+fn the_line_at_start_says_each_servos_gains_and_which_are_unknown() {
+    let shipped = Some([32, 32, 0]);
+    assert_eq!(
+        gains_line(&[shipped; 5]),
+        "servo gains P/D/I (registers 21 to 23): base_yaw 32/32/0, base_pitch 32/32/0, \
+         elbow_pitch 32/32/0, wrist_roll 32/32/0, wrist_pitch 32/32/0"
+    );
+    // As lamp-4ace held them in October, and its roll not read.
+    let ours = [
+        Some([16, 32, 0]),
+        Some([16, 32, 0]),
+        Some([32, 32, 10]),
+        None,
+        Some([32, 32, 10]),
+    ];
+    assert_eq!(
+        gains_line(&ours),
+        "servo gains P/D/I (registers 21 to 23): base_yaw 16/32/0, base_pitch 16/32/0, \
+         elbow_pitch 32/32/10, wrist_roll unknown, wrist_pitch 32/32/10"
+    );
+}
+
+/// A servo silent to this read hides no other's gains, is asked as often as
+/// for its acceleration cap, and the body starts all the same.
+#[test]
+fn a_servo_that_does_not_say_its_gains_stops_neither_the_others_nor_the_start() {
+    let (mut lamp, mut clock) = folded(Duration::from_secs(8));
+    lamp.servos[0].gains = [16, 32, 0];
+    lamp.servos[3].says_gains = false;
+    let mut gains = [None; 5];
+    {
+        let mut bus = Bus::new(&mut lamp, &mut clock, Some(lamp_4ace_standing()));
+        assert!(
+            bus.read_back(|bus| bus.gains(&Joint::ALL, &mut gains))
+                .is_err()
+        );
+    }
+    let shipped = Some([32, 32, 0]);
+    assert_eq!(gains, [Some([16, 32, 0]), shipped, shipped, None, shipped]);
+    lamp.sync_reads.clear();
+    let news = script(&clock.time);
+    let report = run(&mut lamp, &mut clock, Limits::FOLDED, None, news, |_| {});
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert!(report.moved);
+    let asked = |lamp: &Lamp| lamp.sync_reads.iter().filter(|read| **read == 21).count();
+    assert_eq!(asked(&lamp), usize::from(READ_BACK_TRIES));
+    assert!(
+        !lamp
+            .registers
+            .iter()
+            .any(|write| (21..=23).contains(&write.1))
+    );
+    // All of them answering, one read says it.
+    let (mut lamp, mut clock) = folded(Duration::from_secs(8));
+    let news = script(&clock.time);
+    run(&mut lamp, &mut clock, Limits::FOLDED, None, news, |_| {});
+    assert_eq!(asked(&lamp), 1);
 }
 
 /// The caps' rule by itself: the lower of asked and the cap, the known low
@@ -15594,6 +15664,95 @@ fn a_gesture_waiting_when_the_lamp_is_put_to_sleep_is_dropped() {
     assert_eq!(steps.last().unwrap().1, 0.0);
 }
 
+/// A hand that pushed the head's roll and then only holds it there (Finn,
+/// lamp-b028, 31 Dec 08:54, E19): the joint gave way where the hand put it,
+/// so its goal is where it is, it reads no load and the hold runs out after
+/// two seconds. A gesture asked then must not play under the hand: the
+/// joint's way back to its pose goal is what finds the hand still there.
+#[test]
+fn a_hand_still_on_the_head_after_its_hold_drops_the_next_gesture() {
+    let ms = Duration::from_millis;
+    // Inside the roll's window (30 from home), and farther than a joint at
+    // rest wakes for (`WAKE_COUNTS`).
+    let held_at = f32::from(HOME[1]) - 28.0;
+    let (report, fates, steps) = skill_run(
+        14,
+        standing(100, 60),
+        giving_way(GiveWay::Return),
+        |lamp| {
+            // The push: the hand takes the roll 28 counts down, pressing.
+            lamp.hand = Some((ms(6_000), ms(7_000), ROLL, held_at));
+            lamp.strains = vec![(ms(6_000), ms(7_000), ROLL, 300)];
+            // The hold: from then on the hand keeps the roll where it is,
+            // read as a load only while its goal pushes up into the hand.
+            lamp.pinned = Some((ROLL, 400));
+            // Let go before the run ends: its way home there is not judged.
+            lamp.turns_again = Some((ms(12_500), ms(60_000)));
+        },
+        // Awake: a lamp at rest lies where a hand left it, and has no way back.
+        || Some((Mood::Listening, 100)),
+        // Asked again and again, as a dance asks its figures.
+        |now| Asked {
+            gesture: (ms(7_500)..ms(12_000))
+                .contains(&now)
+                .then_some(&crate::clips::NOD),
+            ..Asked::default()
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert!(report.stood, "{report:?}");
+    assert!(report.eased[1] >= 2, "{report:?}");
+    assert!(steps.iter().all(|step| step.2.is_none()), "{fates:?}");
+    assert_eq!(report.gestures, 0, "{fates:?}");
+    assert!(
+        fates
+            .iter()
+            .all(|fate| *fate == ("nod", "dropped: a hand holds it")),
+        "{fates:?}"
+    );
+}
+
+/// The same hand let go as its hold ends: the way back reaches its goal and
+/// the next gesture plays; nothing waits for a hand that is gone.
+#[test]
+fn a_hand_let_go_after_its_hold_lets_the_next_gesture_play() {
+    let ms = Duration::from_millis;
+    let held_at = f32::from(HOME[1]) - 28.0;
+    let (report, fates, steps) = skill_run(
+        14,
+        standing(100, 60),
+        giving_way(GiveWay::Return),
+        |lamp| {
+            lamp.hand = Some((ms(6_000), ms(7_000), ROLL, held_at));
+            lamp.strains = vec![(ms(6_000), ms(7_000), ROLL, 300)];
+        },
+        || Some((Mood::Listening, 100)),
+        |now| Asked {
+            gesture: (ms(7_500)..ms(12_000))
+                .contains(&now)
+                .then_some(&crate::clips::NOD),
+            ..Asked::default()
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert!(report.eased[1] >= 1, "{report:?}");
+    // Taken soon after the hold runs out, never held off for good.
+    let first = steps
+        .iter()
+        .find(|step| step.2.is_some())
+        .map(|step| step.0);
+    assert!(
+        first.is_some_and(|at| at <= ms(10_000)),
+        "{first:?} {fates:?}"
+    );
+    assert!(
+        !fates
+            .iter()
+            .any(|fate| fate.1 == crate::moves::ENDED_BY_HAND),
+        "{fates:?}"
+    );
+}
+
 /// Held by a hand where it gave way, a folded lamp that may stand is asked
 /// nothing new: it is not stood up, and the gesture is dropped and said.
 #[test]
@@ -28437,7 +28596,7 @@ fn a_new_energy_level_never_cuts_a_gesture_asked_of_it() {
 /// level only slows. From a hold and mid-motion, `settle` (its arm at the
 /// 1.2 sag of presence) and `look_up`: no joint moves more a
 /// step than the clip's own pace or the speed it had, and it is home
-/// within 4 s, so with energy_in's 1 s read a level lands within 5 s.
+/// within 4 s of the level's coming.
 #[test]
 fn a_shift_eased_out_for_a_new_level_never_speeds_up() {
     let step_us = TICK.as_micros() as u64;
@@ -29986,6 +30145,63 @@ fn a_gesture_never_asks_the_arm_under_its_fold() {
             up.folded
         );
     }
+}
+
+/// A lamp of the usual stand that a person asked down to 30 of 100 stands as close to its fold as a low stand does: a gesture stops
+/// at the fold there too. The team's lamp sat down twice at 30, its elbow at load 600, by moves drawn for a whole stand (31 Dec, #13331).
+#[test]
+fn a_gesture_never_asks_the_arm_of_a_lamp_asked_down_under_its_fold() {
+    let up = standing(100, 5);
+    assert!(up.pose[0] >= Limits::FOLDED.pitch_floor, "no low stand");
+    // A bow as an act sends one, whole and at once: its elbow as deep as the one that sat the team's lamp down.
+    const BOW: [[i16; 5]; 5] = [
+        [0; 5],
+        [0, 0, 0, -60, -200],
+        [60, 0, 0, -120, -340],
+        [60, 0, 0, -120, -340],
+        [0; 5],
+    ];
+    let bow: &'static Clip = Box::leak(Box::new(Clip {
+        name: "bows-as-drawn",
+        step_ms: 800,
+        frames: &BOW,
+    }));
+    crate::moves::kept_for_test(bow);
+    let mut under = Vec::new();
+    let own = crate::clips::ALL.iter().copied().map(|clip| (0.3, clip));
+    for (share, clip) in own.chain([(0.3, bow), (0.15, bow)]) {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(30));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let time = clock.time.clone();
+        let (mut asked, mut seen) = (false, Vec::new());
+        let report = run_alive(
+            &mut lamp,
+            &mut clock,
+            gesture_limits(),
+            Some(HOME),
+            Some(up),
+            None,
+            move || Some((playing_mood(clip), 60)),
+            move || {
+                let due = !asked && time.get() >= Duration::from_secs(12);
+                asked |= due;
+                Asked {
+                    gesture: Some(clip).filter(|_| due),
+                    stand_share: Some(share),
+                    ..Asked::default()
+                }
+            },
+            |glimpse| seen.push(glimpse.arm_goals),
+        );
+        assert_eq!(report.gestures, 1, "{} at {share}: {report:?}", clip.name);
+        let least = [0, 1].map(|index| seen.iter().map(|goals| goals[index]).min().unwrap());
+        let by = [0, 1].map(|index| up.folded[index].saturating_sub(least[index]));
+        if by != [0, 0] {
+            under.push((share, clip.name, by));
+        }
+    }
+    assert!(under.is_empty(), "counts under the fold: {under:?}");
 }
 
 /// A stand of usual pitch keeps its arm as before on a lamp whose pitch floor

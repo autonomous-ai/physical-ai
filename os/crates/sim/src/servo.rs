@@ -21,6 +21,8 @@ const SYNC_WRITE: u8 = 0x83;
 pub mod reg {
     pub const MODEL: usize = 3;
     pub const LIMITS: usize = 9;
+    /// P, D and I, a byte each.
+    pub const GAINS: usize = 21;
     pub const HOMING_OFFSET: usize = 31;
     pub const TORQUE: usize = 40;
     pub const ACCELERATION: usize = 41;
@@ -37,6 +39,8 @@ pub mod reg {
 
 /// The STS3215's model number.
 const MODEL_NUMBER: u16 = 777;
+/// P, D and I as the maker ships them, and as most lamps hold them (#13392).
+const SHIPPED_GAINS: [u8; 3] = [32, 32, 0];
 /// Gravity load the arm holds when its link is level, in 0.1% of the drive, for the
 /// shoulder and the elbow, and the load a joint shows for every 1,000 counts a
 /// second squared it speeds up at and for every 1,000 counts a second it moves at.
@@ -124,6 +128,7 @@ impl Servo {
         servo.put(reg::MODEL, &MODEL_NUMBER.to_le_bytes());
         servo.put(reg::LIMITS, &min.to_le_bytes());
         servo.put(reg::LIMITS + 2, &max.to_le_bytes());
+        servo.put(reg::GAINS, &SHIPPED_GAINS);
         servo.put(reg::GOAL, &position.to_le_bytes());
         servo.put(reg::POSITION, &position.to_le_bytes());
         servo.regs[reg::VOLTAGE] = 120;
@@ -1037,6 +1042,19 @@ mod tests {
             &out[..8],
             &[0xff, 0xff, 1, 4, 0, 0xd0, 0x07, !(1u8 + 4 + 0xd0 + 7)]
         );
+    }
+
+    #[test]
+    fn each_servo_answers_the_gains_the_maker_ships() {
+        let out = bus().feed(&request(
+            BROADCAST,
+            SYNC_READ,
+            &[reg::GAINS as u8, 3, 1, 2, 3, 4, 5],
+        ));
+        assert_eq!(out.len(), 5 * 9);
+        for reply in out.chunks(9) {
+            assert_eq!(reply[5..8], [32, 32, 0]);
+        }
     }
 
     #[test]

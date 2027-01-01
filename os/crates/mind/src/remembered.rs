@@ -32,6 +32,28 @@ pub struct Remembered {
 }
 
 impl Remembered {
+    /// What the parts of the world have of it, and whether that is all: where one isn't here, memory itself is asked.
+    pub(crate) fn by_world(parts: &crate::parts_had::Parts, person: Option<&str>) -> (Self, bool) {
+        use pai_msgs::{WorldKnown, WorldToday};
+        let known = |id: &str| parts.told::<WorldKnown>(&WorldKnown::part(id));
+        let of = person.and_then(known).map(Into::into);
+        let days = parts.told(WorldToday::PART).map(WorldToday::pages);
+        let all = days.is_some() && person.is_some() == of.is_some();
+        let (today, week) = days.unzip();
+        let had = Self {
+            week,
+            person: of,
+            today,
+        };
+        (had, all)
+    }
+
+    /// Whether both know the same of who speaks. None where one of them doesn't say.
+    pub(crate) fn same_person(&self, other: &Self) -> Option<bool> {
+        let of = |had: &Self| had.person.clone().map(pai_msgs::WorldKnown::from);
+        Some(of(self)? == of(other)?)
+    }
+
     /// As the model is told it; empty for a lamp that remembers nothing yet.
     pub fn told(&self) -> String {
         let mut text = String::new();
@@ -115,6 +137,15 @@ impl Remembered {
             }
         }
         text
+    }
+
+    /// What of it still holds at this moment.
+    fn dated_now(self) -> Self {
+        // With no clock that is set nobody can say that a time is past.
+        match crate::time::zone_now() {
+            Some((zone, now)) => self.on_day(Some(zone.day(now))).by_now(now),
+            None => self.on_day(None),
+        }
     }
 
     /// The two topics arrive independently. A completed day supersedes its draft.
@@ -252,13 +283,28 @@ pub struct Found {
     pub brought: usize,
 }
 
+/// The most days one [`RECALL`] names, both ends counted: memory's `SPAN_DAYS` (pai-memory's
+/// `days_protocol.rs`), which mind cannot see. A macro, so that [`why::DAYS`] says the same number.
+/// Nothing checks that it is still memory's 14: a change there must be made here too.
+// ponytail: copied by hand, no crate mind and memory share holds it; move it to pai-msgs if it ever changes.
+macro_rules! span_days {
+    () => {
+        14
+    };
+}
+pub const SPAN_DAYS: i64 = span_days!();
+
 /// Why nothing came of a [`RECALL`], as the model is told it.
 pub mod why {
     pub const NOTHING_NAMED: &str = "nothing_named";
     pub const NOTHING_FOUND: &str = "nothing_found";
     pub const AWAY: &str = "your memory doesn't answer just now";
     /// Memory answers for at most two weeks at once.
-    pub const DAYS: &str = "days are YYYY-MM-DD, oldest first, at most 14 of them";
+    pub const DAYS: &str = concat!(
+        "days are YYYY-MM-DD, oldest first, at most ",
+        span_days!(),
+        " of them"
+    );
 }
 
 /// [`RECALL`] as the model is given it.
@@ -269,8 +315,32 @@ pub fn tool() -> Value {
         "parameters": {"type": "object", "properties": {
             "words": {"type": "string", "description": "said then; no time or date"},
             "from": {"type": "string", "description": "first day, YYYY-MM-DD, also for a question about one time of it"},
-            "to": {"type": "string", "description": "last day"}}},
+            "to": {"type": "string", "description": format!(
+                "last day, YYYY-MM-DD: from or a day after it, at most {} days after it; left out for one day",
+                SPAN_DAYS - 1
+            )}}},
     }})
+}
+
+/// The shape of the days a [`RECALL`] names, for the journal: never a day itself. Memory refuses
+/// anything but YYYY-MM-DD, oldest first, at most [`SPAN_DAYS`] (#13091).
+fn days_shape(days: Option<&(String, String)>) -> String {
+    let Some((from, to)) = days else {
+        return "none".into();
+    };
+    // As memory reads a day: none before 1970-01-01, day 0 of `day_of`.
+    let read = |day: &str| day_of(day).filter(|day| *day >= 0);
+    match (read(from), read(to)) {
+        (Some(first), Some(last)) => format!(
+            "from=ok to=ok days={} reversed={}",
+            (last - first).abs() + 1,
+            last < first
+        ),
+        (first, last) => {
+            let ok = |day: Option<i64>| if day.is_some() { "ok" } else { "bad" };
+            format!("from={} to={}", ok(first), ok(last))
+        }
+    }
 }
 
 /// The [`RECALL`] the model asked for at `line` by `args`; why not, when it names nothing.
@@ -370,15 +440,18 @@ impl Mind {
     /// What the lamp remembers before a word is said, of `person` too when the lamp knows who it is.
     pub(crate) async fn remembered(&self, person: Option<String>) -> Remembered {
         let senses = self.senses.clone();
-        let read = move || {
-            let remembered = senses.remembered(person.as_deref());
-            // With no clock that is set nobody can say that a time is past.
-            match crate::time::zone_now() {
-                Some((zone, now)) => remembered.on_day(Some(zone.day(now))).by_now(now),
-                None => remembered.on_day(None),
-            }
-        };
+        let read = move || senses.remembered(person.as_deref()).dated_now();
         tokio::task::spawn_blocking(read).await.unwrap_or_default()
+    }
+
+    /// The same by [`crate::Senses::remembered_by_memory`].
+    pub(crate) async fn remembered_by_memory(&self, person: Option<String>) -> Option<Remembered> {
+        let senses = self.senses.clone();
+        let read = move || {
+            let remembered = senses.remembered_by_memory(person.as_deref())?;
+            Some(remembered.dated_now())
+        };
+        tokio::task::spawn_blocking(read).await.ok()?
     }
 
     /// What it remembers, and then what `recall` finds: one after the other, since memory answers
@@ -406,11 +479,15 @@ impl Mind {
         };
         let senses = self.senses.clone();
         let by_words = !asked.words.is_empty();
+        let shape = days_shape(asked.days.as_ref());
         let found = tokio::task::spawn_blocking(move || senses.think_back(&asked)).await;
         let found = found.unwrap_or(Err(why::AWAY));
-        // Its words are never logged: only of how many days they are.
+        // Its words are never logged: only of how many days they are, and how the days asked were shaped.
         let how = found.as_ref().map(|found| found.lines.len());
-        eprintln!("pai-mind: line {}: recall, days: {how:?}", line.line);
+        eprintln!(
+            "pai-mind: line {}: recall, days: {how:?}, asked: {shape}",
+            line.line
+        );
         match found {
             Ok(mut found) => {
                 kept.append(&mut found.kept);
@@ -429,6 +506,7 @@ mod tests {
 
     fn list(text: &str) -> Vec<OnTheList> {
         vec![OnTheList {
+            at_unix_ms: None,
             id: 7,
             text: text.into(),
             until_unix_ms: None,
@@ -436,6 +514,49 @@ mod tests {
             no_start: false,
             when: None,
         }]
+    }
+
+    /// The model is told the day rule memory keeps, with memory's one limit (#13091).
+    #[test]
+    fn recall_tells_the_day_rule_memory_keeps() {
+        let days = &tool()["function"]["parameters"]["properties"];
+        let to = days["to"]["description"].as_str().unwrap();
+        for part in [
+            "YYYY-MM-DD",
+            "at most 13 days after it",
+            "left out for one day",
+        ] {
+            assert!(to.contains(part), "{to}");
+        }
+        assert!(
+            days["from"]["description"]
+                .as_str()
+                .unwrap()
+                .contains("YYYY-MM-DD")
+        );
+        assert!(
+            why::DAYS.contains(&format!("at most {SPAN_DAYS} ")),
+            "{}",
+            why::DAYS
+        );
+    }
+
+    /// A refused span is told apart in the journal by its shape alone (Alex, 1 Jan: "on the ninth").
+    #[test]
+    fn the_journal_tells_how_the_days_asked_were_shaped() {
+        let shape = |from: &str, to: &str| days_shape(Some(&(from.into(), to.into())));
+        assert_eq!(
+            shape("2027-01-09", "2027-01-01"),
+            "from=ok to=ok days=9 reversed=true"
+        );
+        assert_eq!(shape("the ninth", "2027-01-09"), "from=bad to=ok");
+        assert_eq!(shape("2027-01-09", "9 Jan"), "from=ok to=bad");
+        assert_eq!(shape("1969-12-31", "1970-01-01"), "from=bad to=ok");
+        assert_eq!(
+            shape("2027-01-01", "2027-01-15"),
+            "from=ok to=ok days=15 reversed=false"
+        );
+        assert_eq!(days_shape(None), "none");
     }
 
     /// Nothing found by the words is told apart from a day on which nothing was said.
@@ -490,6 +611,7 @@ mod tests {
     fn one_whose_time_is_past_is_told_no_more() {
         let mut asked = list("speak softly");
         asked.push(OnTheList {
+            at_unix_ms: None,
             id: 8,
             text: "say nothing until noon".into(),
             until_unix_ms: Some(500),

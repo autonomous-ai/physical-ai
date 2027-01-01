@@ -1244,7 +1244,10 @@ def test_the_move_rules_are_the_bodys_and_lamp_controls_own():
     shortest = numbers(re.search(r"const SHORTEST_US: u64 = ([0-9_]+);", body).group(1))[0]
     longest = numbers(re.search(r"const LONGEST_US: u64 = ([0-9_]+);", body).group(1))[0]
     assert (shortest / 1000, longest / 1000) == moves.MOVE_LASTS_MS
-    body_step = numbers(re.search(r"if !\(([0-9_]+)\.\.=([0-9_]+)\)\.contains\(&file\.step_ms\)", body).group(0))[:2]
+    # A move's shortest step is given to `check_ends`, which positions share with a shorter one; the longest is the same for both.
+    least = re.search(r"check_ends\(file, ([0-9_]+), LONGEST_US\)", body).group(1)
+    most = re.search(r"if !\(shortest_step_ms\.\.=([0-9_]+)\)\.contains\(&file\.step_ms\)", body).group(1)
+    body_step = numbers(least) + numbers(most)
     door_step = numbers(re.search(r"pub const STEP_MS: [^=]*= ([0-9_]+)\.\.=([0-9_]+);", door).group(0))[-2:]
     frames = numbers(re.search(r"pub const FRAMES_MIN: usize = ([0-9_]+);", door).group(1))[0]
     assert body_step == door_step == list(moves.MOVE_STEP_MS)

@@ -3,8 +3,9 @@
 //! a stop: a gesture as the library's act of that name, a move of the program's own as it drew it.
 //! They are told as before:
 //!
-//! - one at a time: one asked while another still plays is told `dropped`, as the body dropped it;
-//! - one `pai-act` refuses is told `dropped`, on `body/gesture`, where the program waits for it;
+//! - one at a time: one asked while another still plays is told `dropped`, as `busy`;
+//! - one `pai-act` refuses is told `dropped`, with its why, on `body/gesture`, where the program waits
+//!   for it;
 //! - nine gestures are the library's under other names (v1's): asked under those, and told under the
 //!   program's own;
 //! - an act is asked for its moves alone, as the ring is the program's own to light;
@@ -41,6 +42,8 @@ use std::{
 const SOURCE: &str = "bridge";
 /// The name it reads `act/now` under.
 const WATCHER: &str = "bridge_gesture";
+/// Why one was dropped that was asked while another played: `pai-act`'s own word for it.
+const BUSY: &str = "busy";
 /// Why a gesture was dropped whose end `pai-act` never said.
 const GONE: &str = "pai-act has it no longer";
 /// Whose `body/gesture` calls a move asked through `pai-act`, unless a paired computer's.
@@ -266,14 +269,16 @@ fn listening(bus: &Bus) -> std::io::Result<(Subscriber, Held)> {
 /// Tells how the act `id` goes, as a gesture is told: it begins with its first move that does, and is
 /// over once the act is done; one stopped before, or of which nothing moved, was dropped, for that
 /// reason. So was one that `pai-act` has no longer and never said the end of, as when it went away.
+/// Nothing more is told once it is `over`.
 fn follow(
     mut progress: Subscriber,
     mut held: Held,
     id: &str,
+    over: &AtomicBool,
     mut tell: impl FnMut(&str, Option<String>),
 ) {
     let (mut began, mut there) = (false, true);
-    loop {
+    while !over.load(Ordering::Acquire) {
         // Its end may be said just after `act/now` has let it go: one more look then.
         there = there && held.still(id, Duration::ZERO);
         let mut wait = LOOK;
@@ -302,6 +307,16 @@ fn follow(
         if !there {
             return tell("dropped", Some(GONE.to_owned()));
         }
+    }
+}
+
+/// Ends [`follow`] and [`untold`] as it is let go: with the gesture's or move's end, and with a bridge
+/// that stops in the middle, whose threads are waited for.
+struct Over(Arc<AtomicBool>);
+
+impl Drop for Over {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Release);
     }
 }
 
@@ -345,7 +360,7 @@ pub(crate) async fn call(
         let mut playing = shared.gestures.playing();
         if playing.is_some() {
             drop(playing);
-            feed.say(dropped(&asked.playing.program, None));
+            feed.say(dropped(&asked.playing.program, Some(BUSY.to_owned())));
             return sent;
         }
         let bodys = asked.playing.bodys.as_deref();
@@ -372,12 +387,13 @@ pub(crate) async fn call(
         // Given, or it may have been: its end frees the place.
         Ok(Ok(()) | Err(NotDone::Unknown)) => {
             let (shared, program) = (shared.clone(), asked.playing.program);
+            let over = Over(Arc::default());
+            let done = Arc::clone(&over.0);
             if !own {
-                tokio::task::spawn_blocking(move || {
-                    follow(progress, held, &id, |state, why| {
+                let follows = tokio::task::spawn_blocking(move || {
+                    follow(progress, held, &id, &done, |state, why| {
                         feed.say(match state {
-                            // Busy is dropped with no word of why, as below.
-                            "dropped" => dropped(&program, why.filter(|why| why != "busy")),
+                            "dropped" => dropped(&program, why),
                             _ => json!({"name": program, "state": state})
                                 .to_string()
                                 .into_bytes(),
@@ -385,12 +401,14 @@ pub(crate) async fn call(
                     });
                     *shared.gestures.playing() = None;
                 });
+                tokio::spawn(async move {
+                    let _over = over;
+                    let _ = follows.await;
+                });
                 return sent;
             }
             tokio::spawn(async move {
                 // The feed is held until its end, so that it is renamed and heard.
-                let over = Arc::new(AtomicBool::new(false));
-                let done = Arc::clone(&over);
                 let untold = tokio::task::spawn_blocking(move || untold(progress, &id, &done));
                 let body = ended(heard, &program);
                 tokio::pin!(body);
@@ -401,13 +419,13 @@ pub(crate) async fn call(
                         // Free before it is told: the program may ask its next at once.
                         Ok(Some(why)) => {
                             *shared.gestures.playing() = None;
-                            return feed.say(dropped(&program, Some(why).filter(|why| why != "busy")));
+                            return feed.say(dropped(&program, Some(why)));
                         }
                         // The body's own word is on its way.
                         _ => body.await,
                     },
                 }
-                over.store(true, Ordering::Release);
+                drop(over);
                 *shared.gestures.playing() = None;
             });
             sent
@@ -418,9 +436,7 @@ pub(crate) async fn call(
         }
         Ok(Err(NotDone::NotAsked(why) | NotDone::Said(why))) => {
             *shared.gestures.playing() = None;
-            // Busy is dropped with no word of why, as the body drops a second one.
-            let why = (why != "busy").then_some(why);
-            feed.say(dropped(&asked.playing.program, why));
+            feed.say(dropped(&asked.playing.program, Some(why)));
             sent
         }
         Err(_) => {
@@ -515,9 +531,13 @@ mod tests {
                 says.publish_json(pai_ipc::monotonic_us(), &word).unwrap();
             }
             let mut told = Vec::new();
-            follow(progress, held, "g1", |state, why| {
-                told.push((state.to_owned(), why))
-            });
+            follow(
+                progress,
+                held,
+                "g1",
+                &AtomicBool::default(),
+                |state, why| told.push((state.to_owned(), why)),
+            );
             told
         };
         let word = |state: &str| (state.to_owned(), None);
@@ -562,9 +582,13 @@ mod tests {
             now.publish_json(pai_ipc::monotonic_us(), &word).unwrap();
         }
         let (mut words, since) = (Vec::new(), Instant::now());
-        follow(progress, held, "g1", |state, why| {
-            words.push((state.to_owned(), why))
-        });
+        follow(
+            progress,
+            held,
+            "g1",
+            &AtomicBool::default(),
+            |state, why| words.push((state.to_owned(), why)),
+        );
         assert_eq!(words, [gone()]);
         assert!(
             since.elapsed() < ActNow::LASTS,

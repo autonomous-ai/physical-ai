@@ -41,8 +41,7 @@ the detector missed: the bridge.
 | `controls/touch` | a tap of the head, or a press of the main button let go under its hold, with when its hand came and when it was let go |
 | `act/request` | the stops `pai-gate` asks, and for which hand (`said_us`): that one calls nothing |
 | `voice/state` | whether the lamp speaks or holds the rest back (`holds`, contract 0.455), and where its words ended, played to their end or cut, by the time the voice stamps on it: a line begun over its words goes on with them, and a press of the main button while it speaks stops it. It holds for 3 s (`VoiceState::LASTS`): a voice that is gone or hangs in the middle of its words speaks no more, and a press calls the lamp again |
-| `voice/line`, `act/progress` | a line that `voice/state` never shows as speech, on purpose: a hello, a remark, a skill's words. `voice/line` tells that it begins, and for which ask, and the voice's outcome for that ask that it is over; so do the next line, an answer that begins, and a voice that starts anew. Until then the lamp speaks, as over an answer. Its words are never read |
-| `body/now`, `body/posture`, `body/lease`, `act/now`, `skills/events` | whether it does what somebody or something set going: a move that plays, standing up or folding, a computer that holds the body and moves it, an act somebody asked for or a program began (also one of light alone), a skill. A stop is for that too, never for its breath (contract 0.128). The first and the third from `pai-body` alone, the fourth from `pai-act` alone |
+| `body/now`, `body/lease`, `act/now`, `skills/events` | whether it does what somebody or something set going: a move that plays, standing up or folding, a computer that holds the body and moves it (`signals.now.arm`; where nobody says whether it moves, it does), an act somebody asked for or a program began (also one of light alone), a skill. A stop is for that too, never for its breath (contract 0.128). The first two from `pai-body` alone, the third from `pai-act` alone |
 | `stop/heard` | a stop or a pause, from the stop model (`word`; without one, whichever the words tell), and what it was said over (`over`: words, a move, both or nothing). From `pai-stop` alone, which holds its bar and says it at once: `pai-gate` holds the motors by it, without this judge |
 | `hearing/heard` | up to when `pai-hear` has decided what is in a line and what in none, and the open one: whose a stop word was, or nobody's. And of which line the last message is still to come: one that it has told whole, and whose end isn't here at two looks in a row, was lost on the way. It is taken as one that nobody could read, so it is settled as any other, and nothing waits for it for ever |
 | `hearing/word` | what stands in the sound a stop word was heard in (contract 0.356): the model says what the word was, and no line is waited for. Over the lamp's own voice it is asked what they wanted, by their words alone, and whether it was that voice, with what the ears noticed (`stop_word.md`, `own_word.md`). That they wanted nothing settles it at once, for the arm stands still meanwhile; everything else needs both |
@@ -50,6 +49,8 @@ the detector missed: the bridge.
 | `gate/hold` | the word the lamp is held for (`word_us`): one never read here is a stop |
 | `hearing/line` | the final line's words: the backup when no model heard the name, a stop or a pause. An open line's settled words so far: whether they open with the name (contract 0.350), and what is asked at a pause. Never kept or logged |
 | `world/state` | the room and what was said before, for the question about a line nothing called |
+
+**The hearing and the voice come out of `world/state`** (`call/hears.rs`, contract [0.604](contract/0.604.md)): `hearing/line`, `hearing/turn`, `hearing/heard` and `voice/state`, each step once, by its number in `signals.steps`. `hearing/word`, `act/now`, `body/now`, `body/lease` and `robot/online` come the same way out of `signals.now`, by when they were said. Their own topics are read beside it, as neither a stop nor a request may hang on `pai-world` alone: what one of them told and the world didn't within 150 ms (1.5 s for how far the hearing has listened) is taken from there, with a line in the journal, and all of it at once while the world has told no step for 3 s, as when it begins again. Whichever way it came, it is taken once. A finished line that came so is handed to the talk before its verdict (`Senses::heard_beside_the_world`): that is the one way back for both.
 
 On a verdict of kind `pause`, `pai-speak` cuts the lamp's speech at once and
 `pai-mind` holds the answer ([mind.md](mind.md), "A pause holds the answer").
@@ -135,7 +136,8 @@ A line is called, in this order:
 **Behind a greeting and another word** ("Hey, mom, what time is it?") a second question goes out beside that one: is this
 word the lamp's name, written down wrong? Its yes counts only where the line is for the lamp, and calls nothing by itself. A line
 for anybody else doesn't wait for it. Asked behind the first instead, it held a clear call for 1.5 s more on the test lamp on
-28 December, 1.2 s after its words the lamp already knew that it was meant.
+28 December, 1.2 s after its words the lamp already knew that it was meant. It's asked only where the ear for
+the name heard something like it in this line, or the name called it already: people who greet each other are no question for the model.
 
 **What it says settles the line at once.** Until 28 December a line for somebody else waited 3.4 s, and was asked about once more if
 nobody had answered it. In the lists played since the evening of the 27th that won 1 of 11 lines meant for the lamp and spoilt 86 of 265
@@ -181,7 +183,7 @@ by a model, with the words as backup, and `pai-call` decides.
   too: it asks nothing (the owner's third).
 - **And while it does, without a word, what somebody or something set going**
   (the PM's 15:46 on #12464, 23 Dec; contract 0.128): a move plays (`body/now`),
-  it stands up or folds (`body/posture`), a computer that holds the body moves
+  it stands up or folds (`body/now`'s `stand_motion`), a computer that holds the body moves
   it (`body/lease`), a skill runs (`skills/events`), or an act that a person
   asked for, the talker marked in its words or a program began has its turn
   (`act/now`), also one of light alone, which turns no joint. Not the lamp's
@@ -228,6 +230,12 @@ by a model, with the words as backup, and `pai-call` decides.
   one is it, whatever the rest was written as ("Hey land, stop"), but not
   "Hey, don't stop" or, with the name right, "Hey Lamp, bus stop": its words
   don't take the pause back.
+  **"Stop that" is a stop too, and may mean the work in hand:** "that" right behind a stop word points at a thing
+  (`points_at_a_thing`). While work somebody asked for is there, said over a move or to a still lamp, the talk hears it as a line for
+  the lamp as well (`aloud.rs`, `asks_more`) and is told that it was a stop, and that what the lamp was doing has ended by it, so its `stop_agent_task` can stop that work (the Alex
+  lamp, 1 Jan 2027, #13440: the work went on). Over the lamp's own words it is a stop alone: those they wanted no more of.
+  So it is with no work there.
+  "Stop it" and "stop" are a stop alone always.
   Words come after the line, so they don't stop what the lamp began to say
   since. A stop the model heard in the line was asked before that began, so the words that
   tell it end a remark begun meanwhile too (the test lamp, 26 Dec). Its verdict says when the line
@@ -322,7 +330,7 @@ the caller's. Known once, it stays so for the line. Where nobody can say whether
 decides. Where the caller never paused before the others, all the words are judged as before. The first time it is asked of a pause, it is told how they
 sounded as they stopped, by their voice alone (`sound.finished`, contract 0.546): "Is it all right to freeze" reads like a
 sentence and doesn't sound like one. Where the ear couldn't say that by then, nobody waits for it. The journal says of an answer that the last words are another's, and that they had been done at a pause before, with fewer words. After a "no" it is asked
-again while they stay quiet, and told how often it has waited and how long that has been. That is told of the words it was said of: read better meanwhile, with others for the same sound, they get the first question. A sound without a word is no
+again while they stay quiet, and told how often it has waited and how long that has been. Where its answer had been that others spoke on, it is told that, and not that it had said "middle". That is told of the words it was said of: read better meanwhile, with others for the same sound, they get the first question. A sound without a word is no
 answer to that: at the pause after it the silence still counts from their last word, and it is told how long ago the sound was. From then on two
 questions are asked at once. One is the first one afresh, told how long the silence is now (or, where something sounded without a word, how long ago their last word and that sound were) and how they sounded, and nothing of what was answered before:
 told that it had said "middle", the model repeated itself for 39 of 40 whole lines and didn't look at the words (29 Dec). A "done" to it ends the line.
