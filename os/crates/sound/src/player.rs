@@ -221,18 +221,6 @@ impl Player {
         }
     }
 
-    /// Whether there is sound in hand for the next block.
-    pub fn has_sound(&self) -> bool {
-        // Of any: one that is over makes way within the same block.
-        self.asks.iter().any(|ask| !ask.blocks.is_empty())
-    }
-
-    /// A block of silence for the card, though there may be sound in hand: that waits.
-    pub fn waits(&mut self, block: &mut [i16]) {
-        block.fill(0);
-        self.made.push_back(Part::Silence(block.len()));
-    }
-
     /// The next block for the card: sound in hand, silence where there is none.
     pub fn fill(&mut self, block: &mut [i16]) {
         let mut at = 0;

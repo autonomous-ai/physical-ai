@@ -1,6 +1,5 @@
 //! The program's loop: the gate and `speaker/play` off the bus, and what was heard and played onto it.
 use crate::{
-    amp::{self, Amp},
     card::{self, Card},
     log,
     microphone::{self, Block, Gate, Hears},
@@ -244,7 +243,6 @@ pub fn serve<D: CaptureDevice>(
             };
             card::run(
                 open_speaker,
-                Amp::new(amp::of_this_board()),
                 &to_play,
                 &from_card,
                 played,

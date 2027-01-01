@@ -3934,7 +3934,6 @@ dependencies = [
 name = "pai-sound"
 version = "0.1.0"
 dependencies = [
- "gpiocdev",
  "pai-audio",
  "pai-bus",
  "pai-env",
