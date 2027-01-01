@@ -105,6 +105,6 @@ pai topic sub room/presence
 3. Stay away for at least five full minutes after that message. Let the voice finish any conversation.
 4. Return or press **Someone comes**. Look for `someone: true` and, if the lamp finds the moment good, a nod and a warm level 3 light for 20 seconds. `pai topic sub skills/events` shows that it noticed the moment, whether the skill then starts or not. A built-in greeting alone does not confirm this skill ran.
 
-Stop the listener with Ctrl-C. After a successful run the 30-minute cooldown prevents an immediate repeat.
+Stop the listener with Ctrl-C. Once the lamp has noticed the moment, whether the skill started or not, `skills/events` shows no second one during the 30-minute cooldown. Wait that long before you try again.
 
 Next → [Celebrate](04-celebrate.md)
