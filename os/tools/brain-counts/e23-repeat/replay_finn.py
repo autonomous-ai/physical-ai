@@ -35,6 +35,9 @@ may be a person's (the day's page, what was said, the skills' own sentences, any
 `after` is `live` asked with the question as the code after #13317 words it (`fits::parts_told`): "No part of you is told as not
 working now." (with each part that works but not as it should named beside it, with the first clause of its own words) before "Just now", where the world it was worded from (its `facts` row) knows the health and no part is down. Its row says
 `after=told`, `after=same` (the new code would add nothing), or skips it (`after=unknown`: no world, or no place for the line).
+`words` is `after` with each change of health among what happened ("health (warn:seen)", the world's code) told as
+`fits::health_told` tells it after #13317 ("health: working in you, but not as it should: seen"). Its row says `health=worded`, or
+`health=none` where the question had none.
 Without `--dump`, `--asked` takes the questions asked in those seconds as well.
 
 Each arm's last line gives how many questions got one answer every time (`same`), how many answers the bound cut (`cut`) and the
@@ -58,6 +61,7 @@ ARMS = {
     "greedy": {"reasoning_effort": "low", "temperature": 0, "max_tokens": 5000},
     "seed": {"reasoning_effort": "low", "temperature": 0, "seed": 13317, "max_tokens": 5000},
     "after": {"reasoning_effort": "low", "temperature": 0.3, "max_tokens": 5000},
+    "words": {"reasoning_effort": "low", "temperature": 0.3, "max_tokens": 5000},
 }
 # What `fits::parts_told` adds, before "Just now" (`Stream::fits`).
 NONE_DOWN = "No part of you is told as not working now"
@@ -94,6 +98,25 @@ def patched(messages, world):
     slow = [told(one or {}) for one in lamp.get("unwell") or []]
     line = f"{NONE_DOWN} ({'; '.join(slow)}).\n" if slow else f"{NONE_DOWN}.\n"
     return [*messages[:-1], dict(messages[-1], content=moment[: at + 1] + line + moment[at + 1 :])]
+# A change of health as the base tells it (`thought/src/main.rs` `event_told`): the world's code in brackets.
+HEALTH = re.compile(r"\bhealth \(((ok|warn|error|stale)(?::([a-z0-9_-]+))?)\)")
+
+
+def health_told(found):
+    """The change as `fits::health_told` tells it after #13317."""
+    level, part = found[2], found[3]
+    told = {"ok": NONE_DOWN[0].lower() + NONE_DOWN[1:]}.get(level) or (
+        (f"working in you, but not as it should: {part}" if part else "a part of you is working, but not as it should")
+        if level == "warn" else (f"not working in you now: {part}" if part else "a part of you is not working now"))
+    return f"health: {told}"
+
+
+def worded(messages):
+    """MESSAGES with each change of health told in words, as the code after #13317 tells it."""
+    return [dict(one, content=HEALTH.sub(health_told, one["content"])) if isinstance(one.get("content"), str) else one
+            for one in messages]
+
+
 # A part told as down (`pai_mind::now::Now::words`), and somebody here.
 DOWN = "\nNot working in you now: "
 HERE = re.compile(r"\nSomeone (is here with you now|has been here with you for)")
@@ -378,15 +401,18 @@ def main():
         told_parts = bool(LAST_RUN.search(system) or OF_LAST.search(system))
         first = named(answers.get(one["id"]), names) if one["id"] in answers else "unknown"
         line = [when, f"fit={fit.get(one['id'], '-')}", f"first={first}", f"parts={'yes' if told_parts else 'no'}", f"offered={len(names)}"]
-        after = patched(messages, worlds.get(one["id"])) if "after" in arms else messages
-        if "after" in arms:
+        both = "after" in arms or "words" in arms
+        after = patched(messages, worlds.get(one["id"])) if both else messages
+        if both:
             line.append("after=" + ("unknown" if after is None else "same" if after is messages else "told"))
+        if "words" in arms and after is not None:
+            line.append("health=" + ("worded" if worded(after) != after else "none"))
         for arm, repeat in arms.items():
             sent = messages
-            if arm == "after":
+            if arm in ("after", "words"):
                 if after is None:
                     continue
-                sent = after
+                sent = after if arm == "after" else worded(after)
             if arm == "no-parts":
                 sent = [dict(messages[0], content=OF_LAST.sub("", LAST_RUN.sub(r"\1.", system))), *messages[1:]]
             came = collections.Counter()
