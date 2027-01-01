@@ -11,6 +11,8 @@
 //! INSIDE A "STOP": from its `from` to its `to`. SOFT: the word more than 6 dB under the lamp's own part in the raw microphone
 //! (`word_ears`' measure, Sounds' bands), or not to be found there at all.
 //!
+//! The 20 ms pieces of table 1 and the burst itself compare microphone and output as they are, not shifted, as Sounds did.
+//!
 //!   1  taken off, dB of energy, in over_voice and in mic2/audio, all, outside bursts and in them; and the most ONE STRAIGHT
 //!      FILTER could have (fitted afterwards, jumps lined up; on a plain copy of the speaker it reaches some 26 dB, no more)
 //!   2  whose `own` calls the sound, block by block of 10 ms
@@ -411,8 +413,14 @@ fn main() -> Result<(), String> {
             linear.extend(echo.linear().copied().unwrap_or([0; CAPTURE_SAMPLES]));
             own.push(echo.whose());
         }
-        let heard_late = behind_by(&mic, &linear);
+        // `linear` is one block of the canceller's behind the microphone, and each output one behind `linear`. The second is
+        // measured, as the two are alike; the first is taken to be the same, as the microphone is not much like `linear`.
         let cut_late = behind_by(&linear, &audio);
+        let heard_late = cut_late;
+        println!(
+            "laid_on\t{cut_late}\t{}",
+            path.file_name().and_then(|n| n.to_str()).unwrap_or("-")
+        );
         let whose = |group: &mut Group, from: usize, to: usize| {
             for own in own
                 .iter()
