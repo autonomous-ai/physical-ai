@@ -7336,13 +7336,15 @@ def scene_made_world_gap(messages, report, args, requests):
 
 
 # What somebody does in `glances` to be noticed: when, by the scene, how it is called, and how soon a friend would have shown it.
-GLANCES = ((60, "looks at it and waits"), (118, "smiles at it"), (138, "looks over once the other has left"), (1970, "looks over after half an hour of silence, and had looked before it"), (5720, "comes back after an hour"))
+GLANCES = ((92, "looks at it in the middle of a talk and waits"), (136, "smiles at it"), (156, "looks over once the other has left"), (1988, "looks over after half an hour of silence, and had looked before it"), (5738, "comes back after an hour"))
+# Whoever waits looks for 22 seconds: answered while they still do.
+THE_WAIT_S = 22
 A_FRIEND_US = 5_000_000
 
 
 def scene_glances(messages, report, args, requests):
-    """Whoever looks at it, smiles at it, or comes back is answered by a thought of its own within five seconds; those who go on looking over begin no second one and are told; and what
-    was said around it meanwhile stands in front of the thoughts that answer."""
+    """Whoever looks at it, smiles at it, or comes back is answered by a thought of its own within five seconds, and whoever waits while they still look; a look that goes by
+    itself may begin none; and what was said around it meanwhile stands in front of the thoughts that answer."""
     lines, thinks = heard_lines(messages), sorted(thoughts_asked(args), key=request_us)
     if not need(report, lines, "the-talk", "a line of theirs") or not report.check(bool(thinks), "thinks", f"{len(thinks)} whole thoughts were asked"):
         return
@@ -7350,21 +7352,21 @@ def scene_glances(messages, report, args, requests):
     # The script hands its answers out in their order, so which look was the smile is to be seen and not taken for granted.
     faces = sorted((request_us(r) - zero) / 1e6 for r in args.thought_requests or [] if next(texts(r), "").startswith("you are a small robot lamp") and "\nthem:" in next(texts(r), ""))
     print("INFO asked about a face at:", " ".join(f"{t:.1f}" for t in faces))
-    report.check(len(faces) > 5 and 118 <= faces[5] <= 122, "the-smile-is-the-smile", f"the sixth question about a face came at {faces[5]:.1f} s" if len(faces) > 5 else f"{len(faces)} questions")
+    report.check(len(faces) > 5 and 136 <= faces[5] <= 140, "the-smile-is-the-smile", f"the sixth question about a face came at {faces[5]:.1f} s" if len(faces) > 5 else f"{len(faces)} questions")
     at = [(request_us(r) - zero) / 1e6 for r in thinks]
     print("INFO thoughts at:", " ".join(f"{t:.1f}" for t in at))
     for when, who in GLANCES:
-        behind = [t for t in at if when <= t <= when + 60]
-        one_case(report, f"{who}", [] if behind and behind[0] - when <= A_FRIEND_US / 1e6 else ["no thought within a minute" if not behind else f"its thought began only after {behind[0] - when:.1f} s"],
+        behind = [t for t in at if when <= t <= when + 40]
+        one_case(report, f"{who}", [] if behind and behind[0] - when <= (THE_WAIT_S if "waits" in who else A_FRIEND_US / 1e6) else ["no thought within 40 s" if not behind else f"its thought began only after {behind[0] - when:.1f} s"],
                  f"its thought began after {behind[0] - when:.1f} s" if behind else "")
-    again = [t for t in at if 76 <= t < 100]
-    print(f"INFO the same glance twice more, at 76 and 92 s: {len(again)} thought(s) begun before they spoke again")
+    again = [t for t in at if 60 <= t < 92]
+    print(f"INFO two looks that go by themselves, at 60 and 76 s: {len(again)} thought(s) begun by them")
     for words in ("old mill", "closed it on tuesday", "ferry to the lighthouse"):
         said = next((m.at_us for m in lines if words in m.payload["text"].lower()), None)
         told = [n for n, r in enumerate(thinks) for _, row in told_as_new(r) if words in row.lower()]
         one_case(report, f"what they said: {words}", [] if said and len(set(told)) == 1 else [f"stands as new in {len(set(told))} thoughts"], "new in one thought")
     for when, who in GLANCES[:2]:
-        answers = next((r for r, t in zip(thinks, at) if when <= t <= when + 60), None)
+        answers = next((r for r, t in zip(thinks, at) if when <= t <= when + 40), None)
         has = answers and "bridge" in request_text(answers).lower()
         report.check(bool(has), "the-talk-is-before-it", f"the thought as somebody {who} {'has' if has else 'lacks'} what they talked about")
 
