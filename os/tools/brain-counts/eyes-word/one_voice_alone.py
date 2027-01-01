@@ -11,8 +11,9 @@
 - *two who spoke*: lines of two faces, or of two voice numbers. One person can have two of either, so it is a "may"
 - *can't tell who*: a line without a face, and the eyes can't say
 - *one alone*: every line by the same one face
+- *only sounds*: lines without a word in them, a cough or a knock. Such a line is passed over wherever there are others, whoever it was by
 - *no line*: nothing was heard, though the rule saw them talk: silence of the hearing, and no sign that nobody answered
-The first three: **somebody else may have been heard.** The last two are **left**: there the fact would not have helped.
+The first three: **somebody else may have been heard.** The last three are **left**: there the fact would not have helped.
 Readings with no world/state in the 10 s before them are told apart and count for neither. The rule's readings are known by their sureness, a whole number of twentieths from 0.5 on; the model's isn't.
 
 **The bar, set on 1 January 2027 before any run: at most 5 of 111 left.** More, and the world as it is can't tell a call by this. Fewer earns it a second look and nothing more: the rule goes all the same, for it has never been seen to be right, and **one real call that it gets right belongs beside any bar**. No call is in these films, so this can't show whether a call would be found.
@@ -27,7 +28,7 @@ MINUTE, FRESH, HOLDS, LEAST = 60_000_000, 10_000, 0.5, 20
 BAR = (5, 111)
 STATE, DOING = "world/state", "humans/doing_now"
 ELSE = ("nobody in view said one", "two who spoke", "can't tell who")
-LEFT = ("one alone", "no line")
+LEFT = ("one alone", "only sounds", "no line")
 UNKNOWN = "the world not known"
 
 
@@ -55,6 +56,9 @@ def kind(lines):
     """What the lines of a minute say of who spoke."""
     if not lines:
         return "no line"
+    lines = [heard for heard in lines if heard.get("words") or heard.get("words_unknown")]
+    if not lines:
+        return "only sounds"
     if any(heard.get("seen_by") == "nobody_in_view" or heard.get("unseen") for heard in lines):
         return ELSE[0]
     faces = {heard["face"] for heard in lines if heard.get("face")}
@@ -115,10 +119,13 @@ def told(counted):
 
 
 def test():
-    face, other = {"face": "a", "seen_by": "face"}, {"face": "b", "seen_by": "face"}
-    sound = lambda n: {"face": "a", "sound": {"voice": n}}  # noqa: E731
+    word = {"words": "w"}
+    face, other = {"face": "a", "seen_by": "face", **word}, {"face": "b", "seen_by": "face", **word}
+    sound = lambda n: {"face": "a", "sound": {"voice": n}, **word}  # noqa: E731
     for lines, what in (([], "no line"), ([face, face], "one alone"), ([face, other], ELSE[1]), ([sound(1), sound(2)], ELSE[1]), ([sound(1), sound(1)], "one alone"),
-                        ([face, {}], ELSE[2]), ([face, {"seen_by": "not_looked"}], ELSE[2]), ([other, face, {"seen_by": "nobody_in_view"}], ELSE[0]), ([face, {"unseen": True}], ELSE[0])):
+                        ([face, word], ELSE[2]), ([face, {"words_unknown": True}], ELSE[2]), ([face, {"seen_by": "not_looked", **word}], ELSE[2]),
+                        ([other, face, {"seen_by": "nobody_in_view", **word}], ELSE[0]), ([face, {"unseen": True, **word}], ELSE[0]),
+                        ([{}], "only sounds"), ([{"seen_by": "nobody_in_view"}], "only sounds"), ([face, {}], "one alone"), ([face, {"unseen": True}], "one alone")):
         assert kind(lines) == what, (lines, what)
     call = lambda sure: {"doing": "on_a_call", "confidence": sure}  # noqa: E731
     assert by_cue(call(0.5)) and by_cue(call(0.55)) and not by_cue(call(0.45)) and not by_cue(call(0.6137)) and not by_cue({"doing": "working", "confidence": 0.5})
@@ -129,11 +136,11 @@ def test():
     assert one(cue(5)) == {UNKNOWN: 1}
     assert one(state(100_000), cue(111_000)) == {UNKNOWN: 1}
     # A minute back, from a line's end, and by the lamp's clock.
-    gone = state(100_000, (1, 30_000, 40_000, {"seen_by": "nobody_in_view"}), (2, 90_000, 95_000, face))
+    gone = state(100_000, (1, 30_000, 40_000, {"seen_by": "nobody_in_view", **word}), (2, 90_000, 95_000, face))
     assert one(gone, cue(100_000)) == {ELSE[0]: 1}
     assert one(gone, cue(100_001)) == {"one alone": 1}
     # What the lamp learnt later isn't used, and what it took back isn't either.
-    late = state(103_000, (2, 90_000, 95_000, {"seen_by": "nobody_in_view"}))
+    late = state(103_000, (2, 90_000, 95_000, {"seen_by": "nobody_in_view", **word}))
     assert one(gone, cue(101_000), late, cue(104_000)) == {"one alone": 1, ELSE[0]: 1}
     back = (STATE, 1_103_000, {"at_ms": 103_000, "happened": {"entries": [], "taken_back": [2]}})
     assert one(gone, back, cue(104_000)) == {"no line": 1}
