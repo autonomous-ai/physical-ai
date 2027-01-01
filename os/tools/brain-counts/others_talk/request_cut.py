@@ -132,6 +132,17 @@ def requests_of(run):
         yield {"row": row, "over_it": over_it, "after": after, "way": way_of([(at + off, said) for at, said in asked[line].items()], last)}
 
 
+def lines_in(run):
+    """(all lines, those with words): each of these is one the mind is asked whom it was for (Hearing, 8283391596: what a cut costs)."""
+    words = {}
+    with opened(run, "bus.jsonl") as file:
+        for text in file:
+            if '"hearing/line"' in text[:60]:
+                body = json.loads(text)["b"]
+                words[body["line"]] = words.get(body["line"], False) or bool(body.get("words"))
+    return len(words), sum(words.values())
+
+
 def report(some, out=print):
     middle = lambda its: f"{statistics.median(its) / 1000:.1f}" if its else "-"
     nine = lambda its: f"{sorted(its)[min(len(its) - 1, int(len(its) * 0.9))] / 1000:.1f}" if its else "-"
@@ -189,6 +200,7 @@ def test():
                 file.write("\n".join(map(json.dumps, its)) + "\n")
         got, left = list(requests_of(run)), []
         assert all_of([run], left.append) == got and not left
+        assert lines_in(run) == (len(began := {row["b"]["line"] for row in rows if row["t"] == "hearing/line"}), 0) and began
         with open(os.path.join(run, "bus.jsonl"), "w") as file:
             file.write("\n".join(json.dumps(row) for row in rows if row["t"] != "call/pause") + "\n")
         assert all_of([run], left.append) == [] and left == ["left out, no call/pause on its record: list 1 of 1"], left
@@ -206,5 +218,7 @@ if __name__ == "__main__":
         test()
     elif sys.argv[1:]:
         report(all_of(sys.argv[1:]))
+        for n, run in enumerate(sys.argv[1:], 1):
+            print("list {}: {} lines, {} with words".format(n, *lines_in(run)))
     else:
         sys.exit(__doc__)
