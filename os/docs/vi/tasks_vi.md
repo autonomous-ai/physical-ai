@@ -3987,8 +3987,15 @@ thư mục cấu hình của agent: việc nói trong một thư mục mới ri�
 `/var/lib/pai-<engine>/work/<run id>` (0700, tạo khi bắt đầu; khi tiến
 trình kết thúc, dù trả lời, hỏng hay bị dừng, bị xóa nếu lượt không ghi gì
 vào đó, nếu không thì được giữ trên đèn cùng các tệp lượt đã ghi, đầu ra của
-một việc ghi tệp, #13400: lượt sau chỉ đọc được, không bao giờ bị dọn, chỉ
-bị xóa khi đặt lại (làm trống thư mục gốc work), khi chủ đèn "quên hết"
+một việc ghi tệp, #13400: lượt sau chỉ đọc được. Mỗi khi một lượt nói bắt
+đầu, 20 thư mục đã kết thúc mới nhất được giữ, bằng số bản ghi công việc
+(`works::MOST_WORKS`), các thư mục cũ hơn bị xóa, cũ nhất trước (mới nhất
+theo mtime của chính thư mục, được đặt khi run của nó kết thúc); không có
+giới hạn tuổi, nên tệp làm hôm qua vẫn còn (Lead, 1/1). Run chưa được chờ
+xong thì giữ thư mục của nó và không bị tính, và thư mục mà lượt đã làm cho
+không đọc được thì vẫn còn (`process::Config::kept`,
+`kept_turn_folders_past_the_newest_go_as_a_turn_starts`). Bị xóa hết khi đặt
+lại (làm trống thư mục gốc work), khi chủ đèn "quên hết"
 (`forget_sessions`, bên dưới, cũng làm trống nó) hoặc khi gỡ agent (cả thư
 mục của nó bị xóa); thiếu thư mục gốc work thì
 phiên không sẵn sàng), skill run trong thư mục run của nó

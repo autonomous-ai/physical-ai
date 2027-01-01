@@ -2469,6 +2469,22 @@ fn the_persona_gives_work_that_takes_a_while_to_the_agent() {
     let does = start["function"]["description"].as_str().unwrap();
     assert!(does.contains("Say what its answer says."));
     assert!(does.contains(&format!("once it has begun: \"{AGENT_ON_IT}")));
+    // Work on their computer that goes on over a span of time is the agent's too: told only of kinds of work, the talk
+    // answered such a job itself and handed nothing over (Jade, 31 Dec 04:05, G3; #13309). What the lamp keeps up itself
+    // (its quiet, its light, a reminder) isn't named by its time alone, here or in the persona.
+    assert!(
+        does.contains("written down again and again over a span they set"),
+        "{does}"
+    );
+    let on_one = (tasks::tools(&["mac".to_owned()]).into_iter())
+        .find(|tool| tool["function"]["name"] == tasks::START_TASK)
+        .unwrap();
+    let on_one = on_one["function"]["description"].as_str().unwrap();
+    assert!(
+        on_one.contains("done on their computer again and again over a span they set"),
+        "{on_one}"
+    );
+    assert!(!PERSONA.contains("over a span"));
 }
 
 /// What the talk would say of work handed over, which only the function's text holds.
@@ -20496,6 +20512,401 @@ async fn a_line_with_no_words_cutting_in_keeps_the_tells_words_in_memory() {
     assert_eq!(rows[0]["heard"], "My keys are in the blue folder.");
     assert_eq!(rows[0]["said"], "Noted, the blue folder.");
     assert!(!mind.waits("l-1") && !mind.waits("l-2"));
+}
+
+/// "Hey Lamp, set a timer and remember my keys are in the blue folder": the timer is asked for, and the next line cuts in before a
+/// word of the answer is heard. What it asked for is not asked again, so the tell waits no more and no newer answer takes it along;
+/// its words are kept in memory all the same, once (#13307: they were kept nowhere). One that asked for nothing goes along with the
+/// next line and is kept with that answer, not twice. So is an older line still waiting that the tell was answered with: what the
+/// tell asked for is its own, and the older one goes along with the next line.
+#[tokio::test]
+async fn a_tell_that_acted_and_was_cut_in_on_keeps_its_words_in_memory() {
+    for (acted, older) in [(true, false), (false, false), (true, true), (false, true)] {
+        // The tell's answer when it asks for nothing, cut in on before its first word. One that sets the timer is cut in on
+        // before its second round, and this answers the cut-in; the last turn is then left over.
+        let slow = Turn::says(&["", "", "", "Ten minutes. And the blue folder."])
+            .every(Duration::from_millis(100));
+        let mut turns = vec![slow, Turn::says(&["It is ten past five."])];
+        if acted {
+            turns.insert(
+                0,
+                Turn::says(&[]).calling("set_timer", json!({"seconds": 600})),
+            );
+        }
+        let room = Arc::new(Room::default());
+        let stage = Stage {
+            says_end: Some(Went::Did),
+            settings: acts::settings(),
+            ..Stage::default()
+        };
+        let stage =
+            Arc::new(stage.answering(ACT_CALL, Ok(json!({"ok": true, "result": {"id": 1}}))));
+        let model = Scripted::new(turns);
+        let mind = Mind::new(
+            model.clone(),
+            room.clone(),
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        let world = json!({"here": {"someone": true}, "people": []});
+        mind.a_voice(Some(7), Some(&world));
+        *room.world.lock().unwrap() = Some(world);
+        if older {
+            let bike = Line {
+                voice: Some(7),
+                ..said_ago("l-0", "My bike is in the garage.", 5)
+            };
+            mind.waiting
+                .lock()
+                .unwrap()
+                .push(aloud::Waiting::unheard(bike));
+        }
+        let tell = Line {
+            voice: Some(7),
+            ..said_ago(
+                "l-1",
+                "Hey Lamp, set a timer and remember my keys are in the blue folder.",
+                3,
+            )
+        };
+        let cut_in = Line {
+            voice: Some(7),
+            ..said_ago("l-2", "What time is it?", 1)
+        };
+        let next = async {
+            tokio::time::sleep(Duration::from_millis(250)).await;
+            mind.hear_aloud(cut_in).await
+        };
+        tokio::join!(mind.hear_aloud(tell), next);
+        assert_eq!(
+            stage.asked().len(),
+            usize::from(acted),
+            "{acted} {older}: set once, or never"
+        );
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let rows = stage.journalled.lock().unwrap().clone();
+        let kept = |of: &str| {
+            (rows.iter())
+                .filter(|row| {
+                    row["heard"]
+                        .as_str()
+                        .is_some_and(|heard| heard.contains(of))
+                })
+                .count()
+        };
+        assert_eq!(kept("blue folder"), 1, "{acted} {older}: {rows:?}");
+        let tells = (rows.iter()).find(|row| {
+            row["heard"]
+                .as_str()
+                .is_some_and(|heard| heard.contains("blue folder"))
+        });
+        if acted {
+            assert_eq!(
+                tells.unwrap()["said"],
+                "",
+                "{acted} {older}: nothing it said was heard"
+            );
+        }
+        assert_eq!(kept("What time is it?"), 1, "{acted} {older}: {rows:?}");
+        assert_eq!(
+            kept("garage"),
+            usize::from(older),
+            "{acted} {older}: {rows:?}"
+        );
+        assert!(
+            !mind.waits("l-0") && !mind.waits("l-1") && !mind.waits("l-2"),
+            "{acted} {older}"
+        );
+    }
+}
+
+/// "Hey Lamp, remember my keys are in the blue folder", "what time is it?" before a word of the answer is heard, and a stop or a mute
+/// said between the two, or after both while the answer to both is under way. What it ended waits no more, and no other answer takes
+/// it along. After a stop each line's words are kept in memory all the same, once, as of the one that acted (#13307). After a mute,
+/// nothing more of a line begun before it is kept.
+#[tokio::test]
+async fn a_tell_cut_in_on_and_ended_by_a_stop_keeps_its_words_in_memory_and_by_a_mute_not() {
+    for (how, after_both) in [
+        ("stop", false),
+        ("mute", false),
+        ("stop", true),
+        ("mute", true),
+    ] {
+        let slow = || Turn::says(&["", "", "", "Noted."]).every(Duration::from_millis(100));
+        let (mind, _, room, stage, _) =
+            in_a_room(Room::default(), Some(Went::Did), vec![slow(), slow()]);
+        let world = json!({"here": {"someone": true}, "people": []});
+        mind.a_voice(Some(7), Some(&world));
+        *room.world.lock().unwrap() = Some(world);
+        let tell = Line {
+            voice: Some(7),
+            ..said_ago(
+                "l-1",
+                "Hey Lamp, remember my keys are in the blue folder.",
+                3,
+            )
+        };
+        // Begun `ago_ms` before now.
+        let ends = |ago_ms: u32| match how {
+            "stop" => room.judged.keep(&stop_said("l-s", ago_ms)),
+            _ => room.judged.keep_may_say(&pai_msgs::GateMaySay {
+                may: pai_msgs::MaySay::All,
+                ends_before_us: Some(crate::clock::now_us() - u64::from(ago_ms) * 1_000),
+            }),
+        };
+        let next = async {
+            tokio::time::sleep(Duration::from_millis(250)).await;
+            if !after_both {
+                ends(200);
+            }
+            let cut_in = Line {
+                voice: Some(7),
+                start_us: crate::clock::now_us(),
+                ..line("l-2", "What time is it?")
+            };
+            mind.hear_aloud(cut_in).await
+        };
+        let later = async {
+            tokio::time::sleep(Duration::from_millis(400)).await;
+            if after_both {
+                ends(0);
+            }
+        };
+        tokio::join!(mind.hear_aloud(tell), next, later);
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let rows = stage.journalled.lock().unwrap().clone();
+        let kept = |of: &str| {
+            (rows.iter())
+                .filter(|row| {
+                    row["heard"]
+                        .as_str()
+                        .is_some_and(|heard| heard.contains(of))
+                })
+                .count()
+        };
+        let stop = how == "stop";
+        assert_eq!(
+            kept("blue folder"),
+            usize::from(stop),
+            "{how} {after_both}: {rows:?}"
+        );
+        let next_kept = stop || !after_both;
+        assert_eq!(
+            kept("What time is it?"),
+            usize::from(next_kept),
+            "{how} {after_both}: {rows:?}"
+        );
+        // Nothing of an answer to it was heard, and the answer to the next line is its own.
+        let tells = rows.iter().find(|row| {
+            row["heard"]
+                .as_str()
+                .is_some_and(|heard| heard.contains("blue folder"))
+        });
+        assert!(
+            tells.is_none_or(|tells| tells["said"] == ""),
+            "{how} {after_both}: {rows:?}"
+        );
+        assert!(
+            !mind.waits("l-1") && !mind.waits("l-2"),
+            "{how} {after_both}"
+        );
+    }
+}
+
+/// A line still waiting as its unheard answer ended is owed its row, and a stop lets it go before the next line takes it along: its
+/// words are kept as it is let go of. One that waited for its first answer and was never answered is no row: nothing was owed. Nor
+/// is one let go of by a forget or a mute after it.
+#[tokio::test]
+async fn a_line_owed_its_row_and_let_go_of_by_a_stop_is_kept_then() {
+    for (owed, how) in [
+        (true, "stop"),
+        (false, "stop"),
+        (true, "forget"),
+        (true, "mute"),
+    ] {
+        let turns = vec![Turn::says(&["It is ten past five."])];
+        let (mind, _, room, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+        let tell = said_ago("l-1", "My keys are in the blue folder.", 3);
+        mind.waiting
+            .lock()
+            .unwrap()
+            .push(aloud::Waiting::unheard(tell));
+        assert!(!owed || mind.owes_its_row("l-1"));
+        match how {
+            "forget" => room
+                .forgot_us
+                .store(crate::clock::now_us(), Ordering::SeqCst),
+            "mute" => room.judged.keep_may_say(&pai_msgs::GateMaySay {
+                may: pai_msgs::MaySay::All,
+                ends_before_us: Some(crate::clock::now_us() - 1_000_000),
+            }),
+            _ => room.judged.keep(&stop_said("l-s", 1_000)),
+        }
+        let next = Line {
+            start_us: crate::clock::now_us(),
+            ..line("l-2", "What time is it?")
+        };
+        mind.hear_aloud(next).await.expect("answered");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let rows = stage.journalled.lock().unwrap().clone();
+        let heard: Vec<_> = rows
+            .iter()
+            .map(|row| row["heard"].as_str().unwrap())
+            .collect();
+        let kept = [
+            (owed && how == "stop").then_some("My keys are in the blue folder."),
+            Some("What time is it?"),
+        ];
+        assert_eq!(
+            heard,
+            kept.into_iter().flatten().collect::<Vec<_>>(),
+            "{owed} {how}: {rows:?}"
+        );
+        assert!(!mind.waits("l-1"), "{owed} {how}");
+    }
+}
+
+/// "Set a timer for ten minutes, my keys are in the blue folder", answered with the timer and no words, while memory tells of a forget
+/// done before the line began: the line was no part of it, and is kept, as on the chat door.
+#[tokio::test]
+async fn a_forget_told_while_a_line_is_answered_leaves_the_line_kept() {
+    let turns = vec![
+        Turn::says(&["", "", ""])
+            .every(Duration::from_millis(100))
+            .calling("set_timer", json!({"seconds": 600})),
+        Turn::says(&[]),
+    ];
+    let room = Arc::new(Room::default());
+    let stage = Stage {
+        says_end: Some(Went::Did),
+        settings: acts::settings(),
+        ..Stage::default()
+    };
+    let stage = Arc::new(stage.answering(ACT_CALL, Ok(json!({"ok": true, "result": {"id": 1}}))));
+    let mind = Mind::new(
+        Scripted::new(turns),
+        room.clone(),
+        Arc::new(Kept::default()),
+        stage.clone(),
+    );
+    let tell = said_ago(
+        "l-1",
+        "Set a timer for ten minutes, my keys are in the blue folder.",
+        3,
+    );
+    let before = tell.start_us - 500_000;
+    let forget = async {
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        room.forgot_us.store(before, Ordering::SeqCst);
+    };
+    tokio::join!(mind.hear_aloud(tell), forget);
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let rows = stage.journalled.lock().unwrap().clone();
+    let heard: Vec<_> = rows
+        .iter()
+        .map(|row| row["heard"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        heard,
+        ["Set a timer for ten minutes, my keys are in the blue folder."],
+        "{rows:?}"
+    );
+}
+
+/// "My keys are in the blue folder", its answer ended by a stop before a word was heard, while memory tells of a forget done since: it
+/// is let go of as said before the forget, and nothing more of it is kept.
+#[tokio::test]
+async fn a_line_stopped_while_a_forget_is_told_is_not_kept() {
+    let turns = vec![Turn::says(&["", "", "", "Noted."]).every(Duration::from_millis(100))];
+    let (mind, _, room, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+    let tell = said_ago("l-1", "My keys are in the blue folder.", 3);
+    let ends = async {
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        room.forgot_us
+            .store(crate::clock::now_us(), Ordering::SeqCst);
+        room.judged.keep(&stop_said("l-s", 0));
+    };
+    tokio::join!(mind.hear_aloud(tell), ends);
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let rows = stage.journalled.lock().unwrap().clone();
+    assert!(rows.is_empty(), "{rows:?}");
+}
+
+/// "My keys are in the blue folder" waits, unheard, and is answered with "what time is it?"; a stop said between the two comes while
+/// that answer is under way. The older line is let go of and kept by itself; the newer is answered after it, and kept once.
+#[tokio::test]
+async fn an_older_line_stopped_under_the_answer_to_both_is_kept_by_itself() {
+    let turns = vec![
+        Turn::says(&["", "", "", "Noted."]).every(Duration::from_millis(100)),
+        Turn::says(&["It is ten past five."]),
+    ];
+    let (mind, _, room, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+    let tell = said_ago("l-1", "My keys are in the blue folder.", 3);
+    mind.waiting
+        .lock()
+        .unwrap()
+        .push(aloud::Waiting::unheard(tell));
+    let next = Line {
+        start_us: crate::clock::now_us(),
+        ..line("l-2", "What time is it?")
+    };
+    let stop = async {
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        room.judged.keep(&stop_said("l-s", 2_150));
+    };
+    tokio::join!(mind.hear_aloud(next), stop);
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let rows = stage.journalled.lock().unwrap().clone();
+    let rows: Vec<_> = rows
+        .iter()
+        .map(|row| {
+            (
+                row["heard"].as_str().unwrap(),
+                row["said"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            ("My keys are in the blue folder.", ""),
+            ("What time is it?", "It is ten past five.")
+        ],
+        "{rows:?}"
+    );
+    assert!(!mind.waits("l-1") && !mind.waits("l-2"));
+}
+
+/// A line owed its row is taken along by the next line's answer while memory tells of a forget done before both: the row is told as of
+/// nobody, and the line is owed nothing more.
+#[tokio::test]
+async fn a_line_kept_as_of_nobody_after_a_forget_is_owed_nothing_more() {
+    let turns = vec![Turn::says(&["", "It is ten past five."]).every(Duration::from_millis(100))];
+    let (mind, _, room, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+    let tell = said_ago("l-1", "My keys are in the blue folder.", 3);
+    let before = tell.start_us - 500_000;
+    mind.waiting
+        .lock()
+        .unwrap()
+        .push(aloud::Waiting::unheard(tell));
+    assert!(mind.owes_its_row("l-1"));
+    let next = Line {
+        start_us: crate::clock::now_us(),
+        ..line("l-2", "What time is it?")
+    };
+    let forget = async {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        room.forgot_us.store(before, Ordering::SeqCst);
+    };
+    tokio::join!(mind.hear_aloud(next), forget);
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let rows = stage.journalled.lock().unwrap().clone();
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert!(
+        rows[0]["heard"].as_str().unwrap().contains("blue folder"),
+        "{rows:?}"
+    );
+    assert!(mind.unkept.lock().unwrap().is_empty());
 }
 
 /// Somebody called with a question, and before a word of its answer is heard somebody says something else to the lamp. Only one

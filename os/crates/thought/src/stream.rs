@@ -5191,6 +5191,7 @@ impl Stream {
             text.push_str(&format!("It is {}.\n", view.time));
         }
         text.push_str(&self.facts(view, now_us, &view.asked));
+        text.push_str(&crate::fits::parts_told(&view.world, &view.now.unwell));
         text.push_str(&self.just_now(now_us, self.fits_asked_us));
         self.fits_asked_us = Some(now_us);
         self.fitted = (Some((moment.clone(), news)), self.fitted.1 + 1);

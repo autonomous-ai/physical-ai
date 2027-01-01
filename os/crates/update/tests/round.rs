@@ -97,6 +97,8 @@ mod self_cuts;
 mod self_recovery;
 #[path = "round/self_retry.rs"]
 mod self_retry;
+#[path = "round/there_and_back.rs"]
+mod there_and_back;
 #[path = "round/writer_refresh.rs"]
 mod writer_refresh;
 
@@ -985,7 +987,13 @@ impl Lamp {
                     found.insert(format!("{name}/"), Vec::new());
                     walk(&path, root, found);
                 } else {
-                    found.insert(name, fs::read(&path).unwrap());
+                    // An enabling link names a path of the lamp's, which isn't
+                    // there from here: it is where it leads.
+                    let bytes = fs::read(&path).unwrap_or_else(|_| {
+                        let to = fs::read_link(&path).unwrap();
+                        to.to_string_lossy().into_owned().into_bytes()
+                    });
+                    found.insert(name, bytes);
                 }
             }
         }
@@ -4599,10 +4607,11 @@ fn a_level_16_climb_cannot_open_the_first_product_switch() {
 /// (lamp-bde1's case, on 23970's 17; 18 and 19 the same) climbs to a renamed
 /// build's own updater before anything else, as a level-16 lamp does, and
 /// switches no part on the way: so it takes that updater's fixes without
-/// waiting for a product switch. 20 is the hardware parts' level (#12862).
+/// waiting for a product switch. 20 is the hardware parts' level (#12862), 21
+/// the one that takes off what another build left (#13392).
 #[test]
-fn a_level_17_to_19_lamp_climbs_to_the_renamed_builds_updater_first() {
-    for level in [17, 18, 19] {
+fn a_level_17_to_20_lamp_climbs_to_the_renamed_builds_updater_first() {
+    for level in [17, 18, 19, 20] {
         let mut lamp = Lamp::installed_switching_itself();
         let units = lamp.root.join("etc/systemd/system");
         fs::rename(units.join("pai.target"), units.join("lampos.target")).unwrap();
@@ -4610,13 +4619,13 @@ fn a_level_17_to_19_lamp_climbs_to_the_renamed_builds_updater_first() {
         let old = lamp.own_build();
         let parts = parts_files(&lamp);
         let build = product_build_with_updater(&mut lamp, 2, "lamp-update 2");
-        assert_eq!(build.min_updater, Some(20));
+        assert_eq!(build.min_updater, Some(21));
         let new = sha("lamp-update 2");
         assert_eq!(
             lamp.round(),
             Outcome::Climbs {
                 sequence: 2,
-                needed: 20,
+                needed: 21,
                 from: old,
                 to: new
             },

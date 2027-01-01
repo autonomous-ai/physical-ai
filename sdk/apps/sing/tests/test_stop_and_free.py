@@ -14,6 +14,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from sing import app, names, wiki  # noqa: E402
 
+# What it says while it looks "made up tune" up (`slow_look_up` tells both stages); once found it just sings.
+TOLD = ["Looking through my old songbooks for made up tune.", "Not there... still looking."]
 LOOKUP_S = 0.6
 STOP_AT_S = 0.2
 # One made-up line of two half-beat notes at 120 bpm: 0.5 s.
@@ -52,9 +54,15 @@ def stream(*_args, **_kwargs):
     return io.BytesIO(b"RIFF....WAVEfmt " + b"data" + b"\0" * 4 + b"\0" * (app.RATE * 2 * 2))
 
 
-def slow_look_up(wanted):
+def slow_look_up(wanted, tell=None):
     import time
-    time.sleep(LOOKUP_S)
+    time.sleep(0.3)  # after STOP_AT_S: a stop comes before any stage is told
+    if tell:
+        tell("sources", wanted)  # the free sources asked
+    time.sleep(0.15)
+    if tell:
+        tell("empty", None)  # one came back without it
+    time.sleep(LOOKUP_S - 0.45)
     return dict(SONG), "found", None
 
 
@@ -115,6 +123,7 @@ class StopWhileLookingUp(unittest.TestCase):
         lamp = self.run_case(None)
         self.assertEqual(len(self.queued), 1)
         self.assertTrue(lamp.played)
+        self.assertEqual(lamp.said, TOLD)  # it says where it is while it looks, so the wait isn't a silence
 
     def test_a_cut_line_ends_the_song(self):
         lamp = StandInLamp()
@@ -220,7 +229,7 @@ class StopWhileLookingUp(unittest.TestCase):
         asyncio.run(case())
         self.assertEqual([score["title"] for score in self.queued], ["Made Up Tune", "Another Tune"])
         self.assertEqual(self.cancelled[0], "s1")
-        self.assertEqual(lamp.said, [])
+        self.assertEqual(lamp.said, TOLD)  # found before the later ask came; then not sung
 
     def test_a_look_up_asked_while_a_direct_song_queues_is_the_one_sung(self):
         self.queue_s = 0.5
@@ -344,6 +353,33 @@ class FreeOrNot(unittest.TestCase):
         for category in ("Articles incorporating text from public domain works", "Contemporary folk songs",
                          "Modern folk songs", "Protest folk songs", "Contemporary sea shanties"):
             self.assertFalse(wiki.free("", [category]), category)
+
+    def test_a_covers_infobox_below_the_songs_own_gives_no_year(self):
+        page = ("{{Infobox song\n| name = Made Up Tune\n| published = 1884\n}}\nText.\n"
+                "{{Infobox single\n| name = Made Up Tune\n| date = 1957\n}}\n")
+        self.assertEqual(wiki.years_of(page, []), [1884])
+        self.assertTrue(wiki.free(page, ["19th-century songs"]))
+        self.assertFalse(wiki.free(page.replace("1884", "1931"), []))  # its own year after 1930: not free
+
+    def test_a_singles_year_is_a_recording_unless_nothing_dates_the_song(self):
+        self.assertEqual(wiki.years_of("", ["1772 songs", "1970 singles", "2007 singles"]), [1772])
+        self.assertTrue(wiki.free("", ["1772 songs", "1970 singles"]))
+        self.assertEqual(wiki.years_of("", ["1985 singles"]), [1985])  # nothing else dates it: the single does
+        self.assertFalse(wiki.free("", ["1985 singles", "Traditional ballads"]))
+        self.assertFalse(wiki.free("", ["1969 songs", "1970 singles"]))
+
+    def test_a_single_counts_without_the_songs_own_infobox_and_comments_are_no_infobox(self):
+        single = "{{Infobox poem\n| published = 1927\n}}\n{{Infobox single\n| released = 1971\n}}\n"
+        self.assertFalse(wiki.free(single, []))  # no song's own infobox: the single's year counts
+        undated = "{{Infobox song\n| name = Made Up Tune\n}}\n{{Infobox single\n| released = 1958\n}}\n"
+        self.assertFalse(wiki.free(undated, ["Traditional ballads"]))  # the song's box has no year: the single's counts
+        hidden = "<!-- {{Infobox song\n| published = 1884\n}} -->\n{{Infobox song\n| released = 1985\n}}\n"
+        self.assertEqual(wiki.years_of(hidden, []), [1985])
+        self.assertFalse(wiki.free("{{Infobox song\n| published = 1884\n| released = 1985\n", []))  # unclosed
+
+    def test_only_a_songs_year_puts_a_singles_year_aside(self):
+        self.assertFalse(wiki.free("", ["1927 poems", "1971 singles"]))
+        self.assertFalse(wiki.free("", ["1880 hymns", "1965 singles"]))
 
     def test_the_latest_of_the_writers_years_decides(self):
         work = {"relations": [{"type": "composer", "begin": "1893"}, {"type": "lyricist", "begin": "1955"}]}

@@ -23,6 +23,10 @@ struct Servo {
     /// higher acceleration reads back as this, as the STS3215s capped at 50
     /// do (#7946). 254 on most.
     max_acceleration: u8,
+    /// Its own P, D and I (registers 21 to 23).
+    gains: [u8; 3],
+    /// Whether it answers a read of them.
+    says_gains: bool,
 }
 
 /// Something that happens to one servo at a given time.
@@ -232,6 +236,8 @@ fn folded(cancel_at: Duration) -> (Lamp, Clock) {
         keeps_force: true,
         range: (0, 4_095),
         max_acceleration: 254,
+        gains: [32, 32, 0],
+        says_gains: true,
     };
     let time = Rc::new(Cell::new(Duration::ZERO));
     (
@@ -577,6 +583,7 @@ impl Lamp {
                 10 => servo.range.0.to_le_bytes()[1],
                 11 => servo.range.1.to_le_bytes()[0],
                 12 => servo.range.1.to_le_bytes()[1],
+                21..=23 => servo.gains[usize::from(register) - 21],
                 40 => servo.torque,
                 41 => servo.acceleration,
                 85 => servo.max_acceleration,
@@ -664,6 +671,9 @@ impl Lamp {
                                 servo.temperature = *glitch;
                             }
                             *reads += 1;
+                        }
+                        if address == 21 && !servo.says_gains {
+                            continue;
                         }
                         let data = self.registers_of(&servo, address, count);
                         self.answer(asked, &data);
@@ -919,6 +929,66 @@ fn a_servo_with_the_usual_cap_runs_at_what_is_asked() {
         "{:?}",
         lamp.registers
     );
+}
+
+#[test]
+fn the_line_at_start_says_each_servos_gains_and_which_are_unknown() {
+    let shipped = Some([32, 32, 0]);
+    assert_eq!(
+        gains_line(&[shipped; 5]),
+        "servo gains P/D/I (registers 21 to 23): base_yaw 32/32/0, base_pitch 32/32/0, \
+         elbow_pitch 32/32/0, wrist_roll 32/32/0, wrist_pitch 32/32/0"
+    );
+    // As lamp-4ace held them in October, and its roll not read.
+    let ours = [
+        Some([16, 32, 0]),
+        Some([16, 32, 0]),
+        Some([32, 32, 10]),
+        None,
+        Some([32, 32, 10]),
+    ];
+    assert_eq!(
+        gains_line(&ours),
+        "servo gains P/D/I (registers 21 to 23): base_yaw 16/32/0, base_pitch 16/32/0, \
+         elbow_pitch 32/32/10, wrist_roll unknown, wrist_pitch 32/32/10"
+    );
+}
+
+/// A servo silent to this read hides no other's gains, is asked as often as
+/// for its acceleration cap, and the body starts all the same.
+#[test]
+fn a_servo_that_does_not_say_its_gains_stops_neither_the_others_nor_the_start() {
+    let (mut lamp, mut clock) = folded(Duration::from_secs(8));
+    lamp.servos[0].gains = [16, 32, 0];
+    lamp.servos[3].says_gains = false;
+    let mut gains = [None; 5];
+    {
+        let mut bus = Bus::new(&mut lamp, &mut clock, Some(lamp_4ace_standing()));
+        assert!(
+            bus.read_back(|bus| bus.gains(&Joint::ALL, &mut gains))
+                .is_err()
+        );
+    }
+    let shipped = Some([32, 32, 0]);
+    assert_eq!(gains, [Some([16, 32, 0]), shipped, shipped, None, shipped]);
+    lamp.sync_reads.clear();
+    let news = script(&clock.time);
+    let report = run(&mut lamp, &mut clock, Limits::FOLDED, None, news, |_| {});
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert!(report.moved);
+    let asked = |lamp: &Lamp| lamp.sync_reads.iter().filter(|read| **read == 21).count();
+    assert_eq!(asked(&lamp), usize::from(READ_BACK_TRIES));
+    assert!(
+        !lamp
+            .registers
+            .iter()
+            .any(|write| (21..=23).contains(&write.1))
+    );
+    // All of them answering, one read says it.
+    let (mut lamp, mut clock) = folded(Duration::from_secs(8));
+    let news = script(&clock.time);
+    run(&mut lamp, &mut clock, Limits::FOLDED, None, news, |_| {});
+    assert_eq!(asked(&lamp), 1);
 }
 
 /// The caps' rule by itself: the lower of asked and the cap, the known low

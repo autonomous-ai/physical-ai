@@ -4610,6 +4610,127 @@ async fn how_they_sit_now_and_music_are_told_to_the_skill_question() {
     }
 }
 
+/// That no part is told as not working is told to the skill question while its health is known and each part that isn't well still
+/// works: `not-feeling-well` was picked with no part told as not working, nothing saying so (Finn, 31 Dec, #13317).
+#[tokio::test]
+async fn that_no_part_told_as_not_working_is_told_to_the_skill_question() {
+    let slow = json!({"part": "seen", "level": "warn", "since_us": 60_000_000,
+        "says": "the perception service is busy or unreachable: its frames are held back"});
+    let seated = json!({"part": "body", "level": "warn", "says": "seated: the elbow sat down hot twice in an hour",
+        "since_us": 60_000_000});
+    let deaf = json!({"part": "name", "level": "warn", "says": "no sound reaches it", "since_us": 60_000_000});
+    let down = json!({"part": "camera", "level": "error", "says": "does not open", "since_us": 60_000_000});
+    // The words themselves, not the constant: a test that builds them from it passes on any wording.
+    let none = "No part of you is told as not working now.".to_owned();
+    let long = json!({"part": "body", "level": "warn", "since_us": 60_000_000,
+        "says": "its elbow pushed as hard as it may and did not move, in two long rests' tries: the lamp stays folded"});
+    let beside = "No part of you is told as not working now (seen: the perception service is busy or unreachable).".to_owned();
+    let both =
+        "No part of you is told as not working now (body: seated; name: no sound reaches it)."
+            .to_owned();
+    let named = "No part of you is told as not working now (body).".to_owned();
+    for (lamp, told) in [
+        (json!({"health": "ok", "unwell": []}), Some(&none)),
+        (
+            json!({"health": "warn:seen", "unwell": [slow]}),
+            Some(&beside),
+        ),
+        (
+            json!({"health": "warn:body", "unwell": [seated, deaf]}),
+            Some(&both),
+        ),
+        (
+            json!({"health": "warn:body", "unwell": [long]}),
+            Some(&named),
+        ),
+        // One part down beside a slow one: none is told, whatever the health's code says.
+        (json!({"health": "warn:seen", "unwell": [slow, down]}), None),
+        (
+            json!({"health": "error:camera", "unwell": [down, slow]}),
+            None,
+        ),
+        (json!({"health": "stale:voice", "unwell": []}), None),
+        (json!({}), None),
+    ] {
+        let unwell = skill(
+            "not-feeling-well",
+            "Droops once, when a part of the lamp itself has failed.",
+            &[],
+            false,
+        );
+        let (model, mut stream) = Picks::stream(&[], &[unwell]);
+        let world = json!({"self": lamp.clone()});
+        let now = pai_mind::now::Now::of(&world);
+        let view = View {
+            now,
+            world,
+            ..awake()
+        };
+        picked(&mut stream, 48 * 60_000_000, &view, Fresh::default()).await;
+        let asked = model.asked().pop().unwrap();
+        let said = "told as not working now";
+        match told {
+            Some(line) => {
+                assert!(asked.contains(line.as_str()), "{lamp}: {asked}");
+                // Among the facts of now.
+                assert!(asked.find(said) > asked.find("Now:"), "{asked}");
+            }
+            None => assert!(!asked.contains(said), "{lamp}: {asked}"),
+        }
+    }
+}
+
+/// A change of the lamp's health is told to the skill question in the words of now, not as the world's code: "health (warn:seen)"
+/// stood among what had just happened when `not-feeling-well` was picked with every part still working (Finn, 31 Dec, #13317).
+#[tokio::test]
+async fn a_change_of_health_is_told_in_words_to_the_skill_question() {
+    // The words themselves, not built from the code's constants.
+    for (code, words) in [
+        (
+            "warn:seen",
+            "health: working in you, but not as it should: seen",
+        ),
+        (
+            "warn",
+            "health: a part of you is working, but not as it should",
+        ),
+        ("error:camera", "health: not working in you now: camera"),
+        ("stale:voice", "health: not working in you now: voice"),
+        ("error", "health: a part of you is not working now"),
+        ("ok", "health: no part of you is told as not working now"),
+        ("odd", "health (odd)"),
+    ] {
+        assert_eq!(crate::fits::health_told(code), words, "{code}");
+    }
+    let unwell = skill(
+        "not-feeling-well",
+        "Droops once, when a part of the lamp itself has failed.",
+        &[],
+        false,
+    );
+    let (model, mut stream) = Picks::stream(&[], &[unwell]);
+    let slow = json!({"part": "seen", "level": "warn", "since_us": 60_000_000,
+        "says": "the perception service is busy or unreachable: its frames are held back"});
+    let world = json!({"self": {"health": "warn:seen", "unwell": [slow]}});
+    let view = View {
+        now: pai_mind::now::Now::of(&world),
+        world,
+        ..awake()
+    };
+    let fresh = Fresh {
+        events: vec![crate::fits::health_told("warn:seen")],
+        ..Fresh::default()
+    };
+    picked(&mut stream, 48 * 60_000_000, &view, fresh).await;
+    let asked = model.asked().pop().unwrap();
+    let just_now = &asked[asked.find("Just now, oldest first:").expect(&asked)..];
+    assert!(
+        just_now.contains("health: working in you, but not as it should: seen"),
+        "{asked}"
+    );
+    assert!(!asked.contains("warn:seen"), "{asked}");
+}
+
 /// Whether they are alone, and which accounts are linked, is told to the skill question: "a few minutes at
 /// the desk, alone" left the model guessing at both. An account linked since asks it anew.
 #[tokio::test]
