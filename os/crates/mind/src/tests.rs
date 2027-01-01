@@ -28605,8 +28605,12 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
             ] {
                 assert!(told.contains(words), "{told}");
             }
-            let told = "The lamp said, 4 min ago: \"What's your name?\"\nIt is about to say: \"So, who am I";
-            assert!(asks[6].words.contains(told), "{}", asks[6].words);
+            // Whether they tell of a change is asked with what was said since, as for the very same words.
+            let told = &asks[6].words;
+            let said = "The lamp said, 4 min ago: \"What's your name?\"\nSince then:\n";
+            for words in [said, since.unwrap(), "\nIt is about to say: \"So, who am I"] {
+                assert!(told.contains(words), "{told}");
+            }
             let told = "name\nThe lamp said: \"What's your name?\"";
             assert!(asks[4].words.contains(told), "{}", asks[4].words);
             let told = "It is about to say: \"So, who am I";
@@ -28816,6 +28820,142 @@ async fn a_room_event_breaks_an_exact_repeat_only_after_the_remark() {
             .await;
         let are = mind.words_are(&mut check, text, by).await;
         assert_eq!(are == crate::asked_before::Words::Again, repeat);
+    }
+}
+
+/// Walter was greeted, left and is back (Jade M2, 2 Jan, returns 3, 5, 8 and 9 kept quiet as `asked_before`). Whether a greeting
+/// in other words tells of a change is asked with what happened since, as for the very same words: his leaving and coming back
+/// are there, and it is said. To whoever stayed it is a repeat as before, and the very same words still ask only for a reason.
+#[tokio::test]
+async fn a_greeting_in_other_words_is_said_to_somebody_who_came_back() {
+    use crate::asked_before::Words;
+    /// Judges by what it is told: whether somebody left and is here again since the line.
+    struct Judge(std::sync::Mutex<Vec<(String, String)>>);
+    impl model::Model for Judge {
+        fn ask(&self, ask: model::Ask) -> mpsc::Receiver<model::Piece> {
+            let told = |n: usize| ask.messages[n]["content"].as_str().unwrap_or_default();
+            let (question, asked) = (told(0).to_owned(), told(1).to_owned());
+            let is = |one: &str| question == one.trim_end();
+            let since = asked.split("Since then:\n").nth(1).unwrap_or_default();
+            // Somebody was here until some time ago, and somebody is here again.
+            let back = since.contains("- until ") && since.contains("is here");
+            let answer = if is(include_str!("same_again.md")) {
+                "the greeting: 1"
+            } else if is(include_str!("same_thing.md"))
+                || (is(include_str!("has_changed.md")) || is(include_str!("same_words.md"))) && back
+            {
+                "yes"
+            } else {
+                "no"
+            };
+            self.0.lock().unwrap().push((question, asked));
+            let (tx, rx) = mpsc::channel(2);
+            for piece in [model::Piece::Text(answer.into()), model::Piece::Done] {
+                let _ = tx.try_send(piece);
+            }
+            rx
+        }
+    }
+    let greeted = "Hello Walter, nice to see you!";
+    // The words now, whether he left and came back since; what they are, and which question decided.
+    for (words, came_back, are, asked) in [
+        (
+            "Hello again, Walter.",
+            true,
+            Words::New,
+            Some("has_changed.md"),
+        ),
+        (
+            "Hello again, Walter.",
+            false,
+            Words::Again,
+            Some("has_changed.md"),
+        ),
+        (greeted, true, Words::New, Some("same_words.md")),
+        (greeted, false, Words::Again, None),
+    ] {
+        let now = crate::clock::now_us();
+        let event = |n, kind: &str, ago_s: u64| {
+            let at = now.saturating_sub(ago_s * 1_000_000);
+            json!({"n": n, "kind": kind, "at_us": at, "since_us": at})
+        };
+        let entries = match came_back {
+            true => vec![event(1, "left", 300), event(2, "arrived", 6)],
+            false => Vec::new(),
+        };
+        let world = json!({"happened": {"n": entries.len(), "entries": entries}});
+        let line = Own {
+            ago: Duration::from_secs(600),
+            theirs: false,
+            by: Sayer::default(),
+            text: greeted.into(),
+            cut: false,
+            as_is: false,
+            of: vec!["s-1".into()],
+            unheard: String::new(),
+        };
+        let before = crate::asked_before::before(
+            &[line],
+            &[],
+            &Sayer::default(),
+            "",
+            Some(&world),
+            Duration::MAX,
+        );
+        let judge = Arc::new(Judge(std::sync::Mutex::default()));
+        let mind = Mind::new(
+            judge.clone(),
+            Arc::new(Remembers::default()),
+            Arc::new(Kept::default()),
+            Arc::new(Stage::default()),
+        );
+        let by = std::time::Instant::now() + Duration::from_secs(1);
+        let draft = tokio::sync::oneshot::channel().1;
+        let mut open = mind
+            .left_open(before.unwrap(), draft, "greet Walter", by)
+            .await;
+        let case = format!("{words} came back: {came_back}");
+        assert_eq!(mind.words_are(&mut open, words, by).await, are, "{case}");
+        let asks = judge.0.lock().unwrap();
+        let of = |file: &str| {
+            let question = match file {
+                "has_changed.md" => include_str!("has_changed.md"),
+                _ => include_str!("same_words.md"),
+            };
+            asks.iter()
+                .filter(|(one, _)| one == question.trim_end())
+                .map(|(_, asked)| asked.clone())
+                .collect::<Vec<_>>()
+        };
+        let (changed, same) = (of("has_changed.md"), of("same_words.md"));
+        let decided = match asked {
+            Some("has_changed.md") => &changed,
+            Some(_) => &same,
+            None => {
+                assert!(changed.is_empty() && same.is_empty(), "{case}: {asks:?}");
+                continue;
+            }
+        };
+        assert_eq!(decided.len(), 1, "{case}: {asks:?}");
+        assert!(
+            decided[0].contains(
+                "The lamp said, 10 min ago: \"Hello Walter, nice to see you!\"\nSince then:\n"
+            ),
+            "{case}"
+        );
+        assert_eq!(
+            decided[0].contains("- nothing\n"),
+            !came_back,
+            "{case}: {}",
+            decided[0]
+        );
+        // The very same words are never asked whether they tell of a change, nor other words whether to say them once more.
+        let other = if asked == Some("has_changed.md") {
+            &same
+        } else {
+            &changed
+        };
+        assert!(other.is_empty(), "{case}: {asks:?}");
     }
 }
 
