@@ -2448,7 +2448,7 @@ pub struct Stream {
     attends: Option<(pai_msgs::ThoughtAttends, Option<String>)>,
     /// The thing it attends to as it was first found, while it goes on with it: which one was meant ([`crate::find::First`]).
     first_found: Option<crate::find::First>,
-    /// The pictures that thing was looked for in, from the last few stands ([`crate::find::AskedIn`]).
+    /// The pictures the things it attends to were looked for in, by their names ([`crate::find::AskedIn`]).
     asked_in: crate::find::AskedIn,
     /// Whether its head could go to a thing just now ([`View::has_its_head`]).
     has_its_head: bool,
@@ -5518,7 +5518,10 @@ impl Stream {
         pose: Option<pai_msgs::head_settle::Pose>,
         at_us: u64,
     ) -> bool {
-        let Some(still) = grey.and_then(|grey| self.asked_in.says_of(grey, pose)) else {
+        let what = self.attends.as_ref().and_then(|(_, what)| what.as_deref());
+        let asked = what.zip(grey);
+        let Some(still) = asked.and_then(|(what, grey)| self.asked_in.says_of(what, grey, pose))
+        else {
             return false;
         };
         if let (crate::find::Still::At(place), Some((held, _))) = (still, &mut self.attends) {
@@ -5558,13 +5561,17 @@ impl Stream {
             return;
         }
         // One with nothing to be held against, as whoever was in its picture went or it couldn't be read, waits as one that failed from the second time on.
-        let unheld = self.unheld.filter(|_| self.asked_in.is_empty());
+        let what = self.attends.as_ref().and_then(|(_, what)| what.clone());
+        let has_none = |asked_in: &crate::find::AskedIn| {
+            what.as_ref().is_none_or(|what| asked_in.has_none_of(what))
+        };
+        let unheld = self.unheld.filter(|_| has_none(&self.asked_in));
         let asks = match self.no_place.or(unheld) {
             Some((times, last_us)) => {
                 now_us.saturating_sub(last_us) >= failed_wait(times).as_micros() as u64
             }
             // Something is different there: once nothing moves any more. And one that a thought named without a picture was never looked for.
-            None => self.asked_in.is_empty() || self.views.is_still(),
+            None => has_none(&self.asked_in) || self.views.is_still(),
         };
         if let Some(newest) = self.recent.back().filter(|_| asks) {
             let then = crate::find::Then {
@@ -5575,7 +5582,7 @@ impl Stream {
             };
             let newest = (at_us, newest.newest_url());
             self.find(Some(&newest), Some(then), grey);
-            if self.finding.is_some() && self.asked_in.is_empty() {
+            if self.finding.is_some() && has_none(&self.asked_in) {
                 let times = self.unheld.map_or(0, |(times, _)| times);
                 self.unheld = Some((times.saturating_add(1), now_us));
             }
@@ -5606,7 +5613,7 @@ impl Stream {
         if named && let Some(at) = place {
             self.turning.found(at, self.polled_us);
         }
-        let (Some(mut asked), Some((held, _))) = (self.finding.take(), &mut self.attends) else {
+        let (Some(mut asked), Some((held, what))) = (self.finding.take(), &mut self.attends) else {
             return;
         };
         if held.step != asked.step {
@@ -5614,6 +5621,7 @@ impl Stream {
         }
         if let Some((grey, then)) = asked.grey.take().zip(asked.then.as_ref()) {
             self.asked_in.keeps(LookedFor {
+                what: what.clone().unwrap_or_default(),
                 grey,
                 pose: then.pose,
                 who: then.who.clone(),
@@ -7927,14 +7935,23 @@ impl Stream {
                                     }
                                 }
                                 (self.finding, self.first_found) = (None, None);
-                                self.asked_in.forget();
                                 (self.no_place, self.unheld) = (None, None);
                                 self.keep_no_thing_by_who_has_gone(view);
-                                let grey = running.grey.clone();
-                                self.find(running.newest.as_ref(), running.then(), grey);
+                                let (grey, then) = (running.grey.clone(), running.then());
+                                if let Some((_, Some(what))) = &self.attends {
+                                    let pose = then.as_ref().and_then(|then| then.pose);
+                                    self.asked_in.is_named_anew(what, grey.as_ref(), pose);
+                                }
+                                self.find(running.newest.as_ref(), then, grey);
                                 // With nobody who sends the head there, there is nothing to wait for.
                                 self.names_anew =
                                     self.finding.is_some() && self.turning.is_sent_by_somebody();
+                                // It knows already where that is: the head is about to be sent there just so.
+                                let at = self.attends.as_ref().and_then(|(held, _)| held.at);
+                                if let Some(at) = at.filter(|_| self.turning.is_sent_by_somebody())
+                                {
+                                    self.turning.found(at, self.polled_us);
+                                }
                             }
                             // No part ever sees such an ask, so its end is told here, as every
                             // other's is (contract 0.115): once, in the next moment.
