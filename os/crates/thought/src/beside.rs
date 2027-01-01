@@ -1,5 +1,5 @@
 //! The room's memory ([`crate::room_memory`]) and everybody's own ([`crate::person_memory`]) beside today's looks, on the lamp, asking nobody (the PM on #13392, 1 January, 2:08): what they
-//! would have asked, and what today's looks find that they call known, each by itself. An hour among people says more than films. One thing alone goes by it ([`Beside::saw_it_too`]), and the journal has kinds and numbers alone: no word of a look, no place and no person.
+//! would have asked, and what today's looks find that they call known, each by itself. An hour among people says more than films. Two things go by it ([`Beside::saw_it_too`], and with nobody here whether there is anything to look at, [`Beside::saw_a_spot`]), and the journal has kinds and numbers alone: no word of a look, no place and no person.
 //!
 //! They have a thread of their own, as a picture takes them longer than the loop may wait, and are given one a second at the most; are they busy, that one is passed over and counted. Their
 //! pictures go as the others do: with a shut camera and with a forget, all of them. What is kept of the people goes as nobody is here any more.
@@ -142,6 +142,9 @@ pub struct Beside {
     is_looking: bool,
     /// What it had to say of a look between two looks, for the journal with the next.
     lines: Vec<String>,
+    /// The newest picture the room's memory has answered for, and the newest in which it saw something it doesn't know.
+    heard_us: Option<u64>,
+    spot_us: u64,
     hour: Hour,
 }
 
@@ -234,6 +237,7 @@ impl Beside {
     /// The camera shut, or something was forgotten: its thread ends, and every picture with it.
     pub fn let_go(&mut self) {
         (self.way, self.given_us) = (None, None);
+        (self.heard_us, self.spot_us) = (None, 0);
         (self.room, self.people) = (Memory::default(), Memory::default());
         self.lines.clear();
         self.is_looking = false;
@@ -246,6 +250,15 @@ impl Beside {
         let lines = (self.room).waited(ROOM, &mut self.hour.room, self.given_us);
         self.lines.extend(lines);
         std::mem::take(&mut self.room.saw_it_too)
+    }
+
+    /// When the room's memory last saw something it doesn't know, or that is back or bare: 0 if never. None where it has answered for no picture of the last [`LATER_US`] before `at_us`: its thread
+    /// is gone, or hasn't come to it, and that it says nothing then isn't that nothing is there.
+    pub fn saw_a_spot(&mut self, at_us: u64) -> Option<u64> {
+        self.hears();
+        (self.heard_us)
+            .filter(|heard| at_us.saturating_sub(*heard) <= LATER_US)
+            .map(|_| self.spot_us)
     }
 
     /// A look is asked of the picture taken at `at_us`.
@@ -303,9 +316,11 @@ impl Beside {
             if let Some((_, word)) = words.into_iter().find(|(many, _)| *many > 0) {
                 self.people.said.push_back((said.at_us, word));
             }
+            self.heard_us = Some(said.at_us);
             let Some(kind) = said.kind else {
                 continue;
             };
+            self.spot_us = said.at_us;
             match kind {
                 Kind::New => hour.new += 1,
                 Kind::Back => hour.back += 1,
@@ -689,6 +704,28 @@ mod tests {
                 forgot_us: 0,
             }),
         }
+    }
+
+    /// What the room's memory has seen is known by its picture, and where it hasn't answered lately nobody takes its silence for a word.
+    #[test]
+    fn a_memory_that_has_not_answered_has_not_said_that_nothing_is_there() {
+        let (mut beside, mut second, nobody) = (Beside::default(), 1, json!({}));
+        let picture = |cup: bool| crate::both::tests::office((0, 0), false, cup.then_some(40));
+        assert_eq!(beside.saw_a_spot(S), None, "it has seen nothing yet");
+        let at_us = sees(&mut beside, &mut second, &picture(false), &nobody, 4);
+        let first = beside.saw_a_spot(at_us).unwrap();
+        assert!(first < at_us - S, "the room itself, and then nothing");
+        let came_us = at_us;
+        let at_us = sees(&mut beside, &mut second, &picture(true), &nobody, 6);
+        let cup = beside.saw_a_spot(at_us).unwrap();
+        assert!((came_us..at_us).contains(&cup), "{cup}");
+        assert_eq!(
+            beside.saw_a_spot(at_us + LATER_US),
+            None,
+            "its thread is behind"
+        );
+        beside.let_go();
+        assert_eq!(beside.saw_a_spot(at_us), None);
     }
 
     /// Gives it a picture a second, and its thread is done with one before the next comes.

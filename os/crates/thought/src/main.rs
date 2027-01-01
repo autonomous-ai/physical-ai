@@ -1749,6 +1749,7 @@ fn run(args: Args) -> Result<(), String> {
                     let wall_ms = wall_ms.map(|wall_ms| wall_ms.saturating_sub(now.saturating_sub(frame.at_us) / 1_000));
                     if let (Some(_), Some(at_ms)) = (&seen, wall_ms) {
                         beside.sees(frame.at_us, &frame.jpeg, frame.pose, &view.world);
+                        describer.room_says(beside.saw_a_spot(frame.at_us));
                         if describer.show(&frame, now, at_ms) {
                             beside.is_asked(frame.at_us);
                         }
@@ -2119,11 +2120,11 @@ fn run(args: Args) -> Result<(), String> {
                     );
                 }
                 let cost = describer.take_cost();
-                if cost.asked + cost.written + cost.same + cost.failed + cost.unasked > 0 {
+                if cost.asked + cost.written + cost.same + cost.failed + cost.unasked + cost.remembered > 0 {
                     eprintln!(
                         "pai-thought: descriptions in the last minute: {} asked, {} written, {} \
                          the same, {} failed, {} as somebody turned to it, {} once more beside a still picture, {} of a place it kept no picture of, {} with no word of how it stood, the longest \
-                         {} ms, {} not asked as nothing else was there",
+                         {} ms, {} not asked as nothing else was there, {} with nobody here as the room's memory knew all of it",
                         cost.asked,
                         cost.written,
                         cost.same,
@@ -2133,7 +2134,8 @@ fn run(args: Args) -> Result<(), String> {
                         cost.new_place,
                         cost.unplaced,
                         cost.longest_ms,
-                        cost.unasked
+                        cost.unasked,
+                        cost.remembered
                     );
                 }
                 seen_said = std::time::Instant::now();

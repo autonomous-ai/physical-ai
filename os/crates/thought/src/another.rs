@@ -410,6 +410,12 @@ impl Pictures {
             .is_some_and(|(at_us, _)| at_us.saturating_sub(self.moved_us) >= STILL_FOR_US)
     }
 
+    /// Whether the newest shows something else than the one a second before, if only in one cell.
+    pub fn moves(&self) -> bool {
+        self.earlier.is_some()
+            && (self.newest.as_ref()).is_some_and(|(at_us, _)| *at_us == self.moved_us)
+    }
+
     /// Which of `cells` show in the newest picture what they showed in the one a second before: a thing that lies there, and no hand on its way.
     pub(crate) fn lie_still(&self, cells: &[(usize, usize)]) -> Vec<(usize, usize)> {
         let (Some(newest), Some(earlier)) = (self.newest(), &self.earlier) else {

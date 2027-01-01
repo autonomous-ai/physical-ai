@@ -222,6 +222,8 @@ pub struct Cost {
     pub once_more: u32,
     /// Not asked, once in [`EVERY`]: the place showed nothing else than when it was last asked.
     pub unasked: u32,
+    /// Those that showed something else with nobody here, and weren't asked of as the room's memory knew all of it ([`Describer::room_knows`]), at most one each [`EVERY`].
+    pub remembered: u32,
     /// The longest one that ended, from its ask to its end.
     pub longest_ms: u64,
 }
@@ -676,6 +678,12 @@ pub struct Describer {
     views: Pictures,
     /// When a place last showed nothing else and wasn't asked of, and that, until it is taken ([`Self::taken`]).
     unasked_us: Option<u64>,
+    /// When the room's memory last saw something it doesn't know: none while it says nothing ([`Self::room_says`]). And when it last kept a look from being asked.
+    spot_us: Option<u64>,
+    remembered_us: Option<u64>,
+    /// How its head stood in the picture of a second ago, and when something last moved in the picture while it rested. Where the body doesn't say how it stands it may have rested.
+    posed: Option<Pose>,
+    stirred_us: u64,
     unasked: Option<Ended>,
     /// Who is in view now ([`Self::in_view`]), and whether anybody is.
     who: Who,
@@ -724,6 +732,10 @@ impl Describer {
             began_us: None,
             views: Pictures::default(),
             unasked_us: None,
+            spot_us: None,
+            remembered_us: None,
+            posed: None,
+            stirred_us: 0,
             unasked: None,
             who: Who::default(),
             somebody: false,
@@ -834,6 +846,12 @@ impl Describer {
         let seen = self.views.is_due(frame.at_us);
         if seen {
             self.views.sees(frame.at_us, &frame.jpeg);
+            let rests = (self.posed.zip(frame.pose))
+                .is_none_or(|(before, now)| stood(Some(before), Some(now)));
+            self.posed = frame.pose;
+            if rests && self.views.moves() {
+                self.stirred_us = frame.at_us;
+            }
         }
         // Of the place that is asked of: the head may have turned on by the time the answer is there.
         match &self.running {
@@ -872,6 +890,9 @@ impl Describer {
             return false;
         }
         if !turned && self.is_known(frame, seen, now_us, at_ms) {
+            return false;
+        }
+        if !turned && self.room_knows(frame, now_us) {
             return false;
         }
         // A picture between two places is of both: the one written last knows the most.
@@ -1008,6 +1029,41 @@ impl Describer {
             });
         }
         true
+    }
+
+    /// When the room's memory last saw something it doesn't know, by its picture ([`crate::beside::Beside::saw_a_spot`]); none while it doesn't answer.
+    pub fn room_says(&mut self, spot_us: Option<u64>) {
+        self.spot_us = spot_us;
+    }
+
+    /// Whether the model needn't be asked of `frame`, which shows something else than the last one of its place: nobody is here, the room's memory has seen nothing since that it doesn't know, and
+    /// nothing has moved while its head rested. That nobody is here is only that no sense has noticed anybody, and the memory knows what lies there: of 36 who came on films it had 28 within 12 s, and
+    /// with what moves all of them (Look-up on #13392, 1 January).
+    ///
+    /// Alone it agreed with the look 48 times of 49, and 46 of those looks were for nothing (the PM on #13392, 1 January); with people in the picture it is no witness, and isn't asked.
+    ///
+    /// It knows no people, so it says nothing of somebody who is there by the looks alone, or was in the older picture: that they have gone is a room it knows. There the look is asked as before, and
+    /// so it is where the memory doesn't answer.
+    fn room_knows(&mut self, frame: &Frame, now_us: u64) -> bool {
+        let nobody = (self.senses.as_ref()).is_some_and(|senses| senses.now.here == 0);
+        let by_looks = self.near.is_some_and(|near| near.somebody);
+        let Some(spot_us) = self.spot_us.filter(|_| nobody && !by_looks) else {
+            return false;
+        };
+        let place =
+            (self.places.iter().rev()).find(|place| same_place(place.frame.pose, frame.pose));
+        let knows = place.is_some_and(|place| {
+            !place.somebody
+                && matches!(place.near, Near::Unknown | Near::Nobody)
+                && spot_us.max(self.stirred_us) <= place.looked_us
+        });
+        let counted = (self.remembered_us)
+            .is_some_and(|at| now_us.saturating_sub(at) < EVERY.as_micros() as u64);
+        if knows && !counted {
+            self.remembered_us = Some(now_us);
+            self.cost.remembered += 1;
+        }
+        knows
     }
 
     /// What makes the newest picture another than the one last asked of at that place, for the day's record alone, so that a "changed: no" can be laid to its cause: how many of 100 cells and which, by row
@@ -3601,5 +3657,107 @@ mod tests {
         assert!(describer.show(&frame(0, 1), 0, 1));
         assert!(matches!(ended(&mut describer).await, Ended::Failed(_)));
         assert!(describer.show(&frame(30 * S, 1), 30 * S, 2));
+    }
+
+    /// A desk each second, with a cup on it from 20 s on and another from 40 s: which seconds it asked at, by who is there and what the room's memory says at each. Its head rests, or sways
+    /// a little from one second to the next.
+    async fn asks_at(
+        answers: &[&'static str],
+        rests: bool,
+        view: impl Fn(u64) -> View,
+        room: impl Fn(u64) -> Option<u64>,
+    ) -> (Vec<u64>, u32) {
+        let (_model, mut describer) = describer(answers);
+        let mut asked = Vec::new();
+        for at_s in 0..60 {
+            let now = view(at_s);
+            describer.in_view(&now);
+            describer.turns(&now, at_s * S);
+            describer.room_says(room(at_s).map(|spot_s| spot_s * S));
+            let mut picture = drawn(at_s * S, 0, |x, y| {
+                let cup = |n: usize| (10 + n * 30..28 + n * 30).contains(&x);
+                let cups = (at_s as usize / 20).min(2);
+                ((88..110).contains(&y) && (0..cups).any(cup)).then_some(240)
+            });
+            picture.pose = Some(Pose {
+                base_yaw: if rests { 0.0 } else { 0.07 * (at_s % 2) as f64 },
+                shoulder: 0.0,
+                elbow: 0.0,
+                head_roll: 0.0,
+                head_pitch: 0.2,
+            });
+            if describer.show(&picture, at_s * S, at_s * 1_000) {
+                asked.push(at_s);
+                ended(&mut describer).await;
+            }
+            describer.taken();
+        }
+        (asked, describer.take_cost().remembered)
+    }
+
+    /// With nobody here it looks where the room's memory has something it doesn't know, and nowhere else. A memory that doesn't answer has said nothing, and then it looks as before.
+    #[tokio::test]
+    async fn in_an_empty_room_it_looks_where_the_memory_has_something() {
+        const DESK: &str = "seen: A desk.\nnear: no";
+        const CUP: &str = "changed: yes\nthing: new, a cup\nwho: no\ndoing: no\nseen: A desk and a cup.\nnear: no";
+        let empty = |_| View {
+            nobody_here: true,
+            world: json!({"people": [], "here": {"someone": false}}),
+            ..View::default()
+        };
+        let answers = [DESK, CUP, CUP];
+        assert_eq!(
+            asks_at(&answers, false, empty, |_| None).await,
+            (vec![0, 20, 40], 0)
+        );
+        assert_eq!(
+            asks_at(&answers, false, empty, |_| Some(0)).await,
+            (vec![0], 4)
+        );
+        // It has the second cup once that lies still.
+        let second = |at_s: u64| Some(if at_s < 43 { 0 } else { 42 });
+        let (asked, _) = asks_at(&answers, false, empty, second).await;
+        assert_eq!(asked, [0, 43]);
+        // Somebody may have walked in whom no sense has noticed: what moves before a head that rests is looked at, whatever the memory says.
+        assert_eq!(
+            asks_at(&answers, true, empty, |_| Some(0)).await,
+            (vec![0, 20, 40], 0)
+        );
+        // With somebody here it is no witness, and so it is before the world has said anything of who is.
+        let somebody = |_| View {
+            world: json!({"people": [], "here": {"someone": true}}),
+            ..View::default()
+        };
+        assert_eq!(
+            asks_at(&answers, false, somebody, |_| Some(0)).await,
+            (vec![0, 20, 40], 0)
+        );
+    }
+
+    /// It knows no people: the desk without whoever sat there is one it knows. So that they have gone is looked at, whether the eyes had them or a look alone.
+    #[tokio::test]
+    async fn that_somebody_has_gone_the_memory_cannot_say() {
+        const LEFT: &str =
+            "changed: yes\nthing: no\nwho: left, somebody\ndoing: no\nseen: A desk.\nnear: no";
+        let empty = || View {
+            nobody_here: true,
+            world: json!({"people": [], "here": {"someone": false}}),
+            ..View::default()
+        };
+        let sat = |at_s: u64| match at_s {
+            0..15 => View {
+                people: 1,
+                world: json!({"people": [{"visit": {"id": "v1"}}], "here": {"someone": true}}),
+                ..View::default()
+            },
+            _ => empty(),
+        };
+        let there = "seen: Somebody sits there.";
+        let (asked, _) = asks_at(&[there, LEFT, LEFT], false, sat, |_| Some(0)).await;
+        assert_eq!(asked, [0, 20], "once, and then it is an empty room");
+        // Nobody but the look has seen that arm.
+        let arm = "seen: An arm at the keys.\nnear: yes";
+        let (asked, _) = asks_at(&[arm, LEFT, LEFT], false, |_| empty(), |_| Some(0)).await;
+        assert_eq!(asked, [0, 20]);
     }
 }
