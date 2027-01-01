@@ -957,6 +957,41 @@ async fn what_found_no_room_goes_out_by_itself() {
     );
 }
 
+/// Somebody was heard on the phone and listens: what found no room waits for the end of that call, and isn't tried in the middle of it. Behind words to somebody in the room it goes once they have rested.
+#[tokio::test]
+async fn what_found_no_room_waits_for_the_end_of_a_call_it_heard() {
+    for (to, first) in [
+        (pai_msgs::SaidTo::Phone, 120),
+        (pai_msgs::SaidTo::Person, 79),
+    ] {
+        let (_model, mut stream) = air_waits_for_room().await;
+        let mut tried = None;
+        for at_s in 63..200 {
+            let mut view = stale(at_s < 70, "stuffy");
+            // Nobody has said a word for a minute from 120 s on.
+            view.world["voices_recent"] = json!(u8::from(at_s < 120));
+            let fresh = match at_s {
+                64 => Fresh {
+                    said_to: vec![("line-64".into(), to)],
+                    ..Default::default()
+                },
+                _ => Fresh::default(),
+            };
+            if !picked(&mut stream, at_s * 1_000_000, &view, fresh)
+                .await
+                .is_empty()
+            {
+                tried = Some(at_s);
+                break;
+            }
+        }
+        assert!(
+            tried.is_some_and(|at: u64| at.abs_diff(first) <= 2),
+            "{to:?}: {tried:?}"
+        );
+    }
+}
+
 async fn air_waits_for_room() -> (std::sync::Arc<Picks>, Stream) {
     let mut air = skill(
         "stuffy-air",
