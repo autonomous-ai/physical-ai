@@ -94,6 +94,7 @@ const NOT_TOLD: &[(&str, &str)] = &[
     // Why a light went back is told on `act/progress`.
     (LightRequest::TOPIC, "gone"),
     (LightShow::TOPIC, "request.gone"),
+    (LightShow::TOPIC, "under.gone"),
     // Which models the lamp asks is its own matter, and so is how it came to an act.
     (MindDecision::TOPIC, "models"),
     (MindDecision::TOPIC, "acts.looked_back"),
@@ -1353,6 +1354,44 @@ mod tests {
         }
     }
 
+    /// What lies under a sign is a request of its own, and is told or not by what it came of itself.
+    #[test]
+    fn the_light_under_a_sign_is_told_as_a_request_is() {
+        let root = std::env::temp_dir().join(format!("lu{}", std::process::id()));
+        let bus = Bus::new(&root).unwrap();
+        let marks = Marks::on(&bus, GateFrom::Simulator).unwrap();
+        let mut hearing = bus
+            .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "hear")
+            .unwrap();
+        let mut shows = bus
+            .publisher_declared(LightShow::TOPIC, &LightShow::declaration(), "light")
+            .unwrap();
+        let mut reads = bus.subscribe(LightShow::TOPIC, "test").unwrap();
+        for (id, more) in [("l1", json!({})), ("l2", json!({"words": null}))] {
+            let mut of = line(more);
+            of["line"] = json!(id);
+            hearing.publish_json(pai_bus::monotonic_us(), &of).unwrap();
+        }
+        for (id, is_told) in [("l1", true), ("l2", false)] {
+            let under = json!({"id": "k0", "cause": id, "light": {"on": true, "colour": "blue", "level": 3}});
+            let mut show = light_show("l1");
+            let mut want = show.clone();
+            show["under"] = under.clone();
+            show["under"]["gone"] = json!({"why": "stop"});
+            if is_told {
+                want["under"] = under;
+            }
+            shows.publish_json(pai_bus::monotonic_us(), &show).unwrap();
+            let message = reads.recv(Duration::from_secs(1)).unwrap().unwrap();
+            let mut marks = marks.lock().unwrap();
+            marks.read();
+            let told = marks.for_programs(message).unwrap().json().unwrap();
+            assert_eq!(told, want, "{id}");
+        }
+        drop((reads, shows, hearing, marks));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
     #[test]
     fn light_requests_gone_stays_on_the_lamp() {
         let root = std::env::temp_dir().join(format!("lg{}", std::process::id()));
@@ -1389,7 +1428,7 @@ mod tests {
             ActNow::TOPIC,
             "head voice skills posture head.now head.waiting voice.now voice.waiting skills.now skills.waiting",
         ),
-        (LightShow::TOPIC, "person person_at_ms request"),
+        (LightShow::TOPIC, "person person_at_ms request under"),
         (
             WorldState::TOPIC,
             "people_in_view known_in_view facing_lamp someone_talking talking_to voices_recent lamp_last_spoke_ms_ago \
