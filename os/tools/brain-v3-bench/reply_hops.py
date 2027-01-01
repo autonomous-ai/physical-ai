@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Where a spoken answer's time goes, hop by hop, from the lamp's own journal (item 4 of the PM's
 03:05 on #11876): from the moment the voice decides the person's line is over to the lamp's first
-sound, before and after a switch. It runs on the lamp, only reads the journal, and prints counts and times, never words:
+sound, before and after a switch. **It reads what `pai-voice` wrote, which left on 26 December 2026: so a kept journal from before, or a lamp with an older build, and nothing a lamp of today says.**
+It runs on the lamp, only reads the journal, and prints counts and times, never words:
 
     ssh LAMP 'sudo -n python3 -I - --split 04:30' < os/tools/brain-v3-bench/reply_hops.py
 

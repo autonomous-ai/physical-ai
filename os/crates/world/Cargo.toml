@@ -9,6 +9,7 @@ publish.workspace = true
 pai-env = { path = "../pai-env" }
 pai-bus = { path = "../bus" }
 pai-ipc = { path = "../ipc" }
+pai-keeper = { path = "../keeper", default-features = false }
 pai-msgs = { path = "../msgs" }
 pai-care = { path = "../care" }
 pai-local-time = { path = "../local-time" }

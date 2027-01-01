@@ -50,6 +50,8 @@ pub enum Marked {
     Quiet,
     /// The act a "wait" ended begins again here.
     GoOn,
+    /// These words tell them of what the lamp had wished to, by its skill's name ([`crate::its_wish`]).
+    Told(String),
 }
 
 /// One gesture per word for the feeling that begins there, unless the model supplied
@@ -201,6 +203,9 @@ impl Marked {
             pai_msgs::FeelAsk::named(feeling)?;
             return Some(Self::Feel(feeling.to_ascii_lowercase()));
         }
+        if let Some(skill) = name.strip_prefix(crate::its_wish::TOLD).map(str::trim) {
+            return pai_msgs::is_skill(skill).then(|| Self::Told(skill.to_owned()));
+        }
         let light = || LIGHTS.iter().copied().find(|known| *known == name);
         // In a care turn the lamp answers in its own words: a named act is dropped like any
         // unknown direction, never danced.
@@ -242,7 +247,7 @@ impl Marked {
         match self {
             Self::Act(name) => Some(crate::Act::new("body", "move", Some(name.clone()))),
             Self::Light(name) => Some(crate::Act::new("light", "light", Some((*name).to_owned()))),
-            Self::Feel(_) | Self::Quiet | Self::GoOn => None,
+            Self::Feel(_) | Self::Quiet | Self::GoOn | Self::Told(_) => None,
         }
     }
 
@@ -254,7 +259,7 @@ impl Marked {
             Self::Light(name) => (ActionKind::Light, *name),
             // The complete line supplies the strength once its moves are known.
             Self::Feel(name) => (ActionKind::Feel, name.as_str()),
-            Self::Quiet | Self::GoOn => return None,
+            Self::Quiet | Self::GoOn | Self::Told(_) => return None,
         };
         Some(ActRequest {
             id,
@@ -651,6 +656,7 @@ fn written(bits: Vec<Bit>) -> String {
         Bit::Mark(Marked::Light(name)) => format!("<{name}> "),
         Bit::Mark(Marked::Quiet) => format!("<{QUIET}> "),
         Bit::Mark(Marked::GoOn) => format!("<{GO_ON}> "),
+        Bit::Mark(Marked::Told(skill)) => format!("<{}{skill}> ", crate::its_wish::TOLD),
         Bit::Call(_) => String::new(),
     };
     bits.into_iter().map(write).collect()

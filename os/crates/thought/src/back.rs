@@ -12,12 +12,22 @@ pub struct Noticed {
     pub people: Option<MindNotice>,
     pub chose: Vec<MindReason>,
     pub withheld: Option<MindWithheld>,
+    /// The last entry of the world's list that a whole thought was told ([`crate::list::Taken::told`]).
+    pub told: Option<u64>,
+    /// Whether somebody is at its own desk by what it saw there ([`crate::describe::Describer::near`]).
+    pub near: Option<pai_msgs::NearBy>,
+    /// What it keeps until there is room for it ([`crate::stream::Stream::wishes`]).
+    pub waits: Vec<pai_msgs::MindWish>,
+    /// What it has told of that is so still.
+    pub said: Vec<pai_msgs::MindSaid>,
 }
 
 /// What `mind/state` last said.
 #[derive(Debug, Default)]
 pub struct Back {
     said: Option<MindState>,
+    /// The wishes it was made of.
+    wished: Vec<pai_msgs::MindWish>,
 }
 
 impl Back {
@@ -35,6 +45,9 @@ impl Back {
         let noticed = if why == Some(MindState::ASLEEP) {
             Noticed {
                 withheld: noticed.withheld,
+                told: noticed.told,
+                waits: noticed.waits,
+                said: noticed.said,
                 ..Noticed::default()
             }
         } else {
@@ -45,7 +58,10 @@ impl Back {
             && said.attends.as_ref() == attends
             && (&said.aware, &said.saw) == (&noticed.aware, &noticed.saw)
             && (&said.people, &said.chose) == (&noticed.people, &noticed.chose)
-            && said.withheld == noticed.withheld
+            && (said.withheld, said.near, said.told)
+                == (noticed.withheld, noticed.near, noticed.told)
+            && self.wished == noticed.waits
+            && said.said == noticed.said
             && now_us.saturating_sub(said.at_us) < MindState::EVERY.as_micros() as u64
         {
             return None;
@@ -61,7 +77,16 @@ impl Back {
             people: noticed.people,
             chose: noticed.chose,
             withheld: noticed.withheld,
+            told: noticed.told,
+            near: noticed.near,
+            waits: (noticed.waits.iter())
+                .filter(|wish| wish.check(now_us).is_ok())
+                .cloned()
+                .collect(),
+            said: noticed.said,
         };
+        // One wish that nobody may say is left out: refused as a whole, the world would have nothing at all of the thinking (Stage on #13392).
+        self.wished = noticed.waits;
         self.said = Some(state.clone());
         Some(state)
     }
@@ -117,6 +142,29 @@ mod tests {
             said.check().unwrap();
         }
     }
+
+    /// A wish that nobody may say, as of a kind with a name that is none, is left out, and the rest is told; the same again isn't said at every look.
+    #[test]
+    fn a_wish_that_cant_be_said_is_left_out_and_keeps_nothing_back() {
+        let wish = |kind: &str| pai_msgs::MindWish {
+            skill: "stuffy-air".into(),
+            kind: Some(kind.into()),
+            since_us: 5,
+            people: Vec::new(),
+        };
+        let mut back = Back::default();
+        for (kind, told) in [("no name\n", 0), ("dusty", 1)] {
+            let noticed = || Noticed {
+                waits: vec![wish(kind)],
+                ..Noticed::default()
+            };
+            let said = back.say(None, None, noticed(), 10).unwrap();
+            said.check().unwrap();
+            assert_eq!(said.waits.len(), told);
+            assert_eq!(back.say(None, None, noticed(), 20), None);
+        }
+    }
+
     /// Asleep it is aware of nothing, but what it was told may still not be kept.
     #[test]
     fn what_it_noticed_is_said_on_a_change_and_goes_as_it_falls_asleep() {

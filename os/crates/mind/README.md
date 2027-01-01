@@ -12,8 +12,8 @@ One handler, `Mind::hear`, has two ways in:
   (`act/ask`), as the model writes it, until it is told that nobody will hear more.
 - **A loopback chat-completions endpoint** for the eval (`pai-mind-eval`),
   `POST /v1/chat/completions` on `--listen` (default `127.0.0.1:18454`): one user message with model
-  `lamp-mind`, streaming on. It takes a line from
-  the voice's unit alone: on Linux a caller inside any other systemd service (an agent's task, an app) gets
+  `lamp-mind`, streaming on. It takes none from
+  a service: on Linux a caller inside any systemd service (an agent's task, an app) gets
   a 403, found as the kernel says (its socket in `/proc/net/tcp`, the process holding it, its
   cgroup), because the mind acts at the person's priority. A caller in no service (a login
   session) is refused too where systemd runs the host, as on a lamp; it is taken only where no

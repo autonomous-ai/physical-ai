@@ -175,6 +175,8 @@ pub enum Ask {
         share: Option<u8>,
         /// Whether a person asks it, and no agent in its work for them: a height so asked is theirs.
         theirs: bool,
+        /// The lamp's own, while it is down because a person had it sit ([`Turns::keeps_down`]).
+        down: bool,
         priority: Priority,
         /// The move itself, when a skill drew it: passed on unread, `name`
         /// its own.
@@ -653,9 +655,15 @@ impl Turns {
         Self::default()
     }
 
-    /// The person's own light, as `light/state` says it.
+    /// The person's own light, as `light/state` says it. One they set since the light we last asked is the light there
+    /// now: ours is no longer what a `dim`, a `lift` or a move's warm glow goes from (Finn 1 Jan, #13320: a thought's
+    /// act drew the yellow of the lamp's words over the blue the person had set since).
     pub fn person_light(&mut self, light: pai_msgs::Light) {
-        self.person = light.check().is_ok().then_some(light);
+        let light = light.check().is_ok().then_some(light);
+        if self.person.is_some() && light != self.person {
+            self.shown = None;
+        }
+        self.person = light;
     }
 
     /// One request at `now_us`, under `gate`. `verdict` is `pai-call`'s on a
@@ -1075,8 +1083,27 @@ impl Turns {
     }
 
     /// A request past its holds and its verdict: its device's turn, or why
-    /// not.
+    /// not. Whatever else has the head or waits for it from now on, a program's move that waited lets it be.
     fn give(&mut self, request: &ActRequest, gate: &Gate, now_us: u64) -> Taken {
+        let taken = self.give_turn(request, gate, now_us);
+        let comes = match &taken {
+            Taken::Given(_) | Taken::Follows => true,
+            Taken::Waits => by_a_person(request),
+            _ => false,
+        };
+        let head = device_of(request.action.kind) == Some(Device::Head);
+        if comes && head && request.pose().is_none() {
+            let why = if a_programs_move(request) {
+                "withdrawn"
+            } else {
+                "busy"
+            };
+            self.pass_programs_moves(Some(&request.id), why);
+        }
+        taken
+    }
+
+    fn give_turn(&mut self, request: &ActRequest, gate: &Gate, now_us: u64) -> Taken {
         let action = &request.action;
         let Some(device) = self.turn_for(request) else {
             if self.ring_is_kept(request) {
@@ -1149,7 +1176,8 @@ impl Turns {
         // asks waits for its end, as "Hey Lamp, do a dance" does, and so does
         // what the answer to that call is marked with.
         if device == Device::Head && gate.head_reflex && !reflex(request) {
-            if a_skills_step(request) && !gate.head_elsewhere {
+            let waits = waits_out_a_look(request) || self.only_a_look_is_before(request);
+            if waits && !gate.head_elsewhere {
                 self.following.push_back(request.clone());
                 return Taken::Follows;
             }
@@ -1225,7 +1253,9 @@ impl Turns {
                 // before it is finished first as well. The answer's next mark takes its place in the wait.
                 let looks = turn.rank == rank(ActFrom::Attention);
                 // So does a skill's gesture: its run answers what they just said, and its words begin within that look.
-                if looks && device == Device::Head && a_skills_step(request) {
+                // And a program's, with nothing else before it.
+                let waits = waits_out_a_look(request) || self.only_a_look_is_before(request);
+                if looks && device == Device::Head && waits {
                     self.following.push_back(request.clone());
                     return Taken::Follows;
                 }
@@ -1416,7 +1446,13 @@ impl Turns {
         if (request.drawn.as_ref()).is_some_and(|drawn| !fits(drawn)) {
             return Taken::Passed("unknown_move");
         }
-        if let Some(why) = held(request, gate) {
+        // A piece is weighed as its act was: marked in an answer's words, the act has their phrase and no
+        // `asked_by`, and its piece alone would read as something nobody asked for.
+        let piece = ActRequest {
+            when: act.when.clone(),
+            ..request.clone()
+        };
+        if let Some(why) = held(&piece, gate) {
             return Taken::Passed(why);
         }
         // The voice says one thing at a time, and what it says to somebody goes before an act's sound.
@@ -1426,9 +1462,9 @@ impl Turns {
             return Taken::Passed("busy");
         }
         // The body's look to someone who called has the head: a move of what a person asked for waits
-        // for its end, as the ask itself does ([`Self::give`]).
+        // for its end, as the ask itself does ([`Self::give`]), and so does one of an act marked in the answer.
         if move_ && gate.head_reflex {
-            return match by_a_person(act) {
+            return match by_a_person(act) || act.phrase().is_some() {
                 true => Taken::Waits,
                 false => Taken::Passed("busy"),
             };
@@ -1931,6 +1967,28 @@ impl Turns {
             .extend(following.into_iter().map(|request| (request, why)));
     }
 
+    /// Whether `request` is a program's move with nothing before it but a look to somebody: it waits for that one's end.
+    /// Its own older move that waits there gives it its place, as one that plays does.
+    fn only_a_look_is_before(&self, request: &ActRequest) -> bool {
+        let head = |act: &ActRequest| device_of(act.action.kind) == Some(Device::Head);
+        let gives_place = |older: &ActRequest| {
+            a_programs_move(older) && (older.source() == request.source() || paired(request))
+        };
+        let turn = self.held.get(&Device::Head);
+        a_programs_move(request)
+            && turn.is_none_or(|turn| turn.act.from == ActFrom::Attention)
+            && self.following.iter().all(gives_place)
+            && !self.asked.iter().any(head)
+    }
+
+    /// The programs' moves that wait for a look's end go no further, but `newer`.
+    fn pass_programs_moves(&mut self, newer: Option<&str>, why: &'static str) {
+        let goes = |waits: &ActRequest| a_programs_move(waits) && newer != Some(&*waits.id);
+        let (over, kept): (Vec<_>, Vec<_>) = self.following.drain(..).partition(goes);
+        self.following = kept.into();
+        (self.passed_over).extend(over.into_iter().map(|request| (request, why)));
+    }
+
     /// Whether `request` is the next mark of the speech whose mark has the `device`: a living thing
     /// finishes its nod, then tilts its head. An act asked for with the tool has no mark, so none waits
     /// for it so, nor goes before one that waits.
@@ -2326,6 +2384,11 @@ impl Turns {
     }
 
     fn lapse(&mut self, now_us: u64) {
+        // A look the body never began, nor told the end of: what a program asked beside it is long past.
+        let look = self.held.get(&Device::Head);
+        if look.is_some_and(|look| look.until_us <= now_us && look.to_begin_us.is_some()) {
+            self.pass_programs_moves(None, "busy");
+        }
         self.held.retain(|_, turn| turn.until_us > now_us);
     }
 
@@ -2334,6 +2397,10 @@ impl Turns {
     fn next_move(&mut self, gate: &Gate, now_us: u64) -> Option<Ask> {
         // It goes once the body's look to a caller has ended ([`Self::poll`]).
         if gate.head_reflex {
+            // A move that came another way may be long.
+            if gate.head_elsewhere {
+                self.pass_programs_moves(None, "busy");
+            }
             return None;
         }
         while let Some(request) = self.following.pop_front() {
@@ -2367,6 +2434,20 @@ impl Turns {
         None
     }
 
+    /// Whether a move would stand up a lamp that a person had sit, with no person asking for it: what a person asked goes
+    /// before the lamp's own. Attention's look is the lamp's own too: it comes at the first sound of a line, before anybody
+    /// knows for whom it is. A settled call has the body stand up by itself (contract 0.376), and a `stand` is a choice the
+    /// minds make knowing whose the fold was.
+    fn keeps_down(&self, request: &ActRequest) -> bool {
+        use ActFrom::{App, Computer, Program};
+        let theirs = request.asked_by.is_some() || matches!(request.from, App | Computer | Program);
+        let sat = (self.posture.as_ref()).is_some_and(|last| {
+            last.what.as_deref() == Some(BodyMoveRequest::FOLD) && last.asked_by.is_some()
+        });
+        let height = [BodyMoveRequest::STAND, BodyMoveRequest::FOLD];
+        sat && !theirs && !height.contains(&request.action.what.trim())
+    }
+
     /// A request as its part's ask: None when there's nothing to send.
     pub(crate) fn ask(&mut self, request: &ActRequest, now_us: u64) -> Option<Ask> {
         let action = &request.action;
@@ -2394,6 +2475,7 @@ impl Turns {
         let priority = claim_of(request);
         let what = action.what.trim();
         let whose = request.source().map(str::to_owned);
+        let down = self.keeps_down(request);
         match action.kind {
             ActionKind::Act => Some(Ask::Act(Box::new(request.clone()))),
             ActionKind::Body if drawn_move(request).is_some() => Some(Ask::Move {
@@ -2403,6 +2485,7 @@ impl Turns {
                 level: None,
                 share: None,
                 theirs: false,
+                down,
                 priority,
                 drawn: drawn_move(request).cloned(),
                 asked_at_us: request.at_us,
@@ -2429,6 +2512,7 @@ impl Turns {
                     level,
                     share: request.share(),
                     theirs: by_a_person(request) && request.from != ActFrom::Agent,
+                    down,
                     priority,
                     drawn: None,
                     asked_at_us: request.at_us,
@@ -2446,7 +2530,12 @@ impl Turns {
                     pixels: (action.args.get("pixels"))
                         .filter(|_| whose.is_some())
                         .cloned(),
-                    drawn: (request.drawn.as_ref()).and_then(Drawn::a_light).cloned(),
+                    drawn: (request.drawn.as_ref()).and_then(Drawn::a_light).map(
+                        |drawn| match self.theirs_under(request, now_us) {
+                            Some(theirs) => warm_in(drawn, &theirs),
+                            None => drawn.clone(),
+                        },
+                    ),
                     // What is marked in the lamp's words is the talk's, and no idea of the thinking's takes its place.
                     source: whose.or_else(|| {
                         let said = request.phrase().is_some();
@@ -2612,6 +2701,26 @@ impl Turns {
         }
     }
 
+    /// The colour of the light there now, when a move's glow is drawn partly in the lamp's resting `warm` over it:
+    /// those pixels take it and keep how bright they are, so that a colour somebody asked for isn't covered by the
+    /// lamp's amber for as long as the move lasts (#13320: acknowledge, lean, tilt, curious each drew
+    /// `glow("warm")`, and world told the lamp's warm in place of the green they had asked for). The light there
+    /// now is as [`Turns::light_of`] has it: one the mind asked while it holds, else the person's own. A move
+    /// drawn in other colours (a light show, a dance) keeps them; a light asked by name carries no drawing; with
+    /// no colour there, one off, or a warm one, the move is as drawn.
+    fn theirs_under(&self, request: &ActRequest, now_us: u64) -> Option<String> {
+        let drawn = (request.drawn.as_ref()).and_then(Drawn::a_light)?;
+        let named_warm = request.action.what.trim().eq_ignore_ascii_case("warm");
+        let some_warm = drawn.frames.iter().flatten().any(is_warm);
+        let ours = self.shown.as_ref().filter(|shown| shown.until_us > now_us);
+        let there = match (ours, self.person.as_ref()) {
+            (Some(ours), _) => (ours.on, ours.colour.as_str()),
+            (None, Some(own)) => (own.on, own.colour.as_str()),
+            (None, None) => return None,
+        };
+        (named_warm && some_warm && there.0 && there.1 != "warm").then(|| there.1.to_owned())
+    }
+
     /// A light request as `light/request`'s `light`, and whether it is
     /// given back: `warm` (the lamp's resting amber at [`LEVEL`], or at the
     /// person's own level when that is higher), `dim` ([`DIM_BY`] levels down) and
@@ -2654,6 +2763,8 @@ impl Turns {
             "dim" => (true, colour, level.saturating_sub(DIM_BY).max(1), false),
             "lift" => (true, colour, (level + 1).min(brightest), false),
             named if pai_msgs::Light::COLOURS.contains(&named) => {
+                let theirs = self.theirs_under(request, now_us);
+                let named = theirs.as_deref().unwrap_or(named);
                 let level = match action.args.get("level") {
                     None | Some(Value::Null) => person
                         .filter(|own| own.on)
@@ -2667,8 +2778,9 @@ impl Turns {
             }
             _ => return None,
         };
-        // `dim` and `lift` go from a light the mind asked, never from the mood's or another asker's.
-        if request.from != ActFrom::Expression && request.source().is_none() {
+        // `dim` and `lift` go from a light the mind asked, never from the mood's, another asker's or a move's drawn one.
+        let asked_by_name = request.source().is_none() && request.drawn.is_none();
+        if request.from != ActFrom::Expression && asked_by_name {
             self.shown = (!back).then(|| Shown {
                 id: request.id.clone(),
                 on,
@@ -2682,6 +2794,39 @@ impl Turns {
         light.insert("colour".into(), Value::String(colour));
         light.insert("level".into(), Value::from(level));
         Some((light, back))
+    }
+}
+
+/// How far a pixel's channel shares may be from `warm`'s tint and still be the lamp's resting amber.
+const WARM_WITHIN: f32 = 0.12;
+
+/// Whether a pixel is lit in `warm`'s tint ([`pai_msgs::Light::TINTS`]), at any brightness.
+fn is_warm(pixel: &[u8; 3]) -> bool {
+    let Some((_, tint)) = (pai_msgs::Light::TINTS.iter()).find(|(name, _)| *name == "warm") else {
+        return false;
+    };
+    let bright = f32::from(*pixel.iter().max().unwrap_or(&0));
+    bright > 0.0 && (0..3).all(|c| (f32::from(pixel[c]) / bright - tint[c]).abs() <= WARM_WITHIN)
+}
+
+/// A drawn light with its `warm` pixels in another of [`pai_msgs::Light::COLOURS`]: each keeps how bright it
+/// is, its brightest channel, in that colour's tint. Every other pixel, and an unknown colour, stays as drawn.
+fn warm_in(drawn: &DrawnLight, colour: &str) -> DrawnLight {
+    let Some((_, tint)) = (pai_msgs::Light::TINTS.iter()).find(|(name, _)| *name == colour) else {
+        return drawn.clone();
+    };
+    let lit = |pixel: &[u8; 3]| {
+        if !is_warm(pixel) {
+            return *pixel;
+        }
+        let bright = f32::from(*pixel.iter().max().unwrap_or(&0));
+        tint.map(|share| (share * bright).round().clamp(0.0, 255.0) as u8)
+    };
+    DrawnLight {
+        step_ms: drawn.step_ms,
+        frames: (drawn.frames.iter())
+            .map(|frame| frame.iter().map(lit).collect())
+            .collect(),
     }
 }
 
@@ -3064,6 +3209,30 @@ fn a_skills_step(request: &ActRequest) -> bool {
         && !by_a_person(request)
 }
 
+/// A gesture that is all there is of an answer: "Hey Lamp, just nod" (Welcome's `door-nod`, #13331). `pai-mind` marks it in no
+/// words, as there are none, and doesn't say that somebody asked for it, as it answers a mere "Hi Lamp" so too.
+fn a_wordless_answer(request: &ActRequest) -> bool {
+    request.from == ActFrom::Talk
+        && request.action.kind == ActionKind::Act
+        && request.cause.is_some()
+        && request.phrase().is_none()
+        && !by_a_person(request)
+}
+
+/// Whether a move that nobody asked for by name waits for the end of a look to somebody, a second or two: that look is where the lamp turns to whoever it answers.
+fn waits_out_a_look(request: &ActRequest) -> bool {
+    a_skills_step(request) || a_wordless_answer(request)
+}
+
+/// A move of a program on a computer that no person asked for by name: "Hello nod", as somebody comes back to their desk.
+fn a_programs_move(request: &ActRequest) -> bool {
+    request.from == ActFrom::Computer
+        && device_of(request.action.kind) == Some(Device::Head)
+        && request.phrase().is_none()
+        && request.pose().is_none()
+        && !by_a_person(request)
+}
+
 /// Why the gate or the world holds a request now, if they do. A person's
 /// own app or computer is never held by the lamp's own holds, nor is a light that is owed
 /// ([`ActRequest::owed`]); the lamp's minds are. Its line is a line as a skill's is: none is said
@@ -3421,6 +3590,7 @@ mod tests {
                 level: None,
                 share: None,
                 theirs: false,
+                down: false,
                 priority: Priority::Skill,
                 drawn: Some(drawn),
                 asked_at_us: 1,
@@ -4450,22 +4620,26 @@ mod tests {
     }
 
     /// The body looks to who called just after an act was given its turn: the first move of what a
-    /// person asked for waits for the look's end. One of the lamp's own is passed over, as before, and
-    /// so is a move the gate holds.
+    /// person asked for waits for the look's end, and so does that of one marked in the answer. One of the
+    /// lamp's own is passed over, as before.
     #[test]
     fn a_step_of_a_persons_act_waits_for_the_look_to_a_caller() {
         let looking = Gate {
             head_reflex: true,
             ..open()
         };
-        for (asked_by, during) in [
-            (Some("line-1"), Taken::Waits),
-            (None, Taken::Passed("busy")),
+        let marked: pai_msgs::ActWhen =
+            serde_json::from_value(json!({"of": "line-1", "mark": "m1"})).unwrap();
+        for (asked_by, when, during) in [
+            (Some("line-1"), None, Taken::Waits),
+            (None, Some(marked), Taken::Waits),
+            (None, None, Taken::Passed("busy")),
         ] {
             let mut turns = Turns::new();
             turns.library = std::iter::once("sway".to_owned()).collect();
             let mut act = req("a1", "line-1", "talk", "act", "sway");
             act.asked_by = asked_by.map(str::to_owned);
+            act.when = when;
             let given = turns.request(&act, &open(), &unjudged, 0);
             assert!(matches!(given, Taken::Given(_)), "{given:?}");
             let mut nod = req("act-1-0", "a1", "talk", "body", "look_up");
@@ -7122,6 +7296,58 @@ mod tests {
         assert_eq!(turns.waiting(), 0);
     }
 
+    /// "Hey Lamp, just nod": the answer is a nod and no word, and the lamp has just begun to look at who called. The nod comes as that look ends; it was lost as `busy`, and
+    /// nobody asked again (`door-nod`, #13331). A stop meanwhile ends it, one beside a move that came another way is let go, and an idea of the thinking's stays an idea.
+    #[test]
+    fn a_nod_that_is_the_whole_answer_waits_out_the_look_to_who_called() {
+        let no = &unjudged;
+        let fresh = || {
+            let mut turns = Turns::new();
+            turns.library = std::iter::once("nod".to_owned()).collect();
+            turns
+        };
+        let nod = || req("d1-m1", "line-1", "talk", "act", "nod");
+        for why in ["heard", "called"] {
+            let looks = || {
+                let mut turns = fresh();
+                let look = turns.request(&turn_to("t1-0", Some(why)), &open(), no, 0);
+                assert!(matches!(look, Taken::Given(_)), "{look:?}");
+                assert_eq!(turns.request(&nod(), &open(), no, 10), Taken::Follows);
+                turns
+            };
+            let next = looks().outcome("t1-0", &Went::Did, &open(), 1_600_000);
+            assert!(
+                matches!(&next, Some(Ask::Act(act)) if act.id == "d1-m1"),
+                "{why}: {next:?}"
+            );
+            let mut turns = looks();
+            turns.stop(20, 20);
+            assert_eq!(turns.outcome("t1-0", &Went::Cut, &open(), 30), None);
+            assert!(turns.poll(&open(), no, 40).is_empty(), "a stop ends it");
+        }
+        // The body's own look, which no turn here names; and a move that came another way.
+        let looking = Gate {
+            head_reflex: true,
+            ..open()
+        };
+        let mut turns = fresh();
+        assert_eq!(turns.request(&nod(), &looking, no, 10), Taken::Follows);
+        let done = turns.poll(&open(), no, 1_000_000);
+        assert!(
+            matches!(&done[..], [(None, Taken::Given(Ask::Act(act)))] if act.id == "d1-m1"),
+            "{done:?}"
+        );
+        let nods = Gate {
+            head_elsewhere: true,
+            ..looking
+        };
+        let taken = fresh().request(&nod(), &nods, no, 10);
+        assert_eq!(taken, Taken::Passed("busy"));
+        // With nothing in its way it goes at once, as before.
+        let taken = fresh().request(&nod(), &open(), no, 10);
+        assert!(matches!(taken, Taken::Given(_)), "{taken:?}");
+    }
+
     /// "It is close in here": the lamp turns to who said it, and the skill the thinking picks has its line said within that
     /// look. Its gesture waits the look out, where it was lost as `busy`, and its run's end takes it back.
     #[test]
@@ -7223,6 +7449,146 @@ mod tests {
         let mut turns = turned("heard");
         let idea = req("i1", "habit-1", "part", "act", "sleepy");
         assert_eq!(turns.request(&idea, &open(), no, 10), Taken::Passed("busy"));
+    }
+
+    /// Somebody comes back, the lamp turns to them, and the kit's first example nods 2 ms later: the nod comes as that look
+    /// ends, where it was lost as `busy` (Reviewer 1 on #13392). With nothing in its way it goes at once.
+    #[test]
+    fn a_programs_nod_waits_out_the_look_to_who_came() {
+        let no = &unjudged;
+        let fresh = || {
+            let mut turns = Turns::new();
+            turns.library = std::iter::once("nod".to_owned()).collect();
+            turns
+        };
+        let of = |id: &str, kind: &str, what: &str, source: &str| {
+            let mut ask = req(id, "p", "computer", kind, what);
+            ask.cause = None;
+            ask.action
+                .args
+                .insert(ActRequest::SOURCE.into(), json!(source));
+            ask
+        };
+        let nod = |id: &str| of(id, "act", "nod", "skill:hello-nod");
+        let turned = || {
+            let mut turns = fresh();
+            let look = turns.request(&turn_to("t1-0", Some("arrived")), &open(), no, 0);
+            assert!(matches!(look, Taken::Given(_)), "{look:?}");
+            turns
+        };
+        let waits = || {
+            let mut turns = turned();
+            assert_eq!(turns.request(&nod("n1"), &open(), no, 2), Taken::Follows);
+            turns
+        };
+        let told = |turns: &mut Turns| -> Vec<(String, &str)> {
+            let over = turns.passed_over().into_iter();
+            over.map(|(request, why)| (request.id, why)).collect()
+        };
+        let busy = || vec![("n1".to_owned(), "busy")];
+        let looking = Gate {
+            head_reflex: true,
+            ..open()
+        };
+        let nods = Gate {
+            head_elsewhere: true,
+            ..looking.clone()
+        };
+
+        let next = waits().outcome("t1-0", &Went::Did, &open(), 20_000);
+        assert!(matches!(&next, Some(Ask::Act(act)) if act.id == "n1"));
+        // A move by name as well, and behind the body's own look, which no turn here names.
+        let mut turns = turned();
+        let up = of("n1", "body", "look_up", "control:c_1");
+        assert_eq!(turns.request(&up, &open(), no, 2), Taken::Follows);
+        assert!(turns.outcome("t1-0", &Went::Did, &open(), 20_000).is_some());
+        let mut turns = fresh();
+        assert_eq!(turns.request(&nod("n1"), &looking, no, 2), Taken::Follows);
+        assert!(turns.poll(&looking, no, 500_000).is_empty());
+        let done = turns.poll(&open(), no, 1_000_000);
+        assert!(
+            matches!(&done[..], [(None, Taken::Given(Ask::Act(act)))] if act.id == "n1"),
+            "{done:?}"
+        );
+        let taken = fresh().request(&nod("n1"), &open(), no, 2);
+        assert!(matches!(taken, Taken::Given(_)), "{taken:?}");
+
+        // Taken back, or a stop: it never plays.
+        let mut turns = waits();
+        assert!(matches!(
+            turns.withdraw("n1", ActFrom::Computer),
+            Withdrawn::Waited(_)
+        ));
+        assert_eq!(turns.outcome("t1-0", &Went::Did, &open(), 20), None);
+        let mut turns = waits();
+        assert_eq!(turns.stop(20, 20).len(), 1);
+        assert!(turns.poll(&open(), no, 40).is_empty());
+        // Nor after a look that was cut.
+        let mut turns = waits();
+        assert_eq!(turns.outcome("t1-0", &Went::Cut, &open(), 20), None);
+        assert_eq!(told(&mut turns), [("n1".to_owned(), "before_ended")]);
+
+        // The same program's newer move takes its place; another program's finds it taken.
+        let mut turns = waits();
+        assert_eq!(turns.request(&nod("n2"), &open(), no, 3), Taken::Follows);
+        assert_eq!(told(&mut turns), [("n1".to_owned(), "withdrawn")]);
+        let other = of("n3", "act", "nod", "skill:other");
+        assert_eq!(turns.request(&other, &open(), no, 4), Taken::Passed("busy"));
+        let next = turns.outcome("t1-0", &Went::Did, &open(), 20_000);
+        assert!(next.is_some_and(|next| next.id() == "n2"));
+        assert!(turns.outcome("n2", &Went::Did, &open(), 30_000).is_none());
+
+        // Whatever else comes for the head lets it go: a second look, what somebody asks for, their app's move, an
+        // answer's gesture, a skill's.
+        let yes: &dyn Fn(&str) -> Option<bool> = &|_| Some(true);
+        let mut dance = req("a1", "line-1", "talk", "body", "aim_desk");
+        dance.asked_by = Some("line-1".into());
+        for newer in [
+            turn_to("t2-0", Some("called")),
+            dance.clone(),
+            req("a1", "tap", "app", "body", "look_up"),
+            req("d1-m1", "line-1", "talk", "act", "nod"),
+            req("g1", "fits-0", "skill", "act", "nod"),
+        ] {
+            let mut turns = waits();
+            let taken = turns.request(&newer, &open(), yes, 10);
+            assert!(!matches!(taken, Taken::Passed(_)), "{newer:?}: {taken:?}");
+            assert_eq!(told(&mut turns), busy(), "{newer:?}");
+        }
+        // Behind the body's own look what somebody asks for waits too, and goes first, whichever came first.
+        let mut turns = fresh();
+        assert_eq!(turns.request(&nod("n1"), &looking, no, 2), Taken::Follows);
+        assert_eq!(turns.request(&dance, &looking, yes, 3), Taken::Waits);
+        assert_eq!(told(&mut turns), busy());
+        assert_eq!(
+            turns.request(&nod("n2"), &looking, no, 4),
+            Taken::Passed("busy")
+        );
+        // With a look waiting already it isn't the only thing before it.
+        let mut turns = turned();
+        let second = turns.request(&turn_to("t2-0", Some("called")), &open(), no, 1);
+        assert_eq!(second, Taken::Follows);
+        assert_eq!(
+            turns.request(&nod("n1"), &open(), no, 2),
+            Taken::Passed("busy")
+        );
+
+        // A move that came another way may be long, also one that begins as the look ends.
+        let taken = fresh().request(&nod("n1"), &nods, no, 2);
+        assert_eq!(taken, Taken::Passed("busy"));
+        let mut turns = waits();
+        assert_eq!(turns.outcome("t1-0", &Went::Did, &nods, 20_000), None);
+        assert_eq!(told(&mut turns), busy());
+
+        // The end of the look is never told: its 2 s from when the body began it are its end. Never begun, the nod is let go.
+        let mut turns = waits();
+        turns.began("t1-0", 100);
+        assert!(turns.poll(&open(), no, 1_999_999).is_empty());
+        let done = turns.poll(&open(), no, 2_000_100);
+        assert!(matches!(&done[..], [(None, Taken::Given(ask))] if ask.id() == "n1"));
+        let mut turns = waits();
+        assert!(turns.poll(&open(), no, MOVE_HOLDS_US).is_empty());
+        assert_eq!(told(&mut turns), busy());
     }
 
     /// A move marked on the lamp's first words waits out its turn to who spoke, 2 s at most, and then plays: a laugh at
@@ -7657,6 +8023,175 @@ mod tests {
         assert!(!ask(&mut turns, "a1", "off", 0).0);
         let taken = turns.request(&dim, &open(), &unjudged, 1);
         assert_eq!(taken, Taken::Passed("empty"));
+    }
+
+    /// A move's glow drawn in the lamp's resting warm takes the colour the person asked for, and keeps how bright
+    /// each picture is: green asked, then an acknowledge, stays green (Finn 1 Jan, #13320). With no colour of
+    /// theirs, theirs off or warm, or a glow drawn in another colour, it is as drawn.
+    #[test]
+    fn a_moves_warm_glow_takes_the_persons_colour() {
+        let drawn = DrawnLight {
+            step_ms: 100,
+            frames: vec![vec![[255, 140, 0]], vec![[128, 70, 0]], vec![[0, 0, 0]]],
+        };
+        let glow = |what: &str, drawn: Option<&DrawnLight>| {
+            let mut request = req("g1", "m1", "talk", "light", what);
+            request.drawn = drawn.map(|drawn| Drawn::Light(drawn.clone()));
+            request
+        };
+        let asked = |turns: &mut Turns, request: &ActRequest| match turns.request(
+            request,
+            &open(),
+            &unjudged,
+            0,
+        ) {
+            Taken::Given(Ask::Light { light, drawn, .. }) => (light["colour"].clone(), drawn),
+            other => panic!("{other:?}"),
+        };
+        let green = pai_msgs::Light::new(true, "green", 3).unwrap();
+        let mut turns = Turns::new();
+        turns.person_light(green.clone());
+        let (colour, shown) = asked(&mut turns, &glow("warm", Some(&drawn)));
+        assert_eq!(colour, json!("green"));
+        let frames = shown.unwrap().frames;
+        assert_eq!(
+            frames,
+            vec![vec![[0, 255, 31]], vec![[0, 128, 15]], vec![[0, 0, 0]]]
+        );
+        // As drawn: nobody's colour, theirs off, theirs warm, a glow drawn in red.
+        for (own, what) in [
+            (None, "warm"),
+            (
+                Some(pai_msgs::Light::new(false, "green", 3).unwrap()),
+                "warm",
+            ),
+            (Some(pai_msgs::Light::new(true, "warm", 3).unwrap()), "warm"),
+            (Some(green.clone()), "red"),
+        ] {
+            let mut turns = Turns::new();
+            if let Some(own) = own.clone() {
+                turns.person_light(own);
+            }
+            let (colour, shown) = asked(&mut turns, &glow(what, Some(&drawn)));
+            assert_eq!(colour, json!(what), "{own:?} {what}");
+            assert_eq!(shown.as_ref(), Some(&drawn), "{own:?} {what}");
+        }
+        // A warm asked by name, with no drawing (the mind's "warmer"), is warm over their green as before.
+        let mut turns = Turns::new();
+        turns.person_light(green.clone());
+        assert_eq!(
+            asked(&mut turns, &glow("warm", None)),
+            (json!("warm"), None)
+        );
+        // Only its warm pixels take their colour: a blue one beside it stays blue (RL c8272539127).
+        let mixed = DrawnLight {
+            step_ms: 100,
+            frames: vec![
+                vec![[255, 140, 0], [0, 56, 255]],
+                vec![[128, 70, 0], [0, 28, 128]],
+            ],
+        };
+        let mut turns = Turns::new();
+        turns.person_light(green.clone());
+        let (colour, shown) = asked(&mut turns, &glow("warm", Some(&mixed)));
+        assert_eq!(colour, json!("green"));
+        let want = vec![
+            vec![[0, 255, 31], [0, 56, 255]],
+            vec![[0, 128, 15], [0, 28, 128]],
+        ];
+        assert_eq!(shown.unwrap().frames, want);
+        // A light show or a dance that names no colour draws no warm: its fireworks stay, and so does its name.
+        let show = DrawnLight {
+            step_ms: 100,
+            frames: vec![
+                vec![[255, 204, 0], [0, 56, 255]],
+                vec![[255, 0, 180], [0, 230, 255]],
+            ],
+        };
+        let mut turns = Turns::new();
+        turns.person_light(green.clone());
+        let (colour, shown) = asked(&mut turns, &glow("warm", Some(&show)));
+        assert_eq!((colour, shown), (json!("warm"), Some(show)));
+        // The light there now is one the mind asked while it holds, before theirs: the move's warm takes its blue.
+        let mut turns = Turns::new();
+        turns.person_light(green);
+        let blue = req("b1", "l", "talk", "light", "blue");
+        let taken = turns.request(&blue, &open(), &unjudged, 0);
+        assert!(
+            matches!(taken, Taken::Given(Ask::Light { .. })),
+            "{taken:?}"
+        );
+        let (colour, shown) = asked(&mut turns, &glow("warm", Some(&drawn)));
+        assert_eq!(colour, json!("blue"));
+        assert_eq!(shown.unwrap().frames[0], vec![[0, 56, 255]]);
+    }
+
+    /// A move's own colour is its own alone: cut short or over, it's not the light the next move's warm glow takes, nor
+    /// what a `dim` goes down from. Both go from the person's.
+    #[test]
+    fn a_moves_own_colour_is_not_kept_for_what_comes_next() {
+        let glow = |id: &str, by: &str, what: &str, pixel: [u8; 3]| {
+            let mut request = req(id, by, "talk", "light", what);
+            request.drawn = Some(Drawn::Light(DrawnLight {
+                step_ms: 100,
+                frames: vec![vec![pixel]; 20],
+            }));
+            request
+        };
+        // A delight's yellow, and a show named warm that draws none.
+        for first in ["yellow", "warm"] {
+            let mut turns = Turns::new();
+            turns.person_light(pai_msgs::Light::new(true, "green", 4).unwrap());
+            let mut asked = |request: &ActRequest, at_us| match turns.request(
+                request,
+                &open(),
+                &unjudged,
+                at_us,
+            ) {
+                Taken::Given(Ask::Light { light, .. }) => light,
+                other => panic!("{other:?}"),
+            };
+            asked(&glow("d1", "m1", first, [255, 204, 0]), 0);
+            let next = asked(&glow("a1", "m2", "warm", [255, 140, 0]), 500_000);
+            assert_eq!(next["colour"], json!("green"), "after {first}");
+            let dimmed = asked(&req("l1", "m3", "talk", "light", "dim"), 1_000_000);
+            assert_eq!(dimmed["colour"], json!("green"), "after {first}");
+            assert_eq!(dimmed["level"], json!(4 - DIM_BY), "after {first}");
+        }
+    }
+
+    /// A light the person sets after one the mind asked is the light there now, while the mind's still holds: a thought
+    /// act's warm glow and a `dim` go from their blue, not from the yellow the lamp's words asked before (Finn 1 Jan,
+    /// #13320). The same light said again changes nothing.
+    #[test]
+    fn the_persons_newer_light_wins_over_one_the_mind_asked_before() {
+        let glow = |id: &str| {
+            let mut request = req(id, "m1", "thought", "light", "warm");
+            request.drawn = Some(Drawn::Light(DrawnLight {
+                step_ms: 100,
+                frames: vec![vec![[255, 140, 0]]; 20],
+            }));
+            request
+        };
+        let asked = |turns: &mut Turns, request: &ActRequest, at_us| match turns.request(
+            request,
+            &open(),
+            &unjudged,
+            at_us,
+        ) {
+            Taken::Given(Ask::Light { light, .. }) => light,
+            other => panic!("{other:?}"),
+        };
+        let mut turns = Turns::new();
+        turns.person_light(pai_msgs::Light::new(true, "yellow", 5).unwrap());
+        asked(&mut turns, &req("y1", "l", "talk", "light", "yellow"), 0);
+        // Said again, the same light leaves the mind's in place.
+        turns.person_light(pai_msgs::Light::new(true, "yellow", 5).unwrap());
+        assert_eq!(asked(&mut turns, &glow("g0"), 1)["colour"], json!("yellow"));
+        turns.person_light(pai_msgs::Light::new(true, "blue", 5).unwrap());
+        assert_eq!(asked(&mut turns, &glow("g1"), 2)["colour"], json!("blue"));
+        let dimmed = asked(&mut turns, &req("d1", "m2", "thought", "light", "dim"), 3);
+        assert_eq!(dimmed["colour"], json!("blue"));
     }
 
     /// The mood's light is no light of the mind's to go down or up from.

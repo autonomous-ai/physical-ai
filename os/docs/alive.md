@@ -496,8 +496,8 @@ software mute with the reason `sleep`: microphones off (First, #711).
   somebody in front of it ([body.md](body.md), "Asleep"). The sleeping pose
   here is the head's only, 0.023 rad, too small to see; the fold is what a
   person sees. Woken by a tap, the body stands up at once.
-- When the voice opens again (a tap on the head, a short press of the
-  button, the app's `mic.set` or a replug, #9036), it wakes.
+- When the voice opens again (its name, a hand kept on the head for a second, a short press of the
+  button or the app's `mic.set`, #9036), it wakes.
 - A hold the voice did not take as sleep (the voice open, or muted for a
   person's privacy) is not a sleep here either.
 - When the voice has said nothing for three seconds, the head acts as above.

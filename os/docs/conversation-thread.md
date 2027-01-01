@@ -236,11 +236,11 @@ unseen and two minutes with no exchange; until then what is said is
 still the known person's). The counted person decides whose session it
 is: for up to those 10 s a newcomer is answered in the session of the one
 before, but what they say is theirs, so it is not told to the one before
-([memory.md](memory.md#a-session-for-each-person-764-follow-up)). Each keeps their own last twelve, four
+([memory.md](memory-software-v2.md#a-session-for-each-person-764-follow-up)). Each keeps their own last twelve, four
 threads at most with the room's (48 exchanges), the oldest going first past
 that. A session is told only the exchanges of the person it was opened for,
 and the worker opens a new session between turns when that person changes
-([memory.md](memory.md#a-session-for-each-person-764-follow-up)), so past
+([memory.md](memory-software-v2.md#a-session-for-each-person-764-follow-up)), so past
 those 10 s one person's conversation never reaches another's session, and someone who
 comes back within ten minutes is told theirs again. The first session is
 for whom the eyes name as the voice starts, read before it opens: opened
@@ -667,7 +667,7 @@ does not erase that talk when it comes back, and is told it:
   bus's `eyes/who` and the waits on `eyes/known`, #10152) as the Live worker counts it. With a
   memory scope bound at admission (always, since 11 Dec), the turn's recall, history, kept things
   and answer are that request's scope alone, not the person opened for
-  ([memory.md](memory.md#second-route-context-scope), #1675).
+  ([memory.md](memory-software-v2.md#second-route-context-scope), #1675).
 
 Shown by `a_thread_another_route_wrote_while_this_one_was_away_is_told_again`
 and `an_exchange_on_the_second_route_comes_back_to_the_live_route_as_the_same_persons`.
