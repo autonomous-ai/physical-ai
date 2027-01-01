@@ -24146,6 +24146,78 @@ async fn stop_that_stands_as_a_stop_and_the_talk_stops_the_only_work() {
     assert_eq!(quiet, [("h-2".to_owned(), "stop".to_owned())]);
 }
 
+/// "Hey Lamp, stop that." whose settled stop comes before its words are in the mind's senses: a stop alone, said so once, and nothing is
+/// handed to the talk, not when the words come after it either (`aloud::points_at_a_thing`, #13440).
+#[tokio::test]
+async fn stop_that_settled_before_its_words_is_a_stop_alone() {
+    use pai_msgs::{CallVerdict, HearingLine};
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let model = Scripted::new(vec![
+        Turn::says(&[]).calling(STOP_TASK, json!({"task": 7})),
+        Turn::says(&["Stopped."]),
+    ]);
+    let (kept, handed) = (Arc::new(Kept::default()), Handed::answering(Ok(())));
+    let mind = Mind::with_tasks(
+        model.clone(),
+        Arc::new(bus_door::BusSenses::new(bus.clone())),
+        kept.clone(),
+        Stage::none(),
+        handed.clone(),
+    );
+    let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let serving = {
+        let (bus, stop) = (bus.clone(), Arc::clone(&stop));
+        let handle = tokio::runtime::Handle::current();
+        std::thread::spawn(move || aloud::serve(&bus, mind, handle, &stop))
+    };
+    let mut voice = bus
+        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
+        .unwrap();
+    let mut call = bus
+        .publisher_declared(CallVerdict::TOPIC, &CallVerdict::declaration(), "call")
+        .unwrap();
+    // Another line's words are in, so the senses may wait for these: they are owed, and come late.
+    let earlier = json!({"line": "h-1", "final": true, "called": {"open": false},
+        "start_us": 1_000_000, "words": "hello there"});
+    voice
+        .publish_json(crate::clock::now_us(), &earlier)
+        .unwrap();
+    let mut judge = crate::call::Call::new();
+    judge.acting(2_000_000);
+    judge.turn("h-3", pai_msgs::TurnState::Speaking, 2_000_000);
+    let over = pai_msgs::StopOver {
+        words: false,
+        r#move: true,
+    };
+    let kind = Some(pai_msgs::CallKind::Stop);
+    judge.stop_heard(kind, over, 2_400_000, 2_400_000);
+    judge.turn("h-3", pai_msgs::TurnState::Ended, 3_000_000);
+    let heard = json!({"line": "h-3", "final": true, "called": {"open": false},
+        "start_us": 2_000_000, "words": "Hey Lamp, stop that."});
+    judge.words(&serde_json::from_value(heard.clone()).unwrap(), 3_000_000);
+    let settled = judge.take(3_000_000).into_iter().find(|told| told.settled);
+    let settled = json!(settled.expect("settled"));
+    let by = std::time::Instant::now() + Duration::from_secs(5);
+    while kept.all().is_empty() {
+        assert!(std::time::Instant::now() < by, "never decided");
+        call.publish_json(crate::clock::now_us(), &settled).unwrap();
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    // Its words, after the verdict: the line was a stop, and stays one.
+    voice.publish_json(crate::clock::now_us(), &heard).unwrap();
+    call.publish_json(crate::clock::now_us(), &settled).unwrap();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    stop.store(true, Ordering::SeqCst);
+    serving.join().unwrap().unwrap();
+    assert!(model.asked().is_empty(), "{:?}", model.asked());
+    assert!(handed.asks().is_empty());
+    let told: Vec<_> = (kept.all().into_iter())
+        .map(|one| (one.cause_id, one.said, one.quiet))
+        .collect();
+    assert_eq!(told, [("h-3".to_owned(), false, Some("stop".to_owned()))]);
+}
+
 /// On the bus: the settled verdict alone starts it, with the words `hearing/line` had, however the
 /// line was called; a line that wasn't said to the lamp starts nothing.
 #[tokio::test]
