@@ -1610,6 +1610,8 @@ fn what_is_said_over_the_lamps_voice_is_read_where_the_person_is_kept() {
     room.hears_of(700, false, Some(true));
     assert_eq!(room.over().words.as_deref(), Some("words"), "of both");
 
+    // The lamp sounds for 0.3 s more, and all that is its own.
+    room.hears_of(300, false, Some(true));
     room.hears(2_000, false);
     room.hears(1_000, true);
     room.hears_of(700, false, Some(true));
