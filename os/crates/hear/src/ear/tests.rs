@@ -2137,6 +2137,73 @@ fn whose_voice_an_earlier_line_is_goes_with_the_next_one() {
     );
 }
 
+/// Behind an answer whoever speaks is held against the voice of the line that was answered, also once the voice has said all of it. How
+/// likely it is the same one goes with their line, 0 too. Before any answer, and behind a mute, there is nobody to hold it against.
+#[test]
+fn whether_it_is_whoever_was_answered_goes_with_the_next_line() {
+    let mut room = Room::new("as-answered");
+    let bus = Bus::new(&room.root).unwrap();
+    let _judge = bus.subscribe(HearingLine::TOPIC, "call").unwrap();
+    let caller = Caller {
+        pid: 1,
+        uid: 0,
+        unit: Some("pai-hear.service".into()),
+    };
+    let allowed = &[Writer::new("pai-hear.service", "root")];
+    let (service, of) = (WhoseVoice::SERVICE, WhoseVoice::TYPE);
+    let knows = Server::bind_private_for_test(&bus, service, of, "test", allowed, caller);
+    let mut knows = knows.unwrap();
+    let (asks, asked) = std::sync::mpsc::channel();
+    thread::spawn(move || {
+        while let Ok(request) = knows.recv(Duration::from_millis(20)) {
+            let Some(request) = request else { continue };
+            let against = request.body["against"].as_str().map(str::to_owned);
+            let answer = match against {
+                Some(_) => serde_json::json!({"same": 0}),
+                None => serde_json::json!({}),
+            };
+            knows.reply(request, Ok(answer)).unwrap();
+            if asks.send(against).is_err() {
+                return;
+            }
+        }
+    });
+    let mut now = bus
+        .publisher_declared(VoiceNow::TOPIC, &VoiceNow::declaration(), "speak")
+        .unwrap();
+    room.clock = Some(monotonic_us());
+    room.senses(true);
+    let says = |room: &mut Room| {
+        room.hears(2_000, true);
+        let against = asked.recv_timeout(Duration::from_secs(5)).unwrap();
+        thread::sleep(Duration::from_millis(200));
+        room.hears(2_000, false);
+        let line = room.over();
+        (line.line, against, line.sound.unwrap().as_answered)
+    };
+    let (called, against, same) = says(&mut room);
+    assert_eq!((against, same), (None, None), "nobody was answered yet");
+    for answers in [Some(called.clone()), None] {
+        let said = VoiceNow {
+            owed: false,
+            silent: false,
+            heard: None,
+            at_us: monotonic_us(),
+            answers,
+        };
+        now.publish_json(monotonic_us(), &said).unwrap();
+        thread::sleep(Duration::from_millis(100));
+        room.hears(100, false);
+    }
+    let (_, against, same) = says(&mut room);
+    assert_eq!((against, same), (Some(called), Some(0)));
+    room.senses(false);
+    thread::sleep(Duration::from_millis(100));
+    room.senses(true);
+    let (_, against, same) = says(&mut room);
+    assert_eq!((against, same), (None, None), "a mute lets go of it");
+}
+
 /// Up to where it has listened: whoever heard a word in the same sound knows by it whether a line has that word, or
 /// nobody spoke. It reaches the end of all the sound on a mute, and when no more comes.
 #[test]
