@@ -196,7 +196,10 @@ impl Faces {
         }
         if turned {
             (self.turned_us, self.turn_asked) = (Some(now_us), false);
+            // Only who has just turned: whoever looks at it already is faced too, and a newcomer's look is none of theirs (Reviewer 4 on #13392, 1 January).
             self.who_turned = turned_to_it(&view.world);
+            let looking = &self.looking;
+            (self.who_turned).retain(|(visit, _)| !looking.iter().any(|(of, _)| of == visit));
         }
         // Whom the eyes can't tell of for a moment hasn't turned away.
         if people().all(|one| one["turned"] == "away") {
