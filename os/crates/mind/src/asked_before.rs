@@ -516,6 +516,18 @@ impl Mind {
         (remarks, together)
     }
 
+    /// What its own words for `here` are held against: the remarks they left open.
+    pub(crate) async fn left_before(
+        &self,
+        own: &[Own],
+        here: &Sayer,
+        lately: &str,
+        world: Option<&Value>,
+    ) -> Option<Before> {
+        let (remarks, together) = self.remarks().await;
+        before(own, &remarks, here, lately, world, together)
+    }
+
     /// The wish is known before the words are. Only a clear yes makes it a
     /// warning, including when this is the lamp's first remark in the room.
     pub(crate) async fn may_be_hurt(

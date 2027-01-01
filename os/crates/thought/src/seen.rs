@@ -26,6 +26,8 @@ const FILE: &str = "seen.jsonl";
 /// Beside it, memory's mark of the last forget this day has been let go for (`memory/pages`'
 /// `forgot`, contract 0.115).
 const FORGOT: &str = "forgot";
+/// And what the thinking waits for ([`crate::waits`]): the words of its hours may be about people, so it goes with every forget too.
+const WAITS: &str = "waits.json";
 
 /// What the lamp's newest step said it felt, as a description keeps it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -252,6 +254,26 @@ impl SeenDay {
         self.day.iter()
     }
 
+    /// What the thinking waited for when it was last written down, if nothing was forgotten since and it is of this day.
+    pub fn waited_for(&self, now_ms: u64) -> Option<serde_json::Value> {
+        let kept = fs::read(self.path.with_file_name(WAITS)).ok()?;
+        let kept: serde_json::Value = serde_json::from_slice(&kept).ok()?;
+        let of_today = now_ms.saturating_sub(kept["at_ms"].as_u64()?) < KEEPS_MS;
+        of_today.then_some(kept)
+    }
+
+    /// Writes it down for a new start of the program; nothing takes it away.
+    pub fn waits_for(&self, waits: Option<&serde_json::Value>) -> io::Result<()> {
+        let path = self.path.with_file_name(WAITS);
+        match waits {
+            Some(waits) => write_whole(&path, waits.to_string().as_bytes()),
+            None => match fs::remove_file(path) {
+                Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+                _ => Ok(()),
+            },
+        }
+    }
+
     /// Only a continuous change is safe to apply selectively. Rewrite the
     /// descriptions before their mark. A failed rewrite must not leave the
     /// previous file usable as the new day.
@@ -262,6 +284,7 @@ impl SeenDay {
         if self.missed(&change.before) {
             self.forget()?;
         } else {
+            self.waits_for(None)?;
             self.written = None;
             self.day.retain(|seen| !change.matches(&seen.text));
             self.bytes = self.day.iter().map(|s| s.text.len()).sum();
@@ -272,6 +295,7 @@ impl SeenDay {
 
     /// Something was forgotten: every description goes, from the disk too, at once.
     pub fn forget(&mut self) -> io::Result<()> {
+        self.waits_for(None)?;
         self.day.clear();
         self.written = None;
         self.bytes = 0;
@@ -593,6 +617,34 @@ mod tests {
         assert!(SeenDay::open(dir.path(), NOON + 2).unwrap().missed("180"));
         let mode = fs::metadata(dir.path().join(FORGOT)).unwrap().permissions();
         assert_eq!(mode.mode() & 0o777, 0o600);
+    }
+
+    /// What it waits for lies beside the day over a new start, and goes with every forget, with one thing forgotten as well.
+    #[test]
+    fn what_it_waits_for_goes_with_a_forget() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut day = SeenDay::open(dir.path(), NOON).unwrap();
+        let waits =
+            serde_json::json!({"at_ms": NOON, "hours": [[NOON, 900, "whether they are back"]]});
+        let file = dir.path().join(WAITS);
+        for scoped in [false, true] {
+            day.waits_for(Some(&waits)).unwrap();
+            let again = SeenDay::open(dir.path(), NOON).unwrap();
+            assert_eq!(again.waited_for(NOON + MINUTE), Some(waits.clone()));
+            assert_eq!(again.waited_for(NOON + KEEPS_MS), None);
+            match scoped {
+                true => day
+                    .forget_about(&pai_msgs::thought_forget::ForgetChange {
+                        before: "a".into(),
+                        after: "b".into(),
+                        about: vec![vec!["red".into(), "mug".into()]],
+                    })
+                    .unwrap(),
+                false => day.forget().unwrap(),
+            }
+            assert!(!file.exists() && day.waited_for(NOON).is_none(), "{scoped}");
+        }
+        day.waits_for(None).unwrap();
     }
 
     /// A forget leaves nothing, in memory or on the disk, and the day goes on after it.

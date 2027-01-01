@@ -274,7 +274,9 @@ impl Mind {
     /// The model that thinks before it answers ([`crate::route::thinking_first`]), for a question nobody waits for. With
     /// none, no line is asked what it lets the lamp off.
     pub fn thinks_first_with(&self, model: Arc<dyn Model>) {
-        let _ = self.thinks_first.set(model);
+        let _ = self
+            .thinks_first
+            .set(Arc::new(crate::turn_door::Door(model)));
     }
 
     /// Asks beside its answer what `line` lets the lamp off of `wishes` and of what is in `doubt`; none where there is neither, for

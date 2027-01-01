@@ -923,6 +923,11 @@ pub struct HearingTurn {
     /// its sound (contract 0.531).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub began_after: bool,
+    /// It began while the lamp was audible, and so far nothing in it is as sure to be a person as what opens a line in the
+    /// quiet: it may be what is left of the lamp's own voice (contract 0.616). Of an ended line as it was at its end. Whoever
+    /// speaks up in it takes it away again.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub faint: bool,
 }
 
 impl HearingTurn {
@@ -1439,9 +1444,16 @@ pub struct HearingLine {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub language: Option<String>,
     /// What the other of the two had of the same sound, for whoever judges the line: it can have the lamp's name where `words`
-    /// doesn't. A person said it, so whatever clears `words` clears it, and no memory and no list has it.
+    /// doesn't. A person said it, so whatever clears `words` clears it. No memory and no record has it. `world/state`'s
+    /// `happened` has it beside the words, as long as those (contract 0.589).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub other_reading: Option<OtherReading>,
+    /// With `again: none` alone: what the first reader had written of the same sound, in which the better one found no word (contract
+    /// 0.577). One of the two is wrong, and nobody knows which: some are made of a noise, and some are fifty words of somebody who
+    /// spoke for 20 s. They don't count as the line's words, so nobody is answered by them. A person may have said them: whatever
+    /// clears `words` clears them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_words: Option<String>,
 }
 
 /// The reading of a line in the other of two languages ([`HearingLine::other_reading`]).
@@ -1462,7 +1474,7 @@ pub enum ReadAgain {
     Coming,
     /// These are the second reading's words, and they count.
     Better,
-    /// It was read whole and has no words: the first reader made them of a sound.
+    /// It was read whole, and that reader found no word in it. What the first one had, if anything, is in [`HearingLine::first_words`].
     None,
     /// The second reading failed: the first words are all there is.
     NotRead,
@@ -1677,6 +1689,13 @@ impl HearingLine {
                 || other.words.len() > Self::WORDS_MOST)
         {
             return invalid("other_reading is some words in the other of two languages".into());
+        }
+        if let Some(first) = &self.first_words
+            && (self.again != Some(ReadAgain::None)
+                || first.trim().is_empty()
+                || first.len() > Self::WORDS_MOST)
+        {
+            return invalid("first_words are some, of a line read again in vain".into());
         }
         let fits = match self.again {
             None => true,
@@ -1924,8 +1943,8 @@ pub struct CallVerdict {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub name_confirmed: bool,
     /// While it is still being said, its words so far sound as if they were for the lamp (contract 0.399). A sign for the
-    /// light alone, which shows it until the line is settled, or said again without it, as the judge has it for somebody else.
-    /// It calls nothing: `called.open` is false, and nobody acts on it.
+    /// light, which shows it until the line is settled, or said again without it, as the judge has it for somebody else; and for
+    /// `pai-hear`, which begins the line's better reading by it, at their pause. It calls nothing: `called.open` is false, and nobody else goes by it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub seems_for_it: bool,
     /// Not settled: a sleeping lamp's name has been *read* in this line, written as a call, and more than a stop or a "wait" was said behind it
@@ -2562,6 +2581,9 @@ pub struct MindDecision {
     /// isn't known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub taken_up: Option<bool>,
+    /// The skills whose wish ([`crate::MindState::waits`]) its words have told them of, so that it isn't said once more (contract 0.612). Only of what was said.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tells: Vec<String>,
 }
 
 /// How an answer that was said ended ([`MindDecision::over`]).
@@ -2587,10 +2609,15 @@ impl MindDecision {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
     }
 
-    /// Whether the talk's model answered: a line got words or acts, which only the model gives. A
-    /// moment's words may be plain ones, said without it.
+    /// Whether the talk's model answered: a line got words or acts, and a model is named that took it. The lamp's own
+    /// sentence in place of an answer that never began names none. A moment's words may be plain ones, said without it.
     pub fn model_answered(&self) -> bool {
-        self.cause == MindCause::Line && (self.said || !self.acts.is_empty())
+        self.cause == MindCause::Line && self.answered() && !self.models.is_empty()
+    }
+
+    /// Whether whoever said it got words or acts, by whichever way: a "sorry" of the lamp's own is an answer to them, too.
+    pub fn answered(&self) -> bool {
+        self.said || !self.acts.is_empty()
     }
 
     pub fn check(&self) -> Result<(), Invalid> {
@@ -2615,6 +2642,12 @@ impl MindDecision {
                 return invalid("a decision that said something did not stay quiet".into());
             }
             check_code("quiet", quiet)?;
+        }
+        for skill in &self.tells {
+            crate::check_skill(skill)?;
+        }
+        if !self.tells.is_empty() && !self.said {
+            return invalid("a decision that said nothing told of no wish".into());
         }
         if self.over.is_some() && !(self.said && self.cause == MindCause::Line) {
             return invalid("only an answer that was said is told as over".into());

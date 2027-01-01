@@ -128,6 +128,8 @@ fn main() -> ExitCode {
     }
     // A line of its log never holds it up (`pai_ipc::log_relay`).
     let _log = pai_ipc::log_relay::guard();
+    // Where a panic happened, never its message, for the crash report.
+    pai_ipc::stop_note::on_panic();
     let args = match args(std::env::args().skip(1)) {
         Ok(args) => args,
         Err(why) => {
@@ -145,6 +147,7 @@ fn main() -> ExitCode {
 }
 
 fn run(args: Args) -> Result<(), String> {
+    pai_mind::robot::installed("pai-mind");
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -175,6 +178,11 @@ fn run(args: Args) -> Result<(), String> {
         }
         _ => None,
     };
+    // Its thinking, for what an answer waits for and that wants to be thought about.
+    let thinks = (chat.as_ref())
+        .and_then(|chat| chat.as_ref().ok())
+        .filter(|_| args.talk_judges)
+        .and_then(|chat| chat.clone().alone().thinking());
     let mut warmed = None;
     let model: Arc<dyn Model> = match chat {
         Some(Ok(chat)) => {
@@ -210,6 +218,15 @@ fn run(args: Args) -> Result<(), String> {
         pai_mind::clock::run_on(reading, boot).map_err(|error| format!("clock: {error}"))?;
         eprintln!("pai-mind: on the clock in {} (boot {boot})", file.display());
     }
+    // Who the lamp is, by the world (contract 0.593).
+    let me = {
+        let log = |line: &str| eprintln!("pai-mind: {line}");
+        pai_ipc::world_parts::Me::beside(&bus, "mind_me", pai_mind::bus_door::SOURCE, &[], log)
+            .map_err(|error| eprintln!("pai-mind: who it is, by the world: {error}"))
+    };
+    // Memory's pages and the skills by the world (contract 0.609).
+    let parts = pai_mind::parts_had::Parts::begin(&bus, |line| eprintln!("pai-mind: {line}"))
+        .map_err(|error| eprintln!("pai-mind: the parts of the world: {error}"));
     let before = pai_mind::bus_door::talk_before(&bus);
     let harm_lines =
         pai_mind::aloud::harm_lines(&bus).map_err(|error| format!("hearing/line: {error}"))?;
@@ -240,7 +257,11 @@ fn run(args: Args) -> Result<(), String> {
     let tasks = pai_mind::tasks::ActTasks::new(asks.clone(), Arc::clone(&outcomes));
     let mind = Mind::with_tasks(
         model,
-        Arc::new(BusSenses::reading(bus.clone(), asks.clone())),
+        Arc::new(
+            BusSenses::reading(bus.clone(), asks.clone())
+                .with_me(me.ok())
+                .with_parts(parts.ok()),
+        ),
         decisions,
         Arc::new(BusActors::with_outcomes(asks.clone(), outcomes).with_skills(args.skills.clone())),
         Arc::new(tasks),
@@ -277,7 +298,10 @@ fn run(args: Args) -> Result<(), String> {
     let asking = match stream {
         Ok(model) => {
             let model: Arc<dyn Model> = Arc::new(model.at_temperature(0.0));
-            mind.at_once_with(Arc::clone(&model));
+            mind.at_once_with(at_once(talks.as_ref(), &model));
+            if let Some(thinks) = thinks {
+                mind.thinks_of_a_rest_with(Arc::new(thinks));
+            }
             Some(Asking {
                 model,
                 talks,
@@ -410,12 +434,13 @@ fn run(args: Args) -> Result<(), String> {
             .map_err(|error| format!("typed line thread: {error}"))?;
     }
     let hear = {
-        let (mind, handle, bus) = (mind.clone(), runtime.handle().clone(), bus.clone());
+        let (mind, handle) = (mind.clone(), runtime.handle().clone());
         std::thread::Builder::new()
             .name("mind-hear".into())
             .spawn(move || {
                 let stop = AtomicBool::new(false);
-                pai_mind::aloud::serve(&bus, mind, handle, &stop)
+                pai_mind::aloud::serve(mind, handle, &stop);
+                Ok(())
             })
             .map_err(|error| format!("call/verdict thread: {error}"))?
     };
@@ -456,6 +481,12 @@ async fn chat_door(listen: SocketAddr, mind: Arc<Mind>, login_callers: bool) {
     if let Err(error) = ended {
         eprintln!("pai-mind: no chat door on {listen}: {error}; mind/hear on the bus goes on");
     }
+}
+
+/// Who answers a question that somebody's answer waits for: the talk's model, where whom a line was said to is asked of that.
+/// The stream's own has its thoughts and their pictures before it in the same queue (the test lamp, 30 Dec: up to 37 s).
+fn at_once(talks: Option<&Arc<dyn Model>>, own: &Arc<dyn Model>) -> Arc<dyn Model> {
+    Arc::clone(talks.unwrap_or(own))
 }
 
 /// The stream's own model, thinking a little before it answers.
@@ -599,6 +630,23 @@ async fn warm_ahead(bus: pai_bus::Bus, model: OwnFirst) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What an answer waits for isn't asked where the thinking stands in the queue.
+    #[test]
+    fn a_question_that_an_answer_waits_for_goes_where_the_answers_go() {
+        let model = |name: &str| -> Arc<dyn Model> {
+            let route = pai_mind::model::Route {
+                url: "http://127.0.0.1:9/v1/chat/completions".to_owned(),
+                model: name.to_owned(),
+                extra: serde_json::Map::new(),
+                deepseek: false,
+            };
+            Arc::new(ChatModel::new(route, "k").unwrap())
+        };
+        let (talks, own) = (model("talk"), model("stream"));
+        assert!(Arc::ptr_eq(&at_once(Some(&talks), &own), &talks));
+        assert!(Arc::ptr_eq(&at_once(None, &own), &own));
+    }
 
     #[test]
     fn the_connection_warms_as_someone_comes_or_a_talk_is_open() {

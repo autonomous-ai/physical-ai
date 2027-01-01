@@ -1,0 +1,55 @@
+{
+  "model": "lamp-stream",
+  "turns": [
+    {
+      "first": "to do something once, as soon as something else happens",
+      "when": "red book",
+      "again": true,
+      "first_ms": 500,
+      "every_ms": 5,
+      "say": "1: a book, a red one lies on the desk: yes"
+    },
+    {
+      "first": "to do something once, as soon as something else happens",
+      "again": true,
+      "first_ms": 500,
+      "every_ms": 5,
+      "say": "1: a book, none is seen: not yet"
+    },
+    {
+      "first": "the one you last wrote down, and the one you see now",
+      "when": "was taken 1 min ago",
+      "again": true,
+      "first_ms": 500,
+      "every_ms": 5,
+      "say": "changed: yes\nthing: new, a red book lies on the desk\nwho: no\nseen: A desk with a mug, and a red book beside it."
+    },
+    {
+      "first": "the one you last wrote down, and the one you see now",
+      "again": true,
+      "first_ms": 500,
+      "every_ms": 5,
+      "say": "changed: no\nthing:\nwho:\nseen:"
+    },
+    {
+      "first": "this picture is what you see now",
+      "again": true,
+      "first_ms": 500,
+      "every_ms": 5,
+      "say": "seen: A desk with a mug on it."
+    },
+    {
+      "when": "red book",
+      "again": true,
+      "first_ms": 800,
+      "every_ms": 5,
+      "say": "seeing: a red book on the desk, beside the mug\nlistening: nothing\nthe people: them\nthe mood: calm\nawareness: a book has come to the desk\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing"
+    },
+    {
+      "again": true,
+      "first_ms": 800,
+      "every_ms": 5,
+      "say": "seeing: a mug on the desk\nlistening: nothing\nthe people: them\nthe mood: calm\nawareness: a quiet desk\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing"
+    }
+  ]
+}

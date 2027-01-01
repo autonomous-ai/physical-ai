@@ -22,7 +22,7 @@ The [fixture](../tools/virtual-lamp/robot/voice-ears/robot.toml) declares voice 
 Its [ROBOT.md](../tools/virtual-lamp/robot/voice-ears/ROBOT.md) describes those parts.
 The test stages empty markers from the installed robot reader and uses
 `systemd-analyze condition` on the hardware triggers of every product unit that has one.
-Hear, sound, speak, stop, same-voice, name, Phonon and ears must be selected, and nothing of the eyes, the body, the light, the air, the expression or the controls. The container supervises processes
+Hear, sound, speak, stop, same-voice, name, Phonon and ears must be selected, and nothing of the eyes, the body, the air, the expression, the controls or the waking light. `pai-light` has no such trigger yet: it starts on a robot without a light too, and reports that its ring is not drawn. The container supervises processes
 directly, without running systemd or installing a product release.
 
 The health service starts with all eight hardware candidates. Before any

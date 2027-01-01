@@ -31,6 +31,7 @@ It can't tell "stop" from "wait": one score covers all three, so `word` is left 
 | `body/posture` | kept | `pai-posture` |
 | `mic2/over_voice` | – | `pai-sound` |
 | `skills/events` | – | `pai-skills` |
+| `speaker/played` | – | `pai-sound` |
 | `voice/line` | – | `pai-speak` |
 | `voice/saying` | event | `pai-speak` |
 | `voice/state` | – | `pai-speak` |
@@ -53,7 +54,7 @@ No fixed bus service or action called.
 
 - Start in [`os/crates/stop/src/main.rs`](../../../os/crates/stop/src/main.rs).
 - **On a lamp:** `os/deploy/product/pai-stop.service`
-- **Tests:** beside the code and in `os/crates/stop/tests/count.rs`, `os/crates/stop/tests/program.rs`
+- **Tests:** beside the code and in `os/crates/stop/tests/count.rs`, `os/crates/stop/tests/full_log.rs`, `os/crates/stop/tests/program.rs`
 - From `os/` run `cargo test --locked -p pai-stop --lib`.
 - **Scenes that check a topic it writes:** `act-turns`, `split-stop`
 

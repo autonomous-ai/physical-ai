@@ -31,8 +31,8 @@ solve it")
 ## Phase 0: the rules
 
 The rules are as phase 0 has them on #6543, with the first builder's
-seventh line. The lead approved all seven, adding to the seventh that the
-lamp also says once when the opt-in is turned off.
+seventh line. The lead approved all seven. The seventh is the other way
+round since 30 Dec 2026: the lamp says no line of its own.
 
 1. **The opt-in is off by default.** It is a yes on that lamp, given in
    the app or spoken at the lamp by anyone: one spoken ask turns desk
@@ -59,8 +59,7 @@ lamp also says once when the opt-in is turned off.
    (`consent.set`'s `face_expressions`, a later slice), so the app's desk
    off and on leave them as they are. The stop's answer counts face reads
    too: with only faces on it says it stopped, in its own line
-   (`seen_yes::STOPPED_FACES`, since pai-seen says back only seen
-   activity's change). `look_at_my_desk` ("start looking again") keeps
+   (`seen_yes::STOPPED_FACES`). `look_at_my_desk` ("start looking again") keeps
    anyone's spoken ask with no offer and no "turn it on in the app",
    turning a no in either file back to a yes, and says it is on already
    only when both were (`LOOKING_FACES` when only faces come back). With
@@ -147,21 +146,23 @@ lamp also says once when the opt-in is turned off.
    or not. The voice's start leaves a kept no in place too
    ([onboarding.md](onboarding.md), "Room sounds"). The reset still removes
    the file, the no too, so the next setup starts at the default.
-2. **No red dot.** The ring's camera mark is removed (the product owner, 23 Dec: "yes remove it!", #12464). A frame goes out only behind the gate below: the privacy slide open and capture not muted (the voice's privacy lease), the opt-in said back, someone at the desk, and the lamp awake.
+2. **No red dot.** The ring's camera mark is removed (the product owner, 23 Dec: "yes remove it!", #12464). A frame goes out only behind the gate below: the privacy slide open and capture not muted (the voice's privacy lease), the opt-in, someone at the desk, and the lamp awake.
 3. **No frames** while the privacy slide is on, nobody is at the desk, or
    the lamp is asleep. Phase 0 also closed on a stranger in view; the
    owner removed that check on #6543 (17 Nov: "just remove it completely,
    no stranger check needed"), so anyone at the desk is seen once the
    owner opted in ([No stranger check](#no-stranger-check)).
 4. **Nothing is kept.** A frame is sent, labelled and dropped, on both
-   ends.
+   ends. That is `pai-seen`'s own frames: `pai-thought`, under the same
+   yes, may keep the picture of a moment for good ([memory.md](memory.md),
+   "Moments kept for good").
 5. **Forget everything turns the opt-in off.**
 6. **Voice never leaves the lamp for this.**
-7. **The opt-in is said back once when it's turned on:** "I'll look now
-   and then to see if you're eating, drinking or slouching. I keep none of
-   the pictures." (the first builder's wording). With posture on, a line
-   that names posture too (below, awaiting the PM's wording). **And once
-   when it's turned off** (the lead's addition).
+7. **The lamp says no line of its own about it**, neither when it's turned
+   on nor when it's turned off (the product owner on #13196, 30 Dec 2026;
+   until then `pai-seen` said one each way). Who turns it on or off aloud
+   gets the talk's own answer; who does it in the app sees it there. A
+   question about it is the talk's to answer, truly.
 
 ## What phase 1 and 1b do
 
@@ -174,7 +175,6 @@ lamp also says once when the opt-in is turned off.
   | Rule | Read from | Closed when |
   |---|---|---|
   | The opt-in | `consent/state`'s `seen_activity`, from `pai-setup-settings.service` alone (below) | no good message (none yet, the last run out, or one that can't be read), no kept yes, or a forget came after it |
-  | The opt-in said back | the said-back record (below) | the on line for the kept yes has not begun (`not_said_yet`), so no frame goes before the lamp said it would look; the default's yes under `PAI_NOTICING_BY_DEFAULT` needs no line (#7767) |
   | The privacy is open | `gate/senses` (`GateSenses`), from `pai-gate.service` alone | it says shut, is invalid, or is older than 1.5 s (`GateSenses::LASTS`). The camera looks exactly while the microphone may listen ([eyes.md](eyes.md#when-the-camera-is-open)) |
   | Someone is at the desk | `room/presence` (`someone`) and `humans/faces/tracked` | nobody, no face in view, or either value stale |
   | Awake | `expression/state` (`says_asleep()`, valid and enabled) | asleep, falling asleep, disabled or stale |
@@ -247,100 +247,18 @@ lamp also says once when the opt-in is turned off.
     missing, unreadable, over 4096 bytes, not JSON or anything else is no,
     the default aside). It carries who kept it (`by`), when
     (`at_unix_s`) and whether there is a file at all (`gone`), which the
-    line said back and the forget's latch need.
+    forget's latch needs.
   - **Asked at every step** (100 ms): a no closes the gate within a second
     of the voice saying it. No good message (none heard yet, the last run
-    out, or one that can't be read) closes the gate too, but says nothing
-    back: the line said back waits on the last opt-in known, and on a
-    start on the first message, so a voice restarting is no person's off.
+    out, or one that can't be read) closes the gate too, and the next good one
+    opens it again.
   - `--opt-in-folder`, which units from before pass, is taken and ignored,
     said once.
-- **The opt-in said back, once each way** (`said_back.rs`, phase 0's
-  seventh line with the lead's addition, 1b). On a spoken yes, `pai-seen` waits
-  while `voice/now` names a line owed or being answered. Only its own disclosure
-  permits the camera to start, even after a cut, a lost voice or a restart.
-  A spoken stop still closes the gate immediately. When the opt-in turns on, and
-  again when it turns off, the lamp says one line, word for word. It is asked of `pai-act`, as every line of a part's is
-  (`from: part`, `part:seen`, [act.md](act.md), contract 0.325; `said_back::ActSays`), may wait two minutes, and is
-  asked on a thread of its own so the gate and the frames never wait. That it has begun comes on `act/progress`, and how
-  it ended otherwise on `act/progress`. `--say-socket`, which units from before pass, is taken and ignored, said once.
-  The lines:
-
-  > On: I'll look now and then to see if you're eating, drinking or
-  > slouching. I keep none of the pictures.
-  >
-  > Off: Okay, I've stopped looking at the desk.
-  >
-  > On, with posture (`PAI_SEEN_POSTURE` on): I'll look now and then to
-  > see if you're eating, drinking or slouching, and now and then how
-  > you're sitting, so I can remind you to sit back. I keep none of the
-  > pictures.
-
-  > On, with `PAI_SEEN_MORE_DOINGS` on: I'll look now and then to see if
-  > you're eating, drinking, taking a break or slouching, if you yawn or
-  > stretch, what you're working on at the desk, and if you're
-  > celebrating. I keep none of the pictures.
-  >
-  > On, with both: "I'll glance over now and then, to see if you eat, drink, take a break, yawn,
-  > stretch or celebrate, how you sit, and what you're working on. I don't keep the pictures."
-
-  The posture line is **awaiting the PM's wording**: the proposed clause
-  is "…and now and then how you're sitting, so I can remind you to sit
-  back." It is one constant, `said_back::POSTURE_ON_LINE`. The more
-  doings' line (`said_back::MORE_ON_LINE`) names
-  everything the lamp then reads, the first builder's condition on #6543,
-  and awaits the PM's wording too. The one with both (`POSTURE_MORE_ON_LINE`) is the PM's (26 Dec 2026).
-
-  - Once the voice has begun a line (`{"event":"begun"}`) it counts as
-    said, and what it said is kept in `pai-seen`'s own state folder
-    (`--state-folder`, `/var/lib/pai-seen` by default), in
-    `said-back.json`: `{"said":"on","for_at_unix_s":N}` for the yes it
-    was for, with `"posture":true` when the line said named posture and
-    `"more":true` when it named tiredness, desk work and celebrating, or
-    `{"said":"off"}`. A record with no `posture` (one kept before posture)
-    is the plain line, and the same for `more`: a yes whose line did not
-    name them is owed the line that does, once. Never under `consent/`. A restart says
-    neither again. If the record can't be written, the line is still not
-    said again while the process runs. A record left over after the yes
-    was removed means nothing, because the gate reads the yes.
-  - The off line is owed only after the on line was said: the record says
-    on and the opt-in is now off. A lamp whose on line never began says no
-    off line.
-  - **A forget says the off line too.** Forget everything turns the opt-in
-    off, so the person hears that the lamp stopped looking, as when the
-    yes is taken back in the app.
-  - **No line for the default, and no second off for a spoken stop**
-    (#7767). With `PAI_NOTICING_BY_DEFAULT` on, the default's yes (no
-    file, nobody's yes, `Kept::by_default`) is owed no on line, and the
-    gate, posture's gate and the more doings take it as said: the first
-    builder's 18 Nov 18:38 ruling dropped the told line and any gating of
-    the first burst on one. A no the voice kept (a spoken stop,
-    `"by":"voice"`) is owed no off line either: the voice's own answer
-    already said it, once (19 Nov 13:55, "say so in one line"). An off from
-    the app (`"by":"app"`) still says the off line, and a person's own
-    yes still says the on line.
-  - Not begun (no say action, refused, expired): asked again 2 min later
-    (`said_back::RETRY_US`), while that line is still the one owed.
-  - **A line still queued is withdrawn when the line owed changes**, for
-    example a forget before the on line has begun, or another yes. The
-    action's cancel is sent for that ask's goal; its end still comes as
-    the result. Once its
-    answer comes, the line now owed is asked for at once. An on line
-    withdrawn before it began was never said, so no off line follows it:
-    a forget then says nothing. One that had begun before the cancel
-    reached it counts as said, and the off line follows.
-  - **No frame before the on line.** The gate stays closed
-    (`not_said_yet`) until the on line for the kept yes has begun. A lamp
-    with nobody to say it never opens the gate: this fails closed by
-    design. The product unit runs as `pai`, the user `pai-act` takes
-    `pai-seen.service` as.
-  - **No posture frame before the posture line.** With posture sending,
-    the on line owed is the posture line. A yes whose plain line was said
-    before posture was switched on is owed the posture line once, and
-    posture's gate stays closed (`not_said_yet`) until it has begun for
-    the kept yes; activity's gate opens on either line. A forget then a
-    new yes needs the posture line again, as any new yes needs its on
-    line.
+- **No line of its own.** `pai-seen` asks `pai-act` for nothing. The gate
+  waits for no line, for a yes given aloud, in the app or by default
+  alike; posture and the more doings need the opt-in and their switches,
+  no more. `--say-socket` and `--state-folder` are taken and ignored: the
+  product's unit still passes both, so that a build gone back to has them.
 - **Forget everything** (`memory/forgot`). Any forget turns the opt-in off
   in the running process at once. The voice removes the kept yes;
   `pai-seen` doesn't. Until the file is read gone, or replaced by a yes
@@ -388,9 +306,7 @@ With a camera (`--camera-image`, `camera/image` since #10152) and the account (`
 the account key; both as the product unit's `LoadCredential=` gives them,
 read by path inside the process), the frames' sink is activity's
 (`activity.rs`) instead of `Discard`. It still sits behind the gate, so a
-frame reaches it only while the gate is clear (the on line for the kept
-yes begun included: `not_said_yet` closes it). Any gate close,
-that one too, aborts a burst under way.
+frame reaches it only while the gate is clear. Any gate close aborts a burst under way.
 
 - **One burst a minute** (`activity::EVERY_US`), of **8 frames**
   (`activity::FRAMES`, the server's clip). The lamp ignores cloud requests
@@ -496,17 +412,17 @@ that one too, aborts a burst under way.
   what clears 0.3).
 - **The sitting and its timers.** A sitting begins when someone is at the
   desk with a face in view (the gate's presence line, whatever the
-  opt-in, its said-back line, the privacy or sleep say), from `room/activity`'s `sitting_s`
+  opt-in, the privacy or sleep say), from the world's `signals.desk.sitting_since_us`
   when it said one lately, else from now, but never from before the
   chair last emptied (`keep::Seat`, `keep::chair_emptied`): nobody at the
   desk for 120 s (`Why::Expired`), or a held sitting ended on another face
-  (`hold::End::OtherFace`, below). `sitting_s` is the room's, forgives a
+  (`hold::End::OtherFace`, below). That time is the room's, forgives a
   gap under two minutes and knows no face, so the next person's timers
   counted the first one's time (lamp-06c1, run 8: `break_s_ago` 2191 a
   minute after the hold carried over; the first builder's rule on #6543).
   A stand-up, a forget, and the gate opening on a new passing id without
   the hold (most often the same person looking back up) begin from
-  `sitting_s` as before. It ends at once on
+  it as before. It ends at once on
   `room/stood_up` or a forget; a stranger, a second face or a misread ends
   nothing (no stranger check). When the gate's presence line says nobody,
   it is kept, unsaid, for up to 120 s and goes on if the face is back
@@ -576,8 +492,7 @@ that one too, aborts a burst under way.
     V1's `emotional` group (laughing, crying, singing) is never said. Its
     own topic, so a skill given drinking, eating and breaks never receives
     these; off, it is not even declared. Nothing of it is timed or said
-    until a line naming it (`said_back::MORE_ON_LINE`, above) has begun for
-    the kept yes, nor while the opt-in is off: then what was seen is
+    while the opt-in is off: then what was seen is
     forgotten at once, each timer counting from the arrival again, so the
     opt-in off stops all of it (the first builder's condition on #6543).
     The four seen reactions hear it under the same yes: the owner's
@@ -592,6 +507,8 @@ that one too, aborts a burst under way.
 - **Health**: with activity on, `diagnostics` also says `sends: activity`,
   its bursts (`bursts`, `answered`, `busy`, `failed`, `aborted`),
   `frames_sent`, `frames_wiped`, `wrong_frame` and `last_failure`.
+
+**Since when they sit there and that somebody stood up come from `world/state`** (`signals.desk.sitting_since_us`, `signals.stood_up`), which has both from the eyes' `room/activity` and `room/stood_up`; `pai-seen` no longer reads those two. Where this page says `room/stood_up` it is that standing up, as the world tells it: taken once by the eyes' own time for it, and none from before `pai-seen` began. While the world says nothing a new sitting counts from now, and somebody who stands up while `pai-world` isn't running is missed: what is kept of the sitting then goes on for them within the 120 s, or lapses after them. What closes the gate it goes on reading at its source: the world holds a stay for a minute longer than `room/presence` does, and longer still while the head is turned away from their place, so as not to say goodbye too soon. A gate for pictures closes on the first word that nobody is there.
 
 The crates are the ones the other lampOS clients use, pinned as
 `pai-gemini` and `pai-voice` pin them: `tokio-tungstenite` 0.30.0,
@@ -621,7 +538,7 @@ break is a stand-up:
   that does not say `humans/doing` at once (`Sitting::takes`). Drinking and
   eating are unchanged.
 - **The break counts from their return.** `room/stood_up` already ends the
-  sitting, so its timers begin again when someone is back at the desk. That new sitting counts from `room/activity`'s `sitting_s`, and
+  sitting, so its timers begin again when someone is back at the desk. That new sitting counts from the world's `sitting_since_us`, and
   the eyes keep a sitting through a gap under two minutes, so after a short
   stand-up the arrival can still be the first one. With the switch on, a
   sitting begun after a `room/stood_up` that came at or after its arrival
@@ -670,11 +587,6 @@ can serve both.
 
 - **Behind the same rules.** Posture is the frames' sink behind the gate,
   so a frame reaches it only while the gate is open.
-- **Only once posture was said.** Posture's gate (`pose::gate`) is the
-  frames' gate, closed `not_said_yet` too until an on line naming posture
-  (`said_back::POSTURE_ON_LINE`) has begun for the kept yes (the
-  said-back record's `posture`, above). Only the plain line said, posture
-  takes no frame, while activity's bursts go on.
 - **Only the camera's own JPEG**, as activity takes: MJPG, at least
   320×240, not derived, and sent at 320×240 as activity's are (`scale.rs`,
   above: a larger frame is scaled down inside its copy). Another frame, or
@@ -816,7 +728,7 @@ alone in the seat, and a drink seen was lost.
 
 So `pai-seen` has no stranger rule anywhere, with or without a switch:
 
-- **The gate** (`gate.rs`) asks only the opt-in, its said-back line, the
+- **The gate** (`gate.rs`) asks only the opt-in, the
   privacy, someone at the desk with a face in view, and that the lamp is
   awake. A guest, a face nobody remembers, a misread of the owner and a
   second face beside them all leave it open. There is no `stranger` word
@@ -1070,7 +982,7 @@ model sees a close person (`hold.rs`):
   first holds the gate open and with each close answer then; `held sitting
   goes on (no close person in 1 answer of 2, shoulders 8% of width)`; `held
   sitting ended (no close person in 2 answers in a row)`, or `(stood_up)`,
-  `(privacy_closed)`, `(asleep)`, `(no_opt_in)`, `(not_said_yet)`,
+  `(privacy_closed)`, `(asleep)`, `(no_opt_in)`,
   `(forgot)`, `(the face lost and no close posture answer within 45 s)`,
   `(10 min since the gate was open on a face)`, `(another face in view
   than the one it was held for)`.
@@ -1253,8 +1165,9 @@ eat/yawn readings while talking), so `humans/doing_more` is not said; `PAI_SEEN_
   `/var/lib/pai-eyes`, `/run/pai-eyes-kept`)
   and pai-control's state made inaccessible.
 - **Its own state**: `/var/lib/pai-seen` (0700, its
-  `StateDirectory=`, wiped by the reset plan), for the "said once" record,
-  `said-back.json`, passed as `--state-folder` (also its default). No
+  `StateDirectory=`, wiped by the reset plan), passed as `--state-folder`.
+  Nothing is written there since the lamp says no line of its own about the
+  opt-in; a build gone back to keeps its "said once" record in it. No
   runtime folder: `/run/pai-seen` held only the eyes' visits file, gone
   ([The opt-in on the bus](#the-opt-in-on-the-bus)). **The consent folder is neither read nor written**:
   the yes comes on `consent/state`, and the unit hides the folder
@@ -1290,8 +1203,6 @@ eat/yawn readings while talking), so `humans/doing_more` is not said; `PAI_SEEN_
 | Item | What | When |
 |---|---|---|
 | Giving the yes | Built in #6912 (onboarding.md "Seen activity"): the voice's offer naming the server (only with `PAI_SEEN_VOICE_OFFER=on`, off in the product, where a yes comes from the app or anyone's one spoken ask), counted only when played whole and uncut, then a spoken yes in the very next turn wrote `seen-activity.json` (since the owner's call on #7767, c7210153642, anyone's one spoken ask writes it, with no offer before it); the key in `pai_msgs::consent::FILES` and `pai-cloud`'s `consent.set`; removal on every forget and "stop looking" (Fourteen's design on #6543; the PM's wording). Owed: the backend's written retention confirmation behind "deleted once they're checked" | before the switch goes on, with #6912's reads and that confirmation |
-| Posture's on line wording | The posture line (`said_back::POSTURE_ON_LINE`, above) is gated in code but awaits the PM's wording | before `PAI_SEEN_POSTURE` is on anywhere |
-| The more doings' on line wording | `said_back::MORE_ON_LINE` and `POSTURE_MORE_ON_LINE` (above) are gated in code but await the PM's wording | before `PAI_SEEN_MORE_DOINGS` is on anywhere |
 | Posture at 320×240 | A slump read on `humans/posture` from frames sent at 320×240 (every frame is, above) against V1's 640×480, to see whether the 3D lifter's scale changes RULA (above) | with the lamp rows |
 | The frame size | Every frame is sent at 320×240, scaled down from the eyes' link at any larger size (`--full-look` included). Measure the labels at 320×240 on a lamp against V1's 640×480 before the switch goes on | before the switch goes on |
 | `humans/doing` when pai-seen stops | A topic that has run out holds a skill's `[[while]]` closed until pai-skills restarts (`unknown = "holds"` covers only a topic never said). pai-seen now runs under the keeper (above); the skills change (`unknown = "holds_stale"`) is still owed before a skill reads it | before a skill reads it |

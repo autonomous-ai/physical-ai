@@ -351,7 +351,7 @@
         came: s.acts });
     }
     cause(cause, id) {
-      if (!id) return { text: cause === "clock" ? "the clock: nothing new" : "something changed", id: null };
+      if (!id) return { text: cause === "clock" ? "the clock" : "something changed", id: null };
       if (this.lines.has(id)) return { text: "someone spoke", id, open: "line" };
       if (this.outcomes.has(id)) { const o = this.outcomes.get(id).slice(-1)[0][1]; return { text: "its own " + (o.what || "act") + " ended: " + o.outcome, id, open: "act" }; }
       const ev = this.all("world/events").filter(([, b]) => b.ref === id || b.id === id).slice(-1)[0];
@@ -441,7 +441,7 @@
     const age = (k, v) => {
       if (typeof v !== "number") return null;
       if (/_ms_ago$/.test(k) || k === "ms_ago") return [label(k.replace(/_?ms_ago$/, "")), v];
-      if (/(^|_)since_us$/.test(k)) return ["since", offset == null ? null : Math.max(0, at - (v / 1000 + offset))];
+      if (/(^|_)since_us$/.test(k)) return [label(k.replace(/_us$/, "")), offset == null ? null : Math.max(0, at - (v / 1000 + offset))];
       if (/_us$/.test(k)) return [label(k.replace(/_?(at_)?us$/, "")), offset == null ? null : Math.max(0, at - (v / 1000 + offset))];
       if (/^(here|since|.*playing|watching)_s$/.test(k)) return [label(k.replace(/_s$/, "")), v * 1000];
       return null;
@@ -470,7 +470,13 @@
       else if (k === "watching_s") rows.push({ name: "watching", values: [], ages: [{ name: "for", ms: v * 1000 }] });
       else if (typeof v === "number" && age(k, v)) { const [name, ms] = age(k, v); if (ms != null) rows.push({ name, values: [], ages: [{ name: "", ms }] }); }
       else if (Array.isArray(v)) { if (v.length) row(label(k), { [k]: v }); }
-      else row(k === "state" ? "the room" : label(k), v);
+      else if ((k === "self" || k === "signals") && typeof v === "object") {           // each holds many parts: a row for each, "self light"
+        for (const [part, x] of Object.entries(v)) {
+          const its = typeof x === "number" && age(part, x);
+          if (its) { if (its[1] != null) rows.push({ name: k + " " + its[0], values: [], ages: [{ name: "", ms: its[1] }] }); }
+          else if (x != null && !(Array.isArray(x) && !x.length)) row(k + " " + label(part), Array.isArray(x) ? { "": x } : x);
+        }
+      } else row(k === "state" ? "the room" : label(k), v);
     }
     return rows;
   }

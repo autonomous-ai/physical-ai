@@ -1252,7 +1252,10 @@ the shoulder (servo 2) and the elbow (servo 3):
   shoulder or the elbow under its fold, where it lies on its stops, since it
   leaves the elbow on its fold: on lamp-f76a (14 Dec 2026) the greeting asked
   the elbow under its stop, it pushed to load 600 and the lamp sat down for a
-  strain.
+  strain. The same holds for a lamp of the usual stand while it stands lower than
+  its whole one, as somebody asked it to (`body/stand_asked`): a move is drawn for a
+  whole stand, and at 30 of 100 the team's lamp sat down twice (31 Dec 2026). Test:
+  `a_gesture_never_asks_the_arm_of_a_lamp_asked_down_under_its_fold`.
 - The goals of all five joints go out in one sync write.
 - An overload flag (`0x20`) latched on the shoulder or the elbow before the
   run leaves that servo holding with a fraction of its torque. Such a joint
@@ -1670,9 +1673,9 @@ ROW on lamp-52e6 is to come (#7301).
 ### How lively it moves: the energy level (#6893)
 
 Body, Expression, Skills and Voice all follow it (lamp-52e6, row-6893h, 15 Nov, level 5 PASS, #6893). The body reads the character's
-energy level, 1 to 5, from `character/energy` (`{"level": 1..5, "chosen": bool}`) at most once a second
-(`energy_in.rs`). A level outside 1 to 5 or a message that does not read is not taken; a publisher gone
-keeps the last level, not 1. A new level is taken once the lamp is settled: no gesture playing or
+energy level, 1 to 5, from `world/state`'s part `me` (`pai_ipc::world_parts`, `energy_in.rs`), on a thread its loop doesn't
+wait for. While `pai-world` is gone or late the last level goes on, and one set meanwhile is taken with the world's next
+word. A body that begins before the world has said a level runs at level 1, the calmest, until it has. A new level is taken once the lamp is settled: no gesture playing or
 waiting, the head still (every joint under 1 count a second, so a turn keeps the pace it began with) or,
 after `LEVEL_PATIENCE` 2 s of waiting, no head joint faster than the new level lets it go (a glance or
 talk moving the head slower then no longer holds it), the stand not rising or folding. A shift at rest found playing does not keep it waiting: it is
@@ -1680,9 +1683,9 @@ eased to rest as a hand's yield eases a gesture (`easing_out`), but no joint fas
 pace or than it was moving, the ease stretched past 0.7 s as needed (`settle`'s 54-count sag about
 2.5 s, `look_up` about 1.3 s), so it only slows. A shift or an idle-priority gesture waiting (Expression's
 `lively`) is dropped, and no shift begins while a level waits, so the level is taken within 5 s of the
-send, energy_in's 1 s read included. A gesture asked of it (a skill, a
+send. A gesture asked of it (a skill, a
 nod while talking, a turn to a voice) is never cut for a level; the level waits for its end (#7749).
-Off, the body never reads it and runs at level 1. Level 1 is today exactly:
+Level 1 is today exactly:
 the limits and the stand pace the unit gives (`Limits::at(1)` returns them unchanged, a test pins it
 against `deploy/product/pai-body.service`). Levels 2 to 5 (`energy.rs` `TABLE`) only go livelier, never
 under what the unit gives:
@@ -1752,7 +1755,7 @@ leans are not yet measured on a lamp.
   its line (on the host, a stand at the line keeps the arm where level 1 has it).
 
 How often clips start of themselves per level is `energy.rs` `GESTURE`, read under the same switch by
-Expression and pai-skills (each with `energy_in::EnergyIn`, the body's reader; the voice no longer, since ruling 1 of 23 Dec):
+Expression and pai-skills (each from the world, as the body; the voice no longer, since ruling 1 of 23 Dec):
 
 | level | fill (answers with no cue) | fill gap, s | pause nod gap, s | `lively` cooldown | rearm |
 |---|---|---|---|---|---|
@@ -4331,7 +4334,7 @@ The report is `ok` with no message, or a warning:
 | `warn` | `the elbow pushed as hard as it may and didn't move` | With the strain guard, from a stand that never lifted until a later one has lifted that joint, or it is let stand again |
 | `warn` | `elbow is warming fast: from 42 to 50 within 5 min, and it is said warm at 55` | With the strain guard, a joint 8 °C warmer within 5 min while under 55 |
 | `warn` | `its arm sat down for a strain three times in half an hour: it rests folded and may rise again in N min` | Without the strain guard, during the long rest |
-| `warn` | `head_roll met resistance and stopped pushing, and has not moved since` | A joint of the head or the base gave way within the last minute and is still within 15 counts of where it did. Once it has moved it is well again; how often it gave way stays in the facts |
+| `warn` | `head_roll met resistance and stopped pushing, and has not moved since` | A joint of the head or the base gave way within the last minute, is still within 15 counts of where it did, and its pose, with a move that plays laid over it, wants it more than 15 counts from there (the head's pitch, under what it was lifted to, more than the 50 its own weight may keep it short by). Once it has moved, or stands where it is wanted, it is well again; how often it gave way stays in the facts |
 | `warn` | `My arm isn't folded all the way down, so I won't stand up. …`, or another of the run's asks above | The run will not stand, and nothing above is said; the `asks` fact carries it on every report of the run, whatever the level (#6834) |
 | `warn` | `stopped, as it was asked to` | Its last word after SIGINT or SIGTERM |
 | `error` | `stopped: head_pitch was pushed against (load 260)`, and one such sentence for each other reason in "When it stops" | Its last word when it stopped itself or would not start |
@@ -5128,9 +5131,13 @@ acceleration 60). Once each.
 | Head roll, 40 either way | 116 to 118 ms | never | 52 to 60% | 16 to 19 counts short |
 | Base yaw, 60 | 114 ms | never | 83% | 10 counts short |
 
-Roll and yaw hold a proportional gain of 16 (pitch 32); a servo with it
-stops well short of a small goal and pushes there, which is why the body
-gives a joint that has arrived its own position.
+Roll and yaw held a proportional gain of 16 (pitch 32), read off this lamp in
+October; a servo with it stops well short of a small goal and pushes there,
+which is why the body gives a joint that has arrived its own position. Most
+lamps hold 32 in all five: by the factory's records 56 of the 63 that passed
+its first test from 27 November to 1 January, told by their register 85
+(#13392). There the same lag reads as about twice the load. Each lamp says its
+own at start ("The gains its servos hold", below).
 
 A nod, head pitch down and back, asked of the servo directly:
 
@@ -5153,6 +5160,22 @@ joint rests is not asked at all.
 has watched it), its cost in heat over many nods, and the folded lamp's
 nods. The raw readings are in
 [`verification/head-follow-lamp-52e6-20261014/`](verification/head-follow-lamp-52e6-20261014/README.md).
+
+### The gains its servos hold
+
+At start, right after each servo's maximum acceleration (register 85), the body
+reads registers 21, 22 and 23 (P, D and I) of all five in one read, and says
+them in one journal line:
+
+```text
+pai-body: servo gains P/D/I (registers 21 to 23): base_yaw 32/32/0, base_pitch 32/32/0, elbow_pitch 32/32/0, wrist_roll unknown, wrist_pitch 32/32/0
+```
+
+A servo that doesn't answer in three tries, or that the body leaves as it is,
+is `unknown`, and the start goes on. Nothing goes by these numbers, and the body
+never writes them. The read is 58 bytes on the wire, 0.6 ms at 1 Mbaud and the
+servos' own answering time; one silent servo costs it three waits of 12 ms and
+two pauses of 20, as it does register 85's read.
 
 ## Verification without a lamp
 

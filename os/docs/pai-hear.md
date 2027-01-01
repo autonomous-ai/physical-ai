@@ -27,7 +27,9 @@ not decide who should answer or whether to stop the speaker.
 | `stop/heard` | `pai-stop` | a "stop" or "wait" over something of the lamp's: its sound is read by itself ([contract 0.356](contract/0.356.md)) |
 | `mic2/over_voice` | `pai-sound` | what is said over the lamp's voice (below), and the sound such a word was heard in |
 | `relay/near` | `pai-cloud` | where the relay has a nearer server for speech to text (contract 0.309, below) |
-| `setup/language` | `pai-setup` | the language the owner chose: every line from the next on is heard in it, with no new start. None chosen, or English: what the settings file names (`stt_language`), or English. A second one spoken in the home stands in the settings file for now (`stt_also`): a line that is read whole is then read in both side by side, and the surer reading, by the mean over its own words, is the line; at a tie the first. The other goes along as `other_reading` for whoever judges it, and words of self-harm count in either. A line nobody calls is read once, as ever |
+| `setup/language` | `pai-setup` | until the world has said it (below), the language the owner chose: every line from the next on is heard in it, with no new start, and in any but English by Nova alone ("How a line goes", 2). None chosen, or English: what the settings file names (`stt_language`), or English. A second one spoken in the home stands in the settings file for now (`stt_also`): a line that is read whole is then read in both side by side, and the surer reading, by the mean over its own words, is the line; at a tie the first. The other goes along as `other_reading` for whoever judges it, and words of self-harm count in either. A line nobody calls is read once, as ever |
+
+**The world decides the language** (its part `me`, [0.593](contract/0.593.md)), also that none is chosen. The setting's own topic counts only for as long as the world knows no language: a program that begins has the topic's word at once, and the world's some tenths of a second later, at first perhaps without a language in it. While the world is silent the last language it said goes on, and what neither knows changes nothing: read as "none chosen", a home that speaks Vietnamese would get the English reader.
 
 ## What it says
 
@@ -36,6 +38,7 @@ not decide who should answer or whether to stop the speaker.
 | `hearing/turn` | each 100 ms while a line is open, and once as it ends. Speech that is the lamp's own opens none (below), so whoever a turn is of, it isn't the lamp |
 | `hearing/line` | as it opens, each time its words so far grow, at a pause (`until_us`), once final, and once more when it was read again (below) |
 | `hearing/heard` | each 100 ms, and at once when the line is another: up to which moment of the sound it is decided whose it was, and the line whose last message is still to come. With no line that is 0.3 s behind the sound, as a line takes along what was said just before it is noticed. On a mute, or when no more sound comes, it goes to the end of all there was. `pai-mind` settles by it a "stop" that nobody said |
+| `world/missed` | as `pai-world` has begun anew: each line that was over and that it can't have heard, for it alone ([0.606](contract/0.606.md)). They are held until it has said two more `world/state`; while it is gone, 32 messages at most. A mute, the slide or a silent gate lets go of them, also when the lamp was asleep before; being put to sleep doesn't, as "good night" is one of them |
 | `diagnostics` | that it runs, and what is wrong |
 
 `--beside` is a comparison option. It redirects the turn and line to
@@ -60,10 +63,19 @@ not decide who should answer or whether to stop the speaker.
 
 ## How a line goes
 
-1. **It begins** when the speech detector hears speech, and takes the 300 ms before that along.
+1. **It begins** when the echo canceller's own speech detector hears somebody, and takes the 300 ms before along. It **goes on** only
+   while Silero VAD hears speech as well (`crates/silero`, `models/speech/SOURCE.md`, which `pai-eyes` reads too): the first alone takes
+   music, knocks and much of a crowd for a voice, and a line among many voices did not end. The price: of a soft voice from across a room
+   more is cut in the middle (8211307798). Without Silero's file the first one decides alone.
+   **While the lamp may be heard** (until 300 ms after its last sound) or the voice has an answer in hand (`voice/now`), a line begun by softer
+   speech alone is told `faint` on `hearing/turn`, until six blocks in a row in it are surely speech ([0.616](contract/0.616.md), #13224):
+   `pai-speak` plays on through it until a word is heard. The line itself is as any.
 2. **Speech to text** gets the sound as it comes. The room's lines go to Parakeet, a talk's lines to Nova, from their
    first sound, on a connection kept open while the talk is (the product owner's split; `world/state`'s
    `conversation_open` as the line begins). A room's line that is called is read again whole by Nova (contract 0.265).
+   **In a language that Parakeet can't read Nova hears the room's lines too,** as with a person's own key: told that it hears
+   Vietnamese, Parakeet writes English nonsense. By its card it has French, Danish and Spanish, but nobody has counted
+   them in a room: until then all but English go to Nova (`PARAKEET_READS` in `ear.rs`). A sleeping lamp still gives Nova nothing: there Parakeet looks for the lamp's name alone.
 3. **At a pause** it asks speech to text for what it has, and says it with `until_us` once speech to text
    has listened as far as they spoke. An answer that stops short of that is asked for again: Nova is 0.5 to 1 s
    behind at times. If the next one goes no further, some of the sound never got there, and the line is read whole (6).
@@ -270,7 +282,7 @@ Read `again` to see which words count.
 | no `again` | these are the words. Nothing follows |
 | `again: coming` | the line was called and is being read again. These are the first reading's words, if it had any; with `words_unknown` it couldn't read it |
 | `again: better` | the same line once more, with the second reading's words, which count |
-| `again: none` | the same line once more, with no words: it was read whole and there were none in it, as with a click the first reader made a word of |
+| `again: none` | the same line once more, with no words: it was read whole and that reader found none. What the first one had written stands in `first_words` ([0.577](contract/0.577.md)): with a click it is a word made of nothing, and it can be fifty words of somebody who spoke for 20 s. Nobody knows which of the two is right, so they aren't the line's words, and whoever reads the line judges |
 | `again: not_read` | the same line once more, with the first words: the second reading failed, so they are all there is. With `words_unknown` there were none, and nobody knows what was said |
 
 - **Every `coming` has one of the last three.** So the mind waits for a message, not for a time.
@@ -297,6 +309,10 @@ Read `again` to see which words count.
   No answer waits for that reading. A name beside somebody else's voice still takes the separate path above.
 - **A sound like the name** (`name/heard`, however unsure) begins the second reading at the line's pause too. It calls
   nothing and is told to nobody: it is there without waiting if something calls the line.
+- **So does a line whose words so far seem to be for the lamp** (`seems_for_it` on `call/verdict`, [0.399](contract/0.399.md)), while they are
+  still being said. Without it, whoever spoke to the lamp without its name waited 1.35 s for that reading alone, as it began only once the
+  line was over and known for the lamp's (30 lines, 30 Dec, #13331). Said again without it, as they are somebody else's after all, what
+  is still being read is let go, and no pause begins another. A sleeping lamp gives it to nobody, as ever.
 - **Called in the middle of a pause** (the first words have to say it, as the name wasn't sure by its sound), the line is
   read again from that moment on, not once it is over. Better words that are there already are told at once.
 - **The better reader doesn't listen live from the name on.** It would be given a second and more in one burst, and works
@@ -307,7 +323,7 @@ Read `again` to see which words count.
   handed off the settled line for an answer. A mind that started later can use the better words.
 - **Said again is not said twice:** the line and its verdict come more than once. `pai-mind` answers the line once.
   `pai-world`, `pai-tasks`, `pai-act` and the thinking pass over a verdict with `again`: it tells of an older call.
-  The thinking tells its model nothing of `again`, and `pai-memory` opens no older line by it.
+  The thinking tells its model nothing of `again` but where the better reader found no word: then it tells the first one's, and that it was so ([0.577](contract/0.577.md)); and `pai-memory` opens no older line by it.
   World counts nobody as speaking, `pai-tasks` dates no "yes" later, and words of harm are answered once. A forget
   since the line lets go of its better words too.
 - **`pai-hear` stopped before a reading was over:** it shows itself on `hearing/line` between lines too, so
@@ -349,7 +365,7 @@ what the system had already taken of that one request may still go out.
 
 | Part | Source |
 |---|---|
-| Speech detection | `sonora-agc2`, in [turn handling](../crates/hear/src/turn.rs) |
+| Speech detection | [`speech.rs`](../crates/hear/src/speech.rs) uses `sonora-agc2` and, when its model is available, Silero VAD. |
 | End of turn | [Turn handling](../crates/hear/src/turn.rs), `pai-turn-end-wire` and the `pai-turn-end` worker |
 | Streaming and whole-line recognition | [Stream](../crates/hear/src/stream.rs) and [whole line](../crates/hear/src/whole.rs) |
 | Speaker comparison | [Requests](../crates/hear/src/somebody.rs) and [service](../crates/same-voice/src/whose.rs) |

@@ -20,7 +20,7 @@
 //! ([`HeadTiming`]), to be sized from a recording of the lamp's own pads.
 //!
 //! With pets told apart ([`TouchEngine::set_head_pet`], #3997, Part of
-//! #4133), a hand petting the head, its pads taking turns alone, is told
+//! #4133), a hand stroking the head, that goes from pad to pad, is told
 //! apart and said on `controls/pet` ([`HeadPet`]), never as a gesture of
 //! `controls/touch`. That contact asks no sleep and holds nothing from then
 //! on ([`HoldSleeps`]). Off, nothing here changes.
@@ -29,9 +29,9 @@ use crate::{
     input::{InputError, Level, check_name},
 };
 use pai_msgs::{
-    ClockStamp, ControlFault, HEAD_PET_MOST_PER_SECOND, HEAD_PET_SWAPS, HEAD_PET_WITHIN_US,
-    HeadPet, ShutdownRequest, ShutdownSource, TOUCH_INPUT_TTL_US, TouchEvent, TouchGesture,
-    TouchIntent, TouchSource, TouchSourceState, TouchState,
+    ClockStamp, ControlFault, HEAD_PET_MOST_PER_SECOND, HeadPet, ShutdownRequest, ShutdownSource,
+    TOUCH_INPUT_TTL_US, TouchEnded, TouchEvent, TouchGesture, TouchIntent, TouchSource,
+    TouchSourceState, TouchState,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -61,10 +61,10 @@ pub const PULSE_MIN_US: u64 = 20_000;
 /// and lamp-c0a4's lines made at rest (#1764), is never a touch.
 pub const PULSE_GAP_US: u64 = 250_000;
 
-/// A head pad touched alone counts towards a pet once it has been alone
-/// this long: a still hand shifting shows 10-20 ms of one pad, a pet's turns
-/// on lamp-06c1 were 90 ms and longer (#3997).
-pub const PET_ALONE_MIN_US: u64 = 40_000;
+/// The pads a hand covers are its place once they have been so this long: a
+/// hand laid down or lifted passes through others for 10-30 ms, a stroking one
+/// stays 40 ms and longer on each (lamp-06c1, #3997; 73 hands, 31 Dec 2026).
+pub const PET_PLACE_MIN_US: u64 = 40_000;
 /// A pet's hand is resting once no swap has come for this long: a sliding
 /// hand on lamp-06c1 swapped every 0.1-0.3 s.
 pub const PET_RESTING_US: u64 = 400_000;
@@ -75,7 +75,7 @@ pub const PET_EVERY_US: u64 = 100_000;
 /// (#3997, #4133).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HoldSleeps {
-    /// Sleep, as today, unless the contact was told apart as a pet.
+    /// Sleep, but for a contact that has gone to and fro over the head: that is petting, however long the hand then rests.
     PetOnly,
     /// No head contact asks sleep: #4133's design, once its owners say yes.
     Never,
@@ -273,6 +273,9 @@ pub struct TouchOutput {
     /// a replay's frames are as before.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pets: Vec<HeadPet>,
+    /// `controls/touch_ended`: left out when empty, for the same reason.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ends: Vec<TouchEnded>,
 }
 
 fn error(fault: ControlFault, message: &'static str) -> InputError {
@@ -431,6 +434,15 @@ struct Contact {
     began: u64,
 }
 
+/// A contact told on `controls/touch` that is still there.
+struct Told {
+    /// What was said of it last.
+    event: TouchEvent,
+    /// The last sample with it, and the first since then without it.
+    seen: u64,
+    gone: Option<u64>,
+}
+
 #[derive(Default)]
 struct Button {
     raw: Option<bool>,
@@ -561,8 +573,13 @@ struct Head {
     hold_sent: bool,
     /// The body is feeling the head pushed by hand now ([`TouchEngine::set_head_pushed`]).
     pushed: bool,
-    /// This contact overlapped a push: it asks nothing more.
+    /// This contact overlaps a push, or did before its touch was told: it asks nothing. One whose touch was told and that stays on
+    /// the head once the push is over is a hand like any other from then on ([`Self::counts_from`]).
     spoiled: bool,
+    /// Since when this contact has lain there with nobody pushing the head: its beginning, or the end of the last push.
+    counts_from: u64,
+    /// A push fell into this contact: let go, it was no tap.
+    was_pushed: bool,
     /// This contact has stopped the lamp ([`TouchEngine::head_stopped`]): kept, it asks no sleep.
     stopped: bool,
     timing: HeadTiming,
@@ -574,19 +591,29 @@ struct Head {
     pet_due: Option<PetNote>,
 }
 
-/// One contact's pads taking turns (#3997).
+/// One contact's way over the pads (#3997).
 #[derive(Clone, Copy, Default)]
 struct Pet {
-    /// The pad touched alone now, and since when.
-    alone: Option<(u16, u64)>,
-    /// The last pad counted alone.
-    last_alone: Option<u16>,
+    /// The pads touched now, and since when.
+    now: Option<(u16, u64)>,
+    /// The last pads counted as its place, and how far it has been to either side since it last went a pad's way: in
+    /// halves of a pad, as a hand on two pads is between them.
+    place: Option<(u16, u32, u32)>,
+    /// How often it went a pad's way, and when last.
     swaps: u32,
-    /// The last [`HEAD_PET_SWAPS`] swaps' times, the oldest first.
-    recent: [u64; HEAD_PET_SWAPS as usize],
+    swapped: u64,
+    /// Which way it went last, up the pads or down, and whether it has ever turned: to and fro, and not only over to where it lies.
+    up: Option<bool>,
+    to_and_fro: bool,
     /// When it was told apart as a pet, and when last said.
     petted: Option<u64>,
     said: u64,
+}
+
+/// The middle of the pads a hand covers, by their order on the head, in halves of a pad.
+fn middle(mask: u16) -> u32 {
+    let sum: u32 = (0..u16::BITS).filter(|pad| mask >> pad & 1 == 1).sum();
+    (2 * sum + mask.count_ones() / 2) / mask.count_ones().max(1)
 }
 
 /// What the pet says of one acquisition.
@@ -623,41 +650,46 @@ impl Head {
         }
         match self.pet {
             None => true,
-            Some(HoldSleeps::PetOnly) => self.petting.petted.is_none(),
+            Some(HoldSleeps::PetOnly) => !self.petting.to_and_fro,
             Some(HoldSleeps::Never) => false,
         }
     }
-    /// Counts the pads taking turns alone in this contact, once a pad has
-    /// been alone [`PET_ALONE_MIN_US`]; released and both-pad acquisitions
-    /// between them do not break a turn (A, both, B is one swap). A pet is
-    /// [`HEAD_PET_SWAPS`] of them within [`HEAD_PET_WITHIN_US`] of a contact
-    /// whose touch counted.
-    fn count_turns(&mut self, mask: u16, at: u64) {
+    /// Follows the hand over the pads. A hand covers its neighbours, so where it is is the middle of the pads it
+    /// touches, once they have been so for [`PET_PLACE_MIN_US`]. It has gone when that middle is a whole pad from where
+    /// it was and a pad behind it was let go: a hand laid down slowly only gains pads. Once is a stroke, to and fro is
+    /// petting, and either is a pet, of a contact whose touch counted and that has not put the lamp to sleep.
+    fn follow_hand(&mut self, mask: u16, at: u64) {
         let pet = &mut self.petting;
-        match (mask.is_power_of_two().then_some(mask), pet.alone) {
-            (Some(bit), Some((alone, _))) if alone == bit => {}
-            (Some(bit), _) => pet.alone = Some((bit, at)),
-            (None, _) => pet.alone = None,
+        let since = match pet.now {
+            Some((now, since)) if now == mask => since,
+            _ => {
+                pet.now = Some((mask, at));
+                at
+            }
+        };
+        if at - since < PET_PLACE_MIN_US {
+            return;
         }
-        let Some((bit, since)) = pet.alone else {
+        let here = middle(mask);
+        let Some((last, low, high)) = pet.place else {
+            pet.place = Some((mask, here, here));
             return;
         };
-        if at - since < PET_ALONE_MIN_US || pet.last_alone == Some(bit) {
+        if last == mask {
             return;
         }
-        let swapped = pet.last_alone.is_some();
-        pet.last_alone = Some(bit);
-        if !swapped {
+        let went = here >= low + 2 || high >= here + 2;
+        if !went || last & !mask == 0 {
+            pet.place = Some((mask, low.min(here), high.max(here)));
             return;
         }
+        let up = here >= low + 2;
+        pet.to_and_fro |= pet.up.is_some_and(|was| was != up);
+        pet.up = Some(up);
+        pet.place = Some((mask, here, here));
         pet.swaps = pet.swaps.saturating_add(1);
-        pet.recent.rotate_left(1);
-        pet.recent[pet.recent.len() - 1] = at;
-        if pet.petted.is_none()
-            && self.touch_sent
-            && pet.swaps >= HEAD_PET_SWAPS
-            && at - pet.recent[0] <= HEAD_PET_WITHIN_US
-        {
+        pet.swapped = at;
+        if pet.petted.is_none() && self.touch_sent && !self.hold_sent {
             pet.petted = Some(at);
         }
     }
@@ -672,7 +704,6 @@ impl Head {
             return;
         }
         pet.said = at;
-        let last = pet.recent[pet.recent.len() - 1];
         let seconds = (at - contact.began) as f32 / 1e6;
         self.pet_due = Some(PetNote {
             contact,
@@ -680,7 +711,7 @@ impl Head {
             observed: at,
             swaps: pet.swaps,
             per_second: (pet.swaps as f32 / seconds).min(HEAD_PET_MOST_PER_SECOND),
-            resting: ended || at - last >= PET_RESTING_US,
+            resting: ended || at - pet.swapped >= PET_RESTING_US,
             ended,
         });
     }
@@ -715,13 +746,25 @@ impl Head {
             });
             (self.touch_sent, self.stroke_sent, self.hold_sent) = (false, false, false);
             self.petting = Pet::default();
-            self.spoiled = self.pushed;
+            (self.spoiled, self.was_pushed) = (self.pushed, self.pushed);
+            self.counts_from = at;
             self.stopped = false;
             self.run_began = Some(at);
             self.last_active = at;
             return Ok(Vec::new());
         };
-        self.spoiled |= self.pushed;
+        if self.pushed {
+            (self.spoiled, self.was_pushed) = (true, true);
+        } else if self.spoiled && self.touch_sent && mask != 0 {
+            // The push is over and the hand still there: whatever it did meanwhile moved the head, and what it does from here on is meant
+            // as a touch. The arm takes its own move for a push now and then, and a hand of 3.9 s was lost to 0.1 s of one (30 Dec, #13196).
+            self.spoiled = false;
+            self.counts_from = at;
+            // Its way over the pads counts across no push; a pet told already stays one to its end, and puts nobody to sleep.
+            if self.petting.petted.is_none() {
+                self.petting = Pet::default();
+            }
+        }
         if mask == 0 {
             self.run_began = None;
             let released = *self.released.get_or_insert(at);
@@ -733,7 +776,7 @@ impl Head {
             // and never a pet, however quick.
             let tap = self.touch_sent
                 && !self.stroke_sent
-                && !self.spoiled
+                && !self.was_pushed
                 && self.petting.petted.is_none()
                 && (self.timing.tap_min_us..HEAD_TAP_US).contains(&(released - contact.began));
             self.say_pet(contact, at, true);
@@ -756,28 +799,36 @@ impl Head {
             effects.push((contact, TouchGesture::Touch, None));
         }
         if self.pet.is_some() {
-            self.count_turns(mask, at);
+            self.follow_hand(mask, at);
             self.say_pet(contact, at, false);
         }
-        let held = at - contact.began;
+        let held = at - self.counts_from;
         if self.touch_sent && !self.stroke_sent && held >= HEAD_STROKE_US {
             self.stroke_sent = true;
             effects.push((contact, TouchGesture::Stroke, None));
         }
-        if self.touch_sent && !self.hold_sent && held >= HEAD_SLEEP_US && self.hold_sleeps() {
+        let still = at - self.still_since();
+        if self.touch_sent && !self.hold_sent && still >= HEAD_SLEEP_US && self.hold_sleeps() {
             self.hold_sent = true;
+            // It rests there now, and asks for sleep: no pet any more.
+            self.say_pet(contact, at, true);
+            self.petting.petted = None;
             effects.push((contact, TouchGesture::Hold, None));
         }
         Ok(effects)
     }
-    /// How long the hand has been there, through short gaps; none for a
-    /// contact a push spoiled, which counts towards nothing, nor once it is
-    /// a pet, which counts towards no sleep (#3997: no countdown, no sleep
+    /// Since when the hand has lain where it is: since it came, the last push was over, or it last went a pad's way.
+    fn still_since(&self) -> u64 {
+        self.counts_from.max(self.petting.swapped)
+    }
+    /// How long the hand has been there, through short gaps, [`Self::still_since`];
+    /// none while a push spoils it, nor once it has gone to and fro, which
+    /// counts towards no sleep (#3997: no countdown, no sleep
     /// breath), nor once it has stopped the lamp, for the same reason.
     fn held(&self, observed: u64) -> Option<u64> {
-        let contact = self.contact?;
-        (!self.spoiled && !self.stopped && self.touch_sent && self.petting.petted.is_none())
-            .then(|| observed - contact.began)
+        self.contact?;
+        (!self.spoiled && !self.stopped && self.touch_sent && !self.petting.to_and_fro)
+            .then(|| observed - self.still_since())
     }
 }
 
@@ -829,9 +880,13 @@ pub struct TouchEngine {
     strip_mask: u16,
     pending: Vec<TouchEvent>,
     pending_pets: Vec<HeadPet>,
+    /// The contacts told and not yet over, one for each input at most.
+    told: Vec<Told>,
+    pending_ends: Vec<TouchEnded>,
     latest: Vec<TouchEvent>,
     event_sequence: u64,
     pet_sequence: u64,
+    end_sequence: u64,
     state_sequence: u64,
     rejected_inputs: u64,
     /// [`pai_msgs::SHUTDOWN_SWITCH`] on: the primary button held 5 s or
@@ -898,9 +953,12 @@ impl TouchEngine {
             strip_mask: 0,
             pending: Vec::new(),
             pending_pets: Vec::new(),
+            told: Vec::new(),
+            pending_ends: Vec::new(),
             latest: Vec::new(),
             event_sequence: 0,
             pet_sequence: 0,
+            end_sequence: 0,
             state_sequence: 0,
             rejected_inputs: 0,
             shutdown: false,
@@ -925,8 +983,9 @@ impl TouchEngine {
     pub fn set_setup_press(&mut self, on: bool) {
         self.setup_press = on;
     }
-    /// Whether the body feels the head being pushed by hand now. A head
-    /// contact that overlaps a push asks for nothing more (#711).
+    /// Whether the body feels the head being pushed by hand now. What a head
+    /// contact does while it is pushed asks for nothing (#711); one that stays
+    /// once the push is over counts from there.
     pub fn set_head_pushed(&mut self, pushed: bool) {
         self.head.pushed = pushed;
     }
@@ -963,6 +1022,7 @@ impl TouchEngine {
 
     fn fail_gpio(&mut self, fault: ControlFault) {
         self.head_evidence.source_known(false);
+        self.lose(|source| source != TouchSource::Strip);
         self.gpio.fault = Some(fault);
         self.primary.reset();
         self.reset.reset();
@@ -976,6 +1036,7 @@ impl TouchEngine {
     }
     fn fail_strip(&mut self, fault: ControlFault) {
         self.strip_evidence.source_known(false);
+        self.lose(|source| source == TouchSource::Strip);
         self.strip_fence.fault = Some(fault);
         if let Some(strip) = &mut self.strip {
             strip.reset();
@@ -1171,8 +1232,68 @@ impl TouchEngine {
             if let Some(note) = self.head.pet_due.take() {
                 self.emit_pet(note, now)?;
             }
+            let contact = self.head.contact.map(|contact| contact.id);
+            self.follow(TouchSource::Head, contact, self.head.mask != 0, at);
         }
         Ok(())
+    }
+    /// One sample at `at` of a source whose contact, if any, is `contact`, touched in this very sample or not.
+    fn follow(&mut self, source: TouchSource, contact: Option<u64>, touched: bool, at: u64) {
+        let Some(index) = self
+            .told
+            .iter()
+            .position(|told| told.event.source == source)
+        else {
+            return;
+        };
+        let told = &mut self.told[index];
+        if touched {
+            (told.seen, told.gone) = (at, None);
+        } else {
+            told.gone.get_or_insert(at);
+        }
+        if contact != Some(told.event.contact_id) {
+            let told = self.told.swap_remove(index);
+            self.end(&told.event, told.gone.unwrap_or(at), false);
+        }
+    }
+    /// The inputs that `of` names are no longer read: what was told of a contact on them ends where it was last seen.
+    fn lose(&mut self, of: impl Fn(TouchSource) -> bool) {
+        let (lost, told) =
+            (self.told.drain(..)).partition::<Vec<_>, _>(|told| of(told.event.source));
+        self.told = told;
+        for told in lost {
+            self.end(
+                &told.event,
+                told.gone.unwrap_or(told.seen),
+                told.gone.is_none(),
+            );
+        }
+    }
+    fn end(&mut self, told: &TouchEvent, ended_us: u64, lost: bool) {
+        let ended = TouchEnded {
+            stamp: ClockStamp {
+                at_us: self.now.unwrap_or(ended_us).max(ended_us),
+                sequence: self.end_sequence.saturating_add(1),
+                ..told.stamp.clone()
+            },
+            session_id: told.session_id.clone(),
+            reader_session_id: told.reader_session_id.clone(),
+            enabled: told.enabled,
+            source: told.source,
+            name: told.name.clone(),
+            contact_id: told.contact_id,
+            gesture: told.gesture,
+            began_us: told.began_us,
+            ended_us,
+            lost,
+        };
+        if ended.check().is_err() || self.pending_ends.len() == MAX_PENDING_EVENTS {
+            self.rejected();
+            return;
+        }
+        self.end_sequence = ended.stamp.sequence;
+        self.pending_ends.push(ended);
     }
     fn emit_pet(&mut self, note: PetNote, now: u64) -> Result<(), InputError> {
         if self.pending_pets.len() == MAX_PENDING_EVENTS {
@@ -1275,6 +1396,13 @@ impl TouchEngine {
             event.speed = effect.speed;
             self.emit(event)?;
         }
+        let touched = update.state.active_mask != 0;
+        self.follow(
+            TouchSource::Strip,
+            update.state.contact_id,
+            touched,
+            sample.stamp.at_us,
+        );
         Ok(())
     }
     /// The head pads left out because they have read touched since the
@@ -1387,6 +1515,17 @@ impl TouchEngine {
                     != (event.source, event.when_speaking, event.when_quiet)
             });
             self.latest.push(event.clone());
+        }
+        self.told.retain(|told| told.event.source != event.source);
+        // A button is told as it is let go, and so is a tap.
+        if let Some(released) = event.released_us {
+            self.end(&event, released, false);
+        } else {
+            self.told.push(Told {
+                event: event.clone(),
+                seen: event.observed_us,
+                gone: None,
+            });
         }
         self.pending.push(event);
         Ok(())
@@ -1516,6 +1655,7 @@ impl TouchEngine {
             events: std::mem::take(&mut self.pending),
             state,
             pets: std::mem::take(&mut self.pending_pets),
+            ends: std::mem::take(&mut self.pending_ends),
         }
     }
 }

@@ -14,6 +14,7 @@ import pytest
 
 from pai_act import motion
 from pai_act.__main__ import acts
+from pai_act.flow import Flow, weave
 
 ROOT = Path(__file__).resolve().parents[3]
 LAMP = ROOT / "os/acts"
@@ -456,6 +457,23 @@ def test_the_529_plays_its_two_parts_with_a_colour_every_two_beats():
         assert sum(lights) == 14
 
 
+def test_a_woven_body_has_one_joint_on_its_way_while_another_turns():
+    ways = {"turn": [(1, 5, 20), (6, 10, 0)], "nod": [(2, 6, -10), (7, 11, 0)]}
+    eased, even = weave(12, **ways), weave(12, ramps={"nod": 0.2}, **ways)
+    assert eased[-1] == even[-1] == (12, {})
+    soft, quick = dict(eased[:-1]), dict(even[:-1])
+    assert soft[1] == {"turn": 0, "nod": 0} and soft[5.5]["turn"] == 20 and soft[6.5]["nod"] == -10
+    assert 0 < soft[3]["turn"] < 20 and -10 < soft[3]["nod"] < 0, "both are on their way"
+    # A ramp is its own joint's: the same way in the same time, at one pace between a short start and a short end.
+    assert [shape["turn"] for shape in quick.values()] == [shape["turn"] for shape in soft.values()]
+    paces = [quick[beat + 0.5]["nod"] - quick[beat]["nod"] for beat in (3, 3.5, 4, 4.5)]
+    assert max(paces) - min(paces) < 1e-9 and quick[6.5]["nod"] == -10
+    assert soft[2.5]["nod"] > quick[2.5]["nod"], "it leaves sooner"
+    for body in (eased, even):
+        flow = Flow(body, beat=1, follow=0)
+        taken_by_the_body([motion.counts(pose) for pose in flow.poses], flow.step_ms)
+
+
 def test_a_light_over_time_is_sent_whole(tmp_path):
     added(tmp_path, "glow", '''
         async def glow(robot):
@@ -546,6 +564,20 @@ def test_clearing_one_dance_returns_only_that_dance(tmp_path):
         assert motion.Library(tmp_path, LAMP).files("acts", ".py").keys() == available | {cleared}
 
 
+@pytest.mark.parametrize("speed", [0.5, 0.8, 1])
+def test_a_sigh_asked_slowly_is_one_move_that_leaves_time_to_stand_up(speed):
+    """The body is held for 20 s, and a folded lamp takes up to 6 of them to stand up."""
+    lasted = []
+    with Script(LAMP, act="sigh", args={"speed": speed}) as script:
+        while "done" not in (line := script.hear()):
+            assert "failed" not in line
+            if line["action"]["kind"] == "body":
+                lasted.append((len(line["drawn"]["frames"]) - 1) * line["drawn"]["step_ms"])
+                script.say({"id": line["id"], "went": "did"})
+        assert script.run.wait(10) == 0
+    assert len(lasted) == 1 and lasted[0] <= 13_000
+
+
 @pytest.mark.parametrize(
     ("name", "args"),
     [
@@ -579,3 +611,15 @@ def test_a_medium_feelings_move_is_seen_and_fits_every_lamp(name, args):
     # drew it (the PM, 26 Dec, #12964), which is 10.5 on the axis that goes farthest.
     seen = 10.5 if name == "playful" else 11
     assert farthest * 360 / 4096 >= seen
+
+
+@pytest.mark.parametrize("name", ["droop", "sway", "recoil", "hide"])
+def test_asked_very_slowly_a_move_still_leaves_time_to_stand_up_first(name):
+    """The body is held for 20 s, and a folded lamp takes up to 6 of them to stand up."""
+    with Script(LAMP, act=name, args={"speed": 0.5}) as script:
+        while "done" not in (line := script.hear()):
+            assert "failed" not in line
+            if line["action"]["kind"] == "body":
+                assert (len(line["drawn"]["frames"]) - 1) * line["drawn"]["step_ms"] <= 13_000
+                script.say({"id": line["id"], "went": "did"})
+        assert script.run.wait(10) == 0

@@ -410,7 +410,7 @@ fn added_digest(name: &str) -> Option<&'static str> {
         // The programs in the old voice's place (#12964): the sound card, the words out of it, the words
         // into it, and the stop word.
         "product/pai-sound.service" => {
-            Some("ded8a8a9af5e04451375d49adfa7c3fc5a51930e950aa6e451b4c89ae630e2c7")
+            Some("c8f25aa73195dc995c222aeeb6e5d1403a4daf10a8d64bbacd367a5e62b5e7fa")
         }
         "product/pai-hear.service" => {
             Some("558c74bb6cbfd9207d1f052f34e3dc6d077595986907a5ce6919d4c201e95afa")
@@ -540,10 +540,12 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #13038: the night is the lamp's own, by its owner's quiet hours. The skill that had it leaves the bundle.
         // #13038: point-light's look finds the thing and turns to it once (`look.md`), and its page says that it looks itself.
         // #13110: stuffy-air is in the product's install again, alone of the optional nudges (the PM, 30 Dec, #13165).
+        // #13392: not-feeling-well has a name for its one step, and the fact of the world that says when (contract 0.614).
+        // #13392: posture is asked about leaning in only while the eyes say that they do.
         // #13294: point-light is for aiming and lighting up as well, where they know where the thing is.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "2665d334467f1df5cc4c95a3f0dfc891997759bba351b3da9683afa13f3b0dfa",
+            "5afa81e7fbfce66778ac28fc7efcddd8cb92ae54edea3a772d01b103f5dc7d98",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
@@ -825,7 +827,8 @@ const EDITED: &[(&str, &str, &str)] = &[
         "InaccessiblePaths=-/run/pai-act-run -/var/lib/pai-acts\n",
         "InaccessiblePaths=-/run/pai-act-run -/var/lib/pai-acts\n\
          # The pictures the lamp's agent was given, in memory (install.md, \"Hermes on the lamp\").\n\
-         InaccessiblePaths=-/run/pai-hermes-pictures\n",
+         InaccessiblePaths=-/run/pai-hermes-pictures\n\
+         InaccessiblePaths=-/run/pai-amp-mute-line\n",
     ),
     // The lamp's own lines as pai-speak keeps their sound, closed to the bridge as every part's state is.
     (
@@ -1239,6 +1242,13 @@ const EDITED: &[(&str, &str, &str)] = &[
         "product/pai-world.service",
         "RestartSec=10s\n",
         "RestartSec=2s\n",
+    ),
+    // One that hangs is ended too (#13331).
+    (
+        "product/pai-world.service",
+        "Restart=on-failure\n",
+        "# One that hangs, there and silent, is ended and begun anew: it says each turn of its loop that it turns, as the body does.\n\
+         NotifyAccess=main\nWatchdogSec=5\nRestart=on-failure\n",
     ),
     (
         "product/pai-health.service",

@@ -2,19 +2,21 @@
 
 ## What it owns
 
-The stream: one conversation with a model that goes on all day. As soon as one step ends the next begins.
+The stream: one conversation with a model that goes on all day. A step begins only when there is something new to understand, or something came that the lamp was waiting for ([when it thinks](../when-it-thinks.md)). In between it sees and hears as ever, with no step.
 
 - **What each step is told:** what happened since the last one, the world as it is now, the camera's newest pictures, and what was said. It also keeps the conversation short enough, by summing up its older part.
 - **What the step decided,** read from the model's answer: what it sees, feels and thinks, and up to 8 actions. All of it goes on `thought/step`; the actions go on `act/request`.
 - **What it wants to know:** a `search` on the web, which it asks for itself. What came is told to a later step.
 - **The name of what the lamp feels,** asked as an act, `feel`. `pai-expression` holds it.
+- **Small looks:** where a spot of the room is unlike what it knows of it, or somebody looks at the lamp for a second, one small question to the model, "what is new here?" What it finds may begin a step.
+- **What it waits for,** as its last steps said it, each with its hour if it has one. It lies on the disk, and a forget takes it.
 - **Its own notes of what it saw today,** in words, kept for one day.
 
 ## What it never does
 
 - It does not write the lamp's words. It says "greet him"; `pai-mind` writes the line.
 - It does not reach a motor, a light or a skill, or decide who goes first. That is `pai-act`.
-- It does not have the last word on whether a line was for the lamp. That is `pai-mind`'s judge, which takes the stream's yes.
+- It does not have the last word on whether a line was for the lamp. That is `pai-mind`'s judge alone.
 - It does not work out who is there or hold the camera. That is `pai-world` and `pai-eyes`. What the lamp remembers past today is `pai-memory`'s.
 
 <!-- facts: made by os/tools/program-pages/pages.py, not by hand -->
@@ -24,11 +26,10 @@ The stream: one conversation with a model that goes on all day. As soon as one s
 | Topic | Kind | Written by |
 |---|---|---|
 | `act/holds/tasks` | – | `pai-tasks` |
-| `act/now` | – | `pai-act` |
+| `act/library` | – | `pai-act` |
 | `act/progress` | event | `pai-act`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-sound`, `pai-speak`, `pai-tasks` |
 | `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-thought` |
 | `body/gaze_command` | kept | `pai-attention` |
-| `body/joint_states` | – | `pai-body` |
 | `call/verdict` | kept | `pai-mind` |
 | `gate/senses` | kept | `pai-gate` |
 | `hearing/line` | event | `pai-hear`, `pai-mind` |
@@ -37,15 +38,13 @@ The stream: one conversation with a model that goes on all day. As soon as one s
 | `memory/forgot_one` | – | `pai-memory` |
 | `memory/pages` | kept | `pai-memory` |
 | `memory/people/<person>` | – | `pai-memory` |
-| `memory/week` | kept | `pai-memory` |
+| `memory/rules` | – | `pai-memory` |
 | `mind/decision` | event | `pai-mind` |
-| `robot/online` | – | `pai-health` |
-| `setup/character` | – | `pai-setup` |
-| `setup/language` | – | `pai-setup` |
+| `mind/state` | kept | `pai-thought` |
 | `skills/changed` | kept | `pai-skills` |
 | `tasks/progress` | kept | `pai-tasks` |
 | `tasks/sign_in` | kept | `pai-tasks` |
-| `voice/line` | – | `pai-speak` |
+| `world/doing` | kept | `pai-world` |
 | `world/events` | event | `pai-world` |
 | `world/state` | kept | `pai-world` |
 
@@ -55,9 +54,12 @@ The stream: one conversation with a model that goes on all day. As soon as one s
 |---|---|---|
 | `act/request` | event | `pai-act`, `pai-body`, `pai-controls`, `pai-light`, `pai-mind`, `pai-skills`, `pai-speak`, `pai-thought`, `pai-world` |
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
-| `mind/state` | kept | `pai-world` |
+| `look/at` | event | `pai-world` |
+| `look/found` | event | `pai-world` |
+| `mind/state` | kept | `pai-thought`, `pai-world` |
 | `tasks/request` | event | `pai-tasks` |
 | `thought/step` | event | – |
+| `world/missed` | event | `pai-world` |
 
 ## Services and actions
 
@@ -84,7 +86,7 @@ The stream: one conversation with a model that goes on all day. As soon as one s
 - **On a lamp:** `os/deploy/product/pai-thought.service`
 - **Tests:** beside the code and in `os/crates/thought/tests/full_log.rs`, `os/crates/thought/tests/opening40.rs`, `os/crates/thought/tests/program.rs`, `os/crates/thought/tests/senses_told.rs`
 - From `os/` run `cargo test --locked -p pai-thought --bin pai-thought`.
-- **Scenes that check a topic it writes:** `act-nod-called`, `act-rank`, `act-turns`, `act-two-marks`, `answer-noise`, `first-joke`, `first-two-talking`, `go-on-after-wait`, `idle-feeling`, `idle-shift`, `light-at-its-lowest`, `living-heard`, `model-gone`, `news-on-the-phone`, `night-rest`, `seam-answer-waits`, `seam-asked-stop`, `seam-looks-line`, `seam-record`, `seam-same-ask`, `seam-wish-left`, `thought-acts-first`, `thought-feeling-acts`, `thought-finds-thing`, `thought-hello-waits`, `thought-knock`, `thought-learned`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-no-room`, `thought-skill-twice`, `thought-theirs-first`, `thought-tools`, `thought-waited`, `thought-welcome`
+- **Scenes that check a topic it writes:** `act-nod-called`, `act-rank`, `act-turns`, `act-two-marks`, `answer-noise`, `door-phone`, `door-said`, `first-joke`, `first-two-talking`, `go-on-after-wait`, `idle-feeling`, `idle-shift`, `light-at-its-lowest`, `living-heard`, `model-gone`, `news-on-the-phone`, `night-rest`, `seam-answer-waits`, `seam-asked-stop`, `seam-looks-line`, `seam-record`, `seam-same-ask`, `seam-wish-left`, `thought-acts-first`, `thought-feeling-acts`, `thought-finds-thing`, `thought-hello-waits`, `thought-knock`, `thought-learned`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-no-room`, `thought-skill-twice`, `thought-theirs-first`, `thought-tools`, `thought-waited`, `thought-welcome`
 
 <!-- /facts -->
 
@@ -121,7 +123,7 @@ pai-sim people 0 LAMP     # wait 90 s: pai-world must say "left" first
 pai-sim people 1 LAMP     # the arrival begins a step, with actions
 ```
 
-Steps come a few a second and most have no action. To see only the others, add `| grep -v '"actions":\[\]'` to the tap.
+Between two things that happen no step comes, often for minutes: that is right so. To see only the steps with an action, add `| grep -v '"actions":\[\]'` to the tap.
 
 The scene that exercises it best is `python3 os/tools/brain-v3-acceptance/run-scene.py thought-step`: a person arrives, and the step's actions reach the head, the light and the voice. It needs no key.
 

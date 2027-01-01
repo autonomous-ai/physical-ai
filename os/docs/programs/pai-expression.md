@@ -25,10 +25,13 @@ It plans the lamp's small body language, every 20 ms. It asks for head offsets o
 | `act/library` | – | `pai-act` |
 | `act/now` | – | `pai-act` |
 | `body/joint_states` | – | `pai-body` |
+| `body/unplug_cancel` | – | `pai-skills` |
 | `body/unplug_request` | – | `pai-skills` |
 | `body/unplug_state` | – | `pai-body` |
 | `expression/rest_request` | – | `pai-skills` |
 | `gate/senses` | kept | `pai-gate` |
+| `memory/rules` | – | `pai-memory` |
+| `robot/pause` | – | `pai-keeper` |
 | `speaker/played` | – | `pai-sound` |
 | `voice/now` | – | `pai-speak` |
 | `voice/playout` | – | – |
@@ -63,7 +66,7 @@ No fixed bus service or action called.
 - **On a lamp:** `os/deploy/product/pai-expression.service`
 - **Tests:** beside the code and in `os/crates/expression/tests`
 - From `os/` run `cargo test --locked -p pai-expression`.
-- **Scenes that check a topic it writes:** `act-nod-called`, `act-rank`, `act-turns`, `act-two-marks`, `answer-noise`, `first-joke`, `first-two-talking`, `go-on-after-wait`, `idle-shift`, `light-at-its-lowest`, `living-heard`, `news-on-the-phone`, `seam-answer-waits`, `seam-asked-stop`, `seam-looks-line`, `seam-record`, `seam-same-ask`, `seam-wish-left`, `slide-sleeps`, `thought-acts-first`, `thought-feeling-acts`, `thought-feelings`, `thought-hello-waits`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-mood`, `thought-no-room`, `thought-theirs-first`, `thought-tools`, `thought-waited`, `thought-welcome`
+- **Scenes that check a topic it writes:** `act-nod-called`, `act-rank`, `act-turns`, `act-two-marks`, `answer-noise`, `door-phone`, `door-said`, `first-joke`, `first-two-talking`, `go-on-after-wait`, `idle-shift`, `light-at-its-lowest`, `living-heard`, `news-on-the-phone`, `seam-answer-waits`, `seam-asked-stop`, `seam-looks-line`, `seam-record`, `seam-same-ask`, `seam-wish-left`, `slide-sleeps`, `thought-acts-first`, `thought-feeling-acts`, `thought-feelings`, `thought-hello-waits`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-mood`, `thought-no-room`, `thought-theirs-first`, `thought-tools`, `thought-waited`, `thought-welcome`
 
 ## Judgments in the register
 

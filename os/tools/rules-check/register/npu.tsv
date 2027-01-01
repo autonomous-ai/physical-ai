@@ -1,0 +1,1 @@
+npu/main.rs LAST_LINE	plumbing	how long an exit over a hung NPU waits at most for its line to reach the journal, as after a panic

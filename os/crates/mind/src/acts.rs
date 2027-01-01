@@ -75,6 +75,8 @@ pub enum SaidFor<'a> {
     SoundOnly,
     /// Nobody asked: the lamp's own words.
     Own,
+    /// The same, and they may be said beside the talk of others: a hello to whoever has just come ([`crate::guest`]).
+    Hello,
     /// Nobody asked, and it is a warning, as somebody may be hurt: unlike a remark it isn't over when somebody talks into it.
     Danger,
 }
@@ -88,7 +90,12 @@ impl<'a> SaidFor<'a> {
     pub fn line(self) -> Option<&'a str> {
         match self {
             Self::Line(line) => Some(line),
-            Self::Due { .. } | Self::Ring(_) | Self::SoundOnly | Self::Own | Self::Danger => None,
+            Self::Due { .. }
+            | Self::Ring(_)
+            | Self::SoundOnly
+            | Self::Own
+            | Self::Hello
+            | Self::Danger => None,
         }
     }
     /// What sounds before them.
@@ -96,7 +103,7 @@ impl<'a> SaidFor<'a> {
         match self {
             Self::Due { ring, .. } | Self::Ring(ring) => ring,
             Self::SoundOnly => Some(Ring::Timer),
-            Self::Line(_) | Self::Own | Self::Danger => None,
+            Self::Line(_) | Self::Own | Self::Hello | Self::Danger => None,
         }
     }
 }
@@ -104,7 +111,7 @@ impl<'a> SaidFor<'a> {
 /// How long the words asked as `call_id` have to begin: the first are `-s1`, the rest `-s2`
 /// (`Mind::say`). What a person waits for has an answer's time to find a pause.
 pub(crate) fn start_within_us(call_id: &str, to: SaidFor) -> u64 {
-    if !matches!(to, SaidFor::Own | SaidFor::Danger) {
+    if !matches!(to, SaidFor::Own | SaidFor::Hello | SaidFor::Danger) {
         ANSWER_START_WITHIN_US
     } else if call_id.ends_with("-s1") {
         SAY_START_WITHIN_US
@@ -260,9 +267,10 @@ pub fn changes_the_view(name: &str) -> bool {
 /// Whether an actor gave something to be worded with its act: `next`, a skill's note or the answer the person asked for, or
 /// what the schedule has them told ([`pai_schedule::tools::TELL_THEM`]): "Ten minutes!" was said, and nobody heard that
 /// another timer with the same words was still set (28 Dec). A `next` inside a `result` is none: the light's says how to
-/// speak of a change that is done.
+/// speak of a change that is done. Nor is what a waiting act is told of itself ([`crate::outcomes::COMES_BY_ITSELF`]).
 pub(crate) fn has_more_to_tell(result: &Value) -> bool {
-    !result["next"].is_null() || !result["result"][pai_schedule::tools::TELL_THEM].is_null()
+    (!result["next"].is_null() && result["next"] != crate::outcomes::COMES_BY_ITSELF)
+        || !result["result"][pai_schedule::tools::TELL_THEM].is_null()
 }
 
 /// Whether the words the person already heard are the whole answer to a round's acts: each did
@@ -1443,29 +1451,22 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
         let description = setting["description"].as_str().unwrap_or_default();
         tools.push(function(name, description, parameters));
     }
-    // A move's and a skill's words come in the call, as a search's do ([`crate::search::say_of`]): DeepSeek writes none
-    // beside a call, so the act was one cloud round and its words a second, 0.6 to 1.5 s on (Jade, tool asks t1-t12, 29 Dec).
+    // A skill's words come in the call, as a search's do ([`crate::search::say_of`]): DeepSeek writes none beside a call, so the act was one cloud round and
+    // its words a second, 0.6 to 1.5 s on (Jade, tool asks t1-t12, 29 Dec). A move takes none: offered them, the talk called where it had marked, and a feeling
+    // told to it got a lean and two words in place of an answer (12 of 90, #13270).
     for tool in &mut tools {
         let name = tool["function"]["name"].as_str().unwrap_or_default();
         let a_skill = (skills.iter()).any(|skill| skill.declared["function"]["name"] == name);
-        if (goes_on(name) || a_skill) && tool["function"]["parameters"]["properties"][SAY].is_null()
+        if (goes_on(name) && !is_a_move(name) || a_skill)
+            && tool["function"]["parameters"]["properties"][SAY].is_null()
         {
-            *tool = match is_a_move(name) {
-                true => with_say(
-                    tool.take(),
-                    json!({"type": "string", "description": SAYS_AS_IT_DOES}),
-                ),
-                // A skill may tell or ask something once it runs (`next`, a yes first): its words are only what they
-                // hear meanwhile, as a look's, and whether a round words it after is `said_already`'s to say.
-                false => crate::see::says_so(tool.take()),
-            };
+            // A skill may tell or ask something once it runs (`next`, a yes first): its words are only what they
+            // hear meanwhile, as a look's, and whether a round words it after is `said_already`'s to say.
+            *tool = crate::see::says_so(tool.take());
         }
     }
     tools
 }
-
-/// How a move's `say` is told to the model: unlike a look's, it is the answer.
-const SAYS_AS_IT_DOES: &str = "your words to them as you do it, all you say";
 
 /// `call` as it is kept to be told of later or compared: what it said as it was done is no part of what it asked.
 pub(crate) fn unsaid(call: &Call) -> Call {
@@ -2541,6 +2542,9 @@ impl Actors for BusActors {
         }
         if to == SaidFor::Danger {
             asked[ActRequest::WARNS] = json!(true);
+        }
+        if to == SaidFor::Hello {
+            asked[ActRequest::BESIDE_TALK] = json!(true);
         }
         let goal = self.ask_voice(call_id, &asked, within)?;
         for piece in pieces {

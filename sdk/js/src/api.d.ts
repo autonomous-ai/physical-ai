@@ -95,12 +95,14 @@ export declare const topics: {
   readonly consent_state: Topic<"consent/state", ConsentState>;
   /** Original release time, duration, source and gesture, with an explicit Stop, SoftwareMute or Pet intent and shadow/enabled status */
   readonly controls_gesture: Topic<"controls/gesture", ControlGesture>;
-  /** A pet on the head (#3997) */
+  /** A hand that strokes the head, once over it or to and fro (#3997, 0.615) */
   readonly controls_pet: Topic<"controls/pet", HeadPet>;
   /** Input freshness/fault, button holds, head/base status and independently retained latest Stop and SoftwareMute requests (the hold's wire name; since #9036 the voice takes it as sleep) */
   readonly controls_state: Topic<"controls/state", ControlsState>;
   /** A touch gesture on the head or the strip, from `pai-controls --touch` */
   readonly controls_touch: Topic<"controls/touch", TouchEvent>;
+  /** A contact told on `controls/touch` is over: from when till when, and what it was, once for each (contract 0.572) */
+  readonly controls_touch_ended: Topic<"controls/touch_ended", TouchEnded>;
   /** Each touch source's state now, and its events kept */
   readonly controls_touch_state: Topic<"controls/touch_state", TouchState>;
   /** The cloud's reply under the same `req_id`: `list` (the owner's devices), `state` (`height_cm`, `online`, `today_ml`, `sips_today`, `goal_ml`, each only when the cloud has it), `command` (`ok`, `ref`… */
@@ -972,7 +974,7 @@ export type HarnessInstall = { install: string; revision: number; at_unix_ms: nu
 /** What told the HAT's version: the board itself, or the factory's record. */
 export type HatFrom = "board" | "factory" | "none";
 
-/** A hand petting the head, the pads taking turns alone (#3997, Part of #4133): its own type on its own topic, `controls/pet`, so no reader of `controls/touch` or `controls/touch_state` sees a new mea… */
+/** A hand stroking the head, once over it or to and fro (#3997, Part of #4133): its own type on its own topic, `controls/pet`, so no reader of `controls/touch` or `controls/touch_state` sees a new mea… */
 export type HeadPet = { stamp: ClockStamp; session_id: string; reader_session_id: string; enabled: boolean; contact_id: number; began_us: number; petted_us: number; observed_us: number; swaps: number; swaps_per_second: number; resting: boolean; ended: boolean };
 
 /** How the whole lamp is (`robot/health`): every part's newest report put together in one snapshot. */
@@ -1071,7 +1073,7 @@ export type LightReached = { source: string; light: Light };
 export type LightRequest = { claim: Claim; light: Light; pattern?: LightPattern | null; fade_ms?: number | null; pixels?: Array<Array<number>> | null; drawn?: DrawnLight | null; id?: string | null; cause?: string | null };
 
 /** What the ring of light shows at rest (`light/show`), as `pai-light` settled it from `light/command` and every `light/request`: the person's own light, and the one light asked for that is shown over… */
-export type LightShow = { person?: Light | null; person_at_ms?: number | null; request?: LightRequest | null; taken_at_us?: number | null };
+export type LightShow = { person?: Light | null; person_at_ms?: number | null; request?: LightRequest | null; taken_at_us?: number | null; under?: LightRequest | null };
 
 /** What the ring shows over the light, why and since when (`light/sign`): said by the program that draws, after the ring took the frame, as it changes and once a second. */
 export type LightSign = { what?: SignWhat | null; since_us?: number | null; looks?: SignLooks | null; of?: string | null };
@@ -1134,7 +1136,7 @@ export type MindAct = { actor: Actor; verb: string; setting?: string | null };
 export type MindCause = "line" | "moment" | "repair";
 
 /** What the mind decided (`mind/decision`): names and closed settings, no words. */
-export type MindDecision = { id: string; cause: MindCause; cause_id: string; also?: Array<string>; acts?: Array<MindAct>; said: boolean; says?: Array<string>; quiet?: string | null; over?: AnswerOver | null };
+export type MindDecision = { id: string; cause: MindCause; cause_id: string; also?: Array<string>; acts?: Array<MindAct>; said: boolean; says?: Array<string>; quiet?: string | null; over?: AnswerOver | null; tells?: Array<string> };
 
 /** What the mind took of a moment, and whether it said anything. */
 export type MindMomentReply = { taken: Array<string>; said: boolean; why?: string | null; say?: string | null };
@@ -1500,6 +1502,9 @@ export type TaskStep = { task: number; engine: string; n: number; at_unix_ms: nu
 /** @deprecated No longer sent: the robot's records of its turns are not told to programs any more. */
 export type Terminal = "completed" | "completed_with_gaps" | "completed_local" | "provider_failed" | "no_audio" | "cancelled_person" | "cancelled_privacy" | "cancelled_deadline" | "cancelled_fault" | "cancelled_other" | "unknown";
 
+/** A contact told on `controls/touch` is over (contract 0.572): when, and what it was. */
+export type TouchEnded = { stamp: ClockStamp; session_id: string; reader_session_id: string; enabled: boolean; source: TouchSource; name: string; contact_id: number; gesture: TouchGesture; began_us: number; ended_us: number; lost?: boolean };
+
 export type TouchEvent = { stamp: ClockStamp; session_id: string; reader_session_id: string; enabled: boolean; source: TouchSource; name: string; contact_id: number; gesture: TouchGesture; when_speaking: TouchIntent; when_quiet: TouchIntent; when_asleep?: TouchIntent | null; began_us: number; observed_us: number; released_us?: number | null; active_mask: number; active_names: Array<string>; position?: number | null; toward_pad?: number | null; distance: number; speed: number };
 
 export type TouchGesture = "touch" | "tap" | "stroke" | "hold" | "slide";
@@ -1628,7 +1633,7 @@ export type Withheld = "care" | "forgot" | "sign_in" | "between_us" | "private_r
 export type WorldEvent = { kind: WorldEventKind; at_us: number; ref?: string | null; since_us?: number | null };
 
 /** What happened or changed, as the world saw it. */
-export type WorldEventKind = "arrived" | "left" | "paused" | "touch" | "outcome" | "hand_on" | "hand_off" | "face_came" | "face_gone" | "known" | "facing" | "facing_away" | "near" | "moved_back" | "talking" | "talking_over" | "conversation" | "conversation_over" | "room_quiet" | "room_busy" | "air" | "task_began" | "task_ended" | "muted" | "unmuted" | "slide_shut" | "slide_open" | "quiet_hours" | "quiet_hours_over" | "health" | "laughed" | "called" | "faced_line" | "hand_raised" | "sudden_sound" | "heard" | "judged" | "said" | "sign";
+export type WorldEventKind = "arrived" | "left" | "paused" | "touch" | "outcome" | "hand_on" | "hand_off" | "face_came" | "face_gone" | "known" | "facing" | "facing_away" | "near" | "moved_back" | "talking" | "talking_over" | "conversation" | "conversation_over" | "room_quiet" | "room_busy" | "air" | "task_began" | "task_ended" | "muted" | "unmuted" | "slide_shut" | "slide_open" | "quiet_hours" | "quiet_hours_over" | "health" | "laughed" | "called" | "faced_line" | "hand_raised" | "sudden_sound" | "heard" | "judged" | "said" | "sign" | "put_right" | "turned" | "anew" | "found";
 
 /** The moment, as one snapshot (`world/state`). */
 export type WorldState = { people_in_view: number; known_in_view: number; facing_lamp: number; someone_talking: boolean; talking_to: TalkingTo; voices_recent: number; lamp_last_spoke_ms_ago?: number | null; lamp_last_spoke_kind?: SpokeKind | null; conversation_open: boolean; window_left_ms: number; tasks_running: number; privacy: SlideState; muted: boolean; quiet_hours: boolean; room: Room; at_ms: number; seq: number };

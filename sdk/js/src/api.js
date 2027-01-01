@@ -100,12 +100,14 @@ export const topics = Object.freeze({
   consent_state: new Topic("consent/state"),
   /** Original release time, duration, source and gesture, with an explicit Stop, SoftwareMute or Pet intent and shadow/enabled status */
   controls_gesture: new Topic("controls/gesture"),
-  /** A pet on the head (#3997) */
+  /** A hand that strokes the head, once over it or to and fro (#3997, 0.615) */
   controls_pet: new Topic("controls/pet"),
   /** Input freshness/fault, button holds, head/base status and independently retained latest Stop and SoftwareMute requests (the hold's wire name; since #9036 the voice takes it as sleep) */
   controls_state: new Topic("controls/state"),
   /** A touch gesture on the head or the strip, from `pai-controls --touch` */
   controls_touch: new Topic("controls/touch"),
+  /** A contact told on `controls/touch` is over: from when till when, and what it was, once for each (contract 0.572) */
+  controls_touch_ended: new Topic("controls/touch_ended"),
   /** Each touch source's state now, and its events kept */
   controls_touch_state: new Topic("controls/touch_state"),
   /** The cloud's reply under the same `req_id`: `list` (the owner's devices), `state` (`height_cm`, `online`, `today_ml`, `sips_today`, `goal_ml`, each only when the cloud has it), `command` (`ok`, `ref`… */

@@ -90,6 +90,10 @@ pub struct Line {
     pub told: String,
     /// The words alone, whole: whether a thing was said already may lie in the last of them.
     pub words: String,
+    /// It was cut off, and these are the words that were heard of it.
+    pub cut: bool,
+    /// Of one of the lamp's: nobody who is in view now was so as it was said ([`crate::before_whom`]).
+    pub others: bool,
 }
 
 impl Mind {
@@ -467,6 +471,8 @@ impl Mind {
                 theirs: line.theirs,
                 told: own_line(line, &told, Some(self)),
                 words: in_a_row(&line.text),
+                cut: line.cut,
+                others: !line.theirs && self.said_to_others(&line.of, world),
             })
             .collect();
         lines.sort_by_key(|line| std::cmp::Reverse(line.ago));
@@ -700,7 +706,7 @@ pub(crate) fn quoted(words: &str) -> String {
     in_a_row(&words)
 }
 
-fn in_a_row(words: &str) -> String {
+pub(crate) fn in_a_row(words: &str) -> String {
     words.trim().replace('"', "'").replace(['\n', '\r'], " ")
 }
 

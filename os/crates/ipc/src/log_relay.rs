@@ -151,6 +151,8 @@ pub fn guard() -> Guard {
 #[cfg(any(test, feature = "test-seam"))]
 #[path = "full_log_test.rs"]
 mod full_log_test;
+#[cfg(all(target_os = "linux", any(test, feature = "test-seam")))]
+pub use full_log_test::counts_what_a_full_log_lost;
 #[cfg(any(test, feature = "test-seam"))]
 pub use full_log_test::ends_with_a_full_log;
 

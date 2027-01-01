@@ -2644,13 +2644,13 @@ fn people_here(bus: &Bus) -> Option<BTreeSet<String>> {
         return None;
     }
     let view = message.parse::<WorldView>().ok()?;
-    // An unseen speaker or hand can still be beside the faces in view.
+    // An unseen speaker or hand, or one whom only a look saw, can still be beside the faces in view.
     // With no faces, only a positive sighting of an empty room counts.
     if view.people.len() < usize::from(view.state.people_in_view)
         || view
             .here
             .as_ref()
-            .is_some_and(|here| here.heard_us.is_some() || here.felt_us.is_some())
+            .is_some_and(|here| here.heard_us.or(here.felt_us).or(here.looked_us).is_some())
         || (view.people.is_empty() && view.here.is_none_or(|here| !here.seen_empty))
     {
         return None;
@@ -3668,10 +3668,12 @@ fn owner<C: Clock>(
                             Path::new(HERMES_HOME),
                             Path::new(pai_agent_gateway::hermes::PICTURES_IN_MEMORY),
                         );
-                        match kept
-                            .and(index)
-                            .and_then(|index| hermes.map(|hermes| index || hermes))
-                        {
+                        // The files Codex's and Claude Code's turns kept in
+                        // their work roots, a file job's output (#13400).
+                        let turns = forget_turn_files();
+                        match kept.and(index).and_then(|index| {
+                            hermes.and_then(|hermes| turns.map(|turns| index || hermes || turns))
+                        }) {
                             Ok(any) => {
                                 if any {
                                     eprintln!(
@@ -6225,6 +6227,24 @@ pub(crate) fn publish<T: serde::Serialize>(out: &mut Publisher, value: &T, error
     }
 }
 
+/// The owner's "forget everything" (`forget_sessions`) of what the agents
+/// with no gateway of their own kept (#13400): every turn's folder in
+/// Codex's and Claude Code's work roots, with its files
+/// ([`pai_agent_gateway::process::forget`]). Whether there was any; every
+/// root is tried, the first error said.
+fn forget_turn_files() -> io::Result<bool> {
+    use pai_agent_gateway::{claude, codex, process};
+    let mut any = Ok(false);
+    for name in [codex::NAME, claude::NAME] {
+        let forgot = process::forget(&process::work_of(name));
+        any = match (any, forgot) {
+            (Ok(any), Ok(forgot)) => Ok(any || forgot),
+            (Err(error), _) | (Ok(_), Err(error)) => Err(error),
+        };
+    }
+    any
+}
+
 /// Settings for the production Harness adapter.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct HarnessSwitches {
@@ -7541,7 +7561,7 @@ mod tests {
         assert!(people_here(&bus).is_none());
         say(None, now, json!(null), true);
         assert!(people_here(&bus).is_none());
-        for sign in ["heard_us", "felt_us"] {
+        for sign in ["heard_us", "felt_us", "looked_us"] {
             say(
                 Some(one),
                 now,

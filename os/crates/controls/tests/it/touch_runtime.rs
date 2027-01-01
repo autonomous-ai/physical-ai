@@ -1081,16 +1081,24 @@ mod body_hand {
             assert!(output.state.latest.contains(stop));
         }
         say(&mut body, 700_000, false);
-        let cleared = run(&mut rig, 700_000..800_000, false, true);
-        spoiled(&cleared, stop.contact_id);
+        // The push is over and the hand still there: the stop isn't asked again, and the hand counts from here.
+        let cleared = run(&mut rig, 700_000..1_600_000, false, true);
+        assert!(events(&cleared).is_empty());
         for output in &cleared {
             assert!(output.state.latest.contains(stop));
         }
-        spoiled(
-            &run(&mut rig, 800_000..3_700_000, false, true),
-            stop.contact_id,
+        let head = source(cleared.last().unwrap(), TouchSource::Head);
+        assert_eq!(head.contact_id, Some(stop.contact_id));
+        assert_eq!(head.held_us, Some(890_000));
+        let stays = run(&mut rig, 1_600_000..3_600_000, false, true);
+        assert_eq!(
+            events(&stays)
+                .iter()
+                .map(|event| (event.gesture, event.contact_id))
+                .collect::<Vec<_>>(),
+            [(TouchGesture::Stroke, stop.contact_id)]
         );
-        assert!(events(&run(&mut rig, 3_700_000..3_900_000, false, false)).is_empty());
+        assert!(events(&run(&mut rig, 3_600_000..3_800_000, false, false)).is_empty());
     }
 
     #[test]
@@ -1825,4 +1833,33 @@ fn the_touch_runtimes_state_says_its_monotonic_clock_only_when_its_clock_is_this
             assert!(touch.header.clock.is_none());
         }
     }
+}
+
+/// Contract 0.572, on a real bus: a hand kept for two seconds is told as it is, and to be over once it has gone.
+#[test]
+fn the_end_of_a_hand_is_said_on_the_bus() {
+    use pai_msgs::TouchEnded;
+    let mut rig = Rig::new(true);
+    let mut ends = (rig.bus)
+        .subscribe_typed(TouchEnded::TOPIC, "test", TouchEnded::TYPE)
+        .unwrap();
+    let mut told = Vec::new();
+    for at in (0..=4_000_000).step_by(20_000) {
+        rig.gpio(at, false, false, (1_000_000..3_000_000).contains(&at));
+        rig.strip(at, 0);
+        told.extend(rig.step(at).events);
+    }
+    // Its reader was held up for longer than a touch means anything (Look-up, 30 December).
+    let later = Duration::from_micros(2 * pai_msgs::TOUCH_EVENT_TTL_US);
+    std::thread::sleep(later);
+    let ended = ends.recv(Duration::from_secs(1)).unwrap().unwrap();
+    let ended: TouchEnded = ended.parse().unwrap();
+    ended.check().unwrap();
+    assert!(ends.recv(Duration::ZERO).unwrap().is_none(), "once");
+    let last = told.last().unwrap();
+    assert_eq!(
+        (ended.contact_id, ended.gesture),
+        (last.contact_id, last.gesture)
+    );
+    assert_eq!((ended.began_us, ended.ended_us), (1_000_000, 3_000_000));
 }

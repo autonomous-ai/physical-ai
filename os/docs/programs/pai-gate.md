@@ -6,7 +6,7 @@ The hard stops: what the lamp must not do now, whatever any model wants. It can 
 
 - **`gate/senses`:** may the lamp listen and look? Shut until the controls say the privacy slide is open, or that this lamp has none. Shut while the slide is closed or can't be read, and while a person has muted the lamp. Said twice a second, good for 1.5 s; a gate that is stopped says shut first.
 - **A person's stop,** asked once on `act/request`, from a line `pai-mind` judged a stop, from a press of the button, or from a hand on the head while the lamp speaks or does what somebody asked of it. A hand on it at rest is only a hand. Also from a stop heard in the sound while `pai-mind` is away, since nobody can then say that it was none. A "wait" is asked the same way and holds nothing afterwards: `gate/hold` says that the lamp was told to wait, until somebody speaks to it or touches it.
-- **`gate/may_say`:** what may the lamp say? All of it awake, only what a person set to sound at its time once put to sleep, nothing while muted or behind a closed slide ([0.367](../contract/0.367.md)). Begun again, it says nothing of it until it knows.
+- **`gate/may_say`:** what may the lamp say? All of it awake. Only what a person set to sound at its time, and a warning, once put to sleep, and also awake while a fault keeps its senses shut: it couldn't hear an answer. Nothing while muted or behind a closed slide ([0.367](../contract/0.367.md)). Begun again, it says nothing of it until it knows.
 - **`gate/hold`:** what the others must hold back. Everything for three seconds after a stop. Its moves alone, from the moment `pai-stop` hears what may be a stop until `pai-mind` says what it was. What it says goes on until then: most such sounds are its own words (contract 0.403).
 - **The mute record.** The gate restores the person’s choice from disk at startup and publishes `gate/muted`. Until migration finishes, it also checks the old voice record. An unreadable record keeps the lamp muted. One that is only the old voice's restart guard, by the mark it leaves beside it, is no mute: nobody had asked for it.
 
@@ -59,9 +59,9 @@ How often that works is counted on a real lamp, not here: the board's row `pai-g
 | `act/request` | event | `pai-act`, `pai-body`, `pai-controls`, `pai-light`, `pai-mind`, `pai-skills`, `pai-speak`, `pai-thought`, `pai-world` |
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
 | `gate/hold` | kept | `pai-act`, `pai-body`, `pai-bridge`, `pai-gate`, `pai-light`, `pai-mind`, `pai-skills`, `pai-speak`, `pai-world` |
-| `gate/may_say` | kept | `pai-act`, `pai-gate`, `pai-mind`, `pai-speak` |
+| `gate/may_say` | kept | `pai-act`, `pai-gate`, `pai-mind`, `pai-speak`, `pai-world` |
 | `gate/muted` | kept | `lamp-update`, `pai-body`, `pai-bridge`, `pai-cloud`, `pai-control`, `pai-controls`, `pai-gate`, `pai-selftest`, `pai-skills`, `pai-world` |
-| `gate/senses` | kept | `lamp-update`, `pai-cloud`, `pai-ears`, `pai-expression`, `pai-eyes`, `pai-hear`, `pai-learn`, `pai-light`, `pai-mind`, `pai-npu`, `pai-same-voice`, `pai-seen`, `pai-skills`, `pai-sound`, `pai-thought`, `pai-world` |
+| `gate/senses` | kept | `lamp-update`, `pai-cloud`, `pai-control`, `pai-ears`, `pai-expression`, `pai-eyes`, `pai-hear`, `pai-learn`, `pai-light`, `pai-mind`, `pai-npu`, `pai-same-voice`, `pai-seen`, `pai-skills`, `pai-sound`, `pai-thought`, `pai-world` |
 
 ## Services and actions
 
@@ -78,7 +78,7 @@ No fixed bus service or action called.
 - **On a lamp:** `os/deploy/product/pai-gate.service`
 - **Tests:** beside the code and in `os/crates/gate/tests/full_log.rs`, `os/crates/gate/tests/program.rs`, `os/crates/gate/tests/who_tells_the_slide.rs`
 - From `os/` run `cargo test --locked -p pai-gate --lib`.
-- **Scenes that check a topic it writes:** `act-dance-wait`, `act-nod-called`, `act-rank`, `act-turns`, `act-two-marks`, `answer-noise`, `asleep-called-off`, `first-hold-new-wish`, `first-joke`, `first-two-talking`, `go-on-after-wait`, `held-at-the-last`, `idle-shift`, `light-at-its-lowest`, `living-heard`, `news-on-the-phone`, `night-rest`, `seam-answer-waits`, `seam-asked-stop`, `seam-looks-line`, `seam-record`, `seam-same-ask`, `seam-wish-left`, `see-unwatched`, `sleeps-and-rings`, `slide-sleeps`, `thought-acts-first`, `thought-feeling-acts`, `thought-hello-waits`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-no-room`, `thought-theirs-first`, `thought-tools`, `thought-waited`, `thought-welcome`, `told-to-sleep`
+- **Scenes that check a topic it writes:** `act-dance-wait`, `act-nod-called`, `act-rank`, `act-turns`, `act-two-marks`, `answer-noise`, `asleep-called-off`, `door-phone`, `door-said`, `first-hold-new-wish`, `first-joke`, `first-two-talking`, `go-on-after-wait`, `held-at-the-last`, `idle-shift`, `light-at-its-lowest`, `living-heard`, `news-on-the-phone`, `night-rest`, `seam-answer-waits`, `seam-asked-stop`, `seam-looks-line`, `seam-record`, `seam-same-ask`, `seam-wish-left`, `see-unwatched`, `sleeps-and-rings`, `slide-sleeps`, `thought-acts-first`, `thought-feeling-acts`, `thought-hello-waits`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-no-room`, `thought-theirs-first`, `thought-tools`, `thought-waited`, `thought-welcome`, `told-to-sleep`
 
 <!-- /facts -->
 

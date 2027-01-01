@@ -7,6 +7,9 @@ It turns hands on the lamp into messages. It owns:
 - **reading** the touch pads on the head, the main button, the reset button and
   the privacy slide. (The touch strip on the base is not in use now.)
 - **what the hand did:** a touch, a tap, a stroke, a pet, a long hold;
+- **that it is over,** once for each contact, on `controls/touch_ended`: what it
+  was, from when till when, and whether the pads were lost in the middle of it
+  ([0.572](../contract/0.572.md));
 - **what that asks for,** sent with it on `controls/touch`: one request if the
   lamp is speaking, one if it is quiet, one if it is asleep. These are requests.
   They do not say that anything was done;
@@ -20,7 +23,8 @@ It turns hands on the lamp into messages. It owns:
   permission, from the slide it reads here.
 - It does not turn the lamp off or reset it. `pai-setup` does, when asked.
 - It does not feel a push on the arm (`pai-body` does), or choose the answer to a
-  pet (`pai-skills`).
+  pet: `pai-expression` and `pai-light` answer at once, and whether there is more
+  to it is `pai-thought`'s. No skill begins by a touch alone any more.
 
 <!-- facts: made by os/tools/program-pages/pages.py, not by hand -->
 
@@ -38,10 +42,11 @@ From the hardware: touch pads, button, slide.
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `controls/gesture` | – | `pai-world` |
-| `controls/pet` | – | `pai-light`, `pai-world` |
+| `controls/gesture` | – | `pai-control`, `pai-world` |
+| `controls/pet` | – | `pai-control`, `pai-light`, `pai-world` |
 | `controls/state` | – | `pai-gate`, `pai-selftest`, `pai-world` |
-| `controls/touch` | – | `pai-gate`, `pai-mind`, `pai-setup`, `pai-world` |
+| `controls/touch` | – | `pai-control`, `pai-gate`, `pai-mind`, `pai-setup`, `pai-world` |
+| `controls/touch_ended` | – | `pai-world` |
 | `controls/touch_state` | – | `pai-body`, `pai-light`, `pai-selftest`, `pai-world` |
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
 | `robot/shutdown_request` | – | `pai-setup` |

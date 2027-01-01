@@ -18,11 +18,17 @@ pai-msgs = { path = "../msgs" }
 # The lamp's local time for each moment ("It is 09:32 on Tuesday."), as Mood reads it.
 pai-local-time = { path = "../local-time" }
 pai-mind = { path = "../mind" }
+# The world in words, as every question is told it.
+pai-world-text = { path = "../world-text" }
 serde.workspace = true
 serde_json.workspace = true
 signal-hook = "0.4"
 # Tells one picture from another on the lamp, as `pai-eyes` does (`another.rs`).
 zune-jpeg = "=0.4.21"
+# Writes two pictures anew, cut to what both show (`both.rs`).
+jpeg-encoder = "=0.7.1"
+# Where the views of its room lie under a picture (`room_memory.rs`).
+rustfft = "=6.4.1"
 tokio = { version = "=1.53.1", features = ["rt", "time", "macros", "sync"] }
 
 [dev-dependencies]
@@ -31,8 +37,6 @@ pai-bus = { path = "../bus", features = ["test-seam"] }
 # The day's record handed to a test instead of memory.
 pai-ipc = { path = "../ipc", features = ["test-seam"] }
 tempfile = "3"
-# Makes the pictures that one is told from another in.
-jpeg-encoder = "=0.7.1"
 # What the senses say, taken in as the world takes it (`senses_told.rs`).
 pai-world = { path = "../world" }
 # The scripted model on loopback, for the program test (tests only).

@@ -430,6 +430,7 @@ fn after_a_touch_in_its_sleep_only_words_to_the_lamp_wake_it() {
             request: None,
             words,
             began_after: false,
+            faint: false,
         };
         if rings {
             call.voice(Voice::Speaking, 99 * S + 500 * MS);
@@ -647,6 +648,7 @@ fn final_line(line: &str, words: &str, start_us: u64) -> HearingLine {
         again: None,
         language: None,
         other_reading: None,
+        first_words: None,
     }
 }
 
@@ -947,6 +949,7 @@ fn a_stop_belongs_to_the_line_first_said_with_its_words() {
             again: None,
             language: None,
             other_reading: None,
+            first_words: None,
         };
         call.words(&line, 100 * S + after_ms * MS);
         (said(&mut call, 100 * S + after_ms * MS), call.to_ask())
@@ -1276,6 +1279,41 @@ fn a_line_that_says_more_than_the_stop_heard_in_it_is_asked_about() {
     assert_eq!(call.to_ask(), ["l-1"]);
 }
 
+/// "Stop that." over a move is a stop, as "stop it" and "stop" are: heard in the sound it stands, and read in the words alone it
+/// stops the move there and then. Its words point at a thing too, for the talk to hear ([`asked::points_at_a_thing`], the mind's
+/// `aloud`): the Alex lamp, 1 Jan, #13440, where task 382 went on.
+#[test]
+fn stop_that_over_a_move_stops_it_as_stop_it_and_stop_do() {
+    let stop = Some(CallKind::Stop);
+    for text in [
+        "Hey Lamp, stop that.",
+        "Hey Lamp, stop it.",
+        "Hey Lamp, stop.",
+    ] {
+        let mut call = over_a_move();
+        stop_heard(&mut call, stop, 100 * S + 400 * MS);
+        assert_eq!(
+            said(&mut call, 101 * S),
+            [("l-1".into(), false, stop)],
+            "{text}"
+        );
+        words(&mut call, "l-1", text, 103 * S);
+        assert_eq!(call.stop_stands("l-1"), Some(true), "{text}");
+        let told = settled_of(&mut call, 103 * S);
+        assert_eq!((told.kind, told.called.open), (stop, false), "{text}");
+        // Nothing heard in the sound: the words stop the move.
+        let mut call = over_a_move();
+        words(&mut call, "l-1", text, 103 * S);
+        assert_eq!(
+            said(&mut call, 103 * S),
+            [("l-1".into(), false, stop)],
+            "{text}"
+        );
+        let points = text.contains("that");
+        assert_eq!(asked::points_at_a_thing(text), points, "{text}");
+    }
+}
+
 #[test]
 fn a_stop_heard_before_its_line_has_begun_waits_for_no_line() {
     let mut call = Call::new();
@@ -1524,7 +1562,7 @@ fn a_stop_heard_before_a_remark_began_ends_it_when_the_words_tell() {
             assert!(stop_heard(&mut call, None, 100 * S + 900 * MS));
         }
         take(&mut call, 100 * S + 900 * MS);
-        call.unshown(Some("remark"), 101 * S);
+        call.voice(Voice::Speaking, 101 * S);
         call.turn("l-1", TurnState::Ended, 101 * S + 200 * MS);
         words(&mut call, "l-1", "Land. Stop.", 102 * S);
         assert_eq!(said(&mut call, 102 * S), then, "heard: {heard}");
@@ -1876,6 +1914,7 @@ fn a_typed_line_is_called_at_once() {
             again: None,
             language: None,
             other_reading: None,
+            first_words: None,
         };
         assert_eq!(line.check(), Ok(()));
         call.words(&line, 100 * S);
@@ -1983,6 +2022,39 @@ fn a_long_line_is_asked_about_too() {
     assert_eq!(yes.called.why, Some(CalledWhy::ForMe));
 }
 
+/// Said to be open all along, a line of a minute and a half beside others who talk isn't given up before its words come: with the
+/// name in them it is called, and without it asked about.
+#[test]
+fn a_line_still_open_after_a_minute_waits_for_its_words() {
+    let end = 100 * S + LINE_LONGEST_US + 37 * S;
+    let open_until_the_end = || {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        for now_us in (100 * S..end).step_by(100 * MS as usize) {
+            call.still_open("l-1", now_us);
+            assert!(take(&mut call, now_us).is_empty(), "{now_us}");
+        }
+        call.turn("l-1", TurnState::Ended, end);
+        call
+    };
+    let mut call = open_until_the_end();
+    words(&mut call, "l-1", "Hello, Lamp. What time is it?", end);
+    assert_eq!(why(&mut call, end), Some(CalledWhy::Name));
+    let mut call = open_until_the_end();
+    words(&mut call, "l-1", "Pass me the salt.", end);
+    assert_eq!(said(&mut call, end), waits("l-1"));
+    // Its end said, and never a word: given up a minute after that.
+    let mut call = open_until_the_end();
+    assert!(take(&mut call, end + LINE_LONGEST_US - 1).is_empty());
+    assert_eq!(why(&mut call, end + LINE_LONGEST_US), None);
+    // The ears have stopped in the middle of it: given up a minute after they last said it was open.
+    let mut call = Call::new();
+    begun(&mut call, "l-1", 100 * S);
+    call.still_open("l-1", 130 * S);
+    assert!(take(&mut call, 130 * S + LINE_LONGEST_US - 1).is_empty());
+    assert_eq!(why(&mut call, 130 * S + LINE_LONGEST_US), None);
+}
+
 /// Contract 0.122: the model that answers a line is told what the lamp was at
 /// and that the sound may have been a stop. An early verdict says neither.
 #[test]
@@ -2031,12 +2103,11 @@ fn a_settled_verdict_says_what_the_line_was_over() {
     }
 }
 
-/// The lamp says a hello for the ask `hello` from 90 s: never "speaking" on `voice/state`.
+/// The lamp says a hello from 90 s.
 fn over_its_hello() -> Call {
     let mut call = Call::new();
     call.voice(Voice::Listening, 89 * S);
-    call.unshown(Some("hello"), 90 * S);
-    call.voice(Voice::Listening, 91 * S);
+    call.voice(Voice::Speaking, 90 * S);
     call
 }
 
@@ -2062,33 +2133,19 @@ fn a_stop_over_a_hello_or_a_remark_stops_it() {
     assert_eq!(told.over, [OverWhat::Words]);
 }
 
-/// Once the hello is over, however that is told, a stop has nothing to stop.
+/// Once the hello is over a stop has nothing to stop.
 #[test]
-fn a_hello_is_over_by_its_outcome_the_next_line_or_a_new_voice() {
-    let ends: [fn(&mut Call); 4] = [
-        |call| call.said("hello", 95 * S),
-        |call| call.unshown(None, 95 * S),
-        |call| call.new_voice(95 * S),
-        |call| {
-            call.voice(Voice::Speaking, 94 * S);
-            call.voice(Voice::Listening, 95 * S);
-        },
-    ];
-    for (n, end) in ends.iter().enumerate() {
-        let mut call = over_its_hello();
-        call.said("another", 92 * S);
-        assert!(call.speaks(), "{n}");
-        end(&mut call);
-        assert!(!call.speaks(), "{n}");
-        assert_eq!(call.words_ended_us, Some(95 * S), "{n}");
-        assert!(call.spoke_at(94 * S) && !call.spoke_at(95 * S), "{n}");
-        begun(&mut call, "l-1", 100 * S);
-        assert!(!stop_heard(
-            &mut call,
-            Some(CallKind::Stop),
-            100 * S + 400 * MS
-        ));
-    }
+fn a_hello_is_over_as_the_voice_says() {
+    let mut call = over_its_hello();
+    call.voice(Voice::Listening, 95 * S);
+    assert!(!call.speaks());
+    assert!(call.spoke_at(94 * S) && !call.spoke_at(95 * S));
+    begun(&mut call, "l-1", 100 * S);
+    assert!(!stop_heard(
+        &mut call,
+        Some(CallKind::Stop),
+        100 * S + 400 * MS
+    ));
 }
 
 /// A hand on its last syllable, which the gate reads once the words are over, or one let go as its next words begin, stops
@@ -2113,7 +2170,7 @@ fn a_press_while_the_lamp_speaks_is_no_call_and_one_in_quiet_is() {
     let mut call = over_its_hello();
     call.gate_stopped(99 * S + 20 * MS);
     assert!(!call.pressed(99 * S, 99 * S + 100 * MS, 99 * S + 110 * MS));
-    call.said("hello", 100 * S);
+    call.voice(Voice::Listening, 100 * S);
     // Read after its words were cut for it: it was speaking as it was pressed.
     let mut cut = Call::new();
     cut.voice(Voice::Speaking, 98 * S);
@@ -2127,21 +2184,14 @@ fn a_press_while_the_lamp_speaks_is_no_call_and_one_in_quiet_is() {
 /// is a call, and its words were over when it was heard of last.
 #[test]
 fn a_voice_that_is_gone_speaks_no_more() {
-    for shown in [true, false] {
-        let mut call = Call::new();
-        if shown {
-            call.voice(Voice::Speaking, 90 * S);
-            call.voice(Voice::Speaking, 91 * S);
-        } else {
-            call.voice(Voice::Resting, 90 * S);
-            call.unshown(Some("hello"), 91 * S);
-        }
-        assert!(!call.pressed(93 * S, 93 * S + 100 * MS, 93 * S + 110 * MS));
-        call.voice_gone();
-        assert!(!call.speaks());
-        assert!(call.spoke_at(91 * S - MS) == shown && !call.spoke_at(92 * S));
-        assert!(call.pressed(95 * S, 95 * S + 100 * MS, 95 * S + 110 * MS));
-    }
+    let mut call = Call::new();
+    call.voice(Voice::Speaking, 90 * S);
+    call.voice(Voice::Speaking, 91 * S);
+    assert!(!call.pressed(93 * S, 93 * S + 100 * MS, 93 * S + 110 * MS));
+    call.voice_gone();
+    assert!(!call.speaks());
+    assert!(call.spoke_at(91 * S - MS) && !call.spoke_at(92 * S));
+    assert!(call.pressed(95 * S, 95 * S + 100 * MS, 95 * S + 110 * MS));
     // One that had said all is over as it was told.
     let mut call = Call::new();
     call.voice(Voice::Speaking, 90 * S);
@@ -2150,21 +2200,12 @@ fn a_voice_that_is_gone_speaks_no_more() {
     assert!(call.spoke_at(90 * S + 500 * MS) && !call.spoke_at(91 * S));
 }
 
-/// An answer's own outcome comes seconds after its cut: the end `voice/state` told stands.
-#[test]
-fn an_answers_outcome_moves_no_end() {
-    let mut call = Call::new();
-    spoke_until(&mut call, 100 * S);
-    call.said("answer", 105 * S);
-    assert_eq!(call.words_ended_us, Some(100 * S));
-}
-
 /// "Stop" said just after a hello or a remark is for it, and asks nothing: no question goes to the
 /// model, as just after an answer.
 #[test]
 fn a_stop_alone_just_after_a_hello_is_never_answered() {
     let mut call = over_its_hello();
-    call.said("hello", 99 * S);
+    call.voice(Voice::Listening, 99 * S);
     begun(&mut call, "l-1", 100 * S);
     words(&mut call, "l-1", "Stop.", 101 * S);
     let told = settled_of(&mut call, 101 * S);
@@ -2632,6 +2673,37 @@ fn words_that_others_spoke_in_are_not_taken_for_the_callers_own() {
     assert_eq!(words, [theirs]);
 }
 
+/// They had finished, and somebody else's words came behind it: at the next pause it is known up to where it had said so, also
+/// where nobody could say anything at one in between. Once it says that they are in the middle of it, the new words are theirs.
+#[test]
+fn a_pause_behind_the_one_they_were_done_at_is_known_as_that() {
+    let theirs = "Hey Lamp, how far is the moon?";
+    let mut call = Call::new();
+    begun(&mut call, "l-1", 100 * S);
+    let mut paused = |words: &str, at: u64, finished: Finished| {
+        at_a_pause(&mut call, "l-1", words, at);
+        let asked = call.pauses_to_ask();
+        let asked = asked.iter().find(|pause| pause.until_us == at).unwrap();
+        let (said_done, line) = (asked.said_done.clone(), asked.line.clone());
+        if finished == Finished::Yes {
+            call.done_with(&line, at);
+        }
+        call.finished("l-1", at, QUIET, finished, at + S);
+        said_done
+    };
+    assert_eq!(paused(theirs, 102 * S, Finished::Yes), None);
+    let on = format!("{theirs} So I told");
+    let done = Some(theirs.to_owned());
+    assert_eq!(paused(&on, 104 * S, Finished::NotKnown), done);
+    // Its first words are read otherwise there: nobody can say which came behind them.
+    let otherwise = "Hey Lamp, how far is the room? So I told him";
+    assert_eq!(paused(otherwise, 105 * S, Finished::NotKnown), None);
+    let on = format!("{on} him that");
+    assert_eq!(paused(&on, 106 * S, Finished::No), done);
+    let on = format!("{on} it was");
+    assert_eq!(paused(&on, 108 * S, Finished::No), None);
+}
+
 /// Each question belongs to what it is about: the one of a pause to that pause, whether they have finished to the open line,
 /// what its words so far seem to a line that isn't judged. Whom a line that is over was said to is asked to its end.
 #[test]
@@ -2871,6 +2943,47 @@ fn what_is_said_after_a_sound_without_a_word_still_holds() {
     // Of other words it says nothing.
     let (mut call, _) = begun_with("Can you fly to");
     assert_eq!(said(&mut call, Finished::Yes), None);
+}
+
+/// "Somebody else has spoken on" is remembered as that, and not as "middle": through a sound without a word, and where more words came
+/// behind it. With another reading it is gone, as everything that was said of the words before.
+#[test]
+fn what_it_said_at_a_pause_is_told_as_it_said_it() {
+    let asked = |call: &mut Call| {
+        let ask = call.pauses_to_ask().remove(0);
+        (ask.waited, ask.others)
+    };
+    let others = || {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        at_a_pause(&mut call, "l-1", "For potato.", 102 * S);
+        assert_eq!(asked(&mut call), (vec![], None));
+        call.finished("l-1", 102 * S, QUIET, Finished::No, 103 * S);
+        call.said_others("l-1", 102 * S, QUIET);
+        call
+    };
+    let mut call = others();
+    assert_eq!(asked(&mut call), (vec![QUIET], Some(QUIET)));
+    // Then "middle": the first stays what it was.
+    call.finished("l-1", 102 * S, 2 * QUIET, Finished::No, 104 * S);
+    assert_eq!(asked(&mut call), (vec![QUIET, 2 * QUIET], Some(QUIET)));
+    call.turn("l-1", TurnState::Resumed, 109 * S);
+    at_a_pause(&mut call, "l-1", "For potato.", 110 * S);
+    assert_eq!(asked(&mut call), (vec![QUIET, 2 * QUIET], Some(QUIET)));
+    // More words: all new.
+    let mut call = others();
+    call.turn("l-1", TurnState::Resumed, 109 * S);
+    at_a_pause(&mut call, "l-1", "For potato or two.", 110 * S);
+    assert_eq!(asked(&mut call), (vec![], None));
+    // It said "middle", or a line nobody knows: nothing of others.
+    let mut call = Call::new();
+    begun(&mut call, "l-1", 100 * S);
+    at_a_pause(&mut call, "l-1", "For potato.", 102 * S);
+    call.pauses_to_ask();
+    call.finished("l-1", 102 * S, QUIET, Finished::No, 103 * S);
+    call.said_others("l-2", 102 * S, QUIET);
+    call.said_others("l-1", 102 * S, 2 * QUIET);
+    assert_eq!(asked(&mut call), (vec![QUIET], None));
 }
 
 /// A line that opens with the lamp's name is read by the quick reader and, at each pause, by the better one behind it. Whether

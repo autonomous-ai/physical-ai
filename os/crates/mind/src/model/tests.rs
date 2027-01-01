@@ -223,8 +223,7 @@ async fn a_nearer_server_is_asked_while_the_relay_names_one() {
     assert_eq!(came(), (1, 1));
 }
 
-/// Nobody answers there: the same ask is answered at the model's own address, and the nearer one is
-/// left alone until the relay has been asked again.
+/// Nobody answers there: the same ask is answered at the model's own address, and those after it go past the nearer one.
 #[tokio::test]
 async fn a_nearer_server_that_fails_costs_one_ask_and_no_answer() {
     let ((own, _), (there, there_came)) = (door().await, door().await);
@@ -233,16 +232,14 @@ async fn a_nearer_server_that_fails_costs_one_ask_and_no_answer() {
     drop(gone);
     let (model, near) = follows(own);
     says(&near, Some(dead), 1);
-    assert!(model.nearer().is_some());
+    assert!(model.there().is_some());
     assert_eq!(all(ask(&model, WORDS)).await, whole());
-    assert!(model.nearer().is_none());
-    says(&near, Some(dead), 1);
-    assert!(model.nearer().is_none(), "tried again on the same reading");
-    says(&near, Some(dead), 2);
-    assert!(model.nearer().is_some());
+    assert!(model.there().is_none());
     // The warming finds it dead before the line ends.
-    model.warm().await;
-    assert!(model.nearer().is_none());
+    let (warmed, near_it) = follows(own);
+    says(&near_it, Some(dead), 1);
+    warmed.warm().await;
+    assert!(warmed.there().is_none());
     // Another server is another try.
     says(&near, Some(there), 2);
     assert_eq!(all(ask(&model, WORDS)).await, whole());
@@ -318,8 +315,6 @@ async fn a_nearer_server_that_refuses_or_says_nothing_gives_way_at_once() {
         model.nearest().chat.as_mut().unwrap().1.head_within = within;
         assert_eq!(all(ask(&model, WORDS)).await, whole(), "{fault:?}");
         assert!(model.there().is_none(), "{fault:?}");
-        let silent = matches!(fault, NoHead);
-        assert_eq!(model.nearer().is_some(), silent, "{fault:?}");
     }
     for status in [400, 429] {
         let (model, near) = follows(own);
@@ -356,6 +351,54 @@ async fn a_nearer_server_that_was_silent_once_is_asked_again_as_soon_as_it_answe
     until(|| model.there().is_some()).await;
     assert_eq!(all(ask(&model, WORDS)).await, whole());
     assert_eq!(came(), 4, "on the same reading of the relay");
+}
+
+/// A connection lost once, or a refusal, is over with the first answer after it, as a silence is (31 Dec, 21:07: one lost
+/// connection, and 296 questions in nine and a half minutes went the longer way).
+#[tokio::test]
+async fn a_nearer_server_that_lost_a_connection_or_refused_once_is_asked_again_as_soon_as_it_answers()
+ {
+    // Shut, and there again at the same address.
+    let gone = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let dead = gone.local_addr().unwrap().port();
+    drop(gone);
+    let ((own, _), (there, _)) = (door().await, door().await);
+    let (model, near) = follows(own);
+    says(&near, Some(dead), 1);
+    assert_eq!(all(ask(&model, WORDS)).await, whole());
+    assert!(model.there().is_none(), "no connection");
+    tokio::spawn(async move {
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", dead))
+            .await
+            .unwrap();
+        while let Ok((mut from, _)) = listener.accept().await {
+            let mut to = tokio::net::TcpStream::connect(("127.0.0.1", there))
+                .await
+                .unwrap();
+            tokio::spawn(async move {
+                let _ = tokio::io::copy_bidirectional(&mut from, &mut to).await;
+            });
+        }
+    });
+    let by = std::time::Instant::now() + Duration::from_secs(10);
+    while model.there().is_none() {
+        assert!(
+            std::time::Instant::now() < by,
+            "on the same reading of the relay"
+        );
+        assert_eq!(all(ask(&model, WORDS)).await, whole());
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+
+    let ((own, _), (shut, asks, refuses)) = (door().await, door_that_is_shut(Some(503)).await);
+    let (model, near) = follows(own);
+    says(&near, Some(shut), 1);
+    assert_eq!(all(ask(&model, WORDS)).await, whole());
+    assert!(model.there().is_none(), "refused");
+    refuses.store(false, Ordering::SeqCst);
+    assert_eq!(all(ask(&model, WORDS)).await, whole());
+    until(|| model.there().is_some()).await;
+    assert_eq!(asks.load(Ordering::SeqCst), 2);
 }
 
 /// Silent to one question, and it has answered another since that was asked: it is there, and nothing goes past it.
@@ -1096,4 +1139,28 @@ async fn a_rejected_answer_is_not_whole_in_the_journal() {
         .find(|line| line.contains("pai-mind: an ask: "))
         .expect("missing request timing");
     assert!(line.contains(", not whole"), "{line}");
+}
+
+/// DeepSeek's thinking is off for the talk, and on for a question that is thought about first, on the same way. Another model may
+/// refuse the field, so there nobody thinks on that way.
+#[test]
+fn the_talks_model_thinks_first_only_where_it_is_known_how() {
+    let chat = |deepseek: bool| {
+        let mut extra = Map::new();
+        extra.insert("thinking".into(), json!({"type": "disabled"}));
+        let route = Route {
+            url: "http://127.0.0.1:9/v1/chat/completions".to_owned(),
+            model: "m".to_owned(),
+            extra,
+            deepseek,
+        };
+        ChatModel::new(route, "k").unwrap()
+    };
+    let (talks, ask) = (chat(true), Ask::line("s", "w", Vec::new()));
+    let thinks = talks.clone().thinking().unwrap();
+    assert_eq!(thinks.body(&ask)["thinking"]["type"], "enabled");
+    assert_eq!(thinks.body(&ask)["reasoning_effort"], "low");
+    assert_eq!(talks.body(&ask)["thinking"]["type"], "disabled");
+    assert!(talks.body(&ask)["reasoning_effort"].is_null());
+    assert!(chat(false).thinking().is_none());
 }

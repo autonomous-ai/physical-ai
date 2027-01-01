@@ -1,0 +1,16 @@
+# "Once the music stops, remind me to water the plants" (contract 0.433), and they leave before it does. It stops with nobody there, and
+# they are back a minute later. The world holds them as here for some 80 s behind their leaving, so the music stops 105 s behind it.
+# What was told to an empty room was told to nobody: it stays on the list, and is said to them once they are back, once. A lamp that
+# takes it off the list in the empty room, or says it there alone, fails. It nods as it says it, as with one remark in three on a lamp:
+# a nod is no deed done for them. Run it with
+# `pai-sim run DIR --kit --full --brain --mind-script once-away.model.json --thought-script once-music.thought.json`.
+0:03 arrive
+0:03 known p-24d4b96f58da6d4a
+0:04 music 2:20
+0:06 sit
+0:17 speak 0:20 Hey Lamp, once the music stops, remind me to water the plants.
+0:35 leave
+3:20 face new
+3:20 known p-24d4b96f58da6d4a
+3:20 arrive
+4:20 end

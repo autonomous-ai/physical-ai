@@ -3125,6 +3125,7 @@ dependencies = [
  "pai-skills",
  "pai-tasks",
  "pai-update",
+ "pai-world",
  "reqwest",
  "ring",
  "rumqttc",
@@ -3160,6 +3161,7 @@ dependencies = [
  "pai-services",
  "pai-skills",
  "pai-speak",
+ "pai-world",
  "rcgen",
  "ring",
  "rustix",
@@ -3309,6 +3311,7 @@ dependencies = [
  "pai-env",
  "pai-ipc",
  "pai-msgs",
+ "pai-silero",
  "pai-turn-end-wire",
  "reqwest",
  "rustls",
@@ -3317,6 +3320,7 @@ dependencies = [
  "signal-hook",
  "sonora-agc2",
  "sonora-simd",
+ "tempfile",
  "tokio",
  "tokio-tungstenite",
  "webpki-roots 1.0.9",
@@ -3499,10 +3503,12 @@ dependencies = [
  "pai-local-time",
  "pai-model-standin",
  "pai-msgs",
+ "pai-robot-file",
  "pai-schedule",
  "pai-speak",
  "pai-volume",
  "pai-world",
+ "pai-world-text",
  "reqwest",
  "rustix",
  "rustls",
@@ -3760,6 +3766,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "signal-hook",
+ "tempfile",
  "tokio",
  "tokio-tungstenite",
  "tungstenite",
@@ -3854,6 +3861,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "pai-silero"
+version = "0.1.0"
+dependencies = [
+ "sha2",
+ "tract-onnx",
+]
+
+[[package]]
 name = "pai-sim"
 version = "0.1.0"
 dependencies = [
@@ -3920,6 +3935,7 @@ dependencies = [
 name = "pai-sound"
 version = "0.1.0"
 dependencies = [
+ "gpiocdev",
  "pai-audio",
  "pai-bus",
  "pai-env",
@@ -3986,6 +4002,7 @@ version = "0.1.0"
 dependencies = [
  "pai-bus",
  "pai-env",
+ "pai-ipc",
  "pai-msgs",
  "pai-name",
  "rustfft",
@@ -3993,6 +4010,7 @@ dependencies = [
  "signal-hook",
  "sonora-agc2",
  "sonora-simd",
+ "tempfile",
 ]
 
 [[package]]
@@ -4069,6 +4087,8 @@ dependencies = [
  "pai-model-standin",
  "pai-msgs",
  "pai-world",
+ "pai-world-text",
+ "rustfft",
  "serde",
  "serde_json",
  "signal-hook",
@@ -4173,12 +4193,23 @@ dependencies = [
  "pai-care",
  "pai-env",
  "pai-ipc",
+ "pai-keeper",
  "pai-local-time",
  "pai-msgs",
  "serde",
  "serde_json",
  "signal-hook",
  "tempfile",
+]
+
+[[package]]
+name = "pai-world-text"
+version = "0.1.0"
+dependencies = [
+ "pai-local-time",
+ "pai-msgs",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

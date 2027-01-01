@@ -133,6 +133,11 @@ impl Asleep {
     /// Something like its name was heard. While its ears are open by one, a weaker one behind it takes nothing back: "Hey Lamp, how bright
     /// is the lamp?"
     pub fn heard(&mut self, name: NameHeard, sent_us: u64) {
+        // Its last word was that it was no call: what was said of this hearing before is struck out.
+        if name.score == 0.0 {
+            self.name = (self.name).filter(|(was, _)| was.hearing != name.hearing);
+            return;
+        }
         let surer = self.name.is_none_or(|(was, _)| name.score >= was.score);
         if surer || !self.opened_by_it {
             self.name = Some((name, sent_us));
@@ -480,6 +485,27 @@ mod tests {
         asleep.opened(true);
         asleep.its_name = Some((1, piece));
         asleep
+    }
+
+    /// A hearing whose last word is 0 was no call: what was said of itself is struck out, and nothing of another.
+    #[test]
+    fn a_hearing_that_was_turned_down_is_struck_out_and_no_other() {
+        let mut asleep = opened(ByItself::Read);
+        let mut told = |hearing, score| {
+            let name = NameHeard {
+                hearing,
+                score,
+                ago_ms: 0,
+                rising: false,
+                greeted: None,
+            };
+            asleep.heard(name, hearing);
+            asleep.name.map(|(name, _)| name.hearing)
+        };
+        assert_eq!(told(1, 0.7), Some(1));
+        assert_eq!(told(2, 0.0), Some(1));
+        assert_eq!(told(1, 0.0), None);
+        assert_eq!(told(3, 0.95), Some(3));
     }
 
     /// How a line ends, by what its reader made of it and what is known of the piece up to the name. Only where both are known to have no name

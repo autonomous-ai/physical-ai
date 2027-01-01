@@ -8,6 +8,7 @@
 use pai_ipc::day_record::{About, part, world};
 use pai_mind::model::Ask;
 use pai_msgs::memory_record::Part;
+use pai_world_text::text::{OURS, OWN_LIST, Source};
 use serde_json::{Value, json};
 
 /// What began a step, and the pictures it was shown, by when each was taken: never one itself.
@@ -16,10 +17,15 @@ pub(crate) struct Given<'a> {
     pub cause_id: Option<&'a str>,
     /// What was new, in one word ([`crate::stream::Stream::what_is_new`]).
     pub new: &'static str,
+    /// The events that had come by then which always begin one, whatever `new` says ([`crate::stream::Fresh::begun_by`]).
+    pub events: &'a [String],
     pub pictures: Vec<u64>,
     pub model: &'a str,
     /// The `world/state` its moment was worded from, whole; null when there was none.
     pub world: &'a Value,
+    /// What of the text before it isn't the lamp's own words, and where each piece of the newest message came from; empty where
+    /// the question doesn't say.
+    pub from: (&'a [(&'static str, String)], &'a [Source]),
 }
 
 /// The rows for what a step was given at `at_us`: the world behind it, then the text as sent. All
@@ -42,11 +48,76 @@ pub(crate) fn given(about: &About, at_us: u64, given: &Given, ask: &Ask) {
         "cause": given.cause,
         "cause_id": given.cause_id,
         "new": given.new,
+        "events": given.events,
         "round": 1,
         "model": given.model,
         "pictures": given.pictures,
+        "from": from(ask, given.from),
     });
     about.row("asked", at_us, facts, json!({"messages": messages}), parts);
+}
+
+/// Where each piece of the whole question came from and how many letters it has, in the order it was sent (contract 0.603).
+fn from(ask: &Ask, (fixed, newest): (&[(&'static str, String)], &[Source])) -> Vec<Source> {
+    let words = |message| words(message).as_str().unwrap_or_default();
+    let Some((last, before)) = ask.messages.split_last() else {
+        return Vec::new();
+    };
+    let mut from = Vec::new();
+    for message in before {
+        match message["role"] == "system" {
+            true if newest.is_empty() => from.push(all_of("not said", words(message))),
+            true => from.extend(of_a_page(words(message), fixed)),
+            false => from.push(all_of(OWN_LIST, words(message))),
+        }
+    }
+    match newest.is_empty() {
+        true => from.push(all_of("not said", words(last))),
+        false => from.extend(newest),
+    }
+    from
+}
+
+fn all_of(from: &'static str, words: &str) -> Source {
+    Source {
+        from,
+        letters: words.chars().count(),
+    }
+}
+
+/// Words of a page in which something that isn't the lamp's own was to stand and wasn't found: it may be among them, put otherwise.
+const NOT_FOUND: &str = "ours, or a page not found in it";
+
+/// A page's pieces: where `others` stand in it word for word, and the lamp's own words between them.
+fn of_a_page(page: &str, others: &[(&'static str, String)]) -> Vec<Source> {
+    let stands = |(from, words): &(&'static str, String)| {
+        let at = page.find(words.as_str()).filter(|_| !words.is_empty())?;
+        Some((at, at + words.len(), *from))
+    };
+    let mut stand: Vec<_> = others.iter().filter_map(stands).collect();
+    let missing = others.iter().filter(|(_, words)| !words.is_empty()).count() > stand.len();
+    let ours = if missing { NOT_FOUND } else { OURS };
+    stand.sort_unstable();
+    let (mut pieces, mut till) = (Vec::new(), 0);
+    for (at, end, from) in stand {
+        if at < till {
+            continue;
+        }
+        pieces.push(all_of(ours, &page[till..at]));
+        pieces.push(all_of(from, &page[at..end]));
+        till = end;
+    }
+    pieces.push(all_of(ours, &page[till..]));
+    pieces.retain(|piece| piece.letters > 0);
+    pieces
+}
+
+/// A message's words: with pictures its content is a list, the words first, then each picture.
+fn words(message: &Value) -> &Value {
+    match &message["content"] {
+        Value::Array(content) => &content[0]["text"],
+        words => words,
+    }
 }
 
 /// The row for a second question under the same id, asked after the first one's answer.
@@ -68,12 +139,7 @@ fn messages(ask: &Ask) -> (Vec<Value>, Vec<Part>) {
             (json!({"role": message["role"], "content": named}), part)
         })
         .unzip();
-    // With pictures its content is a list: the words first, then each picture.
-    let words = match &newest["content"] {
-        Value::Array(content) => &content[0]["text"],
-        words => words,
-    };
-    messages.push(json!({"role": newest["role"], "content": words}));
+    messages.push(json!({"role": newest["role"], "content": words(newest)}));
     (messages, parts)
 }
 
@@ -98,6 +164,9 @@ pub(crate) fn came_back(
             facts[name] = ms.into();
         }
     }
+    if came.letters > 0 {
+        facts["letters"] = came.letters.into();
+    }
     let words = json!({"text": text, "why": why});
     about.row("answered", at_us, facts, words, Vec::new());
 }
@@ -112,7 +181,7 @@ mod tests {
     fn a_steps_text_is_kept_as_sent_without_its_pictures() {
         let ask = Ask {
             messages: vec![
-                json!({"role": "system", "content": "you are a lamp"}),
+                json!({"role": "system", "content": "you are a lämp, so"}),
                 json!({"role": "user", "content": "A moment (clock)"}),
                 json!({"role": "assistant", "content": "seeing: a desk"}),
                 json!({"role": "user", "content": crate::stream::with_pictures(
@@ -124,11 +193,37 @@ mod tests {
         };
         let (messages, parts) = messages(&ask);
         assert_eq!(parts.len(), 3);
-        assert_eq!(messages[0]["content"], part("you are a lamp").1);
+        assert_eq!(messages[0]["content"], part("you are a lämp, so").1);
         assert_eq!(
             messages[3],
             json!({"role": "user", "content": "A new moment"})
         );
         assert!(!json!(messages).to_string().contains("base64"));
+        let newest = [all_of(OURS, "A new "), all_of("world/state", "moment")];
+        let fixed = [
+            ("setup/character", "a lämp".to_owned()),
+            ("memory/page", String::new()),
+        ];
+        let lost = [("memory/page", "not in it".to_owned())];
+        let told = |fixed: &[(&'static str, String)], newest: &[Source]| -> Vec<(&str, usize)> {
+            let pieces = from(&ask, (fixed, newest));
+            pieces.iter().map(|one| (one.from, one.letters)).collect()
+        };
+        assert_eq!(
+            told(&fixed, &newest),
+            [
+                (OURS, 8),
+                ("setup/character", 6),
+                (OURS, 4),
+                (OWN_LIST, 16),
+                (OWN_LIST, 14),
+                (OURS, 6),
+                ("world/state", 6)
+            ]
+        );
+        // A page that isn't found in it may stand among the lamp's own words.
+        assert_eq!(told(&lost, &newest)[0], (NOT_FOUND, 18));
+        // Of a question that doesn't say it, that's said.
+        assert_eq!(told(&[], &[]).last(), Some(&("not said", 12)));
     }
 }

@@ -20,7 +20,7 @@ fn main() {
         take(&mut views, seen * apart_ms * 1_000);
         if views.is_another() {
             asked += 1;
-            views.is_shown();
+            views.is_shown(views.newest().cloned());
         }
         spent += began.elapsed().as_micros();
     };

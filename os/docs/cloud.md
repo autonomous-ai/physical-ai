@@ -207,6 +207,17 @@ face the lamp knows, and any installed or made-here skill, one another
 person made by voice at the lamp included (`skills.remove`); nothing at the
 lamp says so.
 
+**One source of truth.** A dance under way (the "try" page waits for its end) and
+whether the voice rests (a report waits for that, a minute at most) come from
+`world/state` alone (`signals.now.acts`, `signals.steps.voice`). Does `pai-world` say
+nothing, no dance is known of, and the report goes: it may be of `pai-world` itself.
+What a new lamp has met and the air come from there too (`signals.now`); their own topics are
+asked only while the world has no word of them, as in the moment `pai-world` begins anew: so no lamp
+is taken for one that was never set up because nobody spoke (`by_the_world::Fact::known`).
+The person's light and the mute stay with the ring's and the gate's own word: the app changes both and looks right
+after, builds its next light on the last one, and the "try" page asks whether the light changed since it opened. A world
+that is one word behind would show the state before.
+
 | `cmd` / `kind` | Answer |
 |---|---|
 | `info` | the identity fields above |
@@ -2308,8 +2319,8 @@ Every report has:
   segfault, an OOM kill, the watchdog) writes no note: it says only
   `result` and `signal`. pai-body writes a note for every stop it
   decides; pai-body, pai-act, pai-controls, pai-eyes,
-  pai-schedule, pai-skills, pai-speak, pai-tasks and pai-memory install the
-  panic hook. A unit with no runtime folder of its own (no `RuntimeDirectory=`)
+  pai-mind, pai-schedule, pai-skills, pai-speak, pai-tasks and pai-memory install
+  the panic hook. A unit with no runtime folder of its own (no `RuntimeDirectory=`)
   has nowhere to keep one, so its hook writes nothing. Added
   fields, so still `lamp-report/1`.
 - **`stopped`** adds nothing: the last word when the person says no, so the
@@ -3307,9 +3318,10 @@ says `onboarding_page_supported: true` then, and `onboarding_page_version:
   a dance or a colour not in it: "That's your first skill. Tap Next in the
   app." A turn said to the lamp (`call/verdict`, settled and open; never its words)
   that changes no light within 8 s gets, once per Try page: "Want to try a
-  skill? Say turn blue.", never while a dance plays (`act/now`). Ends and turns
-  are events, of which the bus keeps no last value, so the page subscribes
-  to both as it opens and lets go as it ends (`onboarding_page::Heard`).
+  skill? Say turn blue.", never while a dance plays (`world/state`'s `signals.now.acts`). Ends and turns
+  come from `world/state`'s list of what happened, each once and with its
+  number and time: what came after the page opened counts
+  (`onboarding_page::Heard`).
 - **add.** One message per tap, `{"page": "add", "added": ["<id>"]}`. The
   lamp says the skill by its own name from its installed skills (the
   `title` `skills.list` gives, never the app's words): the page's first
@@ -3600,37 +3612,20 @@ file, no yes.
   `PAI_SEEN_POSTURE=on` exactly, set beside pai-seen's and the voice's
   (in no product unit since 30 Nov, so `false` in the product),
   so the app picks the disclosure below.
-- **What the lamp says.** Nothing new: pai-seen says its own on line once
-  when the yes appears, whoever gave it, and its off line when it goes
-  (`said_back::ON_LINE`, "I'll look now and then to see if you're eating,
-  drinking or slouching. I keep none of the pictures."; with posture,
-  `POSTURE_ON_LINE`; `OFF_LINE`, "Okay, I've stopped looking at the
-  desk."), and no picture goes before the on line has begun.
-- **What the app shows before the switch** (for the app, unowned (#7570)): the voice's
-  disclosure, `SEEN_DISCLOSURE` in `crates/voice/src/seen_yes.rs`, as #7476
-  words it with the lead's "you or anyone else":
-
-  > I can notice when you eat, drink, take a break, look tired or
-  > celebrate, and I react to what I notice. To do that, while you or anyone
-  > else is at the desk I'd send a few pictures from my camera to
-  > Autonomous's server to be labelled, and they're deleted once they're
-  > checked. My light shows each time I send one, and you can tell me to stop
-  > any time. Shall I?
-
-  With `"posture": true` in the reply (`PAI_SEEN_POSTURE=on`),
-  `SEEN_DISCLOSURE_POSTURE`:
-
-  > I can notice when you eat, drink, take a break, look tired or
-  > celebrate, and how you're sitting, and I react to what I notice. To do
-  > that, while you or anyone else is at the desk I'd send a few pictures from
-  > my camera to Autonomous's server to be labelled, and they're deleted once
-  > they're checked. My light shows each time I send one, and you can tell me
-  > to stop any time. Shall I?
-
-  #7506 turns posture on with activity in the product, so that is the
-  wording the app shows there, and the yes names everything the pictures are
-  labelled for. "Deleted once they're checked" still waits on the backend's
-  written retention confirmation (#6912).
+- **What the lamp says.** Nothing: pai-seen says no line of its own, on or
+  off (the product owner on #13196, 30 Dec 2026; seen.md). Aloud, the talk's
+  own answer to a yes or a stop is all that's heard.
+- **What the app shows before the switch** (for the app, unowned (#7570)): to
+  be written anew. The words it had came from the old voice's
+  `SEEN_DISCLOSURE`, which is gone from the code, and three things in them
+  don't hold: no light shows that a picture is sent (the product owner, 23 Dec
+  2026, #12464), "deleted once they're checked" is confirmed for the perception
+  service alone (#6912, [onboarding.md](onboarding.md)), and "look tired or celebrate" is looked for only
+  with `PAI_SEEN_MORE_DOINGS` on. Since the lamp says no line of its own, that
+  page is where a person learns it: that the lamp looks, at what, that pictures
+  go to a server for it and how often, and what is kept. The same yes lets the
+  lamp's thinking see a picture (`crates/eyes/src/glimpse.rs`, `may_look`), so
+  the page is about that too; `"posture": true` in the reply adds how they sit.
 - **Owed:** neither this yes nor the voice's records which disclosure was
   shown, so a changed wording does not ask again (a `disclosure` id in the
   set and the file, Heron's P3 on #7551).

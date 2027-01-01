@@ -8,7 +8,7 @@ use pai_bus::{
 };
 use pai_msgs::{
     AgainHad, CallPause, Finished, HearingHeard, HearingItsName, HearingOpen, MicrophoneSound,
-    PlayedEnd, ReadAgain, Somebody, StopHeard, TurnState,
+    PlayedEnd, ReadAgain, Somebody, StopHeard, TurnState, WorldMe, WorldPart,
 };
 use pai_turn_end_wire::{Availability, Classifier, Outcome, Submit, Token};
 use std::{
@@ -96,8 +96,15 @@ const NEVER_READ: u8 = 24;
 /// "words" as everything, but asked at a pause it takes as long as the real one.
 const TAKES_ITS_TIME: u8 = 23;
 
+/// "words" as everything, but asked at a pause it answers only once more sound has come: by then the ear has heard a block more, and with it
+/// what its judge had to say. The real one takes far longer than a block, and on a loaded machine this one overtook it.
+const A_BLOCK_LATER: u8 = 25;
+
 /// "words" as everything, and "Wait." where the sound is cut off in it, as the room's own reader makes one of half a "Hey Lamp".
 const CUT_OFF: u8 = 13;
+
+/// A "stop", at every reader.
+const SOFT_STOP: u8 = 31;
 
 /// The word a loud block of this byte is part of, for voices that are told apart by their words: one each half second.
 fn word_of(byte: u8) -> Option<&'static str> {
@@ -194,11 +201,17 @@ fn language_of(asked: &str) -> String {
 }
 
 /// Speech to text that hears each piece as "words", and as "words over its voice" when all of it is from `mic2/over_voice`.
-async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<String>, slow: bool) {
+/// Each connection is told by its language: to `opened` one of the room's own reader, to `better` one of the better.
+async fn hearing(
+    listener: TcpListener,
+    opened: mpsc::UnboundedSender<String>,
+    better: mpsc::UnboundedSender<String>,
+    slow: bool,
+) {
     // The one that breaks off at `BREAKS_OFF`, and the one more it is read by at once: what comes of a reader that stays broken.
     let times = Arc::new(Mutex::new(0));
     while let Ok((socket, _)) = listener.accept().await {
-        let (opened, broke) = (opened.clone(), times.clone());
+        let (opened, better, broke) = (opened.clone(), better.clone(), times.clone());
         tokio::spawn(async move {
             let (mut language, mut timed) = (String::new(), false);
             // The refusal it never gives is the library's own type.
@@ -211,15 +224,14 @@ async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<String>, s
             let Ok(mut socket) = tokio_tungstenite::accept_hdr_async(socket, asked).await else {
                 return;
             };
-            if !timed {
-                let _ = opened.send(language);
-            }
+            let _ = if timed { better } else { opened }.send(language);
             let (mut samples, mut from) = (0_u32, 0.0);
             let mut speech = Vec::new();
             let mut all = Vec::new();
             let mut quiet = 0;
             let mut read_by = tokio::time::Instant::now();
             let mut settled = 0;
+            let mut held = None;
             while let Some(Ok(frame)) = socket.next().await {
                 match frame {
                     Frame::Binary(sound) => {
@@ -275,6 +287,9 @@ async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<String>, s
                             });
                             let _ = socket.send(Frame::text(nothing.to_string())).await;
                         }
+                        if let Some(answer) = held.take() {
+                            let _ = socket.send(answer).await;
+                        }
                     }
                     Frame::Text(text) if text.contains("Finalize") => {
                         if speech.contains(&NEVER_READ) {
@@ -291,9 +306,11 @@ async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<String>, s
                             true if all_from(OVER_ITS_VOICE) => "words over its voice",
                             true if all_from(A_CHAIR) && to - from > 3.0 => "",
                             true if all_from(ITS_NAME) => "Hey Lamp, what now?",
+                            true if all.contains(&SOFT_STOP) => "Stop.",
                             true => "words",
                             false => "",
                         };
+                        let later = speech.contains(&A_BLOCK_LATER);
                         speech.clear();
                         let result = serde_json::json!({
                             "type": "Results", "is_final": true, "from_finalize": true,
@@ -301,7 +318,12 @@ async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<String>, s
                             "channel": {"alternatives": [{"transcript": words}]},
                         });
                         from = to;
-                        let _ = socket.send(Frame::text(result.to_string())).await;
+                        let answer = Frame::text(result.to_string());
+                        if later {
+                            held = Some(answer);
+                        } else {
+                            let _ = socket.send(answer).await;
+                        }
                     }
                     _ => {}
                 }
@@ -345,6 +367,7 @@ async fn reading(listener: TcpListener, asked: mpsc::UnboundedSender<(usize, Str
                 let speech = &got[got.len() - spoken_in(&got)..];
                 let answer = match (language.as_str(), so_far(speech, true)) {
                     ("vi", _) => answer("mấy giờ rồi", 0.9),
+                    (_, _) if speech.contains(&SOFT_STOP) => answer("Stop.", 0.5),
                     (_, Some(said)) => read_whole(&said),
                     // Of talk that it can't write it has no word either.
                     (_, None) if speech.contains(&in_a_room::UNREAD) => answer("", 0.5),
@@ -378,6 +401,7 @@ struct Room {
     turns: Subscriber,
     /// The language of each connection.
     opened: mpsc::UnboundedReceiver<String>,
+    better: mpsc::UnboundedReceiver<String>,
     /// How much each second reading was sent, and its language.
     asked: mpsc::UnboundedReceiver<(usize, String)>,
     sequence: u64,
@@ -457,7 +481,8 @@ impl Room {
         let listener = runtime.block_on(TcpListener::bind("127.0.0.1:0")).unwrap();
         let at = listener.local_addr().unwrap();
         let (opens, opened) = mpsc::unbounded_channel();
-        runtime.spawn(hearing(listener, opens, slow));
+        let (opens_better, better) = mpsc::unbounded_channel();
+        runtime.spawn(hearing(listener, opens, opens_better, slow));
         let reads = runtime.block_on(TcpListener::bind("127.0.0.1:0")).unwrap();
         let read_at = reads.local_addr().unwrap();
         let (asks, asked) = mpsc::unbounded_channel();
@@ -506,7 +531,7 @@ impl Room {
                 HARDLY => Box::<Hardly>::default(),
                 _ => Box::new(NoJudge),
             };
-            let turn = Turn::new(judge);
+            let turn = Turn::new(judge, crate::speech::Speech::older());
             thread::Builder::new()
                 // What it writes in the journal is found by it ([`Room::journal`]).
                 .name(name.to_owned())
@@ -554,6 +579,7 @@ impl Room {
             lines,
             turns,
             opened,
+            better,
             asked,
             sequence: 0,
         }
@@ -662,6 +688,17 @@ impl Room {
     }
 
     /// The mind calls `line`.
+    /// Its words so far seem to be for the lamp, or don't any more.
+    fn seems(&mut self, line: &str, so: bool) {
+        let verdict: CallVerdict = serde_json::from_value(serde_json::json!({
+            "line": line, "called": {"open": false}, "waited_ms": 1, "at_us": 1, "settled": false, "seems_for_it": so,
+        }))
+        .unwrap();
+        self.verdicts
+            .publish_json(monotonic_us(), &verdict)
+            .unwrap();
+    }
+
     fn called(&mut self, line: &str) -> CallVerdict {
         let verdict: CallVerdict = serde_json::from_value(serde_json::json!({
             "line": line, "called": {"open": true, "why": "name"},
@@ -1278,7 +1315,8 @@ fn weakly_named(judged: bool) {
         let line: HearingLine = message.parse().unwrap();
         assert!(line.again.is_none(), "nobody called it");
     }
-    room.hears(1_000, false);
+    // Whoever judges is asked, and says nothing: 1.5 s of quiet in all end it.
+    room.hears(1_500, false);
     if !judged {
         let first = room.over();
         assert_eq!((first.line.as_str(), first.again), (line.as_str(), None));
@@ -1288,6 +1326,45 @@ fn weakly_named(judged: bool) {
     assert_eq!((coming.line, coming.again), (line, Some(ReadAgain::Coming)));
     assert_eq!(room.over().again, Some(ReadAgain::Better));
     assert!(room.asked.try_recv().is_err(), "read a second time");
+}
+
+/// While they still speak their words seem to be for the lamp: the better reading begins at the pause, is told to nobody, and is there
+/// once the line is called, read once. Said again without it, as the line is somebody else's, it ends as any other: nothing comes.
+#[test]
+fn a_line_that_seems_to_be_for_the_lamp_begins_the_better_reading_and_is_called_by_nothing() {
+    for (name, ours) in [("seems", true), ("seems-not", false)] {
+        let mut room = Room::new(name);
+        let bus = Bus::new(&room.root).unwrap();
+        let _judge = bus.subscribe(HearingLine::TOPIC, "call").unwrap();
+        room.senses(true);
+        room.hears(500, true);
+        let line = room.line().unwrap().line;
+        room.seems(&line, true);
+        if !ours {
+            room.seems(&line, false);
+        }
+        thread::sleep(Duration::from_millis(100));
+        room.hears(500, true);
+        room.hears(300, false);
+        // Long enough for a reading here to begin, and too short for the line to be over.
+        let wait = Duration::from_millis(if ours { 2_000 } else { 300 });
+        let next = async { tokio::time::timeout(wait, room.asked.recv()).await };
+        let read = room.runtime.block_on(next).ok().flatten().is_some();
+        assert_eq!(read, ours, "{name}");
+        while let Some(message) = room.lines.recv(Duration::from_millis(200)).unwrap() {
+            let line: HearingLine = message.parse().unwrap();
+            assert!(line.again.is_none(), "nobody called it");
+        }
+        room.hears(1_000, false);
+        let over = room.over();
+        assert_eq!(over.line, line);
+        assert_eq!(over.again, ours.then_some(ReadAgain::Coming), "{name}");
+        if ours {
+            room.called(&line);
+            assert_eq!(room.over().again, Some(ReadAgain::Better));
+            assert!(room.asked.try_recv().is_err(), "read a second time");
+        }
+    }
 }
 
 /// How loud the room was while they spoke goes with the line, over the room's own quiet. With the lamp's voice in it, or before
@@ -1321,37 +1398,62 @@ fn a_line_says_how_loud_it_was_over_the_room() {
     }
 }
 
-/// The owner chooses Spanish while the lamp runs: the next line is heard in it, live and read again, though a
-/// connection stood ready in the language before. With none chosen, or English, it is the settings file's.
+/// The owner chooses a language while the lamp runs: the next line is heard in it, though a connection stood ready in
+/// the language before. The room's own reader can't read any but English, so there the better one hears the room as well, and the other
+/// isn't asked at all. With none chosen, or English, all is as the settings file has it.
 #[test]
-fn lines_are_heard_in_the_language_the_owner_chose() {
+fn lines_are_heard_in_the_language_the_owner_chose_by_a_reader_that_can() {
     let mut room = Room::new("language");
     let bus = Bus::new(&room.root).unwrap();
     let mut setup = bus
         .publisher_declared(SetupLanguage::TOPIC, &SetupLanguage::declaration(), "setup")
         .unwrap();
-    let mut chosen = |code: &str| {
+    let mut names = bus
+        .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")
+        .unwrap();
+    room.clock = Some(monotonic_us());
+    room.senses(true);
+    let others = SetupLanguage::CODES
+        .into_iter()
+        .filter(|code| *code != "en");
+    for code in others.chain(["en"]) {
         let set = SetupLanguage::of_text(Some(code));
         setup.publish_json(monotonic_us(), &set).unwrap();
-    };
-    chosen("vi");
-    room.senses.lock().unwrap().open = Some(true);
-    gate(&room.senses);
-    // Chosen before it heard anything, or just as it opened its first connection.
-    while room.opens() != "vi" {}
-    chosen("es");
-    assert_eq!(room.opens(), "es");
-    room.hears(1_000, true);
-    assert_eq!(room.opens(), "es", "the one after");
-    room.hears(700, false);
-    let line = room.over().line;
-    room.called(&line);
-    let again = room
-        .runtime
-        .block_on(async { tokio::time::timeout(Duration::from_secs(3), room.asked.recv()).await });
-    assert_eq!(again.unwrap().unwrap().1, "es");
-    chosen("en");
-    assert_eq!(room.opens(), "en");
+        // What stood ready before is let go of, and the next one opens.
+        thread::sleep(Duration::from_millis(300));
+        while room.opened.try_recv().is_ok() {}
+        let mut better = String::new();
+        while let Ok(language) = room.better.try_recv() {
+            better = language;
+        }
+        let begins_us = room.clock.unwrap();
+        room.hears(1_000, true);
+        // Its sound is there before its name is told.
+        thread::sleep(Duration::from_millis(200));
+        // Something like its name opens the line. That piece is read by the room's reader where it can, and by nobody where it can't.
+        let now_us = room.clock.unwrap();
+        let name = NameHeard {
+            hearing: begins_us + 500_000,
+            score: 0.6,
+            ago_ms: u32::try_from((now_us - begins_us - 500_000) / 1_000).unwrap(),
+            rising: false,
+            greeted: None,
+        };
+        names.publish_json(now_us, &name).unwrap();
+        thread::sleep(Duration::from_millis(300));
+        room.hears(700, false);
+        let line = room.over();
+        let by = line.sound.unwrap().heard_by;
+        assert_eq!(line.words.as_deref(), Some("words"), "{code}");
+        if code == "en" {
+            assert_eq!(by, Some(HeardBy::Parakeet));
+            // For the piece, and for the next line.
+            assert_eq!([(); 2].map(|()| room.opens()), ["en", "en"]);
+        } else {
+            assert_eq!((by, better.as_str()), (Some(HeardBy::Nova), code));
+            assert!(room.opened.try_recv().is_err(), "{code}: asked, and can't");
+        }
+    }
 }
 
 /// A home with two languages: a called line is read again in both, the surer one's words are its words, and the other's go along
@@ -1414,6 +1516,50 @@ fn lost_sound_ends_the_line_with_what_it_has() {
     assert_eq!(over.words.as_deref(), Some("words"));
 }
 
+/// A "stop" said softly while the lamp sounds is a line as ever, told faint, so that the voice plays on; and its first word is
+/// told while it is open, which stands the voice still (#13224). Softly here: bursts of 40 ms, never 60 ms in a row.
+#[test]
+fn a_stop_begun_softly_while_the_lamp_sounds_is_told_faint_with_its_word() {
+    let mut room = Room::new("faint");
+    room.voice = SOFT_STOP;
+    let bus = Bus::new(&room.root).unwrap();
+    let mut played = bus
+        .publisher_declared(SpeakerPlayed::TOPIC, &SpeakerPlayed::declaration(), "test")
+        .unwrap();
+    room.clock = Some(monotonic_us());
+    room.senses(true);
+    let now = room.clock.unwrap();
+    let sounds = SpeakerPlayed {
+        of: Some("say-1".into()),
+        from: 0,
+        to: 48_000,
+        start_us: now,
+        end_us: now + 2_000_000,
+        level: 0.5,
+        coming: Vec::new(),
+        ended: None,
+    };
+    played.publish_json(monotonic_us(), &sounds).unwrap();
+    thread::sleep(Duration::from_millis(50));
+    for _ in 0..25 {
+        room.hears(40, true);
+        room.hears(20, false);
+    }
+    let worded = (0..60).find_map(|_| {
+        room.hears(20, false);
+        let message = room.turns.recv(Duration::from_millis(50)).unwrap()?;
+        let turn: HearingTurn = message.parse().unwrap();
+        assert!(turn.faint, "{turn:?}");
+        turn.words.filter(|words| *words).map(|_| turn.state)
+    });
+    assert!(
+        worded.is_some_and(|state| state != TurnState::Ended),
+        "its words, while it is open: {worded:?}"
+    );
+    room.hears(700, false);
+    assert_eq!(room.over().words.as_deref(), Some("Stop."));
+}
+
 /// Over the lamp's voice `mic2/audio` says that somebody speaks and `mic2/over_voice` what they say, from the line's first
 /// sound on. Where a block of it is lost, the other stands in. It begins no line, and out of the quiet it is read there too.
 #[test]
@@ -1473,19 +1619,25 @@ fn how_they_sounded_goes_with_the_words_at_a_pause() {
         let mut room = Room::new(name);
         let bus = Bus::new(&room.root).unwrap();
         let _judge = bus.subscribe(HearingLine::TOPIC, "call").unwrap();
+        room.voice = A_BLOCK_LATER;
         room.senses(true);
         room.hears(1_000, true);
-        room.hears(1_000, false);
+        // The pause and a little more. Then a block at a time until its words are there: a loaded machine would else have the line over first.
+        room.hears(240, false);
         let line = loop {
-            let line = room.line().expect("the words at the pause");
+            let Some(line) = room.lines.recv(Duration::from_millis(200)).unwrap() else {
+                room.hears(20, false);
+                continue;
+            };
+            let line: HearingLine = line.parse().unwrap();
+            assert!(!line.r#final, "over before its words");
             if line.until_us.is_some() {
                 break line;
             }
         };
         assert_eq!(line.check(), Ok(()));
         assert_eq!(line.sound.unwrap().finished, sounded, "{name}");
-        room.hears(1_000, false);
-        assert_eq!(room.over().sound.unwrap().finished, None, "{name}");
+        assert_eq!(room.over_in_quiet().sound.unwrap().finished, None, "{name}");
     }
 }
 
@@ -2164,6 +2316,8 @@ fn the_sound_around_a_stop_word_is_read_for_that_word_alone() {
         assert!(heard.until_us >= word_us);
         // Whoever holds the lamp for the word learns that the ears are past it.
         let past = (0..100).any(|_| {
+            // The room goes on, quiet.
+            room.hears(20, false);
             let heard = listened.recv(Duration::from_millis(100)).unwrap();
             heard.is_some_and(|heard| heard.parse::<HearingHeard>().unwrap().until_us >= word_us)
         });
@@ -2288,4 +2442,256 @@ async fn a_line_does_not_open_again_what_failed_as_it_waited() {
     }
     assert!(kept_or_open(Some(failed), service).await.is_none());
     assert_eq!(took.load(Ordering::SeqCst), 1);
+}
+
+/// A line that is over as `pai-world` begins anew is said to it once more, each message as it was and with its own time, a second reading too. A
+/// world that was there is told nothing, and what was forgotten isn't said again.
+#[test]
+fn a_world_begun_anew_is_told_the_lines_it_cant_have_heard() {
+    let mut room = Room::with("anew", FOR_THE_LAMP, Some("vi"), false);
+    let bus = Bus::new(&room.root).unwrap();
+    let mut lines = bus.subscribe(HearingLine::TOPIC, "world").unwrap();
+    let mut missed = bus.subscribe(Missed::TOPIC, "world").unwrap();
+    let root = room.root.clone();
+    // Each publisher is a world of its own.
+    let begins = || {
+        let of = WorldState::declaration();
+        (Bus::new(&root).unwrap())
+            .publisher_declared(WorldState::TOPIC, &of, "world")
+            .unwrap()
+    };
+    let mut told = |says: &mut Publisher, forgot_us: Option<u64>| {
+        let state = serde_json::json!({"happened": {"forgot_us": forgot_us}});
+        says.publish_json(monotonic_us(), &state).unwrap();
+        thread::sleep(Duration::from_millis(300));
+        let mut came: Vec<Missed> = Vec::new();
+        while let Some(message) = missed.recv(Duration::ZERO).unwrap() {
+            came.push(message.parse::<Missed>().unwrap());
+        }
+        came
+    };
+    let mut one = begins();
+    assert_eq!(told(&mut one, None), []);
+    room.senses(true);
+    room.hears(1_000, true);
+    room.hears(700, false);
+    let line = room.over();
+    room.called(&line.line);
+    assert_eq!(room.over().again, Some(ReadAgain::Coming));
+    assert_eq!(room.over().again, Some(ReadAgain::Better));
+    // Nobody has said that they have its better words: they are said again and again, and count once.
+    thread::sleep(HearingTurn::EVERY * 3);
+    let mut said: Vec<Missed> = Vec::new();
+    while let Some(message) = lines.recv(Duration::ZERO).unwrap() {
+        let again = message.parse::<HearingLine>().unwrap();
+        let body: serde_json::Value = message.json().unwrap();
+        if again.r#final && said.last().is_none_or(|last| last.body != body) {
+            said.push(Missed {
+                topic: HearingLine::TOPIC.into(),
+                at_us: message.header.at_us,
+                body,
+                boot: Some(message.header.boot.clone()),
+            });
+        }
+    }
+    assert_eq!(said.len(), 3);
+    let mut two = begins();
+    assert_eq!(told(&mut two, None), said);
+    // It ended before it had said two states: the next is told again, but for what was forgotten.
+    let mut three = begins();
+    assert_eq!(told(&mut three, Some(said[0].at_us)), said[1..]);
+    assert_eq!(told(&mut three, None), []);
+    assert_eq!(told(&mut three, None), []);
+    let mut four = begins();
+    assert_eq!(told(&mut four, None), [], "read for certain before");
+}
+
+/// Whoever mutes the lamp leaves none of their words waiting for a world that is gone. What put it to sleep the world is still told.
+#[test]
+fn a_mute_lets_go_of_the_lines_held_for_the_world_and_sleep_does_not() {
+    for asleep in [false, true] {
+        let mut room = Room::new(if asleep { "held-asleep" } else { "held-muted" });
+        let bus = Bus::new(&room.root).unwrap();
+        let mut missed = bus.subscribe(Missed::TOPIC, "world").unwrap();
+        let begins = || {
+            let of = WorldState::declaration();
+            let mut says = bus
+                .publisher_declared(WorldState::TOPIC, &of, "world")
+                .unwrap();
+            let state = serde_json::json!({});
+            says.publish_json(monotonic_us(), &state).unwrap();
+            thread::sleep(Duration::from_millis(300));
+        };
+        begins();
+        room.senses(true);
+        room.hears(1_000, true);
+        room.hears(700, false);
+        let line = room.over();
+        room.senses.lock().unwrap().asleep = asleep;
+        room.senses(false);
+        thread::sleep(Duration::from_millis(300));
+        begins();
+        let mut told = Vec::new();
+        while let Some(message) = missed.recv(Duration::ZERO).unwrap() {
+            told.push(message.parse::<Missed>().unwrap().body["line"].clone());
+        }
+        let wanted = if asleep {
+            vec![line.line.into()]
+        } else {
+            vec![]
+        };
+        assert_eq!(told, wanted as Vec<serde_json::Value>, "asleep: {asleep}");
+    }
+}
+
+/// Put to sleep and muted after that: the senses were shut already, and nothing of before may still wait.
+#[test]
+fn a_mute_behind_sleep_lets_go_of_them_too() {
+    let mut room = Room::new("held-asleep-muted");
+    let bus = Bus::new(&room.root).unwrap();
+    let mut missed = bus.subscribe(Missed::TOPIC, "world").unwrap();
+    let begins = || {
+        let of = WorldState::declaration();
+        let mut says = bus
+            .publisher_declared(WorldState::TOPIC, &of, "world")
+            .unwrap();
+        says.publish_json(monotonic_us(), &serde_json::json!({}))
+            .unwrap();
+        thread::sleep(Duration::from_millis(300));
+    };
+    begins();
+    room.senses(true);
+    room.hears(1_000, true);
+    room.hears(700, false);
+    room.over();
+    room.senses.lock().unwrap().asleep = true;
+    room.senses(false);
+    thread::sleep(Duration::from_millis(300));
+    room.senses.lock().unwrap().asleep = false;
+    room.senses(false);
+    thread::sleep(Duration::from_millis(300));
+    begins();
+    let came = missed.recv(Duration::ZERO).unwrap();
+    assert!(
+        came.is_none(),
+        "{:?}",
+        came.map(|m| m.parse::<Missed>().unwrap())
+    );
+}
+
+/// Others tell a new world so much at once that its queue is full: the line that found no room there comes with its next word.
+#[test]
+fn a_line_that_found_no_room_in_the_new_worlds_queue_is_told_again() {
+    let mut room = Room::new("no-room");
+    let bus = Bus::new(&room.root).unwrap();
+    let mut missed = bus.subscribe(Missed::TOPIC, "world").unwrap();
+    let begins = || {
+        let of = WorldState::declaration();
+        bus.publisher_declared(WorldState::TOPIC, &of, "world")
+            .unwrap()
+    };
+    let says = |world: &mut Publisher| {
+        let state = serde_json::json!({});
+        world.publish_json(monotonic_us(), &state).unwrap();
+        thread::sleep(Duration::from_millis(300));
+    };
+    says(&mut begins());
+    room.senses(true);
+    room.hears(1_000, true);
+    room.hears(700, false);
+    let line = room.over();
+    // Till a sender that has sent nothing yet finds no room. On Linux what one sender has under way is bounded for that sender
+    // too, so one alone does not fill the queue for the others.
+    let of = Missed::declaration();
+    let filler = serde_json::json!({ "filler": "" });
+    let mut others = Vec::new();
+    loop {
+        let mut one = bus.publisher_declared(Missed::TOPIC, &of, "act").unwrap();
+        if one.publish_json(monotonic_us(), &filler).unwrap().dropped > 0 {
+            break;
+        }
+        while one.publish_json(monotonic_us(), &filler).unwrap().dropped == 0 {}
+        others.push(one);
+        assert!(others.len() < 512, "the queue never filled");
+    }
+    let mut two = begins();
+    says(&mut two);
+    let mut lines = || {
+        let mut told = Vec::new();
+        while let Some(message) = missed.recv(Duration::ZERO).unwrap() {
+            told.extend(
+                message
+                    .parse::<Missed>()
+                    .ok()
+                    .map(|one| one.body["line"].clone()),
+            );
+        }
+        told
+    };
+    assert_eq!(lines(), Vec::<serde_json::Value>::new(), "no room for it");
+    says(&mut two);
+    assert_eq!(lines(), [line.line]);
+}
+
+/// The world decides in which language the lamp hears, also that none is chosen; the setting's own topic for as long as the world knows no language,
+/// though it has said who the lamp is.
+#[test]
+fn the_language_is_the_worlds_and_its_topics_until_the_world_knows_it() {
+    let mut room = Room::new("me");
+    let bus = Bus::new(&room.root).unwrap();
+    let mut setup = bus
+        .publisher_declared(SetupLanguage::TOPIC, &SetupLanguage::declaration(), "setup")
+        .unwrap();
+    let topic = WorldPart::topic(WorldMe::PART).unwrap();
+    let mut part = bus
+        .publisher_declared(&topic, &WorldPart::declaration(), "world")
+        .unwrap();
+    let mut state = bus
+        .publisher_declared(WorldState::TOPIC, &WorldState::declaration(), "world")
+        .unwrap();
+    let mut world_says = |n: u64, me: serde_json::Value| {
+        let me = WorldPart {
+            name: WorldMe::PART.into(),
+            run_us: 1,
+            n,
+            forgot_us: None,
+            body: me,
+        };
+        part.publish_json(monotonic_us(), &me).unwrap();
+        let parts = serde_json::json!({"parts": {"run_us": 1, "n": {"me": n}}});
+        state.publish_json(monotonic_us(), &parts).unwrap();
+        thread::sleep(Duration::from_millis(300));
+    };
+    room.senses(true);
+    // Which language the better reader was last opened in; the room's own reads English alone.
+    let mut better = String::new();
+    let mut heard_in = |room: &mut Room| {
+        room.hears(1_000, true);
+        room.hears(700, false);
+        let by = room.over().sound.unwrap().heard_by;
+        while let Ok(language) = room.better.try_recv() {
+            better = language;
+        }
+        match by {
+            Some(HeardBy::Parakeet) => "en".to_owned(),
+            _ => better.clone(),
+        }
+    };
+    let mut set = |code: &str| {
+        let set = SetupLanguage::of_text(Some(code));
+        setup.publish_json(monotonic_us(), &set).unwrap();
+        thread::sleep(Duration::from_millis(300));
+    };
+    set("vi");
+    assert_eq!(heard_in(&mut room), "vi", "no word of the world yet");
+    world_says(1, serde_json::json!({}));
+    set("fr");
+    assert_eq!(heard_in(&mut room), "fr", "the world knows none yet");
+    let speaks = |code: Option<&str>| serde_json::json!({"language": {"language": code}});
+    world_says(2, speaks(Some("ko")));
+    assert_eq!(heard_in(&mut room), "ko");
+    set("ja");
+    assert_eq!(heard_in(&mut room), "ko", "the world hasn't said so");
+    world_says(3, speaks(None));
+    assert_eq!(heard_in(&mut room), "en", "none is set");
 }

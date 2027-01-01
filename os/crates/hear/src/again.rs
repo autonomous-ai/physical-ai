@@ -145,7 +145,9 @@ impl Again {
             // Read whole now: no word of it is an early one any more.
             sound.early = false;
         }
-        over.line.words = words;
+        // The better one found none, and the first had some: which of them is right nobody knows, so both are told.
+        let first = std::mem::replace(&mut over.line.words, words);
+        over.line.first_words = first.filter(|_| over.line.words.is_none());
         over.line.words_unknown = false;
         crate::line::read_in(&mut over.line, of_two);
         Some(over.line.clone())
@@ -182,7 +184,7 @@ mod tests {
     fn line(n: usize, by: HeardBy, words: &str) -> HearingLine {
         let mut lines = Lines::new("run".into());
         for _ in 0..n {
-            lines.began(1_000_000, by, pai_msgs::OpenedBy::Person);
+            lines.began(1_000_000, by, pai_msgs::OpenedBy::Person, false);
         }
         lines.ended(2_000_000, 2_400_000);
         let id = format!("run-line-{n}");
@@ -253,10 +255,22 @@ mod tests {
 
     #[test]
     fn each_reading_that_comes_has_an_end() {
-        for (read, went, words) in [
-            (Read::Nothing, ReadAgain::None, None),
-            (Read::Words(" ".into()), ReadAgain::None, None),
-            (Read::Failed, ReadAgain::NotRead, Some("Yeah.")),
+        // Where the better reader found no word, what the first had stands beside it.
+        for (read, went, words, first_words) in [
+            (Read::Nothing, ReadAgain::None, None, Some("Yeah.")),
+            (
+                Read::Words(" ".into()),
+                ReadAgain::None,
+                None,
+                Some("Yeah."),
+            ),
+            (Read::Failed, ReadAgain::NotRead, Some("Yeah."), None),
+            (
+                Read::Words("Yes.".into()),
+                ReadAgain::Better,
+                Some("Yes."),
+                None,
+            ),
         ] {
             let mut again = Again::default();
             let first = line(1, HeardBy::Parakeet, "Yeah.");
@@ -265,6 +279,7 @@ mod tests {
             let line = again.read("run-line-1", read, None).unwrap();
             line.check().unwrap();
             assert_eq!((line.again, line.words.as_deref()), (Some(went), words));
+            assert_eq!(line.first_words.as_deref(), first_words);
             // Once.
             assert_eq!(again.read("run-line-1", Read::Nothing, None), None);
         }

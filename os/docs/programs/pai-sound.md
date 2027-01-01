@@ -33,11 +33,11 @@ Word recognition belongs to [hearing](pai-hear.md). Permission to capture comes 
 | `mic2/audio` | – | `pai-eyes`, `pai-hear`, `pai-name`, `pai-selftest` |
 | `mic2/over_voice` | – | `pai-hear`, `pai-name`, `pai-stop` |
 | `mic2/sleep_audio` | – | `pai-name` |
-| `output/caps` | – | `pai-light`, `pai-sound` |
+| `output/caps` | – | `pai-light`, `pai-mind`, `pai-sound` |
 | `selftest/speaker` | – | `pai-selftest` |
-| `speaker/played` | – | `pai-cloud`, `pai-ears`, `pai-expression`, `pai-hear`, `pai-light`, `pai-mind`, `pai-name`, `pai-speak`, `pai-world` |
+| `speaker/played` | – | `pai-cloud`, `pai-ears`, `pai-expression`, `pai-hear`, `pai-light`, `pai-mind`, `pai-name`, `pai-speak`, `pai-stop`, `pai-world` |
 | `speaker/state` | – | `pai-sound` |
-| `speaker/volume` | – | – |
+| `speaker/volume` | – | `pai-control`, `pai-mind`, `pai-world` |
 | `speaker1/play` | – | – |
 
 ## Services and actions
@@ -54,7 +54,7 @@ No fixed bus service or action called.
 - **On a lamp:** `os/deploy/product/pai-sound.service`
 - **Tests:** beside the code and in `os/crates/sound/tests/as_it_was.rs`, `os/crates/sound/tests/full_log.rs`
 - From `os/` run `cargo test --locked -p pai-sound`.
-- **Scenes that check a topic it writes:** `act-two-marks`, `light-at-its-lowest`, `skill-light-out`, `story-due`, `story-talked-into`, `task-long-talk`, `thought-acts-first`, `thought-gave-way`, `thought-no-room`, `thought-pale`
+- **Scenes that check a topic it writes:** `act-two-marks`, `door-phone`, `door-said`, `light-at-its-lowest`, `skill-light-out`, `story-due`, `story-talked-into`, `task-long-talk`, `thought-acts-first`, `thought-gave-way`, `thought-no-room`, `thought-pale`, `warning-talked-into`
 
 <!-- /facts -->
 

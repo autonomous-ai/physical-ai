@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Does it take a line for its own because the one who spoke was turned to it? The judge's own question (`crates/mind/src/for_me_yours.md`, told as `for_me.rs` tells it), about
-real lines of a day with people, each asked twice: "is turned away from you" and "was facing you before they spoke too". Nothing else differs.
+real lines of a day with people, each asked twice: "wasn't looking at you" and "was facing you before they spoke too". Nothing else differs.
 
     URL=… KEY=… MODEL=… python3 -B turned_or_not.py --from 10:07 --to 18:17 [--day YYYY-MM-DD] BUS_FILE...      2 calls a line, two at a time (PAI_SENSOR_RELAY_KEY alone will do)
+    … --as-before   instead, "is turned away from you" and then "wasn't looking at you". The first was told until 30 Dec 2026, also of whoever faced the lamp and read their screen
+                    (hear-m2, #13270). Bar: of the 40 for others at most 2 are the lamp's by today's words that weren't by those; the other 20 have none
     … --check       no model is asked: how many lines there are, and in how many of the day it is told at all which way they were turned
     python3 -B turned_or_not.py --test
 
 Lines with somebody in view, evenly over the day: 40 the judge gave to somebody else, and up to 20 it took for its own with no name in them. Prints numbers alone: no word, name or time.
-**Bars, before any call** (Reviewer 5, #13038 8150456461): of the 40 that were for others, "was facing you" makes at most 2 the lamp's that "is turned away" doesn't. The other 20
+**Bars, before any call** (Reviewer 5, #13038 8150456461): of the 40 that were for others, "was facing you" makes at most 2 the lamp's that "wasn't looking" doesn't. The other 20
 have no bar: they show whether the sentence helps at all. Left out of the question: what its name sounded like, a stop, noise."""
 import argparse, base64, collections, concurrent.futures, datetime, gzip, json, os, pathlib, re, sys, urllib.error, urllib.request  # noqa: E401
 
@@ -15,7 +17,8 @@ OS = pathlib.Path(__file__).resolve().parents[3]
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 LINE, VERDICT, WORLD = "hearing/line", "call/verdict", "world/state"
 TOPIC = re.compile(r'"(?:t|topic)"\s*:\s*"([^"]+)"')
-AWAY, FACING = "The one who spoke is turned away from you.\n", "The one who spoke was facing you before they spoke too.\n"
+AWAY, FACING = "The one who spoke wasn't looking at you.\n", "The one who spoke was facing you before they spoke too.\n"
+BEFORE = "The one who spoke is turned away from you.\n"
 MOST = {"others": 40, "its own": 20}
 IN_VIEW = {1: "In view: one person.\n", 2: "In view: two people.\n"}
 
@@ -135,6 +138,7 @@ def main():
     given = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     given.add_argument("--test", action="store_true")
     given.add_argument("--check", action="store_true")
+    given.add_argument("--as-before", action="store_true")
     given.add_argument("--from", dest="since")
     given.add_argument("--to", dest="until", default="23:59")
     given.add_argument("--day", default=datetime.datetime.now(ZONE).strftime("%Y-%m-%d"))
@@ -157,16 +161,18 @@ def main():
     secret = os.environ.get("KEY") or os.environ.get("PAI_SENSOR_RELAY_KEY")
     if not secret:
         sys.exit("neither KEY nor PAI_SENSOR_RELAY_KEY is set")
+    first, second = (BEFORE, AWAY) if given.as_before else (AWAY, FACING)
+    names = ("told as turned away", "told as not looking") if given.as_before else ("not looking", "facing")
     for kind, most in MOST.items():
         those = evenly(got[kind], most)
-        texts = [told(line, world, turned) for line, world in those for turned in (AWAY, FACING)]
+        texts = [told(line, world, turned) for line, world in those for turned in (first, second)]
         with concurrent.futures.ThreadPoolExecutor(2) as pool:
             words = list(pool.map(lambda text: ask(base, secret, model, question, text), texts))
         pairs = [(away == "lamp", facing == "lamp") for away, facing in zip(words[::2], words[1::2]) if away is not None and facing is not None]
         made, lost = sum(b and not a for a, b in pairs), sum(a and not b for a, b in pairs)
         bar = f" · bar at most 2: {'held' if made <= 2 else '**missed**'}" if kind == "others" else ""
-        print(f"{kind}: {len(pairs)} of {len(those)} answered both times. The lamp's when turned away {sum(a for a, _ in pairs)}, when facing {sum(b for _, b in pairs)}; "
-              f"made its own by facing {made}, lost by it {lost}{bar}", flush=True)
+        print(f"{kind}: {len(pairs)} of {len(those)} answered both times. The lamp's when {names[0]} {sum(a for a, _ in pairs)}, when {names[1]} {sum(b for _, b in pairs)}; "
+              f"made its own by the second {made}, lost by it {lost}{bar}", flush=True)
     return None
 
 

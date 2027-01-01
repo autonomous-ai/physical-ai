@@ -4,7 +4,7 @@
 use super::*;
 use crate::read::{Clock, Counts, Input, feed, look};
 use pai_bus::{Bus, Header, Kind, Message, Subscriber, monotonic_us};
-use pai_msgs::{Face, FamiliarLevel, GateSenses, HearingTurn, Room, TalkState};
+use pai_msgs::{Face, FamiliarLevel, GateSenses, HearingTurn, LookFound, Room, TalkState};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -60,6 +60,7 @@ fn state(voice: Voice) -> VoiceState {
 
 fn reply(text: &str, request: u64) -> SaidLine {
     SaidLine {
+        withheld: None,
         private_read: false,
         text: text.into(),
         by: LineBy::Lamp,
@@ -76,6 +77,7 @@ fn reply(text: &str, request: u64) -> SaidLine {
 
 fn fixed(text: &str) -> SaidLine {
     SaidLine {
+        withheld: None,
         private_read: false,
         text: text.into(),
         by: LineBy::Lamp,
@@ -157,13 +159,18 @@ fn clock_at(at: u64) -> Clock {
 /// short), with a lease of 300 ms and every publisher finding every
 /// subscriber at once. Removed when the test ends.
 fn bus() -> (tempfile::TempDir, Bus) {
+    bus_that_waits(Duration::from_millis(300))
+}
+
+/// The same with a lease of `lease`: for as long nobody is taken for gone, however long a loaded machine stands still.
+fn bus_that_waits(lease: Duration) -> (tempfile::TempDir, Bus) {
     let root = tempfile::Builder::new()
         .prefix("wld")
         .tempdir_in("/tmp")
         .unwrap();
     let bus = Bus::new(root.path())
         .unwrap()
-        .lease(Duration::from_millis(300))
+        .lease(lease)
         .rescan_every(Duration::ZERO);
     (root, bus)
 }
@@ -268,6 +275,7 @@ fn a_spoken_ask_counts_in_either_order_and_only_its_own_samples() {
         let mut world = World::new();
         world.voice_state(&state(Voice::Resting), T0);
         let line = SaidLine {
+            withheld: None,
             ask: Some("a-1".into()),
             ..fixed("Dinner is ready.")
         };
@@ -418,6 +426,7 @@ fn who_looks_at_the_lamp_goes_by_their_eyes_else_by_their_head() {
 fn the_words_after_a_reminder_are_not_a_reminder() {
     let mut world = World::new();
     let mut line = SaidLine {
+        withheld: None,
         source: LineSource::Reply,
         own: Some(pai_msgs::OwnLine::Reminder),
         ..fixed("Time to drink some water.")
@@ -447,6 +456,7 @@ fn a_reminder_said_opens_the_window_for_a_reply() {
     world.faces(&faces(vec![face("f1", true)]), T0);
     world.voice_state(&state(Voice::Speaking), T0 + S);
     let reminder = SaidLine {
+        withheld: None,
         own: Some(pai_msgs::OwnLine::Reminder),
         ..fixed("Time to drink some water.")
     };
@@ -705,6 +715,7 @@ fn a_voice_gone_or_begun_again_takes_its_line_with_it() {
             request: None,
             words: None,
             began_after: false,
+            faint: false,
         };
         world.signals.turn(&turn, T0);
         assert_eq!(world.signals.at(T0, T0).turn, Some(turn));
@@ -879,7 +890,8 @@ fn a_snapshot_goes_on_change_and_once_a_second() {
 /// and the talk is over all the same, though nobody speaks again.
 #[test]
 fn a_talk_is_over_when_the_program_that_owes_its_last_line_begins_again() {
-    let (_root, bus) = bus();
+    // Nobody is gone by the bus in it. With 300 ms the mind was, once 300 ms lay between its word and the look: seen twice on a loaded Mac (31 December).
+    let (_root, bus) = bus_that_waits(Duration::from_secs(60));
     let talk = serde_json::json!({"at_us": 1, "answers": null, "at_it": false});
     for hears_again in [true, false] {
         let mut ears = [Input::HearingTurn, Input::HearingLine, Input::Talk].map(|input| {
@@ -1037,6 +1049,7 @@ fn a_private_read_is_a_spoken_turn_with_the_skill_but_no_account_words() {
         let mut world = World::new();
         world.voice_state(&state(Voice::Resting), T0);
         let line = SaidLine {
+            withheld: None,
             ask: Some("a-1".into()),
             private_read: true,
             app: Some("morning-mail".into()),
@@ -1074,6 +1087,7 @@ fn an_empty_sound_is_not_a_private_read() {
     let mut world = World::new();
     world.line(
         &SaidLine {
+            withheld: None,
             ask: Some("a-2".into()),
             app: Some("chime".into()),
             by: LineBy::Skill,
@@ -1341,4 +1355,236 @@ fn a_call_taken_back_keeps_nobody_at_the_lamp() {
         let left = left.expect(what);
         assert!(gone.contains(&left), "{what}: gone at {left} s");
     }
+}
+
+/// A line is said, then "forget that", this program begins anew, and only then the line's better words come: they are of a line that was forgotten, and
+/// nobody here can know it by its name. With its first words before them they are that line's.
+#[test]
+fn a_second_reading_alone_is_no_line() {
+    use pai_msgs::ReadAgain;
+    let words = |world: &mut World| -> Vec<Option<String>> {
+        let list = world.happened();
+        let heard = list.entries.iter().filter_map(|told| told.heard.as_ref());
+        heard.map(|heard| heard.words.clone()).collect()
+    };
+    let again = |again| {
+        let mut line = heard("what is the time", true, 7);
+        line.again = Some(again);
+        line
+    };
+    let mut world = World::new();
+    for how in [ReadAgain::Better, ReadAgain::None, ReadAgain::NotRead] {
+        world.line_over(&again(how), T0 + S);
+        assert_eq!(words(&mut world), [], "{how:?}");
+    }
+    let first = heard("what is a dime", true, 7);
+    world.line_over(&first, T0 + 2 * S);
+    world.line_over(&again(ReadAgain::Better), T0 + 3 * S);
+    assert_eq!(words(&mut world), [Some("what is the time".to_owned())]);
+}
+
+/// What was said while this program was gone comes later, and stands in the list as if it had come then: a line of theirs, the lamp's own words and the end of an
+/// act. Told again to the next one, or read by the one before and taken over from it, it stands there once.
+#[test]
+fn what_was_said_while_it_was_gone_is_in_the_list_as_of_then() {
+    use pai_msgs::{ActProgress, Missed, RobotOutcome, WorldEventKind as Kind};
+    let end: RobotOutcome = serde_json::from_value(
+        serde_json::json!({"ask": "s-1", "who": "body", "what": "bob",
+        "outcome": "did", "at_us": T0 + 3 * S, "took_ms": 900}),
+    )
+    .unwrap();
+    let mut words = reply("It is noon.", 1);
+    (words.request, words.ask) = (None, Some("a-1".to_owned()));
+    let better = serde_json::json!({"line": "l-7", "final": true, "called": {"open": false},
+        "start_us": T0, "words": "what time is it now", "opened": "person", "again": "better"});
+    let said = [
+        (
+            HearingLine::TOPIC,
+            T0 + S,
+            serde_json::to_value(heard("what time is it", true, 7)),
+        ),
+        (HearingLine::TOPIC, T0 + S + 1, Ok(better)),
+        (SaidLine::TOPIC, T0 + 2 * S, serde_json::to_value(words)),
+        (
+            ActProgress::TOPIC,
+            T0 + 3 * S,
+            serde_json::to_value(ActProgress::of(&end).unwrap()),
+        ),
+    ];
+    let find = serde_json::json!({"at_us": T0 + S / 2, "since_us": T0, "what": "gone, the red cup", "thing": true});
+    let said = said
+        .into_iter()
+        .chain([(LookFound::TOPIC, T0 + 4 * S, Ok(find))])
+        .collect::<Vec<_>>();
+    let mut world = World::new();
+    let clock = Clock {
+        now_us: T0 + 9 * S,
+        now_unix_ms: UNIX,
+    };
+    for again in [false, true] {
+        for (topic, at_us, body) in &said {
+            let missed = Missed {
+                boot: Some("ear-1".to_owned()),
+                topic: (*topic).to_owned(),
+                at_us: *at_us,
+                body: body.as_ref().unwrap().clone(),
+            };
+            let missed = serde_json::to_value(missed).unwrap();
+            let missed = message(Missed::TOPIC, Missed::TYPE, T0 + 9 * S, missed);
+            let mut counts = Counts::default();
+            feed(&mut world, Input::Missed, &missed, clock, &mut counts);
+            assert_eq!(counts.received, 1, "{topic}");
+        }
+        let list = world.happened();
+        let told: Vec<_> = (list.entries.iter())
+            .map(|told| {
+                (
+                    told.kind,
+                    told.r#ref.as_deref().unwrap_or_default(),
+                    told.at_us,
+                )
+            })
+            .collect();
+        let wanted = [
+            (Kind::Found, "", T0 + S / 2),
+            (Kind::Heard, "l-7", T0 + S),
+            (Kind::Said, "a-1", T0 + 2 * S),
+            (Kind::Outcome, "s-1", T0 + 3 * S),
+        ];
+        let heard: Vec<_> = (told.iter())
+            .filter(|told| told.0 != Kind::PutRight)
+            .copied()
+            .collect();
+        assert_eq!(heard, wanted, "told again: {again}");
+        let words = list.entries[1].heard.as_ref().unwrap().words.as_deref();
+        assert_eq!(words, Some("what time is it now"), "the better ones");
+        // Both readings are steps of the hearing's too, held from when they were told of.
+        let steps = world.steps.at(clock.now_us).lines;
+        let of_it: Vec<_> = (steps.iter())
+            .map(|step| (step.at_us, &*step.boot))
+            .collect();
+        assert_eq!(of_it, [(T0 + S, "ear-1"), (T0 + S + 1, "ear-1")], "{again}");
+    }
+}
+
+/// A sign-in's code said while this program was gone stands in the list withheld, in whichever order it is told of it.
+#[test]
+fn what_is_missed_stays_withheld() {
+    use pai_msgs::{MindDecision, Missed, memory_record::Withheld};
+    let line = |ask: &str, withheld| {
+        let mut line = reply("The code is 4 4 1.", 1);
+        (line.request, line.ask, line.withheld) = (None, Some(ask.to_owned()), withheld);
+        serde_json::to_value(line).unwrap()
+    };
+    let decision = serde_json::json!({"id": "d-1", "cause": "line", "cause_id": "l-1", "acts": [], "said": true,
+        "says": ["by-the-mind"], "withheld": "sign_in"});
+    let mut told = [
+        (
+            SaidLine::TOPIC,
+            T0 + 4 * S,
+            line("by-itself", Some(Withheld::SignIn)),
+        ),
+        (SaidLine::TOPIC, T0 + 4 * S, line("by-the-mind", None)),
+        (MindDecision::TOPIC, T0 + 3 * S, decision),
+    ];
+    let clock = Clock {
+        now_us: T0 + 9 * S,
+        now_unix_ms: UNIX,
+    };
+    for turned in [false, true] {
+        let mut world = World::new();
+        for (topic, at_us, body) in &told {
+            let missed = Missed {
+                boot: Some("ear-1".to_owned()),
+                topic: (*topic).to_owned(),
+                at_us: *at_us,
+                body: body.clone(),
+            };
+            let missed = serde_json::to_value(missed).unwrap();
+            let missed = message(Missed::TOPIC, Missed::TYPE, T0 + 9 * S, missed);
+            feed(
+                &mut world,
+                Input::Missed,
+                &missed,
+                clock,
+                &mut Counts::default(),
+            );
+        }
+        let mut said: Vec<_> = (world.happened().entries.iter())
+            .filter_map(|told| Some((told.r#ref.clone()?, told.said.as_ref()?.withheld)))
+            .collect();
+        said.sort_by(|a, b| a.0.cmp(&b.0));
+        let sign_in = Some(Withheld::SignIn);
+        let wanted = [
+            ("by-itself".to_owned(), sign_in),
+            ("by-the-mind".to_owned(), sign_in),
+        ];
+        assert_eq!(said, wanted, "the other way round: {turned}");
+        told.reverse();
+    }
+}
+
+/// The list says of a line that a second reading is on its way. That none comes falls into the gap, with the very same words: it is told all the same.
+#[test]
+fn how_a_second_reading_ended_is_not_missed() {
+    use pai_msgs::{Missed, ReadAgain};
+    let line = |again: ReadAgain| {
+        let mut line = heard("what time is it", true, 7);
+        line.again = Some(again);
+        line
+    };
+    let mut world = World::new();
+    world.line_over(&line(ReadAgain::Coming), T0 + S);
+    let body = serde_json::json!({"topic": HearingLine::TOPIC, "at_us": T0 + 2 * S, "body": line(ReadAgain::NotRead)});
+    let missed = message(Missed::TOPIC, Missed::TYPE, T0 + 3 * S, body);
+    let clock = Clock {
+        now_us: T0 + 9 * S,
+        now_unix_ms: UNIX,
+    };
+    feed(
+        &mut world,
+        Input::Missed,
+        &missed,
+        clock,
+        &mut Counts::default(),
+    );
+    let list = world.happened();
+    let heard: Vec<_> = (list.entries.iter())
+        .filter_map(|told| told.heard.as_ref())
+        .collect();
+    assert_eq!(heard.len(), 1);
+    assert_eq!(heard[0].again, Some(ReadAgain::NotRead));
+}
+
+/// Two calls, and the first one's verdict is told only behind the second's, as it fell into the gap: the second stays the newest, and both lines are judged.
+#[test]
+fn a_verdict_told_late_does_not_take_the_newest_ones_place() {
+    use pai_msgs::Missed;
+    let verdict = |line: &str, at_us: u64| {
+        serde_json::json!({"line": line, "called": {"open": true, "why": "name"}, "settled": true,
+            "waited_ms": 40, "at_us": at_us, "kind": "start"})
+    };
+    let clock = Clock {
+        now_us: T0 + 9 * S,
+        now_unix_ms: UNIX,
+    };
+    let mut world = World::new();
+    let mut hears = |input, topic, kind, at_us, body| {
+        let message = message(topic, kind, at_us, body);
+        feed(&mut world, input, &message, clock, &mut Counts::default());
+        let view = world.view(clock.now_us, false);
+        let newest = view.signals.unwrap().verdict.unwrap();
+        (newest.line, view.heard.unwrap().called_ms_ago)
+    };
+    let live = verdict("l-2", T0 + 5 * S);
+    hears(
+        Input::Verdict,
+        CallVerdict::TOPIC,
+        CallVerdict::TYPE,
+        T0 + 5 * S,
+        live,
+    );
+    let late = serde_json::json!({"topic": CallVerdict::TOPIC, "at_us": T0 + 2 * S, "body": verdict("l-1", T0 + 2 * S)});
+    let newest = hears(Input::Missed, Missed::TOPIC, Missed::TYPE, T0 + 6 * S, late);
+    assert_eq!(newest, ("l-2".to_owned(), Some(4_000)));
 }

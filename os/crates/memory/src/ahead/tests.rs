@@ -32,6 +32,7 @@ fn heard(line: &str, who: Option<PersonSlot>) -> HearingLine {
         again: None,
         language: None,
         other_reading: None,
+        first_words: None,
     }
 }
 
@@ -68,10 +69,10 @@ fn on_a_scenes_clock_the_line_and_what_is_said_are_the_scenes() {
     let bus_root = root.join("b");
     let bus = clock.bus(&bus_root).unwrap();
     let mut said = bus.subscribe_typed(TOPIC, "observer", TYPE).unwrap();
-    let mut voice = bus
-        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
+    let mut world = bus
+        .publisher_declared(WorldState::TOPIC, &WorldState::declaration(), "lamp_world")
         .unwrap();
-    voice.stamp_monotonic_clock();
+    world.stamp_monotonic_clock();
     let stop = Arc::new(AtomicBool::new(false));
     let watcher = watch(
         &bus_root,
@@ -89,7 +90,10 @@ fn on_a_scenes_clock_the_line_and_what_is_said_are_the_scenes() {
         assert!(std::time::Instant::now() < deadline, "{heard_at:?}");
         at_us += 100_000;
         tick(at_us);
-        voice.publish_json(at_us, &heard("l-1", None)).unwrap();
+        let mut step = serde_json::to_value(heard("l-1", None)).unwrap();
+        (step["n"], step["at_us"], step["boot"]) = (json!(at_us), json!(at_us), json!("ear-1"));
+        let state = json!({"signals": {"steps": {"lines": [step]}}});
+        world.publish_json(at_us, &state).unwrap();
         while let Some(message) = said.recv(Duration::from_millis(30)).unwrap() {
             let ahead: MemoryAhead = message.parse().unwrap();
             assert_eq!(message.header.clock.as_deref(), Some(BOOT));
@@ -339,4 +343,38 @@ fn it_is_handed_over_only_while_the_eyes_still_know_the_same_person() {
         kept.answer(&json!("c"), None, CONFIRM_EVERY_US),
         Err("none".to_owned())
     );
+}
+
+/// Each line that opens, out of what the world tells. What it still has from before is no opening.
+#[test]
+fn each_line_is_taken_once_from_the_world() {
+    let root = PathBuf::from(format!("/tmp/pmw-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let bus = Bus::new(&root).unwrap();
+    let mut world =
+        (bus.publisher_declared(WorldState::TOPIC, &WorldState::declaration(), "lamp_world"))
+            .unwrap();
+    let mut from_world = FromWorld::on(&bus, 1_000).unwrap();
+    let step = |n: u64, at_us: u64, line: &str| {
+        let mut step = serde_json::to_value(heard(line, None)).unwrap();
+        (step["n"], step["at_us"], step["boot"]) = (json!(n), json!(at_us), json!("ear-1"));
+        step
+    };
+    let mut says = |lines: &[Value]| {
+        let state = json!({"signals": {"steps": {"lines": lines}}});
+        (world.publish_json(pai_bus::monotonic_us(), &state)).unwrap();
+        let new = from_world.since();
+        new.into_iter().map(|line| line.line).collect::<Vec<_>>()
+    };
+    let (old, one, two) = (
+        step(5, 900, "l-0"),
+        step(6, 2_000, "l-1"),
+        step(7, 3_000, "l-2"),
+    );
+    assert!(says(std::slice::from_ref(&old)).is_empty());
+    assert_eq!(says(&[old, one.clone()]), ["l-1"]);
+    assert_eq!(says(&[one, two]), ["l-2"], "each once");
+
+    let _ = std::fs::remove_dir_all(&root);
 }

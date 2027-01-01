@@ -861,6 +861,7 @@ fn the_connection_is_open_before_there_are_words() {
             request: None,
             words,
             began_after: false,
+            faint: false,
         };
         hears.publish_json(monotonic_us(), &turn).unwrap();
     };
@@ -1000,7 +1001,7 @@ fn a_recording_is_played_as_it_is() {
 }
 
 /// A clip somebody asked for is as loud as its file, a song say. One that a skill or a computer plays by itself is no louder than the
-/// lamp's own sounds, and the lamp's own recorded words are as loud as it speaks, though nobody asked for them.
+/// lamp's own sounds, but for a warning's or what they set to sound at its time, and the lamp's own recorded words are as loud as it speaks, though nobody asked for them.
 #[test]
 fn a_clip_is_as_loud_as_its_file_only_for_a_person_who_asked() {
     let mut lamp = Lamp::new();
@@ -1020,15 +1021,17 @@ fn a_clip_is_as_loud_as_its_file_only_for_a_person_who_asked() {
         file.finalize().unwrap();
     }
     let its_own = (f64::from(i16::MAX) * 10_f64.powf(pai_msgs::OwnSound::DBFS / 20.0)) as i16;
-    for (id, name, priority, loud) in [
-        ("c-1", "song.wav", "person", 7_000),
-        ("c-2", "song.wav", "skill", its_own),
-        ("c-3", "notices/wifi.wav", "skill", 7_000),
+    for (id, name, priority, more, loud) in [
+        ("c-1", "song.wav", "person", "", 7_000),
+        ("c-2", "song.wav", "skill", "", its_own),
+        ("c-3", "notices/wifi.wav", "skill", "", 7_000),
+        ("c-4", "song.wav", "skill", "warns", 7_000),
+        ("c-5", "song.wav", "skill", "rings", 7_000),
     ] {
         lamp.heard.lock().unwrap().clear();
         let claim = json!({"source": "pai-act", "priority": priority, "until_us": monotonic_us() + 9_000_000,
             "clock_id": pai_bus::kernel_boot_id().unwrap_or("here")});
-        let body = json!({"file": folder.join(name), "expires_in_ms": 5_000, "cause": "l-1", "claim": claim});
+        let body = json!({"file": folder.join(name), "expires_in_ms": 5_000, "cause": "l-1", "claim": claim, "warns": more == "warns", "rings": more == "rings"});
         lamp.goal(id, body).unwrap();
         assert_eq!(lamp.outcome().outcome, pai_msgs::Went::Did, "{id}");
         assert_eq!(*lamp.heard.lock().unwrap(), [loud], "{id}");
@@ -1174,6 +1177,7 @@ fn it_is_silent_only_while_somebody_can_say_why() {
         request: None,
         words,
         began_after: false,
+        faint: false,
     };
     let verdict: CallVerdict = serde_json::from_value(json!({"line": "l-2",
         "called": {"open": false}, "waited_ms": 0, "at_us": 1, "settled": true}))
@@ -1312,6 +1316,82 @@ fn one_that_starts_again_says_so_before_its_first_ask() {
     lamp.starts();
     let said = now.recv(Duration::ZERO).unwrap();
     assert_ne!(said.expect("before its first step").header.boot, first);
+}
+
+/// A piece of a talk says that no record may have its words, a sign-in's code: the line that tells the talk says so too, whichever piece it was. Whoever takes it
+/// needs nobody else's word for it.
+#[test]
+fn a_line_says_itself_that_no_record_may_have_it() {
+    use pai_msgs::memory_record::Withheld;
+    for (first, second) in [(true, false), (false, true), (false, false)] {
+        let mut lamp = Lamp::new();
+        let mark = |more: Value, marked: bool| {
+            let mut more = more;
+            if marked {
+                more["withheld"] = json!("sign_in");
+            }
+            more
+        };
+        let line = mark(json!({"answers_line": "l-2"}), first);
+        lamp.goal("c-1", talk(1, "The code is", line)).unwrap();
+        let rest = mark(json!({"ended": "whole"}), second);
+        lamp.goal("c-2", talk(2, " four one.", rest)).unwrap();
+        assert_eq!(lamp.outcome().outcome, pai_msgs::Went::Did);
+        let withheld = lamp.line().expect("the talk is told").withheld;
+        let wanted = (first || second).then_some(Withheld::SignIn);
+        assert_eq!(withheld, wanted, "{first} {second}");
+    }
+}
+
+/// `pai-world` is gone as the lamp speaks, and nothing on the bus is kept for it: what the lamp said is told to the next one, with the time it was
+/// so, and once. What the world had time to read is told to nobody again.
+#[test]
+fn a_world_begun_anew_is_told_what_the_lamp_said_while_it_was_gone() {
+    use pai_msgs::{Missed, WorldState};
+    let mut lamp = Lamp::new();
+    let bus = lamp.bus.clone();
+    let mut missed = bus.subscribe(Missed::TOPIC, "test").unwrap();
+    let begins = || {
+        bus.publisher_declared(WorldState::TOPIC, &WorldState::declaration(), "lamp_world")
+            .unwrap()
+    };
+    let says = |world: &mut pai_bus::Publisher| {
+        let state = json!({"happened": {"forgot_us": 5, "entries": []}});
+        world.publish_json(monotonic_us(), &state).unwrap();
+        thread::sleep(Duration::from_millis(60));
+    };
+    let told = |lamp: &mut Lamp, id: &str| {
+        let line = json!({"skill": "x", "text": "Hello.", "exact": true, "expires_in_ms": 9_000});
+        lamp.goal(id, line).unwrap();
+        assert_eq!(lamp.outcome().outcome, pai_msgs::Went::Did);
+    };
+    let mut again = || -> Vec<(String, u64, Value)> {
+        let mut again = Vec::new();
+        while let Some(message) = missed.recv(Duration::from_millis(150)).unwrap() {
+            let one: Missed = message.parse().unwrap();
+            assert!(one.check().is_ok());
+            again.push((one.topic, one.at_us, one.body));
+        }
+        again
+    };
+    let mut world = begins();
+    says(&mut world);
+    told(&mut lamp, "c-1");
+    // It reads that, and says so twice.
+    (0..2).for_each(|_| says(&mut world));
+    drop(world);
+    let gone = monotonic_us();
+    told(&mut lamp, "c-2");
+    let back = monotonic_us();
+    let mut world = begins();
+    says(&mut world);
+    let of: Vec<_> = again();
+    let topics: Vec<_> = of.iter().map(|one| one.0.as_str()).collect();
+    assert_eq!(topics, [SaidLine::TOPIC]);
+    assert!(of.iter().all(|one| (gone..back).contains(&one.1)), "{of:?}");
+    assert_eq!(of[0].2["ask"], json!("c-2"));
+    (0..3).for_each(|_| says(&mut world));
+    assert!(again().is_empty(), "once");
 }
 
 /// An answer given up before its first word has no phrase, so no end of one is told either: that would
@@ -1500,6 +1580,7 @@ fn a_verdict_lost_on_the_bus_holds_only_up_to_the_next() {
         request: None,
         words,
         began_after: false,
+        faint: false,
     };
     let verdict = |line: &str, open: bool, settled: bool| -> CallVerdict {
         serde_json::from_value(json!({"line": line,
@@ -1622,6 +1703,7 @@ fn a_call_that_another_mind_knows_nothing_of_holds_only_up_to_its_first_word() {
             request: None,
             words,
             began_after: false,
+            faint: false,
         };
         turns.publish_json(monotonic_us(), &turn).unwrap();
         thread::sleep(Duration::from_millis(60));
@@ -1698,6 +1780,7 @@ fn goes_on_with_another_mind(killed: bool) {
             request: None,
             words,
             began_after: false,
+            faint: false,
         };
         turns.publish_json(monotonic_us(), &turn).unwrap();
         thread::sleep(Duration::from_millis(60));
@@ -1749,6 +1832,7 @@ fn an_answer_goes_on_by_what_the_world_says_of_a_line_whose_verdict_was_lost() {
             request: None,
             words,
             began_after: false,
+            faint: false,
         };
         turns.publish_json(monotonic_us(), &turn).unwrap();
         thread::sleep(Duration::from_millis(60));
@@ -1811,6 +1895,7 @@ fn what_the_world_says_never_goes_before_the_minds_own_word() {
             request: None,
             words,
             began_after: false,
+            faint: false,
         };
         turns.publish_json(monotonic_us(), &turn).unwrap();
         thread::sleep(Duration::from_millis(60));

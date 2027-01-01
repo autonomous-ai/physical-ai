@@ -1774,7 +1774,7 @@ this room" until someone asks to be recognised.
   memory owner's yes on #4710), their memory `id` too (#2176), kept through a
   rename, `person_id` of the name for anyone remembered before it, never
   two people's (ids already held are kept first, then the rest given one;
-  the voice follows the eyes' switch) ([memory.md](memory.md#each-persons-own-764)). At most 20 people. No
+  the voice follows the eyes' switch) ([memory.md](memory-software-v2.md#each-persons-own-764)). At most 20 people. No
   picture is kept, and no print leaves the lamp. With `PAI_ACTIVITY=on`
   the sitter's prints (up to six, for telling the sitter from others) are
   held in memory for the sitting only, never in this file
@@ -2008,7 +2008,7 @@ this room" until someone asks to be recognised.
   `humans/faces/tracked` (`f3`), kept with the name and gone with it
   (`KnownNow::keep`). Only that id: no picture, print or name. It is what
   lets the voice tell whether the face seen speaking is the known
-  person's ([memory.md](memory.md#how-the-voice-uses-it)). Only the voice
+  person's ([memory.md](memory-software-v2.md#how-the-voice-uses-it)). Only the voice
   is given it.
 - **Permission to name a visitor in guard mode** (#1997, #2562).
   The eyes still take these requests on `eyes/who`, from the voice (or root
@@ -2048,14 +2048,14 @@ this room" until someone asks to be recognised.
     `known_faces::note`).
   - With a memory, what a known person asks it to keep and what they say
     goes to their own scope, and a recall asks theirs first, then the
-    room's (#764, [memory.md](memory.md#each-persons-own-764)). Forgetting
+    room's (#764, [memory.md](memory-software-v2.md#each-persons-own-764)). Forgetting
     a face does not forget what that person said.
   - With a memory, each provider session is one person's: when the known
     person changes (someone else known after 10 s with the one before
     unseen, or at once when the one before was last seen 30 s ago; nobody
     after 30 s unseen and two minutes with nothing said), a new
     session is opened between turns and told only their thread and kept
-    things ([memory.md](memory.md#a-session-for-each-person-764-follow-up)).
+    things ([memory.md](memory-software-v2.md#a-session-for-each-person-764-follow-up)).
 
 On lamp-4ace on 2026-10-15 at 08:22, with the office empty, the socket
 answered `list` and `who` at once, `remember` with `no_face` after 4.0 s,
@@ -4542,7 +4542,7 @@ and no picture is kept or leaves the lamp. `from` says what judged it, and
 the score is on that one's scale: the corners' in eye distances a look
 (`yes` from 0.02), the mesh's in inner-lip gap over face height (`yes` from
 0.015, below). The second route reads it with
-`PAI_SECOND_SPEAKING_FACE=on` ([memory.md](memory.md#how-the-voice-uses-it)),
+`PAI_SECOND_SPEAKING_FACE=on` ([memory.md](memory-software-v2.md#how-the-voice-uses-it)),
 with the known face's id the eyes give with the name
 ([Who is known, asked](#who-is-known-asked-10152)).
 

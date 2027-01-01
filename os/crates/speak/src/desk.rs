@@ -43,6 +43,8 @@ pub struct Ask {
     pub ring: Option<Ring>,
     /// A warning: somebody may be hurt. It waits for nobody, neither for people who talk nor for the lamp's own words.
     pub warns: bool,
+    /// A remark that its asker has judged may be said beside people who talk to each other: a hello to whoever has just come.
+    pub beside_talk: bool,
     /// Granted a turn between sentences by the actor or owed to somebody by the mind.
     pub between: bool,
     /// Not for a sound of the lamp's own with no words: a hand that comes while it sounds stops nothing.
@@ -54,6 +56,13 @@ impl Ask {
     fn remark(&self) -> Option<&String> {
         let remark = self.own && !self.warns && !self.rings;
         remark.then(|| self.cause.as_ref().unwrap_or(&self.id))
+    }
+
+    /// No record may have the talk's words from this piece on: the line says so itself, once it is told.
+    fn withholds(&mut self, piece: &TalkPiece) {
+        if let Some(line) = &mut self.line {
+            line.withheld = line.withheld.or(piece.withheld);
+        }
     }
 
     /// Whether its words are the mind's, to somebody.
@@ -196,6 +205,14 @@ pub struct Desk {
     /// The lines in which somebody called the lamp, as it stands, and of which it isn't settled yet. More than one, where a
     /// line was parted: `owed` keeps the newest alone.
     called: Vec<String>,
+    /// It hears by the ReSpeaker Lite (#13224, as #12837 on the second route): the chip takes the lamp's own voice out,
+    /// so what is left of it reads as a person. A line begun over its voice doesn't make it stand still until a word.
+    lite: bool,
+    /// The lines that may be what is left of its own voice, on any lamp (`hearing/turn`'s `faint`, contract 0.616): they don't
+    /// make it stand still until a word either. The newest last.
+    faint: Vec<String>,
+    /// The lines in which a word was heard: the newest last.
+    worded: Vec<String>,
     tell: Vec<Tell>,
 }
 
@@ -223,7 +240,23 @@ fn why_stopped(by: StopBy) -> &'static str {
     }
 }
 
+/// The line a stop was said in, as the gate names it; none of a press, or of a word that no mind judged.
+fn line_of(stop: &GateStop) -> Option<&str> {
+    let line = stop.id.strip_prefix("wait-").unwrap_or(&stop.id);
+    let no_line =
+        stop.by == StopBy::Touch || ["heard-", "said-"].iter().any(|no| line.starts_with(no));
+    (!no_line).then_some(line)
+}
+
 impl Desk {
+    /// A desk for a lamp that hears by the ReSpeaker Lite (`lite`).
+    pub fn on_a_lite() -> Self {
+        Self {
+            lite: true,
+            ..Self::default()
+        }
+    }
+
     /// The first of an ask's words. Refused, nothing is told of it: its asker has the answer.
     pub fn ask(&mut self, ask: Ask, piece: TalkPiece) -> Result<(), &'static str> {
         if self.has(&ask) {
@@ -237,7 +270,8 @@ impl Desk {
         taken
     }
 
-    fn takes_words(&mut self, ask: Ask, piece: TalkPiece) -> Result<(), &'static str> {
+    fn takes_words(&mut self, mut ask: Ask, piece: TalkPiece) -> Result<(), &'static str> {
+        ask.withholds(&piece);
         let talk = piece.talk.clone();
         let mut words = match ask.ring {
             Some(ring) => Talk::ringing(&ask.id, ring),
@@ -355,6 +389,7 @@ impl Desk {
     pub fn more(&mut self, piece: TalkPiece) -> Result<(), &'static str> {
         let saying = self.asks.iter_mut().find(|one| one.talk == piece.talk);
         let saying = saying.ok_or(Refused::Over.code())?;
+        saying.ask.withholds(&piece);
         saying.words.take(piece).map_err(Refused::code)
     }
 
@@ -367,12 +402,12 @@ impl Desk {
         })
     }
 
-    /// A person's stop: all that was asked before they said it ends.
+    /// A person's stop: all that was asked before they said it ends, but for a warning they hadn't heard.
     pub fn stop(&mut self, stop: &GateStop) {
         let why = why_stopped(stop.by);
         self.owed.take_if(|owed| owed.care);
         for saying in &mut self.asks {
-            if saying.ask.asked_us <= stop.said() {
+            if saying.meant_by(stop.said(), line_of(stop)) {
                 saying.end(why, Some(PERSON.to_owned()));
             }
         }
@@ -473,7 +508,8 @@ impl Desk {
     }
 
     /// Where somebody's line is; none if nobody is there who hears. From its beginning until it is
-    /// settled the lamp says nothing ([`Desk::quiet`]).
+    /// settled the lamp says nothing ([`Desk::quiet`]); of a faint line begun over its voice, and on the
+    /// ReSpeaker Lite of any, from its first word (#13224).
     pub fn talks(&mut self, turn: Option<HearingTurn>) {
         let words = turn.as_ref().is_some_and(|turn| turn.words == Some(true));
         let line = turn.as_ref().map(|turn| turn.line.clone());
@@ -520,6 +556,8 @@ impl Desk {
             self.goes_on.clear();
             (self.to_others, self.wordless) = (None, None);
             self.may_have_stopped = None;
+            self.worded.clear();
+            self.faint.clear();
             self.unsettled.clear();
             self.unheard.clear();
             // Nobody will say of a line only half heard whom it was for.
@@ -527,6 +565,12 @@ impl Desk {
             self.called.clear();
             return;
         };
+        self.faint.retain(|line| *line != turn.line);
+        if turn.faint {
+            self.faint.push(turn.line.clone());
+            let old = self.faint.len().saturating_sub(LEAVES_KEPT);
+            self.faint.drain(..old);
+        }
         let new = turn.state != TurnState::Ended && self.newest.as_ref() != Some(&turn.line);
         let begun = |saying: &&mut Saying| saying.begun.is_some_and(|us| us <= turn.since_us);
         // A voice that was there already, a radio, hasn't woken by it.
@@ -546,6 +590,11 @@ impl Desk {
             }
             Some(false) => self.wordless = Some(turn.line.clone()),
             Some(true) => {
+                if !self.worded.contains(&turn.line) {
+                    self.worded.push(turn.line.clone());
+                    let old = self.worded.len().saturating_sub(LEAVES_KEPT);
+                    self.worded.drain(..old);
+                }
                 self.wordless.take_if(|line| *line == turn.line);
                 self.may_have_stopped.take_if(|line| *line == turn.line);
                 // Somebody is awake. What was said before the ring, and is only read now, tells nothing of that.
@@ -691,7 +740,7 @@ impl Desk {
         for saying in self
             .asks
             .iter_mut()
-            .filter(|one| one.ask.asked_us <= said_us)
+            .filter(|one| one.meant_by(said_us, Some(&verdict.line)))
         {
             saying.end(why_stopped(by), Some(PERSON.to_owned()));
         }
@@ -791,8 +840,8 @@ impl Desk {
 
     /// A line said to the lamp ends the words it was said over, and what the mind had yet to begin: an answer, as it
     /// answers both, and a remark of the lamp's own, whose moment is over. What somebody is owed waits on, and so do what a
-    /// person set to sound at its time and an answer that the mind says it leaves alone (contract 0.506). Any other line
-    /// leaves them all, and they go on.
+    /// person set to sound at its time and an answer that the mind says it leaves alone (contract 0.506). A warning is said to its
+    /// end, also into a line to the lamp: "what?" is no answer to "don't move!". Any other line leaves them all, and they go on.
     fn settled(&mut self, line: &str, to_the_lamp: bool) {
         let Some(at) = self.unsettled.iter().position(|one| one == line) else {
             return;
@@ -803,7 +852,8 @@ impl Desk {
             let sounds = at == 0 && saying.words.way.under_way();
             let minds = !saying.ask.rings && (saying.ask.answers() || saying.ask.own);
             let stays = left_alone(&self.leaves, line, saying);
-            if to_the_lamp && !saying.answers(line) && !stays && (sounds || minds) {
+            let ends = !saying.ask.warns && (sounds || minds);
+            if to_the_lamp && !saying.answers(line) && !stays && ends {
                 saying.end("user_interrupted", Some(PERSON.to_owned()));
             }
         }
@@ -814,16 +864,30 @@ impl Desk {
         if saying.ended_by.is_some() || saying.ask.gives_way || saying.ask.warns {
             return false;
         }
+        // A faint line begun over its voice, and on the Lite any, is the lamp's own until a word is heard in it, also one that
+        // may have called it (#13224). A stop the stop model may have heard in it stands it still as ever.
+        let unworded = |line: &String| {
+            (self.lite || self.faint.contains(line))
+                && saying.over_it.contains(line)
+                && !self.worded.contains(line)
+                && !self.maybe_stop()
+                && self.may_have_stopped.as_ref() != Some(line)
+        };
         // Somebody called in a line, and it isn't known yet whether it was for the lamp. That may be an older line than the
         // newest, or one in a voice that was there already: a long line is parted where they called (contract 0.331).
-        if self.called.iter().any(|line| !saying.answers(line)) {
+        if self
+            .called
+            .iter()
+            .any(|line| !saying.answers(line) && !unworded(line))
+        {
             return true;
         }
         // What a person asked for, or is owed, waits for no voice that was there already, nor for people who talk to each
         // other, nor for a noise. What the lamp says of its own accord does, a talk that it begins itself too. A remark of the
-        // mind's waits for people who talk to each other, and for no radio or noise: a hello is one too.
+        // mind's waits for people who talk to each other, and for no radio or noise: a hello is one too, unless the mind has
+        // judged that it may be said beside them (contract 0.581).
         let own = saying.ask.whose == ActFor::Own;
-        let remark = saying.ask.remark().is_some();
+        let remark = saying.ask.remark().is_some() && !saying.ask.beside_talk;
         let there_already = |line: &String| {
             let is = |one: &Option<String>| one.as_ref() == Some(line);
             !own && (self.goes_on.contains(line)
@@ -833,7 +897,7 @@ impl Desk {
         // It may begin in a pause of the very line it answers.
         let talks = self.talks.as_ref().is_some_and(|turn| {
             let pauses = saying.answers(&turn.line) && turn.state == TurnState::Pausing;
-            !pauses && !there_already(&turn.line)
+            !pauses && !there_already(&turn.line) && !unworded(&turn.line)
         });
         // A call cut out of a longer line is over before the rest of that line begins, a voice that was there already. Both
         // are asked about: whoever waits for no such voice still waits for the call.
@@ -842,6 +906,7 @@ impl Desk {
         let unsettled = self.newest.iter().chain(call).any(|line| {
             !saying.answers(line)
                 && !there_already(line)
+                && !unworded(line)
                 && !left_alone(&self.leaves, line, saying)
                 && self.unsettled.contains(line)
                 && !self.unheard.contains(line)
@@ -1125,6 +1190,17 @@ impl Saying {
             let by = may.ends_before_us.map_or(GATE, |_| PERSON);
             self.end("shut", Some(by.to_owned()));
         }
+    }
+
+    /// Whether a stop said at `said_us`, in `line`, was meant for it. What was asked since isn't; nor is a warning they hadn't
+    /// heard any of as they began to say it: it was the story they wanted stopped. When a line was judged tells nothing of that.
+    /// A press, or a word heard while no mind is there, has its own time and no line.
+    fn meant_by(&self, said_us: u64, line: Option<&str>) -> bool {
+        let heard = || match line {
+            Some(line) => self.over_it.iter().any(|one| one == line),
+            None => self.begun.is_some_and(|us| us <= said_us),
+        };
+        self.ask.asked_us <= said_us && (!self.ask.warns || heard())
     }
 
     /// Nothing more of it is said. The first to end it is who ended it.

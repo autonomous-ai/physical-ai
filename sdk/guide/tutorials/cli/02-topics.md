@@ -51,7 +51,7 @@ average rate: 12.50 a second (window: 38)
 | [`voice/said`](../../../reference/topics.md#topic-voice-said) | event | What the lamp heard or said, as text for apps. |
 | [`name/heard`](../../../reference/topics.md#topic-name-heard) | event | Something like the lamp's name was heard in what its microphone hears (contract 0.342). |
 | [`controls/touch`](../../../reference/topics.md#topic-controls-touch) | event | A touch gesture on the head or the strip, from `pai-controls --touch`. |
-| [`controls/pet`](../../../reference/topics.md#topic-controls-pet) | event | A pet on the head. |
+| [`controls/pet`](../../../reference/topics.md#topic-controls-pet) | event | A hand that strokes the head, once over it or to and fro. |
 | [`ears/level`](../../../reference/topics.md#topic-ears-level) | latest | The room microphone's last 100 ms in dBFS, the room's quiet (none for the first two seconds), whether the lamp's own voice is in it. |
 | [`ears/sudden`](../../../reference/topics.md#topic-ears-sudden) | event | A sound that rose suddenly out of the quiet. |
 | [`air/state`](../../../reference/topics.md#topic-air-state) | latest | The air at the lamp's sensor, from pai-air. |

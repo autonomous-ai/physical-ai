@@ -18,7 +18,8 @@ pai-env = { path = "../pai-env" }
 pai-ipc = { path = "../ipc" }
 pai-msgs = { path = "../msgs" }
 pai-turn-end-wire = { path = "../turn-end-wire" }
-# Whether someone speaks: the voice's own detector, as pai-voice pins it.
+# Whether someone speaks. Without its model, the voice's own detector, as pai-voice pins it.
+pai-silero = { path = "../silero" }
 sonora-agc2 = "=0.2.0"
 sonora-simd = "=0.2.0"
 serde.workspace = true
@@ -37,6 +38,9 @@ log = { version = "0.4", features = ["max_level_info", "release_max_level_info"]
 
 [dev-dependencies]
 pai-bus = { path = "../bus", features = ["test-seam"] }
+# A program run with a log that takes no more (`log_relay::ends_with_a_full_log`).
+pai-ipc = { path = "../ipc", features = ["test-seam"] }
+tempfile = "3"
 
 [lints]
 workspace = true

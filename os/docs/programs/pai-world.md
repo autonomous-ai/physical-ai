@@ -6,7 +6,7 @@ The one shared picture of now. It joins what every sense and actor says into `wo
 
 - **What is so now:** who is in view, whether someone is here and since when, talk, the room, the air, touch, and the lamp itself.
 - **What changed:** one `world/events` message for each change, once the change has held long enough not to be a flicker.
-- **What the person is doing,** on `world/doing`, for `pai-mind` alone.
+- **What the person is doing,** on `world/doing`, for `pai-mind` and `pai-thought` alone, and for no model.
 - **What the senses said,** in `signals`: the newest of each, as it was said, for the programs that move or stop the lamp by it. It stays on the lamp too.
 - **What happened,** in `world/state`'s `happened`: one numbered list of what was heard, what the lamp said, what its acts came to and what changed in the room, which stays on the lamp.
 
@@ -26,34 +26,43 @@ Only `happened` and `signals` hold words: `signals` has the line somebody is say
 | Topic | Kind | Written by |
 |---|---|---|
 | `account/state` | – | `pai-cloud` |
+| `act/holds/tasks` | – | `pai-tasks` |
+| `act/now` | – | `pai-act` |
 | `act/progress` | event | `pai-act`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-sound`, `pai-speak`, `pai-tasks` |
 | `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-thought` |
 | `act/turns` | event | `pai-act` |
 | `air/state` | – | `pai-air` |
 | `attention/focus` | kept | `pai-attention` |
+| `body/gaze_command` | kept | `pai-attention` |
 | `body/gesture` | – | `pai-body` |
 | `body/hand` | – | `pai-body` |
+| `body/joint_states` | – | `pai-body` |
+| `body/lease` | kept | `pai-body` |
 | `body/motors` | – | `pai-body` |
 | `body/now` | – | `pai-body` |
 | `body/posture` | kept | `pai-posture` |
 | `call/open` | kept | `pai-mind` |
 | `call/verdict` | kept | `pai-mind` |
+| `character/energy` | – | `pai-cloud` |
 | `consent/state` | – | `pai-setup` |
 | `controls/gesture` | – | `pai-controls` |
 | `controls/pet` | – | `pai-controls` |
 | `controls/state` | – | `pai-controls` |
 | `controls/touch` | – | `pai-controls` |
+| `controls/touch_ended` | – | `pai-controls` |
 | `controls/touch_state` | – | `pai-controls` |
 | `ears/classes` | – | `pai-ears` |
 | `ears/sudden` | – | `pai-ears` |
 | `expression/state` | kept | `pai-expression` |
 | `eyes/light` | – | `pai-eyes` |
 | `gate/hold` | kept | `pai-gate` |
+| `gate/may_say` | kept | `pai-gate` |
 | `gate/muted` | kept | `pai-gate` |
 | `gate/senses` | kept | `pai-gate` |
 | `hearing/heard` | kept | `pai-hear` |
 | `hearing/line` | event | `pai-hear`, `pai-mind` |
 | `hearing/turn` | kept | `pai-hear` |
+| `hearing/word` | event | `pai-hear` |
 | `humans/bodies/tracked` | – | `pai-eyes` |
 | `humans/doing` | – | `pai-seen` |
 | `humans/doing_more` | – | `pai-seen` |
@@ -67,46 +76,67 @@ Only `happened` and `signals` hold words: `signals` has the line somebody is say
 | `light/show` | kept | `pai-light` |
 | `light/sign` | – | `pai-light` |
 | `light/state` | – | `pai-light` |
+| `look/at` | event | `pai-thought` |
+| `look/found` | event | `pai-thought` |
 | `memory/forgot` | – | `pai-memory` |
 | `memory/forgot_one` | – | `pai-memory` |
+| `memory/pages` | kept | `pai-memory` |
+| `memory/people/<person>` | – | `pai-memory` |
+| `memory/today` | kept | `pai-memory` |
+| `memory/week` | kept | `pai-memory` |
 | `mind/decision` | event | `pai-mind` |
 | `mind/state` | kept | `pai-thought` |
 | `name/heard` | – | `pai-name` |
 | `robot/health` | – | `pai-health` |
+| `robot/online` | – | `pai-health` |
+| `robot/pause` | – | `pai-keeper` |
 | `room/activity` | – | `pai-eyes` |
 | `room/presence` | – | `pai-eyes` |
 | `room/stood_up` | – | `pai-eyes` |
 | `schedule/due` | – | `pai-schedule` |
 | `schedule/next` | – | `pai-schedule` |
+| `setup/character` | – | `pai-setup` |
+| `setup/language` | – | `pai-setup` |
 | `setup/meeting` | – | `pai-setup` |
+| `setup/place` | – | `pai-setup` |
+| `setup/voice` | – | `pai-setup` |
 | `setup/zone` | – | `pai-setup` |
+| `skills/changed` | kept | `pai-skills` |
 | `speaker/played` | – | `pai-sound` |
+| `speaker/volume` | – | `pai-sound` |
 | `stop/heard` | event | `pai-stop` |
 | `talk/state` | kept | `pai-mind` |
 | `tasks/progress` | kept | `pai-tasks` |
 | `tasks/sign_in` | kept | `pai-tasks` |
 | `tasks/status` | – | `pai-tasks` |
 | `update/status` | – | `lamp-update` |
+| `voice/care` | – | – |
 | `voice/line` | – | `pai-speak` |
 | `voice/now` | – | `pai-speak` |
+| `voice/saying` | event | `pai-speak` |
 | `voice/state` | – | `pai-speak` |
+| `world/missed` | event | `pai-act`, `pai-hear`, `pai-speak`, `pai-thought` |
+| `world/state` | kept | `pai-world` |
 
 ## What it writes
 
 | Topic | Kind | Read by |
 |---|---|---|
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
-| `world/doing` | kept | `pai-mind` |
+| `world/doing` | kept | `pai-mind`, `pai-thought` |
 | `world/events` | event | `pai-setup`, `pai-thought` |
-| `world/state` | kept | `lamp-update`, `pai-act`, `pai-attention`, `pai-body`, `pai-bridge`, `pai-control`, `pai-expression`, `pai-eyes`, `pai-hear`, `pai-learn`, `pai-light`, `pai-memory`, `pai-mind`, `pai-seen`, `pai-setup`, `pai-skills`, `pai-speak`, `pai-tasks`, `pai-thought` |
+| `world/state` | kept | `lamp-update`, `pai-act`, `pai-attention`, `pai-body`, `pai-bridge`, `pai-cloud`, `pai-control`, `pai-expression`, `pai-eyes`, `pai-hear`, `pai-learn`, `pai-light`, `pai-memory`, `pai-mind`, `pai-seen`, `pai-setup`, `pai-skills`, `pai-speak`, `pai-tasks`, `pai-thought`, `pai-world` |
 
 ## Services and actions
 
-No fixed bus service or action provided.
+| It answers | Asked by |
+|---|---|
+| `world/ask` | – |
 
 | It asks | Answered by |
 |---|---|
 | `eyes/known` | `pai-eyes` |
+| `skills/brief` | `pai-skills` |
 
 ## Its code and tests
 
@@ -114,7 +144,7 @@ No fixed bus service or action provided.
 - **On a lamp:** `os/deploy/product/pai-world.service`
 - **Tests:** beside the code and in `os/crates/world/tests/full_log.rs`, `os/crates/world/tests/program.rs`
 - From `os/` run `cargo test --locked -p pai-world --lib`.
-- **Scenes that check a topic it writes:** `act-dance-wait`, `first-arrival`, `first-faced`, `first-hold-wait`, `first-minute`, `first-minute-there`, `first-two-talking`, `first-unnamed`, `light-at-its-lowest`, `posture`, `seam-record`, `seam-stand-fold`, `sleep-muted`, `task`, `task-fails`, `task-long-company`, `thought-laugh`, `thought-welcome`, `two-both-lost`, `two-first-goes`, `two-one-goes`, `two-second-calls`, `two-talk-one-calls`
+- **Scenes that check a topic it writes:** `act-dance-wait`, `door-phone`, `first-arrival`, `first-faced`, `first-hold-wait`, `first-minute`, `first-minute-there`, `first-two-talking`, `first-unnamed`, `light-at-its-lowest`, `once-away`, `once-back`, `once-music`, `posture`, `seam-record`, `seam-stand-fold`, `sleep-muted`, `task`, `task-fails`, `task-long-company`, `thought-laugh`, `thought-pale`, `thought-welcome`, `thought-wish-stands`, `two-both-lost`, `two-first-goes`, `two-one-goes`, `two-second-calls`, `two-talk-one-calls`
 
 <!-- /facts -->
 

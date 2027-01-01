@@ -205,7 +205,7 @@ reported a fault (#960): the latch is then written as it was, muted only if
 it was muted. Crash/fault recovery consequently requires another explicit
 hold even if no mute was acknowledged before the fault; a requested stop does
 not. Since #9961 the next start releases a crash's guard too, its marker
-naming it, so a crash never mutes; since #9036 a tap, a short press, the app's `mic.set` or a replug clears a person's own mute too, and only the privacy switch stays. See [controls](controls.md#voice-and-physical-privacy) for the switches,
+naming it, so a crash never mutes; since #9036 a short press or the app's `mic.set` clears a person's own mute too, and the privacy switch stays. `pai-gate` keeps the mute today, through a power cut as well. See [controls](controls.md#voice-and-physical-privacy) for the switches,
 durability protocol, clear fences and physical acceptance procedure.
 
 Unmute creates fresh controller/worker/provider identities. Old PCM, prospective
@@ -227,9 +227,12 @@ go to DeepSeek's search, OpenRouter's (Exa), or the service `search_url`
 names, and a page it asks to read to DeepSeek's fetch. With `PAI_MEMORY_NIGHTLY=on`
 (the product), a day's talk of each person the lamp knows (text only) goes once to
 the same DeepSeek model through the relay, for the memory's nightly pass
-([memory.md](memory.md)). Beside all this `pai-thought`, which thinks all the time,
-sends the lamp's other model through the relay what was heard and the newest camera
-pictures ([thought.md](thought.md)). A mute or a privacy change ends a line there
+([memory.md](memory.md)). Beside all this `pai-thought` sends the lamp's other
+model through the relay what was heard and the newest camera pictures, and in a small
+look of its own the newest one beside the last it has kept of the same place, also of
+somebody who sat there before ([whose picture beside whose](thought.md#what-it-saw-today)), each time it
+thinks: when something is new, somebody comes or goes, or something it waited for has
+come, also while nobody speaks to it ([thought.md](thought.md)). A mute or a privacy change ends a line there
 too: an authority with no owner retires the request, which closes its
 speech-to-text socket (the reviewer on #1686).
 

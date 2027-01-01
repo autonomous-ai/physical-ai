@@ -164,7 +164,7 @@ Name your file and function alike. Include your source credit and open a draft p
 
 ## The 24 that are made this way
 
-Three viewers saw all of them on 27 December, by step 5: models with stills, no person yet. **Alive** is the average of their numbers, of 10.
+Five of them are [drawn again since](#drawn-again-since). Three viewers saw all of them on 27 December, by step 5: models with stills, no person yet. **Alive** is the average of their numbers, of 10.
 
 ### Claim an existing act for revision
 
@@ -173,9 +173,7 @@ Post the act’s name on [#13006](https://github.com/autonomous-ai/physical-ai/i
 | act | meant | what they saw | alive | what may lift it |
 |---|---|---|---:|---|
 | `cower` | frightened, small, trembling | sad, droops its head, then recovers · hangs its head, sad, then recovers · ashamed, hides its face, peeks back | 7.7 | read as sad and ashamed: it sinks too slowly for a fright |
-| `recoil` | starts back at something | sudden surprise, looks up, then settles · startled, snaps upright with a white flash · sudden alert, looks up, settles | 4.3 | read as a glance up: the way back is hardly seen from the front |
-| `delight` | delighted | startles awake, perks up, looks excited · glances aside, then perks up, surprised · perks up, looks up, has an idea | 6.3 | read as a surprise or an idea: nothing in it goes on being glad |
-| `sigh` | one long breath, tired | looks up, then ponders something off side · perks up, then cocks its head, curious · looks up, then tilts, pondering | 6.3 | read as wondering: the sinking is the weak half |
+| `sigh` | one long breath, tired | sighs, sinks down sadly, then slowly perks up · slowly bows, sinks shyly, then perks up · sinks shyly, rests, then slowly peeks up again (drawn anew; ten AI viewers of a film of a real lamp, 31 December, six of ten a sigh) | 6.0 | four saw it sink shyly: nothing before the breath says why |
 | `yawn` | a yawn, and a stretch | ducks, then stretches up gazing at you · peers down, stretches up tall, looks again · ducks, then stretches up to look | 7.0 | read as stretching to look: it needs the sleepiness before it |
 | `lean` | comes near, stays with you | looks around curiously, tilting its head · tilts head, wondering about something · leans in, curious, considering something | 6.0 | read as curious: the head's tilt says more than the coming near |
 | `dance_tango` | a tango | restless, lively, looking everywhere, agitated excitement · swaying along to slow music · restless, looking about, growing annoyed | 6.7 | read as restless or as slow swaying: no beat to be seen |
@@ -191,13 +189,10 @@ Leave these as they are.
 
 | act | meant | what they saw | alive |
 |---|---|---|---:|
-| `droop` | sad, loses heart | hangs head sadly, feeling down · turns blue and droops, feeling down · turns sad, hangs its head | 7.7 |
-| `hide` | shy, hides its face | bows low, ashamed or tenderly sorry · goes shy, hides its face, peeks back · shy, bashful, bows its head | 7.7 |
 | `startle` | startled | startled, snaps upright, alert surprise · alarmed, stretches up and stares · startled, stares up, then relaxes | 5.0 |
 | `tilt` | a questioning tilt | quick curious head tilt, "hm?" · brief "hm?" head tilt · curious little head tilt | 5.3 |
-| `peek` | peeks to the side | leans to peek at something beside it · quick curious look off to one side · quick interested glance to one side | 6.0 |
+| `peek` | peeks out shyly from hiding | bows shyly, peeks up, then perks up · bows bashfully, peeks up, hides again, then brightens · bows low, peeks up shyly, then perks up (drawn anew; ten AI viewers of a film of a real lamp, 31 December, ten of ten a peek) | 6.6 |
 | `shrink` | afraid, makes itself small | shy, ducks its head aside, peeking down · flinches down, ashamed or disappointed · flinches, cowers, ducks again, recovers | 7.3 |
-| `bob` | three glad little bounces | bobs up and down, eager, excited · two little hops, excited or calling me · eagerly nodding yes, pleased | 5.3 |
 | `dance_skeleton` | dances | dancing happily to music · sweet, flirty little dance · joyful wiggly dance | 7.0 |
 | `dance_strike_a_pose` | dances, with poses | dancing around, showing off joyfully · showing off in a lively party dance · excited chatter, twisting and dancing | 7.3 |
 | `dance_twist` | dances the twist | happy wiggle, bouncing with delight · bouncy cheerful dance, having fun · bouncing happily, dancing to a tune | 7.3 |
@@ -209,13 +204,32 @@ Leave these as they are.
 - The two light shows are read by their ring, which is small in these pictures: seen large, three of three said fireworks and the sea. They are filmed on the real lamp next.
 - `dance_529` is the oldest, a sample in three parts, and others count beats by it.
 
+### Drawn again since
+
+What the viewers said on 27 December was of the older drawings, so it isn't here. The length is at normal size and speed, the shortest and longest of 22 draws each.
+
+| act | meant | what one sees now | length |
+|---|---|---|---:|
+| `bob` | cheerful | springs up and holds it, shining; again, higher; then highest of all, wiggling, light racing round | 6.7–7.0 s |
+| `delight` | delighted | peeps down at something, pops up at you, then bubbles over in quick hops and beams at you, close | 7.1–7.6 s |
+| `droop` | sad, loses heart | leans to you full of hope, then its head falls and the arm gives way in two goes; yellow goes out, blue comes and drains | 8.9–9.3 s |
+| `hide` | shy, hides its face | tucks its head down to one side, peeks out, ducks back in, then comes out slowly with its head tilted; the pink light goes out as it hides | 6.8–7.4 s |
+| `recoil` | starts back at something | nose close to a thing, whips straight back, watches it warily, creeps closer, starts, then breathes out; white with the start, warm at the end | 8.5–8.9 s |
+| `sway` | calm, content | swings softly from side to side, low through the middle and up at each end, its face on you, in a gold light that swells at the ends | 9.1–9.4 s |
+| `listening` | I'm listening, go on | leans in to you, looks up at your face, comes nearer still, head cocked, and gives a small nod | 7.0–7.4 s |
+| `acknowledge` | got it | looks up at you at once, gives one crisp dip of the head, and stays on you, head tilted | 3.3–3.5 s |
+| `greeting` | hello | smiles at you, bows its head once, bright and brisk, smiles again with a small nod and stays with you | 6.5–7.1 s |
+| `curious` | where is it? | looks about for something: low on one side, up, low on the other, up tall, and down once more | 8.6–9.2 s |
+
+`droop`, `sway`, `recoil` and `hide` go no slower than 0.72, 0.73, 0.7 and 0.58 of their normal speed, so that one move is at most 13 s: the body is held for 20, and a folded lamp takes up to 6 of them to stand up.
+
 ## The designer's 28 are never redrawn
 
 An animation designer made these recordings. `os/acts/acts/NAME.py` plays `os/acts/recordings/NAME.json` with `robot.play("NAME")`. Don't change them, don't make a second one of the same meaning, and don't take a recording apart. Whoever finds that one isn't understood says so on the issue, and it goes to the designer.
 
-`acknowledge` `confused` `curious` `excited` `fear` `goodbye` `greeting` `happy_wiggle` `headshake` `laugh` `listening` `music_chill` `music_classical` `music_groove` `music_hiphop` `music_hype` `music_jazz` `music_rock` `music_waltz` `nod` `playful` `sad` `scanning` `shock` `shy` `sleepy` `stretching` `sway`
+`confused` `excited` `fear` `goodbye` `happy_wiggle` `headshake` `laugh` `music_chill` `music_classical` `music_groove` `music_hiphop` `music_hype` `music_jazz` `music_rock` `music_waltz` `nod` `playful` `sad` `scanning` `shock` `shy` `sleepy` `stretching`
 
-`sway` plays the recording called `idle`. `dance_long` is three of them in a row, for when somebody asks for a long dance.
+No act plays the recordings `acknowledge`, `curious`, `greeting`, `idle` and `listening` now: [those five acts are drawn by hand](#drawn-again-since), `idle` having been `sway`'s. `dance_long` is no recording: it is one dance in three parts of its own, for when somebody asks for a long dance.
 
 Five acts use sound alone. `whisper` and `drowsy` are ways to speak, `hm`, `waking` and `falling_asleep` are sounds.
 

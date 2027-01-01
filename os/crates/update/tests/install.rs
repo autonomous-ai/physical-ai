@@ -4547,7 +4547,7 @@ fn the_pinned_models_are_the_ones_their_parts_check() {
         ),
         (
             "silero_vad_16k_op15.onnx",
-            include_str!("../../eyes/src/own_speech.rs"),
+            include_str!("../../silero/src/lib.rs"),
             "MODEL_FILE: &str = ",
             "MODEL_BYTES: u64 = 1_250_932;",
         ),
@@ -9257,6 +9257,162 @@ fn the_records_timer_retires_before_the_cleaner_and_sessions_survive() {
     assert!(!lamp.on(timer).exists() && !lamp.on(worker).exists());
     assert!(!lamp.on("/opt/pai/records").exists());
     assert_eq!(fs::read(lamp.on(session)).unwrap(), b"kept");
+}
+
+/// A part of a newer build, which no list of this one names, goes too
+/// (#13392): its units with their exit notes and its program. What it kept,
+/// and a drop-in somebody laid, stay for when it comes back. A unit whose
+/// program a part of this build starts as well leaves that program.
+#[test]
+fn a_part_another_build_left_is_taken_off_and_what_it_kept_stays() {
+    let mut lamp = Lamp::new(188, &[]);
+    lamp.install().unwrap();
+    let units = "/etc/systemd/system/";
+    let later = "[Service]\nExecStart=/opt/pai/later/current/pai-later\n";
+    for (path, text) in [
+        (format!("{units}pai-later.service"), later),
+        (format!("{units}pai-later.service.d/exit-note.conf"), "old"),
+        (format!("{units}pai-later.service.d/mine.conf"), "mine"),
+        (
+            format!("{units}pai-later-run.socket"),
+            "[Socket]\nListenStream=/run/later.sock\nAccept=yes\n",
+        ),
+        (format!("{units}pai-later-run@.service"), later),
+        (
+            format!("{units}pai-setup-later.service"),
+            "[Service]\nExecStart=/opt/pai/setup/current/pai-setup later\n",
+        ),
+        (
+            format!("{units}pai-somebodys.service"),
+            "[Service]\nExecStart=/usr/local/bin/somebodys\n",
+        ),
+        ("/opt/pai/later/current/pai-later".into(), "old"),
+        ("/var/lib/pai-later/kept".into(), "kept"),
+    ] {
+        fs::create_dir_all(lamp.on(&path).parent().unwrap()).unwrap();
+        fs::write(lamp.on(&path), text).unwrap();
+    }
+    lamp.host.calls.clear();
+    lamp.install().unwrap();
+    let retired: Vec<&str> = lamp
+        .host
+        .calls
+        .iter()
+        .filter_map(|call| call.strip_prefix("retire "))
+        .collect();
+    assert_eq!(
+        retired,
+        [
+            "pai-later-run.socket",
+            "pai-later.service",
+            "pai-setup-later.service",
+            "pai-later-run@.service",
+        ]
+    );
+    for gone in [
+        "/etc/systemd/system/pai-later.service",
+        "/etc/systemd/system/pai-later.service.d/exit-note.conf",
+        "/etc/systemd/system/pai-later-run.socket",
+        "/etc/systemd/system/pai-later-run@.service",
+        "/etc/systemd/system/pai-setup-later.service",
+        "/opt/pai/later",
+    ] {
+        assert!(!lamp.on(gone).exists(), "{gone}");
+    }
+    for stays in [
+        "/etc/systemd/system/pai-later.service.d/mine.conf",
+        "/etc/systemd/system/pai-somebodys.service",
+        "/var/lib/pai-later/kept",
+        "/opt/pai/setup/current/pai-setup",
+    ] {
+        assert!(lamp.on(stays).exists(), "{stays}");
+    }
+    lamp.host.calls.clear();
+    lamp.install().unwrap();
+    assert!(
+        !lamp
+            .host
+            .calls
+            .iter()
+            .any(|call| call.starts_with("retire ")),
+        "{:?}",
+        lamp.host.calls
+    );
+}
+
+/// Back to an older build by hand, with the lamp's own lamp-update (#13392):
+/// the older build's can't name the parts this one added, so they go before
+/// it takes over, and it alone places and writes the rest.
+#[test]
+fn an_older_build_is_handed_a_lamp_without_the_parts_it_does_not_have() {
+    let mut lamp = Lamp::new(188, &[]);
+    lamp.install().unwrap();
+    let kept = lamp.on("/var/lib/pai-sound/kept");
+    fs::create_dir_all(kept.parent().unwrap()).unwrap();
+    fs::write(&kept, "kept").unwrap();
+
+    // The older build: without the sound card's part, and with one of its own.
+    let envelope = format!("{CHANNEL}{}", manifest::ENVELOPE);
+    let signed = manifest::signed(&lamp.channel.files[&envelope], &lamp.config.key).unwrap();
+    let mut older: Manifest = serde_json::from_slice(&signed).unwrap();
+    older.files.retain(|file| file.name != "pai-sound");
+    let updater = b"lamp-update of build 120\n".to_vec();
+    let own = older
+        .files
+        .iter_mut()
+        .find(|file| file.name == "lamp-update")
+        .unwrap();
+    own.sha256 = sha256_hex(&updater);
+    own.size = updater.len() as u64;
+    let placed = lamp.on(&format!("/opt/lampOS/update/{}/lamp-update", own.sha256));
+    lamp.channel
+        .files
+        .insert(format!("{CHANNEL}lamp-update"), updater);
+    for (name, text) in PRODUCT {
+        let part =
+            name.ends_with(".service") || name.ends_with(".socket") || name.ends_with(".timer");
+        if name.starts_with("pai-") && part && *name != "pai-sound.service" {
+            older.units.push(manifest::Unit {
+                lamp: manifest::PRODUCT_LAMP.into(),
+                unit: manifest::manifest_name(name),
+                sha256: sha256_hex(text.as_bytes()),
+                size: text.len() as u64,
+            });
+        }
+    }
+    let document = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap();
+    let key = Ed25519KeyPair::from_pkcs8(document.as_ref()).unwrap();
+    lamp.config.key = key.public_key().as_ref().try_into().unwrap();
+    lamp.channel.files.insert(
+        envelope,
+        manifest::seal(&serde_json::to_vec(&older).unwrap(), &key).unwrap(),
+    );
+
+    lamp.host.calls.clear();
+    // The hand-over never comes back on a lamp; the stand-in's does.
+    let why = lamp.install().unwrap_err();
+    assert!(
+        why.contains("could not hand over: faked; run install again"),
+        "{why}"
+    );
+    let calls: Vec<&str> = lamp.host.calls.iter().map(String::as_str).collect();
+    let at = |call: &str| calls.iter().position(|made| *made == call);
+    let taken: Vec<&&str> = calls
+        .iter()
+        .filter(|call| call.starts_with("retire "))
+        .collect();
+    assert_eq!(taken, [&"retire pai-sound.service"]);
+    assert!(
+        at("retire pai-sound.service") < at(&format!("hand over {}", placed.display())),
+        "{calls:?}"
+    );
+    assert!(placed.is_file());
+    assert!(!lamp.on("/etc/systemd/system/pai-sound.service").exists());
+    assert!(!lamp.on("/opt/pai/sound").exists());
+    assert_eq!(fs::read_to_string(&kept).unwrap(), "kept");
+    // The parts both have are as they were.
+    assert!(lamp.on("/etc/systemd/system/pai-eyes.service").exists());
+    assert!(lamp.on("/opt/pai/eyes/current/pai-eyes").is_file());
 }
 
 /// A retired unit whose disable fails is said, and its files still go: the

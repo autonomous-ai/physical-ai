@@ -47,6 +47,40 @@ pub const WORLD_LAST_US: u64 = WorldState::LASTS.as_micros() as u64;
 pub struct Numbers {
     #[serde(default)]
     people: Vec<Numbered>,
+    #[serde(default)]
+    signals: Desk,
+}
+
+/// And of the desk since when somebody has sat there, and when somebody stood up and left: the world has both from the eyes' `room/activity` and `room/stood_up`.
+#[derive(Clone, Copy, Debug, Default, serde::Deserialize)]
+struct Desk {
+    #[serde(default)]
+    desk: Option<Sits>,
+    #[serde(default)]
+    stood_up: Option<Stood>,
+}
+
+#[derive(Clone, Copy, Debug, serde::Deserialize)]
+struct Sits {
+    #[serde(default)]
+    sitting_since_us: Option<u64>,
+}
+
+#[derive(Clone, Copy, Debug, serde::Deserialize)]
+struct Stood {
+    at_us: u64,
+}
+
+impl Numbers {
+    /// Since when they have sat at the desk, a short look away forgiven; absent while nobody sits.
+    pub fn sitting_since_us(&self) -> Option<u64> {
+        self.signals.desk?.sitting_since_us
+    }
+
+    /// When somebody stood up and left, for as long as the world tells it.
+    pub fn stood_up_us(&self) -> Option<u64> {
+        Some(self.signals.stood_up?.at_us)
+    }
 }
 
 #[derive(Clone, Debug, serde::Deserialize)]
@@ -268,12 +302,10 @@ impl Readings {
         }
     }
 
-    /// The gate's inputs at `now_us`, with the opt-in and whether its on
-    /// line has begun as given.
-    pub fn inputs(&self, opted_in: bool, said_on: bool, now_us: u64) -> Inputs {
+    /// The gate's inputs at `now_us`, with the opt-in as given.
+    pub fn inputs(&self, opted_in: bool, now_us: u64) -> Inputs {
         Inputs {
             opted_in,
-            said_on,
             privacy_open: fresh(self.privacy, PRIVACY_LAST_US, now_us).flatten(),
             someone: fresh(self.presence, PRESENCE_LAST_US, now_us).flatten(),
             faces: self.count(now_us),
@@ -289,6 +321,32 @@ mod tests {
     use pai_msgs::{ClockStamp, Face, SeenBy};
 
     const S: u64 = 1_000_000;
+
+    /// The world's own words for the desk, as `pai-world` writes them, are what this program reads there.
+    #[test]
+    fn the_desk_stands_in_the_world_too() {
+        let desk = pai_msgs::AtDesk {
+            sitting_since_us: Some(7 * S),
+            ..serde_json::from_value(serde_json::json!({"state": "at_desk", "since_us": 7 * S}))
+                .unwrap()
+        };
+        let stood = pai_msgs::StoodUp {
+            sitting_s: 90,
+            side: None,
+        };
+        let stood = pai_msgs::SaidAt {
+            at_us: 9 * S,
+            it: stood,
+        };
+        let world = serde_json::json!({"signals": {"desk": desk, "stood_up": stood}});
+        let says: Numbers = serde_json::from_value(world).unwrap();
+        assert_eq!(
+            (says.sitting_since_us(), says.stood_up_us()),
+            (Some(7 * S), Some(9 * S))
+        );
+        let none: Numbers = serde_json::from_value(serde_json::json!({"signals": {}})).unwrap();
+        assert_eq!((none.sitting_since_us(), none.stood_up_us()), (None, None));
+    }
 
     fn senses(open: bool) -> GateSenses {
         GateSenses {
@@ -377,7 +435,7 @@ mod tests {
             S,
         );
         assert_eq!(readings.on_track(S).track, None);
-        assert_eq!(readings.inputs(true, true, S).faces, Some(1));
+        assert_eq!(readings.inputs(true, S).faces, Some(1));
         readings.faces(
             &Faces {
                 faces: vec![face("f1")],
@@ -393,10 +451,9 @@ mod tests {
     #[test]
     fn nothing_heard_is_nothing_known() {
         assert_eq!(
-            Readings::default().inputs(true, true, 5 * S),
+            Readings::default().inputs(true, 5 * S),
             Inputs {
                 opted_in: true,
-                said_on: true,
                 ..Inputs::default()
             }
         );
@@ -404,10 +461,7 @@ mod tests {
 
     #[test]
     fn fresh_readings_open_the_gate() {
-        assert_eq!(
-            may_request(&all_clear(S).inputs(true, true, S + 10_000)),
-            Ok(())
-        );
+        assert_eq!(may_request(&all_clear(S).inputs(true, S + 10_000)), Ok(()));
     }
 
     #[test]
@@ -415,15 +469,15 @@ mod tests {
         let readings = all_clear(S);
         // The gate's word first: then not known.
         assert_eq!(
-            may_request(&readings.inputs(true, true, S + PRIVACY_LAST_US + 1)),
+            may_request(&readings.inputs(true, S + PRIVACY_LAST_US + 1)),
             Err(Closed::PrivacyUnknown)
         );
-        let inputs = readings.inputs(true, true, S + 10 * S);
+        let inputs = readings.inputs(true, S + 10 * S);
         assert_eq!(inputs.someone, None);
         assert_eq!(inputs.faces, None);
         assert_eq!(inputs.asleep, None);
         // A reading from the future (another clock) is not taken.
-        assert_eq!(readings.inputs(true, true, S - 1).privacy_open, None);
+        assert_eq!(readings.inputs(true, S - 1).privacy_open, None);
     }
 
     #[test]
@@ -431,7 +485,7 @@ mod tests {
         let mut readings = all_clear(S);
         readings.privacy(&senses(false), S);
         assert_eq!(
-            may_request(&readings.inputs(true, true, S)),
+            may_request(&readings.inputs(true, S)),
             Err(Closed::PrivacyClosed)
         );
         // An invalid word is not known, never open.
@@ -442,7 +496,7 @@ mod tests {
         };
         readings.privacy(&bad, S);
         assert_eq!(
-            may_request(&readings.inputs(true, true, S)),
+            may_request(&readings.inputs(true, S)),
             Err(Closed::PrivacyUnknown)
         );
     }
@@ -461,17 +515,11 @@ mod tests {
             S,
             S,
         );
-        assert_eq!(
-            may_request(&readings.inputs(true, true, S)),
-            Err(Closed::Nobody)
-        );
+        assert_eq!(may_request(&readings.inputs(true, S)), Err(Closed::Nobody));
 
         let mut readings = all_clear(S);
         readings.faces(&Faces { faces: Vec::new() }, S);
-        assert_eq!(
-            may_request(&readings.inputs(true, true, S)),
-            Err(Closed::Nobody)
-        );
+        assert_eq!(may_request(&readings.inputs(true, S)), Err(Closed::Nobody));
 
         // Two faces, or a face nobody remembers: no stranger check, open.
         let mut readings = all_clear(S);
@@ -481,7 +529,7 @@ mod tests {
             },
             S,
         );
-        assert_eq!(may_request(&readings.inputs(true, true, S)), Ok(()));
+        assert_eq!(may_request(&readings.inputs(true, S)), Ok(()));
         assert_eq!(readings.on_track(S).track, None);
     }
 
@@ -501,11 +549,11 @@ mod tests {
         let mut readings = all_clear(S);
         readings.presence(&presence(true, 0), 2 * S, 2 * S);
         readings.presence(&presence(false, 6), 3 * S, 3 * S);
-        assert_eq!(readings.inputs(true, true, 3 * S).someone, Some(true));
+        assert_eq!(readings.inputs(true, 3 * S).someone, Some(true));
         readings.presence(&presence(false, 19), 4 * S, 4 * S);
-        assert_eq!(readings.inputs(true, true, 4 * S).someone, Some(true));
+        assert_eq!(readings.inputs(true, 4 * S).someone, Some(true));
         readings.presence(&presence(false, 20), 5 * S, 5 * S);
-        assert_eq!(readings.inputs(true, true, 5 * S).someone, Some(false));
+        assert_eq!(readings.inputs(true, 5 * S).someone, Some(false));
     }
 
     #[test]
@@ -519,7 +567,7 @@ mod tests {
             },
             S + 20,
         );
-        assert_eq!(may_request(&readings.inputs(true, true, S + 30)), Ok(()));
+        assert_eq!(may_request(&readings.inputs(true, S + 30)), Ok(()));
         assert_eq!(
             readings.on_track(S + 30).track.map(|track| track.id),
             Some("f2".to_owned())
@@ -530,20 +578,17 @@ mod tests {
     fn asleep_is_read_from_expression() {
         let mut readings = all_clear(S);
         readings.expression(&state(Some(true)), S);
-        assert_eq!(
-            may_request(&readings.inputs(true, true, S)),
-            Err(Closed::Asleep)
-        );
+        assert_eq!(may_request(&readings.inputs(true, S)), Err(Closed::Asleep));
         // Expression planning no idle layer this step says nothing of sleep:
         // awake by its word.
         readings.expression(&state(None), S);
-        assert_eq!(may_request(&readings.inputs(true, true, S)), Ok(()));
+        assert_eq!(may_request(&readings.inputs(true, S)), Ok(()));
         // A disabled Expression says nothing of sleep: not known.
         let mut off = state(Some(false));
         off.enabled = false;
         readings.expression(&off, S);
         assert_eq!(
-            may_request(&readings.inputs(true, true, S)),
+            may_request(&readings.inputs(true, S)),
             Err(Closed::SleepUnknown)
         );
     }
