@@ -511,6 +511,8 @@ fn its_run(lines: &[Line]) -> String {
 struct Counted {
     /// Looks with a world, and at how many of them it said what the lamp does, whether it is online, and how its arm stands.
     with_a_world: u64,
+    /// Of the finds about somebody there: that they look at it, that they smile or laugh, and any other word, which begins none.
+    faces: [u64; 3],
     now_by_the_world: [u64; 3],
     /// When each thought began, by which word, and which kinds of what happened stood behind an "event".
     began: Vec<(u64, &'static str, Vec<String>)>,
@@ -779,6 +781,9 @@ fn print(counted: &Counted) {
         "nobody_was_there": counted.finds_nobody_there,
         "came_or_went_by_the_look_alone": counted.finds_by_the_look_alone,
     });
+    let [looks, glad, other] = counted.faces;
+    sum["of_who_is_there"] =
+        json!({"look_at_it": looks, "smile_or_laugh": glad, "another_word": other});
     sum["things_found"] = json!({"n": counted.things, "of_them_new_here": counted.things_new_here});
     sum["looks_asked_twice"] = json!(counted.finds_asked_twice);
     if !counted.found.is_empty() {
@@ -1136,11 +1141,11 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
             }
             match tell.what.strip_prefix("them") {
                 // How somebody seems is a question of its own.
-                Some(words) => fresh.noticed(&pai_thought::face::New {
-                    words: words.trim().to_owned(),
-                    begins: true,
-                    at_us: now,
-                }),
+                Some(words) => {
+                    let (new, of) = pai_thought::face::New::given_back(words.trim(), now);
+                    counted.faces[of] += 1;
+                    fresh.noticed(&new);
+                }
                 None if tell.what == A_PLACE => {}
                 None => {
                     // The older picture is the look before, wherever that looked: on the lamp it may be older, and then this holds back less.
@@ -1446,6 +1451,7 @@ fn finds(what: &str, now_us: u64, since_us: u64) -> pai_thought::describe::New {
         what: what.to_owned(),
         first: !who && (words.trim().is_empty() || pai_thought::describe::is_new(words)),
         thing: !who,
+        stood: false,
         who,
         at_us: now_us,
         within_us: since_us,
