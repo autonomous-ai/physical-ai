@@ -28,6 +28,8 @@ pub struct Asked {
     pub of: Of,
     pub since_us: u64,
     pub sound: Vec<i16>,
+    /// The line whose voice it is held against, for a line's own sound.
+    pub against: Option<String>,
 }
 
 impl Asked {
@@ -97,7 +99,12 @@ impl Asker {
             name: WhoseVoice::SERVICE,
             of: WhoseVoice::TYPE,
             server: WhoseVoice::SERVER,
-            body: |asked| serde_json::json!({"of": asked.called()}),
+            body: |asked| match &asked.against {
+                Some(against) => {
+                    serde_json::json!({"of": asked.called(), "against": against})
+                }
+                None => serde_json::json!({"of": asked.called()}),
+            },
         };
         Self::new(bus, service, within, move |asked, whose: WhoseVoice| {
             told(asked.line, asked.of, asked.since_us, whose);
@@ -202,6 +209,7 @@ mod tests {
                 of: Of::Line,
                 since_us: 1,
                 sound,
+                against: None,
             });
         };
         // How much is sent with the next one. While it is being asked, those of `then` wait.

@@ -2491,6 +2491,7 @@ fn speaker_evidence_is_part_of_a_pause_verdict() {
     let plain = final_line("l-1", "Ten past eight, I think.", 100 * S);
     let with = |voice, sure, face: Option<&str>| HearingLine {
         sound: Some(pai_msgs::HeardSound {
+            as_answered: None,
             for_ms: 900,
             over_room_db: None,
             heard_by: None,
@@ -2717,6 +2718,7 @@ fn a_question_ends_with_what_it_is_about() {
 fn that_they_have_finished_holds_for_the_words_it_was_said_of() {
     let paused = |words: &str, until_us: u64, voice: Option<u64>, again: Option<ReadAgain>| {
         let sound = voice.map(|voice| HeardSound {
+            as_answered: None,
             for_ms: 1_000,
             over_room_db: None,
             heard_by: Some(HeardBy::Nova),
@@ -3730,6 +3732,7 @@ fn better_words_at_a_pause_are_begun_on_once() {
         person_sure: None,
         again: Some(ReadAgain::Better),
         sound: Some(HeardSound {
+            as_answered: None,
             for_ms: 1_000,
             over_room_db: None,
             heard_by: Some(HeardBy::Nova),
@@ -4430,6 +4433,7 @@ fn a_stop_at_a_pause_cannot_answer_for_another_speaker() {
             );
             if matches!(change, "voice" | "both" | "person") {
                 end.sound = Some(HeardSound {
+                    as_answered: None,
                     for_ms: 900,
                     over_room_db: None,
                     heard_by: None,
@@ -4777,6 +4781,7 @@ fn a_call_nobody_could_read_keeps_a_name_heard_just_behind_its_last_sound() {
         words: words.map(str::to_owned),
         words_unknown: words.is_none(),
         sound: Some(HeardSound {
+            as_answered: None,
             for_ms,
             over_room_db: None,
             heard_by: None,
@@ -4850,6 +4855,7 @@ fn a_sure_sound_without_a_word_waits_for_the_better_reader() {
         match better {
             Some(words) => {
                 let sound = HeardSound {
+                    as_answered: None,
                     for_ms: 1_000,
                     over_room_db: None,
                     heard_by: Some(HeardBy::Nova),
@@ -4886,6 +4892,7 @@ fn a_line_without_a_word_is_a_call_by_the_piece_that_has_its_name() {
     call.heard(0.97, 100 * S, 0);
     let mut line = no_words("l-1", 100 * S);
     line.sound = Some(HeardSound {
+        as_answered: None,
         for_ms: 1_000,
         over_room_db: None,
         heard_by: Some(HeardBy::Parakeet),
@@ -5058,6 +5065,7 @@ fn a_name_after_the_last_sound_waits_for_the_callers_line() {
         assert_eq!(why(&mut call, 110 * S), Some(CalledWhy::Name));
         let mut radio = final_line("radio", "The news.", 100 * S);
         radio.sound = Some(HeardSound {
+            as_answered: None,
             for_ms: 8_000,
             over_room_db: None,
             heard_by: Some(HeardBy::Nova),
