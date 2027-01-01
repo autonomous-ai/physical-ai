@@ -1742,12 +1742,7 @@ fn run(args: Args) -> Result<(), String> {
                 describer.in_view(&view);
                 let turned = describer.turns(&view, now);
                 faces.in_view(&view, turned, now);
-                for look in take(&mut mouths) {
-                    let look = look.parse::<pai_msgs::FacesMouth>().ok().filter(|look| look.check().is_ok());
-                    for face in look.iter().flat_map(|look| &look.faces) {
-                        faces.mouth(&face.id, face.width, look.as_ref().map_or(0, |look| look.at_us));
-                    }
-                }
+                take(&mut mouths).iter().for_each(|look| faces.mouths(look));
             } else {
                 describer.knows_nobody();
             }

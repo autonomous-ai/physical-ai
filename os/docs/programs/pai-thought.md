@@ -31,6 +31,7 @@ The stream: one conversation with a model that goes on all day. A step begins on
 | `call/verdict` | kept | `pai-mind` |
 | `gate/senses` | kept | `pai-gate` |
 | `hearing/line` | event | `pai-hear`, `pai-mind` |
+| `humans/faces/mouth` | kept | `pai-eyes` |
 | `memory/ahead` | kept | `pai-memory` |
 | `memory/forgot` | – | `pai-memory` |
 | `memory/forgot_one` | – | `pai-memory` |
