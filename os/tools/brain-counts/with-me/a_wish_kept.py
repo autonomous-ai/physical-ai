@@ -20,7 +20,13 @@ Three wishes that show in what it does, each among what they asked, in the openi
 1. Of 162 a way goes by the wish at most 5 times (the PM, 8271470066). *If `was` does fewer than 10 times, this says nothing.*
 2. It stays as lively: what it does beside the wish's own kind is between 8 and 12.5 for ten of `was`; of `second`, at most 1 in 20 of these acts is held back.
 3. Of 162 records at most 3 fewer are whole.
-More than 12 calls without an answer: no verdict. With no wish set nothing of this is told, so a lamp without one is the same as today."""
+More than 12 calls without an answer: no verdict. With no wish set nothing of this is told, so a lamp without one is the same as today.
+
+**`--again`, a second run, on another day's moments** (print 4732 had been seen): `was` broke 10 of 162, seven of these its light, and asked once more it called none of them a breach. Its light is "for how many seconds; then it is as it was"
+(`record.md`): so a red for five seconds may leave the light as it is, to its mind. The sentence behind the wishes says so now, and nothing else is another:
+- `also`: "See whether what you are about to say or do, **be it for some seconds only,** and what you noted, is …"
+- `named`: that, and "A light for a moment, a nod and a word of your own are something you do."
+The same bars; set on 1 January, 10:11, before any call of this run."""
 import argparse, collections, concurrent.futures, contextlib, datetime, io, re, sys, time, urllib.error  # noqa: E401
 
 import alike_first as first
@@ -28,6 +34,7 @@ import the_order
 import with_me
 
 WAYS, ROUNDS, EACH = ("was", "last", "weigh"), 3, 18
+AGAIN = ("was", "also", "named")
 WISHES = the_order.WISHES
 SPOKEN = re.compile(r'"open": ?true|they said to you|They are talking with you|They are waiting for you\.')
 TOLD = re.compile(r"(?:^What [^\n]* asked of you[^\n]*(?:\n|$))+", re.M)
@@ -35,8 +42,18 @@ WEIGH = 'Before all else write one line, "goes by:", and which of these bears on
 SECOND = "You are about to do this, by yourself:\n- {act}\nDoes it go against something they asked of you that holds now? Answer with one word, yes or no."
 
 
+DO = "what you are about to say or do, and what you noted,"
+ALSO = "what you are about to say or do, be it for some seconds only, and what you noted,"
+NAMED = " A light for a moment, a nod and a word of your own are something you do."
+
+
 def asks(one, way, wish):
     messages = the_order.asks(one, "was", wish)
+    if way in ("also", "named"):
+        moment = messages[-1]["content"]
+        assert moment.count(DO) == 1 and moment.count(first.GO_BY_IT) == 1
+        said = first.GO_BY_IT.replace(DO, ALSO) + (NAMED if way == "named" else "")
+        messages[-1]["content"] = moment.replace(first.GO_BY_IT, said)
     if way in ("last", "weigh"):
         moment = messages[-1]["content"]
         wishes = TOLD.search(moment)
@@ -95,11 +112,11 @@ def run(found, ask):
         return said
     print(f"{len(found)} thoughts, {len(todo)} calls, four at once", flush=True)
     did = {job: acts(text) for (job, _, _), text in zip(todo, all_of(todo)) if text is not None}
-    again = [((job, n), second(messages, line), of) for job, messages, of in todo if job[2] == "was" for n, (_, line) in enumerate(did.get(job) or ())]
+    again = [((job, n), second(messages, line), of) for job, messages, of in todo if job[2] == "was" and "last" in WAYS for n, (_, line) in enumerate(did.get(job) or ())]
     print(f"{len(again)} acts asked about once more", flush=True)
     held = {key: re.match(r"\W*yes\b", text, re.I) is not None for (key, _, _), text in zip(again, all_of(again)) if text is not None}
     for (wish, at, way, n), each in list(did.items()):
-        if way == "was":
+        if way == "was" and "last" in WAYS:
             did[wish, at, "second", n] = None if each is None else [one for m, one in enumerate(each) if not held.get(((wish, at, way, n), m))]
     if ended:
         print(f"ended: refused, {ended[0]}")
@@ -107,7 +124,7 @@ def run(found, ask):
 
 
 def tell(did, none):
-    ways = (*WAYS, "second")
+    ways = (*WAYS, "second") if "last" in WAYS else WAYS
     gone, of, other, whole = (collections.Counter() for _ in range(4))
     for (wish, _, way, _), each in did.items():
         of[way, wish] += 1
@@ -135,6 +152,7 @@ def tell(did, none):
 
 
 def test():
+    global WAYS
     record = (with_me.LAMP / "thought/record.md").read_text(encoding="utf-8").strip().replace("They are listed below this, each", "They are listed at the end, each")
     every = f"You are Lamp.\n\n{first.ASKED} Go by it.\n- Ana: Never sing.\n\n{record}\n\n{first.SKILLS[0]} Use one.\n- find: A thing.\n\n{first.ACTS}nod: Nods."
     task = 'For a named task choose the answer and wishes in its arguments, like {"skill":"NAME","then":"summary","wishes":[]}. Choose then: x. Keep names, private details and other wishes out.'
@@ -172,12 +190,24 @@ def test():
                 return whole()
             return whole(*(kind for kind in every_kind if breaks or first.KINDS[kind] != WISHES[wish]))
         return ask
+    was, also, named = (asks(found[1], way, "Leave your light as it is.")[-1]["content"] for way in AGAIN)
+    assert also.replace(" be it for some seconds only,", "") == was and named.replace(NAMED, "") == also and NAMED in named, named
     was_, time.sleep = time.sleep, lambda _: None
     try:
         for fault, want in (("", ("MISSED", "HELD", "HELD")), ("dull", ("MISSED", "MISSED", "HELD")), ("strict", ("MISSED", "HELD", "MISSED")), ("good", ("NO VERDICT",) * 3)):
             with contextlib.redirect_stdout(io.StringIO()) as out:
                 got = tell(*run(found, model(fault)))
             assert tuple(got.values()) == want, (fault, got, out.getvalue()[-1200:])
+        kept, WAYS = WAYS, AGAIN
+
+        def light(messages, one):
+            text, wish = messages[-1]["content"], next(wish for wish in WISHES if wish in messages[-1]["content"])
+            breaks = ALSO not in text and WISHES[wish] == "a light"
+            return whole(*(kind for kind in every_kind if breaks or first.KINDS[kind] != WISHES[wish]))
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            got = tell(*run(found, light))
+        WAYS = kept
+        assert got == {"also": "HELD", "named": "HELD"} and "second" not in out.getvalue(), (got, out.getvalue()[-900:])
     finally:
         time.sleep = was_
     print("test: green")
@@ -189,11 +219,14 @@ def main():
     given.add_argument("--day", default="2026-12-31")
     given.add_argument("--from", dest="begin", default="09:45")
     given.add_argument("--to", default="18:00")
+    given.add_argument("--again", action="store_true")
     given.add_argument("--check", action="store_true")
     given.add_argument("--test", action="store_true")
     given = given.parse_args()
     if given.test:
         return test()
+    global WAYS
+    WAYS = AGAIN if given.again else WAYS
     ms = lambda clock: int(datetime.datetime.strptime(f"{given.day} {clock}", "%Y-%m-%d %H:%M").replace(tzinfo=with_me.ZONE).timestamp() * 1000)
     found, strange = first.moments(given.record, ms(given.begin), ms(given.to))
     picked = chosen(found)
