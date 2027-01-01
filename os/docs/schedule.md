@@ -389,8 +389,7 @@ required integration limit, not a measured device result.
 
 `pai-schedule` owns a private, durable list of timers and reminders. It resolves
 times, retains due occurrences, and serves guarded local requests. The executable
-does nothing unless started with `--enable`. It does its seven tools itself; Voice declares and
-routes them only with `PAI_SCHEDULE_TOOLS=on` (the product's unit sets it). `pai-mind` has a due one said
+does nothing unless started with `--enable`. It does its tools itself, and `pai-mind` offers them to the model. `pai-mind` has a due one said
 ([below](#how-a-due-one-is-said)).
 
 The product references were reviewed on 2026-10-14. Apple's
@@ -804,7 +803,7 @@ re-anchoring; that upgrade case needs explicit recovery design and testing.
 ## Due, late, snoozed, and completed
 
 At due time the owner commits a pending occurrence. It remains there until
-cancelled, snoozed, or acknowledged. With Voice absent, disabled, interrupted,
+cancelled, snoozed, or acknowledged. With `pai-mind` or the voice gone, interrupted
 or busy, nothing consumes it. The oldest pending occurrence is selected by
 effective due instant, then item ID.
 
@@ -987,7 +986,7 @@ printf '%s\n' '{"op":"status"}' | \
 
 Every mutation needs a `Guard` containing the current `store_id`, its current
 `revision`, and a caller-generated `request_id`. The ID is 1–64 ASCII letters,
-digits, `_`, `-`, `.`, or `:`. The Actions/Voice adapter supplies this guard; the
+digits, `_`, `-`, `.`, or `:`. Whoever asks supplies this guard; the
 model never sees or invents it. The following are independent shape examples,
 not a sequence to replay with the illustrated revision:
 
@@ -1248,7 +1247,7 @@ the day is its date, never `today` on a guess. `list` and `get` are exactly
 as they were (an older reader would refuse a field it doesn't know). An older Schedule
 service refuses `list_set` as `bad_request`; the adapter then asks the same
 `list` once (a read, nothing to repeat), and every other refusal is not
-asked again. Only Voice's `list_reminders` asks `list_set`: the app's
+asked again. Only `list_reminders` asks `list_set`: the app's
 `schedule.list` (`crates/cloud`) asks plain `list`
 and its items carry no set time, so its contract is unchanged. `set_day` and `set_clock` are null, told as "I don't know
 when", when they can't be said: a zone this build can't name, or an older
@@ -1455,10 +1454,10 @@ for repeated model calls. List current state before deciding whether to ask
 again. Item IDs are meaningful only in the current store: replacing Schedule's
 store requires listing again before selecting an old remembered ID.
 
-### A length or time not heard is asked (`PAI_TIMER_ASKS_HOW_LONG`)
+### A length or time not heard is asked
 
 **The tools say so themselves** ([`tools.rs`](../crates/schedule/src/tools.rs)). `seconds` is optional on the wire: a `set_timer` without it
-sets nothing and answers `no_length`, and the model asks "For how long?". `set_reminder` does the same with "What time?". Once the person
+sets nothing and answers `no_length`, and the model asks "For how long?". `set_reminder` without a time answers `no_time`, and it asks "What time?". Once the person
 has answered, the model sets it from that. No list of words decides it.
 
 ## How a due one is said

@@ -65,8 +65,8 @@ them. A test feeds canary words through every input and checks that none reaches
 
 What people and the lamp said is in fields that Brain v3 added (below): `happened`, `signals` (the line being said, the answer so
 far, what is looked up) and the goal of a piece of work in `self.tasks`. They stay on the lamp, and no skill is given them
-(`WorldView::for_skills`). No picture is in anything it says. A person's name stands in their part `known/<id>` alone
-([0.609](contract/0.609.md)), and wherever somebody said it.
+(`WorldView::for_skills`). No picture is in anything it says. A person's name stands in their part `known/<id>`
+([0.609](contract/0.609.md)), in `today`, memory's page of a day, and wherever somebody said it.
 
 ## Whose a face is
 
@@ -207,7 +207,7 @@ An entry with `heard.called` or a later `judged` may carry `said_to` beside it (
 - **It is short:** the newest 64 entries, or 32 KiB of words. It is in memory alone. A `pai-world` that begins anew takes it up from its own last word, which the bus keeps, with the words unless something was forgotten in between ([0.608](contract/0.608.md)), and its numbers go on from the lamp's clock, past all given before.
 - **It stays on the lamp,** no skill reads it, and no word of it is in the journal or a diagnostic. A line of self-harm keeps its mark, `care`, and so does the answer to it.
 
-**What changed: `world/events`.** An event topic, `{kind, at_us, ref, since_us}`: one event each time something in the picture changes. `at_us` is when it is told, and `since_us` when it began to be so (contract 0.115): `left` is told about 80 s after the last sign of anyone, or later if the lamp looked elsewhere meanwhile (a face, a voice, a touch, its name), and `since_us` is that sign; a face's change has held a while before it is told, and `since_us` is when it was first read. Eleven of them make the stream (`pai-thought`) step at once: `arrived`, `left`, `face_came`, `known`, `facing`, `touch`, `called`, `laughed`, `faced_line`, `hand_raised` and `sudden_sound` (`WorldEventKind::starts_a_step`, #12464); while nobody is at the lamp, any but its own doing (`starts_a_step_alone`). The rest wait for its next step, `task_ended` too, since the talker says a task's news at once: one line heard brings `talking`, `paused`, `conversation` and their ends, and a step on each would leave no rhythm in a room full of talk.
+**What changed: `world/events`.** An event topic, `{kind, at_us, ref, since_us}`: one event each time something in the picture changes. `at_us` is when it is told, and `since_us` when it began to be so (contract 0.115): `left` is told about 80 s after the last sign of anyone, or later if the lamp looked elsewhere meanwhile (a face, a voice, a touch, its name), and `since_us` is that sign; a face's change has held a while before it is told, and `since_us` is when it was first read. Which of them begin a thought at once, and which go along with the next, is [`pai-thought`'s to say](thought.md).
 
 | About | `kind` | `ref` |
 |---|---|---|

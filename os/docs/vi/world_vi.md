@@ -68,8 +68,8 @@ khuôn mặt hay hình ảnh trong đó. Một bài kiểm tra đưa các từ c
 
 Những gì người và đèn đã nói nằm trong các trường do Brain v3 thêm (bên dưới): `happened`, `signals` (câu đang được nói, câu trả
 lời đến lúc này, điều đang được tra cứu) và mục tiêu của một công việc trong `self.tasks`. Chúng ở lại trên đèn và không kỹ năng
-nào nhận được (`WorldView::for_skills`). Không có hình ảnh trong bất cứ gì nó nói. Tên của một người chỉ nằm trong phần
-`known/<id>` của họ ([0.609](../contract/0.609.md)), và ở nơi có ai đó nói ra tên ấy.
+nào nhận được (`WorldView::for_skills`). Không có hình ảnh trong bất cứ gì nó nói. Tên của một người nằm trong phần
+`known/<id>` của họ ([0.609](../contract/0.609.md)), trong `today`, trang của bộ nhớ về một ngày, và ở nơi có ai đó nói ra tên ấy.
 
 ## Brain v3: phần thêm
 
@@ -178,7 +178,7 @@ Mục có `heard.called` hoặc mục `judged` đến sau có thể kèm `said_t
 - **Danh sách ngắn:** 64 mục mới nhất, hoặc 32 KiB lời nói. Nó chỉ nằm trong bộ nhớ, và số của nó đi tiếp từ đồng hồ của đèn, lớn hơn mọi số đã cấp. Khi `pai-world` khởi động lại, nó tiếp tục danh sách từ lời cuối của chính nó mà bus còn giữ, kèm cả lời nói, trừ khi trong lúc đó có điều gì đã được quên ([0.608](../contract/0.608.md)).
 - **Nó ở lại trên đèn,** không kỹ năng nào đọc được, và không lời nào vào nhật ký hay chẩn đoán. Câu nói về tự làm hại bản thân giữ dấu `care`, và câu trả lời cho nó cũng vậy.
 
-**Điều gì đã thay đổi: `world/events`.** Một topic sự kiện, `{kind, at_us, ref, since_us}`: mỗi khi có gì trong bức tranh thay đổi thì có một sự kiện. `at_us` là lúc nó được báo, còn `since_us` là lúc nó bắt đầu như vậy (contract 0.115): `left` được báo khoảng 80 s sau dấu hiệu cuối cùng của một người (khuôn mặt, giọng nói, lần chạm, tên đèn), hoặc muộn hơn nếu trong lúc đó đèn nhìn chỗ khác, và `since_us` là dấu hiệu đó; một thay đổi của khuôn mặt phải giữ một lúc mới được báo, và `since_us` là lúc nó được đọc thấy lần đầu. Mười một loại khiến dòng suy nghĩ (`pai-thought`) bước ngay: `arrived`, `left`, `face_came`, `known`, `facing`, `touch`, `called`, `laughed`, `faced_line`, `hand_raised` và `sudden_sound` (`WorldEventKind::starts_a_step`, #12464); khi không có ai bên đèn thì mọi loại, trừ việc của chính đèn (`starts_a_step_alone`). Các loại còn lại chờ bước kế tiếp, kể cả `task_ended`, vì talker nói tin của task ngay: một câu nghe được kéo theo `talking`, `paused`, `conversation` và lúc chúng kết thúc, và nếu mỗi loại là một bước thì trong căn phòng đông người nói sẽ không còn nhịp nào.
+**Điều gì đã thay đổi: `world/events`.** Một topic sự kiện, `{kind, at_us, ref, since_us}`: mỗi khi có gì trong bức tranh thay đổi thì có một sự kiện. `at_us` là lúc nó được báo, còn `since_us` là lúc nó bắt đầu như vậy (contract 0.115): `left` được báo khoảng 80 s sau dấu hiệu cuối cùng của một người (khuôn mặt, giọng nói, lần chạm, tên đèn), hoặc muộn hơn nếu trong lúc đó đèn nhìn chỗ khác, và `since_us` là dấu hiệu đó; một thay đổi của khuôn mặt phải giữ một lúc mới được báo, và `since_us` là lúc nó được đọc thấy lần đầu. Loại nào khiến một suy nghĩ bắt đầu ngay, loại nào đi cùng suy nghĩ kế tiếp, là việc [`pai-thought`](../thought.md) nói.
 
 | Về | `kind` | `ref` |
 |---|---|---|
