@@ -1177,6 +1177,8 @@ fn run(args: Args) -> Result<(), String> {
     // Where the head is sent, so that the thought behind a look has seen what is there (contract 0.558).
     let mut sent = pai_thought::turning::sent(&bus, SOURCE)
         .map_err(|error| format!("{}: {error}", pai_msgs::body_command::GAZE_TOPIC))?;
+    // How wide a mouth is, with each look of the eyes: when to look at a face (contract 0.617).
+    let mut mouths = subscribe(pai_msgs::FacesMouth::TOPIC, pai_msgs::FacesMouth::TYPE)?;
     let mut out = bus
         .publisher_declared(ThoughtStep::TOPIC, &ThoughtStep::declaration(), SOURCE)
         .map_err(|error| format!("{}: {error}", ThoughtStep::TOPIC))?;
@@ -1740,6 +1742,12 @@ fn run(args: Args) -> Result<(), String> {
                 describer.in_view(&view);
                 let turned = describer.turns(&view, now);
                 faces.in_view(&view, turned, now);
+                for look in take(&mut mouths) {
+                    let look = look.parse::<pai_msgs::FacesMouth>().ok().filter(|look| look.check().is_ok());
+                    for face in look.iter().flat_map(|look| &look.faces) {
+                        faces.mouth(&face.id, face.width, look.as_ref().map_or(0, |look| look.at_us));
+                    }
+                }
             } else {
                 describer.knows_nobody();
             }
@@ -2113,9 +2121,9 @@ fn run(args: Args) -> Result<(), String> {
                 let cost = faces.take_cost();
                 if cost.asked + cost.new + cost.failed > 0 {
                     eprintln!(
-                        "pai-thought: faces in the last minute: {} asked, {} as somebody turned to it, {} with something new, {} of them begin a thought, {} failed, \
+                        "pai-thought: faces in the last minute: {} asked, {} as somebody turned to it, {} as a mouth became wider, {} with something new, {} of them begin a thought, {} failed, \
                          the longest {} ms",
-                        cost.asked, cost.turned, cost.new, cost.begun, cost.failed, cost.longest_ms
+                        cost.asked, cost.turned, cost.wider, cost.new, cost.begun, cost.failed, cost.longest_ms
                     );
                 }
                 let cost = describer.take_cost();
