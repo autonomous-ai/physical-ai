@@ -1301,6 +1301,8 @@ fn run(args: Args) -> Result<(), String> {
         let mut beside = pai_thought::beside::Beside::default();
         // How many looks it has asked for, for their names in the day's record.
         let mut looks = 0;
+        // By the look before ([`stream::Stream::sleeps`]): told as it changes.
+        let mut asleep = false;
         // What the last step said it felt, for the day's descriptions.
         let mut mood = None;
         // A moment its model keeps for good, with its picture, handed to memory off this loop.
@@ -1876,7 +1878,6 @@ fn run(args: Args) -> Result<(), String> {
                     let _ = came_in.send((ready.id, came));
                 }));
             }
-            let saw_now = view.awake;
             let mut clock = None;
             let mut today = None;
             if let (Some(zone), Some(wall)) = (&zone, wall) {
@@ -1890,6 +1891,19 @@ fn run(args: Args) -> Result<(), String> {
                     view.due = pai_thought::day::due(&routines, minute, weekday);
                 }
             }
+            // Behind the clock's own: a wake-up call that rang and that nobody has answered keeps it awake.
+            // An answer names its page: without one, memory hasn't said yet what they asked.
+            let of_all = Some(&newest_day.of_all).filter(|all| !all.page.is_empty() && !view.pages_out);
+            let sleeps = stream.sleeps(now, &view, of_all.map(|all| all.text.as_str()));
+            if sleeps != asleep {
+                eprintln!("pai-thought: {}", if sleeps { "falls asleep, as nobody is around" } else { "awake again" });
+            }
+            asleep = sleeps;
+            // Asleep the small look goes on, which costs nothing where nothing changes: whoever sits down with an arm in view and no face is seen by it alone.
+            let looks_on = view.awake;
+            known.asleep = asleep;
+            view.asleep = asleep;
+            view.awake &= !asleep || stream.takes_in_asleep();
             // A page may remain the newest through several midnights, even while
             // memory is unavailable. Use the moment's local date before any step.
             if newest_day.today != today {
@@ -1998,6 +2012,13 @@ fn run(args: Args) -> Result<(), String> {
                         // After the record, in its order: a rest asks nothing.
                         let acts_of_it = stream::act_requests(&step, now).into_iter();
                         for act in acts_of_it.filter(|act| !finished.gone.contains(&act.id)) {
+                            // Asleep it only takes in what has come: it keeps a note, and nothing stirs, lights up or sounds.
+                            if asleep && !matches!(act.action.kind, pai_msgs::ActionKind::Note | pai_msgs::ActionKind::Intention) {
+                                let (id, what) = (&act.id, &act.action.what);
+                                let feels = act.action.kind == pai_msgs::ActionKind::Feel;
+                                not_sent.extend((!feels).then(|| lost(ActRequest::TOPIC, now, id, what, "asleep")));
+                                continue;
+                            }
                             not_sent.extend(ask_act(&mut acts, now, &act));
                         }
                         for start in finished.jobs {
@@ -2141,7 +2162,7 @@ fn run(args: Args) -> Result<(), String> {
             match stream.wants_larger().filter(|_| eyes_open) {
                 // Before any newer picture: the eyes keep one frame, that of the last.
                 Some(of_us) => glimpses.ask_larger(of_us),
-                None if saw_now && eyes_open && stream.wants_picture(now) => glimpses.ask(),
+                None if looks_on && eyes_open && stream.wants_picture(now) => glimpses.ask(),
                 None => {}
             }
             if alive_us.is_none_or(|at| now.saturating_sub(at) >= ALIVE_EVERY_US) {
