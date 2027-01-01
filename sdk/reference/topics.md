@@ -1719,7 +1719,7 @@ Example values (made up from the type, not from a lamp):
 What the stop model makes of a hint over the lamp's own voice, looked at twice (0.551), by `pai-stop` alone (`WRITERS`), once for each score of 0.3 and more: `word_us`, when the hint came, on the sound's own clock; `heard`, how sure the model is of a word in the second before it, in `mic2/over_voice`; `alone`, the same without what the speaker was given; each 0 to 1. `sure()` is both together. `stop/heard` of the same word comes with it or up to a second later, or never. What the sound tells, no verdict: "stopped" sounds nearly the same. In the record alone for now, read by nobody
 
 - **Published by:** `pai-stop`: each hint of a stop word over the lamp's own voice, looked at again without that voice (0.551, stop-word.md)
-- **Listened to by:** nobody yet: it is for the record
+- **Listened to by:** `pai-mind`: whether a stop word in no line was the lamp's own voice
 
 Fields of `StopLooked` (`crates/msgs/src/sound_pair.rs`):
 
