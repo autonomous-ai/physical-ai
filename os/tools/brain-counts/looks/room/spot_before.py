@@ -33,14 +33,19 @@ LINE = re.compile(r"^spot · (cup|none) · (\S+) · (\d+) s · (YES|no|\?) · ")
 
 
 def film(path):
+    """A picture a second, 352 by 288 as the corpus has it: where the cups are drawn goes by that, so another size is brought to it. The whole film, or this stretch of it alone."""
     read, out, n = cv2.VideoCapture(path), [], 0
     rate = read.get(5)
-    read.set(0, FROM * 1000)
+    long, shape = read.get(7) / rate, read.get(3) / read.get(4)
+    if long < UNTIL - FROM - 5 or UNTIL - FROM + 5 < long < UNTIL - 5 or abs(shape - 352 / 288) > .12:
+        sys.exit(f"another film: {long:.0f} s, {shape:.2f} times as wide as high; wanted the whole one, or its seconds {FROM} to {UNTIL} alone, 1.22 (or 1.33)")
+    read.set(0, FROM * 1000 if long >= UNTIL - 5 else 0)
     while len(out) < UNTIL - FROM:
         if not read.grab():
             break
         if n >= len(out) * rate:
-            out.append(read.retrieve()[1])
+            p = read.retrieve()[1]
+            out.append(p if p.shape[:2] == (288, 352) else cv2.resize(p, (352, 288), interpolation=cv2.INTER_AREA))
         n += 1
     return out
 
