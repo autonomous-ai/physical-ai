@@ -2013,8 +2013,8 @@ fn whose_voice_it_is_goes_with_the_line() {
         of: Some("an-ask".into()),
         from: 0,
         to: 2_400,
-        start_us: now_us + 100_000,
-        end_us: now_us + 200_000,
+        start_us: now_us - 500_000,
+        end_us: now_us + 4_000_000,
         level: 0.5,
         coming: Vec::new(),
         ended: None,
@@ -2026,9 +2026,30 @@ fn whose_voice_it_is_goes_with_the_line() {
     assert_eq!(
         room.over().sound.unwrap().voice,
         None,
-        "the lamp sounded in it"
+        "the lamp sounded in all of it"
     );
     assert!(asked.try_recv().is_err(), "and nobody was asked");
+
+    // They begin while it still sounds: whose voice it is, is asked of what they say in its silence.
+    room.hears(1_000, false);
+    let now_us = room.clock.unwrap();
+    room.hears(1_000, true);
+    let beside = SpeakerPlayed {
+        start_us: now_us - 500_000,
+        end_us: now_us + 700_000,
+        ..sounded.clone()
+    };
+    played.publish_json(monotonic_us(), &beside).unwrap();
+    thread::sleep(Duration::from_millis(50));
+    room.hears(1_000, true);
+    room.hears(400, false);
+    let sent = asked.recv_timeout(Duration::from_secs(5)).unwrap();
+    assert!(
+        (WhoseVoice::LEAST_SAMPLES..=16 * 1_310).contains(&sent),
+        "1.3 s of the 2 s: {sent}"
+    );
+    room.hears(2_000, false);
+    room.over();
 
     // An answer dropped before its first sound says only that it is over.
     let now_us = room.clock.unwrap();
