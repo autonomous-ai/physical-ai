@@ -1,0 +1,8 @@
+Asked of our Qwen, not of the lamp's own judge: a hint, no verdict (the PM, 1 Jan)
+| ends its talk | today, run 1 | today, run 2 | today, run 3 | its verdict, run 1 | its verdict, run 2 | its verdict, run 3 | today, all | its verdict, all |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| its own voice, 32 | 0 | 4 | 1 | 4 | 3 | 3 | 5 | 10 |
+| to somebody else, 40 | 0 | 1 | 0 | 1 | 1 | 0 | 1 | 2 |
+
+**MISSED**, with the 39 of 40 real ones of print 4735.
+Used: 286 calls.
