@@ -10,7 +10,7 @@
 use crate::clock;
 use pai_bus::Bus;
 use pai_msgs::{Face, Level, WorldState, WorldView};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
 
 /// Each fact that is held beside its source, by the name it has in the journal.
@@ -68,6 +68,14 @@ pub fn body_down(world: &WorldView) -> Option<String> {
         return Some(crate::BODY_NOT_STARTED.into());
     }
     crate::body_unwell(body.level, &body.says)
+}
+
+/// The parts this lamp has none of, as [`crate::parts_lacked`] has them of `robot/health`. Only `pai-air` ever says that, so the air is all the world has of it. None
+/// where it has no reading and nobody has said that there is no sensor: then it doesn't know.
+pub fn parts_lacked(world: &WorldView) -> Option<BTreeSet<String>> {
+    let no_sensor = world.air_unavailable == Some(pai_msgs::AirUnavailable::SensorNotFitted);
+    (no_sensor || world.air.is_some())
+        .then(|| no_sensor.then(|| "air".to_owned()).into_iter().collect())
 }
 
 /// When somebody last asked for the most light there is, on the wall clock.
@@ -216,6 +224,31 @@ mod tests {
             assert_eq!(told, crate::body_down(Some(&health), None));
             assert_eq!(told.is_some(), down, "{told:?}");
         }
+    }
+
+    /// `pai-world` itself is told of a lamp with no air sensor, of one that has it, and of one where nobody knows yet.
+    #[test]
+    fn it_lacks_the_same_parts() {
+        let health = |message: &str| -> Health {
+            let items = json!([{"name": "air", "level": "ok", "message": message, "age_ms": 9}]);
+            serde_json::from_value(
+                json!({"level": "ok", "message": "", "items": items, "missing": []}),
+            )
+            .unwrap()
+        };
+        let none = health("not fitted: no air sensor has answered since start");
+        let mut world = pai_world::World::new();
+        let told = |world: &mut pai_world::World| parts_lacked(&world.view(5_100_000, false));
+        assert_eq!(told(&mut world), None);
+        world.health(&health(""), 5_000_000);
+        assert_eq!(
+            told(&mut world),
+            None,
+            "no reading yet, and nobody says that there is none"
+        );
+        world.health(&none, 5_000_000);
+        assert_eq!(told(&mut world), Some(crate::parts_lacked(&none)));
+        assert!(told(&mut world).unwrap().contains("air"));
     }
 
     /// The world says that nobody is to be woken, and the source that somebody is: the world's word counts as long as it speaks, and three seconds after its last

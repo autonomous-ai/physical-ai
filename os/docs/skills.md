@@ -86,6 +86,7 @@ the source: the desk, in a rest: not the same, by a world/state 4 ms old`). *The
 | the desk, in a rest | the source, the world beside it |
 | the light a person set | its source alone: a glow is built on it |
 | why the body can't move | the world; its source only while the world is silent |
+| which parts the lamp hasn't got | the world; its source only where the world doesn't know |
 | when somebody last asked for the most light | the world; its source only while the world is silent |
 | the owner's quiet hours | the source, the world beside it |
 | the language | the world (`me`); `setup/language` as long as it doesn't know it |
