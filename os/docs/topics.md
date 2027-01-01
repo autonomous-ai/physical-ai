@@ -1,6 +1,6 @@
 # The bus's list: every topic and every ask
 
-Made from the code by `os/tools/program-pages/pages.py`, not by hand: 189 topics, 83 asks. How the bus works is in
+Made from the code by `os/tools/program-pages/pages.py`, not by hand: 190 topics, 83 asks. How the bus works is in
 [bus.md](bus.md), and what one program reads and writes is on [its own page](programs/README.md).
 
 - **What it is** is the first sentence of the type's own words in `os/crates/msgs`; the whole of them is there, and each
@@ -185,6 +185,7 @@ Made from the code by `os/tools/program-pages/pages.py`, not by hand: 189 topics
 | `tasks/progress` | The work started since the lamp's start, open or ended, as far as the tasks part keeps it (contract 0.184), and work from before it that whoever asked aloud is still owed (contract 0.261) | latest | – | – | `pai-tasks` | `pai-act`, `pai-control`, `pai-mind`, `pai-thought`, `pai-world` |
 | `tasks/request` | A skill on the robot, asked for by either mind (`tasks/request`, contract 0.217): `pai-tasks` starts it at once, with no offer before it | event | – | – | `pai-mind`, `pai-thought` | `pai-tasks` |
 | `tasks/sign_in` | Signing a person's computer in, as far as it has come | latest | – | – | `pai-tasks` | `pai-thought`, `pai-world` |
+| `tasks/status` | Every task the tasks part is watching, as last read (`pai-tasks serve --progress`) | latest | – | – | `pai-tasks` | `lamp-update`, `pai-control`, `pai-mind`, `pai-world` |
 | `thought/step` | One step of the stream (`thought/step`) | event | – | – | `pai-thought` | – |
 | `update/check` | The app's Check for update (`update/check`, #4153): pai-cloud asks `lamp-update serve` for its next round now instead of after its wait | event | – | – | `pai-cloud` | `lamp-update` |
 | `update/engine_install` | The app's install of a missing agent (`update/engine_install`, #6240): pai-cloud asks `lamp-update serve` to install `engine` at its next round, past the install's own quiet-stretch and clock windows; the round's other rules and the install's own floors, freeze and privacy stop stay | event | – | – | `pai-cloud` | `lamp-update` |

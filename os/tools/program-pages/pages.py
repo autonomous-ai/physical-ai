@@ -536,7 +536,8 @@ def bus_list(repo, links):
         ends = {kind: links.at(name, kind)[0] for kind in ("publish", "read", "serve", "call")}
         if ends["serve"] or ends["call"]:
             asks.append((f"`{name}`", programs_named(ends["serve"]) or "–", programs_named(ends["call"]) or "–"))
-        elif ends["publish"] or ends["read"]:
+        # one name can be both: `tasks/status` is said, and asked
+        if (ends["publish"] or ends["read"]) and (name in said or not (ends["serve"] or ends["call"])):
             _, kind, every, good, what = said.get(name, ("–",) * 5)
             if what == "–" and name in by_hand:
                 what = by_hand[name]
