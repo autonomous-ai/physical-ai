@@ -46,16 +46,16 @@ From the hardware: the servos' own readings.
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `act/holds/body` | – | `pai-act`, `pai-world` |
+| `act/holds/body` | – | `pai-act` |
 | `act/progress` | event | `pai-act`, `pai-bridge`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-tasks`, `pai-thought`, `pai-world` |
 | `body/gesture` | – | `pai-world` |
 | `body/hand` | – | `pai-controls`, `pai-posture`, `pai-selftest`, `pai-skills`, `pai-world` |
 | `body/joint_states` | – | `pai-control`, `pai-expression`, `pai-eyes`, `pai-posture`, `pai-selftest`, `pai-setup`, `pai-world` |
 | `body/lease` | kept | `pai-act`, `pai-mind`, `pai-stop`, `pai-world` |
-| `body/limits` | – | `pai-posture`, `pai-skills`, `pai-world` |
+| `body/limits` | – | `pai-posture`, `pai-skills` |
 | `body/motors` | – | `pai-world` |
 | `body/now` | – | `pai-act`, `pai-name`, `pai-posture`, `pai-skills`, `pai-stop`, `pai-world` |
-| `body/unplug_state` | – | `pai-body`, `pai-expression`, `pai-light`, `pai-skills`, `pai-world` |
+| `body/unplug_state` | – | `pai-body`, `pai-expression`, `pai-light`, `pai-skills` |
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
 
 To the hardware: the servos.

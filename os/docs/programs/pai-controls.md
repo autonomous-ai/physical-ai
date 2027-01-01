@@ -49,7 +49,7 @@ From the hardware: touch pads, button, slide.
 | `controls/touch_ended` | – | `pai-world` |
 | `controls/touch_state` | – | `pai-body`, `pai-light`, `pai-selftest`, `pai-world` |
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
-| `robot/shutdown_request` | – | `pai-setup`, `pai-world` |
+| `robot/shutdown_request` | – | `pai-setup` |
 
 ## Services and actions
 
