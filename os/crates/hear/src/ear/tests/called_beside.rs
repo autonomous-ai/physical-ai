@@ -1536,3 +1536,57 @@ fn a_caller_who_speaks_on_after_a_finished_sentence_is_not_cut() {
     });
     assert_eq!(more.line, line);
 }
+
+/// Something a little like the name sounds in a line: too little to call the lamp. As the line is told with the better reader's words it
+/// says at which of them that was, and with the room's reader's, which has no times, it doesn't.
+#[test]
+fn a_line_says_at_which_word_something_like_the_name_sounded() {
+    let mut with = WithRadio::new("word-at-the-sign");
+    let start_us = with.room.clock.unwrap();
+    with.speaks(NAMES, 3_000);
+    let sent_us = with.room.clock.unwrap();
+    for (rising, score) in [(true, 0.5), (false, 0.55)] {
+        let name = NameHeard {
+            hearing: start_us + 1_600_000,
+            score,
+            ago_ms: 1_400,
+            rising,
+            greeted: None,
+        };
+        with.names.publish_json(sent_us, &name).unwrap();
+    }
+    with.speaks(NAMES, 1_000);
+    let mut over = Vec::new();
+    let since = Instant::now();
+    while over.len() < 2 {
+        assert!(since.elapsed() < CATCHES_UP, "{over:?}");
+        with.room.hears(100, false);
+        thread::sleep(Duration::from_millis(10));
+        while let Some(message) = with.room.lines.recv(Duration::ZERO).unwrap() {
+            let line: HearingLine = message.parse().unwrap();
+            assert_eq!(line.check(), Ok(()));
+            if line.until_us.is_some() {
+                with.says(&line, Finished::Yes, None);
+            }
+            over.extend(line.r#final.then_some(line));
+        }
+    }
+    let told = over.iter().map(|line| {
+        let by = line.sound.and_then(|sound| sound.heard_by);
+        (by, line.again, line.name_in_line)
+    });
+    // A word each half second: it sounded in the fourth.
+    let fourth = NameInLine {
+        word: 3,
+        before_other: None,
+        after_other: None,
+        after_words: None,
+    };
+    assert_eq!(
+        told.collect::<Vec<_>>(),
+        [
+            (Some(HeardBy::Parakeet), Some(ReadAgain::Coming), None),
+            (Some(HeardBy::Nova), Some(ReadAgain::Better), Some(fourth)),
+        ]
+    );
+}

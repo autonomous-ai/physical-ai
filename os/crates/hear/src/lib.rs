@@ -10,6 +10,7 @@ mod net;
 pub mod opened;
 pub mod reading;
 pub mod settings;
+mod signs;
 mod since_name;
 pub mod somebody;
 pub mod speech;

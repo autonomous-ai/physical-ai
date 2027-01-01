@@ -211,6 +211,7 @@ Given by then, and not in the branch yet:
 | 0.612 | `waits` and `said` in `mind/state`, `tells` in `mind/decision`: what the lamp would like to tell them, and that the talk has told it | Brain Loop |
 | 0.613 | `air.dusty_since_us` in `world/state`: since when it is dusty | Stage |
 | 0.614 | `self.condition`, `self.failed_since_us` and `self.light_for` in `world/state`: whether all of it works, and whom its light burns for | Quiet 2 |
+| 0.622 | `name_in_line.word` on any line with the better reader's words: at which of them something like the name sounded | Hearing |
 
 ## The action list
 

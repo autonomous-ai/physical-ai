@@ -1386,6 +1386,8 @@ pub struct HearingLine {
     pub words_before_name: bool,
     /// With `since_name`, a timed reading from the beginning of speech (0.412).
     /// Older senders gave only the words from the name on, without this field.
+    /// Of a line told with its own words, at a pause or over, `word` alone: at which of them something like the name sounded, however
+    /// unsure that was (0.622). Absent when nothing did, and where the reader of these words says no times.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name_in_line: Option<NameInLine>,
     /// With `until_us`, but at no pause: whose words are they beside other speech?
@@ -1604,14 +1606,17 @@ impl HearingLine {
             return invalid("until_us is a moment, of an open line's words".into());
         }
         if let Some(name) = self.name_in_line
-            && (!self.since_name
-                || self
-                    .words
-                    .as_deref()
-                    .and_then(|words| words.split_whitespace().nth(usize::from(name.word)))
-                    .is_none())
+            && (self.words.as_deref())
+                .and_then(|words| words.split_whitespace().nth(usize::from(name.word)))
+                .is_none()
         {
-            return invalid("name_in_line needs a word in the caller reading".into());
+            return invalid("name_in_line is a word of the line".into());
+        }
+        if let Some(name) = self.name_in_line
+            && !self.since_name
+            && name.before_other.or(name.after_other).is_some()
+        {
+            return invalid("name_in_line compares voices in the caller reading alone".into());
         }
         if let Some((from, to)) = self.name_in_line.and_then(|name| name.after_words) {
             let words = self.words.as_deref().unwrap_or_default();

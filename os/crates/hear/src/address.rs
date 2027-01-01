@@ -76,6 +76,13 @@ impl Address {
         self.called(text, each, after)
     }
 
+    /// `text` word by word with their times, by whichever reading has these very words.
+    pub fn times_of(&self, text: &str) -> Option<Vec<Word>> {
+        let each = self.0.each.lock().unwrap_or_else(PoisonError::into_inner);
+        let times = each.iter().rev().find_map(|each| words_of(text, each));
+        times.map(<[Word]>::to_vec)
+    }
+
     fn keeps(&self, reading: usize, each: &[Word]) {
         let mut kept = self.0.each.lock().unwrap_or_else(PoisonError::into_inner);
         kept[reading] = each.to_vec();

@@ -11,6 +11,7 @@ use crate::{
     line::{Lines, Read},
     opened::Door,
     reading::{self, Ahead, LAST_WORDS, Live, Sound, Told},
+    signs::{Lasted, Signs},
     somebody::{Asked, Asker, Of},
     stream::{Service, Stream},
     talk::Talk,
@@ -23,8 +24,8 @@ use pai_ipc::world_parts::Me;
 use pai_msgs::{
     Audio, CallKind, CallPause, CallVerdict, Diagnostic, Finished, GateSenses, HeardBy,
     HearingHeard, HearingLine, HearingTurn, HearingWord, Level, MicrophoneSound, Missed, NameHeard,
-    OpenLine, OpenedBy, RoomSound, SetupLanguage, SpeakerPlayed, StopHeard, Untaken, VoiceNow,
-    VoiceOf, WhoseVoice, WorldHappened, WorldState,
+    NameInLine, OpenLine, OpenedBy, RoomSound, SetupLanguage, SpeakerPlayed, StopHeard, Untaken,
+    VoiceNow, VoiceOf, WhoseVoice, WorldHappened, WorldState,
 };
 use std::{
     collections::VecDeque,
@@ -251,6 +252,9 @@ struct Ear {
     behind: Vec<(String, Heard)>,
     /// The name in each person's recording while it can still be read.
     addresses: Vec<(String, Address)>,
+    /// When each of those lines' sound was, and whatever sounded like the name in them.
+    lasted: Vec<(String, Lasted)>,
+    signs: Signs,
     care: Care,
     /// The pause the mind is asked about, and which judges were there to read it.
     asked: Option<(u64, Vec<String>)>,
@@ -377,6 +381,27 @@ async fn kept_or_open(
 }
 
 impl Ear {
+    /// At which of `words`, as `line` is told with them, something like the name sounded in it.
+    fn name_in(&self, line: &str, address: &Address, words: &str) -> Option<NameInLine> {
+        let of = self.lasted.iter().position(|(id, _)| id == line)?;
+        let others: Vec<Lasted> = (self.lasted.iter().enumerate())
+            .filter(|(at, _)| *at != of)
+            .map(|(_, (_, lasted))| *lasted)
+            .collect();
+        let each = address.times_of(words)?;
+        self.signs.word(self.lasted[of].1, &others, &each)
+    }
+
+    /// The open line is over: it was last spoken in at `spoke_us`.
+    fn line_ended(&mut self, spoke_us: u64) {
+        if let Some((_, last)) = self.lasted.last_mut() {
+            last.ended_us.get_or_insert(spoke_us);
+        }
+        if let Some(turn) = self.lines.ended(spoke_us, monotonic_us()) {
+            self.say_turn(&turn);
+        }
+    }
+
     /// No line is open any more.
     fn over(&mut self) {
         if let Some(went) = self.beside.take() {
@@ -429,6 +454,7 @@ impl Ear {
             && let Some((_, address)) = self.addresses.iter().find(|(id, _)| id == &line.line)
         {
             line.words_before_name = address.words_before_name_in(words);
+            line.name_in_line = self.name_in(&line.line, address, words);
         }
         // At a pause, in whatever words it is told.
         if let (Some(until_us), Some(sound), false) =
@@ -740,9 +766,7 @@ impl Ear {
                 let spoke = self.turn.spoke();
                 self.give(Sound::Over { spoke });
                 self.over();
-                if let Some(turn) = self.lines.ended(spoke_us, monotonic_us()) {
-                    self.say_turn(&turn);
-                }
+                self.line_ended(spoke_us);
             }
         }
     }
@@ -948,6 +972,17 @@ impl Ear {
         let (mut whole, tells) = (self.whole.clone(), self.tells.clone());
         self.addresses
             .retain(|(id, _)| self.again.keeps(id) || self.readings.iter().any(|r| r.line == *id));
+        let newest = self.lasted.pop();
+        self.lasted
+            .retain(|(id, _)| self.addresses.iter().any(|(of, _)| of == id));
+        // Of the one before it is asked even then whether the name was in that one.
+        self.lasted.extend(newest);
+        let lasted = Lasted {
+            began_us: self.began_us,
+            ended_us: None,
+        };
+        self.lasted.push((id.clone(), lasted));
+        self.signs.only_since(self.lasted[0].1.began_us);
         if opened == OpenedBy::Person {
             whole.address = Address::default();
             self.addresses.push((id.clone(), whole.address.clone()));
@@ -1392,6 +1427,8 @@ impl Ear {
         self.behind.clear();
         self.ahead.clear();
         self.addresses.clear();
+        self.lasted.clear();
+        self.signs = Signs::default();
         self.held = None;
         // Told, and nothing more may be read of them.
         let over = std::mem::take(&mut self.over);
@@ -1559,9 +1596,7 @@ impl Ear {
             let spoke = self.turn.spoke();
             self.give(Sound::Over { spoke });
             self.over();
-            if let Some(turn) = self.lines.ended(spoke_us, monotonic_us()) {
-                self.say_turn(&turn);
-            }
+            self.line_ended(spoke_us);
         }
     }
 }
@@ -1661,6 +1696,8 @@ pub fn serve(
         ahead: Vec::new(),
         behind: Vec::new(),
         addresses: Vec::new(),
+        lasted: Vec::new(),
+        signs: Signs::default(),
         care: Care::default(),
         asked: None,
         somebody,
@@ -1864,6 +1901,7 @@ pub fn serve(
                 && heard.check().is_ok()
             {
                 ear.services.asleep.heard(heard, message.header.at_us);
+                ear.signs.heard(heard, message.header.at_us);
                 ear.begins_better();
                 ear.reads_a_name(heard, message.header.at_us);
                 if heard.score >= NameHeard::ITS_NAME {
