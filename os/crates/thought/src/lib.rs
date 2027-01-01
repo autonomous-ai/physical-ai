@@ -10,6 +10,7 @@ pub mod curious;
 pub mod day;
 mod day_rows;
 pub mod describe;
+pub mod doing;
 pub mod face;
 pub mod feeling;
 pub mod find;

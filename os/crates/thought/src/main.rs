@@ -889,16 +889,16 @@ fn private_room() -> bool {
     pai_env::var("PAI_PRIVATE_ROOM").as_deref() == Ok("on")
 }
 
+/// What the eyes say that somebody is doing, by the world, while it says so.
+fn doing(bus: &Bus) -> Option<pai_msgs::WorldDoing> {
+    let message = bus.latest(pai_msgs::WorldDoing::TOPIC).ok().flatten()?;
+    let doing = message.parse::<pai_msgs::WorldDoing>().ok()?;
+    (!message.expired && doing.check().is_ok()).then_some(doing)
+}
+
 /// Whether the eyes see them on the phone, read sure enough: as `pai-mind` goes by it to hold its own words (`moment::on_a_call`).
-fn on_a_call(bus: &Bus) -> bool {
-    let doing = (bus.latest(pai_msgs::WorldDoing::TOPIC).ok().flatten())
-        .filter(|message| !message.expired)
-        .and_then(|message| message.parse::<pai_msgs::WorldDoing>().ok());
-    doing.is_some_and(|doing| {
-        doing.check().is_ok()
-            && doing.sure >= pai_mind::moment::SURE_ENOUGH
-            && doing.kind == pai_mind::moment::ON_A_CALL
-    })
+fn on_a_call(doing: &pai_msgs::WorldDoing) -> bool {
+    doing.sure >= pai_mind::moment::SURE_ENOUGH && doing.kind == pai_mind::moment::ON_A_CALL
 }
 
 /// The view from the newest world state. `made` is which `pai-world` said that state, and when.
@@ -1734,7 +1734,8 @@ fn run(args: Args) -> Result<(), String> {
             let wall_ms = pai_mind::clock::wall_ms();
             (view.closed, view.wall_ms) = (!gate_open, wall_ms);
             view.sent_to_sleep = permit.sent_to_sleep(std::time::Instant::now());
-            view.on_a_call = on_a_call(&bus);
+            view.doing = doing(&bus);
+            view.on_a_call = view.doing.as_ref().is_some_and(on_a_call);
             // At every look and not with a picture alone: that nobody was here is known too while the camera gives none or the line is down.
             if !view.world.is_null() {
                 describer.in_view(&view);

@@ -197,6 +197,7 @@ fn told(moment: usize, speak: &[usize], swapped: Option<(usize, &str)>) -> [Stri
     let events: Vec<String> = (world.take_events().iter())
         .map(|event| format!("{:?} {:?}", event.kind, event.r#ref))
         .collect();
+    let doing = world.doing_view(NOW_US);
     let mut view = world.view(NOW_US, false);
     view.state.at_ms = NOW_US / 1_000;
     let state: Value = serde_json::from_slice(&pai_world::wire(view).unwrap()).unwrap();
@@ -217,6 +218,7 @@ fn told(moment: usize, speak: &[usize], swapped: Option<(usize, &str)>) -> [Stri
         format!("{:?} {:?}", view.talk, view.owes),
         pai_thought::who::told(&state, None, |_| None).join("\n"),
         events.join("\n"),
+        pai_thought::doing::told(&doing, false),
     ];
     [talk + &lately, thinking.join("\n")]
 }
@@ -962,7 +964,7 @@ const UNTOLD: &[(&str, &[&str])] = &[
     ("how sure a sense is, or what it measured: its word, made from this, is what is told", &[
         "ears/sudden ago_ms", "ears/sudden floor_db", "ears/sudden loud_ms", "ears/sudden peak_db", "eyes/light luma",
         "humans/bodies/tracked bodies[].keypoints[].score", "humans/bodies/tracked bodies[].score",
-        "humans/doing confidence", "humans/doing_now confidence", "humans/faces/tracked faces[].confidence",
+        "humans/doing confidence", "humans/faces/tracked faces[].confidence",
         "humans/faces/tracked faces[].facing", "humans/faces/tracked faces[].pitch",
         "humans/faces/tracked faces[].speaking.from", "humans/faces/tracked faces[].speaking.lips.end_us",
         "humans/faces/tracked faces[].speaking.lips.fit", "humans/faces/tracked faces[].speaking.score",
@@ -1031,9 +1033,6 @@ const UNTOLD: &[(&str, &[&str])] = &[
     ("that they left, when and by which side is told from room/activity, and how long they sat while they do", &[
         "room/stood_up side", "room/stood_up sitting_s",
     ]),
-    ("the vision owner's rule on #10529: what somebody does now holds the lamp's own words, and is told to nobody", &[
-        "humans/doing_now doing",
-    ]),
     ("the same as a time told beside it, or always 0", &["humans/doing last", "room/activity yawns"]),
 ];
 
@@ -1055,6 +1054,9 @@ const THE_TALK_ALONE: &[(&str, &[&str])] = &[
 /// What the thinking is told and the talk isn't, each with why.
 #[rustfmt::skip]
 const THE_THINKING_ALONE: &[(&str, &[&str])] = &[
+    ("contract 0.621: what the eyes say somebody is doing; whether the talk is told it too wants a count of its own", &[
+        "humans/doing_now doing", "humans/doing_now confidence",
+    ]),
     ("one more touch is one more event to it; the talk is told the newest", &[
         "controls/touch contact_id", "controls/touch session_id",
     ]),

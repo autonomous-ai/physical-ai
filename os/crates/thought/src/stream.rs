@@ -252,8 +252,10 @@ pub struct View {
     pub closed: bool,
     /// Somebody sent it to sleep, and it sleeps ([`Stream::rests`]).
     pub sent_to_sleep: bool,
-    /// The eyes see them on the phone (`world/doing`, `on_a_call`): it holds what waits for that call to be over, and is never told, as it stays on the lamp.
+    /// The eyes see them on the phone (`world/doing`, `on_a_call`): it holds what waits for that call to be over.
     pub on_a_call: bool,
+    /// What the eyes say that the nearest one is doing ([`crate::doing`]). None while they say nothing, or without the owner's yes to seen activity.
+    pub doing: Option<pai_msgs::WorldDoing>,
     /// The wall clock, which `pai-skills` says by when a skill was last done.
     pub wall_ms: Option<u64>,
     pub people: u8,
@@ -473,6 +475,7 @@ pub fn view(world: Option<&Value>, online: Option<bool>) -> View {
         closed: false,
         sent_to_sleep: false,
         on_a_call: false,
+        doing: None,
         wall_ms: None,
         awake: awake(world, online),
         people: state["people_in_view"].as_u64().unwrap_or(0).min(255) as u8,
@@ -4944,6 +4947,10 @@ impl Stream {
             ""
         };
         let owes = view.all_it_owes();
+        let doing = (view.doing.as_ref().filter(|_| view.now.eyes_shut.is_none()))
+            .map_or_else(String::new, |doing| {
+                crate::doing::told(doing, view.people > 1)
+            });
         write(
             OWN,
             &[
@@ -4953,6 +4960,7 @@ impl Stream {
                 Say::Is(Fact::Picture),
                 Say::Is(Fact::Who),
                 Say::Is(Fact::NowButTouch),
+                Say::From(WORLD, &doing),
                 Say::Own(&self.whose_time(view, now_us)),
                 Say::Own(weighed),
                 Say::Is(Fact::Hand),
