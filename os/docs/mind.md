@@ -330,7 +330,10 @@ When the judge settles a line for someone else, `call/verdict.said_to` carries i
    brings nothing it wonders about it with the person ("Can't tell from my desk. Is it raining?"). Longer work a person gives
    it (writing something up, looking into something for them that takes a while, comparing options in a write-up, making a
    file) is its agent's: where `start_agent_task` is offered it hands the work over and tells them what that answers. A
-   question answered in a sentence or two stays its own. With the agent named nowhere in the persona and a look
+   question answered in a sentence or two stays its own. `start_agent_task`'s text alone names one kind more, something
+   written down or done on their computer again and again over a span they set (with no computer known, something written down again and again over a span they set): told only of write-ups, files and code, the talk answered a ten-minute job
+   itself and handed nothing over (Jade, 31 December, G3; #13309). The time isn't what makes it the agent's: to be quiet for an hour, to keep
+   the light low or to remind them is the lamp's own, so the persona doesn't name it. With the agent named nowhere in the persona and a look
    on the web "at once", the talk looked jobs up and answered them itself: one of four went to the agent (Jade, 29
    December). The persona is the same for every line (#13151), so it says "when start_agent_task is there"; the example of
    the hand-off in words ("Okay, my agent's on it") stands in `start_agent_task`'s own text, so a lamp whose agent takes no
