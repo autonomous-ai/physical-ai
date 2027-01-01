@@ -476,7 +476,7 @@ The enabled catalog tells the model to use `set_timer` for a duration from
 now, including "remind me in two minutes", with the person's label and whole
 seconds. `set_reminder` is reserved for a requested clock time; a relative
 duration must not be rounded into its minute-only `HH:MM` field. See the
-[relative-time examples and lamp check](schedule.md#relative-time-follow-up-on-the-lamp).
+[relative-time examples and lamp check](schedule-software-v2.md#a-relative-time-on-the-lamp-and-a-plain-ask-that-had-to-set-it).
 
 A plain question about the person's reminders must read them
 (the second route, always on): a
