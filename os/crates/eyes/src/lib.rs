@@ -47,7 +47,6 @@ pub mod camera_helper;
 pub mod camera_image;
 pub mod dark;
 pub mod doing_now;
-pub mod ears_line;
 pub mod face_repair;
 pub mod faces;
 pub mod facing;
