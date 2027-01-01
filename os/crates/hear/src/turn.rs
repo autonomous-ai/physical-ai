@@ -129,6 +129,9 @@ struct Open {
     sound: Vec<i16>,
     /// Which of its blocks are speech.
     speaks: Vec<bool>,
+    /// It began by the sound beside the lamp's voice, as `mic2/audio` had too little: by that it goes on as well, or a sentence would be cut in
+    /// pieces of 0.6 s. Any other line goes on by `mic2/audio` alone: what is left of the lamp's voice would hold it open.
+    beside: bool,
     speech: u16,
     quiet: u16,
     /// The pause they are in was told.
@@ -153,6 +156,8 @@ pub struct Turn {
     before: VecDeque<(u64, [i16; BLOCK], Said)>,
     /// Since when somebody speaks beside the lamp's voice, for the next block alone ([`Turn::speaks_since`]).
     since_us: Option<u64>,
+    /// That block is speech by that sound.
+    beside: bool,
     open: Option<Open>,
     /// How much of the newest line's sound had come by its last speech.
     spoke: usize,
@@ -177,6 +182,7 @@ impl Turn {
             judge,
             before: VecDeque::with_capacity(KEPT),
             since_us: None,
+            beside: false,
             open: None,
             spoke: 0,
             judged: None,
@@ -202,10 +208,17 @@ impl Turn {
         self.faint
     }
 
-    /// Since when somebody speaks beside the lamp's voice by the sound that keeps them, as the next block is heard. It begins no line: one that
-    /// begins has its sound from there on, as far as that is kept.
+    /// Since when somebody speaks beside the lamp's voice by the sound that keeps them, as the next block is heard: a line that begins has its
+    /// sound from there on, as far as that is kept.
     pub fn speaks_since(&mut self, since_us: Option<u64>) {
         self.since_us = since_us;
+    }
+
+    /// Whether the next block is speech by that sound. It counts for a line's beginning as `mic2/audio`'s own does, and as little where the
+    /// block is the lamp's own; and a line that began so goes on by it. Of 280 "Stop" over its voice 171 open a line by either, 139 by that one, and the lamp's own voice 7 for 5
+    /// in 18 minutes (Sounds on #13392, 1 Jan).
+    pub fn speaks_beside(&mut self, beside: bool) {
+        self.beside = beside;
     }
 
     /// Whether a line is open.
@@ -303,7 +316,11 @@ impl Turn {
     /// isn't known whose it is, it isn't known that anybody spoke: that begins no line either, but one that is open
     /// goes on by it, as whoever speaks in it may still do so.
     pub fn hear(&mut self, at_us: u64, block: &[i16; BLOCK], own: Option<bool>) -> Step {
-        let said = self.speech.of(block);
+        let mut said = self.speech.of(block);
+        let beside = std::mem::take(&mut self.beside);
+        let by_it = self.open.as_ref().is_none_or(|open| open.beside);
+        said.older |= beside && by_it;
+        said.goes_on |= beside && by_it && own == Some(false);
         let nobodys = own == Some(true) || own.is_none() && self.open.is_none();
         let said = if nobodys { Said::default() } else { said };
         self.said(at_us, block, said)
@@ -458,6 +475,10 @@ impl Turn {
         }
         self.faint = !speaks_over_the_lamp(said.clone(), self.silent);
         self.sure = said.clone().rev().take_while(|said| said.sure).count() as u32;
+        let by_audio = speaks(said.clone().map(|said| Said {
+            older: said.in_audio,
+            ..said
+        }));
         let speaks: Vec<bool> = said.map(|said| said.older).collect();
         let speech = speaks.iter().filter(|speaks| **speaks).count();
         self.utterance += 1;
@@ -480,6 +501,7 @@ impl Turn {
             from_us: began_us,
             sound: sound.clone(),
             speaks,
+            beside: !by_audio,
             speech: speech as u16,
             quiet: 0,
             paused: false,
@@ -836,6 +858,38 @@ mod tests {
             matches!(&steps[..], [(1, Step::Began { at_us, .. })] if *at_us >= 160 * BLOCK_US),
             "{steps:?}"
         );
+    }
+
+    /// Speech that only the sound beside the lamp's voice has begins a line, too, and none where the block is the lamp's own or nobody knows whose
+    /// it is. That line goes on by it, and ends as it does. One that began by `mic2/audio` isn't held open by it.
+    #[test]
+    fn speech_heard_beside_the_lamps_voice_alone_begins_a_line() {
+        let hears = |heard: &mut Heard, block: u64, loud: i16, beside: bool, own| {
+            heard.turn.speaks_beside(beside);
+            heard.turn.hear(block * BLOCK_US, &[loud; BLOCK], own)
+        };
+        let ends = |heard: &mut Heard, from: u64, beside: u64| {
+            (from..from + 300).find(|block| {
+                let beside = *block < beside;
+                matches!(
+                    hears(heard, *block, 0, beside, Some(false)),
+                    Step::Ended { .. }
+                )
+            })
+        };
+        for (own, begins) in [(Some(false), true), (Some(true), false), (None, false)] {
+            let mut heard = Heard::new(None);
+            let began = (0..6).find(|block| {
+                matches!(hears(&mut heard, *block, 0, true, own), Step::Began { .. })
+            });
+            assert_eq!(began, begins.then_some(5), "{own:?}");
+        }
+        let mut heard = Heard::new(None);
+        (0..6).for_each(|block| drop(hears(&mut heard, block, 0, true, Some(false))));
+        assert_eq!(ends(&mut heard, 6, 150), Some(209), "0.6 s behind it");
+        let mut heard = Heard::new(None);
+        (0..100).for_each(|block| drop(hears(&mut heard, block, 1, true, Some(false))));
+        assert_eq!(ends(&mut heard, 100, 400), Some(159), "by its own sound");
     }
 
     /// Things put down on the desk behind somebody's last word are nobody who speaks on, however many: they are too little together to
