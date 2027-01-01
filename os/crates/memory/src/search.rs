@@ -113,7 +113,7 @@ fn not_anymore(words: &[&str]) -> bool {
 
 /// Whether `value` carries one of [`CORRECTION_CUES`] as whole words, or
 /// "not … anymore".
-pub(crate) fn corrects(value: &str) -> bool {
+fn corrects(value: &str) -> bool {
     static CUES: std::sync::OnceLock<Vec<Vec<String>>> = std::sync::OnceLock::new();
     let cues = CUES.get_or_init(|| {
         CORRECTION_CUES

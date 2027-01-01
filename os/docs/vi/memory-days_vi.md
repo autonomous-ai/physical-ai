@@ -1655,34 +1655,21 @@ cả đêm (34 lần; Tiers đạt 0,35). Ở đây từng mục được kiểm
 bị bỏ và đếm theo lý do, mục tốt được ghi. Một phần tư cũng khác: ở đây một
 đêm được đổi ít nhất một dòng hồ sơ khi đêm bắt đầu với dòng nào, còn một phần tư
 của Tiers là chặt. `supersedes` của một fact hay
-dòng hồ sơ chỉ được giữ khi mục nói về dòng cũ: chung hai chữ chủ đề
-(`nightly::SHARED_WORDS`; `search::topic_words`, giữa chữ cũ và chữ của mục
-hay lời của bản ghi nó trích), hoặc cùng một loại và loại đó là loại mà mỗi
-lúc mỗi người chỉ có một (`nightly::ONE_AT_A_TIME`: nhãn fact `place` và
-`work`, loại hồ sơ `work`) hay một bản ghi được trích có dấu hiệu sửa
-(`search::corrects`: "moved to", "instead", "chuyển sang"...). Một chữ chung
-là chưa đủ: "love" hay "favourite" có trong cả những fact không liên quan
-("Loves the new cat." không thay "Loves jazz.", "Favourite soup is mushroom
-now." không thay "Favourite colour is blue."). Hai mục cùng loại mà cả hai
-đều có dạng "<Key> is|are <value>" với cùng một Key (viết thường, bỏ "my" hay
-"the" ở đầu) là cùng một ô và nối được (`nightly::same_slot`: "Name is
-Dominik." bởi "Name is Nico.", không phải "Favourite colour is red." bởi
-"Favourite food is pizza."). Một điều được giữ (settle)
-không có loại, nên chỉ một chữ chung là đủ để nối (đó là lời của chính người
-đó, không phải nhãn của mô hình); một điều `similar` tìm ra qua bản ghi khác
-hay qua chữ ngắn thì không chung chữ nào, nên mục được thêm mới và điều
-được giữ vẫn còn nguyên. Nhờ vậy chuyển nhà hay đổi việc, bằng chữ hay ngôn
-ngữ nào cũng vậy, và đổi sở thích chung hai chữ hay có dấu hiệu sửa vẫn thay
-dòng cũ. Nếu không, id đó là một lần nhầm: mục được kiểm tra như một mục
-thêm (cả `restates`) rồi được thêm mới, dòng cũ giữ nguyên (Jerry M10 31/12:
-"vừa nhận nuôi mèo Mít" đã thay "cháu Teo học violin"), và một dòng hồ sơ
-thêm như vậy tính là thêm. Giới hạn đã biết, cả hai chiều: loại là chủ đề
-chứ không phải một ô, và dấu hiệu sửa là lời nói thường ngày, nên một lần
-nhầm trong `place` hay `work`, nhầm cùng loại có kèm "actually", hay nhầm có
-chung hai chữ vẫn thay dòng cũ; còn một lời sửa đúng thuộc loại không có
-trong `ONE_AT_A_TIME`, chung một chữ hay không chữ nào, không dấu hiệu sửa
-("Loves jazz." bởi "I'm into opera.") được thêm bên cạnh dòng cũ, cả hai vẫn
-hiện hành.
+dòng hồ sơ là `{"id":ID,"text":"..."}`: id của mục cũ và lời của nó, chép
+đúng như `existing` (hay `similar` của settle) ghi. Nó chỉ được giữ khi lời
+đó đúng là lời của dòng mang id đó, hai bên đọc như nhau
+(`nightly::same_text`: NFC và chữ thường như `search::text`, một dấu cách
+giữa các chữ, bỏ dấu câu ở cuối). Nếu không, id đó là một lần nhầm: mục được
+kiểm tra như một mục thêm (cả `restates`) rồi được thêm mới, dòng cũ giữ
+nguyên (Jerry M10 31/12: "vừa nhận nuôi mèo Mít" đã thay "cháu Teo học
+violin"), và một dòng hồ sơ thêm như vậy tính là thêm. Không chữ nào của hai
+dòng được đếm, nên mọi ngôn ngữ đều như nhau ("Tên là Dũng." bởi "Tên là
+Nam.") và một lời sửa đúng bằng chữ khác ("Is a vegetarian." bởi "Eats meat
+again.") vẫn thay dòng cũ. Một id trơn, câu trả lời từ trước khi lời được hỏi
+đến, không mang lời nào nên được thêm mới. Giới hạn đã biết: lời bắt được số
+nhầm, không bắt được nghĩa nhầm, nên mô hình muốn nói đến fact sai mà ghi
+đúng lời của nó thì vẫn thay ("Cháu trai đang học đàn violin." được ghi cho
+"Đang học nấu ăn.").
 
 - `nightly_prepare {person, day, after_id?, settle?, knowledge?}`: các bản ghi đủ điều kiện của
   người đó trong ngày địa phương `day` (lượt trao đổi có `heard` không rỗng,
