@@ -48,6 +48,14 @@ def outside(span, played):
     return left
 
 
+def two_sides(speech, played):
+    """Whether somebody speaks both before the lamp and behind it, 60 ms and more each: then `pai-hear` tells no likeness (ten, 8271557807)."""
+    lamp = joined(played)
+    edges = [float("-inf"), *(edge for span in lamp for edge in span), float("inf")]
+    sides = zip(edges[::2], edges[1::2])
+    return sum(sum(max(0, min(end, b) - max(since, a)) for a, b in speech) >= 60_000 for since, end in sides) > 1
+
+
 def joined(spans):
     out = []
     for since, end in sorted(spans):
@@ -97,7 +105,8 @@ def lines_of(folder, two=None):
             continue
         speech = [(one["from"] * 1_000 - off, one["to"] * 1_000 - off) for one in said if one["to"] * 1_000 - off > since and one["from"] * 1_000 - off < end]
         out.append({"line": line, "since": since, "end": end, "voice": there[0]["voice"], "case": there[0]["case"],
-                    "called": any(CALL.search(one["words"]) for one in there), "played": within, "speech": speech})
+                    "called": any(CALL.search(one["words"]) for one in there), "played": within, "speech": speech,
+                    "two": two_sides([(max(since, a), min(end, b)) for a, b in speech], within)})
     return sorted(out, key=lambda one: one["since"])
 
 
@@ -244,11 +253,14 @@ def likeness(runs, same, out=print):
     for run in runs:
         caller = {}
         for one in run:
-            if one["line"] in same and one["case"] in caller:
+            if one["line"] in same and one["case"] in caller and one.get("two"):
+                count["two sides"] += 1
+            elif one["line"] in same and one["case"] in caller:
                 value = same[one["line"]]
                 count[bool(one["played"]), caller[one["case"]] == one["voice"], None if value is None else "no" if value < 5 else "may be"] += 1
             if one["called"]:
                 caller[one["case"]] = one["voice"]
+    out(f"lines with somebody on both sides of the lamp's voice, where no likeness is told: {count['two sides']}")
     for lamp in (False, True):
         no, told = ([count[lamp, own, "no"] for own in (True, False)], [count[lamp, own, "no"] + count[lamp, own, "may be"] for own in (True, False)])
         what = "no verdict, under 20 told of one kind" if min(told) < 20 else "held" if no[0] * 20 <= told[0] and no[1] * 2 >= told[1] else "missed"
@@ -290,6 +302,7 @@ def test():
     assert len(piece(blocks, [(0, 1_000_000)])) == 2 * BLOCK * 50                  # the lamp till 1.0 s
     assert len(piece({n * 10_000: tone(9_000) for n in range(400)}, [])) == 2 * ASKED and piece({}, []) == b""
     assert len(piece(blocks, [(650_000, 680_000)])) == 2 * BLOCK * 80              # the longer side alone
+    assert two_sides([(0, 1_000_000)], [(400_000, 500_000)]) and not two_sides([(0, 1_000_000)], [(950_000, 2_000_000)]) and not two_sides([(0, 1_000_000)], [])
     row = lambda name, voice, played=(): {"line": name, "case": 1, "voice": voice, "called": name == "c", "played": played}
     some = [row("c", "A")] + [row(f"a{n}", "A") for n in range(20)] + [row(f"b{n}", "B") for n in range(20)]
     likes = {one["line"]: 3 if one["voice"] == "B" else 90 for one in some}
