@@ -3,7 +3,7 @@
 # names no condition. When, is its `when` in SKILL.md: the lamp picks it (docs/skills.md).
 needs = ["eyes", "body", "voice"]
 kind = "core"
-version = "2.0.0"
+version = "2.1.0"
 
 # What it may read and use, and nothing more.
 [permissions]
