@@ -1,27 +1,26 @@
-//! COUNT ONLY, never to be joined. Where `mic2/over_voice` lets the lamp's own voice through in BURSTS: could `own` have shut
-//! that door, and did the echo canceller's suppressor open it? Numbers only come out: no sound, no words.
+//! COUNT ONLY, never to be joined. In the BURSTS, why does the canceller's running linear filter take next to nothing of the
+//! lamp's own voice, where a filter fitted afterwards takes much? Numbers only come out: no sound, no words.
 //!
 //!     cargo run --release -p pai-stop --example hold_lost -- FOLDER...
 //!
 //! FOLDER: `mic.raw` (16 kHz S16LE, before anything was taken out), `played.raw` (24 kHz, same start), `words.tsv` (name TAB from
-//! TAB to, seconds; may be empty). EVERY row of `words.tsv` is counted as a "Stop": take calls by name out first.
+//! TAB to, seconds; may be empty). Words are only kept OUT of the count.
 //!
 //! LAMP ALONE: pieces of 20 ms, the speaker given a sound, at least 8 s in, no word within 2 s before or 3 s behind.
-//! BURST: such a piece, its microphone above the middle of its folder's, with under 6 dB taken off in `over_voice`.
-//! INSIDE A "STOP": from its `from` to its `to`. SOFT: the word more than 6 dB under the lamp's own part in the raw microphone
-//! (`word_ears`' measure, Sounds' bands), or not to be found there at all.
+//! LOUD: the microphone above the middle of its folder's such pieces. BURST: loud, with under 6 dB taken off in `over_voice`.
+//! START: a burst with no burst in the 100 ms before it. BESIDE IT, for each start, the loud piece of the same folder that is
+//! no burst, has none in the 100 ms before it, and is nearest to it in loudness: the bursts are chosen loud, so only a piece
+//! as loud tells what is the burst's own.
 //!
-//! The 20 ms pieces of table 1 and the burst itself compare microphone and output as they are, not shifted, as Sounds did.
-//!
-//!   1  taken off, dB of energy, in over_voice and in mic2/audio, all, outside bursts and in them; and the most ONE STRAIGHT
-//!      FILTER could have (fitted afterwards, jumps lined up; on a plain copy of the speaker it reaches some 26 dB, no more)
-//!   2  whose `own` calls the sound, block by block of 10 ms
-//!   3  by band: what the canceller's linear filter took off (mic to `linear`), and what its suppressor took off behind that
-//!      (`linear` to each sound). The canceller does not tell its echo ESTIMATE. A suppressor that takes next to nothing off
-//!      while the lamp is alone has judged the echo far smaller than what is left.
-//!   4  bursts within 0.1 s of a jump of the echo by a block or two of the chip, beside the other pieces
+//!   1  taken off, dB of energy: the two sounds, the running linear filter (`linear`), and one filter fitted by least squares:
+//!      100 or 52 ms long, on the SAME second (it has seen what it is asked to take off) or on the 4 s BEFORE it (it has not; what it makes
+//!      is slid to where it fits each quarter second, as the clocks slide past each other).
+//!      The running filter is 52 ms. The speaker's sound is laid 10 ms before its echo, jumps lined up afterwards, for all four.
+//!   2  the running filter before and after a start, beside the same times about the loud pieces; burst pieces not counted
+//!      before or after
+//!   3  at a start: the played level rose 6 dB, or began after 0.3 s of quiet; the canceller moved its own alignment in the
+//!      second before (`internal_alignment_ms`; a restart by an overrun it does not show, and a replay has none); the levels
 use pai_audio::{CAPTURE_SAMPLES, EchoProcessor, RENDER_SAMPLES, Reference};
-use pai_stop::behind;
 use std::path::Path;
 
 const RATE: usize = 16_000;
@@ -32,7 +31,6 @@ const LAGS: usize = RATE / 4;
 const OVER: usize = RATE / 5;
 const NEAR: usize = RATE / 66;
 const SECOND: usize = RATE;
-const TAPS: usize = 1600;
 
 fn samples(path: &Path) -> Vec<i16> {
     let bytes = std::fs::read(path).unwrap_or_default();
@@ -40,57 +38,9 @@ fn samples(path: &Path) -> Vec<i16> {
     pairs.map(|b| i16::from_le_bytes([b[0], b[1]])).collect()
 }
 
-/// `sound` from `end - len` to `end`, with silence where it has none.
-fn cut(sound: &[i16], end: usize, len: usize) -> Vec<i16> {
-    let from = end as isize - len as isize;
-    let at = |n: isize| usize::try_from(n).ok().and_then(|n| sound.get(n));
-    (from..end as isize)
-        .map(|n| at(n).copied().unwrap_or(0))
-        .collect()
-}
-
 fn power(sound: &[i16]) -> f64 {
     let sum: f64 = sound.iter().map(|s| f64::from(*s) * f64::from(*s)).sum();
     sum / sound.len().max(1) as f64
-}
-
-fn db(power: f64) -> f64 {
-    10.0 * power.max(1.0).log10()
-}
-
-/// How far the person lies over or under the lamp's own voice while they say the word, and that voice's level, both in dB.
-/// `behind`'s cleaning parts the microphone in two: what it takes out is the lamp, what is left is the person and what it
-/// could not take. The word is the loudest 0.4 s of what is left, from 0.2 s before its `from` to 0.8 s after its `to`;
-/// what is left by itself is the middle 0.4 s of the 2 s before. No first: the word is nowhere twice over that, so how far
-/// under the lamp it lies is not known, only that it is under what the cleaning leaves.
-fn against(mic: &[i16], played: &[i16], from: usize, to: usize) -> (Option<f64>, f64) {
-    const WORD: usize = 4 * RATE / 10;
-    const ON: usize = RATE / 50;
-    let end = to + 8 * RATE / 10;
-    let heard = cut(mic, end, behind::SAMPLES);
-    let left = behind::clean(&heard, &cut(played, end / 2 * 3, behind::SAMPLES / 2 * 3));
-    let lamp: Vec<i16> = heard
-        .iter()
-        .zip(&left)
-        .map(|(mic, left)| mic.saturating_sub(*left))
-        .collect();
-    // Where the word's `from` lies in the piece.
-    let from = (behind::SAMPLES + from).saturating_sub(end);
-    let first = from.saturating_sub(RATE / 5);
-    let at = |start: &usize| power(&left[*start..*start + WORD]);
-    let word = (first..=behind::SAMPLES - WORD)
-        .step_by(ON)
-        .max_by(|a, b| at(a).total_cmp(&at(b)))
-        .unwrap_or(behind::SAMPLES - WORD);
-    let mut before: Vec<f64> = (first.saturating_sub(2 * RATE)..first.saturating_sub(WORD))
-        .step_by(ON)
-        .map(|start| at(&start))
-        .collect();
-    before.sort_by(f64::total_cmp);
-    let floor = before.get(before.len() / 2).copied().unwrap_or(0.0);
-    let own = db(power(&lamp[word..word + WORD]));
-    let person = (at(&word) > 2.0 * floor).then(|| db(at(&word) - floor) - own);
-    (person, own)
 }
 
 /// How alike `mic` at `at` and `given` `lag` before it are, -1 to 1.
@@ -208,39 +158,40 @@ fn down(played: &[i16]) -> Vec<f64> {
 
 /// The best straight filter of `TAPS` from `given` to `mic[from..from + SECOND]`, and what it leaves. `given` is the
 /// speaker's sound already laid 10 ms before its echo.
-fn best(mic: &[i16], given: &[f64], from: usize) -> (Vec<f64>, Vec<f64>) {
-    // Fitted over the window and the TAPS before it, the same span on both sides; measured over the window.
-    let wanted: Vec<f64> = (0..SECOND + TAPS)
+#[allow(clippy::needless_range_loop)]
+fn best(mic: &[i16], given: &[f64], from: usize, long: usize, taps: usize) -> Vec<f64> {
+    // Fitted over the window and the taps before it, the same span on both sides; measured over the window.
+    let wanted: Vec<f64> = (0..long + taps)
         .map(|n| {
             (from + n)
-                .checked_sub(TAPS)
+                .checked_sub(taps)
                 .and_then(|n| mic.get(n))
                 .map_or(0.0, |s| f64::from(*s))
         })
         .collect();
-    // The speaker's sound from TAPS before the window.
-    let sound: Vec<f64> = (0..SECOND + TAPS)
+    // The speaker's sound from taps before the window.
+    let sound: Vec<f64> = (0..long + taps)
         .map(|n| {
             (from + n)
-                .checked_sub(TAPS)
+                .checked_sub(taps)
                 .and_then(|n| given.get(n))
                 .copied()
                 .unwrap_or(0.0)
         })
         .collect();
-    let (mut own, mut cross) = (vec![0.0; TAPS], vec![0.0; TAPS]);
-    for lag in 0..TAPS {
+    let (mut own, mut cross) = (vec![0.0; taps], vec![0.0; taps]);
+    for lag in 0..taps {
         own[lag] = sound[lag..].iter().zip(&sound).map(|(a, b)| a * b).sum();
         cross[lag] = wanted[lag..].iter().zip(&sound).map(|(a, b)| a * b).sum();
     }
     // Levinson: the Toeplitz equations own * filter = cross. A little loading on the diagonal keeps them solvable through
     // silence and single tones.
     own[0] = own[0] * (1.0 + 1e-5) + 1.0;
-    let mut filter = vec![0.0; TAPS];
+    let mut filter = vec![0.0; taps];
     let mut ahead = vec![1.0];
     let mut error = own[0];
     filter[0] = cross[0] / error;
-    for m in 1..TAPS {
+    for m in 1..taps {
         let reach: f64 = (0..m).map(|i| ahead[i] * own[m - i]).sum();
         let k = -reach / error;
         ahead.push(0.0);
@@ -255,53 +206,7 @@ fn best(mic: &[i16], given: &[f64], from: usize) -> (Vec<f64>, Vec<f64>) {
             *f += step * a;
         }
     }
-    // A fit of TAPS numbers to SECOND samples takes a share of any noise with it: given back, so it is not read as copy.
-    let back = (SECOND as f64 / (SECOND - TAPS) as f64).sqrt();
-    let left = (0..SECOND)
-        .map(|n| {
-            back * (wanted[TAPS + n]
-                - (0..TAPS)
-                    .map(|t| filter[t] * sound[TAPS + n - t])
-                    .sum::<f64>())
-        })
-        .collect();
-    (filter, left)
-}
-
-/// Energy by band (0-1, 1-2, 2-4, 4-8 kHz) of one piece, through a plain FFT.
-fn bands(piece: &[f64]) -> [f64; 4] {
-    const N: usize = 2048;
-    let mut re = [0.0; N];
-    let mut im = [0.0; N];
-    for (n, s) in piece.iter().take(N).enumerate() {
-        let window = 0.5 - 0.5 * (std::f64::consts::TAU * n as f64 / piece.len() as f64).cos();
-        re[(n as u32).reverse_bits() as usize >> 21] = s * window;
-    }
-    let mut size = 2;
-    while size <= N {
-        let turn = -std::f64::consts::TAU / size as f64;
-        for first in (0..N).step_by(size) {
-            for k in 0..size / 2 {
-                let (sin, cos) = (turn * k as f64).sin_cos();
-                let (a, b) = (first + k, first + k + size / 2);
-                let (tr, ti) = (re[b] * cos - im[b] * sin, re[b] * sin + im[b] * cos);
-                (re[b], im[b]) = (re[a] - tr, im[a] - ti);
-                (re[a], im[a]) = (re[a] + tr, im[a] + ti);
-            }
-        }
-        size *= 2;
-    }
-    let mut out = [0.0; 4];
-    for k in 1..N / 2 {
-        let band = match k * RATE / N {
-            0..1000 => 0,
-            1000..2000 => 1,
-            2000..4000 => 2,
-            _ => 3,
-        };
-        out[band] += re[k] * re[k] + im[k] * im[k];
-    }
-    out
+    filter
 }
 
 /// The moment near `about` where the echo stops lying `old` behind and begins to lie `new` behind.
@@ -350,30 +255,95 @@ fn energy(sound: &[i16]) -> f64 {
     sound.iter().map(|s| f64::from(*s) * f64::from(*s)).sum()
 }
 
-#[derive(Default)]
-struct Group {
-    pieces: u64,
-    came: f64,
-    over: f64,
-    audio: f64,
-    filter_came: f64,
-    filter_left: f64,
-    /// blocks by own: the lamp's, somebody's, not known.
-    own: [u64; 3],
-    /// by band: microphone, linear, over_voice, mic2/audio, laid on one another.
-    band: [[f64; 4]; 4],
-    near_jump: u64,
+/// What `filter` leaves of `mic[from..from + SECOND]`. With `slide`, what it makes is first slid by up to 8 samples, in
+/// quarters, to where it fits each quarter second best: the speaker's and the microphone's clocks slide past each other, and a
+/// filter fitted before knows nothing of it.
+fn left_by(mic: &[i16], given: &[f64], from: usize, filter: &[f64], slide: bool) -> Vec<f64> {
+    const MOST: usize = 9;
+    let made: Vec<f64> = (0..SECOND + 2 * MOST)
+        .map(|n| {
+            let Some(n) = (from + n).checked_sub(MOST) else {
+                return 0.0;
+            };
+            filter
+                .iter()
+                .enumerate()
+                .map(|(t, f)| {
+                    f * n
+                        .checked_sub(t)
+                        .and_then(|n| given.get(n))
+                        .copied()
+                        .unwrap_or(0.0)
+                })
+                .sum()
+        })
+        .collect();
+    let wanted = |n: usize| mic.get(from + n).map_or(0.0, |s| f64::from(*s));
+    let quarter = SECOND / 4;
+    let mut left = Vec::with_capacity(SECOND);
+    for first in (0..SECOND).step_by(quarter) {
+        let at = |slid: f64| -> Vec<f64> {
+            (first..first + quarter)
+                .map(|n| {
+                    let x = (n + MOST) as f64 - slid;
+                    let (low, part) = (x.floor() as usize, x - x.floor());
+                    wanted(n) - (made[low] * (1.0 - part) + made[low + 1] * part)
+                })
+                .collect()
+        };
+        let energy = |rest: &[f64]| rest.iter().map(|s| s * s).sum::<f64>();
+        let best = if slide {
+            (-32..=32)
+                .map(|k| at(f64::from(k) / 4.0))
+                .min_by(|a, b| energy(a).total_cmp(&energy(b)))
+        } else {
+            None
+        };
+        left.extend(best.unwrap_or_else(|| at(0.0)));
+    }
+    left
 }
 
-const OUTSIDE: usize = 0;
-const BURSTS: usize = 1;
-const STOP: usize = 2;
-const SOFT: usize = 3;
+/// What a filter that has not seen the second is fitted on: the 4 s up to it. On 1 s alone a plain copy of the speaker
+/// scored 16 dB where it scores 26: one second of a voice does not hold every frequency.
+const PAST: usize = 4 * SECOND;
+const TAPS_100: usize = 1600;
+const TAPS_52: usize = 832;
+const ROWS: [&str; 7] = [
+    "over_voice",
+    "mic2_audio",
+    "linear_running",
+    "fitted_100ms_same_second",
+    "fitted_52ms_same_second",
+    "fitted_100ms_4s_before",
+    "fitted_52ms_4s_before",
+];
+/// Where the running filter is looked at about a start, in ms.
+const ABOUT: [(isize, isize); 5] = [(-500, -300), (-300, -100), (0, 20), (100, 300), (300, 500)];
+
+#[derive(Default)]
+struct Sums {
+    pieces: u64,
+    /// for each row: what came and what was left.
+    rows: [(f64, f64); 7],
+}
+
+#[derive(Default)]
+struct Starts {
+    count: u64,
+    about: [(f64, f64); 5],
+    rose: u64,
+    moved: u64,
+    played: Vec<f64>,
+    peak: Vec<f64>,
+}
 
 fn main() -> Result<(), String> {
-    let mut groups: [Group; 4] = Default::default();
-    // words, and those of them that own calls the lamp's in most of their blocks: not soft, soft.
-    let mut words_in = [(0_u64, 0_u64); 2];
+    // lamp alone: outside bursts, in bursts.
+    let mut sums: [Sums; 2] = Default::default();
+    // about the bursts' starts, and about the loud pieces beside them.
+    let mut starts: [Starts; 2] = Default::default();
+    let mut loud_pieces = 0_u64;
     for folder in std::env::args().skip(1) {
         let path = Path::new(&folder);
         let (mic, played) = (
@@ -396,7 +366,7 @@ fn main() -> Result<(), String> {
         let mut echo = EchoProcessor::with_reference(false, Reference::Steady)
             .with_over_voice()
             .with_linear_output();
-        let (mut over, mut audio, mut linear, mut own) =
+        let (mut over, mut audio, mut linear, mut aligned) =
             (Vec::new(), Vec::new(), Vec::new(), Vec::new());
         for (heard, render) in mic
             .chunks_exact(CAPTURE_SAMPLES)
@@ -411,42 +381,14 @@ fn main() -> Result<(), String> {
             over.extend(echo.over_voice().copied().unwrap_or(left));
             audio.extend(left);
             linear.extend(echo.linear().copied().unwrap_or([0; CAPTURE_SAMPLES]));
-            own.push(echo.whose());
+            aligned.push(echo.internal_alignment_ms());
         }
-        // `linear` is one block of the canceller's behind the microphone, and each output one behind `linear`. The second is
-        // measured, as the two are alike; the first is taken to be the same, as the microphone is not much like `linear`.
-        let cut_late = behind_by(&linear, &audio);
-        let heard_late = cut_late;
+        // `linear` is one block of the canceller's behind the microphone, and each output one behind `linear`.
+        let heard_late = behind_by(&linear, &audio);
         println!(
-            "laid_on\t{cut_late}\t{}",
+            "laid_on\t{heard_late}\t{}",
             path.file_name().and_then(|n| n.to_str()).unwrap_or("-")
         );
-        let whose = |group: &mut Group, from: usize, to: usize| {
-            for own in own
-                .iter()
-                .take(to.div_ceil(CAPTURE_SAMPLES))
-                .skip(from / CAPTURE_SAMPLES)
-            {
-                group.own[match own {
-                    Some(true) => 0,
-                    Some(false) => 1,
-                    None => 2,
-                }] += 1;
-            }
-        };
-
-        // Inside each "Stop", soft ones apart.
-        for &(from, to) in &words {
-            let (person, _) = against(&mic, &played, from, to);
-            let soft = person.is_none_or(|db| db < -6.0);
-            let group = if soft { SOFT } else { STOP };
-            groups[group].pieces += 1;
-            whose(&mut groups[group], from, to);
-            let blocks = &own[from / CAPTURE_SAMPLES..own.len().min(to.div_ceil(CAPTURE_SAMPLES))];
-            let lamps = blocks.iter().filter(|own| **own == Some(true)).count();
-            words_in[usize::from(soft)].0 += 1;
-            words_in[usize::from(soft)].1 += u64::from(2 * lamps > blocks.len());
-        }
 
         // The echo's place, look by look, and its jumps.
         let given: Vec<f64> = down(&played);
@@ -486,7 +428,6 @@ fn main() -> Result<(), String> {
                 std::iter::repeat_n(held, LOOKS)
             })
             .collect();
-        let mut near = vec![false; over.len() / PIECE + 1];
         let mut before: Option<usize> = None;
         for (n, &now) in lags.iter().enumerate() {
             let Some(new) = now else {
@@ -509,13 +450,6 @@ fn main() -> Result<(), String> {
             {
                 *lag = if n < when { old } else { new };
             }
-            for piece in near
-                .iter_mut()
-                .take((when + RATE / 10) / PIECE)
-                .skip(when.saturating_sub(RATE / 10) / PIECE)
-            {
-                *piece = true;
-            }
         }
         let laid: Vec<f64> = (0..place.len())
             .map(|n| {
@@ -524,13 +458,14 @@ fn main() -> Result<(), String> {
             })
             .collect();
 
-        // The lamp alone, second by second.
+        // The lamp alone: which pieces are loud, and which are bursts.
         let end = over
             .len()
             .min(mic.len())
             .min(laid.len())
-            .saturating_sub(640);
-        let alone: Vec<usize> = (8 * RATE / PIECE..end / PIECE)
+            .saturating_sub(640)
+            / PIECE;
+        let alone: Vec<usize> = (8 * RATE / PIECE..end)
             .filter(|n| {
                 let at = n * PIECE;
                 sounds(at, PIECE)
@@ -539,128 +474,185 @@ fn main() -> Result<(), String> {
                     })
             })
             .collect();
-        let mut loud: Vec<f64> = alone
-            .iter()
-            .map(|n| energy(&mic[n * PIECE..(n + 1) * PIECE]))
-            .collect();
+        let came = |n: usize| energy(&mic[n * PIECE..(n + 1) * PIECE]);
+        let mut loud: Vec<f64> = alone.iter().map(|n| came(*n)).collect();
         loud.sort_by(f64::total_cmp);
         let middle = loud.get(loud.len() / 2).copied().unwrap_or(0.0);
-        let mut fitted: Option<(usize, Vec<f64>)> = None;
+        let mut burst = vec![false; end];
+        for &n in &alone {
+            let left = energy(&over[n * PIECE..(n + 1) * PIECE]);
+            burst[n] = came(n) > middle && 10.0 * (came(n).max(1.0) / left.max(1.0)).log10() < 6.0;
+        }
+        let quiet_before = |n: usize| !burst[n.saturating_sub(5)..n].iter().any(|b| *b);
+        let running = |n: usize| {
+            let at = n * PIECE + heard_late;
+            energy(linear.get(at..at + PIECE).unwrap_or(&[]))
+        };
+
+        // 1: second by second, each filter fitted on this second and on the one before.
+        let mut second = usize::MAX;
+        let mut rests: Vec<Option<Vec<f64>>> = Vec::new();
         for &n in &alone {
             let at = n * PIECE;
-            let came = energy(&mic[at..at + PIECE]);
-            let left = energy(&over[at..at + PIECE]);
-            let burst = came > middle && 10.0 * (came.max(1.0) / left.max(1.0)).log10() < 6.0;
-            let which = if burst { BURSTS } else { OUTSIDE };
-            let group = &mut groups[which];
+            if at / SECOND != second {
+                second = at / SECOND;
+                rests.clear();
+                if second >= 4 && (second + 1) * SECOND <= mic.len().min(laid.len()) {
+                    for (of, taps) in [
+                        (second, TAPS_100),
+                        (second, TAPS_52),
+                        (second - 1, TAPS_100),
+                        (second - 1, TAPS_52),
+                    ] {
+                        let long = if of == second { SECOND } else { PAST };
+                        let filter = best(
+                            &mic,
+                            &laid,
+                            (of * SECOND + SECOND).saturating_sub(long),
+                            long,
+                            taps,
+                        );
+                        let mut rest = left_by(&mic, &laid, second * SECOND, &filter, of != second);
+                        if rest.iter().any(|s| !s.is_finite()) {
+                            return Err(format!("{folder}: a filter came out without a number"));
+                        }
+                        // A fit takes a share of any noise of its own second with it: given back.
+                        if of == second {
+                            let back = (SECOND as f64 / (SECOND - taps) as f64).sqrt();
+                            rest.iter_mut().for_each(|s| *s *= back);
+                        }
+                        rests.push(Some(rest));
+                    }
+                }
+            }
+            // Only where all four are there, so that all seven rows are of the same pieces.
+            if rests.len() < 4 {
+                continue;
+            }
+            let group = &mut sums[usize::from(burst[n])];
             group.pieces += 1;
-            group.came += came;
-            group.over += left;
-            group.audio += energy(&audio[at..at + PIECE]);
-            group.near_jump += u64::from(near[n]);
-            whose(group, at, at + PIECE);
-            let second = at / SECOND;
-            if fitted.as_ref().is_none_or(|f| f.0 != second)
-                && (second + 1) * SECOND <= mic.len().min(laid.len())
-            {
-                let (_, rest) = best(&mic, &laid, second * SECOND);
-                if rest.iter().any(|s| !s.is_finite()) {
-                    return Err(format!(
-                        "{folder}: the straight filter came out without a number"
-                    ));
-                }
-                fitted = Some((second, rest));
-            }
-            if let Some((fit, rest)) = &fitted
-                && *fit == second
-            {
-                let from = at - second * SECOND;
-                group.filter_came += came;
-                group.filter_left += rest[from..from + PIECE].iter().map(|s| s * s).sum::<f64>();
-            }
-            let float = |sound: &[i16], from: usize| -> Vec<f64> {
-                (from..from + PIECE)
-                    .map(|n| f64::from(sound.get(n).copied().unwrap_or(0)))
-                    .collect()
-            };
-            let laid_on = [
-                float(&mic, at),
-                float(&linear, at + heard_late),
-                float(&over, at + heard_late + cut_late),
-                float(&audio, at + heard_late + cut_late),
+            let from = at - second * SECOND;
+            let left = [
+                energy(&over[at..at + PIECE]),
+                energy(&audio[at..at + PIECE]),
+                running(n),
             ];
-            for (kept, sound) in group.band.iter_mut().zip(laid_on) {
-                for (kept, here) in kept.iter_mut().zip(bands(&sound)) {
-                    *kept += here;
+            let fitted = rests
+                .iter()
+                .flatten()
+                .map(|rest| rest[from..from + PIECE].iter().map(|s| s * s).sum());
+            for (row, left) in group.rows.iter_mut().zip(left.into_iter().chain(fitted)) {
+                row.0 += came(n);
+                row.1 += left;
+            }
+        }
+
+        // 2 and 3: the bursts' starts, and beside each the loud piece that is nearest to it in loudness.
+        let mut beside: Vec<(f64, usize)> = alone
+            .iter()
+            .filter(|n| !burst[**n] && came(**n) > middle && quiet_before(**n))
+            .map(|n| (came(*n), *n))
+            .collect();
+        beside.sort_by(|a, b| a.0.total_cmp(&b.0));
+        loud_pieces += beside.len() as u64;
+        for &n in alone.iter().filter(|n| burst[**n] && quiet_before(**n)) {
+            let above = beside
+                .partition_point(|b| b.0 < came(n))
+                .min(beside.len().saturating_sub(1));
+            let below = above.saturating_sub(1);
+            let Some(other) = [below, above]
+                .iter()
+                .filter_map(|k| beside.get(*k))
+                .min_by(|a, b| (a.0 - came(n)).abs().total_cmp(&(b.0 - came(n)).abs()))
+            else {
+                continue;
+            };
+            for (kind, n) in [(0, n), (1, other.1)] {
+                let row = &mut starts[kind];
+                row.count += 1;
+                for (kept, (from, to)) in row.about.iter_mut().zip(ABOUT) {
+                    let piece = |ms: isize| n as isize + ms / 20;
+                    for k in piece(from)..piece(to) {
+                        let Ok(k) = usize::try_from(k) else {
+                            continue;
+                        };
+                        // Before and after, what is a burst of its own is not counted.
+                        if k >= end || (k != n && burst[k]) {
+                            continue;
+                        }
+                        kept.0 += came(k);
+                        kept.1 += running(k);
+                    }
                 }
+                let at = n * PIECE;
+                let level = |from: usize, to: usize| {
+                    let part = &played[from * 3 / 2..played.len().min(to * 3 / 2)];
+                    10.0 * (power(part).max(1.0) / (32_768.0 * 32_768.0)).log10()
+                };
+                let (now, then) = (
+                    level(at - RATE / 10, at + PIECE),
+                    level(at - 2 * RATE / 5, at - RATE / 10),
+                );
+                let began = (at - 2 * RATE / 5..at - RATE / 10)
+                    .step_by(PIECE)
+                    .any(|from| (0..15).all(|k| !sounds(from.saturating_sub(k * PIECE), PIECE)));
+                row.rose += u64::from(now - then >= 6.0 || began);
+                let block = at / CAPTURE_SAMPLES;
+                let moved = aligned[block.saturating_sub(100)..=block.min(aligned.len() - 1)]
+                    .windows(2)
+                    .any(|w| w[0] != w[1]);
+                row.moved += u64::from(moved);
+                row.played.push(level(at, at + PIECE));
+                let peak = mic[at..at + PIECE]
+                    .iter()
+                    .map(|s| s.unsigned_abs())
+                    .max()
+                    .unwrap_or(0);
+                row.peak
+                    .push(20.0 * (f64::from(peak).max(1.0) / 32_768.0).log10());
             }
         }
     }
 
-    let off = |came: f64, left: f64| 10.0 * (came.max(1.0) / left.max(1.0)).log10();
-    let (out, burst) = (&groups[OUTSIDE], &groups[BURSTS]);
+    let off = |(came, left): (f64, f64)| 10.0 * (came.max(1.0) / left.max(1.0)).log10();
+    let [out, burst] = &sums;
     let share = |part: f64, rest: f64| 100.0 * part / (part + rest).max(1.0);
     println!(
-        "lamp_alone_pieces\t{}\tbursts_of_100\t{:.1}\tof_all_left_in_over_voice\t{:.0}\tin_mic2_audio\t{:.0}",
+        "lamp_alone_pieces\t{}\tbursts_of_100\t{:.1}\tof_all_left_in_over_voice\t{:.0}\tloud_pieces_to_choose_beside\t{loud_pieces}",
         out.pieces + burst.pieces,
         share(burst.pieces as f64, out.pieces as f64),
-        share(burst.over, out.over),
-        share(burst.audio, out.audio)
+        share(burst.rows[0].1, out.rows[0].1),
     );
-    println!("\n1_taken_off_db\tall\toutside\tbursts");
-    type Of = fn(&Group) -> (f64, f64);
-    let sounds: [(&str, Of); 3] = [
-        ("over_voice", |g| (g.came, g.over)),
-        ("mic2_audio", |g| (g.came, g.audio)),
-        ("straight_filter_best", |g| (g.filter_came, g.filter_left)),
-    ];
-    for (name, of) in sounds {
-        let ((a, b), (c, d)) = (of(out), of(burst));
-        println!(
-            "{name}\t{:.1}\t{:.1}\t{:.1}",
-            off(a + c, b + d),
-            off(a, b),
-            off(c, d)
-        );
-    }
-    println!("\n2_own_says_of_100_blocks\tlamps\tsomebodys\tnot_known\tblocks");
-    let names = [
-        "lamp_alone_outside",
-        "lamp_alone_bursts",
-        "inside_stop",
-        "inside_soft_stop",
-    ];
-    for (name, group) in names.iter().zip(&groups) {
-        let all: u64 = group.own.iter().sum();
-        let part = |n: u64| 100.0 * n as f64 / all.max(1) as f64;
-        println!(
-            "{name}\t{:.0}\t{:.0}\t{:.0}\t{all}",
-            part(group.own[0]),
-            part(group.own[1]),
-            part(group.own[2])
-        );
+    println!("\n1_taken_off_db\toutside\tbursts");
+    for (n, name) in ROWS.iter().enumerate() {
+        println!("{name}\t{:.1}\t{:.1}", off(out.rows[n]), off(burst.rows[n]));
     }
     println!(
-        "stops\t{}\tmostly_the_lamps\t{}\tsoft_stops\t{}\tmostly_the_lamps\t{}",
-        words_in[0].0, words_in[0].1, words_in[1].0, words_in[1].1
+        "\n2_running_filter_db_about_a_start\t-500..-300ms\t-300..-100ms\tat_it\t+100..300ms\t+300..500ms"
     );
-    println!("\n3_taken_off_db_by_band\t0-1kHz\t1-2kHz\t2-4kHz\t4-8kHz");
-    for (what, from, to) in [
-        ("linear_filter", 0, 1),
-        ("suppressor_over_voice", 1, 2),
-        ("suppressor_mic2_audio", 1, 3),
-    ] {
-        for (where_, group) in [("outside", out), ("bursts", burst)] {
-            let by: Vec<String> = (group.band[from].iter().zip(group.band[to]))
-                .map(|(came, left)| format!("{:.1}", off(*came, left)))
-                .collect();
-            println!("{what}_{where_}\t{}", by.join("\t"));
-        }
+    for (name, row) in ["burst_start", "loud_beside"].iter().zip(&starts) {
+        let about: Vec<String> = row
+            .about
+            .iter()
+            .map(|a| format!("{:.1}", off(*a)))
+            .collect();
+        println!("{name}\t{}", about.join("\t"));
     }
     println!(
-        "\n4_within_0.1s_of_a_jump_of_100\tbursts\t{:.0}\toutside\t{:.0}",
-        100.0 * burst.near_jump as f64 / burst.pieces.max(1) as f64,
-        100.0 * out.near_jump as f64 / out.pieces.max(1) as f64
+        "\n3_at_a_start\tcount\trose_or_began_of_100\talignment_moved_of_100\tplayed_dbfs_middle\tmic_peak_dbfs_middle"
     );
+    for (name, row) in ["burst_start", "loud_beside"].iter().zip(&mut starts) {
+        row.played.sort_by(f64::total_cmp);
+        row.peak.sort_by(f64::total_cmp);
+        let part = |n: u64| 100.0 * n as f64 / row.count.max(1) as f64;
+        println!(
+            "{name}\t{}\t{:.0}\t{:.0}\t{:.1}\t{:.1}",
+            row.count,
+            part(row.rose),
+            part(row.moved),
+            row.played.get(row.played.len() / 2).copied().unwrap_or(0.0),
+            row.peak.get(row.peak.len() / 2).copied().unwrap_or(0.0)
+        );
+    }
     Ok(())
 }
