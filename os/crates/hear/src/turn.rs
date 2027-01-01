@@ -884,6 +884,13 @@ mod tests {
             });
             assert_eq!(began, begins.then_some(5), "{own:?}");
         }
+        // While the lamp is audible it's faint: nobody stands still for it before a word is read.
+        let mut heard = Heard::new(None);
+        for block in 0..6 {
+            heard.turn.lamp_audible(true);
+            hears(&mut heard, block, 0, true, Some(false));
+        }
+        assert!(heard.turn.open() && heard.turn.faint());
         let mut heard = Heard::new(None);
         (0..6).for_each(|block| drop(hears(&mut heard, block, 0, true, Some(false))));
         assert_eq!(ends(&mut heard, 6, 150), Some(209), "0.6 s behind it");
