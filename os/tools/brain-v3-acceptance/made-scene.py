@@ -1171,6 +1171,8 @@ TO_SOMEBODY_ELSE = "said to somebody else"
 
 # Before words of its own beside a talk the lamp asks whether that talk still goes on (`mind/src/guest.md`): his was one line, and it is over.
 # And whether somebody may be hurt, whether it said the same before, and whether it can't wait (`asked_before.rs`, `guest.rs`): none of it.
+CALM_DESK = ("seeing: a desk\nlistening: nothing\nthe people: them\nthe mood: calm\nawareness: a quiet desk\nthought: nothing\nhabits: nothing\n"
+             "action selection: nothing\nlearning: nothing\nactions: nothing")
 ASKED_FIRST = [{"first": question, "again": True, "first_ms": 200, "say": answer} for question, answer in (
     ("You are given what was said last in a room", "no"), ("May somebody there be hurt, ill, frightened", "no"),
     ("Write what that is about, in one or two words", "this: no"), (CANT_WAIT, "no"))]
@@ -1414,6 +1416,37 @@ def world_gap(number):
     return events, turns, cases, None, [{"again": True, "first_ms": 300, "every_ms": 5, "say": "thought: a quiet desk\nactions: nothing"}]
 
 
+# When `pai-world` ends and begins anew, by the number: never, and at the worst moments for what it has just taken in. On a lamp it is back after
+# two seconds (`RestartSec`).
+WORLD_ANEW = ("never", "behind a line", "in a line", "a line meanwhile", "behind a knock", "an act meanwhile", "twice, and an act meanwhile")
+
+
+def world_anew(number):
+    """The world as the one truth (#13331, 31 December): two people talk to each other, there are knocks, somebody asks for another light, and `pai-world`
+    is killed in the middle of it. Each line and each knock is to stand as new in one thought, whoever tells it; and what the lamp did meanwhile is known."""
+    how, others = WORLD_ANEW[(number - 1) % len(WORLD_ANEW)], ("did you lock the bicycle", "have you fed the cat", "can you pass me the stapler")
+    events = [(4, "arrive"), (5, "another arrives"), (7, "sit"), (13, "say Hey Lamp, it is Ana's birthday on Friday."), (26, f"say {others[0]}"), (34, "knock"),
+              (60, f"say {others[2]}"), (70, "knock"), (84, "say Hey Lamp, what did I tell you about Friday?"), (104, "end")]
+    events.append((42, f"speak 46 {others[1]}") if how == "in a line" else (42, f"say {others[1]}"))
+    begins = {"behind a line": 42.3, "in a line": 44, "a line meanwhile": 41, "behind a knock": 34.3, "an act meanwhile": 48.2, "twice, and an act meanwhile": 48.2}.get(how)
+    if begins:
+        events.append((begins, f"restart pai-world {4 if 'an act meanwhile' in how else 2}"))
+    if how.startswith("twice"):
+        events.append((55, "restart pai-world 2"))
+    if "an act" in how:
+        events.append((48, "say Hey Lamp, make your light blue."))
+    turns = [{"role": "user", "when": "what did I tell you about Friday", "first_ms": 400, "say": "That it is Ana's birthday."},
+             {"role": "user", "when": "birthday on Friday", "first_ms": 400, "say": "How lovely, a party!"},
+             {"role": "user", "when": "make your light blue", "first_ms": 400, "say": "Blue it is.", "calls": [{"name": "light", "arguments": {"to": "blue"}}]},
+             {"again": True, "first_ms": 300, "say": "Okay."}]
+    said = [(26, others[0]), (46 if how == "in a line" else 42, others[1]), (60, others[2])]
+    cases = [{"how": how, "gone_s": begins, "times": 2 if how.startswith("twice") else 1 if begins else 0, "lines": [{"at_s": at_s, "words": words} for at_s, words in said], "knocks": [34, 70],
+              "forgotten": None, "asks": "what did i tell you about friday", "answer": "that it is ana's birthday"}]
+    asked = [{"ends": f'said: "{words}"', "again": True, "first_ms": 300, "every_ms": 10, "say": "person"} for words in others]
+    return events, ASKED_FIRST + turns, cases, None, [{"again": True, "first": "these are your skills, each with what it is for", "first_ms": 300, "say": "none"},
+                                       {"again": True, "first_ms": 300, "every_ms": 5, "say": CALM_DESK}], asked + [{"again": True, "first_ms": 200, "every_ms": 10, "say": "person"}]
+
+
 # From number 101 on the mind alone is gone, and is there again after so many seconds: before the timer is due, while it is told, and after.
 BACK_AFTER = (40, 48, 51, 52, 53, 54, 55, 57, 65)
 
@@ -1458,7 +1491,7 @@ def one_gone(number):
                                         {"again": True, "first_ms": 300, "every_ms": 5, "say": calm + " nothing"}]
 
 
-KINDS = {"airs": airs, "world-gap": world_gap, "one-gone": one_gone, "room": room, "skill-lines": skill_lines, "promises": promises, "timers-whole": timers_whole, "timers-prompt": timers_prompt, "timers-pairs": timers_pairs, "asleep": asleep, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "stories": stories, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "updates": updates, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
+KINDS = {"airs": airs, "world-gap": world_gap, "world-anew": world_anew, "one-gone": one_gone, "room": room, "skill-lines": skill_lines, "promises": promises, "timers-whole": timers_whole, "timers-prompt": timers_prompt, "timers-pairs": timers_pairs, "asleep": asleep, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "stories": stories, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "updates": updates, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
          "forgets-more": forgets_more, "company": company, "stops": stops, "beside": beside, "unnamed": unnamed, "touches": touches, "slides": slides, "returns": returns, "skills": skills, "moments": moments}
 
 
@@ -1466,7 +1499,7 @@ def make(kind, seed, folder):
     # Some have a page of yesterday's too, some the thinking's own script, or one for the model that says whom a line was for.
     # Asleep there are five things to see, one after another by the number: none is left to luck.
     # Of the timers, whole, twenty.
-    draw = int(seed) if kind in ("timers-whole", "timers-prompt", "timers-pairs", "promises", "one-gone", "world-gap") else ASLEEP[(int(seed) - 1) % len(ASLEEP)] if kind == "asleep" else random.Random(f"{kind}-{seed}")
+    draw = int(seed) if kind in ("timers-whole", "timers-prompt", "timers-pairs", "promises", "one-gone", "world-gap", "world-anew") else ASLEEP[(int(seed) - 1) % len(ASLEEP)] if kind == "asleep" else random.Random(f"{kind}-{seed}")
     if kind == "skills":
         draw.number = int(seed)
     events, turns, cases, yesterday, thoughts, asked = (*KINDS[kind](draw), None, None, None)[:6]
