@@ -62,7 +62,8 @@ The runtime looks at the folder every two seconds and loads every skill again
 when a file other than a test changed; cooldowns are kept across a reload.
 On Brain v3 a trigger starts nothing by itself: it tells the lamp when the
 skill could fit, and the lamp's thinking (`pai-thought`) decides each time
-whether the moment is good. There is no switch to set.
+whether the moment is good. There is no switch to set. A set time of day is
+the exception: then the skill runs at that time, and nobody weighs it.
 
 Then check it loaded: the runtime writes what it loaded, and why it refused
 a skill (a key it does not know, a topic that does not exist), to its journal.
