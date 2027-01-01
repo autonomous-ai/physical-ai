@@ -461,6 +461,7 @@ fn a_face_of(at_s: u64, words: &str, glance: bool, who: &[&str]) -> Fresh {
         who: (who.iter())
             .map(|visit| ((*visit).to_owned(), None))
             .collect(),
+        waits: false,
         at_us: at_s * 1_000_000,
     });
     fresh
@@ -566,6 +567,70 @@ async fn each_ones_first_look_is_their_own() {
         let fresh = a_face_of(at_s, "looks at you", true, &[who]);
         let began = thoughts_in(&mut stream, &model, (at_s, 8), &two, false, fresh).await;
         assert_eq!(began, thoughts, "behind the bang, {at_s}, {who}");
+    }
+}
+
+/// Who looks at it still as it looks at them once more waits for something, in the middle of a talk too: that begins a thought, whoever had looked before, and it is told so. Once until something else has
+/// begun one, and not by a look that was answered already.
+#[tokio::test]
+async fn who_looks_on_is_answered() {
+    let (model, mut stream) = waits("the air; again in 600").await;
+    let look = |at_s: u64, waits: bool| {
+        let mut fresh = Fresh::default();
+        fresh.noticed(&crate::face::New {
+            words: "looks at you".into(),
+            begins: true,
+            glance: true,
+            only_looks: true,
+            who: vec![("v-1".into(), None)],
+            waits,
+            at_us: at_s * 1_000_000,
+        });
+        fresh
+    };
+    let one = desk(json!({"people": [{"track": "v-1", "visit": {"id": "v-1"}}]}));
+    stream.take_news();
+    let mut told = String::new();
+    for (at_s, waits, by) in [
+        (20, false, "a glance"),
+        (31, true, ""),
+        (40, false, ""),
+        (51, true, "looks on"),
+        (70, false, ""),
+        (81, true, ""),
+    ] {
+        let _ = thoughts_in(
+            &mut stream,
+            &model,
+            (at_s, 8),
+            &one,
+            false,
+            look(at_s, waits),
+        )
+        .await;
+        let news: Vec<_> = stream.take_news().into_keys().collect();
+        let want = Vec::from_iter(Some(by).filter(|by| !by.is_empty()));
+        assert_eq!(news, want, "{at_s}");
+        if by == "looks on" {
+            told = model.asked().pop().unwrap().words;
+        }
+    }
+    assert!(told.contains("somebody still looks at you"), "{told}");
+    assert!(told.contains("looked at you once more"), "{told}");
+    assert_eq!(
+        thoughts_in(&mut stream, &model, (100, 8), &one, false, a_bang()).await,
+        1
+    );
+    stream.take_news();
+    for (at_s, waits, began) in [
+        (110, false, 1),
+        (121, true, 0),
+        (130, false, 0),
+        (141, true, 1),
+    ] {
+        let fresh = look(at_s, waits);
+        let thoughts = thoughts_in(&mut stream, &model, (at_s, 8), &one, false, fresh).await;
+        assert_eq!(thoughts, began, "behind the bang, {at_s}");
     }
 }
 
