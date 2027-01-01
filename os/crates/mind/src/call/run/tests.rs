@@ -2753,7 +2753,10 @@ impl Model for TalksOn {
     fn ask(&self, ask: crate::model::Ask) -> tokio::sync::mpsc::Receiver<crate::model::Piece> {
         use crate::for_me::{AT_A_LONGER_PAUSE, AT_A_PAUSE};
         let asks = |question: &str| ask.messages[0]["content"] == question.trim_end();
-        let longer = asks(AT_A_LONGER_PAUSE);
+        // It says what the model had answered, so its words aren't always the same: its last line is.
+        let longer = (AT_A_LONGER_PAUSE.trim_end().lines().last())
+            .zip(ask.messages[0]["content"].as_str())
+            .is_some_and(|(ends, question)| question.ends_with(ends));
         if !longer && !asks(AT_A_PAUSE) {
             return Scripted::new(vec![Turn::says(&["lamp"])]).ask(ask);
         }
