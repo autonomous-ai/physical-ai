@@ -48,9 +48,10 @@ const COMMON: &[&str] = &[
 /// the short lines ("Hey, Lamp. Thanks, Lamp.") the closest, so a line found only by meaning came
 /// 65th to 112th of 200 (kit-minilm-share-0101, Nova, 1 Jan 2027). Memory reads past it where the
 /// words are a question ([`crate::days::Days`]'s searches) or a heard line compared with another
-/// (the correction pull, a forget's walk, the night's reads), never a kept thing's or an
-/// observation's own words, nor where a line's words are kept for a forget (its erased words, the
-/// pages) or held against the lamp's (the tidy): "lamp" anywhere else is a word as any other.
+/// (the correction pull, a forget's walk and copies, the night's reads, the tidy's heard side,
+/// where a heard line of only the call says nothing), never a kept thing's or an observation's own
+/// words, nor where a line's words are kept for a forget (its erased words, the pages): "lamp"
+/// anywhere else is a word as any other.
 pub(crate) fn past_address(value: &str) -> &str {
     pai_msgs::address::past_address(value)
 }

@@ -42,34 +42,47 @@ pub fn has_name(text: &str) -> bool {
 }
 
 /// `text` past the openings that call the lamp by its name, as a heard line begins and the question
-/// asked of memory with it, each in turn ("Hey Lamp. Hey Lamp, where ..."): any [`SOUNDS`], then a
-/// greeting of [`GREETINGS`] and the name ("Okay, hey Lamp, where ..."), the name and "ơi" ("Lamp ơi,
-/// ...", the Vietnamese call, `docs/name.md`; also written "oi", and in any Unicode form), or the name
-/// alone with a mark after it ("Lamp, ...", "Lamp: ...", "Lamp - ..."). The name ends at a space or a
-/// mark: "Lamp-post" and "Lamp's" are words. The name anywhere else is words ("where is my lamp?",
-/// "Lamp oil, where ...", and a call at the end, "..., Lamp?"), and so is a line with no such
-/// opening, or with nothing after it ("Hey Lamp."): those are given whole. For what was heard or
-/// asked only, never a kept thing's own words.
+/// asked of memory with it, each in turn ("Hey Lamp. Hey Lamp, where ..."): any [`SOUNDS`], then one
+/// or more greetings of [`GREETINGS`] and the name ("Okay, hey Lamp, where ...", "Hey, hey Lamp,
+/// ..."), the name and "ơi" ("Lamp ơi, ...", the Vietnamese call, `docs/name.md`; in any Unicode form,
+/// or written "oi" in plain letters, always after a space), or the name alone with a mark after it
+/// ("Lamp, ...", "Lamp: ...", "Lamp - ..."). The name ends at a space or a mark: "Lamp-post" and
+/// "Lamp's" are words, and so is another word after the name ("Lamp ổi" is the lamp and a guava). The
+/// name anywhere else is words ("where is my lamp?", "Lamp oil, where ...", and a call at the end,
+/// "..., Lamp?"), and so is a line with no such opening, or with nothing after it ("Hey Lamp."):
+/// those are given whole ([`address_alone`] tells the last). For what was heard or asked only, never
+/// a kept thing's own words.
 pub fn past_address(text: &str) -> &str {
     let mut rest = text;
-    loop {
-        match past_one_address(rest) {
-            past if past.len() < rest.len() => rest = past,
-            _ => return rest,
-        }
+    while let Some(past) = past_one_address(rest).filter(|past| !past.is_empty()) {
+        rest = past;
     }
+    rest
 }
 
-/// [`past_address`] for one opening.
-fn past_one_address(text: &str) -> &str {
+/// Whether `text` is nothing but calls to the lamp ("Hey Lamp.", "Hey Lamp. Lamp ơi."): a heard line
+/// that says nothing of the speaker's own.
+pub fn address_alone(text: &str) -> bool {
+    let mut rest = text;
+    while let Some(past) = past_one_address(rest) {
+        if past.is_empty() {
+            return true;
+        }
+        rest = past;
+    }
+    false
+}
+
+/// What follows the one opening call `text` begins with ("" when nothing does), or none.
+fn past_one_address(text: &str) -> Option<&str> {
     use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
-    const MARKS: [char; 12] = [
-        ',', '.', '!', '?', ':', '-', '–', '—', '，', '。', '！', '？',
+    const MARKS: [char; 14] = [
+        ',', '.', '!', '?', ':', ';', '…', '-', '–', '—', '，', '。', '！', '？',
     ];
     let letter = |c: char| c.is_alphanumeric() || is_combining_mark(c);
-    // The next word, in small letters and its marks off ("ơi" is "oi"); an apostrophe or a hyphen
+    // The next word as written and in small letters (composed, NFC); an apostrophe or a hyphen
     // between letters is in it ("Lamp's", "Lamp-post").
-    fn word(rest: &mut &str, letter: impl Fn(char) -> bool) -> String {
+    fn word<'a>(rest: &mut &'a str, letter: impl Fn(char) -> bool) -> (&'a str, String) {
         *rest = rest.trim_start_matches(|c: char| !letter(c));
         let mut end = rest.len();
         let mut chars = rest.char_indices().peekable();
@@ -83,36 +96,36 @@ fn past_one_address(text: &str) -> &str {
         }
         let (word, after) = rest.split_at(end);
         *rest = after;
-        word.nfd()
-            .filter(|c| !is_combining_mark(*c))
-            .flat_map(char::to_lowercase)
-            .collect()
+        let small = match word.is_ascii() {
+            true => word.to_ascii_lowercase(),
+            false => word.nfc().flat_map(char::to_lowercase).collect(),
+        };
+        (word, small)
     }
     let mut rest = text;
-    let mut first = word(&mut rest, letter);
+    let (_, mut first) = word(&mut rest, letter);
     while SOUNDS.contains(&first.as_str()) {
-        first = word(&mut rest, letter);
+        first = word(&mut rest, letter).1;
     }
-    let greeted = GREETINGS.contains(&first.as_str());
-    if greeted {
-        first = word(&mut rest, letter);
+    let mut greeted = false;
+    while GREETINGS.contains(&first.as_str()) {
+        (greeted, first) = (true, word(&mut rest, letter).1);
     }
     if first != "lamp" {
-        return text;
+        return None;
     }
     let mut called = greeted;
     let mut after = rest;
-    if word(&mut after, letter) == "oi" {
+    let (written, next) = word(&mut after, letter);
+    if rest.starts_with(char::is_whitespace) && (next == "ơi" || written.eq_ignore_ascii_case("oi"))
+    {
         (rest, called) = (after, true);
     }
     let tail = rest.trim_start();
     if !(called || tail.is_empty() || tail.starts_with(MARKS)) {
-        return text;
+        return None;
     }
-    match rest.trim_start_matches(|c: char| !c.is_alphanumeric()) {
-        "" => text,
-        asked => asked,
-    }
+    Some(rest.trim_start_matches(|c: char| !c.is_alphanumeric()))
 }
 
 /// With a sure sound, does the wording still need a verdict? An ordinary
@@ -153,7 +166,7 @@ pub fn needs_judge_at(text: &str, words_before_name: bool) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{needs_judge, needs_judge_at, past_address};
+    use super::{address_alone, needs_judge, needs_judge_at, past_address};
 
     #[test]
     fn what_is_asked_is_past_the_opening_that_calls_the_lamp() {
@@ -182,6 +195,11 @@ mod tests {
             ("Lamp: where are my keys?", "where are my keys?"),
             ("Lamp - where are my keys?", "where are my keys?"),
             ("Hey Lamp: where are my keys?", "where are my keys?"),
+            ("Hey, hey Lamp, where?", "where?"),
+            ("Lamp; where are my keys?", "where are my keys?"),
+            ("Lamp… where are my keys?", "where are my keys?"),
+            // After a call, "ổi" (a guava) is the question's own word: "where is the guava?".
+            ("Hey Lamp, ổi để ở đâu?", "ổi để ở đâu?"),
             // Calls and nothing else: the last is given whole, as a single one is.
             ("Hey Lamp. Hey Lamp.", "Hey Lamp."),
         ] {
@@ -196,11 +214,25 @@ mod tests {
             "Lamp's bulb is out.",
             "Hey Lamp.",
             "Where are my keys, Lamp?",
+            // Vietnamese: "ổi" is a guava, "ối" a cry of pain, "ới" a call to someone far: words
+            // after the name, not the lamp's call.
+            "Lamp ổi để ở đâu?",
+            "Lamp ối, đau quá.",
+            "Lamp ới ra đây.",
             "Hey mom, where is it?",
             "Okay, where is it?",
             "",
         ] {
             assert_eq!(past_address(line), line, "{line}");
+        }
+        for (line, alone) in [
+            ("Hey Lamp.", true),
+            ("Hey Lamp. Lamp ơi.", true),
+            ("Hey Lamp, yes.", false),
+            ("Lamp oil.", false),
+            ("", false),
+        ] {
+            assert_eq!(address_alone(line), alone, "{line}");
         }
     }
 

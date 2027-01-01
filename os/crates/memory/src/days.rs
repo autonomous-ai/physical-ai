@@ -1847,8 +1847,10 @@ impl Days {
         // a day asked with `day_lines`: the day's lines ([`Self::find_more`],
         // RL's P2-1 on #9706).
         let words = || ask.query.into_iter().chain(also.iter().map(String::as_str));
-        // No question, or a blank one: nothing, whatever the meaning question says.
-        if ask.query.is_none_or(|query| query.trim().is_empty()) {
+        // No question: nothing. A blank one: nothing either, whatever the meaning question says,
+        // but a day asked with `day_lines`, whose lines it gives, as before.
+        let blank = ask.query.is_none_or(|query| query.trim().is_empty());
+        if ask.query.is_none() || (blank && !(wider.day_lines && ask.day.is_some())) {
             return Ok((Vec::new(), false, Vec::new()));
         }
         let no_words = words().all(|query| search::query_with(query, wider.second).is_none())
@@ -1861,6 +1863,7 @@ impl Days {
         // dropped (#9773, pre-review P3-1 on #9923). Without `also`, as
         // before.
         let fused = wider.fused
+            && !blank
             && self.recall_fused
             && pai_msgs::known::is_person_id(person.as_str())
             && (also.is_empty()
@@ -2107,14 +2110,13 @@ impl Days {
                     row.get::<_, String>(2)?,
                 ))
             })?;
+        let heard = search::past_address(heard);
         for row in rows {
             let (newer, at, said) = row?;
             if at > at_unix_ms.saturating_add(PULL_WITHIN_MS) {
                 break;
             }
-            if at > at_unix_ms
-                && search::changes_what(search::past_address(heard), search::past_address(&said))
-            {
+            if at > at_unix_ms && search::changes_what(heard, search::past_address(&said)) {
                 newest = Some(newer);
             }
         }
@@ -2226,7 +2228,8 @@ impl Days {
         // whose lines the no-word query gives below (RL's P2-1 on #9706).
         // All common words and meaning found nothing: nothing. What meaning found is ranked alone,
         // fused with no keyword hits.
-        let meant_alone = !any_expression && meant.is_some_and(|meant| !meant.is_empty());
+        let meant_alone =
+            query.is_some() && !any_expression && meant.is_some_and(|meant| !meant.is_empty());
         let searched = any_expression || meant_alone || (wider.day_lines && ask.day.is_some());
         if query.is_some() && !searched {
             return Ok((vec![], false, vec![]));

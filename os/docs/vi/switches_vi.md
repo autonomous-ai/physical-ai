@@ -615,11 +615,14 @@ trong 60 dòng đầu đã đẩy nó lên trên dòng mà chỉ tìm theo nghĩ
 Lời mở đầu gọi đèn ("Hey Lamp, ...", "Okay, hey Lamp, ...", "Hello Lamp,
 ...", "Lamp ơi, ...", "Lamp, ...", "Lamp: ...", "Lamp - ..."), mà mọi dòng
 nghe được và câu hỏi của mind đều mở đầu bằng nó, được bỏ qua theo một luật
-duy nhất, `pai_msgs::address::past_address`: chính `SOUNDS`, `GREETINGS` và
-tên đèn của phần nghe, lần lượt từng lời gọi ("Hey Lamp. Hey Lamp, where
-..."). "ơi" được nhận ở mọi dạng Unicode và cả khi viết không dấu ("oi"). Tên
-kết thúc ở một khoảng trắng hay một dấu câu ("Lamp-post", "Lamp's" là từ
-thường; trong trí nhớ là `search::past_address`). Khi còn đọc cả lời mở đầu,
+duy nhất, `pai_msgs::address::past_address`: chính `SOUNDS`, `GREETINGS` (một
+hay nhiều lần: "Hey, hey Lamp, ...") và tên đèn của phần nghe, lần lượt từng
+lời gọi ("Hey Lamp. Hey Lamp, where ..."). "ơi" đứng sau một khoảng trắng, ở
+mọi dạng Unicode (so sánh ở dạng dựng sẵn, NFC) hoặc viết "oi" bằng chữ thường
+không dấu; "ổi" (quả ổi), "ối" và "ới" là từ thường. Các dấu sau một tên đứng
+riêng là `, . ! ? : ; … -` và các gạch ngang. Tên kết thúc ở một khoảng trắng
+hay một dấu câu ("Lamp-post", "Lamp's" là từ thường; trong trí nhớ là
+`search::past_address`). Khi còn đọc cả lời mở đầu,
 "Lamp" khớp mọi dòng, mỗi kết quả theo từ bị tính hai lần như một tên, và các
 dòng ngắn có tên đèn ("Hey, Lamp. Thanks, Lamp.") thành gần nghĩa nhất; một
 dòng chỉ tìm theo nghĩa thấy đứng thứ 65 đến 112 trong 200
@@ -641,7 +644,8 @@ với dòng khác:
 - câu hỏi chỉ còn từ thông dụng sau lời mở đầu ("what do you remember about
   me?") được hỏi riêng theo nghĩa, kết quả được gộp với danh sách theo từ
   rỗng; không có tìm theo nghĩa thì không thấy gì, như trước đây. Câu hỏi
-  trống không hỏi gì, dù câu hỏi theo nghĩa là gì;
+  trống không hỏi gì, dù câu hỏi theo nghĩa là gì, trừ một ngày được hỏi với
+  `day_lines`, thì vẫn trả các dòng của ngày đó như trước;
 - tên của các dòng trong danh sách tên (`find_more_fused`);
 - dòng nghe được đem so như lời của người: kéo lời sửa (`Days::pull_scan`,
   `follows_up`), `newer_first` (`person_lines`, `Days::earlier_entries`,
@@ -649,8 +653,9 @@ với dòng khác:
   quan sát liên quan của một việc tidy (tìm kiếm liên quan của
   `Days::conversation_end_with`), phần đọc ban đêm một dòng nghe được
   (`nightly.rs`, `query_with` của nó) và phần kiểm tra lời người nói của tidy
-  (`tidy::said_by_the_person`: "Hey Lamp, yes." không nói gì của riêng người
-  đó; tên đèn không phải từ của người cũng không phải từ chỉ đèn nói, cả trong
+  (`tidy::said_by_the_person`: "Hey Lamp, yes." và một dòng chỉ có lời gọi,
+  "Hey Lamp." (`pai_msgs::address::address_alone`), không nói gì của riêng
+  người đó; tên đèn không phải từ của người cũng không phải từ chỉ đèn nói, cả trong
   sở thích ban đêm);
 - các dòng mà một lần quên chạm tới, khi so với từ của điều bị quên: đường đi
   của nó (`days::heard_body`: `selective_rows` của lần quên có chọn lọc và

@@ -1648,10 +1648,12 @@ The opening that calls the lamp ("Hey Lamp, ...", "Okay, hey Lamp, ...",
 "Hello Lamp, ...", "Lamp ơi, ...", "Lamp, ...", "Lamp: ...", "Lamp - ..."),
 which every heard line and the question the mind asks with it begin with, is
 read past by one rule, `pai_msgs::address::past_address`: the hearing's own
-`SOUNDS` and `GREETINGS` and the name, each call in turn ("Hey Lamp. Hey
-Lamp, where ..."). "ơi" is read in any Unicode form and also without its
-marks ("oi"). The name ends at a space or a mark ("Lamp-post" and "Lamp's"
-are words; `search::past_address` in memory). Read with it, "Lamp" found
+`SOUNDS` and `GREETINGS` (one or more: "Hey, hey Lamp, ...") and the name,
+each call in turn ("Hey Lamp. Hey Lamp, where ..."). "ơi" comes after a
+space, in any Unicode form (compared composed, NFC) or written "oi" in plain
+letters; "ổi" (a guava), "ối" and "ới" are words. The marks after a lone
+name are `, . ! ? : ; … -` and the dashes. The name ends at a space or a mark
+("Lamp-post" and "Lamp's" are words; `search::past_address` in memory). Read with it, "Lamp" found
 every line, counted each word hit twice as a name, and made the short lines
 saying it ("Hey, Lamp. Thanks, Lamp.") the closest in meaning, and a line
 found only by meaning came 65th to 112th of 200 (kit-minilm-share-0101 on
@@ -1673,7 +1675,8 @@ compared with another:
 - a question of only common words past it ("what do you remember about
   me?") is asked of meaning alone, its finds fused with no keyword hits;
   with no meaning search it finds nothing, as such a question did before. A
-  blank question asks nothing, whatever the meaning question says;
+  blank question asks nothing, whatever the meaning question says, but a day
+  asked with `day_lines`, whose lines it gives as before;
 - the lines' names in the names list (`find_more_fused`);
 - heard lines compared as a person's words: the correction pull
   (`Days::pull_scan`, `follows_up`), `newer_first` (`person_lines`,
@@ -1681,8 +1684,9 @@ compared with another:
   (`Days::changed_by`, `changes_what`), a tidy job's related observations
   (`Days::conversation_end_with`'s relevant search), the night's reads of a
   heard line (`nightly.rs`, its `query_with`) and the tidy's
-  said-by-the-person check (`tidy::said_by_the_person`: "Hey Lamp, yes."
-  says nothing of the person's own; the lamp's name is neither the person's
+  said-by-the-person check (`tidy::said_by_the_person`: "Hey Lamp, yes." and
+  a line of only the call, "Hey Lamp." (`pai_msgs::address::address_alone`),
+  say nothing of the person's own; the lamp's name is neither the person's
   word nor one only the lamp said, also in the night's preferences);
 - the rows a forget reaches, as they are checked against the fact's words:
   its walk (`days::heard_body`: a selective forget's `selective_rows` and a

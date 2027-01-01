@@ -2439,6 +2439,47 @@ mod tests {
         fs::remove_dir_all(dir).unwrap();
     }
 
+    /// A blank question with `day_lines` and a day gives that day's lines, as before, and asks
+    /// nothing by meaning.
+    #[test]
+    fn a_blank_question_on_a_day_gives_its_lines() {
+        let (mut store, dir) = open("blank-day-lines");
+        store.enable_recall_fused();
+        let tea = store.remember(&olivia(), NOW, "my tea is jasmine").unwrap();
+        store
+            .append(
+                &olivia(),
+                NOW + 1,
+                "Hey Lamp, the car is blue.",
+                "Okay.",
+                &[],
+            )
+            .unwrap();
+        let finds = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        store
+            .enable_semantic(Box::new(Counted(finds.clone(), tea)))
+            .unwrap();
+        let wider = crate::days::Wider {
+            fused: true,
+            second: true,
+            day_lines: true,
+            meaning_query: Some("which drink do I like?"),
+            ..Default::default()
+        };
+        let ask = crate::store::Ask {
+            query: Some("  "),
+            day: crate::store::Day::parse("2026-10-13"),
+            limit: 6,
+            max_bytes: 2400,
+        };
+        let found = store.search_wider(&olivia(), &ask, false, wider).unwrap();
+        let heard: Vec<&str> = found.iter().map(|record| record.heard.as_str()).collect();
+        assert!(heard.contains(&"Hey Lamp, the car is blue."), "{heard:?}");
+        assert_eq!(finds.load(std::sync::atomic::Ordering::SeqCst), 0);
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
     /// A recall without the room reads its question past the call, as one with it does.
     #[test]
     fn a_recall_of_their_own_lines_reads_past_the_call() {
