@@ -1,0 +1,25 @@
+Asked of our Qwen, not of the lamp's own judge: a hint, no verdict (the PM, 1 Jan)
+| ends its talk | a real stop or wait | lost of today's | the same, somebody noticed | lost of today's | its own voice | to somebody else |  |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| today | 28 of 40 | 0 | 39 of 40 | 0 | 1 of 32 | 0 of 40 | – |
+| measure | 31 of 40 | 5 | 39 of 40 | 0 | 1 of 32 | 0 of 40 | MISSED |
+| measure, and a low one is no no | 31 of 40 | 5 | 39 of 40 | 0 | 0 of 32 | 1 of 40 | MISSED |
+| ears | 35 of 40 | 0 | 39 of 40 | 0 | 3 of 32 | 1 of 40 | MISSED |
+| both | 25 of 40 | 8 | 39 of 40 | 0 | 0 of 32 | 1 of 40 | MISSED |
+| its verdict | 39 of 40 | 0 | 39 of 40 | 0 | 2 of 32 | 1 of 40 | MISSED |
+| its verdict, else ears | 37 of 40 | 1 | 39 of 40 | 0 | 5 of 32 | 1 of 40 | MISSED |
+| one question | 39 of 40 | 0 | 39 of 40 | 0 | 3 of 32 | 1 of 40 | MISSED |
+
+lost, measure: Jupiter has more than okay stop, stop. (45, 51) · Stop please. in India long ago (99, 67) · the engine burns can you stop for now the pistons (48, 75) · Once there was a girl that's enough for tonight. (50, 75) · the snowman wished enough now, the baby's asleep (60, 91)
+
+lost, measure, and a low one is no no: Once there was a girl that's enough for tonight. (50, 75) · the snowman wished enough now, the baby's asleep (60, 91) · Quiet, lamp, I can't think. with a broom (57, 49) · Weight, weight a second. (46, 75) · Step talking, please. word the king said (32, 2)
+
+lost, both: Shut up. (55, 96) · Jupiter has more than okay stop, stop. (45, 51) · Stop please. in India long ago (99, 67) · Once there was a girl that's enough for tonight. (50, 75) · the goblin counted his stop it, lamp, again and (92, 99) · the snowman wished enough now, the baby's asleep (60, 91) · Quiet, lamp, I can't think. with a broom (57, 49) · Step talking, please. word the king said (32, 2)
+
+lost, its verdict, else ears: the engine burns can you stop for now the pistons (48, 75)
+
+what they wanted: 0.37 s in the middle, nine in ten 1.21 s, the longest 7.0 s.
+
+whose voice: 0.35 s in the middle, nine in ten 0.87 s, the longest 23.9 s.
+
+Used: 777 calls, 226580 tokens in, 3471 out.
