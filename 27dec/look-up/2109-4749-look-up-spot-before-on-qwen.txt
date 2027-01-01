@@ -1,0 +1,191 @@
+179 calls · cups that no spot was asked about: left-2, left-10, left-12, middle-2, middle-10, right-2, right-10, right-11 · cups in a whole look within 10 s: left-2, left-3, left-10, left-11, middle-2, middle-3, middle-10, middle-11, right-2, right-3, right-10, right-11
+spot · none · film · 81 s · YES · spot: new, a headset microphone on the person's face; somebody, a person with glasses and a headset microphone is looking slightly up and to the side.
+spot · none · film · 121 s · no · spot: nothing
+spot · none · film · 130 s · no · spot: somebody, wearing a headset, has turned their head to look directly at the camera.
+spot · none · film · 159 s · no · spot: nothing
+spot · none · film · 164 s · no · spot: nothing
+spot · none · film · 170 s · YES · spot: "new, headset, on the woman's face; somebody, the woman is wearing a headset"
+spot · none · film · 178 s · no · spot: somebody, has moved their hand up to their eye
+spot · none · film · 183 s · no · spot: nothing
+spot · none · film · 191 s · no · spot: nothing
+spot · none · film · 196 s · no · spot: somebody, a person wearing glasses and a headset has turned their head to the left.
+spot · none · film · 204 s · no · spot: nothing
+spot · none · film · 257 s · no · spot: nothing
+spot · none · film · 262 s · no · spot: nothing
+spot · none · film · 275 s · no · spot: nothing
+spot · none · film · 280 s · no · spot: somebody, a person with glasses has lifted their head to look straight ahead
+spot · none · film · 285 s · no · spot: nothing
+spot · none · film · 290 s · no · spot: nothing
+spot · none · film · 301 s · no · spot: somebody, a person with glasses is looking up
+spot · none · film · 307 s · no · spot: somebody, has a bracelet on their wrist;
+spot · none · film · 312 s · no · spot: somebody, wearing a bracelet on their wrist, resting their chin on their hand.
+spot · none · film · 319 s · no · spot: nothing
+spot · none · film · 401 s · no · spot: somebody, a person with glasses is looking up
+spot · none · film · 408 s · no · spot: nothing
+spot · none · film · 413 s · no · spot: nothing
+spot · none · film · 418 s · no · spot: somebody, has turned to face forward and is looking straight ahead.
+spot · none · film · 430 s · no · spot: somebody, a person with glasses is looking up
+spot · none · film · 436 s · no · spot: somebody, a person with glasses has moved away, revealing the back of their head.
+spot · none · film · 484 s · no · spot: somebody, tilted their head to the side and smiled.
+spot · none · film · 489 s · no · spot: nothing
+spot · none · film · 507 s · no · spot: somebody, a person with glasses is adjusting their glasses with their hand;
+spot · none · film · 512 s · no · spot: somebody, a person with glasses and a headset is resting their chin on their hand
+spot · none · film · 517 s · no · spot: somebody, a person with glasses and a headset is now resting their chin on their hand.
+spot · none · film · 522 s · no · spot: somebody, a person wearing glasses and a headset has their hand raised to their chin;
+spot · none · film · 598 s · no · spot: somebody, a person with glasses looking up has moved down so only their hair is visible
+spot · none · film · 653 s · YES · spot: "new, a headset with a microphone on the woman's head; somebody, a woman wearing a headset is looking to the side."
+spot · none · film · 686 s · no · spot: nothing
+spot · none · film · 692 s · no · spot: nothing
+spot · none · film · 702 s · no · spot: somebody, holding a comb to their hair on the right.
+spot · none · film · 707 s · no · spot: nothing
+spot · none · film · 716 s · no · spot: nothing
+spot · none · film · 722 s · YES · spot: new, headset microphone near the mouth; somebody, a woman with glasses is now wearing a headset microphone near her mouth.
+spot · none · film · 732 s · no · spot: somebody, a person with glasses is looking directly at the camera.
+spot · none · film · 771 s · no · spot: nothing
+spot · none · film · 792 s · no · spot: nothing
+spot · none · film · 809 s · no · spot: nothing
+spot · none · film · 814 s · no · spot: somebody, wearing a headset, looking slightly to the right.
+spot · none · film · 821 s · no · spot: nothing
+spot · none · film · 826 s · no · spot: somebody, a woman with glasses and a headset is looking slightly more to her right and her mouth is slightly more open than before
+spot · none · film · 836 s · no · spot: somebody, a woman with glasses and a headset has moved her head slightly to the left
+spot · none · film · 846 s · no · spot: nothing
+spot · none · film · 871 s · no · spot: nothing
+spot · none · film · 876 s · no · spot: nothing
+spot · none · film · 881 s · no · spot: nothing
+spot · none · film · 912 s · no · spot: somebody, a person with glasses on the right is now looking down
+spot · none · film · 917 s · no · spot: somebody, wearing a headset, looking down;
+spot · none · film · 939 s · no · spot: nothing
+spot · none · film · 944 s · YES · spot: new, headset on the person; somebody, the person is looking up.
+spot · none · film · 1054 s · no · spot: nothing
+spot · none · film · 1059 s · no · spot: somebody, a person with glasses and a headset has turned to face forward
+spot · none · film · 1064 s · no · spot: somebody, a person with glasses is looking down
+spot · none · film · 1069 s · no · spot: somebody, a woman with glasses and a headset has turned to face the camera directly.
+spot · none · film · 1079 s · no · spot: somebody, has taken off the headset and is looking down
+spot · none · film · 1085 s · no · spot: nothing
+spot · none · film · 1091 s · no · spot: nothing
+spot · none · film · 1096 s · no · spot: somebody, a hand is resting on their cheek
+spot · none · film · 1124 s · no · spot: somebody, a person wearing a headset has turned their head to look forward; somebody, a hand is touching their chin.
+spot · none · film · 1132 s · no · spot: somebody, a person with glasses is looking up.
+spot · none · film · 1140 s · no · spot: somebody, a woman with glasses and a headset, has lifted her hand from her chin and is now looking forward.
+spot · none · film · 1148 s · no · spot: somebody, has lowered their hand from their chin
+spot · none · film · 1218 s · no · spot: somebody, a person with glasses and a headset is looking to the side in the first image but is looking down in the second.
+spot · none · film · 1224 s · no · spot: somebody, a person with glasses and a headset has lowered their head to look down.
+spot · none · film · 1250 s · no · spot: nothing
+spot · none · film · 1256 s · no · spot: somebody, wearing glasses and a headset, looking slightly to the side.
+spot · none · film · 1261 s · no · spot: nothing
+spot · none · film · 1266 s · no · spot: somebody, a person with glasses and a headset has turned their head to look directly forward; somebody, a person with glasses and a headset has turned their head to look directly forward.
+spot · none · film · 1271 s · no · spot: somebody, a woman with glasses and a headset is looking straight ahead
+spot · none · film · 1276 s · no · spot: nothing
+spot · none · film · 1288 s · no · spot: nothing
+spot · none · film · 1343 s · no · spot: somebody, a woman with a headset has turned her head to look straight ahead and closed her mouth.
+spot · none · film · 1377 s · no · spot: nothing
+spot · none · film · 1383 s · no · spot: nothing
+spot · none · film · 1464 s · no · spot: nothing
+spot · none · film · 1470 s · no · spot: nothing
+spot · none · film · 1475 s · no · spot: nothing
+spot · none · film · 1480 s · no · spot: nothing
+spot · none · film · 1485 s · no · spot: somebody, the headset microphone is flipped up away from her mouth; somebody, she is looking down.
+spot · none · film · 1492 s · no · spot: somebody, a person wearing glasses is smiling
+spot · none · film · 1514 s · no · spot: nothing
+spot · none · film · 1522 s · no · spot: nothing
+spot · none · film · 1553 s · YES · spot: new, headset on the person's head; somebody, the person is wearing the headset.
+spot · none · film · 1568 s · no · spot: somebody, resting her chin on her hand
+spot · none · film · 1573 s · no · spot: somebody, a hand holding a small black object is raised to the person's face
+spot · none · film · 1594 s · YES · spot: "new, headset microphone, on the woman's face"; somebody, woman with glasses holding a phone to her ear, now wearing a headset with a microphone near her mouth.
+spot · none · film · 1612 s · no · spot: nothing
+spot · none · film · 1617 s · no · spot: somebody, a person on the right has lowered their hand that was holding a phone up.
+spot · none · film · 1624 s · no · spot: somebody, a person with glasses is holding a phone up near their face.
+spot · none · film · 1632 s · no · spot: nothing
+spot · none · film · 1637 s · no · spot: somebody, a person with glasses and a headset has moved their hand to their chin.
+spot · none · film · 1673 s · no · spot: somebody, resting her chin on her hand in the first picture, has moved her hand to touch her mouth in the second picture.
+spot · none · film · 1687 s · no · spot: somebody, a person with glasses holding a pen near their face, has moved into view on the right.
+spot · none · film · 1702 s · no · spot: somebody, a person with glasses, looking up
+spot · none · film · 1709 s · no · spot: somebody, a person in black has turned their head to the left, showing the back of their head.
+spot · none · film · 1725 s · no · spot: nothing
+spot · none · film · 1730 s · no · spot: nothing
+spot · none · film · 1800 s · no · spot: nothing
+spot · none · film · 1813 s · no · spot: somebody, a woman with a headset turns her head to the right.
+spot · none · film · 1822 s · no · spot: somebody, a person with glasses and a headset is looking down; somebody, the same person is looking to the side.
+spot · none · film · 1827 s · no · spot: somebody, turned her head to the side
+spot · none · film · 1832 s · no · spot: somebody, a woman with glasses and a headset is now looking down to the left.
+spot · none · film · 1837 s · YES · spot: "new, a purple object at the bottom right"
+spot · none · film · 1843 s · no · spot: nothing
+spot · none · film · 1905 s · no · spot: nothing
+spot · none · film · 1959 s · no · spot: nothing
+spot · none · film · 1968 s · no · spot: somebody, a woman with glasses and a headset turns her head to the left.
+spot · none · film · 1973 s · YES · spot: somebody, a person with glasses and a headset has moved away; new, a purple chair back is visible at the bottom.
+spot · none · film · 1979 s · no · spot: nothing
+spot · none · film · 1984 s · no · spot: nothing
+spot · none · film · 1989 s · no · spot: nothing
+spot · none · film · 1997 s · no · spot: nothing
+spot · none · film · 2014 s · no · spot: nothing
+spot · none · film · 2019 s · no · nothing
+spot · none · film · 2094 s · no · spot: nothing
+spot · none · film · 2099 s · no · spot: nothing
+spot · none · film · 2112 s · no · spot: somebody, a woman with glasses and a headset, has lifted her head and is looking forward.
+spot · none · film · 2117 s · no · spot: nothing
+spot · none · film · 2124 s · no · spot: somebody, a person with glasses and a headset has turned their head to the right.
+spot · none · film · 2130 s · no · spot: somebody, a person with glasses and a headset is looking down and to the side, possibly reading or working.
+spot · none · film · 2139 s · no · spot: nothing
+spot · none · film · 2165 s · no · spot: somebody, the person has tilted their head slightly to the side and their eyes are looking down.
+spot · none · film · 2184 s · no · spot: nothing
+spot · none · film · 2190 s · no · spot: somebody, a person with glasses and a headset is looking slightly to the side.
+spot · none · film · 2195 s · no · spot: somebody, a girl with glasses has turned her head to the side.
+spot · none · film · 2211 s · no · spot: somebody, a person with a headset is now looking down, whereas before they were looking forward.
+spot · none · film · 2216 s · no · spot: nothing
+spot · none · film · 2221 s · no · spot: nothing
+spot · none · film · 2226 s · YES · spot: new, glasses on the person's face; somebody, a person wearing glasses and a headset is looking forward.
+spot · none · film · 2231 s · no · spot: somebody, a person with glasses and a headset has moved their head to the left, showing less of their face.
+spot · none · film · 2236 s · no · spot: nothing
+spot · none · film · 2243 s · no · spot: nothing
+spot · none · film · 2249 s · no · spot: nothing
+spot · none · film · 2254 s · no · spot: somebody, resting her chin on her hand
+spot · none · film · 2278 s · no · spot: nothing
+spot · cup · left-1 · 183 s · no · spot: nothing
+spot · cup · left-1 · 188 s · YES · spot: "new, a yellow mug, on the desk;"
+spot · cup · left-3 · 522 s · YES · spot: "new, a blue mug on the desk; somebody, resting her chin on her hand"
+spot · cup · left-3 · 527 s · YES · spot: "new, a blue mug, in front of the person;"
+spot · cup · left-4 · 691 s · YES · spot: "new, a yellow mug with a handle, in the foreground on the left;"
+spot · cup · left-4 · 696 s · YES · spot: "new, a yellow mug, on the desk;"
+spot · cup · left-5 · 863 s · YES · spot: "new, a white mug with dark liquid inside, on the desk in front of the person;"
+spot · cup · left-6 · 1033 s · YES · spot: "new, a blue mug with a handle and dark liquid inside, in the foreground on the left;"
+spot · cup · left-7 · 1203 s · YES · spot: "new, yellow mug on the desk; somebody, wearing a black shirt and glasses with a headset"
+spot · cup · left-8 · 1373 s · YES · spot: "new, a white mug filled with dark liquid, on the desk in front of the person;"
+spot · cup · left-9 · 1543 s · YES · spot: "new, blue mug with handle on the desk; somebody, person with glasses and headset looking at the mug"
+spot · cup · left-9 · 1548 s · YES · spot: "changed, cup, it is blue and filled with dark liquid now"; somebody, a person with a headset is looking at the cup.
+spot · cup · left-11 · 1883 s · YES · spot: "new, a white mug filled with coffee, on the desk in front of the person;"
+spot · cup · middle-1 · 183 s · YES · spot: "new, a white mug with a handle and dark liquid inside, held in front of the person"
+spot · cup · middle-3 · 522 s · YES · spot: "new, yellow mug on the desk"
+spot · cup · middle-3 · 527 s · YES · spot: "new, yellow mug in front of the person;"
+spot · cup · middle-4 · 693 s · YES · spot: "new, white mug with handle in front of the person;"
+spot · cup · middle-5 · 863 s · YES · spot: "new, blue mug, in front of the person"; somebody, the person is holding the mug up to their face.
+spot · cup · middle-6 · 1033 s · YES · spot: "new, a yellow mug, in front of the person;"
+spot · cup · middle-7 · 1203 s · YES · spot: "new, a white mug with a handle and dark liquid inside, held in front of the person's chest;"
+spot · cup · middle-8 · 1373 s · YES · spot: "new, a blue mug, in front of the person;"
+spot · cup · middle-9 · 1543 s · YES · spot: "new, yellow mug in front of the person"
+spot · cup · middle-11 · 1883 s · YES · spot: "new, a blue mug in front of the person;"
+spot · cup · middle-12 · 2053 s · YES · spot: "new, a yellow mug in front of the person; somebody, the person is holding the mug"
+spot · cup · right-1 · 180 s · YES · spot: "new, a blue mug in front of the person;"
+spot · cup · right-1 · 185 s · YES · spot: "new, a blue mug with a handle, in front of the person; somebody, the person is holding the mug"
+spot · cup · right-3 · 522 s · YES · spot: "new, a white mug near the person's mouth"
+spot · cup · right-4 · 691 s · YES · spot: "new, a blue mug with a handle and dark liquid inside, in front of the person"
+spot · cup · right-4 · 696 s · YES · spot: "new, blue mug, in front of the person"
+spot · cup · right-5 · 863 s · YES · spot: "new, a yellow mug, on the desk;"
+spot · cup · right-6 · 1033 s · YES · spot: "new, a white mug with dark liquid inside, in front of the person"
+spot · cup · right-7 · 1201 s · YES · spot: "new, a blue mug, in front of the person;"
+spot · cup · right-7 · 1206 s · YES · spot: "new, blue mug with handle, in front of the person;"
+spot · cup · right-8 · 1373 s · YES · spot: "new, a yellow mug, in the middle of the desk;"
+spot · cup · right-9 · 1543 s · YES · spot: "new, white mug with coffee, on the desk; somebody, person with headset, looking forward"
+spot · cup · right-9 · 1548 s · YES · spot: "new, white mug with dark liquid in it, on the desk; somebody, a person with glasses and a headset is now looking forward"
+spot · cup · right-12 · 2053 s · YES · spot: "new, a white mug filled with dark liquid, on the desk in front of the person;"
+
+| | | bar |
+|---|---:|---:|
+| cups named within 10 s, of 28 asked about | 28 | 24.9 |
+| a thing named without one, of 142 moments | 10 | 8.4 |
+| couldn't be read, of 179 | 0 | |
+| cups left, of 12 | 9 | |
+| cups middle, of 12 | 10 | |
+| cups right, of 12 | 9 | |
+
+**MISSED: 10 of 142 dreamt** · dreamt at second 81, 170, 653, 722, 944, 1553, 1594, 1837, 1973, 2226 of the stretch (add 1190 for the film's)
