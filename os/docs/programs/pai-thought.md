@@ -16,7 +16,7 @@ The stream: one conversation with a model that goes on all day. A step begins on
 
 - It does not write the lamp's words. It says "greet him"; `pai-mind` writes the line.
 - It does not reach a motor, a light or a skill, or decide who goes first. That is `pai-act`.
-- It does not have the last word on whether a line was for the lamp. That is `pai-mind`'s judge, which takes the stream's yes.
+- It does not have the last word on whether a line was for the lamp. That is `pai-mind`'s judge alone.
 - It does not work out who is there or hold the camera. That is `pai-world` and `pai-eyes`. What the lamp remembers past today is `pai-memory`'s.
 
 <!-- facts: made by os/tools/program-pages/pages.py, not by hand -->
