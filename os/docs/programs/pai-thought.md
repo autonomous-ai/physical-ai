@@ -44,6 +44,7 @@ The stream: one conversation with a model that goes on all day. A step begins on
 | `skills/changed` | kept | `pai-skills` |
 | `tasks/progress` | kept | `pai-tasks` |
 | `tasks/sign_in` | kept | `pai-tasks` |
+| `world/doing` | kept | `pai-world` |
 | `world/events` | event | `pai-world` |
 | `world/state` | kept | `pai-world` |
 
