@@ -14,7 +14,7 @@ import base64, csv, glob, json, os, re, sys, tempfile  # noqa: E401
 KINDS = ("came", "left", "new", "gone", "moved", "changed", "unseen")
 AGAINST = {"came": "left", "left": "came", "new": "gone", "gone": "new"}
 STEP = "You think all day in short steps"
-FIRST, AGAIN = "this picture is what you see now. Write down", "the one you last wrote down, and the one you see now"
+FIRST, AGAIN = "this picture is what you see now. Write down", "pictures from your own eyes"
 WITHIN = (5, 10.4)
 UNIT = {"s": 1, "min": 60, "h": 3600}
 
@@ -53,6 +53,8 @@ def looks(rows, film_s, begun_us):
             continue
         at = (row["scene_us"] - begun_us) / 1e6 - film_s
         ago = [float(n) * UNIT[unit] for n, unit in re.findall(r"taken (\d+(?:\.\d+)?) (s|min|h) ago", page)]
+        # Several in one question have their seconds from the older one on.
+        ago = ago or [float(n) for n in re.findall(r"and (\d+) s, the one you see now", page)]
         found.append({"at": at, "older": at - max(ago) if AGAIN in page and ago else None, "again": AGAIN in page})
     return found
 

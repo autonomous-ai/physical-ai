@@ -37,10 +37,13 @@ HOLD_S = 20                  # the first picture stands so long, so that whateve
 FILM_S = HOLD_S              # so the film's own second 0 is this one of the scene. Its first picture is there before the slide opens: the virtual camera's colour bars are never seen
 BEHIND_S = 45                # how long the last picture stands: what the film's end brings is said by then
 EVERY_MS, WIDE, HIGH = 200, 320, 240
+EACH_SAME = "0 to 9999 s: same"  # a line for each of several pictures, whichever seconds they have: an answer without one is none
+TOGETHER_S = 30              # how long pictures wait for each other at the most
 SOONER_S = 0.9               # two plays of a film of 139 s asked their 21 looks within 0.8 s of each other
 # How each question of the thinking's begins (`deploy/robots/lamp/thought`): its first look at a place, one beside an older picture, one at whoever is there.
 FIRST = "this picture is what you see now. Write down"
-AGAIN = "the one you last wrote down, and the one you see now"
+AGAIN = "pictures from your own eyes"  # two or several: an answer in the form for two is read for several as well
+SEVERAL = "pictures of the same place, in the order they were taken"  # in the question with several alone
 THEM = "What would a friend at this desk notice at once of somebody who is there"
 STEP = "You think all day in short steps"
 FITS = "these are your skills, each with what it is for"
@@ -112,10 +115,20 @@ def script(answers):
     others = [{"first": first, **due(one), **({"again": True} if one.get("again") else {"whole": True}), "first_ms": took(one), "every_ms": 1, "say": one["text"]}
               for by, first in (("them", THEM), ("thought", STEP), ("skill", FITS)) for one in sorted((one for one in answers if one["by"] == by), key=lambda one: one["at"])]
     # Those for a second look at a find ("The older one was taken") come newest first: one that was never wanted answers for no later find.
-    news.sort(key=lambda turn: (0, -turn["from_s"]) if "when" in turn else (1, 0))
+    # Several pictures in one question may show more than one of them: then it says both, or all three. Newest first, so that one told with others before answers for no later find.
+    plain = [turn for turn in news if "when" not in turn]
+    parts = lambda text, label: [part for part in (re.search(rf"^{label}: (.*)$", text, re.M) or ["", ""])[1].split("; ") if part not in ("", "no")]  # noqa: E731
+    for many in (2, 3, 4):
+        for group in (plain[n:n + many] for n in range(len(plain) - many + 1)):
+            if group[-1]["from_s"] - group[0]["from_s"] <= TOGETHER_S and group[-1]["from_s"] > group[0]["from_s"]:
+                text = lambda label: "; ".join(part for turn in group for part in parts(turn["say"], label)) or "no"  # noqa: E731
+                news.append({**group[-1], "when": SEVERAL, "say": f"changed: yes\nthing: {text('thing')}\nwho: {text('who')}\ndoing: no\nseen: {text('seen')}"})
+    news.sort(key=lambda turn: (0, -turn["from_s"], -len(turn["say"])) if "when" in turn else (1, -turn["from_s"], 0))
     others.sort(key=lambda turn: "when" not in turn)
+    for turn in news:
+        turn["say"] += f"\n{EACH_SAME}"
     return news + firsts + others + [
-        {"first": AGAIN, "again": True, "first_ms": 500, "every_ms": 1, "say": NOTHING_NEW},
+        {"first": AGAIN, "again": True, "first_ms": 500, "every_ms": 1, "say": f"{NOTHING_NEW}\n{EACH_SAME}"},
         {"first": FIRST, "again": True, "first_ms": 500, "every_ms": 1, "say": "seen: a room"},
         {"first": THEM, "again": True, "first_ms": 300, "every_ms": 1, "say": "them: no"},
         {"first": FITS, "again": True, "first_ms": 300, "say": "none"},
@@ -185,7 +198,7 @@ def scene(folder):
     words, left_out = ([], 0) if by_faces else people(film["moments"])
     if film.get("somebody") and not words and not by_faces:
         # Somebody is in the picture all along, seen from behind or in part: the bodies would tell of them on a lamp.
-        words = [(2, "arrive")]
+        words = [(2, "arrive" if film["somebody"] is True else f"arrive {film['somebody']}")]
     events = [(0, "camera film " + os.path.join(folder, "pictures")), (0, "camera open"), *words, (round(FILM_S + film["long_s"] + BEHIND_S, 1), "end")]
     # `says`: [second of the film, words], somebody talks there, and not to the lamp.
     events = sorted([*events, *((round(FILM_S + at, 1), "say " + words) for at, words in film.get("says") or []),
