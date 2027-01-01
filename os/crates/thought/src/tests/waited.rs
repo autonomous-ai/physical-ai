@@ -694,6 +694,41 @@ async fn who_looks_on_behind_a_newcomers_look_is_answered() {
     );
 }
 
+/// Amid a talk each look at the lamp begins a thought while something was said that none has been told, whichever of the two comes first; where nothing was said since, and behind a beep taken for
+/// words, the same look is counted.
+#[tokio::test]
+async fn a_look_begins_one_while_something_said_is_untold() {
+    let (model, mut stream) = waits("the air; again in 600").await;
+    let said = |at_s: u64, to| Fresh {
+        said_to: vec![(format!("line-{}", at_s * 1_000_000), to)],
+        ..judged(at_s * 1_000_000, "see you at the meeting")
+    };
+    let busy = desk(json!({"room": "busy", "people": [{"track": "v-1", "visit": {"id": "v-1"}}]}));
+    let look = |at_s: u64| a_face_of(at_s, "looks at you", true, &["v-1"]);
+    let person = pai_msgs::SaidTo::Person;
+    for (at_s, what, fresh, began, talk) in [
+        (20, "the first look", look(20), 1, false),
+        (30, "a line", said(30, person), 0, true),
+        (40, "a look behind it", look(40), 1, false),
+        (50, "nothing said since", look(50), 0, false),
+        (60, "a line behind that look", said(60, person), 1, false),
+        (70, "nothing said since", look(70), 0, false),
+        (80, "a beep", said(80, pai_msgs::SaidTo::Nobody), 0, false),
+        (90, "a look behind a beep", look(90), 0, false),
+    ] {
+        let thoughts = thoughts_in(&mut stream, &model, (at_s, 5), &busy, false, fresh).await;
+        assert_eq!(thoughts, began, "{at_s}, {what}: {:?}", stream.take_news());
+        assert_eq!(stream.has_talk_to_tell(), talk, "{at_s}, {what}");
+    }
+    assert!(
+        model
+            .asked()
+            .iter()
+            .any(|ask| ask.words.contains("see you at the meeting")
+                && ask.words.contains("looked at you once more"))
+    );
+}
+
 /// Who waits once more is told of with what it chose then; of somebody else who waits it is no word.
 #[tokio::test]
 async fn who_waits_again_is_told_with_what_it_chose_then() {
