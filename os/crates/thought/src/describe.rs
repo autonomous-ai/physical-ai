@@ -423,7 +423,7 @@ fn each_in_its_form(text: &str, begins: &[&str]) -> String {
     let each = each.map(|one| of_a_second(one).map_or(one, |(.., rest)| rest));
     // What goes on behind a ";" of its own stays with the part before it.
     let mut all: Vec<String> = Vec::new();
-    for one in each.filter(|one| !one.is_empty()) {
+    for one in each.filter(|one| says_something(one)) {
         match in_its_form(one, begins) {
             form if !form.is_empty() => all.push(form),
             _ => {
@@ -4243,7 +4243,7 @@ mod tests {
         );
         assert_eq!(
             told(
-                "95 s: same\n100 s: nobody\nthing: 100 s: gone, the red cup; 105 s: moved, a pen; to the left\nwho: 100 s: left, somebody in grey\nseen: An empty desk."
+                "95 s: same\n100 s: nobody\nthing: 100 s: gone, the red cup; 105 s: moved, a pen; to the left; no\nwho: 100 s: left, somebody in grey\nseen: An empty desk."
             ),
             (
                 Some(true),
