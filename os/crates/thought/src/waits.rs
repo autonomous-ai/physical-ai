@@ -79,7 +79,8 @@ impl On {
         };
         let (heard, light) = (&world["heard"], &world["self"]["light"]);
         match self {
-            Self::Eats => vec![more["drank_times"].clone(), more["ate_times"].clone()],
+            // The world leaves a count of none out. Without it here the first sip of a stay, which was waited for, came to nobody.
+            Self::Eats => vec![last(&more["drank_times"]), last(&more["ate_times"])],
             Self::Stretch => vec![last(&more["yawned_us"]), last(&more["stretched_us"])],
             Self::Air => vec![known(&world["air"]["feel"]), known(&world["air"]["dust"])],
             Self::Light => vec![
@@ -772,6 +773,20 @@ mod tests {
         let ate = |n: u32| desk(json!({"drank_times": n, "ate_times": 0}));
         only_the_last_comes("food or drink", &[ate(2), no(), ate(2), ate(0), ate(1)]);
         only_the_last_comes("food or drink", &[no(), ate(0), no(), ate(1)]);
+        // As the world sends it: a count of none is left out, and it tells nothing at all before the eyes have seen anybody.
+        let (sip, both) = (
+            json!({"drank_times": 1}),
+            json!({"drank_times": 1, "ate_times": 1}),
+        );
+        only_the_last_comes(
+            "food or drink",
+            &[no(), desk(json!({})), no(), desk(sip.clone())],
+        );
+        only_the_last_comes(
+            "food or drink",
+            &[desk(sip.clone()), no(), desk(json!({})), desk(sip.clone())],
+        );
+        only_the_last_comes("food or drink", &[desk(sip), desk(both)]);
         let at = |at: Option<u64>| desk(json!({"yawned_us": at}));
         let (none, first, later) = (at(None), at(Some(5)), at(Some(9)));
         let seen = [first.clone(), no(), none.clone(), first.clone(), later];
