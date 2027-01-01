@@ -58,6 +58,8 @@ rcgen = { version = "0.14", default-features = false, features = ["ring", "crypt
 pai-skills = { path = "../skills" }
 
 [dev-dependencies]
+# The world's own word, for a fact taken from it (src/watch.rs).
+pai-world = { path = "../world" }
 # The camera's test frames (`camera_topic::synthetic`), pure Rust, as the voice
 # and pai-eyes pin it.
 jpeg-encoder = "=0.7.1"

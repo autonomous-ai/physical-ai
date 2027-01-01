@@ -2644,13 +2644,13 @@ fn people_here(bus: &Bus) -> Option<BTreeSet<String>> {
         return None;
     }
     let view = message.parse::<WorldView>().ok()?;
-    // An unseen speaker or hand can still be beside the faces in view.
+    // An unseen speaker or hand, or one whom only a look saw, can still be beside the faces in view.
     // With no faces, only a positive sighting of an empty room counts.
     if view.people.len() < usize::from(view.state.people_in_view)
         || view
             .here
             .as_ref()
-            .is_some_and(|here| here.heard_us.is_some() || here.felt_us.is_some())
+            .is_some_and(|here| here.heard_us.or(here.felt_us).or(here.looked_us).is_some())
         || (view.people.is_empty() && view.here.is_none_or(|here| !here.seen_empty))
     {
         return None;
@@ -7541,7 +7541,7 @@ mod tests {
         assert!(people_here(&bus).is_none());
         say(None, now, json!(null), true);
         assert!(people_here(&bus).is_none());
-        for sign in ["heard_us", "felt_us"] {
+        for sign in ["heard_us", "felt_us", "looked_us"] {
             say(
                 Some(one),
                 now,

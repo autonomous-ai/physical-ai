@@ -189,16 +189,16 @@ fn with_its_port_taken_it_still_judges_a_stop() {
     let mut running = judge(&bus, &root, &["--listen", &port]);
     // Up whole: this one starts after the door is tried.
     let up_by = Instant::now() + Duration::from_secs(10);
-    let answers = || {
-        let readers = bus.subscribers(CallVerdict::TOPIC).unwrap();
+    let is_up = || {
+        let readers = bus.subscribers(pai_msgs::ActProgress::TOPIC).unwrap();
         readers
             .iter()
-            .any(|one| one.socket.starts_with("mind_answers."))
+            .any(|one| one.socket.starts_with("mind_due."))
     };
-    while !answers() {
+    while !is_up() {
         let ended = running.0.try_wait().unwrap();
         assert!(ended.is_none(), "pai-mind ended: {ended:?}");
-        assert!(Instant::now() < up_by, "it never read the verdicts");
+        assert!(Instant::now() < up_by, "it never came up");
         sleep(Duration::from_millis(10));
     }
     voice

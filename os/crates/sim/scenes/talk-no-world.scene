@@ -1,0 +1,14 @@
+# `pai-world` is gone in the middle of a talk, for half a minute (#13331, the one truth): the lamp still answers, stands still for whoever talks
+# over it and goes on, and "stop" holds. The same question is asked before it goes, while it is gone, and once it is back.
+# `talk-with-world` is the same with nothing gone, to hold the times against. Run it with `run-scene.py talk-no-world`: the lamp's own
+# `pai-speak` says it (`--lamp-speaks`), at real time.
+0:05 arrive
+0:08 sit
+0:15 say Hey Lamp, what time is it?
+0:24 say Hey Lamp, tell me a long story.
+0:34 restart pai-world 34
+0:40 speak 0:42 Did you call the bank?
+0:52 say Hey Lamp, stop.
+1:00 say Hey Lamp, what time is it?
+1:16 say Hey Lamp, what time is it?
+1:28 end

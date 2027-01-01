@@ -44,6 +44,7 @@
 //!   `photo`. Nothing is kept on disk: the scene is one run of the eyes.
 //! - `pass UNTIL`: the time from now until then goes by at once, with nothing played in it: an hour or a night with nobody
 //!   there, in a scene at real time. The scene's clock jumps, so what was said before it is that old after it.
+//! - `part NAME failed`, `part NAME works`: a part of the lamp stops working, or works again (`diagnostics`), as `robot/health` has it from then on.
 //! - `sit`: they sit down; the sitting is counted from here (`sitting_s`).
 //! - `say TEXT`: they say `TEXT`, heard whole on `voice/heard`. One beginning
 //!   with "Hey Lamp" or "Lamp" also sets off `name/heard`, as the name does.
@@ -142,11 +143,12 @@ use pai_ipc::speak;
 use pai_msgs::known::KnownAnswer;
 use pai_msgs::{
     ActAskReply, ActProgress, ActRequest, ActStatus, Activity, AirState, BodyLimits, CallKind,
-    DeskWork, Doing, DoingNow, DoingsSeen, EyesNear, Face, Faces, FacesAged, GateMuteBy,
-    GateMuteRequest, HeadPet, HumanDoing, HumanDoingMore, HumanDoingNow, JointLimits, JointState,
-    LipsRead, MusicStyle, MutedBy, NameHeard, OwnVoiceEvidence, RoomActivity, RoomPresence,
-    SoundClasses, SoundScores, SoundWindow, Speaking, SpeakingFrom, SpeakingState, Speech, StoodUp,
-    StopHeard, SuddenSound, TouchEvent, TouchState, UpdateRound, UpdateStatus, Voice, VoiceState,
+    DeskWork, Diagnostic, Doing, DoingNow, DoingsSeen, EyesNear, Face, Faces, FacesAged,
+    GateMuteBy, GateMuteRequest, HeadPet, HumanDoing, HumanDoingMore, HumanDoingNow, JointLimits,
+    JointState, Level, LipsRead, MusicStyle, MutedBy, NameHeard, OwnVoiceEvidence, RoomActivity,
+    RoomPresence, SoundClasses, SoundScores, SoundWindow, Speaking, SpeakingFrom, SpeakingState,
+    Speech, StoodUp, StopHeard, SuddenSound, TouchEvent, TouchState, UpdateRound, UpdateStatus,
+    Voice, VoiceState,
 };
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -155,6 +157,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+
+/// Who says what a scene has of a part of the lamp ([`Act::Part`]), so that no program's own word is taken for it.
+pub const PARTS_BY: &str = "sim_part";
 
 /// How often the eyes look, as the stand-in in `people.rs` says it.
 pub const LOOK_EVERY: Duration = Duration::from_millis(200);
@@ -427,6 +432,8 @@ pub enum Act {
     Knock,
     /// What the air sensor reads from now on, in the words of the scene ([`stimuli::air_of`]).
     Air(String),
+    /// A part of the lamp, by its name, and whether it works.
+    Part(String, bool),
     /// A hand laid on the lamp's head for a moment.
     Touch,
     /// The camera's permission: open (true) or shut.
@@ -472,6 +479,8 @@ pub enum Act {
     /// One of the lamp's programs killed and started again, as after a fault of its own.
     /// A program killed, and started again after so many seconds.
     Restart(String, u8),
+    /// The program stands still for so many seconds and is there all the while, as one that hangs.
+    Hang(String, u8),
     /// A reminder due at that scene time, of that text.
     Remind(Duration, String),
     End,
@@ -624,6 +633,15 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
                 Some(_) => Act::Air(reading.to_owned()),
                 None => return Err(bad("air takes key=value words, as pm2_5=8 co2_ppm=700")),
             },
+            ("part", rest) => match rest.split_once(' ') {
+                Some((name, "failed")) if !name.is_empty() => Act::Part(name.to_owned(), false),
+                Some((name, "works")) if !name.is_empty() => Act::Part(name.to_owned(), true),
+                _ => {
+                    return Err(bad(
+                        "part takes a part's name and failed or works, as camera failed",
+                    ));
+                }
+            },
             ("touch", "") => Act::Touch,
             ("camera", "open") => Act::Camera(true),
             ("camera", "shut") => Act::Camera(false),
@@ -713,6 +731,19 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
                     }
                 }
             }
+            ("hang", rest) => match rest
+                .split_once(' ')
+                .map(|(name, stands)| (name, stands.parse()))
+            {
+                Some((program, Ok(stands @ 1..))) if a_program(program) => {
+                    Act::Hang(program.to_owned(), stands)
+                }
+                _ => {
+                    return Err(bad(
+                        "hang takes one of the lamp's programs and the seconds it stands still, as pai-world 5",
+                    ));
+                }
+            },
             ("lamp", "stands") => Act::LampStands(true),
             ("lamp", "folds") => Act::LampStands(false),
             ("stand", "") => Act::Stand,
@@ -720,7 +751,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("end", "") => Act::End,
             _ => {
                 return Err(bad(
-                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, another looks away, another looks back, another talks UNTIL, another new, blur, blur over, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, pause WORDS, sound UNTIL, laugh UNTIL, phone UNTIL, music UNTIL, knock, touch, pat UNTIL, does drink, does eat, does yawn, does stretch, does celebrate, camera open, camera shut, camera thing, camera film FOLDER, look away, look back, face new, face other, known ID, known nobody, another known ID, another known nobody, photo NAME, print KEY, pass UNTIL, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, press, restart PROGRAM, restart PROGRAM SECONDS, remind AT TEXT and end",
+                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, another looks away, another looks back, another talks UNTIL, another new, blur, blur over, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, pause WORDS, sound UNTIL, laugh UNTIL, phone UNTIL, music UNTIL, knock, touch, pat UNTIL, does drink, does eat, does yawn, does stretch, does celebrate, camera open, camera shut, camera thing, camera film FOLDER, look away, look back, face new, face other, known ID, known nobody, another known ID, another known nobody, photo NAME, print KEY, pass UNTIL, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, press, restart PROGRAM, restart PROGRAM SECONDS, hang PROGRAM SECONDS, remind AT TEXT and end",
                 ));
             }
         };
@@ -743,7 +774,7 @@ fn a_program(word: &str) -> bool {
 }
 
 /// The file in the lamp's folder `dir` that has `program` killed and started again by the shell it
-/// runs under (`main.rs` `watched`), which takes the file away. In it: how many seconds it is gone.
+/// runs under (`main.rs` `watched`), which takes the file away. In it: how many seconds it is gone, or `hang` and how many it stands still.
 pub fn again_path(dir: &Path, program: &str) -> PathBuf {
     dir.join(format!("again-{program}"))
 }
@@ -1806,6 +1837,15 @@ fn play_paced(
             "air",
         ))?);
     }
+    let mut parts = None;
+    if (events.iter()).any(|event| matches!(event.act, Act::Part(..))) {
+        let declared = Diagnostic::declaration();
+        parts = Some(stamped(bus.publisher_declared(
+            Diagnostic::TOPIC,
+            &declared,
+            PARTS_BY,
+        ))?);
+    }
     let pats = |event: &Event| matches!(event.act, Act::Pat(_));
     if events.iter().any(pats) {
         out.pet = Some(stamped(bus.publisher_declared(
@@ -2092,6 +2132,17 @@ fn play_paced(
                         camera.film = Some(Film::from(folder, now_us)?);
                     }
                 }
+                Act::Part(name, works) => {
+                    if let Some(parts) = &mut parts {
+                        let said = Diagnostic {
+                            level: if *works { Level::Ok } else { Level::Error },
+                            name: name.clone(),
+                            message: if *works { "" } else { "it has failed" }.to_owned(),
+                            values: Vec::new(),
+                        };
+                        parts.publish_json(now_us, &said)?;
+                    }
+                }
                 Act::Air(reading) => {
                     air = stimuli::air_of(reading).map(|reading| (reading, now_us));
                 }
@@ -2149,6 +2200,12 @@ fn play_paced(
                     fs::write(
                         again_path(clock.path.parent().unwrap_or(Path::new(".")), program),
                         gone.to_string(),
+                    )?;
+                }
+                Act::Hang(program, stands) => {
+                    fs::write(
+                        again_path(clock.path.parent().unwrap_or(Path::new(".")), program),
+                        format!("hang {stands}"),
                     )?;
                 }
                 Act::Mute(on) => {
@@ -2938,17 +2995,24 @@ mod tests {
             "restart pai-",
             "restart pai-../x",
             "restart pai-mind soon",
+            "hang pai-world",
+            "hang pai-world 0",
+            "hang bash 5",
             "press hard",
         ] {
             assert!(parse(&format!("0 {bad}\n1 end\n")).is_err(), "{bad}");
         }
         let dir = folder("again");
         let events =
-            parse("0 arrive\n1 restart pai-mind 5\n1 restart pai-gate\n2 press\n3 end\n").unwrap();
+            parse("0 arrive\n1 restart pai-mind 5\n1 restart pai-gate\n1 hang pai-world 9\n2 press\n3 end\n").unwrap();
         let clock = Clock::create(&clock_path(&dir), 1_000_000, 1_766_000_000_000).unwrap();
         let bus = clock.bus(&dir.join("bus")).unwrap();
         play(&events, &clock, &bus, |_| true).unwrap();
-        for (program, gone) in [("pai-mind", "5"), ("pai-gate", "0")] {
+        for (program, gone) in [
+            ("pai-mind", "5"),
+            ("pai-gate", "0"),
+            ("pai-world", "hang 9"),
+        ] {
             assert_eq!(fs::read_to_string(again_path(&dir, program)).unwrap(), gone);
         }
         assert_eq!(clock.pressed_us(), Some(3_000_000));

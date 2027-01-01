@@ -39,6 +39,7 @@
 //! (contract 0.114): what the line was, for good. A line a paired computer
 //! opened has that one alone.
 mod asked;
+mod hears;
 pub mod run;
 mod saying;
 pub(crate) use asked::{address, from_the_call, opening, within};
@@ -533,8 +534,6 @@ pub struct Call {
     words_ended_us: Option<u64>,
     /// The lamp speaks now (`voice/state`).
     speaking: bool,
-    /// The ask whose line plays now, unseen on `voice/state` ([`Call::unshown`]).
-    unshown: Option<String>,
     /// When the lamp was last seen speaking.
     speaking_seen_us: Option<u64>,
     /// When the speech going on began.
@@ -571,6 +570,8 @@ pub struct Call {
     no_talk: bool,
     /// It is known that a talk with the lamp is open ([`Pause::is_let_go`]).
     in_a_talk: bool,
+    /// Why the last pause over what the lamp says or does was told as no stop, for the journal ([`Self::no_stop_at_a_pause`]).
+    no_stop: Option<String>,
 }
 
 impl Call {
@@ -998,10 +999,12 @@ impl Call {
     /// eleven stops were told as said to others, so the voice spoke on (Reviewer 1 on #13080, 29 Dec). If they go on, the whole
     /// line has the last word.
     fn stops_at_a_pause(&mut self, heard: &HearingLine, now_us: u64) {
+        self.no_stop = None;
+        let spoken = is_spoken(heard) && !heard.since_name;
         let kind = (heard.words.as_deref())
-            .filter(|_| is_spoken(heard) && !heard.since_name)
+            .filter(|_| spoken)
             .and_then(asked::stop_or_pause);
-        let Some((kind, until_us)) = kind.zip(heard.until_us) else {
+        let Some(until_us) = heard.until_us else {
             return;
         };
         let Some(index) = self.lines.iter().position(|line| line.id == heard.line) else {
@@ -1009,15 +1012,42 @@ impl Call {
         };
         let line = &self.lines[index];
         let pause = (line.pause.as_ref()).filter(|pause| pause.until_us == until_us);
-        let Some(up_to_us) = pause.map(|pause| pause.listened_us) else {
-            return;
-        };
         let told = line.stops()
-            && matches!(line.asked, Some(asked) if asked == kind || asked == CallKind::Stop);
-        if line.heard || told || !(line.over_words || line.over_a_move) || self.speaks_anew(index) {
-            return;
-        }
-        self.known_in(index, up_to_us, Answer::Asks(kind), now_us);
+            && matches!((line.asked, kind), (Some(asked), Some(kind)) if asked == kind || asked == CallKind::Stop);
+        let over = line.over_words || line.over_a_move;
+        let anew = self.speaks_anew(index);
+        let why = match (kind, pause) {
+            _ if !over => "nothing to stop",
+            _ if line.heard => "the line is over",
+            _ if told || (kind.is_none() && line.stops()) => return,
+            (None, _) if !spoken => "not spoken, or read since the name",
+            (None, _) => "not a stop or a wait alone",
+            (_, None) => "no pause at that point",
+            _ if anew => "the lamp speaks anew",
+            (Some(kind), Some(pause)) => {
+                let up_to_us = pause.listened_us;
+                self.known_in(index, up_to_us, Answer::Asks(kind), now_us);
+                return;
+            }
+        };
+        // How many words and which flags, never which words: a stop missed at a pause told nothing of why (k3#2, k3#6, 31 Dec).
+        let words = heard.words.as_deref().unwrap_or_default();
+        self.no_stop = over.then(|| {
+            format!(
+                "line {} paused with {} words, no stop: {why} (over its words {}, over a move {}, speaks anew {anew}, since the name {})",
+                heard.line,
+                words.split_whitespace().count(),
+                line.over_words,
+                line.over_a_move,
+                heard.since_name
+            )
+        });
+    }
+
+    /// Why the pause just read, over what the lamp says or does, was no stop: once, for the journal. None where it was one, or
+    /// there was nothing to stop.
+    pub fn no_stop_at_a_pause(&mut self) -> Option<String> {
+        self.no_stop.take()
     }
 
     /// Whether the lamp has begun to say something since the line at `index` began, and no stop was heard in that line before.
@@ -2520,8 +2550,6 @@ impl Call {
         let spoke = self.speaking;
         self.speaking = state == Voice::Speaking;
         if self.speaking && !spoke {
-            // It says one thing at a time: a line it said before this is over.
-            self.unshown = None;
             self.speech_began_us = Some(at_us);
         }
         if self.speaking {
@@ -2531,52 +2559,18 @@ impl Call {
         }
     }
 
-    /// A line that is no reply begins at `at_us` (`voice/line`), said for `ask`: a hello, a remark, a
-    /// skill's words. `voice/state` shows it as speech only once it sounds, and an older voice never does;
-    /// its outcome tells where it ended ([`Self::said`]). A line with no ask has
-    /// no end told, so nothing is kept of it but that the one before is over.
-    pub fn unshown(&mut self, ask: Option<&str>, at_us: u64) {
-        self.unshown_ended(at_us);
-        if let Some(ask) = ask {
-            self.unshown = Some(ask.to_owned());
-            self.speech_began_us = Some(at_us);
-        }
-    }
-
-    /// The voice's act for `ask` ended at `at_us` (`act/progress`), however it went. Of a reply this
-    /// comes seconds after a cut, and `voice/state` has told its end: it says nothing here.
-    pub fn said(&mut self, ask: &str, at_us: u64) {
-        if self.unshown.as_deref() == Some(ask) {
-            self.unshown_ended(at_us);
-        }
-    }
-
-    /// The voice began anew at `at_us`: what it was saying is over, and no outcome will tell.
-    pub fn new_voice(&mut self, at_us: u64) {
-        self.unshown_ended(at_us);
-    }
-
     /// The voice hasn't said what it does for as long as that holds ([`pai_msgs::VoiceState::LASTS`]): it is gone, or
-    /// hangs. What it was saying was over when it was heard of last, and no outcome will tell.
+    /// hangs. What it was saying was over when it was heard of last.
     pub fn voice_gone(&mut self) {
-        let last_us = self.speaking_seen_us.max(self.speech_began_us);
-        if let Some(at_us) = last_us.filter(|_| self.speaking || self.unshown.is_some()) {
-            self.unshown_ended(at_us);
-            self.words_ended_us = Some(at_us);
+        if self.speaking {
+            self.words_ended_us = self.speaking_seen_us;
         }
         self.speaking = false;
     }
 
-    fn unshown_ended(&mut self, at_us: u64) {
-        if self.unshown.take().is_some() {
-            self.words_ended_us = Some(at_us);
-            self.speaking_seen_us = Some(at_us);
-        }
-    }
-
-    /// Whether the lamp speaks now, by `voice/state` or a line that isn't shown there.
+    /// Whether the lamp speaks now, by `voice/state`: a hello and a remark show there as an answer does.
     fn speaks(&self) -> bool {
-        self.speaking || self.unshown.is_some()
+        self.speaking
     }
 
     /// Whether the lamp was speaking at `at_us`: now, or in its last words.
