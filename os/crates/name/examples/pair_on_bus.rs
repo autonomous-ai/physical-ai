@@ -2,9 +2,9 @@
 //! `pair_on_bus BUS_ROOT FILE...` says WAV files (16 kHz, one channel, 16 bits) on mic2/audio and
 //! mic2/over_voice as `pai-sound` does, 20 ms at a time and no faster, a second of quiet between
 //! them. The lamp is said to speak from halfway through the files on, and the board to have
-//! `TRIAL_C` degrees (50; "none" says nothing of it).
+//! `TRIAL_C` degrees (50; "none" says nothing of it). What `name/heard` says meanwhile is printed.
 use pai_bus::{Bus, monotonic_us};
-use pai_msgs::{Audio, BoardState, Voice, VoiceState};
+use pai_msgs::{Audio, BoardState, NameHeard, Voice, VoiceState};
 use std::time::{Duration, Instant};
 
 fn main() -> std::io::Result<()> {
@@ -22,6 +22,7 @@ fn main() -> std::io::Result<()> {
     let mut board =
         bus.publisher_declared(BoardState::TOPIC, &BoardState::declaration(), "health")?;
     let warm = std::env::var("TRIAL_C").unwrap_or("50".into());
+    let mut names = bus.subscribe_typed(NameHeard::TOPIC, "trial", NameHeard::TYPE)?;
     let (began, mut sequence) = (Instant::now(), 0);
     for (at, file) in files.iter().enumerate() {
         let says = if at * 2 >= files.len() {
@@ -59,6 +60,9 @@ fn main() -> std::io::Result<()> {
             std::thread::sleep(due.saturating_sub(began.elapsed()));
             for topic in &mut sounds {
                 topic.publish_bytes(monotonic_us(), Audio::ENCODING, &audio.block(block)?)?;
+            }
+            while let Some(name) = names.recv(Duration::ZERO)? {
+                println!("  name/heard {}", String::from_utf8_lossy(&name.payload));
             }
         }
     }

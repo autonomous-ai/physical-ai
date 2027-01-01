@@ -4,6 +4,7 @@ name/beside.rs AGAIN	plumbing	how long after its end the pair is started again, 
 name/beside.rs AT_MOST	plumbing	the longest wait before the pair is started again, so that one that keeps ending costs nothing
 name/beside.rs COOL_C	safety	the board this cool again: the pair hears again
 name/beside.rs HOT_C	safety	the board this warm: the pair rests and the ear hears alone (the lamp stops for heat well above it)
+name/beside.rs HOT_READINGS	safety	this many hot readings in a row begin a rest: a call warms the sensor beside it for one
 name/beside.rs LONGEST	plumbing	the longest header or payload read from the pipe; a block of 20 ms has 640 bytes
 name/beside.rs LOOKS_AT_LEAST	plumbing	with no sound, how often the ear looks whether the pair still runs
 name/beside.rs MINUTE	plumbing	how often the pair writes its counts into the journal
@@ -25,3 +26,6 @@ name/pair.rs START	plumbing	the models' own recipe: steps from a word's opening 
 name/pair.rs STAY	plumbing	the models' own recipe: steps a word stays open after the small model last heard it
 name/pair.rs STEP	plumbing	the small model's input, 80 ms of sound
 name/pinned.rs FILES	plumbing	the pair's three files, by name, size and SHA-256
+name/told.rs JUDGED_YET	plumbing	the most a name still being judged is told with: under every bar that anything on the lamp acts by
+name/told.rs SAYS	plumbing	how often the pair says that it hears
+name/told.rs SILENT	plumbing	three of these missed, as the topics of the bus last three beats: the pair is taken for gone and today's ear hears again
