@@ -2,6 +2,7 @@
 """A sound like "stop" over the lamp's own voice, in no line: was it that voice? How is what the stop's ear found in the sound told, so that it helps?
 
     URL=… KEY=… MODEL=… python3 -B the_sound_too.py
+    … python3 -B the_sound_too.py --again      today and "its verdict" alone, what must not end its talk, three times each
     python3 -B the_sound_too.py --test          no model
 
 On 1 January the lamp took a real "Stop" for its own voice and talked on for 58 s (`smooth-14`, #13392): its voice lay loudest over that one, so no line
@@ -24,7 +25,11 @@ the model makes of the words, not how often a lamp is right. The real ones are a
 **Bars, set before any run.** A real stop or wait ends its talk in 31 of 40 and more, and at most one that ends it today is lost; with somebody noticed at most one of
 40 is lost; its own voice and a word to somebody else end it no oftener than today. Of two that hold, the one with more real ones, then the shorter.
 **One question** is the PM's other form (8271704822), out of the same answers: where both looks together are over 0.5 nobody asks whose voice it was.
-Some 850 calls of one word, seven minutes. Two late in a row, or a refusal, end it."""
+Some 850 calls of one word, seven minutes. Two late in a row, or a refusal, end it.
+
+**The last run, `--again`** (print 4735: "its verdict" ended 39 of 40 real ones and lost none; its own voice ended it 2 times where today's ended it 1, and today's
+own way had moved by one between two runs). So its own voice and the words to somebody else are asked three times each. Bar: over the three runs "its verdict" ends its
+talk no oftener than today, in each of the two kinds. Whichever it is, no fourth run. At most 650 calls, fewer as a word that isn't a stop is asked no further."""
 import json
 import math
 import pathlib
@@ -156,7 +161,36 @@ def tell(rows, took):
     return held
 
 
+def again(ask=first.ask, runs=3):
+    """Today's way beside "its verdict", over what must not end its talk."""
+    ways, sums = (TODAY, "its verdict"), {}
+    print("| ends its talk | " + " | ".join(f"{way}, run {n + 1}" for way in ways for n in range(runs)) + " | today, all | its verdict, all |\n|---|" + "---:|" * (2 * runs + 2))
+    for kind, moments, looks in KINDS[1:]:
+        per = {way: [0] * runs for way in ways}
+        for n in range(runs):
+            for at, (saying, heard) in enumerate(moments):
+                look, remark = look_for(at, looks), differs.remark(saying, heard)
+                if not remark:
+                    continue
+                try:
+                    want = ask((first.MIND / "stop_word.md").read_text(), f'They said: "{remark}"\nWhat did they want of the lamp?')
+                    said = {way: ask(*asked(saying, heard, look, way, False)) for way in ways} if want in ("stop", "wait") else {}
+                except urllib.error.HTTPError as error:
+                    return print(f"**Ended: refused ({error.code}).**")
+                except (OSError, ValueError, KeyError) as error:
+                    return print(f"**No count: one had no answer ({type(error).__name__}), and both sums have to be whole.**")
+                for way, word in said.items():
+                    per[way][n] += word != "yes"
+        sums[kind] = {way: sum(per[way]) for way in ways}
+        print(f"| {kind}, {len(moments)} | " + " | ".join(str(one) for way in ways for one in per[way]) + f" | {sums[kind][TODAY]} | {sums[kind]['its verdict']} |")
+    held = all(of["its verdict"] <= of[TODAY] for of in sums.values())
+    print(f"\n**{'HELD' if held else 'MISSED'}**, with the 39 of 40 real ones of print 4735.\nUsed: {first.USED['calls']} calls.")
+    return held
+
+
 def test():
+    assert again(lambda system, user: "stop" if "want of the lamp" in user else "yes") is True
+    assert again(lambda system, user: "stop" if "want of the lamp" in user else "no" if "takes it for a real one" in user else "yes") is False
     dealt = [look_for(at, REAL) for at in range(40)]
     low = sum(look[1] < 20 for look in dealt), sum(look[1] < 20 for look in REAL)
     print("under 20 without its voice: %d of 40 dealt out, %d of 69" % low)
@@ -186,4 +220,4 @@ def test():
 
 
 if __name__ == "__main__":
-    test() if sys.argv[1:] == ["--test"] else main()
+    {"--test": test, "--again": again}.get("".join(sys.argv[1:]), main)()
