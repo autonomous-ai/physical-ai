@@ -1422,10 +1422,12 @@ on a lamp with an arm (`/etc/pai/parts/body`) and its own `lamp.env`.
    until its 15 minutes are up.
 4. `pai-body` starts again, **but never while the arm may be in somebody's
    hands.** With a wrong zero an arm held upright can read as folded, and the
-   body would swing it from there. So before its joints let go,
-   `/run/pai-setup-change/arm-loose` keeps where the arm lies (`SHOULDER,ELBOW`),
-   and `pai-body.service` doesn't start while it is there, whoever asks: this
-   helper, the updater, or the servo port that comes back. It goes once the tool
+   body would swing it from there. So by hand `/run/pai-setup-change/arm-loose`
+   is there before the tool begins (where it can't be written, no joint is let
+   go), and `pai-body.service` doesn't start while it is, whoever asks: this
+   helper, the updater, or the servo port that comes back. Before the joints let
+   go it takes where the arm lies (`SHOULDER,ELBOW`; `0,0` until then, where no
+   arm lies). It goes once the tool
    has seen the lamp lie folded and still: by hand at a good end, and on a later
    quick run where the arm lies as it lay then or lower, whatever it reads.
    Cancelled, refused or cut short, the arm stays loose until such a calibration,

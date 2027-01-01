@@ -92,6 +92,12 @@ impl Servos {
         }
     }
 
+    /// Its body has let go of all five.
+    fn limp(mut self) -> Self {
+        self.torque = [0; 5];
+        self
+    }
+
     fn hand(&self, joint: usize) -> i32 {
         let now = self.time.get();
         let mut at = 0;
@@ -344,6 +350,36 @@ fn a_joint_a_quarter_turn_off_is_taken_back() {
     }
 }
 
+/// An arm that stands and holds itself keeps its power, and its number, whichever way is asked for: let go, it falls. Nothing
+/// is said of a loose arm. One that is limp has nothing to lose, and goes the usual way.
+#[test]
+fn a_standing_arm_that_holds_itself_keeps_its_power() {
+    let cancel = [(Duration::from_secs(30), Word::Cancel)];
+    for way in [Way::Quick, Way::ByHand] {
+        for up in [
+            [0, 900, 700, 0, 0],
+            [0, 0, 81, 0, 0],
+            [0, 900, -1_024, 0, 0],
+        ] {
+            for torque in [[1; 5], [0, 1, 0, 0, 0], [0, 0, 1, 0, 0]] {
+                let mut servos = Servos::off(up);
+                servos.torque = torque;
+                let (end, said) = runs(&mut servos, way, &cancel);
+                assert_eq!(end, End::Refused, "{way:?} {up:?}");
+                assert_eq!(servos.torque, torque, "{way:?} {up:?}: the arm falls");
+                assert_eq!(servos.written, []);
+                assert!(matches!(
+                    &said[..],
+                    [Said::Numbers { .. }, Said::Refused { why, loose: false }] if why == STANDS
+                ));
+            }
+            let mut servos = Servos::off(up).limp();
+            let (_, said) = runs(&mut servos, way, &cancel);
+            assert_ne!(why(&said), STANDS, "{way:?} {up:?}");
+        }
+    }
+}
+
 /// The two numbers a servo doesn't keep, 0 as a new one's and -2,048 as too big, are missed by one.
 #[test]
 fn a_zero_a_servo_cannot_keep_is_missed_by_one() {
@@ -374,7 +410,7 @@ fn the_quick_way_changes_nothing_else() {
         ([0, -1_024, 120, 0, 0], "a quarter turn off"),
         ([0, -1_024, 0, 0, 200], "the head does not lie"),
     ] {
-        let mut servos = Servos::off(off);
+        let mut servos = Servos::off(off).limp();
         let (end, said) = quick(&mut servos);
         assert_eq!(end, End::Refused, "{off:?}");
         assert!(why(&said).contains(says), "{off:?}: {}", why(&said));
@@ -519,7 +555,7 @@ fn by_hand_every_joint_is_set_that_reads_wrong() {
         [900, 0, 0, -1_200, 700],
         [-2_000, 1_024, 2_040, 1_900, -1_500],
     ] {
-        let mut servos = Servos::off(off);
+        let mut servos = Servos::off(off).limp();
         // The seam is no matter, and neither is an answer lost now and then.
         servos.loses = Some(37);
         let folded = rounds(&mut servos);
@@ -567,7 +603,7 @@ fn by_hand_nothing_is_set_that_reads_right() {
 /// folded as before, the base to one side. Put right, it is set all the same.
 #[test]
 fn by_hand_a_finish_too_soon_says_what_is_missing() {
-    let mut servos = Servos::off([0, 500, 0, 0, 0]);
+    let mut servos = Servos::off([0, 500, 0, 0, 0]).limp();
     let folded = rounds(&mut servos);
     let from = Duration::from_secs;
     let mut go = |at: u64, joint: usize, to: i32| {
@@ -623,7 +659,7 @@ fn by_hand_the_lower_rest_is_the_fold() {
         (300, 0, 500),
         (10, 70, 1_024),
     ] {
-        let mut servos = Servos::off([0, off + start, off + start, 0, 0]);
+        let mut servos = Servos::off([0, off + start, off + start, 0, 0]).limp();
         let folded = rounds(&mut servos);
         for joint in [1, 2] {
             servos.moves.push(Move {
@@ -665,10 +701,10 @@ fn by_hand_a_refusal_leaves_the_arm_loose() {
         said
     };
     let from = Duration::from_secs;
-    let mut servos = Servos::off([0, 500, 0, 0, 0]);
+    let mut servos = Servos::off([0, 500, 0, 0, 0]).limp();
     refused(&mut servos, &[(from(20), Word::Cancel)], CANCELLED);
 
-    let mut servos = Servos::off([0, 500, 0, 0, 0]);
+    let mut servos = Servos::off([0, 500, 0, 0, 0]).limp();
     let folded = rounds(&mut servos);
     servos.moves.push(Move {
         from: folded,
@@ -694,7 +730,7 @@ fn by_hand_a_refusal_leaves_the_arm_loose() {
     refused(&mut servos, &[], "the number of the elbow jumped");
 
     // `cancel` counts before a `finish` that waits with it.
-    let mut servos = Servos::off([0, 500, 0, 0, 0]);
+    let mut servos = Servos::off([0, 500, 0, 0, 0]).limp();
     let folded = rounds(&mut servos);
     let both = [(folded, Word::Finish), (folded, Word::Cancel)];
     refused(&mut servos, &both, CANCELLED);

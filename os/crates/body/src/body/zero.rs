@@ -7,8 +7,9 @@
 //! both its ends and folds the lamp again: the fold sets the shoulder and the elbow, the two ends that the factory stored in
 //! their servos set the base, the wrist and the head.
 //!
-//! Nothing here moves a joint. Torque is only written off, and besides it one register a servo: its zero (31), between its
-//! unlock and its lock (55). What was written is read back, and the old one put back where it doesn't read right.
+//! Nothing here moves a joint. Torque is only written off, never off an arm that stands, and besides it one register a servo:
+//! its zero (31), between its unlock and its lock (55). What was written is read back, and the old one put back where it
+//! doesn't read right.
 use super::{ARM, Bus, Standing, checksum, torque_write};
 use crate::{
     Joint,
@@ -73,6 +74,7 @@ const LOCK_REGISTER: u8 = 55;
 const POSITION_REGISTER: u8 = 56;
 
 const CANCELLED: &str = "cancelled.";
+const STANDS: &str = "the arm is standing. Restart the lamp, so that it folds, and run it again.";
 
 /// Where the folded lamp reads, by its own `lamp.env`: `--home` (pitch, roll, yaw) and `--folded-arm` (shoulder, elbow).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -341,6 +343,8 @@ impl<P: PortIo, R: Runtime> Zero<'_, P, R> {
             ));
         }
         let held = self.positions_now()?;
+        self.found = Some((held, self.zeros()?));
+        self.not_standing(held)?;
         if way == Way::ByHand {
             // Somebody may take it as soon as it gives way, before the word.
             self.loose = true;
@@ -412,6 +416,19 @@ impl<P: PortIo, R: Runtime> Zero<'_, P, R> {
             let off = apart(read[joint.index()].into(), self.folded.arm[at].into());
             (joint, off)
         })
+    }
+
+    /// An arm that stands keeps its power: let go, it falls. The body folds as it is stopped, but it can end with the arm up
+    /// and its motors holding it (`docs/body.md`, "A raised arm is never let go"). A limp one has nothing to lose.
+    fn not_standing(&mut self, held: [u16; 5]) -> Result<(), String> {
+        let torques = (self.bus.read_back(Bus::torques))
+            .map_err(|why| format!("a servo does not say whether it holds: {why}."))?;
+        let holds = ARM.iter().any(|joint| torques[joint.index()] != 0);
+        let over = self.over_fold(held);
+        if holds && over.iter().any(|(_, over)| *over > FOLDED_SLACK) {
+            return Err(STANDS.into());
+        }
+        Ok(())
     }
 
     /// Nobody holds the arm any more: it lies where it lay before, or further down than that. A quarter turn at most, as a

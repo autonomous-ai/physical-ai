@@ -8,9 +8,10 @@
 //! 3. the tool runs as the body's user, the app's `finish` and `cancel` going straight to it. That the app is gone is
 //!    neither: the arm may be in somebody's hands;
 //! 4. the body starts again, but never while the arm may be in somebody's hands: with a wrong zero an arm held upright can
-//!    read as folded, and the body would swing it from there. So where the arm lay is kept from before its joints let go
-//!    ([`LOOSE`]), and `pai-body.service` doesn't start while it is, whoever asks: this, the updater, or the servo port that
-//!    comes back. A calibration that sees the arm lie there again lets go of it, and a lamp started anew has none;
+//!    read as folded, and the body would swing it from there. So by hand [`LOOSE`] is there before the tool begins, and keeps
+//!    where the arm lay from before its joints let go. `pai-body.service` doesn't start while it is there, whoever asks:
+//!    this, the updater, or the servo port that comes back. A calibration that sees the arm lie there again lets go of it,
+//!    and a lamp started anew has none;
 //! 5. after a zero was set, the last step says whether the arm is up.
 //!
 //! The order is here, the effects behind [`Host`], so a test stops, moves and starts nothing.
@@ -21,7 +22,8 @@ mod lamp;
 mod lines;
 pub use lamp::Lamp;
 
-/// There while the arm may be in somebody's hands: `SHOULDER,ELBOW`, where it lay before. `pai-body.service` names it.
+/// There while the arm may be in somebody's hands: `SHOULDER,ELBOW`, where it lay before, and `0,0` until that is known, where
+/// no arm lies. `pai-body.service` names it.
 pub const LOOSE: &str = "/run/pai-setup-change/arm-loose";
 
 /// The arm is up once the body has run this long without asking for a hand, and has this long for it: a fold and a wake
@@ -111,7 +113,9 @@ pub fn run(way: Way, enabled: bool, host: &mut impl Host) {
     let lay = host.lay();
     let mut loose = lay.is_some();
     let begun = match host.stop_body() {
-        Ok(()) => host.begin(way, lay).map_err(|error| (NOT_BEGUN, error)),
+        Ok(()) => hold_back(way, lay, host)
+            .and_then(|()| host.begin(way, lay))
+            .map_err(|error| (NOT_BEGUN, error)),
         Err(error) => Err((NOT_STOPPED, error)),
     };
     if let Err((why, error)) = begun {
@@ -135,6 +139,7 @@ pub fn run(way: Way, enabled: bool, host: &mut impl Host) {
                 if lay.is_none() {
                     let arm = serde_json::from_value(step["arm"].clone()).unwrap_or_default();
                     if let Err(error) = host.keep_lay(Some(arm)) {
+                        // The body is held back all the same. A later quick run finds no arm that lies at 0,0.
                         eprintln!("pai-setup: arm: where it lies is not kept: {error}");
                     }
                 }
@@ -165,6 +170,15 @@ pub fn run(way: Way, enabled: bool, host: &mut impl Host) {
     back(host, loose);
     if language.is_some() {
         host.said(SAID_WITHIN);
+    }
+}
+
+/// By hand the body is held back before the tool begins: whoever takes the arm as it gives way is quicker than any word of
+/// it. Where that can't be kept, no joint is let go.
+fn hold_back(way: Way, lay: Option<[u16; 2]>, host: &mut impl Host) -> io::Result<()> {
+    match (way, lay) {
+        (Way::ByHand, None) => host.keep_lay(Some([0, 0])),
+        _ => Ok(()),
     }
 }
 
@@ -243,6 +257,8 @@ mod tests {
         updating: bool,
         stuck: bool,
         no_tool: bool,
+        /// Nothing can be kept on it.
+        full: bool,
         lines: VecDeque<&'static str>,
         code: Option<i32>,
         body: VecDeque<Body>,
@@ -285,6 +301,9 @@ mod tests {
             self.lay
         }
         fn keep_lay(&mut self, lay: Option<[u16; 2]>) -> io::Result<()> {
+            if self.full && lay.is_some() {
+                return Err(io::ErrorKind::StorageFull.into());
+            }
             if self.lay != lay {
                 self.did.push(match lay {
                     Some(lay) => format!("held back, {lay:?}"),
@@ -402,19 +421,19 @@ mod tests {
                 ..Paper::default()
             },
         );
-        // Held back before the app says that the arm is loose, and let go of before the body starts.
-        let held = "held back, [1057, 2049]";
-        assert_eq!(said[0..4], ["stop", "ByHand", held, "> loose"]);
-        assert!(said[4].starts_with("\"Min arm er løs nu."), "{said:?}");
-        assert_eq!(said[5], "> done");
-        assert_eq!(said[6], "\"Færdig med albuen. Mangler endnu: hovedet.\"");
-        assert_eq!(said[7..9], ["> done", "> all_done"]);
-        assert_eq!(said[10], "> set");
-        assert!(said[11].starts_with("\"Min arm passer igen."));
+        // Held back before the tool begins, and let go of before the body starts.
+        let held = ["held back, [0, 0]", "ByHand", "held back, [1057, 2049]"];
+        assert_eq!(said[0..5], [&["stop"], &held[..], &["> loose"]].concat());
+        assert!(said[5].starts_with("\"Min arm er løs nu."), "{said:?}");
+        assert_eq!(said[6], "> done");
+        assert_eq!(said[7], "\"Færdig med albuen. Mangler endnu: hovedet.\"");
+        assert_eq!(said[8..10], ["> done", "> all_done"]);
+        assert_eq!(said[11], "> set");
+        assert!(said[12].starts_with("\"Min arm passer igen."));
         let starts = ["(said)", "> starting", "let go", "start", "> up"];
-        assert_eq!(said[12..17], starts);
-        assert!(said[17].starts_with("\"Færdig."));
-        assert_eq!(said[18..], ["(said)"]);
+        assert_eq!(said[13..18], starts);
+        assert!(said[18].starts_with("\"Færdig."));
+        assert_eq!(said[19..], ["(said)"]);
     }
 
     /// Nothing changed, the body starts again. With the arm in somebody's hands it never does, whoever asks: where it lay is
@@ -616,6 +635,18 @@ mod tests {
         };
         let said = format!("> refused {NOT_BEGUN}");
         assert_eq!(ran(Way::Quick, no_tool), ["stop", said.as_str(), "start"]);
+        // By hand no joint is let go where the body can't be held back.
+        let full = Paper {
+            full: true,
+            ..Paper::default()
+        };
+        assert_eq!(ran(Way::ByHand, full), ["stop", said.as_str(), "start"]);
+        let no_tool = Paper {
+            no_tool: true,
+            ..Paper::default()
+        };
+        let did = ["stop", "held back, [0, 0]", &said, "let go", "start"];
+        assert_eq!(ran(Way::ByHand, no_tool), did);
         // Nor does it start a body that was held back before.
         let held = Paper {
             stuck: true,

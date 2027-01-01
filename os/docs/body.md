@@ -4181,6 +4181,14 @@ none is written to one that hasn't taken the unlock. A joint that doesn't read
 within 8 counts of what it should has its old zero written again. `lamp.env`
 and the servos' limits are never touched.
 
+**An arm that stands keeps its power.** The body folds as it is stopped, but it
+can end with the arm up and its motors holding it (`kept_holding`, [A raised arm
+is never let go](#a-raised-arm-is-never-let-go)). So before anything is let go
+the torques are read: where the shoulder or the elbow holds and either reads more
+than 80 counts over its fold, it is refused, both ways, and nothing is written.
+An arm that lies on its rest but reads that far over it, held there by the body
+because it came no lower, looks the same by its numbers, and is refused too.
+
 - **The quick way:** the arm stays folded. The head lies within 150 counts of
   its home, one arm joint reads a quarter turn under its fold (57 counts more or
   less), where no arm can lie, and the other one right: that joint is taken back
@@ -4205,12 +4213,16 @@ and the servos' limits are never touched.
   is more than 80 counts from `--folded-arm`; the base, the wrist and the head by
   the middle between their two ends, when that is more than 120, 300 and 100
   counts from the middle of the ends the factory stored in them (registers 9 and
-  11). A joint that reads right is left alone.
+  11). A joint that reads right is left alone. An arm joint propped up at the start
+  and put back exactly there is set too high by as much: the body then reads its
+  true fold as bent back too far and doesn't start, and the next calibration mends
+  it.
 
 One JSON line a step on standard output, the words `finish` and `cancel` on
 standard input, whose end is neither. It exits 0 when a zero was set, 10 when all
 read right, 2 when nothing was changed and 3 when a servo didn't keep its new
 zero. Tests, against five pretend servos and a pretend hand:
+`a_standing_arm_that_holds_itself_keeps_its_power`,
 `a_joint_a_quarter_turn_off_is_taken_back`, `the_quick_way_changes_nothing_else`,
 `by_hand_every_joint_is_set_that_reads_wrong`, `by_hand_the_lower_rest_is_the_fold`,
 `by_hand_a_finish_too_soon_says_what_is_missing`,
