@@ -652,7 +652,7 @@ that object is ignored.
 | --- | --- |
 | resting | none |
 | listening | pitch 18 up, roll 26 to one side; the side alternates between exchanges |
-| thinking | pitch 30 up, yaw 36 to the side it was tilted from, roll 12 the other way. With a wider reach this is where it ends, not where it begins: see "A glance first" |
+| thinking | pitch 30 up, yaw 36 to the side it was tilted from, no roll. With a wider reach this is where it ends, not where it begins: see "A glance first" |
 | speaking | pitch 8 up, and a nod of up to 7 either way when its voice is louder or quieter than its last second |
 
 The commanded pose follows the wanted one with no overshoot, inside the speed
@@ -666,11 +666,20 @@ aside and is back as they begin to answer; asked something hard, they
 look away for as long as it takes.
 
 - At once: the base turns 36 counts, a little over three degrees, and
-  the lift and the tilt go the same share of their way.
+  the lift goes the same share of its way. The tilt it listened with comes
+  all the way home, in one soft move.
 - For the first 0.8 s it stays there.
 - If the lamp is still thinking, the head goes the rest of the way (the
-  lift and the tilt) over the next 4 s, eased at both ends. **The base
+  lift) over the next 4 s, eased at both ends. **The base
   holds the glance:** it turns no further while the lamp thinks.
+
+**Why the tilt comes home at once** (#13131, 1 Jan 2027): it used to go over
+to the other side with the deepening, 110 to 249 counts at 32 to 52 counts a
+second at energy levels 3 to 5. A roll stiff from rest pushes over its bound
+at 20 to 120 counts a second and reads as a hand. Worked out with the pose's
+follower, it now goes 90 to 170 counts at 170 to 220 a second on average, in
+under a second and a half, as it does when the lamp answers at once. It has
+not been tried on a lamp.
 
 Within the folded reach (yaw 40) the glance is the whole look away, so a
 lamp started without `--reach` moves exactly as it did. With lamp-4ace's
@@ -4066,8 +4075,8 @@ four rows, "Without it" is what `off` leaves.
 | `--pitch-window LOW,HIGH` | the window the head's pitch goal is kept in while the head is beside the base, this lamp's own; checked at start against the head pitch servo's own limits (registers 9 and 11), and the run refused with nothing written if it is not inside them | lamp-4ace's, 1,740 to 2,030, and the servo's limits are not read | LOW at least 1,670 (the head's floor) and under HIGH, and around `--home`'s pitch |
 
 Every gesture is a share of the reach (listening lifts 40% of the way up and
-tilts 85% of the roll; thinking lifts 70%, turns 90% of the yaw and rolls 40%
-the other way; speaking sits 20% up and nods 15% of the way either
+tilts 85% of the roll; thinking lifts 70%, turns 90% of the yaw and
+doesn't roll; speaking sits 20% up and nods 15% of the way either
 side), so a wider reach makes every gesture larger. The head's pitch window,
 the load, tracking, drift, status and heat rules do not change with it.
 

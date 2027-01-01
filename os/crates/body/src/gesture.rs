@@ -64,8 +64,14 @@ const GLANCE_US: f32 = 800_000.0;
 const DEEPEN_US: f32 = 4_000_000.0;
 /// The whole look away, as a share of the turn the engine allows.
 pub const AWAY: f32 = 0.9;
-/// The pose the lamp listens in, which thinking starts from and a glance
-/// keeps: its lift, and its tilt.
+/// The pose the lamp listens in: its lift, which thinking goes on from, and
+/// its tilt, which comes home as the thinking begins.
+///
+/// The tilt used to go over to the other side with the deepening: 110 to 249
+/// counts in about 4 s at energy levels 3 to 5, 32 to 52 counts a second. At
+/// that pace a roll stiff from rest pushes so hard that it reads as a hand
+/// (#13131). Now the head straightens in one soft move at the follower's own
+/// pace, as it does when it answers at once.
 const LISTENING_PITCH: f32 = -0.4;
 const LISTENING_ROLL: f32 = 0.85;
 
@@ -265,8 +271,8 @@ impl Gestures {
             Mood::Thinking => {
                 // How far into the whole look away it is: the glance for
                 // the length of a glance, then all of it, eased at both
-                // ends. The lift and the tilt go on; the base's turn stays
-                // the glance.
+                // ends. The lift goes on; the base's turn stays the glance,
+                // and the head is level from the start.
                 let thought_us = now_us.saturating_sub(self.since_us) as f32;
                 let share = ((thought_us - GLANCE_US) / DEEPEN_US).clamp(0.0, 1.0);
                 let eased = share * share * (3.0 - 2.0 * share);
@@ -274,7 +280,7 @@ impl Gestures {
                 let deep = glance + (1.0 - glance) * eased;
                 Pose {
                     pitch: LISTENING_PITCH - 0.3 * deep,
-                    roll: (LISTENING_ROLL - 1.25 * deep) * side,
+                    roll: 0.0,
                     yaw: self.glance * side,
                 }
             }
@@ -428,7 +434,7 @@ mod tests {
         assert!(away.yaw * first.roll > 0.0 && away.pitch < first.pitch);
         // Told nothing of a glance, that is the whole look away at once.
         assert!((away.yaw.abs() - 0.9).abs() < 1e-6 && (away.pitch + 0.7).abs() < 1e-6);
-        assert!((away.roll.abs() - 0.4).abs() < 1e-6);
+        assert_eq!(away.roll, 0.0, "its tilt comes home at once");
         gestures.target(Mood::Speaking, 0, 41_000);
         gestures.target(Mood::Resting, 0, 61_000);
         let second = gestures.target(Mood::Listening, 0, 81_000);
@@ -447,12 +453,12 @@ mod tests {
         // At once, and for as long as an easy answer takes: a glance.
         let glance = at(&mut gestures, 0);
         assert!((glance.yaw.abs() - GLANCE).abs() < 1e-6, "{glance:?}");
-        // The lift and the tilt have gone a sixth of their way with it.
+        // The lift has gone a sixth of its way with it, and the tilt is home.
         assert!(
             (glance.pitch - (listening.pitch - 0.05)).abs() < 1e-6,
             "{glance:?}"
         );
-        assert!(glance.roll * listening.roll > 0.0 && glance.roll.abs() < listening.roll.abs());
+        assert!(listening.roll != 0.0 && glance.roll == 0.0, "{glance:?}");
         for ms in [100, 400, 800] {
             assert_eq!(at(&mut gestures, ms), glance, "{ms}");
         }
@@ -464,9 +470,8 @@ mod tests {
             let now = at(&mut gestures, ms);
             assert_eq!(now.yaw, glance.yaw, "{ms} {now:?}");
             assert!(now.pitch < before.pitch, "{ms} {now:?}");
-            // The tilt goes on over to the other side.
-            let side = listening.roll.signum();
-            assert!(now.roll * side < before.roll * side, "{ms} {now:?}");
+            // No slow tilt under it: a stiff roll would read as a hand.
+            assert_eq!(now.roll, 0.0, "{ms} {now:?}");
             before = now;
         }
         // After 4.8 s the head is all the way, and stays; the base is where
@@ -474,7 +479,7 @@ mod tests {
         let whole = at(&mut gestures, 4_800);
         assert_eq!(whole.yaw, glance.yaw, "{whole:?}");
         assert!((whole.pitch + 0.7).abs() < 1e-6, "{whole:?}");
-        assert!((whole.roll.abs() - 0.4).abs() < 1e-6 && whole.roll * glance.roll < 0.0);
+        assert_eq!(whole.roll, 0.0, "{whole:?}");
         assert_eq!(at(&mut gestures, 30_000), whole);
         // A glance is never more than the whole look away, which a lamp
         // told nothing of a glance makes at once.
