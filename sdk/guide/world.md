@@ -47,9 +47,10 @@ greeting. Nor does a second person who joins the first: `here` doesn't count peo
 | How many faces does it see right now? | `now()["people_in_view"]` |
 
 - **`here`** holds for a minute or more after the last sign of somebody: a face, words to the robot, a hand on it. Its
-  `since_us` stays the same for one stay, until the robot restarts. It means at the robot: somebody seen only across the room isn't here yet.
-- **`people_in_view`** counts the faces seen just now. Whoever looks down or turns away isn't counted for a moment, and is
-  still there.
+  `since_us` stays the same for one stay, until the robot restarts. It means at the robot: somebody seen only across the
+  room isn't here yet.
+- **`people_in_view`** counts the faces seen just now. It is often 0 while somebody is here: in three recorded hours no face
+  was in view for 67 to 86 % of that time. Whoever looks down or turns away isn't counted, and is still there.
 
 Counted on one lamp, in one hour of 31 December: `here["someone"]` changed 11 times, `people_in_view` 684 times.
 So greet, stop and count visits by `here`.
