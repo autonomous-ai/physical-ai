@@ -1635,11 +1635,19 @@ the turn's 60 ms bound then. Rules, storage and the probe:
 Whenever the Days memory is in use, a known person's
 own `search` that asks `"fused":true` (what the voice's recall with words
 sends) ranks three lists together by
-reciprocal-rank fusion (k = 60): its keyword hits, their meaning search's
+reciprocal-rank fusion: its keyword hits, their meaning search's
 (`PAI_MEMORY_SEMANTIC`, above) and their lines that name a capitalised word
 of the question, such as "Gull and Lantern" (#10672: in the keyword hits'
 order, then the other such lines newest first, not by how many names a line
-holds). A question that shares no word
+holds). A line scores the sum of 1/its place (from 1) in each list, so one
+list's first counts as much as two lists' seconds; with the usual
+1/(60 + place), two lists of 200 that both held a line anywhere in their
+first 60 put it above the line meaning alone found first. The lamp's name a
+question begins with ("Hey Lamp, ...", as every heard line does) is no word
+and no name of it (`search::COMMON`), and the meaning search asks the
+question past it (`search::unaddressed`): searched, "Lamp" found every line
+and put the short lines saying it first, and a line found only by meaning
+came 65th to 112th of 200 (kit-minilm-share-0101 on Nova, 1 Jan 2027). A question that shares no word
 with the line kept ("best dish yesterday cooking dinner meal" against "the
 crab salad at the Gull and Lantern was lovely") is still answered when
 meaning finds it. Each list holds only what the keyword search could give,

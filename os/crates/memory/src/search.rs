@@ -30,6 +30,11 @@ pub fn query(value: &str) -> Option<String> {
 /// exchange: "what is my drink order" found one on "my" alone (#2176). In
 /// [`text`]'s form, accents kept: "chó" (a dog) is not "cho" (for), nor
 /// "đỏ" (red) "đó" (that). No Vietnamese given name: "an" is "An".
+/// "Hey" and "Lamp" too: the lamp is called by them, so a heard line begins
+/// "Hey Lamp, ..." (hear's `address.rs`), the question asked of memory too.
+/// Searched, "Lamp" found every line and, as a name, put the ones saying it
+/// twice ("Hey, Lamp. Thanks, Lamp.") first: a line found only by meaning
+/// came 65th to 112th of 200 (kit-minilm-share-0101, Nova, 1 Jan).
 const COMMON: &[&str] = &[
     "the", "and", "or", "but", "of", "to", "in", "on", "at", "for", "with", "from", "by", "about",
     "as", "is", "are", "was", "were", "be", "been", "am", "it", "its", "my", "me", "mine", "you",
@@ -38,8 +43,32 @@ const COMMON: &[&str] = &[
     "does", "did", "have", "has", "had", "can", "could", "would", "should", "will", "any", "some",
     "not", "no", "so", "if", "there", "tell", "told", "remember", "please", "của", "là", "tôi",
     "và", "có", "không", "này", "đó", "thì", "mà", "những", "các", "một", "cho", "với", "được",
-    "gì", "nào",
+    "gì", "nào", "hey", "lamp",
 ];
+
+/// `query` past the lamp's name it begins with ("Hey Lamp, where are the
+/// passports?" is "where are the passports?"), for a meaning search: every
+/// heard line begins so too, and the name made the short ones ("Hey, Lamp.
+/// Turn it up a bit.") the closest to any short question. The whole of it
+/// when there is nothing after the name.
+pub fn unaddressed(query: &str) -> &str {
+    let mut rest = query;
+    loop {
+        let words = rest.trim_start_matches(|c: char| !c.is_alphanumeric());
+        let word = words
+            .split(|c: char| !c.is_alphanumeric())
+            .next()
+            .unwrap_or("");
+        if !(word.eq_ignore_ascii_case("hey") || word.eq_ignore_ascii_case("lamp")) {
+            break;
+        }
+        rest = &words[word.len()..];
+    }
+    match rest.trim_start_matches(|c: char| !c.is_alphanumeric()) {
+        "" => query,
+        asked => asked,
+    }
+}
 
 /// Whether this word, in [`text`]'s form, is one of [`COMMON`]. Each is
 /// put in that form once, not again for every word asked about: a forget
@@ -487,16 +516,21 @@ pub fn names_in(names: &[String], line: &str) -> usize {
         .count()
 }
 
-/// Reciprocal-rank fusion (k = 60) of ranked id lists, best first: each id
-/// scores the sum of 1/(60 + its rank) over the lists that hold it. Ties
-/// keep the order first seen, the first list's first.
+/// Reciprocal-rank fusion of ranked id lists, best first: each id scores
+/// the sum of 1/its rank (from 1) over the lists that hold it, so one
+/// list's first is worth two lists' seconds. Ties keep the order first
+/// seen, the first list's first. With the usual 1/(60 + rank), two lists
+/// of 200 that both held a line anywhere in their first 60 put it above the
+/// line one of them ranked first: a line found only by meaning, the closest
+/// of all, came 5th to 15th behind lines sharing a word of the question
+/// ("weeks" in "weekend"; kit-minilm-share-0101's month, replayed).
 pub fn fused(lists: &[&[u64]]) -> Vec<u64> {
     use std::collections::hash_map::Entry;
     let mut scored: Vec<(u64, f64)> = Vec::new();
     let mut at: std::collections::HashMap<u64, usize> = Default::default();
     for list in lists {
         for (rank, id) in list.iter().enumerate() {
-            let score = 1.0 / (60.0 + rank as f64 + 1.0);
+            let score = 1.0 / (rank as f64 + 1.0);
             match at.entry(*id) {
                 Entry::Occupied(at) => scored[*at.get()].1 += score,
                 Entry::Vacant(at) => {
@@ -866,5 +900,40 @@ mod stem_tests {
             "\"photographs\" OR \"phot\"* OR \"of\" OR \"cat\""
         );
         assert_eq!(query_stemmed("the", true), None);
+    }
+}
+
+#[cfg(test)]
+mod wake_tests {
+    use super::*;
+
+    /// A question put to the lamp begins with its name, as every line heard does: the name is
+    /// asked about by no question, as a word, a name or a meaning (kit-minilm-share-0101).
+    #[test]
+    fn the_lamp_s_name_is_no_word_nor_name_of_the_question() {
+        assert_eq!(
+            unaddressed("Hey Lamp, where are the passports?"),
+            "where are the passports?"
+        );
+        assert_eq!(unaddressed("Hey, Lamp. Where?"), "Where?");
+        assert_eq!(unaddressed("lamp what time is it"), "what time is it");
+        assert_eq!(unaddressed("where is my lamp?"), "where is my lamp?");
+        assert_eq!(unaddressed("Hey Lamp."), "Hey Lamp.");
+        assert_eq!(unaddressed("Lamplight, please"), "Lamplight, please");
+        assert_eq!(names("Hey Lamp, who is Martha?"), ["Martha"]);
+        assert_eq!(query_with("Hey Lamp, what is it?", true), None);
+        let asked = query_stemmed("Hey Lamp, who is Martha?", true).unwrap();
+        assert!(
+            asked.contains("martha") && !asked.contains("lamp") && !asked.contains("hey"),
+            "{asked}"
+        );
+    }
+
+    /// One list's first is worth two lists' seconds; two lists' thirds come after it.
+    #[test]
+    fn one_list_s_first_comes_before_two_lists_deeper_agreement() {
+        assert_eq!(fused(&[&[1, 2, 3], &[4, 5, 3]]), [1, 4, 3, 2, 5]);
+        assert_eq!(fused(&[&[1, 2], &[2, 1]]), [1, 2]);
+        assert_eq!(fused(&[&[7], &[], &[7]]), [7]);
     }
 }
