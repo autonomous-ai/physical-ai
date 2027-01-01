@@ -8,9 +8,8 @@ from pai_act.flow import Flow
 VIOLET, MAGENTA, ORANGE = (0.42, 0.0, 1.0), (1.0, 0.0, 0.5), (1.0, 0.24, 0.0)
 
 
+# Each landing strikes the ring in its own colour, full at once, and sinks slowly to a glow: never out.
 def _hits(hits, end):
-    """Each landing strikes the ring in its own colour, full at once, and sinks slowly to a glow: never out."""
-
     def paint(beat, i):
         foot = (1 - math.cos(2 * math.pi * i / 32)) / 2  # 0 at the top, 1 at the foot
         level, colour = 0.26, VIOLET
