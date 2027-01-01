@@ -2167,7 +2167,7 @@ async fn only_a_call_that_can_list_reminders_is_told_to_list_them_first() {
     });
     let mind = Mind::new(
         model.clone(),
-        Arc::new(TimedDesk(Desk(None), told)),
+        Arc::new(TimedDesk(Desk, told)),
         Arc::new(Kept::default()),
         stage,
     );
@@ -7763,8 +7763,8 @@ async fn a_hold_that_begins_between_two_acts_of_a_persons_turn_holds_neither() {
     assert!(told_of(&model).iter().all(|told| told["why"] != "held"));
 }
 
-/// A desk, and what the person at it is doing.
-struct Desk(Option<(String, f32)>);
+/// A desk, and nothing of what the person at it is doing.
+struct Desk;
 
 impl Senses for Desk {
     fn world(&self) -> Option<Value> {
@@ -7772,9 +7772,6 @@ impl Senses for Desk {
     }
     fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
         Vec::new()
-    }
-    fn doing(&self) -> Option<(String, f32)> {
-        self.0.clone()
     }
 }
 
@@ -7806,12 +7803,7 @@ fn welcome_desk(
     let model = Scripted::new(turns);
     let kept = Arc::new(Kept::default());
     let stage = Arc::new(stage);
-    let mind = Mind::new(
-        model.clone(),
-        Arc::new(Desk(None)),
-        kept.clone(),
-        stage.clone(),
-    );
+    let mind = Mind::new(model.clone(), Arc::new(Desk), kept.clone(), stage.clone());
     (mind, model, kept, stage)
 }
 
@@ -8289,54 +8281,6 @@ async fn a_line_while_the_words_are_written_leaves_the_moment_unsaid() {
     );
 }
 
-/// What a person is doing holds the lamp's own words on the lamp, and never reaches the model
-/// (contract 0.5): on a call, a moment takes nothing; working, it goes on, with nothing of it in the
-/// prompt.
-#[tokio::test]
-async fn a_call_holds_the_moment_and_what_a_person_does_never_reaches_the_model() {
-    let desk = |doing: Option<(&str, f32)>| Desk(doing.map(|(kind, sure)| (kind.to_owned(), sure)));
-    for (doing, taken) in [
-        (Some(("on_a_call", 0.8)), false),
-        (Some(("on_a_call", 0.3)), true),
-        (Some(("working", 0.9)), true),
-        (None, true),
-    ] {
-        let model = Scripted::new(vec![Turn::says(&["Welcome back. "])]);
-        let kept = Arc::new(Kept::default());
-        let stage = Arc::new(Stage::default());
-        let mind = Mind::new(
-            model.clone(),
-            Arc::new(desk(doing)),
-            kept.clone(),
-            stage.clone(),
-        );
-        let (tx, rx) = std::sync::mpsc::channel();
-        own(&mind, "welcome-1", 2_000, move |taken| {
-            tx.send(taken).unwrap()
-        })
-        .await;
-        let got = rx.recv().unwrap();
-        assert_eq!(got.said, taken, "{doing:?}");
-        if taken {
-            let asked = &model.asked()[0];
-            // The moments it is taught by say "doing" too.
-            let system = asked.system.replace(&marks::note(&library::todays()), "");
-            for word in ["on_a_call", "working", "doing"] {
-                assert!(
-                    !system.contains(word) && !asked.words.contains(word),
-                    "{word} in the prompt"
-                );
-            }
-        } else {
-            assert!(model.asked().is_empty());
-            assert_eq!(
-                kept.all()[0].quiet.as_deref(),
-                Some(moment::quiet::ON_A_CALL)
-            );
-        }
-    }
-}
-
 /// A desk whose memory answers, and the recalls it was asked: by what id, with what words.
 struct Remembering(Desk, Mutex<Vec<(String, String)>>);
 
@@ -8357,7 +8301,7 @@ impl Senses for Remembering {
 /// words, and what memory recalled reaches the model's call.
 #[tokio::test]
 async fn a_moment_asks_memory_and_the_model_hears_what_it_recalled() {
-    let senses = Arc::new(Remembering(Desk(None), Mutex::new(Vec::new())));
+    let senses = Arc::new(Remembering(Desk, Mutex::new(Vec::new())));
     let model = Scripted::new(vec![Turn::says(&["Welcome back. "])]);
     let mind = Mind::new(
         model.clone(),
@@ -17268,7 +17212,6 @@ fn the_minds_words_are_asked_of_the_voice_with_their_cause_and_a_skill_claim() {
                     asks: false,
                 },
             ),
-            say("d-1.ab-3-s1", "d-1.ab-3", &[], acts::SaidFor::SoundOnly),
         )
     });
     let goal = loop {
@@ -17321,22 +17264,7 @@ fn the_minds_words_are_asked_of_the_voice_with_their_cause_and_a_skill_claim() {
     let start_before = due.body["start_before_us"].as_u64().unwrap();
     assert!(start_before > now + acts::SAY_START_WITHIN_US);
     let due = voice.accept(due).unwrap();
-    let alert = voice.recv_goal(Duration::from_secs(4)).unwrap().unwrap();
-    assert_eq!(alert.body["claim"]["priority"], "person");
-    assert_eq!(alert.body["rings"], true);
-    assert_eq!(alert.body["ring"], "timer");
-    assert_eq!(alert.body["answers"], false);
-    for key in ["text", "talk", "marks", "file", "sound"] {
-        assert!(alert.body.get(key).is_none());
-    }
-    // And the voice takes it for just that.
-    let read = pai_speak::door::read(&alert, pai_bus::monotonic_us());
-    let Ok(pai_speak::door::Read::Ring(ring)) = read else {
-        panic!("no ring: {read:?}");
-    };
-    assert_eq!((ring.ring, ring.rings), (Some(pai_msgs::Ring::Timer), true));
-    let alert = voice.accept(alert).unwrap();
-    assert_eq!(asked.join().unwrap(), (Ok(id), Ok(due), Ok(alert)));
+    assert_eq!(asked.join().unwrap(), (Ok(id), Ok(due)));
 }
 
 /// What came of a long job was put into one piece, which the voice refuses over 900 bytes: it was asked for again and

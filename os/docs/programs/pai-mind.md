@@ -80,7 +80,6 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `voice/now` | – | `pai-speak` |
 | `voice/saying` | event | `pai-speak` |
 | `voice/state` | – | `pai-speak` |
-| `world/doing` | kept | `pai-world` |
 | `world/state` | kept | `pai-world` |
 
 ## What it writes
