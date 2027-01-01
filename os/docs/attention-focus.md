@@ -149,7 +149,9 @@ After each look of the eyes, `pai-attention` says the head's aim on
 kept, each lasting 250 ms), and `pai-body` takes it from
 `pai-attention.service` as `pai` (`pai_body::targets::GAZE`, in place of
 `pai-eyes`, which never wrote the topic). One aim a look, as the eyes' own
-aim was:
+aim was. A look is what `world/state` tells: one at nobody after another at
+nobody comes there with its next word, a second later at most, and so does its
+aim (the body lets go of a thing 1.5 s after the last aim at it):
 
 - **The focused face, when that look has it and it is near, or called the lamp
   from wherever they are:** `{"face":{"x",

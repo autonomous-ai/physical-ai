@@ -23,7 +23,6 @@ Everything the lamp remembers from one day to the next, on its own disk. No othe
 
 | Topic | Kind | Written by |
 |---|---|---|
-| `hearing/line` | event | `pai-hear`, `pai-mind` |
 | `world/state` | kept | `pai-world` |
 
 ## What it writes
@@ -31,14 +30,14 @@ Everything the lamp remembers from one day to the next, on its own disk. No othe
 | Topic | Kind | Read by |
 |---|---|---|
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
-| `memory/ahead` | kept | `pai-mind`, `pai-thought` |
+| `memory/ahead` | kept | `pai-mind`, `pai-thought`, `pai-world` |
 | `memory/forgot` | – | `pai-mind`, `pai-seen`, `pai-tasks`, `pai-thought`, `pai-world` |
 | `memory/forgot_one` | – | `pai-mind`, `pai-tasks`, `pai-thought`, `pai-world` |
-| `memory/pages` | kept | `pai-mind`, `pai-thought` |
-| `memory/people/<person>` | – | `pai-mind`, `pai-thought` |
-| `memory/rules` | – | – |
-| `memory/today` | kept | `pai-mind` |
-| `memory/week` | kept | `pai-mind`, `pai-thought` |
+| `memory/pages` | kept | `pai-mind`, `pai-thought`, `pai-world` |
+| `memory/people/<person>` | – | `pai-thought`, `pai-world` |
+| `memory/rules` | – | `pai-world` |
+| `memory/today` | kept | `pai-world` |
+| `memory/week` | kept | `pai-world` |
 
 ## Services and actions
 
@@ -93,7 +92,7 @@ pai-bus --root BUS tap memory/ahead        # once a second, state `none`; leave 
 pai-bus --root BUS pub hearing/line event '{"line":"try-1","final":false,"called":{"open":false},"start_us":1}' --type pai_msgs/HearingLine
 ```
 
-`memory/ahead` then names line `try-1`, with `known` false: the line is placed on nobody, so nothing is recalled. Its services answer only the programs they name, so `pai-bus call` from your shell is refused.
+`pai-world` has to run beside it, as memory takes the line from there. `memory/ahead` then names line `try-1`, with `known` false: the line is placed on nobody, so nothing is recalled. Its services answer only the programs they name, so `pai-bus call` from your shell is refused.
 
 The scene that exercises it best is `python3 os/tools/brain-v3-acceptance/run-scene.py thought-note`. Memory runs beside the lamp. Yesterday's page must reach the stream. Of the two notes the script asks for together, only the day's event may reach the bus and today's page. The old personal note must reach no page. `pai-learn` writes the personal lists. It needs no key: the models are scripted.
 
