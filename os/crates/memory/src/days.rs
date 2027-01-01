@@ -6073,15 +6073,20 @@ pub(crate) fn erase(tx: &Transaction<'_>) -> Result<u64> {
         .prepare("SELECT CASE WHEN e.person=?1 THEN coalesce(s.speaker,e.person) ELSE e.person END,e.at_unix_ms,e.heard,e.said||' '||e.text FROM entries e LEFT JOIN speakers s ON s.rid=e.rid WHERE e.rid IN (SELECT rid FROM doomed)")?
         .query_map([Person::EVERYONE], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
         .collect::<rusqlite::Result<_>>()?;
+    let openers = search::content_words(&OPENERS.join(" "));
     for (person, at, heard, rest) in records {
-        // Past the lamp's call: its "hey" and "lamp" took every page line with either word, that day
-        // and every later one. A line that was only the call ("Hey Lamp." / "Hi!") carries nothing a
-        // page could hold, and is never taken for one with no word at all (#8031's whole day).
+        // Past the lamp's call: its "hey" and "lamp" took every page line with either word, on that
+        // day's page and every later one and on the person's page. Without the observation writer's
+        // openers and no fallback to them: "I like it." would take every "Likes ..." line. A record
+        // with no distinctive word left ("Hey Lamp, 42." / "OK.") is written wordless, and its day's
+        // page goes (#8031). Only an exchange that was nothing but the call ("Hey Lamp." / "Hi!")
+        // writes nothing: no page could hold it.
         let past = search::past_call(&heard);
-        let words: Vec<String> = walk_words(&[format!("{past} {rest}")])
+        let words: Vec<String> = search::content_words(&format!("{past} {rest}"))
             .into_iter()
+            .filter(|word| !openers.contains(word))
             .collect();
-        if words.is_empty() && past.len() < heard.len() {
+        if words.is_empty() && past.is_empty() && !heard.trim().is_empty() {
             continue;
         }
         tx.execute(
