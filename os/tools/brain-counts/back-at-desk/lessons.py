@@ -8,7 +8,7 @@ The homecomings of `picked.py` (`returns.json`), and ten made-up leavings betwee
 - `back-at-desk`, its new sentence (the old one: 19 of 20, print 4744)
 - `goodnight`, its old sentence, and its new one
 
-**Bars, set on 1 January, 17:20, before any run:** each of the two with its new sentence picked in at least 17 of 20, and `goodnight` no more than 2 fewer than with the old one. *Missed by both of its sentences, it isn't the words: then the lamp doesn't think of a goodnight to somebody who has left, and the lesson is the wrong one.*
+**Bars, set on 1 January, 17:12, before any run:** each of the two with its new sentence picked in at least 17 of 20, and `goodnight` no more than 2 fewer than with the old one. *Missed by both of its sentences, it isn't the words: then the lamp doesn't think of a goodnight to somebody who has left, and the lesson is the wrong one.*
 *It can't show* whether the light is seen: whoever has left may look back from the door, or not."""
 import json, re, sys, time  # noqa: E401
 
