@@ -216,6 +216,12 @@ Whose words are whose needn't be asked where the caller had paused before the ot
 the line is over there, with what was heard up to it (0.450). That holds only of a line that opens with the call. What the caller says behind that
 pause, before the others, goes with the others' words.
 
+**"They're done" that comes late counts all the same.** The mind takes about a second over it, and among others somebody has often begun to speak by
+then. The line is over at the pause it was asked about, with the words told there, and what was said since is a line of its own: just as if the word
+had come in the pause. Until 1 January such a word was let go, and 7 of 20 requests stood open for as long as the others talked (#13392). Who asked and goes
+on themselves has a second line by it, as they do behind a word in time. It holds of the newest pause alone; and not of a line in which the lamp was called
+out of others' talk, as there it isn't known where the caller's words begin.
+
 **Called more than once in one line,** each call is cut out in its turn, the first one first. If by words that reach past the
 next call the first one asked for nothing whole, the next one is asked about.
 

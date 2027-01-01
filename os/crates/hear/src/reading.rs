@@ -229,6 +229,15 @@ pub struct Live {
     pub second: Option<Second>,
 }
 
+/// What a pause was told with: where they spoke last, and the better reading that was begun there.
+struct AtPause {
+    spoke: f64,
+    text: String,
+    sure: Told,
+    of_two: Option<OfTwo>,
+    ahead: Ahead,
+}
+
 /// Reads one line, and gives its sound back: it may be read again, and that may have begun. None when the senses shut.
 pub async fn read(
     live: Live,
@@ -267,6 +276,9 @@ pub async fn read(
     // The one in one piece has had all words of the pause they are in. That stays so while it lasts: what it begins to hear behind them
     // takes none of them back.
     let mut one_had_all = false;
+    // What was told at the newest pause, kept once they speak on: should they have been done there after all, the line is over as it would
+    // have been in that pause.
+    let mut at_pause: Option<AtPause> = None;
     let all_of = |words: &Words, spoke: f64| {
         let known = words.covers(spoke) && words.settled().is_some() && words.each().is_empty();
         known.then(|| (spoke, words.clone()))
@@ -344,6 +356,16 @@ pub async fn read(
                 };
                 let (said, of_two) = surer(second.as_ref(), said, &words, &after);
                 in_second = of_two.as_ref().is_some_and(|of| of.language != language);
+                at_pause = match &said {
+                    Read::Words(text) => Some(AtPause {
+                        spoke: rest.spoke,
+                        text: text.clone(),
+                        sure: sure(second.as_ref(), &of_two, &words, none_so_far.clone()),
+                        of_two: of_two.clone(),
+                        ahead: Ahead::new(),
+                    }),
+                    _ => None,
+                };
                 told(Told::Paused(since_us, said, of_two));
                 by_then[0] = all_of(&words, rest.spoke).filter(|_| here);
                 (pause, said_all) = (None, here);
@@ -364,6 +386,10 @@ pub async fn read(
             if !(in_second && of_two.as_ref().is_some_and(|of| of.language != language))
                 && let Read::Words(said) = said
             {
+                if let Some(at_pause) = &mut at_pause {
+                    at_pause.sure = sure(second.as_ref(), &of_two, one, none_so_far.clone());
+                    (at_pause.text, at_pause.of_two) = (said.clone(), of_two.clone());
+                }
                 told(Told::InOne(since_us, said, of_two));
             }
         }
@@ -386,6 +412,12 @@ pub async fn read(
                         if let Some(theirs) = theirs {
                             told(Told::Whole(Read::Words(theirs), None));
                             return Some((sound, Ahead::new()));
+                        }
+                        // They were done at the pause before, and its words are theirs.
+                        if let Some(then) = at_pause.take_if(|then| (then.spoke - spoke).abs() <= COVERED) {
+                            told(then.sure);
+                            told(Told::Read(Read::Words(then.text), then.of_two));
+                            return Some((sound, then.ahead));
                         }
                         // What the live reading has is everybody's.
                         (live, in_one, second) = (None, None, None);
@@ -435,7 +467,13 @@ pub async fn read(
                         if let Some(second) = &mut second {
                             second.speaks();
                         }
-                        (ahead, ahead_of) = (Ahead::new(), None);
+                        let begun = std::mem::replace(&mut ahead, Ahead::new());
+                        if let Some(at_pause) = &mut at_pause
+                            && !begun.is_empty()
+                        {
+                            at_pause.ahead = begun;
+                        }
+                        ahead_of = None;
                         true
                     }
                     Some(Sound::Pause { since_us, spoke }) => {
@@ -1637,6 +1675,51 @@ mod tests {
                 .map(|words| Told::InOne(8, (*words).to_owned(), None))
                 .collect();
             assert_eq!(in_one, wanted, "{what}: {all:?}");
+        }
+    }
+
+    /// They were done at a pause, and that is known only as somebody speaks on: the line has the words it was told with there, and nobody is asked
+    /// for them again. Of another moment than that pause it is read whole.
+    #[tokio::test]
+    async fn done_at_the_pause_before_its_words_are_the_lines() {
+        for (spoke, words) in [(1.0, Some("Turn it off.")), (0.5, None)] {
+            let live = Live {
+                at_pauses: Some(live(&["Turn it off.", "And then she said"], Then::Slow).await),
+                in_one: None,
+                second: None,
+            };
+            let whole = whole("500 Not asked", "").await;
+            let (says, sounds) = mpsc::unbounded_channel();
+            let (tells, mut told) = mpsc::unbounded_channel();
+            let reads = read(live, &whole, sounds, |one| drop(tells.send(one)));
+            let speaks = async {
+                says.send(Sound::Speaks).unwrap();
+                says.send(Sound::Heard(vec![9; 16_000])).unwrap();
+                says.send(Sound::Heard(vec![0; 3_200])).unwrap();
+                says.send(Sound::Pause {
+                    since_us: 7,
+                    spoke: 1.0,
+                })
+                .unwrap();
+                while !matches!(told.recv().await.unwrap(), Told::Paused(..)) {}
+                says.send(Sound::Speaks).unwrap();
+                says.send(Sound::Heard(vec![9; 3_200])).unwrap();
+                says.send(Sound::Another { spoke, words: None }).unwrap();
+                loop {
+                    match told.recv().await.unwrap() {
+                        Told::Read(Read::Words(words), _) => return Some(words),
+                        Told::Read(..) | Told::Whole(..) => return None,
+                        _ => {}
+                    }
+                }
+            };
+            let (read, ended) = tokio::join!(speaks, reads);
+            assert_eq!(read.as_deref(), words, "{spoke}");
+            assert_eq!(
+                ended.unwrap().0.len(),
+                (spoke * 16_000.0) as usize,
+                "theirs alone"
+            );
         }
     }
 

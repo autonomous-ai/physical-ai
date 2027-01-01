@@ -133,6 +133,8 @@ struct Open {
     quiet: u16,
     /// The pause they are in was told.
     paused: bool,
+    /// The newest pause that was told: since when, and how much of the sound there was by then.
+    told: Option<(u64, usize)>,
     spoke_us: u64,
     judged: Judged,
     asked: Asked,
@@ -286,6 +288,19 @@ impl Turn {
             .zip(holds)
             .filter(|(speaks, holds)| **speaks && *holds);
         speech.count() as u64 * BLOCK_US
+    }
+
+    /// Whether so much was spoken since the pause after `until_us` as begins a line. Of the newest pause alone that was told: behind another one
+    /// it is that one they are asked about.
+    pub fn spoke_since_pause(&self, until_us: u64) -> bool {
+        let of = |open: &Open| {
+            let (_, blocks) = open.told.filter(|(since_us, _)| *since_us == until_us)?;
+            let since = open.speaks.get(blocks..)?;
+            let enough =
+                |some: &[bool]| some.iter().filter(|speaks| **speaks).count() as u32 >= BEGINS;
+            Some(since.windows(LEAD.min(since.len()).max(1)).any(enough))
+        };
+        self.open.as_ref().and_then(of).unwrap_or(false)
     }
 
     /// Since when the open line's sound is kept.
@@ -483,6 +498,7 @@ impl Turn {
             speech: speech as u16,
             quiet: 0,
             paused: false,
+            told: None,
             spoke_us: at_us + BLOCK_US,
             judged: Judged::Not,
             asked: Asked::Nobody,
@@ -564,6 +580,7 @@ impl Turn {
         }
         if open.quiet == ASKED_AT && !open.paused {
             open.paused = true;
+            open.told = Some((open.spoke_us, self.spoke / BLOCK));
             return Step::Pauses {
                 since_us: open.spoke_us,
             };

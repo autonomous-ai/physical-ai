@@ -962,17 +962,14 @@ fn a_name_heard_later_takes_the_place_of_one_only_read() {
 }
 
 /// They ask, and pause; somebody else begins before the mind's word is there that they are done. By the words at the next pause others
-/// have spoken on, and the mind says that whoever called was done at the pause before: theirs is over there, with their words alone. A
-/// "done" of before anybody knew of others counts for nothing: they may have said more since.
+/// have spoken on, and the mind says that whoever called was done at the pause before: theirs is over there, with their words alone.
 #[test]
 fn done_at_a_pause_before_the_others_theirs_is_over_there() {
     let mut with = WithRadio::new("beside-done");
     with.calls(CALLER, 3_000);
     with.room.hears(300, false);
     let done = with.pause();
-    with.speaks(RADIO, 600);
-    with.answers(&done, Finished::Yes, false);
-    with.speaks(RADIO, 2_000);
+    with.speaks(RADIO, 2_600);
     with.others_follow();
     with.answers(&done, Finished::Yes, false);
     let theirs = with.told(|line| line.r#final);
@@ -983,6 +980,79 @@ fn done_at_a_pause_before_the_others_theirs_is_over_there() {
     // The rest is a line that goes on beside theirs, as soon as they speak in it again.
     with.speaks(RADIO, 500);
     with.comes(TurnState::GoesOn);
+}
+
+/// They ask, and pause, and somebody begins to speak just before the mind's word is there that they are done. It is as good then as half a
+/// second sooner: the line is over at that pause, with the words it was told with there, and the rest is a line of its own, whoever says it.
+#[test]
+fn done_at_a_pause_the_line_is_over_there_though_somebody_has_begun() {
+    for (name, next) in [("late-others", RADIO), ("late-own", CALLER)] {
+        let mut with = WithRadio::new(name);
+        with.calls(CALLER, 3_000);
+        with.room.hears(300, false);
+        let done = with.pause();
+        with.speaks(next, 500);
+        with.answers(&done, Finished::Yes, false);
+        // A queue of its own, from here on: a full one drops the newest.
+        let mut turns = with.bus.subscribe(HearingTurn::TOPIC, "test").unwrap();
+        let first = with.told_while(next, |line| line.r#final);
+        assert_eq!(
+            (&first.line, &first.words),
+            (&done.line, &done.words),
+            "{name}"
+        );
+        let rest = with.told_while(next, |line| line.line != done.line && line.words.is_some());
+        assert!(
+            Some(rest.start_us) >= done.until_us,
+            "{name}: from there on"
+        );
+        let mut states = Vec::new();
+        while let Some(turn) = turns.recv(Duration::ZERO).unwrap() {
+            let turn: HearingTurn = turn.parse().unwrap();
+            states.extend((turn.line == rest.line).then_some(turn.state));
+        }
+        assert!(
+            !states.is_empty() && !states.contains(&TurnState::GoesOn),
+            "{name}: nobody knows whose it is: {states:?}"
+        );
+    }
+}
+
+/// The word comes with their very first sound: that alone is no line yet, and the word isn't lost by it. Nothing said since, it is over in the
+/// pause as ever.
+#[test]
+fn done_as_somebody_just_begins_the_line_is_over_with_what_they_say() {
+    let mut with = WithRadio::new("late-first-sound");
+    with.calls(CALLER, 3_000);
+    with.room.hears(300, false);
+    let done = with.pause();
+    with.room.voice = RADIO;
+    with.room.hears(20, true);
+    thread::sleep(Duration::from_millis(100));
+    with.answers(&done, Finished::Yes, false);
+    thread::sleep(Duration::from_millis(100));
+    let first = with.told_while(RADIO, |line| line.r#final);
+    assert_eq!((first.line, first.words), (done.line, done.words));
+}
+
+/// The mind takes the word back before anything that makes a line was said: they are in the middle of it after all, and speak on in the same line.
+#[test]
+fn a_done_that_is_taken_back_cuts_nothing() {
+    let mut with = WithRadio::new("late-taken-back");
+    with.calls(CALLER, 3_000);
+    with.room.hears(300, false);
+    let paused = with.pause();
+    with.room.voice = CALLER;
+    with.room.hears(20, true);
+    thread::sleep(Duration::from_millis(100));
+    with.answers(&paused, Finished::Yes, false);
+    thread::sleep(Duration::from_millis(100));
+    with.answers(&paused, Finished::No, false);
+    thread::sleep(Duration::from_millis(100));
+    with.speaks(CALLER, 2_000);
+    with.room.hears(300, false);
+    let on = with.told_quietly(|line| line.until_us > paused.until_us);
+    assert_eq!(on.line, paused.line);
 }
 
 /// Called again behind that pause, with the others between: the first call is over where it was done, and whose words are the second one's
