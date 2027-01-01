@@ -374,6 +374,10 @@ fn read_several(answer: &str, seconds: &[u64]) -> Said {
         return Said::default();
     };
     let lines = || each.iter().flatten();
+    // Numbered otherwise than it was asked, "picture 1:" or "5 s" for 605: that says nothing of what they do, and isn't "nothing was different" (Look-up on #13392, 1 January).
+    if lines().next().is_none() {
+        return Said::default();
+    }
     let changed = lines().any(|does| !is_same(does) && !is_nobody(does))
         || !thing.is_empty()
         || !who.is_empty();
@@ -4205,7 +4209,9 @@ mod tests {
             "and no line for one is a hole"
         );
         assert_eq!(
-            told("95 to 105 s: same\n110 to 115 s: nobody\nthing: No.\nwho: no\nseen: no"),
+            told(
+                "95 to 105 s: same\n110 s: Same as before.\n115 s: nobody\nthing: No.\nwho: no\nseen: no"
+            ),
             (Some(false), String::new(), some(""), String::new(), None)
         );
         assert_eq!(
@@ -4236,6 +4242,13 @@ mod tests {
             (None, String::new(), None, String::new(), None),
             "cut short or another answer: it is asked again"
         );
+        for other in ["5 s: writes\n10 s: smiles broadly", "Picture 1: writes", ""] {
+            assert_eq!(
+                told(&format!("{other}\nthing: no\nwho: no\nseen: no")),
+                (None, String::new(), None, String::new(), None),
+                "no line of any picture of these: {other}"
+            );
+        }
     }
 
     /// What they did in all seven is told whole, the newest too.
