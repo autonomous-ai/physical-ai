@@ -90,9 +90,9 @@ struct Hour {
     again: u64,
     faceless: u64,
     small: u64,
-    /// Of the new ones of the room's memory and of those that are back, each by itself: how many could be asked with the spot alone, beside a picture from since somebody here came or from an empty place, how many beside an older one only, how many not as somebody else may be in the picture from
-    /// before, and how many for want of one. Where nothing was ever known is in neither.
-    alone: [[u64; 4]; 2],
+    /// Of the new ones of the room's memory and of those that are back, each by itself: how many could be asked with the spot alone and beside what ([`Alone`], in its order), and how many not.
+    /// Where nothing was ever known is in neither.
+    alone: [[u64; 5]; 2],
     room: Looks,
     people: Looks,
 }
@@ -336,11 +336,11 @@ impl Hour {
             });
             kinds.collect::<Vec<_>>().join(", ")
         };
-        let alone = |[since, older, somebody, none]: [u64; 4]| {
-            let asked = since + older;
+        let alone = |[since, empty, older, somebody, none]: [u64; 5]| {
+            let asked = since + empty + older;
             let all = asked + somebody + none;
             format!(
-                "{asked} of {all} could be asked ({older} beside a picture from before anybody here came, {somebody} not for somebody in the picture from before, {none} for want of one)"
+                "{asked} of {all} could be asked ({since} beside a picture from since somebody here came, {empty} from an empty place, {older} from before, {somebody} not for somebody in the picture from before, {none} for want of one)"
             )
         };
         format!(
@@ -466,12 +466,14 @@ impl Everybody {
 }
 
 /// Whether what the room's memory saw at a place it knew could be asked with that spot alone ([`one_spot`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Alone {
-    /// Beside a picture from while nobody was at the lamp, or from since somebody who is in the newest one came: nobody from before them is in it, whether the eyes had noticed them or not.
+    /// Beside a picture from since somebody who is in the newest one came: nobody who left before that is in it, whether the eyes had noticed them or not.
     Since,
-    /// Beside an older one, in which the eyes had noticed nobody who isn't here any more; whoever sat far back may be in it unnoticed (core-loop-m2 on #13392).
-    Asked,
+    /// Beside one from while the world had nobody at the lamp: whoever sat far back may be in it unnoticed (core-loop-m2 on #13392).
+    Empty,
+    /// Beside an older one with somebody at the lamp, in which the eyes had noticed nobody who isn't here any more.
+    Older,
     /// Each picture from before has somebody in it who may be somebody else than whoever is here now.
     SomebodyElse,
     /// No picture shows all of it as it was.
@@ -523,23 +525,25 @@ impl Kept {
             let Some(of) = self.0.get(&was.at_us) else {
                 continue;
             };
-            if !of.who.iter().all(is_here) {
-                if alone == Alone::NoBefore {
-                    alone = Alone::SomebodyElse;
-                }
-                continue;
-            }
-            let is_since = of.is_nobody || came_us.is_some_and(|came_us| came_us <= was.at_us);
-            if alone == Alone::Asked && !is_since {
+            let by = if !of.who.iter().all(is_here) {
+                Alone::SomebodyElse
+            } else if came_us.is_some_and(|came_us| came_us <= was.at_us) {
+                Alone::Since
+            } else if of.is_nobody {
+                Alone::Empty
+            } else {
+                Alone::Older
+            };
+            // The best of them, and of those alike the newest.
+            if by >= alone {
                 continue;
             }
             let apart_us = picture.at_us.saturating_sub(was.at_us);
             let both = [of.jpeg.as_slice(), &picture.jpeg];
-            if one_spot::asks(both, was.aside, &spot.points, WIDE, apart_us).is_some() {
-                if is_since {
-                    return Some(Alone::Since);
-                }
-                alone = Alone::Asked;
+            if by == Alone::SomebodyElse
+                || one_spot::asks(both, was.aside, &spot.points, WIDE, apart_us).is_some()
+            {
+                alone = by;
             }
         }
         Some(alone)
@@ -774,7 +778,7 @@ mod tests {
             "{told:?}"
         );
         // The cup came where it had seen the desk before, and went: each could be asked with that spot alone, and is counted by itself.
-        let alone = "of the new ones 1 of 1 could be asked (1 beside a picture from before anybody here came, 0 not for somebody in the picture from before, 0 for want of one), of those that are back 1 of 1 could be asked";
+        let alone = "of the new ones 1 of 1 could be asked (0 beside a picture from since somebody here came, 0 from an empty place, 1 from before, 0 not for somebody in the picture from before, 0 for want of one), of those that are back 1 of 1 could be asked";
         assert!(sum.contains(alone), "{sum}");
         assert_eq!(beside.hour.pictures, 0);
         beside.let_go();
@@ -910,13 +914,13 @@ mod tests {
         // Since the first second, and since the cup came.
         let (ana, ben) = (Some("visit-1000000-f1"), Some("visit-6000000-f2"));
         for (before, now, is_nobody, right) in [
-            (vec![], vec![], true, Alone::Since),
-            (vec![], vec![them(ben)], true, Alone::Since),
+            (vec![], vec![], true, Alone::Empty),
+            (vec![], vec![them(ben)], true, Alone::Empty),
             (vec![them(ana)], vec![them(ana)], false, Alone::Since),
             (vec![], vec![them(ana)], false, Alone::Since),
             // Somebody was at the lamp before they came, and the eyes had them in no box.
-            (vec![], vec![them(ben)], false, Alone::Asked),
-            (vec![], vec![], false, Alone::Asked),
+            (vec![], vec![them(ben)], false, Alone::Older),
+            (vec![], vec![], false, Alone::Older),
             (vec![them(ana)], vec![them(ben)], false, Alone::SomebodyElse),
             (vec![them(ana)], vec![], false, Alone::SomebodyElse),
             (
