@@ -13,7 +13,9 @@
 **What I expect, and the bars, set on 1 January, 15:05, before any run:**
 1. *acts first* takes it: over all builds together it names what it heard in at most two thirds as many of 100 as the others, chance taken off, with `FEW` of either
 2. and that's what differs: of train 6's thoughts at least 15 of 100 more are told so than of the build before
-**Both held:** the order is the first thing to ask our Qwen about, same moments, with and without that sentence. **The first missed:** it isn't that, and nobody need try. *Four lines and more at once name less than a single one: told beside it, no bar, as more lines give more words to hit.*"""
+**Both held:** the order is the first thing to ask our Qwen about, same moments, with and without that sentence. **The first missed:** it isn't that, and nobody need try. *Four lines and more at once name less than a single one: told beside it, no bar, as more lines give more words to hit.*
+
+**Read, 1 January (8276850950): it isn't that sentence.** Bar 1 no verdict on the film and missed on 31 December, 59 for 77; bar 2 missed, 14. *What does tell is the last table: a thought names a good one line, however many it is told.*"""
 import collections, datetime, re, sys  # noqa: E401
 
 from with_me import ZONE, of, rows, told
@@ -21,7 +23,7 @@ from with_me import ZONE, of, rows, told
 FEW = 15
 FIRST = "Something has just happened. This once write your actions first"
 HEARD = re.compile(r"^Heard since the last moment:\n((?:  .*\n?)*)", re.M)
-TEXT = re.compile(r'"text":"((?:[^"\\]|\\.)*)"')
+TEXT = re.compile(r'"words":"((?:[^"\\]|\\.)*)"')
 EVERYDAY = set("about after again always around because before being could didnt doesnt doing every first going gonna hello little maybe might never other people please really right should since something still thank thanks their there these thing things think those today tomorrow under until wanna where which while would yesterday youre yeah person speaks talking lines heard nothing somebody".split())
 
 
@@ -94,7 +96,7 @@ def tell(builds):
 
 def test():
     assert words("It's the Casablanca film, really!") == {"casablanca"}
-    line = lambda text: f'  - {{"ago":"3 s ago","called":{{"open":false}},"text":"{text}"}}'  # noqa: E731
+    line = lambda text: f'  - {{"ago":"3 s ago","called":{{"open":false}},"words":"{text}"}}'  # noqa: E731
     page = "Now: a desk.\nHeard since the last moment:\n" + line("they loved Casablanca") + "\n" + line("the \\\"parcel\\\" is late") + "\nYour picture is attached.\n"
     part = HEARD.search(page)
     assert len(TEXT.findall(part[1])) == 2 and "Your picture" not in part[0], part
