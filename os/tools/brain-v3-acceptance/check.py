@@ -7348,7 +7348,7 @@ def scene_glances(messages, report, args, requests):
         return
     zero = next(m.at_us for m in lines if "old mill" in m.payload["text"].lower()) - 34_000_000
     # The script hands its answers out in their order, so which look was the smile is to be seen and not taken for granted.
-    faces = sorted((request_us(r) - zero) / 1e6 for r in args.thought_requests or [] if next(texts(r), "").startswith("You are a small robot lamp") and "them:" in next(texts(r), ""))
+    faces = sorted((request_us(r) - zero) / 1e6 for r in args.thought_requests or [] if next(texts(r), "").startswith("you are a small robot lamp") and "\nthem:" in next(texts(r), ""))
     print("INFO asked about a face at:", " ".join(f"{t:.1f}" for t in faces))
     report.check(len(faces) > 5 and 118 <= faces[5] <= 122, "the-smile-is-the-smile", f"the sixth question about a face came at {faces[5]:.1f} s" if len(faces) > 5 else f"{len(faces)} questions")
     at = [(request_us(r) - zero) / 1e6 for r in thinks]
