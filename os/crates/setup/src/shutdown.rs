@@ -244,6 +244,18 @@ pub fn run(host: &mut impl Host, dry_run: bool, say: &mut impl FnMut(&str)) -> V
             false
         }
     };
+    // "Unplug me", it said: only the plug turns it on again, and whoever does that wants it awake (docs/shutdown.md).
+    // Before the green, as whoever stands beside it unplugs it at once. A dry run leaves the lamp as it found it.
+    if !dry_run {
+        match host.end_sleep() {
+            Ok(said) => step(Step::Awake, format!("on again it is awake: {said}"), say),
+            Err(why) => step(
+                Step::NotAwake(why.clone()),
+                format!("on again it may be asleep ({why})"),
+                say,
+            ),
+        }
+    }
     // Green says "safe to unplug", after "Unplug me when my light turns
     // green.": only for a lamp let go. One still held up by its torque
     // would fall when the plug is pulled (the Reviewer-lead's and
@@ -260,18 +272,6 @@ pub fn run(host: &mut impl Host, dry_run: bool, say: &mut impl FnMut(&str)) -> V
             Err(why) => step(
                 Step::NotLit(why.to_string()),
                 format!("the ring is not lit ({why})"),
-                say,
-            ),
-        }
-    }
-    // "Unplug me", it said: only the plug turns it on again, and whoever does that wants it awake (docs/shutdown.md).
-    // A dry run leaves the lamp as it found it.
-    if !dry_run {
-        match host.end_sleep() {
-            Ok(said) => step(Step::Awake, format!("on again it is awake: {said}"), say),
-            Err(why) => step(
-                Step::NotAwake(why.clone()),
-                format!("on again it may be asleep ({why})"),
                 say,
             ),
         }
@@ -512,8 +512,8 @@ mod tests {
                 "stop",
                 "resume",
                 "let go",
-                "light",
                 "end sleep",
+                "light",
                 "sync",
                 "power off"
             ]
@@ -526,8 +526,8 @@ mod tests {
                 Step::Rested,
                 Step::Stopped,
                 Step::LetGo,
-                Step::Lit,
                 Step::Awake,
+                Step::Lit,
                 Step::Synced,
                 Step::PoweringOff
             ]
@@ -571,7 +571,7 @@ mod tests {
                 names(&fake)
             );
             assert!(matches!(steps[4], Step::NotLetGo(_)), "{steps:?}");
-            assert_eq!(steps[5], Step::NotLit(NOT_LET_GO.into()));
+            assert_eq!(steps[6], Step::NotLit(NOT_LET_GO.into()));
             assert!(
                 lines.iter().any(|line| line.contains(NOT_LET_GO)),
                 "{lines:?}"
@@ -613,8 +613,8 @@ mod tests {
                     "stop",
                     "resume",
                     "let go",
-                    "light",
                     "end sleep",
+                    "light",
                     "sync",
                     "power off"
                 ]
@@ -638,8 +638,8 @@ mod tests {
                 "pause",
                 "stop",
                 "let go",
-                "light",
                 "end sleep",
+                "light",
                 "sync",
                 "power off"
             ]
@@ -669,8 +669,8 @@ mod tests {
                 "say",
                 "stop",
                 "let go",
-                "light",
                 "end sleep",
+                "light",
                 "sync",
                 "power off"
             ]
