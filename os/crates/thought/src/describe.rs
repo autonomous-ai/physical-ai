@@ -865,6 +865,9 @@ impl Describer {
             Some(held) => (&held.frame, held.at_ms, held.who.clone(), held.somebody),
             None => (frame, at_ms, self.who.clone(), self.somebody),
         };
+        if self.running.is_none() && seen {
+            self.came_to_rest(frame);
+        }
         if self.running.is_some() || !due && !turned {
             return false;
         }
@@ -937,6 +940,27 @@ impl Describer {
         true
     }
 
+    /// Whoever came by two pictures is there as nothing moves any more and the place shows what it did then. Who only passes is another picture by then, and is asked of as the
+    /// next look is due. By each picture and not by that look: whoever had sat down waited 12 s for their hello (core-loop-m2 on #13392, 1 January).
+    fn came_to_rest(&mut self, frame: &Frame) {
+        let Some(newest) = self.views.newest().filter(|_| self.views.is_still()) else {
+            return;
+        };
+        let place = (self.places.iter_mut().rev())
+            .find(|place| same_place(place.frame.pose, frame.pose))
+            .filter(|place| place.near == Near::Came && frame.at_us > place.near_us);
+        let Some(place) = place else { return };
+        let as_then = (place.answered.as_ref()).is_some_and(|then| newest.differs(then) == 0);
+        if as_then {
+            (place.near, place.near_us) = (Near::Somebody, frame.at_us);
+            self.near = Some(pai_msgs::NearBy {
+                at_us: frame.at_us,
+                somebody: true,
+                asked_us: None,
+            });
+        }
+    }
+
     /// Whether the model needn't be asked of this one, `seen` among those that are told apart. What it said last of the place holds while
     /// that shows nothing else, and the day is told so, as when the model says it. Where something does, it is asked, also
     /// while it moves: waiting for a rest found 44 of 75 moments among people within 5 s, asking at once 74 (the PM on #13196, 30 December). What a hand
@@ -963,15 +987,6 @@ impl Describer {
         if place.moving && self.views.is_still() {
             let its = Grey::of(&place.frame.jpeg);
             place.moving = its.is_none_or(|its| newest.differs(&its) > 0);
-        }
-        // Whoever came is there as nothing moves: who only passes is another picture by then, and is asked of.
-        if place.near == Near::Came && self.views.is_still() && frame.at_us > place.near_us {
-            (place.near, place.near_us) = (Near::Somebody, frame.at_us);
-            self.near = Some(pai_msgs::NearBy {
-                at_us: frame.at_us,
-                somebody: true,
-                asked_us: None,
-            });
         }
         let told = (self.unasked_us)
             .is_some_and(|at| now_us.saturating_sub(at) < EVERY.as_micros() as u64);
@@ -2531,6 +2546,8 @@ mod tests {
                 told.extend(describer.near().map(|near| (near.at_us / S, near.somebody)));
             }
             assert_eq!(!told.is_empty(), stays, "{told:?}");
+            // As soon as nothing has moved for a while, and not only as the next look is due, at 22.
+            assert!(told.first().is_none_or(|(at_s, _)| *at_s <= 17), "{told:?}");
             assert!(
                 told.iter().all(|(at_s, near)| *at_s > 13 && *near),
                 "{told:?}"
