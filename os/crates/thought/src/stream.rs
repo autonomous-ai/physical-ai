@@ -4051,12 +4051,14 @@ impl Stream {
         answered
     }
 
-    /// Whether a talk goes on in the room: from its first line until nobody has said a word for a minute, as the world has it (`voices_recent`), whoever it was for and whoever's, also on the phone or from a
+    /// Whether a talk goes on in the room: from its first words (`someone_talking`, as a line counts only once it's over) until nobody has said a word for a minute, as the world has it (`voices_recent`), whoever it was for and whoever's, also on the phone or from a
     /// loudspeaker. Then each look at the lamp begins a thought and its eyes gather nothing. By the untold lines alone it was over for seconds at a time as a thought took them, and just there somebody
-    /// lifts a thing or laughs: of 35 such moments 11 were clearly had for 18 (tests-9674 and the PM on #13392, 2 January). Where nobody can tell whether there is one, there may be.
+    /// lifts a thing or laughs: of 35 such moments 11 were clearly had for 18 (tests-9674 and the PM on #13392, 2 January). Where nobody can tell whether there is one, there may be, also without a world.
     pub fn a_talk_goes_on(&self, world: &Value) -> bool {
         let mut unknown = world["unknown"].as_array().into_iter().flatten();
-        world["voices_recent"].as_u64().is_some_and(|n| n > 0)
+        world.is_null()
+            || world["someone_talking"] == true
+            || world["voices_recent"].as_u64().is_some_and(|n| n > 0)
             || unknown.any(|name| name == "voices_recent")
             || self.has_talk_to_tell()
     }

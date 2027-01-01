@@ -727,7 +727,7 @@ async fn a_look_begins_one_while_something_said_is_untold() {
     ] {
         let thoughts = thoughts_in(&mut stream, &model, (at_s, 5), &busy, false, fresh).await;
         assert_eq!(thoughts, began, "{at_s}, {what}: {:?}", stream.take_news());
-        assert_eq!(stream.a_talk_goes_on(&json!(null)), talk, "{at_s}, {what}");
+        assert_eq!(stream.a_talk_goes_on(&busy.world), talk, "{at_s}, {what}");
     }
     assert!(
         model
@@ -743,6 +743,10 @@ async fn a_look_begins_one_while_something_said_is_untold() {
 #[tokio::test]
 async fn each_look_begins_one_while_a_talk_goes_on() {
     let (model, mut stream) = waits("the air; again in 600").await;
+    assert!(
+        stream.a_talk_goes_on(&json!(null)),
+        "with no world nobody can tell"
+    );
     let room = |voices: u8, unknown: &[&str]| {
         desk(
             json!({"room": "busy", "voices_recent": voices, "unknown": unknown, "people": [{"track": "v-1", "visit": {"id": "v-1"}}]}),
@@ -755,8 +759,12 @@ async fn each_look_begins_one_while_a_talk_goes_on() {
         (50, 0, vec![], 0),
         (60, 0, vec!["voices_recent"], 1),
         (70, 0, vec!["heard"], 0),
+        // The first sentence behind a quiet minute, while it is being said.
+        (80, 0, vec!["their first words"], 1),
+        (90, 0, vec![], 0),
     ] {
-        let view = room(voices, &unknown);
+        let mut view = room(voices, &unknown);
+        view.world["someone_talking"] = json!(at_s == 80);
         assert_eq!(stream.a_talk_goes_on(&view.world), began == 1, "{at_s}");
         let look = a_face_of(at_s, "looks at you", true, &["v-1"]);
         let thoughts = thoughts_in(&mut stream, &model, (at_s, 5), &view, false, look).await;
