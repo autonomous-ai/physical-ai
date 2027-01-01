@@ -33,7 +33,12 @@ CALLED, DIES_ONCE = [343, "Hey Lamp, are you there?"], [[351, "restart pai-world
 HANGS = [[104.5, "hang pai-world 20"], [300.5, "hang pai-world 60"]]
 
 
+# A look at several pictures wants a line for some second of theirs (`read_several`), one at two pictures is read from its end up to "changed:". So this stands above it, for whichever it is.
+EACH = "0 to 9999 s: same\n"
+
+
 def look(film, at, text, **more):
+    text = EACH + text if text.startswith("changed:") else text
     return {"film": film, "at": at, "came": at + 1.2, "by": "look", "text": text, **more}
 
 
