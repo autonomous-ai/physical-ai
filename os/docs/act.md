@@ -60,7 +60,9 @@ To make an act, from a video to viewers who aren't told its name: [the acts' own
     ask took its place. `by_ask` has that ask, the gate's for a stop. An act that waited for a move somebody else
     had the body for ends as that move did, for its reason and with its `by`: `dropped` when nothing of the act was seen. An act that only lights has the head too.
     One that lit the ring and asked for no move is told as the light's (`who: light`), any other as the body's.
-    `took_ms` counts from its first ask to its end, and `undone` names each move of it that wasn't done.
+    `took_ms` counts from its first ask to its end, and `undone` names each move of it that wasn't done, and each light,
+    as `light`: one passed over here, or one the ring never showed or that another took the place of (`by` says whose, `person` for
+    their own light). One that gave way to the act's own next light isn't missing, and one still held as the act ends has its own end after it, which `undone` can't have.
     A move that `failed` (the body played it and it came up short) is one of those, and the act goes on; one `cut` or
     `dropped` ends the act, as the body is no longer its own. An act none of whose moves was made has `failed`.
   - **At a moment,** `when: {at_us}` on the lamp's own clock: the script starts at once and its first ask waits, so
@@ -118,7 +120,8 @@ To make an act, from a video to viewers who aren't told its name: [the acts' own
     asked while it holds before it, the colour a move's glow shows where it is drawn in the resting `warm`: those pixels
     keep their brightness in that colour, every other hue stays as drawn, so an acknowledge no longer covers a colour
     somebody asked for with the lamp's amber and a light show keeps its fireworks (#13320). A move's own drawn colour is
-    never kept for either: once the next move or a `dim` comes, both go from the person's;
+    never kept for either: once the next move or a `dim` comes, both go from the person's. A light the person sets
+    after the mind's is the light there now, though the mind's still holds: a thought's act then glows in theirs;
   - `call/verdict` from `pai-mind` alone, and the ends on `act/progress`;
   - `act/holds/<part>`, what each part has: when a call got no answer, and while a talk is open
     ([0.336](contract/0.336.md)). Held, its part tells the end. Ended already, that is its end. On no list, with no end told since, it ends here.
@@ -272,7 +275,7 @@ before that.
   thinking's behind it. So does the gesture of a skill nobody asked for, behind a look alone: a move that came another
   way may be long, and the gesture would come after its words. And so, behind a look alone too, does a gesture that is
   the whole answer ("Hey Lamp, just nod"): it is marked in no words, as there are none.
-  The first move of an act a person asked for waits too when the look begins after the act had
+  A move of an act a person asked for, or that is marked in the lamp's answer, waits too when the look begins after the act had
   its turn (`waits` on `act/turns`), and goes as the look ends. An act of the lamp's own ends there, `busy`.
 - **An answer the voice gives a person has the voice** for as long as
   `voice/now` names its line (contract 0.120): from when it is settled that the
@@ -347,7 +350,7 @@ before that.
   warning's light, or that of news a person waits for (`pai_msgs::ActFor::Owed`).
   No hold and no stop puts it out, and its asker takes it back.
 - **While somebody is in need** (`signals.in_need_us`, contract 0.339), or no `world/state` of the last 3 s says whether anybody is, nothing goes that nobody asked for (`turns::unasked`): a move of
-  its own, a greeting, a skill's words or light, the words and moves of a computer's program. It is refused `held`, and why stays on the lamp. What the thinking has to say goes to `pai-mind`, which lets a danger alone be said. Answers, what a
+  its own, a greeting, a skill's words or light, the words and moves of a computer's program. It is refused `held`, and why stays on the lamp. What the thinking has to say goes to `pai-mind`, which lets a danger alone be said. Answers and what is marked in them (an act with all its pieces), what a
   person asked for or set for a time, the light that is owed, a program's light and warnings go on.
 - **While a paired computer holds the head** (`body/lease` says `held`, or
   `suspended` while someone talks to the lamp: the computer ranks above

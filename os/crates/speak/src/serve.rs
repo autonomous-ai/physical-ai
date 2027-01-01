@@ -311,12 +311,6 @@ impl Serve {
         Ok(serve)
     }
 
-    /// It hears by the ReSpeaker Lite: a line begun over its voice doesn't stand it still until a word (#13224).
-    pub fn on_a_lite(mut self) -> Self {
-        self.desk = Desk::on_a_lite();
-        self
-    }
-
     /// What it says is stamped with its bus's clock: a scene's on the virtual lamp, whose readers judge its age by that.
     pub fn on_a_scene(mut self) -> Self {
         for publisher in [
