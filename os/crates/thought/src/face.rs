@@ -136,6 +136,8 @@ pub struct Faces {
     turn_asked: bool,
     /// Whether somebody near may be turned to it: not where all who are near are seen turned away. Whom the eyes can't tell of may.
     may_be_turned: bool,
+    /// Nobody was here as it last looked: whoever comes now begins a thought, and that one sees how they look.
+    was_empty: bool,
     /// The last picture it had an answer to, small and grey: nothing else in it, nothing else in a face.
     answered: Option<Grey>,
     /// What the last answer noticed, until one says that it is over or nobody is here.
@@ -155,6 +157,7 @@ impl Faces {
             turned_us: None,
             turn_asked: false,
             may_be_turned: false,
+            was_empty: false,
             answered: None,
             noticed: Vec::new(),
             asked: None,
@@ -181,6 +184,11 @@ impl Faces {
         }
         if view.nobody_here && !view.sees_somebody() {
             (self.noticed, self.turned_us, self.answered) = (Vec::new(), None, None);
+            self.was_empty = true;
+        } else if std::mem::take(&mut self.was_empty) {
+            // A question of its own as they come asks what the thought that begins then sees by itself: 37 of 38 who smiled it named, and 2 of 37 who only talked it called smiling
+            // (print 4731, Light on #13392, 1 January). So the clock counts from there, as if it had just asked. Whoever turns to it is looked at all the same.
+            self.began_us = Some(now_us);
         }
     }
 
@@ -486,6 +494,33 @@ mod tests {
         faces.in_view(&view(true, Some("away")), false, 28 * S);
         assert!(!faces.show(&frame(28 * S), 28 * S));
         assert_eq!(faces.take_cost().turned, 2);
+    }
+
+    /// Somebody comes into the empty room: the thought that begins then sees how they look, and nobody asks it beside that. Ten seconds on the clock asks as ever, and at once where they turn
+    /// to it. Where somebody was there already as the program began, no thought has seen them come.
+    #[tokio::test]
+    async fn who_comes_is_seen_by_the_thought_that_begins_then() {
+        let empty = View {
+            nobody_here: true,
+            world: json!({"people": [], "here": {"someone": false}}),
+            ..View::default()
+        };
+        for (was_empty, turns_at, asked_at) in [
+            (true, None, 110),
+            (true, Some(103), 103),
+            (false, None, 100),
+        ] {
+            let (_model, mut faces) = faces(&["no"]);
+            if was_empty {
+                faces.in_view(&empty, false, 99 * S);
+            }
+            let asks = (100..130).find(|at_s| {
+                let now = at_s * S;
+                faces.in_view(&view(true, None), turns_at == Some(*at_s), now);
+                faces.show(&frame(now), now)
+            });
+            assert_eq!(asks, Some(asked_at), "{was_empty} {turns_at:?}");
+        }
     }
 
     /// Whoever sits there seen turned away is asked of not at all, whoever else is far back; where the eyes can't tell, as ever. And a smile is over once
