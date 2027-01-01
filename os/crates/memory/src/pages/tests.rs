@@ -1120,3 +1120,33 @@ fn a_changed_page_is_told_on_the_bus() {
     stop.store(true, Ordering::Relaxed);
     telling.join().unwrap();
 }
+
+/// A record with no distinctive word just after midnight: the day's pages lose the lines from ten minutes
+/// before it to five after, on the day before too, and keep every other line.
+#[test]
+fn a_wordless_record_after_midnight_takes_the_lines_of_its_time_on_both_days() {
+    let scratch = Scratch::new("wordless-midnight");
+    let pages = scratch.pages();
+    // 2026-12-23 00:02 at UTC+7.
+    let at = MORNING + (14 * 60 + 55 + 2) * 60_000;
+    for (minutes_after, text) in [
+        (-22, "late tea"),
+        (-7, "a word at night"),
+        (1, "just past"),
+        (6, "later"),
+    ] {
+        pages
+            .note(at.checked_add_signed(minutes_after * 60_000).unwrap(), text)
+            .unwrap();
+    }
+    let gone = Gone {
+        person: "p-0123456789abcdef".into(),
+        at_unix_ms: at,
+        words: Vec::new(),
+    };
+    pages.forget_records(Some(&[gone])).unwrap();
+    let day =
+        |name: &str| fs::read_to_string(scratch.0.join(format!("Pages/days/{name}.md"))).unwrap();
+    assert_eq!(day("2026-12-22"), "# 2026-12-22\n\n- 23:40 late tea\n");
+    assert_eq!(day("2026-12-23"), "# 2026-12-23\n\n- 00:08 later\n");
+}

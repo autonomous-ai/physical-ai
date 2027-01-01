@@ -6078,15 +6078,20 @@ pub(crate) fn erase(tx: &Transaction<'_>) -> Result<u64> {
         // Past the lamp's call: its "hey" and "lamp" took every page line with either word, on that
         // day's page and every later one and on the person's page. Without the observation writer's
         // openers and no fallback to them: "I like it." would take every "Likes ..." line. A record
-        // with no distinctive word left ("Hey Lamp, 42." / "OK.") is written wordless, and its day's
-        // page goes (#8031). Only an exchange that was nothing but the call ("Hey Lamp." / "Hi!")
-        // writes nothing: no page could hold it.
+        // with no distinctive word left ("Hey Lamp, 42." / "OK.") is written wordless: the day's page
+        // lines of its time go, and its person's notes of that day (#8031, `Pages::forget_records`).
+        // Only an exchange that was nothing but the call, with no word and no digit in the reply
+        // ("Hey Lamp." / "Hi!"), writes nothing: no page could hold it. "Hey Lamp." / "OK, 42." does.
         let past = search::past_call(&heard);
         let words: Vec<String> = search::content_words(&format!("{past} {rest}"))
             .into_iter()
             .filter(|word| !openers.contains(word))
             .collect();
-        if words.is_empty() && past.is_empty() && !heard.trim().is_empty() {
+        if words.is_empty()
+            && past.is_empty()
+            && !heard.trim().is_empty()
+            && !rest.chars().any(char::is_numeric)
+        {
             continue;
         }
         tx.execute(

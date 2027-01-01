@@ -2619,11 +2619,15 @@ lặp lại đúng lời của dòng cuối thì vẫn là một dòng, `- HH:MM
   blue."), vì câu nghe được nào cũng mở đầu như vậy: "hey" và "lamp" của lời gọi
   từng xóa mọi dòng có một trong hai từ ("Likes the desk lamp dim") trên trang
   của ngày đó và mọi ngày sau, và trên trang của người. Điều đã xóa không còn từ
-  đặc trưng nào ("Hey Lamp, I like it.", "Hey Lamp, 42." / "OK.") thì theo luật
-  #8031: trang của ngày đó bị xóa, cùng các ghi chú ngày đó của người đó. Chỉ một
-  lượt nói không có gì ngoài lời gọi ("Hey Lamp." / "Hi!") không mang gì một
-  trang có thể giữ: nó không xóa dòng nào, và không bao giờ xóa cả trang của
-  ngày.
+  đặc trưng nào ("OK.", "Hey Lamp, I like it.", "Hey Lamp, 42." / "OK.") thì
+  theo luật #8031: trang của ngày mất những dòng có giờ ("- HH:MM" hoặc "- HH:MM
+  to HH:MM, N times:") chạm khoảng từ mười phút trước đến năm phút sau điều đó,
+  cả trên ngày hôm trước khi vừa qua nửa đêm; trang của người đó (của mọi người
+  với câu của phòng) mất các ghi chú của ngày đó, vì ghi chú chỉ có ngày. Trang
+  của ngày là của mọi người, nên trước đây chỉ một "OK." đã xóa cả ngày, cùng ghi
+  chú của người khác. Chỉ một lượt nói không có gì ngoài lời gọi, câu trả lời
+  không có từ hay chữ số nào ("Hey Lamp." / "Hi!"), không mang gì một trang có
+  thể giữ: nó không xóa dòng nào ("Hey Lamp." / "OK, 42." thì có).
 - Chỉ ở trên đèn, và không skill nào được đọc.
 
 ## Dịch vụ bộ nhớ

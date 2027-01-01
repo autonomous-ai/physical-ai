@@ -200,24 +200,30 @@ fn forgets_from_the_pages(name: &str, forget: impl Fn(&Value) -> Value, one: boo
     }
 }
 
-/// A kept thing with no distinctive word ("Stop.") can't be told by its words: its day's page goes, and its
-/// person's notes of that day; another person's page and other days stay (#8031's rule).
+/// A kept thing with no distinctive word ("OK.") can't be told by its words (#8031): its day's page loses the
+/// lines of its time, never another time's (the page is everybody's), and its person's page that day's notes;
+/// another person's page and other days stay.
 #[test]
-fn a_forgotten_thing_without_a_distinctive_word_takes_its_days_page() {
+fn a_forgotten_thing_without_a_distinctive_word_takes_the_lines_of_its_time() {
     let scratch = Scratch::new("x");
     let store_dir = scratch.0.join("store");
     let pages_now = Pages::open(&store_dir, LocalTime::Offset(0), 30).unwrap();
     pages_now.note(BEFORE, "watered the garden").unwrap();
-    pages_now.note(NOON, "Orla said stop").unwrap();
+    pages_now.note(NOON, "Orla said it was fine").unwrap();
+    pages_now
+        .note(NOON + 3 * 3_600_000, "Bram fixed his bike")
+        .unwrap();
     pages_now
         .note_about(ORLA, BEFORE, "likes the garden")
         .unwrap();
-    pages_now.note_about(ORLA, NOON, "said stop").unwrap();
+    pages_now
+        .note_about(ORLA, NOON, "said it was fine")
+        .unwrap();
     pages_now.note_about(BRAM, NOON, "fixed his bike").unwrap();
     let (socket, stop) = serve(&scratch, pages_now);
     let kept = ask(
         &socket,
-        &json!({"op":"remember","person":ORLA,"at_unix_ms":NOON,"text":"Stop."}),
+        &json!({"op":"remember","person":ORLA,"at_unix_ms":NOON,"text":"OK."}),
     )["id"]
         .clone();
     let answer = ask(&socket, &json!({"op":"forget","person":ORLA,"id":kept}));
@@ -229,15 +235,18 @@ fn a_forgotten_thing_without_a_distinctive_word_takes_its_days_page() {
         files,
         [
             "days/2026-10-10.md".to_owned(),
+            "days/2026-10-13.md".to_owned(),
             format!("people/{ORLA}.md"),
             format!("people/{BRAM}.md"),
         ],
         "{left:?}"
     );
+    assert_eq!(left[1].1, "# 2026-10-13\n\n- 15:00 Bram fixed his bike\n");
     assert!(
-        !left[1].1.contains("stop") && left[1].1.contains("likes the garden"),
+        !left[2].1.contains("said it was fine") && left[2].1.contains("likes the garden"),
         "{left:?}"
     );
+    assert!(left[3].1.contains("fixed his bike"), "{left:?}");
 }
 
 #[test]
@@ -449,10 +458,11 @@ fn a_forgotten_exchange_takes_no_page_line_by_the_lamps_call() {
     }
 }
 
-/// Orla's exchange `heard` / `said` at noon forgotten by id, after `day` notes (when, line) and notes on her
+/// Orla's exchange `heard` / `said` at `at` forgotten by id, after `day` notes (when, line) and notes on her
 /// page (when, line); the pages left.
 fn forgets_one_exchange(
     name: &str,
+    at: u64,
     day: &[(u64, &str)],
     orla: &[(u64, &str)],
     heard: &str,
@@ -470,7 +480,7 @@ fn forgets_one_exchange(
     let (socket, stop) = serve(&scratch, pages_now);
     let id = ask(
         &socket,
-        &json!({"op":"append","person":ORLA,"at_unix_ms":NOON,"heard":heard,"said":said}),
+        &json!({"op":"append","person":ORLA,"at_unix_ms":at,"heard":heard,"said":said}),
     )["id"]
         .clone();
     let answer = ask(&socket, &json!({"op":"forget","person":ORLA,"id":id}));
@@ -488,6 +498,7 @@ fn a_forgotten_exchange_of_only_an_opener_takes_its_day_not_every_likes_line() {
     const NEXT: u64 = NOON + 86_400_000;
     let left = forgets_one_exchange(
         "o1",
+        NOON,
         &[
             (NOON, "Orla liked the song"),
             (NEXT, "Likes tea in the morning"),
@@ -509,22 +520,68 @@ fn a_forgotten_exchange_of_only_an_opener_takes_its_day_not_every_likes_line() {
     );
 }
 
-/// "Hey Lamp, 42." / "OK." has no distinctive word past the call ("42" is short), but is more than the call:
-/// #8031's rule takes its day's page, the locker's code with it.
-#[test]
-fn a_forgotten_exchange_with_no_distinctive_word_past_the_call_takes_its_days_page() {
-    const NEXT: u64 = NOON + 86_400_000;
+/// 10:00 on the forgotten exchange's day, and the minutes around it.
+const TEN: u64 = NOON - 2 * 3_600_000;
+const MINUTE: u64 = 60_000;
+
+/// The day's page after Orla's `heard` / `said` at 10:00 is forgotten, with lines at 09:00, 09:49, 09:50,
+/// 10:00, `ten_oh_one`, 10:04 to 10:05 (twice), 10:06 and Bram's at 15:00; and its file name.
+fn forgets_a_wordless_exchange(name: &str, heard: &str, said: &str, ten_oh_one: &str) -> String {
     let left = forgets_one_exchange(
-        "o2",
-        &[(NOON, "Locker code is 42"), (NEXT, "Watered the roses")],
+        name,
+        TEN,
+        &[
+            (TEN - 60 * MINUTE, "Watered the roses"),
+            (TEN - 11 * MINUTE, "Opened the window"),
+            (TEN - 10 * MINUTE, "Orla came in"),
+            (TEN, "Orla said no"),
+            (TEN + MINUTE, ten_oh_one),
+            (TEN + 4 * MINUTE, "Orla sat down"),
+            (TEN + 5 * MINUTE, "Orla sat down"),
+            (TEN + 6 * MINUTE, "The kettle boiled"),
+            (TEN + 5 * 60 * MINUTE, "Bram fixed his bike"),
+        ],
         &[],
-        "Hey Lamp, 42.",
-        "OK.",
+        heard,
+        said,
     );
     let files: Vec<&str> = left.iter().map(|(file, _)| file.as_str()).collect();
-    assert_eq!(files, ["days/2026-10-14.md"], "{left:?}");
-    assert!(
-        left.iter().all(|(_, text)| !text.contains("42")),
-        "{left:?}"
+    assert_eq!(files, ["days/2026-10-13.md"], "{left:?}");
+    left[0].1.clone()
+}
+
+/// No distinctive word past the call ("no" is common, "OK" short), but more than the call: the day's page
+/// loses the lines from ten minutes before to five after (#8031, the time the page may have noted it in),
+/// and keeps the rest of the day, which holds other people's notes too.
+#[test]
+fn a_forgotten_exchange_with_no_distinctive_word_takes_the_lines_of_its_time() {
+    let page = forgets_a_wordless_exchange("w1", "Hey Lamp, no.", "OK.", "Orla nodded");
+    assert_eq!(
+        page,
+        "# 2026-10-13\n\n- 09:00 Watered the roses\n- 09:49 Opened the window\n- 10:06 The kettle \
+         boiled\n- 15:00 Bram fixed his bike\n"
     );
+}
+
+/// "Hey Lamp, 42." / "OK.": "42" is too short to be a word, the locker's code at 10:01 goes with its time.
+#[test]
+fn a_forgotten_exchange_with_no_distinctive_word_past_the_call_takes_its_times_lines() {
+    let page = forgets_a_wordless_exchange("w2", "Hey Lamp, 42.", "OK.", "Locker code is 42");
+    assert!(!page.contains("42"), "{page}");
+    assert!(
+        page.contains("- 09:00 Watered the roses") && page.contains("- 15:00 Bram"),
+        "{page}"
+    );
+}
+
+/// Only the call is heard, but the reply has a digit ("Hey Lamp." / "OK, 42."): not nothing, so the lines of
+/// its time go as for any record with no distinctive word.
+#[test]
+fn a_forgotten_call_with_a_number_in_the_reply_takes_the_lines_of_its_time() {
+    let page = forgets_a_wordless_exchange("w3", "Hey Lamp.", "OK, 42.", "Locker code is 42");
+    assert!(
+        !page.contains("42") && !page.contains("Orla said no"),
+        "{page}"
+    );
+    assert!(page.contains("- 10:06 The kettle boiled"), "{page}");
 }
