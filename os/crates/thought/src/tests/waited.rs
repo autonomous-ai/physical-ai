@@ -705,6 +705,13 @@ async fn a_look_begins_one_while_something_said_is_untold() {
     };
     let busy = desk(json!({"room": "busy", "people": [{"track": "v-1", "visit": {"id": "v-1"}}]}));
     let look = |at_s: u64| a_face_of(at_s, "looks at you", true, &["v-1"]);
+    let nobodys = |at_s: u64| Fresh {
+        said_to: vec![(
+            format!("line-{}", at_s * 1_000_000),
+            pai_msgs::SaidTo::Nobody,
+        )],
+        ..Default::default()
+    };
     let person = pai_msgs::SaidTo::Person;
     for (at_s, what, fresh, began, talk) in [
         (20, "the first look", look(20), 1, false),
@@ -713,7 +720,9 @@ async fn a_look_begins_one_while_something_said_is_untold() {
         (50, "nothing said since", look(50), 0, false),
         (60, "a line behind that look", said(60, person), 1, false),
         (70, "nothing said since", look(70), 0, false),
-        (80, "a beep", said(80, pai_msgs::SaidTo::Nobody), 0, false),
+        // It comes before the word on it, as from the gate.
+        (76, "a beep", judged(80_000_000, "Okay."), 0, true),
+        (82, "the word on it", nobodys(80), 0, false),
         (90, "a look behind a beep", look(90), 0, false),
     ] {
         let thoughts = thoughts_in(&mut stream, &model, (at_s, 5), &busy, false, fresh).await;
