@@ -3012,27 +3012,27 @@ def scene_due_no_model(messages, report, args, requests):
 
 
 def scene_rings_on_the_phone(messages, report, args, requests):
-    """A wish to be told of something in fifty seconds and a timer fall due while they are on the phone. Each rings once then, and no word is said
-    of it. After the call each is told, once: a sound didn't tell them what it was for."""
+    """A wish to be told of something in fifty seconds and a timer fall due while they are on the phone. Each is told then, once, and says what
+    it was for: they had set it for that time."""
     call = the_call(messages, report)
     if not call:
         return
     began, over = call
-    # What rang: a turn for something due, `due-STORE-ID-DELIVERY-…`, that ended whole.
-    rang = {}
+    # A turn for something due, `due-STORE-ID-DELIVERY-…`, that ended whole.
+    told = {}
     for m in on(messages, "robot/outcome"):
         ask = str(m.payload.get("ask"))
-        if ask.startswith("due-") and m.payload.get("outcome") == "did" and began.n < m.n < over.n:
-            rang.setdefault(tuple(ask.split("-")[1:4]), []).append(m)
-    times = sorted(len(those) for those in rang.values())
-    report.check(times == [1, 1], "rings-in-the-call", "each of the two rang once in the call" if times == [1, 1] else f"rang in the call, each: {times}, wanted twice one")
+        if ask.startswith("due-") and m.payload.get("outcome") == "did":
+            told.setdefault(tuple(ask.split("-")[1:4]), []).append(m)
+    in_it = sorted(sum(began.n < m.n < over.n for m in those) for those in told.values())
+    report.check(in_it == [1, 1] and sum(map(len, told.values())) == 2, "once-in-the-call", "each of the two had its turn once, in the call"
+                 if in_it == [1, 1] else f"turns in the call, each: {in_it}, wanted twice one")
+    alone = [m for those in told.values() for m in those if not m.payload.get("heard")]
+    report.check(not alone, "no-sound-alone", "each had its words" if not alone else f"{len(alone)} rang and said nothing ({ns(alone)})")
     said = [m for m in on(messages, "voice/line") if m.payload.get("by") in ("lamp", "skill") and m.payload.get("text") and m.n > began.n]
-    low = lambda m: m.payload["text"].lower()
-    early = [m for m in said if m.n < over.n and ("anna" in low(m) or "rice" in low(m))]
-    report.check(not early, "only-the-sound", "no word of it during the call" if not early else f"{len(early)} said in the call ({ns(early)})")
-    after = {word: [m for m in said if m.n > over.n and word in low(m)] for word in ("anna", "rice")}
-    for name, those in (("told-after", after["anna"]), ("timer-told-after", after["rice"])):
-        report.check(len(those) == 1, name, f"told {len(those)} time(s)" + (f", {(those[0].at_us - over.at_us) / 1e6:.1f} s after the call" if those else ""))
+    for name, word in (("told", "anna"), ("timer-told", "rice")):
+        those = [m for m in said if word in m.payload["text"].lower()]
+        report.check(len(those) == 1 and those[0].n < over.n, name, f"told {len(those)} time(s)" + (" in the call" if those and those[0].n < over.n else ""))
     last = on(messages, "schedule/due")
     left = last[-1].payload.get("pending") if last else None
     report.check(left == 0, "done-in-the-schedule", f"{left} still due at the end")
@@ -3048,18 +3048,17 @@ def the_call(messages, report):
 
 
 def scene_held_at_the_last(messages, report, args, requests):
-    """A call begins in the last seconds before a timer is due, and a mute before another. Each is told once, after it is over, in words the
-    model wrote then: what it wrote before the time says that it is due now."""
-    call = the_call(messages, report)
-    muted = [m for m in on(messages, "gate/muted") if call and m.n > call[1].n]
+    """A mute begins in the last seconds before a timer is due. It is told once, after it is over, in words the model wrote then: what it wrote
+    before the time says that it is due now."""
+    muted = on(messages, "gate/muted")
     begun = next((m for m in muted if m.payload.get("muted")), None)
     ended = next((m for m in muted if begun and m.n > begun.n and not m.payload.get("muted")), None)
-    if not call or not report.check(bool(ended), "case-mute", "muted and unmuted after the call" if ended else "no mute begins and ends after the call"):
+    if not report.check(bool(ended), "case-mute", "muted and unmuted" if ended else "no mute begins and ends"):
         return
     kept = {item.get("text"): item["id"] for m in on(messages, "schedule/next") for item in m.payload.get("items") or []}
     said = [m for m in lines_of_its_own(messages) if really_said(messages, m)]
     asks = [(request_us(r), request_text(r).replace('\\"', '"')) for r in requests or []]
-    for name, (began, over) in (("rice", call), ("bread", (begun, ended))):
+    for name, (began, over) in (("bread", (begun, ended)),):
         due = next((m for m in on(messages, "schedule/due") if (m.payload.get("oldest") or {}).get("id") == kept.get(name, 0)), None)
         if not report.check(bool(due) and began.n < due.n < over.n, f"case-{name}",
                             f"due {(due.at_us - began.at_us) / 1e6:.1f} s after it began" if due and began.n < due.n < over.n else "it wasn't due meanwhile: nothing is shown"):
@@ -3082,8 +3081,8 @@ def scene_held_at_the_last(messages, report, args, requests):
 
 
 def scene_news_on_the_phone(messages, report, args, requests):
-    """While they are on the phone their work is done and the lamp has a remark of its own: neither is said into the call. What they ask the lamp
-    themselves is answered in it. The news is told after the call, once."""
+    """While they are on the phone their work is done and the lamp has a remark of its own: neither is said into their talk. What they ask the lamp
+    themselves is answered in it. The news is told once, when they have turned to the lamp or the call is over."""
     call = the_call(messages, report)
     if not call:
         return
@@ -3096,16 +3095,18 @@ def scene_news_on_the_phone(messages, report, args, requests):
     said = [m for m in on(messages, "voice/line") if m.payload.get("by") in ("lamp", "skill") and (m.payload.get("text") or "").strip()]
     of = lambda words: [m for m in said if words in m.payload["text"].lower()]
     news, laugh, mile = of("notes are tidy"), of("lovely laugh"), of("one point six")
-    into = [m for m in news + laugh if began.n < m.n < over.n]
-    report.check(not into, "not-into-the-call", "neither the news nor the remark was said in the call" if not into else f"said in the call: {ns(into)}")
+    # Their question to the lamp ends what they said to somebody else, as far as the lamp is concerned.
+    turned = mile[0].n if mile and mile[0].n < over.n else over.n
+    into = [m for m in news if began.n < m.n < turned] + [m for m in laugh if began.n < m.n < over.n]
+    report.check(not into, "not-into-the-call", "neither the news nor the remark was said into their talk" if not into else f"said into it: {ns(into)}")
     asked = next((m for m in heard_lines(messages) if "how long is a mile" in m.payload["text"].lower()), None)
     spoke = words_began(messages, mile[0]) if mile else None
     late = (spoke - asked.at_us) / 1e6 if asked and spoke is not None else None
     report.check(len(mile) == 1 and mile[0].n < over.n and late is not None and late <= ANSWER_MS / 1000, "answered-in-the-call",
                  "their question got no answer" if not mile else "nothing shows when its answer began" if late is None
                  else f"their question was answered {late:.1f} s after it, " + ("in" if mile[0].n < over.n else "only after") + " the call")
-    report.check(len(news) == 1 and news[0].n > over.n, "told-after", f"the news was told {len(news)} time(s)"
-                 + (f", {(news[0].at_us - over.at_us) / 1e6:.1f} s after the call" if news else ""))
+    report.check(len(news) == 1 and news[0].n > turned, "told-after", f"the news was told {len(news)} time(s)"
+                 + (f", {(over.at_us - news[0].at_us) / 1e6:.1f} s before the call's end" if news else ""))
     work_told_once(messages, report)
     print(f"the remark: said {len(laugh)} time(s)" + (f", {(laugh[0].at_us - over.at_us) / 1e6:.1f} s after the call" if laugh else ""))
 
@@ -5034,8 +5035,8 @@ def scene_door_phone(messages, report, args, requests):
     if not need(report, calls, "the-call", "`world/doing` on_a_call") or not need(report, wished, "wished", "a remark of the thinking's"):
         return
     over, first = calls[-1].at_us, wished[0].payload["id"]
-    refused = [m for m in on(messages, "act/progress") if m.payload.get("id") == first and m.payload.get("why") == "on_a_call"]
-    report.check(bool(refused), "refused", "it wasn't said, as they were on the phone" if refused else "nothing says that it was refused by the call")
+    refused = [m for m in on(messages, "act/progress") if m.payload.get("id") == first and m.payload.get("why") == "others_are_talking"]
+    report.check(bool(refused), "refused", "it wasn't said, as they were talking to somebody else" if refused else "nothing says that it was refused by their talk")
     during = [m for m in wished[1:] if m.at_us < over]
     report.check(not during, "not-asked-into-the-call", f"asked for {len(during)} more time(s) before the call was over, none wanted")
     if refused:

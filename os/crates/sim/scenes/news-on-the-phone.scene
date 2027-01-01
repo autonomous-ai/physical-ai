@@ -1,6 +1,6 @@
 # On the phone, three things come up at once: the work they had asked for is done, somebody's laugh gives the lamp a remark of its own,
-# and they ask the lamp something in the middle of the call. What they ask is answered there and then. The news of the work and the remark
-# are not told into the call; the news is told once they are off it, once.
+# and they ask the lamp something in the middle of the call. What they ask is answered there and then. The news of the work isn't told into what
+# they say to somebody else: it waits till that is over, or till they turn to the lamp, and is told once.
 # Run it with `pai-sim run DIR --kit --full --brain --settings --tasks --tasks-for 25 --mind-script news-on-the-phone.model.json
 # --thought-script news-on-the-phone.thought.json`.
 0:05 arrive

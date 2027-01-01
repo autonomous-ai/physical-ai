@@ -1316,7 +1316,7 @@ impl Mind {
                 } else if newest() {
                     self.answered(talk.lines);
                 }
-                self.owed_answered(&answers, spoken, self.heard_of(&answers, said));
+                self.owed_answered(&answers, self.heard_of(&answers, said));
                 self.looked_answered(&answers);
                 // What it was waiting for is over: not only at the next look for it.
                 self.find_soon();
