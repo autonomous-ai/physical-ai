@@ -3124,7 +3124,7 @@ mod tests {
     }
 
     /// By the world's two halves the opening, the pages and the choice for a moment are what the skills' own list makes of them: with one that is off, one that waits
-    /// for the camera, one that rests, and one with a kind turned off by itself. With one half unknown nothing is said of them.
+    /// for the camera, one that rests, one with a kind turned off by itself, and a page that reaches an account, which is the talk's. With one half unknown nothing is said of them.
     #[test]
     fn its_skills_by_the_world_are_those_of_their_own_list() {
         use pai_msgs::{SkillListed, SkillNow, WorldCan};
@@ -3136,6 +3136,7 @@ mod tests {
             {"skill": "looks", "does": "Looks about.", "turned": "on", "when": "At noon.", "camera_waits": true},
             {"skill": "water", "does": "Offers water.", "turned": "on", "when": "At the desk.", "rest": {"reason": "snoozed", "until_us": 9}},
             {"skill": "notes", "does": "Reads notes.", "turned": "on", "page": true, "when": "At breakfast."},
+            {"skill": "mail", "does": "Reads mail.", "turned": "on", "page": true, "account": true, "when": "At noon."},
             {"skill": "warns", "does": "Warns.", "when": "It burns."},
         ]);
         let listed: Vec<SkillListed> = serde_json::from_value(rows.clone()).unwrap();

@@ -155,6 +155,9 @@ pub struct CanDo {
     pub asked: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub page: bool,
+    /// Whether it reaches one of the owner's linked accounts, as [`SkillListed::account`] has it (contract 0.621).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub account: bool,
     /// Whether anybody can turn it off: not one that is part of the lamp itself.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub turns: bool,
@@ -192,6 +195,7 @@ impl WorldCan {
             starts: one.starts.clone(),
             asked: one.asked,
             page: one.page,
+            account: one.account,
             turns: one.turned.is_some(),
             steps: one.steps.clone(),
             kinds: (one.kinds.iter())
@@ -235,6 +239,7 @@ impl WorldCan {
                 starts: can.starts.clone(),
                 asked: can.asked,
                 page: can.page,
+                account: can.account,
                 did_ms: stands.did_ms,
                 did_parts: stands.did_parts.clone(),
                 schedule: None,
@@ -309,7 +314,7 @@ mod tests {
             {"skill": "water", "does": "Reminds you to drink.", "turned": "off_until_tomorrow", "when": "it is dry",
                 "rest": {"until_us": 9, "reason": "snoozed"}},
             {"skill": "warning", "does": "Warns you.", "steps": ["smoke", "water"], "on": ["smoke", "water"]},
-            {"skill": "mail", "does": "Writes a mail.", "turned": "on", "page": true, "asked": true}
+            {"skill": "mail", "does": "Writes a mail.", "turned": "on", "page": true, "account": true, "asked": true}
         ]))
         .unwrap();
         let (can, now) = (WorldCan::of(&listed), SkillNow::of(&listed));
