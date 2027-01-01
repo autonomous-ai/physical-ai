@@ -1259,6 +1259,19 @@ async fn a_wait_for_their_call_says_whether_one_was_heard() {
                 && !words.contains(none),
             "{words}"
         );
+        // They go on with somebody here, and the room is never silent.
+        let line = Fresh {
+            said_to: vec![("line-50000000".into(), pai_msgs::SaidTo::Person)],
+            ..judged(50_000_000, "can you pass me the blue one")
+        };
+        let _ = thoughts_in(&mut stream, &model, (50, 2), &busy, false, line).await;
+        assert_eq!(
+            thoughts_in(&mut stream, &model, (55, 2), &busy, false, a_bang()).await,
+            1
+        );
+        let words = model.asked().pop().unwrap().words;
+        let turned = "though their newest words weren't said on the phone";
+        assert_eq!(words.contains(turned), waited == "their call", "{words}");
     }
 }
 
