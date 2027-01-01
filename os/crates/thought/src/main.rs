@@ -1867,6 +1867,7 @@ fn run(args: Args) -> Result<(), String> {
             view.asked = pai_thought::day::holds(&asked, zone.as_ref(), wall);
             let once = newest_day.once();
             view.once = pai_thought::once::waiting(once, &view.world, zone.as_ref(), wall);
+            describer.waits_for_something(!view.once.is_empty());
             if taking.as_ref().is_none_or(|task| task.is_finished())
                 && let Some(back) = stream.heard_once(&view)
             {

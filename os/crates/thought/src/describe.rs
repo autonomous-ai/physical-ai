@@ -969,6 +969,8 @@ pub struct Describer {
     asked: Option<(Ask, Vec<u64>)>,
     /// The light of its own as the world last told it.
     shines: Shines,
+    /// Somebody has asked it to do something once something else happens, and that waits ([`crate::once`]).
+    is_waited_for: bool,
     /// Where the eyes last had somebody while somebody is here, and how the head stood then ([`Self::people_are_at`]).
     boxes: Vec<[f32; 4]>,
     boxes_at: Option<Pose>,
@@ -1026,6 +1028,7 @@ impl Describer {
             unwritten: Vec::new(),
             places: Vec::new(),
             waits_us: None,
+            is_waited_for: false,
             leaving: VecDeque::new(),
             within: WITHIN,
         }
@@ -1218,6 +1221,7 @@ impl Describer {
     /// - once more are in view than at the last look there, or another by name ([`Sight`]): whoever only looks down and up again is no reason;
     /// - once something different lies still where nobody is, whatever moves elsewhere ([`Self::stands_beside_them`]): the cup stands and the hand is gone, which is when somebody would look (Brain Loop on #13392). What had waited until
     ///   then goes along, where waiting for a rest alone lost it;
+    /// - while something waits that somebody asked for, by what comes or happens ([`Self::is_waited_for`]): they wait for the eyes, and were told half a minute late (Bus on #13392, 1 January);
     /// - [`WAITS`] after the first that waits: nothing is left unseen.
     ///
     /// How somebody looks who turns to it another question sees ([`Self::turns`]), and what a thought looks at it is shown itself. What they hold out waits as any other picture. That somebody has gone
@@ -1249,7 +1253,7 @@ impl Describer {
         let waited = (place.waits.first()).is_some_and(|first| {
             now_us.saturating_sub(first.frame.at_us) >= WAITS.as_micros() as u64
         });
-        if !here || came || waited {
+        if !here || came || waited || self.is_waited_for {
             return due && seen;
         }
         // One it can't look at yet waits on, or it would be lost where something else comes before it can.
@@ -1282,6 +1286,11 @@ impl Describer {
             self.waits_us = Some(now_us);
         }
         false
+    }
+
+    /// Whether something waits that somebody asked it to do once something else happens.
+    pub fn waits_for_something(&mut self, is_so: bool) {
+        self.is_waited_for = is_so;
     }
 
     /// Where the eyes have somebody in the newest picture ([`crate::beside::boxes`]), taken as the head stood at `pose`. Whoever looks down hasn't gone: where the eyes have nobody while somebody is here, they are
@@ -4313,6 +4322,30 @@ mod tests {
                 describer.taken();
             }
             assert_eq!(asked, [0, asked_at], "a cup: {cup}, known where: {known}");
+        }
+    }
+
+    /// What they asked it to wait for may come right before them, where nothing is a reason by itself: then it looks as soon as the picture is another one, and once nothing waits any more, no longer.
+    #[tokio::test]
+    async fn what_somebody_waits_for_is_looked_for_at_once() {
+        for (waits, asked_at) in [(false, 50), (true, 20)] {
+            let (_model, mut describer) = describer(&["seen: Somebody.", CUP]);
+            describer.waits_for_something(waits);
+            let mut asked = Vec::new();
+            for at_s in 0..60 {
+                let view = here(1);
+                describer.in_view(&view);
+                describer.turns(&view, at_s * S);
+                // All of the picture is theirs.
+                describer.people_are_at(vec![[0.0, 0.0, 1.0, 1.0]], None);
+                let picture = desk(at_s * S, 0, at_s >= 20, Some(90));
+                if describer.show(&picture, at_s * S, at_s * 1_000) {
+                    asked.push(at_s);
+                    ended(&mut describer).await;
+                }
+                describer.taken();
+            }
+            assert_eq!(asked, [0, asked_at], "something waits: {waits}");
         }
     }
 

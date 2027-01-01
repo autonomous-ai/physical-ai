@@ -447,12 +447,22 @@ async fn a_hand_is_not_over_while_nobody_can_say() {
 
 /// What a look at their face noticed, as [`crate::face::Faces`] gives it.
 fn a_face(at_s: u64, words: &str, glance: bool) -> Fresh {
+    a_face_of(at_s, words, glance, &[])
+}
+
+/// The same of whoever had turned to it then, by their visits.
+fn a_face_of(at_s: u64, words: &str, glance: bool, who: &[&str]) -> Fresh {
     let mut fresh = Fresh::default();
     fresh.noticed(&crate::face::New {
         words: words.into(),
         begins: true,
         glance,
         only_looks: glance && !words.contains("laughs"),
+        who: (who.iter())
+            .map(|visit| ((*visit).to_owned(), None))
+            .collect(),
+        waits: false,
+        amid_talk: false,
         at_us: at_s * 1_000_000,
     });
     fresh
@@ -484,7 +494,7 @@ async fn who_looks_at_it_again_begins_no_second_thought() {
             "a bang",
             bang(),
             1,
-            "somebody looked at you once more, by a picture",
+            "somebody looked at you once more, by a picture each",
         ),
         (100, "a look behind that", glance(100), 1, ""),
         (
@@ -521,6 +531,250 @@ async fn who_looks_at_it_after_a_long_quiet_is_answered_again() {
         }
     }
     assert_eq!(answered, [20, 1_820]);
+}
+
+/// Each one's first look is their own: who sat there all along is answered, though a newcomer had looked half a minute before. A second look of either isn't, nor is a face that was lost and found
+/// another one's; and once something else has begun a thought, each is answered anew.
+#[tokio::test]
+async fn each_ones_first_look_is_their_own() {
+    let (model, mut stream) = waits("the air; again in 600").await;
+    let there = |visits: &[&str]| {
+        let people: Vec<_> = (visits.iter())
+            .map(|visit| json!({"track": visit, "visit": {"id": visit}}))
+            .collect();
+        desk(json!({"people": people}))
+    };
+    let two = there(&["v-1", "v-2"]);
+    for (at_s, who, view, thoughts) in [
+        (20, "v-2", &two, 1),
+        (50, "v-1", &two, 1),
+        (60, "v-2", &two, 0),
+        (70, "v-1", &two, 0),
+        // The eyes lose one and find them again.
+        (80, "v-3", &there(&["v-3", "v-2"]), 0),
+        (90, "v-4", &there(&["v-4"]), 0),
+        // A third sits down with them, and looks at it.
+        (100, "v-5", &there(&["v-4", "v-2", "v-5"]), 1),
+    ] {
+        let fresh = a_face_of(at_s, "looks at you", true, &[who]);
+        let began = thoughts_in(&mut stream, &model, (at_s, 8), view, false, fresh).await;
+        assert_eq!(began, thoughts, "{at_s}, {who}: {:?}", stream.take_news());
+    }
+    assert_eq!(
+        thoughts_in(&mut stream, &model, (110, 8), &two, false, a_bang()).await,
+        1
+    );
+    for (at_s, who, thoughts) in [(120, "v-1", 1), (130, "v-1", 0), (140, "v-2", 1)] {
+        let fresh = a_face_of(at_s, "looks at you", true, &[who]);
+        let began = thoughts_in(&mut stream, &model, (at_s, 8), &two, false, fresh).await;
+        assert_eq!(began, thoughts, "behind the bang, {at_s}, {who}");
+    }
+}
+
+/// Who looks at it still as it looks at them once more waits for something: that begins a thought, whoever had looked before, and it is told so. Once until something else has
+/// begun one, and not by a look that was answered already.
+#[tokio::test]
+async fn who_looks_on_is_answered() {
+    let (model, mut stream) = waits("the air; again in 600").await;
+    let look = |at_s: u64, waits: bool| {
+        let mut fresh = Fresh::default();
+        fresh.noticed(&crate::face::New {
+            words: "looks at you".into(),
+            begins: true,
+            glance: true,
+            only_looks: true,
+            who: vec![("v-1".into(), None)],
+            waits,
+            amid_talk: false,
+            at_us: at_s * 1_000_000,
+        });
+        fresh
+    };
+    let one = desk(json!({"people": [{"track": "v-1", "visit": {"id": "v-1"}}]}));
+    stream.take_news();
+    let mut told = String::new();
+    for (at_s, waits, by) in [
+        (20, false, "a glance"),
+        (31, true, ""),
+        (40, false, ""),
+        (51, true, "looks on"),
+        (70, false, ""),
+        (81, true, ""),
+    ] {
+        let _ = thoughts_in(
+            &mut stream,
+            &model,
+            (at_s, 8),
+            &one,
+            false,
+            look(at_s, waits),
+        )
+        .await;
+        let news: Vec<_> = stream.take_news().into_keys().collect();
+        let want = Vec::from_iter(Some(by).filter(|by| !by.is_empty()));
+        assert_eq!(news, want, "{at_s}");
+        if by == "looks on" {
+            told = model.asked().pop().unwrap().words;
+        }
+    }
+    assert!(told.contains("somebody still looks at you"), "{told}");
+    assert!(told.contains("looked at you once more"), "{told}");
+    assert_eq!(
+        thoughts_in(&mut stream, &model, (100, 8), &one, false, a_bang()).await,
+        1
+    );
+    stream.take_news();
+    for (at_s, waits, began) in [
+        (110, false, 1),
+        (121, true, 0),
+        (130, false, 0),
+        (141, true, 1),
+    ] {
+        let fresh = look(at_s, waits);
+        let thoughts = thoughts_in(&mut stream, &model, (at_s, 8), &one, false, fresh).await;
+        assert_eq!(thoughts, began, "behind the bang, {at_s}");
+    }
+}
+
+/// The first look of a newcomer, amid somebody's who was counted and goes on, answers the newcomer and not them. And one who looks on by a look that was answered begins none, but the next thought is told of it.
+#[tokio::test]
+async fn who_looks_on_behind_a_newcomers_look_is_answered() {
+    let (model, mut stream) = waits("the air; again in 600").await;
+    let look = |at_s: u64, who: &str, waits: bool| {
+        let mut fresh = a_face_of(at_s, "looks at you", true, &[who]);
+        fresh.glances[0].waits = waits;
+        if waits {
+            fresh.glances[0].told = "somebody still looks at you".into();
+        }
+        fresh
+    };
+    let two = desk(
+        json!({"people": [{"track": "v-1", "visit": {"id": "v-1"}}, {"track": "v-2", "visit": {"id": "v-2"}}]}),
+    );
+    for (at_s, who, waits, by) in [
+        (20, "v-1", false, "a glance"),
+        (40, "v-1", false, ""),
+        (46, "v-2", false, "a glance"),
+        (56, "v-1", true, "looks on"),
+        (66, "v-2", true, ""),
+    ] {
+        stream.take_news();
+        let _ = thoughts_in(
+            &mut stream,
+            &model,
+            (at_s, 5),
+            &two,
+            false,
+            look(at_s, who, waits),
+        )
+        .await;
+        let news: Vec<_> = stream
+            .take_news()
+            .into_keys()
+            .filter(|by| *by != "first")
+            .collect();
+        assert_eq!(
+            news,
+            Vec::from_iter(Some(by).filter(|by| !by.is_empty())),
+            "{at_s}"
+        );
+    }
+    assert_eq!(
+        thoughts_in(&mut stream, &model, (80, 5), &two, false, a_bang()).await,
+        1
+    );
+    let words = model.asked().pop().unwrap().words;
+    assert!(
+        words.contains("somebody still looked at you as you looked at them once more"),
+        "{words}"
+    );
+}
+
+/// Each one's first look begins a thought, also amid a talk. Who looks on is answered only where nobody has talked meanwhile: else they listen, and it is told with the next.
+#[tokio::test]
+async fn who_looks_on_while_somebody_talks_only_listens() {
+    let (model, mut stream) = waits("the air; again in 600").await;
+    let two = desk(
+        json!({"people": [{"track": "v-1", "visit": {"id": "v-1"}}, {"track": "v-2", "visit": {"id": "v-2"}}]}),
+    );
+    for (at_s, who, waits, amid_talk, began) in [
+        (30, "v-1", false, false, 1),
+        (40, "v-2", false, false, 1),
+        (50, "v-1", false, false, 0),
+        (60, "v-1", true, true, 0),
+        (70, "v-1", true, false, 1),
+    ] {
+        let mut fresh = a_face_of(at_s, "looks at you", true, &[who]);
+        (fresh.glances[0].waits, fresh.glances[0].amid_talk) = (waits, amid_talk);
+        let thoughts = thoughts_in(&mut stream, &model, (at_s, 5), &two, false, fresh).await;
+        assert_eq!(thoughts, began, "{at_s}: {:?}", stream.take_news());
+    }
+    let words = model.asked().last().unwrap().words.clone();
+    assert!(
+        words.contains("somebody still looked at you as you looked at them once more"),
+        "{words}"
+    );
+}
+
+/// From the world's list to the thought's reason: one has been counted and looks on, and amid that somebody else looks over for the first time. Each is answered for their own look.
+#[tokio::test]
+async fn a_newcomers_look_is_put_down_to_nobody_else() {
+    use crate::face::Faces;
+    const S: u64 = 1_000_000;
+    // When somebody talks: never, before their look, and in the middle of it.
+    for (talks_at, answered) in [(0, true), (20, true), (35, false)] {
+        let turns: Vec<_> = (0..9).map(|_| waiting("the air; again in 600")).collect();
+        let model = Scripted::new(turns);
+        let mut stream = Stream::new(model.clone(), "opening".into())
+            .marked("run")
+            .only_for_what_it_waits_for();
+        let eyes = Scripted::new(
+            (0..9)
+                .map(|_| Turn::says(&["them: looks at you"]))
+                .collect(),
+        );
+        let mut faces = Faces::new(eyes);
+        let mut by = Vec::new();
+        for at_s in 1..60_u64 {
+            let a = (10..12).contains(&at_s) || (24..50).contains(&at_s);
+            let b = (30..33).contains(&at_s);
+            let one = |id: &str, to: bool| json!({"track": id, "visit": {"id": id}, "near": true, "facing": to, "turned": if to { "to" } else { "away" }});
+            let view = desk(
+                json!({"someone_talking": at_s == talks_at, "people": [one("v-1", a), one("v-2", b)]}),
+            );
+            faces.in_view(&view, [10, 24, 30].contains(&at_s), at_s * S);
+            let mut fresh = Fresh::default();
+            let picture = Frame {
+                at_us: at_s * S,
+                jpeg: vec![0xff, 0xd8, at_s as u8],
+                changed_pct: None,
+                large: None,
+                pose: None,
+            };
+            let asked = faces.show(&picture, at_s * S);
+            for _ in 0..if asked { 200 } else { 1 } {
+                if let Some(new) = faces.taken() {
+                    fresh.noticed(&new);
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(2)).await;
+            }
+            let _ = thoughts_in(&mut stream, &model, (at_s, 1), &view, false, fresh).await;
+            by.extend(
+                stream
+                    .take_news()
+                    .into_keys()
+                    .filter(|by| *by != "first")
+                    .map(|by| (at_s, by)),
+            );
+        }
+        let all = [(10, "a glance"), (30, "a glance"), (40, "looks on")];
+        assert_eq!(
+            by,
+            all[..if answered { 3 } else { 2 }],
+            "talk at {talks_at}"
+        );
+    }
 }
 
 /// A look at it that comes with something else is lost in neither: both are told.
