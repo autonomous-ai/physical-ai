@@ -211,11 +211,12 @@ lamp says so.
 whether the voice rests (a report waits for that, a minute at most) come from
 `world/state` alone (`signals.now.acts`, `signals.steps.voice`). Does `pai-world` say
 nothing, no dance is known of, and the report goes: it may be of `pai-world` itself.
-The person's light, what a new lamp has met, the air and the mute stand there too
-(`signals.now`, `signals.mute`). For one build
-each part's own word still decides, and `by_the_world` holds the world's beside it
-each time the app asks: the journal says once whether the two agree, never what
-they said. Then the app is told by the world alone.
+What a new lamp has met and the air come from there too (`signals.now`); their own topics are
+asked only while the world has no word of them, as in the moment `pai-world` begins anew: so no lamp
+is taken for one that was never set up because nobody spoke (`by_the_world::Fact::known`).
+The person's light and the mute stay with the ring's and the gate's own word: the app changes both and looks right
+after, builds its next light on the last one, and the "try" page asks whether the light changed since it opened. A world
+that is one word behind would show the state before.
 
 | `cmd` / `kind` | Answer |
 |---|---|
