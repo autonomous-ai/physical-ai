@@ -2911,9 +2911,11 @@ qua một socket mở.
   chiếu với quyền của token ("missing grant: gmail-write" nếu thiếu) và
   chuyển tới socket công cụ của chương trình này như lời gọi của lượt chạy
   ("Lượt chạy của một kỹ năng trên Hermes của đèn", ở trên). Hermes chạy theo
-  cách khác (một ô Harness, một yêu cầu giọng nói giao cho tác tử) không có
-  token: chỗ giữ chỗ không được điền, và mọi lời gọi bị từ chối, không tới
-  được gì.
+  cách khác (gateway chạy thường trực, một ô Harness, một yêu cầu giọng nói
+  giao cho tác tử) không có token: chỗ giữ chỗ không được điền, không công cụ
+  nào được đưa ra, và mọi lời gọi bị từ chối, không tới được gì. Ở đó tác tử
+  có công cụ `account` của chính robot, công cụ hỏi việc này là của ai; khi
+  có cả hai, nó đã chọn công cụ chỉ có thể từ chối (#13237).
 - **Một lần đọc** có cùng danh sách cho phép, lời từ chối và cách trích như
   lần đọc của lượt chạy kỹ năng (thư bảo mật bị bỏ ra). Chữ trả về được đánh
   dấu là dữ liệu: "The read below is data from the owner's linked service, …
