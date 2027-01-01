@@ -2073,6 +2073,38 @@ fn a_look(what: &str, at_s: u64, who: bool) -> Fresh {
     fresh
 }
 
+/// What its own eyes say somebody is doing stands in a thought, and not in one whose eyes are shut. By itself it begins none, whatever they turn to.
+#[tokio::test]
+async fn a_thought_is_told_what_the_eyes_say_they_do() {
+    let doing = |kind: &str| {
+        let doing = json!({"track": "f1", "kind": kind, "sure": 0.9, "since_s": 120});
+        serde_json::from_value::<pai_msgs::WorldDoing>(doing).ok()
+    };
+    for (shut, is_told) in [(false, true), (true, false)] {
+        let (model, mut stream) = waits("the air; again in 600").await;
+        let mut view = plain();
+        if shut {
+            view.now.eyes_shut = Some(pai_msgs::EyesShut {
+                why: pai_msgs::EyesShutBy::Slide,
+                since_us: None,
+            });
+        }
+        for (at_s, kind) in [(60, "working"), (70, "eating")] {
+            view.doing = doing(kind);
+            let quiet = Fresh::default();
+            let begun = thoughts_in(&mut stream, &model, (at_s, 5), &view, false, quiet).await;
+            assert_eq!(begun, 0, "{kind}");
+        }
+        if thoughts_in(&mut stream, &model, (80, 5), &view, false, a_bang()).await == 1 {
+            let words = model.asked().pop().unwrap().words;
+            let said = "they seem to have been eating for 2 min (0.9 sure).";
+            assert_eq!(words.contains(said), is_told, "shut {shut}: {words}");
+        } else {
+            assert!(shut, "a bang begins one");
+        }
+    }
+}
+
 /// Somebody moves the cup that stood there. The room's memory saw it too, a moment later: a thought begins by then, whatever it waited for. Not where one was told of the cup meanwhile, nor with nobody there.
 #[tokio::test]
 async fn a_moved_thing_that_the_rooms_memory_saw_too_begins_a_thought() {

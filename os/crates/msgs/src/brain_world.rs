@@ -1975,8 +1975,9 @@ impl GateHold {
 /// `humans/doing_now`, passed on by `pai-world` for `pai-mind` and `pai-thought` alone. Kept,
 /// said on change and each second while the reading is fresh (15 s at most)
 /// and the owner's seen-activity yes holds; cleared at once (`kind` `none`)
-/// when either ends. It never leaves the lamp
-/// ([`crate::STAYS_ON_THE_LAMP`]) and no skill reads it (pai-skills'
+/// when either ends. The message never leaves the lamp
+/// ([`crate::STAYS_ON_THE_LAMP`]); `pai-thought` tells its own model in a
+/// sentence, beside the picture it is sent (contract 0.621). No skill reads it (pai-skills'
 /// `NEVER_READ`); `world/state` carries no kind.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorldDoing {

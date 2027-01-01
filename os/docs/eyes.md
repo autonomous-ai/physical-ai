@@ -3735,7 +3735,8 @@ name, face or picture (`crate::doing_now`). Apart from `room/activity`
 (below), read from the face's box alone, and from pai-seen's
 `humans/doing`, labelled off the lamp. The topic stays on the lamp
 (`pai_msgs::STAYS_ON_THE_LAMP`), no skill reads it (`NEVER_READ`), and
-`pai-world` alone reads it, for `world/doing`.
+`pai-world` alone reads it, for `world/doing`, from which a thought's own
+model is told it in a sentence (contract 0.621).
 
 - **Which pictures:** while at least one face is in the look and the
   owner's seen-activity yes holds on `consent/state` (the eyes' one

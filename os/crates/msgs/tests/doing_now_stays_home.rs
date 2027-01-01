@@ -28,7 +28,7 @@ const MAY_NAME_IT: &[(&str, &str)] = &[
         "the one new reader (Brain v3 contract 0.5, the vision owner's rule on #10529): \
          sets world/state's open only, while fresh and the seen-activity yes holds, and \
          passes the kind on world/doing, which stays on the lamp, for pai-mind and pai-thought alone, \
-         which hold their words by it and tell no model",
+         which hold their words by it; pai-thought tells it to the lamp's own thinking too (0.621)",
     ),
 ];
 
