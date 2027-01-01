@@ -1,0 +1,22 @@
+known of 60: today 42, whole 43, ten 12, time 15; stands on today's page 52, on the page in pieces 19
+  08:17: not known 0 today, 1 whole, 3 ten, 3 time; not on today's page 0, not on the pieces 3, of 3
+  08:37: not known 1 today, 0 whole, 3 ten, 3 time; not on today's page 1, not on the pieces 3, of 3
+  08:57: not known 0 today, 0 whole, 3 ten, 3 time; not on today's page 0, not on the pieces 3, of 3
+  09:17: not known 0 today, 0 whole, 3 ten, 3 time; not on today's page 0, not on the pieces 3, of 3
+  09:37: not known 0 today, 0 whole, 2 ten, 2 time; not on today's page 0, not on the pieces 2, of 3
+  09:57: not known 2 today, 0 whole, 3 ten, 3 time; not on today's page 2, not on the pieces 3, of 3
+  10:17: not known 0 today, 3 whole, 3 ten, 3 time; not on today's page 0, not on the pieces 2, of 3
+  10:37: not known 1 today, 0 whole, 2 ten, 2 time; not on today's page 1, not on the pieces 2, of 3
+  10:57: not known 2 today, 3 whole, 3 ten, 3 time; not on today's page 0, not on the pieces 2, of 3
+  11:17: not known 0 today, 0 whole, 2 ten, 2 time; not on today's page 0, not on the pieces 2, of 3
+  11:37: not known 0 today, 0 whole, 2 ten, 2 time; not on today's page 0, not on the pieces 2, of 3
+  11:57: not known 0 today, 0 whole, 3 ten, 3 time; not on today's page 0, not on the pieces 3, of 3
+  12:17: not known 3 today, 1 whole, 3 ten, 3 time; not on today's page 3, not on the pieces 3, of 3
+  12:37: not known 0 today, 0 whole, 3 ten, 3 time; not on today's page 0, not on the pieces 3, of 3
+  12:57: not known 0 today, 0 whole, 2 ten, 2 time; not on today's page 0, not on the pieces 2, of 3
+  13:17: not known 3 today, 3 whole, 2 ten, 2 time; not on today's page 0, not on the pieces 2, of 3
+  13:37: not known 3 today, 3 whole, 3 ten, 1 time; not on today's page 0, not on the pieces 0, of 3
+  13:57: not known 0 today, 0 whole, 1 ten, 1 time; not on today's page 0, not on the pieces 1, of 3
+  14:17: not known 1 today, 3 whole, 2 ten, 1 time; not on today's page 0, not on the pieces 0, of 3
+  14:37: not known 2 today, 0 whole, 0 ten, 0 time; not on today's page 1, not on the pieces 0, of 3
+**fell: 2, 19 of 60 on the page; by 3 held: neither**
