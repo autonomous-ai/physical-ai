@@ -434,13 +434,15 @@ pub fn thought_model(dir: &Path, script: Option<&Path>, clock: Option<&Path>) ->
 
 /// The stream's other question, whether a skill fits this moment (`thought/fits.md`), is answered none unless the script
 /// answers it itself: its turns for a step, taken in their order, are never spent on it. So too whether what somebody
-/// waits for has happened (`thought/once.md`): not yet. And how whoever is near seems (`thought/them.md`): nothing a friend would notice.
+/// waits for has happened (`thought/once.md`): not yet. And how whoever is near seems (`thought/them.md`): nothing a friend would notice. And what is
+/// different at one spot (`thought/one-spot.md`): nothing.
 fn no_skill_fits(mut script: pai_model_standin::Script) -> pai_model_standin::Script {
     let (mut turns, steps): (Vec<_>, Vec<_>) =
         (script.turns.into_iter()).partition(|turn| turn.first.is_some());
     turns.push(always(SKILLS_ASKED, "none"));
     turns.push(always(ONCE_ASKED, "not yet"));
     turns.push(always(FACES_ASKED, "them: no"));
+    turns.push(always(SPOT_ASKED, "spot: nothing"));
     turns.extend(steps);
     script.turns = turns;
     script
@@ -639,6 +641,9 @@ const ONCE_ASKED: &str = "to do something once, as soon as something else happen
 
 /// The same of `thought/them.md`.
 const FACES_ASKED: &str = "What would a friend at this desk notice at once";
+
+/// The same of `thought/one-spot.md`.
+const SPOT_ASKED: &str = "two pictures from your own eyes of the same small spot";
 
 /// The line that says the lamp runs without the stream, when its binary isn't in `bin`.
 pub fn thought_missing(bin: &Path) -> Option<String> {
@@ -2045,10 +2050,23 @@ mod tests {
         assert!(asked.contains(SKILLS_ASKED));
         assert!(include_str!("../../../deploy/robots/lamp/thought/once.md").contains(ONCE_ASKED));
         assert!(include_str!("../../../deploy/robots/lamp/thought/them.md").contains(FACES_ASKED));
+        assert!(
+            include_str!("../../../deploy/robots/lamp/thought/one-spot.md").contains(SPOT_ASKED)
+        );
         let script = r#"{"turns": [{"say": "a step"}, {"first": "these are your skills", "say": "sit-back"}]}"#;
         let script = no_skill_fits(pai_model_standin::Script::parse(script).unwrap());
         let said: Vec<&str> = script.turns.iter().map(|turn| turn.say.as_str()).collect();
-        assert_eq!(said, ["sit-back", "none", "not yet", "them: no", "a step"]);
+        assert_eq!(
+            said,
+            [
+                "sit-back",
+                "none",
+                "not yet",
+                "them: no",
+                "spot: nothing",
+                "a step"
+            ]
+        );
     }
 
     /// A new question of the mind's quotes what was said, so it eats the turns of scenes it has nothing to do with, and

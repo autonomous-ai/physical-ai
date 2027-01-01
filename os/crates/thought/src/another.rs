@@ -20,6 +20,8 @@ pub(crate) const HIGH: usize = 120;
 pub(crate) const CELL: usize = 10;
 /// How many of them lie beside each other.
 const ACROSS: usize = WIDE.div_ceil(CELL);
+/// How many there are.
+const CELLS: usize = ACROSS * HIGH.div_ceil(CELL);
 /// How far a cell's mean brightness (0 to 255) moves to count as changed: `pai-eyes`' own measure, above the camera's noise.
 const STEP: i64 = 8;
 
@@ -109,6 +111,12 @@ impl Grey {
             down,
             (light(self) - light(other)) / self.0.len() as i64,
         )
+    }
+
+    /// How far to the right and down the other shows what this one does, in parts of the picture.
+    pub(crate) fn aside(&self, other: &Self) -> [f32; 2] {
+        let (right, down) = self.lies_on(other);
+        [right as f32 / WIDE as f32, down as f32 / HIGH as f32]
     }
 
     /// Where what lies `at` in the picture `was` is in this one, each a part of the picture. None where the two show something else there or right
@@ -348,6 +356,51 @@ const STILL: usize = 0;
 const STILL_FOR_US: u64 = 3_000_000;
 const SECOND_US: u64 = 1_000_000;
 
+/// How long a spot has to have shown the same before it is taken for the desk and not for somebody, who seldom holds still so long: what is another there then may be a thing that was put down before them. With a minute
+/// 32 of 36 cups put down right before somebody are seen within 10 s, by the last two to six pictures asked of 24 to 34, for more looks (Look-up on #13392, 1 January).
+const DESK_US: u64 = 60_000_000;
+
+/// For how long each cell of one place has shown the same while it looked there. What it showed while the head was turned away nobody knows: where it comes back to the same, that goes on.
+#[derive(Debug, Default)]
+pub(crate) struct Lain {
+    last: Option<(u64, Grey)>,
+    /// For how long it has now, and for how long it had before it was last another: a hand that puts something down is another for some seconds, and before it was the desk.
+    now_us: Vec<u64>,
+    had_us: Vec<u64>,
+}
+
+impl Lain {
+    /// Takes the next one of that place, taken at `at_us`.
+    pub fn sees(&mut self, at_us: u64, newest: &Grey) {
+        self.now_us.resize(CELLS, 0);
+        self.had_us.resize(CELLS, 0);
+        if let Some((was_us, was)) = &self.last {
+            // Longer apart it looked elsewhere.
+            let apart_us = at_us.saturating_sub(*was_us).min(STILL_FOR_US);
+            let others = newest.others(was);
+            for (at, (now, had)) in self.now_us.iter_mut().zip(&mut self.had_us).enumerate() {
+                if !others.contains(&(at / ACROSS, at % ACROSS)) {
+                    *now += apart_us;
+                } else {
+                    *had = match *now >= STILL_FOR_US {
+                        true => *now,
+                        false => (*had).max(*now),
+                    };
+                    *now = 0;
+                }
+            }
+        }
+        self.last = Some((at_us, newest.clone()));
+    }
+
+    /// Whether something lies still there now where the desk was.
+    pub fn was_desk(&self, (row, column): (usize, usize)) -> bool {
+        let at = row * ACROSS + column;
+        let is = |all: &[u64], least: u64| all.get(at).is_some_and(|us| *us >= least);
+        is(&self.now_us, STILL_FOR_US) && is(&self.had_us, DESK_US)
+    }
+}
+
 /// What the camera shows, held against what it showed the last thought.
 #[derive(Clone, Debug, Default)]
 pub struct Pictures {
@@ -391,7 +444,7 @@ impl Pictures {
                         self.cells_us[row * ACROSS + column] = at_us;
                     }
                 }
-                None => self.cells_us = vec![at_us; HIGH.div_ceil(CELL) * ACROSS],
+                None => self.cells_us = vec![at_us; CELLS],
             }
             self.earlier = (self.before.replace((at_us, now.clone()))).map(|(_, was)| was);
         }
@@ -463,6 +516,39 @@ mod tests {
     use super::*;
 
     const SIZE: (usize, usize) = (320, 240);
+
+    /// What lies where the desk had been for a minute is told from what does where nobody knows that; and a look elsewhere between ends nothing and counts for nothing.
+    #[test]
+    fn what_lies_where_the_desk_was_is_told() {
+        let bare = desk(0, |_, _| None);
+        let cup = desk(0, |x, y| {
+            ((40..80).contains(&x) && (180..220).contains(&y)).then_some(235)
+        });
+        let cell = (9, 2);
+        assert!(cup.others(&bare).contains(&cell));
+        for (away_s, looked_s, is) in [
+            (0, 70, true),
+            (0, 40, false),
+            (300, 70, true),
+            (300, 40, false),
+        ] {
+            let (mut lain, mut at_s) = (Lain::default(), 0);
+            for n in 0..looked_s {
+                at_s += if n == looked_s / 2 { 1 + away_s } else { 1 };
+                lain.sees(at_s * SECOND_US, &bare);
+            }
+            assert!(!lain.was_desk(cell), "nothing else has been there");
+            for after_s in 1..=5 {
+                lain.sees((at_s + after_s) * SECOND_US, &cup);
+                let lies = after_s >= 4;
+                assert_eq!(
+                    lain.was_desk(cell),
+                    is && lies,
+                    "{away_s} {looked_s} {after_s}"
+                );
+            }
+        }
+    }
 
     /// A desk: a bright wall, a dark screen, a grey table, all moved by `down` lines, with what `more` puts there.
     fn desk(down: usize, more: impl Fn(usize, usize) -> Option<u8>) -> Grey {

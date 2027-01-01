@@ -4,6 +4,7 @@
 //! (`docs/thought.md`).
 pub mod another;
 pub mod back;
+mod before_them;
 pub mod beside;
 mod both;
 pub mod curious;

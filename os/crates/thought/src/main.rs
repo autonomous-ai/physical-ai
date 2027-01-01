@@ -1754,6 +1754,10 @@ fn run(args: Args) -> Result<(), String> {
                         if describer.show(&frame, now, at_ms) {
                             beside.is_asked(describer.asks_of().unwrap_or(frame.at_us));
                         }
+                        if let Some((ask, pictures, cells)) = describer.spot_asked() {
+                            looks += 1;
+                            describer.spot_is_recorded(stream.look_asked(looks, &ask, pictures, &cells, &view, now));
+                        }
                         if let Some((at_us, pose)) = describer.meets_a_place() {
                             fresh.meets(at_us, pose);
                         }
@@ -2121,11 +2125,11 @@ fn run(args: Args) -> Result<(), String> {
                     );
                 }
                 let cost = describer.take_cost();
-                if cost.asked + cost.written + cost.same + cost.failed + cost.unasked > 0 {
+                if cost.asked + cost.written + cost.same + cost.failed + cost.unasked + cost.spots > 0 {
                     eprintln!(
                         "pai-thought: descriptions in the last minute: {} asked, {} pictures that had waited went along with them, {} written, {} \
                          the same, {} failed, {} once more beside a still picture, {} of a place it kept no picture of, {} with no word of how it stood, the longest \
-                         {} ms, {} not asked as nothing else was there",
+                         {} ms, {} not asked as nothing else was there, {} spots before somebody asked of alone, {} with a thing",
                         cost.asked,
                         cost.along,
                         cost.written,
@@ -2135,7 +2139,9 @@ fn run(args: Args) -> Result<(), String> {
                         cost.new_place,
                         cost.unplaced,
                         cost.longest_ms,
-                        cost.unasked
+                        cost.unasked,
+                        cost.spots,
+                        cost.spots_with_a_thing
                     );
                 }
                 seen_said = std::time::Instant::now();
