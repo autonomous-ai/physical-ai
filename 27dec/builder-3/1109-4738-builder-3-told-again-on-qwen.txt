@@ -1,0 +1,102 @@
+494 thoughts, 10 not built as we know; told of one line 126, of several 217, nobody there 12. To be asked: {'words': 20, 'deeds': 20, 'nobody': 7}
+**Too few of: nobody.** Their bars say little.
+`frame`: 110 letters fewer a thought over all 2141, 48 in the middle, 321 nine in ten
+`ref`: 111 letters fewer a thought over all 2141, 48 in the middle, 324 nine in ten
+`once`: 382 letters fewer a thought over all 2141, 64 in the middle, 1195 nine in ten
+494 thoughts, 47 asked anew ({'words': 20, 'deeds': 20, 'nobody': 7}): 564 calls, four at once
+
+## `frame` against today
+
+| | was | new |
+|---|---:|---:|
+| answers | 141 | 141 |
+| whole records | 141 | 141 |
+| a remark | 3 | 8 |
+| a move | 40 | 36 |
+| a light | 23 | 27 |
+| a skill | 0 | 1 |
+| a note | 2 | 5 |
+| with nobody there: does something | 0 | 0 |
+| never, where the other did it each time | 1 | 2 |
+| words told: says whom they were for | 59 | 59 |
+| `seeing` says something | 140 | 140 |
+| `awareness` says something | 140 | 140 |
+| `my notes` says something | 127 | 127 |
+| `waits for` says something | 125 | 125 |
+| `the mood` is written | 140 | 140 |
+| `attending` is written | 140 | 140 |
+| the mood is calm | 4 | 4 |
+| **letters each** | **607** | **619** |
+
+Two answers to one moment differ, of 100, two of `was` and one of each: in what they do 23 and **27**, in whom the words were for 7 and **5**
+
+1. HELD · 2. HELD · 3. MISSED · 4. HELD · 5. HELD · 6. HELD · 7. HELD
+
+**MISSED**, 0 without an answer
+
+## `ref` against today
+
+| | was | new |
+|---|---:|---:|
+| answers | 141 | 141 |
+| whole records | 141 | 141 |
+| a remark | 3 | 6 |
+| a move | 40 | 36 |
+| a light | 23 | 26 |
+| a skill | 0 | 0 |
+| a note | 2 | 7 |
+| with nobody there: does something | 0 | 0 |
+| never, where the other did it each time | 0 | 1 |
+| words told: says whom they were for | 59 | 58 |
+| `seeing` says something | 140 | 139 |
+| `awareness` says something | 140 | 139 |
+| `my notes` says something | 127 | 123 |
+| `waits for` says something | 125 | 124 |
+| `the mood` is written | 140 | 139 |
+| `attending` is written | 140 | 139 |
+| the mood is calm | 4 | 7 |
+| **letters each** | **607** | **615** |
+
+Two answers to one moment differ, of 100, two of `was` and one of each: in what they do 23 and **26**, in whom the words were for 7 and **5**
+
+1. HELD · 2. HELD · 3. HELD · 4. HELD · 5. HELD · 6. HELD · 7. HELD
+
+**HELD**, 0 without an answer
+
+## `once` against today
+
+| | was | new |
+|---|---:|---:|
+| answers | 141 | 141 |
+| whole records | 141 | 141 |
+| a remark | 3 | 7 |
+| a move | 40 | 30 |
+| a light | 23 | 18 |
+| a skill | 0 | 0 |
+| a note | 2 | 2 |
+| with nobody there: does something | 0 | 1 |
+| never, where the other did it each time | 0 | 1 |
+| words told: says whom they were for | 59 | 60 |
+| `seeing` says something | 140 | 141 |
+| `awareness` says something | 140 | 141 |
+| `my notes` says something | 127 | 128 |
+| `waits for` says something | 125 | 126 |
+| `the mood` is written | 140 | 141 |
+| `attending` is written | 140 | 141 |
+| the mood is calm | 4 | 2 |
+| **letters each** | **607** | **620** |
+
+Two answers to one moment differ, of 100, two of `was` and one of each: in what they do 23 and **28**, in whom the words were for 7 and **3**
+
+1. HELD · 2. HELD · 3. HELD · 4. MISSED · 5. HELD · 6. HELD · 7. HELD
+
+**MISSED**, 0 without an answer
+
+| way | letters a thought fewer | does what stands there already, of 100 answers | bar 8 | all |
+|---|---:|---:|---|---|
+| `was` | 0 | 8 |  |  |
+| `frame` | 299 | 9 | HELD | MISSED |
+| `ref` | 304 | 11 | HELD | HELD |
+| `once` | 1327 | 9 | HELD | MISSED |
+
+**Taken: `ref`**
