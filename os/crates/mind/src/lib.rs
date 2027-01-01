@@ -978,11 +978,6 @@ pub trait Senses: Send + Sync + 'static {
     fn private_room(&self) -> bool {
         false
     }
-    /// What the person at the desk is doing (`world/doing`, kept, contract 0.5): its kind's code
-    /// and how sure, when one is known. On the lamp only: it never goes into a prompt.
-    fn doing(&self) -> Option<(String, f32)> {
-        None
-    }
     /// The skills the agent does by their page (contract 0.200) and those a person can turn off or
     /// on (0.296), from one `skills/brief`: none by default, or while `pai-skills` doesn't answer.
     fn skills_listed(&self) -> acts::Listed {
@@ -6252,7 +6247,6 @@ impl Mind {
                 let speaker = person_with(face, world.as_ref());
                 speaker.as_ref() == Some(&person)
                     && remembered::alone_in_view(world.as_ref()) == speaker
-                    && !moment::on_a_call(&*senses)
                     && senses.forgot_us() == forgot
             };
             if !alone() {

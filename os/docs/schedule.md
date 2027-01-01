@@ -1106,7 +1106,7 @@ pending work remains available through the socket and future publications.
 readiness, publication failures, and refused clients. It does not log reminder
 text or model arguments. Failure diagnostics are not an acknowledgement. There
 is no bus acknowledgement topic. The talk sends a guarded private `ack` for
-speech or `rung` for a [sound alone](#during-a-phone-call).
+speech or `rung` for a [sound alone](#while-they-talk-to-somebody-else).
 
 ## Skipping a reminder
 
@@ -1474,9 +1474,9 @@ words), the mind has the model write what it will say, asked as it would be aske
 until `schedule/due` names it: then the words are there, and the model isn't asked again. They are for that item, that time and
 who is in the room. Called off or changed, it takes its words with it. When somebody else has come in, they are written anew. Each time
 words are let go so, the journal has one line that says why ("the words written ahead are let go: …"), never what they were.
-So they are when it only rang, as they were on the phone, or when its turn comes later than they were early: then the model
+So they are when its turn comes later than they were early, as after a mute: then the model
 is told how long ago it was.
-Muted, on the phone or with no voice service none are asked for. On the virtual lamp the words of a quick model began 0.66 s
+Muted or with no voice service none are asked for. On the virtual lamp the words of a quick model began 0.66 s
 after the time before that, and with a slow one it was the plain ones after 3.05 s. Now they begin within 0.07 s, whether it
 is quick, slow or never there (`made-timers-prompt`, 36 of 36, 28 Dec).
 
@@ -1507,32 +1507,16 @@ Until Dec 24 the voice read `schedule/due` itself, with a ledger of what it
 had said (`PAI_SCHEDULE_SPEAK`, `PAI_SCHEDULE_DELIVERY_DIR`), and the
 Reminders skill asked for it. Both are gone.
 
-### During a phone call
+### While they talk to somebody else
 
-The lamp infers a call from visible activity. When `world/doing`
-shows `on_a_call` at the usual confidence, an ordinary timer or reminder
-still sounds at its deadline. The talk checks again before sending words
-in case the call began while it was writing. Wake-up calls stay as they are.
+A timer or reminder rings at its time and says what it was for, whoever talks
+to whom, on the telephone too: they had set it for then. What the lamp tells by
+itself waits for the end of such a talk ([mind.md](mind.md)).
 
-The talk asks for `rings: true` and `ring: "timer"` without words. Only a
-matching, completed playback with `heard: 0` earns a private `rung` request.
-It uses the same store, revision, request id and occurrence guard as `ack`.
-A refused or interrupted sound stays due. A person's stop dismisses it.
-
-* Nothing ends there, a timer neither (contract 0.538): a sound tells nobody
-  what it was for. An entry in `told` with `ring_only: true` is from a build
-  before that.
-* It keeps its words on the original occurrence. Only the talk sees
-  `rang: true` on a pending read. Other alerts take their turns first.
-  The talk can answer a question about it. Once another activity is visible,
-  it says the words without another sound. When activity is unknown, a
-  conversation with the listener or their return after an observed absence
-  also gives the talk a chance to tell them. Losing sight of the caller alone
-  leaves the words pending. If the eyes are shut or reported down, the lamp
-  resumes ordinary delivery without waiting for a picture. The voice gate
-  still applies. The usual check decides whether an answer already told them
-  enough.
-  Restart, snooze, cancel and forget all use the same occurrence.
+Until 2 January 2027 a guess of the eyes, "on a call", had it ring without its
+words, and `pai-mind` then sent a private `rung` instead of `ack`. Nobody sends
+`rung` any more. An entry that an older build left so still has `rang: true` on
+a pending read: it is told at once, without another ring.
 
 ## What is still to come
 
