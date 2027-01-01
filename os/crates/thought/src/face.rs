@@ -87,6 +87,10 @@ struct Mouth {
     /// Since when it is wider than usual, and whether a picture of that has been asked of.
     wide_us: Option<u64>,
     asked: bool,
+    /// Since when it has a usual, and whether a picture from then on had an answer: who smiles as they come in has the smile for their usual, and no width
+    /// tells of it (Brain Loop on #13392, 1 January).
+    usual_us: Option<u64>,
+    answered: bool,
 }
 
 impl Mouth {
@@ -97,6 +101,8 @@ impl Mouth {
             at_us: 0,
             wide_us: None,
             asked: false,
+            usual_us: None,
+            answered: false,
         }
     }
 
@@ -110,6 +116,7 @@ impl Mouth {
         if self.widths.len() < LEAST_WIDTHS {
             return;
         }
+        self.usual_us.get_or_insert(at_us);
         let now = middle(self.widths.iter().rev().take(3));
         let usual = middle(self.widths.iter());
         if self.wide_us.is_none() && now >= usual * (1.0 + WIDER) {
@@ -119,10 +126,10 @@ impl Mouth {
         }
     }
 
-    /// Whether it tells at `now_us` when to look: it has a usual, and the eyes still measure it.
+    /// Whether it tells at `now_us` when to look: it has a usual that an answer has seen, and the eyes still measure it.
     fn tells(&self, now_us: u64) -> bool {
         let every = crate::describe::EVERY.as_micros() as u64;
-        self.widths.len() >= LEAST_WIDTHS && now_us.saturating_sub(self.at_us) < every
+        self.answered && now_us.saturating_sub(self.at_us) < every
     }
 }
 
@@ -311,7 +318,7 @@ impl Faces {
         }
     }
 
-    /// Whether the clock may ask: not where the mouth tells when to look. It asks on for more than one of them, for a face without a usual, behind a
+    /// Whether the clock may ask: not where the mouth tells when to look. It asks on for more than one of them, for a face without a usual that an answer has seen, behind a
     /// question that failed, and whether a smile is over once the mouth is as usual: whoever smiles and talks goes wide and narrow in one smile.
     fn goes_by_the_clock(&self, now_us: u64) -> bool {
         let Some(mouth) = self.mouth.as_ref().filter(|mouth| mouth.tells(now_us)) else {
@@ -409,6 +416,9 @@ impl Faces {
             return None;
         };
         self.answered = running.grey;
+        if let Some(mouth) = &mut self.mouth {
+            mouth.answered |= mouth.usual_us.is_some_and(|since| running.at_us >= since);
+        }
         let new = self.notices(line, running.turned, running.at_us)?;
         self.cost.new += 1;
         self.cost.begun += u32::from(new.begins);
@@ -698,7 +708,8 @@ mod tests {
     /// With a mouth that the eyes measure nothing is asked by the clock: at once as it becomes wider, once for each time, and a second smile is new again.
     #[tokio::test]
     async fn a_mouth_tells_when_to_look() {
-        let (model, mut faces) = faces(&["no", "smiles", "smiles", "no", "smiles", "no", "no"]);
+        let (model, mut faces) =
+            faces(&["no", "no", "smiles", "smiles", "no", "smiles", "no", "no"]);
         let look = S / 4;
         let mut now = 0;
         let mut hold = |faces: &mut Faces, width: f32, seconds: u64| {
@@ -714,6 +725,8 @@ mod tests {
         };
         // Its first question: nobody knows yet how they usually look.
         assert_eq!(hold(&mut faces, 0.80, 8), 1);
+        assert_eq!(ended(&mut faces).await, None);
+        assert_eq!(hold(&mut faces, 0.80, 4), 1, "and is that no smile?");
         assert_eq!(ended(&mut faces).await, None);
         assert_eq!(hold(&mut faces, 0.80, 120), 0, "they talk");
         assert_eq!(hold(&mut faces, 0.90, 20), 0, "hardly wider");
@@ -749,7 +762,7 @@ mod tests {
         faces.mouth("f2", 0.8, after + 11 * S);
         assert!(faces.show(&frame(after + 11 * S), after + 11 * S));
         assert_eq!(ended(&mut faces).await, None);
-        assert_eq!(model.asked().len(), 7);
+        assert_eq!(model.asked().len(), 8);
     }
 
     /// The same by the eyes' own words on the bus: a look without a mouth and one that can't be read change nothing.
@@ -767,10 +780,8 @@ mod tests {
         let mut hears = bus
             .subscribe_typed(FacesMouth::TOPIC, "test", FacesMouth::TYPE)
             .unwrap();
-        let (_model, mut faces) = faces(&["no", "smiles"]);
+        let (_model, mut faces) = faces(&["no", "no", "smiles"]);
         faces.in_view(&view(true, None), false, S);
-        assert!(faces.show(&frame(S), S));
-        assert_eq!(ended(&mut faces).await, None);
         let mut look = |faces: &mut Faces, at_us: u64, width: Option<f32>| {
             let faces_seen = width.map(|width| FaceMouth {
                 id: "f1".into(),
@@ -790,13 +801,18 @@ mod tests {
             faces.show(&frame(at_us), at_us)
         };
         let mut now = S;
-        for n in 0..60 {
+        let mut asked = 0;
+        for n in 0..120 {
             now += S / 4;
-            assert!(
-                !look(&mut faces, now, (n % 7 > 0).then_some(0.8)),
-                "{n}: they talk"
-            );
+            if look(&mut faces, now, (n % 7 > 0).then_some(0.8)) {
+                asked += 1;
+                assert_eq!(ended(&mut faces).await, None);
+            }
         }
+        assert_eq!(
+            asked, 2,
+            "they talk: as they are seen, and once they have a usual"
+        );
         let asked: Vec<bool> = (0..4)
             .map(|n| look(&mut faces, now + (n + 1) * S / 4, Some(1.0)))
             .collect();
@@ -806,6 +822,48 @@ mod tests {
             "two of three looks are wide"
         );
         assert!(ended(&mut faces).await.is_some_and(|new| new.begins));
+    }
+
+    /// Whoever smiles as they come in has the smile for their usual: no width tells of it, so the clock asks as it does without one. Once it has an answer that
+    /// saw their usual, and the smile is over, the mouth tells.
+    #[tokio::test]
+    async fn who_comes_in_smiling_is_asked_about() {
+        for measured in [false, true] {
+            let (_model, mut faces) = faces(&["smiles", "smiles", "no", "no", "no", "no"]);
+            let nobody = View {
+                nobody_here: true,
+                ..View::default()
+            };
+            faces.in_view(&nobody, false, 0);
+            let (mut asked, mut began) = (vec![], vec![]);
+            for look in 1..200 {
+                let now = look * S / 4;
+                faces.in_view(&view(true, None), false, now);
+                if measured {
+                    faces.mouth(
+                        "f1",
+                        if (2 * S..28 * S).contains(&now) {
+                            1.0
+                        } else {
+                            0.8
+                        },
+                        now,
+                    );
+                }
+                if faces.show(&frame(now), now) {
+                    asked.push(now / S);
+                    began.extend(
+                        ended(&mut faces)
+                            .await
+                            .filter(|new| new.begins)
+                            .map(|_| now / S),
+                    );
+                }
+            }
+            assert_eq!(began, [10], "{measured}");
+            let by = if measured { 3 } else { 4 };
+            assert_eq!(asked, [10, 20, 30, 40][..by], "{measured}");
+        }
     }
 
     /// Whatever had begun it: a line that is cut, a server that is busy.
@@ -864,7 +922,7 @@ mod tests {
     /// mouth of whoever has turned away is no reason.
     #[tokio::test]
     async fn where_the_mouth_says_nothing_the_clock_asks() {
-        let (_model, mut faces) = faces(&["smiles", "no", "no"]);
+        let (_model, mut faces) = faces(&["no", "smiles", "no", "no"]);
         faces.in_view(&view(true, None), false, S);
         let measured = |faces: &mut Faces, from_s: u64, width: f32| {
             for look in 0..24 {
@@ -872,24 +930,29 @@ mod tests {
             }
         };
         measured(&mut faces, 1, 0.8);
+        assert!(
+            faces.show(&frame(7 * S), 7 * S),
+            "no answer has seen its usual"
+        );
+        assert_eq!(ended(&mut faces).await, None);
         assert!(!faces.goes_by_the_clock(7 * S));
         let mut two = view(true, None);
         let people = two.world["people"].as_array_mut().unwrap();
         people.push(json!({"near": true, "turned": "to"}));
-        faces.in_view(&two, false, 7 * S);
-        assert!(faces.show(&frame(7 * S), 7 * S));
+        faces.in_view(&two, false, 17 * S);
+        assert!(faces.show(&frame(17 * S), 17 * S));
         assert!(ended(&mut faces).await.is_some_and(|new| new.begins));
-        faces.in_view(&view(true, None), false, 8 * S);
-        measured(&mut faces, 12, 0.8);
-        assert!(faces.show(&frame(18 * S), 18 * S), "is it over?");
+        faces.in_view(&view(true, None), false, 18 * S);
+        measured(&mut faces, 22, 0.8);
+        assert!(faces.show(&frame(28 * S), 28 * S), "is it over?");
         assert_eq!(ended(&mut faces).await, None);
-        measured(&mut faces, 24, 0.8);
-        assert!(!faces.show(&frame(30 * S), 30 * S));
-        faces.in_view(&view(true, Some("away")), false, 30 * S);
-        measured(&mut faces, 31, 1.0);
-        assert!(!faces.show(&frame(37 * S), 37 * S));
-        faces.in_view(&view(true, None), false, 37 * S);
-        assert!(faces.show(&frame(37 * S), 37 * S));
+        measured(&mut faces, 34, 0.8);
+        assert!(!faces.show(&frame(40 * S), 40 * S));
+        faces.in_view(&view(true, Some("away")), false, 40 * S);
+        measured(&mut faces, 41, 1.0);
+        assert!(!faces.show(&frame(47 * S), 47 * S));
+        faces.in_view(&view(true, None), false, 47 * S);
+        assert!(faces.show(&frame(47 * S), 47 * S));
         assert_eq!(ended(&mut faces).await, None);
     }
 
