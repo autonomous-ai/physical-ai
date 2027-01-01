@@ -195,7 +195,7 @@ said to a person ("Hey, Anna, remind me …") is read as said.
 In gate 1126 (lamp-52e6, 21 Nov, #8182) the core timer line asked for one
 minute; speech to text kept its words but lost the number and the unit, the
 model set a ten-minute timer on its own, and the lamp said when it would
-ring. pai-schedule's descriptions always ask. The voice's refusal is behind `PAI_TIMER_ASKS_HOW_LONG=on` (`pai_schedule::tools::ASKS_HOW_LONG_SWITCH`, off unless set; on in the product's pai-voice unit):
+ring. pai-schedule's descriptions always ask. The voice's refusal is behind `PAI_TIMER_ASKS_HOW_LONG=on` (off unless set; on in the product's pai-voice unit; gone with it):
 
 ## A length or time not heard, refused by the old voice
 
@@ -206,8 +206,8 @@ below record the earlier client.
 
 - **The descriptions say so.** `set_timer` says that when the person's words
   give no length it sets nothing and asks only "For how long?", then sets it
-  from the answer; `set_reminder` the same with "What time?"
-  (`schedule::asking_how_long`). They fix the label question's words too,
+  from the answer; `set_reminder` the same with "What time?".
+  They fix the label question's words too,
   when one is asked: "What's the timer for?" and "What should I remind you
   about?", each naming the schedule, so a reply to it lends the asked line's
   length or time (below; the Reviewer-lead's second P2 on #8274: a free

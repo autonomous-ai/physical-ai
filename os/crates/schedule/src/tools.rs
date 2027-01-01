@@ -13,7 +13,6 @@ use crate::{
 pub use pai_msgs::ScheduleCaller as Caller;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::ffi::OsStr;
 
 /// A function as a model is told of it (docs/tools.md).
 #[derive(Clone, Debug, Eq, PartialEq, serde::Serialize)]
@@ -169,48 +168,11 @@ pub fn is_tool(name: &str) -> bool {
     NAMES.contains(&name) || ADDED.contains(&name)
 }
 
-/// `on` only (#8182), read by pai-voice alone (this catalog always asks): a
-/// timer or a reminder whose length or time the person's words did not give
-/// is never guessed. Off unless set.
-pub const ASKS_HOW_LONG_SWITCH: &str = "PAI_TIMER_ASKS_HOW_LONG";
-
-/// Whether [`ASKS_HOW_LONG_SWITCH`] is `on` in this process's environment.
-pub fn asks_how_long_from_environment() -> bool {
-    pai_env::var_os(ASKS_HOW_LONG_SWITCH).as_deref() == Some(OsStr::new("on"))
-}
-
 /// The existing provider's small Schema vocabulary. Runtime validation below
 /// is stricter than a model schema; byte limits and unknown fields are checked.
 pub fn catalog() -> Vec<Function> {
-    with_move(asking_how_long(catalog_with(true), true))
+    with_move(catalog_with(true))
 }
-
-/// `catalog` with [`ASKS_HOW_LONG_SWITCH`] on (`on`): `set_timer` and
-/// `set_reminder` say to ask for a length or time not given.
-pub fn asking_how_long(mut catalog: Vec<Function>, on: bool) -> Vec<Function> {
-    if on {
-        for function in &mut catalog {
-            match function.name {
-                "set_timer" => function.description = SET_TIMER_ASKS,
-                "set_reminder" => function.description = SET_REMINDER_ASKS,
-                _ => {}
-            }
-        }
-    }
-    catalog
-}
-
-/// `set_timer`'s description with [`ASKS_HOW_LONG_SWITCH`] on: off's, and
-/// to ask for a length the words did not give. When it asks what a timer is
-/// for, its words are fixed and name the timer, so the voice's reply lends
-/// the asked line's length (`reminders::asked_gave_when` in pai-voice; the
-/// Reviewer-lead's P2 on #8274).
-const SET_TIMER_ASKS: &str = "Set a timer or a reminder from now (\"in two hours\"). They gave no length: never choose one, ask \"For how long?\"";
-
-/// `set_reminder`'s with the switch on: off's, and to ask for a time the
-/// words did not give, and what it is for in fixed words, as `set_timer`'s.
-const SET_REMINDER_ASKS: &str =
-    "Set one reminder at a clock time. They gave no time: never choose one, ask \"What time?\"";
 
 /// [`catalog`] with a reminder every so often (`every`), as a lamp has it, or
 /// without, for a test.
@@ -236,13 +198,13 @@ pub fn catalog_with(every: bool) -> Vec<Function> {
     vec![
         function(
             NAMES[0],
-            "Set a timer or a relative reminder only when asked. For a duration from now, such as 'in two minutes', 'in ten minutes', or 'in an hour', use this tool with the requested label and whole seconds (120, 600, or 3600 respectively); never round to a clock time. Confirm the returned time only after durable success. If the outcome is unknown, list current reminders before asking again.",
+            "Set a timer or a reminder from now (\"in two hours\"). They gave no length: never choose one, ask \"For how long?\"",
             json!({"text":text,"wake":wake,"seconds":theirs}),
             json!(["text"]),
         ),
         function(
             NAMES[1],
-            "Set one reminder at a requested local clock time, such as 'at nine tomorrow morning'. For relative times from now, use set_timer with the requested label and whole seconds instead; do not round to HH:MM. Ask for missing or ambiguous intent; never calculate a Unix timestamp.",
+            "Set one reminder at a clock time. They gave no time: never choose one, ask \"What time?\"",
             json!({"text":text_too,"wake":wake_too,"time":their_time,"day":{"type":"string","description": "today, tomorrow, friday, next, YYYY-MM-DD"},"zone":zone}),
             json!(["text"]),
         ),
@@ -2361,9 +2323,6 @@ mod tests {
         }
     }
 
-    /// `PAI_TIMER_ASKS_HOW_LONG` (#8182): on, `set_timer` says to ask "For
-    /// how long?" and `set_reminder` "What time?" when the words gave none,
-    /// and never to choose one; off, the catalog is as it was, byte for byte.
     #[test]
     fn the_setter_says_whether_they_asked_to_be_woken() {
         for (name, mut args) in [
@@ -2386,30 +2345,17 @@ mod tests {
         }
     }
 
+    /// A length or a time that the person's words didn't give is asked for and never guessed (#8182).
     #[test]
-    fn set_timer_and_set_reminder_say_to_ask_only_with_the_switch() {
-        let off = asking_how_long(catalog_with(false), false);
-        assert_eq!(
-            serde_json::to_string(&off).unwrap(),
-            serde_json::to_string(&catalog_with(false)).unwrap()
-        );
-        let on = asking_how_long(catalog_with(false), true);
-        let said = |name| on.iter().find(|f| f.name == name).unwrap().description;
-        assert!(
-            said("set_timer").contains("For how long?"),
-            "{}",
-            said("set_timer")
-        );
-        assert!(said("set_timer").contains("never choose one"));
-        assert!(
-            said("set_reminder").contains("What time?"),
-            "{}",
-            said("set_reminder")
-        );
-        for (was, now) in catalog_with(false).iter().zip(&on) {
-            if !matches!(was.name, "set_timer" | "set_reminder") {
-                assert_eq!(was.description, now.description);
-            }
+    fn set_timer_and_set_reminder_say_to_ask() {
+        for (name, asks) in [
+            ("set_timer", "For how long?"),
+            ("set_reminder", "What time?"),
+        ] {
+            let all = catalog();
+            let said = all.iter().find(|f| f.name == name).unwrap().description;
+            assert!(said.contains(asks), "{said}");
+            assert!(said.contains("never choose one"), "{said}");
         }
     }
 
