@@ -50,6 +50,19 @@ pub enum Ended {
 /// nothing where nothing came, 12 of 12; by 20 % it called what was there all along new, 18 of 18 (#13006).
 pub const SAME_PLACE: f32 = 0.05;
 
+/// The most by which its joints read otherwise with the head where it was. A thing that is "moved" beside a picture taken from further off may be its own doing: of 68 thoughts begun by
+/// such finds in an hour among people 33 had the head stand still, and among these were all three that somebody at the desk would have missed (Quiet on #13392, 1 January; set before the count).
+const STOOD: f32 = 0.02;
+
+/// Whether the head stood where it had stood. Of a body that doesn't say how it stands: yes.
+fn stood(one: Option<Pose>, other: Option<Pose>) -> bool {
+    match (one, other) {
+        (Some(one), Some(other)) => one.moved(&other) <= STOOD,
+        (None, None) => true,
+        _ => false,
+    }
+}
+
 /// The most places of which a picture is kept, a small one each: the newest. The arm has five joints, and could
 /// stand in thousands of ways.
 const MOST_PLACES: usize = 32;
@@ -73,6 +86,8 @@ pub struct New {
     pub thing: bool,
     /// Whether that thing wasn't there before, by the look's own word: one that moved, is gone or is lit now it knew.
     pub first: bool,
+    /// Whether its head stood in one place for both pictures: then it didn't move the thing itself by looking from elsewhere.
+    pub stood: bool,
     /// Whether somebody came into the picture or went out of it.
     pub who: bool,
     /// Whether anybody has been here since the older picture was taken, by the world's word: with nobody there nothing is moved. An empty office at night had
@@ -102,8 +117,9 @@ impl New {
         Some(Self {
             what: find.what.clone(),
             thing: find.thing,
-            // The list doesn't say.
+            // The list says neither.
             first: false,
+            stood: false,
             who: find.who,
             anybody: !find.nobody_between,
             others: !find.unseen,
@@ -1235,6 +1251,11 @@ impl Describer {
                 let others = sits_down
                     || beside.is_none_or(|beside| self.bears_out(&said.who, beside.of_us));
                 // Whoever left is waited for by nobody: that they're gone the eyes said as they went.
+                let older = beside.and_then(|beside| {
+                    let mut places = self.places.iter();
+                    places.find(|place| place.frame.at_us == beside.of_us)
+                });
+                let stood = older.is_some_and(|older| stood(older.frame.pose, frame.pose));
                 let known = others
                     && (has_left(&said.who)
                         || beside.is_some_and(|beside| self.knows_since(&said.who, beside.of_us)));
@@ -1294,6 +1315,7 @@ impl Describer {
                         // Where it doesn't say, there may be one.
                         thing: said.thing.as_deref() != Some(""),
                         first: said.names_new(),
+                        stood,
                         who: !said.who.is_empty(),
                         anybody,
                         others,
@@ -1548,6 +1570,7 @@ mod tests {
             what: what.into(),
             thing: !who,
             first: false,
+            stood: false,
             who,
             anybody: false,
             others: false,
@@ -2386,6 +2409,35 @@ mod tests {
                 }
             }
             assert_eq!(news, [(true, known)]);
+        }
+    }
+
+    /// The cup stands elsewhere: by a head that stood still somebody moved it, and by one that has turned a little it may be the head.
+    #[tokio::test]
+    async fn a_find_says_whether_its_head_stood_still() {
+        let moved = "changed: yes\nthing: moved, a cup\nwho: no\nseen: A desk and a cup.";
+        // Some 1 and 3 of 100 of the picture's width: both are the same place.
+        for (yaw, still) in [(0.03, true), (0.07, false)] {
+            let (_model, mut describer) = describer(&["seen: A desk and a cup.", moved]);
+            for (at_s, base_yaw) in [(0, 0.0), (20, yaw)] {
+                let pose = Pose {
+                    base_yaw,
+                    shoulder: 0.0,
+                    elbow: 0.0,
+                    head_roll: 0.0,
+                    head_pitch: 0.2,
+                };
+                let picture = Frame {
+                    pose: Some(pose),
+                    ..frame(at_s * S, at_s as u8 + 1)
+                };
+                assert!(describer.show(&picture, at_s * S, at_s));
+                let ended = ended(&mut describer).await;
+                let Ended::Written { new, .. } = ended else {
+                    panic!("{ended:?}");
+                };
+                assert_eq!(new.map(|new| new.stood), (at_s > 0).then_some(still));
+            }
         }
     }
 
