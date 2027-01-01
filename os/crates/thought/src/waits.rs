@@ -491,13 +491,22 @@ impl Waits {
         *self = Self::default();
     }
 
-    /// What it is told of it at each thought: what stands, and what has come or is due.
-    pub fn words(&self, came: &[On], now_us: u64) -> String {
+    /// What it is told of it at each thought: what stands, and what has come or is due. Of a call or a talk of theirs that it waits for the end of also that it is `unheard`: nothing it has heard says
+    /// that there is one. Without that it was told for 53 minutes of a call that nobody had made, took it for a fact, and could end it only by itself (tests-9674 and Mood 2 on #13392, 2 January).
+    pub fn words(&self, came: &[On], unheard: &[On], now_us: u64) -> String {
         let mut text = String::new();
         let names = |some: &mut dyn Iterator<Item = &Wait>| {
             some.map(|wait| {
                 let long = for_how_long(now_us.saturating_sub(wait.since_us));
-                format!("{}, for {long}", wait.on.name())
+                let none = match wait.on {
+                    _ if came.contains(&wait.on) || !unheard.contains(&wait.on) => "",
+                    On::Call => ", though you have heard nobody on the phone lately",
+                    On::Talk => {
+                        ", though you have heard nobody talk with somebody else here lately"
+                    }
+                    _ => "",
+                };
+                format!("{}, for {long}{none}", wait.on.name())
             })
             .collect::<Vec<_>>()
             .join("; ")
@@ -691,7 +700,7 @@ mod tests {
         let began = silent.begins(vec![], 7 * MIN);
         silent.told(&began, read("again in a while"), &world, None, 7 * MIN);
         assert!(!silent.looks_up(11 * MIN) && silent.looks_up(12 * MIN));
-        let told = waits.words(&[], 10 * MIN);
+        let told = waits.words(&[], &[], 10 * MIN);
         assert!(
             told.contains("It is 15:10, and you had wanted to look then whether they are back.\n"),
             "{told}"
