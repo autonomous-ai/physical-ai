@@ -22,6 +22,7 @@ or more, no everyday word, and in nothing else it was told. Asked four times wit
 | it does something | within 4 of 40 moments, either side |
 | for me, or not for me: the same word as `asked` | in at most 2 fewer moments than `again` has it |
 | its actions can be read | in at most 2 fewer |
+*Beside it, no bar:* the lines named outside `listening`. If more stand there and fewer in the rest, it writes down what was said and thinks no further about it (Quiet, 8277101357).
 Fewer than 24 moments: no verdict. *It can't show* whether what it names was worth naming, nor what a thought without the line would have done later."""
 import argparse
 import concurrent.futures
@@ -103,18 +104,18 @@ def one(given, ask):
     def read(text):
         said = words(text)
         strange = [line - newest for line in others]
-        return sum(bool(line & said) for line in lines), sum(bool(line & said) for line in strange) * len(lines) / max(1, len(strange)), len(text), bool(M.wishes(text)), for_me(text) == for_me(texts["asked"]), M.wishes(text) is not None
+        return sum(bool(line & said) for line in lines), sum(bool(line & said) for line in strange) * len(lines) / max(1, len(strange)), len(text), bool(M.wishes(text)), for_me(text) == for_me(texts["asked"]), M.wishes(text) is not None, sum(bool(line & words(re.sub(r"(?m)^listening:.*$", "", text))) for line in lines)
     return len(lines), {way: read(text) for way, text in texts.items()}
 
 
 def verdict(rows):
     rows = [row for row in rows if row]
     n, told = len(rows), sum(row[0] for row in rows)
-    count = {way: [sum(row[1][way][at] for row in rows) for at in range(6)] for way in WAYS}
-    print(f"{n} moments, {told} lines in them.\n\n| | lines named | by chance | letters, a thought | does something | for me or not, as `asked` | its actions can be read |\n|---|---:|---:|---:|---:|---:|---:|")
+    count = {way: [sum(row[1][way][at] for row in rows) for at in range(7)] for way in WAYS}
+    print(f"{n} moments, {told} lines in them.\n\n| | lines named | … outside `listening` | by chance | letters, a thought | does something | for me or not, as `asked` | its actions can be read |\n|---|---:|---:|---:|---:|---:|---:|---:|")
     for way in WAYS:
-        named, chance, letters, does, same, can = count[way]
-        print(f"| {way} | {named} of {told} | {chance:.0f} | {letters / max(1, n):.0f} | {does} of {n} | {same} of {n} | {can} of {n} |")
+        named, chance, letters, does, same, can, outside = count[way]
+        print(f"| {way} | {named} of {told} | {outside} | {chance:.0f} | {letters / max(1, n):.0f} | {does} of {n} | {same} of {n} | {can} of {n} |")
     mean = lambda ways, at: sum(count[way][at] for way in ways) / 2  # noqa: E731
     old, new = WAYS[:2], WAYS[2:]
     was, now = (100 * (mean(ways, 0) - mean(ways, 1)) / max(1, told) for ways in (old, new))
@@ -152,6 +153,8 @@ def test():
             return 1.0, f"listening: {label}: {' '.join(its[:new if is_new else was])}\n{record}{'.' * longer if is_new else ''}\n" + ("" if is_new and n < broken else f"actions:\n{acts}")
         return ask
     run = lambda ask, rows=given: verdict([one(row, ask) for row in rows])  # noqa: E731
+    (_, both) = one(given[0], lamp(1, 3))
+    assert both["each"][0] == 3 and both["each"][6] == 0, "all of it stands behind `listening`"
     assert run(lamp(1, 3)) and not run(lamp(1, 1)) and not run(lamp(3, 4)), "the lines"
     assert not run(lamp(1, 3, longer=400)) and not run(lamp(1, 3, does=30)) and not run(lamp(1, 3, flips=5)) and not run(lamp(1, 3, broken=5))
     assert not run(lamp(1, 3), given[:20]), "too few"
