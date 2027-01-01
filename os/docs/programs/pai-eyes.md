@@ -97,8 +97,6 @@ None marked yet: the audit of 24 Dec 2026 didn't read this program.
 
 Look at these first. This is a reading of the code, not a ruling:
 
-- `CUE_SPEAKING_S`, 10 s of `CUE_WINDOW_US`, 20 s (`doing_now.rs`): how much
-  speaking counts as "on a call".
 - `REGULAR_FROM`, 2.0, and `CLOSE_FROM`, 8.0 (`who.rs`): when a known person
   becomes "regular" or "close".
 - `FACE_LEFT_US`, 3.5 s (`away.rs`): how long after a face is gone, in a room
