@@ -5,7 +5,8 @@ with three or four new pictures find as much as so many questions with one?
     python3 -B ../films/moves/films.py FILMS      once, and only where they aren't yet: the free films, some GB to fetch
     URL=… KEY=… uv run --no-project --with opencv-python-headless python -B gathered.py FILMS > PRINT     some 730 calls, four at once, about ten minutes
     python3 -B gathered.py --from PRINT           the tables once more, asks nobody
-    URL=… KEY=… uv run --no-project --with opencv-python-headless python -B gathered.py --eight --with PRINT FILMS > PRINT2     behind it: some 170 calls, and held against that print's single looks
+    URL=… KEY=… uv run --no-project --with opencv-python-headless python -B gathered.py --eight --with PRINT FILMS > PRINT2     behind it: some 170 calls, and held against that print's single looks; `--lines` the same with that page
+    … gathered.py --lines FILMS > PRINT           without a print: today's single looks once more beside it, some 590 calls
     python3 -B gathered.py --page                 the page that is asked with several
     python3 -B gathered.py --test
 
@@ -17,6 +18,8 @@ down. Every way gets the very same pictures, in the same order, each held agains
 - `rest`, once: what has gathered goes as soon as nothing has moved for three seconds, by the lamp's own measure, and with four at the latest (Brain Loop, 8274027504). *So a cup that stands there is asked of once the hand has gone. In these films somebody nearly always moves, 11 of 210 pictures are at rest: it can hardly differ from `four` here, and the lamp's own hour has to say what it costs*
 - `eight`, twice, in a run of its own (`--eight`): twice as many pictures over the same seconds. Over 38 minutes of a quiet desk a picture each 5 s in place of 10 has 42 of 46 moments in it, where today's looks have 32 (`quiet_desk.py`): does our Qwen still tell
   what it sees in so many? *By the same bars, against the single looks of the first print, over the moments that those could see; what only these pictures show has a column of its own*
+- `lines`, twice, in a run of its own (`--lines`): those pictures, seven new ones at the most as on the lamp, by the PM's page with a short line for each of them (`a_line_each.md`, 8277379638). It saw 33 of 44 moments of a meeting, where today's looks saw 24; hardly a
+  thing is put down there, and that is what these films have
 A picture that shows no cell of another light than the one before it is asked of in no way, as on the lamp.
 **What is found,** by the sheets of Moves and Mirror PM (`../films/moves`): a thing (new, gone, moved, changed), who came or left, what somebody does, by any of the sheet's words, of a picture from a second before it begins until it's over. Each
 part behind a ";" counts by itself, in both pages, and ticks one moment of the sheet, one that began since the older picture before all others, and none twice in one answer (core-loop-m2 on #13392); only what somebody does ticks all that it has a word of. Only moments that at least one of the pictures can show are counted. **Made up** is a thing, or somebody who came or left, that fits no moment of the sheet then, whatever its kind.
@@ -42,9 +45,10 @@ sys.path.insert(0, str(HERE.parent / "films"))
 import told_by_a_film as told  # noqa: E402
 
 SHEETS = HERE.parent / "films/moves"
+EACH = HERE / "a_line_each.md"
 EVERY_S, FIRST_S, WIDE, AT_ONCE = {"desk": 7, "thing": 4}, 1, 320, 4
-WAYS = {"one": (1, 2), "three": (3, 1), "four": (4, 2), "rest": (4, 1), "eight": (8, 2)}  # how many new pictures in a question at the most, how often it is all asked
-APART = {"eight": 2}  # only with `--eight`: so many times as many pictures, over the same seconds as four
+WAYS = {"one": (1, 2), "three": (3, 1), "four": (4, 2), "rest": (4, 1), "eight": (8, 2), "lines": (7, 2)}  # how many new pictures in a question at the most, how often it is all asked
+APART = {"eight": 2, "lines": 2}  # each only in a run of its own: so many times as many pictures, over the same seconds as four
 STEP, STILL_S = 8, 3  # as `another.rs` has them: how far a cell's light moves, and for how long none has
 KINDS = {"things": told.THINGS, "who": told.WHO, "does": ("does",)}
 EDITS = (
@@ -77,6 +81,12 @@ def words(times):
         return f"Two pictures of the same place, the older one first. The one you last wrote down was taken {ago(times[0])}, the one you see now {ago(times[1])}."
     between = ", ".join(ago(at) for at in times[1:-1])
     return f"{len(times)} pictures of the same place, the oldest first. The one you last wrote down was taken {ago(times[0])}, those since {between}, the one you see now just now."
+
+
+def by_second(times):
+    """The same with a second for each, from the one last written down on, as `a_line_each.md` wants them."""
+    at = [f"{one - times[0]:.0f} s" for one in times]
+    return f"{len(times)} pictures of the same place, in the order they were taken: {at[0]}, the one you last wrote down; {', '.join(at[1:-1])}; and {at[-1]}, the one you see now."
 
 
 def asked(page, text, pictures):
@@ -121,11 +131,22 @@ def pictures_of(path, often=1):
     return out, rests
 
 
+LINE = re.compile(r"^\W*(\d+)\s*s\b\W*?:[ *]*(.*)$", re.I | re.M)
+AT = re.compile(r"^\W*\d+\s*s\b\W*?:\s*", re.I)
+
+
+def is_read(text):
+    """An answer by either page. By the one with a line for each picture it has such lines, and says something of things and of who."""
+    return told.readable("look", text) if not LINE.search(text) else {"thing", "who"} <= set(told.parsed(text))
+
+
 def says_yes(text):
+    if LINE.search(text):
+        return any(kind for kind, _ in parts(text))
     return not re.match(r"\W*no\b", told.parsed(text).get("changed", ""), re.I)
 
 
-def look_through(name, pictures, way, ask, rests=()):
+def look_through(name, pictures, way, ask, rests=(), lines=False):
     """Its answers one behind the other: [{"times": the new pictures' seconds, "text", "s"}]. What was last written down stays the older one until something is different."""
     (one_page, several), times, out = pages(), sorted(pictures), []
     older, new = times[0], times[1:]
@@ -136,16 +157,17 @@ def look_through(name, pictures, way, ask, rests=()):
         for tried in (1, 2):
             began = time.time()
             try:
-                text = ask(one_page if len(these) == 1 else several, words(shown), [pictures[at] for at in shown])
+                page, before = (one_page, words(shown)) if len(these) == 1 else (EACH.read_text(encoding="utf-8").strip(), by_second(shown)) if lines else (several, words(shown))
+                text = ask(page, before, [pictures[at] for at in shown])
             except urllib.error.HTTPError as why:
                 if why.code in (401, 403):
                     raise
                 text = ""
             except (OSError, ValueError, KeyError):
                 text = ""
-            if told.readable("look", text):
+            if is_read(text):
                 break
-        good = told.readable("look", text)
+        good = is_read(text)
         out.append({"film": name, "older": older, "times": these, "text": text if good else "", "s": round(time.time() - began, 1)})
         if good and says_yes(text):
             older = these[-1]
@@ -157,7 +179,7 @@ def run(films, ask, ways=tuple(way for way in WAYS if way not in APART)):
     jobs = [(name, pictures, way, n) for n in (1, 2) for name, (pictures, _) in films.items() for way in ways if n <= WAYS[way][1]]
     lines = []
     with concurrent.futures.ThreadPoolExecutor(AT_ONCE) as many:
-        for (_, _, way, n), answers in zip(jobs, many.map(lambda job: look_through(job[0], job[1], WAYS[job[2]][0], ask, films[job[0]][1] if job[2] == "rest" else ()), jobs)):
+        for (_, _, way, n), answers in zip(jobs, many.map(lambda job: look_through(job[0], job[1], WAYS[job[2]][0], ask, films[job[0]][1] if job[2] == "rest" else (), job[2] == "lines"), jobs)):
             for one in answers:
                 lines.append({"way": way, "run": n, **one})
                 print(json.dumps(lines[-1], ensure_ascii=False), flush=True)
@@ -166,17 +188,19 @@ def run(films, ask, ways=tuple(way for way in WAYS if way not in APART)):
 
 def parts(text):
     """[(kind, words)] that an answer names, each part behind a ";" by itself. One without a how goes with the one before."""
-    said, out = told.parsed(text), []
+    said, out, lines = told.parsed(text), [], [(int(at), what) for at, what in LINE.findall(text)]
     if re.match(r"\W*no\b", said.get("changed", ""), re.I):
         return out
     for label, forms in (("thing", told.THINGS), ("who", told.WHO)):
         for part in said.get(label, "").split(";"):
+            part = AT.sub("", part)
             how = re.match(r"\W*(\w+)", part)
             if how and how[1].lower() in forms:
                 out.append((how[1].lower(), part))
             elif how and out and out[-1][0] in forms:
                 out[-1] = (out[-1][0], out[-1][1] + ";" + part)
-    return out + ([("does", said["doing"])] if said.get("doing") else [])
+    does = "; ".join(what for _, what in lines if not re.match(r"\W*(same|nobody)\b", what, re.I)) if lines else said.get("doing")
+    return out + ([("does", does)] if does else [])
 
 
 def shows(moment, at):
@@ -232,7 +256,7 @@ def verdict(lines, sheets, seconds=None):
     both = lambda way: [runs[way, n + 1] for n in range(WAYS[way][1])]  # noqa: E731
     always = lambda way: {hit for hit in could if all(hit in one["hits"] for one in both(way))}  # noqa: E731
     never = lambda way: {hit for hit in could if not any(hit in one["hits"] for one in both(way))}  # noqa: E731
-    for way in (way for way in ("four", "rest", "eight") if way in had):
+    for way in (way for way in ("four", "rest", "eight", "lines") if way in had):
         for word, which in ((f"found by single looks both times, not by `{way}`", always("one") & never(way)), (f"by `{way}` each time, by single looks neither time", always(way) & never("one"))):
             print(f"\n**{word}: {len(which)}**" + "".join(f"\n- {film}, {could[film, n]['from']:g} s, {could[film, n]['kind']}: {could[film, n]['what']}" for film, n in sorted(which)))
         print(f"\nMade up by `{way}`:" + "".join(f"\n- run {n}, {film}, {at} s: {said[:120]}" for n in range(1, WAYS[way][1] + 1) for film, at, said in runs[way, n]["made up"]))
@@ -251,7 +275,7 @@ def verdict(lines, sheets, seconds=None):
         if any(100 * sums(all_, "unread") > 3 * sums(all_, "asked") for all_ in (mine, both("one"))):
             out.append("too many unread")
         return out
-    ends = {way: misses(way) for way in ("four", "rest", "three", "eight") if way in had}
+    ends = {way: misses(way) for way in ("four", "rest", "three", "eight", "lines") if way in had}
     print()
     for way, why in ends.items():
         print(f"**{way}: {'HELD' if not why else 'MISSED: ' + '; '.join(why)}**" + (" *(one run; no verdict by itself)*" if WAYS[way][1] == 1 else ""))
@@ -321,6 +345,25 @@ def test():
         with contextlib.redirect_stdout(io.StringIO()):
             ends = verdict(run(films, lamp(), ("one",)) + run(dense, lamp(fault), ("eight",)), sheets)
         assert set(ends) == {"eight"} and (not ends["eight"]) == held, (fault, ends)
+    def by_line(fault=""):
+        def ask(page, text, pictures):
+            if len(pictures) == 2:
+                return lamp()(page, text, pictures)
+            assert page.startswith("You are a small robot lamp") and "one short line for each picture" in page and text.startswith(f"{len(pictures)} pictures")
+            seconds = [float(one.split()[1]) for one in pictures]
+            full, at = int(pictures[0][1:3]) % 2, [f"{one - seconds[0]:.0f} s" for one in seconds]
+            came = lambda when: next((at[n + 1] for n, (was, now) in enumerate(zip(seconds, seconds[1:])) if was < when <= now), None)  # noqa: E731
+            things = [f"{came(when)}: new, a {what}" for when, what in ((3, "pen"), (10, "cup"), (16, "book")) if full and came(when) and (fault, what) != ("loses", "cup")]
+            who = [f"{came(when)}: came, somebody" for when in (16, 23) if full and came(when)]
+            return "\n".join(f"{one}: " + ("they drink" if full and when >= 10 else "same") for one, when in zip(at[1:], seconds[1:])) + f"\nthing: {'; '.join(things) or 'no'}\nwho: {'; '.join(who) or 'no'}\nseen: " + ("a desk" if things or who else "no")
+        return ask
+    for fault, held in (("", True), ("loses", False)):
+        with contextlib.redirect_stdout(io.StringIO()):
+            ends = verdict(run(films, lamp(), ("one",)) + run(dense, by_line(fault), ("lines",)), sheets)
+        assert set(ends) == {"lines"} and (not ends["lines"]) == held, (fault, ends)
+    line = "5 s: talks\n10 s: same\n15 s: nobody\nthing: 5 s: new, a cup; 10 s: gone, the cup\nwho: **15 s:** left, somebody\nseen: a desk"
+    assert parts(line) == [("new", "new, a cup"), ("gone", "gone, the cup"), ("left", "left, somebody"), ("does", "talks")] and is_read(line) and not is_read("5 s: talks")
+    assert not says_yes("5 s: same\nthing: no\nwho: no\nseen: no") and by_second([1, 4.5, 8]) == "3 pictures of the same place, in the order they were taken: 0 s, the one you last wrote down; 4 s; and 7 s, the one you see now."
     first = look_through("f00", films["f00"][0], 1, lamp())
     assert [one["times"] for one in first] == [[8], [15], [22], [29]] and [len(one["times"]) for one in look_through("f00", films["f00"][0], 3, lamp())] == [3, 1]
     assert [one["times"] for one in look_through("f00", films["f00"][0], 4, lamp(), {15})] == [[8, 15], [22, 29]], "it goes once it's still"
@@ -337,6 +380,7 @@ def main():
     given.add_argument("--from", dest="printed", type=pathlib.Path)
     given.add_argument("--page", action="store_true")
     given.add_argument("--eight", action="store_true")
+    given.add_argument("--lines", action="store_true")
     given.add_argument("--with", dest="beside", type=pathlib.Path)
     given.add_argument("--test", action="store_true")
     given = given.parse_args()
@@ -356,9 +400,13 @@ def main():
         sys.exit(f"ended before the first call: {len(sheets) - len(paths)} films are missing")
     if not os.environ.get("KEY"):
         sys.exit("ended before the first call: KEY is not set")
+    own = "eight" if given.eight else "lines" if given.lines else None
+    of = lambda often: dict(zip(paths, pool.map(pictures_of, paths.values(), [often] * len(paths))))  # noqa: E731
     with concurrent.futures.ProcessPoolExecutor(4) as pool:
-        films = dict(zip(paths, pool.map(pictures_of, paths.values(), [APART["eight"] if given.eight else 1] * len(paths))))
-    verdict(beside + run(films, asked, ("eight",)) if given.eight else run(films, asked), sheets)
+        films, dense = of(1) if not own or not beside else {}, of(APART[own]) if own else {}
+    if not own:
+        return verdict(run(films, asked), sheets)
+    verdict((beside or run(films, asked, ("one",))) + run(dense, asked, (own,)), sheets)
 
 
 if __name__ == "__main__":
