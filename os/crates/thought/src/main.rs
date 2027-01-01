@@ -56,6 +56,8 @@ struct Args {
     clock: Option<(PathBuf, String)>,
     /// How many pictures a moment shows when something moves or someone speaks.
     pictures: usize,
+    /// Whether changed pictures wait and go along with a look that has a reason ([`Describer::gathering`]).
+    gather_looks: bool,
 }
 
 fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
@@ -68,6 +70,7 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
     let mut seen_dir = None;
     let (mut clock_file, mut boot_id) = (None, None);
     let mut pictures = stream::PICTURES_SHOWN;
+    let mut gather_looks = false;
     while let Some(arg) = given.next() {
         let mut value = || given.next().ok_or_else(|| format!("{arg} needs a value"));
         match arg.as_str() {
@@ -80,6 +83,7 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
             "--seen-dir" => seen_dir = Some(PathBuf::from(value()?)),
             "--clock-file" => clock_file = Some(PathBuf::from(value()?)),
             "--boot-id" => boot_id = Some(value()?),
+            "--gather-looks" => gather_looks = true,
             "--pictures" => {
                 pictures = value()?
                     .parse()
@@ -115,6 +119,7 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
         seen_dir,
         clock,
         pictures,
+        gather_looks,
     })
 }
 
@@ -1297,7 +1302,7 @@ fn run(args: Args) -> Result<(), String> {
             Ok(record) => stream = stream.recorded(record, &asked_model),
             Err(error) => eprintln!("pai-thought: the day's record: {error}"),
         }
-        let mut describer = Describer::new(Arc::clone(&model));
+        let mut describer = Describer::new(Arc::clone(&model)).gathering(args.gather_looks);
         let mut faces = Faces::new(Arc::clone(&model));
         let mut beside = pai_thought::beside::Beside::default();
         // How many looks it has asked for, for their names in the day's record.
@@ -2620,6 +2625,12 @@ mod tests {
         let pictures = |n: &str| given(&["--bus-root", "/b", "--pictures", n]).map(|a| a.pictures);
         assert_eq!(given(&["--bus-root", "/b"]).unwrap().pictures, 10);
         assert_eq!(pictures("3"), Ok(3));
+        assert!(!given(&["--bus-root", "/b"]).unwrap().gather_looks);
+        assert!(
+            given(&["--gather-looks", "--bus-root", "/b"])
+                .unwrap()
+                .gather_looks
+        );
         for bad in ["0", "11", "many"] {
             assert!(pictures(bad).unwrap_err().contains("1 to 10"), "{bad}");
         }

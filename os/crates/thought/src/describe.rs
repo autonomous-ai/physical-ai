@@ -977,6 +977,8 @@ pub struct Describer {
     asked: Option<(Ask, Vec<u64>)>,
     /// The light of its own as the world last told it.
     shines: Shines,
+    /// Whether what changes while somebody is here waits for a look with a reason, and goes along with it ([`Self::gathering`]). Else each look that may go takes the newest alone, as before.
+    gathers: bool,
     /// Somebody has asked it to do something once something else happens, and that waits ([`crate::once`]).
     is_waited_for: bool,
     /// Where the eyes last had somebody while somebody is here, and how the head stood then ([`Self::people_are_at`]).
@@ -1040,6 +1042,7 @@ impl Describer {
             unwritten: Vec::new(),
             places: Vec::new(),
             waits_us: None,
+            gathers: false,
             is_waited_for: false,
             leaving: VecDeque::new(),
             spot: None,
@@ -1047,6 +1050,12 @@ impl Describer {
             spot_asked: None,
             within: WITHIN,
         }
+    }
+
+    /// The same, and what changes while somebody is here waits and goes along with the next look that has a reason (`--gather-looks`). Off: over one film of half an hour the lamp clearly had 11 of 55 moments with it, and
+    /// 23 without, as its line for a picture says too little (tests-9674 on #13392, 1 January).
+    pub fn gathering(self, gathers: bool) -> Self {
+        Self { gathers, ..self }
     }
 
     /// Who is in view now. A picture of somebody it knows who gave way to somebody else it knows is let go. A new number of a face
@@ -1264,7 +1273,7 @@ impl Describer {
         };
         let next = apart(self.waits_us);
         // One may begin to wait before the next look may go.
-        let may = due || here && apart(self.began_us);
+        let may = due || self.gathers && here && apart(self.began_us);
         let last = self.place_of(frame.pose);
         let waits = last.is_some_and(|place| !place.waits.is_empty());
         if !waits && (!may || self.is_known(frame, seen, now_us, at_ms)) {
@@ -1281,7 +1290,7 @@ impl Describer {
         let waited = (place.waits.first()).is_some_and(|first| {
             now_us.saturating_sub(first.frame.at_us) >= WAITS.as_micros() as u64
         });
-        if !here || came || waited {
+        if !self.gathers || !here || came || waited {
             return due && seen;
         }
         // One it can't look at yet waits on, or it would be lost where something else comes before it can.
@@ -2179,7 +2188,7 @@ mod tests {
             answers: Mutex::new(answers.iter().copied().collect()),
             ..Says::default()
         });
-        (Arc::clone(&model), Describer::new(model))
+        (Arc::clone(&model), Describer::new(model).gathering(true))
     }
 
     fn frame(at_us: u64, mark: u8) -> Frame {
@@ -4409,6 +4418,19 @@ mod tests {
         );
     }
 
+    /// Without the gathering a look goes as soon as it may while the place shows something else, of the newest picture alone, and no spot is asked of by itself.
+    #[tokio::test]
+    async fn without_the_gathering_each_look_has_the_newest_alone() {
+        let (model, describer) = describer(&["seen: A desk.", "changed: no", CUP, "changed: no"]);
+        let mut describer = describer.gathering(false);
+        let who = |_: u64| here(1);
+        let asked = sits_by(&mut describer, 0..40, |_| 0, 12..40, who).await;
+        assert_eq!(asked, [0, 12, 22, 32]);
+        let all = model.asked.lock().unwrap();
+        assert!(all[1..].iter().all(|one| shown(one) == (2, false)));
+        assert!(describer.spot_asked().is_none());
+    }
+
     /// Somebody comes: the look goes at once, and what waited with it.
     #[tokio::test]
     async fn whoever_comes_takes_along_what_waits() {
@@ -4423,7 +4445,7 @@ mod tests {
     #[tokio::test]
     async fn what_they_asked_to_be_told_of_waits_for_no_reason() {
         for (waits, asked_at) in [(true, 22), (false, 42)] {
-            let (model, mut describer) = describer(&["seen: A desk.", "changed: no", CUPS]);
+            let (model, mut describer) = describer(&["seen: A desk.", NO, CUPS, NO, NO]);
             describer.waits_for_something(waits);
             let mut asked = Vec::new();
             for at_s in 0..45 {
@@ -4523,6 +4545,17 @@ mod tests {
         }
     }
 
+    /// The same picture as a camera has it, in three colours: a grey one can't be cut in parts ([`crate::both::Picture`]).
+    fn in_colour(frame: Frame) -> Frame {
+        let grey = Grey::points(&frame.jpeg, 120, 160).unwrap();
+        let points: Vec<u8> = grey.iter().flat_map(|light| [*light; 3]).collect();
+        let mut jpeg = Vec::new();
+        jpeg_encoder::Encoder::new(&mut jpeg, 90)
+            .encode(&points, 160, 120, jpeg_encoder::ColorType::Rgb)
+            .unwrap();
+        Frame { jpeg, ..frame }
+    }
+
     /// A cup put down right before somebody has its look as soon as the spot alone is said to hold it. An arm that lies there waits with the rest and is asked of once; and where nobody knows yet that the desk was there, nothing is.
     #[tokio::test]
     async fn a_cup_right_before_somebody_is_asked_of_alone() {
@@ -4542,7 +4575,7 @@ mod tests {
                 // Their hand puts it there.
                 let hand = (put_s - 3..put_s).contains(&at_s).then_some(15);
                 if describer.show(
-                    &desk(at_s * S, 0, at_s >= put_s, hand),
+                    &in_colour(desk(at_s * S, 0, at_s >= put_s, hand)),
                     at_s * S,
                     at_s * 1_000,
                 ) {
