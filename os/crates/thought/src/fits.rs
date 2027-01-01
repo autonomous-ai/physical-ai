@@ -15,6 +15,65 @@ const PROMPT: &str = include_str!("../../../deploy/robots/lamp/thought/fits.md")
 const STEP: &str = include_str!("../../../deploy/robots/lamp/thought/fits-step.md");
 /// Its answer when no skill fits.
 const NONE: &str = "none";
+/// Told when the lamp's health is known and no part of it is told as not working ([`parts_told`]): the report's own words, no verdict.
+pub const NONE_DOWN: &str = "No part of you is told as not working now";
+/// The longest of a part's own words told beside it, in bytes ([`own_words`]): past it, its name alone.
+const STATE_MOST: usize = 64;
+
+/// What the question is told of the lamp's parts as a whole, beside each one that isn't well (`pai_mind::now::Now::words`): that none
+/// is told as not working, where its health is known (`self.health`) and is `ok` or a `warn`, and every part that isn't well still works (`warn`,
+/// told "Working in you, but not as it should"). `not-feeling-well` is for a part that has failed, and nothing said that none had: on
+/// Finn (31 Dec) it was picked with no part told as not working, and with the eyes' service told as "busy or unreachable" and working, a
+/// glance away from the lamp the one thing new (#13317, `os/tools/brain-counts/e23-repeat/replay_finn.py --dump`). A part that works
+/// but not as it should is named beside it with the first clause of what it says, word for word ([`own_words`]), or by its name alone
+/// where that is too long, so the line isn't read as all being as it should: "No part of you is told as not working now (seen: the
+/// perception service is busy or unreachable)." It says what the report says and judges no part: some parts report at `warn` what
+/// is a failure ("the camera stopped giving pictures"), and "none has failed" beside it was untrue (the Lead, 1 Jan).
+pub fn parts_told(world: &serde_json::Value, unwell: &[pai_msgs::SelfUnwell]) -> String {
+    let works = |one: &pai_msgs::SelfUnwell| one.level == pai_msgs::Level::Warn;
+    let health = world["self"]["health"].as_str();
+    let well = health.is_some_and(|code| code == "ok" || code.starts_with("warn"));
+    if !well || !unwell.iter().all(works) {
+        return String::new();
+    }
+    let slow: Vec<String> = (unwell.iter())
+        .map(|one| match own_words(&one.says) {
+            Some(words) => format!("{}: {words}", one.part),
+            None => one.part.clone(),
+        })
+        .collect();
+    match slow.is_empty() {
+        true => format!("{NONE_DOWN}.\n"),
+        false => format!("{NONE_DOWN} ({}).\n", slow.join("; ")),
+    }
+}
+
+/// A change of the lamp's health (`world/events` `health`) as it is told, its `ref` being the world's code: `ok`, or the level and the
+/// worst part (`warn:seen`). In the words of the lines of now (`pai_mind::now::Now::words`), never the code: a part at `warn` still
+/// works, and "health (warn:seen)" among what had just happened said only that its health had changed. On Finn on 31 December it
+/// stood there 7 s old at 14:30:44, with no part told as not working, and `not-feeling-well` was picked in 30 of 40 asks, and in 17 of
+/// 40 beside "No part of you is told as not working now" (#13317). A code of another shape is told as it was.
+pub fn health_told(code: &str) -> String {
+    let (level, part) = code.split_once(':').unwrap_or((code, ""));
+    let told = match (level, part) {
+        ("ok", _) => NONE_DOWN.to_lowercase(),
+        ("warn", "") => "a part of you is working, but not as it should".to_owned(),
+        ("warn", part) => format!("working in you, but not as it should: {part}"),
+        ("error" | "stale", "") => "a part of you is not working now".to_owned(),
+        ("error" | "stale", part) => format!("not working in you now: {part}"),
+        _ => return format!("health ({code})"),
+    };
+    format!("health: {told}")
+}
+
+/// How a part says it is, in its own words: the first clause of what it says, up to a ':', a ';' or a sentence's end, as it is
+/// ("the perception service is busy or unreachable: its frames are held back"). None where it is empty or longer than
+/// [`STATE_MOST`]. Its own subject stays: "the disk is filling up" is the board's disk, not the board.
+fn own_words(says: &str) -> Option<&str> {
+    let clause = says.split([':', ';']).next().unwrap_or_default();
+    let clause = clause.split(". ").next().unwrap_or_default().trim();
+    (!clause.is_empty() && clause.len() <= STATE_MOST).then_some(clause)
+}
 
 /// A skill that is on, as `skills/brief` lists it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -41,6 +100,11 @@ impl Skill {
     /// Whether a fact of the world tells of `kind`.
     pub fn tells_of(&self, kind: &str) -> bool {
         self.seen.iter().any(|(its, _)| its == kind)
+    }
+
+    /// Whether `kind` tells how the lamp itself is (`self.condition`), and nothing of the room or of anybody in it: for that no better moment comes.
+    pub fn is_of_itself(&self, kind: &str) -> bool {
+        (self.seen.iter()).any(|(its, path)| its == kind && path == "self.condition")
     }
 
     /// Whether `kind`, told of at `at_us`, is so still without a break. Where the world says since when it is (`air.dusty_since_us`), one that began later is
@@ -500,6 +564,37 @@ pub(crate) fn is_none(answer: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A part's own words are its first clause as it says it, its subject and all; none where that is empty or too long.
+    #[test]
+    fn a_part_says_how_it_is_in_its_first_clause() {
+        for (says, words) in [
+            (
+                "the perception service is busy or unreachable: its frames are held back",
+                Some("the perception service is busy or unreachable"),
+            ),
+            (
+                "seated: the elbow sat down hot twice in an hour",
+                Some("seated"),
+            ),
+            (
+                "the disk is filling up: 12% of it is free",
+                Some("the disk is filling up"),
+            ),
+            (
+                "Schedule is full. Read unscheduled_skills for the pages without a time",
+                Some("Schedule is full"),
+            ),
+            ("no sound reaches it", Some("no sound reaches it")),
+            (
+                "its elbow pushed as hard as it may and did not move, in two long rests' tries: the lamp stays folded",
+                None,
+            ),
+            ("", None),
+        ] {
+            assert_eq!(own_words(says), words, "{says}");
+        }
+    }
 
     /// A kind that a fact tells of is offered only while it does, and a skill with none left isn't: leaned in for half an hour with
     /// "sit back" off and no reading of how they sit, posture is nobody's choice (Reviewer 4 on #13038).

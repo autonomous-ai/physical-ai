@@ -653,8 +653,8 @@ pub struct Fresh {
     /// The talk's model answered a person's line (`mind/decision`): after a failed step, the way to
     /// a model is open again.
     pub model_answered: bool,
-    /// Who looks at it, and neither smiles nor laughs who didn't before: when, in what words, and whether these say nothing else ([`crate::face::New::glance`]).
-    pub glances: Vec<(u64, String, bool)>,
+    /// Who looks at it, and neither smiles nor laughs who didn't before ([`crate::face::New::glance`]).
+    pub glances: Vec<Glance>,
     /// The model that the steps ask answered a look, or what somebody's face shows. A look that had just seen a fire waited up to a minute for the thought (Radio on #13270, 31 December). It
     /// ends the wait of a step that failed before it. One that came while the step was under way ends none: looks go on beside each step, and a slow model would be asked without a pause.
     pub look_answered: bool,
@@ -722,7 +722,14 @@ impl Fresh {
     /// Takes what it noticed of whoever is there ([`crate::face`]). It is a reason in a busy room too: it is of who is near, and not of who passes.
     pub fn noticed(&mut self, new: &crate::face::New) {
         if new.glance {
-            (self.glances).push((new.at_us, new.told(), new.only_looks));
+            self.glances.push(Glance {
+                at_us: new.at_us,
+                told: new.told(),
+                only_looks: new.only_looks,
+                who: new.who.clone(),
+                waits: new.waits,
+                amid_talk: new.amid_talk,
+            });
             return;
         }
         self.new |= new.begins;
@@ -1006,6 +1013,9 @@ impl Happening {
 /// Why a thought begins when somebody looks at it ([`crate::face::New::glance`]).
 const A_GLANCE: &str = "a glance";
 
+/// Why one begins when somebody looks at it still as it looks at them once more ([`crate::face::New::waits`]).
+const LOOKS_ON: &str = "looks on";
+
 /// Why a thought begins behind a look that one had asked for ([`is_a_look`]).
 const A_LOOK: &str = "a look";
 
@@ -1202,8 +1212,24 @@ fn hand_off(world: &Value, at_us: u64) -> Option<Contact> {
     off.then_some((touch.session_id, touch.source, touch.contact_id))
 }
 
+/// Some who turned to the lamp, each by their visit, and memory's id where it knows them.
+pub type Turned = Vec<(String, Option<String>)>;
+
+/// Somebody looks at it: when, in what words, whether these say nothing else, and who it may be.
+#[derive(Clone, Debug, Default)]
+pub struct Glance {
+    pub at_us: u64,
+    pub told: String,
+    pub only_looks: bool,
+    pub who: Turned,
+    /// They look at it still ([`crate::face::New::waits`]).
+    pub waits: bool,
+    /// And somebody has talked meanwhile.
+    pub amid_talk: bool,
+}
+
 /// Who is turned to the lamp now: their visit, and memory's id where it knows them.
-fn turned_to_it(world: &Value) -> Vec<(String, Option<String>)> {
+pub(crate) fn turned_to_it(world: &Value) -> Turned {
     let people = world["people"].as_array().into_iter().flatten();
     people
         .filter(|one| one["facing"] == true)
@@ -1218,12 +1244,21 @@ fn turned_to_it(world: &Value) -> Vec<(String, Option<String>)> {
 /// looks up some 360 times an hour, for a second; and by their visits alone, which begin anew as a face is lost and found, it was 42 and 39 thoughts an hour (the PM's two hours on
 /// #13196, 30 December).
 fn turns_anew(world: &Value, told: &[(String, Option<String>)]) -> bool {
+    are_anew(&turned_to_it(world), world, told)
+}
+
+/// Whether one of `turned` is somebody that `told` hasn't: a face lost and found is another visit, and no other somebody, unless more are there than were told of.
+fn are_anew(
+    turned: &[(String, Option<String>)],
+    world: &Value,
+    told: &[(String, Option<String>)],
+) -> bool {
     let people = world["people"].as_array().into_iter().flatten();
     let there = people.filter(|one| one["visit"]["id"].is_string()).count();
     let knew: Vec<_> = (told.iter())
         .filter_map(|(_, person)| person.as_ref())
         .collect();
-    (turned_to_it(world).iter())
+    (turned.iter())
         .filter(|(visit, _)| !told.iter().any(|(of, _)| of == visit))
         // Told of already, in another visit: whoever sits beside them makes it no news (Learn on #13196, 30 December).
         .filter(|(_, person)| !person.as_ref().is_some_and(|one| knew.contains(&one)))
@@ -2312,7 +2347,7 @@ lines behind them.\n";
 /// Behind the moment of a thought that begins because something has just happened: what it does about it stands first too, and what it waits for right behind, as that was the line
 /// lost in 2 of 20 where it stood last of all. Its actions were there in 0.56 s in place of 1.37, and all 20 records whole; two readers who didn't know which was which liked them as
 /// well (30 December, #13196, print 4533; `os/tools/brain-counts/qwen/acts_first.py`). One that looks up by itself or for an hour it named has nobody and nothing waiting.
-const HAPPENED: [&str; 12] = [
+const HAPPENED: [&str; 13] = [
     "event",
     "touch",
     "a talk",
@@ -2321,6 +2356,7 @@ const HAPPENED: [&str; 12] = [
     "music",
     "looked",
     A_GLANCE,
+    LOOKS_ON,
     "turned",
     "own",
     "a timer",
@@ -2413,6 +2449,8 @@ pub struct Stream {
     wished_before: Vec<pai_msgs::MindWish>,
     /// The kinds it has told them of that are so still: said once, it is said until it clears ([`Self::clears`]).
     said_of: Vec<pai_msgs::MindSaid>,
+    /// How it was itself, and who was there ([`of_itself`]), as no skill fitted the last time.
+    let_be: Option<OfItself>,
     /// The last of them that has begun, and when somebody had last spoken by then: another one waits until somebody has spoken since.
     began_in: Option<(String, Option<u64>)>,
     /// The longest quiet in which there was held to be no room yet for what it has to say. Whoever wasn't through after that isn't
@@ -2565,7 +2603,7 @@ pub struct Stream {
     /// The history's length when a summary last failed: tried again only once it grows.
     summary_failed_at: Option<usize>,
     /// Since the last whole step, each with when it came.
-    events: Vec<(u64, String)>,
+    pub(crate) events: Vec<(u64, String)>,
     lines: Vec<(u64, String)>,
     line_ids: Vec<String>,
     /// The lines of theirs after which they left there what the lamp asked, as memory says it ([`Self::they_left`]).
@@ -2659,14 +2697,26 @@ pub struct Stream {
     saw_there: Vec<(u64, Option<pai_msgs::head_settle::Pose>, String)>,
     /// So is what somebody was seen to do ([`crate::weigh::Deeds::done_since`]).
     deed_waits: Option<&'static str>,
-    /// Somebody looked at it, and that begins a thought.
+    /// Somebody looked at it, and that begins a thought; and somebody looks at it still, which does in any case.
     glance_waits: bool,
-    /// The last thought was begun so. Until one begins otherwise, be it by its own wish to look up, whoever looks at it again is told with the next: 51 of 66 thoughts in half an hour of four who
-    /// talk had been begun by a face, and were about the face and not what was said (the PM on #13392, 1 January).
+    looks_on: bool,
+    /// Whose look that was; and of the thoughts begun so since one had begun otherwise, be it by its own wish to look up, whose looks those were. Until then whoever of them looks at it again is told with
+    /// the next: 51 of 66 thoughts in half an hour of four who talk had been begun by a face, and were about the face and not what was said (the PM on #13392, 1 January). Each one's first is their own:
+    /// by "somebody has looked" alone whoever sat there and waited was passed over for the newcomer's look half a minute before, 3 of 3 (Echo there).
     /// Somebody who works in silence and looks over after half an hour is answered again, as it has looked up by itself since (Quiet 2 there).
-    by_a_glance: bool,
+    glancing: Turned,
+    glanced: Turned,
+    /// Of those, who was answered as they looked on; and by their visits, whose newest look at it began a thought, as then whoever looks on by that one has been answered. One who sits before its eyes
+    /// all day is turned to it for minutes: 45 of 99 such looks in half an hour went on for more than five seconds (tests-9674 on #13392, 1 January).
+    waiting_told: Turned,
+    look_began: Vec<String>,
     /// How often somebody has looked at it since, when that began, and when the last was.
     glances: Option<(u32, u64, u64)>,
+    /// How often somebody still looked as it looked at them once more, and that began none.
+    went_on: u32,
+    /// The last thought began because it got dark or light. Until something else has begun one, the next turn is told with the next: a film in a dark room turns it every few seconds, and
+    /// each had begun one, 47 in ten minutes (Quiet on #13392, 1 January).
+    by_the_light: bool,
     /// So is that a talk with it was over.
     talk_waits: bool,
     /// Lines said on the phone, or to each other in a room that isn't quiet, have been heard, and that isn't over yet ([`Self::they_stopped`]).
@@ -2727,6 +2777,8 @@ pub struct Stream {
 /// A question whether a skill fits, under way.
 struct Asking {
     seen: crate::handover::Seen,
+    /// How it was itself as this was asked ([`of_itself`]).
+    itself: OfItself,
     fitting: crate::fits::Fitting,
     began: Instant,
     asked_us: u64,
@@ -2741,6 +2793,21 @@ struct Asking {
     about: Option<About>,
     /// The skill it picked, until nobody is in the middle of a line.
     picked: Option<Box<crate::fits::Pick>>,
+}
+
+/// See [`of_itself`].
+type OfItself = [serde_json::Value; 4];
+
+/// How the lamp itself is, since when its newest part has failed, and the stay of whoever is there.
+fn of_itself(world: &serde_json::Value) -> OfItself {
+    let (me, here) = (&world["self"], &world["here"]);
+    [
+        &me["condition"],
+        &me["failed_since_us"],
+        &here["someone"],
+        &here["since_us"],
+    ]
+    .map(Clone::clone)
 }
 
 /// The runs of its own skills that the list doesn't have yet, by name ([`Stream::own_run`]).
@@ -3013,6 +3080,7 @@ impl Stream {
             skills_wait: Vec::new(),
             wished_before: Vec::new(),
             said_of: Vec::new(),
+            let_be: None,
             began_in: None,
             not_in_us: 0,
             no_room_since: None,
@@ -3056,10 +3124,16 @@ impl Stream {
             turned_waits: Vec::new(),
             event_waits: false,
             glance_waits: false,
-            by_a_glance: false,
+            looks_on: false,
+            glancing: Turned::new(),
+            glanced: Turned::new(),
+            waiting_told: Turned::new(),
+            look_began: Vec::new(),
             glances: None,
+            went_on: 0,
             talk_waits: false,
             deed_waits: None,
+            by_the_light: false,
             opened_slide_us: None,
             was_ready: false,
             look_waits: None,
@@ -3472,7 +3546,10 @@ impl Stream {
         self.came_since.clear();
         self.turned_told.clear();
         self.turned_waits.clear();
-        (self.glance_waits, self.glances) = (false, None);
+        (self.glance_waits, self.looks_on, self.glances) = (false, false, None);
+        self.went_on = 0;
+        (self.glancing, self.glanced) = (Turned::new(), Turned::new());
+        (self.waiting_told, self.look_began) = (Turned::new(), Vec::new());
         self.most_together = (0, 0);
         self.faces = Faces::default();
         self.views.forget();
@@ -3927,17 +4004,53 @@ impl Stream {
         ask.is_empty() || self.run.is_empty() || ask.starts_with(&format!("{}-", self.run))
     }
 
-    /// Somebody looks at it. The first begins a thought, and the next ones only once something else has begun one: till then they are counted. Whether one of them is new to weigh.
-    fn takes_glances(&mut self, now_us: u64, glances: Vec<(u64, String, bool)>) -> bool {
+    /// Somebody looks at it. Each one's first begins a thought, and the next ones only once something else has begun one: till then they are counted. Whether one of them is new to weigh.
+    fn takes_glances(&mut self, now_us: u64, glances: Vec<Glance>, world: &Value) -> bool {
         let mut answered = false;
-        for (at_us, told, only_looks) in glances {
-            let first = !self.by_a_glance && !self.glance_waits;
+        for glance in glances {
+            if glance.waits {
+                // By the same look that had begun a thought they have been answered; and once is enough until something else has begun one. Else it is told with the next.
+                let mut who = glance.who;
+                who.retain(|(visit, _)| !self.look_began.contains(visit));
+                let anew =
+                    self.waiting_told.is_empty() || are_anew(&who, world, &self.waiting_told);
+                // A radio on its own is nobody's talk.
+                let listens = glance.amid_talk && !self.radio_alone;
+                if who.is_empty() || !anew || listens {
+                    self.went_on += 1;
+                } else {
+                    (self.looks_on, answered) = (true, true);
+                    self.look_began
+                        .extend(who.iter().map(|(visit, _)| visit.clone()));
+                    self.glancing.extend(who);
+                    self.happens(now_us, glance.at_us, What::Looked(glance.told));
+                }
+                continue;
+            }
+            // Of whom the eyes had no visit nobody can say whose it is: that counts as one and the same.
+            let nobody = self.glanced.is_empty() && self.glancing.is_empty() && !self.glance_waits;
+            let told = [self.glanced.as_slice(), &self.glancing].concat();
+            let first = nobody || are_anew(&glance.who, world, &told);
             (self.glance_waits, answered) = (self.glance_waits || first, answered || first);
-            if first || !only_looks {
-                self.happens(now_us, at_us, What::Looked(told));
+            for (visit, _) in &glance.who {
+                self.look_began.retain(|had| had != visit);
+                if first {
+                    self.look_began.push(visit.clone());
+                }
+            }
+            keep_newest(&mut self.look_began, MOST_KEPT);
+            if first {
+                let who = glance.who;
+                self.glancing.extend(match who.is_empty() {
+                    true => vec![(String::new(), None)],
+                    false => who,
+                });
+            }
+            if first || !glance.only_looks {
+                self.happens(now_us, glance.at_us, What::Looked(glance.told));
             } else {
-                let (times, from_us, _) = self.glances.unwrap_or((0, at_us, at_us));
-                self.glances = Some((times + 1, from_us, at_us));
+                let (times, from_us, _) = self.glances.unwrap_or((0, glance.at_us, glance.at_us));
+                self.glances = Some((times + 1, from_us, glance.at_us));
             }
         }
         answered
@@ -3945,17 +4058,32 @@ impl Stream {
 
     /// Those that were counted, for the thought that begins now: once, by how many.
     fn tells_glances(&mut self, now_us: u64) {
-        let Some((times, from_us, last_us)) = self.glances.take() else {
-            return;
+        let went_on = match std::mem::take(&mut self.went_on) {
+            0 => String::new(),
+            1 => "somebody still looked at you as you looked at them once more".to_owned(),
+            n => format!("somebody still looked at you as you looked at them once more, {n} times"),
         };
-        let told = match times {
-            1 => "somebody looked at you once more, by a picture, so you may be wrong".to_owned(),
-            _ => format!(
-                "somebody looked at you {times} times more in {}, by a picture each, so you may be wrong",
+        let counted = self.glances.take();
+        let last_us = counted.map_or(now_us, |(.., last_us)| last_us);
+        let counted = match counted {
+            None => String::new(),
+            Some((1, ..)) => "somebody looked at you once more".to_owned(),
+            Some((times, from_us, last_us)) => format!(
+                "somebody looked at you {times} times more in {}",
                 for_how_long(last_us.saturating_sub(from_us))
             ),
         };
-        self.happens(now_us, last_us, What::Looked(told));
+        let told: Vec<_> = [counted, went_on]
+            .into_iter()
+            .filter(|one| !one.is_empty())
+            .collect();
+        if !told.is_empty() {
+            let told = format!(
+                "{}, by a picture each, so you may be wrong",
+                told.join("; ")
+            );
+            self.happens(now_us, last_us, What::Looked(told));
+        }
     }
 
     /// Puts `what`, that was so at `at_us`, in the list in the place it came at.
@@ -5022,6 +5150,12 @@ impl Stream {
         )
     }
 
+    /// Whether what somebody or something did begins a thought by itself ([`crate::weigh::ANSWERED`]).
+    fn begins_by(&self, did: &str) -> bool {
+        crate::weigh::ANSWERED.contains(&did)
+            && !(did == crate::weigh::THE_LIGHT && self.by_the_light)
+    }
+
     /// The whole moment the model is told.
     fn moment(&self, cause: Cause, view: &View, now_us: u64, shown: usize) -> Text {
         let mut text = self.world_told(cause, view, now_us);
@@ -5150,8 +5284,14 @@ impl Stream {
             && (self.voices.last_us()).is_none_or(|words| since.is_none_or(|after| words <= after))
             && let Some(last) = self.last_whole_us
         {
-            // With a new picture, only the picture may be new: never "nothing new" over it.
-            text.push_str(&if shown == 0 {
+            // With a new picture, only the picture may be new: never "nothing new" over it. What somebody did and what turned come with no event, and "nothing happened" was untrue over them.
+            text.push_str(&if let Some(did) = self.deed_waits {
+                format!(
+                    "New since your last step ({}): {}, as told above.\n",
+                    ago(now_us.saturating_sub(last)),
+                    crate::weigh::told(did)
+                )
+            } else if shown == 0 {
                 format!(
                     "Nothing new since your last step ({}).\n",
                     ago(now_us.saturating_sub(last))
@@ -6401,8 +6541,19 @@ impl Stream {
     }
 
     /// Said once, it is said until it clears: the skill without the kinds of it that were told already, and none where that leaves nothing of it.
-    fn left_to_tell(&self, mut skill: crate::fits::Skill) -> Option<crate::fits::Skill> {
+    /// Nor is a "none" asked for again that was about the lamp itself, until that has changed or whoever is there: it showed that it was unwell at the first asking or never, and with a
+    /// part that had failed it was asked 68 times on end for nothing, behind each thought (tests-9674 on #13392, 1 January). Of air that is stuffy it is: one pick in six came after
+    /// more than three "none", as the moment may yet come.
+    fn left_to_tell(
+        &self,
+        mut skill: crate::fits::Skill,
+        world: &serde_json::Value,
+    ) -> Option<crate::fits::Skill> {
         let had = !skill.steps.is_empty();
+        if self.let_be.as_ref() == Some(&of_itself(world)) {
+            let kinds = std::mem::take(&mut skill.steps).into_iter();
+            skill.steps = kinds.filter(|kind| !skill.is_of_itself(kind)).collect();
+        }
         let told = |kind: &String| {
             (self.said_of.iter()).any(|said| said.skill == skill.name && said.kind == *kind)
         };
@@ -6440,7 +6591,7 @@ impl Stream {
                 !(waits || tried && under_way)
             })
             .filter_map(|skill| skill.as_it_is(&view.world))
-            .filter_map(|skill| self.left_to_tell(skill))
+            .filter_map(|skill| self.left_to_tell(skill, &view.world))
             .map(|mut skill| {
                 // What `pai-skills` tells of the parts is of the run before this one.
                 if own.contains_key(&skill.name) {
@@ -6521,6 +6672,8 @@ impl Stream {
                 .push_str(&format!("It is {}.\n", view.time));
         }
         text.append(&self.facts(view, now_us, &view.asked));
+        text.now_from(WORLD)
+            .push_str(&crate::fits::parts_told(&view.world, &view.now.unwell));
         text.now_from(OWN_LIST);
         text.push_str(&self.just_now(now_us, self.fits_asked_us));
         self.fits_asked_us = Some(now_us);
@@ -6624,6 +6777,7 @@ impl Stream {
         self.fitting = Some(Asking {
             events,
             seen,
+            itself: of_itself(&view.world),
             fitting,
             began: Instant::now(),
             asked_us: now_us,
@@ -6687,7 +6841,7 @@ impl Stream {
             // As it was asked: asked about for its dust alone, the air had "stuffy" among its kinds once more, which was told an hour ago (tests-9674 on #13392, 1 January).
             let skills: Vec<_> = (self.skills.0.iter())
                 .filter_map(|skill| skill.as_it_is(&view.world))
-                .filter_map(|skill| self.left_to_tell(skill))
+                .filter_map(|skill| self.left_to_tell(skill, &view.world))
                 .collect();
             let asking = self.fitting.as_mut()?;
             let (picked, said) = match asking.fitting.taken(&self.picks, &skills) {
@@ -6719,6 +6873,9 @@ impl Stream {
             }
             if asking.picked.is_none() {
                 let asked = self.fitting.take()?;
+                if said.as_deref().is_ok_and(crate::fits::is_none) {
+                    self.let_be = Some(asked.itself.clone());
+                }
                 let now = self.offered(view, now_us, &self.own_runs(view, now_us));
                 // Nothing that came meanwhile goes unasked: a "none" was for how things were (31 December, #13331).
                 self.fit_owed |= !kinds_of(&now).is_subset(&asked.offered)
@@ -7002,8 +7159,21 @@ impl Stream {
         (self.event_waits, self.find_waits, self.pass_waits) = (false, false, false);
         (self.thing_waits, self.first_waits, self.perhaps_waits) = (false, false, false);
         (self.talk_waits, self.deed_waits) = (false, None);
-        self.glance_waits = false;
-        self.by_a_glance = new == A_GLANCE;
+        (self.glance_waits, self.looks_on) = (false, false);
+        let glancing = std::mem::take(&mut self.glancing);
+        if [A_GLANCE, LOOKS_ON].contains(&new) {
+            if new == LOOKS_ON {
+                are_told(&mut self.waiting_told, glancing.clone(), &view.world);
+            }
+            are_told(&mut self.glanced, glancing, &view.world);
+        } else {
+            self.glanced.clear();
+            self.waiting_told.clear();
+        }
+        // That it looks up by itself is nothing that happened to a film: with "again in 2" it had begun ten thoughts in ten minutes (Quiet 2 there). Nor is a look at the lamp, or whoever
+        // glances over while it runs would have each turn of it answered.
+        self.by_the_light = new == crate::weigh::THE_LIGHT
+            || self.by_the_light && ["looks up", A_GLANCE, LOOKS_ON].contains(&new);
         self.was_ready |= is_ready(&view.world);
         // A thought about their words that goes by what it saw before is shown no picture, and leaves the look and the place to the next (Reviewer 1 on #13270,
         // 30 December). Any other has had its turn, also in the dark: there would be no end to it.
@@ -7249,8 +7419,10 @@ impl Stream {
             self.events.insert(place, (at_us, told));
         }
         let did = self.deeds.done_since(&before);
-        let at_once = did.filter(|did| crate::weigh::ANSWERED.contains(did));
-        self.deed_waits = at_once.or(self.deed_waits).or(did);
+        // What begins one keeps its place: a yawn isn't forgotten over the light that turns behind it.
+        let (waits, comes) = (self.deed_waits, did.filter(|did| self.begins_by(did)));
+        let first = waits.filter(|did| self.begins_by(did));
+        self.deed_waits = first.or(comes).or(waits).or(did);
         // The room as it finds it once its eyes are open again. That they open is told while it still gets up, and what it sees then passes by.
         let stands = (view.now.posture.as_ref()).is_some_and(|posture| posture.stand == "standing");
         self.unseen |= view.now.eyes_shut.is_some();
@@ -7260,7 +7432,7 @@ impl Stream {
         let nobodys =
             |to: &pai_msgs::SaidTo| matches!(to, pai_msgs::SaidTo::Nobody | pai_msgs::SaidTo::Own);
         let spoke = fresh.said_to.iter().any(|(_, to)| !nobodys(to));
-        let glance = self.takes_glances(now_us, std::mem::take(&mut fresh.glances));
+        let glance = self.takes_glances(now_us, std::mem::take(&mut fresh.glances), &view.world);
         if fresh.new
             || called
             || due
@@ -7819,9 +7991,10 @@ impl Stream {
                         self.waited.0.clear();
                     }
                     self.again.retain(|again| !running.again.contains(again));
-                    self.taken(running.took);
+                    let record = record::parse(&text);
+                    self.taken(running.took, record.is_err());
                     self.fit_owed = true;
-                    let record = record::parse(&text).and_then(|record| {
+                    let record = record.and_then(|record| {
                         // Its better words are a line's too. Only by itself, so that the numbers of the
                         // new lines stay as they were told ([`ForMe`]).
                         let better = (running.again.iter())
@@ -8260,7 +8433,7 @@ impl Stream {
                     // a 5xx) keeps its moment for the next. Neither touches the history.
                     if refused(&why) {
                         self.again.retain(|again| !running.again.contains(again));
-                        self.taken(running.took);
+                        self.taken(running.took, false);
                     }
                     // A step that carried a picture tells its failure without the service's own
                     // words: they may speak of the picture (blue's privacy read on #12668).
@@ -8594,7 +8767,7 @@ impl Stream {
         }
         // A yawn back three minutes later is none, and nobody cheers by themselves: for some hours of 1 January these were only told with the next, and the lamp sat there as if nothing had
         // happened (`made-moments`, #13392). A sip or a bite is told with the next, or begins one that waits for it by its name.
-        let answered = (self.deed_waits).filter(|did| crate::weigh::ANSWERED.contains(did));
+        let answered = (self.deed_waits).filter(|did| self.begins_by(did));
         if answered.is_some() && !gathers {
             return answered;
         }
@@ -8620,6 +8793,9 @@ impl Stream {
         };
         if self.find_waits || seen_alone {
             return Some("looked");
+        }
+        if self.looks_on {
+            return Some(LOOKS_ON);
         }
         if self.glance_waits {
             return Some(A_GLANCE);
@@ -8830,16 +9006,24 @@ impl Stream {
     }
 
     /// Lets go of what a moment took (`took`: its events, lines and frames), once it was
-    /// answered or refused.
-    fn taken(&mut self, took: (usize, usize)) {
+    /// answered or refused. Of an answer that was no record (`unread`) nothing was kept, so all that happened is told to the next thought, as the lines are: also what a line says itself and is
+    /// told once, and what is from before the last whole thought and came behind it. A `faced_line` was told to nobody so (tests-9674 on #13392, 1 January).
+    fn taken(&mut self, took: (usize, usize), unread: bool) {
         let (events, lines) = took;
+        let untold_us = match unread {
+            false => 0,
+            true => self.conversation.until_us().map_or(0, |until| until + 1),
+        };
         let told: Vec<_> = (self.events)
             .drain(..events.min(self.events.len()))
             .collect();
         for (at_us, what) in told {
             match self.once.iter().position(|once| *once == what) {
-                Some(n) => drop(self.once.remove(n)),
-                None => self.happens(at_us, at_us, What::World(what)),
+                Some(n) if !unread => drop(self.once.remove(n)),
+                once => {
+                    once.map(|n| self.once.remove(n));
+                    self.happens(at_us.max(untold_us), at_us, What::World(what));
+                }
             }
         }
         self.lines.drain(..lines.min(self.lines.len()));
@@ -9282,7 +9466,7 @@ pub const TURNED_TO_YOU: &str = "said_turned_to_you";
 /// The name of the words that a line's first reader had, where the better one found none.
 pub const ONE_READER_ALONE: &str = "one_reader_wrote_and_a_better_one_found_no_word";
 /// The reasons ([`Stream::what_it_waited_for`]) a thought begins for that are something other than what was said to it. It is told their line as well, as no thought is begun by that.
-const BESIDE_THEIR_WORDS: [&str; 5] = ["event", "touch", "looked", A_GLANCE, "turned"];
+const BESIDE_THEIR_WORDS: [&str; 6] = ["event", "touch", "looked", A_GLANCE, LOOKS_ON, "turned"];
 /// What a called line's field says of the talk, which has the same line and is answering it.
 const VOICE_ANSWERS: &str = "your_voice_is_answering_this";
 

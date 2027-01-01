@@ -384,6 +384,7 @@ fn event_told(event: &WorldEvent, no_start: bool) -> String {
         return format!("{kind}: the last sign of anybody was {long} before that");
     }
     match &event.r#ref {
+        Some(code) if event.kind == WorldEventKind::Health => pai_thought::fits::health_told(code),
         Some(reference) => format!("{kind} ({reference})"),
         None => kind,
     }
@@ -1856,6 +1857,7 @@ fn run(args: Args) -> Result<(), String> {
             view.asked = pai_thought::day::holds(&asked, zone.as_ref(), wall);
             let once = newest_day.once();
             view.once = pai_thought::once::waiting(once, &view.world, zone.as_ref(), wall);
+            describer.waits_for_something(!view.once.is_empty());
             if taking.as_ref().is_none_or(|task| task.is_finished())
                 && let Some(back) = stream.heard_once(&view)
             {
@@ -2235,6 +2237,16 @@ mod tests {
             since_us: None,
         };
         assert_eq!(event_told(&air, false), "air (stuffy)");
+        // The health's code is told in words (#13317).
+        let health = WorldEvent {
+            kind: WorldEventKind::Health,
+            r#ref: Some("warn:seen".into()),
+            ..air.clone()
+        };
+        assert_eq!(
+            event_told(&health, false),
+            "health: working in you, but not as it should: seen"
+        );
         // Its feel is no id: a step it starts keeps the id before.
         let before = Some("line-3".to_owned());
         assert_eq!(stirred_id(&air, before.clone()), before);

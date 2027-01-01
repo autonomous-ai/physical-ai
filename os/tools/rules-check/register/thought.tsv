@@ -36,6 +36,7 @@ thought/face.rs LEAST_WIDTHS	signal	looks before a face has a usual width to mea
 thought/face.rs MOST_WIDTHS	plumbing	the widths kept of one face, so that the memory is bounded
 thought/face.rs WIDER	signal	from which change of the mouth's measured width a picture is asked of; it says when to look, the model says what shows (#13392: the PM's and Brain Loop's to accept)
 thought/find.rs MOST_ASKED_IN	plumbing	How many pictures a thing was asked in are kept, of all things together: bounds memory. With none that fits the model is asked where the thing is, as before
+thought/fits.rs STATE_MOST	plumbing	how long a part's own first clause may be, told word for word beside 'No part of you is told as not working now'; longer, its name alone is told. A size, not a judgment: whether a skill fits stays the model's (#13317)
 thought/glimpse.rs NEWEST	signal	the size of the newest picture the model is shown, so it can say where a thing is; it decides nothing
 thought/linked.rs EVERY	plumbing	between two asks of which accounts are linked: linking one is said on no topic, and the question itself comes about once a minute; it decides nothing
 thought/linked.rs WITHIN	plumbing	the longest one ask of pai-services takes; nothing waits for it
@@ -108,5 +109,5 @@ thought/waits.rs HOURS_MOST	plumbing	how many of its own hours are kept, the fir
 thought/waits.rs NAMES	signal	the names of what a sense can tell, given to the model in its record: it chooses among them itself what it waits for, and one it writes that isn't there is passed over. They decide nothing by themselves
 thought/waits.rs number::SMALL	plumbing	the numbers as words, to read "again in ten minutes" as what it says: the model writes digits as a rule, and words now and then
 thought/waits.rs number::TENS	plumbing	the same from twenty on: "forty-five"
-thought/weigh.rs ANSWERED	signal	Which of the things the eyes and ears tell of begin a thought by themselves: a yawn, a stretch, a cheer, and music that begins. By one question, whether somebody in the room would find it odd if the answer came minutes later (the PM on #13392, 1 January). What the lamp does about it the thought decides; a sip or a bite is told with the next
+thought/weigh.rs ANSWERED	signal	Which of the things the eyes and ears tell of begin a thought by themselves: a yawn, a stretch, a cheer, music that begins, and that it gets dark or light before its eyes. By one question, whether somebody in the room would find it odd if the answer came minutes later (the PM on #13392, 1 January). What the lamp does about it the thought decides; a sip or a bite is told with the next
 thought/weigh.rs DONE	plumbing	The words for what the world tells of somebody at the desk by its newest time alone, so that one that goes is still told; nothing is weighed or begun by them.

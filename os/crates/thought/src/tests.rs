@@ -183,9 +183,53 @@ fn nothing_is_no_action_as_none_is() {
         "actions: Nothing.",
         "actions:\nnothing",
         "actions: none",
+        "actions:\n- none",
+        "actions:\n- None.",
+        "actions:\n- act: none",
     ] {
         let record = record::parse(&format!("thought: rest\n{rest}")).unwrap();
         assert!(record.actions.is_empty(), "{rest}");
+    }
+    // Only the word alone: what it says beside it is still no action on the list.
+    assert!(record::parse("thought: rest\nactions:\n- none of it").is_err());
+}
+
+/// What happened before the last whole thought was asked and came behind it is told again where the answer that had it was no record, and once only.
+#[tokio::test]
+async fn an_event_of_an_answer_that_is_no_record_is_told_again() {
+    const S: u64 = 1_000_000;
+    let model = Scripted::new(vec![
+        Turn::says(&[RECORD]),
+        Turn::says(&["Sure, here you go."]),
+        Turn::says(&[RECORD]),
+        Turn::says(&[RECORD]),
+    ]);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    stream.poll(20 * S, &awake(), Fresh::default());
+    // It comes in as the first thought runs: one of the two is from before that.
+    stream.events.push((15 * S, "somebody knocked".into()));
+    let faced = Fresh {
+        events: vec!["faced_line (line-3)".into()],
+        once: vec!["faced_line (line-3)".into()],
+        ..Default::default()
+    };
+    stream.poll(20 * S + 1, &awake(), faced);
+    let mut ended = Vec::new();
+    for at_s in [21, 40, 60, 80] {
+        stream.poll(at_s * S, &awake(), Fresh::default());
+        ended.extend(until_said(&mut stream, at_s * S + 1, &awake()).await);
+    }
+    assert!(
+        matches!(
+            ended[..],
+            [Out::Step(..), Out::Refused(..), Out::Step(..), ..]
+        ),
+        "{ended:?}"
+    );
+    let asked = model.asked();
+    for what in ["somebody knocked", "faced_line (line-3)"] {
+        let told = |n: usize| asked[n].words.contains(what);
+        assert!(!told(0) && told(1) && told(2), "{what}: {}", asked[2].words);
     }
 }
 
@@ -3959,6 +4003,65 @@ async fn a_fact_a_skill_waits_for_asks_by_itself_and_without_one_nothing_is_aske
     }
 }
 
+/// A "none" about how the lamp itself is stands behind thought after thought, until another part has failed or somebody else is there. About the air, or about its light
+/// with nobody there, it doesn't: the moment may yet come.
+#[tokio::test]
+async fn a_none_about_itself_stands_until_that_changes() {
+    const S: u64 = 1_000_000;
+    let is = |failed_s: u64, came_s: u64| {
+        let world = json!({"self": {"condition": "failed", "failed_since_us": failed_s * S, "light_for": "nobody"},
+            "air": {"feel": "stuffy", "since_us": S}, "here": {"someone": true, "since_us": came_s * S}});
+        View {
+            now: pai_mind::now::Now::of(&world),
+            world,
+            ..awake()
+        }
+    };
+    for (name, kind, path, asked) in [
+        (
+            "not-feeling-well",
+            "failed",
+            "self.condition",
+            [1, 1, 1, 2, 2, 3, 3],
+        ),
+        ("stuffy-air", "stuffy", "air.feel", [1, 2, 3, 4, 5, 6, 7]),
+        (
+            "light-out",
+            "nobody",
+            "self.light_for",
+            [1, 2, 3, 4, 5, 6, 7],
+        ),
+    ] {
+        let (picks, may, mut stream) = Slow::stream(&[]);
+        let mut one = skill(name, "Does it.", &[kind], false);
+        one.seen = vec![(kind.into(), path.into())];
+        stream.may_pick(&[one], None);
+        // A line of theirs is new each time. The fourth time another part has failed, the sixth somebody else has come.
+        let times = [
+            (10, 20),
+            (10, 20),
+            (10, 20),
+            (900, 20),
+            (900, 20),
+            (900, 1_200),
+            (900, 1_200),
+        ];
+        for (n, ((failed_s, came_s), asked)) in (0_u64..).zip(times.into_iter().zip(asked)) {
+            may.add_permits(1);
+            let at_s = 3_600 + 60 * n;
+            let view = is(failed_s, came_s);
+            for more in 0..8 {
+                let fresh = match more {
+                    0 => judged((at_s - 1) * S, "I'm so thirsty."),
+                    _ => Fresh::default(),
+                };
+                let _ = picked(&mut stream, (at_s + more) * S, &view, fresh).await;
+            }
+            assert_eq!(picks.asked().len(), asked, "{name}, {n}");
+        }
+    }
+}
+
 /// Whether a skill fits is asked when what it is told has changed, and never again while it hasn't: no
 /// clock is behind it. It hears each skill's own sentence and the person's page.
 #[tokio::test]
@@ -4918,6 +5021,127 @@ async fn how_they_sit_now_and_music_are_told_to_the_skill_question() {
             "{asked}"
         );
     }
+}
+
+/// That no part is told as not working is told to the skill question while its health is known and each part that isn't well still
+/// works: `not-feeling-well` was picked with no part told as not working, nothing saying so (Finn, 31 Dec, #13317).
+#[tokio::test]
+async fn that_no_part_told_as_not_working_is_told_to_the_skill_question() {
+    let slow = json!({"part": "seen", "level": "warn", "since_us": 60_000_000,
+        "says": "the perception service is busy or unreachable: its frames are held back"});
+    let seated = json!({"part": "body", "level": "warn", "says": "seated: the elbow sat down hot twice in an hour",
+        "since_us": 60_000_000});
+    let deaf = json!({"part": "name", "level": "warn", "says": "no sound reaches it", "since_us": 60_000_000});
+    let down = json!({"part": "camera", "level": "error", "says": "does not open", "since_us": 60_000_000});
+    // The words themselves, not the constant: a test that builds them from it passes on any wording.
+    let none = "No part of you is told as not working now.".to_owned();
+    let long = json!({"part": "body", "level": "warn", "since_us": 60_000_000,
+        "says": "its elbow pushed as hard as it may and did not move, in two long rests' tries: the lamp stays folded"});
+    let beside = "No part of you is told as not working now (seen: the perception service is busy or unreachable).".to_owned();
+    let both =
+        "No part of you is told as not working now (body: seated; name: no sound reaches it)."
+            .to_owned();
+    let named = "No part of you is told as not working now (body).".to_owned();
+    for (lamp, told) in [
+        (json!({"health": "ok", "unwell": []}), Some(&none)),
+        (
+            json!({"health": "warn:seen", "unwell": [slow]}),
+            Some(&beside),
+        ),
+        (
+            json!({"health": "warn:body", "unwell": [seated, deaf]}),
+            Some(&both),
+        ),
+        (
+            json!({"health": "warn:body", "unwell": [long]}),
+            Some(&named),
+        ),
+        // One part down beside a slow one: none is told, whatever the health's code says.
+        (json!({"health": "warn:seen", "unwell": [slow, down]}), None),
+        (
+            json!({"health": "error:camera", "unwell": [down, slow]}),
+            None,
+        ),
+        (json!({"health": "stale:voice", "unwell": []}), None),
+        (json!({}), None),
+    ] {
+        let unwell = skill(
+            "not-feeling-well",
+            "Droops once, when a part of the lamp itself has failed.",
+            &[],
+            false,
+        );
+        let (model, mut stream) = Picks::stream(&[], &[unwell]);
+        let world = json!({"self": lamp.clone()});
+        let now = pai_mind::now::Now::of(&world);
+        let view = View {
+            now,
+            world,
+            ..awake()
+        };
+        picked(&mut stream, 48 * 60_000_000, &view, Fresh::default()).await;
+        let asked = model.asked().pop().unwrap();
+        let said = "told as not working now";
+        match told {
+            Some(line) => {
+                assert!(asked.contains(line.as_str()), "{lamp}: {asked}");
+                // Among the facts of now.
+                assert!(asked.find(said) > asked.find("Now:"), "{asked}");
+            }
+            None => assert!(!asked.contains(said), "{lamp}: {asked}"),
+        }
+    }
+}
+
+/// A change of the lamp's health is told to the skill question in the words of now, not as the world's code: "health (warn:seen)"
+/// stood among what had just happened when `not-feeling-well` was picked with every part still working (Finn, 31 Dec, #13317).
+#[tokio::test]
+async fn a_change_of_health_is_told_in_words_to_the_skill_question() {
+    // The words themselves, not built from the code's constants.
+    for (code, words) in [
+        (
+            "warn:seen",
+            "health: working in you, but not as it should: seen",
+        ),
+        (
+            "warn",
+            "health: a part of you is working, but not as it should",
+        ),
+        ("error:camera", "health: not working in you now: camera"),
+        ("stale:voice", "health: not working in you now: voice"),
+        ("error", "health: a part of you is not working now"),
+        ("ok", "health: no part of you is told as not working now"),
+        ("odd", "health (odd)"),
+    ] {
+        assert_eq!(crate::fits::health_told(code), words, "{code}");
+    }
+    let unwell = skill(
+        "not-feeling-well",
+        "Droops once, when a part of the lamp itself has failed.",
+        &[],
+        false,
+    );
+    let (model, mut stream) = Picks::stream(&[], &[unwell]);
+    let slow = json!({"part": "seen", "level": "warn", "since_us": 60_000_000,
+        "says": "the perception service is busy or unreachable: its frames are held back"});
+    let world = json!({"self": {"health": "warn:seen", "unwell": [slow]}});
+    let view = View {
+        now: pai_mind::now::Now::of(&world),
+        world,
+        ..awake()
+    };
+    let fresh = Fresh {
+        events: vec![crate::fits::health_told("warn:seen")],
+        ..Fresh::default()
+    };
+    picked(&mut stream, 48 * 60_000_000, &view, fresh).await;
+    let asked = model.asked().pop().unwrap();
+    // Among the day so far, as a thought has had it by the time the question is asked.
+    assert!(
+        asked.contains("  - health: working in you, but not as it should: seen"),
+        "{asked}"
+    );
+    assert!(!asked.contains("warn:seen"), "{asked}");
 }
 
 /// Whether they are alone, and which accounts are linked, is told to the skill question: "a few minutes at
