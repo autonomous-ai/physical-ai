@@ -48,6 +48,24 @@ pub fn parts_told(world: &serde_json::Value, unwell: &[pai_msgs::SelfUnwell]) ->
     }
 }
 
+/// A change of the lamp's health (`world/events` `health`) as it is told, its `ref` being the world's code: `ok`, or the level and the
+/// worst part (`warn:seen`). In the words of the lines of now (`pai_mind::now::Now::words`), never the code: a part at `warn` still
+/// works, and "health (warn:seen)" among what had just happened said only that its health had changed. On Finn on 31 December it
+/// stood there 7 s old at 14:30:44, with no part told as not working, and `not-feeling-well` was picked in 30 of 40 asks, and in 17 of
+/// 40 beside "No part of you is told as not working now" (#13317). A code of another shape is told as it was.
+pub fn health_told(code: &str) -> String {
+    let (level, part) = code.split_once(':').unwrap_or((code, ""));
+    let told = match (level, part) {
+        ("ok", _) => NONE_DOWN.to_lowercase(),
+        ("warn", "") => "a part of you is working, but not as it should".to_owned(),
+        ("warn", part) => format!("working in you, but not as it should: {part}"),
+        ("error" | "stale", "") => "a part of you is not working now".to_owned(),
+        ("error" | "stale", part) => format!("not working in you now: {part}"),
+        _ => return format!("health ({code})"),
+    };
+    format!("health: {told}")
+}
+
 /// How a part says it is, in its own words: the first clause of what it says, up to a ':', a ';' or a sentence's end, as it is
 /// ("the perception service is busy or unreachable: its frames are held back"). None where it is empty or longer than
 /// [`STATE_MOST`]. Its own subject stays: "the disk is filling up" is the board's disk, not the board.
