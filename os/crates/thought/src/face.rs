@@ -77,6 +77,10 @@ pub struct New {
     pub words: String,
     /// Whether that is a reason to think: another word for what it had noticed is told alone.
     pub begins: bool,
+    /// Whether that reason is only that they look at it: nobody smiles or laughs who didn't before. The next of them begins none until something else has ([`crate::stream`]).
+    pub glance: bool,
+    /// Whether `words` say nothing but that.
+    pub only_looks: bool,
     /// When the picture was taken.
     pub at_us: u64,
 }
@@ -284,11 +288,16 @@ impl Faces {
         if now.iter().any(|(what, ..)| *what == Noticed::LooksAtIt) {
             self.turned_us = None;
         }
-        let begins =
-            (now.iter()).any(|(what, ..)| !self.noticed.iter().any(|(had, _)| had == what));
-        let new =
-            (now.iter()).filter(|(_, word, _)| !self.noticed.iter().any(|(_, had)| had == word));
-        let words: Vec<_> = new.map(|(.., words)| *words).collect();
+        let has = |kind: Noticed| {
+            let had = self.noticed.iter().any(|(had, _)| *had == kind);
+            !had && now.iter().any(|(what, ..)| *what == kind)
+        };
+        let (looks, glad) = (has(Noticed::LooksAtIt), has(Noticed::Glad));
+        let new: Vec<_> = (now.iter())
+            .filter(|(_, word, _)| !self.noticed.iter().any(|(_, had)| had == word))
+            .collect();
+        let only_looks = (new.iter()).all(|(what, ..)| *what == Noticed::LooksAtIt);
+        let words: Vec<_> = new.iter().map(|(.., words)| *words).collect();
         let words = words.join(", ");
         // A look at it is over with its turn, and never waits for a "no".
         self.noticed = (now.into_iter())
@@ -297,7 +306,9 @@ impl Faces {
             .collect();
         (!words.is_empty()).then_some(New {
             words,
-            begins,
+            begins: looks || glad,
+            glance: looks && !glad,
+            only_looks,
             at_us,
         })
     }
