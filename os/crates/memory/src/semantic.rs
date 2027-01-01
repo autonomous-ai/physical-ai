@@ -237,7 +237,7 @@ impl Days {
         let Some(backend) = self.semantic.as_mut() else {
             return Err(Error::new("unknown_op", "the memory operation is unknown"));
         };
-        let query = crate::search::unaddressed(query);
+        let query = crate::search::past_address(query);
         let found = match within {
             None => backend.find(&self.db, person, query, limit, exchanges)?,
             Some(within) => {
@@ -274,7 +274,7 @@ impl Days {
         limit: usize,
         vector_wait: &mut Option<std::time::Duration>,
     ) -> Vec<Vec<u64>> {
-        let query = crate::search::unaddressed(query);
+        let query = crate::search::past_address(query);
         let found = (self.semantic.as_mut())
             .filter(|_| scopes.iter().all(|scope| findable(scope)))
             .and_then(|backend| {
@@ -300,7 +300,7 @@ impl Days {
     /// The question's meaning begun ([`Semantic::begin`]).
     pub(crate) fn meaning_begins(&mut self, query: &str) {
         if let Some(backend) = self.semantic.as_mut() {
-            backend.begin(crate::search::unaddressed(query));
+            backend.begin(crate::search::past_address(query));
         }
     }
 
@@ -2281,6 +2281,49 @@ mod tests {
             ],
             "{found:?}"
         );
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// The opening may be said in any of the hearing's forms: each gives the same lines in the same
+    /// order as "Hey Lamp,".
+    #[test]
+    fn every_opening_that_calls_the_lamp_gives_the_same_ranks() {
+        let (mut store, dir) = open("meaning-openings");
+        heard_room(&mut store);
+        on_with_exchanges(&mut store);
+        caught_up(&mut store);
+        for question in ["what sweet thing do I like?", "who is Martha?"] {
+            let (_, first) = ranked(&mut store, &format!("Hey Lamp, {question}"));
+            assert!(!first.is_empty(), "{question}");
+            for opening in ["Okay, hey Lamp,", "Hello Lamp,", "Lamp,"] {
+                let (ok, found) = ranked(&mut store, &format!("{opening} {question}"));
+                assert!(ok);
+                assert_eq!(found, first, "{opening} {question}");
+            }
+        }
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// "lamp" past the opening is a word as any other: a question about a lamp finds it.
+    #[test]
+    fn a_question_about_a_lamp_finds_the_lamp_line() {
+        const HALL: &str = "Hey, Lamp. The lamp in the hall flickers.";
+        let (mut store, dir) = open("meaning-a-lamp");
+        heard_room(&mut store);
+        let done = op(
+            &mut store,
+            json!({"op": "append", "at_unix_ms": NOW + 100, "heard": HALL, "said": "Okay."}),
+        );
+        assert_eq!(done["ok"], true, "{done}");
+        on_with_exchanges(&mut store);
+        caught_up(&mut store);
+        for question in ["where is my lamp?", "Hey Lamp, which lamp flickers?"] {
+            let (ok, found) = ranked(&mut store, question);
+            assert!(ok);
+            assert!(rank_of(&found, HALL).is_some(), "{question}: {found:?}");
+        }
         drop(store);
         fs::remove_dir_all(dir).unwrap();
     }

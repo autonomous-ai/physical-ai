@@ -1642,12 +1642,35 @@ order, then the other such lines newest first, not by how many names a line
 holds). A line scores the sum of 1/its place (from 1) in each list, so one
 list's first counts as much as two lists' seconds; with the usual
 1/(60 + place), two lists of 200 that both held a line anywhere in their
-first 60 put it above the line meaning alone found first. The lamp's name a
-question begins with ("Hey Lamp, ...", as every heard line does) is no word
-and no name of it (`search::COMMON`), and the meaning search asks the
-question past it (`search::unaddressed`): searched, "Lamp" found every line
-and put the short lines saying it first, and a line found only by meaning
-came 65th to 112th of 200 (kit-minilm-share-0101 on Nova, 1 Jan 2027). A question that shares no word
+first 60 put it above the line meaning alone found first.
+
+The opening that calls the lamp ("Hey Lamp, ...", "Okay, hey Lamp, ...",
+"Hello Lamp, ...", "Lamp, ..."), which every heard line and the question the
+mind asks with it begin with, is read past wherever memory takes a line's
+or a question's words: `pai_msgs::address::past_address`, the hearing's own
+`SOUNDS` and `GREETINGS` and the name, one rule (`search::past_address`).
+Read with it, "Lamp" found every line, counted each word hit twice as a
+name, and made the short lines saying it ("Hey, Lamp. Thanks, Lamp.") the
+closest in meaning, and a line found only by meaning came 65th to 112th of
+200 (kit-minilm-share-0101 on Nova, 1 Jan 2027). "lamp" anywhere else is a
+word as any other ("where is my lamp?", "Lamp oil, where ..."); an opening
+with nothing after it ("Hey Lamp.") is read whole. It reaches:
+the keyword query (`search::query_with`, `query_stemmed`, `query_prefix`:
+the recall, search and hits, and the night's reads, `nightly.rs`); the
+names list, both the question's names (`search::names`) and the lines'
+(`search::names_in`); the role names (`search::alias_names`); the meaning
+question (`Days::meant_in`, `Days::meaning_begins`,
+`Days::semantic_find_within`, so `op: semantic` too); and a line's
+distinctive words (`search::content_words`, with `topic_words`): the
+correction pull (`follows_up`), `newer_first` (`corrected_by`), the told
+next lines (`changes_what`, `Days::changed_by`), a selective forget's walk
+(`days::selective_rows`, `walk_words`) and a forget-everything's
+(`room_from_citing`), the page scrub (`pages.rs`), the tidy's
+said-by-the-person check (`tidy::about_words`) and the recall-also journal
+count (`days_protocol.rs`). Read with the opening, two heard lines shared "hey" and
+"lamp": a cued line followed up every older one, and forgetting a thing
+said to the lamp took every linked heard line. The word index itself, the
+stored vectors and the voice's mirror of `search::COMMON` are unchanged. A question that shares no word
 with the line kept ("best dish yesterday cooking dinner meal" against "the
 crab salad at the Gull and Lantern was lovely") is still answered when
 meaning finds it. Each list holds only what the keyword search could give,

@@ -7098,6 +7098,45 @@ mod tests {
         fs::remove_dir_all(dir).unwrap();
     }
 
+    /// A kept thing said to the lamp ("Hey, Lamp. ...") takes only the linked lines that carry its
+    /// own words, not every heard line, which all begin with the lamp's name.
+    #[test]
+    fn a_forget_of_a_thing_said_to_the_lamp_takes_no_line_for_the_lamp_s_name() {
+        let (dir, mut store, person, now) = scratch("selective-opening");
+        let tea = store
+            .remember(&person, now, "Hey, Lamp. My tea is jasmine.")
+            .unwrap();
+        let car = store
+            .append(
+                &person,
+                now + 1,
+                "Hey, Lamp. What car do I have?",
+                "A blue one.",
+                &[tea],
+            )
+            .unwrap();
+        let again = store
+            .append(
+                &person,
+                now + 2,
+                "Okay, hey Lamp, is jasmine nice?",
+                "It is.",
+                &[tea],
+            )
+            .unwrap();
+        store.forget_linked(&person, tea, true).unwrap();
+        assert!(
+            store.record(&person, car).unwrap().is_some(),
+            "the car line stays"
+        );
+        assert!(
+            store.record(&person, again).unwrap().is_none(),
+            "the jasmine line goes"
+        );
+        drop(store);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
     /// A forget without `selective` (an older voice, or one with
     /// the used-sources link) is as before: a linked follow-up without the
     /// fact's words goes, an unlinked copy stays. With it, the other way.

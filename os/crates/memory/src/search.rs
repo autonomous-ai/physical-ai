@@ -30,11 +30,6 @@ pub fn query(value: &str) -> Option<String> {
 /// exchange: "what is my drink order" found one on "my" alone (#2176). In
 /// [`text`]'s form, accents kept: "chó" (a dog) is not "cho" (for), nor
 /// "đỏ" (red) "đó" (that). No Vietnamese given name: "an" is "An".
-/// "Hey" and "Lamp" too: the lamp is called by them, so a heard line begins
-/// "Hey Lamp, ..." (hear's `address.rs`), the question asked of memory too.
-/// Searched, "Lamp" found every line and, as a name, put the ones saying it
-/// twice ("Hey, Lamp. Thanks, Lamp.") first: a line found only by meaning
-/// came 65th to 112th of 200 (kit-minilm-share-0101, Nova, 1 Jan).
 const COMMON: &[&str] = &[
     "the", "and", "or", "but", "of", "to", "in", "on", "at", "for", "with", "from", "by", "about",
     "as", "is", "are", "was", "were", "be", "been", "am", "it", "its", "my", "me", "mine", "you",
@@ -43,31 +38,18 @@ const COMMON: &[&str] = &[
     "does", "did", "have", "has", "had", "can", "could", "would", "should", "will", "any", "some",
     "not", "no", "so", "if", "there", "tell", "told", "remember", "please", "của", "là", "tôi",
     "và", "có", "không", "này", "đó", "thì", "mà", "những", "các", "một", "cho", "với", "được",
-    "gì", "nào", "hey", "lamp",
+    "gì", "nào",
 ];
 
-/// `query` past the lamp's name it begins with ("Hey Lamp, where are the
-/// passports?" is "where are the passports?"), for a meaning search: every
-/// heard line begins so too, and the name made the short ones ("Hey, Lamp.
-/// Turn it up a bit.") the closest to any short question. The whole of it
-/// when there is nothing after the name.
-pub fn unaddressed(query: &str) -> &str {
-    let mut rest = query;
-    loop {
-        let words = rest.trim_start_matches(|c: char| !c.is_alphanumeric());
-        let word = words
-            .split(|c: char| !c.is_alphanumeric())
-            .next()
-            .unwrap_or("");
-        if !(word.eq_ignore_ascii_case("hey") || word.eq_ignore_ascii_case("lamp")) {
-            break;
-        }
-        rest = &words[word.len()..];
-    }
-    match rest.trim_start_matches(|c: char| !c.is_alphanumeric()) {
-        "" => query,
-        asked => asked,
-    }
+/// What a line or a question says past the opening that calls the lamp ("Hey Lamp, ...", "Okay,
+/// hey Lamp, ...": [`pai_msgs::address::past_address`], the hearing's own rule). Every heard line
+/// begins so, and the question asked of memory with it: read as words, names or a meaning, the
+/// opening found every line, counted each word hit twice as a name, and made the short lines
+/// ("Hey, Lamp. Thanks, Lamp.") the closest, so a line found only by meaning came 65th to 112th of
+/// 200 (kit-minilm-share-0101, Nova, 1 Jan 2027). Each reading of words here begins with it;
+/// "lamp" anywhere else in a line is a word as any other ("where is my lamp?").
+pub(crate) fn past_address(value: &str) -> &str {
+    pai_msgs::address::past_address(value)
 }
 
 /// Whether this word, in [`text`]'s form, is one of [`COMMON`]. Each is
@@ -88,7 +70,7 @@ fn common(word: &str) -> bool {
 /// sixteen-word limit. Only for which rows carry a forgotten fact
 /// (`days::selective_descendants`): a lexical hint, not proof of use.
 pub(crate) fn content_words(value: &str) -> Vec<String> {
-    let normalized = text(value);
+    let normalized = text(past_address(value));
     let mut words = Vec::new();
     for word in normalized.split(|character: char| !character.is_alphanumeric()) {
         if word.chars().count() < 3 || common(word) {
@@ -407,7 +389,7 @@ pub(crate) fn splits_unlike_index(value: &str) -> bool {
 /// the first sixteen of the rest: a question of only those searches
 /// nothing.
 pub fn query_with(value: &str, skip_common: bool) -> Option<String> {
-    let normalized = text(value);
+    let normalized = text(past_address(value));
     let words = collect_words_with(&normalized, skip_common);
     if words.is_empty() {
         return None;
@@ -450,7 +432,7 @@ fn query_words(
     skip_common: bool,
     wider: impl Fn(&str) -> Option<String>,
 ) -> Option<String> {
-    let words = collect_words_with(&text(value), skip_common);
+    let words = collect_words_with(&text(past_address(value)), skip_common);
     if words.is_empty() {
         return None;
     }
@@ -492,7 +474,7 @@ fn stem(word: &str) -> String {
 /// list of known people and places if that adds noise in a corpus.
 pub fn names(query: &str) -> Vec<String> {
     let mut names: Vec<String> = Vec::new();
-    for word in query.split(|character: char| !character.is_alphanumeric()) {
+    for word in past_address(query).split(|character: char| !character.is_alphanumeric()) {
         if word.chars().next().is_some_and(char::is_uppercase)
             && word.chars().count() >= 2
             && !common(&text(word))
@@ -507,7 +489,7 @@ pub fn names(query: &str) -> Vec<String> {
 /// How many of `names` occur in `line` as whole words, capitalised as
 /// asked.
 pub fn names_in(names: &[String], line: &str) -> usize {
-    let words: Vec<&str> = line
+    let words: Vec<&str> = past_address(line)
         .split(|character: char| !character.is_alphanumeric())
         .collect();
     names
@@ -572,7 +554,7 @@ const TITLES: &[&str] = &[
 /// baby" or "she" are not read, add a pass over them if a corpus shows the
 /// need.
 pub(crate) fn alias_names(query: &str, lines: &[String]) -> Vec<String> {
-    let asked: Vec<String> = text(query)
+    let asked: Vec<String> = text(past_address(query))
         .split(|c: char| !c.is_alphanumeric())
         .filter(|word| word.chars().count() >= 3 && !common(word))
         .flat_map(|word| {
@@ -907,26 +889,50 @@ mod stem_tests {
 mod wake_tests {
     use super::*;
 
-    /// A question put to the lamp begins with its name, as every line heard does: the name is
-    /// asked about by no question, as a word, a name or a meaning (kit-minilm-share-0101).
+    /// A question put to the lamp begins with its name, as every line heard does: the opening is
+    /// no word nor name of it, in any of its forms; "lamp" elsewhere in it is (kit-minilm-share-0101).
     #[test]
-    fn the_lamp_s_name_is_no_word_nor_name_of_the_question() {
+    fn the_opening_that_calls_the_lamp_is_no_word_nor_name_of_the_question() {
+        for opening in ["Hey Lamp,", "Okay, hey Lamp,", "Hello Lamp,", "Lamp,"] {
+            let asked = format!("{opening} who is Martha?");
+            assert_eq!(names(&asked), ["Martha"], "{asked}");
+            let words = query_stemmed(&asked, true).unwrap();
+            assert!(
+                words.contains("martha") && !words.contains("lamp"),
+                "{words}"
+            );
+            assert_eq!(query_with(&format!("{opening} what is it?"), true), None);
+            assert_eq!(
+                content_words(&format!("{opening} my tea is jasmine")),
+                ["tea", "jasmine"]
+            );
+        }
+        assert_eq!(query_with("where is my lamp?", true).unwrap(), "\"lamp\"");
+        assert_eq!(content_words("Lamp oil, where is it?"), ["lamp", "oil"]);
+        assert_eq!(names_in(&["Lamp".into()], "Hey, Lamp. Thanks."), 0);
         assert_eq!(
-            unaddressed("Hey Lamp, where are the passports?"),
-            "where are the passports?"
+            names_in(&["Lamp".into()], "Hey, Lamp. The Lamp is bright."),
+            1
         );
-        assert_eq!(unaddressed("Hey, Lamp. Where?"), "Where?");
-        assert_eq!(unaddressed("lamp what time is it"), "what time is it");
-        assert_eq!(unaddressed("where is my lamp?"), "where is my lamp?");
-        assert_eq!(unaddressed("Hey Lamp."), "Hey Lamp.");
-        assert_eq!(unaddressed("Lamplight, please"), "Lamplight, please");
-        assert_eq!(names("Hey Lamp, who is Martha?"), ["Martha"]);
-        assert_eq!(query_with("Hey Lamp, what is it?", true), None);
-        let asked = query_stemmed("Hey Lamp, who is Martha?", true).unwrap();
-        assert!(
-            asked.contains("martha") && !asked.contains("lamp") && !asked.contains("hey"),
-            "{asked}"
-        );
+    }
+
+    /// A heard line's opening is no word it shares with another: a change said to the lamp follows
+    /// up only what shares a word of its own (the correction pull, `newer_first`, the told next
+    /// lines). Read with the opening, every heard line shared "hey" and "lamp" with every other.
+    #[test]
+    fn a_heard_line_s_opening_is_no_word_a_correction_shares() {
+        let dinner = "Hey, Lamp. Dinner with Reg on Wednesday.";
+        let tea = "Hey, Lamp. My tea is jasmine.";
+        let change = "Okay, hey Lamp, actually Reg says Saturday instead.";
+        assert!(follows_up(dinner, change));
+        assert!(!follows_up(tea, change));
+        assert!(!changes_what(
+            tea,
+            "Hey Lamp, scratch the plan, we go by bus."
+        ));
+        let short = "Hey, Lamp. Tea.";
+        let car = "Hey, Lamp. Actually the car is red now.";
+        assert_eq!(corrected_by(&[(1, 1, short), (2, 2, car)]), [None, None]);
     }
 
     /// One list's first is worth two lists' seconds; two lists' thirds come after it.

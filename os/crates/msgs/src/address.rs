@@ -41,6 +41,41 @@ pub fn has_name(text: &str) -> bool {
         .any(|word| word.eq_ignore_ascii_case("lamp"))
 }
 
+/// `text` past the opening that calls the lamp by its name: any [`SOUNDS`], then a greeting of
+/// [`GREETINGS`] and the name ("Okay, hey Lamp, where ..."), or the name alone with a mark after it
+/// ("Lamp, where ..."), as a heard line begins and the question asked of memory with it. The name
+/// anywhere else is words ("where is my lamp?", "Lamp oil, where ..."), and so is a line with no
+/// such opening, or with nothing after it ("Hey Lamp."): those are given whole.
+pub fn past_address(text: &str) -> &str {
+    let separator = |c: char| !c.is_alphanumeric() && !matches!(c, '\'' | '’');
+    let mut rest = text;
+    let mut word = || {
+        rest = rest.trim_start_matches(separator);
+        let (word, after) = rest.split_at(rest.find(separator).unwrap_or(rest.len()));
+        rest = after;
+        word.to_lowercase()
+    };
+    let mut first = word();
+    while SOUNDS.contains(&first.as_str()) {
+        first = word();
+    }
+    let greeted = GREETINGS.contains(&first.as_str());
+    if greeted {
+        first = word();
+    }
+    let marked = || {
+        let tail = rest.trim_start();
+        tail.is_empty() || tail.starts_with([',', '.', '!', '?', '，', '。', '！', '？'])
+    };
+    if first != "lamp" || !(greeted || marked()) {
+        return text;
+    }
+    match rest.trim_start_matches(|c: char| !c.is_alphanumeric()) {
+        "" => text,
+        asked => asked,
+    }
+}
+
 /// With a sure sound, does the wording still need a verdict? An ordinary
 /// mention can produce the same sound. If the reader missed the name
 /// altogether, the sound stands. A greeting may follow other people's words.
@@ -79,7 +114,35 @@ pub fn needs_judge_at(text: &str, words_before_name: bool) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{needs_judge, needs_judge_at};
+    use super::{needs_judge, needs_judge_at, past_address};
+
+    #[test]
+    fn what_is_asked_is_past_the_opening_that_calls_the_lamp() {
+        for (line, asked) in [
+            (
+                "Hey Lamp, where are the passports?",
+                "where are the passports?",
+            ),
+            ("Hey, Lamp. Where?", "Where?"),
+            ("Okay, hey Lamp, who is Martha?", "who is Martha?"),
+            ("Hello Lamp, who is Martha?", "who is Martha?"),
+            ("um hi lamp what time is it", "what time is it"),
+            ("Lamp, what time is it?", "what time is it?"),
+        ] {
+            assert_eq!(past_address(line), asked, "{line}");
+        }
+        for line in [
+            "where is my lamp?",
+            "Lamp oil, where did I put it?",
+            "Lamplight, please",
+            "Hey Lamp.",
+            "Hey mom, where is it?",
+            "Okay, where is it?",
+            "",
+        ] {
+            assert_eq!(past_address(line), line, "{line}");
+        }
+    }
 
     #[test]
     fn a_sound_inside_other_speech_needs_a_verdict_without_an_address() {
