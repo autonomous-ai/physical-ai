@@ -6210,6 +6210,63 @@ mod tests {
         }
     }
 
+    /// Whoever listens on the phone says nothing for longer than others rest: its news waits for a minute of that, and nobody is asked again
+    /// meanwhile, but what can't wait is said. A television that goes on is no talk of theirs, and "it goes on" holds by itself.
+    #[tokio::test]
+    async fn a_listener_on_the_phone_is_waited_for_and_a_television_is_not() {
+        use crate::for_me::To;
+        let secs = Duration::from_secs;
+        let (_, words) = by_itself(&Room::default(), false);
+        for (to, ago, goes_on, cant_wait, said) in [
+            (To::Phone, secs(15), "no", "no", false),
+            (To::Phone, secs(15), "no", "yes", true),
+            (To::Phone, secs(61), "no", "no", true),
+            (To::Person, secs(15), "no", "no", true),
+            (To::Person, secs(15), "yes", "", false),
+        ] {
+            let case = format!("{to:?} {ago:?} ago, {goes_on}, {cant_wait:?}");
+            let (room, mind, model) = lamp(
+                [words, goes_on, cant_wait]
+                    .map(|word| Turn::says(&[word]))
+                    .into(),
+            );
+            let (now, _) = by_itself(&room, false);
+            a_line(&room, ago, false);
+            mind.was_said_to("h-1.2-3", to);
+            mind.work(&now);
+            let ask = room.asked.lock().unwrap()[0].clone();
+            let went = worded(&mind, &ask).await;
+            let why = (!said).then_some(crate::moment::quiet::OTHERS_TALK);
+            assert_eq!((went.said, went.quiet.as_deref()), (said, why), "{case}");
+            assert_eq!(model.asked().len(), 3, "{case}");
+        }
+        for (to, ago, television, waits) in [
+            (To::Phone, secs(15), false, true),
+            (To::Phone, secs(61), false, false),
+            (To::Person, secs(3), true, true),
+            (To::Person, secs(120), true, false),
+        ] {
+            let (room, mind, _) = lamp(Vec::new());
+            a_line(&room, ago, false);
+            mind.was_said_to("h-1.2-3", to);
+            mind.was_said_to("h-1.2-4", To::Radio);
+            let mut world = json!({"happened": room.world.lock().unwrap()["happened"].clone()});
+            if television {
+                let mut line = world["happened"]["entries"][0].clone();
+                let at = clock::now_us() - 3_000_000;
+                (line["ref"], line["n"]) = (json!("h-1.2-4"), json!(8));
+                (line["at_us"], line["since_us"]) = (json!(at), json!(at));
+                (world["happened"]["entries"].as_array_mut().unwrap()).push(line);
+                world["happened"]["n"] = json!(8);
+            }
+            let still = mind.still_in_talk(&world, 0);
+            assert_eq!(
+                still, waits,
+                "{to:?} {ago:?} ago, a television {television}"
+            );
+        }
+    }
+
     /// No answer whether they still talk: what it owes somebody isn't said between two of their sentences, and isn't kept for ever either.
     #[tokio::test]
     async fn without_an_answer_about_their_talk_it_is_told_once_they_rest() {
