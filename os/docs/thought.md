@@ -1059,6 +1059,21 @@ happened is told until a step has taken it. What it waits for by name, and its o
 awake, since there the silence is the news and the second call is its to decide. The slide and a mute are no sleep, but with them
 these two rest as well: what can't be seen or heard can't come.
 
+**With nobody around for fifteen minutes it falls asleep by itself** (`sleep.rs`, `Stream::sleeps`; the product owner's rule of 23 December, for homes since 31 December, #13330).
+This is another sleep than the one above: its eyes and ears stay open, or it couldn't see who comes. No clock is in it.
+
+- **Nobody around:** `world/state`'s `here.someone` is false, no face is in view, not across the room either, and for fifteen minutes nobody was seen or felt (`last_sign_us`), spoke to it
+  (`last_heard_us`) or talked in the room (`heard.spoke_ms_ago`). A television that talks keeps it awake. Does the world not say who is here, as with the camera shut, it doesn't fall asleep.
+- **It stays awake** for what is left to do: a talk, what it owes somebody, what it was asked to do once, work somebody asked for, a skill it has just begun, a wake-up call that nobody has answered.
+  A thought under way ends as it would, and none follows.
+- **What they asked of it holds here too.** "Don't fall asleep by yourself" is a wish like any other ([0.263](contract/0.263.md)), and no program reads its sense: with anything on that list its
+  model is asked once, line by line, whether it holds while the lamp sleeps or keeps it awake (`thought/sleep.md`; one `awake`, a line left out or an answer that can't be read, and it stays awake), and again only as the list is another. With no answer, or before memory has said what they asked, it stays awake.
+- **Asleep** no thought, no skill, no question of what it waits for and no summary begins, but for one thing: as soon as as much has come as one thought is told whole (`gathered`), it thinks once and sleeps on (`Stream::takes_in_asleep`), or the oldest of a long night would be let go. It may keep a note then; whatever it wishes to move, light or say isn't asked, and it's told so (`asleep`). `mind/state` says `thinking: false`, `why: asleep`. What has been set
+  rings as ever, as that isn't the thinking's. What happens is kept and told with the next thought.
+- **The small look goes on**, as awake: where nothing changes it asks nothing. Whoever sits down as an arm and a sleeve is seen by it alone.
+  Only somebody who is found then wakes the rest (Reviewer 6 on #13331, 31 December). It was 14 looks of a line in an hour with nobody there, where 552 whole thoughts were asked the night before.
+- **It wakes** in the look in which any of this is no longer so: somebody comes, calls it or touches it, and `here.someone` is true. The thought that begins is told how long it slept.
+
 **The feeling** is the one a step's `mood` answer names, the whole answer, with how strong it is after a
 comma (`small`, `medium` or `big`; none is `small`): `curious`, `excited`,
 `happy`, `amused`, `playful`, `surprised`, `scared`, `shy`, `sad`, `sleepy` or `confused`
