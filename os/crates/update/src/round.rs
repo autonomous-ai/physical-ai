@@ -4069,9 +4069,15 @@ impl Run<'_, '_> {
                 .map(|(_, folders)| *folders);
             let folders: Vec<String> = match listed {
                 Some(folders) => folders.iter().map(|folder| (*folder).to_owned()).collect(),
-                None => left_behind::program_folder(&units, &aside.text, |_, _| false)
-                    .into_iter()
-                    .collect(),
+                None => left_behind::program_folder(&units, &aside.text, |_, binary| {
+                    // As `install` asks: a program the build carries stays,
+                    // whether or not a unit starts it.
+                    self.seen
+                        .as_ref()
+                        .is_some_and(|seen| seen.files.iter().any(|file| file.name == binary))
+                })
+                .into_iter()
+                .collect(),
             };
             let aliases = fs::read_dir(&units)
                 .into_iter()

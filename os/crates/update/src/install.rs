@@ -2090,7 +2090,11 @@ pub fn install_with_robot(
                 if goes_back {
                     // Its programs aren't all here, so neither are its units
                     // this program's to write.
-                    return Err(format!("{UNITS_NOT_WRITTEN}: could not hand over: {why}"));
+                    return Err(format!(
+                        "{UNITS_NOT_WRITTEN}: could not hand over: {why}; run install again: build {}'s own \
+                         lamp-update is in place and writes the rest",
+                        manifest.sequence
+                    ));
                 }
                 say(&format!("could not hand over: {why}"));
             }

@@ -9391,7 +9391,10 @@ fn an_older_build_is_handed_a_lamp_without_the_parts_it_does_not_have() {
     lamp.host.calls.clear();
     // The hand-over never comes back on a lamp; the stand-in's does.
     let why = lamp.install().unwrap_err();
-    assert!(why.contains("could not hand over: faked"), "{why}");
+    assert!(
+        why.contains("could not hand over: faked; run install again"),
+        "{why}"
+    );
     let calls: Vec<&str> = lamp.host.calls.iter().map(String::as_str).collect();
     let at = |call: &str| calls.iter().position(|made| *made == call);
     let taken: Vec<&&str> = calls

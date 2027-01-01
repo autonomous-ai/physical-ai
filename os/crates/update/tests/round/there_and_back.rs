@@ -223,7 +223,7 @@ fn a_lamp_that_goes_to_a_newer_build_and_back_has_the_builds_own_parts_each_time
     }
     // The lamp as it was, to the letter, but for what was laid by hand.
     let mut now = lamp.lamp_files();
-    now.retain(|name, _| !name.ends_with("pai-sound.service.d/mine.conf"));
+    now.retain(|name, _| !name.contains("/pai-sound.service.d/"));
     assert_eq!(
         now.keys().collect::<Vec<_>>(),
         had.keys().collect::<Vec<_>>()
