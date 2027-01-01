@@ -14,7 +14,7 @@ The hard stops: what the lamp must not do now, whatever any model wants. It can 
 
 Sleep is a person's mute that its name, a press of the button or a hand kept on its head ends. The gate keeps it on disk like any other, so it holds through a restart, an update and a reboot.
 
-**It ends with the power; a mute stays.** While it runs the gate has a mark in its folder with this boot's name (`runs-in`), and takes it away when it is stopped. Found at the start from another boot, nobody stopped it: the plug was pulled, or the whole lamp hung and was reset. So nobody finds the lamp awake in the morning because it updated in the night.
+**It ends with the power; a mute stays.** While it runs the gate has a mark in its folder with this boot's name (`runs-in`), and takes it away when it is stopped. Found at the start from another boot, nobody stopped it: the plug was pulled, or the whole lamp hung and was reset. Turned off by the button or by a word, the shutdown has the gate's own program end the sleep (`pai-gate --turned-off`, [shutdown.md](../shutdown.md)), as only the plug turns the lamp on again. So nobody finds the lamp awake in the morning because it updated in the night.
 
 A plain mute hears no name, nor does a sleep on a lamp that a paired computer has muted beside it; the button lifts both.
 

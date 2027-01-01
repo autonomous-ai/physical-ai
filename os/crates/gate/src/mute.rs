@@ -398,6 +398,14 @@ pub fn power_went(dir: &Path, boot: &str) -> bool {
         .is_some_and(|ran_in| !ran_in.trim().is_empty() && ran_in.trim() != boot)
 }
 
+/// The sleep kept in `dir` ended with the power, if one is: whether it was.
+pub fn ends_with_the_power(dir: &Path, at_ms: u64) -> io::Result<bool> {
+    match read(dir).and_then(|kept| kept.power_ends(at_ms)) {
+        Some(awake) => keep(dir, &awake).map(|()| true),
+        None => Ok(false),
+    }
+}
+
 /// Marks in `dir` that a gate runs in `boot`, synced.
 pub fn runs(dir: &Path, boot: &str) -> io::Result<()> {
     put(dir, RUNS, boot.as_bytes())

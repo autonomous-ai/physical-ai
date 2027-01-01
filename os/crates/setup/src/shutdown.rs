@@ -96,6 +96,8 @@ pub trait Host {
     fn let_go(&mut self) -> Result<String, String>;
     /// The ring's safe-to-unplug light, left on.
     fn light(&mut self) -> io::Result<()>;
+    /// A lamp that is asleep wakes when it has power again: what the gate says of it, or why not.
+    fn end_sleep(&mut self) -> Result<String, String>;
     fn sync(&mut self);
     fn power_off(&mut self) -> io::Result<()>;
 }
@@ -126,6 +128,8 @@ pub enum Step {
     NotLetGo(String),
     Lit,
     NotLit(String),
+    Awake,
+    NotAwake(String),
     Synced,
     PoweringOff,
     WouldPowerOff,
@@ -256,6 +260,18 @@ pub fn run(host: &mut impl Host, dry_run: bool, say: &mut impl FnMut(&str)) -> V
             Err(why) => step(
                 Step::NotLit(why.to_string()),
                 format!("the ring is not lit ({why})"),
+                say,
+            ),
+        }
+    }
+    // "Unplug me", it said: only the plug turns it on again, and whoever does that wants it awake (docs/shutdown.md).
+    // A dry run leaves the lamp as it found it.
+    if !dry_run {
+        match host.end_sleep() {
+            Ok(said) => step(Step::Awake, format!("on again it is awake: {said}"), say),
+            Err(why) => step(
+                Step::NotAwake(why.clone()),
+                format!("on again it may be asleep ({why})"),
                 say,
             ),
         }
@@ -449,6 +465,10 @@ mod tests {
             self.calls.push((self.now, "light"));
             Ok(())
         }
+        fn end_sleep(&mut self) -> Result<String, String> {
+            self.calls.push((self.now, "end sleep"));
+            Ok("its sleep ends here".into())
+        }
         fn sync(&mut self) {
             self.calls.push((self.now, "sync"));
         }
@@ -493,6 +513,7 @@ mod tests {
                 "resume",
                 "let go",
                 "light",
+                "end sleep",
                 "sync",
                 "power off"
             ]
@@ -506,6 +527,7 @@ mod tests {
                 Step::Stopped,
                 Step::LetGo,
                 Step::Lit,
+                Step::Awake,
                 Step::Synced,
                 Step::PoweringOff
             ]
@@ -592,6 +614,7 @@ mod tests {
                     "resume",
                     "let go",
                     "light",
+                    "end sleep",
                     "sync",
                     "power off"
                 ]
@@ -616,6 +639,7 @@ mod tests {
                 "stop",
                 "let go",
                 "light",
+                "end sleep",
                 "sync",
                 "power off"
             ]
@@ -641,7 +665,15 @@ mod tests {
         assert!(!said.iter().any(|line| line.contains("pause is left kept")));
         assert_eq!(
             names(&fake),
-            ["say", "stop", "let go", "light", "sync", "power off"]
+            [
+                "say",
+                "stop",
+                "let go",
+                "light",
+                "end sleep",
+                "sync",
+                "power off"
+            ]
         );
     }
 
@@ -656,6 +688,10 @@ mod tests {
         assert_eq!(steps[0], Step::Said);
         assert_eq!(names(&fake)[0], "say");
         assert!(!names(&fake).contains(&"power off"));
+        assert!(
+            !names(&fake).contains(&"end sleep"),
+            "the lamp stays as it was"
+        );
         assert_eq!(names(&fake).last(), Some(&"sync"));
         assert_eq!(steps.last(), Some(&Step::WouldPowerOff));
     }

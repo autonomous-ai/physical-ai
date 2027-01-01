@@ -928,7 +928,7 @@ fn a_sleeping_lamp_pricks_up_its_ears_until_the_ear_knows_that_nobody_spoke_to_i
 }
 
 /// Put to sleep, then the lamp ends in one way and begins anew in another boot: what the gate says of its mute then.
-fn after(ended_by: &str, sleep: bool) -> pai_msgs::VoiceMute {
+fn after(ended_by: &str, turned_off: bool, sleep: bool) -> pai_msgs::VoiceMute {
     use pai_msgs::{GateMuteBy, GateMuteRequest, MuteReason, VoiceMute};
     let root = root("gp");
     let state = root.path().join("state");
@@ -989,18 +989,26 @@ fn after(ended_by: &str, sleep: bool) -> pai_msgs::VoiceMute {
     let sent = Command::new("kill").args([ended_by, &pid]).status();
     assert!(sent.unwrap().success());
     gate.0.wait().unwrap();
+    if turned_off {
+        let asked = Command::new(env!("CARGO_BIN_EXE_pai-gate"))
+            .arg("--turned-off")
+            .arg(&state)
+            .status();
+        assert!(asked.unwrap().success());
+    }
     let (bus, _gate) = begins("two");
     said(&bus)
 }
 
-/// Pulled from the wall a lamp that was put to sleep wakes as it has power again, and one that was muted stays muted. A reboot and an
-/// update stop the gate first: in the night nobody finds it awake for that.
+/// Pulled from the wall, or turned off, a lamp that was put to sleep wakes as it has power again, and one that was muted stays muted. A
+/// reboot and an update stop the gate first and ask nothing: in the night nobody finds it awake for that.
 #[test]
 fn a_sleep_ends_with_the_power_and_with_no_reboot_and_a_mute_with_neither() {
-    assert!(!after("-KILL", true).muted, "the plug ends a sleep");
-    assert!(after("-TERM", true).asleep(), "a reboot doesn't");
-    for ended_by in ["-KILL", "-TERM"] {
-        let mute = after(ended_by, false);
+    assert!(!after("-KILL", false, true).muted, "the plug ends a sleep");
+    assert!(!after("-TERM", true, true).muted, "so does turning it off");
+    assert!(after("-TERM", false, true).asleep(), "a reboot doesn't");
+    for (ended_by, turned_off) in [("-KILL", false), ("-TERM", false), ("-TERM", true)] {
+        let mute = after(ended_by, turned_off, false);
         assert!(mute.muted && !mute.asleep(), "{ended_by}: {mute:?}");
     }
 }

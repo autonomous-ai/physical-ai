@@ -1617,6 +1617,27 @@ impl pai_setup::shutdown::Host for Shutdown {
     fn light(&mut self) -> io::Result<()> {
         unplug_light()
     }
+    /// The gate's own program ends it in the gate's own folder, as the gate's user: no root step writes there.
+    fn end_sleep(&mut self) -> Result<String, String> {
+        let output = std::process::Command::new("/usr/bin/setpriv")
+            .args([
+                "--reuid=pai",
+                "--regid=pai",
+                "--clear-groups",
+                "--",
+                "/opt/pai/gate/current/pai-gate",
+                "--turned-off",
+                "/var/lib/pai-gate",
+            ])
+            .output()
+            .map_err(|why| why.to_string())?;
+        let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).trim().to_owned();
+        if output.status.success() {
+            Ok(text(&output.stdout))
+        } else {
+            Err(format!("{}: {}", output.status, text(&output.stderr)))
+        }
+    }
     fn sync(&mut self) {
         rustix::fs::sync();
     }
