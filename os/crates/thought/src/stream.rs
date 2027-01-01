@@ -4052,10 +4052,15 @@ impl Stream {
     /// begins a thought, and its eyes gather nothing: of a lively half hour's talk nothing was clearly had by thoughts any more once glances began none (0 of 20 moments for 9), and at a quiet desk
     /// nothing was lost by it (the PM and tests-9674 on #13392, 2 January).
     pub fn has_talk_to_tell(&self) -> bool {
+        self.untold_talk().next().is_some()
+    }
+
+    /// Of each such line whom it was said to, where that is known yet.
+    fn untold_talk(&self) -> impl Iterator<Item = Option<&pai_msgs::SaidTo>> {
         use pai_msgs::SaidTo;
         let told = self.running.as_ref().map_or(0, |running| running.took.1);
-        let nobodys = |id: &String| matches!(self.whom(id), Some(SaidTo::Nobody | SaidTo::Own));
-        self.line_ids.iter().skip(told).any(|id| !nobodys(id))
+        let each = self.line_ids.iter().skip(told).map(|id| self.whom(id));
+        each.filter(|to| !matches!(to, Some(SaidTo::Nobody | SaidTo::Own)))
     }
 
     /// Those that were counted, for the thought that begins now: once, by how many.
@@ -7876,8 +7881,10 @@ impl Stream {
         self.lines
             .extend(fresh.lines.into_iter().map(|line| (now_us, line)));
         self.line_ids.extend(fresh.line_ids);
-        // Whichever of the two came first: somebody looked at it, something was said, and neither has been told.
-        if self.glances.is_some() && !self.glance_waits && self.has_talk_to_tell() {
+        // Whichever of the two came first: somebody looked at it, something was said, and neither has been told. Only once it is known that somebody said it: a line comes before the gate's word on it, and a
+        // beep would begin one wherever somebody had looked over since the last (first-hey and Reviewer 4 on #13392, 2 January).
+        let counted = self.glances.is_some() && !self.glance_waits;
+        if counted && (self.untold_talk().any(|to| to.is_some())) {
             self.glance_waits = true;
             self.weigh.comes();
         }
