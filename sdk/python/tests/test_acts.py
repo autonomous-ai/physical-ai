@@ -613,13 +613,19 @@ def test_a_medium_feelings_move_is_seen_and_fits_every_lamp(name, args):
     assert farthest * 360 / 4096 >= seen
 
 
-@pytest.mark.parametrize("name", ["droop", "sway", "recoil", "hide"])
-def test_asked_very_slowly_a_move_still_leaves_time_to_stand_up_first(name):
+@pytest.mark.parametrize(
+    ("name", "speed"),
+    [("droop", 0.5), ("sway", 0.5), ("recoil", 0.5), ("hide", 0.5), ("tilt", 0.5), ("tilt", 0.8), ("tilt", 1)],
+)
+def test_asked_slowly_a_move_still_leaves_time_to_stand_up_first(name, speed):
     """The body is held for 20 s, and a folded lamp takes up to 6 of them to stand up."""
-    with Script(LAMP, act=name, args={"speed": 0.5}) as script:
+    lasted = []
+    with Script(LAMP, act=name, args={"speed": speed}) as script:
         while "done" not in (line := script.hear()):
             assert "failed" not in line
             if line["action"]["kind"] == "body":
-                assert (len(line["drawn"]["frames"]) - 1) * line["drawn"]["step_ms"] <= 13_000
+                fits_every_lamp(line["drawn"]["frames"])
+                lasted.append((len(line["drawn"]["frames"]) - 1) * line["drawn"]["step_ms"])
                 script.say({"id": line["id"], "went": "did"})
         assert script.run.wait(10) == 0
+    assert len(lasted) == 1 and lasted[0] <= 13_000

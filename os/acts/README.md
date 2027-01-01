@@ -190,7 +190,7 @@ Leave these as they are.
 | act | meant | what they saw | alive |
 |---|---|---|---:|
 | `startle` | startled | startled, snaps upright, alert surprise · alarmed, stretches up and stares · startled, stares up, then relaxes | 5.0 |
-| `tilt` | a questioning tilt | quick curious head tilt, "hm?" · brief "hm?" head tilt · curious little head tilt | 5.3 |
+| `tilt` | a questioning tilt | tilts its head, curious (drawn anew; ten AI viewers of a film of a real lamp, 1 January, ten of ten a curious tilt) | 6.0 |
 | `peek` | peeks out shyly from hiding | bows shyly, peeks up, then perks up · bows bashfully, peeks up, hides again, then brightens · bows low, peeks up shyly, then perks up (drawn anew; ten AI viewers of a film of a real lamp, 31 December, ten of ten a peek) | 6.6 |
 | `shrink` | afraid, makes itself small | shy, ducks its head aside, peeking down · flinches down, ashamed or disappointed · flinches, cowers, ducks again, recovers | 7.3 |
 | `dance_skeleton` | dances | dancing happily to music · sweet, flirty little dance · joyful wiggly dance | 7.0 |
