@@ -14,6 +14,7 @@ A new one that is taken twice turns the check red (`inputs.py --check`), and so 
 | `pai-light` | 25 | yes | 3 | 0 | 10 |
 | `pai-thought` | 16 | yes | 3 | 0 | 8 |
 | `pai-seen` | 11 | yes | 2 | 0 | 6 |
+| `pai-memory` | 3 | yes | 1 | 0 | 0 |
 | `pai-mind` | 52 | yes | 0 | 15 | 22 |
 | `pai-control` | 37 | yes | 0 | 2 | 22 |
 | `pai-selftest` | 15 | – | 0 | 0 | 11 |
@@ -40,8 +41,7 @@ A new one that is taken twice turns the check red (`inputs.py --check`), and so 
 | `pai-attention` | 1 | yes | 0 | 0 | 0 |
 | `pai-bus` | 1 | – | 0 | 0 | 0 |
 | `pai-health` | 4 | – | 0 | 0 | 0 |
-| `pai-memory` | 2 | yes | 0 | 0 | 0 |
-| **all** |  |  | **22** | **21** | **209** |
+| **all** |  |  | **23** | **21** | **209** |
 
 Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-apps-manage`, `lamp-update`, `pai-bridge`.
 
@@ -59,6 +59,7 @@ Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-
 | a fact for the app's "try it" page, out of `happened`; `answer_times`, which measures the way itself, stays (Welcome) | `pai-cloud` | `act/progress` |
 | a fact the app shows; `world/state` says less than it needs (Welcome) | `pai-cloud` | `air/state` `setup/meeting` |
 | a fact, out of `signals.steps`: held beside it (Builder 3) | `pai-cloud` | `voice/state` |
+| a line has begun, and by whom: `signals.line` has it whole (Hearing builds it, if Sounds says yes) | `pai-memory` | `hearing/line` |
 | a fact, but only while a skill has a `[rest]` in its file, and none of ours has: it goes with the first that does (Mood 2) | `pai-skills` | `room/activity` `room/stood_up` |
 | in `main.rs` the voice's own word, as its end ends an act; in `routine.rs`, through a rest, the source still decides, held beside the world (Mood 2) | `pai-skills` | `voice/state` |
 | a fact, out of `signals.now` (Brain Loop takes it) | `pai-thought` | `body/gaze_command` |

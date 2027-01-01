@@ -1239,17 +1239,14 @@ fn a_line_opening_is_recalled_ahead_and_the_mind_takes_it() {
         )
         .unwrap();
     let world_on = Arc::new(std::sync::atomic::AtomicBool::new(true));
-    // The newest step of the line being said, as the world has each of them.
-    let step = Arc::new(Mutex::new(None::<Value>));
     let world_said = {
-        let (world_on, step) = (Arc::clone(&world_on), Arc::clone(&step));
+        let world_on = Arc::clone(&world_on);
         thread::spawn(move || {
             while world_on.load(std::sync::atomic::Ordering::SeqCst) {
                 world
                     .publish_json(
                         pai_ipc::monotonic_us(),
-                        &json!({"people_in_view":1,"known_in_view":1,"people":[{"known":true}],
-                            "signals":{"steps":{"lines":step.lock().unwrap().iter().collect::<Vec<_>>()}}}),
+                        &json!({"people_in_view":1,"known_in_view":1,"people":[{"known":true}]}),
                     )
                     .unwrap();
                 thread::sleep(Duration::from_millis(100));
@@ -1272,43 +1269,47 @@ fn a_line_opening_is_recalled_ahead_and_the_mind_takes_it() {
         })
     };
 
+    let mut voice = bus
+        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
+        .unwrap();
     let mut line = |id: &str, who: Option<u8>| {
-        let said = HearingLine {
-            name_in_line: None,
-            words_before_name: false,
-            since_name: false,
-            another_voice: false,
-            line: id.into(),
-            r#final: false,
-            called: Called {
-                open: false,
-                why: None,
-            },
-            who,
-            face: None,
-            seen_by: None,
-            not_by: Vec::new(),
-            faced: false,
-            start_us: 1,
-            until_us: None,
-            voices: Vec::new(),
-            person_sure: None,
-            words: None,
-            sound: None,
-            opened: None,
-            care: false,
-            harm: false,
-            cut_answer: false,
-            words_unknown: false,
-            again: None,
-            language: None,
-            other_reading: None,
-            first_words: None,
-        };
-        let mut said = serde_json::to_value(said).unwrap();
-        let at_us = pai_ipc::monotonic_us();
-        (said["n"], said["at_us"], said["boot"]) = (json!(at_us), json!(at_us), json!("ear-1"));
-        *step.lock().unwrap() = Some(said);
+        voice
+            .publish_json(
+                pai_ipc::monotonic_us(),
+                &HearingLine {
+                    name_in_line: None,
+                    words_before_name: false,
+                    since_name: false,
+                    another_voice: false,
+                    line: id.into(),
+                    r#final: false,
+                    called: Called {
+                        open: false,
+                        why: None,
+                    },
+                    who,
+                    face: None,
+                    seen_by: None,
+                    not_by: Vec::new(),
+                    faced: false,
+                    start_us: 1,
+                    until_us: None,
+                    voices: Vec::new(),
+                    person_sure: None,
+                    words: None,
+                    sound: None,
+                    opened: None,
+                    care: false,
+                    harm: false,
+                    cut_answer: false,
+                    words_unknown: false,
+                    again: None,
+                    language: None,
+                    other_reading: None,
+                    first_words: None,
+                },
+            )
+            .unwrap();
     };
     // The voice says the line again while the person speaks; so does this,
     // until memory has said what is awaited (a busy machine can pass one

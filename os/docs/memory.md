@@ -457,7 +457,7 @@ With `--bus-root`, memory recalls when a person's line opens, so the mind
 reads what it knows of them at the end of the line with no search on the
 answer's path (`docs/brain-v3.md`, the hippocampus; `src/ahead.rs`).
 
-- **A line opens** in `world/state` (`signals.steps.lines`), a line id not seen before: the id
+- **A line opens** on `hearing/line`, a line id not seen before: the id
   the mind answers the same line under.
 - **For whom:** only the person the line is placed on. `hearing/line`'s
   `who` is that person's slot, and the voice gives it only for the one seen
@@ -470,8 +470,8 @@ answer's path (`docs/brain-v3.md`, the hippocampus; `src/ahead.rs`).
   than one, no world view or no eyes' answer: nothing is recalled. A line
   placed only after it opened is recalled then; a later message of the line
   that takes its placement back, or moves it to another slot, drops what was
-  kept (and recalls again for the new slot). Until the world tells
-  of a line, nothing is recalled ahead. The name is read and never
+  kept (and recalls again for the new slot). Until the voice says
+  `hearing/line`, nothing is recalled ahead. The name is read and never
   kept or said; the id stays in pai-memory.
 - **Still them:** while a recall is kept, memory asks the eyes again every
   0.5 s, on its watcher's thread (never the store's loop), with the same
