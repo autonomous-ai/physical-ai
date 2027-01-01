@@ -8,8 +8,9 @@
 //! `own<TAB>lamp`: `yes`, `no` or `-` for whose it was, and `1` where `speaker/played` has the lamp sounding, else `0`.
 //! MIC.raw: the microphone before anything was taken out, 16 kHz S16LE, one channel. PLAYED.raw: what the speaker was given beside it, 24 kHz
 //! S16LE, one channel; both from the same moment. The canceller has to learn the room first: begin some seconds before the first sentence.
-//! A row for each line, in ms from the beginning: `line<TAB>its sound today<TAB>its sound so<TAB>its end`; and for every second in which the
-//! lamp sounded `lamp<TAB>ms`. `os/tools/brain-counts/hear/first_words.py` holds them against what was said.
+//! A row for each line of each way, in ms from the beginning: `today`, `back` (read from where speech began) or `either` (and begun by either
+//! sound), `<TAB>where its sound begins<TAB>its last speech`; and for every second in which the lamp sounded `lamp<TAB>ms`.
+//! `os/tools/brain-counts/hear/first_words.py` holds them against what was said.
 use pai_audio::{CAPTURE_SAMPLES, EchoProcessor, RENDER_SAMPLES, Reference};
 use pai_hear::{
     speech::Speech,
@@ -120,10 +121,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             None => Ok(Speech::older()),
         }
     };
-    let mut today = Turn::new(Box::new(NoJudge), speech()?);
-    let mut so = Turn::new(Box::new(NoJudge), speech()?);
+    // Today, read from where speech began as well, and begun by either sound too.
+    let mut ways = [
+        ("today", Turn::new(Box::new(NoJudge), speech()?), None),
+        ("back", Turn::new(Box::new(NoJudge), speech()?), None),
+        ("either", Turn::new(Box::new(NoJudge), speech()?), None),
+    ];
     let mut speaks = Speaks::default();
-    let (mut at_us, mut lamp_us, mut began, mut second) = (0, 0, None, None);
+    let (mut at_us, mut lamp_us, mut second) = (0, 0, None);
     for Told {
         clean,
         over,
@@ -141,19 +146,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let blocks = clean.as_chunks::<BLOCK>().0.iter();
         for (block, beside) in blocks.zip(over.as_chunks::<BLOCK>().0) {
             speaks.hears(at_us, beside);
-            so.speaks_since(speaks.beside_the_lamp(lamp_us));
-            let steps = (today.hear(at_us, block, own), so.hear(at_us, block, own));
-            match steps {
-                (Step::Began { at_us: today, .. }, Step::Began { at_us: so, .. }) => {
-                    began = Some((today, so));
+            for (name, turn, began) in &mut ways {
+                if *name != "today" {
+                    turn.speaks_since(speaks.beside_the_lamp(lamp_us));
                 }
-                (Step::Ended { spoke_us }, Step::Ended { .. }) => {
-                    if let Some((today, so)) = began.take() {
-                        let ms = [today, so, spoke_us].map(|us| (us / 1_000).to_string());
-                        println!("line\t{}", ms.join("\t"));
+                if *name == "either" {
+                    turn.speaks_beside(speaks.now_beside_the_lamp(lamp_us));
+                }
+                match turn.hear(at_us, block, own) {
+                    Step::Began { at_us, .. } => *began = Some(at_us),
+                    Step::Ended { spoke_us } => {
+                        if let Some(since_us) = began.take() {
+                            println!("{name}\t{}\t{}", since_us / 1_000, spoke_us / 1_000);
+                        }
                     }
+                    _ => {}
                 }
-                _ => {}
             }
             at_us += BLOCK_US;
         }
