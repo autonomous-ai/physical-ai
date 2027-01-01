@@ -33,6 +33,7 @@ one picture for one ask, is.
 | Topic | Kind | Written by |
 |---|---|---|
 | `body/joint_states` | – | `pai-body` |
+| `consent/state` | – | `pai-setup` |
 | `gate/senses` | kept | `pai-gate` |
 | `hearing/turn` | kept | `pai-hear` |
 | `humans/bodies/tracked` | – | `pai-eyes` |
@@ -55,13 +56,13 @@ From the hardware: the camera.
 | `eyes/near` | – | – |
 | `humans/bodies/tracked` | – | `pai-eyes`, `pai-world` |
 | `humans/doing_now` | – | `pai-world` |
-| `humans/faces/tracked` | – | `pai-light`, `pai-seen`, `pai-selftest`, `pai-skills`, `pai-world` |
+| `humans/faces/tracked` | – | `pai-control`, `pai-light`, `pai-seen`, `pai-selftest`, `pai-skills`, `pai-world` |
 | `humans/familiar` | – | `pai-world` |
 | `humans/gestures` | – | `pai-world` |
-| `humans/hands/tracked` | – | – |
-| `room/activity` | – | `pai-seen`, `pai-world` |
+| `humans/hands/tracked` | – | `pai-control` |
+| `room/activity` | – | `pai-seen`, `pai-skills`, `pai-world` |
 | `room/presence` | – | `pai-seen`, `pai-skills`, `pai-world` |
-| `room/stood_up` | – | `pai-seen`, `pai-world` |
+| `room/stood_up` | – | `pai-control`, `pai-seen`, `pai-skills`, `pai-world` |
 
 ## Services and actions
 

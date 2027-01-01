@@ -16,6 +16,7 @@ The speaker device and volume belong to [sound](pai-sound.md). The caller suppli
 
 | Topic | Kind | Written by |
 |---|---|---|
+| `act/now` | – | `pai-act` |
 | `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-thought` |
 | `call/pause` | event | `pai-mind` |
 | `call/verdict` | kept | `pai-mind` |

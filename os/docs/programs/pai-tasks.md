@@ -44,10 +44,10 @@ The `tasks/` service list includes operations available only with app support or
 | `agent/step` | – | `pai-bridge`, `pai-control` |
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
 | `skills/tasks` | – | – |
-| `tasks/engines` | – | – |
+| `tasks/engines` | – | `pai-mind` |
 | `tasks/progress` | kept | `pai-act`, `pai-control`, `pai-mind`, `pai-thought`, `pai-world` |
 | `tasks/sign_in` | kept | `pai-thought`, `pai-world` |
-| `tasks/status` | – | `lamp-update`, `pai-control`, `pai-world` |
+| `tasks/status` | – | `lamp-update`, `pai-control`, `pai-mind`, `pai-world` |
 
 ## Services and actions
 
