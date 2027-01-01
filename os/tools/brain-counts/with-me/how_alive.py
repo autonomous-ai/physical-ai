@@ -1,0 +1,188 @@
+#!/usr/bin/env python3
+"""Somebody works at the desk and says nothing. What does the lamp do of its own? With G it thinks a third as often, and each thing it does of its own comes from a thought (the PM, 8272795021 on #13392, 1 January). From the bus of some hours; no model is asked and no word is printed.
+
+    python3 -B how_alive.py --hour "2026-12-31 17:00" "2026-12-31 18:00" BUS... [--hour ...]... [--bar 1 2]
+    python3 -B how_alive.py --test
+    BUS: bus.jsonl(.gz, .xz) or rec.jsonl, or folders with one in them. --bar 1 2: the second hour named is held against the first
+    topics: act/request act/progress mind/decision voice/line thought/step world/state
+
+**A thing of its own** is what one thought did that somebody in the room can notice, as `would_a_friend.py` has it: a move, a look, a light, an act, a skill, a remark that was heard. All of one thought is one thing. Not a feeling, a note, a look-up or work handed over;
+not an act that changed nothing (`effect`), and a skill only where it was done: one that waits for room is tried again and again, 94 times at 13:30 on 31 December, and nobody saw any of it.
+*Not in it, as no thought is behind it, and so the same with G and without:* its breath, how it shifts at rest, and that its head turns to a face or a voice.
+**With somebody here:** by the world's `here.someone`, or a face in view. **In the quiet** of that: nobody has said a word for two minutes, and no talk with it is open.
+**On end, nothing:** the longest time with somebody here between two such things. Whoever goes has seen it, and whoever comes begins anew; a hole in the record over 20 s counts for nothing. Beside it the same where an answer and an act that somebody asked for count as well.
+**Something else than lately:** not just the kinds of thing it had done within ten minutes before. *Of 81 things at 13:30 on 31 December both readers found 47 needless, most of them the same once more: so fewer things may be a better lamp, and this row says whether the good ones went too.*
+
+**Bars, the PM's, set on 1 January, 11:12, before the hour at 17:00:** 1. with G at least as many an hour with somebody here as the hour it's held against · 2. nothing of its own on end for no longer than there.
+Under ten things, or under fifteen minutes with somebody here, in either: no verdict."""
+import argparse, collections, contextlib, io, json, pathlib, sys, tempfile  # noqa: E401
+
+HERE = pathlib.Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE.parent / "qwen")]
+import what_it_sees as sees  # noqa: E402
+import what_would_i_miss as miss  # noqa: E402
+import would_a_friend as friend_  # noqa: E402
+from with_me import MINUTE, of  # noqa: E402
+
+TOPICS = ("act/request", "act/progress", "mind/decision", "voice/line", "thought/step", "world/state")
+UNSEEN, NO_CHANGE = {"task", "remember", "web_search"}, {"already", "nothing"}
+LATELY_MS, FEW, LITTLE_MIN = 10 * MINUTE, 10, 15
+KINDS = ("a move or a look", "a light", "a skill", "a remark", "something else")
+OF = {"act": KINDS[0], "body": KINDS[0], "look": KINDS[0], "call": KINDS[1], "light": KINDS[1], "run": KINDS[2], "it says": KINDS[3]}
+
+
+def seen(told):
+    """The record without what nobody could notice."""
+    unseen, runs = set(), set()
+    for _, topic, body in told:
+        if topic == "act/request" and body.get("from") == "thought":
+            kind = (body.get("action") or {}).get("kind")
+            (unseen if kind in UNSEEN else runs if kind == "run" else set()).add(body.get("id"))
+        elif topic == "act/progress" and body.get("effect") in NO_CHANGE:
+            unseen.add(body.get("id"))
+    return [(at, topic, body) for at, topic, body in told if not (topic == "act/progress" and (body.get("id") in unseen or body.get("id") in runs and body.get("status") != "done"))]
+
+
+def kind_of(what):
+    """A setting it turns by itself is a light only where it is one."""
+    begins, _, rest = what.partition(": ")
+    return KINDS[4] if begins == "call" and not rest.startswith("light") else OF.get(begins, KINDS[4])
+
+
+def sort(whats):
+    """What it was, by name alone: no number of a light's and no word of a remark's."""
+    return frozenset(what.split(" {")[0] if kind_of(what) != KINDS[3] else "a remark" for what in whats)
+
+
+def there(world):
+    return (world.get("people_in_view") or 0) > 0 or of(world, "here", "someone") is True
+
+
+def quiet(world):
+    spoke = of(world, "heard", "spoke_ms_ago")
+    return there(world) and not world.get("conversation_open") and not (isinstance(spoke, (int, float)) and spoke < 2 * MINUTE)
+
+
+def count(told, since, until):
+    """{name: number} of an hour, and {kind: how many of its things had it}"""
+    # A thought of just before the hour may do something in it.
+    told = seen(told)
+    did = [one for one in friend_.doings(told) if since <= one[0] < until]
+    own = {name for _, name, _ in did}
+    worlds = [(at, body) for at, topic, body in told if topic == "world/state" and since <= at < until]
+    here, still_here = ([(at, which(body)) for at, body in worlds] for which in (there, quiet))
+
+    def minutes(states):
+        return sum(after - at for (at, is_so), (after, _) in zip(states, states[1:]) if is_so and after - at < miss.GAP_MS) / MINUTE
+
+    def within(states, at):
+        before = [is_so for when, is_so in states if when <= at]
+        return bool(before and before[-1])
+
+    shown = sorted({at for at, topic, body in told if since <= at < until and (topic == "voice/line" and body.get("ask") or topic == "act/progress" and body.get("status") in ("started", "done") and body.get("kind") in ("speech", "move", "light"))})
+    things = [(at, whats) for at, _, whats in did if within(here, at)]
+    lately, other = collections.deque(), 0
+    for at, _, whats in did:
+        while lately and at - lately[0][0] > LATELY_MS:
+            lately.popleft()
+        other += within(here, at) and sort(whats) not in {what for _, what in lately}
+        lately.append((at, sort(whats)))
+    long = lambda states, deeds: max(miss.still(states, deeds), default=0) / 60  # noqa: E731
+    times = [at for at, *_ in did]
+    here_min, quiet_min = minutes(here), minutes(still_here)
+    each = lambda n, much: 60 * n / much if much else 0  # noqa: E731
+    found = {"minutes with somebody here": here_min, "things of its own there": len(things), "an hour of it": each(len(things), here_min), "something else than lately, an hour of it": each(other, here_min),
+             "on end, nothing of its own, min": long(here, times), "on end, nothing at all, no answer either, min": long(here, sorted([*times, *shown])),
+             "minutes of it in the quiet": quiet_min, "things of its own in the quiet, an hour of it": each(sum(within(still_here, at) for at in times), quiet_min), "on end in the quiet, nothing of its own, min": long(still_here, times)}
+    kinds = collections.Counter(kind for _, whats in things for kind in {kind_of(what) for what in whats})
+    return found, kinds, len(own)
+
+
+def tell(hours, bar=None):
+    print("| | " + " | ".join(name for name, *_ in hours) + " |\n|---|" + "---:|" * len(hours))
+    for row in hours[0][1]:
+        print(f"| {row} | " + " | ".join(f"{found[row]:.0f}" if row.startswith(("minutes", "things of its own there")) else f"{found[row]:.1f}" for _, found, *_ in hours) + " |")
+    for kind in KINDS:
+        print(f"| … with {kind} in it | " + " | ".join(str(kinds[kind]) for _, _, kinds, _ in hours) + " |")
+    if not bar:
+        return None
+    (was_name, was, *_), (is_name, now, *_) = (hours[n - 1] for n in bar)
+    if min(one["things of its own there"] for one in (was, now)) < FEW or min(one["minutes with somebody here"] for one in (was, now)) < LITTLE_MIN:
+        held = None, None
+    else:
+        held = now["an hour of it"] >= was["an hour of it"], now["on end, nothing of its own, min"] <= was["on end, nothing of its own, min"]
+    said = {None: "NO VERDICT, too little of it", True: "HELD", False: "MISSED"}
+    print(f"\n{is_name} held against {was_name}:\n1. at least as many things of its own an hour, {now['an hour of it']:.1f} for {was['an hour of it']:.1f}: **{said[held[0]]}**"
+          f"\n2. nothing on end for no longer, {now['on end, nothing of its own, min']:.1f} min for {was['on end, nothing of its own, min']:.1f}: **{said[held[1]]}**"
+          f"\n*no bar: something else than lately, {now['something else than lately, an hour of it']:.1f} an hour for {was['something else than lately, an hour of it']:.1f}*")
+    return held
+
+
+def read(files, since, until):
+    real_talk = friend_.lost_remarks.real_talk
+    real_talk.WANTED = TOPICS
+    return sorted((row for file in files for row in real_talk.rows(file) if since - 2 * MINUTE <= row[0] < until), key=lambda row: row[0])
+
+
+def test():
+    second = 1_000
+    world = lambda at, here=True, **more: (at * second, "world/state", {"people_in_view": 0, "here": {"someone": here}, "heard": {}, **more})  # noqa: E731
+    def act(n, at, kind, what, status="started", **more):
+        name = f"r-{n}-0"
+        return [(at * second, "act/request", {"id": name, "from": "thought", "cause": f"r-{n}", "action": {"kind": kind, "what": what}}), (at * second + 1, "act/progress", {"id": name, "status": status, "kind": "move", **more})]
+
+    # They are here from 0 to 2,400 s, talk to somebody until 600 s, go, and are back at 3,000 s.
+    worlds = [world(at, here=not 2_400 <= at < 3_000, **({"heard": {"spoke_ms_ago": 5_000}} if at < 600 else {})) for at in range(0, 3_600, 5)]
+    told = [*worlds, *act(1, 300, "act", "curious"), *act(2, 700, "act", "curious"), *act(3, 1_500, "call", "light", "done", effect="changed"), *act(4, 1_600, "call", "light", "done", effect="already"), *act(5, 1_700, "run", "stuffy-air"),
+            *act(6, 1_800, "task", "x"), *act(7, 2_500, "look", "left"), *act(8, 3_100, "run", "posture", "done"),
+            (2_000 * second, "voice/line", {"ask": "l-1", "answers": "q", "text": "SECRET"}), (3_200 * second, "voice/line", {"ask": "a-9", "text": "SECRET"}), (3_199 * second, "thought/step", {"id": "r-9"}),
+            (3_201 * second, "mind/decision", {"cause": "moment", "said": True, "says": ["a-9"], "cause_id": "r-9-0"})]
+    told.sort(key=lambda row: row[0])
+    found, kinds, _ = count(told, 0, 3_600 * second)
+    # Of its own with somebody here: curious twice, a light, a skill that was done, a remark. Not the light that was so already, the skill that only waited, the work, nor the look at the empty room.
+    assert found["things of its own there"] == 5 and dict(kinds) == {KINDS[0]: 2, KINDS[1]: 1, KINDS[2]: 1, KINDS[3]: 1}, (found, kinds)
+    # The second "curious", 400 s behind the first, is the same again.
+    assert round(found["minutes with somebody here"]) == 50 and abs(found["something else than lately, an hour of it"] - 4 * 60 / found["minutes with somebody here"]) < 1e-6, found
+    # From the light at 1,500 s until they go at 2,400 s; with the answer at 2,000 s from the curious at 700 s to the light.
+    assert abs(found["on end, nothing of its own, min"] - 15) < 0.2 and abs(found["on end, nothing at all, no answer either, min"] - 800 / 60) < 0.2, found
+    assert round(found["minutes of it in the quiet"]) == 40 and abs(found["things of its own in the quiet, an hour of it"] - 4 * 60 / found["minutes of it in the quiet"]) < 1e-6, found
+    # Nothing was written for ten minutes: nobody knows what it did then.
+    gap = [row for row in told if not 1_505 * second < row[0] < 2_105 * second]
+    assert abs(count(gap, 0, 3_600 * second)[0]["on end, nothing of its own, min"] - 800 / 60) < 0.2
+    busy = sorted([*worlds, *(row for n in range(20) for row in act(20 + n, 100 * n, "act", f"a-{n}"))], key=lambda row: row[0])
+    many, few = (("many", *count(busy, 0, 3_600 * second)), ("few", *count(busy[:0] + [row for row in busy if row[1] == "world/state" or row[0] < 1_200 * second], 0, 3_600 * second)))
+    with contextlib.redirect_stdout(io.StringIO()) as shown:
+        assert tell([many, few], (1, 2)) == (False, False) and tell([few, many], (1, 2)) == (True, True) and tell([many, ("one", found, kinds, 0)], (1, 2)) == (None, None)
+        with tempfile.TemporaryDirectory() as folder:
+            pathlib.Path(folder, "bus.jsonl").write_text("\n".join(json.dumps({"t": topic, "at": at, "b": body}) for at, topic, body in told))
+            assert count(read([folder], 0, 3_600 * second), 0, 3_600 * second)[0] == found
+    assert "SECRET" not in shown.getvalue()
+    print("test: green")
+
+
+def main():
+    given = argparse.ArgumentParser()
+    given.add_argument("--hour", nargs="+", action="append", metavar="FROM TO BUS")
+    given.add_argument("--bar", nargs=2, type=int)
+    given.add_argument("--test", action="store_true")
+    given = given.parse_args()
+    if given.test:
+        return test()
+    if not given.hour or any(len(hour) < 3 for hour in given.hour):
+        sys.exit(__doc__)
+    hours = []
+    for begin, end, *files in given.hour:
+        since, until = (int(sees.moment_of(text)) for text in (begin, end))
+        told = read(files, since, until)
+        missing = [topic for topic in TOPICS if not any(one == topic for _, one, _ in told)]
+        # An hour in which it said nothing has no line; without the others it isn't known what it did.
+        if set(missing) - {"voice/line", "mind/decision"}:
+            sys.exit(f"NO COUNT: {begin} has no {', '.join(missing)}")
+        if missing:
+            print(f"{begin}: no {', '.join(missing)} in it: it said nothing, or that wasn't recorded\n")
+        hours.append((f"{begin[5:]}–{end[11:]}", *count(told, since, until)))
+    tell(hours, given.bar)
+
+
+if __name__ == "__main__":
+    main()
