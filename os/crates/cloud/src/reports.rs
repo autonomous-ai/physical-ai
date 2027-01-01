@@ -2575,10 +2575,9 @@ impl Sources for Lamp {
     }
 
     fn voice_resting(&mut self) -> bool {
-        crate::by_the_world::VOICE_RESTS.beside(self.bus.as_ref());
-        self.latest::<pai_msgs::VoiceState>(pai_msgs::VoiceState::TOPIC)
-            .filter(|(_, expired)| !expired)
-            .is_none_or(|(state, _)| crate::by_the_world::rests(&state))
+        crate::by_the_world::VOICE_RESTS
+            .known(self.bus.as_ref())
+            .unwrap_or(true)
     }
 
     fn requests(&mut self) -> Vec<pai_msgs::ReportsRequest> {

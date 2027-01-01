@@ -5,32 +5,25 @@
 //! The person's light and the mute aren't among them: the app changes both and looks at them right after, builds its next light on the last one, and the "try" page
 //! asks whether the light changed since it was opened. For that the ring's and the gate's own word is needed, in its order: a world that is one word behind would show
 //! somebody who has just unmuted it "muted", or take its catching up for a change (Rooms A and Reviewer 6, 31 December).
-//!
-//! Two are still held beside their source for one build ([`Fact::beside`]): there the source decides, and the journal says once whether the two agree.
 use pai_bus::{Bus, StampClock};
 use pai_msgs::{
     ActNow, AirState, SaidAt, SetupMeeting, Voice, VoiceState, WorldNow, WorldState, WorldView,
 };
-use std::collections::BTreeMap;
-use std::sync::Mutex;
 
-/// One thing the app is shown: its name, and how each of the two says it.
+/// One thing the app is shown, and how each of the two says it.
 pub struct Fact<T> {
-    name: &'static str,
     source: fn(&Bus) -> Option<T>,
     world: fn(&WorldView) -> Option<T>,
 }
 
 /// What a new lamp has met, also once that is all of it.
 pub const MEETING: Fact<SetupMeeting> = Fact {
-    name: "the first meeting",
     source: |bus| bus.latest(SetupMeeting::TOPIC).ok()??.parse().ok(),
     world: |world| now(world)?.meeting,
 };
 
 /// The newest reading of the air, whole, and when it was taken, on this boot's clock.
 pub const AIR: Fact<SaidAt<AirState>> = Fact {
-    name: "the air",
     source: |bus| {
         let said = bus.latest(AirState::TOPIC).ok()??;
         let now = bus.now();
@@ -52,14 +45,12 @@ pub const AIR: Fact<SaidAt<AirState>> = Fact {
 
 /// Whether a dance has the head now, for the page that waits until it is over. Without anybody to say what the lamp does, nobody knows.
 pub const DANCE: Fact<bool> = Fact {
-    name: "a dance under way",
     source: |bus| good(bus, ActNow::TOPIC).map(|acts| dances(&acts)),
     world: |world| Some(dances(&now(world)?.acts.as_ref()?.it)),
 };
 
 /// Whether the voice rests, for a report that waits until a talk is over: with all it holds, so a sentence that stands still is no rest.
 pub const VOICE_RESTS: Fact<bool> = Fact {
-    name: "the voice at rest",
     source: |bus| good(bus, VoiceState::TOPIC).map(|voice| rests(&voice)),
     world: |world| {
         let steps = &world.signals.as_ref()?.steps;
@@ -88,9 +79,6 @@ fn good<T: serde::de::DeserializeOwned>(bus: &Bus, topic: &str) -> Option<T> {
     (!said.expired).then(|| said.parse().ok())?
 }
 
-/// By fact: whether it is being asked a second time, and what the journal was told last.
-static HELD: Mutex<BTreeMap<&str, (bool, Option<bool>)>> = Mutex::new(BTreeMap::new());
-
 impl<T> Fact<T> {
     fn by_the_world(&self, bus: &Bus) -> Option<T> {
         good::<WorldView>(bus, WorldState::TOPIC).and_then(|world| (self.world)(&world))
@@ -100,59 +88,6 @@ impl<T> Fact<T> {
     pub fn known(self, bus: Option<&Bus>) -> Option<T> {
         let bus = bus?;
         self.by_the_world(bus).or_else(|| (self.source)(bus))
-    }
-}
-
-impl<T: PartialEq + 'static> Fact<T> {
-    fn agree(&self, bus: &Bus) -> bool {
-        // The world first: what it says by now, the source has said already.
-        self.by_the_world(bus) == (self.source)(bus)
-    }
-
-    /// Holds the two beside each other as the app asks for it. Where they are apart they are asked once more after one of the world's own
-    /// intervals, as it may still have been on its way. Nothing waits for that.
-    pub fn beside(self, bus: Option<&Bus>) {
-        let Some(bus) = bus else { return };
-        if is_asked(self.name) {
-            return;
-        }
-        if self.agree(bus) {
-            tell(self.name, true);
-            return;
-        }
-        set_asked(self.name, true);
-        let bus = bus.clone();
-        std::thread::spawn(move || {
-            std::thread::sleep(WorldState::EVERY);
-            let agree = self.agree(&bus);
-            set_asked(self.name, false);
-            tell(self.name, agree);
-        });
-    }
-}
-
-fn held() -> std::sync::MutexGuard<'static, BTreeMap<&'static str, (bool, Option<bool>)>> {
-    HELD.lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-}
-
-fn is_asked(name: &str) -> bool {
-    held().get(name).is_some_and(|(asked, _)| *asked)
-}
-
-fn set_asked(name: &'static str, asked: bool) {
-    held().entry(name).or_default().0 = asked;
-}
-
-/// Never what either said.
-fn tell(name: &'static str, agree: bool) {
-    if held().entry(name).or_default().1.replace(agree) != Some(agree) {
-        let how = if agree {
-            "says it as its source does"
-        } else {
-            "says something else than its source"
-        };
-        eprintln!("pai-cloud: {name}: world/state {how}");
     }
 }
 
@@ -236,48 +171,42 @@ mod tests {
         assert_eq!(AIR.known(Some(&bus)).unwrap().at_us, 5_000_000);
     }
 
-    /// Those still held beside their source: the same by the world, and where it lacks them or has them otherwise, not.
+    /// What the lamp does and how its voice stands, by the world first: one that lacks them leaves them to their topics, and with
+    /// neither nobody knows.
     #[test]
-    fn what_is_held_beside_its_source_is_the_same_by_the_world() {
+    fn a_dance_and_the_voice_are_the_worlds_and_their_topics_only_while_it_lacks_them() {
         let folder = tempfile::tempdir().unwrap();
         let bus = Bus::new(folder.path()).unwrap();
-        let both = |bus: &Bus| [DANCE.agree(bus), VOICE_RESTS.agree(bus)];
-        assert_eq!(both(&bus), [true; 2]);
+        let both = || [DANCE.known(Some(&bus)), VOICE_RESTS.known(Some(&bus))];
+        assert_eq!(both(), [None; 2]);
         say(&bus, ActNow::TOPIC, &ActNow::declaration(), &of(DANCING));
-        say(
-            &bus,
-            VoiceState::TOPIC,
-            &VoiceState::declaration(),
-            &of(HOLDS),
-        );
-        assert_eq!(both(&bus), [false; 2]);
-        let mut view = pai_world::World::new().view(5_000_000, false);
+        let (topic, kind) = (VoiceState::TOPIC, VoiceState::declaration());
+        say(&bus, topic, &kind, &of(HOLDS));
+        let by_their_topics = [Some(true), Some(false)];
+        assert_eq!(both(), by_their_topics);
         let told = |view: &WorldView| {
-            say(
-                &bus,
-                WorldState::TOPIC,
-                &WorldState::declaration(),
-                &json!(view),
-            )
+            let (topic, kind) = (WorldState::TOPIC, WorldState::declaration());
+            say(&bus, topic, &kind, &json!(view));
         };
+        // A world that has just begun has neither yet.
+        let mut view = pai_world::World::new().view(5_000_000, false);
+        told(&view);
+        assert_eq!(both(), by_their_topics);
         let signals = view.signals.as_mut().unwrap();
         signals.now.acts = Some(SaidAt {
             at_us: 5_000_000,
-            it: of(DANCING),
+            it: of(
+                r#"{"head": {"now": null, "waiting": []}, "voice": {"now": null, "waiting": []},
+                "skills": {"now": null, "waiting": []}}"#,
+            ),
         });
-        let step = pai_msgs::Step {
+        signals.steps.voice = vec![pai_msgs::Step {
             n: 1,
             at_us: 5_000_000,
             boot: String::new(),
-            it: of(HOLDS),
-        };
-        signals.steps.voice = vec![step];
+            it: of(r#"{"state": "resting"}"#),
+        }];
         told(&view);
-        assert_eq!(both(&bus), [true; 2]);
-        let signals = view.signals.as_mut().unwrap();
-        signals.now.acts.as_mut().unwrap().it.head.now = None;
-        signals.steps.voice[0].it = VoiceState::of(Voice::Resting);
-        told(&view);
-        assert_eq!(both(&bus), [false; 2]);
+        assert_eq!(both(), [Some(false), Some(true)]);
     }
 }

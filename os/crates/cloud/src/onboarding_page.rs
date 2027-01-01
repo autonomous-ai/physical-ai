@@ -35,7 +35,7 @@
 //! `onboarding_page_supported: true` and [`VERSION`] in `system.info`. No
 //! words heard.
 use pai_ipc::speak::{self, Line, Says};
-use pai_msgs::{ActNow, Light, MindHearRequest, Went, WorldState, WorldView};
+use pai_msgs::{Light, MindHearRequest, Went, WorldState, WorldView};
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::sync::Mutex;
@@ -184,13 +184,9 @@ pub(crate) fn is_dance(name: &str) -> bool {
     name.starts_with("dance_") || name.starts_with("music_")
 }
 
-/// Whether `pai-act` says on `bus` that a dance plays now.
+/// Whether a dance plays now, by what `world/state` says on `bus`. Where nobody says it, none does.
 fn dancing(bus: &pai_bus::Bus) -> bool {
-    crate::by_the_world::DANCE.beside(Some(bus));
-    let said = bus.latest(ActNow::TOPIC).ok().flatten();
-    let now = said.filter(|message| !message.expired);
-    let now = now.and_then(|message| message.parse::<ActNow>().ok());
-    now.is_some_and(|now| crate::by_the_world::dances(&now))
+    crate::by_the_world::DANCE.known(Some(bus)).unwrap_or(false)
 }
 
 /// The page open, and what the lamp showed as it opened.
@@ -504,6 +500,7 @@ fn worded(bus: &pai_bus::Bus, line: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use pai_msgs::ActNow;
 
     fn light(on: bool, colour: &str) -> Light {
         Light {
