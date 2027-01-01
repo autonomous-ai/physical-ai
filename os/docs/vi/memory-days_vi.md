@@ -1847,7 +1847,14 @@ số ít) bị quên như `forget {id}` của một lượt nói, cùng những 
 `{ok:true,removed}`, số lượt nói. Tất cả bị xóa trong một giao dịch, lần
 lượt từng lượt như lệnh quên riêng của nó: một lần commit, nên quên sau một
 cuộc nói dài vẫn trả lời kịp (lamp-06c1, 21/11: ~101 lượt khớp mất ~15 s khi
-mỗi lượt một commit), và lỗi giữa chừng thì không xóa gì. Một lượt nói mà
+mỗi lượt một commit), và lỗi giữa chừng thì không xóa gì. Lời nghe được
+đọc sau lời gọi đèn (`search::past_call`, luật mà từ trên trang của một lần
+quên cũng theo): câu nghe được nào cũng mở đầu "Hey Lamp, ...", nên quên
+theo [lamp] đã xóa mọi lượt nói người đó từng có. "Hey Lamp, my desk lamp
+flickers." vẫn nêu tên nó, còn câu chỉ có lời gọi ("Hey Lamp.") không nêu
+gì; `forget_about` của căn phòng cũng đọc lời nghe của nó như vậy
+(`days_protocol::tests::a_forget_by_words_reads_a_heard_line_past_the_lamps_call`).
+Một lượt nói mà
 lời nghe không có từ nào của bất kỳ chủ đề nào (mỗi từ được tìm như phép
 khớp tìm nó), chỉ khớp nhờ lời đáp của đèn, thì mất lời đáp và giữ lời nghe
 (`line_of`; Jade, 30/12: lời đáp cho "my husband drives a red Fiat"

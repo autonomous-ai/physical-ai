@@ -2131,8 +2131,14 @@ what goes (#13092), never one with another live source (#3113):
 `{ok:true,removed}`, the count of exchanges. All of them go in one
 transaction, each in turn as its own forget would: one commit, so a forget
 after a long talk answers in time (lamp-06c1, 21 Nov: ~101 matching turns
-took ~15 s at one commit each), and a failure part way removes none. An
-exchange whose heard line has no word of any subject (each word found as
+took ~15 s at one commit each), and a failure part way removes none. A
+heard line is read past the lamp's call (`search::past_call`, the rule a
+forget's page words follow): every heard line begins "Hey Lamp, ...", so a
+forget of [lamp] took every exchange the person ever had. "Hey Lamp, my
+desk lamp flickers." still names it, and a line that is only the call
+("Hey Lamp.") names nothing; the room's `forget_about` reads its heard
+lines so too (`days_protocol::tests::a_forget_by_words_reads_a_heard_line_past_the_lamps_call`).
+An exchange whose heard line has no word of any subject (each word found as
 the match finds it), found by the lamp's reply alone, loses the reply and
 keeps the line (`line_of`; Jade, 30 Dec: the reply to "my husband
 drives a red Fiat" named the blue Volvo, and a forget of "my car" took

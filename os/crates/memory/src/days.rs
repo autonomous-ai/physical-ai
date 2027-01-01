@@ -2797,9 +2797,16 @@ impl Days {
                         r.get::<_, Option<String>>(at)
                             .map(Option::unwrap_or_default)
                     };
+                    // A heard line past the lamp's call, as the person's own are read ([`line_of`]).
+                    let heard = text(1)?;
                     Ok((
                         r.get::<_, u64>(0)?,
-                        format!("{} {} {}", text(1)?, text(2)?, text(3)?),
+                        format!(
+                            "{} {} {}",
+                            crate::search::past_call(&heard),
+                            text(2)?,
+                            text(3)?
+                        ),
                     ))
                 })?
                 .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -2955,7 +2962,8 @@ impl Days {
     /// `person`'s own exchanges with every key word of any of `subjects`,
     /// oldest first ([`Self::exchanges_forget`]). The lamp's reply is looked
     /// through too: what it said back of the thing goes with it, but a line
-    /// of theirs that doesn't name it stays ([`line_of`]).
+    /// of theirs that doesn't name it stays ([`line_of`]). A line is read
+    /// past the lamp's call, as [`line_of`] reads it.
     fn exchanges_about(&self, person: &Person, subjects: &[Vec<String>]) -> Result<Vec<u64>> {
         let mut statement = self.db.prepare(
             "SELECT id,heard,said||' '||text FROM entries WHERE person=?1 AND kind='exchange' ORDER BY id",
@@ -2971,6 +2979,7 @@ impl Days {
             .collect::<rusqlite::Result<Vec<_>>>()?
             .into_iter()
             .filter(|(_, heard, said)| {
+                let heard = crate::search::past_call(heard);
                 crate::subjects::about_any(subjects, &format!("{heard} {said}"))
             })
             .map(|(id, _, _)| id)
@@ -5332,7 +5341,10 @@ enum Their {
 /// together from the line and the reply is no answer either way (Nova, 30 Dec: "my pottery class is on
 /// Monday evenings", answered "... and yoga on Thursday", went whole with a forget of [yoga, class];
 /// "I'm off to yoga tonight." answered "Enjoy the class!" is the same words the other way about), so
-/// their line stays until the person says, and the lamp's reply goes ([`Their::Unsure`]). Of `person`'s record `id`.
+/// their line stays until the person says, and the lamp's reply goes ([`Their::Unsure`]). Their line is
+/// read past the lamp's call ([`crate::search::past_call`]): every heard line begins "Hey Lamp, ...", so a
+/// forget of [lamp] took every exchange they ever had; "my desk lamp flickers" still names it. Of
+/// `person`'s record `id`.
 fn line_of(db: &Connection, person: &Person, id: u64, subjects: &[Vec<String>]) -> Result<Their> {
     let line = db
         .query_row(
@@ -5354,9 +5366,10 @@ fn line_of(db: &Connection, person: &Person, id: u64, subjects: &[Vec<String>]) 
     else {
         return Ok(Their::Goes);
     };
-    Ok(if crate::subjects::line_goes(subjects, &heard, &reply) {
+    let past = crate::search::past_call(&heard);
+    Ok(if crate::subjects::line_goes(subjects, past, &reply) {
         Their::Goes
-    } else if crate::subjects::unsure(subjects, &heard, &reply) {
+    } else if crate::subjects::unsure(subjects, past, &reply) {
         Their::Unsure(rid, heard)
     } else {
         Their::Stays(at, heard, speaker)

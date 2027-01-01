@@ -2721,6 +2721,61 @@ mod tests {
         assert_eq!(found, 0);
     }
 
+    /// A forget by words reads a heard line past the lamp's call: every heard line begins "Hey Lamp,
+    /// ...", so "forget what I said about the lamp" took every exchange the person ever had. Only the
+    /// line that names the lamp past the call goes; a line that is only the call stays too. So for a
+    /// person's own and for the room's.
+    #[test]
+    fn a_forget_by_words_reads_a_heard_line_past_the_lamps_call() {
+        let lines = [
+            (
+                "Hey Lamp, my desk lamp flickers.",
+                "Maybe the bulb is loose.",
+            ),
+            ("Hey Lamp, my coat is blue.", "A blue coat, nice!"),
+            ("Hey Lamp.", "Yes?"),
+        ];
+        let minh = "p-0123456789abcdef";
+        for person in [Some(minh), None] {
+            let (_scratch, mut store) = Scratch::new("forget-past-the-call");
+            for (at, (heard, said)) in lines.into_iter().enumerate() {
+                let at = NOW - 60_000 + at as u64 * 1_000;
+                let line = match person {
+                    Some(who) => {
+                        json!({"op":"append_linked","person":who,"at_unix_ms":at,"heard":heard,"said":said,"source_ids":[]})
+                    }
+                    None => json!({"op":"append","at_unix_ms":at,"heard":heard,"said":said}),
+                };
+                let told = answer(&mut store, line.to_string().as_bytes(), at).line;
+                assert!(told.contains("\"ok\":true"), "{told}");
+            }
+            let about = vec![vec!["lamp".to_owned()]];
+            let (removed, kept_lines, unsure) = match person {
+                Some(who) => store.exchanges_forget(&Person::new(who).unwrap(), &about),
+                None => store.room_forget_about(&about, None),
+            }
+            .unwrap();
+            assert_eq!(
+                (removed, kept_lines, unsure),
+                (1, 0, Vec::new()),
+                "{person:?}"
+            );
+            let left: Vec<(String, String)> = store
+                .db
+                .prepare("SELECT heard,said FROM entries WHERE kind='exchange' ORDER BY id")
+                .unwrap()
+                .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+                .unwrap()
+                .collect::<rusqlite::Result<_>>()
+                .unwrap();
+            let kept: Vec<(String, String)> = lines[1..]
+                .iter()
+                .map(|&(heard, said)| (heard.to_owned(), said.to_owned()))
+                .collect();
+            assert_eq!(left, kept, "{person:?}");
+        }
+    }
+
     /// A line of theirs goes with a forget when it names the thing, or has a word of it beside a reply
     /// that names it. A subject put together from the line and the reply is no answer either way: the
     /// line stays and is told back (`unsure`), for the person to be asked, and their yes forgets it by
