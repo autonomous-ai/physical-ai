@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """`pai-world` begins anew: what stood in `world/state` right before, and doesn't stand there after?
 
-    python3 -B -I begun_anew.py [--from HH:MM] [--to HH:MM] [--silent-under S] [--after 1,10,60] [--every 600] [--each] FILE...        begun_anew.py --test
+    python3 -B -I begun_anew.py [--from HH:MM] [--to HH:MM] [--silent-under S] [--after 1,10,60] [--every 600] [--each] [--where] FILE...        begun_anew.py --test
 
 FILE: a record with `world/state`, plain, gz or xz, a row `{"t", "at", "b"}` or as `pai-bus record` has it; a scene's messages as well. No model. It prints paths, counts and seconds, and no value: no word and no name.
 
@@ -19,6 +19,9 @@ restart is only what goes oftener than there.** Each path stands with both share
 `--silent-under 5` counts only those, and they are what `pai-world` itself is held to.
 
 **A play is short:** `--after 1,5,15 --every 20` looks sooner and takes a control every twenty seconds; give it the plays with nothing gone as well, as the control.
+
+`--where`: of each list, what went as its oldest entry, which a full list does for every new one, and what went though older ones stayed. An entry without a time goes by its
+place: at either end of the list it counts as the oldest.
 
 **The bar, for "begins anew without losing one" (the PM, 8250042919): no path is lost.** `other` stands beside it and is for a reader: a `since_us` that begins anew says that somebody has only just come."""
 import argparse, base64, bisect, collections, datetime, gzip, json, lzma, os, re, sys, tempfile
@@ -150,6 +153,49 @@ def summed(some):
     return out
 
 
+def lists(value, path=""):
+    """{path of each list of entries: [(its entry's name, its time, its kind)], in the list's order}"""
+    out = {}
+    if isinstance(value, dict):
+        for key, one in value.items():
+            out.update(lists(one, f"{path}.{key}".lstrip(".")))
+    elif isinstance(value, list) and value and all(isinstance(one, dict) for one in value):
+        out[path + "[]"] = [(name_of(one), one.get("at_us") or one.get("since_us") or 0, str(one.get("kind") or "-")) for one in value]
+    return out
+
+
+def where(some):
+    """{list: its entries before, after, new ones, gone as the oldest, gone though older ones stayed: {kind: how many}}, at the last of AFTER"""
+    out = {}
+    for one in some:
+        was, now = lists(json.loads(one["before"])), lists(json.loads(one["after"][-1]))
+        for path, entries in was.items():
+            there, names = {name for name, *_ in now.get(path, [])}, {name for name, *_ in entries}
+            row = out.setdefault(path, [0, 0, 0, 0, collections.Counter()])
+            row[0], row[1], row[2] = row[0] + len(entries), row[1] + len(there), row[2] + len(there - names)
+            left = [at for name, at, _ in entries if name in there]
+            newer = [at for name, at, _ in now.get(path, []) if name not in names]
+            stays = [nth for nth, (name, *_) in enumerate(entries) if name in there]
+            for nth, (name, at, kind) in enumerate(entries):
+                if name not in there:
+                    # Where none stayed, the newer ones took the place of all.
+                    oldest = at < min(left or newer or [0]) if at else (not stays and bool(newer)) or (bool(stays) and not stays[0] < nth < stays[-1])
+                    row[3] += oldest
+                    if not oldest:
+                        row[4][kind] += 1
+    return out
+
+
+def told_where(restarts, controls):
+    its, quiet = where(restarts), where(controls)
+    lines = [f"| list, {AFTER[-1]} s on | entries before | after | new ones | gone as the oldest | gone though older ones stayed, by kind | *with no restart: before, new, oldest, others* |", "|---|---:|---:|---:|---:|---|---|"]
+    for path, (before, after, new, oldest, others) in sorted(its.items()):
+        if oldest or others:
+            usual = quiet.get(path, [0, 0, 0, 0, {}])
+            lines.append(f"| {path} | {before} | {after} | {new} | {oldest} | {', '.join(f'{kind} {many}' for kind, many in sorted(others.items())) or '0'} | {usual[0]}, {usual[2]}, {usual[3]}, {sum(usual[4].values())} |")
+    return "\n".join(lines)
+
+
 def share(counts, which):
     return counts[which] / sum(counts[:3]) if sum(counts[:3]) else 0.0
 
@@ -178,6 +224,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--from", dest="since"), parser.add_argument("--to", dest="until"), parser.add_argument("--each", action="store_true"), parser.add_argument("--silent-under", type=float), parser.add_argument("files", nargs="+")
     parser.add_argument("--after", default="1,10,60"), parser.add_argument("--every", type=int, default=600)
+    parser.add_argument("--where", action="store_true")
     asked = parser.parse_args()
     AFTER[:], EVERY_S[:] = [int(one) for one in asked.after.split(",")], [asked.every]
     restarts, controls, many = [], [], 0
@@ -195,6 +242,8 @@ def main():
     text, lost, same = table(restarts, controls)
     print(text)
     print(f"{same} more fields stood there each time as before.")
+    if asked.where:
+        print(told_where(restarts, controls))
     if not controls:
         print("NO VERDICT: no moment without a restart to hold it against; a field that is gone may have gone by itself")
     elif lost:
@@ -235,6 +284,15 @@ def test():
     os.unlink(path)
     one = fields({"a": [{"what": "x", "at_us": 1, "b": None}], "seq": 4, "left_ms": 1, "x_left_s": 2, "ago_ms": 5, "c": {"spoke_ms_ago": 3, "d": 0}})
     assert set(one) == {"a[what=x@1]", "a[what=x@1].what", "a[what=x@1].at_us", "c.d"}, one
+    # A full list: two new ones came, the oldest went for one of them, and one from among the younger for the other.
+    def full(refs):
+        return json.dumps({"happened": {"entries": [{"ref": f"h-{n}", "kind": "act" if n == 3 else "heard", "at_us": n} for n in refs]}})
+    gone = where([{"before": full([1, 2, 3, 4]), "after": [full([2, 4, 5, 6])]}])
+    assert gone == {"happened.entries[]": [4, 4, 2, 1, {"act": 1}]}, gone
+    # Without a time by its place.
+    acts = lambda asks: json.dumps({"self": {"last": [{"ask": ask} for ask in asks]}})
+    gone = where([{"before": acts("abcd"), "after": [acts("bde")]}, {"before": acts("ab"), "after": [acts("cd")]}])
+    assert gone == {"self.last[]": [6, 5, 3, 3, {"-": 1}]}, gone
     print("test: green")
 
 
