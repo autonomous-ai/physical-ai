@@ -145,6 +145,10 @@ def told(film, runs):
     for what, many in (("eating or drinking", sum(kind in NEVER[:2] for _, kind, _ in inside)), ("a call, by the model", sum(kind == "on_a_call" and not by_cue(kind, sure) for _, kind, sure in inside)),
                        ("a call, by the cue", sum(by_cue(kind, sure) for _, kind, sure in inside)), (f"a call at {HOLDS} and more, so that the lamp would hold its words", sum(kind == "on_a_call" and sure >= HOLDS for _, kind, sure in inside))):
         print(f"- {what}, in the whole film, where nobody does: {many / hours:.0f} readings an hour, {100 * many / max(1, len(inside)):.0f} of 100")
+    for kind in NEVER:
+        when = sorted({int(at_s) for at_s, said, sure in inside if said == kind and not by_cue(said, sure)})
+        if when:
+            print(f"- {kind} by the model, at these seconds of the film, for whoever looks there by eye: {' '.join(f'{at // 60}:{at % 60:02}' for at in when)}")
     print("\n**" + verdict(settled) + "**")
 
 
