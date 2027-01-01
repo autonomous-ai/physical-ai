@@ -117,7 +117,8 @@ To make an act, from a video to viewers who aren't told its name: [the acts' own
   - `light/state`, the person's own light: what a `dim` goes down from, and, with a light the mind
     asked while it holds before it, the colour a move's glow shows where it is drawn in the resting `warm`: those pixels
     keep their brightness in that colour, every other hue stays as drawn, so an acknowledge no longer covers a colour
-    somebody asked for with the lamp's amber and a light show keeps its fireworks (#13320);
+    somebody asked for with the lamp's amber and a light show keeps its fireworks (#13320). A move's own drawn colour is
+    never kept for either: once the next move or a `dim` comes, both go from the person's;
   - `call/verdict` from `pai-mind` alone, and the ends on `act/progress`;
   - `act/holds/<part>`, what each part has: when a call got no answer, and while a talk is open
     ([0.336](contract/0.336.md)). Held, its part tells the end. Ended already, that is its end. On no list, with no end told since, it ends here.
@@ -527,7 +528,9 @@ through. A stop takes no turn (`act/src/tasks.rs`).
   known to have stopped anything.
 - An answer that can't say whether a change was made is asked again, whole, under a new call id.
 - A person's stop ends the lamp's own acts, a skill on the robot, and the work whose act it cut. Other work with an
-  agent goes on, until somebody asks for that work to stop.
+  agent goes on, until somebody asks for that work to stop. "Stop that" asks it: it is a stop, which
+  ends the lamp's own acts at once, and the talk hears it too, whose `stop_agent_task` stops the only work going
+  ([call.md](call.md), "By the words").
 
 ## What holds
 

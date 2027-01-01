@@ -24494,6 +24494,97 @@ async fn a_stop_and_a_wait_have_a_decision_too() {
     assert!(model.asked().is_empty());
 }
 
+/// "Hey Lamp, stop that." over a move, through the judge and the mind together: the stop stands, as any stop, and the talk hears
+/// the line too and stops the only work going (contract 0.185). "Hey Lamp, stop it." is a stop alone, answered by nothing (the Alex
+/// lamp, 1 Jan, #13440: task 382 went on).
+#[tokio::test]
+async fn stop_that_stands_as_a_stop_and_the_talk_stops_the_only_work() {
+    use pai_msgs::{CallVerdict, HearingLine};
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let model = Scripted::new(vec![
+        Turn::says(&[]).calling(STOP_TASK, json!({"task": 7})),
+        Turn::says(&["Stopped."]),
+    ]);
+    let (kept, handed) = (Arc::new(Kept::default()), Handed::answering(Ok(())));
+    let mind = Mind::with_tasks(
+        model.clone(),
+        Arc::new(bus_door::BusSenses::new(bus.clone())),
+        kept.clone(),
+        Stage::none(),
+        handed.clone(),
+    );
+    let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let serving = {
+        let (bus, stop) = (bus.clone(), Arc::clone(&stop));
+        let handle = tokio::runtime::Handle::current();
+        std::thread::spawn(move || aloud::serve(&bus, mind, handle, &stop))
+    };
+    let mut voice = bus
+        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
+        .unwrap();
+    let mut call = bus
+        .publisher_declared(CallVerdict::TOPIC, &CallVerdict::declaration(), "call")
+        .unwrap();
+    // As the judge tells it, over a move, a stop heard in its sound.
+    let judged = |line: &str, start_us: u64, words: &str| {
+        let mut judge = crate::call::Call::new();
+        judge.acting(start_us);
+        judge.turn(line, pai_msgs::TurnState::Speaking, start_us);
+        let over = pai_msgs::StopOver {
+            words: false,
+            r#move: true,
+        };
+        let stop = Some(pai_msgs::CallKind::Stop);
+        judge.stop_heard(stop, over, start_us + 400_000, start_us + 400_000);
+        judge.turn(line, pai_msgs::TurnState::Ended, start_us + 1_000_000);
+        let heard = json!({"line": line, "final": true, "called": {"open": false},
+            "start_us": start_us, "words": words});
+        judge.words(
+            &serde_json::from_value(heard.clone()).unwrap(),
+            start_us + 1_000_000,
+        );
+        assert_eq!(judge.stop_stands(line), Some(true), "{words}");
+        let settled = judge
+            .take(start_us + 1_000_000)
+            .into_iter()
+            .find(|told| told.settled);
+        let settled = settled.expect("settled");
+        assert!(!settled.called.open && settled.kind == stop, "{words}");
+        (heard, json!(settled))
+    };
+    let lines = [
+        judged("h-2", 2_000_000, "Hey Lamp, stop it."),
+        judged("h-3", 5_000_000, "Hey Lamp, stop that."),
+    ];
+    let by = std::time::Instant::now() + Duration::from_secs(5);
+    while handed.asks().is_empty() || kept.all().len() < 2 {
+        assert!(std::time::Instant::now() < by, "{:?}", kept.all());
+        for (heard, settled) in &lines {
+            voice.publish_json(crate::clock::now_us(), heard).unwrap();
+            call.publish_json(crate::clock::now_us(), settled).unwrap();
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    stop.store(true, Ordering::SeqCst);
+    serving.join().unwrap().unwrap();
+    let asks = handed.asks();
+    assert_eq!(
+        (asks.len(), asks[0].0, asks[0].2.as_str()),
+        (1, "stop", "7")
+    );
+    let asked: Vec<String> = model.asked().into_iter().map(|ask| ask.words).collect();
+    assert_eq!(
+        asked.first().map(String::as_str),
+        Some("Hey Lamp, stop that.")
+    );
+    let quiet: Vec<_> = (kept.all().into_iter())
+        .filter(|one| one.quiet.is_some())
+        .map(|one| (one.cause_id, one.quiet.unwrap()))
+        .collect();
+    assert_eq!(quiet, [("h-2".to_owned(), "stop".to_owned())]);
+}
+
 /// On the bus: the settled verdict alone starts it, with the words `hearing/line` had, however the
 /// line was called; a line that wasn't said to the lamp starts nothing.
 #[tokio::test]

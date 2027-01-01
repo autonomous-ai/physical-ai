@@ -42,7 +42,7 @@ mod asked;
 mod hears;
 pub mod run;
 mod saying;
-pub(crate) use asked::{address, from_the_call, opening, within};
+pub(crate) use asked::{address, from_the_call, opening, points_at_a_thing, within};
 pub use asked::{addressed, opens_with};
 
 use crate::{

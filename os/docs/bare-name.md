@@ -12,6 +12,7 @@ is in [conversation-latency.md](conversation-latency.md) and
 Max, macOS 26.6) and its graph run under tract 0.23.8 there and in a Linux
 ARM64 container. Nothing here was run on a lamp, and no number here is the
 lamp's.
+Lamps run heylamp-7 ([name.md](name.md)), another file of the same size.
 
 ## What exists and what we take
 

@@ -2713,8 +2713,9 @@ impl Turns {
             }
             _ => return None,
         };
-        // `dim` and `lift` go from a light the mind asked, never from the mood's or another asker's.
-        if request.from != ActFrom::Expression && request.source().is_none() {
+        // `dim` and `lift` go from a light the mind asked, never from the mood's, another asker's or a move's drawn one.
+        let asked_by_name = request.source().is_none() && request.drawn.is_none();
+        if request.from != ActFrom::Expression && asked_by_name {
             self.shown = (!back).then(|| Shown {
                 id: request.id.clone(),
                 on,
@@ -7905,6 +7906,40 @@ mod tests {
         let (colour, shown) = asked(&mut turns, &glow("warm", Some(&drawn)));
         assert_eq!(colour, json!("blue"));
         assert_eq!(shown.unwrap().frames[0], vec![[0, 56, 255]]);
+    }
+
+    /// A move's own colour is its own alone: cut short or over, it's not the light the next move's warm glow takes, nor
+    /// what a `dim` goes down from. Both go from the person's.
+    #[test]
+    fn a_moves_own_colour_is_not_kept_for_what_comes_next() {
+        let glow = |id: &str, by: &str, what: &str, pixel: [u8; 3]| {
+            let mut request = req(id, by, "talk", "light", what);
+            request.drawn = Some(Drawn::Light(DrawnLight {
+                step_ms: 100,
+                frames: vec![vec![pixel]; 20],
+            }));
+            request
+        };
+        // A delight's yellow, and a show named warm that draws none.
+        for first in ["yellow", "warm"] {
+            let mut turns = Turns::new();
+            turns.person_light(pai_msgs::Light::new(true, "green", 4).unwrap());
+            let mut asked = |request: &ActRequest, at_us| match turns.request(
+                request,
+                &open(),
+                &unjudged,
+                at_us,
+            ) {
+                Taken::Given(Ask::Light { light, .. }) => light,
+                other => panic!("{other:?}"),
+            };
+            asked(&glow("d1", "m1", first, [255, 204, 0]), 0);
+            let next = asked(&glow("a1", "m2", "warm", [255, 140, 0]), 500_000);
+            assert_eq!(next["colour"], json!("green"), "after {first}");
+            let dimmed = asked(&req("l1", "m3", "talk", "light", "dim"), 1_000_000);
+            assert_eq!(dimmed["colour"], json!("green"), "after {first}");
+            assert_eq!(dimmed["level"], json!(4 - DIM_BY), "after {first}");
+        }
     }
 
     /// The mood's light is no light of the mind's to go down or up from.
