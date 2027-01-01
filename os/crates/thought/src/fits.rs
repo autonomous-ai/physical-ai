@@ -38,20 +38,35 @@ pub struct Skill {
 }
 
 impl Skill {
+    /// Whether a fact of the world tells of `kind`.
+    pub fn tells_of(&self, kind: &str) -> bool {
+        self.seen.iter().any(|(its, _)| its == kind)
+    }
+
+    /// Whether `kind`, told of at `at_us`, is so still without a break. Where the world says since when it is (`air.dusty_since_us`), one that began later is
+    /// another. While a fact isn't said at all nobody knows that it ended.
+    pub fn goes_on(&self, kind: &str, at_us: u64, world: &serde_json::Value) -> bool {
+        let mut facts = self.seen.iter().filter(|(its, _)| its == kind);
+        facts.all(|(_, path)| {
+            let at = |path: &str| world.pointer(&format!("/{}", path.replace('.', "/")));
+            let said = at(path).and_then(|said| said.as_str());
+            let of = path.rsplit_once('.').map_or("", |(of, _)| of);
+            let since_us = at(&format!("{of}.{kind}_since_us")).and_then(|since| since.as_u64());
+            said.is_none_or(|said| {
+                is_said(said, kind) && since_us.is_none_or(|since| since <= at_us)
+            })
+        })
+    }
+
     /// The skill as it may be picked while the `world` is so: without the kinds that a fact tells of, where that fact doesn't.
     /// Asked which of its kinds is right, the model can't answer "none", and it named one that nobody had seen. None where
     /// no kind is left.
     pub fn as_it_is(&self, world: &serde_json::Value) -> Option<Self> {
-        // "very_stuffy" says that it is stuffy as well.
-        let says = |said: &str, kind: &str| {
-            let stronger = said.strip_suffix(kind).is_some_and(|by| by.ends_with('_'));
-            said == kind || stronger
-        };
         let so = |kind: &String| {
             let mut facts = self.seen.iter().filter(|(its, _)| its == kind);
             facts.all(|(_, path)| {
                 let said = world.pointer(&format!("/{}", path.replace('.', "/")));
-                (said.and_then(|said| said.as_str())).is_some_and(|said| says(said, kind))
+                (said.and_then(|said| said.as_str())).is_some_and(|said| is_said(said, kind))
             })
         };
         let steps: Vec<String> = self.steps.iter().filter(|kind| so(kind)).cloned().collect();
@@ -60,6 +75,12 @@ impl Skill {
             ..self.clone()
         })
     }
+}
+
+/// Whether a fact that reads `said` says that it is `kind`: "very_stuffy" says that it is stuffy as well.
+fn is_said(said: &str, kind: &str) -> bool {
+    let stronger = said.strip_suffix(kind).is_some_and(|by| by.ends_with('_'));
+    said == kind || stronger
 }
 
 /// Both ways the lamp can choose work use the engine's current list.
@@ -549,11 +570,89 @@ mod tests {
             let steps = air.as_it_is(&told).map_or(Vec::new(), |skill| skill.steps);
             assert_eq!(steps, kinds, "{feel} {dust:?}");
         }
-        assert!(
-            seen("posture")
-                .iter()
-                .all(|(_, path)| path == "signals.desk.posture.region")
-        );
+        // And how they sit: with their head up, in good air, there's nothing to ask. As the world writes it, from the eyes' own word.
+        let sits = Skill {
+            steps: vec!["leaning_in".into(), "neck".into()],
+            seen: seen("posture"),
+            ..Skill::default()
+        };
+        let read = json!({"region": "neck"});
+        for (state, posture, kinds) in [
+            (pai_msgs::Activity::LeaningIn, None, &["leaning_in"][..]),
+            (
+                pai_msgs::Activity::LeaningIn,
+                Some(&read),
+                &["leaning_in", "neck"],
+            ),
+            (pai_msgs::Activity::HeadDown, Some(&read), &["neck"]),
+            (pai_msgs::Activity::AtDesk, None, &[]),
+            (pai_msgs::Activity::Away, None, &[]),
+        ] {
+            let told = json!({"signals": {"desk": {"state": state, "posture": posture}}});
+            let steps = sits.as_it_is(&told).map_or(Vec::new(), |skill| skill.steps);
+            assert_eq!(steps, kinds, "{state:?}");
+        }
+    }
+
+    /// As the files on the lamp have it, by a whole message of the world: a lamp of which nothing has failed isn't asked whether it feels ill, nor one with
+    /// somebody there whether its light may go out. Told once it goes on through a word of the world without a beginning; a second part that fails is another.
+    #[test]
+    fn what_ails_it_and_an_empty_room_are_facts_of_the_world() {
+        let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+        let of = |name: &str, kind: &str, path: &str| {
+            let file = std::fs::read_to_string(folder.join(name).join("skill.toml")).unwrap();
+            assert!(
+                file.contains(&format!("[was]\n{kind} = \"{name}\"\n")),
+                "{name}"
+            );
+            assert!(
+                file.contains(&format!("[seen]\n{kind} = \"{path}\"\n")),
+                "{name}"
+            );
+            assert!(file.contains(&format!("on = \"{kind}\"\n")), "{name}");
+            Skill {
+                name: name.into(),
+                steps: vec![kind.into()],
+                seen: vec![(kind.into(), path.into())],
+                ..Skill::default()
+            }
+        };
+        let ill = of("not-feeling-well", "failed", "self.condition");
+        let out = of("light-out", "nobody", "self.light_for");
+        let world = |lamp: serde_json::Value| {
+            let lamp: pai_msgs::WorldSelf = serde_json::from_value(lamp).unwrap();
+            json!({ "self": serde_json::to_value(lamp).unwrap() })
+        };
+        for (lamp, feels_ill, goes_out) in [
+            (json!({}), false, false),
+            (json!({"condition": "well"}), false, false),
+            (json!({"condition": "failed"}), true, false),
+            (json!({"light_for": "somebody"}), false, false),
+            (json!({"light_for": "nobody"}), false, true),
+        ] {
+            let world = world(lamp);
+            assert_eq!(ill.as_it_is(&world).is_some(), feels_ill, "{world}");
+            assert_eq!(out.as_it_is(&world).is_some(), goes_out, "{world}");
+        }
+        for (lamp, goes_on) in [
+            (json!({}), true),
+            (json!({"condition": "failed"}), true),
+            (json!({"condition": "failed", "failed_since_us": 90}), true),
+            (
+                json!({"condition": "failed", "failed_since_us": 110}),
+                false,
+            ),
+            (json!({"condition": "well"}), false),
+        ] {
+            assert_eq!(
+                ill.goes_on("failed", 100, &world(lamp.clone())),
+                goes_on,
+                "{lamp}"
+            );
+        }
+        // Out by the skill nobody says whom it burns for: it is over as somebody has come.
+        assert!(out.goes_on("nobody", 100, &world(json!({}))));
+        assert!(!out.goes_on("nobody", 100, &world(json!({"light_for": "somebody"}))));
     }
 
     /// A kind whose fact holds is told so beside the skill's own sentence, as a met number is, for any skill that has one: else

@@ -1,0 +1,1 @@
+controls/touch.rs PET_PLACE_MIN_US	signal	The pads of a hand that is laid down or lifted come and go within 10 to 30 ms; what they show counts once it has stood for 40. The same number as PET_ALONE_MIN_US before it (#3997), read for every hand and not only for a finger on one pad.

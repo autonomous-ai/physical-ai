@@ -965,11 +965,11 @@ mod tests {
     }
 
     /// #12862, R16b: `manifest --parts-image` carries each part's own files
-    /// and nothing else of the image; the build asks updater 20, so a lamp
-    /// on 19 reads it as too new and climbs to the lamp-update it carries
+    /// and nothing else of the image; the build asks the renamed product's
+    /// updater, which knows them (20 and newer), so a lamp on 19 reads it as too new and climbs to the lamp-update it carries
     /// before anything of it is written.
     #[test]
-    fn the_parts_files_alone_ask_updater_20_so_a_lamp_on_19_climbs_first() {
+    fn the_parts_files_alone_ask_an_updater_that_knows_them_so_a_lamp_on_19_climbs_first() {
         let folder = tempfile::tempdir().unwrap();
         let out = folder.path().join("out");
         let deploy = folder.path().join("deploy");
@@ -1006,12 +1006,13 @@ mod tests {
         )
         .unwrap();
         assert_eq!(made.image, image);
-        assert_eq!(made.min_updater, Some(manifest::PARTS_UPDATER));
+        let needed = crate::rollout::LEVEL;
+        assert_eq!(made.min_updater, Some(needed));
         let written = fs::read(out.join("manifest.json")).unwrap();
         let too_old = manifest::too_old(&written, manifest::PARTS_UPDATER - 1).unwrap();
-        assert_eq!(too_old.needed, manifest::PARTS_UPDATER);
+        assert_eq!(too_old.needed, needed);
         assert_eq!(too_old.carried.unwrap().name, "lamp-update");
-        assert!(manifest::too_old(&written, manifest::PARTS_UPDATER).is_none());
+        assert!(manifest::too_old(&written, needed).is_none());
     }
 
     /// Every unit a build carries for a dev lamp by name (`deploy/lamp-*/`

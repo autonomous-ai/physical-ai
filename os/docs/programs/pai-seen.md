@@ -20,9 +20,7 @@ Camera frames cannot pass a closed gate. Without the account connection it drops
 | `gate/senses` | kept | `pai-gate` |
 | `humans/faces/tracked` | – | `pai-eyes` |
 | `memory/forgot` | – | `pai-memory` |
-| `room/activity` | – | `pai-eyes` |
 | `room/presence` | – | `pai-eyes` |
-| `room/stood_up` | – | `pai-eyes` |
 | `world/state` | kept | `pai-world` |
 
 ## What it writes
@@ -32,9 +30,9 @@ Camera frames cannot pass a closed gate. Without the account connection it drops
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
 | `humans/doing` | – | `pai-world` |
 | `humans/doing_more` | – | `pai-world` |
-| `humans/doing_seen` | – | – |
+| `humans/doing_seen` | – | `pai-world` |
 | `humans/posture` | – | `pai-world` |
-| `seen/opt_in` | – | `pai-eyes` |
+| `seen/opt_in` | – | `pai-eyes`, `pai-world` |
 
 ## Services and actions
 
