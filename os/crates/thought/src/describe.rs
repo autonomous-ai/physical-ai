@@ -1404,9 +1404,11 @@ impl Describer {
                 (Near::Somebody, at_us, at_us)
             }
             (Near::Somebody, None) if left => (Near::Nobody, at_us, at_us),
-            (Near::Somebody, None) if does => (Near::Somebody, at_us, at_us),
-            // They are there still, by the word there was of them: that nothing has changed is none, or a coat would be somebody for hours.
-            (Near::Somebody, None) if said.changed == Some(false) => (Near::Somebody, was.1, at_us),
+            // They are there still, by the word there was of them: neither that nothing has changed nor that something goes on there is a new one, or a coat would be
+            // somebody for hours.
+            (Near::Somebody, None) if does || said.changed == Some(false) => {
+                (Near::Somebody, was.1, at_us)
+            }
             _ => return was,
         };
         self.near = Some(pai_msgs::NearBy {
@@ -2539,6 +2541,32 @@ mod tests {
             describer.let_go();
             assert_eq!(describer.near(), None);
         }
+    }
+
+    /// However often a look has something go on there, the word there was of them gets no newer by it: `pai-world` lets them go ten minutes after that.
+    #[tokio::test]
+    async fn what_goes_on_there_is_no_new_word_of_them() {
+        const CAME: &str = "changed: yes\nthing: no\nwho: came, somebody\nseen: Somebody.";
+        const COAT: &str =
+            "changed: yes\nthing: no\nwho: no\ndoing: a coat hangs on the chair\nseen: A coat.";
+        let nobody = View {
+            nobody_here: true,
+            world: json!({"people": [], "here": {"someone": false}, "room": "quiet"}),
+            ..View::default()
+        };
+        let (_model, mut describer) = describer(&["seen: A desk.", CAME, CAME, COAT, COAT, COAT]);
+        describer.in_view(&nobody);
+        for n in 0..5 {
+            let at_s = n * 20;
+            describer.turns(&nobody, at_s * S);
+            assert!(describer.show(&frame(at_s * S, n as u8 + 1), at_s * S, at_s));
+            if n == 1 {
+                assert!(!describer.show(&frame(21 * S, 99), 21 * S, 21));
+            }
+            ended(&mut describer).await;
+        }
+        let near = describer.near().unwrap();
+        assert_eq!((near.at_us, near.asked_us), (80 * S, Some(40 * S)));
     }
 
     /// The same by pictures a second apart: an arm that comes and lies there is somebody as nothing moves any more, and nobody is asked for that. Whoever walks past is in
