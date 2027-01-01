@@ -17,7 +17,7 @@ messages as sent (each named part from its `part` row), and asks the model REPEA
 Arms: `exact` as sent. `no-parts` is the same question, with every "Last run ..., PARTS." told as "Last run ...." and every
 " Of its last run: ...." left out: whether its own run's parts are what bring a skill back. Neither sends a temperature, so the
 relay's own is used. `live` is the question as sent with the product's temperature until #13317 (0.3) and the answer's bound
-(`max_tokens` 5,000, `Ask::of`); `greedy` the same at temperature 0 (`fits::TEMPERATURE`), and `seed` at 0 with a fixed `seed`.
+(`max_tokens` 5,000, `Ask::of`); `greedy` the same at temperature 0 (a trial, not the product), and `seed` at 0 with a fixed `seed`.
 `--arm` takes one, `both` (exact and no-parts), or a list with each arm's own count: `greedy:5,live:2`.
 
 `--fitting unwell` adds, from the whole record, questions where a skill does fit: a part of the lamp told as "Not working in you
@@ -32,27 +32,68 @@ codes of what it was told (`codes`), then what changed from the question before 
 may be a person's (the day's page, what was said, the skills' own sentences, any line it doesn't know) are shown only as the first
 8 hex of their sha256.
 
+`after` is `live` asked with the question as the code after #13317 words it (`fits::parts_told`): "No part of you is told as not
+working now." (with each part that works but not as it should named beside it, with the first clause of its own words) before "Just now", where the world it was worded from (its `facts` row) knows the health and no part is down. Its row says
+`after=told`, `after=same` (the new code would add nothing), or skips it (`after=unknown`: no world, or no place for the line).
+Without `--dump`, `--asked` takes the questions asked in those seconds as well.
+
 Each arm's last line gives how many questions got one answer every time (`same`), how many answers the bound cut (`cut`) and the
 seconds an answer took (`s p50`, `s max`).
 
 It prints, for each question, only codes and counts: its time, the skill its first answer named (a name of the list it was offered,
 `none` or `other`), whether its list told how a run's parts went (`parts`), and how often each name came back in each arm. No words of
 the record, of the question or of an answer are printed or written."""
-import argparse, collections, datetime, difflib, glob, gzip, hashlib, json, os, re, statistics, sys, time, urllib.error, urllib.request, zlib
+import argparse, collections, datetime, difflib, glob, gzip, hashlib, http.client, json, os, re, statistics, sys, time, urllib.error, urllib.request, zlib
 
 RECORD = "/var/lib/pai-memory/Record"
 # The base's words for how a run's parts went (`thought/src/fits.rs` `opening`).
 LAST_RUN = re.compile(r"(Last run [^,.\n]+), [^.\n]*\.")
 OF_LAST = re.compile(r" Of its last run: [^.\n]*\.")
 OFFERED = re.compile(r"(?m)^- ([a-z0-9][a-z0-9_-]*): ")
-# The body's fields of each arm besides the model, the messages and `stream`. `live` and `greedy` are `fits::model`'s before and after #13317.
+# The body's fields of each arm besides the model, the messages and `stream`. `live` is the product's; `greedy` and `seed` are trials.
 ARMS = {
     "exact": {"reasoning_effort": "low"},
     "no-parts": {"reasoning_effort": "low"},
     "live": {"reasoning_effort": "low", "temperature": 0.3, "max_tokens": 5000},
     "greedy": {"reasoning_effort": "low", "temperature": 0, "max_tokens": 5000},
     "seed": {"reasoning_effort": "low", "temperature": 0, "seed": 13317, "max_tokens": 5000},
+    "after": {"reasoning_effort": "low", "temperature": 0.3, "max_tokens": 5000},
 }
+# What `fits::parts_told` adds, before "Just now" (`Stream::fits`).
+NONE_DOWN = "No part of you is told as not working now"
+JUST_NOW = "\nJust now, oldest first:\n"
+
+
+def own_words(says):
+    """A part's first clause as it says it, as `fits::own_words` reads it; None where empty or over 64 bytes."""
+    clause = re.split(r"[:;]", says or "", maxsplit=1)[0].split(". ", 1)[0].strip()
+    return clause if clause and len(clause.encode()) <= 64 else None
+
+
+def told(one):
+    """A part beside the line, as `fits::parts_told` tells it."""
+    said = own_words(one.get("says"))
+    return f"{one.get('part')}: {said}" if said else f"{one.get('part')}"
+
+
+def patched(messages, world):
+    """The question as the code after #13317 words it, from the world it was worded from; None where that can't be told."""
+    if not isinstance(world, dict):
+        return None
+    lamp = world.get("self") or {}
+    health = lamp.get("health")
+    well = isinstance(health, str) and (health == "ok" or health.startswith("warn"))
+    if not well or any((one or {}).get("level") != "warn" for one in lamp.get("unwell") or []):
+        return messages
+    moment = messages[-1]["content"]
+    if isinstance(moment, str) and NONE_DOWN in moment:
+        return messages
+    at = moment.find(JUST_NOW) if isinstance(moment, str) else -1
+    if at < 0:
+        return None
+    slow = [told(one or {}) for one in lamp.get("unwell") or []]
+    line = f"{NONE_DOWN} ({'; '.join(slow)}).\n" if slow else f"{NONE_DOWN}.\n"
+    return [*messages[:-1], dict(messages[-1], content=moment[: at + 1] + line + moment[at + 1 :])]
 # A part told as down (`pai_mind::now::Now::words`), and somebody here.
 DOWN = "\nNot working in you now: "
 HERE = re.compile(r"\nSomeone (is here with you now|has been here with you for)")
@@ -179,7 +220,7 @@ def main():
     p.add_argument("--late-from", default="21:00", help="HH:MM, local, 12:00 or later: where --fitting late begins")
     p.add_argument("--most", type=int, help="ask only the first N questions chosen (0 or more)")
     p.add_argument("--dump", action="store_true", help="ask nothing: print the codes of each --asked question")
-    p.add_argument("--asked", action="append", default=[], help="with --dump, HH:MM:SS, local: a question asked in that second")
+    p.add_argument("--asked", action="append", default=[], help="HH:MM:SS, local: a question asked in that second; may be given more than once")
     p.add_argument("--record", default=RECORD)
     args = p.parse_args()
     key, url = os.environ.get("KEY"), os.environ.get("URL")
@@ -197,7 +238,7 @@ def main():
                 pass
         sys.exit(f"not a time, HH:MM or HH:MM:SS: {hhmm}")
 
-    if not (args.at or (args.since and args.until) or args.fitting or args.dump):
+    if not (args.at or (args.since and args.until) or args.fitting or args.dump or args.asked):
         sys.exit("give --at, --fitting, or --from and --to")
     arms = {}
     for one in (("exact", "no-parts") if args.arm == "both" else args.arm.split(",")):
@@ -213,16 +254,23 @@ def main():
     since = at(args.since) if args.since else 0
     until = at(args.until) + (999 if args.until.count(":") == 2 else 59_999) if args.until else 1 << 62
 
-    parts, asks, every = {}, [], []
+    parts, asks, every, worlds = {}, [], [], {}
     for path in sorted(glob.glob(os.path.join(args.record, "day.*.jsonl"))):
         for row in rows(path):
             if row.get("what") == "part":
                 parts[row.get("is")] = row.get("text")
+            elif (row.get("what") == "facts" and "after" in [one.partition(":")[0] for one in args.arm.split(",")] and str(row.get("id", "")).endswith("-fits")
+                  and row["id"] not in worlds):
+                # Only what the new line goes by: a world a step, kept whole for each, is too much for the lamp.
+                world = (row.get("words") or {}).get("world")
+                lamp = (world.get("self") or {}) if isinstance(world, dict) else {}
+                worlds[row["id"]] = {"self": {k: lamp.get(k) for k in ("health", "unwell")}} if isinstance(world, dict) else None
             elif (row.get("what") == "asked" and row.get("facts", {}).get("cause") == "skills"
                   and row.get("facts", {}).get("round") == 1 and row.get("id") and isinstance(row.get("at_ms"), int)
                   and (row.get("withheld") or (row.get("words") or {}).get("messages"))):
                 every.append(row)
-                if since <= row.get("at_ms", 0) <= until and (args.at or not args.fitting or args.since) and not args.dump:
+                if (since <= row.get("at_ms", 0) <= until and (args.at or not args.fitting or args.since)
+                        and not args.dump and not args.asked):
                     asks.append(row)
     answers, answered_ms = {}, {}
     ids = {a["id"] for a in every}
@@ -253,6 +301,11 @@ def main():
                             print("   " + line)
                 told.append((when, said))
         return
+    for when in args.asked:
+        of = [one for one in every if at(when) <= one["at_ms"] <= at(when) + 999]
+        if not of:
+            print(f"{when}: no question asked in that second", flush=True)
+        asks.extend(sorted(of, key=lambda row: row["at_ms"]))
     if args.at:
         chosen = set()
         for when in args.at:
@@ -293,10 +346,13 @@ def main():
         try:
             with urllib.request.urlopen(request, timeout=300) as response:
                 choice = json.load(response)["choices"][0]
+            said = (choice["message"].get("content") or "").strip()
             seconds[arm].append(time.monotonic() - began)
             cut[arm] += choice.get("finish_reason") == "length"
-            return (choice["message"].get("content") or "").strip()
-        except (urllib.error.URLError, TimeoutError, ValueError, KeyError) as why:
+            return said
+        # A dropped connection (`http.client.RemoteDisconnected`), a refusal, a timeout or an answer of another shape is one
+        # failed call: two end the run (Fifth, 1 Jan 08:35: one raised past this and ended it at its first call).
+        except (OSError, http.client.HTTPException, ValueError, KeyError, IndexError, TypeError, AttributeError) as why:
             failed.append(type(why).__name__)
             print(f"call failed: {type(why).__name__}", flush=True)
             if len(failed) > 1:
@@ -304,7 +360,7 @@ def main():
             return None
 
     totals = {arm: collections.Counter() for arm in arms}
-    same = collections.Counter()
+    same, ran = collections.Counter(), collections.Counter()
     seconds = {arm: [] for arm in arms}
     cut = collections.Counter()
     for one in asks:
@@ -322,8 +378,15 @@ def main():
         told_parts = bool(LAST_RUN.search(system) or OF_LAST.search(system))
         first = named(answers.get(one["id"]), names) if one["id"] in answers else "unknown"
         line = [when, f"fit={fit.get(one['id'], '-')}", f"first={first}", f"parts={'yes' if told_parts else 'no'}", f"offered={len(names)}"]
+        after = patched(messages, worlds.get(one["id"])) if "after" in arms else messages
+        if "after" in arms:
+            line.append("after=" + ("unknown" if after is None else "same" if after is messages else "told"))
         for arm, repeat in arms.items():
             sent = messages
+            if arm == "after":
+                if after is None:
+                    continue
+                sent = after
             if arm == "no-parts":
                 sent = [dict(messages[0], content=OF_LAST.sub("", LAST_RUN.sub(r"\1.", system))), *messages[1:]]
             came = collections.Counter()
@@ -333,13 +396,13 @@ def main():
                     came[named(said, names)] += 1
             totals[arm].update(came)
             same[arm] += len(came) == 1 and sum(came.values()) == repeat
+            ran[arm] += 1
             line.append(f"{arm}: " + ", ".join(f"{name} {n}" for name, n in came.most_common()))
         print(" | ".join(line), flush=True)
-    asked = sum(1 for one in asks if not one.get("withheld") and whole(one, parts) is not None)
     for arm in arms:
         took = seconds[arm] or [0]
         print(f"all, {arm}: " + ", ".join(f"{name} {n}" for name, n in totals[arm].most_common())
-              + f" | same {same[arm]} of {asked} | cut {cut[arm]} | s p50 {statistics.median(took):.1f} s max {max(took):.1f}")
+              + f" | same {same[arm]} of {ran[arm]} | cut {cut[arm]} | s p50 {statistics.median(took):.1f} s max {max(took):.1f}")
 
 
 if __name__ == "__main__":
