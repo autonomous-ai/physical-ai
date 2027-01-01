@@ -81,6 +81,7 @@ Only `happened` and `signals` hold words: `signals` has the line somebody is say
 | `memory/forgot` | – | `pai-memory` |
 | `memory/forgot_one` | – | `pai-memory` |
 | `memory/pages` | kept | `pai-memory` |
+| `memory/people/<person>` | – | `pai-memory` |
 | `memory/today` | kept | `pai-memory` |
 | `memory/week` | kept | `pai-memory` |
 | `mind/decision` | event | `pai-mind` |

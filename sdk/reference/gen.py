@@ -1924,8 +1924,8 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
             publishers = "; ".join(w.get("publishers", [])) or (m or {}).get("who", ("", ""))[0]
             readers = "; ".join(w.get("readers", [])) or ((m or {}).get("who", ("", ""))[1] if m else "")
             if publishers or readers:
-                lines += ["", f"- **Published by:** {publishers or 'no program of the lamp, by its code'}",
-                          f"- **Listened to by:** {readers or 'no program of the lamp, by its code'}"]
+                lines += ["", f"- **Published by:** {publishers or 'none that the scan of the code finds'}",
+                          f"- **Listened to by:** {readers or 'none that the scan of the code finds'}"]
             fields: list[dict] = []
             if struct:
                 table = page.fields_table(struct)

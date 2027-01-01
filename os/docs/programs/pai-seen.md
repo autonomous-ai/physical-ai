@@ -16,6 +16,7 @@ Camera frames cannot pass a closed gate. Without the account connection it drops
 |---|---|---|
 | `board/heat` | – | `pai-health` |
 | `camera/image` | – | `pai-eyes` |
+| `consent/state` | – | `pai-setup` |
 | `expression/state` | kept | `pai-expression` |
 | `gate/senses` | kept | `pai-gate` |
 | `humans/faces/tracked` | – | `pai-eyes` |

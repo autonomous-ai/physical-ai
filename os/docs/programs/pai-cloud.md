@@ -31,6 +31,7 @@ The broker connection stays off until enabled. Each requested device action goes
 | `robot/selftest` | – | `pai-selftest` |
 | `setup/language` | – | `pai-setup` |
 | `setup/meeting` | – | `pai-setup` |
+| `skills/push_kept` | – | `pai-control` |
 | `speaker/played` | – | `pai-sound` |
 | `update/status` | – | `lamp-update` |
 | `world/state` | kept | `pai-world` |
@@ -46,7 +47,7 @@ The broker connection stays off until enabled. Each requested device action goes
 | `chat/in` | – | – |
 | `devices/answer` | – | – |
 | `relay/near` | kept | `pai-hear`, `pai-mind`, `pai-speak` |
-| `reports/state` | – | `pai-act` |
+| `reports/state` | – | `pai-act`, `pai-control`, `pai-mind` |
 | `update/check` | – | `lamp-update` |
 | `update/engine_install` | – | `lamp-update` |
 
