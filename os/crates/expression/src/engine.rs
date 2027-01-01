@@ -874,8 +874,8 @@ impl Engine {
         }
     }
 
-    /// Whether the one sleep rule says the lamp sleeps (`mind/state`'s `asleep`, by
-    /// `world/state`), or `None` with none: the head sleeps and wakes by it.
+    /// Whether the one sleep rule says the lamp sleeps (`world/state`'s
+    /// `asleep`), or `None` with none: the head sleeps and wakes by it.
     pub fn set_rule_asleep(&mut self, asleep: Option<bool>) {
         if let Some(life) = &mut self.life {
             life.set_rule_asleep(asleep);

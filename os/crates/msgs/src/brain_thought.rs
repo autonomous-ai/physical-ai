@@ -563,8 +563,8 @@ pub struct MindState {
     /// new to the thinking, also to one that begins anew. Absent before the first thought and since the lamp began to count from the start.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub told: Option<u64>,
-    /// Whether somebody is at its own desk, by its newest look that could tell (0.580). Absent before anybody was seen there, and
-    /// while its eyes are shut. Said on asleep: it wakes for whoever sits down.
+    /// Whether somebody is at its own desk, by its newest look that could tell (0.580). Absent before anybody was seen there, while its
+    /// eyes are shut and asleep.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub near: Option<NearBy>,
     /// What it would like to tell them and found no room for yet (contract 0.612), the longest waiting first. It goes by itself once it is said or is no longer so.

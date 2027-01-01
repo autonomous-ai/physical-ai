@@ -324,11 +324,10 @@ Tests: `crates/expression/src/notice.rs`.
 
 ## One sleep rule
 
-With nobody around for fifteen minutes the lamp falls asleep by itself, and wakes as somebody comes, calls or touches it: the product owner's rule of 23 December, for homes since
-31 December (#13330). `pai-thought` alone decides it ([thought.md](thought.md)) and says it in `mind/state` (`why: asleep`), and the head follows (`runtime::asleep_by_itself` to
-`Engine::set_rule_asleep`): it bows over its 4 s, with the body free and the voice at rest, and rises as the thinking thinks again or, before that has been said, as the world has somebody
-there. A mind that is gone, or can't think for another reason, lifts and bows nothing. Nor does it bow while a person has the lamp stand as it does, by word or by hand. A person's own sleep (a hand
-held on the head, the voice's mute to sleep) and a skill's leased rest (Bedtime) are not this rule's to end. Whoever doesn't want it says so to the lamp; its own test lamps have that wish in their memory.
+The lamp doesn't fall asleep by itself (the product owner's, 23 Dec). A person's own sleep (a hand
+held on the head, the voice's mute to sleep) and a skill's leased rest (Bedtime) are the ways it does.
+Until 0.175 `pai-thought` said a parked rule's `asleep`, always false, and the head followed it. The
+planner still has its place for such a rule (`Engine::set_rule_asleep`), and nothing sets it.
 
 Gone with it: Expression's 23:00 to 06:00 and its 15 minutes of nobody
 (`alive.sleep`'s `night` and `nobody_us`; an installed catalogue that still
@@ -343,7 +342,7 @@ Tests: `alive.rs` `the_head_sleeps_and_wakes_by_moods_word_alone`,
 `it_does_not_bow_in_a_hand_or_a_turn`,
 `woken_by_what_mood_sleeps_through_it_bows_again_after_its_last_word`,
 `a_rest_let_go_while_mood_sleeps_stays_down`; over the bus,
-`tests/runtime.rs` `the_head_follows_the_sleep_the_thinking_tells_of`, `it_does_not_bow_where_a_person_has_it_stand`.
+`tests/runtime.rs` `the_head_follows_the_sleep_rule_on_the_bus`.
 
 ## The catalogue
 

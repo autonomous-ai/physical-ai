@@ -663,8 +663,6 @@ mod sleep_name {
         /// What the world's next picture has beside an empty look of the eyes
         /// and the light: a name, a touch, the line being said.
         signals: Value,
-        /// Whether the world says that somebody is here.
-        here: Option<bool>,
         /// With `serve --head-touch`: `voice/privacy`.
         head: Option<Publisher>,
         bus: Bus,
@@ -719,7 +717,6 @@ mod sleep_name {
                     .unwrap(),
                 world: world_from(&bus, pai_msgs::WorldState::SOURCE),
                 signals: json!({}),
-                here: None,
                 head: head.then(|| {
                     bus.publisher_declared(
                         pai_msgs::GateSenses::TOPIC,
@@ -820,9 +817,9 @@ mod sleep_name {
             self.signals = json!({});
             signals["faces"] = json!({ "at_us": self.now_us, "faces": [] });
             signals["own_light"] = json!({ "on": true, "colour": "warm", "level": 1 });
-            let mut view = world_with(signals);
-            view.here = world(&[], self.here).here;
-            self.world.publish_json(987_654_321, &view).unwrap();
+            self.world
+                .publish_json(987_654_321, &world_with(signals))
+                .unwrap();
             self.voice
                 .publish_json(
                     987_654_321,
@@ -891,68 +888,6 @@ mod sleep_name {
 
     fn has(output: &Output, behaviour: &str) -> bool {
         output.state.behaviours.iter().any(|name| name == behaviour)
-    }
-
-    /// It sleeps by itself: the head bows as the thinking says "asleep" and rises as it thinks again, or, before that, as somebody is there.
-    /// A mind that is gone or can't think for another reason changes nothing.
-    #[test]
-    fn the_head_follows_the_sleep_the_thinking_tells_of() {
-        let mind = |thinking: bool, why: Option<&str>| {
-            let mut mind = json!({"at_us": 1, "thinking": thinking, "since_us": 1});
-            if let Some(why) = why {
-                mind["why"] = json!(why);
-            }
-            mind
-        };
-        for wakes in ["thinks", "somebody"] {
-            let mut lamp = SleepingService::new();
-            for why in [None, Some("offline"), Some("gone")] {
-                lamp.signals["mind"] = mind(why.is_none(), why);
-                assert!(!has(&lamp.step(), "asleep"), "{why:?}");
-            }
-            let bows = (0..50).position(|_| {
-                lamp.signals["mind"] = mind(false, Some("asleep"));
-                has(&lamp.step(), "asleep")
-            });
-            // Down once its 4 s of settling are over (`sleep.settle_us`).
-            assert_eq!(bows, Some(20));
-            for why in ["offline", "gone", "unanswered"] {
-                lamp.signals["mind"] = mind(false, Some(why));
-                assert!(has(&lamp.step(), "asleep"), "{why}");
-            }
-            lamp.here = (wakes == "somebody").then_some(true);
-            let since_us = lamp.now_us;
-            let risen = (0..50).find(|_| {
-                lamp.signals["mind"] = match wakes {
-                    "thinks" => mind(true, None),
-                    _ => mind(false, Some("asleep")),
-                };
-                has(&lamp.step(), "waking")
-            });
-            assert!(risen.is_some(), "{wakes}");
-            assert!(
-                lamp.now_us - since_us <= 400_000,
-                "{wakes}: {} us",
-                lamp.now_us - since_us
-            );
-        }
-    }
-
-    /// A person has it stand: it sleeps as it stands, and its head stays up.
-    #[test]
-    fn it_does_not_bow_where_a_person_has_it_stand() {
-        let mut view = world_with(
-            json!({"mind": {"at_us": 1, "thinking": false, "why": "asleep", "since_us": 1}}),
-        );
-        assert_eq!(runtime::asleep_by_itself(&view), Some(true));
-        for (asked, by_hand) in [
-            (json!({"share": 100, "at_unix_ms": 1}), false),
-            (json!(null), true),
-        ] {
-            let lamp = json!({"posture": {"stand": "standing", "share": 100, "since_us": 1, "asked": asked, "by_hand": by_hand}});
-            view.lamp = Some(serde_json::from_value(lamp).unwrap());
-            assert_eq!(runtime::asleep_by_itself(&view), Some(false));
-        }
     }
 
     /// #711 (First, 17 Oct 10:18): through the bus, a tap on the head is
