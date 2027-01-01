@@ -18,9 +18,8 @@ use pai_msgs::{
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::VecDeque;
-use std::sync::Arc;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 use tokio::sync::{mpsc, oneshot};
 
@@ -110,28 +109,44 @@ pub(crate) fn says_care(mind: &Mind, read: &MindHearRequest) -> bool {
     mind.care_of(&read.words, marked).turn
 }
 
-/// Reads `call/verdict` until `stop`, and has `mind` answer each line said to the lamp.
-pub fn serve(
-    bus: &pai_bus::Bus,
-    mind: Arc<Mind>,
-    runtime: tokio::runtime::Handle,
-    stop: &AtomicBool,
-) -> std::io::Result<()> {
+/// The judge's verdicts on their way to the answers, in order. They stay inside the program: `call/verdict` is for the others.
+#[derive(Default)]
+pub(crate) struct Verdicts {
+    waiting: Mutex<VecDeque<CallVerdict>>,
+    came: Condvar,
+}
+
+impl Verdicts {
+    /// The next one, waited for no longer than `wait`.
+    fn next(&self, wait: Duration) -> Option<CallVerdict> {
+        let waiting = self.waiting.lock().unwrap_or_else(PoisonError::into_inner);
+        let (mut waiting, _) = (self.came)
+            .wait_timeout_while(waiting, wait, |waiting| waiting.is_empty())
+            .unwrap_or_else(PoisonError::into_inner);
+        waiting.pop_front()
+    }
+}
+
+impl Mind {
+    /// The judge has said `verdict`: a pause, a stop and whom the line was said to are known here from now on, and
+    /// [`serve`] answers it.
+    pub(crate) fn has_judged(&self, verdict: &CallVerdict) {
+        self.senses.judges(verdict);
+        let waiting = self.verdicts.waiting.lock();
+        waiting
+            .unwrap_or_else(PoisonError::into_inner)
+            .push_back(verdict.clone());
+        self.verdicts.came.notify_one();
+    }
+}
+
+/// Takes the judge's verdicts until `stop`, and has `mind` answer each line said to the lamp.
+pub fn serve(mind: Arc<Mind>, runtime: tokio::runtime::Handle, stop: &AtomicBool) {
     const READ_EVERY: Duration = Duration::from_millis(500);
-    let mut verdicts = crate::bus_door::subscribe_calls(bus, "mind_answers")?;
     let mut settled: VecDeque<String> = VecDeque::new();
     let began_us = clock::now_us();
     while !stop.load(Ordering::SeqCst) {
-        let verdict = match verdicts.recv(READ_EVERY) {
-            Ok(Some(message)) => message.parse::<CallVerdict>().ok(),
-            Ok(None) => None,
-            Err(error) => {
-                eprintln!("pai-mind: call/verdict: {error}");
-                std::thread::sleep(READ_EVERY);
-                None
-            }
-        };
-        let Some(verdict) = verdict.filter(|verdict| verdict.check().is_ok()) else {
+        let Some(verdict) = mind.verdicts.next(READ_EVERY) else {
             continue;
         };
         // Said again for the line's second reading (contract 0.265): it is taken by the first read here,
@@ -160,7 +175,6 @@ pub fn serve(
         }
         take(Arc::clone(&mind), &runtime, &verdict, began_us, false);
     }
-    Ok(())
 }
 
 /// Has `mind` answer the line `verdict` is of, with the words that were heard of it. Where the verdict came first it
@@ -1078,7 +1092,9 @@ impl Mind {
     /// Lets go of what need not be answered any more: what was said before the person's own stop
     /// or "wait", or before a forget, what they asked for that was already asked of an actor, and
     /// what an app took. The voice is told of each: the lamp thinks of its answer until then. So is
-    /// everybody who follows a line, but of `answering`: those lines' own answer tells it.
+    /// everybody who follows a line, but of `answering`: those lines' own answer tells it. One owed its row in
+    /// memory, and not answered by `answering`, is kept there now ([`Mind::kept_as_let_go`]), but for one said before a
+    /// forget or a person's quiet.
     async fn let_go_of_the_waiting(&self, answering: &[String]) {
         let forgot_us = self.senses.forgot_us();
         let over = |one: &Waiting| match () {
@@ -1092,13 +1108,15 @@ impl Mind {
         if let Ok(mut waiting) = self.waiting.lock() {
             waiting.retain(|one| match over(one) {
                 Some(why) => {
-                    gone.push((one.line.line.clone(), why, one.decided));
+                    gone.push((one.line.clone(), why, one.decided));
                     false
                 }
                 None => true,
             });
         }
-        for (line, why, decided) in gone {
+        for (one, why, decided) in gone {
+            self.kept_as_let_go(&one, why, answering.contains(&one.line));
+            let line = one.line;
             self.nothing_to_say(&line).await;
             if !decided && !answering.contains(&line) {
                 self.decides_nothing(&line, why);
@@ -1132,6 +1150,7 @@ impl Mind {
             withheld: None,
             over: None,
             about: None,
+            tells: Vec::new(),
         });
     }
 
@@ -2117,6 +2136,7 @@ impl Mind {
             withheld: None,
             over: said.then_some(AnswerOver::Whole),
             about: None,
+            tells: Vec::new(),
         })
         .await;
     }
@@ -2156,14 +2176,20 @@ impl Mind {
         let (cause, answers) = (talk.id.to_owned(), talk.answers.to_owned());
         let call_id = crate::moment::say_id(&piece.talk, piece.n);
         let mut may_tell = self.told_in(&answers);
-        let senses = (piece.n == 1).then(|| self.senses.clone());
-        let taken = tokio::task::spawn_blocking(move || {
+        let first = (piece.n == 1).then(|| call_id.clone());
+        let senses = first.as_ref().map(|_| self.senses.clone());
+        let (taken, world) = tokio::task::spawn_blocking(move || {
             let world = senses.and_then(|senses| senses.world());
             may_tell.extend((world.iter()).flat_map(pai_msgs::WorldVisit::without_a_word));
-            actors.say_piece(&call_id, &cause, &piece, &answers, &may_tell)
+            let taken = actors.say_piece(&call_id, &cause, &piece, &answers, &may_tell);
+            (taken, world)
         })
         .await
-        .unwrap_or_else(|_| Err("failed".to_owned()));
+        .unwrap_or_else(|_| (Err("failed".to_owned()), None));
+        // An answer greets as well, and it is by its first piece that its line is looked up.
+        if let Some(first) = first {
+            self.said_to_whom(&first, Some(talk.answers), world.as_ref());
+        }
         if let Err(why) = &taken {
             eprintln!("pai-mind: {}: no more of it is taken: {why}", talk.id);
         }
@@ -2297,6 +2323,7 @@ impl Talk<'_> {
             withheld: None,
             over: None,
             about: None,
+            tells: Vec::new(),
         }
     }
 }

@@ -200,6 +200,7 @@ impl WorldIn {
             inputs.push(Input::Held {
                 stamp: stamp.clone(),
                 value,
+                strokes: signals.pat.map(|pat| pat.contact_id),
             });
         }
         if let Some(mute) = signals.mute.filter(|_| self.mute) {

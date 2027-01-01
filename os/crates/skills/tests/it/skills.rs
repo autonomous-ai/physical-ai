@@ -477,15 +477,16 @@ fn every_skill_folder_says_its_kind_and_version() {
         let version = match skill.name.as_str() {
             "meal-check" => "1.3.0",
             "quiet-focus" | "sip-of-water" | "stuffy-air" | "smoky-air" => "1.2.0",
+            // Each with its fact of the world.
+            "light-out" | "not-feeling-well" => "1.2.0",
             // Their pages say how to skip, turn off and turn on the read by voice.
             "morning-agenda" | "tomorrows-plan" => "1.2.0",
             // An agent does it by its page now (#12831).
             "look-for-things" => "2.0.0",
-            // Each with others in it as its kinds.
-            "posture" | "stand-up" => "2.0.0",
-            "light-out" | "morning-mail" | "not-feeling-well" | "rest-your-eyes" | "wind-down" => {
-                "1.1.0"
-            }
+            // Each with others in it as its kinds, and in posture each with its fact of the world.
+            "posture" => "2.1.0",
+            "stand-up" => "2.0.0",
+            "morning-mail" | "rest-your-eyes" | "wind-down" => "1.1.0",
             _ => "1.0.0",
         };
         assert_eq!(skill.version.as_deref(), Some(version), "{}", skill.name);
@@ -7409,6 +7410,79 @@ body = { gesture = "nod" }
         std::thread::sleep(Duration::from_millis(100));
     };
     assert_eq!(again["error"], "You just danced.", "{again}");
+}
+
+/// The program itself, with the picture as `pai-world` makes it of the body's health: with the body gone it says that it can't move and asks no move of it, and with
+/// the body back it nods. `robot/health` says the opposite each time, so it is the world that decides.
+#[test]
+fn whether_the_body_can_move_is_the_worlds_word() {
+    let nods = r#"
+tool = "nods"
+[permissions]
+body = true
+[[do]]
+body = { gesture = "nod" }
+"#;
+    let program = ToolProgram::with("nods", nods, &[]);
+    let bus = Bus::new(program._dir.path().join("bus")).unwrap();
+    let mut health = bus
+        .publisher_declared(
+            pai_msgs::Health::TOPIC,
+            &pai_msgs::Health::declaration(),
+            "health",
+        )
+        .unwrap();
+    let mut world = bus
+        .publisher_declared(
+            pai_msgs::WorldState::TOPIC,
+            &pai_msgs::WorldState::declaration(),
+            pai_msgs::WorldState::SOURCE,
+        )
+        .unwrap();
+    let body = |up: bool| {
+        let (level, message) = match up {
+            true => (pai_msgs::Level::Ok, ""),
+            false => (pai_msgs::Level::Error, "stopped; down for 5 s"),
+        };
+        pai_msgs::Health {
+            level,
+            message: message.into(),
+            items: vec![pai_msgs::HealthItem {
+                name: "body".into(),
+                level,
+                message: message.into(),
+                age_ms: 0,
+            }],
+            missing: Vec::new(),
+            quiet_ms: 0,
+        }
+    };
+    // A picture that has only just begun knows nothing of the body: then `robot/health` is asked.
+    health.publish_json(4_000_000, &body(false)).unwrap();
+    let begun = pai_world::World::new().view(4_000_000, false);
+    world.publish_json(4_000_000, &begun).unwrap();
+    let answer = program.call("nods", "{}");
+    assert_eq!(answer["ok"], false, "{answer}");
+    let mut says = |up: bool, at_us: u64| {
+        health.publish_json(at_us, &body(!up)).unwrap();
+        let mut picture = pai_world::World::new();
+        picture.health(&body(up), at_us);
+        world
+            .publish_json(at_us, &picture.view(at_us, false))
+            .unwrap();
+    };
+    says(false, 5_000_000);
+    let answer = program.call("nods", "{}");
+    assert_eq!(answer["ok"], false, "{answer}");
+    let error = answer["error"].as_str().unwrap_or_default();
+    assert!(error.starts_with(pai_skills::CANNOT_MOVE), "{answer}");
+    assert!(error.contains("my body has stopped."), "{answer}");
+    assert!(program.moves.try_recv().is_err());
+    says(true, 6_000_000);
+    let answer = program.call("nods", "{}");
+    assert_eq!(answer["ok"], true, "{answer}");
+    let moved = program.moves.recv_timeout(Duration::from_secs(5));
+    assert_eq!(moved.as_deref(), Ok("nod"));
 }
 
 /// #4135: a `stand` step is a percent of the lamp's own stand, 1 to 100,

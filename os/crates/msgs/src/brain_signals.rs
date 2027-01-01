@@ -73,9 +73,16 @@ impl CannotListen {
     }
 }
 
+fn is_nothing(now: &crate::WorldNow) -> bool {
+    *now == crate::WorldNow::default()
+}
+
 /// Each is absent until it was said, and once it no longer holds.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct WorldSignals {
+    /// What else parts of the lamp say of how things stand now, and who has fallen silent (contract 0.590).
+    #[serde(default, skip_serializing_if = "is_nothing")]
+    pub now: crate::WorldNow,
     /// Whether it can make out sounds in the room now. Absent while nobody says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub listening: Option<Listening>,
@@ -93,6 +100,9 @@ pub struct WorldSignals {
     /// it. Absent once its final words are there: those are in `happened`, and only they count.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line: Option<HearingLine>,
+    /// Each step of what the hearing and the voice said, for whoever has to miss none.
+    #[serde(default, skip_serializing_if = "WorldSteps::is_empty")]
+    pub steps: WorldSteps,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<NameSaid>,
     /// `pai-mind`'s newest word on a line, an early one too.
@@ -191,6 +201,121 @@ pub struct WorldSignals {
     /// The answers the talk keeps the rest of ([`crate::TalkState::keeps`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub keeps: Vec<String>,
+    /// What the voice last said of the answer it is at, whole (`voice/now`, contract 0.589): whether it is still owed, whether it
+    /// stands still, and how much of it was heard. Absent once the voice has said nothing for [`crate::VoiceNow::GOOD_FOR`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice: Option<crate::VoiceNow>,
+    /// The rest of `schedule/due` (contract 0.589), beside `due` and `told`. Absent as they are once the schedule says nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub schedule: Option<ScheduleStands>,
+}
+
+/// What `schedule/due` says beside its oldest notice and what was told of late: how the schedule stands, and what waits in it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScheduleStands {
+    pub store_id: String,
+    pub revision: u64,
+    pub enabled: bool,
+    pub ready: bool,
+    pub pending: u32,
+    pub waiting_for_clock: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skill: Option<ScheduleNotice>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub yours: Vec<ScheduleNotice>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub missed_skill: bool,
+}
+
+impl ScheduleStands {
+    /// Of what the schedule said. How late a notice is by now is the reader's to work out, as with `due`: it is no change.
+    pub fn of(due: &crate::ScheduleDue) -> Self {
+        let crate::ScheduleDue {
+            // The world has its own clock, and `due` and `told` stand beside this.
+            stamp: _,
+            oldest: _,
+            told: _,
+            store_id,
+            revision,
+            enabled,
+            ready,
+            pending,
+            waiting_for_clock,
+            skill,
+            yours,
+            missed_skill,
+        } = due.clone();
+        let still = |notice: ScheduleNotice| ScheduleNotice {
+            late_by_ms: None,
+            ..notice
+        };
+        Self {
+            store_id,
+            revision,
+            enabled,
+            ready,
+            pending,
+            waiting_for_clock,
+            skill: skill.map(still),
+            yours: yours.into_iter().map(still).collect(),
+            missed_skill,
+        }
+    }
+}
+
+/// The newest messages of the hearing and the voice, each whole as its writer said it, in order: [`WorldSignals::line`] and
+/// [`WorldSignals::turn`] hold one alone, and a pause told between two `world/state` would be told to nobody. Absent in a quiet
+/// room but for what is so all the time.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct WorldSteps {
+    /// `hearing/line`, a line still being said and one that is over alike, oldest first, for [`Self::HELD`], at most [`Self::MOST`].
+    /// Who said it is as the hearing has it: what the eyes add is in `signals.line` and `happened`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lines: Vec<Step<HearingLine>>,
+    /// `hearing/turn` in the same way, each once, `at_us` being when it was last said to be so.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub turns: Vec<Step<HearingTurn>>,
+    /// `hearing/heard`. Absent once nobody says it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heard: Option<Step<crate::HearingHeard>>,
+    /// `voice/state` in the same way as the turns: the last is what it is at. None once nobody says it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub voice: Vec<Step<crate::VoiceState>>,
+}
+
+impl WorldSteps {
+    pub const MOST: usize = 8;
+    /// As long as a `world/state` is good for.
+    pub const HELD: std::time::Duration = crate::WorldState::LASTS;
+
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+
+    fn check(&self) -> Result<(), Invalid> {
+        fn grow<T>(steps: &[Step<T>]) -> bool {
+            steps.len() <= WorldSteps::MOST && steps.windows(2).all(|two| two[0].n < two[1].n)
+        }
+        if !grow(&self.lines) || !grow(&self.turns) || !grow(&self.voice) {
+            return invalid("signals.steps are too many, or out of order".into());
+        }
+        (self.lines.iter()).try_for_each(|step| step.it.check())?;
+        (self.turns.iter()).try_for_each(|step| step.it.check())?;
+        (self.heard.as_ref()).map_or(Ok(()), |step| step.it.check())
+    }
+}
+
+/// A message as it was said, and which it is.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Step<T> {
+    /// It only grows, also when `pai-world` starts again: a reader that keeps the last one it took is told nothing twice.
+    pub n: u64,
+    /// When its writer said it, on this boot's clock.
+    pub at_us: u64,
+    /// Which start of its writer said it: another one knows nothing of a line this one had open.
+    pub boot: String,
+    #[serde(flatten)]
+    pub it: T,
 }
 
 /// A face that has gone out of view, as it was last seen: looking aside and walking out are told apart by this, not by a time.
@@ -316,6 +441,10 @@ pub struct HeadFelt {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct AtDesk {
     pub state: Activity,
+    /// The eyes know this sitting well enough to say "leaning in" and "head down" ([`crate::RoomActivity::baseline`]). False says that they can't
+    /// yet, and not that nobody does.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub baseline: bool,
     /// Since when, to the second the eyes give it in.
     pub since_us: u64,
     /// Since when they have sat there, to the second too, a short look away forgiven
@@ -424,6 +553,7 @@ pub struct PatNow {
 
 impl WorldSignals {
     pub(crate) fn check(&self) -> Result<(), Invalid> {
+        self.now.check()?;
         if self
             .arm_seat
             .is_some_and(|seat| seat.since_us == 0 || seat.head_hold_us == 0)
@@ -449,6 +579,7 @@ impl WorldSignals {
                 return invalid("signals.line is a line still being said".into());
             }
         }
+        self.steps.check()?;
         if let Some(talk) = &self.talk {
             check_id("signals.talk.line", &talk.line)?;
         }

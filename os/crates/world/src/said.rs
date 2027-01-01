@@ -52,6 +52,11 @@ impl Said {
         }
     }
 
+    /// Somebody spoke last then, by an earlier start's word.
+    pub fn since_before(&mut self, at_us: Option<u64>) {
+        self.before = self.before.max(at_us);
+    }
+
     fn line(&mut self, id: &str) -> &mut Line {
         let at = (self.lines.iter().position(|line| line.id == id)).unwrap_or_else(|| {
             if self.lines.len() == PENDING_MOST
