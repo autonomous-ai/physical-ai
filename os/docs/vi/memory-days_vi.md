@@ -1663,7 +1663,11 @@ lúc mỗi người chỉ có một (`nightly::ONE_AT_A_TIME`: nhãn fact `place
 (`search::corrects`: "moved to", "instead", "chuyển sang"...). Một chữ chung
 là chưa đủ: "love" hay "favourite" có trong cả những fact không liên quan
 ("Loves the new cat." không thay "Loves jazz.", "Favourite soup is mushroom
-now." không thay "Favourite colour is blue."). Một điều được giữ (settle)
+now." không thay "Favourite colour is blue."). Hai mục cùng loại mà cả hai
+đều có dạng "<Key> is|are <value>" với cùng một Key (viết thường, bỏ "my" hay
+"the" ở đầu) là cùng một ô và nối được (`nightly::same_slot`: "Name is
+Dominik." bởi "Name is Nico.", không phải "Favourite colour is red." bởi
+"Favourite food is pizza."). Một điều được giữ (settle)
 không có loại, nên chỉ một chữ chung là đủ để nối (đó là lời của chính người
 đó, không phải nhãn của mô hình); một điều `similar` tìm ra qua bản ghi khác
 hay qua chữ ngắn thì không chung chữ nào, nên mục được thêm mới và điều

@@ -1074,18 +1074,19 @@ impl Apply<'_> {
     /// holds: they share [`SHARED_WORDS`] topic words
     /// ([`search::topic_words`]) between the old text and the item's text
     /// or its records' words; or they are of one kind and either it is one
-    /// a person has one of at a time ([`ONE_AT_A_TIME`]) or a record
+    /// a person has one of at a time ([`ONE_AT_A_TIME`]), a record
     /// carries a correction cue ([`search::corrects`], "moved to",
-    /// "instead"). A kept thing (settle) has no kind: one shared word ties
-    /// it, as a kept thing is a person's own words, not the model's label;
-    /// one `similar` found by another record or a short word shares none,
-    /// so the item is an add and the kept thing stays.
+    /// "instead"), or both fill one slot ([`same_slot`]: "Name is Dominik."
+    /// by "Name is Nico."). A kept thing (settle) has no kind: one shared
+    /// word ties it, as a kept thing is a person's own words, not the
+    /// model's label; one `similar` found by another record or a short word
+    /// shares none, so the item is an add and the kept thing stays.
     /// ponytail: a kind is a topic and a cue is everyday speech ("Actually,
     /// we adopted a cat"), so a same-kind slip with a cue, or one sharing two
     /// words, still replaces; and a true correction with one shared word or
-    /// none, of a kind not in [`ONE_AT_A_TIME`] and with no cue, is an add
-    /// beside the old row. The model's own evidence line checked against
-    /// the old row's quotes if either is seen.
+    /// none, of a kind not in [`ONE_AT_A_TIME`], with no cue and not of one
+    /// slot, is an add beside the old row. The model's own evidence line
+    /// checked against the old row's quotes if either is seen.
     fn about_old(&self, tx: &Transaction<'_>, old: u64, item: &Item) -> Result<bool> {
         let (text, kind): (String, Option<String>) = tx.query_row(
             "SELECT e.text,json_extract(n.detail,'$.kind') FROM entries e LEFT JOIN nightly_items n ON n.rid=e.rid WHERE e.person=? AND e.id=?",
@@ -1105,7 +1106,9 @@ impl Apply<'_> {
             Some(kind) => {
                 shared >= SHARED_WORDS
                     || (item.detail["kind"] == kind.as_str()
-                        && (ONE_AT_A_TIME.contains(&kind.as_str()) || cue))
+                        && (ONE_AT_A_TIME.contains(&kind.as_str())
+                            || cue
+                            || same_slot(&text, &item.text)))
             }
         })
     }
@@ -1134,6 +1137,27 @@ impl Apply<'_> {
                         .is_some_and(|source| source.item.is_none() && source.own)
             })
     }
+}
+
+/// Whether two lines fill one slot: both read "<Key> is|are <value>" with
+/// the same non-empty Key, lowercased, trimmed and without a leading "my"
+/// or "the" ("Name is Dominik." and "Name is Nico."; not "Favourite colour
+/// is red." and "Favourite food is pizza.", nor "Is 34 years old.", which
+/// has no Key). [`Apply::about_old`] ties a same-kind item by it.
+fn same_slot(old: &str, new: &str) -> bool {
+    fn key(line: &str) -> Option<String> {
+        let lower = line.to_lowercase();
+        let words: Vec<&str> = lower.split_whitespace().collect();
+        let at = words
+            .iter()
+            .position(|word| matches!(*word, "is" | "are"))?;
+        let key = match words[..at] {
+            ["my" | "the", ref rest @ ..] => rest,
+            ref all => all,
+        };
+        (!key.is_empty() && at + 1 < words.len()).then(|| key.join(" "))
+    }
+    key(old).is_some_and(|old| key(new) == Some(old))
 }
 
 fn overlaps_existing(
@@ -3505,6 +3529,71 @@ mod tests {
         assert_eq!(got["accepted"]["profile"], 1, "{got}");
         // It went in as an add: a change would have retired the name line.
         assert_eq!(s.active(old), Some(true), "the name line stays");
+    }
+
+    /// One fact, then one of its kind superseding it, cited by a line that
+    /// shares one topic word at most and carries no correction cue: (old
+    /// id, new id).
+    fn one_then_another(
+        s: &mut Scratch,
+        (kind, said, claim): (&str, &str, &str),
+        (now_said, now_claim): (&str, &str),
+    ) -> (u64, u64) {
+        let cite = s.say(NOW - DAY_MS, said, "Okay.");
+        let input = s.prepare(NOW - DAY_MS, NOW);
+        let got = s.apply(
+            &input["input"]["job"],
+            json!({"facts":[{"kind":kind,"claim":claim,"cites":[cite]}]}),
+            false,
+            NOW,
+        );
+        let old = got["ids"][0].as_u64().unwrap();
+        let cite = s.say(NOW + 1, now_said, "Okay.");
+        let input = s.prepare(NOW, NOW + 10);
+        let got = s.apply(
+            &input["input"]["job"],
+            json!({"facts":[{"kind":kind,"claim":now_claim,"cites":[cite],"supersedes":old}]}),
+            false,
+            NOW + 20,
+        );
+        assert_eq!(got["accepted"]["fact"], 1, "{now_claim}: {got}");
+        (old, got["ids"][0].as_u64().unwrap())
+    }
+
+    #[test]
+    fn a_rename_fills_the_old_lines_slot() {
+        assert!(super::same_slot("My name is Dominik.", "The name is Nico."));
+        assert!(!super::same_slot("Is 34 years old.", "Is 35 years old."));
+        assert!(!super::same_slot("Name is", "Name is Nico."));
+        let mut s = Scratch::new("same-slot");
+        let (old, new) = one_then_another(
+            &mut s,
+            ("identity", "I'm Dominik.", "Name is Dominik."),
+            ("Call me Nico from today.", "Name is Nico."),
+        );
+        assert_eq!(s.active(old), Some(false), "the old name goes");
+        assert_eq!(s.active(new), Some(true));
+    }
+
+    #[test]
+    fn another_key_is_another_slot_and_an_add() {
+        assert!(!super::same_slot(
+            "Favourite colour is red.",
+            "Favourite food is pizza."
+        ));
+        let mut s = Scratch::new("other-slot");
+        let (old, new) = one_then_another(
+            &mut s,
+            (
+                "taste",
+                "My favourite colour is red.",
+                "Favourite colour is red.",
+            ),
+            ("I could eat pizza every day.", "Favourite food is pizza."),
+        );
+        assert_ne!(old, new);
+        assert_eq!(s.active(old), Some(true), "the colour line stays");
+        assert_eq!(s.active(new), Some(true), "the food line is added");
     }
 
     #[test]

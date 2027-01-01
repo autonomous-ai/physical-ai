@@ -2291,7 +2291,11 @@ profile kind `work`) or a cited record carries a correction cue
 (`search::corrects`: "moved to", "instead", "chuyển sang", ...). One shared
 word is not enough: "love" or "favourite" is shared by unrelated facts
 ("Loves the new cat." does not replace "Loves jazz.", nor "Favourite soup
-is mushroom now." "Favourite colour is blue."). A kept thing (settle) has
+is mushroom now." "Favourite colour is blue."). Two of one kind that both
+read "<Key> is|are <value>" with the same Key (lowercased, without a
+leading "my" or "the") fill one slot and tie (`nightly::same_slot`: "Name
+is Dominik." by "Name is Nico.", not "Favourite colour is red." by
+"Favourite food is pizza."). A kept thing (settle) has
 no kind, so one shared word ties it (it is the person's own words, not the
 model's label); one `similar` found through another record or a short word
 shares none, so the item is an add and the kept thing stays. So a move or a new job, in any words or language,
