@@ -441,6 +441,7 @@ fn no_skill_fits(mut script: pai_model_standin::Script) -> pai_model_standin::Sc
     turns.push(always(SKILLS_ASKED, "none"));
     turns.push(always(ONCE_ASKED, "not yet"));
     turns.push(always(FACES_ASKED, "them: no"));
+    turns.push(always(THINGS_ASKED, "things: no"));
     turns.extend(steps);
     script.turns = turns;
     script
@@ -639,6 +640,9 @@ const ONCE_ASKED: &str = "to do something once, as soon as something else happen
 
 /// The same of `thought/them.md`.
 const FACES_ASKED: &str = "What would a friend at this desk notice at once";
+
+/// The same of `thought/things-out-of-words.md`.
+const THINGS_ASKED: &str = "Take the things out of them";
 
 /// The line that says the lamp runs without the stream, when its binary isn't in `bin`.
 pub fn thought_missing(bin: &Path) -> Option<String> {
@@ -2047,10 +2051,22 @@ mod tests {
         assert!(asked.contains(SKILLS_ASKED));
         assert!(include_str!("../../../deploy/robots/lamp/thought/once.md").contains(ONCE_ASKED));
         assert!(include_str!("../../../deploy/robots/lamp/thought/them.md").contains(FACES_ASKED));
+        let things = include_str!("../../../deploy/robots/lamp/thought/things-out-of-words.md");
+        assert!(things.contains(THINGS_ASKED));
         let script = r#"{"turns": [{"say": "a step"}, {"first": "these are your skills", "say": "sit-back"}]}"#;
         let script = no_skill_fits(pai_model_standin::Script::parse(script).unwrap());
         let said: Vec<&str> = script.turns.iter().map(|turn| turn.say.as_str()).collect();
-        assert_eq!(said, ["sit-back", "none", "not yet", "them: no", "a step"]);
+        assert_eq!(
+            said,
+            [
+                "sit-back",
+                "none",
+                "not yet",
+                "them: no",
+                "things: no",
+                "a step"
+            ]
+        );
     }
 
     /// A new question of the mind's quotes what was said, so it eats the turns of scenes it has nothing to do with, and

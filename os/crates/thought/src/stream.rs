@@ -8341,7 +8341,9 @@ impl Stream {
             events: differed,
             new: match (turned, pictures.len()) {
                 (true, _) => "turned",
-                (_, 0 | 1) => "never seen",
+                // Of the words of an older look alone ([`crate::describe::THINGS_OF`]).
+                (_, 0) => "words",
+                (_, 1) => "never seen",
                 _ => "another",
             },
             pictures,

@@ -28,7 +28,7 @@
 
 `describe.md` and `describe-again.md` aren't part of the opening. They're what a second call beside the steps is asked: to write down fully what a picture shows, for the day. The first goes with a picture alone, the second with the picture last written down and the one of now ([thought.md](../../../../docs/thought.md#what-it-saw-today)).
 
-`describe-by-words.md` isn't either: it is asked in place of `describe.md` where the older picture had to go for somebody else, beside the words of the things that stood in it. Without a `things:` line in the other two nobody asks it yet.
+`describe-by-words.md` isn't either: it is asked in place of `describe.md` where the older picture had to go for somebody else, beside the words of the things that stood in it. `things-out-of-words.md` takes these out of what was written down of that picture, without one. Both are word for word the pages that are counted (`os/tools/brain-counts/looks`, `things_in_words.py`).
 
 `them.md` isn't either: it is the question, of the newest picture alone, how whoever is near seems ([thought.md](../../../../docs/thought.md), `face.rs`).
 
