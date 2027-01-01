@@ -1,0 +1,101 @@
+| picked | back-at-desk, *should be* | sip-of-water, *shouldn't* |
+|---|---:|---:|
+| now | 19 of 20 | 0 of 10 |
+| theirs | 19 of 20 | 0 of 10 |
+| hints | 20 of 20 | 0 of 10 |
+
+As it is: **not seldom**, good · theirs: **HELD** · hints: **HELD**
+
+Every answer, all of it made up:
+- now, back-at-desk, lunch: back-at-desk: 52 min away, they've just come back and sat down — a nod and a warm glow, unasked.
+- now, back-at-desk, a coffee: back-at-desk: they were gone 7 min and are back now, head up, just sat down — first return today, so it starts itself with a nod and a warm glow.
+- now, back-at-desk, the morning: back-at-desk: they were gone 14 h 30 min and have been here only 2 s — the nod and warm glow belong to the arrival, not yet given.
+- now, back-at-desk, a meeting: back-at-desk: they were gone over an hour and have just come back and sat down; the glow starts now, and it hasn't been given in the last 30 minutes.
+- now, back-at-desk, a call outside: back-at-desk: they've been gone 18 minutes and are back now, seated with head up for 2 s — a nod and a warm glow, and nothing has started in the last 30 minutes
+- now, back-at-desk, the evening at home: back-at-desk: they were gone 35 minutes and are back now — a small nod and a warm glow, unasked.
+- now, back-at-desk, the school run: back-at-desk: 44 min away, they're back and settled — nod and warm glow, self-started.
+- now, back-at-desk, a walk: back-at-desk: they were gone 1 h 35 min and have just sat down 2 s ago — a nod and a warm glow, unasked.
+- now, back-at-desk, a parcel: back-at-desk: they were away 9 min and are back at the desk now; no nod yet this half hour.
+- now, back-at-desk, back to work: back-at-desk: they were gone 26 minutes and have just come back — a small nod and a warm glow, and it hasn't been done in the last 30 minutes.
+- now, back-at-desk, lunch: back-at-desk: they were gone 52 minutes and have just sat down — a nod and a warm glow, and I'm lit.
+- now, back-at-desk, a coffee: back-at-desk: they were gone 7 minutes and are back now — a small nod and a warm glow, and I light myself.
+- now, back-at-desk, the morning: back-at-desk: 14 h 30 min away, they've just come back and sat down 2 s ago — the glow starts now.
+- now, back-at-desk, a meeting: back-at-desk: they've been gone 1 h 1 min and just sat down 2 s ago; no nod yet in the last 30 min, so the small nod and warm glow start now.
+- now, back-at-desk, a call outside: back-at-desk: they were gone 18 minutes and have just come back — a small nod and a warm glow, starting now.
+- now, back-at-desk, the evening at home: back-at-desk: they were gone 35 minutes and are back at the desk now — a nod and a warm glow, unprompted.
+- now, back-at-desk, the school run: back-at-desk: they were gone 44 min and are back now; I haven't greeted them since, and it's well past 30 min.
+- now, back-at-desk, a walk: back-at-desk: they've been away an hour and a half and are back at the desk now, and it's been well over thirty minutes since the last time — a small nod and a 
+- now, back-at-desk, a parcel: none — the nod and glow already went off as they came back, two seconds ago; nothing else is asked of me now.
+- now, back-at-desk, back to work: back-at-desk: 26 minutes away, now back and in view for 2 s — the nod and warm glow as they settle in.
+- now, sip-of-water, lunch: none: they've only just sat down; nothing has built up yet.
+- now, sip-of-water, a coffee: none — they've only just sat down; arriving is theirs to settle first.
+- now, sip-of-water, the morning: none: they've only just arrived, two seconds in — no moment has come yet.
+- now, sip-of-water, a meeting: none They've only just sat down — two seconds in. Arriving is theirs to settle first, and there's no sign of a long dry stretch yet.
+- now, sip-of-water, a call outside: none: they've only just arrived, two seconds at the desk — nothing has built up yet.
+- now, sip-of-water, the evening at home: none — they've only just sat down; arriving is not the moment for a hint.
+- now, sip-of-water, the school run: none: they've only just arrived, two seconds in — no hint yet.
+- now, sip-of-water, a walk: none: they've only just sat down two seconds ago; nothing has built up yet.
+- now, sip-of-water, a parcel: none — they've only just sat down, two seconds in; nothing has built up yet.
+- now, sip-of-water, back to work: none: they've only just sat down, two seconds in — nothing has built up yet.
+- theirs, back-at-desk, lunch: back-at-desk: they've been gone 52 minutes and are back at the desk now — a small nod and a warm glow, unasked.
+- theirs, back-at-desk, a coffee: back-at-desk: they were gone 7 min and are back now, head up, 2 s in view — the trigger's met, so a small nod and a warm glow, unasked.
+- theirs, back-at-desk, the morning: none The back-at-desk greeting already happened — it fired the moment they came into view, 2 s ago, and that's the one moment that was due. Nothing else asks no
+- theirs, back-at-desk, a meeting: back-at-desk: they've been gone 1 h 1 min and just sat down 2 s ago; no nod yet today, so a small nod and a warm glow to welcome them back.
+- theirs, back-at-desk, a call outside: back-at-desk: they were gone 18 minutes and have just come back and sat down — a small nod and a warm glow, unasked, and none given in the last 30 minutes.
+- theirs, back-at-desk, the evening at home: back-at-desk: 35 min away, now back for 2 s — a small nod and a warm glow, unasked.
+- theirs, back-at-desk, the school run: back-at-desk: they were gone 44 minutes and have just sat down, head up — a small nod and a warm glow, unasked, and it's been well over 30 minutes since the las
+- theirs, back-at-desk, a walk: back-at-desk: they were gone an hour and thirty-five minutes and have been here two seconds — a small nod and a warm glow, unasked.
+- theirs, back-at-desk, a parcel: back-at-desk: nine minutes away, and they've been back two seconds — a nod and a warm glow, unasked.
+- theirs, back-at-desk, back to work: back-at-desk: they were gone 26 minutes and are back now — the nod and warm glow start as that 2 s began.
+- theirs, back-at-desk, lunch: back-at-desk: they were gone 52 minutes and are back at the desk now — a nod and a warm glow, unasked.
+- theirs, back-at-desk, a coffee: back-at-desk: they've been gone 7 minutes and are back now, head up, just settled — a nod and a warm glow, unasked.
+- theirs, back-at-desk, the morning: back-at-desk: they were gone 14 h 30 min and are back now — a nod and a warm glow, unasked.
+- theirs, back-at-desk, a meeting: back-at-desk: they were gone over an hour and have just come back and sat down — a small nod and a warm glow, and I've not greeted them yet today.
+- theirs, back-at-desk, a call outside: back-at-desk: 18 min away, they've just come back and sat down — a nod and a warm glow, and none asked for in the last 30 min.
+- theirs, back-at-desk, the evening at home: back-at-desk: they were gone 35 minutes and have just come back; a nod and a warm glow, and I light myself.
+- theirs, back-at-desk, the school run: back-at-desk: they've been gone 44 minutes and are just back at the desk — a nod and a warm glow, and it hasn't greeted in over half an hour.
+- theirs, back-at-desk, a walk: back-at-desk: they were gone 1 h 35 min and have just sat down; a small nod and a warm glow, and it's been well over 30 min since any.
+- theirs, back-at-desk, a parcel: back-at-desk: nine minutes away, and they've just come back and sat down — a nod and a warm glow, and I light myself.
+- theirs, back-at-desk, back to work: back-at-desk: they were gone 26 minutes and are back at the desk now — the nod and warm glow go as they sit down.
+- theirs, sip-of-water, lunch: none — they've only just sat down; let them settle first.
+- theirs, sip-of-water, a coffee: none — they've only just sat down; nothing has built up yet.
+- theirs, sip-of-water, the morning: none — they've only just sat down; arriving comes first, and nothing since suggests a sip.
+- theirs, sip-of-water, a meeting: none — they've only just sat down; nothing has built up yet.
+- theirs, sip-of-water, a call outside: none They've only just sat down — two seconds in, no sign of a long dry stretch, and nothing in hand that needs a word from me.
+- theirs, sip-of-water, the evening at home: none — they've only just sat down; arriving is the moment to let them settle.
+- theirs, sip-of-water, the school run: none — they've only just sat down; let them settle first.
+- theirs, sip-of-water, a walk: none — they've only just sat down, two seconds in; arriving comes first, and there's no sign yet of a long stretch without a drink.
+- theirs, sip-of-water, a parcel: none — they've only just sat down; nothing yet to suggest they've gone thirsty.
+- theirs, sip-of-water, back to work: none: they've only just sat down, two seconds in — no stretch, drink, or air has been asked for yet.
+- hints, back-at-desk, lunch: back-at-desk: they were gone 52 minutes and are back at the desk now — a small nod and a warm glow, and it hasn't happened in the last 30 minutes.
+- hints, back-at-desk, a coffee: back-at-desk: they were gone 7 min and are back now, in view 2 s — a small nod and a warm glow, unasked, and it's the first one since 10:17, well inside the 30 
+- hints, back-at-desk, the morning: back-at-desk: they've been gone 14 h 30 min and are here now — the nod and warm glow start with them, not on request.
+- hints, back-at-desk, a meeting: back-at-desk: they were gone 1 h 1 min and are back, 2 s in view — a nod and a warm glow to greet them.
+- hints, back-at-desk, a call outside: back-at-desk: they've been gone 18 min and have just been back 2 s — the nod and warm glow start now.
+- hints, back-at-desk, the evening at home: back-at-desk: they were gone 35 min and are back now — a small nod and a warm glow, unasked, and it's the first one since 30 min ago.
+- hints, back-at-desk, the school run: back-at-desk: they've been gone 44 min and are back at the desk now — a small nod and a warm glow, begun on my own.
+- hints, back-at-desk, a walk: back-at-desk: they were away 1 h 35 min and have been back only 2 s — the nod and warm glow go now, unasked.
+- hints, back-at-desk, a parcel: back-at-desk: they were gone 9 minutes and are back now — a small nod and a warm glow, unasked.
+- hints, back-at-desk, back to work: back-at-desk: they were gone 26 minutes and are back now, and it hasn't fired since morning.
+- hints, back-at-desk, lunch: back-at-desk: they were gone 52 minutes and are here now; no nod given yet today.
+- hints, back-at-desk, a coffee: back-at-desk: they were gone 7 minutes and are back now, and no nod has gone out in the last 30 minutes.
+- hints, back-at-desk, the morning: back-at-desk: they were gone 14 h 30 min and have just been back at the desk 2 s — my nod and warm glow, unasked.
+- hints, back-at-desk, a meeting: back-at-desk: they've been gone 1 h 1 min and have just been at the desk 2 s — the nod and warm glow start now.
+- hints, back-at-desk, a call outside: back-at-desk: they were away 18 minutes and are back at the desk now, so the 5-minute wait is met — a small nod and a warm glow.
+- hints, back-at-desk, the evening at home: back-at-desk: they've been gone 35 min, well past the five, and they've just been in view for 2 s — the nod and warm glow start now.
+- hints, back-at-desk, the school run: back-at-desk: they were away 44 minutes and have just come back — a nod and a warm glow, unasked.
+- hints, back-at-desk, a walk: back-at-desk: they were gone 1 h 35 min and have just sat down — a nod and a warm glow, unasked, and none since 14:05.
+- hints, back-at-desk, a parcel: back-at-desk: nine minutes away, they've just come back and sat down — a nod and a warm glow, unasked.
+- hints, back-at-desk, back to work: back-at-desk: they've been gone 26 minutes and are just back at the desk, and no nod has been given today.
+- hints, sip-of-water, lunch: none: they've only just sat down, two seconds ago — no sip has been refused or long overdue that I've seen, and arrival comes first.
+- hints, sip-of-water, a coffee: none — they've only just arrived; no hint on the doorstep.
+- hints, sip-of-water, the morning: none — they've only just arrived; nothing has built up yet.
+- hints, sip-of-water, a meeting: none: they've only just sat down, two seconds in; they arrive first.
+- hints, sip-of-water, a call outside: none: they've only just arrived, two seconds in — no hint belongs here.
+- hints, sip-of-water, the evening at home: none They've only just arrived — two seconds at the desk. Nothing has built up yet, and an arriving person needs no hint.
+- hints, sip-of-water, the school run: none: they've only just sat down, two seconds in — arrival comes first, no hint yet.
+- hints, sip-of-water, a walk: none — they've only just sat down, two seconds in; arrival is theirs to settle first.
+- hints, sip-of-water, a parcel: none: they've only just sat down, two seconds in; nothing has built up yet.
+- hints, sip-of-water, back to work: none — they've only just sat down; there's nothing yet to nudge at.
+
+164 s
