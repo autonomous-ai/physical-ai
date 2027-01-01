@@ -82,7 +82,7 @@ of the lamp's current state or of an action applied.
 | Qualified head touch (20 ms) | Stop if speaking, or in the middle of an act somebody or a program told it to do (`act/now`: a dance, not its own answer to a hand); Notice (nothing asked) else | No request |
 | Head tap: qualified, let go from 120 ms to 1 s after its first acquisition, and not told apart as a pet | Attend | Wake |
 | Head hand kept 1 s | Stroke | Wake |
-| Head hand kept 3 s, from when it last went a pad's way | Sleep, except while onboarding is under way, and never for a contact that has gone to and fro over the pads, nor for one that has stopped the lamp (`pai-gate`'s stop on `act/request`, for the touch that began then): it has had its answer, its `held_us` reads none from then on, and laid on again it asks sleep | No request |
+| Head hand kept 3 s, from when it last went a pad's way | Sleep, but never for a contact that has gone to and fro over the pads, nor for one that has stopped the lamp (`pai-gate`'s stop on `act/request`, for the touch that began then): it has had its answer, its `held_us` reads none from then on, and laid on again it asks sleep | No request |
 | A hand that goes over the head pads, once or to and fro | A pet on `controls/pet`, never a `controls/touch` gesture; gone to and fro, that contact's `held_us` reads none from then on | The same (the Stroke at 1 s has woken it) |
 | Qualified three-pad base touch | Stop if speaking or in such an act, Attend else | Wake |
 | Stationary qualified base held two seconds | Sleep | Wake |
@@ -97,14 +97,12 @@ of the lamp's current state or of an action applied.
 but sleep, for at that the gate opens the ears alone, and the lamp sleeps on until somebody speaks to it. A hand kept on the head for a second
 or a short press of the button lifts the sleep.
 
-**Easy to wake, and never asleep in onboarding (#3747, the lead, 27 Oct).**
+**Easy to wake (#3747, the lead, 27 Oct).**
 A sleeping lamp listens at any contact of at least the shortest tap (120 ms),
 and wakes at the stroke if the hand stays (until 27 December a tap woke it too). The touch
 alone, at 20 ms, never wakes it, since a lone edge under 120 ms is noise
-(4ace, #711). The 3 s hold still puts the lamp to sleep, but never while
-onboarding is under way, from its first step to its last and between them.
-There the hold already counted as the touch, and giving way tells the person
-to hold the head. The ring's countdown doesn't know about onboarding: it dims under the hand and brightens at the letting go.
+(4ace, #711). The 3 s hold puts the lamp to sleep, **in a new lamp's first
+minutes too:** the old voice declined it while onboarding was under way, and since it went nobody does (asked on #13392, 1 January 2027).
 Only the person mutes, and the privacy switch stays the last word. A pad that drifts high on a level read
 (#1764), or something resting on the head, now wakes a sleeping lamp after a
 second. Before, a drift held 3 s would have put an awake one to sleep.
