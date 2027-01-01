@@ -103,6 +103,12 @@ pub struct Deeds {
     given_us: [Option<u64>; DONE.len()],
 }
 
+/// What of it begins a thought by itself: that somebody yawned, stretched or cheered, and that music begins. Somebody in the room would find it odd if the answer to these came minutes later (the
+/// PM on #13392, 1 January). A sip or a bite is told with the next.
+pub const ANSWERED: [&str; 2] = [A_FEELING, MUSIC];
+const A_FEELING: &str = "a feeling";
+const MUSIC: &str = "music";
+
 /// What the world tells of somebody at the desk by its newest time alone.
 const DONE: [&str; 5] = ["yawned", "stretched", "celebrated", "drank", "ate"];
 
@@ -141,11 +147,11 @@ impl Deeds {
     pub fn done_since(&self, before: &Self) -> Option<&'static str> {
         let first = |(now, was): (&u32, &u32)| *now > 0 && *was == 0;
         if self.at_us[..3] != before.at_us[..3] {
-            Some("a feeling")
-        } else if self.times.iter().zip(&before.times).any(first) {
-            Some("a meal")
+            Some(A_FEELING)
+        } else if self.music && !before.music && !before.had_music {
+            Some(MUSIC)
         } else {
-            (self.music && !before.music && !before.had_music).then_some("music")
+            (self.times.iter().zip(&before.times).any(first)).then_some("a meal")
         }
     }
 

@@ -17,7 +17,7 @@
 |---|---|
 | **notice** | its senses, always, without our Qwen |
 | **look** | "what is new here?", one spot, small: only where it is unlike what it has understood of it, or somebody looks at the lamp for a second |
-| **think** | the whole thought: only for what it always waits for (whoever comes, joins, leaves or is known; a laugh, a hand, a bang, a talk that is over, what somebody is seen to do), what a thought said it waits for, and when that said it looks up again |
+| **think** | the whole thought: only for what it always waits for (whoever comes, joins, leaves or is known; a laugh, a hand, a bang, a talk that is over, a yawn, a stretch or a cheer, music that begins), what a thought said it waits for, and when that said it looks up again |
 
 How it is built stands in [thought.md](thought.md), "It asks its model only to understand something new". Not built yet: a list of what happened that holds what a look found and what changed (`happened`), a spot known again wherever it lies in the picture, and skills' own waits. **What it can't do:** what it was sure of
 and got wrong stays wrong until something makes it look. *What follows is the page of 28 December, for how it came about.*

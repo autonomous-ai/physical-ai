@@ -1180,11 +1180,11 @@ async fn a_laugh_and_whoever_joins_begin_a_thought_by_themselves() {
             100,
             &yawned,
             Fresh::default(),
-            0,
+            1,
         ),
         ("the same yawn", 120, &yawned, Fresh::default(), 0),
         ("a sip", 140, &drinks, Fresh::default(), 0),
-        ("music begins", 160, &music, Fresh::default(), 0),
+        ("music begins", 160, &music, Fresh::default(), 1),
         ("and plays on", 180, &music, Fresh::default(), 0),
         (
             "another sip, and it is silent",
@@ -2427,14 +2427,14 @@ async fn what_was_gathered_keeps_its_own_minute() {
     assert!(light.unwrap().contains(": the light"), "{day}");
 }
 
-/// What somebody at the desk was seen to do begins none, and none of it is missing: two yawns and a stretch before they get up are told with the thought that this
+/// A sip and a bite begin none, and none of it is missing: two sips and a bite before they get up are told with the thought that this
 /// begins, each once. One that a thought was told of as a fact already isn't told again as the next one comes, nor one that is gone for a look and there again.
 #[tokio::test]
-async fn each_yawn_between_two_thoughts_is_told_once() {
+async fn each_sip_between_two_thoughts_is_told_once() {
     let (model, mut stream) = waits("another person; again in 600").await;
     let at = |more: serde_json::Value| {
         desk(
-            json!({"signals": {"desk": {"state": "at_desk", "since_us": 1, "sitting_since_us": 1, "seen_more": more}}}),
+            json!({"signals": {"desk": {"state": "at_desk", "since_us": 1, "sitting_since_us": 1, "last_seen": more}}}),
         )
     };
     const S: u64 = 1_000_000;
@@ -2449,10 +2449,10 @@ async fn each_yawn_between_two_thoughts_is_told_once() {
         told.lines().map(str::to_owned).collect()
     };
     let of = |day: &[String], what: &str| day.iter().filter(|line| line.contains(what)).count();
-    for (at_s, view, fresh, thoughts, yawns, stretches) in [
+    for (at_s, view, fresh, thoughts, sips, bites) in [
         (
             100,
-            at(json!({"yawned_us": 95 * S})),
+            at(json!({"since_us": 1, "drank_us": 95 * S})),
             Fresh::default(),
             0,
             0,
@@ -2460,7 +2460,7 @@ async fn each_yawn_between_two_thoughts_is_told_once() {
         ),
         (
             160,
-            at(json!({"yawned_us": 155 * S})),
+            at(json!({"since_us": 1, "drank_us": 155 * S})),
             Fresh::default(),
             0,
             0,
@@ -2468,7 +2468,7 @@ async fn each_yawn_between_two_thoughts_is_told_once() {
         ),
         (
             200,
-            at(json!({"yawned_us": 155 * S, "stretched_us": 195 * S})),
+            at(json!({"since_us": 1, "drank_us": 155 * S, "ate_us": 195 * S})),
             Fresh::default(),
             0,
             0,
@@ -2478,7 +2478,7 @@ async fn each_yawn_between_two_thoughts_is_told_once() {
         (210, desk(json!({})), Fresh::default(), 0, 0, 0),
         (
             220,
-            at(json!({"yawned_us": 155 * S, "stretched_us": 195 * S})),
+            at(json!({"since_us": 1, "drank_us": 155 * S, "ate_us": 195 * S})),
             Fresh::default(),
             0,
             0,
@@ -2488,7 +2488,7 @@ async fn each_yawn_between_two_thoughts_is_told_once() {
         (240, desk(json!({})), arrives("t-3"), 1, 2, 1),
         (
             260,
-            at(json!({"yawned_us": 255 * S})),
+            at(json!({"since_us": 1, "drank_us": 255 * S})),
             Fresh::default(),
             0,
             2,
@@ -2497,7 +2497,7 @@ async fn each_yawn_between_two_thoughts_is_told_once() {
         // This thought has the third as a fact.
         (
             280,
-            at(json!({"yawned_us": 255 * S})),
+            at(json!({"since_us": 1, "drank_us": 255 * S})),
             arrives("t-4"),
             1,
             2,
@@ -2505,7 +2505,7 @@ async fn each_yawn_between_two_thoughts_is_told_once() {
         ),
         (
             300,
-            at(json!({"yawned_us": 295 * S})),
+            at(json!({"since_us": 1, "drank_us": 295 * S})),
             Fresh::default(),
             0,
             2,
@@ -2521,15 +2521,12 @@ async fn each_yawn_between_two_thoughts_is_told_once() {
         let began = thoughts_in(&mut stream, &model, (at_s, 8), &view, false, fresh).await;
         assert_eq!(began, thoughts, "{at_s}");
         let day = day(&stream);
-        let told = (
-            of(&day, "at the desk yawned"),
-            of(&day, "at the desk stretched"),
-        );
-        assert_eq!(told, (yawns, stretches), "{at_s}: {day:#?}");
+        let told = (of(&day, "at the desk drank"), of(&day, "at the desk ate"));
+        assert_eq!(told, (sips, bites), "{at_s}: {day:#?}");
     }
     // Each says its own minute, as all that was gathered.
     let day = day(&stream);
-    let own = |line: &&String| line.contains(": somebody at the desk yawned");
+    let own = |line: &&String| line.contains(": somebody at the desk drank");
     assert_eq!(day.iter().filter(own).count(), 3, "{day:#?}");
 }
 
@@ -2541,8 +2538,7 @@ async fn what_somebody_did_is_told_in_its_order() {
     let at = |drank_us: u64| {
         desk(
             json!({"signals": {"desk": {"state": "at_desk", "since_us": 1, "sitting_since_us": 1,
-            "last_seen": {"since_us": 1, "drank_us": drank_us},
-            "seen_more": {"yawned_us": 95 * S, "drank_times": 1}}}}),
+            "last_seen": {"since_us": 1, "drank_us": drank_us, "ate_us": 95 * S}}}}),
         )
     };
     let arrives = Fresh {
@@ -2562,7 +2558,7 @@ async fn what_somebody_did_is_told_in_its_order() {
     let day = model.asked().pop().unwrap().words;
     let did = |line: &str| line.split("at the desk ").nth(1).map(str::to_owned);
     let did: Vec<String> = day.lines().filter_map(did).collect();
-    assert_eq!(did, ["yawned", "drank", "drank"], "{day}");
+    assert_eq!(did, ["ate", "drank", "drank"], "{day}");
 }
 
 /// Its own wish to look up again begins one with nobody there too, and what was gathered since neither puts it off nor is missing in it ("a living thing", the product owner on #13331, 31 December).
