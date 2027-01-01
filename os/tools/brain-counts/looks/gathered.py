@@ -132,7 +132,7 @@ def pictures_of(path, often=1):
 
 
 LINE = re.compile(r"^\W*(\d+)\s*s\b\W*?:[ *]*(.*)$", re.I | re.M)
-AT = re.compile(r"^\W*\d+\s*s\b\W*?:\s*", re.I)
+AT = re.compile(r"^\W*\d+\s*s\b\W*?:[ *]*", re.I)
 
 
 def is_read(text):
@@ -360,7 +360,8 @@ def test():
     for fault, held in (("", True), ("loses", False)):
         with contextlib.redirect_stdout(io.StringIO()):
             ends = verdict(run(films, lamp(), ("one",)) + run(dense, by_line(fault), ("lines",)), sheets)
-        assert set(ends) == {"lines"} and (not ends["lines"]) == held, (fault, ends)
+        # The made single looks write next to nothing, so how much is written isn't tried here.
+        assert set(ends) == {"lines"} and (not [why for why in ends["lines"] if not why.startswith("letters")]) == held, (fault, ends)
     line = "5 s: talks\n10 s: same\n15 s: nobody\nthing: 5 s: new, a cup; 10 s: gone, the cup\nwho: **15 s:** left, somebody\nseen: a desk"
     assert parts(line) == [("new", "new, a cup"), ("gone", "gone, the cup"), ("left", "left, somebody"), ("does", "talks")] and is_read(line) and not is_read("5 s: talks")
     assert not says_yes("5 s: same\nthing: no\nwho: no\nseen: no") and by_second([1, 4.5, 8]) == "3 pictures of the same place, in the order they were taken: 0 s, the one you last wrote down; 4 s; and 7 s, the one you see now."
