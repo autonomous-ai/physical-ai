@@ -266,59 +266,64 @@ async fn it_stays_awake_for_a_wake_up_call_nobody_has_answered() {
     }
 }
 
-/// A long night asleep with more than it keeps for one thought: each thing that came is told once, and none is let go. Nothing else begins a thought.
+/// A long night asleep with more than it keeps for one thought: each thing that came is told once, and none is let go. Nothing else begins a thought, also where the answer takes longer
+/// than the next thing to come: then it had thought twice each time, the second time of one thing or two.
 #[tokio::test]
 async fn a_long_night_asleep_loses_nothing() {
-    let (model, mut stream) = stream(vec![Turn::says(&["actions: none\n"]); 60]);
-    stream = stream.only_for_what_it_waits_for();
-    let alone = nobody(json!({}));
-    stream.poll(1_000_000, &alone, Fresh::default());
-    until_said(&mut stream, 1_100_000, &alone).await;
-    let before = model.asked().len();
-    let mut now_us = LONG_US;
-    assert!(stream.sleeps(now_us, &alone, Some("")));
     const CAME: usize = 200;
-    for n in 0..CAME {
-        now_us += MINUTE;
-        for look in 0..3 {
-            let mut view = nobody(json!({}));
-            assert!(
-                stream.sleeps(now_us + look, &view, Some("")),
-                "it sleeps on"
-            );
-            (view.asleep, view.awake) = (true, stream.takes_in_asleep(now_us + look));
-            let mut fresh = Fresh::default();
-            if look == 0 {
-                fresh
-                    .events
-                    .push(format!("the air has turned, number {n};"));
+    // The answer is there after so many looks, three of them for each thing that comes.
+    for slow in [1, 3, 7, 20] {
+        let (model, stream) = stream(vec![Turn::says(&["actions: none\n"]); 60]);
+        let mut stream = stream.only_for_what_it_waits_for();
+        let alone = nobody(json!({}));
+        stream.poll(1_000_000, &alone, Fresh::default());
+        until_said(&mut stream, 1_100_000, &alone).await;
+        let before = model.asked().len();
+        let mut now_us = LONG_US;
+        assert!(stream.sleeps(now_us, &alone, Some("")));
+        for n in 0..CAME {
+            now_us += MINUTE;
+            for look in 0..3 {
+                let mut view = nobody(json!({}));
+                assert!(
+                    stream.sleeps(now_us + look, &view, Some("")),
+                    "it sleeps on"
+                );
+                (view.asleep, view.awake) = (true, stream.takes_in_asleep(now_us + look));
+                let mut fresh = Fresh::default();
+                if look == 0 {
+                    fresh
+                        .events
+                        .push(format!("the air has turned, number {n};"));
+                }
+                stream.poll(now_us + look, &view, fresh);
+                if (3 * n + look as usize).is_multiple_of(slow) {
+                    tokio::time::sleep(Duration::from_millis(3)).await;
+                }
             }
-            stream.poll(now_us + look, &view, fresh);
+        }
+        let asleep = model.asked().len() - before;
+        let there =
+            nobody(json!({"here": {"someone": true, "since_us": now_us}, "people_in_view": 1}));
+        for look in 10..30 {
+            assert!(!stream.sleeps(now_us + look, &there, Some("")));
+            stream.poll(now_us + look, &there, Fresh::default());
             tokio::time::sleep(Duration::from_millis(3)).await;
         }
+        let thoughts: Vec<_> = (model.asked()[before..].iter())
+            .map(|one| json!(one.messages.last()).to_string())
+            .collect();
+        for n in 0..CAME {
+            let told = (thoughts.iter())
+                .filter(|text| text.contains(&format!("number {n};")))
+                .count();
+            assert_eq!(told, 1, "number {n}, {slow}");
+        }
+        assert!(
+            asleep <= CAME / crate::stream::MOST_PER_MOMENT,
+            "{asleep} thoughts asleep, {slow}"
+        );
     }
-    let there = nobody(json!({"here": {"someone": true, "since_us": now_us}, "people_in_view": 1}));
-    for look in 10..30 {
-        assert!(!stream.sleeps(now_us + look, &there, Some("")));
-        stream.poll(now_us + look, &there, Fresh::default());
-        tokio::time::sleep(Duration::from_millis(3)).await;
-    }
-    let thoughts: Vec<_> = model.asked()[before..]
-        .iter()
-        .map(|one| json!(one.messages.last()).to_string())
-        .collect();
-    for n in 0..CAME {
-        let told = thoughts
-            .iter()
-            .filter(|text| text.contains(&format!("number {n};")))
-            .count();
-        assert_eq!(told, 1, "number {n}");
-    }
-    assert!(
-        thoughts.len() <= CAME / crate::stream::MOST_PER_MOMENT + 3,
-        "{} thoughts",
-        thoughts.len()
-    );
 }
 
 /// An hour it had named comes while it sleeps by itself, as it does for whoever was sent to sleep: it thinks once then, and sleeps on (Reviewer 6 on #13392, 1 January).
