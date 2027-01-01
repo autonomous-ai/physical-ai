@@ -677,7 +677,7 @@ look away for as long as it takes.
 to the other side with the deepening, 110 to 249 counts at 32 to 52 counts a
 second at energy levels 3 to 5. A roll stiff from rest pushes over its bound
 at 20 to 120 counts a second and reads as a hand. Worked out with the pose's
-follower, it now goes 90 to 170 counts at 170 to 220 a second on average, in
+follower, it now goes 101 to 169 counts at 172 to 220 a second on average, in
 under a second and a half, as it does when the lamp answers at once. It has
 not been tried on a lamp.
 
