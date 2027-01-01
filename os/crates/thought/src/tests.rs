@@ -14388,6 +14388,7 @@ async fn eyes_shut_by_the_gate_never_offers_the_talk_a_picture() {
         assert!(!asks[0].words.contains("takes that one picture"));
     }
 }
+mod asleep;
 mod found_before;
 mod gap;
 mod hello;
