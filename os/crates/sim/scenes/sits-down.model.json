@@ -1,0 +1,32 @@
+{
+  "model": "lamp-talk",
+  "turns": [
+    {
+      "first": "You are given what was said last in a room, with how long ago and to whom. Is that talk st",
+      "again": true,
+      "first_ms": 300,
+      "every_ms": 5,
+      "say": "yes"
+    },
+    {
+      "first": "Would it be strange not to say this to the one who came, now?",
+      "again": true,
+      "first_ms": 300,
+      "every_ms": 5,
+      "say": "yes"
+    },
+    {
+      "first": "Answer with one word: yes or no",
+      "again": true,
+      "first_ms": 300,
+      "every_ms": 5,
+      "say": "no"
+    },
+    {
+      "again": true,
+      "first_ms": 400,
+      "every_ms": 20,
+      "say": "Hello there! Good morning."
+    }
+  ]
+}
