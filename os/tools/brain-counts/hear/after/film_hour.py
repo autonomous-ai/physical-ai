@@ -23,7 +23,7 @@ for l in op(R+'/bus.jsonl'):
     elif t=='call/verdict' and b.get('settled'): Y[b['line']]=(b['called'].get('open'),b['called'].get('why'),s)
     elif t=='name/heard': N.append((b.get('hearing'),b.get('score') or 0,s))
     elif t=='voice/line' and b.get('by')=='lamp': V[b.get('ask') or s]=(s,b.get('answers'),b.get('source'),len(w(b.get('text'))))
-    elif t=='mind/decision': J.append((s,b.get('cause'),b.get('said')))
+    elif t=='mind/decision': J.append((s,b.get('cause_id') if b.get('cause')=='line' else None,b.get('said')))
 o=st.median(o); f=lambda us:(us/1e3+o-t0)/1e3
 sp=sorted((f(y['a']),f(y['z']) if y.get('z') else f(y['a'])+1,k) for k,y in L.items()); S=[x for x in S if x[0]<D]
 def over(a,b): return [k for c,d,k in sp if c<b+1.2 and d>a-.3]
@@ -35,9 +35,9 @@ for a_,b_,who,txt in S:
 print('##',os.path.basename(R.rstrip('/')),'film',round(D),'s; the film\'s lines',len(S))
 for h in('in','other'):
     for g in('3 words and more','shorter'): print('  ',{'in':'in view','other':'others'}[h],g+':',' · '.join(f'{q} {H[h,g,q]}' for q in('said','a line open','half its words there','words','words there')))
-took=[k for k in L if Y.get(k,(0,))[0]]; ans={x[1] for x in V.values()}
+took=[k for k in L if Y.get(k,(0,))[0]]; ans={x[1] for x in V.values()}|{c for _,c,d in J if d}   # the decision too: voice/line is empty since pai-speak has the voice
 print('lines of the lamp\'s ear',len(L),'with words',sum(bool((y['last'] or '').strip()) for y in L.values()),'| judged at the end',sum(k in Y for k in L),'| taken for itself',len(took),collections.Counter(str(Y[k][1]) for k in took),'| answered aloud',sum(k in ans for k in took))
-print('said by itself, answering no line',sum(1 for x in V.values() if x[1] not in L),'| all it said',len(V),'things,',sum(x[3] for x in V.values()),'words')
+print('decided to speak',sum(bool(d) for _,_,d in J),'| by voice/line: said by itself, answering no line',sum(1 for x in V.values() if x[1] not in L),'| all it said',len(V),'things,',sum(x[3] for x in V.values()),'words')
 m={}; 
 for h,s_,_ in N: m[h]=max(m.get(h,0),s_)
 print('the name\'s ear:',collections.Counter('0.9 and more' if s_>=.9 else '0.6-0.9' if s_>=.6 else 'under 0.6' for s_ in m.values()))
