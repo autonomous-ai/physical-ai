@@ -1,0 +1,23 @@
+Asked of our Qwen, not of the lamp's own judge: a hint, no verdict (the PM, 1 Jan)
+| ends its talk | a real stop or wait | lost of today's | the same, somebody noticed | lost of today's | its own voice | to somebody else |  |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| today | 22 of 40 | 0 | 39 of 40 | 0 | 2 of 32 | 1 of 40 | – |
+| measure | 31 of 40 | 2 | 39 of 40 | 0 | 1 of 32 | 1 of 40 | MISSED |
+| measure, and a low one is no no | 30 of 40 | 1 | 39 of 40 | 0 | 0 of 32 | 1 of 40 | MISSED |
+| ears | 30 of 40 | 2 | 39 of 40 | 0 | 3 of 32 | 1 of 40 | MISSED |
+| both | 23 of 40 | 5 | 39 of 40 | 0 | 0 of 32 | 1 of 40 | MISSED |
+| one question | 38 of 40 | 0 | 39 of 40 | 0 | 4 of 32 | 1 of 40 | MISSED |
+
+lost, measure: Once there was a girl that's enough for tonight. (50, 75) · Step talking, please. word the king said (32, 2)
+
+lost, measure, and a low one is no no: Once there was a girl that's enough for tonight. (50, 75)
+
+lost, ears: Once there was a girl that's enough for tonight. (50, 75) · Vikings used the sun to one moment, please. (82, 83)
+
+lost, both: Shut up. (55, 96) · Jupiter has more than okay stop, stop. (45, 51) · Once there was a girl that's enough for tonight. (50, 75) · Quiet, lamp, I can't think. with a broom (57, 49) · Step talking, please. word the king said (32, 2)
+
+what they wanted: 0.45 s in the middle, nine in ten 1.00 s, the longest 3.6 s.
+
+whose voice: 0.42 s in the middle, nine in ten 1.14 s, the longest 7.5 s.
+
+Used: 583 calls, 169704 tokens in, 3205 out.
