@@ -749,6 +749,25 @@ mod tests {
         assert_eq!(STEP.matches("STEPS").count(), 1);
     }
 
+    /// The thinking has the list from the world: a page that reaches an account isn't there to pick by that one either, and is the talk's. Joined without it, each
+    /// such page would have counted as one that needs nobody's word (Sounds on #13392, 1 January).
+    #[test]
+    fn a_page_that_reaches_an_account_is_not_picked_by_the_worlds_list_either() {
+        let listed: Vec<pai_msgs::SkillListed> = serde_json::from_value(json!([
+            {"skill": "morning-mail", "does": "The mail.", "when": "Once a morning.", "turned": "on", "page": true, "account": true},
+            {"skill": "act-it-out", "does": "Acts it out.", "when": "They tell a story.", "turned": "on", "page": true},
+        ]))
+        .unwrap();
+        let can = serde_json::to_value(pai_msgs::WorldCan::of(&listed)).unwrap();
+        let can: pai_msgs::WorldCan = serde_json::from_value(can).unwrap();
+        let by_world = can.listed(&pai_msgs::SkillNow::of(&listed));
+        let names: Vec<String> = skills(&json!({"skills": by_world}))
+            .into_iter()
+            .map(|skill| skill.name)
+            .collect();
+        assert_eq!(names, ["act-it-out"]);
+    }
+
     /// Those that are off, for good or until tomorrow, and those that say no moment aren't there to pick.
     #[test]
     fn only_a_skill_that_is_on_may_be_picked() {
