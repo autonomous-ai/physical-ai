@@ -167,7 +167,12 @@ impl ToldOut {
             });
             let week = pages.week(now_unix_ms).and_then(|days| {
                 let forgot = forgot.clone();
-                let now = MemoryWeek { days, forgot };
+                let earlier = pages.before(&days, now_unix_ms)?;
+                let now = MemoryWeek {
+                    days,
+                    earlier,
+                    forgot,
+                };
                 let (name, declared) = (MemoryWeek::TOPIC, MemoryWeek::declaration());
                 say(&self.bus, name, &declared, &mut self.week, now, at)
             });
@@ -395,6 +400,7 @@ pub fn now(
             },
         });
     }
+    let days = pages.week(now_unix_ms)?;
     Ok(MemoryTold {
         person,
         today: MemoryToday {
@@ -402,7 +408,8 @@ pub fn now(
             ..today(pages, store, now_unix_ms)?
         },
         week: MemoryWeek {
-            days: pages.week(now_unix_ms)?,
+            earlier: pages.before(&days, now_unix_ms)?,
+            days,
             forgot,
         },
     })

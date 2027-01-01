@@ -1,0 +1,33 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {
+      "first": "Is that talk still going on?",
+      "when": "do that then",
+      "again": true,
+      "first_ms": 300,
+      "every_ms": 10,
+      "say": "no"
+    },
+    {
+      "first": "Is that talk still going on?",
+      "again": true,
+      "first_ms": 300,
+      "every_ms": 10,
+      "say": "yes"
+    },
+    {
+      "when": "how is the air",
+      "again": true,
+      "first_ms": 300,
+      "every_ms": 10,
+      "say": "[told stuffy-air] It's rather dusty in here just now."
+    },
+    {
+      "again": true,
+      "first_ms": 300,
+      "every_ms": 10,
+      "say": "It's got rather dusty in here."
+    }
+  ]
+}

@@ -107,6 +107,9 @@ pub enum Input {
     Held {
         stamp: ClockStamp,
         value: Vec<HandHeld>,
+        /// The contact among them that strokes the head (`signals.pat`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        strokes: Option<u64>,
     },
     /// The voice's mute and why (`gate/muted`, #711): while it says the lamp
     /// was put to sleep, it sleeps, and it wakes when the voice opens again.
@@ -893,8 +896,8 @@ impl Engine {
         }
     }
 
-    /// The character's energy level (`character/energy`, read under
-    /// the energy level, #6893): above 1 a pause nod may come sooner
+    /// The character's energy level (#6893, `world/state`'s
+    /// part `me`): above 1 a pause nod may come sooner
     /// after the last (`pai_body::energy::pause_cooldown_us`, never under
     /// 3 s); 1, the catalogue's own.
     pub fn set_energy(&mut self, level: u8) {
@@ -1161,9 +1164,13 @@ impl Engine {
                     life.head_hand(stamp.at_us, &value);
                 }
             }
-            Input::Held { stamp, value } => {
+            Input::Held {
+                stamp,
+                value,
+                strokes,
+            } => {
                 if let Some(life) = &mut self.life {
-                    life.held(stamp.at_us, &value);
+                    life.held(stamp.at_us, &value, strokes);
                 }
             }
             Input::VoiceMute { stamp, value } => {

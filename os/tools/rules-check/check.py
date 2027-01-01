@@ -51,7 +51,7 @@ OWNER = re.compile(r"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:unsafe\s+)?(?:impl(?:<.*?>)
 STRING = re.compile(r'''//[^\n]*|/\*.*?\*/|b?'(?:\\[^\n']+|\\'|[^'\\\n])'|'''
                     r'''(?<!\w)b?r(?P<hash>\#*)"(?P<raw>.*?)"(?P=hash)|"(?P<text>(?:[^"\\]|\\.)*)"''', re.S)
 SAYS = re.compile(r"\b(?:never|always|at most|no more than|do not|don't)\b", re.I)
-TALKS_TO_A_MODEL = {"thought", "mind", "learn", "memory", "skills"}
+TALKS_TO_A_MODEL = {"thought", "mind", "world-text", "learn", "memory", "skills"}
 PROMPT_FILE = re.compile(r"^os/(?:deploy/(?:robots/[^/]+/thought|character)/.*|crates/[^/]+/src/.*prompt[^/]*)\.(?:md|txt)$")
 
 

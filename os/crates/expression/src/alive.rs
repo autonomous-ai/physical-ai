@@ -1302,8 +1302,13 @@ impl Life {
     }
 
     /// The hands on the lamp now (`world/state`): the hand leaned into is
-    /// there while its contact is among them.
-    pub(crate) fn held(&mut self, stamp_us: u64, held: &[HandHeld]) {
+    /// there while its contact is among them. One that strokes is leaned into from when that is known, however short it has been
+    /// there: with a short stroke the head follows the hand as it leaves. The look up of its touch goes on.
+    pub(crate) fn held(&mut self, stamp_us: u64, held: &[HandHeld], strokes: Option<u64>) {
+        if strokes.is_some() && strokes != self.leaned && !self.asleep() {
+            self.supersede_routine();
+            self.leaned = strokes;
+        }
         let there = held.iter().any(|hand| {
             hand.source == TouchSource::Head
                 && hand.contact_id.is_some()
@@ -2269,17 +2274,52 @@ mod routine_tests {
         life.head_touch(now, &stroke);
         let leans = |life: &Life| life.hand == Some(stroke.contact_id);
         assert!(leans(&life));
-        life.held(now + 1_000, &[]);
+        life.held(now + 1_000, &[], None);
         assert!(!leans(&life));
-        life.held(now + 26_000, &there);
+        life.held(now + 26_000, &there, Some(stroke.contact_id));
         assert!(leans(&life));
-        life.held(now + 2 * SECOND, &[]);
+        life.held(now + 2 * SECOND, &[], None);
         life.head_touch(
             now + 3 * SECOND,
             &head(TouchGesture::Touch, now + 3 * SECOND),
         );
-        life.held(now + 3 * SECOND, &there);
+        life.held(now + 3 * SECOND, &there, None);
         assert!(!leans(&life), "another hand, not yet a second there");
+    }
+
+    /// A stroke of half a second is leaned into as soon as it's known for one, and let go of with the hand; its touch's look up goes on.
+    /// Asleep nobody leans.
+    #[test]
+    fn a_short_stroke_is_leaned_into() {
+        let mut life = life();
+        let now = START + SECOND;
+        let touch = head(TouchGesture::Touch, now);
+        let there = [HandHeld {
+            source: TouchSource::Head,
+            name: "head".into(),
+            contact_id: Some(touch.contact_id),
+            began_us: Some(touch.began_us),
+        }];
+        life.head_touch(now, &touch);
+        life.held(now + 100_000, &there, None);
+        assert_eq!(life.hand, None, "it only lies there");
+        life.held(now + 500_000, &there, Some(touch.contact_id));
+        assert_eq!(life.hand, Some(touch.contact_id));
+        life.step(now + 520_000, &resting());
+        let step = life.step(now + 540_000, &resting());
+        assert!(
+            step.names.contains(&"leaning into a hand"),
+            "{:?}",
+            step.names
+        );
+        assert!(life.looking_until_us.is_some());
+        life.held(now + 700_000, &[], None);
+        assert_eq!(life.hand, None);
+
+        let mut asleep = routine();
+        assert!(asleep.asleep());
+        asleep.held(now, &there, Some(touch.contact_id));
+        assert_eq!(asleep.hand, None);
     }
 
     #[test]
