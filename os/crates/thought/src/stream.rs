@@ -6537,6 +6537,8 @@ impl Stream {
                 .push_str(&format!("It is {}.\n", view.time));
         }
         text.append(&self.facts(view, now_us, &view.asked));
+        text.now_from(WORLD)
+            .push_str(&crate::fits::parts_told(&view.world, &view.now.unwell));
         text.now_from(OWN_LIST);
         text.push_str(&self.just_now(now_us, self.fits_asked_us));
         self.fits_asked_us = Some(now_us);
