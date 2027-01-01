@@ -9,7 +9,7 @@ putting the room together on its own. pai-world decides nothing and moves nothin
  the voice     voice/state, voice/line, speaker/played ──────────────┤              │                    on a change, and once a second
  the gate      gate/muted, gate/senses ──────────────────────────────┼─► pai-world ─┼─► world/events     each change, once
  the acts      act/progress, act/turns, body/…, light/… ─────────────┤              ├─► world/part/<name> what it knows in parts
- the rest      ears/…, air/state, controls/…, schedule/…, tasks/… ───┘              └─► world/doing      for pai-mind and pai-thought alone
+ the rest      ears/…, air/state, controls/…, schedule/…, tasks/… ───┘              └─► world/doing      for the recordings alone
 ```
 
 Every topic it reads, and every program that reads it, stands in [its short page](programs/pai-world.md), made from the code.
@@ -143,7 +143,7 @@ For Brain v3 (`docs/brain-v3-contract.md`), `world/state` adds these fields afte
 
 **What a person is doing** (contract 0.5, the vision owner's rule on #10529). pai-world is the one new reader of `humans/doing_now`, named with its reason in the guard `crates/msgs/tests/doing_now_stays_home.rs`. It reads `consent/state` too, taken from `pai-setup-settings.service` alone (`ConsentState::WRITERS`).
 - **Nothing of it is in `world/state` or `world/events`.** A reading is taken only while the owner's seen-activity yes holds (said yes within 3 s), and lasts 15 s at most. When the yes lapses (a no, or no word for 3 s) the reading is dropped at once, and a yes said again does not bring it back.
-- **The kind goes on `world/doing`** (`pai_msgs::WorldDoing`), kept, for `pai-mind` and `pai-thought` alone, which hold their words by it and tell no model: `{track, kind, sure, since_s}`. `track` is the nearest face's, `kind` the eyes' kind as a code, `sure` 0 to 1, and `since_s` how long that kind has held. It is said at once on a change and each second while it holds, and cleared at once (`kind` `none`, no track) when the reading runs out or the yes lapses. It stays on the lamp (`STAYS_ON_THE_LAMP`), and no skill reads it (pai-skills' `NEVER_READ`).
+- **The kind goes on `world/doing`** (`pai_msgs::WorldDoing`), kept, for the recordings alone: until 2 January 2027 `pai-mind` and `pai-thought` held their words by it, and it took somebody silent with a headset on for a caller in 28 of 100 readings (#13392). `{track, kind, sure, since_s}`. `track` is the nearest face's, `kind` the eyes' kind as a code, `sure` 0 to 1, and `since_s` how long that kind has held. It is said at once on a change and each second while it holds, and cleared at once (`kind` `none`, no track) when the reading runs out or the yes lapses. It stays on the lamp (`STAYS_ON_THE_LAMP`), and no skill reads it (pai-skills' `NEVER_READ`).
 
 **What the programs that act need: `signals`** (`pai_msgs::WorldSignals`, contract 0.149; `signals.rs`), so that they read `world/state` and no sense of their own. pai-world passes each on as it was said and works nothing out. What its writer would no longer say is left out, by the time the writer's own contract gives.
 
