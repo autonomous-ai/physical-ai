@@ -85,6 +85,8 @@ pub struct New {
     pub who: Turned,
     /// They look at it still, in the same turn, as it looks at them once more: whoever does waits for something ([`Faces::looks_on`]).
     pub waits: bool,
+    /// Somebody has talked since that turn: whoever rests their eyes on it while another talks listens, and waits for nothing (the PM on #13392, 1 January).
+    pub amid_talk: bool,
     /// When the picture was taken.
     pub at_us: u64,
 }
@@ -150,6 +152,8 @@ pub struct Faces {
     /// Who looked at it by the last answer to their turn, until they have turned away or were told of as waiting; and what is to be told of that.
     looking: Turned,
     waits: Option<New>,
+    /// Whether somebody has talked since the first of them turned to it.
+    talked: bool,
     /// Whether somebody near may be turned to it: not where all who are near are seen turned away. Whom the eyes can't tell of may.
     may_be_turned: bool,
     /// Nobody was here as it last looked: whoever comes now begins a thought, and that one sees how they look.
@@ -175,6 +179,7 @@ impl Faces {
             who_turned: Turned::new(),
             looking: Turned::new(),
             waits: None,
+            talked: false,
             may_be_turned: false,
             was_empty: false,
             answered: None,
@@ -196,11 +201,13 @@ impl Faces {
         }
         if turned {
             (self.turned_us, self.turn_asked) = (Some(now_us), false);
+            self.talked &= !self.looking.is_empty();
             // Only who has just turned: whoever looks at it already is faced too, and a newcomer's look is none of theirs (Reviewer 4 on #13392, 1 January).
             self.who_turned = turned_to_it(&view.world);
             let looking = &self.looking;
             (self.who_turned).retain(|(visit, _)| !looking.iter().any(|(of, _)| of == visit));
         }
+        self.talked |= view.world["someone_talking"] == true;
         // Whom the eyes can't tell of for a moment hasn't turned away.
         if people().all(|one| one["turned"] == "away") {
             self.turned_us = None;
@@ -323,6 +330,7 @@ impl Faces {
             only_looks: true,
             who: std::mem::take(&mut self.looking),
             waits: true,
+            amid_talk: self.talked,
             at_us,
         });
     }
@@ -368,6 +376,7 @@ impl Faces {
             only_looks,
             who: self.who_turned.clone(),
             waits: false,
+            amid_talk: false,
             at_us,
         })
     }
