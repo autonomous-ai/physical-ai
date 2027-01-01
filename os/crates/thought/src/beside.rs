@@ -90,8 +90,9 @@ struct Hour {
     again: u64,
     faceless: u64,
     small: u64,
-    /// Of what the room's memory saw at places it knew: how many could be asked with the spot alone, how many not as somebody else may be in the picture from before, and how many for want of one.
-    alone: [u64; 3],
+    /// Of the new ones of the room's memory and of those that are back, each by itself: how many could be asked with the spot alone, how many not as somebody else may be in the picture from
+    /// before, and how many for want of one. Where nothing was ever known is in neither.
+    alone: [[u64; 3]; 2],
     room: Looks,
     people: Looks,
 }
@@ -302,9 +303,6 @@ impl Beside {
             if let Some((_, word)) = words.into_iter().find(|(many, _)| *many > 0) {
                 self.people.said.push_back((said.at_us, word));
             }
-            if let Some(alone) = said.alone {
-                hour.alone[alone as usize] += 1;
-            }
             let Some(kind) = said.kind else {
                 continue;
             };
@@ -312,6 +310,10 @@ impl Beside {
                 Kind::New => hour.new += 1,
                 Kind::Back => hour.back += 1,
                 Kind::Bare => hour.bare += 1,
+            }
+            let row = [Kind::New, Kind::Back].iter().position(|of| *of == kind);
+            if let (Some(row), Some(alone)) = (row, said.alone) {
+                hour.alone[row][alone as usize] += 1;
             }
             self.room.said.push_back((said.at_us, word(kind)));
         }
@@ -334,16 +336,21 @@ impl Hour {
             });
             kinds.collect::<Vec<_>>().join(", ")
         };
+        let alone = |[asked, somebody, none]: [u64; 3]| {
+            let all = asked + somebody + none;
+            format!(
+                "{asked} of {all} could be asked ({somebody} not for somebody in the picture from before, {none} for want of one)"
+            )
+        };
         format!(
             "beside the looks, an hour, each with how many of today's looks it had something for as well, + soon after, by what they found. The room's memory would have asked {} times and told {} \
-             back and {} bare without asking; {} could be asked with that spot alone, {} not for somebody in the picture from before and {} for want of one: {}. The people's saw {} for the first time, {} times somebody in a way that was new and {} times in another they had sat in before, and {} times somebody without a face or a visit, and {} pictures were too small for it: {}. {} pictures, {} \
+             back and {} bare without asking; at places it knew, with that spot alone: of the new ones {}, of those that are back {}: {}. The people's saw {} for the first time, {} times somebody in a way that was new and {} times in another they had sat in before, and {} times somebody without a face or a visit, and {} pictures were too small for it: {}. {} pictures, {} \
              times too busy for one, {} views, {} ms each, {} at the most",
             self.new,
             self.back,
             self.bare,
-            self.alone[0],
-            self.alone[1],
-            self.alone[2],
+            alone(self.alone[0]),
+            alone(self.alone[1]),
             looks(&self.room),
             self.first,
             self.sits,
@@ -484,7 +491,10 @@ impl Kept {
     /// Whether the question of this spot alone can be put together. No picture of one person goes to the model beside one of somebody else: the room is remembered for hours, and whoever was in it
     /// then may have left. So one from before counts only if all who are in it are in the newest one too, by their visits; with somebody in it of whom the world has no visit it doesn't.
     fn asks(&self, picture: &Picture, spot: &Spot) -> Option<Alone> {
-        spot.place?;
+        // What is bare is told, and nobody is asked.
+        if spot.place.is_none() || spot.kind == Kind::Bare {
+            return None;
+        }
         let is_here = |who: &Option<String>| {
             who.is_some() && picture.people.iter().any(|them| them.who == *who)
         };
@@ -728,6 +738,9 @@ mod tests {
             sum.contains("new 1 + 0 of 1, gone 0 + 0 of 0, moved or changed 0 + 0 of 1"),
             "{told:?}"
         );
+        // The cup came where it had seen the desk before, and went: each could be asked with that spot alone, and is counted by itself.
+        let alone = "of the new ones 1 of 1 could be asked (0 not for somebody in the picture from before, 0 for want of one), of those that are back 1 of 1 could be asked";
+        assert!(sum.contains(alone), "{sum}");
         assert_eq!(beside.hour.pictures, 0);
         beside.let_go();
         assert!(
