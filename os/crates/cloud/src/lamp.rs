@@ -1021,7 +1021,7 @@ impl Lamp for Real {
         let opened = pages.open(data, seen, |id| {
             crate::onboarding_page::name_in(catalogue.as_ref()?, id)
         })?;
-        pages.listen(self.bus.as_ref());
+        pages.listen();
         Ok(opened)
     }
 
