@@ -220,16 +220,17 @@ What the viewers said on 27 December was of the older drawings, so it isn't here
 | `acknowledge` | got it | looks up at you at once, gives one crisp dip of the head, and stays on you, head tilted | 3.3–3.5 s |
 | `greeting` | hello | smiles at you, bows its head once, bright and brisk, smiles again with a small nod and stays with you | 6.5–7.1 s |
 | `curious` | where is it? | looks about for something: low on one side, up, low on the other, up tall, and down once more | 8.6–9.2 s |
+| `music_hiphop` | dances to hip-hop | nods to one side, to the other, then one heavy nod straight at you that stops dead, three times over, the last cut short; violet, magenta and orange strike with the nods | 12.6–12.9 s |
 
-`droop`, `sway`, `recoil` and `hide` go no slower than 0.72, 0.73, 0.7 and 0.58 of their normal speed, so that one move is at most 13 s: the body is held for 20, and a folded lamp takes up to 6 of them to stand up.
+`droop`, `sway`, `recoil` and `hide` go no slower than 0.72, 0.73, 0.7 and 0.58 of their normal speed, and `music_hiphop` no slower than normal, so that one move is at most 13 s: the body is held for 20, and a folded lamp takes up to 6 of them to stand up.
 
 ## The designer's 28 are never redrawn
 
 An animation designer made these recordings. `os/acts/acts/NAME.py` plays `os/acts/recordings/NAME.json` with `robot.play("NAME")`. Don't change them, don't make a second one of the same meaning, and don't take a recording apart. Whoever finds that one isn't understood says so on the issue, and it goes to the designer.
 
-`confused` `excited` `fear` `goodbye` `happy_wiggle` `headshake` `laugh` `music_chill` `music_classical` `music_groove` `music_hiphop` `music_hype` `music_jazz` `music_rock` `music_waltz` `nod` `playful` `sad` `scanning` `shock` `shy` `sleepy` `stretching`
+`confused` `excited` `fear` `goodbye` `happy_wiggle` `headshake` `laugh` `music_chill` `music_classical` `music_groove` `music_hype` `music_jazz` `music_rock` `music_waltz` `nod` `playful` `sad` `scanning` `shock` `shy` `sleepy` `stretching`
 
-No act plays the recordings `acknowledge`, `curious`, `greeting`, `idle` and `listening` now: [those five acts are drawn by hand](#drawn-again-since), `idle` having been `sway`'s. `dance_long` is no recording: it is one dance in three parts of its own, for when somebody asks for a long dance.
+No act plays the recordings `acknowledge`, `curious`, `greeting`, `idle`, `listening` and `music_hiphop` now: [those six acts are drawn by hand](#drawn-again-since), `idle` having been `sway`'s. `dance_long` is no recording: it is one dance in three parts of its own, for when somebody asks for a long dance.
 
 Five acts use sound alone. `whisper` and `drowsy` are ways to speak, `hm`, `waking` and `falling_asleep` are sounds.
 

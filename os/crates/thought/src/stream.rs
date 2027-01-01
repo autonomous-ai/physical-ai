@@ -9542,6 +9542,18 @@ mod stream_state {
     }
 
     #[test]
+    fn a_step_its_agent_reached_is_its_agent_saying_how_it_goes() {
+        let step = pai_msgs::TaskWork::step(1);
+        let v = view(json!({"skill":null,"untold":step}));
+        let owed = Owed::of_the_agent(&v).next().unwrap();
+        assert_eq!(
+            owed.from,
+            OwedFrom::AgentSaid(pai_msgs::WorkStatus::Started)
+        );
+        assert!(owed.told(5_000_000).contains("has said how it goes"));
+    }
+
+    #[test]
     fn the_first_report_of_a_skill_can_be_a_failure() {
         for (status, untold, fact) in [
             ("failed", Some(0), "never began"),

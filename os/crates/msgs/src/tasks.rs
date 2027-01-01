@@ -408,7 +408,7 @@ pub struct TaskWork {
     /// way [`Self::NOT_STOPPED`], even once its stop failure was heard.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
-    /// The number of that word (or [`Self::NEVER_BEGAN`]) while whoever asked
+    /// The number of that word (or [`Self::NEVER_BEGAN`], or a step's, [`Self::step`]) while whoever asked
     /// for the work aloud has not been told it: whoever tells it gives the
     /// number back (`tasks/work_told`). Absent once it was told, when there is
     /// nothing to tell, or the chosen delivery is silent.
@@ -436,6 +436,18 @@ pub struct TaskWork {
 impl TaskWork {
     /// The number of the word that it never reached its agent.
     pub const NEVER_BEGAN: u64 = 0;
+    /// The number of the word that work still `started` reached step `k` (from 1) of its agent's
+    /// plan: how it goes, never what came of it, which has its own number as it ends. Counted down
+    /// from `u64::MAX`, which no observation's number comes near.
+    pub fn step(k: u32) -> u64 {
+        u64::MAX - u64::from(k)
+    }
+
+    /// The step `word` tells of ([`Self::step`]), if it is a step's.
+    pub fn step_of(word: u64) -> Option<u32> {
+        u32::try_from(u64::MAX - word).ok().filter(|k| *k > 0)
+    }
+
     /// The `why` of work that goes on though a person asked for its stop: it
     /// couldn't be stopped (contract 0.333).
     pub const NOT_STOPPED: &str = "not_stopped";
@@ -946,6 +958,16 @@ pub fn tasks_topics() -> Vec<(&'static str, Declaration)> {
 mod request_tests {
     use super::*;
     use serde_json::{Value, json};
+
+    #[test]
+    fn a_steps_word_is_known_by_its_number_and_no_other_is() {
+        for k in [1, 2, u32::MAX] {
+            assert_eq!(TaskWork::step_of(TaskWork::step(k)), Some(k));
+        }
+        for word in [TaskWork::NEVER_BEGAN, 1, 42, u64::MAX] {
+            assert_eq!(TaskWork::step_of(word), None, "{word}");
+        }
+    }
 
     #[test]
     fn a_listener_is_only_for_an_autonomous_spoken_result() {

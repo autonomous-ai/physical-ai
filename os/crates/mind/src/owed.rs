@@ -694,6 +694,9 @@ const WAITS_THERE: &str = "waits for you at your computer, and can only be answe
 /// Of work whose agent ended its turn with a question.
 const STOPPED_TO_ASK: &str = "has stopped with a question and waits for your answer";
 const DONE: &str = "is done";
+/// Of work still at it, not ended: what comes of it is told when it ends.
+const UNDER_WAY: &str =
+    "is still under way and not done yet; what comes of it is told when it ends";
 
 /// Who does it: a skill or other work.
 fn by(skill: bool) -> &'static str {
@@ -713,6 +716,8 @@ fn work_item(work: &TaskWork, theirs: bool) -> Value {
         (WorkStatus::Failed, _) => "failed",
         (WorkStatus::Unsure, _) => crate::work::UNSURE,
         (WorkStatus::Stopped, _) => crate::work::STOPPED,
+        // Work still at it is never told as done: a step it reached ([`TaskWork::step`]) is how it goes.
+        (WorkStatus::Started, _) => UNDER_WAY,
         _ => DONE,
     };
     let words = |words: &Option<String>| words.clone().filter(|_| theirs);
@@ -2779,6 +2784,17 @@ impl Mind {
                     || (work.for_person.is_some() && work.waits_with().is_none())
                     || private;
                 let mut item = work_item(work, theirs);
+                // A step its agent reached is told as that step, its agent's words as a note's are
+                // (contract 0.514), to whoever it is theirs to hear: without its words there is
+                // nothing to say of how it goes, and nothing is owed.
+                if TaskWork::step_of(*word).is_some() {
+                    let step =
+                        theirs.then(|| crate::work::step_of(&*self.actors, &now.store_id, work));
+                    let Some(step) = step.flatten() else {
+                        continue;
+                    };
+                    item["text"] = json!(step);
+                }
                 // What an agent asks is told to the letter, by the question's own number.
                 if theirs
                     && work.waits_with().is_some()
@@ -2833,8 +2849,11 @@ impl Mind {
         };
         // What they have had is told its keeper, whatever stands before it.
         self.settle_told(Some(&world));
+        // A step that wasn't owed (nothing to read of it) holds no other work's news back.
+        let untold = (untold.into_iter())
+            .filter(|(begins, _, word)| TaskWork::step_of(*word).is_none() || self.owes(begins));
         let (had, untold): (Vec<_>, Vec<_>) =
-            (untold.into_iter()).partition(|(begins, ..)| self.had_whole(begins));
+            untold.partition(|(begins, ..)| self.had_whole(begins));
         for (begins, work, word) in had {
             receipt(&begins, work, word);
         }
@@ -7114,6 +7133,40 @@ mod tests {
         );
     }
 
+    /// A step its agent reached is told to whoever asked as that step and as still under way; with
+    /// no step to read there is nothing to tell, nothing is owed, and other work is told as before.
+    #[tokio::test]
+    async fn a_step_reached_is_told_as_the_step_and_none_without_one() {
+        for read in [true, false] {
+            let (room, mind, model) = lamp(vec![Turn::says(&["Three hotels checked so far."])]);
+            ana_there(&room);
+            let mut now = works(Some(TaskWork::step(1)));
+            (now.tasks[0].status, now.tasks[0].note) = (WorkStatus::Started, None);
+            now.check().unwrap();
+            let step = json!({"store_id": now.store_id, "id": 12,
+                "about": "on step 2 of 3: compare hotels", "read_unix_ms": 1});
+            *room.whole.lock().unwrap() = read.then_some(step);
+            if !read {
+                // Nor does a step with nothing to read hold other work's end back.
+                let mut done = works(Some(3)).tasks.remove(0);
+                done.id = 13;
+                now.tasks.push(done);
+                now.check().unwrap();
+            }
+            mind.work(&now);
+            let asked = room.asked.lock().unwrap().clone();
+            assert_eq!(asked.len(), 1);
+            if !read {
+                assert!(asked[0].id.contains("-13-3-"), "{}", asked[0].id);
+                continue;
+            }
+            assert!(worded(&mind, &asked[0]).await.said);
+            let told = model.asked()[0].messages.last().unwrap().to_string();
+            assert!(told.contains("on step 2 of 3: compare hotels"), "{told}");
+            assert!(told.contains(UNDER_WAY) && !told.contains(DONE), "{told}");
+        }
+    }
+
     fn long_job(room: &Room) -> TasksProgress {
         ana_there(room);
         let mut news = works(Some(3));
@@ -7926,6 +7979,14 @@ mod tests {
         let item = work_item(&goes_on, false);
         assert_eq!(item["stands"], crate::work::NOT_STOPPED);
         assert!(item["why"].is_null(), "a code is no word for them");
+        // A step it reached is how it goes, never "done".
+        let under_way = TaskWork {
+            status: WorkStatus::Started,
+            note: None,
+            untold: Some(TaskWork::step(1)),
+            ..of(None)
+        };
+        assert_eq!(work_item(&under_way, true)["stands"], UNDER_WAY);
     }
 
     /// While somebody is in need, news of work waits, and a reminder they asked for is told.

@@ -243,10 +243,17 @@ They start with `--bus-root`.
   person's page (a room's line: who was seen saying it, every person's when
   nobody was) dated that day or later (or with no date), that shares one of the record's
   distinctive words (`search::content_words`, without the observation
-  writer's openers). Every other line stays, routines among them unless one
+  writer's openers). A heard line's words are those past the lamp's call
+  (`search::past_call`, the hearing's rule: "Hey Lamp, my coat is blue." is
+  "my coat is blue."), since every heard line begins with it: its "hey" and
+  "lamp" took every line with either word ("Likes the desk lamp dim") on that
+  day's page and every later one. "lamp" past the call is a word as any other.
+  Every other line stays, routines among them unless one
   carries it. A record with no distinctive word ("Stop.") can't be told by
   its words: its day's page goes, and its person's notes of that day, as
-  #8031 rules for kept things. The pages are
+  #8031 rules for kept things. An exchange that was only the call ("Hey
+  Lamp." / "Hi!") carries nothing a page could hold: it takes no line, never
+  its day's page. The pages are
   written only from `memory/note`, `memory/routines` and `pai-learn`, never
   rebuilt from the store, so nothing else is lost. Without the records (the
   legacy store) every day's and person's page goes.
