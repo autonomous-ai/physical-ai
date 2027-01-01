@@ -34,9 +34,8 @@ pai-body	robot/pause	kept	it may, must or must stop, or answers at once: named, 
 pai-body	voice/care	kept	it may, must or must stop, or answers at once: named, and not hurried (Peter-actor)
 pai-body	voice/state	kept	it answers at once, and has to while `pai-world` begins anew (Peter-actor)
 pai-cloud	act/now	open	a fact, out of `signals.now`: held beside it (Builder 3)
-pai-cloud	act/progress	open	a fact for the app's "try it" page, out of `happened`; `answer_times`, which measures the way itself, stays (Welcome)
+pai-cloud	act/progress	kept	the times of its answers alone: it measures the way itself (Welcome)
 pai-cloud	air/state	open	a fact the app shows; `world/state` says less than it needs (Welcome)
-pai-cloud	call/verdict	open	a fact: to be taken from `world/state`
 pai-cloud	gate/muted	kept	the app mutes and unmutes and looks right after, and the slide in the same answer is the gate's too (Welcome)
 pai-cloud	gate/senses	kept	a permission: it comes from whoever has the say, and runs out by itself
 pai-cloud	hearing/line	kept	it measures how long an answer took, by the stamps of the sources: through the world it would measure the world (Welcome)

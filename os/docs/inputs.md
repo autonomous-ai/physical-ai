@@ -8,8 +8,8 @@ A new one that is taken twice turns the check red (`inputs.py --check`), and so 
 
 | Program | Topics it reads | Reads the world | Taken twice, to be mended | Only as the way back | Taken twice on purpose |
 |---|---|---|---|---|---|
-| `pai-cloud` | 24 | yes | 6 | 0 | 10 |
 | `pai-skills` | 37 | yes | 5 | 3 | 14 |
+| `pai-cloud` | 23 | yes | 4 | 0 | 11 |
 | `pai-act` | 33 | yes | 3 | 0 | 17 |
 | `pai-light` | 25 | yes | 3 | 0 | 10 |
 | `pai-thought` | 16 | yes | 3 | 0 | 8 |
@@ -41,7 +41,7 @@ A new one that is taken twice turns the check red (`inputs.py --check`), and so 
 | `pai-bus` | 1 | – | 0 | 0 | 0 |
 | `pai-health` | 4 | – | 0 | 0 | 0 |
 | `pai-memory` | 2 | yes | 0 | 0 | 0 |
-| **all** |  |  | **22** | **21** | **209** |
+| **all** |  |  | **20** | **21** | **210** |
 
 Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-apps-manage`, `lamp-update`, `pai-bridge`.
 
@@ -50,13 +50,11 @@ Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-
 | What becomes of it | Program | Topics |
 |---|---|---|
 | a fact: to be taken from `world/state` | `pai-act` | `light/show` `voice/line` |
-|  | `pai-cloud` | `call/verdict` |
 |  | `pai-light` | `expression/state` `humans/faces/tracked` `update/status` |
 |  | `pai-seen` | `room/activity` `room/stood_up` |
 |  | `pai-skills` | `humans/faces/tracked` `robot/health` |
 | who the lamp is, out of `me`: Peter-actor has still to say | `pai-act` | `setup/language` |
 | a fact, out of `signals.now`: held beside it (Builder 3) | `pai-cloud` | `act/now` |
-| a fact for the app's "try it" page, out of `happened`; `answer_times`, which measures the way itself, stays (Welcome) | `pai-cloud` | `act/progress` |
 | a fact the app shows; `world/state` says less than it needs (Welcome) | `pai-cloud` | `air/state` `setup/meeting` |
 | a fact, out of `signals.steps`: held beside it (Builder 3) | `pai-cloud` | `voice/state` |
 | a fact, but only while a skill has a `[rest]` in its file, and none of ours has: it goes with the first that does (Mood 2) | `pai-skills` | `room/activity` `room/stood_up` |
@@ -134,6 +132,7 @@ Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-
 |  | `pai-hear` | `name/heard` `stop/heard` |
 |  | `pai-mind` | `controls/touch` `name/heard` `stop/heard` |
 | the answer to its own change: whether it was kept after all, when its keeper doesn't answer (Peter-actor) | `pai-act` | `setup/voice` |
+| the times of its answers alone: it measures the way itself (Welcome) | `pai-cloud` | `act/progress` |
 | the app mutes and unmutes and looks right after, and the slide in the same answer is the gate's too (Welcome) | `pai-cloud` | `gate/muted` |
 | it measures how long an answer took, by the stamps of the sources: through the world it would measure the world (Welcome) | `pai-cloud` | `hearing/line` `mind/decision` `speaker/played` |
 | the app builds its next change on it, and the "try" page asks whether it changed since it was opened: that needs the ring's own word, in its order (Welcome) | `pai-cloud` | `light/state` |
