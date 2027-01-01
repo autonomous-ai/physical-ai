@@ -2767,6 +2767,16 @@ impl Direct {
         self.queued_turn(agent).is_some()
     }
 
+    /// How many steps of its plan `agent`'s run has done, while it runs ([`steps_done`]).
+    fn steps_done(&self, agent: &str) -> Option<u32> {
+        let inner = self.lock();
+        let run = inner
+            .runs
+            .iter()
+            .find(|run| run.agent == agent && run.in_flight())?;
+        steps_done(run.progress.as_ref()?)
+    }
+
     fn queued_turn(&self, agent: &str) -> Option<Queued> {
         let inner = self.lock();
         let turn = inner.find(agent).filter(|run| run.safely_queued())?;
@@ -3546,6 +3556,11 @@ pub(crate) fn lamp_queue(agent: &str) -> Option<Queued> {
     lamp_owns(agent)?.queued_turn(agent)
 }
 
+/// How many steps of its plan the lamp's run of `agent` has done while it runs ([`Direct::steps_done`]).
+pub(crate) fn lamp_steps(agent: &str) -> Option<u32> {
+    lamp_owns(agent)?.steps_done(agent)
+}
+
 fn tokens_in(text: &str) -> u64 {
     u64::try_from(text.len() / 4).unwrap_or(u64::MAX)
 }
@@ -3676,6 +3691,15 @@ pub fn about(progress: &Progress) -> Option<String> {
         parts.join("; ")
     };
     crate::now::step(&line, ABOUT_MOST)
+}
+
+/// How many steps of its plan a run has done: none without a plan (only some engines keep one),
+/// before its first step is done, or once all are, as its end is near and is told by itself.
+pub fn steps_done(progress: &Progress) -> Option<u32> {
+    let done = progress.plan.iter().filter(|item| item.done).count();
+    (done > 0 && done < progress.plan.len())
+        .then_some(done)
+        .and_then(|done| u32::try_from(done).ok())
 }
 
 /// The board's step for a run: the tool at hand (or last), numbered by the

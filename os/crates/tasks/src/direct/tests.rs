@@ -657,6 +657,15 @@ fn progress_maps_to_the_ps_and_show_rows(engine: Engine) {
     assert_eq!((seen.state.as_str(), seen.tools), ("working", 2));
     assert!(seen.answer.is_empty());
     assert_eq!(step_of(&progress), Some((3, "web_search".into())));
+    // One step of three done: told as reached; none done, all done or no plan: no step to tell.
+    assert_eq!(steps_done(&progress), Some(1));
+    let mut steps = progress.clone();
+    steps.plan.iter_mut().for_each(|item| item.done = false);
+    assert_eq!(steps_done(&steps), None);
+    steps.plan.iter_mut().for_each(|item| item.done = true);
+    assert_eq!(steps_done(&steps), None);
+    steps.plan.clear();
+    assert_eq!(steps_done(&steps), None);
     // No tool, no plan: the tail of what it wrote, at most 160 characters.
     let mut writing = progress.clone();
     writing.plan.clear();
