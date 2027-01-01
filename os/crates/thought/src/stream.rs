@@ -252,6 +252,8 @@ pub struct View {
     pub closed: bool,
     /// Somebody sent it to sleep, and it sleeps ([`Stream::rests`]).
     pub sent_to_sleep: bool,
+    /// It sleeps by itself, as nobody is around ([`Stream::sleeps`]): then it isn't `awake` either, but for a thought that takes in what has come ([`Stream::takes_in_asleep`]).
+    pub asleep: bool,
     /// The eyes see them on the phone (`world/doing`, `on_a_call`): it holds what waits for that call to be over, and is never told, as it stays on the lamp.
     pub on_a_call: bool,
     /// The wall clock, which `pai-skills` says by when a skill was last done.
@@ -472,6 +474,7 @@ pub fn view(world: Option<&Value>, online: Option<bool>) -> View {
     View {
         closed: false,
         sent_to_sleep: false,
+        asleep: false,
         on_a_call: false,
         wall_ms: None,
         awake: awake(world, online),
@@ -2534,6 +2537,8 @@ pub struct Stream {
     heard_us: Option<u64>,
     /// Since when it can't think, and whether for want of the world: else it can't reach its model.
     gap: Option<(u64, bool)>,
+    /// Its sleep when nobody is around ([`crate::sleep`]).
+    sleep: crate::sleep::Sleep,
     /// Since when its eyes and ears are shut on purpose, and when they opened last: nobody knows what was said or done in between.
     shut_us: Option<u64>,
     opened_us: Option<u64>,
@@ -2997,6 +3002,7 @@ impl Stream {
             over: None,
             hushed: None,
             gap: None,
+            sleep: crate::sleep::Sleep::default(),
             shut_us: None,
             opened_us: None,
             summary_failed_at: None,
@@ -3434,6 +3440,8 @@ impl Stream {
         self.lines.clear();
         self.line_ids.clear();
         self.again.clear();
+        // The list of what they asked, which an answer was for: whether it lets it sleep is asked anew.
+        (self.sleep.known, self.sleep.failed, self.sleep.asking) = (None, None, None);
         self.recent.clear();
         self.place_waits = None;
         self.round = None;
@@ -5480,6 +5488,116 @@ impl Stream {
         }
     }
 
+    /// Whether it sleeps by itself at `now_us` ([`crate::sleep`]), to be asked before each [`Self::poll`]: `view` is one it would be awake in, `asked`
+    /// is all that they asked of it, none while memory hasn't said. Nobody around for
+    /// long enough, and nothing of theirs left to do. A thought under way ends as it would: waited for, there was always another, where one follows the next. As it wakes it is told how long it slept, beside what woke it.
+    pub fn sleeps(&mut self, now_us: u64, view: &View, asked: Option<&str>) -> bool {
+        self.may_sleep_came(now_us);
+        let alone = crate::sleep::nobody_for_long(view, now_us);
+        if !alone {
+            self.sleep.failed = None;
+        }
+        let sleeps = view.awake
+            && !view.closed
+            && !view.sent_to_sleep
+            && alone
+            && !self.has_to_do(view, now_us)
+            && asked.is_some_and(|asked| self.may_sleep(now_us, view, asked));
+        if sleeps {
+            self.sleep.since_us.get_or_insert(now_us);
+        } else if view.awake
+            && let Some(since_us) = self.sleep.since_us.take()
+        {
+            let long = for_how_long(now_us.saturating_sub(since_us));
+            if long != "0 s" {
+                let told = format!("you were asleep for {long}, as nobody was around");
+                self.events.push((now_us, told));
+            }
+        }
+        sleeps
+    }
+
+    /// Whether as much has come while it sleeps as one thought is told whole. Then it thinks once and sleeps on, or the oldest of a long night would be let go
+    /// (the product owner on #13331, 31 December: "make sure we don't lose any information").
+    pub fn takes_in_asleep(&self) -> bool {
+        self.has_gathered_enough()
+    }
+
+    /// Whether something of theirs is under way or waits for it, for which it stays awake with nobody there.
+    fn has_to_do(&self, view: &View, now_us: u64) -> bool {
+        view.conversation_open
+            || view.talk.is_some()
+            || view.in_need_us.is_some()
+            || !view.owes.is_empty()
+            || !view.once.is_empty()
+            || !self.skills_out.is_empty()
+            || !self.asked_work(view, now_us).is_empty()
+            || self.unanswered(view, now_us).is_some()
+    }
+
+    /// Whether what they asked of it lets it sleep: known, or asked now, once for each list.
+    fn may_sleep(&mut self, now_us: u64, view: &View, asked: &str) -> bool {
+        if asked.trim().is_empty() {
+            return true;
+        }
+        if let Some((of, may)) = &self.sleep.known
+            && of == asked
+        {
+            return *may;
+        }
+        let failed = self.sleep.failed.as_deref() == Some(asked);
+        if self.sleep.asking.is_none() && !failed {
+            self.sleep.n += 1;
+            let id = format!("{}-sleep", step_id(&self.run, self.sleep.n));
+            let ask = crate::sleep::ask(asked);
+            self.sleep.asking = Some(crate::sleep::Asking {
+                about: self.given(&id, "sleep", view, now_us, (&ask, &[], &[])),
+                asked: asked.to_owned(),
+                call: Call::start(&self.model, ask, STEP_WITHIN),
+                began: Instant::now(),
+            });
+        }
+        false
+    }
+
+    fn may_sleep_came(&mut self, now_us: u64) {
+        let Some(answer) = (self.sleep.asking.as_mut()).and_then(|asking| asking.call.taken())
+        else {
+            return;
+        };
+        let Some(asking) = self.sleep.asking.take() else {
+            return;
+        };
+        if let Some(about) = &asking.about {
+            let took_ms = asking.began.elapsed().as_millis() as u64;
+            let (how, text, why) = match &answer {
+                Ok(text) => ("whole", Some(text.as_str()), None),
+                Err(why) => ("failed", None, Some(why.as_str())),
+            };
+            crate::day_rows::came_back(
+                about,
+                now_us,
+                (took_ms, asking.call.came()),
+                how,
+                text,
+                why,
+            );
+        }
+        match answer {
+            Ok(text) => {
+                let may = crate::sleep::may(&text, &asking.asked);
+                self.sleep.known = Some((asking.asked, may));
+            }
+            Err(why) => {
+                // A whole night awake costs what one did before: whoever counts nights finds it by this (Reviewer 6 on #13331, 31 December).
+                eprintln!(
+                    "pai-thought: couldn't ask whether it may sleep, so it stays awake until somebody has been around: {why}"
+                );
+                self.sleep.failed = Some(asking.asked);
+            }
+        }
+    }
+
     /// Its eyes and ears were shut, and are open again. By whom it doesn't say: they are shut as well while `pai-gate` is begun anew (Reviewer 1). That is told as it is: without a word on it an hour asleep read
     /// "nothing has been said for 1 h" (Welcome on #13196, 30 Dec).
     fn opens_again(&mut self, closed: bool, now_us: u64, fresh: &mut Fresh) {
@@ -7114,7 +7232,7 @@ impl Stream {
         self.numbers_met(view, now_us);
         self.sees_who_came(view);
         let mut out = self.step(now_us, view, fresh);
-        if view.awake && !view.pages_out {
+        if view.awake && !view.asleep && !view.pages_out {
             self.fit_passed();
             out.extend(self.fit_found(now_us, view));
             let rested = (self.quiet_us(view, now_us)).is_some_and(|us| us >= OTHERS_REST_US);
@@ -7560,8 +7678,11 @@ impl Stream {
         } else {
             // It can't tell what is around it, or can't ask its model. That is no sleep: nobody has taken back what they said.
             // Whatever is missing, it couldn't think. That it couldn't tell who was there it says only if that was so all along.
-            let (_, blind) = self.gap.get_or_insert((now_us, true));
-            *blind &= view.world.is_null();
+            // Asleep by itself it could, and that is told as what it is ([`Self::sleeps`]).
+            if !view.asleep {
+                let (_, blind) = self.gap.get_or_insert((now_us, true));
+                *blind &= view.world.is_null();
+            }
             // Asked anew once it knows more, on the facts of then.
             self.finding = None;
             self.let_fitting_go("nothing known now");
@@ -8578,6 +8699,9 @@ impl Stream {
         // Shut or asleep it waits for nothing but what was promised for its hour.
         if self.waits_for.an_hour_is_due(now_us) {
             return Some("an hour");
+        }
+        if view.asleep {
+            return self.takes_in_asleep().then_some("gathered");
         }
         let gathers = self.gathers(view);
         if self.event_waits && !(gathers && only_heard(&self.begun_by)) {
