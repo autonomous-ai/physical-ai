@@ -1382,6 +1382,7 @@ impl Describer {
     /// Where no look says who is at the desk, two pictures that both have somebody come, whom no sense knows of, and the place at rest with them in it say that
     /// somebody is there: else the thinking thought about them while the world said that nobody was here, and nobody said hello to whoever showed an arm alone. By the
     /// two pictures alone whoever walked past got one too (core-loop-m2 on #13392, 1 January).
+    /// So does the next look where it has them do something, as whoever piles up books never comes to rest: ten seconds on nobody is passing any more.
     /// They are there for as long as nothing changes, and gone as a look says that they left. That they sit at the lamp's own desk is
     /// not said by it, so [`Self::sits_down`] doesn't come of it.
     fn there_by_two(
@@ -1392,13 +1393,18 @@ impl Describer {
         at_us: u64,
     ) -> (Near, u64) {
         let left = has_left(&said.who) && !came(&said.who);
+        // A later look that has somebody do something there has them: whoever goes on moving never comes to rest, and something else is different each time.
+        let does = !left && !said.doing.trim().is_empty();
         let (near, near_us, seen_us) = match (was.0, both_us) {
             // Somebody is there already: one more who comes is no new word of them.
             (Near::Somebody, Some(_)) => return was,
             (_, Some(both_us)) => return (Near::Came, both_us),
             (Near::Came, None) if left => return (Near::Nobody, at_us),
-            (Near::Came, None) if said.changed == Some(false) => (Near::Somebody, at_us, at_us),
+            (Near::Came, None) if does || said.changed == Some(false) => {
+                (Near::Somebody, at_us, at_us)
+            }
             (Near::Somebody, None) if left => (Near::Nobody, at_us, at_us),
+            (Near::Somebody, None) if does => (Near::Somebody, at_us, at_us),
             // They are there still, by the word there was of them: that nothing has changed is none, or a coat would be somebody for hours.
             (Near::Somebody, None) if said.changed == Some(false) => (Near::Somebody, was.1, at_us),
             _ => return was,
@@ -2429,6 +2435,8 @@ mod tests {
             "changed: yes\nthing: no\nwho: came, an arm in a grey sleeve\nseen: An arm.";
         const CUP: &str = "changed: yes\nthing: new, a cup\nwho: no\nseen: An arm and a cup.";
         const SAME: &str = "changed: no";
+        const BOOKS: &str = "changed: yes\nthing: new, a book\nwho: no\ndoing: they pile up books\nseen: An arm and books.";
+        const WENT: &str = "changed: yes\nthing: no\nwho: left, somebody\ndoing: nobody is there, before they piled up books\nseen: Books.";
         const LEFT: &str = "changed: yes\nthing: no\nwho: left, somebody\nseen: A desk.";
         for (what, answers, newer, here, near) in [
             (
@@ -2461,6 +2469,27 @@ mod tests {
             ),
             ("no second", vec![EMPTY, CAME, SAME], false, false, None),
             ("the eyes know", vec![EMPTY, CAME, SAME], true, true, None),
+            (
+                "they go on moving",
+                vec![EMPTY, CAME, CAME, BOOKS],
+                true,
+                false,
+                Some((40, true)),
+            ),
+            (
+                "they move, and leave",
+                vec![EMPTY, CAME, CAME, BOOKS, LEFT],
+                true,
+                false,
+                Some((60, false)),
+            ),
+            (
+                "gone, by what they did",
+                vec![EMPTY, CAME, CAME, WENT],
+                true,
+                false,
+                None,
+            ),
             // What else is new there says nothing of them.
             (
                 "a cup",
