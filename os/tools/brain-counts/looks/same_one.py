@@ -9,7 +9,10 @@ How often was their body there all the while, which `pai-world` knows already (c
 **Same body:** the new face lies on the very body that the old one was last seen on, found in every look between, with no gap over 1 s and no jump of its middle out of its own shoulders; after a move of the lamp's own
 head only where it was before, with the head pointing where it did. Two who were ever in one look are two.
 **Right or wrong** is known where the eyes know both by name at some time: one name, or two. Without names the eyes' own later word stands beside it: plainly another (`unlike`), or here before (`again`). `unlike`
-on one body is often a head turned aside, so it's a hint to look at and no proof. *The bar: no two names on one body.*"""
+on one body is often a head turned aside, so it's a hint to look at and no proof. *The bar: no two names on one body.*
+
+**Three ways, as the body alone isn't enough** (Stage's test, 8283144510: who steps in close before them or sits down on their chair within a second goes on as them): the body alone · the body, and the eyes haven't said
+"plainly another" of the two · the body, and the eyes' print says "here before" of just those two, so that two facts agree. How long behind the change that word came is told: a picture can't wait for ever."""
 import base64
 import collections
 import gzip
@@ -99,7 +102,7 @@ def read(messages):
     """Each change by which a picture goes: {"same body", "names", "unlike", "again", "gap_s", "many"}"""
     body, moved_at, moves, said, aim = SameBody(), 0, False, 0, None
     on, number, names, last, first, looks = {}, {}, collections.defaultdict(collections.Counter), {}, {}, {}
-    unlike, again, together, had, changes = collections.defaultdict(set), {}, set(), {}, []
+    unlike, again, together, had, changes = {}, {}, set(), {}, []
     for at, topic, says in messages:
         # How the lamp's own head is (`signals.rs`, `moved_us`): while it moves, now; else as it was told to be still.
         moved = at if moves and at - said <= NOW_US else moved_at
@@ -121,9 +124,12 @@ def read(messages):
                 on[face["id"]] = body.of(face) or on.get(face["id"])
                 last[face["id"]] = at
                 first.setdefault(face["id"], at)
+            # Each word of the eyes with when it was first said.
             for new, others in (says.get("unlike") or {}).items():
-                unlike[new].update(others)
-            again.update(says.get("again") or {})
+                for other in others:
+                    unlike.setdefault((new, other), at)
+            for new, other in (says.get("again") or {}).items():
+                again.setdefault((new, other), at)
         else:
             now = {}
             for one in says.get("people") or []:
@@ -153,29 +159,33 @@ def read(messages):
                 runs = [(a, b) for a in ours for b in theirs if on.get(a) and on.get(a) == on.get(b) and last[b] < first[a]]
                 one_body = bool(runs) and not two
                 who = [names[n].most_common(1)[0][0] if names[n] else None for n in (new, old)]
-                pairs.append({"same body": one_body, "names": None if None in who else "one" if who[0] == who[1] else "two", "unlike": any(b in unlike[a] for a in ours for b in theirs),
-                              "again": any(again.get(a) == b for a in ours for b in theirs), "gap_s": round(min((first[a] - last[b]) / 1e6 for a, b in runs), 1) if runs else None})
-        # The picture could stay only if each who has left is there again on their own body.
-        stays = all(any(pair["same body"] for pair in pairs[k::len(change["gone"])]) for k in range(len(change["gone"])))
+                pairs.append({"same body": one_body, "names": None if None in who else "one" if who[0] == who[1] else "two", "unlike": min((unlike[a, b] for a in ours for b in theirs if (a, b) in unlike), default=None),
+                              "again": min((again[a, b] for a in ours for b in theirs if (a, b) in again), default=None), "gap_s": round(min((first[a] - last[b]) / 1e6 for a, b in runs), 1) if runs else None})
+        # The picture could stay only if each who has left is there again, by that way.
+        stays = {way: all(any(holds(pair) for pair in pairs[k::len(change["gone"])]) for k in range(len(change["gone"]))) for way, holds in WAYS.items()}
         out.append({**change, "pairs": pairs, "stays": stays})
     return out
 
 
+WAYS = {"the body": lambda pair: pair["same body"], "the body, not plainly another": lambda pair: pair["same body"] and pair["unlike"] is None,
+        "the body, and here before by the print": lambda pair: pair["same body"] and pair["unlike"] is None and pair["again"] is not None}
+
+
 def show(path):
     found = read(rows(path))
-    bodies = [pair for one in found for pair in one["pairs"] if pair["same body"]]
     alone = [one for one in found if one["many"] == 1]
     print(f"{pathlib.Path(path).name}: a picture goes {len(found)} times, {len(alone)} of them with one person in view")
-    print(f"  their body was there all the while: {sum(one['stays'] for one in found)} of {len(found)}, with one in view {sum(one['stays'] for one in alone)} of {len(alone)}")
-    count = collections.Counter(pair["names"] for pair in bodies)
-    print(f"  on one body {len(bodies)} pairs: one name {count['one']}, **TWO names {count['two']}**, not both known {count[None]}; the eyes' later word: here before {sum(pair['again'] for pair in bodies)}, "
-          f"plainly another {sum(pair['unlike'] for pair in bodies)}")
-    gaps = sorted(pair["gap_s"] for pair in bodies if pair["gap_s"] is not None)
-    if gaps:
-        print(f"  the face was away: middle {gaps[len(gaps) // 2]} s, longest {gaps[-1]} s")
+    for way, holds in WAYS.items():
+        its = [(one, pair) for one in found for pair in one["pairs"] if holds(pair)]
+        count = collections.Counter(pair["names"] for _, pair in its)
+        print(f"  {way:40} it could stay {sum(one['stays'][way] for one in found)} of {len(found)}, one in view {sum(one['stays'][way] for one in alone)} of {len(alone)} | pairs {len(its)}: one name {count['one']}, "
+              f"**TWO names {count['two']}**, not both known {count[None]}")
+        late = sorted((pair["again"] - one["at"]) / 1e6 for one, pair in its if pair["again"] is not None)
+        if late:
+            print(f"  {'':40} the print's word came, s behind the change: middle {late[len(late) // 2]:.1f}, longest {late[-1]:.1f}")
     for one in found:
         for pair in one["pairs"]:
-            if pair["same body"] and (pair["names"] == "two" or pair["unlike"]):
+            if pair["same body"] and (pair["names"] == "two" or pair["unlike"] is not None):
                 print(f"  to look at: {one['at'] / 1e6:.1f} s, {'TWO names' if pair['names'] == 'two' else 'plainly another by the print'}, {one['many']} in view, the face away {pair['gap_s']} s")
     return found
 
@@ -208,16 +218,18 @@ def test():
         return read(out)
 
     one = film(3)
-    assert len(one) == 1 and one[0]["stays"] and one[0]["pairs"][0]["names"] is None and one[0]["pairs"][0]["gap_s"] >= 2.8, one
+    assert len(one) == 1 and one[0]["stays"]["the body"] and one[0]["pairs"][0]["names"] is None and one[0]["pairs"][0]["gap_s"] >= 2.8, one
     # The body gone for longer than a second, or found beside where it was: nobody can say.
-    assert not film(3, hole=True)[0]["stays"] and film(.8, hole=True)[0]["stays"] and not film(3, jump=.75)[0]["stays"]
+    assert not film(3, hole=True)[0]["stays"]["the body"] and film(.8, hole=True)[0]["stays"]["the body"] and not film(3, jump=.75)[0]["stays"]["the body"]
     # The lamp's own head looked round: the same only if it points where it did.
-    assert film(3, swings=.01)[0]["stays"] and not film(3, swings=.4)[0]["stays"]
+    assert film(3, swings=.01)[0]["stays"]["the body"] and not film(3, swings=.4)[0]["stays"]["the body"]
     # By name: one person loses no picture at all; two are told as what they are.
     assert film(3, ("ana", "ana")) == []
     two = film(3, ("ana", "ben"))
-    assert two[0]["stays"] and two[0]["pairs"][0]["names"] == "two", two
-    assert film(3, more={"unlike": {"f2": ["f1"]}}.items())[0]["pairs"][0]["unlike"] and film(3, more={"again": {"f2": "f1"}}.items())[0]["pairs"][0]["again"]
+    assert two[0]["stays"]["the body"] and two[0]["pairs"][0]["names"] == "two", two
+    # Who steps in close before them: the body goes on, and the eyes' word is what parts the two; where they say nothing, only the third way holds back.
+    ways = lambda found: list(found[0]["stays"].values())  # noqa: E731
+    assert ways(film(3)) == [True, True, False] and ways(film(3, more={"unlike": {"f2": ["f1"]}}.items())) == [True, False, False] and ways(film(3, more={"again": {"f2": "f1"}}.items())) == [True, True, True]
     # Both forms of a recording are read, packed too.
     with tempfile.TemporaryDirectory() as folder:
         says = json.dumps({"moving": True})
