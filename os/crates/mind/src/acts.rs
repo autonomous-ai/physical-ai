@@ -1422,7 +1422,7 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
                 "number": {"type": "integer", "description": "of what was kept or said that it puts right, if told"},
                 // With no number memory finds the one line with them all: 8 corrections of 8 came with no number and
                 // the told line stayed current beside each (M4, kit-nova-1229, 30 Dec, #13090).
-                CORRECT_WORDS: {"type": "array", "items": {"type": "string"}, "description": FORGET_WORDS},
+                CORRECT_WORDS: {"type": "array", "items": {"type": "string"}, "description": format!("{FORGET_WORDS}; an empty list if no line you were told is wrong, or if you give its number")},
                 CHANGES_WISH: {"type": "integer", "description": "the one under \"What they asked of you\"; text is then all they ask now"},
                 UNTIL: {"type": "string", "description": "its end"}},
                 "required": ["text", CORRECT_WORDS]}),

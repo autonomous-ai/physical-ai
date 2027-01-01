@@ -34153,6 +34153,41 @@ async fn a_correction_with_no_number_goes_by_its_words() {
     }
 }
 
+/// No line it was told is wrong: it names no word, and nothing true is put out of the way. What is right is kept plainly.
+#[tokio::test]
+async fn a_correction_of_nothing_it_was_told_replaces_nothing() {
+    let args = json!({"text": "Anna's birthday is in May.", "words": []});
+    let kept = Ok(json!({"ok": true, "id": 9}));
+    let stage = Stage::default().answering(acts::MEMORY_REMEMBER, kept);
+    let (mind, _, _, stage) = remembering(
+        vec![
+            Turn::says(&[]).calling(crate::remembered::CORRECT, args),
+            Turn::says(&["May, then."]),
+        ],
+        stage,
+    );
+    hear(&mind, from("7", "no, Anna's birthday is in May")).await;
+    let asked = stage.asked();
+    assert_eq!(asked.len(), 1, "{asked:?}");
+    let first = &asked[0].2;
+    assert_eq!(first["text"], "Anna's birthday is in May.");
+    for name in ["words", "shown", "replaces"] {
+        assert!(first.get(name).is_none(), "{first}");
+    }
+    let tools = acts::tools(&Default::default(), &[], &[]);
+    let correct = (tools.iter())
+        .find(|tool| tool["function"]["name"] == crate::remembered::CORRECT)
+        .unwrap();
+    let words = &correct["function"]["parameters"]["properties"]["words"]["description"];
+    assert!(
+        words
+            .as_str()
+            .unwrap()
+            .contains("an empty list if no line you were told is wrong"),
+        "{words}"
+    );
+}
+
 /// What memory can't hold whole is kept nowhere, and the model hears why, so it can say it shorter: a
 /// correction isn't asked again as a plain keep either.
 #[tokio::test]
