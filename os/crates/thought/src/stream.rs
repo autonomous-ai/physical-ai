@@ -2628,6 +2628,8 @@ pub struct Stream {
     talk_waits: bool,
     /// Lines said on the phone, or to each other in a room that isn't quiet, have been heard, and that isn't over yet ([`Self::they_stopped`]).
     on_the_phone: bool,
+    /// To whom their newest words were said, as far as it is known: on the phone, to somebody here, a pet or themselves.
+    newest_to: Option<pai_msgs::SaidTo>,
     they_talk: bool,
     /// When a line of theirs was last judged, and whether only a radio has been heard for a while since ([`RADIO_ALONE_US`]).
     theirs_us: u64,
@@ -3022,6 +3024,7 @@ impl Stream {
             shown_places: Vec::new(),
             saw_there: Vec::new(),
             on_the_phone: false,
+            newest_to: None,
             they_talk: false,
             theirs_us: 0,
             radio_alone: false,
@@ -4239,8 +4242,9 @@ impl Stream {
             if !self.only_waited || gave_way {
                 return quiet_us > self.not_in_us;
             }
-            // Whoever was heard on the phone is on it until nobody has said a word for a minute ([`Self::they_stopped`]): they listen too, and ten seconds are no end of it (`pai-mind` has it so as well).
-            if self.on_the_phone {
+            // Whoever was heard on the phone is on it until nobody has said a word for a minute ([`Self::they_stopped`]): they listen too, and ten seconds are no end of it. Not once their newest words were to
+            // somebody else: in an office the room is never silent for a minute, and behind one call nothing would have gone out any more (`pai-mind` has it so as well; Builder 4 on #13392, 2 January).
+            if self.on_the_phone && self.newest_to == Some(pai_msgs::SaidTo::Phone) {
                 return false;
             }
             let same = self.no_room_since.is_some() && self.no_room_since == self.words_us;
@@ -7286,6 +7290,7 @@ impl Stream {
             match to {
                 Person | Pet | Phone | Themselves => {
                     (self.theirs_us, self.radio_alone) = (now_us, false);
+                    self.newest_to = Some(to);
                     self.fit_owed |= to == Themselves;
                     self.fit_rests |= to != Themselves;
                 }

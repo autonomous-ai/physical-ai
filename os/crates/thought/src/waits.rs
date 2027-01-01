@@ -492,7 +492,7 @@ impl Waits {
     }
 
     /// What it is told of it at each thought: what stands, and what has come or is due. Of a call or a talk of theirs that it waits for the end of also that it is `unheard`: nothing it has heard says
-    /// that there is one. Without that it was told for 53 minutes of a call that nobody had made, took it for a fact, and could end it only by itself (tests-9674 and Mood 2 on #13392, 2 January).
+    /// that one is going on, which is no word on whether there was one (Mood 2 there). Without that it was told for 53 minutes of a call that nobody had made, took it for a fact, and could end it only by itself (tests-9674 and Mood 2 on #13392, 2 January).
     pub fn words(&self, came: &[On], unheard: &[On], now_us: u64) -> String {
         let mut text = String::new();
         let names = |some: &mut dyn Iterator<Item = &Wait>| {
@@ -500,9 +500,9 @@ impl Waits {
                 let long = for_how_long(now_us.saturating_sub(wait.since_us));
                 let none = match wait.on {
                     _ if came.contains(&wait.on) || !unheard.contains(&wait.on) => "",
-                    On::Call => ", though you have heard nobody on the phone lately",
+                    On::Call => ", though by what you have heard nobody is on the phone just now",
                     On::Talk => {
-                        ", though you have heard nobody talk with somebody else here lately"
+                        ", though by what you have heard nobody is talking with somebody else just now"
                     }
                     _ => "",
                 };
