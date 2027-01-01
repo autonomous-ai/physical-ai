@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Pictures gather and go along in ONE look, in their order, in place of a look for each (the PM, 8273572390 on #13392, 1 January). Of 307 looks with somebody there 204 found nothing, and each of them was asked by itself. Does a question
-with two, three or four new pictures find as much as so many questions with one?
+with three or four new pictures find as much as so many questions with one?
 
     python3 -B ../films/moves/films.py FILMS      once, and only where they aren't yet: the free films, some GB to fetch
-    URL=… KEY=… uv run --no-project --with opencv-python-headless python -B gathered.py FILMS > PRINT     some 990 calls, four at once, about a quarter of an hour
+    URL=… KEY=… uv run --no-project --with opencv-python-headless python -B gathered.py FILMS > PRINT     some 730 calls, four at once, about ten minutes
     python3 -B gathered.py --from PRINT           the tables once more, asks nobody
     python3 -B gathered.py --page                 the page that is asked with several
     python3 -B gathered.py --test
@@ -12,7 +12,9 @@ Each of the 63 films is looked at from its first second on, a desk every seven s
 with four would hardly have any, and two in three of the things would be in no picture.* The first picture is the one last written
 down. Every way gets the very same pictures, in the same order, each held against the last one in which something was different, as the program does it:
 - `one`: today's page, one new picture a question; asked twice, all of it
-- `two`, `three`: so many new ones in a question, once · `four`: twice. What is left at a film's end goes along in a smaller one
+- `three`, once, and `four`, twice: so many new ones in a question. What is left at a film's end goes along in a smaller one
+- `rest`, once: what has gathered goes as soon as nothing has moved for three seconds, by the lamp's own measure, and with four at the latest (Brain Loop, 8274027504). *So a cup that stands there is asked of once the hand has gone. In these films somebody nearly always moves, 11 of 210 pictures are at rest: it can hardly differ from `four` here, and the lamp's own hour has to say what it costs*
+A picture that shows no cell of another light than the one before it is asked of in no way, as on the lamp.
 **What is found,** by the sheets of Moves and Mirror PM (`../films/moves`): a thing (new, gone, moved, changed), who came or left, what somebody does, by any of the sheet's words, of a picture from a second before it begins until it's over. Each
 part behind a ";" counts by itself, in both pages, and ticks one moment of the sheet, one that began since the older picture before all others, and none twice in one answer (core-loop-m2 on #13392); only what somebody does ticks all that it has a word of. Only moments that at least one of the pictures can show are counted. **Made up** is a thing, or somebody who came or left, that fits no moment of the sheet then, whatever its kind.
 
@@ -24,8 +26,10 @@ part behind a ";" counts by itself, in both pages, and ticks one moment of the s
 | made up | no more |
 | letters written for all films | at most half |
 | unread or without an answer | at most 3 in 100 of each way |
+The same for `rest`, but letters: at most two thirds, as it asks oftener. *Set with this way, 1 January, 12:50, before any run.*
+Told beside it without a bar: things and people found in a picture at most 20 s behind the moment, by the newest picture of the question, as the lamp gives a find that time.
 Beside it, no bar: how many moments the same answers would tell by luck, each film's held against the next film's sheet. A question with four has more seconds in reach, so more of what it makes up finds something to fit.
-If `four` misses and `three` or `two` holds by its one run, that one is asked once more by itself before anything is built.
+If `four` and `rest` miss and `three` holds by its one run, that one is asked once more by itself before anything is built.
 **What it can't show:** the lamp's own room and lens, a head that turns (the cameras stand still), pictures ten seconds apart (a cup that comes and goes between two is in none), and whether it matters that something is told half a minute later."""
 import argparse, base64, collections, concurrent.futures, json, os, pathlib, re, sys, time, urllib.error, urllib.request  # noqa: E401
 
@@ -36,7 +40,8 @@ import told_by_a_film as told  # noqa: E402
 
 SHEETS = HERE.parent / "films/moves"
 EVERY_S, FIRST_S, WIDE, AT_ONCE = {"desk": 7, "thing": 4}, 1, 320, 4
-WAYS = {"one": (1, 2), "two": (2, 1), "three": (3, 1), "four": (4, 2)}  # how many new pictures in a question, how often it is all asked
+WAYS = {"one": (1, 2), "three": (3, 1), "four": (4, 2), "rest": (4, 1)}  # how many new pictures in a question at the most, how often it is all asked
+STEP, STILL_S = 8, 3  # as `another.rs` has them: how far a cell's light moves, and for how long none has
 KINDS = {"things": told.THINGS, "who": told.WHO, "does": ("does",)}
 EDITS = (
     ("You get two pictures from your own eyes: the one you last wrote down, and the one you see now. Write down what you see now, so that",
@@ -81,29 +86,45 @@ def asked(page, text, pictures):
 
 
 def pictures_of(path):
-    """{second: a small picture as the lamp has it, as base64}"""
+    """({second: a small picture as the lamp has it, as base64}, the seconds at which nothing has moved for a while)"""
     import cv2
-    film, out = cv2.VideoCapture(str(path)), {}
+    import numpy as np
+    film, out, rests, had = cv2.VideoCapture(str(path)), {}, set(), None
     rate, count = film.get(cv2.CAP_PROP_FPS), int(film.get(cv2.CAP_PROP_FRAME_COUNT))
+
+    def light(at):
+        film.set(cv2.CAP_PROP_POS_FRAMES, round(at * rate))
+        there, picture = film.read()
+        # The cameras stand still, so nothing has to be laid on each other first.
+        return cv2.resize(cv2.resize(cv2.cvtColor(picture, cv2.COLOR_BGR2GRAY), (160, 120), interpolation=cv2.INTER_AREA).astype(np.float32), (16, 12), interpolation=cv2.INTER_AREA) if there else None
+    other = lambda a, b: a is None or b is None or bool((np.abs(a - b) >= STEP).any())  # noqa: E731
     for at in range(FIRST_S, int(count / rate), EVERY_S[path.stem.split("-")[0]]):
+        now = light(at)
+        if had is not None and not other(now, had):
+            continue
+        had = now
+        before = [light(at - n) for n in range(STILL_S + 1) if at - n >= 0]
+        if len(before) > STILL_S and not any(other(a, b) for a, b in zip(before, before[1:])):
+            rests.add(at)
         film.set(cv2.CAP_PROP_POS_FRAMES, round(at * rate))
         there, picture = film.read()
         if there:
             high = round(picture.shape[0] * WIDE / picture.shape[1])
             out[at] = base64.b64encode(cv2.imencode(".jpg", cv2.resize(picture, (WIDE, high), interpolation=cv2.INTER_AREA), [cv2.IMWRITE_JPEG_QUALITY, 80])[1].tobytes()).decode()
-    return out
+    return out, rests
 
 
 def says_yes(text):
     return not re.match(r"\W*no\b", told.parsed(text).get("changed", ""), re.I)
 
 
-def look_through(name, pictures, way, ask):
+def look_through(name, pictures, way, ask, rests=()):
     """Its answers one behind the other: [{"times": the new pictures' seconds, "text", "s"}]. What was last written down stays the older one until something is different."""
     (one_page, several), times, out = pages(), sorted(pictures), []
     older, new = times[0], times[1:]
     while new:
-        these, new = new[:way], new[way:]
+        many = next((n for n, at in enumerate(new[:way], 1) if at in rests), way)
+        these, new = new[:many], new[many:]
         shown = [older, *these]
         for tried in (1, 2):
             began = time.time()
@@ -126,10 +147,10 @@ def look_through(name, pictures, way, ask):
 
 def run(films, ask):
     """Every film in every way; the calls of one film and way go one behind the other, as each goes by the one before."""
-    jobs = [(name, pictures, way, n) for n in (1, 2) for name, pictures in films.items() for way, (_, times) in WAYS.items() if n <= times]
+    jobs = [(name, pictures, way, n) for n in (1, 2) for name, (pictures, _) in films.items() for way, (_, times) in WAYS.items() if n <= times]
     lines = []
     with concurrent.futures.ThreadPoolExecutor(AT_ONCE) as many:
-        for (_, _, way, n), answers in zip(jobs, many.map(lambda job: look_through(job[0], job[1], WAYS[job[2]][0], ask), jobs)):
+        for (_, _, way, n), answers in zip(jobs, many.map(lambda job: look_through(job[0], job[1], WAYS[job[2]][0], ask, films[job[0]][1] if job[2] == "rest" else ()), jobs)):
             for one in answers:
                 lines.append({"way": way, "run": n, **one})
                 print(json.dumps(lines[-1], ensure_ascii=False), flush=True)
@@ -156,8 +177,8 @@ def shows(moment, at):
 
 
 def judged(moments, answers):
-    """(the moments found, by number; [what was made up])"""
-    found, made_up = set(), []
+    """({a moment found, by number: how many seconds behind its beginning}, [what was made up])"""
+    found, made_up = {}, []
     for one in answers:
         ticked = set()
         there = [n for n, moment in enumerate(moments) if any(shows(moment, at) for at in one["times"])]
@@ -167,7 +188,8 @@ def judged(moments, answers):
             # One thing told is one moment: the first that fits and that nothing in this answer has told yet, before all others one that began since the older picture. Else a question with four that tells the first of three who came would have told all three (core-loop-m2).
             new = right if kind == "does" else sorted((n for n in right if n not in ticked), key=lambda n: not one["older"] < moments[n]["from"] <= one["times"][-1] + told.EARLY_S)[:1]
             ticked.update(new)
-            found.update(new)
+            for n in new:
+                found.setdefault(n, max(0, one["times"][-1] - moments[n]["from"]))
             family = next(forms for forms in KINDS.values() if kind in forms)
             if kind != "does" and not any(moments[n]["kind"] in family for n in meant):
                 made_up.append((one["times"][-1], said.strip()))
@@ -184,25 +206,26 @@ def verdict(lines, sheets, seconds=None):
     runs = {}
     for way, (_, often) in WAYS.items():
         for run_ in range(1, often + 1):
-            hits, made_up = set(), []
+            hits, made_up = {}, []
             for film in films:
                 found, more = judged(sheets[film], by[way, run_, film])
-                hits |= {(film, n) for n in found if (film, n) in could}
+                hits.update({(film, n): late for n, late in found.items() if (film, n) in could})
                 made_up += [(film, *one) for one in more]
             mine = [one for one in lines if one["way"] == way and one["run"] == run_]
             luck = sum(len({n for n in judged(sheets[other], by[way, run_, film])[0] if sheets[other][n]["kind"] != "does"}) for film, other in zip(films, films[1:] + films[:1]))
             runs[way, run_] = {"luck": luck, "hits": hits, "made up": made_up, "letters": sum(len(one["text"]) for one in mine), "asked": len(mine), "unread": sum(not one["text"] for one in mine), "s": sum(one["s"] for one in mine)}
     many = {name: sum(moment["kind"] in kinds for moment in could.values()) for name, kinds in KINDS.items()}
     of = lambda key, name: sum(could[hit]["kind"] in KINDS[name] for hit in runs[key]["hits"])  # noqa: E731
-    print(f"\n{len(films)} films, moments that a picture can show: " + ", ".join(f"{name} {n}" for name, n in many.items()) + "\n\n| new pictures a question | questions | things | who | does | made up | things and who, by luck | letters in all | a question | unread |\n|---|" + "---:|" * 9)
+    print(f"\n{len(films)} films, moments that a picture can show: " + ", ".join(f"{name} {n}" for name, n in many.items()) + "\n\n| new pictures a question | questions | things | who | does | things and who within 20 s | made up | things and who, by luck | letters in all | a question | unread |\n|---|" + "---:|" * 10)
     for key, one in runs.items():
-        print(f"| {key[0]}, run {key[1]} | {one['asked']} | " + " | ".join(str(of(key, name)) for name in KINDS) + f" | {len(one['made up'])} | {one['luck']} | {one['letters']} | {one['letters'] / max(one['asked'], 1):.0f} | {one['unread']} |")
+        print(f"| {key[0]}, run {key[1]} | {one['asked']} | " + " | ".join(str(of(key, name)) for name in KINDS) + f" | {sum(late <= 20 and could[hit]['kind'] != 'does' for hit, late in one['hits'].items())} | {len(one['made up'])} | {one['luck']} | {one['letters']} | {one['letters'] / max(one['asked'], 1):.0f} | {one['unread']} |")
     both = lambda way: [runs[way, n + 1] for n in range(WAYS[way][1])]  # noqa: E731
-    lost = [hit for hit in could if all(hit in one["hits"] for one in both("one")) and not any(hit in one["hits"] for one in both("four"))]
-    won = [hit for hit in could if all(hit in one["hits"] for one in both("four")) and not any(hit in one["hits"] for one in both("one"))]
-    for word, which in (("found by single looks both times, by four neither time", lost), ("the other way round", won)):
-        print(f"\n**{word}: {len(which)}**" + "".join(f"\n- {film}, {could[film, n]['from']:g} s, {could[film, n]['kind']}: {could[film, n]['what']}" for film, n in which))
-    print("\nMade up by `four`:" + "".join(f"\n- run {n}, {film}, {at} s: {said[:120]}" for n in (1, 2) for film, at, said in runs["four", n]["made up"]))
+    always = lambda way: {hit for hit in could if all(hit in one["hits"] for one in both(way))}  # noqa: E731
+    never = lambda way: {hit for hit in could if not any(hit in one["hits"] for one in both(way))}  # noqa: E731
+    for way in ("four", "rest"):
+        for word, which in ((f"found by single looks both times, not by `{way}`", always("one") & never(way)), (f"by `{way}` each time, by single looks neither time", always(way) & never("one"))):
+            print(f"\n**{word}: {len(which)}**" + "".join(f"\n- {film}, {could[film, n]['from']:g} s, {could[film, n]['kind']}: {could[film, n]['what']}" for film, n in sorted(which)))
+        print(f"\nMade up by `{way}`:" + "".join(f"\n- run {n}, {film}, {at} s: {said[:120]}" for n in range(1, WAYS[way][1] + 1) for film, at, said in runs[way, n]["made up"]))
 
     def misses(way):
         """By the runs that way has, against as many of today's."""
@@ -213,15 +236,15 @@ def verdict(lines, sheets, seconds=None):
         out = [f"{name}: {total(way, name)} for {total('one', name) * share:g}" for name, least in (("things", 1), ("who", .95), ("does", .95)) if total(way, name) < least * share * total("one", name)]
         if sums(mine, "made up") > share * sums(both("one"), "made up"):
             out.append(f"made up: {sums(mine, 'made up')} for {share * sums(both('one'), 'made up'):g}")
-        if 2 * sums(mine, "letters") > share * sums(both("one"), "letters"):
+        if sums(mine, "letters") > (2 / 3 if way == "rest" else 1 / 2) * share * sums(both("one"), "letters"):
             out.append(f"letters: {100 * sums(mine, 'letters') / max(1, share * sums(both('one'), 'letters')):.0f} of 100")
         if any(100 * sums(all_, "unread") > 3 * sums(all_, "asked") for all_ in (mine, both("one"))):
             out.append("too many unread")
         return out
-    ends = {way: misses(way) for way in ("four", "three", "two")}
+    ends = {way: misses(way) for way in ("four", "rest", "three")}
     print()
     for way, why in ends.items():
-        print(f"**{way}: {'HELD' if not why else 'MISSED: ' + '; '.join(why)}**" + ("" if way == "four" else " *(one run; no verdict by itself)*"))
+        print(f"**{way}: {'HELD' if not why else 'MISSED: ' + '; '.join(why)}**" + (" *(one run; no verdict by itself)*" if WAYS[way][1] == 1 else ""))
     return ends
 
 
@@ -242,23 +265,23 @@ def test():
     moment = lambda at, until, kind, *words_: {"from": at, "until": until, "kind": kind, "words": list(words_), "act": "no", "what": "x"}  # noqa: E731
     cup = [moment(9, 20, "new", "cup"), moment(20, 99, "gone", "cup"), moment(3, 30, "does", "drink")]
     found, made_up = judged(cup, [{"older": 1, "times": [8, 15, 22], "text": answer("new, a cup; gone, the cup; new, a hat", doing="they drink")}])
-    assert found == {0, 1, 2} and [said for _, said in made_up] == ["new, a hat"]
-    assert judged(cup, [{"older": 8, "times": [15], "text": answer("moved, the cup")}]) == (set(), []), "under another kind it is neither found nor made up"
+    assert set(found) == {0, 1, 2} and found[0] == 13 and [said for _, said in made_up] == ["new, a hat"]
+    assert judged(cup, [{"older": 8, "times": [15], "text": answer("moved, the cup")}]) == ({}, []), "under another kind it is neither found nor made up"
     assert judged(cup, [{"older": 0, "times": [1], "text": answer("new, a cup")}])[1], "before it was there"
     two = [moment(2, 99, "came"), moment(9, 99, "came"), moment(3, 99, "new", "cup"), moment(9, 99, "new", "cup")]
-    assert judged(two, [{"older": 1, "times": [8, 15], "text": answer("new, a cup", "came, somebody")}])[0] == {0, 2}, "one told is one"
-    assert judged(two, [{"older": 8, "times": [15], "text": answer("new, a cup")}])[0] == {3}, "the one that came since"
-    assert judged(two, [{"older": 1, "times": [8, 15], "text": answer("new, a cup; new, a red cup", "came, somebody; came, another")}])[0] == {0, 1, 2, 3}
+    assert judged(two, [{"older": 1, "times": [8, 15], "text": answer("new, a cup", "came, somebody")}])[0].keys() == {0, 2}, "one told is one"
+    assert judged(two, [{"older": 8, "times": [15], "text": answer("new, a cup")}])[0].keys() == {3}, "the one that came since"
+    assert judged(two, [{"older": 1, "times": [8, 15], "text": answer("new, a cup; new, a red cup", "came, somebody; came, another")}])[0].keys() == {0, 1, 2, 3}
 
     # A lamp on made films: a cup comes at 10 and somebody drinks, every other film has nobody and nothing.
     sheets = {f"f{n:02}": [moment(10, 99, "new", "cup"), moment(10, 99, "does", "drink"), moment(16, 99, "came"), moment(16, 99, "new", "book"), moment(23, 99, "came")] if n % 2 else [] for n in range(40)}
-    films = {name: {at: f"{name} {at}" for at in range(1, 30, 7)} for name in sheets}
+    films = {name: ({at: f"{name} {at}" for at in range(1, 30, 7)}, {15}) for name in sheets}
 
     def lamp(fault=""):
         def ask(page, text, pictures):
             name, older = pictures[0].split()
             seconds = [int(one.split()[1]) for one in pictures]
-            full, four = int(name[1:]) % 2, len(pictures) == 5
+            full, four = int(name[1:]) % 2, len(pictures) > 2
             new = any(was < 10 <= now for was, now in zip(seconds, seconds[1:]))
             if fault == "nothing":
                 return ""
@@ -279,10 +302,11 @@ def test():
         with contextlib.redirect_stdout(io.StringIO()):
             ends = verdict(run(films, lamp(fault)), sheets)
         assert (not ends["four"]) if word is None else any(word in why for why in ends["four"]), (fault, ends)
-    first = look_through("f00", films["f00"], 1, lamp())
-    assert [one["times"] for one in first] == [[8], [15], [22], [29]] and [len(one["times"]) for one in look_through("f00", films["f00"], 3, lamp())] == [3, 1]
+    first = look_through("f00", films["f00"][0], 1, lamp())
+    assert [one["times"] for one in first] == [[8], [15], [22], [29]] and [len(one["times"]) for one in look_through("f00", films["f00"][0], 3, lamp())] == [3, 1]
+    assert [one["times"] for one in look_through("f00", films["f00"][0], 4, lamp(), {15})] == [[8, 15], [22, 29]], "it goes once it's still"
     seen = []
-    look_through("f00", films["f00"], 1, lambda page, text, pictures: seen.append(pictures[0]) or answer(changed="no"))
+    look_through("f00", films["f00"][0], 1, lambda page, text, pictures: seen.append(pictures[0]) or answer(changed="no"))
     assert seen == ["f00 1"] * 4, "nothing was different: the one last written down stays the older one"
     assert len(sheets_of(SHEETS)) == 63
     print("test: green")
