@@ -1,0 +1,169 @@
+questions with several pictures 155 | with lines 155 | read 154
+
+55 films, moments that a picture of the single looks can show: things 62, who 58, does 21
+
+| new pictures a question | questions | things | who | does | and more, that no single look could see | things and who within 20 s | made up | things and who, by luck | letters in all | a question | unread |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| one, run 1 | 210 | 34 | 45 | 15 | 0 | 79 | 112 | 24 | 92097 | 439 | 0 |
+| one, run 2 | 210 | 34 | 46 | 17 | 0 | 80 | 114 | 24 | 93544 | 445 | 0 |
+| lines, run 1 | 83 | 44 | 43 | 17 | 21 | 73 | 59 | 34 | 34823 | 420 | 0 |
+| lines, run 2 | 83 | 42 | 43 | 16 | 20 | 70 | 68 | 37 | 34311 | 413 | 0 |
+
+Of 987 lines 287 begin with "same" or "nobody", and 0 of these go on.
+
+**found by single looks both times, not by `lines`: 7**
+- desk-20, 55.5 s, came: the same one comes back
+- desk-29, 11.5 s, came: somebody in dark red leans in from the left, close
+- desk-29, 28.5 s, left: the one in dark red has gone
+- desk-33, 38.5 s, left: they've gone, to the left
+- desk-34, 32.5 s, left: a second one has gone
+- desk-34, 37.5 s, left: a third one has gone
+- thing-05, 12.6 s, new: a mug
+
+**by `lines` each time, by single looks neither time: 15**
+- desk-14, 12.5 s, gone: the bottle that stood at the right is out of the picture
+- desk-21, 13.5 s, left: whoever walked by has gone
+- desk-33, 28.5 s, left: gone again
+- desk-38, 14.5 s, came: two more come, from below and from the right
+- thing-03, 9 s, new: a round fruit is put on top
+- thing-07, 3.5 s, new: a second one
+- thing-08, 8.4 s, new: a card is laid down
+- thing-11, 9.2 s, new: a glass
+- thing-12, 1 s, came: somebody comes to the table
+- thing-14, 5.5 s, moved: a book onto the other
+- thing-16, 8 s, new: a white one
+- thing-17, 5.9 s, new: a small bottle comes out of the bag
+- thing-21, 14 s, new: one more glass
+- thing-22, 4.7 s, new: a mug of glass
+- thing-22, 7.6 s, new: a white mug, upside down
+
+Made up by `lines`:
+- run 1, desk-01, 25.5 s: new, a small object in their right hand
+- run 1, desk-01, 46.5 s: new, a book in somebody's hands
+- run 1, desk-06, 36 s: gone, a small dark object on the wall
+- run 1, desk-08, 32.5 s: changed, a screen on the wall
+- run 1, desk-08, 46.5 s: moved, a chair at the table
+- run 1, desk-09, 32.5 s: new, a box in somebody's hands
+- run 1, desk-09, 43 s: moved, the projector on the ceiling
+- run 1, desk-10, 36 s: new, a laptop on the desk
+- run 1, desk-13, 32.5 s: gone, a white piece of paper on the desk
+- run 1, desk-13, 43 s: moved, some books on the right shelf
+- run 1, desk-18, 25.5 s: new, a pair of glasses in their hands
+- run 1, desk-18, 39.5 s: moved, a red box on the bottom shelf
+- run 1, desk-20, 57 s: gone, a chair in front of the person
+- run 1, desk-20, 57 s: new, a cable in the person's hand
+- run 1, desk-21, 18.5 s: new, a person walking past on the left
+- run 1, desk-24, 18.5 s: gone, somebody
+- run 1, desk-28, 25.5 s: moved, a chair near the back table
+- run 1, desk-28, 25.5 s: moved, a chair by the oval table
+- run 1, desk-33, 43 s: new, a stack of papers in somebody's hands
+- run 1, desk-34, 25.5 s: moved, a blue chair at the table
+- run 1, desk-34, 25.5 s: moved, a blue chair at the table
+- run 1, desk-34, 46.5 s: new, a projector on the table
+- run 1, desk-34, 46.5 s: moved, a chair near the table
+- run 1, desk-36, 36 s: new, a sheet of paper in somebody's hand
+- run 1, desk-36, 36 s: new, a headset on somebody's head
+- run 1, desk-40, 29 s: new, a laptop in somebody's hand
+- run 1, desk-40, 29 s: gone, the laptop
+- run 1, thing-01, 21 s: gone, the person standing behind the table
+- run 1, thing-04, 13 s: came, somebody
+- run 1, thing-05, 13 s: came, somebody
+- run 1, thing-06, 19 s: new, a green bowl on the desk
+- run 1, thing-06, 19 s: new, a clear bowl on the desk
+- run 1, thing-06, 19 s: new, a small clear bowl on the desk
+- run 1, thing-06, 19 s: new, a square clear bowl on the desk
+- run 1, thing-06, 19 s: came, somebody at 8 s
+- run 1, thing-06, 19 s: left, somebody at 16 s
+- run 1, thing-08, 25 s: gone, the hands of the somebody
+- run 1, thing-08, 25 s: left, the somebody
+- run 1, thing-09, 15 s: came, somebody
+- run 1, thing-09, 15 s: left, somebody
+- run 1, thing-09, 17 s: new, a small round reddish object held in a hand on the right edge of the table
+- run 1, thing-09, 17 s: came, somebody whose hand and arm are visible on the right
+- run 1, thing-11, 11 s: came, somebody
+- run 1, thing-12, 15 s: gone, iron from table
+- run 1, thing-14, 17 s: gone, somebody standing behind the desk
+- run 1, thing-15, 11 s: came, somebody
+- run 1, thing-16, 17 s: came, somebody
+- run 1, thing-16, 19 s: gone, a hand touching the black circle on the desk
+- run 1, thing-16, 19 s: left, the hand
+- run 1, thing-20, 13 s: moved, the paper
+- run 1, thing-20, 13 s: came, somebody
+- run 1, thing-21, 15 s: came, somebody
+- run 1, thing-21, 17 s: gone, a hand reaching from the left side
+- run 1, thing-21, 17 s: left, the person whose hand was visible
+- run 1, thing-22, 15 s: came, somebody
+- run 1, thing-22, 15 s: left, somebody
+- run 1, thing-22, 15 s: came, somebody
+- run 1, thing-23, 15 s: came, somebody
+- run 1, thing-23, 21 s: left, somebody
+- run 2, desk-01, 25.5 s: moved, a small dark object from the cabinet
+- run 2, desk-01, 25.5 s: new, a white object in their hands
+- run 2, desk-01, 25.5 s: moved, the white object back on the cabinet
+- run 2, desk-01, 46.5 s: new, a book in their hands
+- run 2, desk-06, 36 s: gone, a dark edge on the right wall
+- run 2, desk-08, 32.5 s: new, a yellow jacket on somebody
+- run 2, desk-08, 32.5 s: new, a pink shirt on somebody
+- run 2, desk-08, 32.5 s: new, glasses on the face of somebody in pink
+- run 2, desk-08, 32.5 s: new, an orange shirt on somebody
+- run 2, desk-09, 43 s: moved, the other somebody, now behind the first
+- run 2, desk-13, 32.5 s: gone, a white object on the desk
+- run 2, desk-20, 57 s: moved, a cable on the desk
+- run 2, desk-20, 57 s: changed, a cable held up
+- run 2, desk-21, 18.5 s: gone, a person on the left
+- run 2, desk-24, 18.5 s: moved, a yellow shirt
+- run 2, desk-28, 25.5 s: moved, a chair near the table
+- run 2, desk-28, 39.5 s: changed, the laptop on the table is now open
+- run 2, desk-32, 25.5 s: new, a small object in somebody's hands
+- run 2, desk-33, 25.5 s: moved, a chair from under somebody
+- run 2, desk-33, 43 s: new, papers in somebody's hands
+- run 2, desk-34, 25.5 s: moved, a chair at the table
+- run 2, desk-34, 25.5 s: moved, a chair at the table
+- run 2, desk-34, 46.5 s: new, a projector on the table
+- run 2, desk-34, 46.5 s: gone, the papers from the table
+- run 2, desk-36, 36 s: new, a sheet of paper in their hand
+- run 2, desk-36, 36 s: new, headphones on their head
+- run 2, desk-36, 36 s: changed, headset wire in their hands
+- run 2, desk-36, 39.5 s: moved, the small silver object is now hanging from a cord around the neck of the person instead of being held in their h
+- run 2, desk-40, 29 s: new, a laptop in somebody's hand
+- run 2, desk-40, 29 s: gone, the laptop
+- run 2, thing-01, 21 s: gone, a person standing behind the table
+- run 2, thing-03, 13 s: came, somebody
+- run 2, thing-03, 13 s: left, somebody
+- run 2, thing-04, 13 s: came, somebody
+- run 2, thing-05, 13 s: came, 2 s somebody
+- run 2, thing-05, 13 s: left, 4 s somebody
+- run 2, thing-05, 13 s: came, 6 s somebody
+- run 2, thing-05, 13 s: left, 8 s somebody
+- run 2, thing-05, 13 s: came, 10 s somebody
+- run 2, thing-08, 25 s: gone, the hand on the table
+- run 2, thing-08, 25 s: left, somebody
+- run 2, thing-09, 15 s: came, somebody
+- run 2, thing-09, 15 s: left, somebody
+- run 2, thing-09, 17 s: came, somebody
+- run 2, thing-11, 11 s: came, somebody
+- run 2, thing-12, 15 s: new, an iron on the table
+- run 2, thing-12, 19 s: moved, a bag on the table
+- run 2, thing-13, 11 s: came, somebody
+- run 2, thing-14, 17 s: gone, somebody standing behind the desk
+- run 2, thing-16, 17 s: came, somebody
+- run 2, thing-16, 19 s: gone, a hand on the right side of the desk
+- run 2, thing-16, 19 s: left, somebody
+- run 2, thing-17, 15 s: moved, the laptop on the table
+- run 2, thing-18, 15 s: came, somebody
+- run 2, thing-20, 13 s: moved, the paper onto the cup
+- run 2, thing-20, 13 s: came, somebody
+- run 2, thing-20, 13 s: left, somebody
+- run 2, thing-21, 15 s: came, somebody
+- run 2, thing-21, 15 s: left, somebody
+- run 2, thing-21, 17 s: gone, a hand reaching from the left side
+- run 2, thing-21, 17 s: left, somebody whose hand was visible
+- run 2, thing-22, 15 s: came, somebody
+- run 2, thing-22, 15 s: left, somebody
+- run 2, thing-23, 15 s: came, 2 s: somebody
+- run 2, thing-23, 15 s: left, 10 s: somebody
+- run 2, thing-23, 21 s: moved, a glass on the table
+- run 2, thing-23, 21 s: new, a red ball on a stick
+- run 2, thing-23, 21 s: left, somebody
+
+**lines: MISSED: who: 86 for 91**
