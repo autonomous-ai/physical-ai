@@ -24,6 +24,7 @@ down. Every way gets the very same pictures, in the same order, each held agains
   sooner behind the last question than today's looks follow each other
 - `more`, twice, in a run of its own (`--more`): single looks as in `one`, by a page that has most of its words in `doing:`, the one line of what somebody does that a thought is ever told (`tells_more.md`). Today it asks for "a few plain words" there and gets 14 by the middle, and 56 for `seen:`, much of it walls and
   furniture, which goes into the day's record alone. *Its bars, set before any run, 1 January, 21:15: things and who came or left, each at most 1 in 20 fewer than `one`; what somebody does, at least as many; made up, no more; letters, at most a quarter more.* A longer line has more words that may fit the sheet by luck, so that is told beside it
+- `--comes --by a_line_each_more.md`: as `comes`, by a page whose lines may have 60 words together, most of them for the picture in which the most happens, and no examples. On the sealed film the short one, ten words a picture, told too little (tests-9674, 1 January). *The bars of `comes` but for the letters, three quarters of today's for half; set before any run, 2 January, 2:35*
 A picture that shows no cell of another light than the one before it is asked of in no way, as on the lamp.
 **What is found,** by the sheets of Moves and Mirror PM (`../films/moves`): a thing (new, gone, moved, changed), who came or left, what somebody does, by any of the sheet's words, of a picture from a second before it begins until it's over. Each
 part behind a ";" counts by itself, in both pages, and ticks one moment of the sheet, one that began since the older picture before all others, and none twice in one answer (core-loop-m2 on #13392); only what somebody does ticks all that it has a word of. Only moments that at least one of the pictures can show are counted. **Made up** is a thing, or somebody who came or left, that fits no moment of the sheet then, whatever its kind.
@@ -291,12 +292,12 @@ def verdict(lines, sheets, seconds=None):
     if each:
         begins = [what for what in each if re.match(r"\W*(same|nobody)\b", what, re.I)]
         print(f"\nOf {len(each)} lines {len(begins)} begin with \"same\" or \"nobody\", and {sum(not SAME.match(what) for what in begins)} of these go on.")
-    if "more" in had:
+    if {"more", "lines", "comes"} & set(had):
         told_ = lambda way: [" ".join(what.split()) for one in lines if one["way"] == way for kind, what in parts(one["text"]) if kind == "does"]  # noqa: E731
         luck = lambda way: sum(len({n for n in judged(sheets[other], by[way, run_, film])[0] if sheets[other][n]["kind"] == "does"}) for run_ in (1, 2) for film, other in zip(films, films[1:] + films[:1]))  # noqa: E731
         long = lambda way: sorted(len(what.split()) for what in told_(way)) or [0]  # noqa: E731
-        cut = lambda way: sum(len("; ".join(what for _, what in parts(one["text"]))) > 300 for one in lines if one["way"] == way)  # noqa: E731
-        print("\n| | words in `doing:`, middle and most | longer than the 300 letters a thought is told | what somebody does, by luck, both runs |\n|---|---:|---:|---:|" + "".join(f"\n| {way} | {long(way)[len(long(way)) // 2]} · {long(way)[-1]} | {cut(way)} | {luck(way)} |" for way in ("one", "more")))
+        cut = lambda way: sum(len("; ".join(what for _, what in parts(one["text"]))) > 480 for one in lines if one["way"] == way)  # noqa: E731
+        print("\n| | words in `doing:`, middle and most | longer than the 480 letters a thought is told | what somebody does, by luck, both runs |\n|---|---:|---:|---:|" + "".join(f"\n| {way} | {long(way)[len(long(way)) // 2]} · {long(way)[-1]} | {cut(way)} | {luck(way)} |" for way in ("one", "lines", "comes", "more") if way in had))
     both = lambda way: [runs[way, n + 1] for n in range(WAYS[way][1])]  # noqa: E731
     always = lambda way: {hit for hit in could if all(hit in one["hits"] for one in both(way))}  # noqa: E731
     never = lambda way: {hit for hit in could if not any(hit in one["hits"] for one in both(way))}  # noqa: E731
@@ -314,7 +315,7 @@ def verdict(lines, sheets, seconds=None):
         out = [f"{name}: {total(way, name)} for {total('one', name) * share:g}" for name, least in ((("things", .95), ("who", .95), ("does", 1)) if way == "more" else (("things", 1), ("who", .95), ("does", .95))) if total(way, name) < least * share * total("one", name)]
         if sums(mine, "made up") > share * sums(both("one"), "made up"):
             out.append(f"made up: {sums(mine, 'made up')} for {share * sums(both('one'), 'made up'):g}")
-        if sums(mine, "letters") > (2 / 3 if way == "rest" else 5 / 4 if way == "more" else 1 / 2) * share * sums(both("one"), "letters"):
+        if sums(mine, "letters") > (2 / 3 if way == "rest" else 5 / 4 if way == "more" else 3 / 4 if way == "comes" and EACH.name != "a_line_each.md" else 1 / 2) * share * sums(both("one"), "letters"):
             out.append(f"letters: {100 * sums(mine, 'letters') / max(1, share * sums(both('one'), 'letters')):.0f} of 100")
         if any(100 * sums(all_, "unread") > 3 * sums(all_, "asked") for all_ in (mine, both("one"))):
             out.append("too many unread")
@@ -442,11 +443,16 @@ def main():
     given.add_argument("--lines", action="store_true")
     given.add_argument("--comes", action="store_true")
     given.add_argument("--more", action="store_true")
+    given.add_argument("--by", type=pathlib.Path)
     given.add_argument("--with", dest="beside", type=pathlib.Path)
     given.add_argument("--test", action="store_true")
     given = given.parse_args()
     if given.test:
         return test()
+    if given.by:
+        global EACH
+        EACH = given.by
+        assert "one short line for each picture" in EACH.read_text(encoding="utf-8"), "no page for several pictures"
     if given.page:
         return print(pages()[1])
     sheets = sheets_of(SHEETS)
