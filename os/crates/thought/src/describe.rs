@@ -10,7 +10,7 @@
 //! it finds begins a thought (the product owner and the PM on #13196, 30 December).
 use crate::another::{Grey, Pictures};
 use crate::record::labelled;
-use crate::stream::{Call, Frame, SAID_CHARS, View, Who, ago, for_how_long, with_pictures};
+use crate::stream::{Call, Frame, View, Who, ago, for_how_long, with_pictures};
 use pai_mind::model::{Ask, Model};
 use pai_msgs::head_settle::Pose;
 use serde_json::{Value, json};
@@ -1349,9 +1349,15 @@ impl Describer {
                 if self.places.len() > MOST_PLACES {
                     self.places.remove(0);
                 }
+                // Of a first look what they do is in no find: it goes along in what it saw there, and with that to the day.
+                let seen = said.seen.take().unwrap_or_default();
+                let text = match beside {
+                    None if !said.doing.is_empty() => format!("{}; {seen}", said.doing),
+                    _ => seen,
+                };
                 Ended::Written {
                     at_ms,
-                    text: said.seen.take().unwrap_or_default(),
+                    text,
                     new: said.different().zip(beside).map(|(what, beside)| New {
                         what,
                         // Where it doesn't say, there may be one.
@@ -1455,7 +1461,8 @@ impl Describer {
     /// What a look at `at_us` saw where it had no older picture, as the stream is told it: with nobody there by its senses a person in it may be none. Of 25 pictures of an empty office at
     /// night 18 had one, in white, in orange and in dark within a minute (the PM on #13270, 31 December).
     pub fn saw_there(&self, at_us: u64, text: &str) -> String {
-        let text: String = text.chars().take(SAID_CHARS).collect();
+        let most = pai_msgs::ThoughtStep::TEXT_MOST;
+        let text: String = text.chars().take(most).collect();
         match self.anybody_since(at_us) {
             true => text,
             false => format!("{NOBODY_THERE}{text}"),
@@ -2088,9 +2095,32 @@ mod tests {
     /// A look at a new place is asked for no more than a thought is told of it: asked for "fully" it wrote on past that nine times in ten, and 39 of 270 things stood there (31 December).
     #[test]
     fn a_first_look_is_asked_for_what_fits() {
-        let words = PROMPT.split("in at most ").nth(1).unwrap();
-        let words: usize = words.split(' ').next().unwrap().parse().unwrap();
-        assert!(words * 6 <= SAID_CHARS, "{words} words");
+        let each = PROMPT.split("in at most ").skip(1);
+        let words = each.map(|words| words.split(' ').next().unwrap().parse::<usize>().unwrap());
+        let words: usize = words.sum();
+        let most = pai_msgs::ThoughtStep::TEXT_MOST;
+        assert!(words > 0 && words * 6 <= most, "{words} words");
+    }
+
+    /// Where it has no older picture of a place, what somebody does there is told first, and the things behind it; where nobody is, the things alone.
+    #[tokio::test]
+    async fn a_first_look_tells_what_they_do() {
+        for (doing, told) in [
+            (
+                "winds wool round one hand",
+                "winds wool round one hand; A lamp at the left.",
+            ),
+            ("no", "A lamp at the left."),
+        ] {
+            let answer = format!("doing: {doing}\nseen: A lamp at the left.");
+            let (_model, mut describer) = describer(&[answer.leak()]);
+            assert!(describer.show(&frame(0, 1), 0, 0));
+            let Ended::Written { text, new, .. } = ended(&mut describer).await else {
+                panic!("nothing written");
+            };
+            assert_eq!((text.as_str(), new.is_none()), (told, true));
+            assert_eq!(describer.saw_there(0, &text), told);
+        }
     }
 
     /// What a look says of a thing, of who came and of what they do is told whole, and the end of it too.
@@ -2110,7 +2140,7 @@ mod tests {
             panic!("nothing told");
         };
         assert!(
-            new.what.len() > SAID_CHARS,
+            new.what.len() > crate::stream::SAID_CHARS,
             "longer than a line somebody says"
         );
         assert!(new.told().contains(&format!("{doing}\"")), "{}", new.told());
@@ -2149,7 +2179,8 @@ mod tests {
         describer.turns(&view(0), 20 * S);
         assert_eq!(describer.saw_there(12 * S, "x"), "x");
         assert!(describer.saw_there(20 * S, "x").starts_with("(nobody"));
-        let (long, told) = ("x".repeat(SAID_CHARS + 9), "x".repeat(SAID_CHARS));
+        let most = pai_msgs::ThoughtStep::TEXT_MOST;
+        let (long, told) = ("x".repeat(most + 9), "x".repeat(most));
         assert_eq!(
             describer.saw_there(20 * S, &long),
             format!("{NOBODY_THERE}{told}")
