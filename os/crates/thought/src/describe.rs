@@ -1349,9 +1349,15 @@ impl Describer {
                 if self.places.len() > MOST_PLACES {
                     self.places.remove(0);
                 }
+                // What they do goes to the day with what is there: since 2 January hands and what is in them stand behind `doing:` alone.
+                let seen = said.seen.take().unwrap_or_default();
+                let text = match said.doing.as_str() {
+                    "" => seen,
+                    doing => format!("{doing}; {seen}"),
+                };
                 Ended::Written {
                     at_ms,
-                    text: said.seen.take().unwrap_or_default(),
+                    text,
                     new: said.different().zip(beside).map(|(what, beside)| New {
                         what,
                         // Where it doesn't say, there may be one.
@@ -2091,6 +2097,28 @@ mod tests {
         let words = PROMPT.split("in at most ").nth(1).unwrap();
         let words: usize = words.split(' ').next().unwrap().parse().unwrap();
         assert!(words * 6 <= SAID_CHARS, "{words} words");
+    }
+
+    /// The day keeps what somebody had in their hands, with what else was there; where nobody does anything, that alone.
+    #[tokio::test]
+    async fn the_day_keeps_what_they_do() {
+        for (doing, kept) in [
+            (
+                "winds wool round one hand",
+                "winds wool round one hand; A lamp.",
+            ),
+            ("no", "A lamp."),
+        ] {
+            let again = format!("changed: yes\nthing: no\nwho: no\ndoing: {doing}\nseen: A lamp.");
+            let (_model, mut describer) = describer(&["seen: A desk.", again.leak()]);
+            for (at_s, mark, text) in [(0, 1, "A desk."), (20, 2, kept)] {
+                assert!(describer.show(&frame(at_s * S, mark), at_s * S, at_s * 1000));
+                let Ended::Written { text: written, .. } = ended(&mut describer).await else {
+                    panic!("nothing written");
+                };
+                assert_eq!(written, text);
+            }
+        }
     }
 
     /// What a look says of a thing, of who came and of what they do is told whole, and the end of it too.
