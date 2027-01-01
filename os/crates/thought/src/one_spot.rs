@@ -2,7 +2,7 @@
 //! the whole picture writes: a line in place of six. On drawn things in fifteen free recordings our Qwen named 145 of 150 so, and saw a thing where there was none in 3 of 60; both cut from the
 //! small pictures, as sharper ones were no better (`os/tools/brain-counts/thing-or-somebody/one_spot.py`).
 //!
-//! Which spot, the room's memory says ([`crate::room_memory`]). Nobody asks this yet.
+//! Which spot, the room's memory says ([`crate::room_memory`]). Where somebody is, the looks do ([`crate::before_them`]); by the memory's word nobody asks yet.
 use crate::both::Picture;
 use crate::stream::{ago, jpeg_url, with_pictures};
 use pai_mind::model::{A_WORD, Ask};

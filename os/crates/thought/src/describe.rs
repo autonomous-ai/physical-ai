@@ -12,6 +12,7 @@
 //! **While somebody is here such a picture waits, and goes along with the next look that has a reason,** all in one question, in their order (the PM on #13392, 1 January): of 307 looks
 //! an hour with somebody there 204 found nothing, and each was asked by itself. What a reason is says [`Describer::has_a_reason`]; without one they go [`WAITS`] after the first of them.
 use crate::another::{Grey, Pictures};
+use crate::before_them::{Asking, Spots};
 use crate::beside::At;
 use crate::record::labelled;
 use crate::stream::{Call, Frame, SAID_CHARS, View, Who, ago, for_how_long, with_pictures};
@@ -240,6 +241,9 @@ pub struct Cost {
     pub new_place: u32,
     /// Of those asked, a thing asked of again beside a still picture ([`Describer::once_more`]).
     pub once_more: u32,
+    /// Spots before somebody asked of alone, which aren't among those asked ([`crate::before_them`]), and in how many a thing was.
+    pub spots: u32,
+    pub spots_with_a_thing: u32,
     /// Not asked, once in [`EVERY`]: the place showed nothing else than when it was last asked.
     pub unasked: u32,
     /// The longest one that ended, from its ask to its end.
@@ -727,6 +731,7 @@ struct Place {
     still: Option<Still>,
     /// What it has shown since that nobody has been asked of, in their order.
     waits: Vec<Waiting>,
+    spots: Spots,
 }
 
 impl Place {
@@ -997,6 +1002,10 @@ pub struct Describer {
     /// When a picture last began to wait, and what goes by itself next.
     waits_us: Option<u64>,
     leaving: VecDeque<Leaving>,
+    /// The spot before somebody that is asked of, when the last one was, and that question until it is written into the day's record ([`Self::spot_asked`]).
+    spot: Option<Asking>,
+    spot_us: Option<u64>,
+    spot_asked: Option<(Ask, Vec<u64>, Vec<String>)>,
     /// [`WITHIN`], shorter in a test.
     within: Duration,
 }
@@ -1033,6 +1042,9 @@ impl Describer {
             waits_us: None,
             is_waited_for: false,
             leaving: VecDeque::new(),
+            spot: None,
+            spot_us: None,
+            spot_asked: None,
             within: WITHIN,
         }
     }
@@ -1128,6 +1140,11 @@ impl Describer {
         let seen = self.views.is_due(frame.at_us);
         if seen {
             self.views.sees(frame.at_us, &frame.jpeg);
+            let mut places = self.places.iter_mut().rev();
+            let place = places.find(|place| same_place(place.frame.pose, frame.pose));
+            if let Some((place, newest)) = place.zip(self.views.newest()) {
+                place.spots.lain.sees(frame.at_us, newest);
+            }
         }
         // Of the place that is asked of: the head may have turned on by the time the answer is there.
         match &self.running {
@@ -1228,6 +1245,7 @@ impl Describer {
     /// - once something different lies still where nobody is, whatever moves elsewhere ([`Self::stands_beside_them`]): the cup stands and the hand is gone, which is when somebody would look (Brain Loop on #13392). What had waited until
     ///   then goes along, where waiting for a rest alone lost it;
     /// - while something waits that somebody asked for, by what comes or happens ([`Self::is_waited_for`]): they wait for the eyes, and were told half a minute late (Bus on #13392, 1 January);
+    /// - once a thing stands right before somebody, where the desk was, by that spot alone ([`crate::before_them`]);
     /// - [`WAITS`] after the first that waits: nothing is left unseen.
     ///
     /// How somebody looks who turns to it another question sees ([`Self::turns`]), and what a thought looks at it is shown itself. What they hold out waits as any other picture. That somebody has gone
@@ -1267,9 +1285,15 @@ impl Describer {
             return due && seen;
         }
         // One it can't look at yet waits on, or it would be lost where something else comes before it can.
-        if due && (self.is_waited_for || self.stands_beside_them(place)) {
+        if due && (self.is_waited_for || place.spots.thing || self.stands_beside_them(place)) {
             return seen;
         }
+        if seen && !self.is_waited_for && apart(self.spot_us) {
+            self.asks_of_a_spot(frame, now_us);
+        }
+        let Some(place) = self.place_of(frame.pose) else {
+            return false;
+        };
         let newest = self.views.newest();
         let as_last = (place.waits.last()).is_some_and(|one| same_view(one.grey.as_ref(), newest));
         if !seen || !next || as_last {
@@ -1326,6 +1350,60 @@ impl Describer {
         };
         let others = newest.others(answered);
         (others.iter()).any(|cell| !is_theirs(cell) && self.views.has_lain(*cell))
+    }
+
+    /// Asks what lies at a spot where somebody is, if the desk was there for a minute and something else is now: a thing is a reason for the next look ([`crate::before_them`]). One at a time, and none while a look is under way.
+    fn asks_of_a_spot(&mut self, frame: &Frame, now_us: u64) {
+        let mut places = self.places.iter_mut().rev();
+        let place = places.find(|place| same_place(place.frame.pose, frame.pose));
+        let (Some(place), Some(newest)) = (place, self.views.newest()) else {
+            return;
+        };
+        if self.spot.is_some() || place.spots.thing {
+            return;
+        }
+        let Some(answered) = &place.answered else {
+            return;
+        };
+        let mut theirs = newest.others(answered);
+        theirs.retain(|cell| {
+            let mut all = self.boxes.iter().chain(&place.boxes);
+            all.any(|one| is_in(*cell, one.edges))
+        });
+        let pictures = (&place.frame, frame, newest);
+        let asks = (place.spots).asks(&theirs, pictures, &self.model, self.within);
+        let Some((asking, ask)) = asks else { return };
+        let cells = asking.cells.iter();
+        let cells = cells.map(|(row, column)| format!("{row},{column}"));
+        let cells = format!("spot {}", cells.collect::<Vec<_>>().join(" "));
+        self.spot_asked = Some((ask, vec![asking.of_us, frame.at_us], vec![cells]));
+        (self.spot, self.spot_us) = (Some(asking), Some(now_us));
+        self.cost.spots += 1;
+    }
+
+    /// Takes the answer to that once it has come. Of a place that has gone since, with whoever was there, it says nothing.
+    fn spot_answers(&mut self) {
+        let Some(found) = Asking::taken(&mut self.spot) else {
+            return;
+        };
+        self.model_answered |= found.answered;
+        self.cost.spots_with_a_thing += u32::from(found.thing);
+        let mut places = self.places.iter_mut();
+        if let Some(place) = places.find(|place| place.frame.at_us == found.of_us) {
+            place.spots.takes(found);
+        }
+    }
+
+    /// The spot it has just asked of, once, for the day's record: the question, when its pictures were taken, and which cells.
+    pub fn spot_asked(&mut self) -> Option<(Ask, Vec<u64>, Vec<String>)> {
+        self.spot_asked.take()
+    }
+
+    /// Where the answer to that is written down too.
+    pub fn spot_is_recorded(&mut self, about: Option<pai_ipc::day_record::About>) {
+        if let Some(spot) = &mut self.spot {
+            spot.about = about;
+        }
     }
 
     /// A picture between two places is of both: the one written last knows the most.
@@ -1406,6 +1484,8 @@ impl Describer {
             .chain([newest_us])
             .collect();
         self.asked = Some((ask.clone(), pictures));
+        // The whole picture says what is at the spot too.
+        self.spot = None;
         self.cost.asked += 1;
         self.cost.along += waited.len() as u32;
     }
@@ -1610,6 +1690,7 @@ impl Describer {
 
     /// The description under way, once it has ended, or that a place showed nothing else and none was needed.
     pub fn taken(&mut self) -> Option<Ended> {
+        self.spot_answers();
         if let Some(unasked) = self.unasked.take() {
             return Some(unasked);
         }
@@ -1797,6 +1878,7 @@ impl Describer {
                     place.looked_us = frame.at_us;
                     place.since = sight;
                     place.answered = grey;
+                    place.spots.looked();
                     (place.stood, place.lit, place.boxes) = (frame.pose, lit, boxes);
                     (place.near, place.near_us) = (near, near_us);
                 }
@@ -1826,7 +1908,11 @@ impl Describer {
                     .places
                     .iter()
                     .rposition(|place| same_place(place.frame.pose, frame.pose));
-                let was = was.map(|at| self.places.remove(at));
+                let mut was = was.map(|at| self.places.remove(at));
+                let mut spots = (was.as_mut())
+                    .map(|was| std::mem::take(&mut was.spots))
+                    .unwrap_or_default();
+                spots.looked();
                 // One beside it that the picture is of as well goes, and what waited there by itself.
                 self.lets_go_of(|place| same_place(place.frame.pose, frame.pose));
                 // What is told as gone or changed may still stand in the older one, and its coming back would be nothing new.
@@ -1867,6 +1953,7 @@ impl Describer {
                     sight,
                     near,
                     near_us,
+                    spots,
                 });
                 if self.places.len() > MOST_PLACES {
                     let oldest_us = self.places[0].frame.at_us;
@@ -2021,8 +2108,8 @@ impl Describer {
     /// The camera closed, or something was forgotten: every picture goes, those last written
     /// down and the one under way, which began before it.
     pub fn let_go(&mut self) {
-        self.asked = None;
-        self.running = None;
+        (self.asked, self.spot_asked) = (None, None);
+        (self.running, self.spot, self.spot_us) = (None, None, None);
         self.places.clear();
         self.leaving.clear();
         self.waits_us = None;
@@ -4433,6 +4520,57 @@ mod tests {
                 describer.taken();
             }
             assert_eq!(asked, [0, asked_at], "something waits: {waits}");
+        }
+    }
+
+    /// A cup put down right before somebody has its look as soon as the spot alone is said to hold it. An arm that lies there waits with the rest and is asked of once; and where nobody knows yet that the desk was there, nothing is.
+    #[tokio::test]
+    async fn a_cup_right_before_somebody_is_asked_of_alone() {
+        for (put_s, says, spots, asked_at) in [
+            (75, "spot: new, a cup, on the left", 1, 78..=85),
+            (75, "spot: somebody, their arm on the desk", 1, 102..=102),
+            (75, "nothing that can be read", 1, 102..=102),
+            (30, "seen: no", 0, 57..=57),
+        ] {
+            let (model, mut describer) = describer(&["seen: Somebody.", says, "seen: no"]);
+            let (mut asked, mut spot_s) = (Vec::new(), Vec::new());
+            for at_s in 0..110 {
+                let view = here(1);
+                describer.in_view(&view);
+                describer.turns(&view, at_s * S);
+                describer.people_are_at(at([[0.0, 0.5, 1.0, 0.5]]), None);
+                // Their hand puts it there.
+                let hand = (put_s - 3..put_s).contains(&at_s).then_some(15);
+                if describer.show(
+                    &desk(at_s * S, 0, at_s >= put_s, hand),
+                    at_s * S,
+                    at_s * 1_000,
+                ) {
+                    asked.push(at_s);
+                    ended(&mut describer).await;
+                    if asked.len() == 2 {
+                        break;
+                    }
+                }
+                if let Some((_, pictures, cells)) = describer.spot_asked() {
+                    assert_eq!(pictures, [0, at_s * S]);
+                    assert!(cells[0].starts_with("spot "), "{cells:?}");
+                    spot_s.push(at_s);
+                    tokio::time::sleep(Duration::from_millis(80)).await;
+                }
+                let same = describer.taken();
+                assert!(same.is_none_or(|same| matches!(same, Ended::Same { .. })));
+            }
+            assert_eq!(spot_s.len(), spots, "{says}: {spot_s:?}");
+            assert!(
+                asked.len() == 2 && asked_at.contains(&asked[1]),
+                "{says}: {asked:?} {spot_s:?}"
+            );
+            let all = model.asked.lock().unwrap();
+            assert_eq!(all.len(), 2 + spots);
+            if spots > 0 {
+                assert!(all[1].contains("same small spot of the room"));
+            }
         }
     }
 
