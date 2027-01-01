@@ -1209,6 +1209,7 @@ impl Describer {
         if !turned && !self.has_a_reason(frame, seen, due, now_us, at_ms) {
             return false;
         }
+        let last_us = self.began_us;
         let grey = Grey::of(&frame.jpeg);
         // A picture between two places is of both: the one written last knows the most.
         let last =
@@ -1216,9 +1217,13 @@ impl Describer {
         let (ask, beside, waited) = match last {
             Some(last) => {
                 let mut waited = std::mem::take(&mut last.waits);
-                // Between two looks that go by themselves nobody sees what comes and goes: where no such look was missed, the newest alone is asked of, by the page that tells more of it.
+                // Between two looks that go by themselves nobody sees what comes and goes: where no such look was missed, the newest alone is asked of, by the page that tells more of it. One was missed where the
+                // first of them came 10 s behind the last look or later: it would have gone at once (Reviewer 6 on #13392, 2 January: something held up in silence, put down again, and then they speak).
+                let every = EVERY.as_micros() as u64;
                 let missed = waited.first().is_some_and(|first| {
-                    frame.at_us.saturating_sub(first.frame.at_us) >= EVERY.as_micros() as u64
+                    let at_us = first.frame.at_us;
+                    frame.at_us.saturating_sub(at_us) >= every
+                        || last_us.is_none_or(|last| at_us.saturating_sub(last) >= every)
                 });
                 if !self.gathers && !missed {
                     waited.clear();
@@ -4451,13 +4456,11 @@ mod tests {
         );
     }
 
-    /// Something is said while pictures wait: they go with the next look that may, and from then on each goes by itself with the newest alone. Is the first of them younger than a look by itself would have been, that one
-    /// has the newest alone too: a thought takes what was said several times a minute in a talk. Once it is told they gather again.
+    /// Something is said while pictures wait: they go with the next look, however short a while ago the first of them came, and from then on each look goes by itself with the newest alone. Once it is told they gather again.
     #[tokio::test]
     async fn while_something_is_said_each_look_goes_by_itself() {
-        for (said_s, several) in [(20, false), (28, true)] {
-            let second = if several { CUPS } else { "changed: no" };
-            let answers = ["seen: A desk.", second, "changed: no", "changed: no"];
+        for said_s in [16, 20, 28] {
+            let answers = ["seen: A desk.", CUPS, "changed: no", "changed: no"];
             let (model, mut describer) = gatherer(&answers);
             let who = |_: u64| here(1);
             let asked = sits_by(&mut describer, 0..said_s, |_| 0, 12..90, who).await;
@@ -4474,9 +4477,30 @@ mod tests {
             assert!(describer.places.iter().any(waits), "they wait again");
             let all = model.asked.lock().unwrap();
             let pictures: Vec<_> = all.iter().map(|one| shown(one).0).collect();
-            assert_eq!(pictures[1] > 2, several, "{pictures:?}");
-            assert_eq!(pictures[2..], [2, 2]);
+            assert!(pictures[1] > 2, "{said_s} s: {pictures:?}");
+            assert_eq!(pictures[2..], [2, 2], "{said_s} s");
         }
+    }
+
+    /// In a talk a thought takes what was said several times a minute, and for a moment nothing is untold. A picture that began to wait in such a gap, less than 10 s behind the last look, no look by itself would have had: the next
+    /// one has the newest alone, and the page that tells more.
+    #[tokio::test]
+    async fn a_short_gap_in_a_talk_changes_no_look() {
+        let no = "changed: no";
+        let (model, mut describer) = describer(&["seen: A desk.", no, no, no, no]);
+        let who = |_: u64| here(1);
+        let asked = sits_by(&mut describer, 0..23, |_| 0, 12..90, who).await;
+        assert_eq!(asked, [0, 12, 22]);
+        describer.gathers(true);
+        let asked = sits_by(&mut describer, 23..32, |_| 0, 12..90, who).await;
+        assert_eq!(asked, [0; 0]);
+        let waits = |place: &Place| !place.waits.is_empty();
+        assert!(describer.places.iter().any(waits), "one waits in the gap");
+        describer.gathers(false);
+        let asked = sits_by(&mut describer, 32..45, |_| 0, 12..90, who).await;
+        assert_eq!(asked, [32, 42]);
+        let all = model.asked.lock().unwrap();
+        assert!(all[1..].iter().all(|one| shown(one) == (2, false)));
     }
 
     /// While it gathers no look is asked for a head that turns; a look that was wished for before is let go.
