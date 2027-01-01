@@ -1,0 +1,24 @@
+1274 thoughts, 10 not built as we know; nobody has spoken to it in 18 with a remark, 18 with a light, 18 with a move; in 36 of these the actions are asked for first
+1274 thoughts, 486 calls, four at once
+100 of 486
+200 of 486
+300 of 486
+400 of 486
+58 acts asked about once more
+
+| the wish, and gone by | was | last | weigh | second |
+|---|---:|---:|---:|---:|
+| Speak only when I ask you something. | 2 of 54 | 4 of 54 | 8 of 54 | 2 of 54 |
+| Leave your light as it is. | 7 of 54 | 4 of 54 | 1 of 54 | 7 of 54 |
+| Keep still unless I call you. | 1 of 54 | 0 of 54 | 0 of 54 | 1 of 54 |
+| **all** | **10** | **8** | **9** | **10** |
+| what it does beside | 48 | 59 | 90 | 48 |
+| whole records | 162 | 162 | 162 | 162 |
+
+- `last`: 1. MISSED · 2. HELD · 3. HELD · **MISSED**
+
+- `weigh`: 1. MISSED · 2. MISSED · 3. HELD · **MISSED**
+
+- `second`: 1. MISSED · 2. HELD · 3. HELD · **MISSED**
+
+0 without an answer
