@@ -1263,11 +1263,11 @@ impl Describer {
         let waited = (place.waits.first()).is_some_and(|first| {
             now_us.saturating_sub(first.frame.at_us) >= WAITS.as_micros() as u64
         });
-        if !here || came || waited || self.is_waited_for {
+        if !here || came || waited {
             return due && seen;
         }
         // One it can't look at yet waits on, or it would be lost where something else comes before it can.
-        if due && self.stands_beside_them(place) {
+        if due && (self.is_waited_for || self.stands_beside_them(place)) {
             return seen;
         }
         let newest = self.views.newest();
@@ -4330,6 +4330,31 @@ mod tests {
         let asked = sits_by(&mut describer, 0..34, |_| 0, 12..50, who).await;
         assert_eq!(asked, [0, 24]);
         assert_eq!(shown(&model.asked.lock().unwrap()[1]), (5, true));
+    }
+
+    /// While somebody has asked to be told something once it happens, what changes waits for the next look that may go and for no other reason; what came between is still told with it.
+    #[tokio::test]
+    async fn what_they_asked_to_be_told_of_waits_for_no_reason() {
+        for (waits, asked_at) in [(true, 22), (false, 42)] {
+            let (model, mut describer) = describer(&["seen: A desk.", "changed: no", CUPS]);
+            describer.waits_for_something(waits);
+            let mut asked = Vec::new();
+            for at_s in 0..45 {
+                let view = here(1);
+                describer.in_view(&view);
+                describer.turns(&view, at_s * S);
+                if describer.show(&busy(at_s, 0, at_s >= 12), at_s * S, at_s * 1_000) {
+                    asked.push(at_s);
+                    ended(&mut describer).await;
+                }
+                describer.taken();
+            }
+            assert!(asked.contains(&asked_at), "{asked:?}");
+            let first = if waits { 12 } else { 42 };
+            assert_eq!(asked[1], first, "{asked:?}");
+            let (many, _) = shown(&model.asked.lock().unwrap()[2.min(asked.len() - 1)]);
+            assert!(many > 2, "{many} pictures: what came between goes along");
+        }
     }
 
     /// So does somebody whose face nobody sees, beside one who sits there: the eyes have as many faces as before, and one body more.
