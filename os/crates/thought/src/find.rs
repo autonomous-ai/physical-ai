@@ -72,6 +72,8 @@ fn turned(was: Option<Pose>, now: Option<Pose>) -> Option<[f32; 2]> {
 /// every later one that shows the same there (the product owner's "only when something has changed", #13196, 30 Dec): it was asked behind each
 /// thought, 665 times an hour, for mostly the same thing in the same picture.
 pub(crate) struct LookedFor {
+    /// What was looked for, in the words of its steps.
+    pub what: String,
     pub grey: Grey,
     pub pose: Option<Pose>,
     pub who: Who,
@@ -80,30 +82,39 @@ pub(crate) struct LookedFor {
     pub at: Option<Place>,
 }
 
-/// The pictures the thing was looked for in, the newest first: with the head back where it stood before, nobody is asked either. Each is the one a question was asked in, so nothing adds up.
-/// On the films of `thing_kept.py` one settles 389 of 675 pictures after a turn, two 457, four 490 and eight 505, one of them in a wrong place, and none that was gone is taken for still there
+/// The pictures the things it attends to were looked for in, each by its name, the newest first: with the head back where it stood before nobody is asked either, nor once the hand before the
+/// thing is gone again, nor when it comes back to a thing from another and nothing is different. Each is the one a question was asked in, so nothing adds up.
+/// On the films of `thing_kept.py` one settles 418 of 675 pictures after a turn, two 467, four 504 and eight 525, 3 of them in a wrong place, with 3 gone ones taken for still there; sixteen settle 543, with 4 and 4
 /// (`os/tools/brain-counts/looks/room/thing_kept.py --many`, 1 January).
 #[derive(Default)]
 pub(crate) struct AskedIn(Vec<LookedFor>);
 
 /// How many of them.
-const MOST_ASKED_IN: usize = 4;
+const MOST_ASKED_IN: usize = 8;
 
 impl AskedIn {
-    /// It takes the place of the one from the same stand that said the same, there or not there: a hand before the thing doesn't take away where it stood.
     pub fn keeps(&mut self, newest: LookedFor) {
-        let is_same = |one: &LookedFor| {
-            one.at.is_some() == newest.at.is_some()
-                && crate::describe::same_place(one.pose, newest.pose)
-        };
-        self.0.retain(|one| !is_same(one));
         self.0.insert(0, newest);
         self.0.truncate(MOST_ASKED_IN);
     }
 
-    /// What the newest that says anything of `now` says of it.
-    pub fn says_of(&self, now: &Grey, pose: Option<Pose>) -> Option<Still> {
-        self.0.iter().find_map(|one| one.says_of(now, pose))
+    /// A thought names this thing after another one. The same name may mean another thing by now, a second mug that somebody holds up while the first stands there still: only where nothing at all
+    /// is different from a picture it was asked in, from the same stand, is it the one from before. Else nothing is known of it (Reviewer 6, 1 January).
+    pub fn is_named_anew(&mut self, what: &str, now: Option<&Grey>, pose: Option<Pose>) {
+        let is_as_then = |one: &LookedFor| {
+            one.what == what
+                && crate::describe::same_place(one.pose, pose)
+                && now.is_some_and(|now| now.differs(&one.grey) == 0)
+        };
+        if !self.0.iter().any(is_as_then) {
+            self.0.retain(|one| one.what != what);
+        }
+    }
+
+    /// What the newest that says anything says of this thing in `now`.
+    pub fn says_of(&self, what: &str, now: &Grey, pose: Option<Pose>) -> Option<Still> {
+        let mut of_it = self.0.iter().filter(|one| one.what == what);
+        of_it.find_map(|one| one.says_of(now, pose))
     }
 
     /// No picture of whoever has gone.
@@ -112,8 +123,8 @@ impl AskedIn {
             .retain(|asked| !asked.who.has_gone(asked.somebody, view));
     }
 
-    pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
+    pub fn has_none_of(&self, what: &str) -> bool {
+        !self.0.iter().any(|one| one.what == what)
     }
 
     pub fn forget(&mut self) {
@@ -289,6 +300,7 @@ mod tests {
         // The middle of its cup, 155 and 130 of 320 by 240.
         let at = Place { x: 0.484, y: 0.542 };
         let asked = |pose| LookedFor {
+            what: "the cup".into(),
             grey: office(0, true).unwrap(),
             pose,
             who: Who::default(),
@@ -317,18 +329,24 @@ mod tests {
             at: None,
             ..asked(stands(0.625))
         });
-        let says = |all: &AskedIn| all.says_of(&now, stands(0.1));
+        let says = |all: &AskedIn| all.says_of("the cup", &now, stands(0.1));
         assert!(matches!(says(&all), Some(Still::At(_))));
-        assert!(all.says_of(&gone, stands(0.1)).is_none());
-        // One from the same stand takes its place, and a fifth the oldest's.
-        all.keeps(asked(stands(0.0)));
-        assert_eq!(all.0.len(), 2);
-        for share in [2.0, 3.0, 4.0] {
-            all.keeps(asked(stands(share)));
+        assert!(all.says_of("the cup", &gone, stands(0.1)).is_none());
+        assert!(all.says_of("the plant", &now, stands(0.1)).is_none());
+        // From the same stand with a hand before it: once the hand has gone, the one without says it again.
+        let hand = crate::both::tests::office((0, 0), true, Some(175));
+        all.keeps(LookedFor {
+            grey: Grey::of(&hand).unwrap(),
+            ..asked(stands(0.0))
+        });
+        let clean = office(0, true).unwrap();
+        assert!(all.0[0].says_of(&clean, stands(0.0)).is_none());
+        assert!(all.says_of("the cup", &clean, stands(0.0)).is_some());
+        // The oldest goes.
+        for share in 2..=MOST_ASKED_IN {
+            all.keeps(asked(stands(share as f64)));
         }
         assert_eq!(all.0.len(), MOST_ASKED_IN);
-        assert!(matches!(says(&all), Some(Still::At(_))));
-        all.keeps(asked(stands(5.0)));
         assert!(says(&all).is_none());
     }
 

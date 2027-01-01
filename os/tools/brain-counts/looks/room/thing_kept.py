@@ -2,7 +2,7 @@
 """Once the head has turned a little, is the thing still where it was? By the joints and by what lies about it, and nobody asked. (L on #13392, 1 January: "where a thing is", 91 questions an hour.) No model, no lamp.
 
     python3 -B thing_kept.py            forty-five free recordings, two stills of each 22 s apart; they are fetched and held against their sums
-    python3 -B thing_kept.py --many     all of them, with one, two, four and eight older pictures from other turns of the head: how many of the newest does any of them settle?
+    python3 -B thing_kept.py --many     all of them, with one, two, four, eight and sixteen older pictures from other turns of the head: how many of the newest does any of them settle?
     python3 -B thing_kept.py --test
 
 Today the place of an answer holds only as long as the lamp stands as it stood (`find::LookedFor`): with each turn of the head the question goes out again. Here `another::Grey::still_at` begins at the
@@ -169,7 +169,7 @@ def several(rooms):
                 if not all(.03 < part < .97 for part in right):
                     continue
                 found, is_taken = None, False
-                for many in range(1, 9):
+                for many in range(1, 17):
                     was, here = seen(older, turns(chance))
                     at = here(PLACES[name])
                     if all(.03 < part < .97 for part in at):
@@ -181,7 +181,7 @@ def several(rooms):
                     for place, so in enumerate((True, bool(found), wrong, is_taken)):
                         of[place] += so
     print("| older pictures | of | settled | in a wrong place | gone, taken for still there |\n|---:|---:|---:|---:|---:|")
-    for many in (1, 2, 4, 8):
+    for many in (1, 2, 4, 8, 16):
         print(f"| {many} | " + " | ".join(map(str, got[many])) + " |")
     return got
 
