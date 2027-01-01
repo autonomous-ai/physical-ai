@@ -97,6 +97,12 @@ def helpers_at(code, line):
     return found
 
 
+def asked_at(code, line):
+    """The method that line of a file stands in: for a message's own type, which whoever says it uses as well."""
+    above = re.findall(r"^    (?:pub(?:\([^)]*\))? )?(?:async )?fn (\w+)", "\n".join(code.splitlines()[:line]), re.M)
+    return above[-1] if above else ""
+
+
 def by_helpers(code, helpers):
     """The topics a program listens to by a type or a function of another crate, `helpers` being {(crate, module, name): topics}."""
     used = set(re.findall(r"\bpai_(\w+)::(\w+)::(\w+)", code))
@@ -112,7 +118,7 @@ def by_helpers(code, helpers):
     short = set(re.findall(r"\bpai_(\w+)::([A-Z]\w+)", code))
     short |= {(crate, name) for crate, names in re.findall(r"\buse pai_(\w+)::\{([^;]*)\};", code) for name in re.findall(r"\b[A-Z]\w+", names)}
     return set().union(*(topics for (crate, module, name), topics in helpers.items()
-                         if (crate, module, name) in used or name[0].isupper() and (crate, name) in short))
+                         if "::" in name and re.search(rf"\b{name}\(", code) or (crate, module, name) in used or name[0].isupper() and (crate, name) in short))
 
 
 def by_a_name(msgs, files):
@@ -211,7 +217,10 @@ def ends(repo, saved):
     for topic, uses in scan.items():
         for place in {place for places in uses.get("read", {}).values() for place in places}:
             found = re.match(r"(crates/([\w-]+)/src/(\w+)\.rs):(\d+)", place)
-            for name in helpers_at((repo / "os" / found[1]).read_text(), int(found[4])) if found and found[1] != COMPARES else ():
+            code = (repo / "os" / found[1]).read_text() if found and found[1] != COMPARES else ""
+            for name in helpers_at(code, int(found[4])) if code else ():
+                if topic_of.get(name) == topic:
+                    name += "::" + asked_at(code, int(found[4]))
                 helpers.setdefault((found[2].replace("-", "_"), found[3], name), set()).add(topic)
     shared = {(path.parts[-3], path.stem): path.read_text() for path in sorted((repo / "os/crates").glob("*/src/*.rs")) if "::topic(" in path.read_text()}
     by_part = by_a_name(whole(repo / "os/crates/msgs/src"), shared)
