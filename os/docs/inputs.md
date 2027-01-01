@@ -186,7 +186,7 @@ Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-
 | a permission: one face alone, before something private is read aloud; the world leaves out a face the eyes aren't sure of, and that may be somebody else (Mood 2) | `pai-skills` | `humans/faces/tracked` |
 | a skill's glow is built on it: right behind somebody's "off" the ring's own word is the newest (Mood 2, Rooms A) | `pai-skills` | `light/state` |
 | a stop: it ends a move and forbids reading aloud (Mood 2) | `pai-skills` | `robot/pause` |
-| nobody reads it: only a skill with a `[rest]` in its file would, and none of ours has; the first that does takes it from the world (Mood 2, the PM) | `pai-skills` | `room/activity` `room/stood_up` |
+| a promise to developers: a skill with a `[rest]` in its file hears by it that somebody noticed it; the feature is the promise, and the world can tell it as well (Mood 2) | `pai-skills` | `room/activity` `room/stood_up` |
 | a promise to developers: told from `world/state` already, by its old name (Mood 2) | `pai-skills` | `room/presence` |
 | it ends an act, and the night's rest too: the voice's own word (Mood 2) | `pai-skills` | `voice/state` |
 | whether `pai-act` is there at all, by its own word | `pai-speak` | `act/now` |
