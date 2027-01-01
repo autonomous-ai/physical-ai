@@ -13,7 +13,7 @@
 //! an hour with somebody there 204 found nothing, and each was asked by itself. What a reason is says [`Describer::has_a_reason`]; without one they go [`WAITS`] after the first of them.
 use crate::another::{Grey, Pictures};
 use crate::record::labelled;
-use crate::stream::{Call, Frame, SAID_CHARS, View, Who, ago, for_how_long, quoted, with_pictures};
+use crate::stream::{Call, Frame, SAID_CHARS, View, Who, ago, for_how_long, with_pictures};
 use pai_mind::model::{Ask, Model};
 use pai_msgs::head_settle::Pose;
 use serde_json::{Value, json};
@@ -179,10 +179,18 @@ impl New {
             }
             _ => "",
         };
+        // To its end, as the world's list has it: a line for each of seven pictures is longer than what somebody says, and the newest stands last.
+        let what: String = (self.what.chars())
+            .take(pai_msgs::ThoughtStep::TEXT_MOST)
+            .map(|c| match c {
+                '"' => '\'',
+                '\n' | '\r' => ' ',
+                c => c,
+            })
+            .collect();
         format!(
-            "you looked where you had looked {} before, and this is different there now: \"{}\"{doubt}",
+            "you looked where you had looked {} before, and this is different there now: \"{what}\"{doubt}",
             for_how_long(self.within_us),
-            quoted(&self.what)
         )
     }
 
@@ -337,6 +345,139 @@ pub fn read(answer: &str) -> Said {
     said
 }
 
+/// Reads the answer to several pictures (`describe-several.md`), `seconds` those of each behind the oldest: first a line for each, then `thing:`, `who:` and `seen:`. Whether anything is different isn't asked:
+/// asked first, 43 of 50 began with a no and left half of it empty (the PM on #13392, 1 January). It is, where a line says anything but "same" or "nobody", or a thing or somebody is different.
+fn read_several(answer: &str, seconds: &[u64]) -> Said {
+    let mut each = vec![None; seconds.len()];
+    let (mut thing, mut who, mut seen) = (None, None, None);
+    for line in answer.lines().map(str::trim) {
+        if let Some((from, until, does)) = of_a_second(line) {
+            for (at, said) in seconds.iter().zip(&mut each) {
+                if (from..=until).contains(at) && said.is_none() {
+                    *said = Some(does);
+                }
+            }
+            continue;
+        }
+        let Some((label, rest)) = labelled(line) else {
+            continue;
+        };
+        match label.as_str() {
+            "thing" => thing = Some(each_in_its_form(rest, &["new", "gone", "moved", "changed"])),
+            "who" => who = Some(each_in_its_form(rest, &["came", "left"])),
+            "seen" => seen = Some(rest).filter(|rest| says_something(rest)),
+            _ => {}
+        }
+    }
+    // Without these two it isn't the answer that was asked for, and the pictures wait on.
+    let (Some(thing), Some(who)) = (thing, who) else {
+        return Said::default();
+    };
+    let lines = || each.iter().flatten();
+    let changed = lines().any(|does| !is_same(does) && !is_nobody(does))
+        || !thing.is_empty()
+        || !who.is_empty();
+    let doing = match changed && lines().any(|does| !is_same(does)) {
+        true => what_they_did(seconds, &each),
+        false => String::new(),
+    };
+    // It says what is there only where a thing or somebody is different; else what they did is what the day has of it.
+    let seen = seen.unwrap_or(match (doing.as_str(), thing.as_str()) {
+        ("", "") => &who,
+        ("", thing) => thing,
+        (doing, _) => doing,
+    });
+    Said {
+        changed: Some(changed),
+        seen: changed.then(|| seen.to_owned()),
+        thing: Some(thing),
+        near: None,
+        who,
+        doing,
+    }
+}
+
+/// "15 s: writes", and "20 to 25 s: writes" as well: from which second until which, and what stands behind them.
+fn of_a_second(line: &str) -> Option<(u64, u64, &str)> {
+    let line = line.trim_start_matches(['-', '*', ' ']);
+    let (at, rest) = line.split_once(':')?;
+    let at = at.trim_end_matches(['*', ' ']).strip_suffix('s')?;
+    let mut numbers = at.split(|c: char| !c.is_ascii_digit());
+    let only = |c: char| c.is_ascii_digit() || " -–s".contains(c);
+    if !at.replace("to", " ").chars().all(only) {
+        return None;
+    }
+    let from = numbers.find_map(|number| number.parse().ok())?;
+    let until = numbers.rev().find_map(|number| number.parse().ok());
+    let rest = rest.trim_matches(['*', ' ']);
+    Some((from, until.unwrap_or(from), rest))
+}
+
+/// Each part behind a ";" that begins with one of `begins`, without the second before it: how the older question has them, and all that reads a find.
+fn each_in_its_form(text: &str, begins: &[&str]) -> String {
+    let each = text.split(';').map(str::trim);
+    let each = each.map(|one| of_a_second(one).map_or(one, |(.., rest)| rest));
+    // What goes on behind a ";" of its own stays with the part before it.
+    let mut all: Vec<String> = Vec::new();
+    for one in each.filter(|one| !one.is_empty()) {
+        match in_its_form(one, begins) {
+            form if !form.is_empty() => all.push(form),
+            _ => {
+                if let Some(last) = all.last_mut() {
+                    last.push_str(", ");
+                    last.push_str(one);
+                }
+            }
+        }
+    }
+    all.join("; ")
+}
+
+/// Only where nothing else stands on the line: "same, but smiles now" says that they smile (Reviewer 4 on #13392, 1 January).
+fn is_same(does: &str) -> bool {
+    is_one_of(does, &["", "same", "the same", "same as before"])
+}
+
+fn is_nobody(does: &str) -> bool {
+    is_one_of(does, &["nobody", "nobody there", "nobody is there"])
+}
+
+fn is_one_of(text: &str, all: &[&str]) -> bool {
+    let text = text.trim_end_matches(['.', ' ']);
+    all.iter().any(|one| text.eq_ignore_ascii_case(one))
+}
+
+fn says_something(text: &str) -> bool {
+    !is_one_of(text, &["", "no", "none"])
+}
+
+/// What they did in the pictures, those that show the same as one stretch, by seconds from the first of them: "over 30 s, 0 to 10 s: writes; 15 s: smiles broadly".
+fn what_they_did(seconds: &[u64], each: &[Option<&str>]) -> String {
+    let mut stretches: Vec<(u64, u64, &str)> = Vec::new();
+    for (at, does) in seconds.iter().zip(each) {
+        // One without a line is a hole, and no more of what was before it.
+        let Some(does) = does.map(|does| does.trim_end_matches('.')) else {
+            continue;
+        };
+        match stretches.last_mut() {
+            Some((_, until, last)) if is_same(does) || last.eq_ignore_ascii_case(does) => {
+                *until = *at;
+            }
+            _ if is_same(does) => stretches.push((*at, *at, "as before")),
+            _ => stretches.push((*at, *at, does)),
+        }
+    }
+    let first = seconds.first().copied().unwrap_or_default();
+    let long = seconds.last().map_or(0, |last| last - first);
+    let told: Vec<_> = (stretches.iter())
+        .map(|(from, until, does)| match (from - first, until - first) {
+            (from, until) if from == until => format!("{from} s: {does}"),
+            (from, until) => format!("{from} to {until} s: {does}"),
+        })
+        .collect();
+    format!("over {long} s, {}", told.join("; "))
+}
+
 /// A line that begins as the question gives it (`describe-again.md`), or nothing: "nobody" is nobody who came.
 fn in_its_form(text: &str, begins: &[&str]) -> String {
     first_word(text)
@@ -436,17 +577,8 @@ fn asks_beside(called: &str, older: &Frame, newer: &Frame, now_us: u64) -> Ask {
     )
 }
 
-/// What is different from `older`, the one last written down, through each of `waited` to `newest`. Each lies on the newest, as the two of [`asks_beside`] do.
-fn asks_of_several(older: &Frame, waited: &[Waiting], newest: &Frame, now_us: u64) -> Ask {
-    let taken = |frame: &Frame| ago(now_us.saturating_sub(frame.at_us));
-    let between: Vec<_> = waited.iter().map(|one| taken(&one.frame)).collect();
-    let told = format!(
-        "{} pictures of the same place, the oldest first. The one you last wrote down was taken {}, those since {}, the one you see now {}.",
-        waited.len() + 2,
-        taken(older),
-        between.join(", "),
-        taken(newest)
-    );
+/// What they did from `older`, the one last written down, through each of `waited` to `newest`. Each with its second, and each lies on the newest, as the two of [`asks_beside`] do.
+fn asks_of_several(older: &Frame, waited: &[Waiting], newest: &Frame) -> Ask {
     let all: Vec<&Frame> = std::iter::once(older)
         .chain(waited.iter().map(|one| &one.frame))
         .chain([newest])
@@ -460,7 +592,28 @@ fn asks_of_several(older: &Frame, waited: &[Waiting], newest: &Frame, now_us: u6
         None => all.iter().map(|frame| frame.data_url()).collect(),
     };
     let urls: Vec<&str> = urls.iter().map(String::as_str).collect();
+    let seconds = seconds_of(older.at_us, waited, newest.at_us);
+    let (now, between) = seconds.split_last().unwrap_or((&0, &[]));
+    let between: Vec<_> = between.iter().map(|at| format!("{at} s")).collect();
+    // To the letter as it was counted (`gathered.py --lines`).
+    let told = format!(
+        "{} pictures of the same place, in the order they were taken: 0 s, the one you last wrote down; {}; and {now} s, the one you see now.",
+        all.len(),
+        between.join(", ")
+    );
     asks(SEVERAL, with_pictures(&told, &urls))
+}
+
+/// How many seconds behind the older picture each of `waited` was taken, and the newest: no two have the same one.
+fn seconds_of(older_us: u64, waited: &[Waiting], newest_us: u64) -> Vec<u64> {
+    let mut last = 0;
+    (waited.iter().map(|one| one.frame.at_us))
+        .chain([newest_us])
+        .map(|at_us| {
+            last = (last + 1).max((at_us.saturating_sub(older_us) + 500_000) / 1_000_000);
+            last
+        })
+        .collect()
 }
 
 /// A picture of a place that showed something else, and waits for a look with a reason.
@@ -1001,7 +1154,7 @@ impl Describer {
                 waited.pop_if(|one| same_view(one.grey.as_ref(), grey.as_ref()));
                 let ask = match waited.is_empty() {
                     true => asks_beside("The one you last wrote down", &last.frame, frame, now_us),
-                    false => asks_of_several(&last.frame, &waited, frame, now_us),
+                    false => asks_of_several(&last.frame, &waited, frame),
                 };
                 (ask, Some(last.beside(frame.at_us)), waited)
             }
@@ -1192,7 +1345,7 @@ impl Describer {
         };
         let ask = match waits.is_empty() {
             true => asks_beside("The one you last wrote down", &older, &newest.frame, now_us),
-            false => asks_of_several(&older, &waits, &newest.frame, now_us),
+            false => asks_of_several(&older, &waits, &newest.frame),
         };
         self.is_asking(&ask, Some(beside), &waits, newest.frame.at_us);
         self.differed = Vec::new();
@@ -1451,7 +1604,18 @@ impl Describer {
             };
             crate::day_rows::came_back(about, pai_mind::clock::now_us(), took, how, text, why);
         }
-        let answer = answer.map(|answer| read(&answer));
+        let answer = answer.map(|answer| {
+            let several = (self.running.as_ref()).filter(|running| {
+                !running.waited.is_empty() && running.first.is_none() && running.coming.is_none()
+            });
+            match several.and_then(|running| Some((running, running.beside?))) {
+                Some((running, older)) => {
+                    let seconds = seconds_of(older.of_us, &running.waited, running.frame.at_us);
+                    read_several(&answer, &seconds)
+                }
+                None => read(&answer),
+            }
+        });
         let answer = match self.running.as_mut()?.first.take() {
             Some((first, told)) => Ok(first.with(answer.ok(), told)),
             None => answer,
@@ -3942,10 +4106,14 @@ mod tests {
     const CUP: &str =
         "changed: yes\nthing: new, a cup\nwho: no\ndoing: no\nseen: A desk and a cup.";
 
+    /// The same of several pictures.
+    const CUPS: &str =
+        "12 s: moves a hand\n17 s: same\nthing: 22 s: new, a cup\nwho: no\nseen: A desk and a cup.";
+
     /// While somebody is here and moves, what changes waits and goes along in one question, in its order; with no other reason half a minute after the first.
     #[tokio::test]
     async fn what_changes_while_somebody_is_here_goes_along_in_one_look() {
-        let (model, mut describer) = describer(&["seen: A desk.", CUP, NO]);
+        let (model, mut describer) = describer(&["seen: A desk.", CUPS, NO]);
         let asked = sits_by(&mut describer, 0..52, |_| 0, 12..60, |_| here(1)).await;
         assert_eq!(
             asked,
@@ -3956,7 +4124,7 @@ mod tests {
         assert_eq!(shown(&questions[1]), (8, true));
         assert!(
             questions[1].contains(
-                "taken 42 s ago, those since 30 s ago, 25 s ago, 20 s ago, 15 s ago, 10 s ago, 5 s ago, the one you see now"
+                "8 pictures of the same place, in the order they were taken: 0 s, the one you last wrote down; 12 s, 17 s, 22 s, 27 s, 32 s, 37 s; and 42 s, the one you see now."
             ),
             "{}",
             &questions[1][..400]
@@ -3968,7 +4136,8 @@ mod tests {
     #[tokio::test]
     async fn once_a_thing_stands_what_has_waited_goes() {
         for (moves, asked_at, pictures) in [(12..60, 23, (5, true)), (0..0, 23, (2, false))] {
-            let (model, mut describer) = describer(&["seen: A desk.", CUP, NO]);
+            let (model, mut describer) =
+                describer(&["seen: A desk.", if pictures.1 { CUPS } else { CUP }, NO]);
             let cups = |at_s: u64| usize::from(at_s >= 20);
             let asked = sits_by(&mut describer, 0..33, cups, moves, |_| here(1)).await;
             assert_eq!(asked, [0, asked_at]);
@@ -4012,10 +4181,97 @@ mod tests {
         }
     }
 
+    /// A line for each picture, then what is different. What shows the same is one stretch, and where only what they do is another the day has that.
+    #[test]
+    fn of_several_pictures_each_has_its_line() {
+        let seconds = [95, 100, 105, 110, 115];
+        let told = |answer: &str| {
+            let said = read_several(answer, &seconds);
+            (said.changed, said.doing, said.thing, said.who, said.seen)
+        };
+        let some = |text: &str| Some(text.to_owned());
+        let does = "over 20 s, 0 to 5 s: writes; 10 s: smiles broadly; 20 s: holds up a pen";
+        assert_eq!(
+            told(
+                "95 s: writes.\n- 100 s: same\n**105 s:** smiles broadly\n115 s: holds up a pen\nthing: no\nwho: no\nseen: no"
+            ),
+            (
+                Some(true),
+                does.to_owned(),
+                some(""),
+                String::new(),
+                some(does)
+            ),
+            "and no line for one is a hole"
+        );
+        assert_eq!(
+            told("95 to 105 s: same\n110 to 115 s: nobody\nthing: No.\nwho: no\nseen: no"),
+            (Some(false), String::new(), some(""), String::new(), None)
+        );
+        assert_eq!(
+            told(
+                "95 s: same\n100 s: nobody\nthing: 100 s: gone, the red cup; 105 s: moved, a pen; to the left\nwho: 100 s: left, somebody in grey\nseen: An empty desk."
+            ),
+            (
+                Some(true),
+                "over 20 s, 0 s: as before; 5 s: nobody".to_owned(),
+                some("gone, the red cup; moved, a pen, to the left"),
+                "left, somebody in grey".to_owned(),
+                some("An empty desk.")
+            )
+        );
+        let (changed, doing, ..) = told(
+            "95 s: Same.\n100 s: same, but smiles now\n105 s: same\n110 s: nobody new, they write\nthing: no\nwho: no\nseen: no",
+        );
+        assert_eq!(
+            (changed, doing.as_str()),
+            (
+                Some(true),
+                "over 20 s, 0 s: as before; 5 to 10 s: same, but smiles now; 15 s: nobody new, they write"
+            ),
+            "what goes on behind the word is told"
+        );
+        assert_eq!(
+            told("95 s: writes\nseen: A desk."),
+            (None, String::new(), None, String::new(), None),
+            "cut short or another answer: it is asked again"
+        );
+    }
+
+    /// What they did in all seven is told whole, the newest too.
+    #[tokio::test]
+    async fn what_they_did_is_told_to_its_end() {
+        let does = "bends over the paper and writes with the left hand";
+        let lines: Vec<_> = (0..7)
+            .map(|n| format!("{} s: {does}, {n}", 12 + 5 * n))
+            .collect();
+        let answer = format!("{}\nthing: no\nwho: no\nseen: no", lines.join("\n"));
+        let (_model, mut describer) = describer(&["seen: A desk.", answer.leak()]);
+        let mut asked = Vec::new();
+        for at_s in 0..=42 {
+            let now = here(1);
+            describer.in_view(&now);
+            describer.turns(&now, at_s * S);
+            if describer.show(&busy(at_s, 0, at_s >= 12), at_s * S, at_s * 1_000) {
+                asked.push(ended(&mut describer).await);
+            }
+            describer.taken();
+        }
+        let Some(Ended::Written { new: Some(new), .. }) = asked.pop() else {
+            panic!("nothing told");
+        };
+        assert!(!new.thing && !new.who, "it begins no thought");
+        assert!(
+            new.told().contains(&format!("30 s: {does}, 6\"")),
+            "{}",
+            new.told()
+        );
+    }
+
     /// Somebody comes: the look goes at once, and what waited with it.
     #[tokio::test]
     async fn whoever_comes_takes_along_what_waits() {
-        let (model, mut describer) = describer(&["seen: A desk.", CUP]);
+        let (model, mut describer) = describer(&["seen: A desk.", CUPS]);
         let who = |at_s: u64| here(if at_s < 24 { 1 } else { 2 });
         let asked = sits_by(&mut describer, 0..34, |_| 0, 12..50, who).await;
         assert_eq!(asked, [0, 24]);
@@ -4136,8 +4392,7 @@ mod tests {
     /// A thing that came and went between two looks is told, though the newest picture shows nothing of it; and the day's page of the desk is of that one.
     #[tokio::test]
     async fn what_came_and_went_is_told() {
-        let both =
-            "changed: yes\nthing: new, a cup; gone, the cup\nwho: no\ndoing: no\nseen: A desk.";
+        let both = "20 s: same\n25 s: same\n50 s: same\nthing: 20 s: new, a cup; 25 s: gone, the cup\nwho: no\nseen: A desk.";
         let (model, mut describer) = describer(&["seen: A desk.", both]);
         let cups = |at_s: u64| usize::from((20..22).contains(&at_s));
         let mut asked = sits_by(&mut describer, 0..50, cups, 20..28, |_| here(1)).await;
@@ -4164,7 +4419,7 @@ mod tests {
     /// Whoever is known by name gives way to somebody else: what waited of the first goes by itself, and no picture of one beside one of the other.
     #[tokio::test]
     async fn what_waits_of_somebody_who_gave_way_goes_by_itself() {
-        let (model, mut describer) = describer(&["seen: A desk.", CUP, "seen: A desk.", NO]);
+        let (model, mut describer) = describer(&["seen: A desk.", CUPS, "seen: A desk.", NO]);
         let named = |who: &str| {
             let mut view = here(1);
             view.world["people"][0]["person"] = json!(who);
@@ -4221,7 +4476,7 @@ mod tests {
     /// A question that fails loses none of them: they go along with the next.
     #[tokio::test]
     async fn what_waited_outlives_a_question_without_an_answer() {
-        let (model, mut describer) = describer(&["seen: A desk.", "nothing of use", CUP]);
+        let (model, mut describer) = describer(&["seen: A desk.", "nothing of use", CUPS]);
         let asked = sits_by(&mut describer, 0..60, |_| 0, 12..60, |_| here(1)).await;
         assert_eq!(asked, [0, 42, 52]);
         let questions = model.asked.lock().unwrap();
