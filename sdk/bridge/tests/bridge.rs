@@ -2647,6 +2647,90 @@ fn a_bridge_stops_in_the_middle_of_a_programs_gesture() {
     stopped.expect("the bridge stands still in the middle of a gesture");
 }
 
+/// A gesture or a move passed over because something else has the head says so, `busy`, on each of the
+/// ways it can be: refused as it's asked, ended before it moved, and asked while another still plays.
+#[tokio::test]
+async fn a_gesture_passed_over_for_another_says_busy() {
+    use pai_msgs::{ActAskReply, ActProgress, BodyGesture};
+    let mut says = None;
+    let lamp = Lamp::start(|bus, _| {
+        let of = |topic: &str, declared: &Declaration, by: &str| {
+            bus.publisher_declared(topic, declared, by).unwrap()
+        };
+        says = Some((
+            of(BodyGesture::TOPIC, &BodyGesture::declaration(), "body"),
+            of(ActProgress::TOPIC, &ActProgress::declaration(), "act"),
+        ));
+    })
+    .await;
+    let (_body, mut act) = says.unwrap();
+    let (tell, asked) = std::sync::mpsc::channel();
+    let given = json!({"turn": "given", "result": {}});
+    let mut answers = [
+        json!({"turn": "refused", "why": "busy"}),
+        given.clone(),
+        given.clone(),
+        given,
+    ]
+    .into_iter();
+    let asks = pai_ipc::private_call::fake_server(
+        &lamp.root.join("bus"),
+        (ActAskReply::SERVICE, ActAskReply::STEM),
+        "pai-act.service",
+        4,
+        move |ask| {
+            tell.send(ask["id"].as_str().unwrap().to_owned()).unwrap();
+            answers.next()
+        },
+    );
+    let mut client = Client::connect(&lamp).await;
+    client.subscribe(1, BodyGesture::TOPIC).await;
+    let busy = |name: &str| json!({"name": name, "state": "dropped", "why": "dropped: busy"});
+    let ends = |id: &str, what: &str| {
+        let end = json!({"id": id, "status": "stopped", "kind": "move", "what": what, "why": "busy",
+            "began": false, "at_us": 1, "took_ms": 1});
+        serde_json::from_value::<ActProgress>(end.clone()).unwrap();
+        end
+    };
+    let nod = json!({"gesture": "nod"});
+
+    // Refused as it is asked.
+    client.call("body/mood", nod.clone()).await.unwrap();
+    asked.recv_timeout(WAIT).unwrap();
+    assert_eq!(client.data(1).await, busy("nod"));
+
+    // Taken, and ended before it moved; another asked meanwhile never gets there.
+    client.call("body/mood", nod.clone()).await.unwrap();
+    let id = asked.recv_timeout(WAIT).unwrap();
+    let laugh = json!({"gesture": "laugh"});
+    client.call("body/mood", laugh).await.unwrap();
+    assert_eq!(client.data(1).await, busy("laugh"));
+    act.publish_json(pai_bus::monotonic_us(), &ends(&id, "act.nod"))
+        .unwrap();
+    assert_eq!(client.data(1).await, busy("nod"));
+    tokio::time::sleep(Duration::from_millis(300)).await;
+
+    // One that ends without a move and without a why was not passed over: no reason is made up.
+    client.call("body/mood", nod).await.unwrap();
+    let id = asked.recv_timeout(WAIT).unwrap();
+    let done = json!({"id": id, "status": "done", "kind": "move", "what": "act.nod", "at_us": 1,
+        "took_ms": 1});
+    act.publish_json(pai_bus::monotonic_us(), &done).unwrap();
+    let unsaid = json!({"name": "nod", "state": "dropped"});
+    assert_eq!(client.data(1).await, unsaid);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+
+    // The same for a move of the program's own.
+    let frames = json!([[0, 0, 0, 0, 0], [60, 0, 0, 0, 0], [0, 0, 0, 0, 0]]);
+    let own = json!({"move": {"name": "mine", "step_ms": 800, "frames": frames}});
+    client.call("body/mood", own).await.unwrap();
+    let id = asked.recv_timeout(WAIT).unwrap();
+    act.publish_json(pai_bus::monotonic_us(), &ends(&id, "move.mine"))
+        .unwrap();
+    assert_eq!(client.data(1).await, busy("mine"));
+    asks.join().unwrap();
+}
+
 /// A move of a program's own whose end the body can't tell, as it went away with it or never had it, is
 /// told `dropped` with the why of its ask, and the next one is asked at once. One whose end the body
 /// tells is told once, in the body's words.

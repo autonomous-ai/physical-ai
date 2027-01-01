@@ -83,6 +83,9 @@ refusal is final: a longer timeout won't change it, so never retry by yourself o
 body's guards. Reuse a move's name: new frames under it replace the move.
 While `body/now` has `arm_seat`, the arm rests, too warm or strained, as its `reason` says: say so
 ("my arm is resting, it's too warm") instead of trying the same move again.
+On Brain v3 the lamp looks at people by itself. `body/gaze` is a wish that it mostly passes over, and
+`sent` doesn't say that the head turned. To turn the head yourself, ask for a move with `pai.move()`;
+it turns from where it stands, for as long as the move lasts.
 
 ```text
   pai.gesture("nod") ── body/mood ──▶ bridge sends ──▶ {"sent": true}; wait=False ends here
