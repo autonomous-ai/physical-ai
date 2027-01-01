@@ -113,8 +113,7 @@ pub struct Pages {
 
 /// One record the store forgot, for the pages ([`Pages::forget_records`]): whose (for a room's line, who was seen
 /// saying it), when it was said, and its
-/// distinctive words ([`crate::search::content_words`]; a heard line's past the lamp's call,
-/// [`crate::search::past_call`]), none for a record without one ("Stop.").
+/// distinctive words ([`crate::search::content_words`]), none for a record without one ("Stop.").
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Gone {
     pub person: String,
