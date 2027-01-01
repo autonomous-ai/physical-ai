@@ -1749,7 +1749,7 @@ fn run(args: Args) -> Result<(), String> {
                     let wall_ms = wall_ms.map(|wall_ms| wall_ms.saturating_sub(now.saturating_sub(frame.at_us) / 1_000));
                     if let (Some(_), Some(at_ms)) = (&seen, wall_ms) {
                         beside.sees(frame.at_us, &frame.jpeg, frame.pose, &view.world);
-                        describer.people_are_at(pai_thought::beside::boxes(&view.world, frame.at_us));
+                        describer.people_are_at(pai_thought::beside::boxes(&view.world, frame.at_us), frame.pose);
                         if describer.show(&frame, now, at_ms) {
                             beside.is_asked(describer.asks_of().unwrap_or(frame.at_us));
                         }
