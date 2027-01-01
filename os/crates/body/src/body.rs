@@ -2776,6 +2776,26 @@ fn checksum(body: &[u8]) -> u8 {
 /// most, 50 on the STS3215s some lamps shipped with.
 const ACCELERATION_CAP_REGISTER: u8 = 85;
 
+/// The gains each servo holds, kept in its EEPROM: P, D and I, registers 21
+/// to 23. Most lamps hold a P of 32, some 16, and the same lag then reads as
+/// half the load (#13392). Only read and said at start.
+const GAINS_REGISTER: u8 = 21;
+
+/// What the journal says at start of each servo's gains (by `Joint::index`).
+fn gains_line(gains: &[Option<[u8; 3]>; 5]) -> String {
+    let each: Vec<String> = Joint::ALL
+        .iter()
+        .map(|joint| match gains[joint.index()] {
+            Some([p, d, i]) => format!("{joint} {p}/{d}/{i}"),
+            None => format!("{joint} unknown"),
+        })
+        .collect();
+    format!(
+        "servo gains P/D/I (registers 21 to 23): {}",
+        each.join(", ")
+    )
+}
+
 /// The lower of the two caps known on shipped lamps (#7946): what a joint
 /// runs at, at most, when its own cap can't be read. Slower is the safe side.
 const ACCELERATION_CAP_KNOWN_LOW: u8 = 50;
@@ -3737,6 +3757,22 @@ impl<P: PortIo, R: Runtime> Bus<'_, P, R> {
             Ok(())
         })?;
         Ok(caps)
+    }
+
+    /// The gains each of `joints` holds (registers 21 to 23), put in `gains`
+    /// by `Joint::index` as they come, so a servo that doesn't answer hides
+    /// no other's.
+    fn gains(&mut self, joints: &[Joint], gains: &mut [Option<[u8; 3]>; 5]) -> Result<(), String> {
+        let window = ReadWindow::new(GAINS_REGISTER, 3).map_err(|error| error.to_string())?;
+        let request =
+            ReadOnlyRequest::sync_read(joints, window).map_err(|error| error.to_string())?;
+        self.read(&request, |reply| {
+            let [p, d, i] = reply.parameters() else {
+                return Err("gains that are not three bytes".into());
+            };
+            gains[reply.joint().index()] = Some([*p, *d, *i]);
+            Ok(())
+        })
     }
 
     /// The force limit each of `joints` holds, in their order.
@@ -8332,6 +8368,15 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let acceleration_of = accelerations(limits.servo_acceleration, &capped, caps, &mut |line| {
         eprintln!("pai-body: {line}");
     });
+    // The gains each holds, for whoever reads this lamp's journal (#13392):
+    // nothing here goes by them, and one that can't be read stops nothing.
+    let telling: Vec<Joint> = Joint::ALL
+        .into_iter()
+        .filter(|joint| !bus.left[joint.index()])
+        .collect();
+    let mut gains = [None; 5];
+    let _ = bus.read_back(|bus| bus.gains(&telling, &mut gains));
+    eprintln!("pai-body: {}", gains_line(&gains));
 
     // The servo's own speed bound, where it is not already the one wanted
     // (nothing to a joint left as it is).
