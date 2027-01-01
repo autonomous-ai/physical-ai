@@ -5,27 +5,24 @@
 //! apart and are the same again, and once an hour how often each was asked and how often they were apart ([`each_hour`]): that nothing was said would prove nothing. It
 //! names the fact and never what it was. Then the source's way goes.
 //!
-//! What must hold also while `pai-world` hangs isn't here: a stop, a hand on the body, and what is shut or muted, where "not known" counts as private.
+//! What must hold also while `pai-world` hangs isn't here: a stop, a hand on the body, the voice where its word ends an act, and what is shut or muted, where "not known"
+//! counts as private. Nor is how many faces there are where something private is to be read aloud: that is a permission.
 use crate::clock;
 use pai_bus::Bus;
-use pai_msgs::{Face, Level, Voice, WorldState, WorldView};
+use pai_msgs::{Face, Level, WorldState, WorldView};
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
 /// Each fact that is held beside its source, by the name it has in the journal.
-pub const FACES: &str = "the faces, for reading aloud";
 pub const DESK: &str = "the desk, in a rest";
 pub const BODY: &str = "why the body can't move";
 pub const QUIET: &str = "the quiet hours";
-pub const VOICE_AT_REST: &str = "the voice, in a rest";
 // A line each, so that one can go without the others.
 #[rustfmt::skip]
 const ALL: &[&str] = &[
-    FACES,
     DESK,
     BODY,
     QUIET,
-    VOICE_AT_REST,
 ];
 
 /// The picture, and how old it is.
@@ -56,14 +53,6 @@ pub fn faces(world: &WorldView, now_us: u64, lasts_us: u64) -> Option<usize> {
 /// keeps somebody it knew a look before, though their face gets unsure: there the two are apart for a look or two.
 pub fn who_is_there(faces: &[Face]) -> usize {
     faces.iter().filter(|face| face.shows_someone()).count()
-}
-
-/// What the voice said less than `lasts_us` before `now_us` that it is at, speaking also while it holds the rest of its line. None where it says nothing: that is
-/// another thing than resting, and a fresh picture may still hold a word that is too old.
-pub fn voice(world: &WorldView, now_us: u64, lasts_us: u64) -> Option<Voice> {
-    let step = world.signals.as_ref()?.steps.voice.last()?;
-    let is_good = now_us.saturating_sub(step.at_us) < lasts_us;
-    is_good.then(|| step.it.with_what_it_holds())
 }
 
 /// Whether a wake-up call that somebody set is due.
@@ -229,48 +218,6 @@ mod tests {
             assert_eq!(told, crate::body_down(Some(&health), None));
             assert_eq!(told.is_some(), down, "{told:?}");
         }
-    }
-
-    /// The voice says it on the bus and `pai-world` reads it: it is what it says, speaking also while it holds the rest of a line, and nothing once it is silent for 3 s.
-    #[test]
-    fn the_voice_is_at_what_it_says() {
-        use pai_msgs::VoiceState;
-        use pai_world::read::{Clock, Counts, Input, feed};
-        let dir = tempfile::tempdir_in("/tmp").unwrap();
-        let bus = Bus::new(dir.path()).unwrap();
-        let mut says = bus
-            .publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), "voice")
-            .unwrap();
-        let (mut world, mut counts) = (pai_world::World::new(), Counts::default());
-        let at = |view: &WorldView, now_us| voice(view, now_us, 3_001_000);
-        assert_eq!(at(&world.view(5, false), 5), None);
-        for (n, (state, holds, is)) in (1..).zip([
-            (Voice::Resting, false, Voice::Resting),
-            (Voice::Listening, false, Voice::Listening),
-            (Voice::Speaking, false, Voice::Speaking),
-            (Voice::Listening, true, Voice::Speaking),
-            (Voice::Thinking, false, Voice::Thinking),
-        ]) {
-            let now_us = n * 1_000_000;
-            let state = VoiceState {
-                holds,
-                ..VoiceState::of(state)
-            };
-            says.publish_json(now_us, &state).unwrap();
-            let message = bus.latest(VoiceState::TOPIC).unwrap().unwrap();
-            let now_unix_ms = message.header.at_unix_ms;
-            let clock = Clock {
-                now_us,
-                now_unix_ms,
-            };
-            feed(&mut world, Input::VoiceState, &message, clock, &mut counts);
-            assert_eq!(at(&world.view(now_us, false), now_us), Some(is));
-        }
-        // The picture is new, and the word in it as old as a word may be; a moment later it is too old in that same picture.
-        let last = world.view(5_000_000 + 2_999_000, false);
-        assert_eq!(at(&last, 8_000_000), Some(Voice::Thinking));
-        assert_eq!(at(&last, 8_001_000), None);
-        assert_eq!(at(&world.view(8_000_001, false), 8_000_001), None);
     }
 
     /// The world says that nobody is to be woken, and the source that somebody is: the world's word counts as long as it speaks, and three seconds after its last

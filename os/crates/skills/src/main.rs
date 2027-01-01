@@ -9268,18 +9268,11 @@ fn exact_words(text: &str) -> serde_json::Value {
 impl pai_skills::service_read::Room for LampRoom {
     fn seen(&mut self) -> pai_skills::service_read::Seen {
         let now_ms = unix_ms();
-        // The eyes' list said whole within 3 s: the faces in view.
+        // The eyes' list said whole within 3 s: the faces in view. Whether something private may be read aloud hangs on it, so straight from the eyes: the world leaves
+        // out a face that they aren't sure of, and that may be somebody else.
         let faces = said_lately::<pai_msgs::Faces>(&self.bus, pai_msgs::Faces::TOPIC)
             .filter(|faces| faces.check().is_ok())
-            .map(|faces| faces.faces);
-        let world = facts::world(&self.bus);
-        facts::beside(
-            facts::FACES,
-            faces.as_deref().map(facts::who_is_there),
-            world.as_ref(),
-            |world| facts::faces(world, clock::now_us(), 3_001_000),
-        );
-        let faces = faces.map(|faces| faces.len());
+            .map(|faces| faces.faces.len());
         // The eyes' known face at the lamp, fresh, asked now: the owner's
         // own.
         // The owner's name, asked of memory the first time, only with the
@@ -9325,9 +9318,12 @@ impl pai_skills::service_read::Room for LampRoom {
             |local| {
                 let minute = local.minute_of_day(clock::wall_ms());
                 let quiet = pai_local_time::quiet_hours(minute);
-                facts::beside(facts::QUIET, quiet, world.as_ref(), |world| {
-                    world.state.quiet_hours
-                }) || self.quiet.is_some_and(|(from, to)| {
+                facts::beside(
+                    facts::QUIET,
+                    quiet,
+                    facts::world(&self.bus).as_ref(),
+                    |world| world.state.quiet_hours,
+                ) || self.quiet.is_some_and(|(from, to)| {
                     pai_local_time::QuietWindow { from, to }.contains(minute)
                 })
             },
