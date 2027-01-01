@@ -90,9 +90,9 @@ struct Hour {
     again: u64,
     faceless: u64,
     small: u64,
-    /// Of the new ones of the room's memory and of those that are back, each by itself: how many could be asked with the spot alone, how many not as somebody else may be in the picture from
+    /// Of the new ones of the room's memory and of those that are back, each by itself: how many could be asked with the spot alone, beside a picture from since somebody here came or from an empty place, how many beside an older one only, how many not as somebody else may be in the picture from
     /// before, and how many for want of one. Where nothing was ever known is in neither.
-    alone: [[u64; 3]; 2],
+    alone: [[u64; 4]; 2],
     room: Looks,
     people: Looks,
 }
@@ -336,10 +336,11 @@ impl Hour {
             });
             kinds.collect::<Vec<_>>().join(", ")
         };
-        let alone = |[asked, somebody, none]: [u64; 3]| {
+        let alone = |[since, older, somebody, none]: [u64; 4]| {
+            let asked = since + older;
             let all = asked + somebody + none;
             format!(
-                "{asked} of {all} could be asked ({somebody} not for somebody in the picture from before, {none} for want of one)"
+                "{asked} of {all} could be asked ({older} beside a picture from before anybody here came, {somebody} not for somebody in the picture from before, {none} for want of one)"
             )
         };
         format!(
@@ -467,6 +468,9 @@ impl Everybody {
 /// Whether what the room's memory saw at a place it knew could be asked with that spot alone ([`one_spot`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Alone {
+    /// Beside a picture from while nobody was at the lamp, or from since somebody who is in the newest one came: nobody from before them is in it, whether the eyes had noticed them or not.
+    Since,
+    /// Beside an older one, in which the eyes had noticed nobody who isn't here any more; whoever sat far back may be in it unnoticed (core-loop-m2 on #13392).
     Asked,
     /// Each picture from before has somebody in it who may be somebody else than whoever is here now.
     SomebodyElse,
@@ -477,13 +481,24 @@ enum Alone {
 /// The pictures themselves of the views the room's memory has, by when they were taken, each with whoever was in it: by the name of their visit, none where the world had none. They go with the
 /// room: with a shut camera, with a forget and with its thread.
 #[derive(Default)]
-struct Kept(HashMap<u64, (Vec<u8>, Vec<Option<String>>)>);
+struct Kept(HashMap<u64, Of>);
+
+/// A view's picture, who was in it, and whether the world had nobody at the lamp then.
+struct Of {
+    jpeg: Vec<u8>,
+    who: Vec<Option<String>>,
+    is_nobody: bool,
+}
 
 impl Kept {
     /// The newest picture, if the room took it for a view; and only those it still has.
     fn keeps(&mut self, picture: &Picture, room: &Room) {
         let who = picture.people.iter().map(|them| them.who.clone());
-        let now = (picture.jpeg.clone(), who.collect());
+        let now = Of {
+            jpeg: picture.jpeg.clone(),
+            who: who.collect(),
+            is_nobody: picture.is_nobody,
+        };
         self.0.insert(picture.at_us, now);
         self.0.retain(|at_us, _| room.remembers(*at_us));
     }
@@ -498,23 +513,43 @@ impl Kept {
         let is_here = |who: &Option<String>| {
             who.is_some() && picture.people.iter().any(|them| them.who == *who)
         };
+        let came = picture
+            .people
+            .iter()
+            .filter_map(|them| came_us(them.who.as_deref()?));
+        let came_us = came.min();
         let mut alone = Alone::NoBefore;
         for was in &spot.was {
-            let Some((jpeg, who)) = self.0.get(&was.at_us) else {
+            let Some(of) = self.0.get(&was.at_us) else {
                 continue;
             };
-            if !who.iter().all(is_here) {
-                alone = Alone::SomebodyElse;
+            if !of.who.iter().all(is_here) {
+                if alone == Alone::NoBefore {
+                    alone = Alone::SomebodyElse;
+                }
+                continue;
+            }
+            let is_since = of.is_nobody || came_us.is_some_and(|came_us| came_us <= was.at_us);
+            if alone == Alone::Asked && !is_since {
                 continue;
             }
             let apart_us = picture.at_us.saturating_sub(was.at_us);
-            let both = [jpeg.as_slice(), &picture.jpeg];
+            let both = [of.jpeg.as_slice(), &picture.jpeg];
             if one_spot::asks(both, was.aside, &spot.points, WIDE, apart_us).is_some() {
-                return Some(Alone::Asked);
+                if is_since {
+                    return Some(Alone::Since);
+                }
+                alone = Alone::Asked;
             }
         }
         Some(alone)
     }
+}
+
+/// When a visit began, by its name (`visit-<when>-<id>`, contract 0.481).
+fn came_us(visit: &str) -> Option<u64> {
+    let (since, _) = visit.strip_prefix("visit-")?.split_once('-')?;
+    since.parse().ok()
 }
 
 /// Their thread, until the way to it is gone.
@@ -739,7 +774,7 @@ mod tests {
             "{told:?}"
         );
         // The cup came where it had seen the desk before, and went: each could be asked with that spot alone, and is counted by itself.
-        let alone = "of the new ones 1 of 1 could be asked (0 not for somebody in the picture from before, 0 for want of one), of those that are back 1 of 1 could be asked";
+        let alone = "of the new ones 1 of 1 could be asked (1 beside a picture from before anybody here came, 0 not for somebody in the picture from before, 0 for want of one), of those that are back 1 of 1 could be asked";
         assert!(sum.contains(alone), "{sum}");
         assert_eq!(beside.hour.pictures, 0);
         beside.let_go();
@@ -872,14 +907,24 @@ mod tests {
             // At the rim, away from the cup.
             edges: [0.9, 0.5, 0.1, 0.5],
         };
-        let (ana, ben) = (Some("visit-1-f1"), Some("visit-9-f2"));
-        for (before, now, right) in [
-            (vec![], vec![], Alone::Asked),
-            (vec![], vec![them(ana)], Alone::Asked),
-            (vec![them(ana)], vec![them(ana)], Alone::Asked),
-            (vec![them(ana)], vec![them(ben)], Alone::SomebodyElse),
-            (vec![them(ana)], vec![], Alone::SomebodyElse),
-            (vec![them(None)], vec![them(None)], Alone::SomebodyElse),
+        // Since the first second, and since the cup came.
+        let (ana, ben) = (Some("visit-1000000-f1"), Some("visit-6000000-f2"));
+        for (before, now, is_nobody, right) in [
+            (vec![], vec![], true, Alone::Since),
+            (vec![], vec![them(ben)], true, Alone::Since),
+            (vec![them(ana)], vec![them(ana)], false, Alone::Since),
+            (vec![], vec![them(ana)], false, Alone::Since),
+            // Somebody was at the lamp before they came, and the eyes had them in no box.
+            (vec![], vec![them(ben)], false, Alone::Asked),
+            (vec![], vec![], false, Alone::Asked),
+            (vec![them(ana)], vec![them(ben)], false, Alone::SomebodyElse),
+            (vec![them(ana)], vec![], false, Alone::SomebodyElse),
+            (
+                vec![them(None)],
+                vec![them(None)],
+                false,
+                Alone::SomebodyElse,
+            ),
         ] {
             let (mut room, mut kept) = (Room::new(HIGH, WIDE), Kept::default());
             let mut said = Vec::new();
@@ -892,7 +937,7 @@ mod tests {
                         .iter()
                         .map(|one| them(one.who.as_deref()))
                         .collect(),
-                    is_nobody: false,
+                    is_nobody: is_nobody && !cup,
                     pose: None,
                 };
                 let points = Grey::points(&picture.jpeg, HIGH, WIDE).unwrap();
