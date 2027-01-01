@@ -966,6 +966,7 @@ impl Service {
             .map(|(_, view)| view);
         let held = view.map(GateHeld::of).unwrap_or_default();
         let presence = self.notice.presence(view);
+        let rule_asleep = view.and_then(asleep_by_itself);
         let mut said = view.map(crate::notice::Said::of);
         let hands = view.and_then(crate::reflexes::Told::of);
         let mood = self.mood.as_ref().map(|(_, held)| held.mood());
@@ -975,6 +976,7 @@ impl Service {
             .and_then(|lamp| lamp.light.as_ref())
             .map(|light| light.whose);
         self.engine.set_felt(felt.clone());
+        self.engine.set_rule_asleep(rule_asleep);
         if held != self.held {
             eprintln!("pai-expression: the gate holds {}", held.said());
             self.held = held;
@@ -1207,6 +1209,22 @@ impl Service {
         }
         report
     }
+}
+
+/// Whether the lamp sleeps by itself, by what the thinking says of itself (`signals.mind`), for the head to follow. Whoever is there again
+/// wakes it at once, before the thinking has said so. A mind that is gone, or can't think for another reason, says nothing of it: the head
+/// stays as it is. It doesn't bow while a person has the lamp stand as it does, by word or by hand.
+pub fn asleep_by_itself(view: &WorldView) -> Option<bool> {
+    if view.here.as_ref().is_some_and(|here| here.someone) {
+        return Some(false);
+    }
+    let mind = view.signals.as_ref()?.mind.as_ref()?;
+    if mind.thinking {
+        return Some(false);
+    }
+    let posture = (view.lamp.as_ref()).and_then(|lamp| lamp.posture.as_ref());
+    let persons = posture.is_some_and(|posture| posture.asked.is_some() || posture.by_hand);
+    (mind.why.as_deref() == Some(pai_msgs::MindState::ASLEEP)).then_some(!persons)
 }
 
 fn account(counts: &mut Counts, result: io::Result<pai_bus::Published>) {
