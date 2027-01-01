@@ -8,7 +8,10 @@
 //! the mind says of a pause ([`Turn::judged`]) comes before all of these, also that it is asking: for as long as it says so
 //! the line waits for the answer (contract 0.377). A mind that says nothing at all holds a pause no longer than the sound
 //! does that is least sure, 1.5 s.
-use crate::speech::{Said, Speech};
+use crate::{
+    speech::{Said, Speech},
+    word::KEPT_US,
+};
 use pai_msgs::{CallPause, Finished};
 use pai_turn_end_wire::{Classifier, Submit, Token};
 use std::collections::VecDeque;
@@ -19,13 +22,15 @@ pub const BLOCK_US: u64 = 10_000;
 
 /// Kept from before a line, in blocks.
 pub(crate) const LEAD: usize = 30;
+/// As many are held for who speaks beside the lamp's voice: what is kept of the sound they are heard in.
+pub(crate) const KEPT: usize = (KEPT_US / BLOCK_US) as usize;
 /// Speech blocks that begin a line.
 const BEGINS: u32 = 6;
 /// For so long after its last sound the lamp may still be heard, as `pai-voice`'s `clear_after_blocks`.
 pub(crate) const AUDIBLE_US: u64 = 30 * BLOCK_US;
 
 /// Quiet blocks after which Smart Turn is asked.
-const ASKED_AT: u16 = 20;
+pub(crate) const ASKED_AT: u16 = 20;
 /// The same: quiet for so long is a pause.
 pub(crate) const PAUSE_US: u64 = ASKED_AT as u64 * BLOCK_US;
 /// Speech blocks a line needs for it to be asked at all, and for its yes to end the line early.
@@ -146,6 +151,8 @@ pub struct Turn {
     speech: Speech,
     judge: Box<dyn Classifier>,
     before: VecDeque<(u64, [i16; BLOCK], Said)>,
+    /// Since when somebody speaks beside the lamp's voice, for the next block alone ([`Turn::speaks_since`]).
+    since_us: Option<u64>,
     open: Option<Open>,
     /// How much of the newest line's sound had come by its last speech.
     spoke: usize,
@@ -168,7 +175,8 @@ impl Turn {
         Self {
             speech,
             judge,
-            before: VecDeque::with_capacity(LEAD),
+            before: VecDeque::with_capacity(KEPT),
+            since_us: None,
             open: None,
             spoke: 0,
             judged: None,
@@ -194,6 +202,12 @@ impl Turn {
         self.faint
     }
 
+    /// Since when somebody speaks beside the lamp's voice by the sound that keeps them, as the next block is heard. It begins no line: one that
+    /// begins has its sound from there on, as far as that is kept.
+    pub fn speaks_since(&mut self, since_us: Option<u64>) {
+        self.since_us = since_us;
+    }
+
     /// Whether a line is open.
     pub fn open(&self) -> bool {
         self.open.is_some()
@@ -208,7 +222,10 @@ impl Turn {
     /// was before it.
     pub fn decided_us(&self, heard_us: u64) -> u64 {
         match self.before.front() {
-            Some((at_us, ..)) if self.open.is_none() => *at_us,
+            Some((at_us, ..)) if self.open.is_none() => {
+                let lead = self.before.len().saturating_sub(LEAD);
+                self.before.get(lead).map_or(*at_us, |(at_us, ..)| *at_us)
+            }
             _ => heard_us,
         }
     }
@@ -429,11 +446,13 @@ impl Turn {
     }
 
     fn waits(&mut self, at_us: u64, block: &[i16; BLOCK], said: Said) -> Step {
-        if self.before.len() == LEAD {
+        let since_us = self.since_us.take();
+        if self.before.len() == KEPT {
             self.before.pop_front();
         }
         self.before.push_back((at_us, *block, said));
-        let said = self.before.iter().map(|(_, _, said)| *said);
+        let lead = self.before.len().saturating_sub(LEAD);
+        let said = self.before.range(lead..).map(|(_, _, said)| *said);
         if !speaks(said.clone()) {
             return Step::Quiet;
         }
@@ -442,9 +461,17 @@ impl Turn {
         let speaks: Vec<bool> = said.map(|said| said.older).collect();
         let speech = speaks.iter().filter(|speaks| **speaks).count();
         self.utterance += 1;
-        let began_us = self.before.front().map_or(at_us, |(at_us, ..)| *at_us);
-        let first = self.before.iter().find(|(_, _, said)| said.older);
+        let first = self.before.range(lead..).find(|(_, _, said)| said.older);
         let first_us = first.map_or(at_us, |(at_us, ..)| *at_us);
+        // Who has spoken beside the lamp's voice for longer has their sound from there on, with as much before it as any line. What was speech
+        // is counted from the lead on: before that it was taken for the lamp's own.
+        let from = since_us.map_or(lead, |since_us| {
+            let since = (self.before).partition_point(|(at_us, ..)| *at_us < since_us);
+            lead.min(since.saturating_sub(LEAD - BEGINS as usize))
+        });
+        self.before.drain(..from);
+        let speaks = [vec![false; lead - from], speaks].concat();
+        let began_us = self.before.front().map_or(at_us, |(at_us, ..)| *at_us);
         let sound: Vec<i16> = (self.before.drain(..))
             .flat_map(|(_, block, _)| block)
             .collect();
@@ -763,6 +790,52 @@ mod tests {
             ]
         );
         assert_eq!(heard.turn.another(500 * BLOCK_US), None, "no line is open");
+    }
+
+    /// Somebody has spoken beside the lamp's voice for a second as their line begins: it has their sound from there on, and is dated and counted as
+    /// it always was. Nothing else of it is another, and no line begins by it.
+    #[test]
+    fn who_spoke_beside_the_lamps_voice_has_their_beginning() {
+        let begun = |since: Option<u64>| {
+            let mut heard = Heard::new(None);
+            heard.turn.speaks_since(since.map(|block| block * BLOCK_US));
+            assert_eq!(heard.hears(200, 0.0), [], "it begins none");
+            heard.turn.speaks_since(since.map(|block| block * BLOCK_US));
+            heard.hears(5, 0.9);
+            heard.turn.speaks_since(since.map(|block| block * BLOCK_US));
+            let mut steps = heard.hears(1, 0.9);
+            let Some((
+                _,
+                Step::Began {
+                    at_us,
+                    spoke_us,
+                    sound,
+                },
+            )) = steps.pop()
+            else {
+                panic!("no line: {steps:?}");
+            };
+            assert_eq!(spoke_us, 200 * BLOCK_US, "dated as ever");
+            assert_eq!(sound.len() / BLOCK, (206 - at_us / BLOCK_US) as usize);
+            assert_eq!(heard.turn.spoken(usize::MAX).len(), 6 * BLOCK);
+            at_us / BLOCK_US
+        };
+        assert_eq!(begun(None), 176);
+        assert_eq!(begun(Some(199)), 175);
+        assert_eq!(begun(Some(100)), 76);
+        assert_eq!(begun(Some(0)), 0);
+        // Nothing of the line before is in it.
+        let mut heard = Heard::new(None);
+        heard.hears(100, 0.9);
+        assert!(!heard.hears(60, 0.0).is_empty());
+        heard.hears(20, 0.0);
+        heard.hears(5, 0.9);
+        heard.turn.speaks_since(Some(50 * BLOCK_US));
+        let steps = heard.hears(1, 0.9);
+        assert!(
+            matches!(&steps[..], [(1, Step::Began { at_us, .. })] if *at_us >= 160 * BLOCK_US),
+            "{steps:?}"
+        );
     }
 
     /// Things put down on the desk behind somebody's last word are nobody who speaks on, however many: they are too little together to
