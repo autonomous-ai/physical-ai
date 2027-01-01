@@ -82,6 +82,24 @@ pub struct New {
 }
 
 impl New {
+    /// What an answer of a recorded hour had new, read as [`Faces::notices`] reads it; and which of the three it is: a look at it, a smile or a laugh, another word.
+    pub fn given_back(words: &str, at_us: u64) -> (Self, usize) {
+        let now = noticed(words);
+        let has = |kind: Noticed| now.iter().any(|(what, ..)| *what == kind);
+        let (looks, glad) = (has(Noticed::LooksAtIt), has(Noticed::Glad));
+        let new = Self {
+            words: words.to_owned(),
+            begins: looks || glad,
+            at_us,
+        };
+        let of = match (glad, looks) {
+            (true, _) => 1,
+            (false, true) => 0,
+            (false, false) => 2,
+        };
+        (new, of)
+    }
+
     /// As the stream is told it. A guess by one picture: said to somebody's face as a fact it would hurt.
     pub fn told(&self) -> String {
         format!(
