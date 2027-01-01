@@ -1905,3 +1905,53 @@ fn a_hearing_still_rising_wakes_nobody_before_its_last_word() {
         assert_eq!(gate.woken_by(&end, at, at), wakes, "{case}: no ear there");
     }
 }
+
+/// A sleep ends with the power, and no mute does: what stays shut is what somebody wanted shut.
+#[test]
+fn the_power_ends_a_sleep_and_no_mute() {
+    let record = |sleep: bool, control: bool, muted_by: Option<&str>| mute::Record {
+        muted: true,
+        sleep,
+        control,
+        muted_by: muted_by.map(str::to_owned),
+        ..mute::Record::open()
+    };
+    let ends = |kept: mute::Record| kept.power_ends(7).map(|left| left.mute());
+    assert_eq!(ends(record(true, false, Some("sleep"))), Some(Mute::Open));
+    // A paired computer's mute beside it stands by itself from then on, and that computer can lift it.
+    let beside = record(true, true, Some("sleep")).power_ends(7).unwrap();
+    assert_eq!(beside.mute(), Mute::Muted);
+    let lifts = pai_msgs::GateMuteRequest {
+        muted: false,
+        reason: None,
+        muted_by: None,
+        by: pai_msgs::GateMuteBy::Computer,
+    };
+    assert_eq!(beside.after(&lifts, 8).mute(), Mute::Open);
+    for stays in [
+        record(false, false, Some("button")),
+        record(false, true, None),
+        record(false, false, Some("unreadable")),
+        mute::Record::open(),
+    ] {
+        assert_eq!(stays.power_ends(7), None, "{stays:?}");
+    }
+}
+
+/// Only a mark that was left by another boot says that the power went.
+#[test]
+fn the_power_went_only_where_a_gate_of_another_boot_was_never_stopped() {
+    let dir = tempfile::tempdir().unwrap();
+    let dir = dir.path();
+    assert!(!mute::power_went(dir, "one"), "the first gate of a lamp");
+    mute::runs(dir, "one").unwrap();
+    assert!(!mute::power_went(dir, "one"), "it crashed and begins again");
+    assert!(mute::power_went(dir, "two"), "the plug");
+    mute::runs(dir, "two").unwrap();
+    assert!(!mute::power_went(dir, "two"));
+    mute::stops(dir).unwrap();
+    mute::stops(dir).unwrap();
+    assert!(!mute::power_went(dir, "three"), "an update or a reboot");
+    std::fs::write(dir.join(mute::RUNS), [0xff, 0xfe]).unwrap();
+    assert!(!mute::power_went(dir, "three"), "no mark that can be read");
+}

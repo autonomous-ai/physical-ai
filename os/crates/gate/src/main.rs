@@ -272,6 +272,20 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
                 // Read from the voice's record itself, then: never open.
                 Err(error) => eprintln!("pai-gate: the carry-over failed: {error}"),
             }
+            let boot = (clock.as_ref().map(|clock| clock.boot.as_str())).or(hosts.this_boot());
+            if let Some(boot) = boot {
+                // Ended on the disk before the new mark takes the old one's place: cut off in between, it ends at the next start.
+                if pai_gate::mute::power_went(dir, boot)
+                    && let Some(awake) =
+                        pai_gate::mute::read(dir).and_then(|kept| kept.power_ends(wall_ms()))
+                {
+                    let kept = pai_gate::mute::keep(dir, &awake);
+                    eprintln!("pai-gate: the power went: the sleep ends with it, kept {kept:?}");
+                }
+                if let Err(error) = pai_gate::mute::runs(dir, boot) {
+                    eprintln!("pai-gate: no mark that it runs: {error}");
+                }
+            }
             let mute = pai_gate::mute::load(dir, &voice);
             eprintln!("pai-gate: a person's mute, as kept: {mute:?}");
             gate.muted(mute);
@@ -658,6 +672,9 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
     for _ in 0..SHUT_TIMES {
         let _ = senses_out.publish_json(clock_now(), &shut);
         thread::sleep(REST);
+    }
+    if let Some(Err(error)) = state.as_deref().map(pai_gate::mute::stops) {
+        eprintln!("pai-gate: its mark stays, as if the power had gone: {error}");
     }
     // Stopped on purpose: pai-health forgets the part rather than count its
     // silence as a part that stopped working.

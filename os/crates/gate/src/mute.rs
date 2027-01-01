@@ -17,6 +17,8 @@ use std::{
 pub const FILE: &str = "mute.json";
 /// Present once the install step has carried the voice's record over.
 pub const CARRIED: &str = "carried-over";
+/// The boot this gate runs in, for as long as it runs: taken away as it is stopped on purpose.
+pub const RUNS: &str = "runs-in";
 /// The voice's record of today's builds (root's), read until [`CARRIED`].
 pub const VOICE_RECORD: &str = "/var/lib/pai/voice/mute/record.json";
 /// The credential systemd hands the gate a copy of it under.
@@ -164,6 +166,18 @@ impl Record {
     pub fn slide_closes(&self, at_ms: u64) -> Option<Record> {
         (self.muted && self.sleep).then(|| Record {
             by: "slide".into(),
+            at_ms,
+            ..Record::open()
+        })
+    }
+
+    /// This one once the power went, if that changes it: a sleep ends with it, as the plug is the first thing anybody tries
+    /// with a lamp that doesn't answer. A mute stays, a paired computer's beside the sleep too.
+    pub fn power_ends(&self, at_ms: u64) -> Option<Record> {
+        (self.muted && self.sleep).then(|| Record {
+            muted: self.control,
+            control: self.control,
+            by: "power".into(),
             at_ms,
             ..Record::open()
         })
@@ -346,24 +360,55 @@ pub fn standing(mute: Mute, kept: Option<Record>) -> Record {
 /// moved over it and the folder synced, never through a link. Only once this
 /// returns is an ask answered `kept: true`.
 pub fn keep(dir: &Path, record: &Record) -> io::Result<()> {
-    let path = dir.join(FILE);
-    let beside = dir.join(format!(".{FILE}.new"));
+    put(
+        dir,
+        FILE,
+        &serde_json::to_vec(record).map_err(io::Error::other)?,
+    )
+}
+
+/// `bytes` as `name` in `dir`, all of them or none.
+fn put(dir: &Path, name: &str, bytes: &[u8]) -> io::Result<()> {
+    let path = dir.join(name);
+    let beside = dir.join(format!(".{name}.new"));
     match fs::remove_file(&beside) {
         Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
         _ => {}
     }
-    let json = serde_json::to_vec(record).map_err(io::Error::other)?;
     let mut file = OpenOptions::new()
         .write(true)
         .create_new(true)
         .custom_flags(libc::O_NOFOLLOW)
         .mode(0o600)
         .open(&beside)?;
-    file.write_all(&json)?;
+    file.write_all(bytes)?;
     file.sync_all()?;
     drop(file);
     fs::rename(&beside, &path)?;
     fs::File::open(dir)?.sync_all()
+}
+
+/// Whether the power went while a gate ran: its mark ([`RUNS`]) is still in `dir`, of another boot than `boot`. An update, a program begun
+/// again and a reboot each stop it first, and a gate that crashed begins again in the same boot. Not known is no.
+pub fn power_went(dir: &Path, boot: &str) -> bool {
+    bytes_of(&dir.join(RUNS))
+        .ok()
+        .flatten()
+        .and_then(|mark| String::from_utf8(mark).ok())
+        .is_some_and(|ran_in| !ran_in.trim().is_empty() && ran_in.trim() != boot)
+}
+
+/// Marks in `dir` that a gate runs in `boot`, synced.
+pub fn runs(dir: &Path, boot: &str) -> io::Result<()> {
+    put(dir, RUNS, boot.as_bytes())
+}
+
+/// Takes that mark away: the gate is stopped on purpose.
+pub fn stops(dir: &Path) -> io::Result<()> {
+    match fs::remove_file(dir.join(RUNS)) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => fs::File::open(dir)?.sync_all(),
+    }
 }
 
 /// The mute as it stands, and whether it is on the disk yet.

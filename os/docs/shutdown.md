@@ -113,8 +113,8 @@ puts the lamp to sleep, as in V1), released by hold time (HAL-5.7):
 | over 15 s | sleep | nothing (cancelled, V1's 5 to 10 s window, widened) |
 
 **Press it, keep a hand on its head for a second, or call it by its name, and it's back from a sleep**
-([controls.md](controls.md#voice-and-physical-privacy)); the app's `mic.set` may end it too. **Pulling the plug doesn't end it today:** `pai-gate` keeps a sleep and a mute
-through a power cut. That a sleep ends with the power, and a mute stays, is decided (1 January 2027) and not built yet. The
+([controls.md](controls.md#voice-and-physical-privacy)); the app's `mic.set` may end it too. **Pulling the plug ends it too:** a sleep ends with the power, and a mute stays
+([pai-gate](programs/pai-gate.md)). Turned off first, by the button or by a word, it sleeps on once it's on again, as after a reboot. The
 privacy switch keeps its closed state across a replug. Use the privacy
 switch to keep me from listening, even across a power cut.
 

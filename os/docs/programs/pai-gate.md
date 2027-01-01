@@ -12,7 +12,11 @@ The hard stops: what the lamp must not do now, whatever any model wants. It can 
 
 ## A lamp that was put to sleep
 
-Sleep is a person's mute that its name, a press of the button or a hand kept on its head ends. The gate keeps it on disk like any other, so it holds through a restart. A plain mute hears no name, nor does a sleep on a lamp that a paired computer has muted beside it; the button lifts both.
+Sleep is a person's mute that its name, a press of the button or a hand kept on its head ends. The gate keeps it on disk like any other, so it holds through a restart, an update and a reboot.
+
+**It ends with the power; a mute stays.** While it runs the gate has a mark in its folder with this boot's name (`runs-in`), and takes it away when it is stopped. Found at the start from another boot, nobody stopped it: the plug was pulled, or the whole lamp hung and was reset. So nobody finds the lamp awake in the morning because it updated in the night.
+
+A plain mute hears no name, nor does a sleep on a lamp that a paired computer has muted beside it; the button lifts both.
 
 - **Its ears open for a moment** at a sound like its name, sure to 0.6 or more (`name/heard`). `gate/senses` then says `open` with why `like_its_name`, and nothing shows it. A short touch opens them too, with why `touched`, for as long as `call/open` says; by itself it doesn't wake the lamp.
 - **They stay open for one line,** the one that sound was in, until it's known whom it was for, and shut again without a word if it was for nobody. With no line begun they shut once `pai-hear` has listened past that sound.
