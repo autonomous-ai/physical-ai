@@ -349,9 +349,13 @@ pub fn read(answer: &str) -> Said {
 /// asked first, 43 of 50 began with a no and left half of it empty (the PM on #13392, 1 January). It is, where a line says anything but "same" or "nobody", or a thing or somebody is different.
 fn read_several(answer: &str, seconds: &[u64]) -> Said {
     let mut each = vec![None; seconds.len()];
+    let mut lines_of_one = Vec::new();
     let (mut thing, mut who, mut seen) = (None, None, None);
     for line in answer.lines().map(str::trim) {
         if let Some((from, until, does)) = of_a_second(line) {
+            if from == until {
+                lines_of_one.push(Some(does));
+            }
             for (at, said) in seconds.iter().zip(&mut each) {
                 if (from..=until).contains(at) && said.is_none() {
                     *said = Some(does);
@@ -373,8 +377,12 @@ fn read_several(answer: &str, seconds: &[u64]) -> Said {
     let (Some(thing), Some(who)) = (thing, who) else {
         return Said::default();
     };
+    // Numbered as the page's own form is, "5 s", "10 s", and not as the pictures were: with a line for each of them they go by their order.
+    if each.iter().all(Option::is_none) && lines_of_one.len() == seconds.len() {
+        each = lines_of_one;
+    }
     let lines = || each.iter().flatten();
-    // Numbered otherwise than it was asked, "picture 1:" or "5 s" for 605: that says nothing of what they do, and isn't "nothing was different" (Look-up on #13392, 1 January).
+    // Else it says nothing of what they do, and that isn't "nothing was different" (Look-up on #13392, 1 January).
     if lines().next().is_none() {
         return Said::default();
     }
@@ -4267,6 +4275,17 @@ mod tests {
                 "no line of any picture of these: {other}"
             );
         }
+        let (changed, doing, ..) = told(
+            "5 s: writes\n10 s: same\n15 s: smiles broadly\n20 s: same\n25 s: same\nthing: no\nwho: no\nseen: no",
+        );
+        assert_eq!(
+            (changed, doing.as_str()),
+            (
+                Some(true),
+                "over 20 s, 0 to 5 s: writes; 10 to 20 s: smiles broadly"
+            ),
+            "the page's own seconds, a line for each: by their order"
+        );
     }
 
     /// What they did in all seven is told whole, the newest too.
