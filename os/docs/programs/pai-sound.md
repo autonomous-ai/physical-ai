@@ -33,11 +33,11 @@ Word recognition belongs to [hearing](pai-hear.md). Permission to capture comes 
 | `mic2/audio` | – | `pai-eyes`, `pai-hear`, `pai-name`, `pai-selftest` |
 | `mic2/over_voice` | – | `pai-hear`, `pai-name`, `pai-stop` |
 | `mic2/sleep_audio` | – | `pai-name` |
-| `output/caps` | – | `pai-light`, `pai-sound` |
+| `output/caps` | – | `pai-light`, `pai-mind`, `pai-sound` |
 | `selftest/speaker` | – | `pai-selftest` |
-| `speaker/played` | – | `pai-cloud`, `pai-ears`, `pai-expression`, `pai-hear`, `pai-light`, `pai-mind`, `pai-name`, `pai-speak`, `pai-world` |
+| `speaker/played` | – | `pai-cloud`, `pai-ears`, `pai-expression`, `pai-hear`, `pai-light`, `pai-mind`, `pai-name`, `pai-speak`, `pai-stop`, `pai-world` |
 | `speaker/state` | – | `pai-sound` |
-| `speaker/volume` | – | `pai-world` |
+| `speaker/volume` | – | `pai-control`, `pai-mind`, `pai-world` |
 | `speaker1/play` | – | – |
 
 ## Services and actions

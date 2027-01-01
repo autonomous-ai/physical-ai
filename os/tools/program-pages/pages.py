@@ -557,7 +557,7 @@ Made from the code by `os/tools/program-pages/pages.py`, not by hand: {len(topic
 - **Kind:** `latest` is kept, so a reader that comes later gets the newest value; `event` is not.
 - **Said every** is the longest its writer goes without saying it. A dash: on a change alone, or its type doesn't say.
 - **Good for** is how long a value holds. A dash: until the next, or its type doesn't say.
-- A dash under a program means that the scan finds none in the product: an end for programs of other people, for a
+- A dash under a program means that the scan finds none in the product, not that there can be none: an end for programs of other people, for a
   mode that is off, or one that is left over ([no-orphans](../tools/no-orphans/README.md) keeps the reasons).
 - A topic whose name is put together as the program runs, such as `world/part/<name>`, may be missing here, and so may one
   end of a topic that a program reaches through a name it is given.
@@ -573,6 +573,21 @@ One program asks, one answers, within a time limit ([services](bus.md#services))
     return text, why
 
 
+def followed(repo, seen, names):
+    """`names` with the readers that only inputs.py finds: a topic handed by name to a function that listens, or walked in a list."""
+    spec = importlib.util.spec_from_file_location("inputs", HERE / "inputs.py")
+    inputs = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(inputs)
+    with tempfile.NamedTemporaryFile("w", suffix=".json") as saved:
+        json.dump({"names": seen}, saved)
+        saved.flush()
+        read = inputs.ends(repo, pathlib.Path(saved.name))[0]
+    for program, topics in read.items():
+        for topic in topics:
+            names.setdefault(topic, {}).setdefault("read", {}).setdefault(program, True)
+    return names
+
+
 def main(argv=None):
     ask = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ask.add_argument("--check", action="store_true")
@@ -582,7 +597,8 @@ def main(argv=None):
     repo = args.repo.resolve()
     data, homes = design(repo), crates(repo)
     programs = inventory(repo)
-    names = product_scan(scan(repo, args.scan), programs)
+    seen = scan(repo, args.scan)
+    names = followed(repo, seen, product_scan(seen, programs))
     links = Ends(repo, data, names, homes, programs)
     folder, why, shown = repo / PAGES, [], []
     for program, binary in sorted(programs.items()):

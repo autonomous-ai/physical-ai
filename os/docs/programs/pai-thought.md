@@ -25,6 +25,7 @@ The stream: one conversation with a model that goes on all day. A step begins on
 
 | Topic | Kind | Written by |
 |---|---|---|
+| `act/library` | – | `pai-act` |
 | `act/progress` | event | `pai-act`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-sound`, `pai-speak`, `pai-tasks` |
 | `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-thought` |
 | `body/gaze_command` | kept | `pai-attention` |
@@ -36,6 +37,7 @@ The stream: one conversation with a model that goes on all day. A step begins on
 | `memory/forgot_one` | – | `pai-memory` |
 | `memory/pages` | kept | `pai-memory` |
 | `memory/people/<person>` | – | `pai-memory` |
+| `memory/rules` | – | `pai-memory` |
 | `mind/decision` | event | `pai-mind` |
 | `mind/state` | kept | `pai-thought` |
 | `skills/changed` | kept | `pai-skills` |

@@ -52,7 +52,7 @@ It keeps no sound: a fraction of a second, then only numbers.
 | Topic | Kind | Read by |
 |---|---|---|
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
-| `name/heard` | – | `pai-act`, `pai-gate`, `pai-hear`, `pai-mind`, `pai-world` |
+| `name/heard` | – | `pai-act`, `pai-control`, `pai-gate`, `pai-hear`, `pai-mind`, `pai-world` |
 
 ## Services and actions
 
