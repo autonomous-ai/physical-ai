@@ -22,6 +22,8 @@ down. Every way gets the very same pictures, in the same order, each held agains
   thing is put down there, and that is what these films have
 - `comes`, twice (`--comes`): the same, and what has gathered goes as soon as more people are in the picture than in the last one asked of, as `has_a_reason` has it by the eyes; here by a small free detector's boxes (`room/boxes.json`) and never by the sheet, and no
   sooner behind the last question than today's looks follow each other
+- `more`, twice, in a run of its own (`--more`): single looks as in `one`, by a page that has most of its words in `doing:`, the one line of what somebody does that a thought is ever told (`tells_more.md`). Today it asks for "a few plain words" there and gets 14 by the middle, and 56 for `seen:`, much of it walls and
+  furniture, which goes into the day's record alone. *Its bars, set before any run, 1 January, 21:15: things and who came or left, each at most 1 in 20 fewer than `one`; what somebody does, at least as many; made up, no more; letters, at most a quarter more.* A longer line has more words that may fit the sheet by luck, so that is told beside it
 A picture that shows no cell of another light than the one before it is asked of in no way, as on the lamp.
 **What is found,** by the sheets of Moves and Mirror PM (`../films/moves`): a thing (new, gone, moved, changed), who came or left, what somebody does, by any of the sheet's words, of a picture from a second before it begins until it's over. Each
 part behind a ";" counts by itself, in both pages, and ticks one moment of the sheet, one that began since the older picture before all others, and none twice in one answer (core-loop-m2 on #13392); only what somebody does ticks all that it has a word of. Only moments that at least one of the pictures can show are counted. **Made up** is a thing, or somebody who came or left, that fits no moment of the sheet then, whatever its kind.
@@ -47,10 +49,10 @@ sys.path.insert(0, str(HERE.parent / "films"))
 import told_by_a_film as told  # noqa: E402
 
 SHEETS = HERE.parent / "films/moves"
-EACH = HERE / "a_line_each.md"
+EACH, MORE = HERE / "a_line_each.md", HERE / "tells_more.md"
 EVERY_S, FIRST_S, WIDE, AT_ONCE = {"desk": 7, "thing": 4}, 1, 320, 4
-WAYS = {"one": (1, 2), "three": (3, 1), "four": (4, 2), "rest": (4, 1), "eight": (8, 2), "lines": (7, 2), "comes": (7, 2)}  # how many new pictures in a question at the most, how often it is all asked
-APART = {"eight": 2, "lines": 2, "comes": 2}  # each only in a run of its own: so many times as many pictures, over the same seconds as four
+WAYS = {"one": (1, 2), "three": (3, 1), "four": (4, 2), "rest": (4, 1), "eight": (8, 2), "lines": (7, 2), "comes": (7, 2), "more": (1, 2)}  # how many new pictures in a question at the most, how often it is all asked
+APART = {"eight": 2, "lines": 2, "comes": 2, "more": 1}  # each only in a run of its own: so many times as many pictures, over the same seconds as four
 STEP, STILL_S = 8, 3  # as `another.rs` has them: how far a cell's light moves, and for how long none has
 KINDS = {"things": told.THINGS, "who": told.WHO, "does": ("does",)}
 EDITS = (
@@ -163,10 +165,11 @@ def boxes():
     return json.loads((HERE / "room/boxes.json").read_text(encoding="utf-8"))
 
 
-def look_through(name, pictures, way, ask, rests=(), lines=False, many=None, least=0):
+def look_through(name, pictures, way, ask, rests=(), lines=False, many=None, least=0, single=None):
     """Its answers one behind the other: [{"times": the new pictures' seconds, "text", "s"}]. What was last written down stays the older one until something is different."""
     (one_page, several), times, out = pages(), sorted(pictures), []
     older, new, asked_last = times[0], times[1:], times[0]
+    one_page = single or one_page
     while new:
         # Of more who are there than at the last look, by whoever sees them; and what nobody saw come waits for the seventh.
         goes = lambda at: at in rests or many is not None and many[at] > many[asked_last] and at - asked_last >= least  # noqa: E731
@@ -204,7 +207,7 @@ def run(films, ask, ways=tuple(way for way in WAYS if way not in APART)):
     jobs = [(name, pictures, way, n) for n in (1, 2) for name, (pictures, _) in films.items() for way in ways if n <= WAYS[way][1]]
     lines = []
     with concurrent.futures.ThreadPoolExecutor(AT_ONCE) as many:
-        for (_, _, way, n), answers in zip(jobs, many.map(lambda job: look_through(job[0], job[1], WAYS[job[2]][0], ask, films[job[0]][1] if job[2] == "rest" else (), job[2] in ("lines", "comes"), **(who_comes(*job[:2]) if job[2] == "comes" else {})), jobs)):
+        for (_, _, way, n), answers in zip(jobs, many.map(lambda job: look_through(job[0], job[1], WAYS[job[2]][0], ask, films[job[0]][1] if job[2] == "rest" else (), job[2] in ("lines", "comes"), **(who_comes(*job[:2]) if job[2] == "comes" else {"single": MORE.read_text(encoding="utf-8").strip()} if job[2] == "more" else {})), jobs)):
             for one in answers:
                 lines.append({"way": way, "run": n, **one})
                 print(json.dumps(lines[-1], ensure_ascii=False), flush=True)
@@ -288,10 +291,16 @@ def verdict(lines, sheets, seconds=None):
     if each:
         begins = [what for what in each if re.match(r"\W*(same|nobody)\b", what, re.I)]
         print(f"\nOf {len(each)} lines {len(begins)} begin with \"same\" or \"nobody\", and {sum(not SAME.match(what) for what in begins)} of these go on.")
+    if "more" in had:
+        told_ = lambda way: [" ".join(what.split()) for one in lines if one["way"] == way for kind, what in parts(one["text"]) if kind == "does"]  # noqa: E731
+        luck = lambda way: sum(len({n for n in judged(sheets[other], by[way, run_, film])[0] if sheets[other][n]["kind"] == "does"}) for run_ in (1, 2) for film, other in zip(films, films[1:] + films[:1]))  # noqa: E731
+        long = lambda way: sorted(len(what.split()) for what in told_(way)) or [0]  # noqa: E731
+        cut = lambda way: sum(len("; ".join(what for _, what in parts(one["text"]))) > 300 for one in lines if one["way"] == way)  # noqa: E731
+        print("\n| | words in `doing:`, middle and most | longer than the 300 letters a thought is told | what somebody does, by luck, both runs |\n|---|---:|---:|---:|" + "".join(f"\n| {way} | {long(way)[len(long(way)) // 2]} · {long(way)[-1]} | {cut(way)} | {luck(way)} |" for way in ("one", "more")))
     both = lambda way: [runs[way, n + 1] for n in range(WAYS[way][1])]  # noqa: E731
     always = lambda way: {hit for hit in could if all(hit in one["hits"] for one in both(way))}  # noqa: E731
     never = lambda way: {hit for hit in could if not any(hit in one["hits"] for one in both(way))}  # noqa: E731
-    for way in (way for way in ("four", "rest", "eight", "lines", "comes") if way in had):
+    for way in (way for way in ("four", "rest", "eight", "lines", "comes", "more") if way in had):
         for word, which in ((f"found by single looks both times, not by `{way}`", always("one") & never(way)), (f"by `{way}` each time, by single looks neither time", always(way) & never("one"))):
             print(f"\n**{word}: {len(which)}**" + "".join(f"\n- {film}, {could[film, n]['from']:g} s, {could[film, n]['kind']}: {could[film, n]['what']}" for film, n in sorted(which)))
         print(f"\nMade up by `{way}`:" + "".join(f"\n- run {n}, {film}, {at} s: {said[:120]}" for n in range(1, WAYS[way][1] + 1) for film, at, said in runs[way, n]["made up"]))
@@ -302,15 +311,15 @@ def verdict(lines, sheets, seconds=None):
         share = often / WAYS["one"][1]
         total = lambda way_, name: sum(of((way_, n + 1), name) for n in range(WAYS[way_][1]))  # noqa: E731
         sums = lambda all_, what: sum(len(one[what]) if what == "made up" else one[what] for one in all_)  # noqa: E731
-        out = [f"{name}: {total(way, name)} for {total('one', name) * share:g}" for name, least in (("things", 1), ("who", .95), ("does", .95)) if total(way, name) < least * share * total("one", name)]
+        out = [f"{name}: {total(way, name)} for {total('one', name) * share:g}" for name, least in ((("things", .95), ("who", .95), ("does", 1)) if way == "more" else (("things", 1), ("who", .95), ("does", .95))) if total(way, name) < least * share * total("one", name)]
         if sums(mine, "made up") > share * sums(both("one"), "made up"):
             out.append(f"made up: {sums(mine, 'made up')} for {share * sums(both('one'), 'made up'):g}")
-        if sums(mine, "letters") > (2 / 3 if way == "rest" else 1 / 2) * share * sums(both("one"), "letters"):
+        if sums(mine, "letters") > (2 / 3 if way == "rest" else 5 / 4 if way == "more" else 1 / 2) * share * sums(both("one"), "letters"):
             out.append(f"letters: {100 * sums(mine, 'letters') / max(1, share * sums(both('one'), 'letters')):.0f} of 100")
         if any(100 * sums(all_, "unread") > 3 * sums(all_, "asked") for all_ in (mine, both("one"))):
             out.append("too many unread")
         return out
-    ends = {way: misses(way) for way in ("four", "rest", "three", "eight", "lines", "comes") if way in had}
+    ends = {way: misses(way) for way in ("four", "rest", "three", "eight", "lines", "comes", "more") if way in had}
     print()
     for way, why in ends.items():
         print(f"**{way}: {'HELD' if not why else 'MISSED: ' + '; '.join(why)}**" + (" *(one run; no verdict by itself)*" if WAYS[way][1] == 1 else ""))
@@ -397,6 +406,14 @@ def test():
             ends = verdict(run(films, lamp(), ("one",)) + run(dense, by_line(fault), ("lines",)), sheets)
         # The made single looks write next to nothing, so how much is written isn't tried here.
         assert set(ends) == {"lines"} and (not [why for why in ends["lines"] if not why.startswith("letters")]) == held, (fault, ends)
+    for fault, word in (("", None), ("forgets", "does"), ("dreams", "made up")):
+        def told_more(page, text, pictures, fault=fault):
+            assert "most of your words go here" in page and len(pictures) == 2
+            said = lamp()(page, text, pictures)
+            return said.replace("they drink", "they sit") if fault == "forgets" else answer("new, a hat") if fault == "dreams" and "changed: no" in said else said
+        with contextlib.redirect_stdout(io.StringIO()):
+            ends = verdict(run(films, lamp(), ("one",)) + run(films, told_more, ("more",)), sheets)
+        assert set(ends) == {"more"} and ((not ends["more"]) if word is None else any(word in why for why in ends["more"])), (fault, ends)
     line = "5 s: talks\n10 s: same\n15 s: nobody\nthing: 5 s: new, a cup; 10 s: gone, the cup\nwho: **15 s:** left, somebody\nseen: a desk"
     assert parts(line) == [("new", "new, a cup"), ("gone", "gone, the cup"), ("left", "left, somebody"), ("does", "talks")] and is_read(line) and not is_read("5 s: talks")
     assert ("does", "same, but smiles now") in parts("5 s: same, but smiles now\nthing: no\nwho: no\nseen: no") and says_yes("5 s: nobody new, they write\nthing: no\nwho: no\nseen: no")
@@ -424,6 +441,7 @@ def main():
     given.add_argument("--eight", action="store_true")
     given.add_argument("--lines", action="store_true")
     given.add_argument("--comes", action="store_true")
+    given.add_argument("--more", action="store_true")
     given.add_argument("--with", dest="beside", type=pathlib.Path)
     given.add_argument("--test", action="store_true")
     given = given.parse_args()
