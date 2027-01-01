@@ -2403,6 +2403,8 @@ pub struct Stream {
     wished_before: Vec<pai_msgs::MindWish>,
     /// The kinds it has told them of that are so still: said once, it is said until it clears ([`Self::clears`]).
     said_of: Vec<pai_msgs::MindSaid>,
+    /// How it was itself, and who was there ([`of_itself`]), as no skill fitted the last time.
+    let_be: Option<OfItself>,
     /// The last of them that has begun, and when somebody had last spoken by then: another one waits until somebody has spoken since.
     began_in: Option<(String, Option<u64>)>,
     /// The longest quiet in which there was held to be no room yet for what it has to say. Whoever wasn't through after that isn't
@@ -2712,6 +2714,8 @@ pub struct Stream {
 /// A question whether a skill fits, under way.
 struct Asking {
     seen: crate::handover::Seen,
+    /// How it was itself as this was asked ([`of_itself`]).
+    itself: OfItself,
     fitting: crate::fits::Fitting,
     began: Instant,
     asked_us: u64,
@@ -2726,6 +2730,21 @@ struct Asking {
     about: Option<About>,
     /// The skill it picked, until nobody is in the middle of a line.
     picked: Option<Box<crate::fits::Pick>>,
+}
+
+/// See [`of_itself`].
+type OfItself = [serde_json::Value; 4];
+
+/// How the lamp itself is, since when its newest part has failed, and the stay of whoever is there.
+fn of_itself(world: &serde_json::Value) -> OfItself {
+    let (me, here) = (&world["self"], &world["here"]);
+    [
+        &me["condition"],
+        &me["failed_since_us"],
+        &here["someone"],
+        &here["since_us"],
+    ]
+    .map(Clone::clone)
 }
 
 /// The runs of its own skills that the list doesn't have yet, by name ([`Stream::own_run`]).
@@ -2998,6 +3017,7 @@ impl Stream {
             skills_wait: Vec::new(),
             wished_before: Vec::new(),
             said_of: Vec::new(),
+            let_be: None,
             began_in: None,
             not_in_us: 0,
             no_room_since: None,
@@ -6364,8 +6384,19 @@ impl Stream {
     }
 
     /// Said once, it is said until it clears: the skill without the kinds of it that were told already, and none where that leaves nothing of it.
-    fn left_to_tell(&self, mut skill: crate::fits::Skill) -> Option<crate::fits::Skill> {
+    /// Nor is a "none" asked for again that was about the lamp itself, until that has changed or whoever is there: it showed that it was unwell at the first asking or never, and with a
+    /// part that had failed it was asked 68 times on end for nothing, behind each thought (tests-9674 on #13392, 1 January). Of air that is stuffy it is: one pick in six came after
+    /// more than three "none", as the moment may yet come.
+    fn left_to_tell(
+        &self,
+        mut skill: crate::fits::Skill,
+        world: &serde_json::Value,
+    ) -> Option<crate::fits::Skill> {
         let had = !skill.steps.is_empty();
+        if self.let_be.as_ref() == Some(&of_itself(world)) {
+            let kinds = std::mem::take(&mut skill.steps).into_iter();
+            skill.steps = kinds.filter(|kind| !skill.is_of_itself(kind)).collect();
+        }
         let told = |kind: &String| {
             (self.said_of.iter()).any(|said| said.skill == skill.name && said.kind == *kind)
         };
@@ -6403,7 +6434,7 @@ impl Stream {
                 !(waits || tried && under_way)
             })
             .filter_map(|skill| skill.as_it_is(&view.world))
-            .filter_map(|skill| self.left_to_tell(skill))
+            .filter_map(|skill| self.left_to_tell(skill, &view.world))
             .map(|mut skill| {
                 // What `pai-skills` tells of the parts is of the run before this one.
                 if own.contains_key(&skill.name) {
@@ -6589,6 +6620,7 @@ impl Stream {
         self.fitting = Some(Asking {
             events,
             seen,
+            itself: of_itself(&view.world),
             fitting,
             began: Instant::now(),
             asked_us: now_us,
@@ -6652,7 +6684,7 @@ impl Stream {
             // As it was asked: asked about for its dust alone, the air had "stuffy" among its kinds once more, which was told an hour ago (tests-9674 on #13392, 1 January).
             let skills: Vec<_> = (self.skills.0.iter())
                 .filter_map(|skill| skill.as_it_is(&view.world))
-                .filter_map(|skill| self.left_to_tell(skill))
+                .filter_map(|skill| self.left_to_tell(skill, &view.world))
                 .collect();
             let asking = self.fitting.as_mut()?;
             let (picked, said) = match asking.fitting.taken(&self.picks, &skills) {
@@ -6684,6 +6716,9 @@ impl Stream {
             }
             if asking.picked.is_none() {
                 let asked = self.fitting.take()?;
+                if said.as_deref().is_ok_and(crate::fits::is_none) {
+                    self.let_be = Some(asked.itself.clone());
+                }
                 let now = self.offered(view, now_us, &self.own_runs(view, now_us));
                 // Nothing that came meanwhile goes unasked: a "none" was for how things were (31 December, #13331).
                 self.fit_owed |= !kinds_of(&now).is_subset(&asked.offered)
