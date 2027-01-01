@@ -412,13 +412,21 @@ pub(crate) mod tests {
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));
         let bus = Bus::new(&root).unwrap();
-        if let Some(asleep) = asleep {
+        // Said again and again, as Expression does: said once it is old after half a second, and on a busy computer the look may come later than that.
+        let over = Arc::new(AtomicBool::new(false));
+        let says = asleep.map(|asleep| {
             let mut out = bus
                 .publisher(ExpressionState::TOPIC, Kind::Latest, "expression")
                 .unwrap();
-            out.publish_json(pai_ipc::monotonic_us(), &state(Some(asleep), true))
-                .unwrap();
-        }
+            let over = Arc::clone(&over);
+            thread::spawn(move || {
+                while !over.load(Ordering::Acquire) {
+                    out.publish_json(pai_ipc::monotonic_us(), &state(Some(asleep), true))
+                        .unwrap();
+                    thread::sleep(LOOK_EVERY);
+                }
+            })
+        });
         let mut out = bus
             .publisher(pai_msgs::Light::TOPICS[0], Kind::Latest, "actions")
             .unwrap();
@@ -428,6 +436,12 @@ pub(crate) mod tests {
         )
         .unwrap();
         let light = crate::ring_light::RingLight::on(&root).unwrap();
+        let night = RingNight::on(&root).unwrap().long_asleep();
+        // The reading thread's first look.
+        while asleep == Some(true) && !night.found.asleep.load(Ordering::Acquire) {
+            thread::sleep(Duration::from_millis(1));
+        }
+        // From here on half a second counts: what the loop may do is good for no longer.
         let boot = crate::test_rig::new_boot().unwrap();
         let mut controller = Controller::new(boot, now());
         controller
@@ -446,11 +460,6 @@ pub(crate) mod tests {
             }),
             calls: 0,
         };
-        let night = RingNight::on(&root).unwrap().long_asleep();
-        // The reading thread's first look.
-        while asleep == Some(true) && !night.found.asleep.load(Ordering::Acquire) {
-            thread::sleep(Duration::from_millis(1));
-        }
         let frames = Arc::new(Mutex::new(Vec::new()));
         crate::ring_worker::run_with_sink_senses(
             link,
@@ -464,6 +473,10 @@ pub(crate) mod tests {
             },
         )
         .unwrap();
+        over.store(true, Ordering::Release);
+        if let Some(says) = says {
+            says.join().unwrap();
+        }
         let _ = std::fs::remove_dir_all(root);
         frames.lock().unwrap().clone()
     }

@@ -138,4 +138,47 @@ mod tests {
         assert_eq!(lamp.by_the_world(until_us), None);
         let _ = std::fs::remove_dir_all(&root);
     }
+
+    /// `pai-world` is gone for longer than its last word holds, while the lamp sleeps: at no look is it awake.
+    #[test]
+    fn a_sleeping_lamp_stays_asleep_while_the_world_begins_anew() {
+        let root = std::env::temp_dir().join(format!("ring-gap-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let bus = Bus::new(&root).unwrap();
+        let mut lamp = LampAsleep::on(bus.clone(), "test_gap");
+        let now_us = pai_ipc::monotonic_us;
+        let mut own = bus
+            .publisher_declared(
+                ExpressionState::TOPIC,
+                &ExpressionState::declaration(),
+                ExpressionState::SOURCE,
+            )
+            .unwrap();
+        let said = serde_json::json!({"signals": {"now": {"asleep": true}}});
+        let begins = || {
+            bus.publisher_declared(
+                WorldState::TOPIC,
+                &WorldState::declaration(),
+                WorldState::SOURCE,
+            )
+            .unwrap()
+        };
+        let mut world = begins();
+        world.publish_json(now_us(), &said).unwrap();
+        drop(world);
+        let (mut silent, mut back) = (0, false);
+        for look in 0..40 {
+            own.publish_json(now_us(), &state(Some(true), true))
+                .unwrap();
+            if look == 36 {
+                begins().publish_json(now_us(), &said).unwrap();
+            }
+            assert!(lamp.now(), "look {look}");
+            silent += u32::from(lamp.by_the_world(now_us()).is_none());
+            back = lamp.by_the_world(now_us()).is_some();
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        assert!(silent > 5 && back, "{silent}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }
