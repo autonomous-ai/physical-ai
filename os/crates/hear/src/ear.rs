@@ -14,9 +14,9 @@ use crate::{
     somebody::{Asked, Asker, Of},
     stream::{Service, Stream},
     talk::Talk,
-    turn::{AUDIBLE_US, BLOCK, BLOCK_US, LEAD, PAUSE_US, Sounding, Step, Turn},
+    turn::{AUDIBLE_US, BLOCK, BLOCK_US, KEPT, PAUSE_US, Sounding, Step, Turn},
     whole::{OfTwo, Whole},
-    word::OverVoice,
+    word::{OverVoice, Speaks},
 };
 use pai_bus::{Bus, Message, Publisher, Subscriber, Writer, monotonic_us};
 use pai_ipc::world_parts::Me;
@@ -222,6 +222,8 @@ struct Ear {
     /// Until when the lamp itself sounded last.
     lamp_us: u64,
     over_voice: OverVoice,
+    /// Since when somebody speaks in it.
+    speaks: Speaks,
     /// What a line that begins now is read from: the last blocks of it, as many as [`Turn`] keeps from before one.
     before: VecDeque<[i16; BLOCK]>,
     /// The newest stop word told, and those whose sound is being read.
@@ -692,7 +694,7 @@ impl Ear {
         let of_two = self.topics.microphone == SOUND;
         let kept = (self.over_voice.block(at_us)).filter(|_| of_two);
         let read = kept.unwrap_or(*block);
-        if self.before.len() == LEAD {
+        if self.before.len() == KEPT {
             self.before.pop_front();
         }
         self.before.push_back(read);
@@ -705,11 +707,14 @@ impl Ear {
         if self.lines.is_beside() && !self.another {
             self.turn.lamp_sounded(at_us, self.lamp_us);
         }
+        let read = self.is_read(at_us, block);
+        self.speaks.hears(at_us, &read);
+        self.turn
+            .speaks_since(self.speaks.beside_the_lamp(self.lamp_us));
         let audible = self.answering || at_us < self.lamp_us.saturating_add(AUDIBLE_US);
         self.turn.lamp_audible(audible);
         let step = self.turn.hear(at_us, block, own);
         self.says_how_late();
-        let read = self.is_read(at_us, block);
         // Said at once: the voice may be standing still for it, or playing on through it.
         if let Some(turn) = self.lines.faint(self.turn.faint()) {
             self.say_turn(&turn);
@@ -1395,6 +1400,7 @@ impl Ear {
         }
         self.turn.forget();
         self.over_voice.shut();
+        self.speaks = Speaks::default();
         self.before.clear();
         self.words.clear();
         self.behind.clear();
@@ -1652,7 +1658,8 @@ pub fn serve(
         turn,
         lamp_us: 0,
         over_voice: OverVoice::default(),
-        before: VecDeque::with_capacity(LEAD),
+        speaks: Speaks::default(),
+        before: VecDeque::with_capacity(KEPT),
         word_us: 0,
         words: Vec::new(),
         says_word,
