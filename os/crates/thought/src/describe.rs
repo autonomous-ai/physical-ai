@@ -809,8 +809,9 @@ pub struct Describer {
     asked: Option<(Ask, Vec<u64>)>,
     /// The light of its own as the world last told it.
     shines: Shines,
-    /// Where somebody is in the newest picture ([`Self::people_are_at`]).
+    /// Where the eyes last had somebody while somebody is here, and how the head stood then ([`Self::people_are_at`]).
     boxes: Vec<[f32; 4]>,
+    boxes_at: Option<Pose>,
     /// The newest forget the lamp's programs know of.
     forgot_us: u64,
     /// What was another in it than at the last look there ([`Self::what_differs`]).
@@ -854,6 +855,7 @@ impl Describer {
             asked: None,
             shines: Shines::default(),
             boxes: Vec::new(),
+            boxes_at: None,
             forgot_us: 0,
             differed: Vec::new(),
             meets: None,
@@ -879,6 +881,9 @@ impl Describer {
         // it, and by each of those every picture would go (Reviewer 1 on #13122, 29 Dec).
         let back = somebody && !view.nobody_here;
         let nobody = view.nobody_here && !somebody;
+        if view.nobody_here {
+            self.boxes.clear();
+        }
         for place in &mut self.places {
             place.left |= place.somebody && nobody;
             for one in &mut place.waits {
@@ -1115,9 +1120,13 @@ impl Describer {
         false
     }
 
-    /// Where somebody is in the newest picture ([`crate::beside::boxes`]).
-    pub fn people_are_at(&mut self, boxes: Vec<[f32; 4]>) {
-        self.boxes = boxes;
+    /// Where the eyes have somebody in the newest picture ([`crate::beside::boxes`]), taken as the head stood at `pose`. Whoever looks down hasn't gone: where the eyes have nobody while somebody is here, they are
+    /// where they were last had, or each moment without a face would be a look (at a quiet desk 216 an hour for 104 with half of the time without one: Look-up on #13392, 1 January). Not once the
+    /// head has turned, nor once nobody is here ([`Self::in_view`]).
+    pub fn people_are_at(&mut self, boxes: Vec<[f32; 4]>, pose: Option<Pose>) {
+        if !boxes.is_empty() || !same_place(self.boxes_at, pose) {
+            (self.boxes, self.boxes_at) = (boxes, pose);
+        }
     }
 
     /// Whether the newest picture shows something else than the last one asked of there that has lain still, where nobody is in either of them. By the place alone: somebody who goes on moving beside the
@@ -1824,6 +1833,7 @@ impl Describer {
         self.leaving.clear();
         self.waits_us = None;
         self.views.forget();
+        self.boxes.clear();
         self.unasked = None;
         self.turned.clear();
         self.newest = None;
@@ -4018,7 +4028,7 @@ mod tests {
                 let view = here(1);
                 describer.in_view(&view);
                 describer.turns(&view, at_s * S);
-                describer.people_are_at(if known { their(at_s) } else { Vec::new() });
+                describer.people_are_at(if known { their(at_s) } else { Vec::new() }, None);
                 let picture = desk(at_s * S, 0, cup && at_s >= 20, Some(them(at_s)));
                 if describer.show(&picture, at_s * S, at_s * 1_000) {
                     asked.push(at_s);
@@ -4028,6 +4038,69 @@ mod tests {
             }
             assert_eq!(asked, [0, asked_at], "a cup: {cup}, known where: {known}");
         }
+    }
+
+    /// Somebody looks down, and the eyes have neither their face nor their body any more: they are where they were, and only something beside them is a reason.
+    #[tokio::test]
+    async fn who_looks_down_is_still_where_they_were() {
+        let them = |at_s: u64| if at_s < 20 { 90 } else { 100 };
+        for (cup, asked_at) in [(false, 50), (true, 23)] {
+            let (_model, mut describer) = describer(&["seen: Somebody.", CUP]);
+            let mut asked = Vec::new();
+            for at_s in 0..60 {
+                let view = here(1);
+                describer.in_view(&view);
+                describer.turns(&view, at_s * S);
+                // They were had for a moment before they moved, and in neither picture that is asked of.
+                let boxes = if (5..10).contains(&at_s) {
+                    vec![[0.5, 0.6, 0.3, 0.4]]
+                } else {
+                    Vec::new()
+                };
+                describer.people_are_at(boxes, None);
+                let picture = desk(at_s * S, 0, cup && at_s >= 20, Some(them(at_s)));
+                if describer.show(&picture, at_s * S, at_s * 1_000) {
+                    asked.push(at_s);
+                    ended(&mut describer).await;
+                }
+                describer.taken();
+            }
+            assert_eq!(asked, [0, asked_at], "a cup: {cup}");
+        }
+    }
+
+    /// Where somebody was is kept only while they are here, for the way the head stood, and never behind a shut camera or a forget.
+    #[test]
+    fn where_somebody_was_goes_with_them() {
+        let stands = |base_yaw: f64| {
+            Some(Pose {
+                base_yaw,
+                shoulder: 0.0,
+                elbow: 0.0,
+                head_roll: 0.0,
+                head_pitch: 0.0,
+            })
+        };
+        let had = || {
+            let (_model, mut describer) = describer(&[]);
+            describer.in_view(&here(1));
+            describer.people_are_at(vec![[0.5, 0.6, 0.3, 0.4]], stands(0.0));
+            describer.people_are_at(Vec::new(), stands(0.0));
+            assert_eq!(describer.boxes.len(), 1, "they only look down");
+            describer
+        };
+        let mut describer = had();
+        describer.in_view(&View {
+            nobody_here: true,
+            ..View::default()
+        });
+        assert!(describer.boxes.is_empty(), "gone");
+        let mut describer = had();
+        describer.people_are_at(Vec::new(), stands(1.0));
+        assert!(describer.boxes.is_empty(), "the head has turned");
+        let mut describer = had();
+        describer.let_go();
+        assert!(describer.boxes.is_empty(), "forgotten");
     }
 
     /// An arm comes to lie at the desk while the eyes have somebody else: that is no more in view, and yet it is asked of as soon as it lies still, and not half a minute later.
