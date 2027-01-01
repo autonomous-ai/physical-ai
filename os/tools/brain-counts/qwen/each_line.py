@@ -9,7 +9,7 @@ fewer and each has more lines. Does it name more of them if its page asks for a 
 RECORD is that lamp's own day record; it goes to that lamp's own model and nowhere else. **It prints no word of a line and none of an answer.** Taken are whole thoughts told of two lines and more, evenly, each of which has a word of its own: five letters
 or more, no everyday word, and in nothing else it was told. Asked four times with the text the lamp was given, without its picture:
 - `asked`, as it was · `again`, the same once more, its own noise
-- `each`, with one word more in the line `listening` of its page: EACH below
+- `each`, with one word more in the line `listening` of its page, and the twelve words that hold every line don't hold for that one: EACH and ROOM below
 - `each again`, so that the new way has its own noise too
 
 **A line is named** if a word of its own stands in the answer. *By the word, so a paraphrase is missed, in all ways alike.* By chance: the lines of another moment held against the same answer.
@@ -34,6 +34,9 @@ M = W.with_me
 MOST, FEW = 40, 24
 WAS = "then what you heard)"
 EACH = "then what you heard: a few words of each line that is new, also of those that weren't for you)"
+# The page holds every line to twelve words, two of which are "not for me": in those a few words of each of nine lines have no room, and it would be told two things at once.
+SHORT = "Keep every line under twelve words, not counting its label; my notes too."
+ROOM = "Keep every line under twelve words, not counting its label, my notes too; only listening is longer when several things were said."
 WAYS = ("asked", "again", "each", "each again")
 HEARD = re.compile(r"^Heard since the last moment:\n((?:  .*\n?)*)", re.M)
 LINE = re.compile(r'"(?:words|text)":"((?:[^"\\]|\\.)*)"')
@@ -67,7 +70,7 @@ def moments(folder, parts):
             asked[name] = [{"role": one.get("role"), "content": M.told(one.get("content"), texts)} for one in M.of(row, "words", "messages") or []]
         elif what == "answered" and name in asked and (row.get("facts") or {}).get("ended") == "whole":
             messages = asked.pop(name)
-            if not messages or any(not isinstance(one["content"], str) for one in messages) or sum(one["content"].count(WAS) for one in messages) != 1:
+            if not messages or any(not isinstance(one["content"], str) for one in messages) or any(sum(one["content"].count(was) for one in messages) != 1 for was in (WAS, SHORT)):
                 continue
             lines = own_words(messages[-1]["content"])
             if len(lines) >= 2 and all(lines):
@@ -75,7 +78,7 @@ def moments(folder, parts):
 
 
 def with_each(messages):
-    return [{**one, "content": one["content"].replace(WAS, EACH)} for one in messages]
+    return [{**one, "content": one["content"].replace(WAS, EACH).replace(SHORT, ROOM)} for one in messages]
 
 
 def evenly(found):
@@ -128,6 +131,8 @@ def test():
     moment = "A new moment (change).\nA lemon lies there.\nHeard since the last moment:\n" + line("they loved Casablanca") + line("the \\\"parcel\\\" and the lemon") + "Your picture is attached.\n"
     assert own_words(moment) == [{"loved", "casablanca"}, {"parcel"}], own_words(moment)
     assert own_words("nothing new") == [] and with_each([{"role": "system", "content": page}])[0]["content"].count(EACH) == 1
+    roomy = with_each([{"role": "system", "content": page}])[0]["content"]
+    assert page.count(SHORT) == 1 and roomy.count(ROOM) == 1 and SHORT not in roomy and roomy.replace(EACH, WAS).replace(ROOM, SHORT) == page
     assert for_me("listening: not for me: a film") is False and for_me('listening: "for me: hello') is True and for_me("listening: nothing") is None
     names = ["parcel", "violin", "window", "garden", "bridge", "castle", "pocket", "helmet"]
     some = []
