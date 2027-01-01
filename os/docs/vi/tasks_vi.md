@@ -6440,7 +6440,13 @@ lại hơn 7 phút trong `epoll_wait`.
   này (`BACKGROUND_HOLD_MS`); khi đó tin được kể một lần. Quá thời gian đó
   thì được đọc là `idle`, được giữ và kể như mọi câu trả lời khác, để một
   dev server hay `tail -f` còn chạy không giấu câu trả lời; việc đóng vẫn
-  chờ các lệnh đó xong (bên dưới), không bao giờ dùng `--now`. `null` (Codex, OpenClaw, Windows) hay
+  chờ các lệnh đó xong (bên dưới), không bao giờ dùng `--now`. Một lượt kết
+  thúc bằng câu hỏi cho người đó, dòng cuối là dấu riêng `[waiting:…]` của
+  lượt này, được đọc là `idle` ngay, dù lệnh nào còn chạy: nó chờ người đó,
+  với `waits_for` và câu hỏi trên `tasks/progress`, và câu trả lời nói ra
+  được gửi tới agent (#13460: ngày 1/1 một agent trên máy tính hỏi trên dial
+  của Harness và để lệnh chờ đó chạy nền; đèn giữ câu hỏi và không nói gì).
+  `null` (Codex, OpenClaw, Windows) hay
   không có trường này (Harness trước 0.6.52) thì như trước. Sự kiện
   `background` của `watch --json` là còn đang làm: không đọc, chờ `done`
   sau nó. Nếu lần đọc trước khi đóng thấy lệnh nền
