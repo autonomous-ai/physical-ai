@@ -9,9 +9,11 @@ moved? Without either it can't say any of the three: it's asked as a first look 
     python3 -B things_in_words.py --test
 
 Of each of the 63 films (`gathered.py`) every two pictures that follow each other are one pair, a desk every seven seconds, one in which things are put down every four; each pair by itself, so no answer hangs on the one before.
-- `list`, once for each older picture: today's page of a first look with one line more, `things:`, each thing and where it is, and nobody (Reviewer 6, 8283481149)
+- `first`, once for each older picture: today's page of a first look, `seen:` in 45 words
+- `list`, once for each of these: the things out of those words, by a question of its own without a picture (`things_out_of_words.md`); nobody, and nobody's (Reviewer 6, 8283481149). *So no look writes a word more than today: a line of
+  its own in each would cost some 21 s of a card an hour, and this is asked only where a picture goes (Builder 3, 8283568374)*
 - `picture`, twice: today's page with both pictures, as where the same face stays in view
-- `words`, twice: the newer picture alone, and that line of the older one
+- `words`, twice: the newer picture alone and that list, by Builder 3's page (`by_words.md`, from `416d207845`, without its own line of things). It says "new" and "gone" and neither "moved" nor "changed": for those words are too coarse
 **Found** is a thing of the sheets (new, gone, moved, changed) that began between the two pictures, told by its kind and any of the sheet's words; each ticks one. **Told wrongly** is any other thing that an answer calls so. Of these a thing
 that is called *new* though nothing came is counted apart, as each begins a thought; where the sheet itself has it there from before, it says so.
 
@@ -23,10 +25,9 @@ that is called *new* though nothing came is counted apart, as each begins a thou
 | told wrongly, of all four kinds | no more |
 | lines of things with somebody in them | 0 |
 | unread or without an answer | at most 3 in 100 of each way |
-The same once more with every "moved" left out of the answers by words, as words may be too coarse for that one (Reviewer 6): then the found ones are held against the picture's without its "moved". *If only this one holds, the page says "new" and "gone" alone.*
+The picture's are of all four kinds, those by words of two: what was only moved is lost to them, and that's in the first bar. The same once more for "new" and "gone" alone in both, which says how well the words do what they can.
 Under 10 things found with the picture there is no verdict.
-**What it can't show:** two of the sheets' 79 things are *gone*, so nothing is said of these. A list written from another turn of the head, the lamp's own room and lens, and a list that is older than some seconds. The line costs letters in
-each look that writes a place down: how many is told."""
+**What it can't show:** two of the sheets' 79 things are *gone*, so nothing is said of these. A list written from another turn of the head, the lamp's own room and lens, and a list that is older than some seconds. How many letters the question for the list writes is told."""
 import argparse, collections, concurrent.futures, json, os, pathlib, re, sys, time, urllib.error  # noqa: E401
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -34,38 +35,15 @@ sys.path.insert(0, str(HERE))
 import gathered  # noqa: E402
 from gathered import told  # noqa: E402
 
-WAYS, AT_ONCE, FEW = {"list": 1, "picture": 2, "words": 2}, 4, 10
-SEEN = "Answer in one line, which begins with \"seen:\", as the next one does:"
-THINGS_LINE = ("things: each thing that is there and where it is, in a few words each, \"; \" between two, so that you would know later whether it is still there. Things alone: nobody, no part of anybody, nothing they wear or hold, and not "
-               "whose it is. If there is none: no")
-EDITS = (
-    ("You get two pictures from your own eyes: the one you last wrote down, and the one you see now. Write down what you see now,",
-     "You get one picture from your own eyes, what you see now, and the things that you wrote down when you last looked at this place. Write down what you see now,"),
-    ("thing: the thing that is different, first how, then its name and its place:",
-     "thing: the thing that is different from your list, first how, then its name and its place:"),
-    ("how they sit and what they do are no thing.",
-     "how they sit and what they do are no thing. Your list may lack a thing that had stood there all the while: call one new only if you would surely have written it down."),
-    ("who: somebody who is in only one of the two pictures: \"came, ...\" or \"left, ...\" and who. Somebody who is in both and only moved did neither. If nobody did: no",
-     "who: no, as your list says nothing of anybody"),
-    ("doing: what they do now, in a few plain words, and what they did before if that was something else", "doing: what they do now, in a few plain words"),
-    ("seen: what the newer picture shows,", "seen: what the picture shows,"),
-    ("\"changed\" is whether the newer picture shows anything else than the older one: someone or something came, left, moved or does something new.",
-     "\"changed\" is whether a thing came, is gone, was moved or is open, lit or done now, held against your list."),
-)
+WAYS, AT_ONCE, FEW, ONLY = {"first": 1, "list": 1, "picture": 2, "words": 2}, 4, 10, ("moved", "changed")
 # A thing that lies there may be somebody's; that somebody stands in the line is what mustn't be. Each is printed, to be read.
 SOMEBODY = re.compile(r"\b(somebody|someone|person|people|man|men|woman|women|boy|girl|child|children|they|their|them|he|she|his|her|hers|hand|hands|finger|fingers|arm|arms|face|hair|head|wearing|wears|worn|held|holding|sitting|sits)\b", re.I)
 
 
 def pages():
-    """(the page of a first look with the line of things, the page with words in place of the older picture)"""
-    folder = gathered.OS / "deploy/robots/lamp/thought"
-    first, again = ((folder / name).read_text(encoding="utf-8").strip() for name in ("describe.md", "describe-again.md"))
-    assert first.count(SEEN) == 1, "the page of a first look has changed"
-    first = first.replace(SEEN, "Answer in two lines, each with its label:") + "\n" + THINGS_LINE
-    for was, now in EDITS:
-        assert again.count(was) == 1, f"the page has changed: {was[:50]}"
-        again = again.replace(was, now)
-    return first, again
+    """{way: its page}"""
+    return {"first": (gathered.OS / "deploy/robots/lamp/thought/describe.md").read_text(encoding="utf-8").strip(), "list": (HERE / "things_out_of_words.md").read_text(encoding="utf-8").strip(),
+            "picture": gathered.pages()[0], "words": (HERE / "by_words.md").read_text(encoding="utf-8").strip()}
 
 
 def line_of_things(text):
@@ -75,8 +53,8 @@ def line_of_things(text):
 
 
 def before(things, seconds):
-    there = "no thing" if re.fullmatch(r"\W*(no|none|nothing)?\W*", things, re.I) else f"these things: {things}"
-    return f"One picture of the place, taken just now. When you last looked there, {seconds:g} s ago, you wrote down {there}"
+    """What stands before the picture, as the program has it."""
+    return f'The things you saw at this place {seconds:g} seconds ago: "{things}"'
 
 
 def pairs_of(pictures):
@@ -84,26 +62,26 @@ def pairs_of(pictures):
     return list(zip(times, times[1:]))
 
 
-def one_call(job, ask, lists):
+def one_call(job, ask, had):
     """{"way", "run", "film", "older", "newer", "text", "s"}"""
     way, run_, film, older, newer, pictures = job
-    first, by_words = pages()
-    began = time.time()
+    page, key, began = pages()[way], (film, older), time.time()
+    if way == "list" and "first" not in had.get(key, {}) or way == "words" and "list" not in had.get(key, {}):
+        return {"way": way, "run": run_, "film": film, "older": older, "newer": newer, "text": "", "s": 0}
     for tried in (1, 2):
         try:
-            if way == "list":
-                text = ask(first, "What you see now:", [pictures[older]])
+            if way == "first":
+                text = ask(page, "What you see now:", [pictures[older]])
+                good = bool(told.parsed(text).get("seen"))
+            elif way == "list":
+                text = ask(page, had[key]["first"], [])
                 good = line_of_things(text) is not None
             elif way == "picture":
-                text = ask(gathered.pages()[0], gathered.words([older, newer]), [pictures[older], pictures[newer]])
+                text = ask(page, gathered.words([older, newer]), [pictures[older], pictures[newer]])
                 good = told.readable("look", text)
             else:
-                things = lists.get((film, older))
-                if things is None:  # No list, and the lamp would ask as at a first look.
-                    text, good = "", False
-                    break
-                text = ask(by_words, before(things, newer - older), [pictures[newer]])
-                good = told.readable("look", text)
+                text = ask(page, before(had[key]["list"], newer - older), [pictures[newer]])
+                good = {"thing", "seen"} <= set(told.parsed(text))
         except urllib.error.HTTPError as why:
             if why.code in (401, 403):
                 raise
@@ -116,16 +94,18 @@ def one_call(job, ask, lists):
 
 
 def run(films, ask):
-    out, lists = [], {}
+    out, had = [], collections.defaultdict(dict)
 
     def asks(jobs):
         with concurrent.futures.ThreadPoolExecutor(AT_ONCE) as many:
-            for one in many.map(lambda job: one_call(job, ask, lists), jobs):
+            for one in many.map(lambda job: one_call(job, ask, had), jobs):
                 out.append(one)
                 print(json.dumps(one, ensure_ascii=False), flush=True)
+                if one["text"] and one["way"] in ("first", "list"):
+                    had[one["film"], one["older"]][one["way"]] = told.parsed(one["text"])["seen"] if one["way"] == "first" else line_of_things(one["text"])
     all_ = [(film, older, newer, pictures) for film, pictures in films.items() for older, newer in pairs_of(pictures)]
-    asks([("list", 1, *one) for one in all_])
-    lists.update({(one["film"], one["older"]): line_of_things(one["text"]) for one in out if one["text"]})
+    for way in ("first", "list"):
+        asks([(way, 1, *one) for one in all_])
     for n in (1, 2):
         asks([(way, n, *one) for one in all_ for way in ("picture", "words")])
     return out
@@ -167,13 +147,13 @@ def verdict(lines, sheets):
     somebody = [(one["film"], one["older"], line) for one, line in zip(by["list"], things) if SOMEBODY.search(line)]
     print(f"\n{len({one['film'] for one in lines})} films, {len(by['list'])} pairs of pictures, {len(could)} things that came, went, were moved or changed between two of them\n")
     print("| | questions | found, both runs | called new though nothing came | … that had stood there by the sheet | told wrongly, all four | unread | letters |\n|---|---:|---:|---:|---:|---:|---:|---:|")
-    table = {("picture", ()): None, ("words", ()): None, ("picture", ("moved",)): None, ("words", ("moved",)): None}
+    table = {("picture", ()): None, ("words", ()): None, ("picture", ONLY): None, ("words", ONLY): None}
     for way, leave in table:
         one = table[way, leave] = sums(way, leave)
-        print(f"| {way}{', no `moved`' if leave else ''} | {one['asked']} | {len(one['found'])} of {2 * sum(sheets[film][n]['kind'] not in leave for film, n in could)} | {len(one['new'])} | {sum(what[5] for what in one['new'])} | {len(one['wrong'])} | "
+        print(f"| {way}{', `new` and `gone` alone' if leave else ''} | {one['asked']} | {len(one['found'])} of {2 * sum(sheets[film][n]['kind'] not in leave for film, n in could)} | {len(one['new'])} | {sum(what[5] for what in one['new'])} | {len(one['wrong'])} | "
               f"{one['unread']} | {one['letters']} |")
     long = sorted(map(len, things)) or [0]
-    print(f"\nThe line of things: {long[len(long) // 2]} letters in the middle, {long[-1]} at the most, {sum(one['text'] == '' for one in by['list'])} looks without one, {sum(bool(re.fullmatch(r'(no|none|nothing)?[. ]*', line, re.I)) for line in things)} that name none.")
+    print(f"\nThe line of things: {long[len(long) // 2]} letters in the middle, {long[-1]} at the most, {sum(len(one['text']) for one in by['list'])} in all, {sum(one['text'] == '' for one in by['list'])} pairs without one, {sum(bool(re.fullmatch(r'(no|none|nothing)?[. ]*', line, re.I)) for line in things)} that name none.")
     print(f"**Lines with somebody in them, by these words: {len(somebody)}**" + "".join(f"\n- {film}, {at} s: {line[:200]}" for film, at, line in somebody))
     kinds = {way: collections.Counter(what[3] for what in table[way, ()]["wrong"]) for way in ("picture", "words")}
     print("\nTold wrongly, by kind: " + " · ".join(f"{way} " + ", ".join(f"{kind} {kinds[way][kind]}" for kind in told.THINGS) for way in kinds))
@@ -182,7 +162,7 @@ def verdict(lines, sheets):
     print(f"\n**Found with the picture both times, by words never: {len(lost)}**" + "".join(f"\n- {film}, {sheets[film][n]['from']:g} s, {sheets[film][n]['kind']}: {sheets[film][n]['what']}" for film, n in lost))
     print("\nCalled new by words though nothing came:" + "".join(f"\n- run {r}, {film}, {at} s{', stood there' if stood else ''}: {said[:120]}" for r, film, at, _, said, stood in table["words", ()]["new"]))
     ends = {}
-    for leave in ((), ("moved",)):
+    for leave in ((), ONLY):
         its, was, why = table["words", leave], table["picture", leave], []
         if len(was["found"]) < FEW:
             why.append(f"no verdict, only {len(was['found'])} found with the picture")
@@ -195,7 +175,7 @@ def verdict(lines, sheets):
             why.append(f"somebody in the line: {len(somebody)}")
         if any(100 * one["unread"] > 3 * one["asked"] for one in (its, was)):
             why.append("too many unread")
-        ends["words" + (", no moved" if leave else "")] = why
+        ends["words" + (", new and gone alone" if leave else "")] = why
     print()
     for way, why in ends.items():
         print(f"**{way}: {'HELD' if not why else 'MISSED: ' + '; '.join(why)}**")
@@ -205,9 +185,9 @@ def verdict(lines, sheets):
 def test():
     import contextlib
     import io
-    first, by_words = pages()
-    assert "things:" in first and "seen:" in first and "two pictures" not in by_words and "two lines" in first
-    assert before("a mug, left of the keyboard", 7).endswith("7 s ago, you wrote down these things: a mug, left of the keyboard") and before("No.", 4).endswith("you wrote down no thing")
+    page = pages()
+    assert "seen:" in page["first"] and "things:" in page["list"] and "two pictures" in page["picture"] and "the list would surely have named" in page["words"] and "moved" not in page["words"]
+    assert before("a mug, left of the keyboard", 7) == 'The things you saw at this place 7 seconds ago: "a mug, left of the keyboard"'
     assert line_of_things("seen: a desk\n**things:** a mug; a pen") == "a mug; a pen" and line_of_things("seen: a desk") is None
     moment = lambda at, until, kind, *words_: {"from": at, "until": until, "kind": kind, "words": list(words_), "act": "no", "what": " ".join(words_)}  # noqa: E731
     say = lambda thing: f"changed: {'yes' if thing != 'no' else 'no'}\nthing: {thing}\nwho: no\ndoing:\nseen: a desk"  # noqa: E731
@@ -224,23 +204,26 @@ def test():
 
     def lamp(fault=""):
         def ask(page, text, pictures):
+            if page == pages()["list"]:
+                assert not pictures and text.startswith("somebody at a desk; ")
+                return "things: " + text.partition("; ")[2] + "; a phone in their hand" * (fault == "names somebody" and "cup" in text)
             name, now = pictures[-1].split()
             full, now = int(name[1:]) % 2, float(now)
-            if "things:" in page and "five lines" not in page:
+            if page == pages()["first"]:
                 assert len(pictures) == 1
                 things = ["a pen", "a book at the left" if now < 17 or not full else "a book at the right"] + ["a cup"] * (full and now >= 10)
-                return "seen: a desk\nthings: " + "; ".join(things + ["a phone in their hand"] * (fault == "names somebody" and name == "f03"))
-            was = float(pictures[0].split()[1]) if len(pictures) == 2 else now - float(re.search(r"([\d.]+) s ago", text)[1])
+                return "seen: somebody at a desk; " + "; ".join(things)
+            was = float(pictures[0].split()[1]) if len(pictures) == 2 else now - float(re.search(r"([\d.]+) seconds ago", text)[1])
             words_ = len(pictures) == 1
-            assert words_ == ("you wrote down these things: a pen" in text) and words_ == ("held against your list" in page)
-            things = ["new, a cup"] * bool(full and was < 10 <= now and not (words_ and fault == "blind")) + ["moved, the book"] * bool(full and was < 17 <= now and not (words_ and fault in ("blind", "coarse")))
-            things += ["new, a pen"] * (words_ and fault == "forgetful" and name < "f30") + ["moved, a pen"] * (words_ and fault == "shaky" and name < "f30")
-            return "" if words_ and fault == "silent" else say("; ".join(things) or "no")
+            assert words_ == ('ago: "a pen' in text) and words_ == (page == pages()["words"])
+            things = ["new, a cup"] * bool(full and was < 10 <= now and not (words_ and fault == "blind")) + ["moved, the book"] * bool(full and was < 17 <= now and not words_)
+            things += ["new, a pen"] * (words_ and fault == "forgetful" and name < "f30") + ["gone, the pen"] * (words_ and fault == "shaky" and name < "f30")
+            return "" if words_ and fault == "silent" else (f"thing: {'; '.join(things) or 'no'}\nseen: a desk" if words_ else say("; ".join(things) or "no"))
         return ask
-    for fault, whole, no_moved in (("", None, None), ("blind", "found", "found"), ("coarse", None, None), ("forgetful", "called new", "called new"), ("shaky", "told wrongly", None), ("names somebody", "somebody", "somebody"), ("silent", "unread", "unread")):
+    for fault, whole, two in (("", None, None), ("blind", "found", "found"), ("forgetful", "called new", "called new"), ("shaky", "told wrongly", "told wrongly"), ("names somebody", "somebody", "somebody"), ("silent", "unread", "unread")):
         with contextlib.redirect_stdout(io.StringIO()):
             ends = verdict(run(films, lamp(fault)), sheets)
-        for why, word in zip(ends.values(), (whole, no_moved)):
+        for why, word in zip(ends.values(), (whole, two)):
             assert not why if word is None else any(word in one for one in why), (fault, ends)
     assert len(gathered.sheets_of(gathered.SHEETS)) == 63
     print("test: green")
@@ -257,7 +240,7 @@ def main():
     if given.test:
         return test()
     if given.page:
-        return print("\n\n=====\n\n".join(pages()))
+        return print("\n\n=====\n\n".join(pages()[way] for way in ("list", "words")))
     sheets = gathered.sheets_of(gathered.SHEETS)
     if given.printed:
         return verdict([json.loads(line) for line in given.printed.read_text(encoding="utf-8").splitlines() if line.startswith("{")], sheets)
