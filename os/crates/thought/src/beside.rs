@@ -396,9 +396,10 @@ fn found(ended: &Ended) -> Option<usize> {
 
 /// Whether it found that a thing is gone or stands elsewhere, also behind another find in the same line ("changed, the screen; moved, the cup"). One that only reads otherwise, a screen with
 /// another page, is none: a friend beside them doesn't look up at each page.
+/// Nor one that its own head may have moved, by looking from elsewhere ([`New::stood`](crate::describe::New::stood)): with somebody moving in the picture the memory had something for 69 of 100 looks that found nothing (Radio on #13392, 1 January).
 fn has_moved(ended: &Ended) -> bool {
     let is = |part: &str| ["gone", "moved"].contains(&first_word(part).as_str());
-    matches!(ended, Ended::Written { new: Some(new), .. } if new.thing && new.what.split(';').any(is))
+    matches!(ended, Ended::Written { new: Some(new), .. } if new.thing && new.stood && new.what.split(';').any(is))
 }
 
 fn first_word(what: &str) -> String {
@@ -561,6 +562,7 @@ mod tests {
                 what: what.into(),
                 thing,
                 first: false,
+                stood: true,
                 who,
                 anybody: false,
                 others: false,
@@ -673,12 +675,14 @@ mod tests {
     fn a_moved_thing_that_the_memory_saw_too_is_said_once() {
         let picture = |cup: bool| crate::both::tests::office((0, 0), false, cup.then_some(40));
         let (empty, cup, nobody) = (picture(false), picture(true), json!({}));
-        for (what, then, both) in [
-            ("gone, the cup", &empty, 1),
-            ("moved, the cup", &empty, 1),
-            ("changed, the screen; moved, the cup", &empty, 1),
-            ("changed, the screen", &empty, 0),
-            ("moved, the cup", &cup, 0),
+        for (what, then, stood, both) in [
+            ("gone, the cup", &empty, true, 1),
+            ("moved, the cup", &empty, true, 1),
+            // Its own head looked from elsewhere.
+            ("moved, the cup", &empty, false, 0),
+            ("changed, the screen; moved, the cup", &empty, true, 1),
+            ("changed, the screen", &empty, true, 0),
+            ("moved, the cup", &cup, true, 0),
         ] {
             let (mut beside, mut second) = (Beside::default(), 1);
             beside.is_asked(1);
@@ -687,7 +691,11 @@ mod tests {
             beside.compares(&Ended::Same { of_ms: 0, at_ms: 0 }, at_us);
             let at_us = sees(&mut beside, &mut second, then, &nobody, 1) - S;
             beside.is_asked(at_us);
-            beside.compares(&finds(what, true, false), at_us);
+            let mut found = finds(what, true, false);
+            if let Ended::Written { new: Some(new), .. } = &mut found {
+                new.stood = stood;
+            }
+            beside.compares(&found, at_us);
             assert!(!beside.saw_it_too(), "{what}: too early for the memory");
             let mut said = 0;
             for _ in 0..12 {
