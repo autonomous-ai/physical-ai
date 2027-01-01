@@ -14,9 +14,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from sing import app, names, wiki  # noqa: E402
 
-FOUND = "Found it! Let me take a breath."
-# What it says while it looks "made up tune" up (`slow_look_up` tells both stages), then once found.
-TOLD = ["Looking through my old songbooks for made up tune.", "Not there... still looking.", FOUND]
+# What it says while it looks "made up tune" up (`slow_look_up` tells both stages); once found it just sings.
+TOLD = ["Looking through my old songbooks for made up tune.", "Not there... still looking."]
 LOOKUP_S = 0.6
 STOP_AT_S = 0.2
 # One made-up line of two half-beat notes at 120 bpm: 0.5 s.
@@ -125,34 +124,6 @@ class StopWhileLookingUp(unittest.TestCase):
         self.assertEqual(len(self.queued), 1)
         self.assertTrue(lamp.played)
         self.assertEqual(lamp.said, TOLD)  # it says where it is while it looks, so the wait isn't a silence
-
-    def test_a_found_song_is_told_at_once_while_the_server_readies_it(self):
-        self.queue_s = 0.9
-        lamp = StandInLamp()
-        order = []
-        told = lamp.say
-
-        async def say(text):  # a line takes 0.5 s to say; the queue is asked before it ends
-            order.append(("say", len(self.queued)))
-            await asyncio.sleep(0.5)
-            await told(text)
-
-        lamp.say = say
-
-        async def case():
-            sing = app.App(lamp)
-            sing.singer.hears_done = True
-            await sing.answer_of("sing", {"song": "made up tune"})
-            await asyncio.sleep(LOOKUP_S + 0.3)  # found 0.3 s ago, being told and queued at once
-            self.assertEqual((order, self.queued, lamp.played), ([("say", 0)] * 3, [], []))  # told, queue asked
-            await asyncio.sleep(1.0)
-            sing.singer.stop("end of test")
-            await asyncio.sleep(0.05)
-
-        asyncio.run(case())
-        self.assertEqual(lamp.said, TOLD)
-        self.assertEqual(len(self.queued), 1)
-        self.assertTrue(lamp.played)
 
     def test_a_cut_line_ends_the_song(self):
         lamp = StandInLamp()
@@ -279,29 +250,6 @@ class StopWhileLookingUp(unittest.TestCase):
         self.assertEqual([score["title"] for score in self.queued], ["Another Tune", "Made Up Tune"])
         self.assertEqual(self.cancelled[0], "s1")
         self.assertTrue(lamp.played)
-
-    def test_a_stop_after_the_found_song_was_queued_cancels_it_there(self):
-        self.queue_s = 0.1
-        lamp = StandInLamp()
-        told = lamp.say
-
-        async def say(text):  # the line outlasts the queue: queued already when the stop comes
-            await asyncio.sleep(0.5 if text == FOUND else 0)
-            await told(text)
-
-        lamp.say = say
-
-        async def case():
-            sing = app.App(lamp)
-            sing.singer.hears_done = True
-            await sing.answer_of("sing", {"song": "made up tune"})
-            await asyncio.sleep(LOOKUP_S + 0.3)  # found, queued, "Found it" still being said
-            self.assertEqual(len(self.queued), 1)
-            self.assertEqual(await sing.answer_of("stop_singing", {}), {"result": {"stopped": True}})
-            await asyncio.sleep(0.3)
-
-        asyncio.run(case())
-        self.assertEqual((self.cancelled, lamp.played), (["s1"], []))
 
     def test_a_stop_after_the_last_line_was_sent_silences_it(self):
         lamp = StandInLamp()

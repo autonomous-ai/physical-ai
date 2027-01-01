@@ -673,7 +673,7 @@ class App:
         singer.start(singer.sing(score, song))
         return {"result": {"singing": said, "lines": len(score["lines"]),
                            "now": "the lamp's singing voice is singing it, words and all, the moment you finish",
-                           "your_reply": "a short lead-in, such as 'Let me take a breath... here goes!'"}}
+                           "your_reply": "nothing: the song begins at once, as a person would just sing"}}
 
     async def look_up_and_sing(self, args: dict, mine: int) -> None:
         """The song looked up (`look_up`), kept, queued and sung; or a line said when it isn't found or isn't free.
@@ -727,23 +727,9 @@ class App:
         if score is None:
             await lamp.say("I found it, but I can't sing that part of it.")
             return
-        # Found: said at once, while the server readies the song, so the wait after "let me find that one" isn't
-        # a silence. The voice plays the song's first line once this is said (`sound` waits for its words).
-        pending = asyncio.ensure_future(queued(score))
         try:
-            try:
-                if self.singer.calls == mine:  # not for a song a newer ask has put aside already
-                    await lamp.say("Found it! Let me take a breath.")
-            except asyncio.CancelledError:
-                raise
-            except Exception as error:
-                log(f"say: {type(error).__name__}")
-            song_queued = await pending
+            song_queued = await queued(score)
         except asyncio.CancelledError:
-            if not pending.done():
-                pending.cancel()  # `queued` cancels at the server what it queued, once its id comes
-            elif not pending.cancelled() and pending.exception() is None:  # queued already: cancelled there
-                asyncio.get_running_loop().run_in_executor(None, cancel, pending.result()["id"])
             raise
         except Exception as error:
             log(f"queue: {type(error).__name__}")
