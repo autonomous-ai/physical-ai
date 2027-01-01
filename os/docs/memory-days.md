@@ -1560,7 +1560,7 @@ supersedes,active}`. Unused text fields are empty; non-observations have
 `category:null`. Query normalization uses NFC and lowercase, folds
 Vietnamese `đ` to `d`, then FTS5's Unicode tokenizer removes diacritics.
 The first 16 distinct terms of at least two characters are ORed as literal
-tokens. Punctuation cannot become an FTS operator. No stemming, phrase
+tokens. Punctuation cannot become an FTS operator. Words are taken whole, unless a recall asks with `"stem":true` ([memory.md](memory.md#requests)); no phrase
 reasoning, translation or semantic similarity is claimed. Matching a common
 word is evidence to inspect, not evidence that a question is answerable.
 
