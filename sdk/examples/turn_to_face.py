@@ -1,5 +1,6 @@
 # Follow one stable face gently; the native gaze owns limits and awake state.
 # Listen: humans/faces/tracked. Call: body/gaze (sent is not motion completion).
+# A lamp on Brain v3 looks at people by itself, and mostly passes this wish over: see guide/concepts.md, "Motion".
 # Run: python turn_to_face.py HOST (or set ROBOT); Ctrl-C clears the face.
 import sys
 from time import monotonic
