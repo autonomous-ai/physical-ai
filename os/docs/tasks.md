@@ -8159,7 +8159,13 @@ used only to say it.
   in a row in this boot (`BACKGROUND_HOLD_MS`); its news is told then,
   once. Past that it is read as `idle` and kept and told as any, so a dev
   server or a `tail -f` left running doesn't hide the answer; the close
-  still waits for the commands to end (below), never with `--now`.
+  still waits for the commands to end (below), never with `--now`. A turn
+  that ends asking the person, its last line this turn's private
+  `[waiting:…]` mark, is read as `idle` at once, whatever still runs: it
+  waits for them, with `waits_for` and its question on `tasks/progress`, and
+  their spoken answer goes to the agent (#13460: on 1 Jan an agent on a
+  computer asked on the Harness dial and left that wait running in the
+  background; the lamp held its question and said nothing).
   `null` (Codex, OpenClaw, Windows: Harness can't tell) or no field at all
   (Harness before 0.6.52) is read as before. The same
   answer is only seen again; a different one, confirmed the same way, is
