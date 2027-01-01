@@ -41,7 +41,7 @@ It can't tell "stop" from "wait": one score covers all three, so `word` is left 
 |---|---|---|
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
 | `stop/heard` | event | `pai-gate`, `pai-hear`, `pai-mind`, `pai-world` |
-| `stop/looked` | event | `pai-world` |
+| `stop/looked` | event | – |
 
 ## Services and actions
 

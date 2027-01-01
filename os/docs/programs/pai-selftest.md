@@ -34,10 +34,10 @@ It does not continuously supervise the parts. [Health](pai-health.md) follows th
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `expression/body` | – | `pai-body`, `pai-selftest`, `pai-world` |
-| `light/test` | – | `pai-light`, `pai-world` |
-| `robot/selftest` | – | `pai-body`, `pai-cloud`, `pai-health`, `pai-world` |
-| `selftest/speaker/request` | – | `pai-sound`, `pai-world` |
+| `expression/body` | – | `pai-body`, `pai-selftest` |
+| `light/test` | – | `pai-light` |
+| `robot/selftest` | – | `pai-body`, `pai-cloud`, `pai-health` |
+| `selftest/speaker/request` | – | `pai-sound` |
 
 ## Services and actions
 
