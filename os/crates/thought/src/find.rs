@@ -80,6 +80,47 @@ pub(crate) struct LookedFor {
     pub at: Option<Place>,
 }
 
+/// The pictures the thing was looked for in, the newest first: with the head back where it stood before, nobody is asked either. Each is the one a question was asked in, so nothing adds up.
+/// On the films of `thing_kept.py` one settles 389 of 675 pictures after a turn, two 457, four 490 and eight 505, one of them in a wrong place, and none that was gone is taken for still there
+/// (`os/tools/brain-counts/looks/room/thing_kept.py --many`, 1 January).
+#[derive(Default)]
+pub(crate) struct AskedIn(Vec<LookedFor>);
+
+/// How many of them.
+const MOST_ASKED_IN: usize = 4;
+
+impl AskedIn {
+    /// It takes the place of the one from the same stand that said the same, there or not there: a hand before the thing doesn't take away where it stood.
+    pub fn keeps(&mut self, newest: LookedFor) {
+        let is_same = |one: &LookedFor| {
+            one.at.is_some() == newest.at.is_some()
+                && crate::describe::same_place(one.pose, newest.pose)
+        };
+        self.0.retain(|one| !is_same(one));
+        self.0.insert(0, newest);
+        self.0.truncate(MOST_ASKED_IN);
+    }
+
+    /// What the newest that says anything of `now` says of it.
+    pub fn says_of(&self, now: &Grey, pose: Option<Pose>) -> Option<Still> {
+        self.0.iter().find_map(|one| one.says_of(now, pose))
+    }
+
+    /// No picture of whoever has gone.
+    pub fn keep_nobody_gone(&mut self, view: &View) {
+        self.0
+            .retain(|asked| !asked.who.has_gone(asked.somebody, view));
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    pub fn forget(&mut self) {
+        self.0.clear();
+    }
+}
+
 /// What the last question says of a newer picture.
 pub(crate) enum Still {
     /// It is there, at this place in the newer one.
@@ -267,6 +308,28 @@ mod tests {
             ..asked(stands(0.0))
         };
         assert!(not_there.says_of(&now, stands(0.1)).is_none());
+
+        // The head goes on by more than half a picture and comes back: the picture from before still says it, also behind one in which the cup wasn't.
+        let mut all = AskedIn::default();
+        all.keeps(asked(stands(0.0)));
+        all.keeps(LookedFor {
+            grey: office(200, true).unwrap(),
+            at: None,
+            ..asked(stands(0.625))
+        });
+        let says = |all: &AskedIn| all.says_of(&now, stands(0.1));
+        assert!(matches!(says(&all), Some(Still::At(_))));
+        assert!(all.says_of(&gone, stands(0.1)).is_none());
+        // One from the same stand takes its place, and a fifth the oldest's.
+        all.keeps(asked(stands(0.0)));
+        assert_eq!(all.0.len(), 2);
+        for share in [2.0, 3.0, 4.0] {
+            all.keeps(asked(stands(share)));
+        }
+        assert_eq!(all.0.len(), MOST_ASKED_IN);
+        assert!(matches!(says(&all), Some(Still::At(_))));
+        all.keeps(asked(stands(5.0)));
+        assert!(says(&all).is_none());
     }
 
     #[test]

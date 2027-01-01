@@ -2448,8 +2448,8 @@ pub struct Stream {
     attends: Option<(pai_msgs::ThoughtAttends, Option<String>)>,
     /// The thing it attends to as it was first found, while it goes on with it: which one was meant ([`crate::find::First`]).
     first_found: Option<crate::find::First>,
-    /// The picture that thing was last looked for in ([`crate::find::LookedFor`]).
-    asked_in: Option<crate::find::LookedFor>,
+    /// The pictures that thing was looked for in, from the last few stands ([`crate::find::AskedIn`]).
+    asked_in: crate::find::AskedIn,
     /// Whether its head could go to a thing just now ([`View::has_its_head`]).
     has_its_head: bool,
     /// How many questions in a row where it is brought no answer, and when the last of them ended.
@@ -2928,7 +2928,7 @@ impl Stream {
             forgot_us: 0,
             attends: None,
             first_found: None,
-            asked_in: None,
+            asked_in: crate::find::AskedIn::default(),
             has_its_head: true,
             no_place: None,
             unheld: None,
@@ -3462,7 +3462,8 @@ impl Stream {
         self.forgot_us = self.polled_us;
         // What it attended to was in the conversation that is gone.
         self.attends = None;
-        (self.first_found, self.asked_in) = (None, None);
+        self.first_found = None;
+        self.asked_in.forget();
         self.attended.clear();
         self.finding = None;
         self.let_fitting_go("fresh_start");
@@ -3791,7 +3792,8 @@ impl Stream {
         }
         // The question of where a thing is carries one too, and what it knows the thing by.
         self.finding = None;
-        (self.first_found, self.asked_in) = (None, None);
+        self.first_found = None;
+        self.asked_in.forget();
     }
 
     /// It tried to look at `now_us` and got no answer: what it sees may be older than it seems, until a
@@ -5470,8 +5472,7 @@ impl Stream {
         if let Some(first) = &mut self.first_found {
             first.then.keep_nobody_gone(view);
         }
-        self.asked_in
-            .take_if(|asked| asked.who.has_gone(asked.somebody, view));
+        self.asked_in.keep_nobody_gone(view);
     }
 
     /// Asks where the thing it attends to is in `newest`, a step's own picture and when it was
@@ -5517,8 +5518,7 @@ impl Stream {
         pose: Option<pai_msgs::head_settle::Pose>,
         at_us: u64,
     ) -> bool {
-        let asked = self.asked_in.as_ref().zip(grey);
-        let Some(still) = asked.and_then(|(asked, grey)| asked.says_of(grey, pose)) else {
+        let Some(still) = grey.and_then(|grey| self.asked_in.says_of(grey, pose)) else {
             return false;
         };
         if let (crate::find::Still::At(place), Some((held, _))) = (still, &mut self.attends) {
@@ -5558,13 +5558,13 @@ impl Stream {
             return;
         }
         // One with nothing to be held against, as whoever was in its picture went or it couldn't be read, waits as one that failed from the second time on.
-        let unheld = self.unheld.filter(|_| self.asked_in.is_none());
+        let unheld = self.unheld.filter(|_| self.asked_in.is_empty());
         let asks = match self.no_place.or(unheld) {
             Some((times, last_us)) => {
                 now_us.saturating_sub(last_us) >= failed_wait(times).as_micros() as u64
             }
             // Something is different there: once nothing moves any more. And one that a thought named without a picture was never looked for.
-            None => self.asked_in.is_none() || self.views.is_still(),
+            None => self.asked_in.is_empty() || self.views.is_still(),
         };
         if let Some(newest) = self.recent.back().filter(|_| asks) {
             let then = crate::find::Then {
@@ -5575,7 +5575,7 @@ impl Stream {
             };
             let newest = (at_us, newest.newest_url());
             self.find(Some(&newest), Some(then), grey);
-            if self.finding.is_some() && self.asked_in.is_none() {
+            if self.finding.is_some() && self.asked_in.is_empty() {
                 let times = self.unheld.map_or(0, |(times, _)| times);
                 self.unheld = Some((times.saturating_add(1), now_us));
             }
@@ -5613,7 +5613,7 @@ impl Stream {
             return;
         }
         if let Some((grey, then)) = asked.grey.take().zip(asked.then.as_ref()) {
-            self.asked_in = Some(LookedFor {
+            self.asked_in.keeps(LookedFor {
                 grey,
                 pose: then.pose,
                 who: then.who.clone(),
@@ -6801,7 +6801,7 @@ impl Stream {
             self.recent.clear();
             self.round = None;
             (self.described, self.first_found) = (None, None);
-            self.asked_in = None;
+            self.asked_in.forget();
             self.views.forget();
         }
         let keeps = PICTURE_KEEPS.as_micros() as u64;
@@ -7927,7 +7927,8 @@ impl Stream {
                                     }
                                 }
                                 (self.finding, self.first_found) = (None, None);
-                                (self.asked_in, self.no_place, self.unheld) = (None, None, None);
+                                self.asked_in.forget();
+                                (self.no_place, self.unheld) = (None, None);
                                 self.keep_no_thing_by_who_has_gone(view);
                                 let grey = running.grey.clone();
                                 self.find(running.newest.as_ref(), running.then(), grey);
@@ -8160,7 +8161,7 @@ impl Stream {
                     self.recent.clear();
                     self.round = None;
                     (self.described, self.first_found) = (None, None);
-                    self.asked_in = None;
+                    self.asked_in.forget();
                     self.pictures_off_until_us = Some(now_us + PICTURES_PAUSE.as_micros() as u64);
                     self.pending = true;
                     out.push(Out::ImagesRefused(running.id, self.images_refused));
