@@ -493,7 +493,7 @@ async fn who_looks_at_it_again_begins_no_second_thought() {
             "a bang",
             bang(),
             1,
-            "somebody looked at you once more, by a picture",
+            "somebody looked at you once more, by a picture each",
         ),
         (100, "a look behind that", glance(100), 1, ""),
         (
@@ -682,7 +682,88 @@ async fn who_looks_on_behind_a_newcomers_look_is_answered() {
         1
     );
     let words = model.asked().pop().unwrap().words;
-    assert!(words.contains("somebody still looks at you"), "{words}");
+    assert!(
+        words.contains("somebody still looked at you as you looked at them once more"),
+        "{words}"
+    );
+}
+
+/// While they talk with each other a newcomer's first look is counted like any other, as their talk brings a thought by itself; who looks on is answered all the same.
+#[tokio::test]
+async fn amid_their_talk_only_who_looks_on_is_answered() {
+    let (model, mut stream) = waits("the air; again in 600").await;
+    let talk = |at_s: u64| Fresh {
+        said_to: vec![(
+            format!("line-{}", at_s * 1_000_000),
+            pai_msgs::SaidTo::Person,
+        )],
+        ..judged(at_s * 1_000_000, "see you at the meeting")
+    };
+    let two = desk(
+        json!({"room": "busy", "people": [{"track": "v-1", "visit": {"id": "v-1"}}, {"track": "v-2", "visit": {"id": "v-2"}}]}),
+    );
+    let _ = thoughts_in(&mut stream, &model, (20, 5), &two, false, talk(20)).await;
+    for (at_s, who, waits, began) in [
+        (30, "v-1", false, 1),
+        (40, "v-2", false, 0),
+        (50, "v-2", true, 1),
+    ] {
+        let mut fresh = a_face_of(at_s, "looks at you", true, &[who]);
+        fresh.glances[0].waits = waits;
+        let thoughts = thoughts_in(&mut stream, &model, (at_s, 5), &two, false, fresh).await;
+        assert_eq!(thoughts, began, "{at_s}: {:?}", stream.take_news());
+    }
+}
+
+/// From the world's list to the thought's reason: one has been counted and looks on, and amid that somebody else looks over for the first time. Each is answered for their own look.
+#[tokio::test]
+async fn a_newcomers_look_is_put_down_to_nobody_else() {
+    use crate::face::Faces;
+    const S: u64 = 1_000_000;
+    let turns: Vec<_> = (0..9).map(|_| waiting("the air; again in 600")).collect();
+    let model = Scripted::new(turns);
+    let mut stream = Stream::new(model.clone(), "opening".into())
+        .marked("run")
+        .only_for_what_it_waits_for();
+    let eyes = Scripted::new(
+        (0..9)
+            .map(|_| Turn::says(&["them: looks at you"]))
+            .collect(),
+    );
+    let mut faces = Faces::new(eyes);
+    let mut by = Vec::new();
+    for at_s in 1..60_u64 {
+        let a = (10..12).contains(&at_s) || (24..50).contains(&at_s);
+        let b = (30..33).contains(&at_s);
+        let one = |id: &str, to: bool| json!({"track": id, "visit": {"id": id}, "near": true, "facing": to, "turned": if to { "to" } else { "away" }});
+        let view = desk(json!({"people": [one("v-1", a), one("v-2", b)]}));
+        faces.in_view(&view, [10, 24, 30].contains(&at_s), at_s * S);
+        let mut fresh = Fresh::default();
+        let picture = Frame {
+            at_us: at_s * S,
+            jpeg: vec![0xff, 0xd8, at_s as u8],
+            changed_pct: None,
+            large: None,
+            pose: None,
+        };
+        let asked = faces.show(&picture, at_s * S);
+        for _ in 0..if asked { 200 } else { 1 } {
+            if let Some(new) = faces.taken() {
+                fresh.noticed(&new);
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        }
+        let _ = thoughts_in(&mut stream, &model, (at_s, 1), &view, false, fresh).await;
+        by.extend(
+            stream
+                .take_news()
+                .into_keys()
+                .filter(|by| *by != "first")
+                .map(|by| (at_s, by)),
+        );
+    }
+    assert_eq!(by, [(10, "a glance"), (30, "a glance"), (40, "looks on")]);
 }
 
 /// A look at it that comes with something else is lost in neither: both are told.

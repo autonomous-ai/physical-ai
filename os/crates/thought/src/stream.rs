@@ -2684,6 +2684,8 @@ pub struct Stream {
     look_began: Vec<String>,
     /// How often somebody has looked at it since, when that began, and when the last was.
     glances: Option<(u32, u64, u64)>,
+    /// How often somebody still looked as it looked at them once more, and that began none.
+    went_on: u32,
     /// The last thought began because it got dark or light. Until something else has begun one, the next turn is told with the next: a film in a dark room turns it every few seconds, and
     /// each had begun one, 47 in ten minutes (Quiet on #13392, 1 January).
     by_the_light: bool,
@@ -3082,6 +3084,7 @@ impl Stream {
             waiting_told: Turned::new(),
             look_began: Vec::new(),
             glances: None,
+            went_on: 0,
             talk_waits: false,
             deed_waits: None,
             by_the_light: false,
@@ -3498,6 +3501,7 @@ impl Stream {
         self.turned_told.clear();
         self.turned_waits.clear();
         (self.glance_waits, self.looks_on, self.glances) = (false, false, None);
+        self.went_on = 0;
         (self.glancing, self.glanced) = (Turned::new(), Turned::new());
         (self.waiting_told, self.look_began) = (Turned::new(), Vec::new());
         self.most_together = (0, 0);
@@ -3964,19 +3968,23 @@ impl Stream {
                 who.retain(|(visit, _)| !self.look_began.contains(visit));
                 let anew =
                     self.waiting_told.is_empty() || are_anew(&who, world, &self.waiting_told);
-                if !who.is_empty() && anew {
+                if who.is_empty() || !anew {
+                    self.went_on += 1;
+                } else {
                     (self.looks_on, answered) = (true, true);
                     self.look_began
                         .extend(who.iter().map(|(visit, _)| visit.clone()));
                     self.glancing.extend(who);
+                    self.happens(now_us, glance.at_us, What::Looked(glance.told));
                 }
-                self.happens(now_us, glance.at_us, What::Looked(glance.told));
                 continue;
             }
             // Of whom the eyes had no visit nobody can say whose it is: that counts as one and the same.
             let nobody = self.glanced.is_empty() && self.glancing.is_empty() && !self.glance_waits;
             let told = [self.glanced.as_slice(), &self.glancing].concat();
-            let first = nobody || are_anew(&glance.who, world, &told);
+            // While they talk with each other a thought comes by itself and is told of it: in half an hour of a lively talk each one's own had begun ten more (tests-9674 and the PM on #13392,
+            // 1 January). Who looks on is answered there too, above.
+            let first = nobody || !self.they_talk && are_anew(&glance.who, world, &told);
             (self.glance_waits, answered) = (self.glance_waits || first, answered || first);
             for (visit, _) in &glance.who {
                 self.look_began.retain(|had| had != visit);
@@ -4004,17 +4012,32 @@ impl Stream {
 
     /// Those that were counted, for the thought that begins now: once, by how many.
     fn tells_glances(&mut self, now_us: u64) {
-        let Some((times, from_us, last_us)) = self.glances.take() else {
-            return;
+        let went_on = match std::mem::take(&mut self.went_on) {
+            0 => String::new(),
+            1 => "somebody still looked at you as you looked at them once more".to_owned(),
+            n => format!("somebody still looked at you as you looked at them once more, {n} times"),
         };
-        let told = match times {
-            1 => "somebody looked at you once more, by a picture, so you may be wrong".to_owned(),
-            _ => format!(
-                "somebody looked at you {times} times more in {}, by a picture each, so you may be wrong",
+        let counted = self.glances.take();
+        let last_us = counted.map_or(now_us, |(.., last_us)| last_us);
+        let counted = match counted {
+            None => String::new(),
+            Some((1, ..)) => "somebody looked at you once more".to_owned(),
+            Some((times, from_us, last_us)) => format!(
+                "somebody looked at you {times} times more in {}",
                 for_how_long(last_us.saturating_sub(from_us))
             ),
         };
-        self.happens(now_us, last_us, What::Looked(told));
+        let told: Vec<_> = [counted, went_on]
+            .into_iter()
+            .filter(|one| !one.is_empty())
+            .collect();
+        if !told.is_empty() {
+            let told = format!(
+                "{}, by a picture each, so you may be wrong",
+                told.join("; ")
+            );
+            self.happens(now_us, last_us, What::Looked(told));
+        }
     }
 
     /// Puts `what`, that was so at `at_us`, in the list in the place it came at.
