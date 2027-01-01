@@ -9,10 +9,10 @@ A new one that is taken twice turns the check red (`inputs.py --check`), and so 
 | Program | Topics it reads | Reads the world | Taken twice, to be mended | Only as the way back | Taken twice on purpose |
 |---|---|---|---|---|---|
 | `pai-cloud` | 24 | yes | 6 | 0 | 10 |
-| `pai-skills` | 37 | yes | 5 | 3 | 14 |
-| `pai-thought` | 17 | yes | 4 | 0 | 8 |
-| `pai-act` | 33 | yes | 3 | 0 | 17 |
+| `pai-thought` | 17 | yes | 3 | 0 | 9 |
+| `pai-act` | 33 | yes | 2 | 0 | 18 |
 | `pai-seen` | 11 | yes | 2 | 0 | 6 |
+| `pai-skills` | 37 | yes | 1 | 3 | 18 |
 | `pai-light` | 25 | yes | 1 | 0 | 12 |
 | `pai-mind` | 52 | yes | 0 | 15 | 22 |
 | `pai-control` | 37 | yes | 0 | 2 | 22 |
@@ -41,7 +41,7 @@ A new one that is taken twice turns the check red (`inputs.py --check`), and so 
 | `pai-bus` | 1 | – | 0 | 0 | 0 |
 | `pai-health` | 4 | – | 0 | 0 | 0 |
 | `pai-memory` | 2 | yes | 0 | 0 | 0 |
-| **all** |  |  | **21** | **21** | **211** |
+| **all** |  |  | **15** | **21** | **217** |
 
 Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-apps-manage`, `lamp-update`, `pai-bridge`.
 
@@ -50,7 +50,6 @@ Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-
 | What becomes of it | Program | Topics |
 |---|---|---|
 | a line of the day's record, and decides nothing: the world lacks the light's `cause` and how much its claim weighs (Peter-actor) | `pai-act` | `light/show` |
-| the answer to its own change, when its keeper doesn't answer: its owner would leave it, the PM has still to say (Peter-actor) | `pai-act` | `setup/language` |
 | a line of the day's record, and decides nothing: the world lacks its `request` and `scope` (Peter-actor) | `pai-act` | `voice/line` |
 | a fact, out of `signals.now`: held beside it (Builder 3) | `pai-cloud` | `act/now` |
 | a fact for the app's "try it" page, out of `happened`; `answer_times`, which measures the way itself, stays (Welcome) | `pai-cloud` | `act/progress` |
@@ -59,11 +58,8 @@ Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-
 |  | `pai-seen` | `room/activity` `room/stood_up` |
 | a fact, out of `signals.steps`: held beside it (Builder 3) | `pai-cloud` | `voice/state` |
 | whether the lamp sleeps, out of `signals.now.asleep`: held beside it, its own topic decides until the journal has it asleep and awake (Echo, Light) | `pai-light` | `expression/state` |
-| a fact, held beside the world, its source decides (Mood 2) | `pai-skills` | `humans/faces/tracked` `robot/health` |
-| a fact, but only while a skill has a `[rest]` in its file, and none of ours has: it goes with the first that does (Mood 2) | `pai-skills` | `room/activity` `room/stood_up` |
-| in `main.rs` the voice's own word, as its end ends an act; in `routine.rs`, through a rest, the source still decides, held beside the world (Mood 2) | `pai-skills` | `voice/state` |
+| a fact, held beside the world, its source decides (Mood 2) | `pai-skills` | `robot/health` |
 | a fact, out of `signals.now`: it goes as soon as it has been held on a lamp whose `pai-tasks` is on (Brain Loop) | `pai-thought` | `act/holds/tasks` |
-| where the head was sent: the world says the same target again once a second, so a wait would end up to a second later (Brain Loop) | `pai-thought` | `body/gaze_command` |
 | when what it learned is new: it goes with the page itself, of which the world has 2 KB (Brain Loop) | `pai-thought` | `memory/pages` |
 | what it has learned of somebody: the world has 2 KB of the page (Brain Loop) | `pai-thought` | `memory/people/<person>` |
 
@@ -136,6 +132,7 @@ Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-
 |  | `pai-gate` | `controls/touch` `name/heard` `stop/heard` |
 |  | `pai-hear` | `name/heard` `stop/heard` |
 |  | `pai-mind` | `controls/touch` `name/heard` `stop/heard` |
+| the answer to its own change, when its keeper doesn't answer (Peter-actor, the PM) | `pai-act` | `setup/language` |
 | the answer to its own change: whether it was kept after all, when its keeper doesn't answer (Peter-actor) | `pai-act` | `setup/voice` |
 | the app mutes and unmutes and looks right after, and the slide in the same answer is the gate's too (Welcome) | `pai-cloud` | `gate/muted` |
 | it measures how long an answer took, by the stamps of the sources: through the world it would measure the world (Welcome) | `pai-cloud` | `hearing/line` `mind/decision` `speaker/played` |
@@ -191,14 +188,18 @@ Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-
 | a reflex: a hand ends a skill's move at once (Mood 2) | `pai-skills` | `body/hand` |
 | which Expression or body it talks to, by the sender and its start: a copy can't say that (Mood 2) | `pai-skills` | `body/now` `expression/state` |
 | a promise to developers: the words for skills that name `voice/heard`; its other two uses are a stop and a permission (Mood 2) | `pai-skills` | `hearing/line` |
+| a permission: one face alone, before something private is read aloud; the world leaves out a face the eyes aren't sure of, and that may be somebody else (Mood 2) | `pai-skills` | `humans/faces/tracked` |
 | a skill's glow is built on it: right behind somebody's "off" the ring's own word is the newest (Mood 2, Rooms A) | `pai-skills` | `light/state` |
 | a stop: it ends a move and forbids reading aloud (Mood 2) | `pai-skills` | `robot/pause` |
+| nobody reads it: only a skill with a `[rest]` in its file would, and none of ours has; the first that does takes it from the world (Mood 2, the PM) | `pai-skills` | `room/activity` `room/stood_up` |
 | a promise to developers: told from `world/state` already, by its old name (Mood 2) | `pai-skills` | `room/presence` |
+| it ends an act, and the night's rest too: the voice's own word (Mood 2) | `pai-skills` | `voice/state` |
 | whether `pai-act` is there at all, by its own word | `pai-speak` | `act/now` |
 | a permission: whether this line is a person's yes to signing in, from its one writer (Hearing) | `pai-tasks` | `call/verdict` |
 | an order: a skill that is due is handed over (Hearing) | `pai-tasks` | `schedule/due` |
 | the answer to its own ask (Moves, Brain Loop) | `pai-thought` | `act/progress` `mind/decision` |
 | a stop: a person's, from the gate itself (Moves, Brain Loop) | `pai-thought` | `act/request` |
+| where the head was sent: the world says the same target again once a second, and a wait would end up to a second later (Brain Loop, the PM) | `pai-thought` | `body/gaze_command` |
 | its own last word from before it began anew: the last number it was told (Moves, Brain Loop) | `pai-thought` | `mind/state` |
 | that `pai-skills` began anew: what it had under way gets no end then, and the world doesn't say so (Brain Loop) | `pai-thought` | `skills/changed` |
 
