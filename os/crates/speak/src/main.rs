@@ -32,22 +32,6 @@ const USAGE: &str = "usage: pai-speak --config FILE [--key FILE] [--model NAME] 
 /// How often it says how it is on `diagnostics`.
 const REPORT: Duration = Duration::from_millis(950);
 
-/// HAT v2's ReSpeaker Lite, as the USB names it, as `pai-sound` finds it.
-const RESPEAKER_LITE: (&str, &str) = ("2886", "0019");
-
-/// Whether the lamp hears by the ReSpeaker Lite, which takes the lamp's own voice out on its chip (#13224).
-fn respeaker_lite_here() -> bool {
-    let Ok(devices) = std::fs::read_dir("/sys/bus/usb/devices") else {
-        return false;
-    };
-    devices.flatten().any(|device| {
-        let is = |name: &str, id: &str| {
-            std::fs::read_to_string(device.path().join(name)).is_ok_and(|text| text.trim() == id)
-        };
-        is("idVendor", RESPEAKER_LITE.0) && is("idProduct", RESPEAKER_LITE.1)
-    })
-}
-
 /// `(monotonic_us, wall_ms)` from a scene's clock file: two numbers.
 fn read_clock(file: &Path) -> Option<(u64, u64)> {
     let text = std::fs::read_to_string(file).ok()?;
@@ -102,10 +86,6 @@ fn run(
     let mut serve = Serve::on(&bus, Doors::on(&bus, &asks)?, voices)?
         .playing(recordings)
         .nearer(Near::follow(&bus, NAME, Service::Speech));
-    if !on_a_scene && respeaker_lite_here() {
-        eprintln!("pai-speak: it hears by the ReSpeaker Lite (#13224)");
-        serve = serve.on_a_lite();
-    }
     if on_a_scene {
         serve = serve.on_a_scene();
         health.stamp_monotonic_clock();
