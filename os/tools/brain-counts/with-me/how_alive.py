@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Somebody works at the desk and says nothing. What does the lamp do of its own? With G it thinks a third as often, and each thing it does of its own comes from a thought (the PM, 8272795021 on #13392, 1 January). From the bus of some hours; no model is asked and no word is printed.
 
-    python3 -B how_alive.py --hour "2026-12-31 17:00" "2026-12-31 18:00" BUS... [--hour ...]... [--bar 1 2] [--asked]
+    python3 -B how_alive.py --hour "2026-12-31 17:00" "2026-12-31 18:00" BUS... [--hour ...]... [--bar 1 2] [--asked] [--but SKILL...]
     python3 -B how_alive.py --test
     BUS: bus.jsonl(.gz, .xz) or rec.jsonl, or folders with one in them. --bar 1 2: the second hour named is held against the first
     topics: act/request act/progress mind/decision voice/line thought/step world/state
@@ -15,6 +15,7 @@ not an act that changed nothing (`effect`), and a skill only where it was done: 
 
 **The bar, the PM's (8273429060, 1 January, 11:54, before any of that day's hours):** with G "something else than lately" comes to at least three quarters as many an hour as in the hour it's held against. *The first one, of 11:12, asked for as many things of its own in all: 100 an hour, where G has 69 thoughts.*
 `--asked`, for an hour in which the body is held still, as before a film: what a thought asked for counts from when it was asked, as nothing held can be done; and the moves asked for have the same bar, three quarters, from fifteen on (Builder 4, 8273598052).
+`--but stuffy-air`: what this skill did and said counts in no hour, and its number stands beside. *For a fact that holds all the time while only one of two builds still knows that it has told it (Builder 4, 8273757742).*
 How long the body stood still is the other bar, and `how_still.py` reads it. Things of its own, and the longest time without one, are told and have no bar.
 Under ten things, or under fifteen minutes with somebody here, in either: no verdict."""
 import argparse, collections, contextlib, io, json, pathlib, sys, tempfile  # noqa: E401
@@ -49,6 +50,15 @@ def seen(told, asked=False):
         left += [(at, "act/progress", {"id": body.get("id"), "status": "started"}) for at, topic, body in told if topic == "act/request" and body.get("from") == "thought" and body.get("id") not in unseen | runs]
         left.sort(key=lambda row: row[0])
     return left
+
+
+
+def without(told, skills):
+    """The record without these skills' runs, what each said with it, and {skill: how often it ran to its end or said something}."""
+    ran = {body.get("id"): (body.get("action") or {}).get("what") for _, topic, body in told if topic == "act/request" and body.get("from") == "thought" and (body.get("action") or {}).get("kind") == "run" and (body.get("action") or {}).get("what") in skills}
+    did = {body.get("id") for _, topic, body in told if topic == "act/progress" and body.get("status") == "done"} | {body.get("cause_id") for _, topic, body in told if topic == "mind/decision" and body.get("said") is True}
+    its = {"act/request": "id", "act/progress": "id", "mind/decision": "cause_id"}
+    return [(at, topic, body) for at, topic, body in told if topic not in its or body.get(its[topic]) not in ran], collections.Counter(ran[name] for name in ran if name in did)
 
 
 def kind_of(what):
@@ -176,6 +186,13 @@ def test():
     assert count(held, 0, 3_600 * second)[0]["things of its own there"] == 0 and count(held, 0, 3_600 * second, True)[0]["things of its own there"] == 20
     # With `--asked` a light that was so already and a skill that only waited are still nothing.
     assert count(told, 0, 3_600 * second, True)[0]["things of its own there"] == 5
+    # A skill that is left out goes with what it said, and the thought's own remark beside it stays.
+    said = [(3_150 * second, "voice/line", {"ask": "a-8", "text": "SECRET"}), (3_151 * second, "mind/decision", {"cause": "moment", "said": True, "says": ["a-8"], "cause_id": "r-8-0"}), (3_099 * second, "thought/step", {"id": "r-8"})]
+    spoke = sorted([*told, *said], key=lambda row: row[0])
+    assert count(spoke, 0, 3_600 * second)[1][KINDS[3]] == 2
+    rest, left = without(spoke, {"posture", "stuffy-air"})
+    kept, kinds_left, _ = count(rest, 0, 3_600 * second)
+    assert left == {"posture": 1} and kept["things of its own there"] == 4 and kinds_left[KINDS[3]] == 1 and not kinds_left[KINDS[2]], (left, kept)
     less = [row for row in held if row[1] == "world/state" or row[0] < 1_400 * second]
     with contextlib.redirect_stdout(io.StringIO()):
         for rows, is_held in ((held, (True, True)), (less, (False, False)), ([row for row in less if row[1] == "world/state" or row[0] < 1_300 * second], (False, False))):
@@ -191,6 +208,7 @@ def main():
     given.add_argument("--hour", nargs="+", action="append", metavar="FROM TO BUS")
     given.add_argument("--bar", nargs=2, type=int)
     given.add_argument("--asked", action="store_true")
+    given.add_argument("--but", nargs="+", default=[], metavar="SKILL")
     given.add_argument("--test", action="store_true")
     given = given.parse_args()
     if given.test:
@@ -207,6 +225,9 @@ def main():
             sys.exit(f"NO COUNT: {begin} has no {', '.join(missing)}")
         if missing:
             print(f"{begin}: no {', '.join(missing)} in it: it said nothing, or that wasn't recorded\n")
+        told, left = without(told, set(given.but))
+        if given.but:
+            print(f"{begin}, left out: " + ", ".join(f"{skill} {left[skill]}" for skill in given.but))
         hours.append((f"{begin[5:]}–{end[11:]}", *count(told, since, until, given.asked)))
     tell(hours, given.bar, given.asked)
 
