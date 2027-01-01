@@ -3187,8 +3187,23 @@ product unit sets it: the product stays at `--idle off` (#12872).
 | Joint | To each side | There and back | Begins at |
 |---|---:|---:|---:|
 | Base | 12 degrees | 9 s | 0 |
-| Head roll | 10 degrees | 9 s | -0.9 rad, a little after the base |
+| Head roll | 2.5 degrees (28 counts) | 9 s | -0.9 rad, a little after the base |
 | Head pitch | 4 degrees | 4.5 s | 0.6 rad |
+
+The roll goes no further because it is stiff when little used, and a stiff roll
+reads as a hand. In 66 hours of lamp-0c89's joint records (29 Dec 2026 to 1 Jan
+2027, #13131), its ways at 15 to 120 counts a second:
+
+| The roll's travel in the ten minutes before | Ways | Read as a hand | Load over 150 |
+|---|---:|---:|---:|
+| Under 15,000 counts | 6,784 | 102 (15.0 in 1,000) | 9.4 % |
+| More | 4,753 | 4 (0.8 in 1,000) | 1.9 % |
+
+At 10 to 20 counts a second none of 249 sticks of a little-used roll went over
+150, the bound for a hand. At 10 degrees the sway went up to 80 counts a second
+and through the sticking speeds at each turn; 34 of the 106 false hands came in
+it. At 2.5 degrees it stays under 20. Why rest makes it stiff was not measured,
+and the smaller sway has not been tried on a lamp.
 
 The arm doesn't sway: in moves this small the shoulder and the elbow stick for
 seconds and then jump. The breath goes on in it. The sway comes in over about

@@ -18,7 +18,15 @@ const COUNTS_PER_DEGREE: f32 = 4_096.0 / 360.0;
 const ROUND_US: u64 = 9_000_000;
 /// Head pitch, head roll, base yaw: degrees to each side, rounds in
 /// [`ROUND_US`], and where in its round each begins, in radians.
-const JOINTS: [(f32, f32, f32); 3] = [(4.0, 2.0, 0.6), (10.0, 1.0, -0.9), (12.0, 1.0, 0.0)];
+///
+/// The roll goes only 2.5 degrees (28 counts), so that it stays under 20
+/// counts a second. Little used for ten minutes it is stiff: at 15 to 120
+/// counts a second it stuck until its load read as a hand in 102 of 6,784
+/// ways, against 4 of 4,753 when much used. At 10 to 20 counts a second none
+/// of 249 sticks went over its bound of 150 (lamp-0c89, 66 hours, #13131).
+/// At 10 degrees it went up to 80 counts a second, and the lamp let go of
+/// its sway for a hand that wasn't there.
+const JOINTS: [(f32, f32, f32); 3] = [(4.0, 2.0, 0.6), (2.5, 1.0, -0.9), (12.0, 1.0, 0.0)];
 /// How quickly it comes in: a critically damped follower's own frequency, a
 /// second. About 5 s from still to whole, with no jerk.
 const COMES_IN: f32 = 0.9;
@@ -30,12 +38,7 @@ pub static CLIP: Clip = Clip {
     step_ms: 2_250,
     frames: &FRAMES,
 };
-static FRAMES: [[i16; 5]; 4] = [
-    [0; 5],
-    [46, 114, 137, 0, 0],
-    [-46, -114, -137, 0, 0],
-    [0; 5],
-];
+static FRAMES: [[i16; 5]; 4] = [[0; 5], [46, 29, 137, 0, 0], [-46, -29, -137, 0, 0], [0; 5]];
 
 /// Whether `clip` is the sway.
 pub(crate) fn is(clip: &Clip) -> bool {
@@ -119,7 +122,7 @@ mod tests {
         assert!(
             most[..3]
                 .iter()
-                .zip([45.0, 113.0, 136.0])
+                .zip([45.0, 28.0, 136.0])
                 .all(|(a, b)| *a >= b)
         );
         assert!(
