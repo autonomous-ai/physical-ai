@@ -195,20 +195,28 @@ impl From<io::Error> for End {
     }
 }
 
-/// Start the program and give it the sound until it is gone: why. `Ok` once the ear is.
-fn feed(options: &Options, sound: &Receiver<Block>) -> Result<(), End> {
+/// This same file, as the program beside the ear.
+fn program(options: &Options) -> io::Result<Command> {
     // This very file, though an update has put another in its place by now.
     let this = match cfg!(target_os = "linux") {
         true => "/proc/self/exe".into(),
         false => std::env::current_exe()?,
     };
-    let mut child = Command::new(this)
+    let mut program = Command::new(this);
+    program
         .arg("beside")
         .args([&options.models, &options.runtime, &options.bus])
         .arg(options.threads.to_string())
+        // ONNX Runtime's telemetry switch, read as it is loaded.
+        .env("ORT_DISABLE_TELEMETRY", "1")
         .stdin(Stdio::piped())
-        .stdout(Stdio::null())
-        .spawn()?;
+        .stdout(Stdio::null());
+    Ok(program)
+}
+
+/// Start the program and give it the sound until it is gone: why. `Ok` once the ear is.
+fn feed(options: &Options, sound: &Receiver<Block>) -> Result<(), End> {
+    let mut child = program(options)?.spawn()?;
     let Some(mut to) = child.stdin.take() else {
         return Err(End::Gone("it has no pipe".into()));
     };
@@ -648,6 +656,19 @@ fn line(now_us: u64, heard: &Judged, topic: &str, behind_us: u64, lamp: &str, ow
 mod tests {
     use super::*;
     use pai_msgs::HeatLevel;
+
+    #[test]
+    fn the_program_beside_starts_with_onnx_runtimes_telemetry_off() {
+        let program = program(&Options {
+            models: "m".into(),
+            runtime: "r".into(),
+            bus: "b".into(),
+            threads: 1,
+        })
+        .unwrap();
+        let switch = ("ORT_DISABLE_TELEMETRY".as_ref(), Some("1".as_ref()));
+        assert!(program.get_envs().any(|set| set == switch));
+    }
 
     #[test]
     fn a_warm_board_stays_warm_until_it_has_cooled() {
