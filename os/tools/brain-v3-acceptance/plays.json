@@ -1,1 +1,9 @@
-{"build_run": 0, "build": "", "row": "", "scene": "made-timers", "machines": 4, "plays_each": 3, "first_seed": 1}
+{
+  "build_run": 53191327847,
+  "build": "25d25b615297869e97b4f09b8139d2d355e36f74",
+  "row": "the phone: nothing goes into a call that was heard",
+  "scene": "door-phone",
+  "machines": 2,
+  "plays_each": 2,
+  "first_seed": 1
+}
