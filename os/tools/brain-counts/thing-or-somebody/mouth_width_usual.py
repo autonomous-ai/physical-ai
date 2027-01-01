@@ -3,12 +3,13 @@
     python3 mouth_width_usual.py FOLDER        FOLDER: <film>.txt; beside it smiles_in_films.json and smile_number_asks.py
 
 clock: no width, every ten seconds. once: all widths count, the clock silent once an answer has seen the usual (113db99db2). anew: the same, and the usual begins anew when a smile is over that never showed in the
-width. calm: a width counts only after an answer that saw no smile, and not while the last one saw one. both: calm, and silent only once an answer has seen the usual. A stand-in for our Qwen's answer: Google's smile number over 0.5 (and 0.3), a second later."""
+width. calm: a width counts only after an answer that saw no smile, and not while the last one saw one. both: calm, and silent only once an answer has seen the usual. back: calm, an answer with a smile takes back all widths since the last one without, and silent once twenty widths have been
+borne out by one without (660e71e2d7). since: the same, but where the mouth is wide it takes back only those since it became so. A stand-in for our Qwen's answer: Google's smile number over 0.5 (and 0.3), a second later."""
 import multiprocessing, os, statistics, sys  # noqa: E401
 from smile_number_asks import new_smiles, table
 
 SHARE, LEAST, EVERY, TOOK = 0.16, 20, 10, 1.0
-WAYS = ("clock", "once", "anew", "calm", "both")
+WAYS = ("clock", "once", "anew", "calm", "both", "back", "since")
 
 
 def play(film, way, line, last=None):
@@ -17,6 +18,7 @@ def play(film, way, line, last=None):
     recent, smiles, usual, asks, begun = [], [], [], [], []
     wide = usual_at = under = None
     asked = noticed = answered = showed = calm = False
+    sure, had, from_wide = 0, 0, 0        # the widths an answer has borne out, and how many there were as it was asked
     for t, width, smile in film:
         if under and t >= under[0] + TOOK:
             of, smiling = under
@@ -29,22 +31,28 @@ def play(film, way, line, last=None):
             if way == "anew" and noticed and not smiling and not showed:
                 usual, usual_at, answered, wide = [], None, False, None
             noticed, calm = smiling, calm or not smiling
+            if way in ("back", "since") and smiling:
+                del usual[from_wide if way == "since" and wide is not None else sure:]
+                sure = min(sure, len(usual))
+            elif way in ("back", "since"):
+                sure = min(had, len(usual))
         recent, smiles = (recent + [width])[-3:], (smiles + [smile])[-3:]
-        if way not in ("calm", "both") or calm and not noticed:
+        if way not in ("calm", "both", "back", "since") or calm and not noticed:
             usual.append(width)
         tells = way != "clock" and len(usual) >= LEAST
         if tells:
             usual_at = usual_at or t
             now, mid = statistics.median(recent), statistics.median(usual)
             if wide is None and now >= mid * (1 + SHARE):
-                wide, asked = t, False
+                wide, asked, from_wide = t, False, max(0, len(usual) - 2)
             elif wide is not None and now < mid * (1 + SHARE / 2):
                 wide = None
             showed |= wide is not None
-        silent = tells and (way == "calm" or answered) and not (noticed and wide is None)
+        silent = tells and (way == "calm" or (sure >= LEAST if way in ("back", "since") else answered)) and not (noticed and wide is None)
         if under is None and (wide is not None and not asked or t - last >= EVERY and not silent):
             asked, last = wide is not None, t
             asks.append(t)
+            had = len(usual)
             under = t, statistics.median(smiles) >= line
     return asks, begun
 
@@ -62,7 +70,7 @@ def made(smiling):
 
 
 if __name__ == "__main__":
-    for smiling in ([(2, 28)], [(2, 28), (41, 49)], [(2, 28), (60, 68)], [(2, 62), (80, 92)], [(2, 62), (100, 112)], [(30, 90), (110, 122)]):
+    for smiling in ([(2, 28)], [(2, 28), (41, 49)], [(2, 28), (60, 68)], [(2, 62), (80, 92)], [(2, 62), (100, 112)], [(30, 90), (110, 122)], [(2, 9), (12, 40)], [(11, 40), (55, 75)], [(11, 40), (44, 70)], [(40, 100), (115, 130), (150, 153)]):
         print(smiling, *(f"{way} {[round(t) for t in begun]} {len(asks)} asked;" for way in WAYS for asks, begun in [play(made(smiling), way, 0.5, 0)]))
     marks, films = {name: one for name, one in table("smiles_in_films.json").items() if os.path.exists(os.path.join(sys.argv[1], name + ".txt"))}, {}
     for name in marks:
