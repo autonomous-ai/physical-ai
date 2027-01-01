@@ -25,6 +25,7 @@ hear/turn.rs BETWEEN_ENDS	reflex	quiet that ends a line when the mind says nothi
 hear/turn.rs BLOCK	plumbing	samples in 10 ms, the speech detector's own block
 hear/turn.rs BLOCK_US	plumbing	10 ms in microseconds
 hear/turn.rs EARLY_OF	signal	speech too short for the model's yes to end it early, as pai-voice's
+hear/turn.rs KEPT	plumbing	how many blocks from before a line are held: as long as `mic2/over_voice` is kept for a stop word, so whoever spoke beside the lamp's voice can be read from their first word
 hear/turn.rs LEAD	plumbing	sound kept from before a line, 300 ms, so its first letter isn't lost
 hear/turn.rs LONGEST	plumbing	a line's most sound in memory, two minutes; what follows is the next line, none is lost
 hear/turn.rs NO	signal	the end-of-turn model's score that means not done, as pai-voice's

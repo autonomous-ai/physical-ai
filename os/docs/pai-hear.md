@@ -247,6 +247,12 @@ And what "not known begins no line" does, on the same three recordings (`lines_o
 | "Yes", "no", "stop" and "okay" by six voices, begun with its last word: how many of 24 have a line. From 0.1 s after it all have one | 24 | 24 |
 | It speaks unheard, 19 minutes of people beside it: of their 71 lines of 0.6 s and longer, how many are found | 71 | 70 |
 
+**Who speaks up over it keeps their first words.** At first they count as the lamp's own, so their line opens late: of 320 words over its voice 137 had
+lost their beginning, and "For potato." was read for "How long for a potato?", which the mind rightly took for half a sentence and waited 3 to 5 s (1 January).
+When a line begins stays as above. But one that begins where the lamp has just sounded is read from where speech began in `mic2/over_voice`, where
+a person over its voice is kept: as far back as nobody paused for 0.2 s, and as that sound is held, 3 s. It is dated as any line, by its first speech in
+`mic2/audio`. In a quiet room nothing changes.
+
 **A "stop" over its voice** is taken out of `mic2/audio` with the lamp, so no line has it. `pai-stop` hears it in
 `mic2/over_voice`. The sound it was heard in is read whole by Nova, for that word alone, and by the room's own reader at
 the same time, which has it some 1.5 s sooner: its words go first (`first`), Nova's follow, both on `hearing/word`:
