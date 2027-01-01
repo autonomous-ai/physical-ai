@@ -21,12 +21,12 @@ the computer still waits there. See [the handover](contract/0.485.md).
 
 ## The agent knows which computer it is on (#13129)
 
-An agent the lamp starts on your computer is told in its brief that it runs on that
-computer, by the name you know it by: the name the lamp says for it, from
+An agent the lamp starts on your computer is told one sentence in its brief:
+`You are running on the computer "<name>", the one this job is for.` The name
+is the one you know it by: the name the lamp says for it, from
 `targets.names.json`, else `office` for that alias or `computer N`, with ` 2`
-added when two would be the same (`Name 2`). It works there directly, on its
-files and apps, and does not look for that computer elsewhere or through
-Harness; other machines you name are still its to use. Your words stay the
+added when two would be the same (`Name 2`). Nothing more is said about which
+machines or tools to use. Your words stay the
 job's goal, unchanged. The line goes only in a job with a brief (a spoken
 `tasks/request` Start); the socket's prepare and confirm add none, and neither
 does an answer typed to the same agent. An agent in the cloud, the lamp's own
@@ -948,7 +948,7 @@ inspection evidence, not a playback grant.
 | `tasks_now` | none | With `serve --progress` only: every task being worked on or lately settled, newest first, with its last step in the agent's words marked untrusted, in under 2 KiB (["Tasks now"](#tasks-now-4342-serve---progress)) |
 | `prepare` | `guard`, `text`; optional `target` alias (left out: where the person's work goes, the remote default, else `lamp`, else `office`; answered as `target_alias`), `no_news` boolean, `person` | Immutable proposal; no CLI call; `no_news:true` leaves unsolicited task-news speech to the caller; `person`, memory's id of who asked for it, is kept with the task and given back by no answer |
 | `session` | `look` (the voice's id for it), `target` alias, `session` (the person's words), optional `join` | Trusted, with `serve --reply-named` only (else `reply_named_off`, #6274): a look at a named session, to open it (`join`) or to say how it is. Answers at once, `done:false`, while the look runs on its own lane; asked again with the same `look`, `done:true` with `found` (`near` when found only by a name said nearly right) or `code`. Never types or routes; with `join` the production Harness adapter tries to reopen an exactly named closed session, never one found near. The voice asks only for the lamp's owner, heard |
-| `forget_sessions` | none | Trusted (#6274): the index of the sessions the lamp started (`sessions-started.json`) removed, for the owner's "forget everything", and with it the work records, the agents' kept conversations and what Hermes kept in its own folder; answers `forgotten` |
+| `forget_sessions` | none | Trusted (#6274): the index of the sessions the lamp started (`sessions-started.json`) removed, for the owner's "forget everything", and with it the work records, the agents' kept conversations, what Hermes kept in its own folder and the files Codex's and Claude Code's turns kept (#13400); answers `forgotten` |
 | `remote_default` | `computer` alias, `agent` (an engine's name) | Trusted (#8697): the person's default agent on a paired computer kept in `remote-default.json`, apart from the lamp's own default engine; `computer_unknown`, `agent_not_there`; answers `remote_default` |
 | `remote_default_clear` | none | Trusted (#8697): back to the lamp's own agent, the file removed; answers `remote_default: null` |
 | `confirm` | `guard`, `id`, `prepared_digest`, `session_id` | Trusted person's spoken confirmation |
@@ -1800,10 +1800,12 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
   |---|---|
   | `no_harness` | Harness is not installed on this lamp; hand-overs are off until it is |
   | `no_computer` | No computer to hand tasks to yet: the task targets are missing or empty |
-  | `computers_need_sign_in` | Harness is not signed in: tasks go to the lamp's own agent; sign in to hand tasks to your computers |
+  | `computers_need_sign_in` | Harness is not signed in; only the person's computers need it: the lamp's own work goes to its own agent |
   | `not_signed_in` | Harness is not signed in to the person's account; hand-overs fail until it is |
 
-  Their level is ok: a lamp not yet set up isn't unwell. With the sign-in
+  Their level is ok: a lamp not yet set up isn't unwell. A warning of
+  its own (targets not valid, a store set aside, unread tasks, a failed
+  hand-over) keeps its message; these are said only when nothing else is. With the sign-in
   read, `signed_in` is `yes`, `offline` or `no`. `computers_need_sign_in`
   is said in place of `not_signed_in` while the lamp's own target names
   this computer's own id (signed out, #6407, "The lamp itself, signed
@@ -3068,8 +3070,16 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     restarted while it was under way. Please ask again."), so whoever asked
     is told once, with why. Not resumed: no lamp engine keeps a run whose
     process died, and a job re-sent unasked could run twice. A computer's
-    job outlives the lamp's boot and keeps the bound. Test:
-    `engine::tests::a_lamp_job_cut_by_a_reboot_ends_on_the_first_read_and_is_told_once`.
+    job outlives the lamp's boot and keeps the bound. Once told it stays on
+    `tasks/progress` (`failed`, that note, no `untold`) for the rest of this
+    boot, so the lamp still knows what it was doing when asked how it goes
+    (Alex task 375, 30 Dec: told, then gone, "known n"): work handed over
+    before this start stays there while it is under way, while its end is
+    owed, and, once told, while that end came in this boot (read now, or its
+    hand-over ended by this start); an end told from before this start is
+    not shown again (`Engine::work`, `ended_now`). Tests:
+    `engine::tests::a_lamp_job_cut_by_a_reboot_ends_on_the_first_read_and_is_told_once`,
+    `what_came_of_work_is_owed_over_a_restart`.
   - **The voice** (`agent_tasks`, `task_news`): reads the lamp's target's
     engine from `{"op":"targets"}` and names it, so a hand-over naming no
     machine is said as "OpenClaw on the lamp" and the tool descriptions
@@ -7301,9 +7311,14 @@ pai-skills' and pai-control's sockets by the same switches as Hermes's
 gateway; docs/install.md, "Codex and Claude Code on the lamp"), as
 pai-tasks' user, in a process group of its own, never in the agent's config
 home: a spoken turn in a fresh folder of its own,
-`/var/lib/pai-<engine>/work/<run id>` (0700, made at its start and removed
-once its process ended, answered, failed or stopped; the session is not
-ready without the work root), a skill run's turn in its run folder
+`/var/lib/pai-<engine>/work/<run id>` (0700, made at its start; once its
+process ended, answered, failed or stopped, removed when the turn wrote
+nothing in it, else kept on the lamp with the turn's files, a file job's
+output, #13400: read-only to later turns, never pruned, removed only by a
+reset (which empties the work root), by the owner's "forget everything"
+(`forget_sessions`, below, which empties it too) or when the agent is
+taken out (its whole folder goes); the session is not ready without the
+work root), a skill run's turn in its run folder
 (`/var/lib/pai-tasks/harnesses/pai-tasks/skill-<run id>`), a make's in
 its make folder (`.../pai-tasks/lamp/make-...`): the only
 folder the namespace binds writable for that turn, so nothing a turn writes
@@ -10691,7 +10706,13 @@ refuses is tried again and holds no task; a restart of pai-tasks before it
 is done loses OpenClaw's. What Hermes kept of the person before that was switched
 off, its own `memories/` and the words in its logs, goes too, and so do the
 pictures its tools gave it, the robot's camera's among them, which it keeps as files, in
-memory for the gateway (install.md, "Hermes on the lamp") (`hermes_config::forget`); if it can't, the answer is `forget_failed`. A
+memory for the gateway (install.md, "Hermes on the lamp") (`hermes_config::forget`); if it can't, the answer is `forget_failed`. Every
+turn's folder in Codex's and Claude Code's work roots
+(`/var/lib/pai-codex/work`, `/var/lib/pai-claude/work`) goes too, with the
+files those turns kept, a file job's output, and one still in use: that
+turn writes nothing more there (#13400, `pai_agent_gateway::process::forget`,
+`the_owners_forget_everything_removes_every_turns_kept_files`); if it can't,
+the answer is `forget_failed`. A
 task handed over
 after it has its record. The voice lets go of the work it handed over
 last too (`HANDED`), whatever the tasks part answers, so no open-work note and no "lost after a restart" follow

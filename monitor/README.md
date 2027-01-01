@@ -25,21 +25,49 @@ moves and its own voice. A hollow mark is one that was not for the robot, or did
 - **← →** open the moment before or after, **space** holds or goes live, **Esc** goes live. Live follows the newest.
 - **"Only moments where it did something"** hides the rest, and the arrow keys then skip them.
 
-**The open moment** is one step, one line someone said, or one reflex, in three columns:
+**The open moment** is one step, one line someone said, or one reflex. Above it stand a few plain sentences: what they
+said, what it thought, what it said and did, and if it didn't, why. An answer that looked something up is one moment, with
+what it said seconds later. Below them, three columns:
 
-| In: what it had | Thought: what it made of it | Out: what came of it |
+| In: exactly what the model was sent | Thought: what it made of it | Out: what came of it |
 |---|---|---|
-| the picture it was shown, its faces marked; why the step began; what it heard, and whether that was for it; what happened since the step before; the world's facts, each with its age | its answers, its feeling, how long the model took, and the whole answer behind one click | each act it asked for, `pai-act`'s word on it (played, queued, passed over, refused, and why), what the part did, and the words it said |
+| each question of the step, every letter of it, with where each piece comes from and what is new in it | its answers, its feeling, how long the model took, and the whole answer behind one click | each act it asked for, `pai-act`'s word on it (played, queued, passed over, refused, and why), what the part did, and the words it said |
 
-What changed since the step before is bright, and what didn't is dim. A name with a number (#321) shows its whole id
-when you point at it.
+In the middle column what changed since the step before is bold, and what didn't is plain. A name with a number (#321) shows
+its whole id when you point at it.
+
+**In: exactly what the model was sent.** Hold a step (space, a click on it, or "Show exactly what was sent") and the page reads
+what `pai-thought` sent for it from the day's record, which takes a second or two:
+
+- **A tab for each question** asked in that step's time: the full thought, whether a skill fits, a small look at a picture, whether
+  something they wait for has happened. A small question has a number of its own (`…-41-fits` isn't step 41's), so the page goes by the time.
+- **Where it comes from.** Green is `world/state`, and which field of it. **Red is NOT `world/state`**, with the topic or the place it
+  comes from. Black is our own pages and words. The bar on top adds up their letters.
+- **Its parts in the order they were sent.** What hardly changes is one line each, with its size and what is new in it since the last
+  question of the same kind; a click opens the exact text. The moment itself is open: why now, what happened, how things are now, the pictures.
+- **New** stands in bold with a small mark. That time has passed is nothing new.
+- **"As sent"** shows the messages one after the other, nothing changed.
+
+While it follows live, while the record is being read, and where there is none (an older build, a forget, words left out on purpose), one
+sentence says so, and below it stands what the step had as this page tells it from `world/state`.
+
+**A wrong or missing source** is mended in one place, the table in `sources.js`: what a line begins with, and where the code of
+`pai-thought` takes it from. A line that no row fits says "source not known". Once the record says itself where each piece comes from
+(`facts.from`), the page goes by that.
+
+**A link to one moment:** "copy its link" on an open moment gives `http://127.0.0.1:8770/#moment=<its id>@<its time>`, for a
+computer where this page runs for the same robot. `#moment=<id>` alone opens it too: a thought's, a line's or an act's, as
+the journal and the bus name it. If it is older than the last 10 minutes, it is read from the day's record, whole, in the same
+three columns, and held. Without its time the whole day may be looked through, which can take a minute or two. There ← → open
+what came before and after in the record. Three things the record doesn't keep, and the page doesn't make up: the picture (only when it was taken), the
+feeling, and the exact place it had read up to in the list of what happened. Beside a copy of a record the strip isn't shown.
 
 **Below, closed until you open them:** the live flow with any topic raw; what it sees, hears and follows now; the
 conversation, with a box to type a line to it; every step in a table, those cut short too; the last 10 minutes in
 numbers; and the day's record.
 
 **The day's record** (contract 0.124) is what the robot keeps of each moment for a day: all the model was given and all it
-answered. With the section open, it shows the record of the moment you hold open, or of an older one by its time. A robot
+answered. With the section open, it shows the rows of the moment you hold open, as they are. Give it a time to open an older one. A robot
 whose build is from before 0.124 has none, and the page says so.
 
 **To try a move,** type it as a line ("look left"). `pai-act` takes an ask from the brain's own programs only, so this
@@ -56,8 +84,10 @@ changed in the room.
 - **Everything on the bus, whole,** the topics that stay on the robot too (`pai_msgs::STAYS_ON_THE_LAMP`), the camera's
   pictures, and the words heard and said. **Run it only on a robot you may watch that closely.**
 - **Never:** sound, `mind/thread`, memory's contents, a private service's asks and answers, or any key or credential.
-- **The day's record, one moment at a time,** only when you open that moment. It is read over your own login and shown on
-  your computer alone; the server keeps none of it. The page lets it go on a forget, when you close the section, and when
+- **The day's record, one moment at a time,** only when you hold that moment open, with what the thought before it was told and
+  answered, and the small questions beside it, to show what is new. A step is asked for once while it is open, and never while the page
+  follows live. It is read over your own login and shown on
+  your computer alone; the server keeps none of it. The page lets it go on a forget, when you open another moment, and when
   the robot can't be heard. It has what was said near the robot and not to it, too.
 - **It stays in memory on your computer** for 10 minutes and is served on `127.0.0.1` alone. Nothing is written down but
   `serve.log` (in `~/.cache/robot-monitor/<robot>`), which has no word of it. A forget on the robot
@@ -89,6 +119,9 @@ latency measured beside it is measured with it there.
 | `record_loop.py` | run once on the robot for a moment you open: finds its rows in the day's record, by their ids |
 | `kept.py` | the 10 minutes in memory |
 | `moments.js` | puts the messages together as moments, by their ids. No page and no network |
+| `sent.js` | takes one question to the model apart: its parts, its lines, where each comes from, what is new. No page and no network |
+| `sources.js` | the one table of where each piece of that text comes from |
+| `input.js` | the In column: draws that, or without it our own telling |
 | `page.js`, `sections.js`, `record.js`, `media.js`, `page.html`, `page.css` | the page |
 
 **What its agents did, and where the seconds went** (`agent/step`): each job from its hand-over to its end, its tools by
@@ -104,7 +137,9 @@ its own to keep.
 python3 -B -I monitor/monitor-test.py
 python3 -B -I monitor/media-test.py
 node monitor/moments-test.js
+node monitor/sent-test.js
 ```
 
 `serve.py --replay FILE.jsonl` plays recorded lines of `lamp_loop.py` again, and `--media-replay` those of
-`media_loop.py`, with no robot.
+`media_loop.py`, with no robot. `serve.py --record FOLDER` opens moments of a copy of a day's record that lies on this
+computer, by a link or a time, with no robot either (a time is taken as today's until a moment of another day is open).

@@ -1,5 +1,7 @@
 # Opt-in V1-style turn taking
 
+> **Version note.** The call and interruption rules on this page belong to the earlier voice worker. See [how Software V3 decides whether to answer](call.md).
+
 `pai-voice directed` and `directed-fixture` accept
 `--turn-taking v1-baseline|vad-only`. The default remains `vad-only`, the existing
 unqualified interruption experiment. The baseline is an opt-in candidate for

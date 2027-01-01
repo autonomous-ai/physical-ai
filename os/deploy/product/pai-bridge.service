@@ -77,7 +77,7 @@ InaccessiblePaths=-/var/lib/pai-gate
 # The day's descriptions of what the lamp saw (thought.md).
 InaccessiblePaths=-/var/lib/pai-thought
 # The lamp's own few lines as sound, in what may be a person's own voice (hear-and-speak.md).
-InaccessiblePaths=-/var/lib/pai-speak
+InaccessiblePaths=-/var/lib/pai-speak -/run/pai-speak
 # The lamp's agents: their homes and their gateways' keys.
 InaccessiblePaths=-/var/lib/pai-openclaw -/var/lib/pai-hermes -/var/lib/pai-hermes-gateway -/var/lib/pai-agents
 # Private runtime folders: pai-control's and the Store apps' door, the NPU's, seen's, the mind's, the linked services',
@@ -97,6 +97,7 @@ InaccessiblePaths=-/run/pai-apps-manage
 InaccessiblePaths=-/run/pai-act-run -/var/lib/pai-acts
 # The pictures the lamp's agent was given, in memory (install.md, "Hermes on the lamp").
 InaccessiblePaths=-/run/pai-hermes-pictures
+InaccessiblePaths=-/run/pai-amp-mute-line
 # Limits for the bridge and all it runs, together: 1 GiB of the lamp's 6 GB (pai-tasks is held at 2.1 GB, the
 # Store's apps at 256 MB), 512 tasks as pai-tasks (the bridge's up to 256 topic threads and its apps), and two of the
 # lamp's 8 cores. OOMPolicy=continue leaves surviving processes running after an OOM kill; it does not

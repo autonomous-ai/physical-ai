@@ -2126,7 +2126,7 @@ passed. Tests: the notes' exact texts in `remember::tests`.
   face at the lamp, not who spoke, so anyone in the room could say the
   yes. With `PAI_EYES_SPEAKING=on` in the voice's unit as well as the
   eyes' (the product's units pin both, #3038; and the bus and the eyes on the bus), the voice reads the eyes'
-  faces on its own thread ([`speaking_faces`](../crates/voice/src/speaking_faces.rs),
+  faces on its own thread ([`speaking_faces`](https://github.com/autonomous-ai/physical-ai/blob/8564cf9a9630d4e0c784040fa2010322a0a3e9bc/os/crates/voice/src/speaking_faces.rs),
   as `PAI_SECOND_SPEAKING_FACE` does). The yes runs the call only when,
   over the yes line's own sound, from its start to its end, the held
   person's face (the id the eyes give with their name, `{"known":true}`) is
@@ -3042,7 +3042,9 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     `the_forget_function_says_a_named_thing_is_forgotten_by_its_name`;
     `days_protocol::tests::kept_with_observations_lists_the_persons_current_observations_too`;
     `days_protocol::tests::what_the_talk_forgets_goes_with_the_talk_about_it_and_the_rest_stays`,
-    the forget as `pai-mind` asks it; and
+    the forget as `pai-mind` asks it;
+    `days_protocol::tests::a_forget_keeps_a_line_of_theirs_only_the_lamps_reply_named_it_in`,
+    a line of theirs that only the lamp's reply named the thing in stays; and
     `crates/memory/tests/forget_shared_exchange.rs`, the store with
     forget-all's sources: the colour and the wedding share an exchange,
     and forgetting either leaves the other (the third reviewer's probe on

@@ -165,9 +165,10 @@ có tệp mẫu để so, phép thử ghim nội dung đã duyệt của nó b�
 (`added_digest`). `pai-eyes-camera.socket` và `pai-eyes-camera@.service` của
 21233 không còn được cài.
 
-Không vòng cập nhật nào xóa một unit, và bước chuyển sang tên mới cũng không:
-unit mà đèn có nhưng bản dựng không còn mang theo được để nguyên, dù có bật
-hay không. Vì vậy một đèn cập nhật từ bản cũ vẫn giữ `pai-eyes-camera.socket`
+Không vòng cập nhật nào xóa một unit, trừ các unit của `install::RETIRED`
+("Các unit sản phẩm không còn mang theo", ở dưới), và bước chuyển sang tên mới
+cũng không: unit mà đèn có nhưng bản dựng không còn mang theo được để nguyên,
+dù có bật hay không. Vì vậy một đèn cập nhật từ bản cũ vẫn giữ `pai-eyes-camera.socket`
 (hoặc `lamp-eyes-camera.socket` của 21233) đang lắng nghe, cùng mẫu của nó.
 Phần còn lại đó không làm gì: socket có `Accept=yes`, nên một kết nối chỉ
 khởi chạy mẫu, mà lệnh của mẫu (`pai-eyes reauthorize-camera`) không còn
@@ -175,7 +176,7 @@ trong chương trình mắt mới; nó kết thúc bị từ chối, không tr�
 bao giờ chạm vào camera. Mắt mới không bao giờ kết nối tới đó, và không gì
 trong phần còn lại nêu tên, khởi chạy hay chuyển socket cho trình hỗ trợ mới,
 vì thế tên của nó là tên riêng. Việc gỡ những unit như vậy là một bước của
-trình cập nhật chưa được làm.
+trình cập nhật chưa được làm, trừ các unit có trong `install::RETIRED`.
 
 Socket who của mắt đã bỏ (#10152): mọi bên gọi hỏi mắt trên `eyes/who` và
 `eyes/known` của bus. Bản dựng tiếp theo, chỉ được đưa lên khi mắt nhận và
@@ -292,16 +293,42 @@ Kết quả khớp từng byte chưa chứng minh rằng có thể hạ phiên b
 
 **Các unit sản phẩm không còn mang theo** (`install::RETIRED`, Brain v3, 20/12/2026:
 `pai-addons.service` cùng `/opt/pai/addons`, và `pai-policy.service` cùng
-`/opt/pai/policy` và nhật ký quyết định trong `/var/lib/pai-policy`) chỉ được
-gỡ khỏi đèn bằng `lamp-update install`: mỗi unit bị dừng và tắt, các drop-in
-và thư mục bị xoá, tệp unit bị xoá sau cùng, nên một lần cài bị ngắt giữa
-chừng sẽ được lần cài sau làm nốt. `plan` của một đợt cập nhật bỏ qua phần đã
-cài mà bản mới không có tệp chạy, nên **đèn chỉ nhận các đợt cập nhật vẫn
-chạy unit đã gỡ** cho đến khi `install` chạy một lần. Đèn chuyển từ 21233
-không bị ảnh hưởng: bước chuyển tự gỡ `lamp-addons.service` và
-`lamp-policy.service` (`catalog::RETIRED`). Các đèn phát triển trên 22896 cần
-chạy `lamp-update install` một lần sau bản dựng gỡ chúng; để đợt cập nhật tự
-làm việc này là việc tiếp theo (Reviewer 4 trên #11999).
+`/opt/pai/policy` và nhật ký quyết định trong `/var/lib/pai-policy`; từ 26/12
+thêm `pai-voice.service` cùng `/opt/pai/voice`) được `lamp-update install` gỡ
+khỏi đèn: mỗi unit bị dừng và tắt, các drop-in và thư mục bị xoá, tệp unit bị
+xoá sau cùng, nên một lần cài bị ngắt giữa chừng sẽ được lần cài sau làm nốt.
+Một vòng cập nhật cũng gỡ chúng (#13093), nên đèn chỉ nhận các vòng cập nhật
+cuối cùng có đúng các unit như một lần cài mới. Điều này áp dụng cho đèn được
+cài như sản phẩm (updater được quản lý, mọi phần chạy qua liên kết `current`),
+với bản dựng sản phẩm mà danh sách unit không có unit đã gỡ. Vòng cập nhật bỏ
+unit đó ra khỏi kế hoạch, nên unit không bao giờ được chuyển: bản dựng còn
+mang tệp chạy của nó cũng không chạy tệp đó dưới unit cũ của đèn. Bản 30033 đã
+làm vậy trên Alex: `pai-voice` mới chạy dưới unit của 28786 và không khởi động
+vì thiếu `PAI_SECOND_AGENT_URL`.
+
+Bước chuyển ghi lại unit có đang chạy hay không, rồi cất tệp unit sang bên
+cạnh cùng chỗ với các drop-in của nhà máy (`records/aside/`): dừng unit, rồi
+lấy tệp đi. Unit không dừng được thì được nói ra và để nguyên, như `install`
+để nguyên, và vòng sau thử lại, kể cả ở cùng bản dựng: một vòng của bản dựng
+đèn đang chạy coi unit còn phải gỡ là việc cần làm. Khi bản dựng bị trả lại,
+hoặc bước chuyển bị ngắt giữa chừng, tệp được ghi lại. Unit chỉ được khởi động
+lại nếu nó được cần lúc bị cất đi: đang chạy, đang khởi động, đang chờ khởi
+động lại theo `Restart=`, hoặc đã bật mà lỗi. Giọng nói cũ đã bị `Conflicts=`
+của giọng nói tách dừng (không hoạt động, lần chạy thành công) thì vẫn dừng,
+nếu không việc khởi động nó sẽ dừng các unit xung đột với nó. Khi bản dựng
+được giữ, vòng cập nhật gỡ những gì `install` gỡ: các liên kết kích hoạt của
+unit và mọi alias trỏ tới nó, các drop-in và các thư mục của nó. Việc này diễn
+ra sau khi nhật ký được xoá, nên nếu bị ngắt đúng lúc đó, những thứ ấy còn lại
+mãi. Chúng vô hại: không trỏ tới tệp unit nào, không khởi động gì, và
+`install` bỏ qua chúng vì nó dựa vào tệp unit.
+Bản dựng không đổi gì khác trên đèn vẫn chuyển để gỡ một unit như vậy.
+
+Đèn chuyển từ 21233 được bước chuyển gỡ (`catalog::RETIRED`). Vòng đầu tiên từ
+một bản dựng có updater cũ hơn thay đổi này chạy updater cũ đó, và updater cũ
+không gỡ gì. Các unit giọng nói tách mới của bản dựng có
+`Conflicts=pai-voice.service` cho vòng lẫn đó. Vòng đầu tiên của updater mới
+sau khi nó tự chuyển là một vòng của bản dựng đèn đang chạy, và vòng đó gỡ
+unit cũ.
 ## Giao dịch cài sản phẩm 21233 đã ký
 
 Khi trình cập nhật đã xác nhận thấy bản đổi tên có chữ ký trên kênh
@@ -1323,6 +1350,30 @@ trên đĩa là của bộ công cụ, theo kiểu v1, nhưng lần chuyển man
 kiểu v2 và cất trình đọc đi. Máy v1 không có những thứ này và được chuyển
 như trước.
 
+**Máy HAT v2 đang đọc công tắc trượt bằng sơ đồ chân của v1 được nối lại theo
+đúng bo mạch của nó** (`apply::follow_board`, trong mỗi lần cập nhật thường).
+Vòng cập nhật hỏi bo mạch một lần rồi báo cho `lamp-update-apply` trong yêu cầu
+(`hat_v2`), nên tệp được ghi đúng là tệp mà vòng khởi động lại Controls để đọc.
+Máy HAT v2 mới được thiết lập từ ứng dụng không có tệp nào của bộ công cụ,
+nên trước khi bo mạch được hỏi, nó đã tự đổi tên với pin v1 của bản dựng
+(#12192): bật riêng tư lại bị đọc thành mở. Vì vậy, khi mục `privacy` trong
+tệp pin giống hệt của bản dựng và không phải của v2, trình cập nhật hỏi bo
+mạch (`hat_board.rs`). Bo mạch trả lời rõ ràng là v2 thì máy nhận công tắc
+của v2 (`active_low: false`) và `button_chip` thay cho `buttons` và `reset`
+v1 của bản dựng. Các nút được giữ nguyên nếu có nút là của riêng máy, hoặc
+nếu một unit không phải của bộ công cụ đang giữ BT_3; công tắc trượt vẫn được
+sửa. Các điểm chạm trên đầu được thay khi có điểm nằm trên một đường không phải
+điểm chạm của bo v2 (đường 37 tắt tiếng ampli, 96 là tốc độ quạt, 97 là chân bật
+12 V): điểm chạm duy nhất của v2, Touch 2 trên đường 98, mức thấp khi chạm, nhận
+tên của điểm đầu tiên nên `controls.json` vẫn gọi đúng tên, còn hiệu chỉnh đo
+trên các đường của v1 thì bỏ. Mọi mục khác được giữ. Bo mạch v1, bo mạch không xác định được hoặc không có thì không đổi
+gì; bo mạch không xác định được sẽ được hỏi lại ở bản dựng sau. Nhật ký ghi
+`wired PATH for HAT v2, which its board says it is: …`. Tệp đã nối lại không được
+ghi vào bản ghi, nên từ đó nó là tệp của riêng máy và bản dựng sau để yên nó. Nếu bản cập
+nhật bị hoàn tác, tệp cũ trở lại, nên công tắc lại bị đọc ngược cho đến khi
+một bản dựng được giữ. Việc bật tiếng ampli không nằm trong thay đổi này, nhưng
+đường 37 đã được nhả cho chương trình làm việc đó.
+
 Giấy phép phát hành ổn định không thay thế được. Lệnh không chuyển sản phẩm hay lưu phê duyệt.
 
 Người vận hành máy kiểm thử chạy tác vụ độc lập với quyền root bên ngoài
@@ -2056,8 +2107,8 @@ không đúng như một bản đã ghi (tệp bị sửa hoặc thêm vào, hay
 từ Store), cả thư mục được giữ nguyên. Lần chuyển đầu tiên sang sản phẩm đã
 đổi tên cũng làm như vậy, dùng bản ghi của sản phẩm cũ và đổi chúng sang tên
 mới của thư mục.
-Đèn đã chuyển từ trước đó vẫn còn bản ghi theo tên cũ của thư
-mục (`/var/lib/lampOS/skills/`): mỗi bản ghi được đọc như chính tệp đó dưới tên hiện
+Đèn đã chuyển từ trước đó vẫn còn bản ghi theo [tên cũ của thư
+mục](renamed-build_vi.md): mỗi bản ghi được đọc như chính tệp đó dưới tên hiện
 nay (`by_todays_names`), và bị xóa cùng với tệp.
 
 ## Kỹ năng sản phẩm được báo trên bus (#10709)
@@ -2093,7 +2144,13 @@ công tắc ảnh hệ thống vẫn ghi như trước.
 Đèn đã chạy bản dựng như vậy mà chưa có tệp của part, như đèn 21233 sau
 migration job (job không ghi tệp nào của ảnh hệ thống, #12192 R16b trên
 25554), hay đèn mà part chỉ được nhận ra sau lần chuyển, sẽ nhận các tệp đó ở
-lượt kế tiếp (`Run::parts_owed`): lượt đó đọc part, ghi nhận part, lập kế hoạch
+lượt đầu tiên mà settings writer trùng với `lamp-update` đang chạy
+(`Run::parts_owed`, #13205). Đèn đã lên 21233 trước khi đổi tên có thể vẫn
+còn writer của 21233, và writer đó không ghi được vào các đường dẫn mới.
+Khi writer chưa trùng, kể cả khi thiếu writer hoặc bản `lamp-update` đang
+chạy đã bị loại vĩnh viễn khỏi vai trò writer, các tệp vẫn còn nợ và lượt
+đó không ghi `parts-seen`.
+Khi đã trùng, lượt đó đọc part, ghi nhận part, lập kế hoạch
 cho cùng tập tệp đó, rồi chuyển sang chính bản dựng đang chạy chỉ với các tệp
 đó. Khi một lượt thấy không còn gì phải ghi (không có part, tệp đã là của bản
 dựng hoặc được giữ lại, hoặc bản dựng đã bị trả lại trên đèn này), `parts-seen`
@@ -2145,7 +2202,8 @@ ký, mỗi mục gồm `variant`, `path`, `text`, `sha256` và `shipped`.
   tệp của từng part đè lên tệp của cấu hình, theo thứ tự `PARTS`; tại đường
   dẫn đó, danh sách SHA-256 đã phát hành là hợp của cả hai. Hiện `hat-v2` mang
   `lamp-amp-auto.service.d/zz-hatv2.conf` (đường dẫn gpiod thay thế của kit
-  và các card mà bộ khuếch đại theo, `Lite,lamp_dac`). `lamp-update manifest
+  và các card mà bộ khuếch đại theo, `Lite,lamp_dac`), cùng chân tắt tiếng bộ
+  khuếch đại cho `pai-sound` (#13268). `lamp-update manifest
   --image` thêm tệp riêng của từng part sau tệp của các cấu hình, và bản dựng
   mang chúng yêu cầu `min_updater` ít nhất 20 (`manifest::PARTS_UPDATER`).
   `--parts-image robots/lamp` chỉ mang tệp riêng của từng part, không mang gì

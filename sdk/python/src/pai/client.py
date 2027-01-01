@@ -40,7 +40,7 @@ from urllib.parse import urlsplit
 from websockets.exceptions import ConnectionClosed, ConnectionClosedOK, WebSocketException
 from websockets.sync.client import connect as _ws_connect
 
-from . import _compat, wire
+from . import _compat, _world, wire
 from ._version import DISTRIBUTION, __version__ as _OWN_VERSION
 from .errors import LampError, LampWarning, NotConnected, ServiceError, Timeout, UnknownService, UnknownTopic
 
@@ -343,6 +343,7 @@ class Lamp:
         self._glows: dict[str, Glow] = {}  # the newest light held of each owner (light()'s source)
         self._replacing = threading.Lock()  # one light() replacement at a time, whole
         self._glows_lock = threading.Lock()
+        self._world = _world.Kept()  # what pai.world listens to, from its first use
         self._outbox = _Outbox(_OUTBOX, _CONTROLS)
         _OPEN.add(self)
         self._ops: dict[str, Callable[[dict[str, Any]], None]] = {
@@ -918,6 +919,11 @@ class Lamp:
     def program(self) -> Program:
         return Program(lambda: self)
 
+    @property
+    def world(self) -> _world.World:
+        """What this robot knows of the moment, by parts: world.now(), world.me() and their like."""
+        return _world.World(lambda: self)
+
     def think_fast(
         self,
         prompt: str,
@@ -1424,6 +1430,18 @@ class Lamp:
         except UnknownTopic:  # gone as it was asked
             return None
 
+    def _last_at(self, topic: str) -> float | None:
+        """When the newest message of a topic listened to here came (time.monotonic); None: none is held."""
+        with self._cond:
+            listened = self._topics.get(topic)
+            return None if listened is None or listened.last is None else listened.last_at
+
+    def _listened_since(self, topic: str) -> float | None:
+        """Since when the robot has the topic and it is listened to here; None: it hasn't, or it isn't."""
+        with self._cond:
+            listened = self._topics.get(topic)
+            return None if listened is None or listened.subscription is None else listened.since
+
     def _reach_notes(self, counts: list[list[int]], deadline: float | None = None) -> list[str]:
         """What a move (in the body's counts) asks past a joint's reach on this robot, by its
         body/limits. Where a joint says how far a move may take it (its ``reach``, counts each side
@@ -1762,6 +1780,7 @@ class Lamp:
             listened.last = None
         if listened.inboxes and channel is not None and listened.subscription is None:
             listened.subscription = next(self._next_subscription)
+            listened.since = time.monotonic()
             listened.channel = channel
             self._subscribed[listened.subscription] = topic
             self._control(
@@ -2033,7 +2052,7 @@ class Lamp:
                 return  # a late message of a subscription already ended
             encoding = str(self._channels.get(listened.channel, {}).get("encoding", "json"))  # type: ignore[arg-type]
             item: Item = (topic, encoding, payload)  # type: ignore[assignment]
-            listened.last = item
+            listened.last, listened.last_at = item, time.monotonic()
             if any(inbox.closed for inbox in listened.inboxes):  # one was dropped without close()
                 self._sync(topic)  # type: ignore[arg-type]
             inboxes = list(listened.inboxes)
@@ -2233,13 +2252,15 @@ class Subscription:
 class _Topic:
     """A topic something here listens to, and the bridge's subscription that feeds it."""
 
-    __slots__ = ("inboxes", "subscription", "channel", "last")
+    __slots__ = ("inboxes", "subscription", "since", "channel", "last", "last_at")
 
     def __init__(self) -> None:
         self.inboxes: list[_Inbox] = []
         self.subscription: int | None = None
+        self.since = 0.0  # when it was subscribed to (time.monotonic)
         self.channel: int | None = None
         self.last: Item | None = None  # the newest message, while subscribed
+        self.last_at = 0.0  # when that came (time.monotonic)
 
 
 class _Inbox:
@@ -2765,18 +2786,34 @@ def _older(version: str | None, than: str) -> bool:
     return mine is not None and theirs is not None and theirs < mine
 
 
+# What goes along beside the Python files: catalog.json is what each ``.info`` reads, and the
+# licence texts go with the code of others that they are for.
+_SHIPPED_BESIDE = ("py.typed", "catalog.json", "LICENSE", "NOTICE")
+
+
 def _own_library() -> dict[str, bytes]:
     """This library's package and the websockets it runs on, as files in a program's folder
-    ({pai/…, websockets/…: bytes}): their Python files and py.typed, never compiled ones (the robot
-    is another machine), nor caches."""
+    ({pai/…, websockets/…: bytes}): their Python files and
+    _SHIPPED_BESIDE, never compiled ones (the robot is another machine), nor caches."""
     import websockets
 
     found: dict[str, bytes] = {}
     for package in (Path(__file__).resolve().parent, Path(websockets.__file__).resolve().parent):
         for file in sorted(package.rglob("*")):
-            if "__pycache__" in file.parts or not file.is_file() or not (file.suffix == ".py" or file.name == "py.typed"):
+            if "__pycache__" in file.parts or not file.is_file() or not (file.suffix == ".py" or file.name in _SHIPPED_BESIDE):
                 continue
             found[f"{package.name}/{file.relative_to(package).as_posix()}"] = file.read_bytes()
+    if "websockets/LICENSE" not in found:  # an installed one keeps it in its metadata, not its package
+        from importlib import metadata
+
+        try:
+            kept = metadata.files("websockets") or []
+        except metadata.PackageNotFoundError:  # not installed, only on the path
+            kept = []
+        for file in kept:
+            if file.name == "LICENSE" and Path(file.locate()).is_file():
+                found["websockets/LICENSE"] = Path(file.locate()).read_bytes()
+                break
     return found
 
 

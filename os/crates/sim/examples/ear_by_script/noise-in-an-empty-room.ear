@@ -1,0 +1,28 @@
+# Nobody is there, and three times the ear makes a word of a noise, 20 of 100 sure of a person, so that a noise is the likelier. The judge
+# is told so, and it's nobody. The model takes the word for the lamp's own unless it's told.
+model nobody 80 of 100 sure that nobody spoke
+model lamp Okay
+empty
+sure 20
+wait 1500
+line a
+wait 400
+pause Okay.
+wait 700
+over Okay.
+wait 5000
+line b
+wait 400
+pause Okay.
+wait 700
+over Okay.
+wait 5000
+line c
+wait 400
+pause Okay.
+wait 700
+over Okay.
+wait 5000
+expect answers 0
+expect somebody no
+expect busy no

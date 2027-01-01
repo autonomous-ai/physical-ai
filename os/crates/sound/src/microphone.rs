@@ -2,6 +2,7 @@
 //! taken out.
 use crate::{
     AGAIN, log,
+    pair::Pairs,
     reference::{FromCard, Reference},
 };
 use pai_audio::evidence::EchoEvidence;
@@ -171,6 +172,7 @@ pub fn run<D: CaptureDevice>(
     name: &str,
     gate: &Gate,
     from_card: &Receiver<FromCard>,
+    pairs: &Pairs,
     mut heard: impl FnMut(Block),
     counts: &Counts,
     stop: &AtomicBool,
@@ -186,6 +188,9 @@ pub fn run<D: CaptureDevice>(
     while !stop.load(Ordering::Relaxed) {
         while let Ok(said) = from_card.try_recv() {
             reference.from_card(said);
+        }
+        if gate.hears() != Some(Hears::All) {
+            pairs.forget();
         }
         if gate.hears().is_none() {
             // Closed, and not only silent: the device itself is let go.
@@ -209,6 +214,7 @@ pub fn run<D: CaptureDevice>(
                 Ok(open) => {
                     counts.open.store(true, Ordering::Relaxed);
                     reference.microphone_begins();
+                    pairs.forget();
                     microphone = Some(open);
                 }
                 Err(error) => {
@@ -254,8 +260,17 @@ pub fn run<D: CaptureDevice>(
         }
         let raw = open.block;
         let waiting = waiting.min(CAPTURE_RATE as usize / 25);
-        let mut block = match reference.step(waiting, monotonic_us(), &mut echo)? {
+        let begun = reference.begun;
+        let late = reference.step(waiting, monotonic_us(), &mut echo)?;
+        // Begun anew, the two lie otherwise beside each other than before; not known, nothing lies beside it.
+        if reference.begun != begun || late.is_none() {
+            pairs.forget();
+        }
+        let mut block = match late {
             Some(late) => {
+                if hears == Hears::All {
+                    pairs.keep(at_us, &raw, &reference.played);
+                }
                 let sound = echo.capture(&raw, late)?;
                 Block {
                     hears,

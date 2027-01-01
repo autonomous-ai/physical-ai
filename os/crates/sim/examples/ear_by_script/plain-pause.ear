@@ -1,0 +1,10 @@
+# The first line of a talk, without the name: whom it is for is asked first, and then whether they have finished.
+model lamp what time is it
+line a
+wait 300
+pause What time is it?
+wait 1500
+over What time is it?
+wait 2500
+expect answered yes
+expect finished 1000

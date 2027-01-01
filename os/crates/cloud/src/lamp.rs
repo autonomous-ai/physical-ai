@@ -1,5 +1,5 @@
 //! The lamp the answers read from, through the parts that own each thing:
-//! the volume read of the voice (`volume/call`), its only writer, and changed
+//! the volume read from pai-sound (`volume/call`), its only writer, and changed
 //! through `pai-act` (`act/ask`), the
 //! microphones and health from the bus, the person's light asked of
 //! `pai-act` as every act is, the build from `lamp-update`'s
@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 
 /// How long the volume may take, asked and answered.
 const VOLUME_WAIT: Duration = Duration::from_secs(2);
-const NO_VOICE: &str = "the lamp's voice is not running";
+const NO_VOLUME: &str = "the lamp's volume control is unavailable";
 /// The name `pai-cloud` asks under.
 pub const SOURCE: &str = "cloud";
 /// The only server `act/ask`'s answers are taken from.
@@ -741,7 +741,7 @@ impl Lamp for Real {
     }
 
     fn volume(&mut self) -> Result<Volume, String> {
-        let bus = self.bus.as_ref().ok_or(NO_VOICE)?;
+        let bus = self.bus.as_ref().ok_or(NO_VOLUME)?;
         let answer = pai_ipc::private_call::ask(
             bus.root(),
             volume_call::VOLUME_CALL,
@@ -752,8 +752,8 @@ impl Lamp for Real {
             VOLUME_WAIT,
         )
         .map_err(|error| match error.kind() {
-            std::io::ErrorKind::TimedOut => "the lamp's voice did not answer",
-            _ => NO_VOICE,
+            std::io::ErrorKind::TimedOut => "the lamp's volume control did not answer",
+            _ => NO_VOLUME,
         })?;
         match answer["ok"] == true {
             true => Self::level(&answer["result"]),
@@ -762,7 +762,7 @@ impl Lamp for Real {
     }
 
     fn set_volume(&mut self, volume: u8) -> Result<Volume, String> {
-        let bus = self.bus.as_ref().ok_or(NO_VOICE)?;
+        let bus = self.bus.as_ref().ok_or(NO_VOLUME)?;
         let args = json!({"volume": volume});
         act_ask::call(
             bus.root(),
@@ -1533,17 +1533,17 @@ mod tests {
         })
     }
 
-    /// The level is read of the voice, and a change asked of the action layer as the person's
+    /// The level is read of the sound, and a change asked of the action layer as the person's
     /// own; with neither there, a plain reason.
     #[test]
-    fn the_volume_is_read_of_the_voice_changed_through_the_action_layer_and_the_host_read_from_proc()
+    fn the_volume_is_read_of_the_sound_changed_through_the_action_layer_and_the_host_read_from_proc()
      {
         let (places, root) = places("vol");
         let bus_root = root.join("bus");
         std::fs::create_dir_all(&bus_root).unwrap();
         let level = json!({"volume": 35, "raw": 35, "max_volume": 100});
         let answer = json!({"ok": true, "result": {"level": level}});
-        let voice = pai_ipc::private_call::fake_server(
+        let sound = pai_ipc::private_call::fake_server(
             &bus_root,
             (volume_call::VOLUME_CALL, volume_call::TYPE),
             "pai-cloud.service",
@@ -1596,14 +1596,14 @@ mod tests {
         };
         assert_eq!(lamp.volume(), Ok(level));
         assert_eq!(lamp.set_volume(35), Ok(level));
-        assert_eq!(voice.join().unwrap()[0]["name"], "volume_level");
+        assert_eq!(sound.join().unwrap()[0]["name"], "volume_level");
         let asked = act.join().unwrap();
         assert_eq!(asked[0]["from"], "app");
         assert_eq!(
             asked[0]["action"],
             json!({"kind": "call", "what": "volume_to", "args": {"volume": 35}})
         );
-        assert_eq!(lamp.volume(), Err(NO_VOICE.into()));
+        assert_eq!(lamp.volume(), Err(NO_VOLUME.into()));
         assert!(lamp.set_volume(35).is_err());
         let host = lamp.host();
         assert_eq!(

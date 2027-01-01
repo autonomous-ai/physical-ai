@@ -23,6 +23,12 @@ pub enum AirFeel {
 }
 
 impl AirFeel {
+    /// How far under a feel's lower edge the CO2 falls before the air feels better: V1's CO2 comfort hysteresis
+    /// (`robots/lamp/docs/environment-sensing.md`, `co2_ppm.comfort.hysteresis`). Stuffy from 1,200 ppm is fine again
+    /// under 1,050. On Kai (lamp-52e6) on 29 Dec, readings every 5 s around 1,200 ppm flipped fine and stuffy within a
+    /// minute.
+    pub const BAND_PPM: u16 = 150;
+
     pub fn of_co2(ppm: Option<u16>) -> Self {
         match ppm {
             None => Self::Unknown,
@@ -30,6 +36,17 @@ impl AirFeel {
             Some(p) if p < 1_200 => Self::Fine,
             Some(p) if p < 2_000 => Self::Stuffy,
             Some(_) => Self::VeryStuffy,
+        }
+    }
+
+    /// The feel `ppm` gives after `before`, the feel told last: worse at once, better only [`Self::BAND_PPM`] under
+    /// its edge.
+    pub fn of_co2_after(ppm: Option<u16>, before: Option<Self>) -> Self {
+        let eased = Self::of_co2(ppm.map(|ppm| ppm.saturating_add(Self::BAND_PPM)));
+        if before == Some(eased) {
+            eased
+        } else {
+            Self::of_co2(ppm)
         }
     }
 }
@@ -133,7 +150,9 @@ impl AirState {
         if self.dust.is_some() && self.dust != AirDust::of_pm2_5(self.pm2_5) {
             return Err(Invalid("dust does not follow pm2_5".into()));
         }
-        if self.feel != AirFeel::of_co2(self.co2_ppm) {
+        // Its band or, still within [`AirFeel::BAND_PPM`] under that one's edge, the one above it.
+        let eased = (self.co2_ppm).map(|ppm| ppm.saturating_add(AirFeel::BAND_PPM));
+        if self.feel != AirFeel::of_co2(self.co2_ppm) && self.feel != AirFeel::of_co2(eased) {
             return Err(Invalid("feel does not follow co2_ppm".into()));
         }
         Ok(())
@@ -172,6 +191,13 @@ mod tests {
             ..air
         };
         assert!(wrong.check().is_err());
+        // Still stuffy within the band under its edge, and no further.
+        let held = |co2_ppm| AirState {
+            co2_ppm: Some(co2_ppm),
+            ..air
+        };
+        assert_eq!(held(1_051).check(), Ok(()));
+        assert!(held(1_049).check().is_err());
         let odd = AirState {
             humidity: Some(140.0),
             ..air
@@ -191,5 +217,17 @@ mod tests {
         assert_eq!(AirFeel::of_co2(Some(800)), AirFeel::Fine);
         assert_eq!(AirFeel::of_co2(Some(1_200)), AirFeel::Stuffy);
         assert_eq!(AirFeel::of_co2(Some(2_000)), AirFeel::VeryStuffy);
+        let stuffy = Some(AirFeel::Stuffy);
+        assert_eq!(AirFeel::of_co2_after(Some(1_051), stuffy), AirFeel::Stuffy);
+        assert_eq!(AirFeel::of_co2_after(Some(1_049), stuffy), AirFeel::Fine);
+        assert_eq!(
+            AirFeel::of_co2_after(Some(1_199), Some(AirFeel::Fine)),
+            AirFeel::Fine
+        );
+        assert_eq!(
+            AirFeel::of_co2_after(Some(1_200), Some(AirFeel::Fine)),
+            AirFeel::Stuffy
+        );
+        assert_eq!(AirFeel::of_co2_after(None, stuffy), AirFeel::Unknown);
     }
 }

@@ -1002,8 +1002,9 @@ impl Days {
 
     /// A correction (#2510, the voice's `PAI_MEMORY_REPLACES`): `text`
     /// kept as [`Self::remember_from`] keeps it, replacing this person's
-    /// kept thing `old`, which `shown` (what the asking session was shown)
-    /// must hold, and which must be kept, active and not newer than `at`.
+    /// kept thing or exchange `old` ([`replaceable`]), which `shown` (what
+    /// the asking session was shown) must hold, and which must be active and
+    /// not newer than `at`.
     /// The new one, the link `replacements(newer, older)` and the old one
     /// made inactive commit together; refused, nothing is written. Never
     /// `once`: a correction is always its new version. Forgetting either
@@ -1069,17 +1070,14 @@ impl Days {
                 "the replaced ID is not this person's",
             ));
         };
-        if record.kind != "kept" {
+        if !replaceable(&record.kind) {
             return Err(Error::refused(
                 "not_kept",
-                "only a kept thing can be replaced",
+                "only a kept thing or a line that was said can be replaced",
             ));
         }
         if !record.active {
-            return Err(Error::refused(
-                "inactive",
-                "the kept thing was already replaced",
-            ));
+            return Err(Error::refused("inactive", "it was already replaced"));
         }
         if record.at_unix_ms > at {
             return Err(Error::refused(
@@ -2747,12 +2745,14 @@ impl Days {
     /// party", then "what happened with the recheck party?"). The room's
     /// exchanges are everyone's in the house: never reached here. Marked
     /// for the night first, found or not ([`Self::forget_mark`]). How many
-    /// exchanges went.
-    pub fn exchanges_forget(&mut self, person: &Person, about: &[Vec<String>]) -> Result<u64> {
+    /// exchanges went whole, how many lost only the lamp's reply and kept
+    /// their own line, and the lines left for them to be asked about
+    /// ([`Self::forget_each`]).
+    pub fn exchanges_forget(&mut self, person: &Person, about: &[Vec<String>]) -> Result<ByWords> {
         crate::subjects::known_only(person)?;
         let subjects = crate::subjects::subjects_of(about);
         if subjects.is_empty() {
-            return Ok(0);
+            return Ok((0, 0, Vec::new()));
         }
         self.forget_mark(person)?;
         let matching = self.exchanges_about(person, &subjects)?;
@@ -2770,7 +2770,9 @@ impl Days {
     /// found or not ([`Self::forget_mark`]). A subject so
     /// common that it would take most of what the room has
     /// ([`ROOM_FORGET_FREELY`]) is refused `too_much`, and nothing goes. How
-    /// many of the matching records went.
+    /// many of the matching records went whole (with the pages' items), how
+    /// many exchanges kept their own line, and the lines of those left for the
+    /// person to be asked about ([`Self::forget_each`]).
     ///
     /// The night passes over the unread lines of whoever asked it, `asker`,
     /// for they may say the same in other words; over everybody's when the
@@ -2779,7 +2781,7 @@ impl Days {
         &mut self,
         about: &[Vec<String>],
         asker: Option<&Person>,
-    ) -> Result<u64> {
+    ) -> Result<ByWords> {
         let subjects = crate::subjects::subjects_of(about);
         if subjects.is_empty() {
             return Err(bad("a forget about a thing names its key words"));
@@ -2817,8 +2819,8 @@ impl Days {
         }
         let known = asker.filter(|who| pai_msgs::known::is_person_id(who.as_str()));
         self.forget_mark(known.unwrap_or(&person))?;
-        let removed = self.forget_each(&person, matching, &subjects)?;
-        Ok(removed + self.pages_forget(&subjects)?)
+        let (removed, kept_lines, unsure) = self.forget_each(&person, matching, &subjects)?;
+        Ok((removed + self.pages_forget(&subjects)?, kept_lines, unsure))
     }
 
     /// What the night wrote on anybody's pages from the room's lines, with
@@ -2854,13 +2856,14 @@ impl Days {
 
     /// Each of `person`'s records in `matching` forgotten, all in one
     /// transaction, by the words of `subjects` ([`forget_in`]'s `by_words`).
-    /// How many went.
+    /// How many went whole, how many kept their own line, and the lines of
+    /// those left as they were for the person to be asked ([`line_of`]).
     fn forget_each(
         &mut self,
         person: &Person,
         matching: Vec<u64>,
         subjects: &[Vec<String>],
-    ) -> Result<u64> {
+    ) -> Result<ByWords> {
         // Each is forgotten as `forget {id}` forgets it, in turn, but all in
         // one transaction: one commit for the lot, not one a turn. lamp-06c1,
         // 21 Nov: ~101 matching turns took ~15 s at one commit each, far past
@@ -2869,8 +2872,29 @@ impl Days {
         // The sources kept as `origins` once for the lot, not once a turn:
         // a forget only removes links, so a second time adds none.
         keep_origins(&tx)?;
-        let (mut removed, mut gone, mut unsent) = (0, Vec::new(), None);
+        let (mut removed, mut kept_lines, mut gone, mut unsent) = (0, 0, Vec::new(), None);
+        // Replies that went beside a line left for them to be asked about: not counted in
+        // `kept_lines`, which says something they meant was forgotten, as they haven't said yet.
+        let (mut unsure, mut unsure_replies, mut unsure_from) = (Vec::new(), 0, None);
         for id in matching {
+            let line = match line_of(&tx, person, id, subjects)? {
+                // Their line stays until they say, with all that was made from it: only the lamp's
+                // reply goes, in place, as it would after their no. Their yes takes it whole.
+                Their::Unsure(rid, heard) => {
+                    tx.execute("UPDATE entries SET said='',text='' WHERE rid=?1", [rid])?;
+                    tx.execute(
+                        "UPDATE search SET body=?2 WHERE rowid=?1",
+                        params![rid, crate::search::text(&format!("{heard}  "))],
+                    )?;
+                    crate::semantic::index(&mut self.semantic, &tx, person, id, &heard);
+                    unsure.push(heard);
+                    unsure_replies += 1;
+                    unsure_from = unsure_from.into_iter().chain([rid]).min();
+                    continue;
+                }
+                Their::Goes => None,
+                Their::Stays(at, heard, speaker) => Some((at, heard, speaker)),
+            };
             if let Some((count, took, kept)) = forget_in(
                 &tx,
                 person,
@@ -2880,24 +2904,58 @@ impl Days {
                 &self.epoch,
                 Some(subjects),
             )? {
-                if count > 0 {
-                    removed += 1;
-                }
                 gone.extend(took);
                 unsent = crate::history_unsent::joined(unsent, kept);
+                if count == 0 {
+                    continue;
+                }
+                // Only the lamp's reply named it (it went over something else they said, Jade 30 Dec:
+                // "my husband drives a red Fiat" / "So there's a blue Volvo and a red Fiat"): the reply
+                // went, and their own line stays, by itself, under its own id and time. It is not
+                // counted as removed: the lamp would say two things were forgotten.
+                let Some((at, heard, speaker)) = line else {
+                    removed += 1;
+                    continue;
+                };
+                kept_lines += 1;
+                let record = Record {
+                    id,
+                    person: person.as_str().into(),
+                    kind: "exchange".into(),
+                    at_unix_ms: at,
+                    heard: heard.clone(),
+                    said: String::new(),
+                    text: String::new(),
+                    category: None,
+                    source_ids: vec![],
+                    supersedes: None,
+                    active: true,
+                };
+                insert_record(&tx, &record, &self.local, self.now)?;
+                if let Some(speaker) = speaker {
+                    tx.execute(
+                        "INSERT INTO speakers(rid,speaker) SELECT rid,?3 FROM entries WHERE person=?1 AND id=?2",
+                        params![person.as_str(), id, speaker],
+                    )?;
+                }
+                crate::semantic::index(&mut self.semantic, &tx, person, id, &heard);
             }
         }
         tx.commit()?;
         self.told(gone);
+        // A reply that went in place is no exchange gone, but what was learned from it may be.
+        self.forgot_from = self.forgot_from.into_iter().chain(unsure_from).min();
         self.unsent = crate::history_unsent::joined(self.unsent, unsent);
-        if removed > 0 {
+        if removed + kept_lines + unsure_replies > 0 {
             self.forget_set_aside()?;
         }
-        Ok(removed)
+        Ok((removed, kept_lines, unsure))
     }
 
     /// `person`'s own exchanges with every key word of any of `subjects`,
-    /// oldest first ([`Self::exchanges_forget`]).
+    /// oldest first ([`Self::exchanges_forget`]). The lamp's reply is looked
+    /// through too: what it said back of the thing goes with it, but a line
+    /// of theirs that doesn't name it stays ([`line_of`]).
     fn exchanges_about(&self, person: &Person, subjects: &[Vec<String>]) -> Result<Vec<u64>> {
         let mut statement = self.db.prepare(
             "SELECT id,heard,said||' '||text FROM entries WHERE person=?1 AND kind='exchange' ORDER BY id",
@@ -4964,6 +5022,15 @@ fn validate_sources(db: &Connection, person: &Person, ids: &[u64], required: boo
     }
     Ok(())
 }
+/// Whether a correction can take the place of a record of this kind: a kept
+/// thing, or an exchange, what was said. In Brain v3 most of what a person tells
+/// the lamp is only said, never kept, so a correction that could replace only a
+/// kept thing left the told line current beside it, and recall found the old
+/// fact as well as the new one (M4, kit-nova-1229, 29-30 Dec). An observation
+/// is the night's, corrected by the night (`supersedes`).
+pub(crate) fn replaceable(kind: &str) -> bool {
+    kind == "kept" || kind == "exchange"
+}
 pub(crate) fn insert_record(
     db: &Connection,
     r: &Record,
@@ -5010,6 +5077,12 @@ fn event_day(proposal: &tidy::Proposal, at: u64, local: &LocalTime) -> Option<Da
     }
     kept_day(proposal.on.as_deref()?, at, local)
 }
+
+/// What a forget by words came to ([`Days::forget_each`]): how many records went whole, how many
+/// exchanges lost only the lamp's reply and kept their own line, and the lines of those it left for the
+/// person to be asked, which the words can't tell are about the thing ([`Their::Unsure`]): the reply
+/// of each went, in place.
+pub type ByWords = (u64, u64, Vec<String>);
 
 /// A room's forget by subject takes this many records whatever share of the
 /// room's they are; more only when they are at most half of them
@@ -5223,6 +5296,60 @@ fn record_fields(row: &rusqlite::Row<'_>, person: &Person) -> rusqlite::Result<R
         source_ids: vec![],
         supersedes: None,
         active: row.get(7)?,
+    })
+}
+
+/// What a forget by words does with their own line of an exchange it found ([`line_of`]).
+enum Their {
+    /// It goes with the exchange: it names the thing, or has a word of it beside a reply that names
+    /// it; or it is no exchange.
+    Goes,
+    /// Only the lamp's reply named the thing: the reply goes, and the line stays, at its time `0`, said by
+    /// `2` when somebody was seen saying it.
+    Stays(u64, String, Option<String>),
+    /// The words can't tell whether it is about the thing ([`crate::subjects::unsure`]): their line
+    /// (`1`), in record `0`, stays with all made from it, and is told back, for the person to be asked.
+    /// The lamp's reply goes, as a no to the ask leaves it: it always has a word of the thing, the one
+    /// their line lacks, so there is no reply without one to keep.
+    Unsure(u64, String),
+}
+
+/// A forget by words finds what the person named, and a forget takes what was told of it: their own
+/// line when it names the thing, or has any word of it beside a reply that names it; the lamp's reply
+/// whenever it has the thing's words. A reply goes over more than its line (Jade, 30 Dec: "my husband
+/// drives a red Fiat" was answered "So there's a blue Volvo and a red Fiat on the drive"), so one
+/// forget of "my car" took the husband's too: a line with no word of the thing stays. A subject put
+/// together from the line and the reply is no answer either way (Nova, 30 Dec: "my pottery class is on
+/// Monday evenings", answered "... and yoga on Thursday", went whole with a forget of [yoga, class];
+/// "I'm off to yoga tonight." answered "Enjoy the class!" is the same words the other way about), so
+/// their line stays until the person says, and the lamp's reply goes ([`Their::Unsure`]). Of `person`'s record `id`.
+fn line_of(db: &Connection, person: &Person, id: u64, subjects: &[Vec<String>]) -> Result<Their> {
+    let line = db
+        .query_row(
+            "SELECT e.at_unix_ms,e.heard,(SELECT s.speaker FROM speakers s WHERE s.rid=e.rid),e.said||' '||e.text,e.rid FROM entries e WHERE e.person=?1 AND e.id=?2 AND e.kind='exchange'",
+            params![person.as_str(), id],
+            |r| {
+                Ok((
+                    r.get::<_, u64>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, Option<String>>(2)?,
+                    r.get::<_, String>(3)?,
+                    r.get::<_, u64>(4)?,
+                ))
+            },
+        )
+        .optional()?;
+    let Some((at, heard, speaker, reply, rid)) =
+        line.filter(|(_, heard, ..)| !heard.trim().is_empty())
+    else {
+        return Ok(Their::Goes);
+    };
+    Ok(if crate::subjects::line_goes(subjects, &heard, &reply) {
+        Their::Goes
+    } else if crate::subjects::unsure(subjects, &heard, &reply) {
+        Their::Unsure(rid, heard)
+    } else {
+        Their::Stays(at, heard, speaker)
     })
 }
 
@@ -9034,7 +9161,8 @@ mod origin_walk {
             };
             let said_before = count(&a.db, "SELECT count(*) FROM said_again");
             let oracle = per_turn(&mut a, &person, &about).unwrap();
-            let walked = b.exchanges_forget(&person, &about).unwrap();
+            let (walked, kept_lines, _) = b.exchanges_forget(&person, &about).unwrap();
+            assert_eq!(kept_lines, 0, "seed {seed}: every coffee line names it");
             assert_eq!(walked, oracle, "seed {seed}: removed");
             assert_eq!(b.take_forgot(), a.take_forgot(), "seed {seed}: told");
             assert_eq!(
@@ -9259,7 +9387,10 @@ mod origin_walk {
                 }
             }
             let started = std::time::Instant::now();
-            assert_eq!(store.exchanges_forget(&person, &about).unwrap(), 100);
+            assert_eq!(
+                store.exchanges_forget(&person, &about).unwrap(),
+                (100, 0, Vec::new())
+            );
             started.elapsed()
         };
         let first = round(&mut store, 100);

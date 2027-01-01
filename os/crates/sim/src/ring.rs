@@ -673,6 +673,7 @@ mod tests {
             drawn: None,
             id: None,
             cause: None,
+            gone: None,
         }
     }
 
@@ -1116,6 +1117,7 @@ mod tests {
                 taken_at_us: Some(1),
                 chosen: None,
                 more_at_ms: None,
+                under: None,
             },
         )
         .unwrap();

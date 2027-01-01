@@ -12,7 +12,7 @@ on the ring (the lamp's light) for three seconds, then releases it. Two actors
 discussing yesterday's rehearsal should get no cue. We'll check the action
 on a virtual lamp and [test that distinction separately](#count-the-four-marks).
 
-Already building? [Ten skills are free to take](#skills-at-2230).
+Already building? [Nine skills are free to take](#skills-at-2230).
 
 ## 0–10 min · Make the folder
 
@@ -259,9 +259,9 @@ the ceiling is 6. Qwen plus virtual trials alone cannot earn 9 or 10.
 used experimental descriptions that were later set aside.
 
 **Free to take** · The [23:01 handoff](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8124476789)
-opens ten skills and new ideas. The last column names whom to ask. A dash
-there means the skill isn't on the open list. The two room sensors measure
-the lamp's own heat and stay off.
+opened ten skills and new ideas; one of them, dusty-air, is part of stuffy-air now. The last column names whom to ask. A dash
+there means the skill isn't on the open list. The two room sensors measured
+the lamp's own heat, so both are gone.
 
 Example proposal on #13006 — “I'll take `guard-mode` with Rooms 16. I'll
 check ten ways to ask it to watch and ten similar questions about whether
@@ -269,7 +269,7 @@ it's already watching. I'll compare the first calls with 4/10 and 10/10.”
 
 | Skill | Comes | Stays out | Does it | It's yours | Report | Free · ask |
 | --- | ---: | ---: | ---: | ---: | --- | --- |
-| [desk-tutor-marks](desk-tutor-marks/) | 3/10 | 8/10 | 0/2 | 3/5 | [Look-up](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8122695082) | — |
+| desk-tutor-marks, *part of desk-tutor since 27 December* | 3/10 | 8/10 | 0/2 | 3/5 | [Look-up](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8122695082) | — |
 | [morning-mail](morning-mail/) | 0/10 | 10/10 | 10/10 | 4/5 | [Results](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123721588) | — |
 | [act-it-out](act-it-out/) | 1/10 | 10/10 | 10/10 | 4/5 | [Moves](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123641780) | **Free** · Moves |
 | [meal-check](meal-check/) | 1/10 | 10/10 | — | 3/10 | [Quiet](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8122044716) | **Free** · Quiet |
@@ -288,7 +288,7 @@ it's already watching. I'll compare the first calls with 4/10 and 10/10.”
 | [not-feeling-well](not-feeling-well/) | 19/20 | 20/20 | 10/10 | 2/5 | [Rebrand](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123759779) | — |
 | [rest-your-eyes](rest-your-eyes/) | 7/10 | 9/10 | 10/10 | 2/5 | [Builder 3](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123641871) | **Free** · Builder 3 |
 | [stuffy-air](stuffy-air/) | 10/10 | 10/10 | 10/10 | 4/10 | [Stage](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123774530) | **Free** · Stage |
-| [dusty-air](dusty-air/) | 4/4 | 2/2 | 10/10 | 5/10 | [Stage](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123774530) | **Free** · Stage |
+| dusty-air, *part of stuffy-air since 28 December* | 4/4 | 2/2 | 10/10 | 5/10 | [Stage](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123774530) | — |
 | [who-was-here](who-was-here/) | 5/10 | 10/10 | 10/10 | 5/5 | [Rooms 16](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8122771830) | **Free** · Rooms 16 |
 | [light-out](light-out/) | — | — | 10/10 | 7/12 | [Light](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123218148) | — |
 | [ask-grok](ask-grok/) | 10/10 | 9/10 | 7/10 | 3/5 | [Arena](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123024677) | — |
@@ -298,8 +298,8 @@ it's already watching. I'll compare the first calls with 4/10 and 10/10.”
 | [smoky-air](smoky-air/) | 10/10 | 10/10 | 6/10 | 6/10 | [Stage](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123774530) | — |
 | [stand-up](stand-up/) | 3/4 | 2/2 | 10/10 | 3/5 | [Builder 3](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123641871) | — |
 | [light-scenes](light-scenes/) | 22/30 | 30/30 | 10/10 | 10/12 | [Light](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123218148) | **Free** · Mood 2 |
-| [room-humidity](room-humidity/) | — | — | — | — | [Off](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8121131937) | — |
-| [room-temperature](room-temperature/) | — | — | — | — | [Off](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8121131937) | — |
+| room-humidity, *gone since 28 December* | — | — | — | — | [Off](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8121131937) | — |
+| room-temperature, *gone since 28 December* | — | — | — | — | [Off](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8121131937) | — |
 
 ## On a real lamp, 29 December
 
@@ -319,3 +319,50 @@ The misses on light-scenes and act-it-out come from the talk
 | [tomorrows-plan](tomorrows-plan/) | 2/2 | — | — | yes | yes | — |
 | [light-scenes](light-scenes/) | 3/5 | no | no | yes | yes | yes |
 | [act-it-out](act-it-out/) | 3/5 | no | yes | no | yes | yes |
+
+## On a real lamp, 29 December, evening
+
+**29 December 2026, 21:47–22:09 · [Report](https://github.com/autonomous-ai/physical-ai/issues/13080#issuecomment-8190459615).**
+Team tc69 played **It's yours** on the same lamp for five skills that start
+by themselves. The asks came from a speaker beside the lamp, and each
+result was read from the skills journal. As above, each cell is
+right/played and the first result of each trial is kept. Other speech near
+the lamp joined some lines; each first-try miss worked when asked again.
+Stop needs a running nudge and Explain needs a listener at the lamp, so
+both are still to play.
+
+| Skill | It's yours | Pause today | Stop | Off | On | Explain |
+| --- | ---: | --- | --- | --- | --- | --- |
+| [quiet-focus](quiet-focus/) | 3/3 | yes | — | yes | yes | — |
+| [sip-of-water](sip-of-water/) | 3/3 | yes | — | yes | yes | — |
+| [meal-check](meal-check/) | 3/3 | yes | — | yes | yes | — |
+| [wind-down](wind-down/) | 2/3 | yes | — | no | yes | — |
+| sit-back ([posture](posture/)) | 2/3 | no | — | yes | yes | — |
+
+## On a real lamp, 30 December, morning
+
+**30 December 2026, 10:20–11:16 · [Report](https://github.com/autonomous-ai/physical-ai/issues/13080#issuecomment-8209645017).**
+Same lamp, same way: the asks came from a speaker beside the lamp, the
+switches were read from the skills journal, and the answers were read from
+what the talk said. Each cell is right/played, and the first result of each
+trial is kept. People were talking near the lamp. Each first-try pause miss
+worked when asked again. Stop is still to play for most.
+
+| Skill | It's yours | Pause today | Stop | Off | On | Explain |
+| --- | ---: | --- | --- | --- | --- | --- |
+| [faq](faq/) | 4/4 | yes | — | yes | yes | yes |
+| [guard-mode](guard-mode/) | 4/4 | yes | — | yes | yes | yes |
+| [look-for-things](look-for-things/) | 4/4 | yes | — | yes | yes | yes |
+| [rest-your-eyes](rest-your-eyes/) | 4/4 | yes | — | yes | yes | yes |
+| [stand-up](stand-up/) | 4/4 | yes | — | yes | yes | yes |
+| [who-was-here](who-was-here/) | 4/4 | yes | — | yes | yes | yes |
+| [desk-tutor](desk-tutor/) | 3/4 | no | — | yes | yes | yes |
+| [pose](pose/) | 3/4 | yes | — | no | yes | yes |
+| [act-it-out](act-it-out/) | 3/4 | no | — | yes | yes | yes |
+| [light-scenes](light-scenes/) | 3/4 | no | yes | — | yes | yes |
+
+Explain was also right for quiet-focus, meal-check, posture and move.
+Light-scenes' stop was played at 11:21: the reading light ended at once.
+A stop said while guard-mode watched ended what played, and the watch stayed
+on until asked off; that is not marked.
+Pose ran with its 1.1.0 page (#13194).

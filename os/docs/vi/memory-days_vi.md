@@ -422,6 +422,11 @@ lamp-06c1 (build 10012): chỉ "my" thì không tìm thấy gì, "last week" có
 trả lời theo khoảng ngày. Cùng ngày, `PAI_MEMORY_REPLACES` (#2510, lời sửa
 thay thế điều đang giữ) và việc quên theo `about` (#2176, quên những gì đã
 nói về một thứ, nay luôn bật) cũng bật trong bản sản phẩm sau lần kiểm tra của chúng.
+Từ 30/12 lời sửa (`replaces`, hay `correct` theo số của lần gợi lại) thay thế được
+cả một lượt hội thoại, điều chỉ được nói mà chưa từng được giữ, chứ không chỉ một
+điều đã giữ (`days::replaceable`): trước đó câu đã kể vẫn còn hiệu lực bên cạnh lời
+sửa, và lần gợi lại tìm thấy cả điều cũ lẫn điều mới (M4, kit-nova-1229). Lượt bị
+thay thế thành lịch sử; quên theo chữ của điều cũ để lại lời sửa không có chữ đó.
 
 Khi `recall_v2` hỏi một ngày hay một khoảng ngày mà không có từ khóa, các ghi
 chú đang giữ được ưu tiên chiếm chỗ trong số kết quả có hạn trước các lượt hội
@@ -1647,7 +1652,9 @@ kế hoạch hết hạn 14 ngày sau nguồn mới nhất; một cuộc hẹn �
 nó; hồ sơ tối đa 60 dòng và 2 KiB, và một đêm đổi tối đa một phần tư. Khác
 biệt là đơn vị ghi: Tiers ghi cả đêm hoặc không gì, nên một mục hỏng làm mất
 cả đêm (34 lần; Tiers đạt 0,35). Ở đây từng mục được kiểm tra riêng: mục hỏng
-bị bỏ và đếm theo lý do, mục tốt được ghi.
+bị bỏ và đếm theo lý do, mục tốt được ghi. Một phần tư cũng khác: ở đây một
+đêm được đổi ít nhất một dòng hồ sơ khi đêm bắt đầu với dòng nào, còn một phần tư
+của Tiers là chặt.
 
 - `nightly_prepare {person, day, after_id?, settle?, knowledge?}`: các bản ghi đủ điều kiện của
   người đó trong ngày địa phương `day` (lượt trao đổi có `heard` không rỗng,
@@ -1805,7 +1812,11 @@ quan sát; trường riêng nằm trong `nightly_items`, công việc trong
 `nightly_read` (cả hai giữ lâu bằng lượt trao đổi của ngày), tạo `IF NOT EXISTS`,
 `user_version` vẫn là 1. Mục không hết hạn theo 30 ngày của lượt trao đổi;
 fact và dòng hồ sơ chỉ hết hạn theo ngày kết thúc của nó (ahead, plan,
-`valid_until`). Episode, feeling và pattern thì phai (`nightly::FADING`, P2
+`valid_until`). Đêm đọc những ngày đã qua, nên ngày kết thúc có thể đã qua
+lúc mục được ghi (fact chỉ đúng "hôm đó", ngày đọc muộn): ngày kết thúc
+không bao giờ trước ngày ghi mục, nên mục còn đó trong ngày ấy cho bản tóm
+tắt, tìm kiếm và lượt đêm sau cùng ngày, rồi đóng như mọi mục khác (Jerry
+M10, 30 Dec). Episode, feeling và pattern thì phai (`nightly::FADING`, P2
 của Reviewer-lead trên #5097): không được dùng trong 90 ngày (`FADE_DAYS`,
 90 ngày không được nhắc lại của Tiers, memory-tiers.md) thì `maintain` xoá.
 Được dùng là: lúc ghi, khi `search` hay `recall` trả về nó, hoặc với pattern,
@@ -1836,7 +1847,46 @@ số ít) bị quên như `forget {id}` của một lượt nói, cùng những 
 `{ok:true,removed}`, số lượt nói. Tất cả bị xóa trong một giao dịch, lần
 lượt từng lượt như lệnh quên riêng của nó: một lần commit, nên quên sau một
 cuộc nói dài vẫn trả lời kịp (lamp-06c1, 21/11: ~101 lượt khớp mất ~15 s khi
-mỗi lượt một commit), và lỗi giữa chừng thì không xóa gì. Ghi chú trò
+mỗi lượt một commit), và lỗi giữa chừng thì không xóa gì. Một lượt nói mà
+lời nghe không có từ nào của bất kỳ chủ đề nào (mỗi từ được tìm như phép
+khớp tìm nó), chỉ khớp nhờ lời đáp của đèn, thì mất lời đáp và giữ lời nghe
+(`line_of`; Jade, 30/12: lời đáp cho "my husband drives a red Fiat"
+nhắc chiếc Volvo xanh, và quên "my car" đã xóa cả hai). Lời nghe có bất kỳ
+từ nào của chủ đề thì vẫn bị xóa cả lượt như trước ("I drive a Volvo." được
+đáp "A blue Volvo, nice!", quên theo [blue, volvo]). Chủ đề ghép từ cả hai
+không cho câu trả lời nào: khi lời nghe có vài từ của một chủ đề, mà cả nó
+lẫn lời đáp đều không có đủ mọi từ của chủ đề nào, thì lời nghe được giữ
+lại, và được trả lại trong `unsure: [line]` (nhật ký ghi
+`unsure=N`, chỉ là số đếm) để hỏi người đó (`line_of`,
+`thought_forget::unsure`). Nova, 30/12: "my pottery class is on Monday
+evenings", được đáp "... and yoga on Thursday", đã bị xóa cả lượt khi quên
+theo [yoga, class]; "I'm off to yoga tonight." được đáp "Enjoy the class!"
+là cùng các từ đó theo chiều ngược lại. Mind giữ câu như vậy như một dòng
+`closest`: họ đồng ý thì nó bị quên theo chính lời của nó, họ từ chối thì
+nó được giữ. Lời đáp của đèn bị xóa ngay, nên điều đã quên thì mất ở mọi
+nơi dù họ trả lời thế nào (lời đáp luôn có một từ của chủ đề, chính từ mà
+lời nghe thiếu). Nó bị xóa tại chỗ: dòng giữ nguyên id, lời nghe và mọi thứ
+được làm ra từ nó (ghi chú của cuộc trò chuyện, các mục của đêm), chỉ lời
+đáp và nội dung tìm kiếm của nó thay đổi, nên một lời từ chối không làm mất
+gì của họ. Nó không được tính vào `removed` hay `kept_lines`, vì họ chưa trả
+lời, mà vào `unsure_replies` (nhật ký ghi `unsure_replies=N`), và các danh
+sách đã học mất những gì học được từ câu đó trở đi, như sau mọi lần quên.
+Mỗi chủ đề được xét riêng. Lịch sử của luồng suy nghĩ cũng giữ lời nghe như
+vậy, và bỏ lời đáp của nó. Lời đáp bị xóa trong khi một lời nghe không có
+từ nào của chủ đề được giữ (`kept_lines`) thì làm theo cách khác: lời nghe được ghi lại
+trong cùng giao dịch thành một mục riêng: một dòng mới dưới id của lượt nói,
+cùng thời điểm và người nói, không có lời đáp. Vì vậy `forget_last` và
+`exchanges_after`, vốn đi theo id, thấy nó ở đúng chỗ cũ, còn `said_after`,
+vốn đi theo dòng, đọc nó là câu mới nhất của người nói đó. Lịch sử của tài
+khoản đã được báo lượt nói bị xóa và không được gửi lại câu đó. Những gì đêm
+làm ra từ lượt nói bị xóa theo nó (`nightly::with_doomed`), nên không trang
+nào giữ lời của lời đáp; một mục làm từ các câu của phòng bằng lời khác bị
+xóa theo lời riêng của nó (`Days::pages_forget`). Lượt nói như vậy không được
+tính vào `removed`: câu trả lời thêm `kept_lines: N` bên cạnh (và nhật ký ghi
+`kept_lines=N`), để đèn không bao giờ nói đã quên hai điều khi chỉ quên một,
+và một lần quên chỉ xóa lời đáp vẫn là đã quên điều gì đó (`nothing_found`
+của mind, `forgot_something` của server). `forget_about` của phòng cũng
+vậy. Ghi chú trò
 chuyện và mục ban đêm của một lượt còn giữ quá hạn các lượt nói của chúng
 (qua `origins`) được tìm từ những gì bị xóa, qua chỉ mục của `origins`, không
 bằng cách nối mọi ghi chú và mục ban đêm của người đó: phép nối ấy chạy mỗi

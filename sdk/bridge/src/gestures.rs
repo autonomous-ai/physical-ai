@@ -8,7 +8,9 @@
 //! - nine gestures are the library's under other names (v1's): asked under those, and told under the
 //!   program's own;
 //! - an act is asked for its moves alone, as the ring is the program's own to light;
-//! - it may have several moves: the gesture is told `began` with the first and `over` when the act is
+//! - a move of the program's own ends as the body tells it on `body/gesture`; where the body can't,
+//!   as when it went away in the middle, it is told `dropped` with the why of its ask ([`untold`]);
+//! - an act may have several moves: the gesture is told `began` with the first and `over` when the act is
 //!   done, once each, or `dropped`, with why, when something ended it before ([`follow`]);
 //! - each is asked at the program's priority, else `conversation`, as the body takes a gesture that
 //!   names none.
@@ -17,7 +19,10 @@
 //! the body as sent.
 use crate::dance::{Held, LOOK};
 use pai_bus::{Bus, Subscriber};
-use pai_ipc::act_ask::{self, NotDone};
+use pai_ipc::{
+    act_ask::{self, NotDone},
+    act_ends,
+};
 use pai_msgs::{
     ActFrom, ActNow, ActProgress, ActRequest, ActSort, ActStatus, ActionKind, BodyMoveRequest,
     Claim, Drawn, DrawnMove, StepAction,
@@ -25,7 +30,10 @@ use pai_msgs::{
 use serde_json::{Map, Value, json};
 use std::{
     collections::BTreeMap,
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    sync::{
+        Arc, Mutex, MutexGuard, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Duration,
 };
 
@@ -258,14 +266,16 @@ fn listening(bus: &Bus) -> std::io::Result<(Subscriber, Held)> {
 /// Tells how the act `id` goes, as a gesture is told: it begins with its first move that does, and is
 /// over once the act is done; one stopped before, or of which nothing moved, was dropped, for that
 /// reason. So was one that `pai-act` has no longer and never said the end of, as when it went away.
+/// Nothing more is told once it is `over`.
 fn follow(
     mut progress: Subscriber,
     mut held: Held,
     id: &str,
+    over: &AtomicBool,
     mut tell: impl FnMut(&str, Option<String>),
 ) {
     let (mut began, mut there) = (false, true);
-    loop {
+    while !over.load(Ordering::Acquire) {
         // Its end may be said just after `act/now` has let it go: one more look then.
         there = there && held.still(id, Duration::ZERO);
         let mut wait = LOOK;
@@ -297,6 +307,37 @@ fn follow(
     }
 }
 
+/// Ends [`follow`] and [`untold`] as it is let go: with the gesture's or move's end, and with a bridge
+/// that stops in the middle, whose threads are waited for.
+struct Over(Arc<AtomicBool>);
+
+impl Drop for Over {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Release);
+    }
+}
+
+/// Why the move `id` ended without a word of it on `body/gesture`: `pai-act` told its end, as the
+/// body never had it, or nobody knows it, as the body went away with it. `None` where the body told
+/// its end, and once it is `over`.
+fn untold(mut progress: Subscriber, id: &str, over: &AtomicBool) -> Option<String> {
+    while !over.load(Ordering::Acquire) {
+        let Some(message) = progress.recv(LOOK).ok()? else {
+            continue;
+        };
+        let Ok(act) = serde_json::from_slice::<ActProgress>(&message.payload) else {
+            continue;
+        };
+        if act.id != id || matches!(act.status, ActStatus::Waits | ActStatus::Started) {
+            continue;
+        }
+        let why = act.why?;
+        let bodys = message.header.source != ActRequest::READER;
+        return (!bodys || why == act_ends::NOT_KNOWN).then_some(why);
+    }
+    None
+}
+
 /// `body/mood` for `request`; `None` when it is for the body as sent.
 pub(crate) async fn call(
     shared: &Arc<crate::Shared>,
@@ -325,15 +366,13 @@ pub(crate) async fn call(
             ..asked.playing.clone()
         });
     }
-    let progress = match asked.playing.bodys {
-        Some(_) => None,
-        None => match listening(&shared.config.bus) {
-            Ok(listening) => Some(listening),
-            Err(why) => {
-                *shared.gestures.playing() = None;
-                return Err(format!("act/progress, act/now: {why}"));
-            }
-        },
+    let own = asked.playing.bodys.is_some();
+    let (progress, held) = match listening(&shared.config.bus) {
+        Ok(listening) => listening,
+        Err(why) => {
+            *shared.gestures.playing() = None;
+            return Err(format!("act/progress, act/now: {why}"));
+        }
     };
     let request = act(&asked);
     let id = request.id.clone();
@@ -342,12 +381,14 @@ pub(crate) async fn call(
         tokio::task::spawn_blocking(move || act_ask::request(&root, SOURCE, &request, WITHIN))
             .await;
     match done {
-        // Given, or it may have been: the body's word on it frees the place.
+        // Given, or it may have been: its end frees the place.
         Ok(Ok(()) | Err(NotDone::Unknown)) => {
             let (shared, program) = (shared.clone(), asked.playing.program);
-            if let Some((progress, held)) = progress {
-                tokio::task::spawn_blocking(move || {
-                    follow(progress, held, &id, |state, why| {
+            let over = Over(Arc::default());
+            let done = Arc::clone(&over.0);
+            if !own {
+                let follows = tokio::task::spawn_blocking(move || {
+                    follow(progress, held, &id, &done, |state, why| {
                         feed.say(match state {
                             // Busy is dropped with no word of why, as below.
                             "dropped" => dropped(&program, why.filter(|why| why != "busy")),
@@ -358,12 +399,31 @@ pub(crate) async fn call(
                     });
                     *shared.gestures.playing() = None;
                 });
+                tokio::spawn(async move {
+                    let _over = over;
+                    let _ = follows.await;
+                });
                 return sent;
             }
             tokio::spawn(async move {
                 // The feed is held until its end, so that it is renamed and heard.
-                let _feed = feed;
-                ended(heard, &program).await;
+                let untold = tokio::task::spawn_blocking(move || untold(progress, &id, &done));
+                let body = ended(heard, &program);
+                tokio::pin!(body);
+                tokio::select! {
+                    biased;
+                    () = &mut body => {}
+                    end = untold => match end {
+                        // Free before it is told: the program may ask its next at once.
+                        Ok(Some(why)) => {
+                            *shared.gestures.playing() = None;
+                            return feed.say(dropped(&program, Some(why).filter(|why| why != "busy")));
+                        }
+                        // The body's own word is on its way.
+                        _ => body.await,
+                    },
+                }
+                drop(over);
                 *shared.gestures.playing() = None;
             });
             sent
@@ -446,7 +506,7 @@ mod tests {
     /// many moves the act has; one that never moved is dropped, with why.
     #[test]
     fn an_act_is_told_as_one_gesture() {
-        let root = std::env::temp_dir().join(format!("follow-{}", std::process::id()));
+        let root = std::path::PathBuf::from(format!("/tmp/follow-{}", std::process::id()));
         let bus = Bus::new(root.clone()).unwrap();
         let of = |id: &str, cause: &str, kind: &str, status: &str| {
             json!({"id": id, "cause": cause, "kind": kind, "status": status, "what": "act.nod",
@@ -471,9 +531,13 @@ mod tests {
                 says.publish_json(pai_ipc::monotonic_us(), &word).unwrap();
             }
             let mut told = Vec::new();
-            follow(progress, held, "g1", |state, why| {
-                told.push((state.to_owned(), why))
-            });
+            follow(
+                progress,
+                held,
+                "g1",
+                &AtomicBool::default(),
+                |state, why| told.push((state.to_owned(), why)),
+            );
             told
         };
         let word = |state: &str| (state.to_owned(), None);
@@ -518,9 +582,13 @@ mod tests {
             now.publish_json(pai_ipc::monotonic_us(), &word).unwrap();
         }
         let (mut words, since) = (Vec::new(), Instant::now());
-        follow(progress, held, "g1", |state, why| {
-            words.push((state.to_owned(), why))
-        });
+        follow(
+            progress,
+            held,
+            "g1",
+            &AtomicBool::default(),
+            |state, why| words.push((state.to_owned(), why)),
+        );
         assert_eq!(words, [gone()]);
         assert!(
             since.elapsed() < ActNow::LASTS,

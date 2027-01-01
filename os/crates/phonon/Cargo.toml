@@ -19,6 +19,8 @@ path = "src/main.rs"
 pai-env = { path = "../pai-env" }
 sha2.workspace = true
 pai-msgs = { path = "../msgs" }
+# Its log lines never hold it up (`log_relay`).
+pai-ipc = { path = "../ipc" }
 # The HTTPS client (`pai_update::fetch`): only https, bounded, behind a
 # trait the tests replace, as pai-npu fetches its models.
 pai-update = { path = "../update" }
@@ -34,6 +36,8 @@ rustix = { version = "=1.1.5", features = ["thread"] }
 
 [dev-dependencies]
 tempfile = "3"
+# A program run with a log that takes no more (`log_relay::ends_with_a_full_log`).
+pai-ipc = { path = "../ipc", features = ["test-seam"] }
 
 [lints]
 workspace = true

@@ -176,7 +176,7 @@ fn while_muted(ring: bool, root: Option<&Path>, keep: Option<&str>) -> Option<Ri
     match RingLight::on_keeping(root?, keep) {
         Ok((light, _)) => Some(light),
         Err(error) => {
-            eprintln!("pai-voice: the person's light is not said while muted: {error}");
+            eprintln!("pai-light: the person's light is not said while muted: {error}");
             None
         }
     }
@@ -334,7 +334,7 @@ impl RingLight {
         let show = show
             .inspect_err(|error| {
                 eprintln!(
-                    "pai-voice ring: {} is not heard, so no light asked for that lapses is shown: \
+                    "pai-light ring: {} is not heard, so no light asked for that lapses is shown: \
                      {error}",
                     LightShow::TOPIC
                 )
@@ -430,7 +430,7 @@ impl RingLight {
             Err(error) => {
                 if !keep.failing {
                     eprintln!(
-                        "pai-voice ring: the person's light is not kept across a restart: {error}"
+                        "pai-light ring: the person's light is not kept across a restart: {error}"
                     );
                 }
                 keep.failing = true;
@@ -737,7 +737,7 @@ impl RingLight {
             if self.pulses.iter().any(|(asker, _)| *asker == moving.source) {
                 since_us = drawn_at_us.saturating_sub(u64::from(moving.pattern.period_ms) * 1_000);
                 eprintln!(
-                    "pai-voice: ring: a second pulse from {} within a minute is not played",
+                    "pai-light: ring: a second pulse from {} within a minute is not played",
                     moving.source
                 );
             } else if self.pulses.len() < MOST_PULSES {
@@ -1304,6 +1304,7 @@ mod tests {
             drawn: None,
             id: None,
             cause: None,
+            gone: None,
         }
     }
 
@@ -2089,6 +2090,7 @@ mod tests {
             drawn: None,
             id: None,
             cause: None,
+            gone: None,
         }
     }
 
@@ -2250,6 +2252,7 @@ mod tests {
                 taken_at_us: None,
                 chosen: None,
                 more_at_ms: None,
+                under: None,
             };
             show.publish_json(1, &show_now).unwrap();
         };
@@ -2289,6 +2292,7 @@ mod tests {
             taken_at_us: request.as_ref().map(|_| 1),
             chosen: None,
             more_at_ms: None,
+            under: None,
             request,
         }
     }
@@ -2440,6 +2444,7 @@ mod tests {
                     taken_at_us: None,
                     chosen: None,
                     more_at_ms: None,
+                    under: None,
                 },
             )
             .unwrap();
@@ -2474,6 +2479,7 @@ mod tests {
                 taken_at_us: Some(1),
                 chosen,
                 more_at_ms: None,
+                under: None,
             };
             out.publish_json(1, &show).unwrap();
             ring.tick(STEP_US);

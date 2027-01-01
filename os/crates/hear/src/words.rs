@@ -19,6 +19,8 @@ pub struct Word {
 pub struct Sure {
     sum: f64,
     words: usize,
+    /// Of the word it is least sure of.
+    least: f64,
 }
 
 impl Sure {
@@ -66,6 +68,7 @@ impl Alternative {
         Some(Sure {
             sum: sure.iter().sum(),
             words: sure.len(),
+            least: sure.iter().copied().fold(1.0, f64::min),
         })
     }
 
@@ -188,6 +191,10 @@ impl Words {
         self.settled.push_str(&heard.words);
         match heard.sure {
             Some(sure) => {
+                self.sure.least = match self.sure.words {
+                    0 => sure.least,
+                    _ => self.sure.least.min(sure.least),
+                };
                 self.sure.sum += sure.sum;
                 self.sure.words += sure.words;
             }
@@ -216,6 +223,11 @@ impl Words {
     /// How sure its reader is of them, the mean over them. None when it doesn't say, and with no words.
     pub fn sure(&self) -> Option<f64> {
         (!self.unsaid && self.sure.words > 0).then(|| self.sure.mean())
+    }
+
+    /// How sure it is of the one it is least sure of; none where [`Self::sure`] is none.
+    pub fn least(&self) -> Option<f64> {
+        self.sure().map(|_| self.sure.least)
     }
 
     /// The settled words and those that may still change: what there is when the stream breaks.

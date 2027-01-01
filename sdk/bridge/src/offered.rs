@@ -5,7 +5,7 @@
 use crate::channels::{CLIENT_TYPE, UNDECLARED, never_offered};
 
 /// The lamp's topics that programs are offered, in order.
-pub const OFFERED: [&str; 168] = [
+pub const OFFERED: &[&str] = &[
     "account/state",
     "act/now",
     "act/progress",
@@ -18,7 +18,6 @@ pub const OFFERED: [&str; 168] = [
     "apps/context",
     "apps/help",
     "apps/installed",
-    "apps/said",
     "apps/took",
     "apps/tools",
     "apps/trigger",
@@ -42,12 +41,10 @@ pub const OFFERED: [&str; 168] = [
     "body/unplug_cancel",
     "body/unplug_request",
     "body/unplug_state",
-    "camera/decoded",
     "camera/image",
     "camera/jpeg",
     "character/energy",
     "chat/in",
-    "chat/out",
     "clock/local",
     "consent/state",
     "controls/gesture",
@@ -56,7 +53,6 @@ pub const OFFERED: [&str; 168] = [
     "controls/touch",
     "controls/touch_state",
     "devices/answer",
-    "devices/ask",
     "diagnostics",
     "ears/classes",
     "ears/level",
@@ -64,7 +60,6 @@ pub const OFFERED: [&str; 168] = [
     "expression/body",
     "expression/rest_request",
     "expression/rest_state",
-    "expression/sleep_claim",
     "expression/state",
     "expression/unplug_state",
     "eyes/light",
@@ -86,8 +81,6 @@ pub const OFFERED: [&str; 168] = [
     "humans/posture",
     "light/command",
     "light/drawn",
-    "light/mark",
-    "light/mark_drawn",
     "light/outranked",
     "light/reached",
     "light/request",
@@ -129,12 +122,10 @@ pub const OFFERED: [&str; 168] = [
     "setup/meeting",
     "setup/voice",
     "setup/zone",
-    "skills/ask",
     "skills/changed",
     "skills/events",
     "skills/folder",
     "skills/holds",
-    "skills/impulses",
     "skills/push_kept",
     "skills/tasks",
     "skills/tools",
@@ -150,35 +141,20 @@ pub const OFFERED: [&str; 168] = [
     "update/check",
     "update/engine_install",
     "update/status",
-    "voice/activity",
-    "voice/camera_permit",
-    "voice/decision",
-    "voice/exchange",
     "voice/heard",
     "voice/line",
-    "voice/link",
     "voice/mute",
     "voice/now",
     "voice/phrase",
-    "voice/playout",
-    "voice/privacy",
-    "voice/progress",
     "voice/said",
-    "voice/sentence",
-    "voice/sound",
     "voice/state",
-    "voice/stt",
-    "voice/timing",
-    "voice/tone",
-    "voice/turn",
-    "voice/turn_record",
     "world/events",
     "world/state",
 ];
 
 /// The lamp's services, by name: a program is offered what the bus tells of each, its `/request`,
 /// `/reply` and `/done`. Of a private one that is a receipt alone, with no words and no ids.
-pub const SERVICES: [&str; 72] = [
+pub const SERVICES: &[&str] = &[
     "act/ask",
     "actions/call",
     "body/move",
@@ -249,18 +225,19 @@ pub const SERVICES: [&str; 72] = [
     "tasks/work_told",
     "thought/found",
     "voice/set",
-    "voice/talk",
     "volume/call",
 ];
 
 /// The lamp's actions, by name, offered as the services are: what the bus tells of each.
-pub const ACTIONS: [&str; 2] = ["tasks/run", "voice/say"];
+pub const ACTIONS: &[&str] = &["tasks/run", "voice/say"];
 
 /// The lamp's topics that somebody has looked at and that programs aren't offered, beside those that
 /// stay on the lamp (`pai_msgs::STAYS_ON_THE_LAMP`).
-pub const NOT_OFFERED: [&str; 23] = [
+pub const NOT_OFFERED: &[&str] = &[
     // An agent's step names no ask, so whose line it came of can't be told.
     "agent/step",
+    // Declared for a part that isn't made yet: nothing on the lamp says it, and no released program knows it.
+    "camera/decoded",
     // What an installed skill's owner is asked by the lamp, and their yes or no.
     "control/skill_yes",
     // Between the lamp's own parts: whether a person speaks in a sound, whether the lamp may say
@@ -286,20 +263,27 @@ pub const NOT_OFFERED: [&str; 23] = [
     "relay/near",
     "services/change",
     "services/read",
+    // Nothing on the lamp says it any more, and no released program knows it.
+    "skills/impulses",
+    // The last seconds of the microphone and of the speaker, for pai-stop's private call alone.
+    "sound/pair",
     "speak/say",
+    // How sure the stop model was at a second look: a record, which no program needs. `stop/heard` is offered.
+    "stop/looked",
     "tasks/ask_person",
     "tasks/asked",
     "tasks/read",
     // Only the thinking receives the subject of a forget.
     "thought/forget",
+    "voice/talk",
     "voices/whose",
 ];
 
 /// Topics released programs know that nothing on this lamp says any more, each with its type and
-/// what to read instead. While the bus has none, the bridge lists it still, so that a program that
-/// asks for it goes on without it and is told in one sentence. sdk/reference/gen.py reads this list
+/// what to read instead. The bridge lists it still, so that a program that asks for it goes on without
+/// it and is told in one sentence, whatever the topic's last writer left on the bus ([`left_over`]). sdk/reference/gen.py reads this list
 /// to keep the names in the libraries.
-pub const GONE: [(&str, &str, &str); 27] = [
+pub const GONE: &[(&str, &str, &str)] = &[
     (
         "addon/ask",
         "pai_msgs/AddonAsk",
@@ -326,6 +310,11 @@ pub const GONE: [(&str, &str, &str); 27] = [
         "it only answered apps/remember, which was always refused",
     ),
     (
+        "apps/said",
+        "pai_msgs/AppSaid",
+        "the answer of your own say tells whether it was spoken, and act/progress how each thing the robot says goes",
+    ),
+    (
         "attention/addressed",
         "pai_msgs/Addressed",
         "read talking_to in world/state: lamp when the last words were for the robot, each_other when they weren't and two or more people are in view, else unknown",
@@ -336,6 +325,16 @@ pub const GONE: [(&str, &str, &str); 27] = [
         "read tasks/status, which holds the list of tasks and changes when one of them does",
     ),
     (
+        "chat/out",
+        "pai_msgs/ChatOut",
+        "what the robot writes back in the phone app's chat is not sent any more, and nothing replaces it",
+    ),
+    (
+        "devices/ask",
+        "pai_msgs/DevicesAsk",
+        "the robot's questions about other devices are not sent any more, and nothing replaces them",
+    ),
+    (
         "devices/event",
         "pai_msgs/DevicesEvent",
         "nothing on the robot sent it, and nothing replaces it",
@@ -344,6 +343,11 @@ pub const GONE: [(&str, &str, &str); 27] = [
         "expression/light",
         "pai_msgs/ExpressionLight",
         "read light/drawn for the light the ring is showing",
+    ),
+    (
+        "expression/sleep_claim",
+        "pai_msgs/ExpressionSleepClaim",
+        "nothing replaces the claim; asleep in expression/state says whether the robot is asleep",
     ),
     (
         "eyes/camera_closed",
@@ -359,6 +363,16 @@ pub const GONE: [(&str, &str, &str); 27] = [
         "goals/state",
         "pai_msgs/Goals",
         "read quiet_hours (true or false) in world/state; focus windows and the nudge limit are gone",
+    ),
+    (
+        "light/mark",
+        "pai_msgs/RingMark",
+        "the ring's dot for a computer's camera or microphone is not asked for over this any more, and nothing replaces it",
+    ),
+    (
+        "light/mark_drawn",
+        "pai_msgs/RingMarkDrawn",
+        "the ring no longer says that it drew such a dot, and nothing replaces it",
     ),
     (
         "mic2/sleep_audio",
@@ -398,9 +412,19 @@ pub const GONE: [(&str, &str, &str); 27] = [
     ("privacy/state", "json", "read privacy in world/state"),
     ("privacy/switch", "json", "read privacy in world/state"),
     (
+        "skills/ask",
+        "pai_msgs/SkillAsk",
+        "skills do not ask before they act this way any more, and nothing replaces it",
+    ),
+    (
         "tasks/step",
         "json",
         "read tasks/status for the tasks under way; think_slow tells its own steps to on_step",
+    ),
+    (
+        "voice/activity",
+        "pai_msgs/PersonActivity",
+        "read voice/state, which says whether the robot is listening, thinking or speaking",
     ),
     (
         "voice/arrival",
@@ -408,9 +432,44 @@ pub const GONE: [(&str, &str, &str); 27] = [
         "read world/events and take the events of kind arrived",
     ),
     (
+        "voice/camera_permit",
+        "pai_msgs/CameraPermit",
+        "read gate/senses: open says whether the robot may hear, and it may see too unless why is touched",
+    ),
+    (
+        "voice/decision",
+        "pai_msgs/VoiceDecision",
+        "what a line led to is not told any more, and nothing replaces it",
+    ),
+    (
+        "voice/exchange",
+        "pai_msgs/VoiceExchange",
+        "the times of an exchange are not told any more, and nothing replaces them",
+    ),
+    (
+        "voice/link",
+        "pai_msgs/VoiceLink",
+        "read robot/online to know whether the robot is online",
+    ),
+    (
         "voice/permission",
         "json",
         "nothing on the robot says it, and nothing replaces it",
+    ),
+    (
+        "voice/playout",
+        "pai_msgs/VoicePlayout",
+        "read voice/state, which says when the robot is speaking",
+    ),
+    (
+        "voice/privacy",
+        "pai_msgs/MicrophonePrivacy",
+        "read privacy and muted in world/state",
+    ),
+    (
+        "voice/progress",
+        "pai_msgs/VoiceProgress",
+        "read voice/state, which says whether the robot is listening, thinking or speaking",
     ),
     (
         "voice/remarked",
@@ -418,9 +477,49 @@ pub const GONE: [(&str, &str, &str); 27] = [
         "nothing on the robot sends it, and nothing replaces it",
     ),
     (
+        "voice/sentence",
+        "pai_msgs/VoiceSentence",
+        "read voice/line, which has the words the robot says",
+    ),
+    (
+        "voice/sound",
+        "pai_msgs/VoiceSound",
+        "read voice/state, which says when the robot is speaking",
+    ),
+    (
+        "voice/stt",
+        "pai_msgs/SttUse",
+        "which speech model heard a line is not told any more, and nothing replaces it",
+    ),
+    (
+        "voice/talk/done",
+        "pai_msgs/ServiceDone",
+        "the old internal speech service has no receipts now. Use voice/say for speech",
+    ),
+    (
+        "voice/timing",
+        "pai_msgs/VoiceTiming",
+        "read voice/state, which says whether the robot is listening, thinking or speaking",
+    ),
+    (
+        "voice/tone",
+        "pai_msgs/VoiceTone",
+        "nothing says how a voice sounded, and nothing replaces it",
+    ),
+    (
+        "voice/turn",
+        "pai_msgs/VoiceTurn",
+        "read voice/heard and voice/said, which have the words of each request",
+    ),
+    (
         "voice/turn_accounting",
         "pai_msgs/TurnAccounting",
         "the voice's own counts are not told to programs",
+    ),
+    (
+        "voice/turn_record",
+        "pai_msgs/TurnRecord",
+        "the robot's records of its turns are not told to programs any more",
     ),
     (
         "voice/turn_time",
@@ -434,6 +533,14 @@ pub fn gone(topic: &str) -> String {
     let instead = GONE.iter().find(|(gone, ..)| *gone == topic);
     let instead = instead.map_or("nothing replaces it", |(.., instead)| instead);
     format!("{topic} is no longer sent: {instead}.")
+}
+
+/// Whether what the bus has of `topic`, whose declared type is `type_name`, is only left of one of
+/// [`GONE`]: its folder and its last value stay until the lamp restarts, and an update can end without
+/// that. On the virtual lamp a program may say such a topic itself.
+pub fn left_over(topic: &str, type_name: &str) -> bool {
+    let a_programs = pai_bus::sim_units::SIM_PATHS && type_name == CLIENT_TYPE;
+    !a_programs && GONE.iter().any(|(gone, ..)| *gone == topic)
 }
 
 /// Whether `end` is what the bus tells of a service, after its name.
@@ -489,7 +596,7 @@ pub fn why_not(topic: &str, type_name: &str, a_clients: bool) -> Option<String> 
 mod tests {
     use super::*;
     use std::{
-        collections::BTreeMap,
+        collections::{BTreeMap, BTreeSet},
         path::{Path, PathBuf},
     };
 
@@ -586,6 +693,190 @@ mod tests {
         names
     }
 
+    /// One file's code and each name in it: a quoted one, a constant by its bare name and with its type.
+    struct Named {
+        file: String,
+        code: String,
+        names: BTreeSet<String>,
+    }
+
+    /// The lamp's own parts and this bridge, but for its lists.
+    fn named_in_the_code() -> Vec<Named> {
+        let mut code = the_lamps_code();
+        let mut own = Vec::new();
+        sources(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut own);
+        own.retain(|file| !file.ends_with("offered.rs"));
+        for file in own {
+            let text = std::fs::read_to_string(&file).unwrap();
+            code.push((file, without_tests(&text)));
+        }
+        let of_a_name = |c: char| c.is_ascii_alphanumeric() || "_:/\"".contains(c);
+        (code.into_iter())
+            .filter(|(file, _)| !file.to_str().unwrap().ends_with("_tests.rs"))
+            .map(|(file, code)| {
+                let file = file.to_str().unwrap();
+                let file = (file.rsplit_once("/crates/"))
+                    .or_else(|| file.rsplit_once("/sdk/"))
+                    .map_or(file, |(_, file)| file);
+                let mut names = BTreeSet::new();
+                for line in code
+                    .lines()
+                    .filter(|line| !line.trim_start().starts_with("//"))
+                {
+                    let mut at = 0;
+                    for word in line.split(|c| !of_a_name(c)) {
+                        // One of many has its number: `Speech::TOPICS[0]`.
+                        let number = (line[at + word.len()..].strip_prefix('['))
+                            .and_then(|rest| rest.split_once(']'))
+                            .filter(|(n, _)| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+                            .map_or(String::new(), |(n, _)| format!("[{n}]"));
+                        let mut parts = word.rsplitn(3, "::");
+                        let (name, of) = (parts.next().unwrap(), parts.next());
+                        names.insert(format!("{name}{number}"));
+                        if let Some(of) = of {
+                            names.insert(format!("{of}::{name}{number}"));
+                        }
+                        at += word.len();
+                        at += line[at..].chars().next().map_or(0, char::len_utf8);
+                    }
+                }
+                let file = file.to_owned();
+                Named { file, code, names }
+            })
+            .collect()
+    }
+
+    /// The names that stand for `topic` in the lamp's code: itself, and each constant that is it, with
+    /// the type it belongs to.
+    fn spelled(topic: &str, code: &[Named]) -> Vec<String> {
+        let literal = format!("\"{topic}\"");
+        let mut names = vec![literal.clone()];
+        for Named { file, code, .. } in code.iter().filter(|in_it| in_it.names.contains(&literal)) {
+            for (at, _) in code.match_indices(&literal) {
+                let Some(from) = code[..at].rfind("const ") else {
+                    continue;
+                };
+                let constant = code[from + 6..at].split_once('=');
+                let Some((name, value)) = constant
+                    .and_then(|(name, value)| Some((name.split_once(':')?.0, value)))
+                    // Its value has no end of a statement before the name.
+                    .filter(|(_, value)| !value.contains([';', '{']))
+                else {
+                    continue;
+                };
+                let of_a_type = code[..from].rsplit('\n').next().unwrap().starts_with(' ');
+                // One that belongs to no type is known by its bare name: in `pai-msgs` alone, as the
+                // quoted name finds any other file already.
+                if !of_a_type && !file.starts_with("msgs/") {
+                    continue;
+                }
+                // The type or the module it stands in.
+                let owner = (["\nimpl ", "\npub mod "].iter())
+                    .filter_map(|opens| Some(code[..from].rfind(opens)? + opens.len()))
+                    .max()
+                    .filter(|_| of_a_type)
+                    .and_then(|at| code[at..].split([' ', '\n']).next())
+                    .map_or(String::new(), |owner| format!("{owner}::"));
+                let number = if value.contains('[') {
+                    format!("[{}]", value.matches(',').count())
+                } else {
+                    String::new()
+                };
+                names.push(format!("{owner}{name}{number}"));
+            }
+        }
+        names
+    }
+
+    /// The files, beside `pai-msgs` where every topic is declared, whose code names `topic`.
+    fn named_by<'a>(topic: &str, code: &'a [Named]) -> Vec<&'a str> {
+        let names = spelled(topic, code);
+        (code.iter())
+            .filter(|in_it| !in_it.file.starts_with("msgs/"))
+            .filter(|in_it| names.iter().any(|name| in_it.names.contains(name)))
+            .map(|in_it| in_it.file.as_str())
+            .collect()
+    }
+
+    /// The parts of the lamp that still name a topic of [`GONE`], and none says it: each was looked at.
+    const NAMED_STILL: [(&str, &[&str]); 11] = [
+        ("chat/out", &["cloud/src/lamp.rs"]),
+        ("devices/ask", &["cloud/src/devices.rs"]),
+        (
+            "voice/activity",
+            &["expression/src/engine.rs", "expression/src/replay.rs"],
+        ),
+        ("voice/decision", &["skills/src/lib.rs"]),
+        ("voice/exchange", &["skills/src/lib.rs"]),
+        ("voice/playout", OLD_VOICES_READER),
+        (
+            "voice/privacy",
+            &[
+                "bus/src/privacy_recording.rs",
+                "bus/src/subscribe.rs",
+                "skills/src/lib.rs",
+            ],
+        ),
+        ("voice/progress", OLD_VOICES_READER),
+        ("voice/sound", OLD_VOICES_READER),
+        ("voice/stt", &["bridge/src/talk_lines.rs"]),
+        ("voice/timing", OLD_VOICES_READER),
+    ];
+    const OLD_VOICES_READER: &[&str] = &[
+        "expression/src/engine.rs",
+        "expression/src/replay.rs",
+        "expression/src/runtime.rs",
+    ];
+
+    /// A name is on [`GONE`] only while no part of the lamp says it: the bridge doesn't look for a writer
+    /// ([`left_over`]), so a row too many would shut a living topic. One that no program is to get any more
+    /// ([`never_offered`]) may live on there.
+    #[test]
+    fn no_part_of_the_lamp_says_a_topic_that_is_gone() {
+        let code = named_in_the_code();
+        let looked_at: BTreeMap<_, _> = NAMED_STILL.into_iter().collect();
+        let mut found = Vec::new();
+        for (gone, ..) in GONE.iter().filter(|(gone, ..)| !never_offered(gone)) {
+            let known = looked_at.get(gone).copied().unwrap_or_default();
+            let files = named_by(gone, &code);
+            found.extend(
+                files
+                    .into_iter()
+                    .filter(|file| !known.contains(file))
+                    .map(|file| (gone, file)),
+            );
+        }
+        assert!(
+            found.is_empty(),
+            "a part of the lamp names a topic of GONE. If it says it, the topic isn't gone: put it back on \
+             OFFERED, or no program gets it. If it only reads it, put the file on NAMED_STILL: {found:#?}"
+        );
+        // Whoever says one declares it by its type.
+        for (gone, files) in NAMED_STILL {
+            for name in spelled(gone, &code) {
+                let Some((of, _)) = name.split_once("::") else {
+                    continue;
+                };
+                let declares = format!("{of}::declaration");
+                for in_it in code
+                    .iter()
+                    .filter(|in_it| files.contains(&in_it.file.as_str()))
+                {
+                    let says = in_it.names.contains(&declares);
+                    assert!(!says, "{} says {gone}, a topic of GONE", in_it.file);
+                }
+            }
+        }
+        // What this finds of the living ones: a row moved from OFFERED to GONE is seen here.
+        let unseen: Vec<_> = (OFFERED.iter())
+            .filter(|topic| named_by(topic, &code).is_empty())
+            .collect();
+        assert!(
+            unseen.is_empty(),
+            "named by no part of the lamp: {unseen:?}"
+        );
+    }
+
     fn is_a_service(name: &str) -> bool {
         SERVICES.contains(&name) || ACTIONS.contains(&name)
     }
@@ -636,7 +927,7 @@ mod tests {
             let (part, last) = name.split_once('/').unwrap();
             is_a_service(name) && says(last, part)
         };
-        let gone: Vec<_> = (OFFERED.iter().chain(&SERVICES).chain(&ACTIONS))
+        let gone: Vec<_> = (OFFERED.iter().chain(SERVICES).chain(ACTIONS))
             .filter(|name| !says(name, "") && !in_its_part(name))
             .collect();
         assert!(
@@ -686,7 +977,7 @@ mod tests {
         assert!(SERVICES.is_sorted() && ACTIONS.is_sorted());
         for topic in OFFERED {
             assert!(
-                !NOT_OFFERED.contains(&topic) && !never_offered(topic) && !of_a_service(topic),
+                !NOT_OFFERED.contains(topic) && !never_offered(topic) && !of_a_service(topic),
                 "{topic}"
             );
             assert_eq!(why_not(topic, "pai_msgs/Any", false), None, "{topic}");

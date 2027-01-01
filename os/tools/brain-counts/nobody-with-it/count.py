@@ -2,7 +2,7 @@
 """Nobody is with the lamp, and it says something aloud: three times in twenty minutes into an office at work (the PM, #13038 8139643558, 8139857432). What was the thinking told, and what would have kept it for later?
 
     count.py [--until MS] DAY...           # what the lamp's own record says: asks no model, prints numbers alone, no words
-    LAMP_SENSOR_RELAY_BASE=... LAMP_SENSOR_RELAY_KEY=... TALK=... count.py [--until MS] [--steps 1670,1823,1824] --ask DAY...     # at most 160 calls, one at a time, by the thinking's own model
+    PAI_SENSOR_RELAY_BASE=... PAI_SENSOR_RELAY_KEY=... TALK=... count.py [--until MS] [--steps 1670,1823,1824] --ask DAY...     # at most 160 calls, one at a time, by the thinking's own model
     count.py --test                        # asks nothing, reads nothing
 
 DAY: `day.*.jsonl` of memory's record (packed or not), or a folder of them. They hold what people said: they stay where they are, and nothing of them is printed. `--until`: nothing from that moment on is read.
@@ -135,8 +135,8 @@ def in_form(form, messages):
 
 def ask(messages):
     body = {"model": os.environ["TALK"], "messages": messages, "temperature": 0.3, "reasoning_effort": "none", "max_tokens": 700, "stream": False}
-    call = urllib.request.Request(os.environ["LAMP_SENSOR_RELAY_BASE"], json.dumps(body).encode(),
-                                  {"Content-Type": "application/json", "Authorization": "Bearer " + os.environ["LAMP_SENSOR_RELAY_KEY"]})
+    call = urllib.request.Request(os.environ["PAI_SENSOR_RELAY_BASE"], json.dumps(body).encode(),
+                                  {"Content-Type": "application/json", "Authorization": "Bearer " + os.environ["PAI_SENSOR_RELAY_KEY"]})
     with urllib.request.urlopen(call, timeout=60) as answer:
         return json.load(answer)["choices"][0]["message"]["content"] or ""
 

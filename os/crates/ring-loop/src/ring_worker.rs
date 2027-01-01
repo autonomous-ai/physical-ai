@@ -4,6 +4,7 @@ use crate::{
     ring_light::RingLight,
     ring_sight::RingSight,
     ring_sign::{Over, Sign, Signs},
+    ring_way::Way,
     ring_wire::{
         RingBlankReason, RingControl, RingEvent, RingFeedback, RingFrame, RingPhase, RingRejection,
     },
@@ -72,6 +73,8 @@ pub struct Senses {
     /// held 5 to 15 s ([`pai_msgs::shutdown_hold`]), the ring shows
     /// [`shutdown_warning`] in place of its face (#3697).
     pub button: Option<crate::ring_head::RingHead>,
+    /// The light's way with the body, as the lamp wakes ([`crate::ring_way`]).
+    pub way: Option<Way>,
     /// The reset button held, for the reset's red (#5929): from 2 s it
     /// blinks, from 5 s it stays ([`reset_warning`]), in place of the face.
     pub reset: Option<crate::ring_head::RingHead>,
@@ -235,14 +238,14 @@ pub fn open_caps(bus_root: Option<&std::path::Path>) -> crate::ring_caps::RingCa
         Ok(caps) => caps,
         Err(error) => {
             eprintln!(
-                "pai-voice ring: output caps unavailable; ordinary output stays dark: {error}"
+                "pai-light ring: output caps unavailable; ordinary output stays dark: {error}"
             );
             crate::ring_caps::RingCaps::dark()
         }
     }
 }
 
-/// What the continuous ring runs with, as `pai-voice ring` is started.
+/// What the continuous ring runs with, as `pai-light` is started.
 #[cfg(target_os = "linux")]
 #[derive(Clone, Copy, Debug, Default)]
 pub struct RingOptions<'a> {
@@ -256,6 +259,8 @@ pub struct RingOptions<'a> {
     pub output_caps: bool,
     /// Tells the signs; whoever draws other faces too keeps the same one for them ([`Signs`]).
     pub signs: Option<&'a Signs>,
+    /// The light's way with the body: the one that the sleep's face draws by too.
+    pub way: Option<&'a Way>,
 }
 
 /// Supervisor-only lifetime selection. This removes the finite test ceiling,
@@ -287,6 +292,7 @@ pub fn run_continuous(
         light_keep,
         output_caps,
         signs,
+        way,
     } = options;
     let caps = output_caps.then(|| open_caps(bus_root));
     let light = bus_root.and_then(|root| match RingLight::on_keeping(root, light_keep) {
@@ -295,12 +301,12 @@ pub fn run_continuous(
             if light_requests
                 && let Err(error) = boot_clock().and_then(|clock| light.take_requests(root, &clock))
             {
-                eprintln!("pai-voice ring: lights asked for that lapse are not taken: {error}");
+                eprintln!("pai-light ring: lights asked for that lapse are not taken: {error}");
             }
             Some((light, begins))
         }
         Err(error) => {
-            eprintln!("pai-voice ring: the lamp's light is not on the bus: {error}");
+            eprintln!("pai-light ring: the lamp's light is not on the bus: {error}");
             None
         }
     });
@@ -309,7 +315,7 @@ pub fn run_continuous(
         .and_then(|root| match RingSight::on(root) {
             Ok(sight) => Some(sight),
             Err(error) => {
-                eprintln!("pai-voice ring: the eye cannot see where people are: {error}");
+                eprintln!("pai-light ring: the eye cannot see where people are: {error}");
                 None
             }
         });
@@ -318,7 +324,7 @@ pub fn run_continuous(
             match crate::ring_head::RingHead::on(root) {
                 Ok(head) => Some(head),
                 Err(error) => {
-                    eprintln!("pai-voice ring: the head's hand cannot be read: {error}");
+                    eprintln!("pai-light ring: the head's hand cannot be read: {error}");
                     None
                 }
             }
@@ -327,7 +333,7 @@ pub fn run_continuous(
     let mood = bus_root.and_then(|root| match crate::ring_mood::RingMood::on(root) {
         Ok(mood) => Some(mood),
         Err(error) => {
-            eprintln!("pai-voice ring: the lamp's inner state cannot be read: {error}");
+            eprintln!("pai-light ring: the lamp's inner state cannot be read: {error}");
             None
         }
     });
@@ -353,6 +359,7 @@ pub fn run_continuous(
     let senses = Senses {
         caps,
         signs: signs.cloned(),
+        way: way.cloned(),
         unplug,
         night,
         update,
@@ -594,7 +601,7 @@ fn controls(
                             Some((_, since)) => since,
                             None => {
                                 eprintln!(
-                                    "pai-voice ring: a newer authority came {} ms past its time; dark until a fresh one",
+                                    "pai-light ring: a newer authority came {} ms past its time; dark until a fresh one",
                                     at.saturating_sub(snapshot.expires_at().as_micros()) / 1_000
                                 );
                                 at
@@ -615,7 +622,7 @@ fn controls(
                     && snapshot.revision() > late
                 {
                     eprintln!(
-                        "pai-voice ring: a fresh authority {} ms after one came late; it goes on",
+                        "pai-light ring: a fresh authority {} ms after one came late; it goes on",
                         monotonic_us().saturating_sub(since) / 1_000
                     );
                     lapse.late = None;
@@ -658,6 +665,7 @@ fn service(
         mut update,
         mut button,
         mut reset,
+        way,
     } = senses;
     // The shutdown's warning only with its switch (#3697); the button's
     // sleep cue whatever it is (#9208).
@@ -719,13 +727,13 @@ fn service(
         match (ran_out, lapse.ran_out_us) {
             (true, None) => {
                 eprintln!(
-                    "pai-voice ring: its authority ran out with no renewal; dark until a fresh one"
+                    "pai-light ring: its authority ran out with no renewal; dark until a fresh one"
                 );
                 lapse.ran_out_us = Some(at);
             }
             (false, Some(since)) => {
                 eprintln!(
-                    "pai-voice ring: a fresh authority {} ms after the last ran out; it goes on",
+                    "pai-light ring: a fresh authority {} ms after the last ran out; it goes on",
                     at.saturating_sub(since) / 1_000
                 );
                 lapse.ran_out_us = None;
@@ -761,7 +769,7 @@ fn service(
         if let Some(caps) = caps.as_mut() {
             if cap.toward(caps.tick(at), at) {
                 say(format!(
-                    "pai-voice ring: cap {} -> {}, eased over {} ms",
+                    "pai-light ring: cap {} -> {}, eased over {} ms",
                     cap.from,
                     cap.to,
                     CAP_EASE_US / 1_000
@@ -869,7 +877,9 @@ fn service(
                                 return draw(&mut face, &frame, at, ceiling.get());
                             }
                             face.hears();
-                            own_light(&mut face, at, ceiling.get(), update_share, night.as_mut())
+                            let share = with_the_body(&face, way.as_ref(), light.as_ref(), at);
+                            let share = share.unwrap_or(update_share);
+                            own_light(&mut face, at, ceiling.get(), share, night.as_mut())
                         });
                         let own = on_its_light && warning.is_none() && presentation.is_none();
                         let rests = own && face.rests_on_its_light(at);
@@ -1025,7 +1035,9 @@ fn service(
                     unplug.drew(at, presentation)?;
                 }
             } else {
-                let pixels = own_light(&mut face, at, ceiling.get(), update_share, night.as_mut());
+                let share = with_the_body(&face, way.as_ref(), light.as_ref(), at);
+                let share = share.unwrap_or(update_share);
+                let pixels = own_light(&mut face, at, ceiling.get(), share, night.as_mut());
                 let own_light = face.rests_on_its_light(at);
                 let over = Over {
                     light: light.as_ref(),
@@ -1192,11 +1204,11 @@ fn button_cue_line(said: &mut u8, held: Option<u64>) -> Option<String> {
     *said = mark;
     Some(match mark {
         1 => format!(
-            "pai-voice ring: the button's sleep cue: blue, held {} ms",
+            "pai-light ring: the button's sleep cue: blue, held {} ms",
             held / 1_000
         ),
         _ => format!(
-            "pai-voice ring: the button's sleep cue ends, held {} ms: the hold no longer sleeps",
+            "pai-light ring: the button's sleep cue ends, held {} ms: the hold no longer sleeps",
             held / 1_000
         ),
     })
@@ -1260,7 +1272,7 @@ fn say(text: String) {
 fn peak_line(peak: u8, ceiling: Option<u8>, cap: u16, fades: u32) -> String {
     let ceiling = ceiling.map_or("none".to_owned(), |ceiling| ceiling.to_string());
     format!(
-        "pai-voice ring: lit up to {peak} in the last {} s, ceiling {ceiling}, cap {cap}, {fades} fades begun",
+        "pai-light ring: lit up to {peak} in the last {} s, ceiling {ceiling}, cap {cap}, {fades} fades begun",
         RING_SAID_WINDOW_US / 1_000_000
     )
 }
@@ -1268,10 +1280,10 @@ fn peak_line(peak: u8, ceiling: Option<u8>, cap: u16, fades: u32) -> String {
 fn blank_line(reason: BlankReason, faded: Option<(u32, u64)>) -> String {
     match faded {
         Some((steps, us)) => format!(
-            "pai-voice ring: black, {reason:?}, after a fade of {steps} steps over {} ms",
+            "pai-light ring: black, {reason:?}, after a fade of {steps} steps over {} ms",
             us / 1_000
         ),
-        None => format!("pai-voice ring: black, {reason:?}, at once"),
+        None => format!("pai-light ring: black, {reason:?}, at once"),
     }
 }
 
@@ -1308,7 +1320,7 @@ impl LateSaid {
         self.said = late_writes;
         self.at_us = Some(now_us);
         let mut line = format!(
-            "pai-voice ring: SPI write {} us, over {} us, late for {} ms",
+            "pai-light ring: SPI write {} us, over {} us, late for {} ms",
             last.elapsed_us,
             pai_ring::WRITE_BUDGET_US,
             last.run_us / 1_000
@@ -1352,18 +1364,32 @@ fn on_its_light(frame: &RingFrame, light: Option<&RingLight>) -> bool {
     frame.own_light || speaks && light.is_some_and(RingLight::performs)
 }
 
+/// How much of the person's light the body's way leaves, as the lamp wakes. None once it is over, and over any other
+/// light: an update's look waits for the end of the way, so that the two together go no lower than one level.
+fn with_the_body(
+    face: &Face,
+    way: Option<&Way>,
+    light: Option<&RingLight>,
+    at_us: u64,
+) -> Option<f32> {
+    let theirs = !light.is_some_and(|light| light.held().is_some() || light.pixels().is_some());
+    way.filter(|_| theirs && face.lit().on)
+        .map(|way| way.share(face.lit(), at_us))
+        .filter(|share| *share < 1.0)
+}
+
 /// The lamp's own light at `at_us`, at rest or in a turn that shows no face:
-/// under an update's look, and asleep at night with the asleep face easing
+/// `share` of it under an update's look or on the body's way, and asleep at night with the asleep face easing
 /// in; the person's light, on, wins, as at a hand's sleep (#3748).
 fn own_light(
     face: &mut Face,
     at_us: u64,
     ceiling: u8,
-    update_share: f32,
+    share: f32,
     night: Option<&mut crate::ring_night::RingNight>,
 ) -> [pai_ring::Rgb; PIXEL_COUNT] {
     let pixels = face.render(Mood::Resting, 0, at_us, ceiling);
-    let pixels = crate::ring_update::scaled(&pixels, update_share, ceiling);
+    let pixels = crate::ring_update::scaled(&pixels, share, ceiling);
     let lit = face.lit().on;
     match night.map_or(0.0, |night| night.tick(at_us, !lit)) {
         share if share > 0.0 => crate::ring_night::over(&pixels, share, at_us),
@@ -1647,6 +1673,7 @@ mod drawn_tests {
                 drawn: None,
                 id: None,
                 cause: None,
+                gone: None,
             };
             let show = pai_msgs::LightShow {
                 person: None,
@@ -1655,6 +1682,7 @@ mod drawn_tests {
                 taken_at_us: Some(monotonic_us()),
                 chosen: None,
                 more_at_ms: None,
+                under: None,
             };
             let bus = Bus::new(&root).unwrap();
             let declared = pai_msgs::LightShow::declaration();
@@ -1777,6 +1805,7 @@ mod drawn_tests {
                     drawn: None,
                     id: None,
                     cause: None,
+                    gone: None,
                 },
             )
             .unwrap();
@@ -1833,7 +1862,7 @@ mod late_said_tests {
         assert_eq!(said.line(0, None, 1), None);
         assert_eq!(
             said.line(1, late(13_180, 340_000), 1_000).as_deref(),
-            Some("pai-voice ring: SPI write 13180 us, over 10000 us, late for 340 ms")
+            Some("pai-light ring: SPI write 13180 us, over 10000 us, late for 340 ms")
         );
         // The same count again, and two more within the minute: nothing.
         assert_eq!(said.line(1, late(13_180, 340_000), 2_000), None);
@@ -1842,7 +1871,7 @@ mod late_said_tests {
         assert_eq!(
             said.line(4, late(11_500, 11_500), 60_001_000).as_deref(),
             Some(
-                "pai-voice ring: SPI write 11500 us, over 10000 us, late for 11 ms (2 more since the last line)"
+                "pai-light ring: SPI write 11500 us, over 10000 us, late for 11 ms (2 more since the last line)"
             )
         );
     }
@@ -1860,11 +1889,11 @@ mod ring_said_tests {
                 BlankReason::AuthorityLost(Denial::StaleOwner),
                 Some((8, 200_400))
             ),
-            "pai-voice ring: black, AuthorityLost(StaleOwner), after a fade of 8 steps over 200 ms"
+            "pai-light ring: black, AuthorityLost(StaleOwner), after a fade of 8 steps over 200 ms"
         );
         assert_eq!(
             blank_line(BlankReason::AuthorityLost(Denial::PrivacyClosed), None),
-            "pai-voice ring: black, AuthorityLost(PrivacyClosed), at once"
+            "pai-light ring: black, AuthorityLost(PrivacyClosed), at once"
         );
     }
 
@@ -1872,11 +1901,11 @@ mod ring_said_tests {
     fn the_brightest_channel_written_is_said_with_its_ceiling_and_cap() {
         assert_eq!(
             peak_line(60, Some(60), 120, 2),
-            "pai-voice ring: lit up to 60 in the last 10 s, ceiling 60, cap 120, 2 fades begun"
+            "pai-light ring: lit up to 60 in the last 10 s, ceiling 60, cap 120, 2 fades begun"
         );
         assert_eq!(
             peak_line(24, None, 24, 0),
-            "pai-voice ring: lit up to 24 in the last 10 s, ceiling none, cap 24, 0 fades begun"
+            "pai-light ring: lit up to 24 in the last 10 s, ceiling none, cap 24, 0 fades begun"
         );
     }
 

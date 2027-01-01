@@ -1,5 +1,7 @@
 # Offline microphone processing experiments
 
+> **Version note.** The capture and reporting commands for `pai-voice` here refer to the old test harness. See [Software V3 sound input and playback](programs/pai-sound.md).
+
 The `pai-audio replay-aec` command compares the existing Sonora AEC3 processor
 with noise suppression disabled and enabled, using exactly the same recorded
 microphone samples, accepted speaker reference, and recorded AEC delay. It opens

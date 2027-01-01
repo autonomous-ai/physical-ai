@@ -283,7 +283,8 @@ fn cwds(dir: &Path) -> Vec<String> {
 }
 
 /// #9646, #9647 (P3-1): each turn works in a fresh folder of its own in the
-/// work root, gone once its process ended, answered or stopped; a make's
+/// work root, gone once its process ended, answered or stopped, when the
+/// turn wrote nothing in it (one with files stays, #13400); a make's
 /// turn works in its own folder, which stays (pai-tasks removes it).
 #[test]
 fn each_turn_works_in_a_fresh_folder_gone_after_it() {
@@ -333,6 +334,145 @@ fn each_turn_works_in_a_fresh_folder_gone_after_it() {
         );
         assert!(own.is_dir());
     }
+}
+
+/// #13400: a turn's files outlive its process, answered, failed or
+/// stopped: its folder in the work root is kept with them, so a file job's
+/// output is still there to reach once the job is done.
+#[test]
+fn a_turns_files_are_kept_after_its_process_ends() {
+    // Answered: its end is told before its process exits, so the file is
+    // looked at once the process is gone (reaped), which may be just
+    // before the folder's drop runs: no regression guard alone. The failed
+    // and stopped ends below are told only after the drop, so they are.
+    let (dir, cfg) = fake(
+        CODEX,
+        "date > time-log.txt\necho $$ > \"$(dirname \"$0\")/pid\"",
+    );
+    let mut s = quiet(crate::codex::session(cfg));
+    let run = s.send(&turn("t1")).unwrap();
+    assert!(matches!(
+        s.wait(&run, Duration::from_secs(5)).unwrap(),
+        Outcome::Answered { .. }
+    ));
+    let pid_file = dir.path().join("pid");
+    until("its pid", || {
+        std::fs::read_to_string(&pid_file).is_ok_and(|p| p.ends_with('\n'))
+    });
+    let pid = std::fs::read_to_string(&pid_file).unwrap();
+    until("its process gone", || !alive(&pid));
+    let log = dir.path().join(&run.0).join("time-log.txt");
+    assert!(log.is_file(), "the answered turn's file is gone");
+    // Failed (gone with no end) and stopped: each end is told only after
+    // the process is gone, so the file is looked at once it is told.
+    let (dir, cfg) = fake("{\"type\":\"turn.started\"}\n", "date > time-log.txt");
+    let mut s = quiet(crate::codex::session(cfg));
+    let run = s.send(&turn("t2")).unwrap();
+    assert!(matches!(
+        s.wait(&run, Duration::from_secs(5)).unwrap(),
+        Outcome::Failed { .. }
+    ));
+    let log = dir.path().join(&run.0).join("time-log.txt");
+    assert!(log.is_file(), "the failed turn's file is gone");
+    let (dir, cfg) = fake(
+        "{\"type\":\"turn.started\"}\n",
+        "date > time-log.txt\nsleep 30",
+    );
+    let mut s = quiet(crate::codex::session(cfg));
+    let run = s.send(&turn("t3")).unwrap();
+    let log = dir.path().join(&run.0).join("time-log.txt");
+    until("its file written", || log.is_file());
+    s.abort(&run).unwrap();
+    assert!(matches!(
+        s.wait(&run, Duration::ZERO).unwrap(),
+        Outcome::Aborted {
+            confirmed: true,
+            ..
+        }
+    ));
+    assert!(log.is_file(), "the stopped turn's file is gone");
+}
+
+/// #13400: the owner's "forget everything" ([`super::forget`], pai-tasks'
+/// `forget_sessions`) removes every turn's folder in the work root with its
+/// files, a kept one (a folder it made read-only in it too) and one still
+/// in use, and keeps the root; a link in it is removed, not followed.
+/// Asked again, or of a root not there or a link, it has nothing to forget.
+#[test]
+fn the_owners_forget_everything_removes_every_turns_kept_files() {
+    let (dir, mut cfg) = fake(CODEX, "date > time-log.txt");
+    let root = dir.path().join("work");
+    std::fs::create_dir(&root).unwrap();
+    cfg.work_dir = root.clone();
+    let mut s = quiet(crate::codex::session(cfg));
+    let run = s.send(&turn("t1")).unwrap();
+    assert!(matches!(
+        s.wait(&run, Duration::from_secs(5)).unwrap(),
+        Outcome::Answered { .. }
+    ));
+    let kept = root.join(&run.0);
+    until("its file kept", || kept.join("time-log.txt").is_file());
+    // A folder the turn made read-only, with a file in it.
+    use std::os::unix::fs::PermissionsExt;
+    let locked = kept.join("locked");
+    std::fs::create_dir(&locked).unwrap();
+    std::fs::write(locked.join("notes.txt"), "the person's").unwrap();
+    // A link in it to a read-only folder outside: the opening up never
+    // follows it.
+    let fenced = dir.path().join("fenced");
+    std::fs::create_dir(&fenced).unwrap();
+    std::os::unix::fs::symlink(&fenced, locked.join("out")).unwrap();
+    std::fs::set_permissions(&fenced, std::fs::Permissions::from_mode(0o500)).unwrap();
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o500)).unwrap();
+    assert!(
+        std::fs::write(locked.join("probe"), "").is_err(),
+        "run as root: a read-only folder blocks nothing here"
+    );
+    let outside = dir.path().join("outside");
+    std::fs::create_dir(&outside).unwrap();
+    std::fs::write(outside.join("keep.txt"), "not a turn's").unwrap();
+    std::os::unix::fs::symlink(&outside, root.join("link")).unwrap();
+    assert!(
+        super::forget(&root).unwrap(),
+        "there was something to forget"
+    );
+    assert!(!kept.exists(), "the kept turn's files are still there");
+    assert!(std::fs::symlink_metadata(root.join("link")).is_err());
+    assert!(outside.join("keep.txt").is_file(), "the link was followed");
+    let mode = std::fs::metadata(&fenced).unwrap().permissions().mode();
+    assert_eq!(
+        mode & 0o777,
+        0o500,
+        "the link in the turn's folder was followed"
+    );
+    std::fs::set_permissions(&fenced, std::fs::Permissions::from_mode(0o700)).unwrap();
+    assert!(root.is_dir(), "the work root is kept");
+    assert!(!super::forget(&root).unwrap());
+    assert!(!super::forget(&dir.path().join("not-here")).unwrap());
+    // A work root that is a link is no work root: nothing behind it goes.
+    let linked = dir.path().join("linked-work");
+    std::os::unix::fs::symlink(&outside, &linked).unwrap();
+    assert!(!super::forget(&linked).unwrap());
+    assert!(
+        outside.join("keep.txt").is_file(),
+        "the root's link was followed"
+    );
+    // A turn still running loses its folder too.
+    let (dir, mut cfg) = fake(
+        "{\"type\":\"turn.started\"}\n",
+        "date > time-log.txt\nsleep 30",
+    );
+    let root = dir.path().join("work");
+    std::fs::create_dir(&root).unwrap();
+    cfg.work_dir = root.clone();
+    let mut s = quiet(crate::codex::session(cfg));
+    let run = s.send(&turn("t2")).unwrap();
+    let folder = root.join(&run.0);
+    until("its file written", || folder.join("time-log.txt").is_file());
+    assert!(super::forget(&root).unwrap());
+    assert!(!folder.exists(), "the running turn's files are still there");
+    s.abort(&run).unwrap();
+    assert!(!folder.exists());
 }
 
 /// #9646, #9647 (P2-2 on #9947): a session whose gate says no (pai-tasks':

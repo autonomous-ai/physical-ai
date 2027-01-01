@@ -19,6 +19,9 @@ on:
       - 'skills/*/skill.toml'
       - 'sdk/python/src/pai/catalog.json'
       - 'sdk/js/src/catalog.json'
+      - 'sdk/js/src/api.d.ts'
+      - 'sdk/reference/released.json'
+      - 'sdk/bridge/src/**'
       - '.github/workflows/lampos-no-orphans.yml'
   push:
     branches: ['first/brain-v3']
@@ -29,6 +32,9 @@ on:
       - 'skills/*/skill.toml'
       - 'sdk/python/src/pai/catalog.json'
       - 'sdk/js/src/catalog.json'
+      - 'sdk/js/src/api.d.ts'
+      - 'sdk/reference/released.json'
+      - 'sdk/bridge/src/**'
       - '.github/workflows/lampos-no-orphans.yml'
 
 permissions:
@@ -55,7 +61,11 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: the check's own tests
-        run: python3 -B -I os/tools/no-orphans/orphans-test.py
+        run: |
+          python3 -B -I os/tools/no-orphans/orphans-test.py
+          python3 -B -I os/tools/no-orphans/writers-test.py
+      - name: every offered topic and released field has a writer
+        run: python3 -B os/tools/no-orphans/writers.py
       - name: the report
         run: |
           python3 -B os/tools/no-orphans/orphans.py --json "$RUNNER_TEMP/head.json" --markdown "$RUNNER_TEMP/report.md"

@@ -1,5 +1,7 @@
 # Provider recovery integration
 
+> **Version note.** This describes the earlier voice provider and its test commands. See [the Software V3 reply path](programs/pai-mind.md).
+
 This combines shared checkpoint `000d5a77f` with Agent 1's committed
 `d6b813695f2bda2f5ea02a43671540251ea79a36`, preserving the newer playback
 occurrence and ring evidence fixes. No physical device or cloud service is

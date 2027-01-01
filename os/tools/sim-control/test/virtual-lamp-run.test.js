@@ -15,7 +15,7 @@ const posix = { skip: process.platform === 'win32' };
 function launcherEnv(root) {
   const bin = join(root, 'bin');
   mkdirSync(bin);
-  for (const part of ['pai-sim', 'pai-body', 'pai-control', 'pai-skills']) { writeFileSync(join(bin, part), '#!/bin/sh\n'); chmodSync(join(bin, part), 0o755); }
+  for (const part of ['pai-sim', 'pai-body', 'pai-control', 'pai-skills', 'pai-gate']) { writeFileSync(join(bin, part), '#!/bin/sh\n'); chmodSync(join(bin, part), 0o755); }
   const uname = join(bin, 'uname');
   writeFileSync(uname, '#!/bin/sh\necho Linux\n');
   chmodSync(uname, 0o755);

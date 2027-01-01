@@ -33,7 +33,6 @@ fn only_root_and_its_parts_as_the_lamp_user_are_let_in() {
         Ok(Who::Root)
     );
     for (unit, part) in [
-        ("pai-voice.service", Unit::Voice),
         ("pai-control.service", Unit::Control),
         ("pai-bridge.service", Unit::Bridge),
         ("pai-act.service", Unit::Act),
@@ -65,6 +64,7 @@ fn only_root_and_its_parts_as_the_lamp_user_are_let_in() {
 fn a_unit_name_that_only_looks_like_a_part_is_refused() {
     let mut judge = Judge::with(Some(LAMPOS), None, false);
     for name in [
+        "pai-voice.service",
         "pai-voice-evil.service",
         "pai-bridge-evil.service",
         "pai-bridge@x.service",
@@ -102,13 +102,10 @@ fn the_action_layer_says_a_mood_and_sends_no_move_here() {
 }
 
 #[test]
-fn the_voice_may_not_send_a_whole_move() {
+fn act_may_not_send_a_whole_move() {
     let mut judge = Judge::with(Some(LAMPOS), None, false);
     assert_eq!(
-        judge.allow(
-            caller(LAMPOS, Some("pai-voice.service")).as_ref(),
-            Kind::Move
-        ),
+        judge.allow(caller(LAMPOS, Some("pai-act.service")).as_ref(), Kind::Move),
         Err(Refusal::Kind)
     );
     assert_eq!(
@@ -127,10 +124,10 @@ fn the_voice_may_not_send_a_whole_move() {
 #[test]
 fn a_claim_above_the_senders_ceiling_is_lowered() {
     let mut judge = Judge::with(Some(LAMPOS), None, false);
-    // The voice's claim of `person` and `replace` comes back as the
+    // The action layer's claim of `person` and `replace` comes back as the
     // conversation's, with no `replace`.
     assert_eq!(
-        judge.clamp(Who::Part(Unit::Voice), Priority::Person, true),
+        judge.clamp(Who::Part(Unit::Act), Priority::Person, true),
         (Priority::Conversation, false, true)
     );
     let control = Who::Part(Unit::Control);
@@ -149,11 +146,11 @@ fn a_claim_above_the_senders_ceiling_is_lowered() {
         (Priority::Conversation, true, true)
     );
     assert_eq!(
-        judge.clamp(Who::Part(Unit::Voice), Priority::Conversation, false),
+        judge.clamp(Who::Part(Unit::Act), Priority::Conversation, false),
         (Priority::Conversation, false, false)
     );
     assert_eq!(
-        judge.clamp(Who::Part(Unit::Voice), Priority::Person, false),
+        judge.clamp(Who::Part(Unit::Act), Priority::Person, false),
         (Priority::Conversation, false, true)
     );
 }
@@ -290,11 +287,8 @@ fn a_lamp_whose_parts_run_as_the_bodys_own_user_is_judged_by_unit() {
         Ok(Who::Part(Unit::Control))
     );
     assert_eq!(
-        judge.allow(
-            caller(LOGIN, Some("pai-voice.service")).as_ref(),
-            Kind::Plain
-        ),
-        Ok(Who::Part(Unit::Voice))
+        judge.allow(caller(LOGIN, Some("pai-act.service")).as_ref(), Kind::Plain),
+        Ok(Who::Part(Unit::Act))
     );
     // A login shell or any other service of that user is still nobody.
     assert_eq!(

@@ -16,8 +16,6 @@ use std::time::{Duration, Instant};
 
 /// The name the mind publishes and asks under.
 pub const SOURCE: &str = "mind";
-/// The voice, the one caller of `mind/hear` on a lamp.
-pub const VOICE: Writer = Writer::new("pai-voice.service", "root");
 /// The app's way to the lamp, whose welcome page has lines to be worded.
 pub const CLOUD: Writer = Writer::new("pai-cloud.service", "pai");
 /// Memory, the one server whose recall is taken.
@@ -230,10 +228,10 @@ fn keep_may_say(may_say: pai_bus::Subscriber, calls: Arc<crate::held::Calls>) {
     });
 }
 
-/// The person's yeses as `pai-voice` last said them, and when that came.
+/// The person's yeses as `pai-setup-settings` last said them, and when that came.
 type Consents = Mutex<Option<(Instant, pai_msgs::ConsentState)>>;
 
-/// `consent/state`, from its one writer (`pai-voice.service`), checked by the kernel on a lamp.
+/// `consent/state`, from its one writer (`pai-setup-settings.service`), checked by the kernel on a lamp.
 #[cfg(all(target_os = "linux", not(test)))]
 fn subscribe_consents(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
     use pai_msgs::ConsentState;
@@ -241,7 +239,7 @@ fn subscribe_consents(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
     bus.subscribe_from(topic, "mind", kind, ConsentState::WRITERS)
 }
 
-/// Off Linux no kernel names a writer, and a test on Linux is no `pai-voice.service`: typed only.
+/// Off Linux no kernel names a writer, and Linux test senders have no service identity: typed only.
 #[cfg(not(all(target_os = "linux", not(test))))]
 fn subscribe_consents(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
     use pai_msgs::ConsentState;
@@ -463,6 +461,10 @@ impl SaidLately {
                             wordless.retain(|(_, known)| known.line != line.line);
                             heard_kept.push_back((at_us, line));
                         } else if line.again == Some(ReadAgain::None) {
+                            // What nobody could read has been read now, and there was no word in it.
+                            for (_, known) in wordless.iter_mut() {
+                                known.words_unknown &= known.line != line.line;
+                            }
                             // The first words stay for who judges whether it is a line all the same
                             // (`aloud::read_better`): to everybody else nobody said them.
                             let first = heard_kept.iter_mut().map(|(_, known)| known);
@@ -697,7 +699,7 @@ fn subscribe_care(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
     bus.subscribe_from(topic, "mind", kind, VoiceCare::WRITERS)
 }
 
-/// Off Linux no kernel names a writer, and a test on Linux is no `pai-voice.service`: typed only.
+/// Off Linux no kernel names a writer, and Linux test senders have no service identity: typed only.
 #[cfg(not(all(target_os = "linux", not(test))))]
 fn subscribe_care(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
     use pai_msgs::VoiceCare;
@@ -1153,7 +1155,7 @@ fn recalled_line(entry: &Value, why: Recalling) -> Option<String> {
     let side = |name: &str| entry[name].as_str().filter(|text| !text.is_empty());
     let back = why == Recalling::ThinkingBack;
     let line = match (side("heard"), side("said")) {
-        (Some(heard), _) => format!("{} said: {heard}{closest}", whose(entry)),
+        (Some(heard), _) => format!("{} said{}: {heard}{closest}", whose(entry), number(entry)),
         (None, Some(said)) if back => return Some(format!("you said: {said}{closest}")),
         _ => return None,
     };
@@ -1172,13 +1174,15 @@ fn recalled_line(entry: &Value, why: Recalling) -> Option<String> {
     Some(line + &answered + &found.unwrap_or_default())
 }
 
-/// A kept entry's number, which a correction names it by.
+/// A kept entry's number, or a said one's, which a correction names it by.
 fn number(entry: &Value) -> String {
     let id = entry["id"].as_u64();
     id.map_or_else(String::new, |id| format!(" (number {id})"))
 }
 
-/// Memory's answer to a recall: its lines, and the kept ones among them by number.
+/// Memory's answer to a recall: its lines, and the kept and said ones among them by number. A told
+/// line is most often only said: with no number a correction kept the right fact beside it, and
+/// the told line stayed (M4, 29-30 Dec).
 pub fn found(reply: &Value, now: Option<(&LocalTime, u64)>, why: Recalling) -> Found {
     let entries = || reply["entries"].as_array().into_iter().flatten();
     let said = entries()
@@ -1190,8 +1194,14 @@ pub fn found(reply: &Value, now: Option<(&LocalTime, u64)>, why: Recalling) -> F
         not_told: those_days.saturating_sub(said),
         lines: recalled_lines(reply, now, why),
         kept: entries()
-            .filter(|entry| entry["kind"] == "kept")
-            .filter_map(|entry| Some((entry["id"].as_u64()?, entry["text"].as_str()?.to_owned())))
+            .filter_map(|entry| {
+                let words = match entry["kind"].as_str()? {
+                    "kept" => entry["text"].as_str()?,
+                    "exchange" => entry["heard"].as_str().filter(|heard| !heard.is_empty())?,
+                    _ => return None,
+                };
+                Some((entry["id"].as_u64()?, words.to_owned()))
+            })
             .collect(),
     }
 }
@@ -1378,6 +1388,9 @@ impl Senses for BusSenses {
     }
     fn answering_now(&self) -> Option<String> {
         self.voice_now()?.answers
+    }
+    fn answers_nobody(&self) -> bool {
+        self.voice_now().is_some_and(|now| now.answers.is_none())
     }
     fn silent(&self) -> Option<(String, Option<u32>)> {
         let mut now = self.voice_now().into_iter();

@@ -100,6 +100,46 @@ fn it_begins_with_enough_in_hand_or_with_all_there_is() {
     assert!(block.header.last && block.samples.len() == 20);
 }
 
+/// A later sentence begins once all of it is here, or [`NEXT_LEAD`] of it: never on its first burst, to break off
+/// inside a word while the rest comes (#13224).
+#[test]
+fn a_later_sentence_begins_whole_or_well_in_hand() {
+    let mut way = Way::new("say-1");
+    way.sound(&sound(LEAD));
+    way.pause();
+    let mut speaker = Sound::default();
+    let mut step = |way: &mut Way| {
+        while let Some(block) = way.due() {
+            speaker.comes(&block);
+            way.taken(block);
+        }
+        speaker.plays().iter().for_each(|told| way.played(told));
+    };
+    for _ in 0..50 {
+        step(&mut way);
+    }
+    assert_eq!(way.sent, LEAD as u64);
+    // Its first burst waits.
+    way.sound(&sound(NEXT_LEAD - 1));
+    step(&mut way);
+    assert_eq!(way.sent, LEAD as u64);
+    // All of it came: it begins.
+    way.pause();
+    step(&mut way);
+    assert!(way.sent > LEAD as u64);
+    // And a long one begins with enough of it in hand.
+    for _ in 0..200 {
+        step(&mut way);
+    }
+    let before = way.sent;
+    way.sound(&sound(NEXT_LEAD - 1));
+    step(&mut way);
+    assert_eq!(way.sent, before);
+    way.sound(&[1]);
+    step(&mut way);
+    assert!(way.sent > before);
+}
+
 /// A piece that comes late leaves a pause, and what follows it is whole.
 #[test]
 fn a_late_piece_leaves_a_pause_and_loses_nothing() {
@@ -188,4 +228,25 @@ fn what_is_told_of_another_ask_changes_nothing() {
     way.taken(way.due().unwrap());
     way.played(&Sound::told("say-0", 0, 480, Some(PlayedEnd::Whole)));
     assert_eq!((way.heard(), way.ended()), (0, None));
+}
+
+/// The end says no place of its own where its last stretch was told before it (`pai-sound`'s `tell_over`). That may be lost, and all of
+/// it was heard all the same. A drop or a failure says only what is known.
+#[test]
+fn a_whole_end_is_all_of_it_whatever_was_lost_before() {
+    for (end, heard) in [
+        (PlayedEnd::Whole, 1_440),
+        (PlayedEnd::Dropped, 960),
+        (PlayedEnd::Failed, 960),
+    ] {
+        let mut way = Way::new("say-1");
+        way.sound(&sound(3 * BLOCK));
+        way.whole();
+        while let Some(block) = way.due() {
+            way.taken(block);
+        }
+        way.played(&Sound::told("say-1", 0, 960, None));
+        way.played(&Sound::told("say-1", 0, 0, Some(end)));
+        assert_eq!((way.ended(), way.heard()), (Some(end), heard));
+    }
 }

@@ -21,10 +21,19 @@ pai-msgs = { path = "../msgs" }
 pai-ring-loop = { path = "../ring-loop" }
 # The speaker's volume, on a thread of its own.
 pai-volume = { path = "../volume" }
+serde_json.workspace = true
 signal-hook = "0.4"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 thread-priority = "=3.1.1"
+# The line that switches the amplifier (`src/amp.rs`), as pai-controls reads its own.
+gpiocdev = "=0.8.0"
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+# The test of `sound/pair` names its caller in the kernel's place; the program's own build never has it.
+pai-bus = { path = "../bus", features = ["test-seam"] }
+# A program run with a log that takes no more (`log_relay::ends_with_a_full_log`).
+pai-ipc = { path = "../ipc", features = ["test-seam"] }

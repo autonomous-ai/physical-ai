@@ -459,7 +459,6 @@ fn is_a_sense(input: Input) -> Result<(), &'static str> {
         Input::HearingHeard => Err("that sound comes in at all: what is heard has its own topics"),
         Input::VoiceState
         | Input::Line
-        | Input::Playout
         | Input::Played
         | Input::Answers
         | Input::Mind
@@ -664,8 +663,8 @@ fn senses(at_us: u64, second: u64) -> Vec<Sense> {
             RoomPresence { someone: false, someone_now: Some(false), nobody_s: 90, seen_empty: true, by: None },
         ], checked!(RoomPresence)).together(&["someone", "someone_now", "nobody_s", "seen_empty", "by"]),
         sense(Input::NameHeard, [
-            NameHeard { hearing: 4, score: 0.9, ago_ms: 100, rising: true },
-            NameHeard { hearing: 5, score: 0.6, ago_ms: 300, rising: false },
+            NameHeard { hearing: 4, score: 0.9, ago_ms: 100, rising: true, greeted: None },
+            NameHeard { hearing: 5, score: 0.6, ago_ms: 300, rising: false, greeted: None },
         ], checked!(NameHeard)).once(),
         sense(Input::Press, [
             pressed(at_us, 1, ControlSource::Button, Gesture::Tap, ControlIntent::Stop, 100_000),
@@ -684,18 +683,18 @@ fn senses(at_us: u64, second: u64) -> Vec<Sense> {
             held(at_us, 1, TouchSource::Head),
         ], checked!(TouchState)).together(&["sources"]),
         sense(Input::HearingTurn, [
-            HearingTurn { line: "l-1".into(), state: TurnState::Speaking, since_us: ago(2_000), request: Some(1), words: None, began_after: false, },
-            HearingTurn { line: "l-2".into(), state: TurnState::Pausing, since_us: ago(9_000), request: Some(2), words: None, began_after: false, },
+            HearingTurn { line: "l-1".into(), state: TurnState::Speaking, since_us: ago(2_000), request: Some(1), words: None, began_after: false, faint: false, },
+            HearingTurn { line: "l-2".into(), state: TurnState::Pausing, since_us: ago(9_000), request: Some(2), words: None, began_after: false, faint: false, },
         ], checked!(HearingTurn)),
         sense(Input::HearingTurn, [
-            HearingTurn { line: "l-1".into(), state: TurnState::Ended, since_us: ago(2_000), request: None, words: Some(true), began_after: false, },
-            HearingTurn { line: "l-1".into(), state: TurnState::Ended, since_us: ago(2_000), request: None, words: Some(false), began_after: false, },
+            HearingTurn { line: "l-1".into(), state: TurnState::Ended, since_us: ago(2_000), request: None, words: Some(true), began_after: false, faint: false, },
+            HearingTurn { line: "l-1".into(), state: TurnState::Ended, since_us: ago(2_000), request: None, words: Some(false), began_after: false, faint: false, },
         ], checked!(HearingTurn)),
         // Heard whole.
         sense(Input::HearingLine, [
-            HearingLine { face: Some("7".into()), faced: true, opened: Some(OpenedBy::Person), sound: Some(HeardSound { for_ms: 900, over_room_db: Some(12), heard_by: Some(HeardBy::Nova), early: true, voice: Some(1), finished: None }),
+            HearingLine { face: Some("7".into()), faced: true, opened: Some(OpenedBy::Person), sound: Some(HeardSound { for_ms: 900, over_room_db: Some(12), heard_by: Some(HeardBy::Nova), early: true, voice: Some(1), finished: None, named: false, sure: None }),
                 person_sure: Some(90), who: Some(0), ..line(at_us, "l-1", Some("is my tea ready")) },
-            HearingLine { face: Some("8".into()), faced: false, opened: Some(OpenedBy::Touch), sound: Some(HeardSound { for_ms: 2_900, over_room_db: Some(3), heard_by: Some(HeardBy::Parakeet), early: false, voice: Some(2), finished: None }),
+            HearingLine { face: Some("8".into()), faced: false, opened: Some(OpenedBy::Touch), sound: Some(HeardSound { for_ms: 2_900, over_room_db: Some(3), heard_by: Some(HeardBy::Parakeet), early: false, voice: Some(2), finished: None, named: false, sure: None }),
                 person_sure: Some(20), who: Some(1), start_us: ago(5_000), called: Called { open: false, why: None }, ..line(at_us, "l-2", Some("what a day")) },
         ], checked!(HearingLine)).together(&["called"]).once(),
         // Words of need, and a second reading.
@@ -728,8 +727,13 @@ fn senses(at_us: u64, second: u64) -> Vec<Sense> {
         ], checked!(HearingLine)).once(),
         // How it sounded as they stopped.
         sense(Input::HearingLine, [
-            HearingLine { r#final: false, until_us: Some(ago(300)), sound: Some(HeardSound { for_ms: 900, over_room_db: None, heard_by: None, early: false, voice: None, finished: Some(12) }), ..line(at_us, "l-1", Some("is my tea")) },
-            HearingLine { r#final: false, until_us: Some(ago(300)), sound: Some(HeardSound { for_ms: 900, over_room_db: None, heard_by: None, early: false, voice: None, finished: Some(96) }), ..line(at_us, "l-1", Some("is my tea")) },
+            HearingLine { r#final: false, until_us: Some(ago(300)), sound: Some(HeardSound { for_ms: 900, over_room_db: None, heard_by: None, early: false, voice: None, finished: Some(12), named: false, sure: None }), ..line(at_us, "l-1", Some("is my tea")) },
+            HearingLine { r#final: false, until_us: Some(ago(300)), sound: Some(HeardSound { for_ms: 900, over_room_db: None, heard_by: None, early: false, voice: None, finished: Some(96), named: false, sure: None }), ..line(at_us, "l-1", Some("is my tea")) },
+        ], checked!(HearingLine)).once(),
+        // The name read by itself.
+        sense(Input::HearingLine, [
+            HearingLine { sound: Some(HeardSound { for_ms: 900, over_room_db: None, heard_by: None, early: false, voice: None, finished: None, named: true, sure: None }), ..line(at_us, "l-1", Some("is my tea ready")) },
+            HearingLine { sound: Some(HeardSound { for_ms: 900, over_room_db: None, heard_by: None, early: false, voice: None, finished: None, named: false, sure: None }), ..line(at_us, "l-1", Some("is my tea ready")) },
         ], checked!(HearingLine)).once(),
         sense(Input::HearingLine, [
             HearingLine { r#final: false, ..line(at_us, "l-1", Some("is my tea")) },
@@ -951,7 +955,7 @@ const UNTOLD: &[(&str, &[&str])] = &[
     ("a touch it still keeps for who asks late, as controls/touch said it", &["controls/touch_state latest"]),
     ("for whoever judges a line, not for who answers it: the judgment is told (call/verdict)", &[
         "hearing/line another_voice", "hearing/line called", "hearing/line opened", "hearing/line person_sure",
-        "hearing/line sound.early", "hearing/line sound.finished", "hearing/line sound.for_ms", "hearing/line sound.heard_by",
+        "hearing/line sound.early", "hearing/line sound.finished", "hearing/line sound.for_ms", "hearing/line sound.heard_by", "hearing/line sound.named",
         "hearing/line since_name", "hearing/line sound.over_room_db", "hearing/line sound.voice", "hearing/line until_us", "hearing/turn words",
     ]),
     ("who said it is told by their lips and their voice, over the line's own seconds, and when, by its end", &[

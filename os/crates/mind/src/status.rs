@@ -5,9 +5,9 @@
 //! never guesses it.
 //!
 //! - `usage_reports`: `pai-cloud`'s kept `reports/state`.
-//! - `settings`: the volume (`speaker/volume`, `pai-voice`), the language and the voice
+//! - `settings`: the volume (`speaker/volume`, `pai-sound`), the language and the voice
 //!   (`setup/language`, `setup/voice`, setup), whether the camera is open (`gate/senses`, `pai-gate`), and the two yeses about
-//!   looking (`consent/state`, `pai-voice`), each as what it allows.
+//!   looking (`consent/state`, `pai-setup-settings`), each as what it allows.
 //! - `yourself` ([`runs_on`]): the model that answers this talk, which the mind knows itself, and the
 //!   agent its longer work goes to on the robot (`tasks/engines`, `pai-tasks`). Who asks what it is
 //!   doesn't ask for a setting: named among them, it looked for 11 of 22 (26 Dec).

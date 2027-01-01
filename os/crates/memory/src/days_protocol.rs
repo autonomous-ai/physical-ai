@@ -1616,10 +1616,12 @@ fn extra(store: &mut Days, request: Extra) -> Result<Value> {
                 return refused("unknown", "no line has this number");
             };
             // Corrected already: whoever asks was told of the one before.
-            if (store.record(&scope, id)?).is_some_and(|old| old.kind == "kept" && !old.active) {
+            if (store.record(&scope, id)?)
+                .is_some_and(|old| crate::days::replaceable(&old.kind) && !old.active)
+            {
                 return Err(Error::new(
                     pai_msgs::memory_asked::CHANGED_SINCE,
-                    "the kept thing was already replaced",
+                    "it was already replaced",
                 ));
             }
             // Who said it is kept beside the room's lines alone.
@@ -1954,11 +1956,11 @@ fn extra(store: &mut Days, request: Extra) -> Result<Value> {
             json!({"ok":true,"removed":store.forget_app_facts(&source)?})
         }
         Extra::ExchangesForget { person, about } => {
-            json!({"ok":true,"removed":store.exchanges_forget(&one(person)?, &about)?})
+            forgot_by_words(store.exchanges_forget(&one(person)?, &about)?)
         }
         Extra::ForgetAbout { about, speaker } => {
             let asker = speaker.as_deref().and_then(Person::new);
-            json!({"ok":true,"removed":store.room_forget_about(&about, asker.as_ref())?})
+            forgot_by_words(store.room_forget_about(&about, asker.as_ref())?)
         }
         Extra::Adopt { person, to, ids } => {
             let to = one(Who::Id(to))?;
@@ -2276,6 +2278,16 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
                 Some(removed) => format!("ok removed={removed}"),
                 None => format!("ok entries={count}"),
             };
+            if let Some(kept) = response["kept_lines"].as_u64() {
+                outcome.push_str(&format!(" kept_lines={kept}"));
+            }
+            // How many, never their words.
+            if let Some(unsure) = response["unsure"].as_array() {
+                outcome.push_str(&format!(" unsure={}", unsure.len()));
+            }
+            if let Some(replies) = response["unsure_replies"].as_u64() {
+                outcome.push_str(&format!(" unsure_replies={replies}"));
+            }
             if let Some((subjects, words)) = about {
                 outcome.push_str(&format!(" subjects={subjects} words={words}"));
             }
@@ -2350,6 +2362,24 @@ fn entry_ids_field(entries: &[Value]) -> String {
         field.push_str(&format!(",+{}", ids.len() - LOGGED_IDS));
     }
     field
+}
+
+/// A forget by words' answer: how many went whole, and `kept_lines`, when some, how many exchanges
+/// lost only the lamp's reply and kept their own line (`Days::forget_each`). Something was forgotten
+/// when either is above none. `unsure`, when some: the lines of exchanges left, with all made from
+/// them, as the words can't tell whether they are about the thing; the person is asked, and their yes
+/// forgets one by its own words. The lamp's reply of each went in place, counted in `unsure_replies`,
+/// not in `removed` or `kept_lines`, as they haven't said yet.
+fn forgot_by_words((removed, kept_lines, unsure): crate::days::ByWords) -> Value {
+    let mut told = json!({"ok": true, "removed": removed});
+    if kept_lines > 0 {
+        told["kept_lines"] = kept_lines.into();
+    }
+    if !unsure.is_empty() {
+        told["unsure_replies"] = unsure.len().into();
+        told["unsure"] = unsure.into();
+    }
+    told
 }
 
 #[cfg(test)]
@@ -2624,6 +2654,166 @@ mod tests {
                 colour
             ]
         );
+    }
+
+    /// A forget takes what was told of the thing it names, not a line of theirs about something else
+    /// that the lamp's reply went over too. Jade, 30 Dec (kit-nova-1229, s025/s026/s035): the reply to
+    /// "my husband drives a red Fiat" named the blue Volvo, and "forget what I said about my car"
+    /// (`removed=2 subjects=1 words=2`) took the husband's car with it. The reply goes, the line stays
+    /// under its own id, and it is told apart from what went (`kept_lines`). A line of theirs with any
+    /// word of the thing goes whole, as before: "I drive a Volvo." answered "A blue Volvo, nice!".
+    #[test]
+    fn a_forget_keeps_a_line_of_theirs_only_the_lamps_reply_named_it_in() {
+        let husband = "Hey, Lamp. My husband drives a red Fiat.";
+        let (_scratch, mut store) = Scratch::new("forget-by-their-line");
+        let mut at = NOW - 60_000;
+        let mut send = |store: &mut Days, mut request: Value| {
+            at += 1_000;
+            if request["op"] == "append" {
+                request["at_unix_ms"] = at.into();
+            }
+            answer(store, request.to_string().as_bytes(), at)
+        };
+        let said = |heard: &str, said: &str| json!({"op":"append","heard":heard,"said":said});
+        for request in [
+            said(
+                "Hey, Lamp. I drive a blue Volvo.",
+                "A blue Volvo! Is it the old boxy kind, or a newer one?",
+            ),
+            said(
+                husband,
+                "A red Fiat! So there's a blue Volvo and a red Fiat on the drive. Is the Fiat the little round one, or one of the newer ones?",
+            ),
+            said("Hey, Lamp. I drive a Volvo.", "A blue Volvo, nice!"),
+        ] {
+            let told: Value = serde_json::from_str(&send(&mut store, request).line).unwrap();
+            assert_eq!(told["ok"], true, "{told}");
+        }
+        let told = send(
+            &mut store,
+            json!({"op":"forget_about","about":[["blue", "volvo"]]}),
+        );
+        assert_eq!(
+            told.line,
+            json!({"ok":true,"removed":2,"kept_lines":1}).to_string()
+        );
+        assert_eq!(
+            told.log,
+            "forget_about person=everyone ok removed=2 kept_lines=1 subjects=1 words=2"
+        );
+        let left: Vec<(u64, String, String)> = store
+            .db
+            .prepare("SELECT id,heard,said||text FROM entries ORDER BY id")
+            .unwrap()
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        assert_eq!(left, [(2, husband.to_owned(), String::new())]);
+        let found: i64 = store
+            .db
+            .query_row(
+                "SELECT count(*) FROM search WHERE search MATCH 'volvo'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(found, 0);
+    }
+
+    /// A line of theirs goes with a forget when it names the thing, or has a word of it beside a reply
+    /// that names it. A subject put together from the line and the reply is no answer either way: the
+    /// line stays and is told back (`unsure`), for the person to be asked, and their yes forgets it by
+    /// its own words; the lamp's reply goes at once, as a no leaves it.
+    /// Nova, 30 Dec (kit-nova-1229, s027/s028/s038, follow.journal 1588 `removed=2 subjects=1
+    /// words=2`): "forget about my yoga class" took the
+    /// pottery class too, for its line has "class" and the reply to it "yoga". "I'm off to yoga
+    /// tonight." answered "Enjoy the class!" is the same words the other way about, and is about yoga:
+    /// after their yes nothing of yoga is left.
+    #[test]
+    fn a_forget_never_puts_a_subject_together_from_their_line_and_the_reply() {
+        let yoga = (
+            "Hey Lamp, my yoga class is on Thursday mornings.",
+            "Thursday mornings! Is that the one where you stretch out on the mat?",
+        );
+        let pottery = (
+            "Hey Lamp, my pottery class is on Monday evenings.",
+            "Monday evenings! So you've got pottery on Monday and yoga on Thursday. What do you make in pottery?",
+        );
+        let tonight = ("I'm off to yoga tonight.", "Enjoy the class!");
+        for (unsure, yes) in [(pottery, None), (tonight, Some(["yoga", "tonight"]))] {
+            let (_scratch, mut store) = Scratch::new("forget-by-parts");
+            let mut ids = Vec::new();
+            for (at, (heard, said)) in [yoga, unsure].into_iter().enumerate() {
+                let at = NOW - 60_000 + at as u64 * 1_000;
+                let line = json!({"op":"append","at_unix_ms":at,"heard":heard,"said":said});
+                let told = answer(&mut store, line.to_string().as_bytes(), at).line;
+                let told: Value = serde_json::from_str(&told).unwrap();
+                ids.push(told["id"].as_u64().unwrap());
+            }
+            // What the talk made of their unsure line alone stays with it after a no.
+            let note = json!({"op":"talk_note","text":"They take a class on Monday evenings.","source_ids":[ids[1]]});
+            let told = answer(&mut store, note.to_string().as_bytes(), NOW).line;
+            assert!(told.contains("\"ok\":true"), "{told}");
+            let notes = |store: &Days| -> i64 {
+                store
+                    .db
+                    .query_row(
+                        "SELECT count(*) FROM entries WHERE kind='observation'",
+                        [],
+                        |r| r.get(0),
+                    )
+                    .unwrap()
+            };
+            let forget = |store: &mut Days, words: &[&str]| {
+                let forget = json!({"op":"forget_about","about":[words]});
+                answer(store, forget.to_string().as_bytes(), NOW)
+            };
+            let told = forget(&mut store, &["yoga", "class"]);
+            assert_eq!(
+                told.line,
+                json!({"ok":true,"removed":1,"unsure":[unsure.0],"unsure_replies":1}).to_string()
+            );
+            assert_eq!(
+                told.log,
+                "forget_about person=everyone ok removed=1 unsure=1 unsure_replies=1 subjects=1 words=2"
+            );
+            let left = |store: &Days| -> Vec<(String, String)> {
+                store
+                    .db
+                    .prepare(
+                        "SELECT heard,said||text FROM entries WHERE kind='exchange' ORDER BY id",
+                    )
+                    .unwrap()
+                    .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+                    .unwrap()
+                    .collect::<rusqlite::Result<_>>()
+                    .unwrap()
+            };
+            let yoga_found = |store: &Days| -> i64 {
+                store
+                    .db
+                    .query_row(
+                        "SELECT count(*) FROM search WHERE search MATCH 'yoga'",
+                        [],
+                        |r| r.get(0),
+                    )
+                    .unwrap()
+            };
+            // Their line stays until they say, and the lamp's reply, with a word of the thing, went:
+            // after a no, nothing of yoga is left and their pottery line still is, with the note.
+            assert_eq!(left(&store), [(unsure.0.to_owned(), String::new())]);
+            assert_eq!(notes(&store), 1);
+            let Some(yes) = yes else {
+                assert_eq!(yoga_found(&store), 0);
+                continue;
+            };
+            let told = forget(&mut store, &yes);
+            assert_eq!(told.line, json!({"ok":true,"removed":1}).to_string());
+            assert_eq!(left(&store), []);
+            assert_eq!(yoga_found(&store), 0);
+            assert_eq!(notes(&store), 0);
+        }
     }
 
     /// A forget about a thing after a long talk (lamp-06c1, 21 Nov: ~101
@@ -4413,7 +4603,7 @@ mod tests {
     }
 
     /// #2510, `PAI_MEMORY_REPLACES`: a correction replaces a kept thing
-    /// by link, only one of this person's, kept, active, not newer and
+    /// by link, only one of this person's, kept or said, active, not newer and
     /// shown this session; each refusal says why and writes nothing. The
     /// old one is then only history, and forgetting either removes both.
     #[test]
@@ -4450,7 +4640,6 @@ mod tests {
                 (green(MAI, NOW + 1, 1, json!([2])), "not_shown"),
                 (green(BEN, NOW + 1, 1, json!([1])), "unknown"),
                 (green(MAI, NOW + 1, 9, json!([9])), "unknown"),
-                (green(MAI, NOW + 1, 2, json!([2])), "not_kept"),
                 (green(MAI, NOW - 1, 1, json!([1])), "not_older"),
             ] {
                 let (line, wrote, log) = ask(request.clone());

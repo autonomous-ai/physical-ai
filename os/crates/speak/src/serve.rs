@@ -17,10 +17,11 @@ use pai_bus::{
 use pai_ipc::{act_ends::ActEnds, act_in::ActIn, near::Near};
 use pai_msgs::{
     ActHeldAsk, ActProgress, ActRequest, ActSort, Actor, Audio, CallPause, CallVerdict, Diagnostic,
-    GateHold, GateMaySay, GateStop, HearingTurn, Level, MindDecision, PhrasesEnd, Ring,
+    GateHold, GateMaySay, GateStop, Happened, HearingTurn, Level, MindDecision, PhrasesEnd, Ring,
     RobotOutcome, SaidLine, SpeakerPlay, SpeakerPlayed, TurnState, VoiceNow, VoicePhrase,
-    VoiceSaying, VoiceState, Went, WorldState,
+    VoiceSaying, VoiceState, Went, WorldHappened, WorldState,
 };
+use serde::Deserialize;
 use serde_json::json;
 use std::{
     collections::HashMap,
@@ -176,6 +177,8 @@ pub struct Serve {
     open: HashMap<String, Open>,
     /// The folders whose recordings it plays.
     recordings: Vec<PathBuf>,
+    /// Those with the lamp's own words among its recordings.
+    notices: Vec<PathBuf>,
     /// The lines whose sound it keeps.
     kept: Option<Kept>,
     /// `pai-sound` has let go of what one that ran before had said and not ended.
@@ -292,6 +295,7 @@ impl Serve {
             act: ActIn::on(bus.clone(), None),
             passed: None,
             recordings: Vec::new(),
+            notices: Vec::new(),
             kept: None,
             begun: false,
             under_way_until: 0,
@@ -300,6 +304,12 @@ impl Serve {
         // it that nobody will tell.
         serve.says_now();
         Ok(serve)
+    }
+
+    /// It hears by the ReSpeaker Lite: a line begun over its voice doesn't stand it still until a word (#13224).
+    pub fn on_a_lite(mut self) -> Self {
+        self.desk = Desk::on_a_lite();
+        self
     }
 
     /// What it says is stamped with its bus's clock: a scene's on the virtual lamp, whose readers judge its age by that.
@@ -323,9 +333,16 @@ impl Serve {
         self.bus.now().monotonic_us
     }
 
-    /// The folders whose recordings it plays; none without.
+    /// The folders whose recordings it plays; none without. They are other programs': a skill's, a paired computer's.
     pub fn playing(mut self, folders: Vec<PathBuf>) -> Self {
         self.recordings = folders;
+        self
+    }
+
+    /// The folders with the lamp's own words, recorded for a time with no network: they are as loud as it speaks, whoever has
+    /// them played.
+    pub fn with_notices(mut self, folders: Vec<PathBuf>) -> Self {
+        self.notices = folders;
         self
     }
 
@@ -523,6 +540,9 @@ impl Serve {
                     }
                 }
                 Ok(Read::Play(ask, file)) => {
+                    // A warning's clip is as loud as its file as well: nobody asks for one. So is what a person set to sound at its
+                    // time, their song at seven: it is to wake them, and by then a skill plays it.
+                    let as_it_is = ask.whose == pai_msgs::ActFor::Person || ask.warns || ask.rings;
                     let id = ask.id.clone();
                     let taken = writes_down(&self.ends, &ask, goal.deadline);
                     match taken.and_then(|()| self.desk.play(*ask)) {
@@ -530,7 +550,7 @@ impl Serve {
                             let Some(goal) = self.accepts(goal, &id) else {
                                 continue;
                             };
-                            self.read(&id, file)?;
+                            self.read(&id, file, as_it_is)?;
                             self.takes(id, goal, None);
                         }
                         Err(why) => self.says_no(goal, why)?,
@@ -668,14 +688,22 @@ impl Serve {
         });
     }
 
-    /// The recording's sound, read beside this loop: a slow disk makes no gap in what sounds now.
-    fn read(&self, ask: &str, file: PathBuf) -> io::Result<()> {
+    /// The recording's sound, read beside this loop: a slow disk makes no gap in what sounds now. A clip that no person
+    /// asked for is no louder than a sound of the lamp's own; `as_it_is`: one they asked for, or a warning's.
+    fn read(&self, ask: &str, file: PathBuf, as_it_is: bool) -> io::Result<()> {
         let (ask, news) = (ask.to_owned(), self.news.0.clone());
-        let folders = self.recordings.clone();
+        let (clips, notices) = (self.recordings.clone(), self.notices.clone());
         thread::Builder::new()
             .name("speak-recording".to_owned())
             .spawn(move || {
-                let made = match recording::read(&file, &folders) {
+                let clip = |_| -> io::Result<Vec<i16>> {
+                    let samples = recording::read(&file, &clips)?;
+                    Ok(match as_it_is {
+                        true => samples,
+                        false => recording::no_louder_than_its_own(samples),
+                    })
+                };
+                let made = match recording::read(&file, &notices).or_else(clip) {
                     Ok(samples) => vec![Made::Sound(samples), Made::Whole],
                     Err(why) => {
                         eprintln!("pai-speak: {ask}: its recording can't be read ({why})");
@@ -822,7 +850,8 @@ impl Serve {
         // Looked at while something rings alone: whoever sits up without a word is awake too.
         let world = waiting(&mut self.doors.world).last();
         if self.desk.rings_on()
-            && let Some(world) = world.and_then(|told| told.parse::<serde_json::Value>().ok())
+            && let Some(world) = world.as_ref()
+            && let Ok(world) = world.parse::<serde_json::Value>()
             && let Some(at_us) = world["signals"]["stirred_us"].as_u64()
         {
             self.desk.stirred(at_us);
@@ -846,6 +875,9 @@ impl Serve {
                 self.desk.judged(&verdict);
             }
         }
+        // Taken before the verdicts and gone by after them: of what the world knows the mind's own word is here by then, unless it was
+        // lost. The mind's own says more, as which answer a line leaves alone.
+        self.hears_of_the_lost(world.as_ref());
         for message in waiting(&mut self.doors.decisions) {
             let decision = message.parse::<MindDecision>().ok();
             if let Some(decision) = decision.filter(|decision| decision.check().is_ok()) {
@@ -854,6 +886,28 @@ impl Serve {
         }
         if (self.doors.decisions.notices()).contains(&Notice::SourceGone) {
             self.desk.mind_gone();
+        }
+    }
+
+    /// The mind's last word on a line for which something waits, where it never came: as the world has it.
+    fn hears_of_the_lost(&mut self, world: Option<&Message>) {
+        let waits = self.desk.waits_for_a_word();
+        let Some(world) = world.filter(|_| !waits.is_empty()) else {
+            return;
+        };
+        let world = world.parse::<serde_json::Value>().unwrap_or_default();
+        let Ok(happened) = WorldHappened::deserialize(&world["happened"]) else {
+            return;
+        };
+        let in_need = world["signals"]["in_need_us"].is_u64();
+        for line in waits {
+            // It may stand in an entry of its own.
+            let of_it = |one: &&Happened| one.r#ref.as_ref() == Some(&line);
+            let of_it = || happened.entries.iter().rev().filter(of_it);
+            let first = || of_it().find_map(|one| one.heard.as_ref()?.called);
+            if let Some(called) = of_it().find_map(|one| one.judged).or_else(first) {
+                self.desk.told_by_the_world(&line, called.open, in_need);
+            }
         }
     }
 
@@ -900,7 +954,8 @@ impl Serve {
             self.told = Some((state, now_us));
             // The mind shows itself on this topic also while it has nothing to say.
             let minds = self.bus.publishers(MindDecision::TOPIC)?;
-            self.desk.is_judged(!minds.is_empty());
+            self.desk
+                .judged_by(minds.into_iter().map(|mind| mind.boot).collect());
             told_or_not(VoiceState::TOPIC, self.state.publish_json(now_us, &state));
         }
         Ok(())

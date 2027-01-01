@@ -1,5 +1,7 @@
 # Conversation lifecycle cues
 
+> **Version note.** The measurements and voice worker described here predate the split into hearing and speech. See [Software V3 playback and progress reports](programs/pai-speak.md).
+
 Both `pai-voice directed` (Gemini) and `directed-fixture` (one cached reply)
 can emit the same optional local scheduling cues. This closes proposal P1:
 the voice runner can trigger a follow-up after observed whole-turn completion or

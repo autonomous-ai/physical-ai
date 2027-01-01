@@ -3668,10 +3668,12 @@ fn owner<C: Clock>(
                             Path::new(HERMES_HOME),
                             Path::new(pai_agent_gateway::hermes::PICTURES_IN_MEMORY),
                         );
-                        match kept
-                            .and(index)
-                            .and_then(|index| hermes.map(|hermes| index || hermes))
-                        {
+                        // The files Codex's and Claude Code's turns kept in
+                        // their work roots, a file job's output (#13400).
+                        let turns = forget_turn_files();
+                        match kept.and(index).and_then(|index| {
+                            hermes.and_then(|hermes| turns.map(|turns| index || hermes || turns))
+                        }) {
                             Ok(any) => {
                                 if any {
                                     eprintln!(
@@ -6225,6 +6227,24 @@ pub(crate) fn publish<T: serde::Serialize>(out: &mut Publisher, value: &T, error
     }
 }
 
+/// The owner's "forget everything" (`forget_sessions`) of what the agents
+/// with no gateway of their own kept (#13400): every turn's folder in
+/// Codex's and Claude Code's work roots, with its files
+/// ([`pai_agent_gateway::process::forget`]). Whether there was any; every
+/// root is tried, the first error said.
+fn forget_turn_files() -> io::Result<bool> {
+    use pai_agent_gateway::{claude, codex, process};
+    let mut any = Ok(false);
+    for name in [codex::NAME, claude::NAME] {
+        let forgot = process::forget(&process::work_of(name));
+        any = match (any, forgot) {
+            (Ok(any), Ok(forgot)) => Ok(any || forgot),
+            (Err(error), _) | (Ok(_), Err(error)) => Err(error),
+        };
+    }
+    any
+}
+
 /// Settings for the production Harness adapter.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct HarnessSwitches {
@@ -7314,7 +7334,7 @@ fn serve_with_port<C: Clock, A: Adapter>(
                     } else if report.summary["targets"] == 0 {
                         Some(("no_computer", "No computer to hand tasks to yet: the task targets are missing or empty"))
                     } else if found.sign_in == Some(SignIn::Out) && found.here {
-                        Some(("computers_need_sign_in", "Harness is not signed in: tasks go to the lamp's own agent; sign in to hand tasks to your computers"))
+                        Some(("computers_need_sign_in", "Harness is not signed in; only the person's computers need it: the lamp's own work goes to its own agent"))
                     } else if found.sign_in == Some(SignIn::Out) {
                         Some(("not_signed_in", "Harness is not signed in to the person's account; hand-overs fail until it is"))
                     } else {
@@ -7346,8 +7366,6 @@ fn serve_with_port<C: Clock, A: Adapter>(
                     "Tasks has bus publication failures"
                 } else if let Some(message) = newer_message.as_deref() {
                     message
-                } else if let Some((_, message)) = off {
-                    message
                 } else if targets_invalid {
                     "The task targets file changed and is not valid; the targets before it are kept"
                 } else if set_aside.is_some() {
@@ -7356,6 +7374,9 @@ fn serve_with_port<C: Clock, A: Adapter>(
                     "Tasks kept stored tasks from a newer build that this build can't read; they are not followed"
                 } else if handover_failed {
                     "Tasks could not hand the last task over"
+                // Said only when nothing else is wrong: a warning keeps its own cause in view.
+                } else if let Some((_, message)) = off {
+                    message
                 } else {
                     ""
                 };

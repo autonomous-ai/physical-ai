@@ -68,6 +68,8 @@ MOST_SPEED = 10
 LOOP = ("--kit", "--full", "--brain")
 STALLED = os.path.join(SCENE_FILES, "reminder-stalled.model.json")
 REMINDER_ASKED = os.path.join(SCENE_FILES, "reminder-asked.model.json")
+NEED_AS_IT_RINGS = os.path.join(SCENE_FILES, "need-as-it-rings.model.json")
+ASKED_AT_A_PAUSE = os.path.join(SCENE_FILES, "asked-at-a-pause.model.json")
 YOURS_LATER = os.path.join(SCENE_FILES, "yours-later.model.json")
 DUE_NO_MODEL = os.path.join(SCENE_FILES, "due-no-model.model.json")
 LIGHT_AT_ITS_LOWEST = os.path.join(SCENE_FILES, "light-at-its-lowest.model.json")
@@ -152,13 +154,16 @@ ACT_NOD_CALLED = ("--brain", "--mind-script", os.path.join(SCENE_FILES, "act-nod
 SKILL_START = ("--kit", *SKILL_DANCE[:-1], os.path.join(SCENE_FILES, "skill-start.model.json"))
 # `beside`: a script that runs with the lamp, as an agent's would, and the moves it asks `pai-act` for.
 SKILL_DANCE_MOVES = ("skill-moves.py", "act.bob", "act.tilt", "act.music_groove", "act.bob")
-# Moves first, so that his yes and the lamp's own "Here I go." are over; its work lasts as long as the ten acts.
-ACT_SOUNDS_MOVES = ("skill-moves.py", *("act.bob",) * 4, *("act.four_sounds",) * 10)
+# Moves first, so that his yes and the lamp's own "Here I go." are over; its work lasts as long as the ten acts. They are the scenes' own:
+# with the library's `bob` the lines fell beside the sounds as soon as `bob` was drawn anew and took longer (#13163).
+ACT_SOUNDS_MOVES = ("skill-moves.py", *("act.before_the_sounds",) * 4, *("act.four_sounds",) * 10)
 ACT_SOUNDS = (*SKILL_DANCE[:2], "--tasks-for", "150", *SKILL_DANCE[4:])
 SKILL_LOOK_MOVES = ("skill-moves.py", "aim_desk", "aim_left", "aim_right")
 CUT_THEN_GO_ON = os.path.join(SCENE_FILES, "cut-then-go-on.model.json")
 THOUGHT_LETS_GO = os.path.join(SCENE_FILES, "thought-lets-go.thought.json")
 THOUGHT_FINDS_THING = os.path.join(SCENE_FILES, "thought-finds-thing.thought.json")
+THOUGHT_ACTS_FIRST = os.path.join(SCENE_FILES, "thought-acts-first.thought.json")
+THOUGHT_THEIRS_FIRST = os.path.join(SCENE_FILES, "thought-theirs-first.thought.json")
 THOUGHT_TOOLS = os.path.join(SCENE_FILES, "thought-tools.thought.json")
 THOUGHT_LOOK_STAYS = os.path.join(SCENE_FILES, "thought-look-stays.thought.json")
 COME_BACK = LOOP + ("--mind-script", os.path.join(SCENE_FILES, "come-back.model.json"),
@@ -234,7 +239,13 @@ SCENES = {
     "reminder-stalled": dict(file="reminder-stalled.scene", at="10:00", speed=1,
                              run=LOOP + ("--mind-script", STALLED)),
     "reminder-asked": dict(file="reminder-asked.scene", at="10:00", speed=1,
-                           run=LOOP + ("--mind-script", REMINDER_ASKED)),
+                           run=(*LOOP, "--lamp-speaks", "--mind-script", REMINDER_ASKED)),
+    "asked-at-a-pause": dict(file="asked-at-a-pause.scene", at="10:00", speed=1,
+                             run=(*LOOP, "--lamp-speaks", "--mind-script", ASKED_AT_A_PAUSE)),
+    "need-as-it-rings": dict(file="need-as-it-rings.scene", at="10:00", speed=1,
+                             run=(*LOOP, "--lamp-speaks", "--mind-script", NEED_AS_IT_RINGS)),
+    "need-and-a-call": dict(file="need-and-a-call.scene", at="10:00", speed=1,
+                            run=(*LOOP, "--lamp-speaks", "--mind-script", NEED_AS_IT_RINGS)),
     "light-at-its-lowest": dict(file="light-at-its-lowest.scene", at="10:00", speed=1,
                                 run=("--brain", "--mind-script", LIGHT_AT_ITS_LOWEST,
                                      "--asked-script", os.path.join(SCENE_FILES, "light-at-its-lowest.asked.json"))),
@@ -302,6 +313,10 @@ SCENES = {
     "thought-lets-go": dict(file="thought-lets-go.scene", at="10:00", speed=1, run=("--brain", "--thought-script", THOUGHT_LETS_GO)),
     "thought-finds-thing": dict(file="thought-finds-thing.scene", at="10:00", speed=1,
                                 run=("--brain", "--thought-script", THOUGHT_FINDS_THING)),
+    "thought-acts-first": dict(file="thought-acts-first.scene", at="10:00", speed=1,
+                               run=("--brain", "--thought-script", THOUGHT_ACTS_FIRST)),
+    "thought-theirs-first": dict(file="thought-theirs-first.scene", at="10:00", speed=1,
+                                 run=("--brain", "--thought-script", THOUGHT_THEIRS_FIRST)),
     # The seams between programs (the product owner's stage 1, 24 Dec): each fails until its seam holds.
     # The repeat, held by the programs (the PM's c8030143274 on #12831): what a model is sent grows by what happened.
     "repeat-focus": dict(file="repeat-focus.scene", at="10:00", speed=1,
@@ -374,6 +389,7 @@ SCENES = {
     "made-promises": dict(made="promises", at="10:00", speed=1, run=LOOP + ("--tasks",)),
     "made-timers-whole": dict(made="timers-whole", at="10:00", speed=1, run=LOOP),
     "made-timers-prompt": dict(made="timers-prompt", at="10:00", speed=1, run=LOOP),
+    "made-timers-pairs": dict(made="timers-pairs", at="10:00", speed=1, run=LOOP),
     "made-timers-restarted": dict(made="timers-restarted", at="10:00", speed=1, run=LOOP),
     "made-forgets-restarted": dict(made="forgets-restarted", at="10:00", speed=1, record=True, pages=True,
                                    run=LOOP + ("--thought-script", SEAM_NOBODY_THOUGHT)),
@@ -459,6 +475,9 @@ SCENES = {
     "act-two-marks": dict(file="act-two-marks.scene", at="10:00", speed=1, run=ACT_TWO_MARKS),
     "act-nod-called": dict(file="act-nod-called.scene", at="10:00", speed=1, run=ACT_NOD_CALLED),
     "act-dance-stop": dict(file="act-dance-stop.scene", at="10:00", speed=1, run=("--brain", "--mind-script", ACT_DANCE)),
+    # A hand on the base stops what moves it: an asked dance, and a peek of its own.
+    "hand-dance": dict(file="hand-dance.scene", at="10:00", speed=1, run=("--brain", "--mind-script", ACT_DANCE)),
+    "hand-own-move": dict(file="hand-own-move.scene", at="10:00", speed=1, run=("--brain", "--thought-script", THOUGHT_CURIOUS)),
     "act-dance-wait": dict(file="act-dance-wait.scene", at="10:00", speed=1, run=("--brain", "--mind-script", ACT_DANCE_WAIT)),
     "go-on-after-wait": dict(file="go-on-after-wait.scene", at="10:00", speed=1, run=("--brain", "--mind-script", GO_ON_AFTER_WAIT,
                                                                                          "--asked-script", os.path.join(SCENE_FILES, "go-on-after-wait.asked.json"))),
@@ -516,6 +535,12 @@ SCENES = {
     # Two people talking to each other: a glance, no butting in (the PM's seven scenes, row 4).
     "first-two-talking": dict(file="first-two-talking.scene", at="10:00", speed=1,
                               run=("--brain", "--thought-script", FIRST_TWO_TALKING)),
+    # Two at the desk, both in view: one goes, both are lost for a moment, one of them calls.
+    "two-one-goes": dict(file="two-one-goes.scene", at="10:00", speed=1, run=("--brain", "--thought-script", FIRST_TWO_TALKING)),
+    "two-both-lost": dict(file="two-both-lost.scene", at="10:00", speed=1, run=("--brain", "--thought-script", FIRST_TWO_TALKING)),
+    "two-first-goes": dict(file="two-first-goes.scene", at="10:00", speed=1, run=("--brain", "--thought-script", FIRST_TWO_TALKING)),
+    "two-second-calls": dict(file="two-second-calls.scene", at="10:00", speed=1, run=("--brain", "--thought-script", FIRST_TWO_TALKING)),
+    "two-talk-one-calls": dict(file="two-talk-one-calls.scene", at="10:00", speed=1, run=("--brain", "--thought-script", FIRST_TWO_TALKING)),
     "first-faced": dict(file="first-faced.scene", at="10:00", speed=1, run=("--brain", "--thought-script", FIRST_FACED, "--asked-script", ASKED_FACED)),
     "first-rest": dict(file="first-rest.scene", at="10:00", speed=10, run=("--brain",)),
     "sleep-afternoon": dict(file="sleep-quiet.scene", at="14:00", speed=10, run=("--brain",)),
@@ -579,7 +604,7 @@ SCENES = {
                                run=("--brain", "--thought-script", THOUGHT_TALK, "--mind-script", THOUGHT_REPLY_OVER)),
 }
 # The scenes of the stream: their checks read its scripted model's requests too.
-STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "first-", "seam-", "repeat-", "mind-", "come-", "made-forgets")) or name in ("skill-light-out", "made-world-gap", "made-returns", "made-airs", "made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night", "asked-from-then-on", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "known-next-morning", "skill-yes", "forget-everything", "unplug-asks"))
+STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "first-", "seam-", "repeat-", "mind-", "come-", "made-forgets")) or name in ("night-rest", "sleep-wakes", "skill-light-out", "made-world-gap", "made-returns", "made-airs", "made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night", "asked-from-then-on", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "known-next-morning", "skill-yes", "forget-everything", "unplug-asks"))
 # A Unix socket's name holds 103 bytes on a Mac, its folder's with it. The longest a lamp makes is where `pai-act` takes
 # the answer of its longest-named service. Past that a part can't ask, and may say little of it: "do the work yourself"
 # ended `unavailable` (26 Dec), and `pai-thought` got no picture and said "0 given" (24 Dec).

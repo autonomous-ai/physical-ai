@@ -71,6 +71,8 @@ mod auto_update;
 
 #[path = "round/cut_short.rs"]
 mod cut_short;
+#[path = "round/kept_no.rs"]
+mod kept_no;
 #[path = "round/product_adds.rs"]
 mod product_adds;
 #[path = "round/product_carrier.rs"]
@@ -244,7 +246,15 @@ fn running_binaries(root: &Path) -> Vec<(String, String)> {
         if entry.file_type().unwrap().is_dir() {
             continue;
         }
-        let text = fs::read_to_string(entry.path()).unwrap();
+        // An alias whose unit a round retired names nothing (#13093).
+        let Ok(text) = fs::read_to_string(entry.path()) else {
+            assert!(
+                entry.file_type().unwrap().is_symlink(),
+                "{:?}",
+                entry.path()
+            );
+            continue;
+        };
         if let Some(program) = unit::program(&text).or_else(|| unit::linked_program(&text, root)) {
             let path = root
                 .join(program.folder().trim_start_matches('/'))
@@ -325,6 +335,8 @@ struct FakeSystemd {
     self_recovery_queries: usize,
     /// `systemctl start` of a unit fails with this.
     start_refused: Option<String>,
+    /// Units whose stop fails (#13093).
+    stop_refused: Vec<String>,
 }
 
 /// What [`FakeSystemd::at_call`] runs at each reload and restart.
@@ -566,6 +578,9 @@ impl Systemd for FakeSystemd {
 
     fn stop(&mut self, unit: &str) -> Result<(), String> {
         self.calls.borrow_mut().push(format!("stop {unit}"));
+        if self.stop_refused.iter().any(|name| name == unit) {
+            return Err(format!("Failed to stop {unit}: Access denied"));
+        }
         self.units.remove(unit);
         Ok(())
     }
@@ -790,6 +805,7 @@ impl Lamp {
             self_recovery: Err("lamp-update-back.timer is not active".into()),
             self_recovery_queries: 0,
             start_refused: None,
+            stop_refused: Vec::new(),
         };
         for unit in [
             "lamp-voice.service",
@@ -5952,6 +5968,7 @@ fn the_round_rejects_a_done_matching_a_rewritten_request_instead_of_its_own_requ
                 sequence,
                 image: false,
                 image_journal: false,
+                hat_v2: false,
                 parts: Vec::new(),
             };
             let done = apply::Done {

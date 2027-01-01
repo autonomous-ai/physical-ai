@@ -145,6 +145,11 @@ pub enum AnswerEnd {
 /// `act/progress` is the talk's one, and to cancel it stops the talk.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TalkPiece {
+    /// The words written up to here are whole for now: what the voice holds of them, waiting for a sentence's
+    /// end or more words, it says at once. More may still follow, and the talk is still open. Sent as the model's
+    /// words stop before a call or a look back, so a short reply isn't held until those are over.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub whole_so_far: bool,
     /// Keep this answer together, even when another line is ready between sentences.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unbroken: bool,
@@ -215,7 +220,11 @@ impl TalkPiece {
         if self.ended != Some(AnswerEnd::Failed) && (self.why.is_some() || self.back_at.is_some()) {
             return invalid("only a talk that failed says why".into());
         }
-        if self.text.is_empty() && self.marks.is_empty() && self.ended.is_none() {
+        if self.text.is_empty()
+            && self.marks.is_empty()
+            && self.ended.is_none()
+            && !self.whole_so_far
+        {
             return invalid("a piece with nothing in it".into());
         }
         if let Some(why) = &self.why {
@@ -984,6 +993,11 @@ pub struct SkillListed {
     /// refused with `camera_not_allowed`. Absent is no.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub camera_waits: bool,
+    /// It reads or writes one of the owner's linked accounts (contract 0.578): its `[permissions]`
+    /// name a service. For a page, `pai-control` lets its work reach the account only with a person's
+    /// line, so the lamp doesn't start such a page by itself. Absent is no.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub account: bool,
     /// How it stands (contract 0.296). Absent for one that is part of the robot itself, which nobody turns off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turned: Option<crate::SkillTurn>,

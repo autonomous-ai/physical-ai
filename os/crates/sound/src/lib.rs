@@ -5,8 +5,10 @@
 //!
 //! The speaker has a thread of its own ([`card`]), so nothing the canceller does can make a gap in a word. It passes
 //! every sample the card took to the microphone's ([`microphone`]), silence too. The rest ([`serve`]) is the bus.
+pub mod amp;
 pub mod card;
 pub mod microphone;
+pub mod pair;
 pub mod player;
 pub mod reference;
 pub mod serve;

@@ -1,14 +1,12 @@
 # Hearing "stop" under the lamp's own voice
 
-`stop.onnx` gives one score every 80 ms: how likely it is that someone has
-just said "stop", "wait" or "hold on". It takes exactly the numbers
-`pai-name` already makes for the name's model, so on the lamp it is one
-more small model on numbers that are there anyway.
+In Software V3, [`pai-stop`](#pai-stop-the-model-as-its-own-sense)
+listens for “stop”, “wait” and “hold on” over the lamp's own voice.
+It reports a possible stop on `stop/heard`. `pai-mind` decides what the
+person meant. See [the voice path](voice-path.md) for the rest of the turn.
 
-This is task 3 of [the builders' list](work-split.md). The model was
-trained and measured on a laptop (Apple M2 Max, macOS 26.6). Its graph
-was run under tract 0.23.8 there and in a Linux ARM64 container. Nothing
-here was run on a lamp, and no number here is the lamp's.
+The original training and measurements below used a laptop (Apple M2 Max,
+macOS 26.6). Tests on physical lamps are identified separately.
 
 **`stop.onnx` was trained again on 24 December 2026,** with an office's own
 sound and Vietnamese talk. [What it changed](#the-model-of-24-december-2026)
@@ -637,6 +635,9 @@ What each showed:
 
 ## Wiring it on the lamp: a proposal
 
+> Earlier design only. The [running detector](#pai-stop-the-model-as-its-own-sense)
+> is a separate program.
+
 `crates/name` and `crates/msgs` are not this task's to change, so this is
 what the first builder would add. It is as small as it can be.
 
@@ -676,7 +677,7 @@ what the first builder would add. It is as small as it can be.
 
 ## `pai-stop`: the model as its own sense
 
-On Brain v3's branch the model runs in a program of its own,
+In Software V3 the model runs in a program of its own,
 `crates/stop`, not in `pai-name` as proposed above. `pai-name` loads no
 stop model; the offline replay example below still does.
 
@@ -699,8 +700,7 @@ stop model; the offline replay example below still does.
   the lamp's own (`own`, 0.276): 30 ms on end have to be somebody's, though not
   the very 30 ms that are speech. On three of the lamp's recordings that takes
   its own false stops from 2 to 0 and keeps the 56 of 80 "stop"s heard over a
-  story. `pai-voice` says it here too, until `pai-sound` is on the lamp. Where
-  it isn't known, all speech counts.
+  story. `pai-sound` supplies `own`. Where it isn't known, all speech counts.
 - **Its listener** is `pai-name`'s own code: the
   same front end, steps and leading silence. The two front-end files are
   the ones installed for the name. `stop.onnx` is built into the program.
@@ -721,7 +721,7 @@ stop model; the offline replay example below still does.
   Finer steps bring "stopped" in with "stop", and cost as many times more
   of a core.
 - **It rests while the lamp is still.** The models run while the lamp
-  speaks (`voice/state`, `voice/playout`), while a joint turns
+  speaks (`voice/state`, `speaker/played`), while a joint turns
   (`body/posture`'s `moving`), while a skill runs (`skills/events`, from its
   yes to its done, 10 minutes at most) and for 5 s after each; its
   diagnostics say `resting` the rest of the time. While nothing tells of the
@@ -735,10 +735,9 @@ stop model; the offline replay example below still does.
   the lamp begins to answer is no stop.
   `word` is left out, since the model gives one score for all three.
   `pai-mind` decides what a hearing means ([call.md](call.md)).
-- **The lamp's own "wait" is not said.** The voice writes the lamp's words
-  before they sound (`voice/said`, `voice/line`) and says when each piece
-  of its sound plays (`voice/playout`). It also says where each sentence
-  lies in the answer's sound (`voice/sentence`). `pai-stop` places each stop
+- **Recognising the lamp's own “wait”.** `pai-speak` publishes the words
+  and their positions in the audio on `voice/saying`. `pai-sound` reports
+  playback on `speaker/played`. `pai-stop` places each stop
   word in the text ("stop…", "wait…", "hold on", and "sounds like", the
   commonest mistake above) in its sentence, by its share of the sentence's
   letters. A hearing from 0.3 s before that time to 0.9 s after it is counted
@@ -890,6 +889,10 @@ cargo run --release -p pai-name --example stop_words_replay -- \
   aren't in the repository.
 
 ## Scoring the speech-to-text stop path: `stop_words_stt_replay`
+
+> **Software V2 replay.** The `pai-voice` examples and checks in the
+> rest of this page require the historical build. For Software V3,
+> follow [the hearing line](pai-hear.md) and `stop/heard`.
 
 The same bundles, plays and counting, heard by the voice's other stop
 path: `PAI_STOP_WORDS=heard-always`, where everything heard while the
@@ -1824,6 +1827,30 @@ What it would cost, once on:
   11 Dec.
 - **What a stop does:** it ends the answer as the hand does (`spoken_stop`):
   the lamp falls silent and listens, and the model is not asked.
+
+## A second look, over the lamp's own voice (29 December)
+
+Under its own voice the word is hidden by what the canceller leaves of that voice. The canceller has to be ready at once, each 10 ms, by what came before. A hint is over: the seconds that end with it can be cleaned from both sides, and what the speaker was given in them is known to the sample. So over its own voice every score from 0.3 on is looked at once more (`stop/looked`, contract [0.551](contract/0.551.md)):
+
+1. `pai-stop` asks `pai-sound` for the last four seconds of the microphone, before anything was taken out, and of what was played (`sound/pair`).
+2. It takes the lamp's voice out (`behind.rs`). Microphone 2's echo lies at exact steps of 5.33 ms and jumps between them two or three times in eight seconds; each jump is found first. Then the room is fitted anew for each moment, from 0.6 s before and behind it, by least squares, and what a fit can't have is taken off by loudness. That took out 12 to 16 dB on the lamp's recordings, and leaves whoever spoke, as they aren't in what was played.
+3. The same model hears those seconds twice, as they were and without that voice. What counts is both together, in the middle between them as odds.
+
+Nine recordings of the lamp's own microphone, with 280 stops really played to it and 20.8 minutes of its voice alone. The bar for both looks was set on four of them, with none of its own voice over it; the one is on another:
+
+| | stops, of 280 | its own voice |
+|---|---:|---:|
+| a score of 0.7, as `stop/heard` goes by | 178 | 3 |
+| a hint, 0.3 | 228 | 29 |
+| **a hint, and both looks from 0.524 on** | **187** | **1** |
+
+- **Where it adds:** of 24 real stops that had reached 0.7 and that neither speech reader could write, it knew 22.
+- **What it can't tell:** words like it. Laid over its voice at four levels, "stopped", "shop" and their like were taken for a stop in 20 to 29 of 100, other words in 2 to 5. So it can never speak against a word that somebody did write.
+- **It looks once, as the hint comes.** Looked at half a second later, one passage of a story passed for a stop, in 2 of 80 pieces of its own voice.
+- **What was tried besides:** a model taught on what the canceller leaves hears more (204 of 280), and its own voice more often too; the readers given the cleaned sound wrote 73 of 103 for 79 before.
+- `examples/looks_again.rs` runs just this on recordings, and tells how long it takes.
+
+**Nobody goes by it yet,** and none of this was measured on a lamp.
 
 ## Not shown
 

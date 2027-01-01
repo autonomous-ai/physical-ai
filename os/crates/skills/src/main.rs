@@ -227,6 +227,8 @@ impl May {
 fn main() -> ExitCode {
     // A broken or full journal must not stop Skills; flush final CLI errors too.
     let _log = pai_ipc::log_relay::guard();
+    // Where a panic happened, never its message, for the crash report.
+    pai_ipc::stop_note::on_panic();
     let given: Vec<String> = std::env::args().skip(1).collect();
     match given.first().map(String::as_str) {
         Some("test") => return test(&given[1..]),
@@ -3153,6 +3155,7 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
                 .clone()
                 .filter(|_| !engine.stopped(&skill.name, now_us)),
             camera_waits: skill.looks() && engine.picture_refused(&skill.name).is_some(),
+            account: !skill.permissions.services.is_empty(),
             turned: pai_skills::package::cannot_turn_off(&skill.name, &skill.permissions)
                 .is_none()
                 .then(|| engine.turned(&skill.name, now_us)),
@@ -5180,10 +5183,7 @@ fn peer_unit(stream: &UnixStream) -> (bool, Option<String>) {
         if start() != Some(before) {
             return (false, None);
         }
-        (
-            watch::from_the_voice(&cgroup),
-            pai_ipc::caller::unit_of(&cgroup),
-        )
+        (false, pai_ipc::caller::unit_of(&cgroup))
     }
     #[cfg(not(target_os = "linux"))]
     {
@@ -5391,8 +5391,7 @@ fn answer_call(
 /// pai-voice's calls to the skills (#10709 F4 F5) on the private
 /// `skills/call` ([`pai_ipc::skills_call`]): the voice's tool
 /// calls, its made runs and its stops, as it sent them on `call.sock`, with
-/// the answer line its socket gave as the reply. Only pai-voice's unit, as
-/// root, is taken ([`skills_call_callers`]), so every call is the voice's.
+/// the answer line its socket gave as the reply. Only the simulator can use this entry point.
 /// One call at a time, as the socket's listener answers. A body over the
 /// socket's line bound ([`pai_ipc::skills_call::MOST_CALL_BYTES`]) is the
 /// socket's cut line. `audio_authorize` and `audio_finish` stay on
@@ -5402,12 +5401,18 @@ fn serve_voice_calls(
     asks: Waking<ToolAsk>,
     audio: Arc<Mutex<Authority>>,
 ) -> io::Result<()> {
+    // No product process takes the old unrestricted route. Keep the
+    // same-user harness only where the virtual lamp explicitly allows it.
+    let callers = pai_skills::with_own_user(Vec::new());
+    if callers.is_empty() {
+        return Ok(());
+    }
     let mut server = pai_bus::service::Server::bind_private(
         bus,
         pai_ipc::skills_call::SKILLS_CALL,
         pai_ipc::skills_call::SKILLS_CALL_TYPE,
         "skills",
-        &skills_call_callers(),
+        &callers,
     )?;
     let bus = bus.clone();
     std::thread::Builder::new()
@@ -5449,15 +5454,6 @@ fn serve_voice_calls(
 /// `skills/call`'s refusal of the requested audio's own ops, which are the
 /// voice's socket receipts and stay on `call.sock`.
 const AUDIO_ON_THE_SOCKET: &str = "audio_authorize and audio_finish are taken on call.sock alone";
-
-/// Who may ask `skills/call`: pai-voice's unit, which runs as root. Off
-/// Linux and in the virtual lamp's container, this program's own user too,
-/// as [`skills_run_callers`]: no kernel names a unit there, and every call
-/// taken is the voice's (`voice` true in [`answer_call`]), as a socket peer
-/// is with `PAI_SKILLS_ANY_ASKER=on`. No product unit runs so.
-fn skills_call_callers() -> Vec<pai_bus::Writer> {
-    pai_skills::with_own_user(pai_ipc::skills_call::CALLERS.to_vec())
-}
 
 /// Listens on `dir/call.sock` as the actions part does: one line in
 /// (`{"op":"call","name":...,"args":{...}}`), one line out, the main loop
@@ -15548,6 +15544,18 @@ mod tests {
         let yes = kept.path().join(pai_skills::CAMERA_FILE);
         std::fs::write(yes, "look-for-things\n").unwrap();
         assert!(waits(&engine).is_empty());
+    }
+
+    /// The list says which skill reaches one of the owner's accounts: its `[permissions]` name a
+    /// service (contract 0.578). A page that only moves and lights, as acting something out, doesn't.
+    #[test]
+    fn the_list_says_which_skill_reaches_an_account() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+        let load = |name: &str| pai_skills::load_with(&root.join(name), true).unwrap();
+        let engine = Engine::new(vec![load("calendar"), load("mail"), load("act-it-out")]);
+        let reach = listed(&engine).into_iter().filter(|one| one.account);
+        let reach = reach.map(|one| one.skill).collect::<Vec<_>>();
+        assert_eq!(reach, ["calendar", "mail"]);
     }
 
     /// A function's run made for `skills/run` isn't marked as run until it starts: one refused

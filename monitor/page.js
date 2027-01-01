@@ -1,5 +1,5 @@
-// page.js: the strip of moments across the top, and the one that is open, whole, in three columns: what it had, what it
-// made of it, what came of it. What each holds is moments.js's; the closed sections below are sections.js's.
+// page.js: the strip of moments across the top, and the one that is open, whole, in three columns: what it had (input.js), what
+// it made of it, what came of it. What each holds is moments.js's; the closed sections below are sections.js's.
 // All of it comes from serve.py on this computer, is held 10 minutes in this page's memory, and is never saved.
 "use strict";
 const WINDOW_MS = MomentsLib.KEEP_MS;
@@ -21,6 +21,8 @@ const units = [];                 // [at, {units, since, nr0}]: the robot's serv
 let lastN = 0, skew = 0;          // skew: this computer's clock less the robot's, as media.py found it
 let live = true, heldAt = 0;      // held: the strip's right edge stays where it was
 let picked = null;                // {kind, id} of the open moment when held
+let past = null;                  // a moment out of the day's record: {M, got, kind, id}, or {why} while there is none to show
+const from = () => past && past.M || M;      // the moments the open one is of
 let opened = null, shownKey = "", rawOpen = false;
 let media = null;                 // the newest /media/state.json
 const now = () => live ? M.newest : heldAt;
@@ -114,9 +116,15 @@ $("strip").onclick = e => { const got = hitAt(e); if (got) open(got[0][4].kind, 
 
 // -- which moment is open -------------------------------------------------------------------------------------------
 function hold() { if (live) { heldAt = M.newest; live = false; } }
-function follow() { live = true; picked = sought = null; render(); }
-function open(kind, id) { hold(); picked = { kind, id }; sought = null; render(); }
+function noLink() { if (location.hash) history.replaceState(null, "", location.pathname); }
+function follow() { live = true; picked = null; leavePast(); noLink(); render(); }
+function open(kind, id) {
+  hold();
+  if (past && past.M && past.M.open(kind, id, [])) Object.assign(past, { kind, id }); else { leavePast(); picked = { kind, id }; }
+  noLink(); render();
+}
 function step(by) {
+  if (past) { const at = past.got && (by < 0 ? past.got.before_ms : past.got.after_ms); if (at) seek(at); return; }
   const list = runs();
   if (!list.length) return;
   let i = opened && opened.kind === "step" ? list.findIndex(r => r.steps.some(s => s.id === opened.id)) : -1;
@@ -124,6 +132,19 @@ function step(by) {
   const r = list[i + by];
   if (r) { if (!live && r.last.end > heldAt) heldAt = r.last.end; open("step", r.last.id); } else if (by > 0) follow();
 }
+// A link to one moment: #moment=ID@TIME, as its button copies it, or #moment=ID alone. One of the last 10 minutes opens as
+// it is here; any other is read from the day's record, once the robot can be heard.
+const linkOf = m => `${location.origin}/#moment=${encodeURIComponent(m.act || m.id)}@${Math.round(m.at)}`;
+function openLink() {
+  const m = /^#moment=([^@]+)(?:@(\d{12,14}))?$/.exec(location.hash);
+  if (!m) return;
+  let id;
+  try { id = decodeURIComponent(m[1]); } catch { return; }
+  hold();
+  const kind = M.kind(id);
+  if (kind) { leavePast(); picked = { kind, id }; render(); } else openPast(m[2] ? { id, at_ms: +m[2] } : { id });
+}
+window.addEventListener("hashchange", openLink);
 $("live").onclick = () => live ? (hold(), picked = opened && { kind: opened.kind, id: opened.id }, render()) : follow();
 $("back").onclick = () => step(-1);
 $("fwd").onclick = () => step(1);
@@ -142,54 +163,6 @@ const TURN = { given: ["let through", "ok"], follows: ["follows another", ""], w
 const WENT = { did: ["done", "ok"], dropped: ["dropped", "warn"], failed: ["failed", "bad"], cut: ["cut short", "warn"] };
 const WHY_FOR = { name: "it heard its name", window: "the talk was still open", touch: "it was touched", computer: "from the computer", for_me: "a model judged it was for the robot", typed: "typed" };
 
-const NEAR_MS = 4000;             // a picture further from the moment is not the one it had
-function picture(m) {
-  const cv = h("canvas", { width: 640, height: 480 }), cap = h("div", { class: "cap" }, "looking for the picture it had…"), g = cv.getContext("2d");
-  const say = text => { g.fillStyle = "#000"; g.fillRect(0, 0, 640, 480); cap.textContent = text; };
-  say("looking for the picture it had…");
-  const at = Math.round(m.had.seen);
-  fetch("/media/frame.jpg?at=" + at).then(async r => {
-    if (r.status !== 200) return say("no picture kept from then: the camera was shut, or this page was not open yet");
-    const taken = +r.headers.get("X-Taken-At"), off = taken - at;
-    if (Math.abs(off) > NEAR_MS) return say("no picture kept from this moment");
-    g.drawImage(await createImageBitmap(await r.blob()), 0, 0, 640, 480);
-    const faces = M.latest("humans/faces/tracked", taken + 400), fresh = faces && taken - faces[0] < 1500 ? faces[1].faces || [] : [];
-    const focus = M.latest("attention/focus", taken + 400), track = focus && taken - focus[0] < 1500 ? focus[1].track : null;
-    g.lineWidth = 4; g.font = "20px sans-serif";
-    for (const f of fresh) {
-      g.strokeStyle = g.fillStyle = f.id === track ? "#35c257" : "#d6d6dc";
-      g.strokeRect(f.xmin * 640, f.ymin * 480, (f.xmax - f.xmin) * 640, (f.ymax - f.ymin) * 480);
-      g.fillText(f.id + (f.facing ? ", facing it" : ""), f.xmin * 640 + 4, Math.max(20, f.ymin * 480 - 8));
-    }
-    cap.textContent = `${clock(taken)}, ${Math.abs(off) < 100 ? "as it looked" : span(Math.abs(off)) + (off < 0 ? " before" : " after") + " it looked"}; ${fresh.length ? fresh.length + (fresh.length > 1 ? " faces" : " face") : "no face"} marked`;
-  }).catch(() => say("this page's server is not answering"));
-  return h("div", {}, cv, cap);
-}
-function heardRow(x) {
-  return h("div", { class: "answer", title: x.id }, go({ open: "line", id: x.id }, x.text ? "“" + x.text + "”" : "a line, its words not kept"),
-    h("span", {}, x.unknown ? x.unknown : x.called ? "for it: " + (WHY_FOR[x.why] || plain(x.why) || "no reason given") : "not for it" + (x.score != null ? `: scored ${x.score.toFixed(2)}` : ""),
-      x.by ? `; step ${x.by.step ? MomentsLib.number(x.by.step) : "?"} judged it ${x.by.for_me ? "was" : "was not"} for it` : "", x.who ? `; said by ${x.who}` : ""));
-}
-const BY = { heard: "heard", judged: "judged", said: "it said", did: "it did", room: "in the room" };
-function happenedRow(e) {
-  const t = MomentsLib.tell(e), known = t.open && (t.open.open === "line" ? M.lines.has(t.open.id) : M.outcomes.has(t.open.id) || M.requests.has(t.open.id)), first = t.quote ? "“" + t.quote + "”" : t.words[0];
-  return h("div", { class: "hap", title: `entry ${e.n}` + (e.ref ? ", " + e.ref : "") }, h("span", { class: "q" }, clock(e.at) + "  " + BY[t.by]),
-    h("div", {}, known ? go(t.open, first) : first, h("span", { class: "q" }, (t.quote ? t.words : t.words.slice(1)).map(w => ", " + w).join(""))));
-}
-function fact(v) { return v.text === "yes" ? v.name : v.text === "no" ? v.name + ": no" : (v.name ? v.name + ": " : "") + plain(v.text); }
-function inColumn(m) {
-  const d = m.had, facts = h("table", { class: "facts" }, d.facts.map(r => h("tr", {}, h("td", {}, r.name),
-    h("td", {}, r.values.map((v, i) => [i ? ", " : "", h("span", { class: v.changed ? "new" : "dim" }, fact(v))])),
-    h("td", {}, r.ages.map(a => (a.name ? a.name + " " : "") + span(a.ms)).join(", ")))));
-  return h("section", { class: "col" }, h("h3", {}, "In: what it had"),
-    h("div", { class: "seen" }, picture(m), h("div", {},
-      d.cause && [h("h3", {}, "It began because"), h("div", {}, d.cause.open ? go(d.cause, d.cause.text) : h("span", { title: d.cause.id }, d.cause.text))],
-      d.happened ? [h("h3", { title: d.happened.exact ? "The entries of pai-world's list that it read" : "By time: this build doesn't say how far it had read" }, "What had happened since" + (d.happened.exact ? "" : ", by time")),
-        d.happened.entries.length ? d.happened.entries.map(happenedRow) : h("div", { class: "dim" }, "nothing new")] : [
-      h("h3", {}, "It heard"), d.heard.length ? d.heard.map(heardRow) : h("div", { class: "dim" }, "nothing new"),
-      h("h3", {}, "Since the moment before"), d.events.length ? h("div", {}, d.events.map(e => plain(e.kind) + (e.n > 1 ? " ×" + e.n : "")).join(", ")) : h("div", { class: "dim" }, "nothing happened")])),
-    h("h3", {}, "The world then, and how old each fact was"), d.facts.length ? facts : h("div", { class: "dim" }, "nothing from pai-world yet"));
-}
 function thoughtColumn(m) {
   const t = m.made, col = h("section", { class: "col" }, h("h3", {}, "Thought: what it made of it"));
   if (t.none) col.append(h("p", {}, "No model was asked: " + t.none.replace("no model: ", "a reflex of pai-") + "."));
@@ -199,7 +172,7 @@ function thoughtColumn(m) {
   if (t.lastSaw) col.append(h("div", { class: "answer" }, h("span", {}, "what it last saw" + (t.lastSaw.at ? ", " + span(Math.max(0, m.at - t.lastSaw.at)) + " before" : "")), h("div", { class: "dim" }, t.lastSaw.text)));
   if (t.withheld) col.append(h("p", { class: "warn" }, "Some of it was withheld: " + plain(t.withheld)));
   if (t.decision) col.append(h("div", { class: "answer" }, h("span", {}, "pai-mind's decision"), h("div", {}, (t.decision.acts || []).length ? t.decision.acts.map(a => [a.actor, plain(a.verb), a.setting && plain(a.setting)].filter(Boolean).join(" ")).join(", ") : t.decision.said ? "to answer in words" : "to stay quiet" + (t.decision.quiet ? ": " + plain(t.decision.quiet) : ""))));
-  if (m.kind === "line" && !t.decision) col.append(h("p", { class: "q" }, m.had.heard[0] && !m.had.heard[0].called ? "It was not for the robot, so pai-mind was not asked." : "No decision from pai-mind on this line."));
+  if (m.kind === "line" && !t.decision) col.append(h("p", { class: "q" }, m.had.heard[0] && m.had.heard[0].not ? "It was not for the robot, so pai-mind was not asked." : "No decision from pai-mind on this line."));
   if (t.model) col.append(h("p", { class: "q" }, `First words after ${t.model.first_ms == null ? "none" : span(t.model.first_ms)}, done after ${span(t.model.end_ms)}; the model was asked ${t.model.rounds.length === 1 ? "once" : t.model.rounds.length + " times"}.`));
   if (t.raw) { const raw = h("details", { class: "raw" }, h("summary", {}, "The whole answer, as it was sent"), h("pre", {}, JSON.stringify(t.raw, null, 2))); raw.open = rawOpen; raw.ontoggle = () => { rawOpen = raw.open; }; col.append(raw); }
   return col;
@@ -214,27 +187,31 @@ function actRow(a, m) {
     a.turns.map(t => h("div", {}, "pai-act: ", h("span", { class: (TURN[t.turn] || [])[1] }, (TURN[t.turn] || [plain(t.turn)])[0]), t.why ? ", " + plain(t.why) : "", h("span", { class: "q" }, "  " + clock(t.at)))),
     out ? h("div", {}, `${plain(out.who)}: `, h("span", { class: (WENT[out.outcome] || [])[1] }, (WENT[out.outcome] || [plain(out.outcome)])[0]), out.why ? ", " + plain(out.why) : "", out.by ? ", by " + plain(out.by) : "", out.took_ms ? h("span", { class: "q" }, "  after " + span(out.took_ms)) : "",
       (out.undone || []).map(u => h("div", { class: "q" }, `not done: ${plain(u.what)}, `, h("span", { class: (WENT[u.outcome] || [])[1] }, (WENT[u.outcome] || [plain(u.outcome)])[0]), u.why ? ", " + plain(u.why) : "", u.by ? ", by " + plain(u.by) : "")))
-      : a.choice || a.what === "the answer" || a.turns.some(t => ["passed", "refused", "dropped"].includes(t.turn)) ? "" : h("div", { class: "q" }, a.started ? "under way since " + clock(a.started) : m.at > M.newest - 5000 ? "no word yet of how it went" : "no part said how it went"));
+      : a.choice || a.what === "the answer" || a.turns.some(t => ["passed", "refused", "dropped"].includes(t.turn)) ? "" : h("div", { class: "q" }, a.started ? "under way since " + clock(a.started) : !past && m.at > M.newest - 5000 ? "no word yet of how it went" : "no part said how it went"));
 }
 function outColumn(m) {
   return h("section", { class: "col" }, h("h3", {}, "Out: what came of it"), m.came.length ? m.came.map(a => actRow(a, m)) : h("p", { class: "dim" }, m.result === "cut" ? "Nothing: it was cut short." : m.result === "failed" ? "Nothing: it failed." : m.kind === "line" ? "Nothing came of it." : "Nothing: it chose to do nothing."));
 }
 function render() {
   const list = runs(), pick = live ? (list.length ? { kind: "step", id: list[list.length - 1].last.id } : null) : picked;
-  opened = pick && M.open(pick.kind, pick.id, words.items);
-  if (!opened && !live && M.newest) { live = true; picked = null; return render(); }     // a forget took it
-  const run = opened && opened.kind === "step" ? M.runs().find(r => r.steps.some(s => s.id === opened.id)) : null;
-  const key = opened ? JSON.stringify([opened.kind, opened.id, opened.act, run && run.steps.length, opened.result, opened.had, opened.made, opened.came]) : "";
+  opened = past ? past.M ? past.M.open(past.kind, past.id, []) : null : pick && M.open(pick.kind, pick.id, words.items);
+  if (!opened && !live && !past && (picked || !location.hash) && M.newest) { live = true; picked = null; noLink(); return render(); }     // a forget took it, or its ten minutes
+  const sent = opened && opened.kind === "step" ? stepRecord(opened) : null, input = sent && [sent.why || (sent.got ? "sent" : sent.live ? "live" : "reading"), sentRaw, sentPick];
+  const run = opened && !past && opened.kind === "step" ? M.runs().find(r => r.steps.some(s => s.id === opened.id)) : null;
+  const key = opened ? JSON.stringify([opened.kind, opened.id, opened.act, run && run.steps.length, opened.result, opened.had, opened.made, opened.came, input]) : past ? past.why : "";
   if (key !== shownKey) {
     shownKey = key;
     const box2 = $("moment"), tops = [...box2.querySelectorAll(".col")].map(c => c.scrollTop), same = box2.dataset.id === (opened && opened.id);
-    if (!opened) box2.replaceChildren(h("p", { class: "q" }, $("did").checked && M.newest ? "It did nothing in the last 10 minutes." : "Waiting for the first moment…"));
+    if (!opened) box2.replaceChildren(h("p", { class: "q" }, past ? past.why : $("did").checked && M.newest ? "It did nothing in the last 10 minutes." : "Waiting for the first moment…"));
     else {
-      const n = run ? run.steps.length : 1, [name, col] = LOOK[opened.result];
+      const shown = opened, n = run ? run.steps.length : 1, [name, col] = LOOK[opened.result];
       box2.replaceChildren(h("div", { class: "title" }, h("h2", { title: opened.id }, opened.title[0].toUpperCase() + opened.title.slice(1)), h("span", { class: "mono" }, clock(opened.at)),
         h("span", { class: "chip", style: opened.result === "nothing" || opened.result === "cut" ? "" : `color:var(${col})` }, name),
-        opened.took != null ? h("span", { class: "q" }, "the model took " + span(opened.took)) : "",
-        n > 1 ? h("span", { class: "q" }, `the same, ${n} times, ${span(run.last.end - run.first.at)}`) : ""),
+        opened.took != null ? h("span", { class: "q" }, (opened.kind === "line" ? "its answer was ready after " : "the model took ") + span(opened.took)) : "",
+        n > 1 ? h("span", { class: "q" }, `the same, ${n} times, ${span(run.last.end - run.first.at)}`) : "",
+        past ? h("span", { class: "q" }, "from the day's record, " + new Date(opened.at).toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" })) : "",
+        h("button", { id: "link", title: "Copy a link that opens this moment, on a computer that may watch this robot", onclick: e => navigator.clipboard.writeText(linkOf(shown)).then(() => { e.target.textContent = "copied"; }, () => { location.hash = linkOf(shown).split("#")[1]; }) }, "copy its link")),
+        h("div", { class: "plainly" }, MomentsLib.plainly(opened).map(([who, what]) => h("div", {}, h("b", {}, who + " "), what))),
         h("div", { class: "cols" }, inColumn(opened), thoughtColumn(opened), outColumn(opened)));
       if (same) box2.querySelectorAll(".col").forEach((c, i) => { c.scrollTop = tops[i] || 0; });
     }
@@ -270,7 +247,7 @@ function take(items) {
   while (typedHere.length && typedHere[0].at < M.newest - WINDOW_MS) typedHere.shift();
   soon();
 }
-const CONN = { idle: "starting", starting: "starting", connecting: "connecting", locked: "someone else is testing on it: waiting for them", live: "live", down: "no answer" };
+const CONN = { idle: "starting", starting: "starting", connecting: "connecting", locked: "someone else is testing on it: waiting for them", live: "live", down: "no answer", record: "no robot: a kept record, by a link or a time" };
 function connWhy(c) {                            // while it tries again, why the last try failed
   if (!c.error || (c.state !== "down" && c.state !== "connecting")) return "";
   return c.state === "down" ? ": " + c.error : " (try " + c.attempt + "). The last try: " + c.error;
@@ -281,8 +258,9 @@ function connect() {
   es.addEventListener("lamp", e => {
     const c = JSON.parse(e.data);
     letGoOfRecord();                              // a forget isn't heard while the robot isn't
+    if (["live", "record"].includes(c.state)) openLink(); else soon();
     $("robot").textContent = c.lamp; document.title = "Robot Monitor: " + c.lamp;
-    $("conn").className = c.state === "live" ? "live" : ""; $("conn").lastChild.textContent = (CONN[c.state] || c.state) + connWhy(c);
+    $("conn").className = c.state === "live" ? "live" : ""; $("top").hidden = c.state === "record"; $("conn").lastChild.textContent = (CONN[c.state] || c.state) + connWhy(c);
   });
   es.onerror = () => {                            // the server is gone, or was begun again: it sends all it has anew
     M.clear(); words.forget(0); letGo(); units.length = 0; lastN = 0; soon();

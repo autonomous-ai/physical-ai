@@ -345,8 +345,8 @@ mod tests {
     use std::time::{Duration, Instant};
 
     fn folder(name: &str) -> PathBuf {
-        let folder =
-            std::env::temp_dir().join(format!("seen-opt-in-{name}-{}", std::process::id()));
+        let folder = crate::test_root::test_root()
+            .join(format!("seen-opt-in-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         folder

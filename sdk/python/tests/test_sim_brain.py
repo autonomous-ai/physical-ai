@@ -71,17 +71,6 @@ def test_a_mind_decision_has_the_contracts_fields():
         assert all(set(act) == {"actor", "verb", "setting"} and act["actor"] in ACTORS for act in m["acts"])
 
 
-def test_an_impulse_has_the_contracts_fields():
-    held = sim_brain.impulses(0, 12, 0)["impulses"]
-    for each in held:
-        assert set(each) - {"plain"} == {"id", "skill", "kind", "words", "person", "since_us", "until_us", "facts"}
-        assert each.get("plain", True) is True  # a yes, left out for a no
-        assert "plain" not in each or (each["kind"] == "owed" and each["words"])  # plain: an owed impulse with words only
-        assert each["kind"] in ("owed", "moment", "own") and each["until_us"] > each["since_us"]
-        assert all(isinstance(v, (int, float, str, bool)) for v in each["facts"].values())  # numbers and states only
-    assert sim_brain.impulses(0, 30, 0) is None
-
-
 def test_body_posture_has_the_contracts_fields():
     for t in range(0, 60):
         m = sim_brain.posture(0, t, 0)
@@ -106,8 +95,7 @@ def test_the_world_views_self_and_facts_have_the_contracts_fields():
         assert set(me["mood"]) == {"awake", "energy", "warmth"}  # `felt` stays on the lamp
         assert all(isinstance(v, float) and 0 <= v <= 1 for v in me["mood"].values()) and set(me["needs"]) == {"company", "rest", "curiosity"}
         assert all(set(each) == {"who", "what", "since_us"} for each in me["doing"])
-        assert all(set(each) == {"kind", "since_us"} and re.fullmatch(r"(owed|moment|own):[a-z0-9\-]+", each["kind"])
-                   for each in me["waiting"])  # "<impulse kind>:<skill>"
+        assert me["waiting"] == []  # the story never shows the lamp thinking of an answer
 
 
 def test_the_story_has_no_words_and_every_outcome_follows_a_cause():
@@ -119,9 +107,8 @@ def test_the_story_has_no_words_and_every_outcome_follows_a_cause():
             assert m["cause"] in seen
 
 
-def test_no_impulse_and_no_view_carries_words():
+def test_no_view_carries_words():
     for t in range(0, 60):
-        no_sentences(sim_brain.impulses(0, t, 0), "skills/impulses")
         no_sentences(sim_brain.world(0, t, 0), "world/state")
 
 
@@ -136,7 +123,6 @@ def test_the_fixtures_are_the_story():
         "contract": "os/docs/brain-v3-contract.md 0.5",
         "length_s": sim_brain.LENGTH,
         "events": [{"at_s": s, "topic": t, "message": m} for s, t, m in story(0, 0)],
-        "skills/impulses": sim_brain.impulses(0, 12, 0),
         "world/state": {str(t): sim_brain.world(0, t, 0) for t in (0, 6, 12, 19, 33, 45, 56)},
     }
     if not FIXTURES.exists():
@@ -168,11 +154,11 @@ def test_a_feed_plays_the_story_on_a_bridge():
         assert "open" not in bridge.kept["world/state"] and "turn" not in bridge.kept["world/state"]
         assert bridge.kept["world/state"]["here"]["someone"] is False
         assert bridge.kept["world/state"]["self"]["posture"]["stand"] == "folded"
-        assert bridge.kept["skills/impulses"] == {"impulses": []}
+        assert "skills/impulses" not in topics  # nothing on the lamp says it
         clock.now = 61.0 + 12  # the next loop: new ids
         feed.step()
-        held = [each for topic, each in said if topic == "skills/impulses" and each["impulses"]]
-        assert held[-1]["impulses"][0]["id"].startswith("L1-")
+        asked = [each for topic, each in said if topic == "policy/decisions"]
+        assert asked[-1]["impulse"].startswith("L1-")
 
 
 def test_the_mirror_fake_bridge_plays_the_same_story():

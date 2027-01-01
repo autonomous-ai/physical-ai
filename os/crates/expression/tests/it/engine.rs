@@ -140,6 +140,7 @@ fn a_name_and_legacy_state_cannot_establish_timing_or_readiness() {
                 score: 0.99,
                 ago_ms: 0,
                 rising: false,
+                greeted: None,
             },
         },
         joints(0, 1),
@@ -1046,6 +1047,7 @@ fn turn(at_us: u64, sequence: u64, state: pai_msgs::TurnState, since_us: u64) ->
             request: None,
             words: None,
             began_after: false,
+            faint: false,
         },
     }
 }

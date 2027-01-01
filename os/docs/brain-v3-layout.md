@@ -1,5 +1,7 @@
 # Brain v3: the 17:00 layout, topic by topic
 
+> **Version note.** The early Brain v3 builds below used the old voice service. See [current program names and bus topics](voice-path.md).
+
 This page lists every topic, service and program that comes, goes or changes writer in the layout being built for 17:00 on 23 Dec 2026. The plan is the PM's 09:40 post on #12464, and the shapes are rows 14 to 19 of the design page. Each piece's own PR changes its rows in [the contract](brain-v3-contract.md) and takes its number in the version line. This page is the checklist that keeps the numbers apart and gives every topic one writer, and it records which pieces have landed. It is piece K (first-hey), read by Reviewer 1 or 4.
 
 **The layers' names** (the product owner, PM 11:31): **the shared world** (`pai-world`, once "the shared picture"), **the shared action** (`pai-act`), and **actions** (once "acts": basic actions, skills and tasks). Programs and topics keep their names.
@@ -172,7 +174,23 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.541 | none: a new face on a body that never left is the one who was there | who had only turned aside was greeted as back, twelve times in an hour (#13038) | World | built, not yet tested on a lamp | no |
 | 0.543 | `hearing/its_name`: what a sleeping lamp heard before something like its name opened its ears; `like_its_name` in `gate/senses` | its name's sound alone woke it for nothing, and missed 20 of 75 calls (#13038) | Hearing; Touch the gate's half | built, not yet tested on a lamp | no |
 
-The next free number is 0.160 (0.126, 0.127, 0.129, 0.130, 0.132, 0.134, 0.135, 0.142, 0.147, 0.150, 0.151, 0.153, 0.154 and 0.156 to 0.158 are given and not in yet; 0.138 was withdrawn, and it and 0.145 stay unused): the parts are whole numbers, so 0.100 comes after 0.99. First-hey gives the numbers out on #12831; a number read off this page may already be taken.
+From 0.544 on a number has no row here: its page in [`contract/`](contract/README.md) says what it covers. The next free number on 31 December 2026 is 0.578. The parts are whole numbers, so 0.100 comes after 0.99. **First-hey gives the numbers out on [#13270](https://github.com/autonomous-ai/physical-ai/issues/13270); one read off this page may already be taken.** 0.138 and 0.575 were withdrawn, and they and 0.145 stay unused; 0.557 and 0.559 are free again, the second became 0.565.
+
+Given by then, and not in the branch yet:
+
+| Number | What it covers | Owner |
+|---|---|---|
+| 0.553 | a correction to `faces` | Rooms 16 |
+| 0.563 | `under` in `light/show`: the light that lies under a sign | Stage |
+| 0.564 | `as_it_spoke` in `world/state` | Stage |
+| 0.568 | that a picture shows the same as before still | Brain Loop |
+| 0.569 | `here.people` in `world/state` | Stage |
+| 0.571 | an entry that puts an older one right, and a fact that turned | Stage |
+| 0.572 | that a hand on the lamp is over, and what it was | Touch |
+| 0.573 | what a thought waits for, and what a look finds, in fixed fields | Brain Loop |
+| 0.574 | whether a face's head is turned to the lamp itself | Light |
+| 0.576 | `they_answered`, one more word for `quiet` in `mind/decision` | Reviewer 6 |
+| 0.577 | `first_words` on `hearing/line`: what the first reader had, where the better one found no word | Hearing |
 
 ## The action list
 

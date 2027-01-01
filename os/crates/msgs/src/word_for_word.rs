@@ -187,8 +187,8 @@ mod tests {
         let askers = [
             include_str!("../../../../skills/smoky-air/skill.toml"),
             include_str!("../../skills/src/lines.rs"),
-            // Older installed unplug skills still ask for the previous warning.
-            include_str!("../../voice/src/language.rs"),
+            // An unplug skill installed earlier says it so.
+            "I could not confirm a safe folded position. Please do not unplug yet.",
         ];
         let plain = |text: &str| {
             text.replace(['\n', '\\', '>', '/'], " ")

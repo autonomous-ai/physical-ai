@@ -2,7 +2,7 @@
 
     cd os && cargo test -p pai-mind --lib same_words_count -- --nocapture > LOG; python3 count.py --from-log LOG     takes them anew
     python3 count.py --check                                       no model is asked
-    LAMP_SENSOR_RELAY_KEY=… python3 count.py [--times 3]           our Qwen; 30 calls each time. URL, KEY, MODEL: another
+    PAI_SENSOR_RELAY_KEY=… python3 count.py [--times 3]           our Qwen; 30 calls each time. URL, KEY, MODEL: another
 
 Bars: of ten word-for-word repeats ten are held back; of ten greetings of somebody who came back ten are said; of ten warnings of something that
 goes on ten are said. An answer that is neither yes nor no counts as a miss: on the lamp it holds a remark back and lets a warning out."""
@@ -34,7 +34,7 @@ def main():
         for kind in WANT:
             print("---", kind, "\n" + next(case for case in cases if case["kind"] == kind)["messages"][-1]["content"])
         return
-    key, right, late = os.environ.get("KEY") or os.environ["LAMP_SENSOR_RELAY_KEY"], collections.Counter(), 0
+    key, right, late = os.environ.get("KEY") or os.environ["PAI_SENSOR_RELAY_KEY"], collections.Counter(), 0
     for _ in range(args.times):
         for case in cases:
             messages = case["messages"]

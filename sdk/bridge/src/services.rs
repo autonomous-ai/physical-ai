@@ -35,19 +35,13 @@ pub const MEMORY_CLOSED: &str = "memory isn't open to the kit yet";
 
 /// The skill name a say goes under unless the caller gives another.
 const SAY_SKILL: &str = "bridge";
-/// How long a say may wait to be begun unless the caller says: the voice
-/// refuses a say without it, and 30 s is pai-control's (`SAY_EXPIRES_MS`).
+/// How long a say may wait to be begun unless the caller says.
 const SAY_EXPIRES_MS: u64 = 30_000;
-/// The voice's own longest (`say::LONGEST_EXPIRY_MS`).
+/// The longest it may be told to wait.
 const SAY_LONGEST_EXPIRY_MS: u64 = 3_600_000;
-/// The fields with which the voice refuses `exact` (`say::parse_from`):
-/// with any of them, or with no `text`, a say gets no `exact` it was not
-/// given.
-const NOT_WITH_EXACT: [&str; 7] = [
-    "exact", "cache", "made", "turn", "listen", "stream", "task_yes",
-];
 /// What a say could be in place of words, as the old voice took it.
-const NOT_WORDS: [&str; 7] = [
+const NOT_WORDS: [&str; 8] = [
+    "stream",
     "note",
     "from",
     "sound",
@@ -81,7 +75,8 @@ const MOST_TOOLS_BYTES: u64 = 1024 * 1024;
 /// Where the lamp's sockets are.
 #[derive(Clone, Debug)]
 pub struct Sockets {
-    /// The voice's say socket.
+    /// The name a program may still give `robot/socket` for a line to say. Nothing is asked there: it
+    /// goes the way of `voice/say`.
     pub say: PathBuf,
     /// The body's datagram sockets.
     pub mood: PathBuf,
@@ -275,7 +270,7 @@ pub(crate) async fn call(
         shared.lasting.asked().await;
     }
     match service {
-        Service::VoiceSay => say(shared.config.bus.root(), &sockets.say, request).await,
+        Service::VoiceSay => say(shared.config.bus.root(), request).await,
         // A gesture or an own move is `pai-act`'s to ask of the body; a mood is the body's.
         Service::BodyMood => match crate::gestures::call(shared, &request).await? {
             Some(reply) => Ok(reply),
@@ -284,15 +279,11 @@ pub(crate) async fn call(
         Service::BodyGaze => datagram(&sockets.gaze, &Value::Object(request)).await,
         Service::ActionsCall => actions_call(shared.config.bus.root(), sockets, request).await,
         Service::ActionsTools => actions_tools(shared.config.bus.root(), sockets).await,
-        // `dance` is the lamp's own only where no skill of that name is listed.
-        Service::SkillsCall
-            if request.get("name").and_then(Value::as_str) == Some(crate::dance::NAME)
-                && crate::dance::is_the_lamps(&tools(&sockets.skills).await) =>
-        {
-            crate::dance::call(shared, &request).await
-        }
-        Service::SkillsCall => tool_call(&sockets.skills, request).await,
-        Service::SkillsTools => tools(&sockets.skills).await.map(crate::dance::listed),
+        Service::SkillsCall => skills_call(shared, sockets, request).await,
+        Service::SkillsTools => tools(&sockets.skills)
+            .await
+            .map(crate::dance::listed)
+            .map(crate::moves::listed),
         Service::ScheduleCall => schedule_call(shared.config.bus.root(), sockets, request).await,
         // Not for this cut: pai-memory's socket is its own user's alone
         // (0600), and a developer-mode way in comes later.
@@ -451,55 +442,6 @@ async fn eyes_who(
 /// The bridge's name as it asks the eyes on the bus.
 const EYES_WHO_SOURCE: &str = "bridge";
 
-/// `voice/say`: the caller's fields over `{"skill":"bridge"}`, with the
-/// voice's required `expires_in_ms` when none is given, and `text` said
-/// exactly as written (`"exact": true`, pai-control's default for a
-/// computer) unless the caller says `exact` itself: an exact line is
-/// rendered straight to speech, no model, and waits only while the lamp
-/// speaks, someone talks with it, an answer or a reminder is owed. The
-/// voice's `begun` line is passed over and its outcome line returned, a
-/// refusal included.
-///
-/// On a lamp without the old voice, no socket: its words are asked of `pai-act` ([`say_by_act`]).
-async fn say(root: &Path, path: &Path, request: Map<String, Value>) -> Result<Value, String> {
-    if matches!(path.try_exists(), Ok(false)) {
-        return say_by_act(root, request).await;
-    }
-    let mut line = Map::new();
-    line.insert("skill".into(), json!(SAY_SKILL));
-    line.extend(request);
-    line.entry("expires_in_ms")
-        .or_insert_with(|| json!(SAY_EXPIRES_MS));
-    if line.contains_key("text") && !NOT_WITH_EXACT.iter().any(|field| line.contains_key(*field)) {
-        line.insert("exact".into(), json!(true));
-    }
-    let expires = line
-        .get("expires_in_ms")
-        .and_then(Value::as_u64)
-        .unwrap_or(SAY_EXPIRES_MS)
-        .min(SAY_LONGEST_EXPIRY_MS);
-    let within = Duration::from_millis(expires) + SAY_PLAYS_WITHIN;
-    let line = Value::Object(line).to_string().into_bytes();
-    let asked = async {
-        let mut reader = send_line(path, &line).await?;
-        loop {
-            match next_line(&mut reader).await {
-                Ok(Some(text)) => {
-                    let answer: Value = serde_json::from_str(&text).map_err(|_| not_json(&text))?;
-                    if answer.get("outcome").is_some() {
-                        return Ok(answer);
-                    }
-                }
-                Ok(None) => return Err("the voice closed the connection with no outcome".into()),
-                Err(fault) => return Err(format!("reading the voice's answer: {fault}")),
-            }
-        }
-    };
-    tokio::time::timeout(within, asked)
-        .await
-        .unwrap_or_else(|_| Err(format!("no outcome within {} s", within.as_secs())))
-}
-
 /// Set once whoever waits for a line is gone.
 struct Left(std::sync::Arc<std::sync::atomic::AtomicBool>);
 
@@ -512,11 +454,13 @@ impl Drop for Left {
 /// Why a program's line isn't said while the lamp holds what nobody asked for, as while it sleeps: in
 /// words which say nothing of what holds it.
 const SAY_HELD: &str = "held: the lamp is not taking lines nobody asked for just now";
+/// What `robot/socket` answers to anything but one line to say.
+const SAY_ONE: &str = "one line to say is one JSON object with its text, as voice/say takes it";
 
 /// `voice/say` through `pai-act`, the one door to the lamp's voice: the words as they are written, whatever `exact`
 /// says, and by when they begin. When it is the line's turn is the lamp's to say, so `priority` and `quiet` change
 /// nothing. What isn't words is refused, with why. A program that leaves has its line taken back.
-async fn say_by_act(root: &Path, request: Map<String, Value>) -> Result<Value, String> {
+async fn say(root: &Path, request: Map<String, Value>) -> Result<Value, String> {
     use pai_ipc::speak::{Ended, ProgramsLine, ask_for_a_program};
     let refused = |why: &str| Ok(json!({"outcome": "refused", "why": why}));
     if request.contains_key("cue") {
@@ -566,7 +510,7 @@ async fn say_by_act(root: &Path, request: Map<String, Value>) -> Result<Value, S
         | io::ErrorKind::ConnectionRefused => "the voice is not on the bus".to_owned(),
         _ => format!("asking for the voice on the bus: {fault}"),
     })?;
-    // Another of the voices (`voice`) is the old voice's to take: here the line is said in the usual one.
+    // Another of the voices (`voice`) asked for: the line is said in the usual one, and the answer says so.
     let other = request.get("voice").filter(|voice| {
         !voice.is_null() && voice.as_str().is_none_or(|name| !name.trim().is_empty())
     });
@@ -620,6 +564,27 @@ async fn tool_call(folder: &Path, request: Map<String, Value>) -> Result<Value, 
     line.extend(request);
     line.entry("args").or_insert_with(|| json!({}));
     one_line(&folder.join("call.sock"), &Value::Object(line), LINE_WITHIN).await
+}
+
+/// `skills/call`: `dance` and `move_lamp` are the lamp's own only where no skill of that name is
+/// listed.
+async fn skills_call(
+    shared: &std::sync::Arc<crate::Shared>,
+    sockets: &Sockets,
+    request: Map<String, Value>,
+) -> Result<Value, String> {
+    use crate::{dance, moves};
+    let named = request.get("name").and_then(Value::as_str);
+    if let Some(name) = named.filter(|name| [dance::NAME, moves::NAME].contains(name))
+        && dance::is_the_lamps(&tools(&sockets.skills).await, name)
+    {
+        return if name == dance::NAME {
+            dance::call(shared, &request).await
+        } else {
+            moves::call(shared, &request).await
+        };
+    }
+    tool_call(&sockets.skills, request).await
 }
 
 /// The bridge's name as it asks on the bus for the speaker's volume.
@@ -943,12 +908,12 @@ async fn any_socket(
         let reply = schedule_call(root, sockets, asked).await?;
         return Ok(json!({"lines": [reply]}));
     }
-    // A line for the voice asked of its socket itself, on a lamp where that is gone: as `voice/say`'s.
-    if *path == sockets.say
-        && matches!(path.try_exists(), Ok(false))
-        && let Ok(Value::Object(asked)) = serde_json::from_slice(&line)
-    {
-        let reply = say_by_act(root, asked).await?;
+    // A line for the voice asked of its socket itself: as `voice/say`'s, whatever is at that path.
+    if *path == sockets.say {
+        let reply = match serde_json::from_slice(&line) {
+            Ok(Value::Object(asked)) => say(root, asked).await?,
+            _ => json!({"outcome": "refused", "why": SAY_ONE}),
+        };
         return Ok(json!({"lines": [reply]}));
     }
     // The same asked of `pai-actions`' socket itself goes where `actions/call`'s does.

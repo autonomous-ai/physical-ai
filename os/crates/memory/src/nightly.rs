@@ -13,7 +13,9 @@
 //! night changes at most a quarter of it. What differs is the commit unit:
 //! Tiers applied a night whole or not at all, so one bad item threw the
 //! night away; here each item is checked alone, a bad one is dropped and
-//! counted by reason, and the good ones commit (`nightly_apply`).
+//! counted by reason, and the good ones commit (`nightly_apply`). The
+//! quarter differs too: here it is at least one line when the night began
+//! with any, which Tiers' strict quarter is not.
 //!
 //! Items are `entries` rows (`kind='observation'`, a category of
 //! [`KINDS`]), so search, provenance, replacements, forgetting and secure
@@ -1152,6 +1154,10 @@ pub(crate) fn told(id: u64, kind: &str, day: &str, text: &str, detail: &str) -> 
 }
 
 /// The night's profile allowance: (lines now, changes left, adds left).
+/// A quarter of the lines the night began with may change, and at least
+/// one while there is any: a profile of one to three lines could otherwise
+/// never be corrected, so a renamed person kept "Name is Dominik." beside
+/// the fact that they now go by Nico (Jerry M9, 31 Dec).
 fn allowance(tx: &rusqlite::Connection, person: &Person, night: &str) -> Result<(u64, u64, u64)> {
     let lines = profile_lines(tx, person)?;
     let row: Option<(u64, u64, u64)> = tx
@@ -1164,7 +1170,7 @@ fn allowance(tx: &rusqlite::Connection, person: &Person, night: &str) -> Result<
     let (base, changed, added) = row.unwrap_or((lines, 0, 0));
     Ok((
         lines,
-        (base / 4).saturating_sub(changed),
+        (base / 4).max(u64::from(base > 0)).saturating_sub(changed),
         PROFILE_ADDS_A_NIGHT.saturating_sub(added),
     ))
 }
@@ -1743,6 +1749,12 @@ fn write(
     let day = Day::at(item.at, apply.local)
         .ok_or_else(|| Error::new("bad_time", "the timestamp is outside 1970 through 9999"))?
         .to_string();
+    // The night reads days already over, so an end day (a fact true "that
+    // day", an `ahead` to it) can be past when the item is written, and
+    // `expire` would erase it at the next request, before the summary, a
+    // search or a later pass that day read it: an end is never before the
+    // day it is written (Jerry M10, 30 Dec).
+    let expires = item.expires.map(|end| end.max(today));
     tx.execute(
         "INSERT INTO entries(person,id,kind,at_unix_ms,day,heard,said,text,category,used_unix_ms,active) VALUES(?1,?2,'observation',?3,?4,'','',?5,?6,?7,1)",
         params![person.as_str(), id, item.at, day, item.text, item.kind, now],
@@ -1778,7 +1790,7 @@ fn write(
             person.as_str(),
             item.kind,
             apply.night,
-            item.expires,
+            expires,
             item.detail.to_string()
         ],
     )?;
@@ -3230,6 +3242,28 @@ mod tests {
     }
 
     #[test]
+    fn a_small_profile_may_still_change_one_line_a_night() {
+        let mut s = Scratch::new("one-line");
+        let said = s.say(NOW - DAY_MS, "My name's Dominik.", "Hi Dominik.");
+        let input = s.prepare(NOW - DAY_MS, NOW);
+        let got = s.apply(
+            &input["input"]["job"],
+            json!({"profile":[{"kind":"identity","text":"Name is Dominik.","cites":[said]}]}),
+            false,
+            NOW,
+        );
+        let old = got["ids"][0].as_u64().unwrap();
+        // The next night: one line, so one change, not a quarter of one.
+        let renamed = s.say(NOW + 1, "I've changed my name to Nico.", "Okay, Nico.");
+        let input = s.prepare(NOW, NOW + 10);
+        assert_eq!(input["input"]["profile_changes_left"], 1, "{input}");
+        let change = json!({"profile":[{"kind":"identity","text":"Name is Nico.","cites":[renamed],"supersedes":old}]});
+        let got = s.apply(&input["input"]["job"], change, false, NOW + 20);
+        assert_eq!(got["accepted"]["profile"], 1, "{got}");
+        assert_eq!(s.active(old), Some(false));
+    }
+
+    #[test]
     fn a_plan_expires_after_fourteen_days_and_an_event_after_its_day() {
         let mut s = Scratch::new("expiry");
         let ids = day(&mut s, NOW);
@@ -3265,6 +3299,59 @@ mod tests {
         assert_eq!(s.active(ids[0]), Some(true));
         assert_eq!(s.active(said), Some(true));
         assert_eq!(s.active(line), Some(true));
+    }
+
+    /// Jerry M10, 30 Dec: the night read a day three days late and kept "no
+    /// hot water that day" (`valid_until` that day) and an `ahead` to it; the
+    /// next request's expiry erased both before anything read them. An end
+    /// already past when the night writes the item counts from its writing
+    /// day: the item is there that day, then closes as any other.
+    #[test]
+    fn an_item_whose_end_is_past_when_written_lasts_its_writing_day() {
+        let mut s = Scratch::new("ended-when-written");
+        let then = NOW - 3 * DAY_MS;
+        let day = day_of(then);
+        let heard = s.say(
+            then,
+            "Our boiler stopped working, so no hot water today.",
+            "Oh no.",
+        );
+        let later = day_of(NOW + 2 * DAY_MS);
+        let input = s.prepare(then, NOW);
+        let got = s.apply(
+            &input["input"]["job"],
+            json!({
+                "facts":[
+                    {"kind":"event","claim":"Their boiler stopped working, so no hot water that day.","cites":[heard],"valid_until":day},
+                    {"kind":"other","claim":"The boiler repair is due.","cites":[heard],"valid_until":later}
+                ],
+                "ahead":[{"what":"event","text":"Waiting for hot water.","until":day,"cites":[heard]}]
+            }),
+            false,
+            NOW + 10,
+        );
+        assert_eq!(got["reasons"], json!({}), "{got}");
+        let [ended, live, ahead] = [0, 1, 2].map(|n| got["ids"][n].as_u64().unwrap());
+        // Any request runs the expiry.
+        s.ask(json!({"op":"status","person":MAI}), NOW + 20);
+        for id in [ended, ahead] {
+            assert_eq!(s.active(id), Some(true), "there on its writing day");
+        }
+        let found = s.ask(
+            json!({"op":"search","person":MAI,"query":"hot water","nightly":true}),
+            NOW + 30,
+        );
+        assert!(
+            (found["entries"].as_array().unwrap().iter()).any(|e| e["id"] == ended),
+            "{found}"
+        );
+        s.ask(json!({"op":"status","person":MAI}), NOW + DAY_MS);
+        for id in [ended, ahead] {
+            assert_eq!(s.active(id), None, "closed the day after");
+        }
+        assert_eq!(s.active(live), Some(true), "an end still to come is kept");
+        s.ask(json!({"op":"status","person":MAI}), NOW + 3 * DAY_MS);
+        assert_eq!(s.active(live), None, "and closes after it");
     }
 
     /// A plan closes after its end day (`expires`). The voice links each

@@ -69,6 +69,8 @@ PRIVATE_SERVICES = frozenset({"apps/logs", "eyes/who", "robot/socket", "schedule
 # actions/call's functions that answer with nothing of a person's. Any other (one newer than
 # this kit) needs --allow-private too.
 PLAIN_FUNCTIONS = ("light_", "volume_")
+# Deprecated: pai mcp does not read it any more. It stays for a program that imports it.
+PLAIN_FUNCTION_NAMES = frozenset({"set_reminder", "set_timer"})
 # Cannot be undone by another call.
 DESTRUCTIVE_SERVICES = frozenset({"apps/deploy", "apps/remove", "robot/socket", "skills/push", "skills/remove"})
 
@@ -82,32 +84,32 @@ body/joint_states body/limits body/stand_asked body/unplug_cancel body/unplug_re
 character/energy controls/gesture
 controls/pet controls/state controls/touch controls/touch_state diagnostics ears/classes ears/level
 ears/sudden expression/body expression/rest_request expression/rest_state
-expression/sleep_claim expression/state expression/unplug_state eyes/light eyes/near robot/health robot/online
-robot/pause robot/selftest robot/shutdown_request light/command light/drawn light/mark light/mark_drawn
+expression/state expression/unplug_state eyes/light eyes/near robot/health robot/online
+robot/pause robot/selftest robot/shutdown_request light/command light/drawn
 light/outranked light/reached light/request light/show light/state light/test logs name/heard
 output/caps privacy/observation privacy/state privacy/switch reports/request
 reports/state ring/unplug_state room/presence room/state selftest/speaker selftest/speaker/request setup/language skills/events
-speaker/state speaker/volume stop/heard update/check update/engine_install update/status voice/activity
-gate/muted voice/camera_permit voice/link voice/mute voice/permission voice/playout voice/privacy voice/progress
-voice/sound voice/state voice/timing voice/turn voice/turn_record
+speaker/state speaker/volume stop/heard update/check update/engine_install update/status
+gate/muted voice/mute voice/permission
+voice/state
 """.split())
 PRIVATE_TOPICS = frozenset("""
 body/gaze_command body/mood_command memory/forget_calls skills/folder skills/holds skills/push_kept skills/tools
-apps/call apps/called apps/context apps/said apps/trigger attachments/arrived consent/state
-camera/decoded camera/image camera/jpeg chat/in chat/out devices/answer devices/ask
+apps/call apps/called apps/context apps/trigger attachments/arrived consent/state
+camera/image camera/jpeg chat/in devices/answer
 humans/bodies/tracked humans/doing humans/doing_more humans/doing_seen humans/faces/tracked humans/familiar humans/gestures humans/hands/tracked
 humans/hands/wanted humans/posture light/sign memory/forgot memory/rules messages/out mic1/audio
-mic2/audio mic2/over_voice mic2/sleep_audio policy/decisions room/activity room/stood_up schedule/due seen/opt_in
-skills/ask skills/tasks speaker/audio speaker/play speaker/played speaker1/play tasks/engines tasks/status think/slow/events
-voice/decision voice/exchange voice/heard voice/line voice/said voice/tone world/state
+mic2/audio mic2/over_voice policy/decisions room/activity room/stood_up schedule/due seen/opt_in
+skills/tasks speaker/audio speaker/play speaker/played speaker1/play tasks/engines tasks/status think/slow/events
+voice/heard voice/line voice/said world/state
 body/move/reply body/move/request body/posture body/request
-gate/ask_stop/reply gate/ask_stop/request gate/hold gate/may_say gate/mute/reply light/sign
+gate/ask_stop/reply gate/ask_stop/request gate/hold gate/may_say gate/mute/reply
 gate/mute/request gate/senses hearing/turn memory/ahead
 mind/decision mind/moment/reply mind/moment/request
-relay/near setup/meeting setup/voice setup/zone skills/changed skills/impulses skills/run/reply skills/run/request
-world/events
+relay/near setup/meeting setup/voice setup/zone skills/changed skills/run/reply skills/run/request
+stop/looked world/events
 act/ask/reply act/ask/request act/now act/progress act/turns agent/step body/lease body/motors body/now memory/forgot_one
-memory/pages voice/now voice/phrase voice/sentence voice/stt voice/set/reply voice/set/request
+memory/pages voice/now voice/phrase voice/set/reply voice/set/request
 services/linked/reply services/linked/request
 lamps/ask/reply lamps/ask/request lamps/heard lamps/near lamps/sent lamps/speaking
 """.split())

@@ -15,12 +15,12 @@ bạn nhấp chuột hoặc nhấn phím, hãy làm việc đó trên máy tính
 
 ## Tác nhân biết nó đang chạy trên máy tính nào (#13129)
 
-Tác nhân do đèn khởi chạy trên máy tính của bạn được cho biết trong phần giới thiệu công việc rằng
-nó đang chạy trên chính máy tính đó, bằng tên bạn biết (tên đèn dùng để gọi
-máy, lấy từ `targets.names.json`; nếu không có thì là `office` cho bí danh đó
-hoặc `computer N`, thêm ` 2` khi hai tên trùng nhau (`Name 2`)). Nó làm việc
-trực tiếp trên máy đó, với tệp và ứng dụng của máy, và không tìm máy đó ở nơi
-khác hay qua Harness; các máy khác bạn nhắc tới thì nó vẫn được dùng. Lời bạn
+Tác nhân do đèn khởi chạy trên máy tính của bạn được cho biết một câu trong
+phần giới thiệu công việc: `You are running on the computer "<name>", the one
+this job is for.` Tên là tên bạn biết (tên đèn dùng để gọi máy, lấy từ
+`targets.names.json`; nếu không có thì là `office` cho bí danh đó hoặc
+`computer N`, thêm ` 2` khi hai tên trùng nhau (`Name 2`)). Ngoài câu đó, đèn
+không nói gì thêm về việc dùng máy hay công cụ nào. Lời bạn
 nói vẫn là mục tiêu của công việc, không đổi. Câu này chỉ có trong công việc
 có phần giới thiệu (một `tasks/request` Start từ lời nói); prepare và confirm
 qua socket không thêm, câu trả lời gửi lại cho cùng tác nhân cũng không. Tác
@@ -3984,8 +3984,13 @@ skill-start trên `PATH`, socket của pai-skills và pai-control theo cùng cô
 tắc như gateway Hermes; docs/install.md, "Codex and Claude Code on the lamp")
 dưới user của pai-tasks, trong một process group riêng, không bao giờ trong
 thư mục cấu hình của agent: việc nói trong một thư mục mới riêng của lượt,
-`/var/lib/pai-<engine>/work/<run id>` (0700, tạo khi bắt đầu và xóa khi
-tiến trình kết thúc, dù trả lời, hỏng hay bị dừng; thiếu thư mục gốc work thì
+`/var/lib/pai-<engine>/work/<run id>` (0700, tạo khi bắt đầu; khi tiến
+trình kết thúc, dù trả lời, hỏng hay bị dừng, bị xóa nếu lượt không ghi gì
+vào đó, nếu không thì được giữ trên đèn cùng các tệp lượt đã ghi, đầu ra của
+một việc ghi tệp, #13400: lượt sau chỉ đọc được, không bao giờ bị dọn, chỉ
+bị xóa khi đặt lại (làm trống thư mục gốc work), khi chủ đèn "quên hết"
+(`forget_sessions`, bên dưới, cũng làm trống nó) hoặc khi gỡ agent (cả thư
+mục của nó bị xóa); thiếu thư mục gốc work thì
 phiên không sẵn sàng), skill run trong thư mục run của nó
 (`/var/lib/pai-tasks/harnesses/pai-tasks/skill-<run id>`), make trong thư
 mục make của nó (`.../pai-tasks/lamp/make-...`):
@@ -5546,8 +5551,16 @@ lamp-c0a4) thì không đổi gì: OpenClaw vẫn là engine của đèn, và ph
   lần, kèm lý do. Không chạy tiếp: không engine nào trên đèn giữ được run
   mà tiến trình đã chết, và gửi lại việc khi không ai nhờ có thể làm hai
   lần. Việc trên máy tính sống qua lần khởi động lại của đèn và vẫn theo
-  giới hạn cũ. Test:
-  `engine::tests::a_lamp_job_cut_by_a_reboot_ends_on_the_first_read_and_is_told_once`.
+  giới hạn cũ. Khi đã báo, việc đó vẫn ở trên `tasks/progress` (`failed`,
+  lời đó, không có `untold`) đến hết lần bật này, nên khi được hỏi việc
+  đến đâu rồi đèn vẫn biết nó đang làm gì (việc 375 trên Alex, 30 Dec: đã
+  báo rồi biến mất, "known n"): việc giao trước lần bật này vẫn được hiện
+  khi còn đang làm, khi kết quả còn nợ người nhờ, và, khi đã báo, nếu kết
+  quả đó đến trong lần bật này (đọc được bây giờ, hoặc việc giao bị chính
+  lần bật này kết thúc); kết quả đã báo từ trước lần bật này thì không hiện
+  lại (`Engine::work`, `ended_now`). Test:
+  `engine::tests::a_lamp_job_cut_by_a_reboot_ends_on_the_first_read_and_is_told_once`,
+  `what_came_of_work_is_owed_over_a_restart`.
 - **Voice** (`agent_tasks`, `task_news`): đọc engine của target của đèn từ
   `{"op":"targets"}` và gọi đúng tên, nên một việc giao không nêu máy nào được
   nói là "OpenClaw on the lamp" và mô tả công cụ nói "OpenClaw here on the
@@ -6016,8 +6029,10 @@ có `--targets-from-machines`:
   lần thứ hai. Giọng nói nói việc `harness_not_running` bằng lời `failed`
   thường của Task news.
 - **Lời nói.** Dòng health nói `computers_need_sign_in` ("Harness is not signed
-  in: tasks go to the lamp's own agent; sign in to hand tasks to your
-  computers") thay cho `not_signed_in`, và `harness_status` của giọng nói nói
+  in; only the person's computers need it: the lamp's own work goes to its own
+  agent": chỉ các máy của người dùng cần đăng nhập, việc của đèn vẫn đi tới
+  trợ lý của chính đèn; khi phần tasks có cảnh báo khác thì dòng health nói
+  cảnh báo đó trước) thay cho `not_signed_in`, và `harness_status` của giọng nói nói
   như trên.
 - **Test:** `a_lamp_never_signed_in_hands_work_to_its_own_engine`,
   `a_sign_out_starts_the_daemon_again_for_the_lamps_own_target`,
@@ -6372,7 +6387,7 @@ lời ở đó. Xem [0.261](../contract/0.261.md).
 trong bộ nhớ, nhận từ `pai-control` (`tasks/ask_person`, `tasks/asked`) và nhận câu trả lời từ `pai-act`
 (`tasks/answer_ask`). Trên `tasks/progress`, việc đó chờ người dùng, `note` là câu hỏi và `asks` là số của nó, nên được kể
 như trên. Sau 25 phút không ai trả lời thì là `no_answer`.
-Từ hợp đồng [0.505](../contract/0.505.md), người giao việc mà mắt đèn không thấy được nhận ra qua giọng nói: trong phòng riêng, khi không ai trong tầm nhìn, giọng đã giao việc được hỏi và được trả lời. Khi đèn không biết đó có phải họ không, nó chỉ nói một lần rằng có một câu hỏi đang chờ.
+Từ hợp đồng [0.505](../contract/0.505.md), người giao việc mà mắt đèn không thấy được nhận ra qua giọng nói: trong phòng riêng, khi không ai trong tầm nhìn, giọng đã giao việc được hỏi và được trả lời. Chỉ tính khi đèn biết chắc đó là giọng nào (`sure`, [0.548](../contract/0.548.md)). Khi đèn không biết đó có phải họ không, nó chỉ nói một lần rằng có một câu hỏi đang chờ.
 
 ## Đóng harness của chính đèn khi việc xong, chờ kể tin tối đa một phút (#6530)
 
@@ -6662,7 +6677,13 @@ lần đó của OpenClaw. Những gì Hermes đã giữ về người dùng tr�
 `memories/` của chính nó và lời trong log, cũng bị xóa, cùng các bức ảnh mà
 công cụ đưa cho nó, kể cả ảnh từ camera của robot, được nó giữ thành tệp,
 trong bộ nhớ đối với gateway (install.md, "Hermes on the lamp") (`hermes_config::forget`); không xóa được thì câu trả lời là
-`forget_failed`. Một tác vụ giao sau đó có
+`forget_failed`. Mọi thư mục lượt trong thư mục gốc work của Codex và Claude
+Code (`/var/lib/pai-codex/work`, `/var/lib/pai-claude/work`) cũng bị xóa,
+cùng các tệp các lượt đó đã giữ, tức đầu ra của một việc ghi tệp, kể cả thư
+mục của lượt còn đang chạy: lượt đó không ghi thêm gì vào đó được nữa
+(#13400, `pai_agent_gateway::process::forget`,
+`the_owners_forget_everything_removes_every_turns_kept_files`); không xóa
+được thì câu trả lời là `forget_failed`. Một tác vụ giao sau đó có
 bản ghi của nó. Giọng nói cũng buông việc nó giao gần nhất (`HANDED`), dù
 tasks part trả lời thế nào, nên không có ghi chú việc-còn-mở nào và không có "mất sau khi
 khởi động lại" nào theo sau

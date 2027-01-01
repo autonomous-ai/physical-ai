@@ -15,6 +15,7 @@ use std::{
     io,
     net::{Ipv4Addr, SocketAddrV4},
     path::PathBuf,
+    process::ExitCode,
     rc::Rc,
     time::{Duration, Instant},
 };
@@ -27,12 +28,7 @@ const TYPE: &str = "pai_msgs/SearchAsk";
 const THOUGHT: Writer = Writer::new("pai-thought.service", "root");
 /// An agent at its work, by its door: it isn't in a talk with somebody either.
 const AGENT: Writer = Writer::new("pai-control.service", "pai");
-const CALLERS: &[Writer] = &[
-    Writer::new("pai-mind.service", "pai"),
-    Writer::new("pai-voice.service", "root"),
-    THOUGHT,
-    AGENT,
-];
+const CALLERS: &[Writer] = &[Writer::new("pai-mind.service", "pai"), THOUGHT, AGENT];
 /// Kept of the asker's own wait for the reply's way back.
 const WAY_BACK: Duration = Duration::from_millis(100);
 /// How often new questions are looked for while others are looked up. The bus reader is synchronous.
@@ -247,8 +243,21 @@ fn thinking(request: &Request) -> bool {
     [THOUGHT, AGENT].iter().any(|own| unit == Some(own.unit))
 }
 
+fn main() -> ExitCode {
+    // A line of its log never holds it up (`pai_ipc::log_relay`).
+    let _log = pai_ipc::log_relay::guard();
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
+        // Said here and not by returning it: that would be written once the log has gone.
+        Err(error) => {
+            eprintln!("pai-search: stopped: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
 #[tokio::main(flavor = "current_thread")]
-async fn main() -> io::Result<()> {
+async fn run() -> io::Result<()> {
     let mut args = std::env::args_os().skip(1);
     let root = match (args.next(), args.next(), args.next()) {
         (Some(flag), Some(path), None)

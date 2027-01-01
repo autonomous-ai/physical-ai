@@ -21,3 +21,6 @@ c8063983025	/run/pai-act-run/run.sock	own	pai-act to its own player, one connect
 c8063983025	/run/pai-acts	own	the build's acts, laid out by pai-act for its own player to read (the PM, 25 Dec 17:52)
 c8063983025	/run/pai-acts/library	own	the build's acts, laid out by pai-act for its own player to read (the PM, 25 Dec 17:52)
 c8075430699	/run/pai-mind/typed.sock	own	a line typed on the lamp itself, `pai-mind type` to the mind, root alone; it carries a person's words, in place of the voice's (the PM, 26 Dec 03:13)
+c8222586115	/run/pai-speak	own	pai-speak's own folder, for where it panicked, for the crash report (the PM, 30 Dec 20:35)
+c8244202869	/run/pai-amp-mute-line	own	the board's setting, which pin mutes the loudspeaker's amplifier: Hardware V2's drop-in writes it, the speaker's program alone reads it as it starts (the PM, 31 Dec 11:29)
+c8242799718	/run/pai-mind	own	the mind's own folder, for its own socket, typed.sock (the PM, 31 Dec 10:16)

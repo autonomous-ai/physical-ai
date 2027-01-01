@@ -70,6 +70,7 @@ fn act(bus_root: &std::path::Path, calls: usize) -> std::thread::JoinHandle<()> 
                 drawn: None,
                 id: Some(asked.id),
                 cause: None,
+                gone: None,
             };
             lights.publish_json(now_us, &request).unwrap();
             act.reply(call, Ok(serde_json::json!({"turn": "given"})))

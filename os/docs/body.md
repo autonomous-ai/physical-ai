@@ -1252,7 +1252,10 @@ the shoulder (servo 2) and the elbow (servo 3):
   shoulder or the elbow under its fold, where it lies on its stops, since it
   leaves the elbow on its fold: on lamp-f76a (14 Dec 2026) the greeting asked
   the elbow under its stop, it pushed to load 600 and the lamp sat down for a
-  strain.
+  strain. The same holds for a lamp of the usual stand while it stands lower than
+  its whole one, as somebody asked it to (`body/stand_asked`): a move is drawn for a
+  whole stand, and at 30 of 100 the team's lamp sat down twice (31 Dec 2026). Test:
+  `a_gesture_never_asks_the_arm_of_a_lamp_asked_down_under_its_fold`.
 - The goals of all five joints go out in one sync write.
 - An overload flag (`0x20`) latched on the shoulder or the elbow before the
   run leaves that servo holding with a fraction of its torque. Such a joint
@@ -1505,6 +1508,8 @@ Always on in the product's body (#4899, after lamp-52e6's runs on #4501;
   kind above (#4390) is said in the journal once and on its health, `the
   elbow pushed as hard as it may and didn't move` (`Glimpse::unlifted`),
   without waiting for two long rests. Its folded arm is let go as above.
+  It is over once a later stand has that joint further from where the stand
+  began than `Standing::UNLIFTED_SLACK`, or the lamp is let stand again.
 - **Heat caught early.** A joint 8 °C warmer within 5 min
   (`StrainGuard::CLIMB`, `CLIMB_WINDOW`; looked at every 10 s), while
   still under 55, is a warning, `elbow is warming fast: from 42 to 50
@@ -3523,7 +3528,14 @@ so they are the conversation's.
   whatever plays, as before.
 - A person's hand wins next: a gesture asked while a hand holds a joint
   where it gave way is dropped as `held by a hand`, and one asked of a
-  lamp that slumped is dropped as before.
+  lamp that slumped is dropped as before. So is one asked once that hold
+  has run out, while the joint is on its way back to its goal, for up to
+  two seconds (`back_from_hand`): a hand that only holds a joint still
+  reads no load, and it is the way back that meets it again and holds the
+  joint once more. Let go, the joint arrives and the next gesture plays
+  (lamp-b028, 31 Dec: a dance was taken 2.2 s after the hold, under the
+  hand). A lamp at rest lies where the hand left it and has no way back:
+  there the two seconds alone hold the next gesture off.
 - A gesture the body itself has to let go of (servo reads missed for a tenth of a
   second, a joint that can't keep up, an arm that has to sit down) goes home by the
   same ease as the next one, and no longer as fast as a gesture may go. While no read
@@ -4287,7 +4299,7 @@ it keeps them in its stop note, `/run/pai-body/stop-note.json`
 report as `stop` ([cloud.md](cloud.md), "Health and crash reports"). Never
 the refusal's text. It still exits 1: restarts and the start limit are as
 before. A body stop after it ran (load, heat, the bus …) says its kind and
-no line. A panic says nothing here yet.
+no line. A panic keeps its place instead (`pai_ipc::stop_note::on_panic`).
 The names:
 
 | Names | Why |
@@ -4342,10 +4354,10 @@ The report is `ok` with no message, or a warning:
 | `warn` | `shoulder is warm: it reads 55, and the body stops at 69` | Any of the five joints reads 55 or more. The body ends its run, or sends the arm down, at its heat stop, 69; the number said is the body's own (`Limits::temperature`), not a fixed one |
 | `warn` | `its elbow pushed as hard as it may and did not move, in two long rests' tries: …` | Without the strain guard, after two long rests begun by a stand that never lifted (#4390) |
 | `warn` | `the elbow strained: it read a load of 500 too long while standing, and the lamp sat down to rest` | With the strain guard, while it rests from a long strain |
-| `warn` | `the elbow pushed as hard as it may and didn't move` | With the strain guard, from a stand that never lifted until it is let stand again |
+| `warn` | `the elbow pushed as hard as it may and didn't move` | With the strain guard, from a stand that never lifted until a later one has lifted that joint, or it is let stand again |
 | `warn` | `elbow is warming fast: from 42 to 50 within 5 min, and it is said warm at 55` | With the strain guard, a joint 8 °C warmer within 5 min while under 55 |
 | `warn` | `its arm sat down for a strain three times in half an hour: it rests folded and may rise again in N min` | Without the strain guard, during the long rest |
-| `warn` | `a joint met resistance and stopped pushing, 2 times in the last minute` | A commanded joint gave way within the last minute |
+| `warn` | `head_roll met resistance and stopped pushing, and has not moved since` | A joint of the head or the base gave way within the last minute and is still within 15 counts of where it did. Once it has moved it is well again; how often it gave way stays in the facts |
 | `warn` | `My arm isn't folded all the way down, so I won't stand up. …`, or another of the run's asks above | The run will not stand, and nothing above is said; the `asks` fact carries it on every report of the run, whatever the level (#6834) |
 | `warn` | `stopped, as it was asked to` | Its last word after SIGINT or SIGTERM |
 | `error` | `stopped: head_pitch was pushed against (load 260)`, and one such sentence for each other reason in "When it stops" | Its last word when it stopped itself or would not start |

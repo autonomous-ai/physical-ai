@@ -84,7 +84,7 @@ recordings (16 kHz, one channel, 16 bits) and prints each sudden sound.
 publishes the host's microphone) instead of an ALSA device. It is a `Capture` for the same privacy owner, so the gate's word,
 `ears/level`, `ears/sudden` and `ears/classes` are the lamp's own code; it works only on the privacy route
 (`PAI_PRIVACY_CONTROLS=on` or `no-slide`) and refuses otherwise. It waits for nothing, holds at most one second of sound
-and drops the oldest, and writes nothing. This device works on macOS too (the room microphone's own path needs the lamp's Linux). With it, `PAI_EARS_ROOM_SOUNDS_FILE` (an absolute path) names the developer's own yes to room sounds, read in place of `consent/state` (no voice on a developer's computer is a service the kernel can name); it is read only with this device, and a lamp's microphone always takes the topic. It is refused with `PAI_BUS_AUDIO=on` (that would publish raw sound back onto `mic1/audio`, the topic it reads: a loop), as pai-voice refuses its `bus:mic1`. In no product unit. See `simulator-lamp.md` (`PAI_SOUNDS=on`).
+and drops the oldest, and writes nothing. This device works on macOS too (the room microphone's own path needs the lamp's Linux). With it, `PAI_EARS_ROOM_SOUNDS_FILE` (an absolute path) names the developer's own yes to room sounds, read in place of `consent/state` (no voice on a developer's computer is a service the kernel can name); it is read only with this device, and a lamp's microphone always takes the topic. It is refused with `PAI_BUS_AUDIO=on` (that would publish raw sound back onto `mic1/audio`, the topic it reads: a loop). In no product unit. See `simulator-lamp.md` (`PAI_SOUNDS=on`).
 
 ## Optional microphone privacy boundary (#755)
 

@@ -1536,7 +1536,7 @@ message. A refusal leaves the connection usable.
 | `forget {id, selective?}` | `{ok:true,removed:N}` after transitive deletion and verification; missing ID gives zero. With `selective:true`, a kept thing or observation takes the targeted rule below; without it (an older voice, or a voice that links what its turn used, where a link says the turn used the fact), everything linked to it goes, as before. An older memory refuses the field as `bad_request`, and the voice sends the forget again once without it (`remember::send_with_selective`). |
 | `remember {at_unix_ms, text, source_ids?, once?}` | The legacy request, with two optional fields: `source_ids` (#1693) and `once` (#2176, default false). Without `once`, as before: `{ok:true,id}`. With `once:true`, when an active kept thing of the same person has the same text after normalisation, `{ok:true,id,existing:true}` with its id, and no entry is written: no row, no last use; the answer reports no write. An existing match gains the new conversation's source links (`source_ids`, checked as a new remember's are), so forgetting it removes both. When `at_unix_ms` is after the match's own and after any time it was said again, it is a time it was said again (#4753), held in the store's memory (`said_pending`, by rid, at most 64) until the line that said it is written: the voice's turn line (`append_linked`, after the turn) linked to the kept thing as a source. That exchange's transaction records it in `said_again(rid REFERENCES entries(rid) ON DELETE CASCADE, at_unix_ms, origin)`, with the line as `origin`, created `IF NOT EXISTS`, `user_version` unchanged: a store made before it opens and gets the table, and an older build passes it over. No row is ever written without its line (none of origin 0), and a time whose line is never written (lost, or the memory restarted in between) is never recorded; a remember's `source_ids`, lines written before it, are never its origin. `kept`, `recall` and `search` then give that kept thing `last_said_unix_ms`, the newest such time, beside its `at_unix_ms`, which stays when it was kept; one never said again has none (older readers ignore the field). A forget that removes a time's line (`forget`, `forget_last`, `forget_said`, or the forget of a kept thing or observation the line is linked to; `said_again_with_doomed`, any kind of origin) removes that time's rows, so a forgotten line leaves no time behind, in a conversation's first turn too; expiry does not, so the time outlives the exchange's 30 days. The rows go with the kept thing on every forget, `forget_all` and `forget_person`. `adopt` removes a room kept thing's time said in a line that moves, and renumbers a moved kept thing's origins, dropping any that stays the room's. Otherwise a new kept thing, `{ok:true,id}`. Normalisation: NFC, lower case, trimmed, inner white space collapsed to one space, and punctuation at the end dropped. Another person's text, or a forgotten or replaced one, is not the same. The product unit sets the voice's `PAI_MEMORY_REMEMBER_ONCE` since 28 Oct: without it, on lamp-06c1, a line said again was kept a second time (Friday's run on #3504). |
 | `remember {…, on}` | #1693, the voice's `PAI_MEMORY_EVENTS`: the day the kept thing is about, `YYYY-MM-DD`. Kept in `event_days` for the new kept entry, in its transaction, when it is a real day from the local day of `at_unix_ms` to 60 days after it (`EVENT_WITHIN_DAYS`, the observation's check); any other `on` is dropped and the thing kept undated, the answer unchanged. With `once` and a match found (`existing:true`), the found one gains the day when it has none, and takes it when it differs from its own, later (a weekly "dentist on Friday" said again for next Friday) or earlier (#4753: "Lily comes Saturday", "now Sunday", "back to Saturday"). The same day, or no `on` (a mere mention), changes nothing. The source links and the day commit in one transaction. With `replaces`, the new version has its own `on` (or none) and the replaced one's day is deleted. The legacy store ignores it. |
-| `remember {…, replaces, shown}` | #2510, the voice's `PAI_MEMORY_REPLACES`: a correction. `replaces` is a kept id of the same person's; `shown` the ids the asking session was shown (the note, recall or search, a hit, or one it kept). Accepted only when `replaces` is in `shown`, is this person's, is kind `kept`, is active, and is not newer than `at_unix_ms`: then, in one transaction, the new kept thing, `replacements(newer, older)` and the old one `active=0`, and `{ok:true,id,replaced:<old id>}`. Refused, nothing is written: `{ok:false,error:"refused",reason,message}`, logged `refused error=refused reason=<code>`, the codes checked in this order: `not_shown`, `unknown` (not this person's, or no such id), `not_kept`, `inactive` (already replaced), `not_older`. `once` is not applied to a correction: it is always its new version. A replaced kept thing is history: `kept` and `session_open` leave it out, `search` returns it only with `history:true`, and `forget` of either version by its id removes both (`versions`); a forget by words (`forget_about`, `exchanges_forget`) goes back from what has them and leaves a newer kept version without them (an observation the walk reaches still goes in every version, `walk_versions`); it no longer uses one of the 200 kept slots (`full` counts active kept things only, as an adopt's room does). The legacy store ignores both fields. |
+| `remember {…, replaces, shown}` | #2510, the voice's `PAI_MEMORY_REPLACES`: a correction. `replaces` is a kept or exchange id of the same person's (a told line is most often only said, never kept: until 30 Dec a correction could replace only a kept thing, so the told exchange stayed current beside it and recall found the old fact as well as the new; M4, kit-nova-1229; `days::replaceable`); `shown` the ids the asking session was shown (the note, recall or search, a hit, or one it kept). Accepted only when `replaces` is in `shown`, is this person's, is kind `kept` or `exchange`, is active, and is not newer than `at_unix_ms`: then, in one transaction, the new kept thing, `replacements(newer, older)` and the old one `active=0`, and `{ok:true,id,replaced:<old id>}`. Refused, nothing is written: `{ok:false,error:"refused",reason,message}`, logged `refused error=refused reason=<code>`, the codes checked in this order: `not_shown`, `unknown` (not this person's, or no such id), `not_kept` (an observation), `inactive` (already replaced), `not_older`. `once` is not applied to a correction: it is always its new version. A replaced kept thing or exchange is history: `kept` and `session_open` leave it out, recall finds it no more, `search` returns it only with `history:true`, and `forget` of either version by its id removes both (`versions`); a forget by words (`forget_about`, `exchanges_forget`) goes back from what has them and leaves a newer kept version without them (an observation the walk reaches still goes in every version, `walk_versions`); it no longer uses one of the 200 kept slots (`full` counts active kept things only, as an adopt's room does). The legacy store ignores both fields. |
 | `append`, `append_linked`, `remember {…, speaker}` | #2849 (the first builder's yes, 23 Oct 09:37), the voice with the Days client: on the room's line only (`person` unsaid or `everyone`), the id of the one known person seen saying it, `p-` and 16 hex digits (`pai_msgs::known::is_person_id`). Kept in `speakers(rid PRIMARY KEY REFERENCES entries(rid) ON DELETE CASCADE, speaker)` with index `speakers_by(speaker)`, in the entry's transaction; `null` or left out, no row. On anyone else's line, or not such an id: `bad_request`, nothing written. A `once` match writes nothing, so the kept thing found gains no speaker; a correction (`replaces`) keeps its own. Answers are unchanged, and no answer, note, search, recall, observe input or log line has it. `adopt` deletes the rows of what moves: the room's alone. An older memory refuses the field (`bad_request`). The one other value taken is `guest` (`pai_msgs::known::GUEST_SPEAKER`, #8639, the voice's `PAI_MEMORY_GUEST_MARKED`), the room's only as well: a guest's line or kept fact, told as `said_by` (see "A guest's words in the room's memory"). |
 | `recall`, `search {…, guest}` | #8639: `guest:true` gives only the room's lines and kept facts marked `guest` (a kept fact with or without a day), within the same `limit` and `max_bytes`; on a person's own scope it is ignored. A `recall` with it is the new one, as with `recall_v2`. An older memory refuses the field (`bad_request`). Every `recall`, `search` and `kept` answer of the room's says `"said_by":"guest"` on a guest's entry, and the room's `session_open` snapshot adds `guest_ids`, the ids of its facts a guest said; an answer with none is as before. |
 | `recall`, `search {…, alias}` | #9390 (the voice sends it on every recall and on the person's own told search): with `alias:true`, a role word in the query ("brother", "darts mate") also asks for the name the person gave it in their own lines ("my brother Soren": after "my"/"our" or before "named"/"called", at most three, from up to 400 such lines; `Days::alias_names`, `search::alias_names`). A `search` with `alias` also answers those names as `aliases` (#9674, the voice's the role-name alias, whose told lines read them as words asked): always present with `alias`, `[]` when none, the same names the search was widened by: they are read once a request, never without `alias`; a `recall` answers no `aliases`. Without `alias`, no widening and no `aliases`, as before. A memory older than the field refuses it (`bad_request`, `deny_unknown_fields`) and the voice asks once more without it |
@@ -2072,7 +2072,9 @@ lines and 2 KiB, and a night changes at most a quarter of it. What differs
 is the commit unit. Tiers applied a night whole or not at all, so one bad
 item lost the night (34 times; Tiers scored 0.35). Here each item is
 checked alone: a bad one is dropped and counted by reason, and the good
-ones commit. This section is the contract `memory/night` is built on.
+ones commit. The quarter differs too: here a night may change at least
+one profile line when it began with any, where Tiers' quarter is strict.
+This section is the contract `memory/night` is built on.
 
 **Requests.** Unknown request fields are refused, as for every new
 operation; the model's `proposal` inside `nightly_apply` is lenient.
@@ -2129,7 +2131,47 @@ what goes (#13092), never one with another live source (#3113):
 `{ok:true,removed}`, the count of exchanges. All of them go in one
 transaction, each in turn as its own forget would: one commit, so a forget
 after a long talk answers in time (lamp-06c1, 21 Nov: ~101 matching turns
-took ~15 s at one commit each), and a failure part way removes none. A
+took ~15 s at one commit each), and a failure part way removes none. An
+exchange whose heard line has no word of any subject (each word found as
+the match finds it), found by the lamp's reply alone, loses the reply and
+keeps the line (`line_of`; Jade, 30 Dec: the reply to "my husband
+drives a red Fiat" named the blue Volvo, and a forget of "my car" took
+both). A heard line with any word of the subject goes whole, as before ("I
+drive a Volvo." answered "A blue Volvo, nice!", forgotten by [blue, volvo]).
+A subject put together from the two is no answer either way: when the
+heard line has some words of a subject, and neither it nor the reply has
+all of one, the heard line stays, and is told back in
+`unsure: [line]` (the journal `unsure=N`, a count) for the person to be
+asked (`line_of`, `thought_forget::unsure`). Nova, 30 Dec: "my pottery class
+is on Monday evenings", answered "... and yoga on Thursday", went whole
+with a forget of [yoga, class]; "I'm off to yoga tonight." answered "Enjoy
+the class!" is the same words the other way about. The mind holds such a
+line as a `closest` one: their yes forgets it by its own words, a no keeps
+it. The lamp's reply goes at once, so what was forgotten is gone
+everywhere whatever they answer (it always has a word of the subject, the
+one the line lacks). It goes in place: the row keeps its id, its line and
+all that was made from it (the talk's notes, the night's items), and only
+its reply text and its search body change, so a no loses nothing of theirs.
+It is counted in neither `removed` nor `kept_lines`, as they haven't said
+yet, but in `unsure_replies` (the journal `unsure_replies=N`), and the
+learned lists lose what was learned from that line on, as after any forget.
+Each subject is read by itself. The thought stream's history keeps such a
+line too, and drops its reply. A reply that went while a line with no word
+of the subject stayed (`kept_lines`) is done this way instead:
+The line is written again in the same transaction as an entry of its own: a
+new row under the exchange's id, with its time and speaker and no reply. So
+`forget_last` and `exchanges_after`, which go by id, find it where it was,
+while `said_after`, which goes by row, reads it as the newest of that
+speaker's lines. The account's history was told the exchange gone and is
+not sent the line again. What the night made of the exchange goes with it
+(`nightly::with_doomed`), so no page keeps the reply's words; an item made
+of the room's lines in other words goes by its own words
+(`Days::pages_forget`). Such an exchange is not counted in `removed`: the
+answer adds `kept_lines: N` beside it (and the journal `kept_lines=N`), so
+the lamp never says it forgot two things when it took one, and a forget
+that only took replies is still one that forgot something (the mind's
+`nothing_found`, the server's `forgot_something`). The room's
+`forget_about` does the same. A
 turn's talk notes and nightly items kept past their exchanges' expiry (by
 `origins`) are found from what goes, through the `origins` index, not by
 joining every talk note and nightly item the person has: that join ran once
@@ -2261,6 +2303,11 @@ one; a `plan` fact 14 days after its newest source; a fact with
 `valid_until` after that day; an item citing one that closes goes with it,
 except a weekly chapter, which keeps its own day (a source's expiry is no
 correction; a forget still takes it).
+The night reads days already over, so an end can be past when the item
+is written (a fact true "that day", a day read late): an end is never
+before the day the item is written, so it is there that day for the
+summary, a search and a later pass that day, then closes as any other (Jerry
+M10, 30 Dec).
 Facts and profile lines otherwise live until forgotten or superseded.
 Episodes, feelings and patterns fade (`nightly::FADING`, the
 Reviewer-lead's P2 on #5097: without it a person reached 512 within months
@@ -2282,9 +2329,11 @@ for that. Kept things are never nightly items and never touched. With
 
 **Profile.** At most 60 current lines and 2 KiB of their text. A night (one
 `day`, all its batches) may supersede at most a quarter of the lines it
-began with, rounded down, and add at most 15; adding never raises the
-allowance. The lines are observations the session note reads as
-preferences, so P3's band (#5043, `profile`) takes them first. Episodes,
+began with, rounded down but at least one while it has any (else a
+profile of one to three lines could never be corrected: a renamed person
+kept their old name line, Jerry M9 31 Dec), and add at most 15; adding
+never raises the allowance. The lines are observations the session note
+reads as preferences, so P3's band (#5043, `profile`) takes them first. Episodes,
 facts, patterns, ahead items and feelings are never in a session note;
 they are found by `search` and `recall` with `nightly:true`.
 Lamp-voice's `recall` tool tells a nightly item that a plain search
@@ -2313,8 +2362,8 @@ its id takes the lines that said so, as it does with a person's own.
 
 Tests: `nightly::tests` (each kind accepted, every drop reason, the
 privacy rule in English and Vietnamese, a known person's own records only,
-forget cascades, a forget during a pass, the quarter cap, plan and event
-expiry, fading and giving way at the cap (a kept thing's never), supersession history and search/recall, patterns needing two days
+forget cascades, a forget during a pass, the quarter cap and its floor of
+one line, plan and event expiry, fading and giving way at the cap (a kept thing's never), supersession history and search/recall, patterns needing two days
 and the off switches, the input bounds, answers without `nightly`
 unchanged, and forget marks: El's scene, a line after the forget, another
 person and a day of weeks before, a mark during a pass, every forget's

@@ -159,6 +159,12 @@ pub const NOTHING_FOUND: &str = "nothing_found";
 /// meaning. Memory forgets by the words themselves, and "my nut allergy" may be kept as "allergic to
 /// nuts": the model alone can say whether that is what they meant.
 pub const CLOSEST: &str = "closest";
+/// Of what memory answered a [`FORGET`]: the lines it left (their reply went), as their words can't
+/// tell whether they are about the thing ("my pottery class is on Monday evenings", answered "... and
+/// yoga on Thursday", for [yoga, class]). They are told as [`CLOSEST`] lines, and held as those are
+/// ([`forgets_offered`]): one goes only after the person's yes. Alone, they are no forget done: nothing
+/// is asked of what of theirs is still on ([`STAYS`]).
+pub const UNSURE: &str = "unsure";
 /// Beside what a [`FORGET`] came to: what the same person asked for about the very thing, which a forget doesn't end
 /// ([`crate::still_on`]).
 pub const STAYS: &str = "still_on";
@@ -166,6 +172,45 @@ pub const STAYS: &str = "still_on";
 /// said to them word for word in 6 of 10, and this one told in its own words 10 of 10 (27 Dec).
 pub const IF_IT_STAYS: &str =
     "Say that you have forgotten it, and that this one is still on. Ask whether it should go too.";
+/// Why a [`FORGET`] was not done: it would take a [`CLOSEST`] line the same line was told beside a
+/// forget that took something, which the person never named ([`forgets_offered`]).
+pub const ASK_FIRST: &str = "ask_first";
+/// What the talk does with a [`FORGET`] held for [`ASK_FIRST`].
+pub const IF_CLOSEST: &str =
+    "Ask them whether they meant this one too, in its own words. Forget it only after their yes.";
+
+/// The [`CLOSEST`] line, of those this line was told (`offered`), that a [`FORGET`] would take by
+/// memory's own match of its words, when the person's own line (`theirs`) doesn't name it in those
+/// words. Closest is what memory still keeps nearest by meaning, a guess at what they meant: "my
+/// husband drives a red Fiat" after "forget what I said about my car" (Nova, 29 Dec). It is forgotten
+/// at a later line of theirs, once they have answered, never at the one it was told at. What they
+/// named themselves ("forget the blue Volvo and the red Fiat") is no guess, and goes.
+pub(crate) fn forgets_offered<'a>(
+    call: &Call,
+    offered: &'a [String],
+    theirs: &str,
+) -> Option<&'a str> {
+    if call.name != FORGET {
+        return None;
+    }
+    let about = pai_msgs::thought_forget::subjects_of(&[forget_words(&call.args["words"])]);
+    if about.is_empty() || pai_msgs::thought_forget::about_any(&about, theirs) {
+        return None;
+    }
+    let mut lines = offered.iter();
+    let taken = lines.find(|line| pai_msgs::thought_forget::about_any(&about, line))?;
+    Some(taken.as_str())
+}
+
+/// A [`FORGET`] held for the person's yes ([`forgets_offered`]): the closest line it would take, to ask
+/// them about.
+pub(crate) fn ask_first(closest: &str) -> Value {
+    let mut told = not_taken(ASK_FIRST);
+    told[CLOSEST] = json!([closest]);
+    told["next"] = IF_CLOSEST.into();
+    told
+}
+
 /// The most words that name what to forget.
 pub const MOST_FORGET_WORDS: usize = 6;
 /// What the model is told of a [`FORGET`]'s words. Memory finds a line by its words as written, so
@@ -262,7 +307,7 @@ pub const GO_TO_SLEEP: &str = "go_to_sleep";
 pub const ACT: &str = "act";
 
 /// The function that sets its light (`pai-light`'s).
-const LIGHT: &str = "light";
+pub(crate) const LIGHT: &str = "light";
 
 /// The function that turns its head to a place, by the one list's name and places
 /// (`pai_msgs::RobotTool`).
@@ -776,6 +821,8 @@ pub struct Listed {
     told_by: Vec<(String, Vec<String>)>,
     wholes: Vec<Whole>,
     pub(crate) states: Vec<SkillState>,
+    /// `pai-skills` has answered. Else all of this is empty as it isn't known, and says nothing of what is off.
+    pub(crate) known: bool,
 }
 
 /// A skill with parts that have a switch each.
@@ -927,6 +974,7 @@ impl Listed {
             serde_json::from_value(reply["skills"].clone()).unwrap_or_default();
         Self {
             paged: crate::tasks::paged(reply),
+            known: reply["skills"].is_array(),
             states: listed
                 .iter()
                 .filter_map(|row| {
@@ -1199,6 +1247,39 @@ pub(crate) fn keeps(name: &str) -> bool {
     ["remember", CORRECT].contains(&name) || is_a_wish(name)
 }
 
+pub(crate) fn takes_away(name: &str) -> bool {
+    matches!(
+        name,
+        FORGET
+            | FORGET_ME
+            | NOT_ANY_MORE
+            | FORGET_FACE
+            | "cancel_reminder"
+            | pai_schedule::tools::SKIP
+            | crate::tasks::REMOVE_SKILL
+    )
+}
+
+pub(crate) fn saves(name: &str) -> bool {
+    use pai_schedule::tools::{LIST, is_tool};
+    (keeps(name) && name != NOT_ANY_MORE)
+        || matches!(
+            name,
+            SET_SETTING | REMEMBER_FACE | KEEP_PHOTO_FACE | crate::tasks::MAKE_SKILL
+        )
+        || (is_tool(name) && name != LIST && !takes_away(name))
+}
+
+/// The model wrote the whole round before seeing any results. Don't remove the old
+/// thing behind a failed save. After it sees what happened it can ask again.
+pub(crate) fn removal_after_failed_save(name: &str, calls: &[Call], results: &[Value]) -> bool {
+    takes_away(name)
+        && calls
+            .iter()
+            .zip(results)
+            .any(|(call, result)| saves(&call.name) && result["ok"] != true)
+}
+
 /// Whether `name` keeps, or takes back, what a person asks of the lamp from then on.
 pub(crate) fn is_a_wish(name: &str) -> bool {
     [FROM_NOW_ON, REMIND_WHEN, NOT_ANY_MORE].contains(&name)
@@ -1326,14 +1407,14 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
             "Put right what you said or keep, or what they asked of you, when it is wrong or has changed. If it replaced something else (you are told), remember that again.",
             json!({"type": "object", "properties": {
                 "text": {"type": "string", "description": "what is right, whole"},
-                "number": {"type": "integer", "description": "of the kept thing, if told"},
+                "number": {"type": "integer", "description": "of what was kept or said that it puts right, if told"},
                 CHANGES_WISH: {"type": "integer", "description": "the one under \"What they asked of you\"; text is then all they ask now"},
                 UNTIL: {"type": "string", "description": "its end"}},
                 "required": ["text"]}),
         ),
         function(
             FORGET,
-            "Forget one thing for good, only when clearly asked: \"forget what I told you about Anna\", never \"never mind\" or \"forget it\". Everything with all the words, as written, goes. If closest still holds what they meant, forget that too, by its own words. Unsure: ask.",
+            "Forget one thing for good, only when clearly asked: \"forget what I told you about Anna\", never \"never mind\" or \"forget it\". Everything with all the words, as written, goes. Found nothing, and closest holds what they meant: forget that, by its own words. Found something: ask whether they meant closest too; forget it after their yes. Unsure: ask.",
             json!({"type": "object", "properties": {"words": {
                 "type": "array", "items": {"type": "string"}, "description": FORGET_WORDS}},
                 "required": ["words"]}),
@@ -1547,6 +1628,29 @@ pub(crate) fn unreadable() -> Value {
     told
 }
 
+/// Why a call past the most of one answer wasn't done.
+const TOO_MANY: &str = "too_many_at_once";
+
+/// Whether this came of a call that nobody was asked, as it was one too many: called again, it is no longer of any account.
+pub(crate) fn was_too_many(result: &Value) -> bool {
+    result["why"] == TOO_MANY
+}
+
+/// What the model is told of each call past the most that are done of one answer ([`crate::model::Calls::MOST`]). Dropped
+/// without a word, "cancel all" left two of ten reminders, and it said that all were gone (the test lamp, 30 Dec, #13165).
+/// The next round may take away first what a save was to replace: so a save is told to go before that.
+pub(crate) fn too_many(name: &str) -> Value {
+    let mut told = not_taken(TOO_MANY);
+    told["next"] = if saves(name) {
+        "Not done, and nothing of it is kept yet: you called too many at once, and those before it went first. If they \
+         still want it, call it now, before anything that takes an old one away."
+    } else {
+        "Not done: you called too many at once, and those before it went first. If they still want it, call it now."
+    }
+    .into();
+    told
+}
+
 /// What `call` did to a wish that is between the two of them is told without its words: the last deeds are
 /// told with others in the room too.
 fn between_us(result: &mut Value, call: &Call) {
@@ -1649,7 +1753,15 @@ fn told(reply: Result<Value, String>) -> Value {
                 not_taken(body["why"].as_str().unwrap_or("refused"))
             };
             for field in [
-                "why", "error", "result", "say", "message", "next", "removed",
+                "why",
+                "error",
+                "result",
+                "say",
+                "message",
+                "next",
+                "removed",
+                "kept_lines",
+                UNSURE,
             ] {
                 if !body[field].is_null() {
                     told[field] = body[field].clone();
@@ -1834,8 +1946,8 @@ pub(crate) fn act_with_reader(
             if when.is_none() && call.args[OLD_WAITS] == true {
                 let mut said = not_taken("when_is_missing");
                 said["next"] = format!(
-                    "it was to be done once, when something happens: take it back with {NOT_ANY_MORE}, and set it \
-                     as it is now with {REMIND_WHEN}"
+                    "it was to be done once, when something happens: set the new one with {REMIND_WHEN} first, \
+                     then take the old one back with {NOT_ANY_MORE}"
                 )
                 .into();
                 return (None, said);
@@ -1933,8 +2045,14 @@ pub(crate) fn act_with_reader(
                 body[SPEAKER] = speaker.into();
             }
             let mut result = told(actors.ask(MEMORY_FORGET, ask, &body));
-            // Nothing found is no forget done: the model says it kept nothing of it.
-            if result["ok"] == true && result["removed"] == 0 {
+            // Nothing found is no forget done: the model says it kept nothing of it. A reply that went
+            // while the person's own line stayed (`kept_lines`) is something forgotten, and a line left
+            // for them to be asked about ([`UNSURE`]) something found.
+            if result["ok"] == true
+                && result["removed"] == 0
+                && result["kept_lines"].is_null()
+                && result[UNSURE].is_null()
+            {
                 result = not_taken(NOTHING_FOUND);
             }
             (None, result)
@@ -2084,6 +2202,7 @@ fn whole_talk(
         chars += words.chars().count();
         let its = std::iter::from_fn(|| marks.next_if(|mark| last || (mark.at as usize) < chars));
         pieces.push(pai_msgs::TalkPiece {
+            whole_so_far: false,
             unbroken,
             talk: id.to_owned(),
             n,

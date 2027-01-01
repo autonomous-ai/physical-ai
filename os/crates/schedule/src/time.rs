@@ -119,6 +119,17 @@ pub enum Weekday {
 }
 
 impl Weekday {
+    /// The one a word names, as a call has it: "friday".
+    pub(crate) fn named(word: &str) -> Option<Self> {
+        serde_json::from_value(serde_json::json!(word)).ok()
+    }
+
+    /// Its first day from `date` on, `date` itself among them.
+    fn on_or_after(self, date: Date) -> Result<Date, TimeError> {
+        let days = (self.index() - date.weekday().to_monday_zero_offset()).rem_euclid(7);
+        add_days(date, i64::from(days))
+    }
+
     fn index(self) -> i8 {
         match self {
             Self::Monday => 0,
@@ -583,7 +594,14 @@ pub fn resolve(when: &When, now: &ClockSample, default_zone: &str) -> Result<Dea
                 None | Some("next") => (here.date(), true),
                 Some("today") => (here.date(), false),
                 Some("tomorrow") => (add_days(here.date(), 1)?, false),
-                Some(day) => (parse_date(day)?, false),
+                Some(day) => match Weekday::named(day) {
+                    // On a Friday, "friday" is today for as long as that time is still to come.
+                    Some(weekday) if here.time() < time => {
+                        (weekday.on_or_after(here.date())?, false)
+                    }
+                    Some(weekday) => (weekday.on_or_after(add_days(here.date(), 1)?)?, false),
+                    None => (parse_date(day)?, false),
+                },
             };
             let fold = fold.unwrap_or(Fold::Reject);
             let actual = if next {
