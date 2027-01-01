@@ -2701,10 +2701,10 @@ pub struct Stream {
     /// Somebody who works in silence and looks over after half an hour is answered again, as it has looked up by itself since (Quiet 2 there).
     glancing: Turned,
     glanced: Turned,
-    /// Of those, who was answered as they looked on; and whether the newest look at it began a thought, as then whoever looks on by that one has been answered. One who sits before its eyes all day is turned
-    /// to it for minutes: 45 of 99 such looks in half an hour went on for more than five seconds (tests-9674 on #13392, 1 January).
+    /// Of those, who was answered as they looked on; and by their visits, whose newest look at it began a thought, as then whoever looks on by that one has been answered. One who sits before its eyes
+    /// all day is turned to it for minutes: 45 of 99 such looks in half an hour went on for more than five seconds (tests-9674 on #13392, 1 January).
     waiting_told: Turned,
-    look_began: bool,
+    look_began: Vec<String>,
     /// How often somebody has looked at it since, when that began, and when the last was.
     glances: Option<(u32, u64, u64)>,
     /// So is that a talk with it was over.
@@ -3100,7 +3100,7 @@ impl Stream {
             glancing: Turned::new(),
             glanced: Turned::new(),
             waiting_told: Turned::new(),
-            look_began: false,
+            look_began: Vec::new(),
             glances: None,
             talk_waits: false,
             deed_waits: None,
@@ -3518,7 +3518,7 @@ impl Stream {
         self.turned_waits.clear();
         (self.glance_waits, self.looks_on, self.glances) = (false, false, None);
         (self.glancing, self.glanced) = (Turned::new(), Turned::new());
-        (self.waiting_told, self.look_began) = (Turned::new(), false);
+        (self.waiting_told, self.look_began) = (Turned::new(), Vec::new());
         self.most_together = (0, 0);
         self.faces = Faces::default();
         self.views.forget();
@@ -3978,14 +3978,18 @@ impl Stream {
         let mut answered = false;
         for glance in glances {
             if glance.waits {
-                // By the same look that had begun a thought they have been answered; and once is enough until something else has begun one.
-                let anew = self.waiting_told.is_empty()
-                    || are_anew(&glance.who, world, &self.waiting_told);
-                if !self.look_began && anew {
-                    (self.looks_on, self.look_began, answered) = (true, true, true);
-                    self.glancing.extend(glance.who);
-                    self.happens(now_us, glance.at_us, What::Looked(glance.told));
+                // By the same look that had begun a thought they have been answered; and once is enough until something else has begun one. Else it is told with the next.
+                let mut who = glance.who;
+                who.retain(|(visit, _)| !self.look_began.contains(visit));
+                let anew =
+                    self.waiting_told.is_empty() || are_anew(&who, world, &self.waiting_told);
+                if !who.is_empty() && anew {
+                    (self.looks_on, answered) = (true, true);
+                    self.look_began
+                        .extend(who.iter().map(|(visit, _)| visit.clone()));
+                    self.glancing.extend(who);
                 }
+                self.happens(now_us, glance.at_us, What::Looked(glance.told));
                 continue;
             }
             // Of whom the eyes had no visit nobody can say whose it is: that counts as one and the same.
@@ -3993,7 +3997,13 @@ impl Stream {
             let told = [self.glanced.as_slice(), &self.glancing].concat();
             let first = nobody || are_anew(&glance.who, world, &told);
             (self.glance_waits, answered) = (self.glance_waits || first, answered || first);
-            self.look_began = first;
+            for (visit, _) in &glance.who {
+                self.look_began.retain(|had| had != visit);
+                if first {
+                    self.look_began.push(visit.clone());
+                }
+            }
+            keep_newest(&mut self.look_began, MOST_KEPT);
             if first {
                 let who = glance.who;
                 self.glancing.extend(match who.is_empty() {
