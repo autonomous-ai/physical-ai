@@ -545,7 +545,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #13294: point-light is for aiming and lighting up as well, where they know where the thing is.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "a9c1cf53265ee648d1863320107be081ba1b795f05443cae013caebf3af33bde",
+            "5afa81e7fbfce66778ac28fc7efcddd8cb92ae54edea3a772d01b103f5dc7d98",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
