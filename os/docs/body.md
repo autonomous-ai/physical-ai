@@ -651,8 +651,8 @@ that object is ignored.
 | Mood | Wanted pose, as offsets from where the head was found |
 | --- | --- |
 | resting | none |
-| listening | pitch 18 up, roll 26 to one side; the side alternates between exchanges |
-| thinking | pitch 30 up, yaw 36 to the side it was tilted from, roll 12 the other way. With a wider reach this is where it ends, not where it begins: see "A glance first" |
+| listening | pitch 18 up, roll 26 to one side; the side alternates between exchanges, and somebody who goes on speaking while it thinks is in the same one |
+| thinking | pitch 30 up, yaw 36 to the side it was tilted from, the roll kept as it listened. With a wider reach this is where it ends, not where it begins: see "A glance first" |
 | speaking | pitch 8 up, and a nod of up to 7 either way when its voice is louder or quieter than its last second |
 
 The commanded pose follows the wanted one with no overshoot, inside the speed
@@ -666,11 +666,25 @@ aside and is back as they begin to answer; asked something hard, they
 look away for as long as it takes.
 
 - At once: the base turns 36 counts, a little over three degrees, and
-  the lift and the tilt go the same share of their way.
+  the lift goes the same share of its way. The head keeps the tilt it
+  listened with.
 - For the first 0.8 s it stays there.
 - If the lamp is still thinking, the head goes the rest of the way (the
-  lift and the tilt) over the next 4 s, eased at both ends. **The base
+  lift) over the next 4 s, eased at both ends. **The base
   holds the glance:** it turns no further while the lamp thinks.
+
+**Why the tilt stays** (#13131, #13392, 1 Jan 2027): it used to go over to
+the other side with the deepening, 110 to 249 counts at 32 to 52 counts a
+second at energy levels 3 to 5. So slow, a roll stiff from rest pushes over its
+bound and reads as a hand. Quick, its motor may be heard as somebody speaking
+and hold the answer back: of 7 lines nobody said one night, 6 had a joint in
+them that moved 110 to 270 counts. So the roll is asked nothing through the
+glance and the deepening, and comes home with the mood that follows: the
+answer, a reading, or rest when no answer comes. Worked out with the pose's
+follower, that is 101 to 169 counts at 172 to 220 a second on average. Somebody
+who goes on speaking as it thinks finds the head as it was: the same tilt, and
+the next look away to the same side. The side changes with a listening after an
+answer or a rest. A thinking that no listening came before doesn't tilt. None of it has been tried on a lamp.
 
 Within the folded reach (yaw 40) the glance is the whole look away, so a
 lamp started without `--reach` moves exactly as it did. With lamp-4ace's
@@ -774,7 +788,7 @@ steps:
 | Lead | one axis leads each step, drawn anew among the axes the bounds leave room to move (`Gestures::wander_with_room`), and crosses to the other side of the deep pose, to at least 0.8 of its degrees (`WANDER_LEAD_SHARE`); the others go anywhere inside theirs | every step is a move the eye can see, and the joint starts for (2° or more, over 20 counts) |
 | Least move | an axis that would move under 2° in a step stays where it is (`WANDER_LEAST_MOVE_DEGREES`; 23 counts) | every move is one its joint starts for, over `WAKE_COUNTS`, never one it rests behind |
 | Speed | at most 3° a second at a move's middle (`WANDER_PEAK_DEGREES_S`): a move that would go faster takes longer | drifts, never jerks; inside the body's own speed bounds (`FOLDED`'s 50 counts, 4.4°, a second), which still apply |
-| Variety | the lead, the points and the lengths are drawn from the exchange count and the step (splitmix64), no chance | no two long thinkings drift alike, and the same time gives the same pose |
+| Variety | the lead, the points and the lengths are drawn from the exchange count and the step (splitmix64), no chance | no two exchanges' long thinkings drift alike, and the same time gives the same pose |
 | Awake | a joint whose step moves it 20 counts or more is woken once the move is 6 counts (`ARRIVED_COUNTS`) on and isn't put to rest until the move ends; in a hold it rests as before | the row's head that all but kept still; in the body test the head is then never 14 counts behind what the pose wants (612 steps were, without it) |
 
 The wander is an offset in degrees laid on the thinking pose's counts. A
@@ -4104,8 +4118,8 @@ four rows, "Without it" is what `off` leaves.
 | `--pitch-window LOW,HIGH` | the window the head's pitch goal is kept in while the head is beside the base, this lamp's own; checked at start against the head pitch servo's own limits (registers 9 and 11), and the run refused with nothing written if it is not inside them | lamp-4ace's, 1,740 to 2,030, and the servo's limits are not read | LOW at least 1,670 (the head's floor) and under HIGH, and around `--home`'s pitch |
 
 Every gesture is a share of the reach (listening lifts 40% of the way up and
-tilts 85% of the roll; thinking lifts 70%, turns 90% of the yaw and rolls 40%
-the other way; speaking sits 20% up and nods 15% of the way either
+tilts 85% of the roll; thinking lifts 70%, turns 90% of the yaw and
+keeps that tilt; speaking sits 20% up and nods 15% of the way either
 side), so a wider reach makes every gesture larger. The head's pitch window,
 the load, tracking, drift, status and heat rules do not change with it.
 
