@@ -168,6 +168,7 @@ pai-mind	skills/events	beside	what the lamp can do: the list stays with whoever 
 pai-mind	speaker/played	kept	which of its own words sounded in just this stretch of sound: worked out by the samples played (Builder 3)
 pai-mind	speaker/volume	back	the talk goes by `signals.now`, and by this only while the world has none (Builder 4, the PM)
 pai-mind	stop/heard	kept	a reflex: a stop, a touch and its name have to work while `pai-world` hangs or begins anew
+pai-mind	stop/looked	beside	how much a sound was like "stop", in numbers for one question: a stop has to work while `pai-world` hangs or begins anew (Builder 4)
 pai-mind	talk/state	kept	its own last word from before it began anew, to go on where the talk stood
 pai-mind	tasks/engines	beside	what the lamp can do, for `can`: its owner has still to say
 pai-mind	tasks/progress	back	the talk goes by the world, and by this only once it has been silent for 3 s, else no timer would be told (Builder 4, the PM)

@@ -14,7 +14,7 @@ A new one that is taken twice turns the check red (`inputs.py --check`), and so 
 | `pai-light` | 25 | yes | 3 | 0 | 10 |
 | `pai-thought` | 16 | yes | 3 | 0 | 8 |
 | `pai-seen` | 11 | yes | 2 | 0 | 6 |
-| `pai-mind` | 52 | yes | 0 | 15 | 22 |
+| `pai-mind` | 53 | yes | 0 | 15 | 22 |
 | `pai-control` | 37 | yes | 0 | 2 | 22 |
 | `pai-selftest` | 15 | – | 0 | 0 | 11 |
 | `pai-body` | 19 | yes | 0 | 0 | 10 |
@@ -207,4 +207,5 @@ Not looked at, as they have no crate of their own name: `pai-body-worker`, `pai-
 | what the lamp can do, for `can`: its owner has still to say | `pai-mind` | `output/caps` `tasks/engines` |
 | a permission: where something secret is sent to comes from `pai-cloud` itself (the PM) | `pai-mind` | `relay/near` |
 | a yes of its owner, whether reports may be sent: it comes from whoever has the say | `pai-mind` | `reports/state` |
+| how much a sound was like "stop", in numbers for one question: a stop has to work while `pai-world` hangs or begins anew (Builder 4) | `pai-mind` | `stop/looked` |
 | a person's own rule, not to start at noises: it comes from whoever has the say | `pai-thought` | `memory/rules` |
