@@ -3778,9 +3778,11 @@ def scene_story_due(messages, report, args, requests):
             return
         whole = story[0].payload.get("outcome") == "did" and len([m for m in said if m.payload.get("answers") == tale.payload["answers"]]) == 1
         report.check(whole, "goes-on", "one whole answer" if whole else "story interrupted or restarted")
-        continuous = parts[0]["from"] == 0 and all(a["to"] == b["from"] for a, b in zip(parts, parts[1:]))
-        report.check(continuous, "nothing-lost-or-twice",
-                     f'story paused at sample {parts[split - 1]["to"]}, continued at {parts[split]["from"]}')
+        # Named where two blocks don't meet: that may be far from the pause, and a block the recorder passed over looks the same.
+        apart = [(a["to"], b["from"]) for a, b in zip([{"to": 0}] + parts, parts) if a["to"] != b["from"]]
+        report.check(not apart, "nothing-lost-or-twice",
+                     f'story paused at sample {parts[split - 1]["to"]}, continued at {parts[split]["from"]}' if not apart
+                     else f"{len(apart)} place(s) where two blocks don't meet, the first from sample {apart[0][0]} to {apart[0][1]}; the recording has {len(parts)} blocks")
         return
     # A cut line contains the whole text. Its outcome says how much was heard.
     cut = tale.payload.get("cut") and story[0].payload.get("outcome") == "cut"
