@@ -82,6 +82,10 @@ SONGS = [[18, "arrive"], [20, "sit"], [80, f"music {at(130)}"], [200, f"music {a
 GLANCES = [[18, "arrive"], [20, "sit"], [40, "look away"], *[[at, word] for n in range(15) for at, word in ((70 + 30 * n, "look back"), (78 + 30 * n, "look away"))]]
 # Four times 25 s, each behind a short look of 4 s; before the first they look away.
 WAITS = [[18, "arrive"], [20, "sit"], [40, "look away"], *[[at, word] for n in range(4) for at, word in ((70 + 110 * n, "look back"), (74 + 110 * n, "look away"), (100 + 110 * n, "look back"), (125 + 110 * n, "look away"))]]
+# The simulated ears report only with a sound, so in a film without a word the lamp would never know that it's quiet (Echo, 8293484281 on #13392).
+# One second of music at the start tells it. Out again once the ears report by themselves.
+QUIET = ("quiet-waits-alone", "reacts-alone", "found-alone")
+HUSH = [[3, f"music {at(4)}"]]
 DOES = {"waits-alone": WAITS, "quiet-waits-alone": WAITS, "glances-alone": GLANCES, "songs-alone": SONGS, "reacts-alone": REACTS, "leans-alone": LEANS, "found-alone": FOUND, "meets-alone": MEETS, "reasons-alone": REASONS, "deeds-alone": DEEDS, "world-dies": DIES, "world-hangs": HANGS, "called-unseen": DIES_ONCE}
 
 
@@ -101,7 +105,7 @@ def main(kept, folder):
             answers.append({"film": name, "at": 0.0, "came": 0.3, "by": "them", "text": "them: looks at you", "again": True})
         if name == "called-unseen":
             says = sorted([one for one in says if abs(one[0] - CALLED[0]) > 6] + [CALLED])
-        out.append({**films[source], "film": name, "says": says, **({"does": DOES[name]} if name in DOES else {})})
+        out.append({**films[source], "film": name, "says": says, **({"does": (HUSH if name in QUIET else []) + DOES[name]} if name in DOES else {})})
         answers += [look(name, -30.0, "seen: a desk in an office\nnear: no"), {"film": name, "at": 0.0, "came": 0.5, "by": "mind", "first": "yes or no", "text": "no"}, *(people(name) if name == "found-alone" else finds(name, every, told))]
     folder = pathlib.Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
