@@ -1,0 +1,71 @@
+{
+ "from": "AMI corpus, CC BY 4.0. `by` ear: marked as a yawn by the corpus itself; eye: seen on strips of every moment of the net. `shows`: yawn, the mouth can be seen; hand, one before it; side, in profile; doubt, eyes rubbed with the mouth open.",
+ "marks": [
+  {
+   "film": "TS3003d.Closeup4",
+   "at": 133.5,
+   "shows": "yawn",
+   "by": "ear"
+  },
+  {
+   "film": "TS3003d.Closeup4",
+   "at": 1545.4,
+   "shows": "hand",
+   "by": "ear"
+  },
+  {
+   "film": "TS3003d.Closeup4",
+   "at": 1742.8,
+   "shows": "yawn",
+   "by": "ear"
+  },
+  {
+   "film": "TS3003d.Closeup4",
+   "at": 1937.5,
+   "shows": "yawn",
+   "by": "eye"
+  },
+  {
+   "film": "TS3003d.Closeup4",
+   "at": 2490.1,
+   "shows": "yawn",
+   "by": "ear"
+  },
+  {
+   "film": "TS3004d.Closeup2",
+   "at": 297.0,
+   "shows": "yawn",
+   "by": "eye"
+  },
+  {
+   "film": "TS3004d.Closeup4",
+   "at": 1545.8,
+   "shows": "yawn",
+   "by": "eye"
+  },
+  {
+   "film": "TS3007d.Closeup1",
+   "at": 1873.0,
+   "shows": "yawn",
+   "by": "eye"
+  },
+  {
+   "film": "TS3005d.Closeup4",
+   "at": 1995.9,
+   "shows": "yawn",
+   "by": "ear"
+  },
+  {
+   "film": "TS3005d.Closeup1",
+   "at": 2000.5,
+   "shows": "hand",
+   "by": "ear"
+  },
+  {
+   "film": "TS3004d.Closeup3",
+   "at": 683.0,
+   "shows": "doubt",
+   "by": "eye"
+  }
+ ]
+}
