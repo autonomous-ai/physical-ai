@@ -190,7 +190,7 @@ Two files and no code, written on your laptop and pushed to the lamp
   physical agent, so its skills move, light up and speak in the room;
 - **Proactive Skill:** a Physical Skill for a moment the lamp notices (a topic trigger), not only for
   when it is asked by voice. On Brain v3 the lamp decides each time whether the moment is good;
-  only a skill with a set time of day simply runs then.
+  only a skill with a set time of day, and nothing else to wait for, simply runs then.
 
 ```text
   YOUR LAPTOP                                                  YOUR ROBOT
