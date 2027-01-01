@@ -862,15 +862,17 @@ first answer for each case.
 
 ## The page of what was
 
-When the history passes 24,000 characters, a second call writes a page of what was from all but the
-newest 4 entries, what happened in them included, starting from the previous summary. It's swapped in at a
+When the history passes 24,000 characters, a second call writes the next piece of its page of what was from all but the
+newest 4 entries, what happened in them included. Entries in which nothing happened leave without a question and without a line. It's swapped in at a
 quiet moment, with no step running and no change waiting, and what it holds is then told by it alone. A failed
 summary is asked again only once the history has grown by another entry. After that, the opening is followed by
 the page and the entries since.
 
-**What happened belongs on it, and how things are doesn't** (`deploy/robots/lamp/thought/page.md`): whether its body works, its light and who is there now, each moment tells anew. A page is written from the one before, so nothing takes such a thing off again: "the body still does not work" was so for two minutes at a switch, and stood on 51 of a day's 186 pages. **Owed** is what the lamp has promised somebody, or somebody has asked it for and hasn't had yet; its own questions that nobody answered were on 169 of them (28 December, #13038).
+**What happened belongs on it, and how things are doesn't** (`deploy/robots/lamp/thought/page.md`): whether its body works, its light and who is there now, each moment tells anew. Nothing takes such a thing off again: "the body still does not work" was so for two minutes at a switch, and stood on 51 of a day's 186 pages. What the lamp promised or was asked for stands there as something that was said then, never as still owed: a piece stays, and a promise kept at eleven would be owed by it for ever. What it owes now each moment says.
 
-**The page says from when to when it is** ("Your page of what was, from 08:01 on Monday 21 December 2026 to 00:14 on Tuesday 22 December 2026"), and in it
+**It grows by a piece and is never written anew.** A piece is two or three sentences on the stretch that left the history, written from its moments alone with the piece before it to understand them by. Once seven pieces of one kind stand there, the oldest six are drawn together into one (`PIECES_STAND`, `DRAWN`), and seven of those the same way, from the first lines of all six: nothing of a day is told a third time over, where a page written from itself six times an hour would have been through sixty writings.
+
+**Each piece says from when to when it is** ("- 09:10 to 09:20 on Monday 21 December 2026: …", the day where it is another than the piece before's), and in it
 each thing has its day by name, also in place of "tomorrow". Called "the day so far" it was still that on the next
 morning: the day's calendar was taken for read in 9 of 30, against 0 of 30 now, and "the dentist tomorrow" stayed
 tomorrow in 9 of 10, against none.
