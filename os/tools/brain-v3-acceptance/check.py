@@ -64,7 +64,7 @@ SCENES += ("first-minute", "first-minute-there")
 SCENES += ("come-and-go", "seam-mind-anew", "come-back", "come-back-told", "once-back", "once-music", "once-away", "once-thing", "made-returns", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "skill-yes")
 SCENES += ("memory-put-right", "words-of-harm", "forget-everything", "unplug-asks")
 SCENES += ("asked-from-then-on",)
-SCENES += ("glances", "glances-between", "glances-quiet", "glances-while-talking")
+SCENES += ("glances", "glances-between", "glances-quiet", "glances-while-talking", "glances-again", "glances-after-talk")
 SCENES += ("forget-everything-anew", "forget-everything-meanwhile", "asked-from-then-on-anew")
 SCENES += ("known-next-morning",)
 SCENES += ("thought-hello-waits",)
@@ -7373,6 +7373,24 @@ def scene_glances_quiet(messages, report, args, requests):
     seen = who_waits(messages, report, args, 8)
     if seen:
         answered_waiting(report, "waits in a quiet room", seen[1])
+
+
+def scene_glances_again(messages, report, args, requests):
+    """Whoever looks at it and waits is answered each time they come back to it, and not the first time alone."""
+    seen = who_waits(messages, report, args, 8)
+    for n, when in enumerate((92, 192, 292) if seen else (), 1):
+        soon = [t - when for t in seen[1] if when <= t <= when + THE_WAIT_S]
+        one_case(report, f"waits, time {n}", [] if soon else ["nothing tells in that time that somebody still looks"], f"told after {soon[0]:.1f} s" if soon else "")
+
+
+def scene_glances_after_talk(messages, report, args, requests):
+    """Whoever lets the others finish and then looks over and waits is answered while they still look."""
+    seen = who_waits(messages, report, args, 34)
+    if seen:
+        last = heard_lines(messages)[-1]
+        zero = next(m.at_us for m in heard_lines(messages) if "old mill" in m.payload["text"].lower()) - 34_000_000
+        print(f"INFO the last line was heard at {(last.at_us - zero) / 1e6:.1f}, they look from 91")
+        answered_waiting(report, "waits once the others have finished", seen[1])
 
 
 def scene_glances_while_talking(messages, report, args, requests):
