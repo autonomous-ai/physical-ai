@@ -73,12 +73,11 @@ jobs:
           python3 -I - <<'PY'
           import json, os, subprocess, sys
           plan = json.load(open("os/tools/brain-v3-acceptance/plays.json"))
-          each = int(plan["plays_each"])
-          first = int(plan["first_seed"]) + int(os.environ["MACHINE"]) * each
-          for seed in range(first, first + each):
-              print(f"::group::{plan['scene']}, number {seed}", flush=True)
-              subprocess.run([sys.executable, "-B", "-I", "os/tools/brain-v3-acceptance/run-scene.py", plan["scene"], "--seed", str(seed),
-                              "--root", os.path.expanduser("~/.p"), "--no-build"])
+          for scene, seed, how in plan["plays"][int(os.environ["MACHINE"])::int(plan["machines"])]:
+              print(f"::group::{scene}, number {seed}, {how or 'as it is'}", flush=True)
+              os.environ["BRAIN_V3_RESULTS"] = os.path.expanduser("~/.p/results.jsonl")
+              subprocess.run([sys.executable, "-B", "-I", "os/tools/brain-v3-acceptance/run-scene.py", scene, "--seed", str(seed)]
+                             + ([how, "pai-world"] if how else []) + ["--root", os.path.expanduser("~/.p"), "--no-build"])
               print("::endgroup::", flush=True)
           PY
       - name: keep the logs and the recordings
@@ -87,6 +86,7 @@ jobs:
         with:
           name: plays-${{ matrix.machine }}
           path: |
+            /home/runner/.p/results.jsonl
             /home/runner/.p/**/check.log
             /home/runner/.p/**/drops.txt
             /home/runner/.p/**/chain.json
