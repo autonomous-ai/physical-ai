@@ -286,7 +286,7 @@ async fn a_long_night_asleep_loses_nothing() {
                 stream.sleeps(now_us + look, &view, Some("")),
                 "it sleeps on"
             );
-            (view.asleep, view.awake) = (true, stream.takes_in_asleep());
+            (view.asleep, view.awake) = (true, stream.takes_in_asleep(now_us + look));
             let mut fresh = Fresh::default();
             if look == 0 {
                 fresh
@@ -319,4 +319,45 @@ async fn a_long_night_asleep_loses_nothing() {
         "{} thoughts",
         thoughts.len()
     );
+}
+
+/// An hour it had named comes while it sleeps by itself, as it does for whoever was sent to sleep: it thinks once then, and sleeps on (Reviewer 6 on #13392, 1 January).
+#[tokio::test]
+async fn an_hour_it_named_comes_asleep_too() {
+    let named = RECORD.replace(
+        "actions:",
+        "waits for: at 22:10 whether they are back\nactions:",
+    );
+    let (model, stream) = stream(vec![
+        Turn::says(&[&named]),
+        Turn::says(&[RECORD]),
+        Turn::says(&[RECORD]),
+    ]);
+    let mut stream = stream.only_for_what_it_waits_for();
+    let at = |minute: u16| View {
+        clock: Some((minute, 2)),
+        ..nobody(json!({}))
+    };
+    stream.poll(1_000_000, &at(21 * 60), Fresh::default());
+    until_said(&mut stream, 1_100_000, &at(21 * 60)).await;
+    let before = model.asked().len();
+    let mut thoughts = vec![];
+    for minute in 60..100 {
+        let now_us = minute * MINUTE;
+        for look in 0..3 {
+            let mut view = at(21 * 60 + minute as u16);
+            assert!(
+                stream.sleeps(now_us + look, &view, Some("")),
+                "it sleeps on"
+            );
+            (view.asleep, view.awake) = (true, stream.takes_in_asleep(now_us + look));
+            stream.poll(now_us + look, &view, Fresh::default());
+            tokio::time::sleep(Duration::from_millis(3)).await;
+        }
+        if model.asked().len() > before + thoughts.len() {
+            thoughts.push(minute);
+        }
+    }
+    assert_eq!(thoughts.len(), 1, "{thoughts:?}");
+    assert!((69..=71).contains(&thoughts[0]), "{thoughts:?}");
 }

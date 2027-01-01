@@ -5466,10 +5466,10 @@ impl Stream {
         sleeps
     }
 
-    /// Whether as much has come while it sleeps as one thought is told whole. Then it thinks once and sleeps on, or the oldest of a long night would be let go
+    /// Whether it thinks once at `now_us` and sleeps on: an hour it had named has come ("at 15:10 whether they are back"), or as much has come as one thought is told whole, or the oldest of a long night would be let go
     /// (the product owner on #13331, 31 December: "make sure we don't lose any information").
-    pub fn takes_in_asleep(&self) -> bool {
-        self.has_gathered_enough()
+    pub fn takes_in_asleep(&self, now_us: u64) -> bool {
+        self.waits_for.an_hour_is_due(now_us) || self.has_gathered_enough()
     }
 
     /// Whether something of theirs is under way or waits for it, for which it stays awake with nobody there.
@@ -8646,7 +8646,7 @@ impl Stream {
             return Some("an hour");
         }
         if view.asleep {
-            return self.takes_in_asleep().then_some("gathered");
+            return self.has_gathered_enough().then_some("gathered");
         }
         let gathers = self.gathers(view);
         if self.event_waits && !(gathers && only_heard(&self.begun_by)) {
