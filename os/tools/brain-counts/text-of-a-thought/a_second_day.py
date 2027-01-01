@@ -10,7 +10,7 @@ The words were there, so it may be the place. This is a guess; that day has been
 **The ways:** `today`, `whole` and `ten` as there · `time`: word for word `ten`, but the page's pieces are the first lines of "Your time so far", in front of the last ten minutes. Both are given the very same page.
 
 **Bars, set on 1 January, 9:40, before any run,** of 60
-1. `whole` knows 42 or more, or it shows nothing;
+1. `whole` knows 42 or more, or it shows nothing. It's asked first, and if it falls nothing else is;
 2. on the page stand 54 or more;
 3. a way holds when it knows at most 6 fewer than `whole`, and no fewer than `today`.
 **What follows:** `time` holds: the page moves there. Only `ten` holds: it stays. Neither holds: the piece isn't as good as the whole day, and isn't joined as it is."""
@@ -63,6 +63,20 @@ def run(ask, prompt, days=3, out=print):
     was = (HERE / "page-today.md").read_text(encoding="utf-8").strip()
     writes = lambda by: lambda text: ask([{"role": "system", "content": by}, {"role": "user", "content": text}]).strip()
     sums, lost = collections.Counter(), collections.Counter()
+    of = days * len(THINGS)
+
+    def asks(way, page):
+        for at, _, what, marks in THINGS:
+            knows = first.known(ask(messages(way, day, page, begins, what)), marks)
+            sums[way] += knows
+            lost[at, way] += not knows
+
+    # The whole day alone first (Reviewer 6): where it doesn't make the things known, no other way is asked.
+    for _ in range(days):
+        asks("whole", "")
+    if sums["whole"] < 0.7 * of:
+        out(f"known of {of}: whole {sums['whole']}; not known " + ", ".join(f"{at} {lost[at, 'whole']}" for at, *_ in THINGS if lost[at, "whole"]))
+        return judge(sums, of)
     for _ in range(days):
         page, old = first.page_of(day, begins, writes(prompt)), first.page_today(day, begins, writes(was))
         for at, _, what, marks in THINGS:
@@ -70,11 +84,8 @@ def run(ask, prompt, days=3, out=print):
                 stands = first.known(text, marks)
                 sums[where] += stands
                 lost[at, where] += not stands
-            for way in WAYS:
-                knows = first.known(ask(messages(way, day, old if way == "today" else page, begins, what)), marks)
-                sums[way] += knows
-                lost[at, way] += not knows
-    of = days * len(THINGS)
+        for way in ("today", "ten", "time"):
+            asks(way, old if way == "today" else page)
     out(f"known of {of}: " + ", ".join(f"{way} {sums[way]}" for way in WAYS) + f"; stands on today's page {sums[TODAYS]}, on the page in pieces {sums['on the page']}")
     for at, *_ in THINGS:
         if any(lost[at, what] for what in (*WAYS, TODAYS, "on the page")):
@@ -114,7 +125,8 @@ def test():
     near_alone = lambda asked: asked[1]["content"] if asked[0]["content"] == prompt else "\n".join(one["content"] for one in asked[1:])
     lines.clear()
     assert run(near_alone, prompt, 1, lines.append) == "held: time", lines
-    assert run(lambda asked: "actions: none", prompt, 1, lines.append).startswith("it shows nothing")
+    asked = []
+    assert run(lambda one: asked.append(one) or "actions: none", prompt, 1, lines.append).startswith("it shows nothing") and len(asked) == 20
     counts = lambda whole, ten, time_, today, page: judge({"whole": whole, "ten": ten, "time": time_, "today": today, "on the page": page}, 60)
     assert counts(41, 41, 41, 0, 60).startswith("it shows nothing") and counts(42, 36, 35, 30, 54) == "held: ten"
     assert counts(50, 43, 43, 30, 60).startswith("fell: 3") and counts(50, 45, 46, 46, 60) == "held: time" and counts(50, 50, 50, 0, 53).startswith("fell: 2")
