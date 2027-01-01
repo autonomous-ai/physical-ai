@@ -119,7 +119,46 @@ fn written(points: &[u8], (wide, high): (usize, usize)) -> Option<Vec<u8>> {
 /// The two, each cut to what the other shows too. None where they lie on each other as they are, or can't be read or held against each other: then they go as they are.
 /// `poses`: how the lamp stood at each, where the body has said so.
 pub(crate) fn cut(older: &[u8], newer: &[u8], poses: Option<[Pose; 2]>) -> Option<[Vec<u8>; 2]> {
-    let (older, newer) = (Picture::of(older)?, Picture::of(newer)?);
+    let poses = poses.map_or([None; 2], |poses| poses.map(Some));
+    cut_all(&[older, newer], &poses)?.try_into().ok()
+}
+
+/// The same of any number of one place, the newest last: each laid on that one, and cut to what all of them show.
+pub(crate) fn cut_all(pictures: &[&[u8]], poses: &[Option<Pose>]) -> Option<Vec<Vec<u8>>> {
+    let pictures: Option<Vec<Picture>> = pictures.iter().map(|jpeg| Picture::of(jpeg)).collect();
+    let pictures = pictures?;
+    let (newest, older) = pictures.split_last()?;
+    let pose = poses.last().copied().flatten();
+    let lie = older.iter().zip(poses).map(|(one, was)| {
+        let poses = was.zip(pose).map(|(was, now)| [was, now]);
+        lies_beside(one, newest, poses)
+    });
+    let mut lie: Vec<_> = lie.collect::<Option<_>>()?;
+    if lie.iter().all(|by| *by == (0, 0)) {
+        return None;
+    }
+    lie.push((0, 0));
+    // What stands at x in the newest stands `right` of that in another: the part of the newest that all of them have.
+    let part = |by: &dyn Fn(&(isize, isize)) -> isize, size: usize| {
+        let from = lie.iter().map(|one| (-by(one)).max(0)).max()?;
+        let until = size as isize - lie.iter().map(|one| by(one).max(0)).max()?;
+        (from < until).then_some((from, (until - from) as usize))
+    };
+    let (left, wide) = part(&|by| by.0, newest.wide)?;
+    let (top, high) = part(&|by| by.1, newest.high)?;
+    let cut = pictures.iter().zip(&lie).map(|(one, (right, down))| {
+        let at = (left + right, top + down);
+        one.jpeg((at.0.unsigned_abs(), at.1.unsigned_abs()), (wide, high))
+    });
+    cut.collect()
+}
+
+/// How far the older one lies beside the newer, no way where they lie on each other. None where they can't be held against each other.
+fn lies_beside(
+    older: &Picture,
+    newer: &Picture,
+    poses: Option<[Pose; 2]>,
+) -> Option<(isize, isize)> {
     let (wide, high) = (newer.wide, newer.high);
     if (older.wide, older.high) != (wide, high) {
         return None;
@@ -127,20 +166,9 @@ pub(crate) fn cut(older: &[u8], newer: &[u8], poses: Option<[Pose; 2]>) -> Optio
     // Where the joints say that nothing has moved the camera nothing is looked for: whoever sits there may have moved, and only they.
     let (from, off) = poses.map_or(((0, 0), CELL - 1), by_the_joints);
     if (from, off) == ((0, 0), OFF.unsigned_abs()) && poses.is_some() {
-        return None;
+        return Some((0, 0));
     }
-    let (right, down) = lies(&older, &newer, from, off);
-    if (right, down) == (0, 0) {
-        return None;
-    }
-    // What stands at x in the newer one stands `right` of that in the older.
-    let from = |by: isize| (by.max(0).unsigned_abs(), (-by).max(0).unsigned_abs());
-    let ((older_left, newer_left), (older_top, newer_top)) = (from(right), from(down));
-    let size = (wide - right.unsigned_abs(), high - down.unsigned_abs());
-    Some([
-        older.jpeg((older_left, older_top), size)?,
-        newer.jpeg((newer_left, newer_top), size)?,
-    ])
+    Some(lies(older, newer, from, off))
 }
 
 /// Where the older one lies beside the newer by the turn of the aim, in points of the small pictures, and how far off that may be. The shoulder and the elbow carry the camera elsewhere, though the aim stays: what is
@@ -294,6 +322,25 @@ pub(crate) mod tests {
             );
         }
         assert!(cut(&older, &older, None).is_none(), "as they are");
+    }
+
+    /// Four of one place, each from a little further aside, show the same part of it, and each lies on the newest.
+    #[test]
+    fn several_are_cut_to_what_all_of_them_show() {
+        let all = [(0, 0), (6, -4), (-5, 3), (2, 0)].map(|by| office(by, false, None));
+        let pictures: Vec<&[u8]> = all.iter().map(Vec::as_slice).collect();
+        let cut = cut_all(&pictures, &[None; 4]).unwrap();
+        let newest = Picture::of(&cut[3]).unwrap();
+        // The second lies 4 to the right of the newest and the third 7 to the left; one is 4 too high and one 3 too low.
+        assert_eq!((newest.wide, newest.high), (320 - 11, 240 - 7));
+        for one in &cut[..3] {
+            assert!(apart(one, &cut[3]).0 <= 3);
+        }
+        assert!(
+            cut_all(&[pictures[0]; 3], &[None; 3]).is_none(),
+            "as they are"
+        );
+        assert!(cut_all(&[pictures[0], b"none", pictures[1]], &[None; 3]).is_none());
     }
 
     /// A cup is there still once they are cut, and somebody who moves beside it doesn't drag the picture along.
