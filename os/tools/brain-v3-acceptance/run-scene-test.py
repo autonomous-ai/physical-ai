@@ -133,6 +133,7 @@ class Table(unittest.TestCase):
                  "made-new-lamp", "made-world-gap", "made-one-gone", "made-room", "made-room-night", "made-airs", "made-skill-lines",
                  "made-touches", "made-slide", "made-company", "made-stops", "made-beside", "made-promises"),
             "the update waits for the product owner's word": ("made-updates",),
+            "its film is on no branch, a hand gives its folder": ("made-film",),
         }
         with open(against.WORKFLOW) as text:
             played = {scene.split()[0] for scene in against.asked_for(text.read())}
@@ -212,7 +213,12 @@ class Table(unittest.TestCase):
         made = runpy.run_path(runner.MADE)
         for kind in made["KINDS"]:
             with self.subTest(kind), tempfile.TemporaryDirectory() as folder:
-                made["make"](kind, "1", folder)
+                number = "1"
+                if kind == "film":  # Its number is the film's folder.
+                    number = os.path.join(folder, "a-film")
+                    os.makedirs(number)
+                    load("film", "film.py").put(number, "a", 5.0, [], [{"film": "a", "at": 0.0, "by": "look", "text": "seen: a desk"}])
+                made["make"](kind, number, folder)
                 self.assertTrue(answers(json.loads(slurp(os.path.join(folder, "made.model.json")))["turns"]))
 
     def test_every_scripted_stream_answers_inside_the_lamps_wait(self):
