@@ -21,7 +21,7 @@ if DO == "ask":
     if os.path.exists(f"{F}/judged-{PART}.json"): sys.exit(f"{PART} was judged already")
     ids = [[r["id"] for r in A.rows(a, "found.jsonl")] for a in arms]; assert all(i == ids[0] for i in ids), "the arms have other questions"
     kept = f"{F}/calls-{PART}.jsonl"; C = {r["k"]: r["said"] for r in map(json.loads, open(kept))} if os.path.exists(kept) else {}
-    plain, late, again, t0, n = A.model, 0, 0, time.time(), 0
+    ARM = []; plain, late, again, t0, n = A.model, 0, 0, time.time(), 0
     def model(system, words):
         global late, again, n
         k = hashlib.sha256((system + "\0" + words).encode()).hexdigest()
@@ -42,11 +42,14 @@ if DO == "ask":
             time.sleep(5)
         else: sys.exit("four times no answer: stopped")
         late = 0; n += 1; C[k] = said
+        if ARM and n - ARM[2] == 10: print(f"{ARM[0]}: the first ten in {time.time() - ARM[1]:.0f} s", flush=True)
         with open(kept, "a", encoding="utf-8") as o: o.write(json.dumps(dict(k=k, said=said), ensure_ascii=False) + "\n")
         return said
     print("an ordinary line first:", "came" if model("Answer in one word.", "What colour is the sky by day?") else "empty")
     A.model = model
-    for a in arms: A.answer(a)
+    for a in arms:
+        t1, n1 = time.time(), n; ARM[:] = [os.path.basename(a), t1, n1]; A.answer(a); print(f"{os.path.basename(a)}: {n - n1} answers in {time.time() - t1:.0f} s", flush=True)
+    ARM[:] = ["verdicts", time.time(), n]
     A.judge(arms)
     json.dump(dict(arms=[os.path.basename(a) for a in arms], questions=full, calls=n, too_long={os.path.basename(a): sum(r["answer"] == LONG for r in A.rows(a, "answers.jsonl")) for a in arms}, asked_again=again, seconds=round(time.time() - t0)), open(f"{F}/judged-{PART}.json", "w"))
     print(open(f"{F}/judged-{PART}.json").read())
