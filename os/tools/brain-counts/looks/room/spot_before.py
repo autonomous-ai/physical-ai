@@ -7,7 +7,7 @@
     spot_before.py --test
 
 38 minutes of a quiet person, the camera standing still; AMI Meeting Corpus, CC BY 4.0, a second a picture. A spot is asked about when cells inside their box are others than in the last picture that was looked at, have lain still for three seconds and had been the same for a minute before. Cells that touch
-are one spot, and the one with the most cells goes. Whatever is answered, that spot is known then as it is. The whole looks go on beside it as this evening's head has them. The cut, its size and the words are those of `one_spot.rs`, the page is `one-spot.md`.
+are one spot, and the one with the most cells goes, one each five seconds at most and none where a whole look goes anyway. Whatever is answered, that spot is known then as it is. The whole looks go on beside it as this evening's head has them. The cut, its size and the words are those of `one_spot.rs`, the page is `one-spot.md`.
 
 - **36 cups:** drawn at twelve times at three places along the lower edge, in three colours, and left there; an arm is there for the two seconds before. Every spot asked about within ten seconds of it counts.
 - **All moments without a cup:** each spot of the whole film as it is.
@@ -78,14 +78,15 @@ def spots(C, until=None):
         lain = np.where(mv, 0, lain + 1)
         d, due = np.abs(C[t] - last) >= q.STEP, t - looks[-1] >= 10
         inside = (np.abs(C[t] - seen) >= q.STEP) & d & BODY & (lain >= 3) & (had >= 60)
-        if inside.any():
+        reason = (d & ~BODY & (lain >= 3)).any()
+        # As `before_them.rs`: five seconds apart, and none where a whole look goes anyway.
+        if inside.any() and not (due and reason) and t - (asked[-1][0] if asked else -9) >= 5:
             _, them = cv2.connectedComponents(inside.astype(np.uint8), connectivity=8)
             most = them == 1 + np.argmax([(them == n).sum() for n in range(1, them.max() + 1)])
             asked.append((t, at_last, most))
             seen = np.where(most, C[t], seen)
         if not w and (not d.any() or t - looks[-1] < 5):
             continue
-        reason = (d & ~BODY & (lain >= 3)).any()
         if w and t - w[0] >= 30 or due and reason:
             if due:
                 looks.append(t); last, seen, at_last, w = C[t], C[t].copy(), t, []
