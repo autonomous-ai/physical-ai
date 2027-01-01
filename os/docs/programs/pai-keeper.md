@@ -22,7 +22,7 @@ Watching alone cannot restart a sick part. Automatic intervention requires `--ac
 | Topic | Kind | Read by |
 |---|---|---|
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
-| `robot/pause` | – | `pai-body`, `pai-mind`, `pai-skills` |
+| `robot/pause` | – | `pai-body`, `pai-control`, `pai-expression`, `pai-mind`, `pai-skills`, `pai-world` |
 
 ## Services and actions
 

@@ -165,8 +165,9 @@ có tệp mẫu để so, phép thử ghim nội dung đã duyệt của nó b�
 (`added_digest`). `pai-eyes-camera.socket` và `pai-eyes-camera@.service` của
 21233 không còn được cài.
 
-Không vòng cập nhật nào xóa một unit, trừ các unit của `install::RETIRED`
-("Các unit sản phẩm không còn mang theo", ở dưới), và bước chuyển sang tên mới
+Từ trình cập nhật cấp 21, một vòng cập nhật gỡ unit mà bản dựng không mang
+theo ("Các phần do bản dựng khác để lại", ở dưới). Trước đó không vòng nào xóa
+một unit, trừ các unit của `install::RETIRED`, và bước chuyển sang tên mới
 cũng không: unit mà đèn có nhưng bản dựng không còn mang theo được để nguyên,
 dù có bật hay không. Vì vậy một đèn cập nhật từ bản cũ vẫn giữ `pai-eyes-camera.socket`
 (hoặc `lamp-eyes-camera.socket` của 21233) đang lắng nghe, cùng mẫu của nó.
@@ -175,8 +176,7 @@ khởi chạy mẫu, mà lệnh của mẫu (`pai-eyes reauthorize-camera`) khô
 trong chương trình mắt mới; nó kết thúc bị từ chối, không trả lời gì và không
 bao giờ chạm vào camera. Mắt mới không bao giờ kết nối tới đó, và không gì
 trong phần còn lại nêu tên, khởi chạy hay chuyển socket cho trình hỗ trợ mới,
-vì thế tên của nó là tên riêng. Việc gỡ những unit như vậy là một bước của
-trình cập nhật chưa được làm, trừ các unit có trong `install::RETIRED`.
+vì thế tên của nó là tên riêng. Một vòng của trình cập nhật cấp 21 gỡ cặp này.
 
 Socket who của mắt đã bỏ (#10152): mọi bên gọi hỏi mắt trên `eyes/who` và
 `eyes/known` của bus. Bản dựng tiếp theo, chỉ được đưa lên khi mắt nhận và
@@ -322,6 +322,45 @@ ra sau khi nhật ký được xoá, nên nếu bị ngắt đúng lúc đó, nh
 mãi. Chúng vô hại: không trỏ tới tệp unit nào, không khởi động gì, và
 `install` bỏ qua chúng vì nó dựa vào tệp unit.
 Bản dựng không đổi gì khác trên đèn vẫn chuyển để gỡ một unit như vậy.
+
+### Các phần do bản dựng khác để lại (#13392)
+
+`install::RETIRED` chỉ nêu được những gì bản dựng cũ hơn từng có. Những gì bản
+mới hơn thêm vào được tìm ra bằng cách so sánh (`crate::left_behind`), nên đèn
+chuyển sang bản mới rồi quay lại luôn có đúng các phần của bản dựng đang chạy,
+không thừa phần nào. Ngày 31/12 một đèn đi từ 29751 sang 30047 rồi quay lại: 17
+unit của 30047 ở lại, 13 unit trong đó chạy một chương trình đã mất, và trên
+đường đi lên `pai-actions` của 29751 giữ kho hẹn giờ sáu phút trong khi
+`pai-sound` cần nó.
+
+- **Thứ bị gỡ:** tệp thường `pai-*.service`, `@.service`, `.socket` hoặc
+  `.timer` trong `/etc/systemd/system`, khởi chạy một chương trình của
+  `/opt/pai` qua liên kết `current` và không có trong bản dựng. Unit dùng
+  đường dẫn cố định, unit của chính lamp-update và unit mang tên khác không
+  thuộc phần sản phẩm được gỡ.
+- **Ai quyết định:** trong một vòng cập nhật là danh sách đã ký của bản dựng;
+  trong `install` là các unit mà nó ghi. Bản dựng không liệt kê cả sản phẩm
+  (thiếu `pai-setup.service`) không nói gì về các phần khác, nên không gỡ gì.
+- **Cách gỡ:** như unit của `install::RETIRED` trong một vòng: dừng trước khi
+  bất kỳ phần nào của bản dựng khởi động, cất sang bên, và được ghi lại rồi
+  khởi động lại khi bản dựng bị trả lại. Socket và timer dừng trước, nếu không
+  chúng sẽ khởi động thêm một lần nữa; với template thì dừng các phiên của nó.
+- **Thứ ở lại:** mọi thứ trong `/var/lib`, và drop-in do ai đó đặt cạnh unit,
+  vốn không có tác dụng khi thiếu unit. Cả hai còn nguyên khi phần đó quay
+  lại. Ghi chú thoát của nó bị xóa, cùng thư mục chương trình khi không còn
+  unit nào khởi chạy.
+- **Thứ quay lại:** một vòng thêm các phần của bản cũ như thêm mọi phần khác,
+  kể cả timer của `install::RETIRED`, và khởi động timer đó ngay.
+- **Đường đi lên** cần trình cập nhật mới, nên bản dựng yêu cầu cấp 21 và
+  lamp-update cũ tự chuyển trước.
+
+Để quay lại bằng tay, hãy chạy `install` của lamp-update **đang có trên đèn**,
+không phải của bản cũ: nó gỡ những gì bản cũ không có, rồi đặt lamp-update của
+bản cũ và giao việc cho nó. Bản cũ không thể nêu tên những gì bản mới đã thêm
+và để chúng tiếp tục chạy.
+
+Một vòng không bao giờ chuyển sang bản dựng có số nhỏ hơn. Đường quay lại cho
+đèn ở nhà khách là commit cũ được phát hành lại dưới số mới.
 
 Đèn chuyển từ 21233 được bước chuyển gỡ (`catalog::RETIRED`). Vòng đầu tiên từ
 một bản dựng có updater cũ hơn thay đổi này chạy updater cũ đó, và updater cũ
@@ -877,7 +916,7 @@ chối, rồi báo lý do.
 
 ## Cập nhật theo từng đợt có chữ ký
 
-Sản phẩm đổi tên yêu cầu trình cập nhật cấp 20 (`rollout::LEVEL`), tệp
+Sản phẩm đổi tên yêu cầu trình cập nhật cấp 21 (`rollout::LEVEL`), tệp
 `lamp-update` và `rollout_bps=1000` trong bản kê có chữ ký. **Cấp 18 từ
 R12e** (#12192): trình cập nhật của 23970 ở cấp 17, và bản #12550 sửa cũng ở
 cấp 17, nên đèn đã chạy cấp 17 của 23970 không bao giờ nhận bản sửa trước khi
@@ -885,11 +924,13 @@ chuyển sản phẩm. Bản dựng yêu cầu 18 khiến đèn đó coi mình q
 hết chuyển sang `lamp-update` mà bản dựng mang theo, không cần quyền, như
 đèn cấp 15 và 16 đã làm. Mức tối thiểu mà một bản phát hành theo đợt được
 yêu cầu vẫn là 17 (`rollout::ROLLOUT_LEVEL`, `check_policy`), nên trình cập
-nhật cấp 20 vẫn đọc được bản phát hành yêu cầu 17. **Cấp 19** thêm `detail`
+nhật cấp 21 vẫn đọc được bản phát hành yêu cầu 17. **Cấp 19** thêm `detail`
 vào `update/status` (mục dưới). **Cấp 20 từ #12862:** bản dựng có thể mang
 tệp ảnh của phần cứng bổ sung (`manifest::PARTS_UPDATER`), mà trình cấp 19
 trở xuống từ chối đường dẫn, nên đèn cấp 19 cũng chuyển trước sang trình cập
-nhật của bản dựng theo cùng cách. Bản cũ có thể nhận riêng trình
+nhật của bản dựng theo cùng cách. **Cấp 21 từ #13392:** một vòng gỡ các phần mà
+bản dựng không mang theo trước khi khởi động phần của bản dựng, nên đèn cấp 20
+cũng chuyển trước. Bản cũ có thể nhận riêng trình
 cập nhật. Bước kiểm tra chỉ đọc có thể xác nhận nó trước khi mở đợt cập nhật.
 Quyền cài sản phẩm nằm trong `lampos-rollout.json` có chữ ký riêng cho hai
 mã băm của cùng bản phát hành trên hai nguồn. Thiếu quyền, hết hạn, tạm dừng,
@@ -995,7 +1036,7 @@ trên `main` **sau** khi đưa bản dựng lên Stable và sau khi CDN sao ché
 Quyền gắn với mã băm của cả hai bản kê, và đèn giữ quyền đầu tiên nó đọc cho
 một bản dựng: nó từ chối quyền sau mang mã băm khác. Quyền ký trước khi bản kê
 trên CDN tồn tại sẽ chặn mọi đèn đã đọc nó. Giữa lúc đưa lên Stable và lúc có
-quyền, đèn chỉ nhận trình cập nhật cấp 20 và chờ.
+quyền, đèn chỉ nhận trình cập nhật cấp 21 và chờ.
 
 Nhập số bản dựng, tỷ lệ (`1000` cho đợt đầu, `10000` cho mọi đèn, `0` để tạm
 dừng), SHA-256 của toàn bộ `lampos-manifest.json` trên GitHub Stable và trên
@@ -1006,14 +1047,14 @@ tỷ lệ 0, và mọi đèn nhận phiên bản sau thay cho quyền đang gi�
 tác vụ kiểm tra:
 
 - bản kê trên GitHub Stable giống từng byte bản kê của chính bản dựng cố định
-  (`lampos-lamp-voice-<seq>`), và mang cấp 19 hoặc 20, `lamp-update` và 1.000 điểm
+  (`lampos-lamp-voice-<seq>`), và mang cấp 19, 20 hoặc 21, `lamp-update` và 1.000 điểm
   cơ bản. Bản dựng mang tệp của một bộ phận phần cứng đòi cấp 20, vì `lamp-update`
   từ chối khi thấp hơn (`manifest::PARTS_UPDATER`), nên bản dựng cấp 19 không mang
   bộ phận nào. Bản dựng đòi cấp 18 vẫn được ký khi lần cấp là tạm dừng (phần 0) hoặc
   bản dựng đó đã có lần cấp stable đang có hiệu lực: vẫn tạm dừng, giảm, giữ
   nguyên và chạy lại sau khi tạm dừng được, nhưng không bao giờ nhận đợt đầu
   hay Gate. Quyền Gate và quyền của kênh phát triển cũng chỉ gia hạn cho
-  bản dựng cấp 18 với đúng các đèn đã có, còn bàn thử chỉ nhận cấp 19 hoặc 20;
+  bản dựng cấp 18 với đúng các đèn đã có, còn bàn thử chỉ nhận cấp 19 đến 21;
 - bản kê trên CDN xác minh được bằng cùng khóa và là bản sao của nó: cùng nội
   dung, chỉ khác địa chỉ tệp và mô hình, với tệp nằm dưới
   `lampos/stable/<seq>/files/`;
@@ -2107,8 +2148,8 @@ không đúng như một bản đã ghi (tệp bị sửa hoặc thêm vào, hay
 từ Store), cả thư mục được giữ nguyên. Lần chuyển đầu tiên sang sản phẩm đã
 đổi tên cũng làm như vậy, dùng bản ghi của sản phẩm cũ và đổi chúng sang tên
 mới của thư mục.
-Đèn đã chuyển từ trước đó vẫn còn bản ghi theo tên cũ của thư
-mục (`/var/lib/lampOS/skills/`): mỗi bản ghi được đọc như chính tệp đó dưới tên hiện
+Đèn đã chuyển từ trước đó vẫn còn bản ghi theo [tên cũ của thư
+mục](renamed-build_vi.md): mỗi bản ghi được đọc như chính tệp đó dưới tên hiện
 nay (`by_todays_names`), và bị xóa cùng với tệp.
 
 ## Kỹ năng sản phẩm được báo trên bus (#10709)
@@ -2202,7 +2243,8 @@ ký, mỗi mục gồm `variant`, `path`, `text`, `sha256` và `shipped`.
   tệp của từng part đè lên tệp của cấu hình, theo thứ tự `PARTS`; tại đường
   dẫn đó, danh sách SHA-256 đã phát hành là hợp của cả hai. Hiện `hat-v2` mang
   `lamp-amp-auto.service.d/zz-hatv2.conf` (đường dẫn gpiod thay thế của kit
-  và các card mà bộ khuếch đại theo, `Lite,lamp_dac`). `lamp-update manifest
+  và các card mà bộ khuếch đại theo, `Lite,lamp_dac`), cùng chân tắt tiếng bộ
+  khuếch đại cho `pai-sound` (#13268). `lamp-update manifest
   --image` thêm tệp riêng của từng part sau tệp của các cấu hình, và bản dựng
   mang chúng yêu cầu `min_updater` ít nhất 20 (`manifest::PARTS_UPDATER`).
   `--parts-image robots/lamp` chỉ mang tệp riêng của từng part, không mang gì

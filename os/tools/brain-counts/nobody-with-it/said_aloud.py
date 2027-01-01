@@ -2,7 +2,7 @@
 """The thinking wished to say something, and nobody is with the lamp. The talk words it, and may write [quiet] instead ("If it is better left unsaid now"). Does it, once it is told that the others talk to each other?
 
     said_aloud.py [--until MS] DAY...      # how often that was asked, and what came of it: asks no model, prints numbers alone, no words
-    LAMP_SENSOR_RELAY_BASE=... LAMP_SENSOR_RELAY_KEY=... TALK=... said_aloud.py [--until MS] --ask DAY...     # at most 104 calls, one at a time, by the talk's own model
+    PAI_SENSOR_RELAY_BASE=... PAI_SENSOR_RELAY_KEY=... TALK=... said_aloud.py [--until MS] --ask DAY...     # at most 104 calls, one at a time, by the talk's own model
     said_aloud.py --test                   # asks nothing, reads nothing
 
 In a step of the thinking the fault comes once in a hundred, and asked again there it came in 1 of 32 (`count.py`, 28 Dec): no wording can be measured on that. But each such wish comes by here before anybody hears it,

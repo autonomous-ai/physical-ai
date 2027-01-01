@@ -453,9 +453,8 @@ pub struct Service {
     /// nothing is asked of the body or the light.
     pause: pai_body::pause_in::PauseIn,
     paused: bool,
-    /// The character's energy level (#6893),
-    /// read as the body reads it.
-    energy: Option<pai_body::energy_in::EnergyIn>,
+    /// Who the lamp is, by the world: the character's energy level (#6893).
+    me: Option<pai_ipc::world_parts::Me>,
     rest: Option<(Subscriber, Publisher)>,
     /// The last rest refusal said in the journal, so a renewal refused for
     /// the same reason is not said again.
@@ -556,7 +555,7 @@ impl Service {
             clock_unset: false,
             pause: pai_body::pause_in::PauseIn::on(bus.clone()),
             paused: false,
-            energy: None,
+            me: None,
             rest: None,
             rest_refusal_said: None,
             feeling: None,
@@ -691,10 +690,10 @@ impl Service {
         self
     }
 
-    /// Read the character's energy level (`character/energy`, #6893): above
+    /// Take the character's energy level (#6893) from `me`: above
     /// 1 a pause nod may come sooner after the last.
-    pub fn with_energy(mut self, bus: &Bus) -> Self {
-        self.energy = Some(pai_body::energy_in::EnergyIn::on(bus.clone()));
+    pub fn with_energy(mut self, me: pai_ipc::world_parts::Me) -> Self {
+        self.me = Some(me);
         self
     }
 
@@ -764,8 +763,10 @@ impl Service {
     /// sleeping through any behavior. Each valid topic has a bounded budget.
     pub fn step(&mut self, now: impl Fn() -> u64, wall_ms: u64) -> Output {
         let began = now();
-        if let Some(energy) = self.energy.as_mut() {
-            self.engine.set_energy(energy.level());
+        // While the world says none, the last goes on.
+        let me = self.me.as_ref().and_then(|me| me.now());
+        if let Some(energy) = me.and_then(|me| me.energy) {
+            self.engine.set_energy(energy.level);
         }
         if self.rest.is_some() {
             self.engine.set_rest_paused(began, self.pause.paused());
@@ -969,6 +970,10 @@ impl Service {
         let hands = view.and_then(crate::reflexes::Told::of);
         let mood = self.mood.as_ref().map(|(_, held)| held.mood());
         let felt = (mood.as_ref()).and_then(|mood| mood.felt_at(at_us).cloned());
+        // Whose light the ring shows, for the glow's journal line.
+        let light_over = (view.and_then(|view| view.lamp.as_ref()))
+            .and_then(|lamp| lamp.light.as_ref())
+            .map(|light| light.whose);
         self.engine.set_felt(felt.clone());
         if held != self.held {
             eprintln!("pai-expression: the gate holds {}", held.said());
@@ -1041,14 +1046,21 @@ impl Service {
             } else {
                 self.engine.may_glow()
             };
+            let dials = felt.as_ref().map(|felt| (felt.kind, felt.dials()));
             if let Some(ask) = glow.step(
                 at_us,
                 &self.clock,
-                felt.map(|felt| felt.dials()),
+                dials.map(|(_, dials)| dials),
                 may,
                 self.engine.person_light(),
                 self.head.as_ref().and_then(|head| head.beat(at_us)),
             ) {
+                let line = dials.and_then(|(kind, dials)| {
+                    glow.line(&ask, kind, dials.warmth, light_over, at_us)
+                });
+                if let Some(line) = line {
+                    eprintln!("{line}");
+                }
                 account(&mut self.counts, asks.publish_json(at_us, &ask));
             }
             // Someone comes to the lamp, or looks at it: the ring lifts at

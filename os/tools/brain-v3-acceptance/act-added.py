@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A new act's file, put on the lamp while it runs (`act-added`): `act-added.py LAMP_FOLDER PAI_BUS FILE`. A few seconds into the scene it
+"""A new act's file, put on the lamp while it runs (`act-added`): `act-added.py FOLDER PAI_BUS FILE`. A few seconds into the scene it
 copies FILE, from beside the scenes, to where an owner's own acts go. Nothing is built and nothing starts again."""
 import os
 import shutil

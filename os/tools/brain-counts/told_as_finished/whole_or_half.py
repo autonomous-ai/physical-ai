@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Does the question at a pause take a whole sentence for half of one? Its words of today beside others, over 80 made-up lines with the right words.
 
-    LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… TALK=… python3 -B whole_or_half.py        160 calls, no thinking, one word each, one at a time
+    PAI_SENSOR_RELAY_BASE=… PAI_SENSOR_RELAY_KEY=… TALK=… python3 -B whole_or_half.py        160 calls, no thinking, one word each, one at a time
     … python3 -B whole_or_half.py --fresh        the same of 80 other lines, written after the first count and before this one
     python3 -B whole_or_half.py --test
 
@@ -63,8 +63,8 @@ OTHERS = '- 21 s ago, voice 1 said: "Did you get the tickets?"\n- 17 s ago, voic
 def ask(question, words, before, first, closes=True):
     body = {"model": os.environ["TALK"], "reasoning_effort": "none", "temperature": 0, "max_tokens": 20, "messages": [
         {"role": "system", "content": question}, {"role": "user", "content": f'In view: one person.\nSaid before, oldest first:\n{before}\nJust now, somebody said: "{words}' + '"' * closes}]}
-    request = urllib.request.Request(os.environ["LAMP_SENSOR_RELAY_BASE"], json.dumps(body).encode(), {
-        "Content-Type": "application/json", "User-Agent": "whole-or-half-count", "Authorization": f"Bearer {os.environ['LAMP_SENSOR_RELAY_KEY']}"})
+    request = urllib.request.Request(os.environ["PAI_SENSOR_RELAY_BASE"], json.dumps(body).encode(), {
+        "Content-Type": "application/json", "User-Agent": "whole-or-half-count", "Authorization": f"Bearer {os.environ['PAI_SENSOR_RELAY_KEY']}"})
     with urllib.request.urlopen(request, timeout=60 if first else 20) as reply:
         word = re.search(r"[A-Za-z]+", json.load(reply)["choices"][0]["message"].get("content") or "")
     return word[0].lower() if word else "nothing"

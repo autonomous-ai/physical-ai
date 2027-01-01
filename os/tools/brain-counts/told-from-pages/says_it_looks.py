@@ -5,7 +5,7 @@ So here the question is about the lamp's own words alone, and what is told behin
     says_it_looks.py --check     asks nobody
     says_it_looks.py --second    a promise made of the second find too (Mirror PM, #13080): the 16 promises thrice, 48 calls. Told that it has looked twice, that they have heard the first
                                  answer, and "leave it there: they can ask you for more", does it still do what it has just said? Bar, before any call: it looks, once, in 43 of 48
-    says_it_looks.py             71 answers thrice: 213 short calls, 213 with the whole ask, six at once. LAMP_SENSOR_RELAY_BASE, LAMP_SENSOR_RELAY_KEY, TALK
+    says_it_looks.py             71 answers thrice: 213 short calls, 213 with the whole ask, six at once. PAI_SENSOR_RELAY_BASE, PAI_SENSOR_RELAY_KEY, TALK
 
 71 answers: the 47 of the lamp (`said-on-the-lamp.json`), and 24 made up to be hard (`made-up.json`), written before any call: promises in other words, offers, looks already made, what they could do themselves.
  A. the judge: `says_it_looks.md`                       B. no judge: the talk itself is told the fact, and looks or doesn't              C. A, and behind its yes B

@@ -1,9 +1,18 @@
 # name.onnx
 
+**No lamp runs this file, and nothing about a lamp may be counted with it.**
+A lamp's `name.onnx` is another one of the very same size: heylamp-7, since
+2 December 2026, SHA-256 `d09ea533d033a688f02ba625dce295bb93c66bf6f1707f77990df3a2697ecc35`,
+from the release that [`os/deploy/product/models.json`](../../os/deploy/product/models.json)
+names. A count about the name takes that one and prints the sum of the file it
+used. This one is an attempt of October, measured on a laptop. It stays
+as the record of [docs/bare-name.md](../../os/docs/bare-name.md), and one test
+that is run by hand (`os/crates/name/tests/count.rs`) plays clips through it.
+
 A name model for `pai-name` that hears "Hey Lamp", "Lamp ơi" and a bare
 "Lamp" at the start of a sentence ([docs/bare-name.md](../../os/docs/bare-name.md)).
 Ours: trained for lampOS on 2026-10-14. It has the shape of the name model
-`pai-name` already loads, and can be installed in its place.
+`pai-name` loads.
 
 | | |
 |---|---|

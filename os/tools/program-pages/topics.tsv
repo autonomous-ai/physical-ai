@@ -1,0 +1,51 @@
+# What a topic is, for those whose type in os/crates/msgs has no words of its own. A row for one that has them, or is
+# gone, fails `pages.py --check`, and so does a topic with neither.
+#
+# TOPIC<TAB>what it is
+act/holds/act	The asks `pai-act` itself has and hasn't told the end of (`act/holds/<part>`), kept while the part is gone
+act/holds/body	The same of `pai-body`
+act/holds/light	The same of `pai-light`
+act/holds/mind	The same of `pai-mind`
+act/holds/schedule	The same of `pai-schedule`
+act/holds/skills	The same of `pai-skills`
+act/holds/sound	The same of `pai-sound`
+act/holds/speak	The same of `pai-speak`
+act/holds/tasks	The same of `pai-tasks`
+attention/focus	Whom the lamp attends to, and why
+body/gaze_command	Where the head is to aim
+body/mood_command	A mood for the body's resting pose, from a few named senders; no program of the product sends one
+body/request	The pose the body is asked to hold
+body/unplug_cancel	Getting ready to be unplugged is called off
+body/unplug_request	The body is asked to get ready to be unplugged
+body/unplug_state	How far the body has come in getting ready to be unplugged
+clock/local	The lamp's own time of day, for a skill's trigger
+controls/state	The button, the slide and whether the touch pads answer, now
+controls/touch	A touch on the head or the strip, and which gesture it was
+controls/touch_state	Where a hand is on the lamp now
+devices/answer	The cloud's answer about one of the owner's devices
+ears/classes	How much the room's sound is like speech, music or laughter, and whether it is the lamp's own
+expression/body	Small offsets to the body's pose, or a look, asked by what the lamp feels
+expression/state	What the lamp feels, and the small behaviours planned for it
+expression/unplug_state	`pai-expression`'s word that it is still, before the lamp is unplugged
+gate/muted	Whether the lamp is muted or asleep, by whom and why
+light/command	The light a person set
+light/drawn	The light the ring really drew
+light/state	The person's own light as the ring has taken it, whatever is shown over it
+light/test	A self-test's colour, 2 s at most
+logs	The programs' own log lines, for `pai-bus logs`
+memory/people/<person>	What is known of one person, on a topic of their own
+mic1/audio	The sound of the plain microphone in the base, 20 ms at a time; off in the product
+mic2/audio	The sound of microphone 2 with the lamp's own voice taken out, 20 ms at a time
+mic2/over_voice	The same 20 ms, with a person over the lamp's voice kept, and more of that voice
+mic2/sleep_audio	Microphone 2 of a sleeping lamp, for its name alone
+ring/unplug_state	The ring's word that it is ready, before the lamp is unplugged
+robot/online	Whether the lamp reaches the internet
+skills/events	One stage of a skill's run
+speaker/audio	A computer's sound for the lamp's speaker
+speaker1/play	The voice's sound, for a simulator to play
+voice/heard	What the lamp heard, as text for apps: `pai-bridge` makes it for them from `hearing/line`
+voice/playout	When a piece of speech sounded and how loud; the old voice said it, and nobody does now
+voice/progress	How far the old voice was in its speech; nobody says it now
+voice/said	What the lamp said, as text for apps: `pai-bridge` makes it for them from `voice/line`
+voice/sound	Which sound a piece of speech belonged to; the old voice said it, and nobody does now
+voice/timing	The old voice's turns and edges; nobody says it now

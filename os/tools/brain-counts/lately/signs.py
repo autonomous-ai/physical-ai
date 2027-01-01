@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Told what its ring shows over the light and why (`light/sign`), does the lamp say so when somebody asks, and only then?
 
-    LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… TALK=… [EXTRA='{…}'] python3 -B signs.py [--out FILE]
+    PAI_SENSOR_RELAY_BASE=… PAI_SENSOR_RELAY_KEY=… TALK=… [EXTRA='{…}'] python3 -B signs.py [--out FILE]
     python3 -B signs.py --check        sends nothing: checks the cases, both texts and the scoring
 
 Each line goes to the talk's model twice: `today`, as the lamp is told of its light now, and

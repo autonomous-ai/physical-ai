@@ -26,6 +26,15 @@ Use a running robot. A name selects one connection without changing the default.
 | `pai think --slow` | `pai.think_slow(task)` | — | In JavaScript use the `think/slow` service and `think/slow/events` topic. |
 | — | `pai.gesture(name)` | `await pai.gesture(name)` | Direct SDK control. The CLI exposes the underlying topic or service. |
 | — | `pai.light(colour, level)` | `await pai.light(colour, level)` | Direct SDK control. The CLI exposes the underlying topic or service. |
+| — | `pai.world.now()` | `await pai.world.now()` | What the robot knows; "unknown" when it can't tell. The CLI exposes the underlying topics. |
+| — | `pai.world.listen()` | `pai.world.listen()` | The CLI exposes the underlying topics. |
+| — | `pai.world.me()` | `await pai.world.me()` | The CLI exposes the underlying topics. |
+| — | `pai.world.can()` | `await pai.world.can()` | The CLI exposes the underlying topics. |
+| — | `pai.world.apps()` | `await pai.world.apps()` | The CLI exposes the underlying topics. |
+| — | `pai.world.known()` | `await pai.world.known()` | The CLI exposes the underlying topics. |
+| — | `pai.world.today()` | `await pai.world.today()` | The CLI exposes the underlying topics. |
+| — | `pai.world.happened()` | `await pai.world.happened()` | The CLI exposes the underlying topics. |
+| — | `pai.world.get()` | `await pai.world.get()` | The CLI exposes the underlying topics. |
 | — | `pai.connect("my-lamp")` | `await pai.connect("my-lamp")` | Use --robot NAME in the CLI. Browsers connect by address. |
 | `pai topic ls` | `pai.topics()` | `robot.topics()` | Connection methods use the robot returned by connect. |
 | `pai topic sub` | `pai.subscribe(topic, fn)` | `robot.subscribe(topic, fn)` | Connection methods use the robot returned by connect. |

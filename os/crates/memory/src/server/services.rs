@@ -48,6 +48,9 @@ const LEARN: Writer = Writer::new("pai-learn.service", "root");
 /// stream's notes among them (`memory/note`).
 const ACT: Writer = Writer::new("pai-act.service", "pai");
 
+/// What it is told now of the days and of one person (`told`), and no other page: `pai-world`, whose parts `today` and `known/<id>` they are (contract 0.609).
+const WORLD: Writer = Writer::new("pai-world.service", "pai");
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Operation {
     Remember,
@@ -93,7 +96,7 @@ impl Operation {
             Self::Page => (
                 pai_msgs::memory_page::SERVICE,
                 pai_msgs::memory_page::TYPE,
-                &[THOUGHT, MIND, LEARN],
+                &[THOUGHT, MIND, LEARN, WORLD],
             ),
             Self::Routines => (
                 pai_msgs::routines::SERVICE,
@@ -477,7 +480,8 @@ impl Server {
         // the store. The thinking has the one person it asks for, and neither the days nor the week
         // (0.245). The unit is checked again here, as for a page.
         let unit = request.caller.unit.as_deref();
-        let talk = unit == Some(MIND.unit);
+        let world = unit == Some(WORLD.unit);
+        let talk = unit == Some(MIND.unit) || world;
         if op == Operation::Page
             && (talk || unit == Some(THOUGHT.unit))
             && let Some(who) =

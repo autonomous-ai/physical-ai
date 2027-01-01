@@ -164,7 +164,7 @@ impl Own {
         };
         let forgot_us = told.and_then(|list| list.forgot_us);
         let oldest_us = told
-            .and_then(|list| list.entries.first())
+            .and_then(|list| list.reaches_back_to())
             .map(|entry| entry.at_us);
         let last_us = said()
             .map(|entry| entry.at_us)
@@ -465,6 +465,13 @@ mod tests {
         let mut later = list("say-0", 102 * S, None);
         later.entries[0].said = None;
         assert_eq!(until(Some(&later), 103 * S), None);
+        // Nor does an old find in front, which stays longer than the rest, say that it goes back further.
+        let find = serde_json::json!({"n": 1, "at_us": 90 * S, "since_us": 80 * S, "kind": "found",
+            "found": {"what": "gone, the cup", "thing": true}});
+        let mut behind = later.clone();
+        (behind.n, behind.entries[0].n) = (2, 2);
+        (behind.entries).insert(0, serde_json::from_value(find).unwrap());
+        assert_eq!(until(Some(&behind), 103 * S), None);
         later.entries[0].at_us = 99 * S;
         assert_eq!(until(Some(&later), 103 * S), all);
     }

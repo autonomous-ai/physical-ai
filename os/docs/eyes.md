@@ -1774,7 +1774,7 @@ this room" until someone asks to be recognised.
   memory owner's yes on #4710), their memory `id` too (#2176), kept through a
   rename, `person_id` of the name for anyone remembered before it, never
   two people's (ids already held are kept first, then the rest given one;
-  the voice follows the eyes' switch) ([memory.md](memory.md#each-persons-own-764)). At most 20 people. No
+  the voice follows the eyes' switch) ([memory.md](memory-software-v2.md#each-persons-own-764)). At most 20 people. No
   picture is kept, and no print leaves the lamp. With `PAI_ACTIVITY=on`
   the sitter's prints (up to six, for telling the sitter from others) are
   held in memory for the sitting only, never in this file
@@ -2008,7 +2008,7 @@ this room" until someone asks to be recognised.
   `humans/faces/tracked` (`f3`), kept with the name and gone with it
   (`KnownNow::keep`). Only that id: no picture, print or name. It is what
   lets the voice tell whether the face seen speaking is the known
-  person's ([memory.md](memory.md#how-the-voice-uses-it)). Only the voice
+  person's ([memory.md](memory-software-v2.md#how-the-voice-uses-it)). Only the voice
   is given it.
 - **Permission to name a visitor in guard mode** (#1997, #2562).
   The eyes still take these requests on `eyes/who`, from the voice (or root
@@ -2048,14 +2048,14 @@ this room" until someone asks to be recognised.
     `known_faces::note`).
   - With a memory, what a known person asks it to keep and what they say
     goes to their own scope, and a recall asks theirs first, then the
-    room's (#764, [memory.md](memory.md#each-persons-own-764)). Forgetting
+    room's (#764, [memory.md](memory-software-v2.md#each-persons-own-764)). Forgetting
     a face does not forget what that person said.
   - With a memory, each provider session is one person's: when the known
     person changes (someone else known after 10 s with the one before
     unseen, or at once when the one before was last seen 30 s ago; nobody
     after 30 s unseen and two minutes with nothing said), a new
     session is opened between turns and told only their thread and kept
-    things ([memory.md](memory.md#a-session-for-each-person-764-follow-up)).
+    things ([memory.md](memory-software-v2.md#a-session-for-each-person-764-follow-up)).
 
 On lamp-4ace on 2026-10-15 at 08:22, with the office empty, the socket
 answered `list` and `who` at once, `remember` with `no_face` after 4.0 s,
@@ -4542,7 +4542,7 @@ and no picture is kept or leaves the lamp. `from` says what judged it, and
 the score is on that one's scale: the corners' in eye distances a look
 (`yes` from 0.02), the mesh's in inner-lip gap over face height (`yes` from
 0.015, below). The second route reads it with
-`PAI_SECOND_SPEAKING_FACE=on` ([memory.md](memory.md#how-the-voice-uses-it)),
+`PAI_SECOND_SPEAKING_FACE=on` ([memory.md](memory-software-v2.md#how-the-voice-uses-it)),
 with the known face's id the eyes give with the name
 ([Who is known, asked](#who-is-known-asked-10152)).
 
@@ -4970,11 +4970,7 @@ with none read under this passing id, and once the camera closed.
   from 96 ms before the first; a
   pause with no window at 0.05 or over is inside it while it is under
   0.64 s; it ends with its last such window. **The line is these spans
-  alone** for whether a face reads `speaking`: no other program tells the eyes that. For *which seconds Light-ASD reads* the ear's
-  open line counts as well (`hearing/turn`, `ears_line`), where the eyes listened and heard nobody: while it says that somebody
-  speaks, from where that line began, and a second after. Not while the lamp itself speaks, as then they don't listen, and a line that goes on behind its voice is read from where they listen again. The spans are sure of near, clear voices only, and on 28 December the lips of a face turned to the lamp were read
-  in 92 of 102 lines 12 dB and more over the room, and in 22 of 48 softer ones. `pai-world` holds the reads against the ear's own
-  lines. No span starts before reading began again after a break (the
+  alone**: no other program tells the eyes that somebody speaks. No span starts before reading began again after a break (the
   lamp's own speech, a mute, a hole, a restart): its 96 ms pre-roll never
   reaches into what was not read. Each block is timed by the voice's
   sequence from the smallest publish delay of the last 5 s; a block lost, a
@@ -5291,13 +5287,12 @@ with none read under this passing id, and once the camera closed.
     a line's end, no line) not among them.
   - **Only for a line (`asd::Cropper::lazy`, always; #10784).** With SPAN,
     every frame of a near face comes to the crop thread, but only the
-    seconds SPAN's veto, CARRY and who said a line go by are ever read: those that end after
+    seconds SPAN's veto and CARRY read are ever read: those that end after
     the line began (`asd::Verdicts::running_mean` and `evidence` take reads
     from the line's start). So each frame carries the line it is in as the
     eyes know it when it comes (`asd::Job::line`: the start of the span
-    covering it, `own_speech::Shared::heard_since`, the same span the looks'
-    SPAN reads; with none, the start of the ear's open line, `ears_line`,
-    for `pai-world`'s who said it). Its box is settled as before, 5 frames later; then, while
+    covering it, `own_speech::Shared::span_at`, the same span the looks'
+    SPAN reads). Its box is settled as before, 5 frames later; then, while
     no line wants it, the frame waits as the camera made it and is let go
     undecoded once it is 1.5 s older than the newest frame come to the crop
     thread (`asd::LAZY_HOLD_US`); with no frame coming (a camera stall), the

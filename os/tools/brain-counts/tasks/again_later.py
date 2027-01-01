@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A wish with a time in it: does somebody own the later part?
 
-    LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… TALK=… AGENT=… [EXTRA='{…}'] [ONLY=talk] python3 -B again_later.py
+    PAI_SENSOR_RELAY_BASE=… PAI_SENSOR_RELAY_KEY=… TALK=… AGENT=… [EXTRA='{…}'] [ONLY=talk] python3 -B again_later.py
 
 The talk (TALK) gets ten wishes that have a later part ("now and once more in fifty minutes") and five with a time that is
 no later part ("find a train for nine tomorrow"). Right is: the part for now begun now, once, where there is one, and the
@@ -55,9 +55,9 @@ OTHERS = [
 def ask(model, body):
     body = {**body, "model": os.environ[model], "stream": False, "max_tokens": 1000, **json.loads(os.environ.get("EXTRA", "{}"))}
     request = urllib.request.Request(
-        os.environ["LAMP_SENSOR_RELAY_BASE"], json.dumps(body).encode(),
+        os.environ["PAI_SENSOR_RELAY_BASE"], json.dumps(body).encode(),
         {"Content-Type": "application/json", "User-Agent": "later-count",
-         "Authorization": f"Bearer {os.environ['LAMP_SENSOR_RELAY_KEY']}"})
+         "Authorization": f"Bearer {os.environ['PAI_SENSOR_RELAY_KEY']}"})
     with urllib.request.urlopen(request, timeout=20 if USED["calls"] else 60) as reply:
         answer = json.load(reply)
     usage = answer.get("usage") or {}
