@@ -4906,7 +4906,8 @@ fn tool_call(
         let stands =
             said_within::<pai_msgs::BodyLimits>(&runner.bus, pai_msgs::BodyLimits::TOPIC, 30_000)
                 .map(|limits| limits.stands);
-        let down = facts::by_world(&runner.bus, facts::body_down, || {
+        let by_world = facts::world(&runner.bus).and_then(|now| facts::body_down(&now.view));
+        let down = by_world.unwrap_or_else(|| {
             let health =
                 said_within::<pai_msgs::Health>(&runner.bus, pai_msgs::Health::TOPIC, 15_000);
             pai_skills::body_down(health.as_ref(), None)

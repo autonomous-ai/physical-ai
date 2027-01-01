@@ -7456,6 +7456,12 @@ body = { gesture = "nod" }
             quiet_ms: 0,
         }
     };
+    // A picture that has only just begun knows nothing of the body: then `robot/health` is asked.
+    health.publish_json(4_000_000, &body(false)).unwrap();
+    let begun = pai_world::World::new().view(4_000_000, false);
+    world.publish_json(4_000_000, &begun).unwrap();
+    let answer = program.call("nods", "{}");
+    assert_eq!(answer["ok"], false, "{answer}");
     let mut says = |up: bool, at_us: u64| {
         health.publish_json(at_us, &body(!up)).unwrap();
         let mut picture = pai_world::World::new();
