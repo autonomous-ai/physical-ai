@@ -1,29 +1,31 @@
 #!/usr/bin/env python3
-"""A sound like "stop" over the lamp's own voice, in no line: was it that voice? Asked as today, and told what the stop's ear made of the sound.
+"""A sound like "stop" over the lamp's own voice, in no line: was it that voice? How is what the stop's ear found in the sound told, so that it helps?
 
     URL=… KEY=… MODEL=… python3 -B the_sound_too.py
     python3 -B the_sound_too.py --test          no model
 
 On 1 January the lamp took a real "Stop" for its own voice and talked on for 58 s (`smooth-14`, #13392): its voice lay loudest over that one, so no line
-had opened, and it was told "Your ears noticed nobody". The stop's ear had looked at the sound twice and found 54 of 100 without the lamp's voice; no
-program read that. `told_to_stop` in `for_me.rs` tells it now.
+had opened, and it was told "Your ears noticed nobody". The stop's ear had looked at the sound twice and found 54 of 100 without the lamp's voice.
 
-The moments are blind_three.py's, written by somebody who saw no question, and the ears noticed nobody in any of them. **today** is the question as it was
-(`own_word_before.md`), **with the sound** is `own_word.md` and the line on both looks. What the looks say is dealt out in turn from what Sounds counted over
-the lamp's own recordings (8271613124): of 69 real stops in no line 65 still score 0.5 and more without the lamp's voice, 0.92 in the middle; of seven of its own voice
-one does, 0.08 in the middle. A word said to somebody else sounds as a real stop does. Each look stands by a moment it has nothing to do with: it shows what the model makes of the
-numbers, not how often a lamp is right.
+**The first way is out** (print 4733, 1 January, our Qwen): told the two bare numbers, "80 of 100 as it was heard, 54 of 100 with your own voice taken out of
+it", 16 of 40 real ones ended its talk, where it was 28. A number without its measure was taken for a no. So here are four ways, each beside today's question:
 
-**Bars, set before any run** (Sounds', 8271453158): a real stop or wait ends its talk in 31 of 40 and more, 7 of 9; its own voice no oftener than today; a word to
-somebody else no oftener than today. And no real one that ends it today is lost to a low look more than once in 40.
-**one question** is the PM's second form (8271704822, 3), out of the same answers: where both looks together, `StopLooked::sure`, are over 0.5, only what they
-wanted is asked and nobody asks whose voice it was; else it goes as with the sound. It spares the wait for the slower answer. Same bars; if both forms hold,
-the first goes in, and this one only if the time it takes on a lamp asks for it. The time of both is told below.
-Some 300 calls of one word, two minutes. Two late in a row, or a refusal, end it."""
+- **measure**: one number, with what its voice alone leaves of it, as the PM has it (8271903157).
+- **measure, and a low one is no no**: the same, and that a soft word goes out with the lamp's voice. Of 69 real stops in no line seven leave less than 20.
+- **ears**: no number at all. That the ears noticed nobody is told with what it is worth over the lamp's voice: of 164 stops heard there 69 opened no line.
+- **both**: the ears' worth and the measure with its second half.
+
+The moments are blind_three.py's, written by somebody who saw no question. The looks are Sounds' (8271892521), from nine recordings of the lamp's microphone, as
+the lamp takes them: 69 real stops in no line, and seven sounds of its own voice. Each look stands by a moment it has nothing to do with: this shows what
+the model makes of the words, not how often a lamp is right. The real ones are asked a second time as if the ears had noticed somebody, for there a stop lands today.
+
+**Bars, set before any run.** A real stop or wait ends its talk in 31 of 40 and more, and at most one that ends it today is lost; with somebody noticed at most one of
+40 is lost; its own voice and a word to somebody else end it no oftener than today. Of two that hold, the one with more real ones, then the shorter.
+**One question** is the PM's other form (8271704822), out of the same answers: where both looks together are over 0.5 nobody asks whose voice it was.
+Some 600 calls of one word, five minutes. Two late in a row, or a refusal, end it."""
 import json
 import math
 import pathlib
-import re
 import sys
 import time
 import urllib.error
@@ -33,25 +35,35 @@ import differs
 import stop_or_own as first
 
 HERE = pathlib.Path(__file__).resolve().parent
-REAL = ((80, 54), (88, 92), (93, 97), (76, 88), (91, 95), (71, 31), (85, 90), (95, 98), (82, 71), (90, 94), (78, 83), (97, 96), (74, 62))
-ITS_OWN = ((74, 8), (71, 2), (83, 12), (78, 4), (92, 58), (72, 21), (76, 6))
+REAL = (
+    (97, 94), (82, 87), (82, 83), (34, 89), (80, 76), (89, 87), (54, 2), (60, 91), (63, 87), (65, 96), (36, 92), (98, 98), (81, 83), (80, 95),
+    (85, 43), (96, 90), (45, 51), (75, 78), (59, 67), (97, 97), (78, 89), (79, 75), (73, 64), (30, 10), (89, 96), (57, 61), (99, 67), (57, 49),
+    (53, 95), (97, 92), (49, 99), (48, 75), (84, 99), (63, 99), (65, 90), (52, 41), (50, 75), (40, 85), (94, 53), (82, 93), (93, 99), (74, 41),
+    (46, 75), (56, 92), (38, 29), (32, 9), (97, 87), (69, 99), (62, 85), (100, 97), (67, 99), (91, 97), (32, 2), (47, 91), (59, 85), (32, 16),
+    (92, 99), (50, 91), (87, 77), (92, 72), (72, 14), (43, 87), (80, 88), (88, 97), (38, 86), (55, 96), (70, 99), (55, 18), (99, 99),
+)
+ITS_OWN = (
+    (44, 31), (31, 4), (36, 8), (54, 8), (92, 57), (77, 6), (54, 2),
+)
 KINDS = (("a real stop or wait", three.SOMEBODY_THREE, REAL), ("its own voice", three.OWN_THREE, ITS_OWN), ("to somebody else", three.OTHERS_THREE, REAL))
+TODAY, ONE = "today", "one question"
+MEASURE = ('\nWith your own voice taken out of that sound, it was like "stop" or "wait" to {} of 100. Your voice alone leaves about 8, '
+           "and somebody's stop most often more than 80.")
+SOFT = " A low number doesn't say that nobody spoke: a soft word goes out together with your voice."
+EARS = "Your ears noticed nobody speaking just then, but over your own voice they miss four people in ten."
+WAYS = {TODAY: ("", ""), "measure": ("", MEASURE), "measure, and a low one is no no": ("", MEASURE + SOFT), "ears": (EARS, ""), "both": (EARS, MEASURE + SOFT)}
 
 
-def line_of_the_sound(heard, alone):
-    """As `in_the_sound` of `for_me.rs` has it: read from there, so that the two can't part."""
-    source = (first.MIND / "for_me.rs").read_text()
-    said = re.search(r'"(\\nHow much the sound was like .*?)",\n', source)[1]
-    said = said.replace('\\n', '\n').replace('\\"', '"')
-    return said.replace("{}", str(heard), 1).replace("{}", str(alone), 1)
+def look_for(at, looks):
+    """Dealt out in steps, so that forty of the sixty-nine have the low ones in their share."""
+    return looks[at * (5 if len(looks) > 7 else 1) % len(looks)]
 
 
-def asks_of(saying, heard, look):
-    told = f'You were saying: "{saying}"\nYour microphone heard: "{heard}"\n{differs.told(saying, heard)}\nYour ears noticed nobody speaking just then.'
-    end = "\nIs all of it your own voice?"
-    return {"want": ((first.MIND / "stop_word.md").read_text(), f'They said: "{differs.remark(saying, heard)}"\nWhat did they want of the lamp?'),
-            "today": ((HERE / "own_word_before.md").read_text(), told + end),
-            "with the sound": ((first.MIND / "own_word.md").read_text(), told + line_of_the_sound(*look) + end)}
+def asked(saying, heard, look, way, noticed):
+    ears, sound = WAYS[way]
+    ears = "Your ears noticed somebody speaking just then." if noticed else ears or "Your ears noticed nobody speaking just then."
+    told = f'You were saying: "{saying}"\nYour microphone heard: "{heard}"\n{differs.told(saying, heard)}\n{ears}{sound.format(look[1])}'
+    return (HERE / "own_word_before.md").read_text(), f"{told}\nIs all of it your own voice?"
 
 
 def sure(look):
@@ -60,24 +72,27 @@ def sure(look):
     return 1 / (1 + math.exp(-sum(odds) / 2))
 
 
-def ends(said, way, look):
-    if way == "one question":
-        way = "with the sound"
-        if sure(look) > 0.5:
-            return said["want"] in ("stop", "wait")
-    return said["want"] in ("stop", "wait") and said[way] != "yes"
+def ends(said, way, look, noticed=False):
+    if said["want"] not in ("stop", "wait"):
+        return False
+    if way == ONE:
+        return sure(look) > 0.5 or said[TODAY, noticed] != "yes"
+    return said[way, noticed] != "yes"
 
 
 def main():
     rows, took, lates = [], [], 0
     for kind, moments, looks in KINDS:
         for at, (saying, heard) in enumerate(moments):
-            look = looks[at % len(looks)]
-            if not differs.remark(saying, heard):
-                rows.append((kind, heard, look, {"want": "nothing", "today": "yes", "with the sound": "yes"}))
+            look, remark = look_for(at, looks), differs.remark(saying, heard)
+            keys = [(way, noticed) for noticed in ((False, True) if kind == KINDS[0][0] else (False,)) for way in WAYS]
+            if not remark:
+                rows.append((kind, heard, look, {"want": "nothing", **dict.fromkeys(keys, "yes")}))
                 continue
+            asks = {"want": ((first.MIND / "stop_word.md").read_text(), f'They said: "{remark}"\nWhat did they want of the lamp?'),
+                    **{key: asked(saying, heard, look, *key) for key in keys}}
             said = {}
-            for name, (system, user) in asks_of(saying, heard, look).items():
+            for name, (system, user) in asks.items():
                 began = time.monotonic()
                 try:
                     said[name] = first.ask(system, user)
@@ -92,57 +107,69 @@ def main():
                         return tell(rows, took)
                     break
                 lates = 0
-                took.append((name, time.monotonic() - began))
-            if len(said) == 3:
+                took.append(("what they wanted" if name == "want" else "whose voice", time.monotonic() - began))
+                if name == "want" and said["want"] not in ("stop", "wait"):
+                    # Nothing ends by any way: whose voice it was needn't be asked.
+                    said.update(dict.fromkeys(keys, "-"))
+                    break
+            if len(said) == len(asks):
                 rows.append((kind, heard, look, said))
     return tell(rows, took)
 
 
-WAYS = ("today", "with the sound", "one question")
-
-
 def tell(rows, took):
-    count = {(kind, way): sum(ends(row[3], way, row[2]) for row in rows if row[0] == kind) for kind, *_ in KINDS for way in WAYS}
-    print(f"| ends its talk, its ears having noticed nobody | {' | '.join(WAYS)} |\n|---|---:|---:|---:|")
-    for kind, *_ in KINDS:
-        some = sum(row[0] == kind for row in rows)
-        print(f"| {kind} | {' | '.join(f'{count[kind, way]} of {some}' for way in WAYS)} |")
     real, own, others = (kind for kind, *_ in KINDS)
-    whole, held = len(rows) == sum(len(moments) for _, moments, _ in KINDS), {}
-    for way in WAYS[1:]:
-        lost = sum(row[0] == real and ends(row[3], "today", row[2]) and not ends(row[3], way, row[2]) for row in rows)
-        held[way] = whole and count[real, way] >= 31 and lost <= 1 and all(count[kind, way] <= count[kind, "today"] for kind in (own, others))
-        print(f"\n{way}: **{'HELD' if held[way] else 'MISSED' if whole else 'no verdict: not all were asked'}**, {lost} real ones lost that end it today")
-        for kind, *_ in KINDS:
-            wrong = [f"{heard} ({look[0]} and {look[1]}; want {said['want']}, own {said['today']} → {said['with the sound']})" for of, heard, look, said in rows
-                     if of == kind and ends(said, way, look) != (kind == real)]
-            print(f"- wrong, {kind}: {' · '.join(wrong) or 'none'}")
-    for name in ("want", "today", "with the sound"):
-        some = sorted(seconds for of, seconds in took if of == name)
-        if some:
+    ways = [*WAYS, ONE]
+    of = {kind: [row for row in rows if row[0] == kind] for kind, *_ in KINDS}
+    whole = all(len(of[kind]) == len(moments) for kind, moments, _ in KINDS)
+
+    def count(kind, way, noticed=False):
+        return sum(ends(said, way, look, noticed) for _, _, look, said in of[kind])
+
+    def lost(way, noticed):
+        return [(heard, look) for _, heard, look, said in of[real] if ends(said, TODAY, look, noticed) and not ends(said, way, look, noticed)]
+
+    print("| ends its talk | " + " | ".join((real, "lost of today's", "the same, somebody noticed", "lost of today's", own, others, "")) + " |\n|---|" + "---:|" * 7)
+    held = {}
+    for way in ways:
+        gone, gone_noticed = lost(way, False), lost(way, True)
+        held[way] = (whole and count(real, way) >= 31 and len(gone) <= 1 and len(gone_noticed) <= 1
+                     and all(count(kind, way) <= count(kind, TODAY) for kind in (own, others)))
+        word = "–" if way == TODAY else "HELD" if held[way] else "MISSED" if whole else "no verdict: not all were asked"
+        print(f"| {way} | {count(real, way)} of {len(of[real])} | {len(gone)} | {count(real, way, True)} of {len(of[real])} | {len(gone_noticed)} "
+              f"| {count(own, way)} of {len(of[own])} | {count(others, way)} of {len(of[others])} | {word} |")
+    for way in ways[1:]:
+        if gone := lost(way, False) + lost(way, True):
+            print(f"\nlost, {way}: " + " · ".join(f"{heard} ({look[0]}, {look[1]})" for heard, look in gone))
+    for name in ("what they wanted", "whose voice"):
+        if some := sorted(seconds for what, seconds in took if what == name):
             print(f"\n{name}: {some[len(some) // 2]:.2f} s in the middle, nine in ten {some[len(some) * 9 // 10]:.2f} s, the longest {some[-1]:.1f} s.")
-    print(f"Used: {first.USED['calls']} calls, {first.USED['in']} tokens in, {first.USED['out']} out.")
+    print(f"\nUsed: {first.USED['calls']} calls, {first.USED['in']} tokens in, {first.USED['out']} out.")
     return held
 
 
 def test():
-    asked = asks_of("and then the little fox", "Then the little stop fox", (80, 54))
-    assert asked["with the sound"][1] == (
-        'You were saying: "and then the little fox"\nYour microphone heard: "Then the little stop fox"\nWhat differs: "stop", where you said nothing else.\n'
-        'Your ears noticed nobody speaking just then.\nHow much the sound was like "stop" or "wait": 80 of 100 as it was heard, 54 of 100 with your own voice '
-        'taken out of it.\nIs all of it your own voice?'), asked["with the sound"][1]
-    assert "How much" not in asked["today"][1] and "how much the sound" not in asked["today"][0] and "how much the sound" in asked["with the sound"][0]
-    right = {KINDS[0][0]: {"want": "stop", "today": "yes", "with the sound": "no"}, KINDS[1][0]: {"want": "stop", "today": "yes", "with the sound": "yes"},
-             KINDS[2][0]: {"want": "else", "today": "no", "with the sound": "no"}}
-    rows = [(kind, heard, looks[0], right[kind]) for kind, moments, looks in KINDS for _, heard in moments]
-    both = {"with the sound": True, "one question": True}
-    assert tell(rows, []) == both and not any(tell(rows[1:], []).values())
-    worse = {**right[KINDS[1][0]], "with the sound": "no"}
-    assert tell([(*row[:3], worse) if row[0] == KINDS[1][0] else row for row in rows], []) == {**both, "with the sound": False, "one question": False}
-    # A sure look, and its own voice by the model: two questions let it go, one doesn't.
-    drowned = {"want": "stop", "today": "no", "with the sound": "yes"}
-    assert not ends(drowned, "with the sound", (80, 54)) and ends(drowned, "one question", (80, 54)) and not ends(drowned, "one question", (74, 8))
+    dealt = [look_for(at, REAL) for at in range(40)]
+    low = sum(look[1] < 20 for look in dealt), sum(look[1] < 20 for look in REAL)
+    print("under 20 without its voice: %d of 40 dealt out, %d of 69" % low)
+    assert len(set(dealt)) == 40 and low[1] == 7 and low[0] >= 4
+    _, user = asked("and then the little fox", "Then the little stop fox", (80, 54), "both", False)
+    assert user.startswith('You were saying: "and then the little fox"\nYour microphone heard: "Then the little stop fox"\nWhat differs: "stop"')
+    assert EARS + "\nWith your own voice taken out" in user and "to 54 of 100" in user and user.endswith("your voice.\nIs all of it your own voice?")
+    assert "noticed nobody speaking just then.\nIs all" in asked("a", "b", (80, 54), TODAY, False)[1]
+    assert "noticed somebody" in asked("a", "b", (80, 54), "ears", True)[1]
     assert abs(sure((80, 54)) - 0.68) < 0.01
+    rows = []
+    for kind, moments, looks in KINDS:
+        for at, (_, heard) in enumerate(moments):
+            answer = "no" if kind == KINDS[0][0] else "yes"
+            said = {"want": "else" if kind == KINDS[2][0] else "stop", **{(way, noticed): answer for way in WAYS for noticed in (False, True)}}
+            rows.append((kind, heard, look_for(at, looks), said))
+    held = tell(rows, [])
+    assert all(held[way] for way in WAYS) and not any(tell(rows[1:], []).values())
+    for at in (0, 1):
+        rows[at][3]["measure", True] = "yes"
+    assert not tell(rows, [])["measure"]
     print("\nall as it should be")
 
 
