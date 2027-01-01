@@ -10,7 +10,7 @@ Hearing "stop", "wait" and "hold on" in the sound itself, so the lamp needn't wa
 
 It can't tell "stop" from "wait": one score covers all three, so `word` is left empty. It says what the word was heard over: the lamp's words, a move, both or nothing (`over`).
 
-**Over the lamp's own voice it looks twice** (`stop/looked`). That voice hides a soft word, so each word it tells is looked at once more: it asks `pai-sound` for the last four seconds of the microphone and of what the speaker was given (`sound/pair`), takes the lamp's voice out of them, and lets the same model hear them again. It says what both looks gave, with that word's `word_us`, and nobody goes by it yet. For this it keeps four seconds of sound in memory while it listens, and writes none.
+**Over the lamp's own voice it looks twice** (`stop/looked`). That voice hides a soft word, so each word it tells is looked at once more: it asks `pai-sound` for the last four seconds of the microphone and of what the speaker was given (`sound/pair`), takes the lamp's voice out of them, and lets the same model hear them again. It says what both looks gave, with that word's `word_us`; `pai-mind` is told both where it asks whether a stop word in no line was the lamp's own voice. For this it keeps four seconds of sound in memory while it listens, and writes none.
 
 ## What it never does
 
@@ -41,7 +41,7 @@ It can't tell "stop" from "wait": one score covers all three, so `word` is left 
 |---|---|---|
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
 | `stop/heard` | event | `pai-gate`, `pai-hear`, `pai-mind`, `pai-world` |
-| `stop/looked` | event | `pai-world` |
+| `stop/looked` | event | `pai-mind`, `pai-world` |
 
 ## Services and actions
 

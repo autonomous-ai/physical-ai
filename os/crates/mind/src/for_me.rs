@@ -914,17 +914,31 @@ pub async fn own_words(model: &dyn Model, heard: &Heard) -> bool {
     .is_ok_and(|word| word.eq_ignore_ascii_case("yes"))
 }
 
+/// What the stop's ear made of the sound a stop word was heard in, both looks.
+fn in_the_sound(looked: pai_msgs::StopLooked) -> String {
+    let of_100 = |share: f32| (share * 100.0).round();
+    format!(
+        "\nHow much the sound was like \"stop\" or \"wait\": {} of 100 as it was heard, {} of 100 with your own voice taken out of it.",
+        of_100(looked.heard),
+        of_100(looked.alone)
+    )
+}
+
 /// Whether somebody told the lamp to stop or to wait, by the `words` in a sound like that, heard as the lamp was `saying`
-/// something; `noticed`, whether the ears had noticed somebody speaking in it. Two small questions side by side, each with only
+/// something; `noticed`, whether the ears had noticed somebody speaking in it, and `looked`, what the stop's ear made of that sound
+/// with the lamp's voice taken out of it, where it has looked. Two small questions side by side, each with only
 /// what it needs: what they wanted, by their words alone, and whether what differs from the lamp's words is its own, written
 /// wrong. That they wanted nothing is enough by itself, and a stop needs both. Whom the line was said to, asked in place of
 /// that, lost 32 of 64 real ones ("Lamp, stop." was said to the lamp, and that is no stop yet; #13080, 29 Dec). A scrap has an answer of its own: what a reader makes of the lamp's voice is most often "Good."
-/// or "What", and among stop, wait and something said to somebody else that was a stop.
+/// or "What", and among stop, wait and something said to somebody else that was a stop. Where its voice lay loudest over them the ears
+/// open no line, and told only that they had noticed nobody, it took a real stop for its own voice and talked on for 58 s
+/// (`smooth-14` on #13392, 1 Jan): the sound had known better.
 pub async fn told_to_stop(
     model: &dyn Model,
     words: &str,
     saying: &str,
     noticed: bool,
+    looked: Option<pai_msgs::StopLooked>,
 ) -> Result<Option<CallKind>, NoAnswer> {
     // Nothing but its own words: nobody else said a thing.
     let Some(remark) = crate::differs::remark(saying, words) else {
@@ -958,11 +972,12 @@ pub async fn told_to_stop(
             OWN_WORD,
             "whether a stop word was its own",
             format!(
-                "You were saying: {}\nYour microphone heard: {}\n{}\nYour ears noticed {} speaking just then.\nIs all of it your own voice?",
+                "You were saying: {}\nYour microphone heard: {}\n{}\nYour ears noticed {} speaking just then.{}\nIs all of it your own voice?",
                 quoted(saying),
                 quoted(words),
                 crate::differs::told(saying, words),
-                if noticed { "somebody" } else { "nobody" }
+                if noticed { "somebody" } else { "nobody" },
+                looked.map_or(String::new(), in_the_sound)
             ),
         ),
     );
@@ -2430,7 +2445,7 @@ mod tests {
             (["lamp", "no"], Err(NoAnswer("another word".into()))),
         ] {
             let model = Scripted::new(says.map(|word| Turn::says(&[word])).to_vec());
-            let said = told_to_stop(&*model, "Then the little. Stop it.", saying, true).await;
+            let said = told_to_stop(&*model, "Then the little. Stop it.", saying, true, None).await;
             assert_eq!(said, is, "{says:?}");
             let asked = model.asked();
             assert_eq!(
@@ -2446,11 +2461,11 @@ mod tests {
         }
         // Whose voice it was isn't known: it is a stop all the same.
         let model = Scripted::new(vec![Turn::says(&["stop"])]);
-        let said = told_to_stop(&*model, "Stop.", saying, true).await;
+        let said = told_to_stop(&*model, "Stop.", saying, true, None).await;
         assert_eq!(said, Ok(Some(CallKind::Stop)));
         // Its own words and no others: nobody is asked.
         let model = Scripted::new(vec![]);
-        let said = told_to_stop(&*model, "Then the little fox", saying, false).await;
+        let said = told_to_stop(&*model, "Then the little fox", saying, false, None).await;
         assert_eq!((said, model.asked().len()), (Ok(None), 0));
     }
 
@@ -2491,7 +2506,7 @@ mod tests {
             ),
         ] {
             let model = Scripted::new(vec![want, own]);
-            let said = told_to_stop(&*model, "Stop.", "and then the little fox", false);
+            let said = told_to_stop(&*model, "Stop.", "and then the little fox", false, None);
             let said = tokio::time::timeout(within, said).await.ok();
             assert_eq!(said, is, "{name}");
         }

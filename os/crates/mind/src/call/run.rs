@@ -17,10 +17,11 @@ use pai_bus::{Bus, Message, Publisher, Subscriber};
 use pai_msgs::{
     ActNow, ActRequest, Acting, AgainHad, CallKind, CallOpen, CallPause, CallVerdict, Called,
     Diagnostic, Finished, GateHold, GateSenses, GateStop, HearingLine, HearingWord, Level,
-    MindHearRequest, NameHeard, ReadAgain, SkillEvent, Step, StopHeard, StopSettled, StopWord,
-    TouchEvent, TouchGesture, TouchSource, TurnState, VoiceState, WorldState, WorldView,
+    MindHearRequest, NameHeard, ReadAgain, SkillEvent, Step, StopHeard, StopLooked, StopSettled,
+    StopWord, TouchEvent, TouchGesture, TouchSource, TurnState, VoiceState, WorldState, WorldView,
 };
 use std::cell::RefCell;
+use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
 use std::thread;
@@ -103,6 +104,20 @@ fn stop_words(bus: &Bus) -> std::io::Result<Subscriber> {
 #[cfg(any(not(target_os = "linux"), test))]
 fn stop_words(bus: &Bus) -> std::io::Result<Subscriber> {
     bus.subscribe_typed(StopHeard::TOPIC, SUBSCRIBER, StopHeard::TYPE)
+}
+
+/// What the stop's ear makes of such a sound with the lamp's own voice taken out of it, from `pai-stop` alone, as the kernel names
+/// it (Linux, every lamp).
+#[cfg(all(target_os = "linux", not(test)))]
+fn looked_again(bus: &Bus) -> std::io::Result<Subscriber> {
+    let (topic, of) = (StopLooked::TOPIC, StopLooked::TYPE);
+    bus.subscribe_from(topic, SUBSCRIBER, of, StopLooked::WRITERS)
+}
+
+/// Off Linux no kernel names a sender, and no test is `pai-stop`'s unit: read by its type alone.
+#[cfg(any(not(target_os = "linux"), test))]
+fn looked_again(bus: &Bus) -> std::io::Result<Subscriber> {
+    bus.subscribe_typed(StopLooked::TOPIC, SUBSCRIBER, StopLooked::TYPE)
 }
 
 /// What stands in the sound a stop word was heard in, from `pai-hear` alone, as the kernel names it (Linux, every lamp).
@@ -313,6 +328,16 @@ pub(super) fn from_pai_act(bus: &Bus) -> std::io::Result<Subscriber> {
 #[cfg(not(target_os = "linux"))]
 pub(super) fn from_pai_act(bus: &Bus) -> std::io::Result<Subscriber> {
     bus.subscribe_typed(ActNow::TOPIC, SUBSCRIBER, ActNow::TYPE)
+}
+
+/// How many looks of the stop's ear are remembered: as many as there may be words waiting for their reading.
+const LOOKS_KEPT: usize = 16;
+
+/// What the stop's ear made of `word`'s own sound: the newest look at a hint in it, up to the word itself. None where it hasn't looked, or
+/// hasn't yet.
+fn look_at(looked: &VecDeque<StopLooked>, word: &HearingWord) -> Option<StopLooked> {
+    let of = |look: &&StopLooked| (word.from_us..=word.word_us).contains(&look.word_us);
+    looked.iter().rev().find(of).copied()
 }
 
 /// What the model said.
@@ -787,14 +812,14 @@ impl Asking {
     }
 
     /// Asks what a stop word was, by the words in the sound it was heard in. Over the lamp's own voice, with what it was `saying`
-    /// there and whether the ears had `noticed` somebody: what they wanted, and whether it was its own voice. Over a move alone it
-    /// is the question as of a line whose sound was like "stop" (hear-m2's count on #12964, 26 Dec). False when there is nothing
+    /// there, whether the ears had `noticed` somebody and what the stop's ear made of the sound: what they wanted, and whether it was
+    /// its own voice. Over a move alone it is the question as of a line whose sound was like "stop" (hear-m2's count on #12964, 26 Dec). False when there is nothing
     /// to ask with.
     fn ask_word(
         &self,
         bus: &Bus,
         word: &HearingWord,
-        (saying, noticed): (Option<String>, bool),
+        (saying, noticed, looked): (Option<String>, bool, Option<StopLooked>),
         now_us: u64,
         questions: &Questions,
     ) -> bool {
@@ -811,7 +836,9 @@ impl Asking {
         self.runtime.spawn(async move {
             let began = Instant::now();
             let said = match &saying {
-                Some(saying) => for_me::told_to_stop(&*model, &heard.words, saying, noticed).await,
+                Some(saying) => {
+                    for_me::told_to_stop(&*model, &heard.words, saying, noticed, looked).await
+                }
                 None => for_me::ask(&*model, &heard).await.map(for_me::To::asks),
             };
             let took = began.elapsed().as_millis();
@@ -1026,6 +1053,9 @@ pub fn serve(
     let mut skills = bus.subscribe_typed(SkillEvent::TOPIC, SUBSCRIBER, SkillEvent::TYPE)?;
     let mut acting = Acting::new();
     let mut stops = stop_words(bus)?;
+    let mut looks = looked_again(bus)?;
+    // What it made of the newest of them.
+    let mut looked: VecDeque<StopLooked> = VecDeque::new();
     let mut asked_stops = stops_asked(bus)?;
     // The quick reading that nobody was asked about, for as long as the better one hasn't come.
     let mut passed_over: Option<HearingWord> = None;
@@ -1492,6 +1522,16 @@ pub fn serve(
             }
         }
         let now_us = clock_now();
+        while let Ok(Some(look)) = looks.recv(Duration::ZERO) {
+            if let Ok(look) = look.parse::<StopLooked>()
+                && look.check().is_ok()
+            {
+                looked.push_back(look);
+                if looked.len() > LOOKS_KEPT {
+                    looked.pop_front();
+                }
+            }
+        }
         for mut word in hears.words() {
             let quick = passed_over.take_if(|quick| quick.word_us == word.word_us);
             // The better reader couldn't read it, so the quick one's words stand for its own; not for the name's, which it
@@ -1516,7 +1556,8 @@ pub fn serve(
                 passed_over = asks.then_some(word);
             } else if asks {
                 let asked = asking.is_some_and(|asking| {
-                    asking.ask_word(bus, &word, (saying, noticed), now_us, &questions)
+                    let looked = look_at(&looked, &word);
+                    asking.ask_word(bus, &word, (saying, noticed, looked), now_us, &questions)
                 });
                 if !asked && !word.first {
                     call.word_judged(word.word_us, Answer::NobodyKnows, now_us);

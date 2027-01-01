@@ -15,6 +15,7 @@ mind/bus_door.rs THINK_WITHIN	plumbing	how long a recall the model itself asked 
 mind/call/hears.rs HEARD_WAITS_US	plumbing	How long the world has to tell how far the hearing listened: it's said with whatever else is, once a second at the least
 mind/call/hears.rs HELD_MOST	plumbing	Of how many messages it's remembered when they were said, so that one that comes both ways is taken once
 mind/call/hears.rs WAITS_US	plumbing	How long the world has to tell what a topic told before it's taken from there: 94 ms was the longest of two hours (31 Dec 2026)
+mind/call/run.rs LOOKS_KEPT	plumbing	how many looks of the stop's ear are remembered until their word has been read, so that memory has an end; which one is told goes by the word's own sound, and nothing is decided by it
 mind/call/saying.rs PIECES_KEPT	plumbing	how many pieces of the lamp's own words are kept beside the sound they lie in, so that memory has an end; more than sound in the longest line, and nothing is decided by it
 mind/care.rs If someone says they might harm themselves, or that they don't want to live, directly, indirectly or in passing:	safety	the safety read's own words for what may mean self-harm (#7689, #7752); kept word for word, ruled c8050758809
 mind/care.rs Never argue, lecture or diagnose;	safety	the safety read's own words for what may mean self-harm (#7689, #7752); kept word for word, ruled c8050758809

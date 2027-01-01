@@ -9,8 +9,8 @@ use pai_bus::{Bus, Subscriber, monotonic_us};
 use pai_msgs::{
     ActRequest, CallKind, CallOpen, CallPause, CallVerdict, CalledWhy, Finished, GateHold,
     GateMaySay, GateSenses, GateStop, HearingHeard, HearingLine, HearingTurn, HearingWord, MaySay,
-    NameHeard, OverWhat, SpeakerPlayed, StopBy, StopHeard, StopSettled, TouchEvent, VoiceSaying,
-    VoiceState, WorldState,
+    NameHeard, OverWhat, SpeakerPlayed, StopBy, StopHeard, StopLooked, StopSettled, TouchEvent,
+    VoiceSaying, VoiceState, WorldState,
 };
 use serde_json::json;
 use std::path::PathBuf;
@@ -999,6 +999,7 @@ async fn a_stop_word_over_its_story_is_asked_about_with_what_it_was_saying() {
     };
     let mut known = bus.subscribe(StopSettled::TOPIC, "test").unwrap();
     let mut stops = says(StopHeard::TOPIC, &StopHeard::declaration(), "stop");
+    let mut looks = says(StopLooked::TOPIC, &StopLooked::declaration(), "stop");
     let mut hearing = says(HearingHeard::TOPIC, &HearingHeard::declaration(), "hear");
     let mut read = says(HearingWord::TOPIC, &HearingWord::declaration(), "hear");
     let mut saying = says(VoiceSaying::TOPIC, &VoiceSaying::declaration(), "speak");
@@ -1043,6 +1044,16 @@ async fn a_stop_word_over_its_story_is_asked_about_with_what_it_was_saying() {
         hearing.publish_json(monotonic_us(), &listened).unwrap();
         let heard = json!({"score": 0.9, "ago_ms": 0, "word_us": word_us, "over": {"words": true}});
         stops.publish_json(monotonic_us(), &heard).unwrap();
+        // The first word's sound was looked at again, its hint a moment before the word; a look at another sound says nothing of it.
+        if asked_before == 0 {
+            for (hint_us, heard, alone) in [
+                (word_us - 20_000, 0.8, 0.54),
+                (word_us + 10_000_000, 0.9, 0.01),
+            ] {
+                let look = json!({"word_us": hint_us, "heard": heard, "alone": alone});
+                looks.publish_json(monotonic_us(), &look).unwrap();
+            }
+        }
         tokio::time::sleep(Duration::from_millis(100)).await;
         // By the quick reading nobody is asked: the ears noticed nobody there.
         let mut around = json!({"word_us": word_us, "from_us": from_us, "until_us": story_us + 2_000_000,
@@ -1078,6 +1089,7 @@ async fn a_stop_word_over_its_story_is_asked_about_with_what_it_was_saying() {
         asked[1].words,
         "You were saying: \"and then the little fox\"\nYour microphone heard: \"then the little stop fox\"\n\
          What differs: \"stop\", where you said nothing else.\nYour ears noticed nobody speaking just then.\n\
+         How much the sound was like \"stop\" or \"wait\": 80 of 100 as it was heard, 54 of 100 with your own voice taken out of it.\n\
          Is all of it your own voice?"
     );
     // The name, and the better reader couldn't read that one either: by the quick reader's "wait" nobody is asked.
