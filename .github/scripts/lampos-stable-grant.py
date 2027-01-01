@@ -82,7 +82,7 @@ def envelopes(seq, inputs, public, work):
             "GitHub stable is not the pinned build's own envelope")
     m = S["verified"](json.loads(github), public)
     require(m["sequence"] == seq and m["files_url"] in M.release_urls(seq)
-            and m["min_updater"] in (18, 19, 20) and m["rollout_bps"] == 1000
+            and m["min_updater"] in (18, 19, 20, 21) and m["rollout_bps"] == 1000
             and any(f["name"] == "lamp-update" for f in m["files"]), "wrong signed build policy")
     cdn = cdn_read(f"{CDN_FOLDER}/{MANIFEST}", work)
     require(cdn is not None, "the CDN has no stable envelope: mirror the promotion first")
@@ -124,10 +124,10 @@ def plan(inputs, start, now, public, work):
     grant, _, names = live(public, work)
     # A build that asks updater 18 and already has a stable wave can still be paused, cut,
     # kept, or resumed after a pause; only a first wave (or a gate) needs a build that asks 19
-    # or 20. A build that carries a hardware part's files asks 20: lamp-update refuses one below.
+    # to 21. A build that carries a hardware part's files asks 20: lamp-update refuses one below.
     held = grant if grant and grant["sequence"] == seq and grant["audience"] == "stable" else None
-    require(level in (19, 20) or share == 0 or bool(held),
-            "wrong signed build policy: a first grant needs updater 19 or 20")
+    require(level in (19, 20, 21) or share == 0 or bool(held),
+            "wrong signed build policy: a first grant needs updater 19 to 21")
     revision = 1
     if grant:
         require(grant["channel"] == "lamp-voice" and grant["audience"] in ("stable", "gate"),

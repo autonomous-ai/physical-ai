@@ -2709,7 +2709,7 @@ LEFT_OUT: dict[str, list[str]] = {
     "LightRequest": ["gone"],
     "LightShow": ["chosen", "more_at_ms"],
     "Rules": ["no_start"],
-    "SaidLine": ["private_read"],
+    "SaidLine": ["private_read", "withheld"],
 }
 LEFT_OUT_WORDS: dict[str, list[tuple[str, str]]] = {
     "mind/decision": [(r" `models` \([^)]*\),", ""), (r", and `looked_back` for one [^;)]*(?=;)", ""),

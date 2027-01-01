@@ -1,0 +1,6 @@
+{
+  "model": "lamp-stream",
+  "turns": [
+    {"again": true, "first_ms": 700, "every_ms": 5, "say": "thought: a quiet desk\nactions: nothing"}
+  ]
+}
