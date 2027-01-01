@@ -101,6 +101,8 @@ pub struct Deeds {
     /// When they were last seen to do each of [`DONE`], as the world says now, and up to when each was given away by [`Self::passes`].
     stands_us: [Option<u64>; DONE.len()],
     given_us: [Option<u64>; DONE.len()],
+    /// The music that plays: when it began, and since when the world has told of it.
+    plays_us: Option<(u64, u64)>,
 }
 
 /// What of it begins a thought by itself: that somebody yawned, stretched or cheered, and that music begins. Somebody in the room would find it odd if the answer to these came minutes later (the
@@ -139,6 +141,21 @@ impl Deeds {
         }
         passed.sort_unstable();
         passed
+    }
+
+    /// The music that has just stopped: since when the world had told of it, when it began and when it was last heard. While it plays it is told as a fact, and a while behind its end nobody says
+    /// any more that there was any: one of 50 s between two thoughts was told to none (Radio on #13392, 1 January). Where the room's sound isn't known, that is no end.
+    pub fn music_ends(&mut self, world: &Value, now_us: u64) -> Option<(u64, u64, u64)> {
+        let heard = &world["heard"];
+        if let Some(plays_s) = heard["music_playing_s"].as_u64() {
+            let (_, known_us) = self.plays_us.unwrap_or((0, now_us));
+            self.plays_us = Some((now_us.saturating_sub(plays_s * 1_000_000), known_us));
+            return None;
+        }
+        let stopped_ms = heard["music_stopped_ms_ago"].as_u64()?;
+        let (began_us, known_us) = self.plays_us.take()?;
+        let until_us = now_us.saturating_sub(stopped_ms * 1_000);
+        Some((known_us, began_us, until_us.max(began_us)))
     }
 
     /// What anybody was seen to do since `before`, in one word, or none. Of a meal and of music the first of a stay alone (the PM there): the next sip is told with the next thought.

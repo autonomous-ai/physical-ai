@@ -7172,13 +7172,24 @@ impl Stream {
         // What no whole thought was told of yet as a fact is told as something that happened, at its own minute, and begins none.
         let told_us = self.conversation.until_us().max(Some(view.forgot_us()));
         let passed = self.deeds.passes(&view.now).into_iter();
-        for (at_us, what) in passed.filter(|(at_us, _)| Some(*at_us) > told_us) {
+        let passed = passed.filter(|(at_us, _)| Some(*at_us) > told_us);
+        let passed = passed.map(|(at_us, what)| (at_us, format!("somebody at the desk {what}")));
+        let music = self.deeds.music_ends(&view.world, now_us);
+        // By when the world told of it: a thought that began before that had no music in it, though it was playing.
+        let music = music.filter(|(known_us, ..)| Some(*known_us) > told_us);
+        let music = music.map(|(_, began_us, until_us)| {
+            let long = for_how_long(until_us - began_us);
+            (
+                began_us,
+                format!("music played here for {long}, and is over"),
+            )
+        });
+        for (at_us, told) in passed.chain(music) {
             // In the order in which it was, among what waits: a sip is told as the next one comes, and the yawn before it only as they get up. What a running thought has taken stays in its place.
             let taken = self.running.as_ref().map_or(0, |running| running.took.0);
             let taken = taken.min(self.events.len());
             let before = (self.events[taken..].iter()).rposition(|(came_us, _)| *came_us <= at_us);
             let place = taken + before.map_or(0, |n| n + 1);
-            let told = format!("somebody at the desk {what}");
             self.events.insert(place, (at_us, told));
         }
         let did = self.deeds.done_since(&before);

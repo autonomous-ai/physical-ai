@@ -2561,6 +2561,52 @@ async fn what_somebody_did_is_told_in_its_order() {
     assert_eq!(did, ["ate", "drank", "drank"], "{day}");
 }
 
+/// The first music of a stay begins a thought, which is told that it plays. One that comes later begins none; over before the next thought, it is told there as something that was, once, at its own
+/// minute and by how long it was. That the room's sound isn't known for a while is no end of it.
+#[tokio::test]
+async fn music_between_two_thoughts_is_told_once() {
+    let (model, mut stream) = waits("another person; again in 600").await;
+    let plays = |s: u64| desk(json!({"heard": {"music_playing_s": s}}));
+    let stopped = |ms: u64| desk(json!({"heard": {"music_stopped_ms_ago": ms}}));
+    let unknown = || desk(json!({}));
+    let arrives = |id: &str| Fresh {
+        events: vec![format!("arrived ({id})")],
+        begins: true,
+        ..Fresh::default()
+    };
+    for (at_s, view, fresh, thoughts, songs) in [
+        (100, plays(10), Fresh::default(), 1, 0),
+        (150, stopped(5_000), Fresh::default(), 0, 0),
+        (160, unknown(), arrives("t-3"), 1, 0),
+        // Since 190 s, and heard for the last time at 240 s.
+        (200, plays(10), Fresh::default(), 0, 0),
+        (220, unknown(), Fresh::default(), 0, 0),
+        (230, plays(40), Fresh::default(), 0, 0),
+        (245, stopped(5_000), Fresh::default(), 0, 0),
+        (260, stopped(20_000), Fresh::default(), 0, 0),
+        (400, unknown(), arrives("t-4"), 1, 1),
+        (420, unknown(), arrives("t-5"), 1, 1),
+    ] {
+        let view = View {
+            wall_ms: Some(1_798_671_600_000 + at_s * 1_000),
+            ..view
+        };
+        // A view stands still here while the clock goes on: no longer than the world takes to say it anew.
+        let for_s = if thoughts == 0 { 1 } else { 4 };
+        let began = thoughts_in(&mut stream, &model, (at_s, for_s), &view, false, fresh).await;
+        assert_eq!(began, thoughts, "{at_s}");
+        let told = stream.history().into_iter().map(|(told, _)| told);
+        let day: String = told.collect();
+        let of = |line: &&str| {
+            let long =
+                ["49 s", "50 s"].map(|long| format!(": music played here for {long}, and is over"));
+            long.iter().any(|told| line.contains(told))
+        };
+        assert_eq!(day.lines().filter(of).count(), songs, "{at_s}: {day}");
+        assert_eq!(day.matches("music played").count(), songs, "{at_s}: {day}");
+    }
+}
+
 /// Its own wish to look up again begins one with nobody there too, and what was gathered since neither puts it off nor is missing in it ("a living thing", the product owner on #13331, 31 December).
 #[tokio::test]
 async fn alone_it_looks_up_again_when_it_had_wished_to() {

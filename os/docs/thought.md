@@ -561,6 +561,7 @@ thought begins by the first of these that holds:
 - **Nothing is let go for it.** As soon as as much waits as one moment tells whole, one takes it in: 12 finds, or 12 events but for faces that pass or turn (`MOST_PER_MOMENT`), 48 events of any kind or lines (`MOST_KEPT`), or a quarter of the room there is (`SAID_ROOM`). It is told every one of them, and twice 48 of each are kept (`KEPT_UNTOLD`), so that nothing is pushed out while a thought is on its way.
 - **From then on it stands in the time so far at its own minute** (`Began::minute_of`): "  - 03:12: you looked …", or "  - the day before, 23:00: …", below "At 06:00". It says one only where it isn't the minute of the thought that was told it.
 - **What somebody at the desk was seen to do** the world tells by its newest time alone: the yawn before this one, and the last of each as they get up, would be told to nobody (`Deeds::passes`). So each that no thought had as a fact yet is told as something that happened: "  - 03:12: somebody at the desk yawned". None begins a thought.
+- **Music that began and ended between two thoughts** is told the same way, once (`Deeds::music_ends`): "  - 14:57: music played here for 50 s, and is over". While it plays it is a fact, and one that a thought has had is not told again at its end. That the room's sound isn't known for a while is no end of it.
 - **Its lines are all told whole** (`Stream::lines_whole`): with who said each and how sure its reader was.
 - *What it costs:* the thinking takes in what nobody waits for some minutes later, and has more to read then.
 
