@@ -185,7 +185,7 @@ once a step was told it, and in the moment, with how long ago, when it came sinc
 ```
 What has happened since, oldest first:
   - 12 s ago, sudden_sound
-  - 9 s ago, your act: talk ask what the noise was (not said: they are on the phone)
+  - 9 s ago, your act: talk ask what the noise was (not said: they are talking with each other)
   - 3 s ago, your act: move.look_up (did, your ask, 2 times in a row); they: cut in, 1.4 s after
 ```
 
@@ -1166,7 +1166,7 @@ thinking wonders by itself: a comet is coming, so what is it made of?
 
 **Why a talk of its own wasn't said** it is told in words (`why_not_said`), where that is no failure: `not said: they had heard it from you
 already`, `they spoke first, so it wasn't said, and they haven't heard it` (also while the words waited for their turn,
-`user_interrupted`), `not said: they are on the phone`. That nobody has heard it is the fact it needs: told `they spoke first` alone it warned of
+`user_interrupted`). That nobody has heard it is the fact it needs: told `they spoke first` alone it warned of
 a burning pan again in 13 of 20, so in 19 (core-loop-m2, 26 December). As the code `unsaid` it read as a voice that had failed: a reminder that the voice
 had just told was wished again and said twice (26 December).
 
