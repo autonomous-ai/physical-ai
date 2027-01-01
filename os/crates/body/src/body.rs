@@ -3240,6 +3240,8 @@ struct Bus<'a, P, R> {
     good: [Option<u16>; 5],
     steady: [bool; 5],
     goals: [Option<u16>; 5],
+    /// Which joints answered the last read of all five ([`Self::samples`]).
+    came: [bool; 5],
     bad_reads: [u16; 5],
     bad_in_row: [u8; 5],
     /// The last read of each joint was across the 0/4095 seam from its
@@ -3315,6 +3317,7 @@ impl<'a, P: PortIo, R: Runtime> Bus<'a, P, R> {
             good: [None; 5],
             steady: [true; 5],
             goals: [None; 5],
+            came: [false; 5],
             bad_reads: [0; 5],
             bad_in_row: [0; 5],
             seam_seen: [false; 5],
@@ -3366,6 +3369,19 @@ impl<P: PortIo, R: Runtime> Bus<'_, P, R> {
             }
         }
         Ok(())
+    }
+
+    /// Why the last read of all five failed, for the journal: who was silent, where it was that.
+    fn why_missed(&self, detail: &str) -> String {
+        if detail != NO_REPLY {
+            return detail.to_string();
+        }
+        let silent = Joint::ALL
+            .into_iter()
+            .filter(|joint| !self.came[joint.index()])
+            .map(|joint| joint.name())
+            .collect::<Vec<_>>();
+        format!("no answer in time from {}", silent.join(", "))
     }
 
     /// Send a read and collect one reply from every joint asked.
@@ -3423,8 +3439,10 @@ impl<P: PortIo, R: Runtime> Bus<'_, P, R> {
         let request = ReadOnlyRequest::sync_read(&Joint::ALL, ReadWindow::TELEMETRY)
             .map_err(|error| error.to_string())?;
         let mut samples = [Sample::default(); 5];
-        self.read(&request, |reply| {
+        let mut came = [false; 5];
+        let read = self.read(&request, |reply| {
             let telemetry = reply.telemetry().map_err(|error| error.to_string())?;
+            came[reply.joint().index()] = true;
             samples[reply.joint().index()] = Sample {
                 position: telemetry.position().raw(),
                 load: telemetry.load().magnitude_raw(),
@@ -3433,7 +3451,9 @@ impl<P: PortIo, R: Runtime> Bus<'_, P, R> {
                 status: reply.status_flags().bits() | telemetry.status_raw(),
             };
             Ok(())
-        })?;
+        });
+        self.came = came;
+        read?;
         self.judge_positions(&mut samples)?;
         self.judge_temperatures(&mut samples)?;
         Ok(samples)
@@ -9063,6 +9083,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut misses = 0u8;
     let mut unsent = 0u8;
     let mut unsent_so_far = 0u64;
+    // What the last miss was, for the line of a move it ends.
+    let mut last_miss = String::new();
     // Reads still to miss on purpose, asked by a test input
     // (`Asked::missed_by_test`, `pai-body --miss-from`).
     let mut test_misses = 0u8;
@@ -11746,6 +11768,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     } else {
                         GESTURE_BLIND_FATE
                     };
+                    eprintln!(
+                        "pai-body: step {} gesture {}: the last miss: {last_miss}",
+                        report.steps, clip.name
+                    );
                     playing = None;
                     yielding = true;
                     easing_out = Some((0, gesture_now, gesture_moved, GESTURE_STEP, EASE_OUT));
@@ -13382,6 +13408,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     report.missed_reads += 1;
                     unsent += 1;
                     unsent_so_far += 1;
+                    last_miss.clone_from(&detail);
                     if unsent >= WIRE_STEPS {
                         break Stop::Bus { detail };
                     }
@@ -13428,6 +13455,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     continue;
                 }
                 misses += 1;
+                last_miss = format!(
+                    "{}; asked {} ms into its step",
+                    bus.why_missed(&detail),
+                    (read_at + TICK).saturating_sub(due).as_millis()
+                );
                 if misses >= WIRE_STEPS || bus.refused.is_some() {
                     break bus.refused.take().unwrap_or(Stop::Bus { detail });
                 }
@@ -13547,6 +13579,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 report.missed_reads += 1;
                 unsent += 1;
                 unsent_so_far += 1;
+                last_miss.clone_from(&detail);
                 if unsent >= WIRE_STEPS {
                     break Stop::Bus { detail };
                 }

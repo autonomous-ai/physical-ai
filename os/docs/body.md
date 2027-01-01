@@ -3103,7 +3103,10 @@ What the body does with the request:
   its end. A miss that lasts five steps in a row (a tenth of a second)
   ends it as `ended: 5 servo reads in a row were missed`, or `ended: 5 goals
   in a row could not be sent` where it was the writes, which no `over`
-  follows; one of the body's own (an idle shift, the glance for a call)
+  follows. A line before it says what the last miss was: `pai-body: step N
+  gesture nod: the last miss: no answer in time from wrist_roll; asked 0 ms
+  into its step`. One joint points at that servo or its wire, all five with a
+  late step at a busy board. One of the body's own (an idle shift, the glance for a call)
   says the same line without being told outward. The run itself still
   stops on a wire failing for half a second (25 steps, above). Until 22
   November one missed read ended it at once as a plain `over`: on

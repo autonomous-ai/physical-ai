@@ -15443,6 +15443,20 @@ fn one_or_three_reads_missed_on_purpose_leave_a_gesture_playing_to_its_end() {
     }
 }
 
+/// The joint that was silent is named, and no other.
+#[test]
+fn a_read_that_one_servo_left_unanswered_names_it() {
+    let (mut lamp, mut clock) = folded(Duration::from_secs(5));
+    lamp.servos[3].answers = false;
+    let mut bus = Bus::new(&mut lamp, &mut clock, None);
+    let detail = bus.samples().unwrap_err();
+    assert_eq!(bus.why_missed(&detail), "no answer in time from wrist_roll");
+    assert_eq!(
+        bus.why_missed("the servo port closed"),
+        "the servo port closed"
+    );
+}
+
 /// A move that ends as its goals could not be sent doesn't say that the servos were silent.
 #[test]
 fn goals_that_cannot_be_sent_end_a_playing_gesture_and_say_which_it_was() {
