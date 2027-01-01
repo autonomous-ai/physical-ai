@@ -1602,9 +1602,11 @@ correction does, the old row inactive and linked to the new one; `retire`,
 which makes the old one inactive with nothing new; or `skip`, a duplicate
 that is dropped. An `update` or `retire` changes only an id that night's
 `existing` or `similar` gave for that person; any other id (made up, off
-by one, a row not shown) falls back to add, as does an id whose row's text
-is not the text the model named beside it, or a bare id (`memory-days.md`,
-nightly `supersedes`). A kept thing is never
+by one, a row not shown) falls back to add. An id of another kind, of a
+row no longer live, or newer than the item's evidence drops the item as
+`supersede`, as before; past that, an id whose row's text is not the text
+the model named beside it, or a bare id, falls back to add
+(`memory-days.md`, nightly `supersedes`). A kept thing is never
 retired, and is updated only from the person's own records of that day
 (not the room's, not a guest's line filed in their record); otherwise the
 item is added and the kept thing stays. An item that falls back is checked

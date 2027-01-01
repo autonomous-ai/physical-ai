@@ -418,13 +418,21 @@ fn id(value: Option<&Value>) -> std::result::Result<Option<u64>, Reason> {
 
 /// A `supersedes`: `{"id":ID,"text":"..."}`, the old item's id and its
 /// text as `existing` (or settle's `similar`) gave it. A bare id, the
-/// answer before the text was asked for, names no text.
+/// answer before the text was asked for, names no text. An object with no
+/// id, a null or a 0 names no row: no supersede, and the item is added. A
+/// string id is `shape`, as a bare one is.
 fn supersedes(value: Option<&Value>) -> std::result::Result<(Option<u64>, Option<String>), Reason> {
     match value {
         Some(Value::Object(named)) => {
-            let old = id(named.get("id"))?.ok_or("shape")?;
+            let old = match named.get("id") {
+                Some(zero) if zero.as_u64() == Some(0) => None,
+                other => id(other)?,
+            };
             let text = named.get("text").and_then(Value::as_str);
-            Ok((Some(old), text.map(str::to_owned)))
+            Ok(match old {
+                Some(old) => (Some(old), text.map(str::to_owned)),
+                None => (None, None),
+            })
         }
         other => Ok((id(other)?, None)),
     }
@@ -3432,6 +3440,41 @@ mod tests {
         assert_eq!(s.active(ids[0]), Some(false));
     }
 
+    /// An object that names no row (no id, a null or a 0) is no supersede:
+    /// the item is added. A string id is `shape`, as a bare one is.
+    #[test]
+    fn a_supersedes_naming_no_row_is_an_add() {
+        let saigon = ("place", "I live in Saigon.", "Lives in Saigon.");
+        let hanoi = ("place", "I moved to Hanoi.", "Moved to Hanoi.");
+        for (n, given) in [
+            json!({"id":null,"text":null}),
+            json!({}),
+            json!({"text":"Lives in Saigon."}),
+            json!({"id":0}),
+            json!({"id":0,"text":"Lives in Saigon."}),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut s = Scratch::new(&format!("named-none-{n}"));
+            let ids = facts_of_a_night(&mut s, &[saigon]);
+            the_next_nights(&mut s, hanoi, given.clone());
+            assert_eq!(s.active(ids[0]), Some(true), "{given}");
+        }
+        let mut s = Scratch::new("named-string");
+        let ids = facts_of_a_night(&mut s, &[saigon]);
+        let cite = s.say(NOW + 1, hanoi.1, "Okay.");
+        let input = s.prepare(NOW, NOW + 10);
+        let got = s.apply(
+            &input["input"]["job"],
+            json!({"facts":[{"kind":"place","claim":hanoi.2,"cites":[cite],"supersedes":{"id":ids[0].to_string(),"text":"Lives in Saigon."}}]}),
+            false,
+            NOW + 20,
+        );
+        assert_eq!(got["reasons"], json!({"shape":1}), "{got}");
+        assert_eq!(s.active(ids[0]), Some(true));
+    }
+
     /// The same in every language: no word of the text is counted.
     #[test]
     fn a_vietnamese_rename_named_by_its_text_replaces() {
@@ -3507,6 +3550,15 @@ mod tests {
         assert_eq!(got["accepted"]["profile"], 1, "{got}");
         // It went in as an add: a change would have retired the name line.
         assert_eq!(s.active(old), Some(true), "the name line stays");
+        // And the night counts it as one: an add, no change.
+        let (changed, added): (u64, u64) = (s.1.db)
+            .query_row(
+                "SELECT changed,added FROM nightly_nights WHERE person=? ORDER BY day DESC LIMIT 1",
+                params![MAI],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!((changed, added), (0, 1));
     }
 
     #[test]

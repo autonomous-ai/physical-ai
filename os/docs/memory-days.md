@@ -2283,17 +2283,21 @@ least 2 local days. `ahead`: `plan` or `event`, a line, `until` or none.
 records. Code copies each cited record's words (`heard`, or a kept thing's
 text) into the item's `quotes`; the model writes none. A fact's or profile
 line's `supersedes` is `{"id":ID,"text":"..."}`: the old item's id and its
-text, copied as `existing` (or settle's `similar`) has it. It holds only
-when that text is the text of the row with that id, both read alike
-(`nightly::same_text`: NFC and lowercase as `search::text` has them, one
-space between words, no punctuation at the end). Otherwise the id is a
-slip: the item, checked as an add (`restates` included), is added and the
+text, copied as `existing` (or settle's `similar`) has it. First, as
+before, an id of another kind, of a row no longer live, or newer than the
+item's evidence drops the item as `supersede` (`current_of`). Past that,
+it holds only when that text is the text of the row with that id, both
+read alike (`nightly::same_text`: NFC and lowercase as `search::text` has
+them, one space between words, no punctuation at the end). Otherwise the
+id is a slip: the item, checked as an add (`restates` included), is added and the
 old row stays ("just adopted a cat named Mít" replaced "nephew Teo is
 learning the violin", Jerry M10 31 Dec), and a profile line so added counts
 as an add. No word of the two lines is counted, so it is the same in every
 language ("Tên là Dũng." by "Tên là Nam.") and a true correction in other
 words ("Is a vegetarian." by "Eats meat again.") replaces. A bare id, the
-answer before the text was asked for, names no text and is an add. Known
+answer before the text was asked for, names no text and is an add; so is
+an object with no id, a null or a 0 (no supersede at all), while a string
+id is `shape`, as a bare one is. Known
 limit: the text catches a wrong number, not a wrong meaning, so a model
 that means the wrong fact and names it rightly still replaces it ("Cháu
 trai đang học đàn violin." named for "Đang học nấu ăn.").
