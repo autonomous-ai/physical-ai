@@ -59,15 +59,19 @@ pub fn wakes(world: &WorldView) -> bool {
     due.is_some_and(|notice| notice.wake)
 }
 
-/// Why the body can't move, by what `robot/health` said of it ([`crate::body_down`]); none where it can, or nobody says.
-pub fn body_down(world: &WorldView) -> Option<String> {
-    let unwell = &world.lamp.as_ref()?.unwell;
-    let body = unwell.iter().find(|one| one.part == "body")?;
+/// Why the body can't move, by what `robot/health` said of it ([`crate::body_down`]), and `Some(None)` where it can. None where the world has no word of the health
+/// itself, as when it has only just begun: that says nothing of the body.
+pub fn body_down(world: &WorldView) -> Option<Option<String>> {
+    let lamp = world.lamp.as_ref()?;
+    lamp.health.as_ref()?;
+    let Some(body) = lamp.unwell.iter().find(|one| one.part == "body") else {
+        return Some(None);
+    };
     // `pai-world`'s words for a part that `robot/health` lists as missing.
     if body.level == Level::Stale && body.says == "has never reported" {
-        return Some(crate::BODY_NOT_STARTED.into());
+        return Some(Some(crate::BODY_NOT_STARTED.into()));
     }
-    crate::body_unwell(body.level, &body.says)
+    Some(crate::body_unwell(body.level, &body.says))
 }
 
 /// The parts this lamp has none of, as [`crate::parts_lacked`] has them of `robot/health`. Only `pai-air` ever says that, so the air is all the world has of it. None
@@ -221,9 +225,11 @@ mod tests {
             let mut world = pai_world::World::new();
             world.health(&health, 5_000_000);
             let told = body_down(&world.view(5_100_000, false));
-            assert_eq!(told, crate::body_down(Some(&health), None));
-            assert_eq!(told.is_some(), down, "{told:?}");
+            assert_eq!(told, Some(crate::body_down(Some(&health), None)));
+            assert_eq!(told.flatten().is_some(), down);
         }
+        // Nobody has said how the lamp is: a picture that has only just begun.
+        assert_eq!(body_down(&pai_world::World::new().view(5, false)), None);
     }
 
     /// `pai-world` itself is told of a lamp with no air sensor, of one that has it, and of one where nobody knows yet.
