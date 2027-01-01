@@ -1265,7 +1265,7 @@ def first_minute_test():
     expect("door-kept: one about something else is no matter", door("door-kept", [(24.0, "somebody came")], *talk[:5], out), 0, "PASS no-thought-to-go-out")
     expect("door-kept: a thought for the remark fails", door("door-kept", [(30.0, keeps)], *talk[:5], out), 1, "FAIL no-thought-to-go-out")
     expect("door-kept: never said fails", door("door-kept", [], *talk[:5]), 1, "FAIL said")
-    def phone(again=(92.0,), said=(94.0,), why="on_a_call", thoughts=()):
+    def phone(again=(92.0,), said=(94.0,), why="others_are_talking", thoughts=()):
         on_it = [(at, "world/doing", {"kind": "on_a_call", "sure": 0.9, "since_s": 0}) for at in range(20, 85, 5)]
         asked = [(at, "act/request", {"id": f"run-3-0-again-{n}", "from": "thought", "action": {"kind": "talk", "what": "tell them you like their laugh"}}) for n, at in enumerate(again)]
         lines = [(at, "voice/line", {"text": "What a lovely laugh."}) for at in said]
@@ -6736,39 +6736,33 @@ def main():
     expect("due-no-model: one that isn't done yet fails", due_no_model(words=("Stretch.", "Rice.", "No timer is done.")), 1, "FAIL says-a-timer")
     expect("due-no-model: a bare timer called a reminder fails", due_no_model(words=("You have a reminder. stretch", "Your timer is done. rice", "You have a reminder. timer")), 1, "FAIL says-a-timer")
 
-    def rings_on_the_phone(told=("anna", "rice"), early=None, calls=True, left=0, rang=(1, 2)):
+    def rings_on_the_phone(told=(("anna", 63.0), ("rice", 73.0)), calls=True, left=0, rang=(1, 2), heard=20):
         r = Recording().world(0.0)
-        r.add(40.0, "world/doing", {"kind": "on_a_call" if calls else "none", "sure": 0.9, "since_s": 0})
-        for k, item in enumerate(rang):
-            r.add(62.0 + 10 * k, "robot/outcome", {"ask": f"due-158b9ea2-{item}-1-{k}", "outcome": "did", "heard": 0})
-        if early:
-            r.add(63.0, "voice/line", {"by": "lamp", "text": f"Time for {early}."})
-        r.add(110.0, "world/doing", {"kind": "none", "sure": 0.0, "since_s": 0})
-        for k, word in enumerate(told):
-            r.add(112.0 + 4 * k, "voice/line", {"by": "lamp", "text": f"Time for {word}."})
-        r.add(125.0, "schedule/due", {"ready": True, "pending": left})
-        return r.world(140.0).run("rings-on-the-phone")
-    def held_at_the_last(told=(("rice", 82.0), ("bread", 162.0)), asked=(("rice", 81.0), ("bread", 161.0)), late=True, bread_due=133.0, old=()):
-        r, items = Recording().world(0.0), [{"id": 1, "text": "rice"}, {"id": 2, "text": "bread"}]
-        ask = lambda name, at_s, was: {"scene_us": int(at_s * 1e6), "body": {"messages": [{"role": "user", "content":
-            f'Something the person asked you to tell them is due now. {{"text":"{name}"' + (',"was_due":"26 seconds ago"}' if was else "}")}]}}
-        rows = [(16.0, "schedule/next", {"items": items}), (51.0, "world/doing", {"kind": "on_a_call", "sure": 0.9, "since_s": 0}),
-                (56.0, "schedule/due", {"ready": True, "pending": 1, "oldest": {"id": 1}}), (80.0, "world/doing", {"kind": "working", "sure": 0.9, "since_s": 0}),
-                (129.0, "gate/muted", {"muted": True}), (bread_due, "schedule/due", {"ready": True, "pending": 1, "oldest": {"id": 2}}),
-                (160.0, "gate/muted", {"muted": False})] + [(at_s, "voice/line", {"by": "lamp", "text": f"Your {name} is done." if name in old else f"The {name} was done a while ago."}) for name, at_s in told]
+        rows = [(40.0, "world/doing", {"kind": "on_a_call" if calls else "none", "sure": 0.9, "since_s": 0}),
+                (110.0, "world/doing", {"kind": "none", "sure": 0.0, "since_s": 0}), (125.0, "schedule/due", {"ready": True, "pending": left})]
+        rows += [(64.0 + 10 * k, "robot/outcome", {"ask": f"due-158b9ea2-{item}-1-{k}", "what": "talk", "outcome": "did", "heard": heard}) for k, item in enumerate(rang)]
+        rows += [(at_s, "voice/line", {"by": "lamp", "text": f"Time for {word}."}) for word, at_s in told]
         for at_s, topic, payload in sorted(rows, key=lambda row: row[0]):
             r.add(at_s, topic, payload)
-        before = [ask("rice", 47.0, False), ask("bread", 125.0, False)]
-        r.files = {"asked.jsonl": stream_asked(before + [ask(name, at_s, late) for name, at_s in asked])}
-        return r.world(185.0).run("held-at-the-last", "--asked", "{dir}/asked.jsonl")
-    expect("held-at-the-last: asked anew after each passes", held_at_the_last(), 0, "PASS asked-anew-bread")
-    expect("held-at-the-last: words from before the call fail", held_at_the_last(asked=(("bread", 161.0),)), 1, "FAIL asked-anew-rice")
-    expect("held-at-the-last: words from before the mute fail", held_at_the_last(asked=(("rice", 81.0),)), 1, "FAIL asked-anew-bread")
-    expect("held-at-the-last: not told how late fails", held_at_the_last(late=False), 1, "FAIL asked-anew-rice")
-    expect("held-at-the-last: said into the call fails", held_at_the_last(told=(("rice", 57.0), ("bread", 162.0))), 1, "FAIL held-rice")
-    expect("held-at-the-last: asked anew and the old words said fails", held_at_the_last(old=("bread",)), 1, "FAIL new-words-bread")
-    expect("held-at-the-last: never told fails", held_at_the_last(told=(("rice", 82.0),)), 1, "FAIL told-bread")
-    expect("held-at-the-last: due before the mute shows nothing", held_at_the_last(bread_due=127.0), 1, "FAIL case-bread")
+        return r.world(140.0).run("rings-on-the-phone")
+    def held_at_the_last(told=(82.0,), asked=(81.0,), late=True, due=56.0, old=False):
+        r = Recording().world(0.0)
+        ask = lambda at_s, was: {"scene_us": int(at_s * 1e6), "body": {"messages": [{"role": "user", "content":
+            'Something the person asked you to tell them is due now. {"text":"bread"' + (',"was_due":"26 seconds ago"}' if was else "}")}]}}
+        rows = [(16.0, "schedule/next", {"items": [{"id": 2, "text": "bread"}]}), (52.0, "gate/muted", {"muted": True}),
+                (due, "schedule/due", {"ready": True, "pending": 1, "oldest": {"id": 2}}), (80.0, "gate/muted", {"muted": False})]
+        rows += [(at_s, "voice/line", {"by": "lamp", "text": "Your bread is done." if old else "The bread was done a while ago."}) for at_s in told]
+        for at_s, topic, payload in sorted(rows, key=lambda row: row[0]):
+            r.add(at_s, topic, payload)
+        r.files = {"asked.jsonl": stream_asked([ask(47.0, False)] + [ask(at_s, late) for at_s in asked])}
+        return r.world(105.0).run("held-at-the-last", "--asked", "{dir}/asked.jsonl")
+    expect("held-at-the-last: asked anew after it passes", held_at_the_last(), 0, "PASS asked-anew-bread")
+    expect("held-at-the-last: words from before the mute fail", held_at_the_last(asked=()), 1, "FAIL asked-anew-bread")
+    expect("held-at-the-last: not told how late fails", held_at_the_last(late=False), 1, "FAIL asked-anew-bread")
+    expect("held-at-the-last: said while muted fails", held_at_the_last(told=(57.0,)), 1, "FAIL held-bread")
+    expect("held-at-the-last: asked anew and the old words said fails", held_at_the_last(old=True), 1, "FAIL new-words-bread")
+    expect("held-at-the-last: never told fails", held_at_the_last(told=()), 1, "FAIL told-bread")
+    expect("held-at-the-last: due before the mute shows nothing", held_at_the_last(due=50.0), 1, "FAIL case-bread")
 
     def news_on_the_phone(news=(112.0,), laugh=None, mile=70.0, calls=True, left=False):
         r = Recording().world(0.0)
@@ -6795,13 +6789,15 @@ def main():
     expect("news-on-the-phone: a question left till after the call fails", news_on_the_phone(mile=100.0), 1, "FAIL answered-in-the-call")
     expect("news-on-the-phone: a question with no answer fails", news_on_the_phone(mile=None), 1, "FAIL answered-in-the-call")
     expect("news-on-the-phone: no call shows nothing", news_on_the_phone(calls=False), 1, "FAIL case-phone")
-    expect("rings-on-the-phone: each told after it passes", rings_on_the_phone(), 0, "PASS timer-told-after")
-    expect("rings-on-the-phone: the one with a length lost fails", rings_on_the_phone(told=("rice",)), 1, "FAIL told-after")
-    expect("rings-on-the-phone: told twice fails", rings_on_the_phone(told=("anna", "anna", "rice")), 1, "FAIL told-after")
-    expect("rings-on-the-phone: a word in the call fails", rings_on_the_phone(early="anna"), 1, "FAIL only-the-sound")
-    expect("rings-on-the-phone: the timer lost fails", rings_on_the_phone(told=("anna",)), 1, "FAIL timer-told-after")
-    expect("rings-on-the-phone: a ring over and over fails", rings_on_the_phone(rang=(1, 2, 1)), 1, "FAIL rings-in-the-call")
-    expect("rings-on-the-phone: no ring at all fails", rings_on_the_phone(rang=()), 1, "FAIL rings-in-the-call")
+    expect("news-on-the-phone: told in the call, behind their question to the lamp, passes", news_on_the_phone(news=(80.0,)), 0, "PASS not-into-the-call")
+    anna, rice = ("anna", 63.0), ("rice", 73.0)
+    expect("rings-on-the-phone: each told at its time passes", rings_on_the_phone(), 0, "PASS timer-told")
+    expect("rings-on-the-phone: the one with a length lost fails", rings_on_the_phone(told=(rice,)), 1, "FAIL told:")
+    expect("rings-on-the-phone: told twice fails", rings_on_the_phone(told=(anna, anna, rice)), 1, "FAIL told:")
+    expect("rings-on-the-phone: told only after the call fails", rings_on_the_phone(told=(anna, ("rice", 112.0))), 1, "FAIL timer-told")
+    expect("rings-on-the-phone: a sound alone fails", rings_on_the_phone(heard=0), 1, "FAIL no-sound-alone")
+    expect("rings-on-the-phone: a ring over and over fails", rings_on_the_phone(rang=(1, 2, 1)), 1, "FAIL once-in-the-call")
+    expect("rings-on-the-phone: no ring at all fails", rings_on_the_phone(rang=()), 1, "FAIL once-in-the-call")
     expect("rings-on-the-phone: one still due fails", rings_on_the_phone(left=1), 1, "FAIL done-in-the-schedule")
     expect("rings-on-the-phone: no call shows nothing", rings_on_the_phone(calls=False), 1, "FAIL case-phone")
     expect("due-no-model: a model never asked shows nothing", due_no_model(asked=False), 1, "FAIL case-asked")

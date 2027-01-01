@@ -48,8 +48,8 @@ with the world view and what memory recalls for it, and says it through the voic
 answers `{taken, said}` as soon as the voice has taken the first clause, inside `deadline_ms`; the rest follows once
 written, unless a person's line or a newer moment has begun (one moment at a time). The ask to the voice carries the same
 deadline, so the voice never starts words it was asked too late, and words it took past it are stopped (`cancel`). Past the
-deadline, or with the voice refusing, nothing is said and nothing taken. A talk is said once by its id. While somebody is on
-a call (`world/doing`, contract 0.5) the lamp's own words wait, and what a person is doing never reaches the model.
+deadline, or with the voice refusing, nothing is said and nothing taken. A talk is said once by its id. While others talk
+to each other the lamp's own words wait, and what a person is doing (`world/doing`, contract 0.5) never reaches the model.
 
 ## Acts
 
