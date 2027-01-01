@@ -102,6 +102,7 @@ const NOT_TOLD: &[(&str, &str)] = &[
 /// The fields made of another one of their message, each with that one: told with it or not at all.
 const MADE_OF: &[(&str, &str, &str)] = &[
     (LightShow::TOPIC, "taken_at_us", "request"),
+    (LightShow::TOPIC, "under", "request"),
     (WorldState::TOPIC, "self.light_for", "self.light"),
 ];
 /// A remark the lamp kept back is told as any line that waited past its time (contract 0.394), and in the mind's own
@@ -1354,7 +1355,7 @@ mod tests {
         }
     }
 
-    /// What lies under a sign is a request of its own, and is told or not by what it came of itself.
+    /// What lies under a sign is told as the request over it is, and with it.
     #[test]
     fn the_light_under_a_sign_is_told_as_a_request_is() {
         let root = std::env::temp_dir().join(format!("lu{}", std::process::id()));
@@ -1372,13 +1373,17 @@ mod tests {
             of["line"] = json!(id);
             hearing.publish_json(pai_bus::monotonic_us(), &of).unwrap();
         }
-        for (id, is_told) in [("l1", true), ("l2", false)] {
+        for (over, id) in [("l1", "l1"), ("l1", "l2"), ("l2", "l1")] {
             let under = json!({"id": "k0", "cause": id, "light": {"on": true, "colour": "blue", "level": 3}});
-            let mut show = light_show("l1");
+            let mut show = light_show(over);
             let mut want = show.clone();
             show["under"] = under.clone();
             show["under"]["gone"] = json!({"why": "stop"});
-            if is_told {
+            if over == "l2" {
+                let want = want.as_object_mut().unwrap();
+                want.remove("request");
+                want.remove("taken_at_us");
+            } else if id == "l1" {
                 want["under"] = under;
             }
             shows.publish_json(pai_bus::monotonic_us(), &show).unwrap();
@@ -1386,7 +1391,7 @@ mod tests {
             let mut marks = marks.lock().unwrap();
             marks.read();
             let told = marks.for_programs(message).unwrap().json().unwrap();
-            assert_eq!(told, want, "{id}");
+            assert_eq!(told, want, "{over} {id}");
         }
         drop((reads, shows, hearing, marks));
         let _ = std::fs::remove_dir_all(root);
@@ -1428,7 +1433,7 @@ mod tests {
             ActNow::TOPIC,
             "head voice skills posture head.now head.waiting voice.now voice.waiting skills.now skills.waiting",
         ),
-        (LightShow::TOPIC, "person person_at_ms request under"),
+        (LightShow::TOPIC, "person person_at_ms request"),
         (
             WorldState::TOPIC,
             "people_in_view known_in_view facing_lamp someone_talking talking_to voices_recent lamp_last_spoke_ms_ago \
