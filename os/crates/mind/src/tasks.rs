@@ -511,7 +511,10 @@ fn work_given_to_do_is_the_agents_not_a_look_up() {
 /// person's computers that work can go to ([`on`]).
 pub fn tools(places: &[String]) -> Vec<Value> {
     let (there, kept_up) = match places {
-        [] => ("", "something written down again and again over a span they set"),
+        [] => (
+            "",
+            "something written down again and again over a span they set",
+        ),
         _ => (
             "finding a file or opening a page on their computer, ",
             "something written down or done on their computer again and again over a span they set",

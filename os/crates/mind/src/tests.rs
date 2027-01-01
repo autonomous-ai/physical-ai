@@ -2472,7 +2472,10 @@ fn the_persona_gives_work_that_takes_a_while_to_the_agent() {
     // Work on their computer that goes on over a span of time is the agent's too: told only of kinds of work, the talk
     // answered such a job itself and handed nothing over (Jade, 31 Dec 04:05, G3; #13309). What the lamp keeps up itself
     // (its quiet, its light, a reminder) isn't named by its time alone, here or in the persona.
-    assert!(does.contains("written down again and again over a span they set"), "{does}");
+    assert!(
+        does.contains("written down again and again over a span they set"),
+        "{does}"
+    );
     let on_one = (tasks::tools(&["mac".to_owned()]).into_iter())
         .find(|tool| tool["function"]["name"] == tasks::START_TASK)
         .unwrap();
