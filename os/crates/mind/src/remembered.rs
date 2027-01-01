@@ -252,13 +252,26 @@ pub struct Found {
     pub brought: usize,
 }
 
+/// The most days one [`RECALL`] names, both ends counted: memory's `SPAN_DAYS` (pai-memory's
+/// `days_protocol.rs`), which mind cannot see. A macro, so that [`why::DAYS`] says the same number.
+macro_rules! span_days {
+    () => {
+        14
+    };
+}
+pub const SPAN_DAYS: i64 = span_days!();
+
 /// Why nothing came of a [`RECALL`], as the model is told it.
 pub mod why {
     pub const NOTHING_NAMED: &str = "nothing_named";
     pub const NOTHING_FOUND: &str = "nothing_found";
     pub const AWAY: &str = "your memory doesn't answer just now";
     /// Memory answers for at most two weeks at once.
-    pub const DAYS: &str = "days are YYYY-MM-DD, oldest first, at most 14 of them";
+    pub const DAYS: &str = concat!(
+        "days are YYYY-MM-DD, oldest first, at most ",
+        span_days!(),
+        " of them"
+    );
 }
 
 /// [`RECALL`] as the model is given it.
@@ -269,8 +282,30 @@ pub fn tool() -> Value {
         "parameters": {"type": "object", "properties": {
             "words": {"type": "string", "description": "said then; no time or date"},
             "from": {"type": "string", "description": "first day, YYYY-MM-DD, also for a question about one time of it"},
-            "to": {"type": "string", "description": "last day"}}},
+            "to": {"type": "string", "description": format!(
+                "last day, YYYY-MM-DD: from or a day after it, at most {} days after it; left out for one day",
+                SPAN_DAYS - 1
+            )}}},
     }})
+}
+
+/// The shape of the days a [`RECALL`] names, for the journal: never a day itself. Memory refuses
+/// anything but YYYY-MM-DD, oldest first, at most [`SPAN_DAYS`] (#13091).
+fn days_shape(days: Option<&(String, String)>) -> String {
+    let Some((from, to)) = days else {
+        return "none".into();
+    };
+    match (day_of(from), day_of(to)) {
+        (Some(first), Some(last)) => format!(
+            "from=ok to=ok days={} reversed={}",
+            (last - first).abs() + 1,
+            last < first
+        ),
+        (first, last) => {
+            let ok = |day: Option<i64>| if day.is_some() { "ok" } else { "bad" };
+            format!("from={} to={}", ok(first), ok(last))
+        }
+    }
 }
 
 /// The [`RECALL`] the model asked for at `line` by `args`; why not, when it names nothing.
@@ -406,11 +441,15 @@ impl Mind {
         };
         let senses = self.senses.clone();
         let by_words = !asked.words.is_empty();
+        let shape = days_shape(asked.days.as_ref());
         let found = tokio::task::spawn_blocking(move || senses.think_back(&asked)).await;
         let found = found.unwrap_or(Err(why::AWAY));
-        // Its words are never logged: only of how many days they are.
+        // Its words are never logged: only of how many days they are, and how the days asked were shaped.
         let how = found.as_ref().map(|found| found.lines.len());
-        eprintln!("pai-mind: line {}: recall, days: {how:?}", line.line);
+        eprintln!(
+            "pai-mind: line {}: recall, days: {how:?}, asked: {shape}",
+            line.line
+        );
         match found {
             Ok(mut found) => {
                 kept.append(&mut found.kept);
@@ -436,6 +475,48 @@ mod tests {
             no_start: false,
             when: None,
         }]
+    }
+
+    /// The model is told the day rule memory keeps, with memory's one limit (#13091).
+    #[test]
+    fn recall_tells_the_day_rule_memory_keeps() {
+        let days = &tool()["function"]["parameters"]["properties"];
+        let to = days["to"]["description"].as_str().unwrap();
+        for part in [
+            "YYYY-MM-DD",
+            "at most 13 days after it",
+            "left out for one day",
+        ] {
+            assert!(to.contains(part), "{to}");
+        }
+        assert!(
+            days["from"]["description"]
+                .as_str()
+                .unwrap()
+                .contains("YYYY-MM-DD")
+        );
+        assert!(
+            why::DAYS.contains(&format!("at most {SPAN_DAYS} ")),
+            "{}",
+            why::DAYS
+        );
+    }
+
+    /// A refused span is told apart in the journal by its shape alone (Alex, 1 Jan: "on the ninth").
+    #[test]
+    fn the_journal_tells_how_the_days_asked_were_shaped() {
+        let shape = |from: &str, to: &str| days_shape(Some(&(from.into(), to.into())));
+        assert_eq!(
+            shape("2027-01-09", "2027-01-01"),
+            "from=ok to=ok days=9 reversed=true"
+        );
+        assert_eq!(shape("the ninth", "2027-01-09"), "from=bad to=ok");
+        assert_eq!(shape("2027-01-09", "9 Jan"), "from=ok to=bad");
+        assert_eq!(
+            shape("2027-01-01", "2027-01-15"),
+            "from=ok to=ok days=15 reversed=false"
+        );
+        assert_eq!(days_shape(None), "none");
     }
 
     /// Nothing found by the words is told apart from a day on which nothing was said.
