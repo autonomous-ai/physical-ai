@@ -22,39 +22,30 @@ separation of delivery failures from component failures, with one worker
 instead of synchronous publication in the request loop. The source review is
 in [reuse-decisions.md](reuse-decisions.md#memory-health-task-28-2026-10-14).
 
-**Two modes.** The JSONL mode described first below remains the default.
-`--memory-days` enables the new store and request extensions. Its current
-host results and First's lamp runs are in [memory-days.md](memory-days.md).
-The optional health report below changes no Voice caller or deployment,
-and configures no model.
+**The product runs the store of days** (`--memory-days`; [memory-days.md](memory-days.md)). Without that option the program keeps the older
+files of JSON lines, which the first parts below describe.
 
-Task 29 adds an optional Voice client for ranked results, frozen notes with
-provenance, linked journalling and a background conversation-end receipt.
-It requires `PAI_MEMORY_DAYS=on` in the provider worker as well as the
-existing Memory socket. The coordinator forwards only that exact switch
-value to the provider role; the complete gate remains pending. Its Mac client
-timings are in [the task 29 evidence](verification/memory-voice-host-20261014/README.md).
-See [the client contract and played scenes](memory-days.md#opt-in-voice-client-task-29).
+> **"The voice" on this page is the old `pai-voice`, which is gone since 30 December 2026.** Where a request below names it as the one who
+> asks, the store still takes that request, and today `pai-mind`, `pai-thought`, `pai-act` and `pai-learn` are the ones who ask: who may ask what
+> is in the table right below. Its own switches (`PAI_MEMORY_…` named as "the voice's") are gone with it. What it did with the
+> answers is in [memory-software-v2.md](memory-software-v2.md).
 
 ## Memory services
 
-With `--bus-root`, pai-memory serves four bus names alongside the existing
+With `--bus-root`, pai-memory serves these bus names alongside the existing
 sockets. The same loop owns the store, health counters and `memory/forgot`
 notifications. Callers that still use sockets need no changes.
 
 | Service | Type stem | Allowed unit and user | Body |
 |---|---|---|---|
-| `memory/remember` | `pai_msgs/Remember` | pai-voice.service as root | A private `remember` request |
-| `memory/recall` | `pai_msgs/Recall` | pai-voice.service as root | A private `recall` request, or `{"ahead": ...}` (below) |
-| `memory/remember` | same | pai-mind.service as pai (Brain v3) | A `remember` (the default; `too_long` over 300 bytes, and then nothing is kept), or an `append` of a line it answered: `{op: append, at_unix_ms, heard, said, person?}`. Or `{op: whose, speaker, lines: [[id, at_unix_ms]]}`: whose earlier lines of the room's were, once the eyes know the face (0.239). Each with `speaker?`, memory's id of whoever said it when their face is known (contract 0.239). Or an `asked`, below |
+| `memory/remember` | `pai_msgs/Remember` | pai-mind.service as pai (Brain v3) | A `remember` (the default; `too_long` over 300 bytes, and then nothing is kept), or an `append` of a line it answered: `{op: append, at_unix_ms, heard, said, person?}`. Or `{op: whose, speaker, lines: [[id, at_unix_ms]]}`: whose earlier lines of the room's were, once the eyes know the face (0.239). Each with `speaker?`, memory's id of whoever said it when their face is known (contract 0.239). Or an `asked`, below |
 | `memory/remember` | same | pai-mind.service as pai (contract 0.239) | A correction: `{op: remember, at_unix_ms, text, replaces, shown, speaker?}`. `replaces` is the `id` a `with_room` recall gave a kept thing, `shown` those the answer was given. The text takes its place in whosever scope it is. Refused `not_shown`, `unknown`, `not_kept`, `inactive` or `too_long`, and then nothing is written |
 | `memory/remember` | same | pai-mind.service as pai | `{op: asked, at_unix_ms, text, person?, until_unix_ms?, secret?, when?, takes?}`: what that person asked of the lamp from then on ("never tell me the weather", "be a pirate"), the room's with no `person`; one line of at most 280 characters, and of 300 bytes with its marks, never cut (`pai_msgs::memory_asked`). Kept in the scope the voice's rules are in (`r-<hex>`), so what people asked before is on the same list, its marks left out. With `when` ("when I'm back") it is to be done once, when that has happened, and `text` begins with it (contract [0.433](contract/0.433.md)). With `secret` its words are told in that person's own talk and on the owner's own lines alone; the room's list says only that there is such a one. `takes`, an `asked_back` as below, is the one whose place it takes: gone in the same write, or neither is changed. Never in a recall. Gone with a forget of the person |
 | `memory/remember` | same | pai-mind.service as pai (contract [0.366](contract/0.366.md)) | `{op: set_up, person, yes}`: that person said that it was them who set the lamp up, or that it wasn't. Only their id is kept, in the pages' `set_up.json`, never the store. Refused `known_already` while the eyes know the owner, after an earlier no, and for a face they don't know. Gone with a forget of that person, of everybody, and once the eyes don't know the face any more |
-| `memory/recall` | same | pai-control.service as pai | Only `{"is_owner": id}` with a valid person ID. Memory returns just `{"owner": true}` or `{"owner": false}`. Extra fields and all other requests from control on this service are refused before dispatch. Without a yes the model reply stays private. |
-| `memory/recall` | same | pai-mind.service as pai (Brain v3) | The same |
+| `memory/recall` | `pai_msgs/Recall` | pai-control.service as pai | Only `{"is_owner": id}` with a valid person ID. Memory returns just `{"owner": true}` or `{"owner": false}`. Extra fields and all other requests from control on this service are refused before dispatch. Without a yes the model reply stays private. |
+| `memory/recall` | same | pai-mind.service as pai (Brain v3) | A private `recall` request, or `{"ahead": ...}` (below) |
 | `memory/recall` | same | pai-mind.service as pai (contract 0.239) | With `with_room: true`: the lines of `person` and the room's in one list by time, the room's alone with no `person`; never another person's own. At most 200 lines and 32 KiB of words, and no more than one message of the bus takes; `more` says that there was more. With `fused: true` they are found by meaning, words and names together (`semantic.rs`); `words_first: true` beside it gives what words and names find at once, and begins the question's meaning for the ask that follows. With days asked, what was kept on them comes too, whatever the words, also when it was put right since (`changed: true`, in the words it has now), and meaning looks among the lines of those days alone; what else was said on them comes after what the words find, as far as it fits. `rank`, when there is a question, is each line's place among those it found, best first (1 the best), which their order by time no longer says; with a person and the room the best of each come in turn, and the days' other lines have none. `id` is the line's number in the whole store, as each person's ids are counted from 1 by themselves. `kept_that_day`, on a kept one, is how many were kept that day in all, theirs and the room's, as what a question finds of a day can be a part of it. `said_those_days`, beside the entries when days are asked and nothing is left out by `guest` or `not_ids`, is how many exchanges those days have in all, told or not. `speaker` is `this` (the `person` asked for), `other` (another one memory knows, with their `name` when the eyes have one, or the owner's), or absent (nobody knows, or a guest); never an id |
-| `memory/forget` | `pai_msgs/Forget` | pai-voice.service as root | `forget`, `forget_last`, `forget_all`, `forget_person` or `forget_said` |
-| `memory/forget` | same | pai-mind.service as pai (Brain v3, contract 0.105) | Only `{op: forget_about, about: [[word]], speaker?}`, `speaker` who asked it when the lamp knows: the room's talk, kept things, page lines and what the night wrote from the room's lines, with all of a subject's words ([0.105](contract/0.105.md), [0.278](contract/0.278.md)) |
+| `memory/forget` | `pai_msgs/Forget` | pai-mind.service as pai (Brain v3, contract 0.105) | Only `{op: forget_about, about: [[word]], speaker?}`, `speaker` who asked it when the lamp knows: the room's talk, kept things, page lines and what the night wrote from the room's lines, with all of a subject's words ([0.105](contract/0.105.md), [0.278](contract/0.278.md)) |
 | `memory/forget` | same | pai-mind.service as pai (contract [0.297](contract/0.297.md)) | Only `{op: forget_person, person, said: true}`, once that person said yes to its question: with their own entries, the room's lines they were seen saying. The answer's `owner` says whether they are who set the lamp up, and `unseen` whether the room has words with nobody beside them, which stay |
 | `memory/forget` | same | pai-mind.service as pai | `{op: asked_back, id, person?}`: that one taken off that list; `removed` is 0 when they asked nothing under that id |
 | `memory/forget` | same | pai-thought.service as root (contract [0.433](contract/0.433.md)) | Only `asked_back`, as above: what somebody asked to be told once, when they have heard it |
@@ -591,7 +582,7 @@ the app (pai-cloud's `faces.rs`) and one asked by voice
   next forget. Without `--bus-root`, nothing is told.
 - With `PAI_CONVERSATION_SUMMARY=on`, the
   second route's conversation thread and running notes
-  ([Talk notes](#talk-notes-and-the-running-summary)): a forget of a person,
+  ([Talk notes](memory-software-v2.md#talk-notes-and-the-running-summary)): a forget of a person,
   the room's or every person's drops them all and any note being made, as a
   voice-tool forget does, looked at every half second off any turn's path
   (`conversation_summary::memory_forgot`, the reviewer-lead's P2 on #4479).
@@ -648,124 +639,6 @@ existing files and tests. The current voice worker starts neither service.
   100 at most, about 48 KiB of text), as `{"ok":true,"exchanges":[{"id",
   "at_unix_ms","heard","said"}],"more":bool}`, for a restart to send what was
   handed to the sender and never taken.
-- **What the voice queues** (the second route's worker, `history_forget`):
-  for a known person's forget everything, `{"all":true,"person":<their p-
-  id>}`; for every other forget, `{"ids":[…]}` of the turn ids named, as
-  memory told them (one not of that form, or of another scope, is let
-  go). The person key is memory's own scope id: a known
-  person's `p-` id, `""` for the room's. A forget never deletes more of the
-  account's history than the lamp forgot: a whole-history delete is a known
-  person's forget everything only, and never sent without a person, but
-  the lamp's whole history (below). Only memory's forgets and their pages
-  are read (the list shared in `pai_msgs::MEMORY_FORGETS_TELLING_EXCHANGES`).
-  A page that can't be read or is refused (`rest_gone`) is read again from
-  what the memory kept (below).
-- **The lamp's whole history** (the first builder's privacy read on #8125,
-  item 2): a forget of every person's memory, or a memory found wiped at a
-  start (a reset: the store's epoch differs from the one kept on the queue
-  at the last start, `history_forget::epoch_seen`; a forget of everyone
-  keeps the new epoch with it, so it is not taken for a second wipe), queues
-  one delete of the lamp's whole history, every person's and the room's,
-  sent before anything else (`Call::Lamp`, body
-  `{"all":true,"every_person":true}` on the same delete call,
-  `WHOLE_LAMP_BODY`; Backend3's server, 18:26 on #8125: it removes this
-  lamp's turns and actions for every person, nothing of the owner's other
-  lamps, works with the account's history switch off, and refuses a later
-  save stamped at or before it). Until it is done, the save sends nothing.
-- **A forget is never let go, and holds the save** (item 1): while a forget
-  is in the worker's hands, owed a read again (a hand-off that failed, a
-  start whose read failed, read again every 5 s, `RECOVER_AGAIN`), or its
-  delete waits on the queue (that person's ids or whole history, or the
-  lamp's), the save sends no turn it could reach
-  (`history_forget::holds`, looked at again every 1 s,
-  `history_send::GATE_AGAIN`). A turn already on the wire when a forget
-  covering it came (by id, a forget everything, or one naming no ids) is
-  let land, and once its POST answers, its id is queued for delete
-  (`history_forget::delete_posted`, the Reviewer-lead's must-fix on #8091).
-- **Nothing is sent while the privacy switch is closed** (item 3): the
-  save and the delete each send only while the voice's own
-  `voice/privacy` lease is valid and permits (`history_privacy`, open for
-  50 ms after each lease, renewed every 10 ms); closed, stale or unread,
-  both queues wait, looked at again every 1 s
-  (`net::history::PRIVACY_AGAIN`, `GATE_AGAIN`). A turn said just before
-  the switch closed goes only after it opens.
-- **Never on the reply's way:** "forgotten" follows the lamp's own delete, as
-  before. On the voice's way the answer's ids are only held from the save
-  (`history_send::deleting`, in memory) and the answer handed to one worker
-  thread (`history_forget::Worker::hand`, at most 256 waiting, never
-  blocking; past it, journalled and read again below; a worker that has stopped is
-  journalled as stopped and started again once). The worker, in the order
-  the forgets were answered, writes the queue (fsync) and reads the rest's
-  pages by its token, each page's ids held from the save too, so neither
-  the SD card nor a page read is paid before the reply or its deadline. On
-  a clean stop (`pai-voice`'s `main`, after its run) the worker is given
-  at most 2 s (`DRAIN_WITHIN`) to write what it holds, pages cut short;
-  what it still holds is journalled as a count, and both are read again at
-  the next start (below).
-- **Nothing lost to a restart or a crash** (the first builder's switch-on
-  condition on #8086): with the switch on, each of the five forgets is sent
-  to the memory with `"history_unsent":true` (`history_forget::asking`), and
-  the memory keeps what it removed in its `history_unsent` table, in the
-  forget's own transaction (no commit of its own, so no sync more before the
-  reply): each turn id, or one row for a known person's whole history, never
-  a word, never let go but by the voice's done. The answer says the rows' range (`"unsent":[from,to]`). Once the
-  worker has every id of that forget on its queue file (its told ids and
-  every page of its rest), it says them done
-  (`{"op":"history_unsent_done","from","to"}`) and the memory lets them go.
-  What it never said done (a forget in the hand-off at a crash or a stop, one
-  not handed, a page not read, a rest let go or lost to the memory's
-  restart) is read again: at the second route's start
-  (`history_forget::recover_at_start`, the worker's first job, before any
-  forget handed after), and after the next job when one was not handed or
-  could not all be queued. It is read oldest first,
-  `{"op":"history_unsent","after":N}`, at most 900 rows a page and 64 pages
-  at once; each page's ids are held from the save, written to the queue,
-  and only then said done up to the page's last row. A page not written is
-  never said done. Read twice is harmless: the queue is a set and the server
-  takes a turn already gone as done. Without the field nothing is kept, as
-  before. The queue is a file
-  in the voice's state folder
-  (`/var/lib/pai/voice/history-forget.json`, 0600, synced with its
-  folder), kept across a restart, its memory epoch kept beside it
-  (`history-forget.epoch`) so a queue file found corrupt (journalled,
-  started again empty) still sees a wipe; every read again owed (a
-  hand-off missed, not only a start) checks the epoch too, at most 20,000 ids (past it, the known person with the most
-  waiting is coalesced into their whole history, never the room's, whose
-  turns past it are kept, never let go; each journalled as a count). It is
-  sent in the
-  background with the lamp's key in `x-api-key`, 100 ids a call, and only
-  to the lamp's own cloud API (`https://campaign-api.autonomous.ai`); with
-  any other base, nothing is sent and the forgets wait on the lamp.
-- **Done or kept:** a 2xx answer is done (`deleted` and `missing`, `missing`
-  meaning already gone; `deleted_count`; `{"enabled":false}`, the account
-  keeps no history). A 400 is let go. No answer, 5xx and any other status
-  keep the call, tried again after 5 s, doubling to 15 minutes. The journal
-  says counts only.
-- **Not covered yet:** the app's removal of a person (`forget_person`, asked
-  by pai-cloud) and a forget on the Live route.
-- **Tests:** `history_forget`'s (among them
-  `two_forgets_in_a_row_each_send_their_own_rest`,
-  `a_stale_rest_is_never_sent_for_another_forget`,
-  `the_forget_turn_does_no_disk_or_page_on_the_voice_path`,
-  `a_stopped_worker_is_started_again`,
-  `a_clean_stop_drains_what_the_worker_holds`,
-  `a_forget_lost_to_a_restart_is_queued_at_the_next_start`,
-  `a_forget_said_done_is_never_queued_again`,
-  `recovery_keeps_order_and_says_done_only_what_it_wrote`) and
-  `second_provider::net::history`'s (a fake server, among them
-  `a_forget_lost_to_a_restart_reaches_the_server_after_start`,
-  `a_forget_while_the_server_is_down_reaches_it_after_a_restart`,
-  `nothing_is_sent_while_the_switch_is_closed_and_the_lamps_history_goes_first`),
-  `history_forget`'s `a_reset_deletes_the_lamps_whole_history`,
-  `a_waiting_forget_holds_the_turns_it_could_reach` and
-  `turns_posted_before_a_forget_came_are_queued_for_delete`, `history_send`'s
-  `a_turn_said_just_before_the_switch_closes_is_sent_only_after_it_opens`,
-  `a_turn_waits_while_its_scopes_forget_has_not_reached_the_account` and
-  `a_post_in_flight_when_a_forget_naming_no_ids_came_is_deleted_after`,
-  `history_unsent`'s (a real store, reopened), and `days_protocol`'s
-  `a_forget_names_the_exchanges_it_removed_by_scope_and_id` and
-  `each_forgets_rest_is_kept_under_its_own_token`.
-
 ## Forgetting a person
 
 The app's removal of a person (pai-cloud's `face.remove` with `entirely`,
@@ -841,30 +714,6 @@ socket is refused before the eyes forget anything.
   and the room's unchanged; the narrow socket's refusals, modes and bus
   telling), and the protocols' `forget_person` unit tests.
 
-### The owner's face and typed name (#7501)
-
-On a lamp set up before onboarding kept an `owner` (29 Oct), or whose
-owner's face was saved outside "who you are", the owner is the typed name
-alone (`person::by_default_owner`, `person::owner_ids`). When the owner's
-face is kept under another name (the face name), its memory id is not one
-of the owner's, so the lamp treats one person as two: the name is held back
-("a known face that isn't theirs"), services read nothing in full outside
-the private room, and the owner's own "forget everything" under the face
-name leaves the typed name, place, voice print, tasks and every service
-record and contact under the typed name's id
-(`remember::owner_forgets_rows_of`). Seen on lamp-06c1 (build 13706).
-
-The voice says once a run, when the eyes first answer
-their names, `pai-voice: owner: typed name only, no face linked (N known
-faces)` when a typed name has no owner kept and no
-known face is kept under it (`owner_link::startup_line`), with no name, so
-the lamps in this state can be counted. Tests: `owner_link::tests`,
-`person::tests::the_owners_face_under_another_name_is_theirs_only_once_linked`,
-`remember::tests::the_owners_face_forgets_the_typed_names_rows_only_once_linked`,
-`onboarding::tests::the_owners_face_linked_is_kept_once_and_never_over_an_owner`.
-Not shown on a lamp yet: the row on lamp-06c1 (link, then a forget
-everything that leaves nothing of either name).
-
 ## On the disk
 
 This layout is the default. Enabling `--memory-days` imports it into one
@@ -936,57 +785,6 @@ result, or `"ok":false`, an `"error"` (`bad_json`, `bad_request`, `unknown_op`,
   "forget what I asked you to remember" means the last kept thing. Any
   other `kind` is `bad_request`.
 
-  **"Forget that" right after a follow-up** (the first builder, 03:29;
-  with `PAI_MEMORY_THREADS`, no switch of its own). When the lamp has
-  just asked a person about a follow-up (`follow_up_asked`), a bare
-  forget (no `about`, no `source_id`) from that same person in either of
-  their next two lines, and within 60 s of the ask (`HELD_FORGET_FOR`),
-  sends `{"op":"forget","id":<the follow-up's id>}`
-  instead of `forget_last`, whether the follow-up was kept by `remember`
-  or by the end-of-talk pass as an observation, so it goes with its
-  follow-up, offer and event rows. The lamp's ask and the person's reply,
-  journalled before the forget, cite the follow-up the session was shown,
-  so the store's targeted walk takes those that carry the named fact's
-  words; a turn only shown it stays ([memory-days.md](memory-days.md),
-  the targeted forget). The evidence exchange goes, and the end-of-talk
-  pass is given none of what went. Reading the slot waits for the voice's context rather
-  than failing on a busy one. The voice logs the id only, never the
-  words. Before the `forget`, #3113's older-memory probe (the
-  `kept` listing with `observations`) is sent: an older pai-memory, which
-  could take another kept thing citing the same exchange, refuses it, and
-  the voice then sends no forget and answers as a refused named forget
-  does ("I couldn't forget that just now"), keeping the slot (Second's
-  second P2 on #3130). It is let go only once the store confirms a forget of theirs:
-  one the store refuses, or whose answer is lost, leaves it and gives
-  back its line of their two, so their next retry within the 60 s
-  forgets the same id again and never falls to `forget_last` of another kept thing (Second's
-  P2 on #3130). Another person's or the room's forget is their own
-  `forget_last` and leaves it. A third line, 60 s past the ask, a
-  `remember` of theirs after the ask (the newer kept thing is then
-  "that"), a session closing, a session opening for another person or
-  nobody known, or a confirmed forget of theirs leave `forget_last` as
-  before. A session opening for the same person within the bound keeps
-  it: an attempted forget makes the second route ask its note again, and
-  that refresh opens the next session before their retry, which must
-  still forget the same id (Second on #3130). `forgotten: true` is told only when the
-  store removed something. The one picker decides it:
-  `remember::bare_forget_target` fills `Recent::asked`, and `pick_forget`
-  returns `ForgetPick::Asked(id)` for a bare forget only; a forget that
-  names a thing still picks what it names. Tests:
-  `voice::forget_that_right_after_a_follow_up_forgets_the_entry_it_was_about`,
-  `voice::forget_that_with_no_follow_up_asked_still_forgets_the_newest_kept_line`,
-  `voice::forget_that_after_a_follow_up_leaves_nothing_of_its_conversation`,
-  `voice::a_follow_up_forget_preserves_an_unrelated_keep_with_shared_evidence`,
-  `voice::a_refused_follow_up_forget_survives_the_next_turn_note_refresh`,
-  and `remember::tests` `a_bare_forget_in_their_next_two_lines_forgets_the_follow_up_asked`,
-  `a_refused_forget_of_the_follow_up_is_retried_by_id_never_forget_last`,
-  `a_refused_forget_leaves_the_slot_and_another_s_forget_is_forget_last`,
-  `a_bare_forget_past_a_minute_of_the_ask_is_forget_last`,
-  `another_speaker_s_bare_forget_never_takes_the_follow_up_asked`,
-  `a_remember_after_the_ask_makes_the_bare_forget_forget_last`,
-  `a_session_change_lets_the_follow_up_asked_go`,
-  `with_threads_off_a_bare_forget_is_forget_last` and
-  `pick_forget_takes_the_follow_up_asked_only_for_a_bare_forget`.
 - `forget_all` empties one person's directory, unreadable lines included:
   `{"ok":true,"removed":14}`. With `"person":null`, everyone's; every other
   request but `status` refuses `null`.
@@ -1000,329 +798,12 @@ result, or `"ok":false`, an `"error"` (`bad_json`, `bad_request`, `unknown_op`,
 
 ### Additional requests with `--memory-days`
 
-Voice's `recall` description asks the model to call it before saying it
-does not remember a person's own preference, such as their favourite
-drink, unless the answer is already in the conversation
-(`remember::RECALL_OWN_PREFERENCE`; lamp-06c1, 26 Oct: P09 answered "I don't
-know" with no call, P40 called it and said black coffee). Words for the
-model, not a guarantee; memory still searches only the asker's scope.
+Whose memory a line of talk reads and writes, and when a recall is asked for, is `pai-mind`'s ([mind.md](mind.md)), by who
+`world/state` says said the line. Until 30 December 2026 the old voice decided it, by rules of its own
+([memory-software-v2.md](memory-software-v2.md)).
 
-Since #4339's third long run on lamp-06c1 (30 Oct: 3 recalls in 96 turns,
-four "I don't have anything" answers about the person's own life while the
-fact was kept, observed or in a talk note), the same words cover their own
-life too: plans, people, work and what they talked about. Recall is "not
-for what you still see of this talk"
-(`remember::RECALL_NOT_FOR`); it said "not for this conversation" before,
-which kept the model from asking for a long talk's earlier part, now in a
-talk note. While work can be handed over (a tasks part declared), recall's
-description also says what became of earlier work is its own: call it for
-each piece asked about, even when this talk already told of others, unless
-a line it was given (a told episode of theirs) states it, and never guess an
-outcome (`remember::RECALL_TASKS_TOLD`, #10672). In #10703's ROW on Alex on 19 Dec,
-answers that did not call recall, mostly mid-talk after other tasks were
-told, told outcomes they had not read. It is added only within the route's description bound, so
-Live's 1,024 never drops recall for it; the product's second route has
-16,384. `check_agent_task`'s list and its "none" answers leave earlier
-work to recall too
-([tasks.md](tasks.md)). The spoken turn says it as well, after the memory's calls
-(`worker::RECALL_BEFORE_NOT_KNOWING`): before saying it doesn't know or
-remember something about their own life, call recall first, say "I don't
-remember" only if it finds nothing, and use what it finds only to answer
-what they asked (never recited unasked). Before telling how something from
-an earlier conversation turned out, such as work handed over, it calls
-recall too unless a line it was given states it, and never guesses it
-(#10672: in the OpenClaw agent-task ROW on Jade on 24 Dec, 7 of 11 misses
-told a past task's outcome with no call, while memory held the right one;
-the rule asked for recall only before a don't-know; #10672 comment 8005727667, memory-builder `kit-agenttasks-pai/out-at2-261224-002304-361f`). Not
-measured on a lamp yet. A joke, a fact, the time or small
-talk asks nothing first, so an ordinary turn has no recall round before its
-first audio. Talk notes stay recall-only: none is shown at a session's
-start. `probe-tools ... --recall` measures the rule against the words
-before it on the real model ([second-voice.md](second-voice.md)).
-
-A known person's recall whose words ask only about themself ("myself",
-"what I told you about me", "về tôi", "bản thân"; every word in
-`remember::ABOUT_THEMSELF`, one of them "me", "myself", "mine", "mình",
-"tôi", "bản" or "thân", and no day or span) is also told their kept things,
-first: voice asks their `kept` list (`NOTE_BYTES`) after the search and puts
-at most six that the search did not give before its entries, marked theirs
-(`remember::about_themself`, `kept_as_found`). Without it, "what have I told
-you about myself this week?" matched only their small talk and was answered
-"nothing much about yourself" though they had six kept things (lamp-06c1, 28
-Oct night, R2). Any other word asks as before.
-
-A known person's recall that found lines and none of theirs (no item
-`theirs`, no service record) says so in its answer's `own`
-(`remember::OWN_NONE`, #11510, both the Days and the legacy memory): nothing
-in their own memory matches, the found lines are the room's (said near the
-lamp, not known to be theirs), and if they asked what they said or did, say
-plainly you don't remember, never that they didn't say it, and never retell
-these as theirs. The room's lines stay, labelled as the room's as before (a
-room line can still answer a question that is not about them), within the
-same one tool answer: the marker is decided on what is left as the answer is
-cut to fit (`fit_found`), so a line of theirs cut off the end (a talk note,
-told after the room's lines) never leaves the room's told without it, and it
-is left out of a lone item it would push over the bound. It is words for the model, not a rule on the question's
-words. Before, on lamp-52e6 (PROD 21434, 18 Dec 09:11), the owner asked what
-they had asked the agent the day before; their own search found 0 and the
-room's 10, and the model spoke a ~15 s answer from the room's lines.
-
-An asker nobody could place (no known face or name) is told nothing kept by
-`recall` when their line has a word about themself
-(`remember::names_the_asker`: "my", "mine", "myself", "me", or "I", "I'm",
-"I'd", "I've", "I'll", and "im"/"ive" as speech to text writes them (not "im
-lặng", "quiet"), as the asker but not in "can/could/may I ask"; "của tôi",
-"tôi", "mình", "em", "tớ" or "tao" as I; not "ta" or "con", common words in
-other senses), whatever else it says. "I'll", "im", "ive", "tớ" and "tao"
-count only with `PAI_MEMORY_HITS_TOLD` on
-(#9624, carried by #9623); off, the rule is as before. The turn's hits use
-the same word rule (#9624). A line with no such word
-is told nothing kept either, unless it asks about the room or someone else
-(`remember::asks_about_room_or_other`): a word of the room's ("room",
-"office", "here", "we", "our", "us", "team", "meeting", "wifi"/"wi-fi";
-"phòng", "ở đây", "chúng ta", "nhóm"), a pronoun for someone else ("he",
-"she", "they", "his", "her", "their", "him", "them"; "anh ấy", "chị ấy",
-"cô ấy", "ông ấy", "bà ấy", "họ"), or a name (a capitalised word after a
-sentence's first word, other than "I", "Lamp" or "Hey"). The line is the one
-voice held for the spoken request; a spoken request whose line is not
-known (the thread busy, or nothing held) counts as about themself (it fails
-closed). A call with no request is no voice asking (a typed text from the
-app, whose memory is the room's by design, or a direct caller), and this
-does not apply to it. Such a recall does not ask the memory.
-Its answer's note (`remember::UNPLACED_SELF_NOTE`, 215 bytes, only in that
-answer) says to tell them it can't tell who is asking and to ask their name
-or a look at their face, never anything said in the room or anyone else's
-as theirs. With `PAI_MEMORY_UNPLACED_NO_ASK` (#9695) the note is
-`remember::unplaced_no_ask::NOTE` (259 bytes): the same rule, but the model
-says in a few words that it doesn't have that to tell them and asks nothing,
-neither their name nor to see their face. The journal says so in a line with
-no word of the ask. A room
-ask from them ("what's the meeting room called?") is answered from the
-room's memory as before. A turn's hits never tell them a verbatim journal
-line, whatever they ask (#9623, with
-`PAI_MEMORY_HITS_TOLD`); their kept things are as here. The session note with nobody known adds
-`remember::UNPLACED_ROOM_RULE` (99 bytes) after the room's rule: never tell
-these as the asker's own, and if they ask about themself, say you can't
-tell who is asking. Before, on lamp-4ace's 8327 round, an unplaced "how do
-I take my coffee?" was told "someone here said you take it green tea",
-another scene's room note (#4196). This is words for the model in the note,
-and a hard stop in `recall`.
-
-**The sole enrolled owner** (`PAI_MEMORY_UNPLACED_SOLE_OWNER=on`, off by
-default and in the product unit; Leo's ruling of 9 Nov, "loosen checks that
-protect little: one private room, one owner", restated by the Lead on 7 Dec):
-when the eyes know exactly one person and that person is the owner
-(`remember::sole_owner`: the eyes' own list, `known_faces::names_kept`, and
-`known_faces::owner_snapshot`, read again for each request), a spoken line
-nobody placed is the owner's private room, so its `recall` and `remember` run
-in the owner's scope, ahead of the hard stop above and of
-`PAI_MEMORY_PERSONAL_NEEDS_FACE`'s refusal. The turn's memory hits and a
-don't-know's recall read the owner's kept things, and the session note with
-nobody known tells the model to call recall for a themself-ask
-(`remember::SOLE_OWNER_ROOM_RULE`) in place of `UNPLACED_ROOM_RULE`. It never
-applies to a guest line (#8903), a line a face was seen saying (an unplaced
-face is an unknown one), a call with no request (typed app text), two or more
-enrolled, the eyes' names not read yet or no owner known: those keep the
-stop above. Forgets and the room's exchanges stay the room's. The text sent
-to the model is read with the switch: with it on, an unplaced asker's session
-note keeps the room's kept things (`PAI_MEMORY_HITS_TOLD`'s strip is for a
-room where the asker could be someone else). The switch reaches the second
-worker through its environment list (`process.rs`).
-
-The lamp is personal to its owner; the person is who the face says (rulings 9 Nov, 5 Dec, 9 Dec); a leak means one recognised person getting another's private lines.
-
-Decided behaviour, not a gap (Leo, 9 Nov and 7 Dec; the privacy concern
-dropped, leaks report-only): with the owner away or the camera off, a visitor
-the eyes cannot place is taken as the owner. Their `remember` is kept in the
-owner's scope, and the owner's kept things can be told to them. The rule
-needs no face placed and exactly one enrolled face in the eyes' list, the
-owner's. A person exists only by an enrolled face: a guest's kept things are
-the room's rows marked as a guest's (#8639), not a person, so they do not
-count. A seen unknown face or a guest line still stops it.
-
-**Who said a heard line.** The voice gives a heard line no memory scope and
-files nothing of it. `pai-mind` writes the talk down with who said it
-([mind.md](mind.md)).
-
-**A track never brings back a name the eyes removed** (#9112, carried over
-from #9134). A box keeping its id is no proof it is still the same person:
-the next sitter can take the chair without the eyes seeing a gap. Once the
-eyes drop the name, the track alone cannot reopen that person's thread or
-grant access to their memory. A fresh match can name a person on the same
-track.
-
-**The room's lines of the same conversation** (`PAI_CONVERSATION_ROOM_LINES_TOLD=on`,
-#4339): a line still split off to the room's thread was unknown to the
-person's next turn (lamp-3e83, 30 Oct: a web search answered in the room's
-thread, then "I've lost the thread" to their own question about it). With
-this switch, a known person's turn is given the room's exchanges of the
-same conversation among its own, each person's line marked
-`(said in the room)` (`worker::SAID_IN_THE_ROOM`;
-`Thread::recent_with_room_lines`). The same conversation: back from now over
-their exchanges and the room's only, each within 45 s of the next
-(`GOING_ON_FOR`), another person's exchange, or a room's line kept for
-another person by the one-face rule, ending it; every room's line of
-it is told, those before their own first exchange in it too (#11506, the
-memory owner's decision on 18 Dec: on lamp-52e6 the owner's face was placed
-on the seventh line of a talk, the history fell from 18 messages to 9, and
-"what was the first question?" lost the six room exchanges before it). A
-room's line of an earlier conversation, or one before another person's
-exchange, stays out. Within the chat's window
-(`HISTORY_EXCHANGES`, 12, and `HISTORY_WITHIN`, 600 s), in RAM only: this
-is the turn's history, and nothing is moved into their saved memory
-unless the voice and face attribution rules move it
-(`thread::tests::room_lines_told_to_a_person_are_their_conversations_only`,
-`worker::recent_turn_tests::a_face_placed_after_six_room_exchanges_is_told_them`,
-`worker::recent_turn_tests::a_room_line_of_an_earlier_conversation_stays_out`). One way only: a
-turn of the room's, or an unplaced voice's (#4196/#4207), is never given a
-person's lines, and a person's turn is never given another person's. The
-thread text, the running summary and talk notes stay each scope's own: the
-room's lines are never folded into the person's. A room's line whose keep
-was written in their memory by the one-face rule
-(`PAI_PERSON_SCOPE_ONE_FACE`, `remember::run_one_face_keep`,
-`Thread::kept_for`) is told in their later turns too, marked the same,
-whatever conversation it was in: their history is never older than their
-memory (lamp-06c1, 5 Nov, the bike lock: the correction to 315 was the
-room's line, and her next turn, told her own thread's 486, said 486;
-`thread::tests::a_one_face_keep_on_a_rooms_line_is_told_in_their_later_turns`,
-`tools::tests::a_one_face_keep_marks_its_rooms_line_as_kept_for_her`). Any forget drops them with
-the rest (`Thread::forget`). Built in memory under the thread's one lock, in
-the same read as before: no new I/O on the reply's path. Part of the "said
-aloud" risk, accepted: a guest's
-words, said aloud beside them, are told to the person's turn; never into
-their running summary, talk note or saved memory.
-
-**The lamp's own lines** (`PAI_CONVERSATION_LAMP_LINES_TOLD=on`, #9364):
-what the lamp began itself, a skill's say (a wellbeing nudge), a reminder or
-task news, is a written turn kept as the room's, so a known person who asked
-"what did you just say?" right after a nudge was told nothing (the product
-owner, 2 Dec): the nudge came before their own first line. With this
-switch their turn is also given those lines, whenever said within the
-chat's window (12 exchanges, 600 s), each as the words said aloud only,
-never its note, marked `(said in the room)` (`thread::RoomTold::lamps`): a
-note says more than was said and may be another person's, task news the
-agent's answer, a reminder its text (the fifth reader's HOLD on #9392). A
-reminder's note is told in full to its creator's turn alone, when
-`PAI_SERVICE_RECORDS_REMINDERS` followed who set it
-(`reminder_rows::creator`); every other line is tied to no one and told as
-its words only, inside the person's own conversation too. A reminder said and an
-agent's answer said as an add-on's quoted line are kept as the lamp's own
-lines too, their words their note; off, a quoted line is kept for no turn,
-as before (#2675). They were said aloud to whoever was there. Nothing else changes: another person's own lines are
-never told, the room's spoken talk outside their conversation stays as
-above, and the scopes' running summaries and talk notes stay their own.
-
-**With `PAI_LAMP_LINES_OWNER` too** (#9373, "The lamp's own lines" below):
-a line it admits in the owner's scope is not the room's, so it is the
-owner's own exchange, told back to the owner's turn once, as their own
-(note and words), and to no other person's turn. `worker::keep_written`
-keeps each note under the one scope its answer has (`lamp_line`, from
-`lamp_lines_owner::of`), so neither switch drops the other's note. A
-reminder another known person set is never the owner's (#9373): it stays
-the room's line above, its words told to the owner and its note to its
-creator alone. One in the owner's scope keeps its note only when the owner
-set it (`reminder_rows::creator`), not for an unknown creator. An agent's
-quoted answer is never the owner's, so it stays the room's line above. Test:
-`worker::tests::both_switches_keep_the_lamps_lines_in_the_owners_scope_and_tell_them_back`.
-
-**Only faces at the desk are other faces** (`PAI_FACES_AT_DESK_ONLY=on`,
-on in the product, [eyes.md](eyes.md), "Who counts as someone at the
-lamp"): for the one face in view, no other face and alone in view,
-a face under 0.6 of the reference face's height or under 0.70 sure is
-nobody at the lamp. On lamp-3e83 (#4584) 30 looks had none with one face,
-and on lamp-a0ae (2 Nov) far faces 0.02 to 0.06 wide came and went beside
-the owner. Such a face is still tracked, and still read speaking.
-
-**A face turned away and back is still theirs** (`PAI_FACE_REFOUND=on`
-with `PAI_FACE_KNOWN_HOLD=on`, both on in the product's eyes, the
-re-found face since the memory owner's call, C65; [eyes.md](eyes.md), "The
-followed id"): a face back on a new passing id is recognised at its first
-look, not up to 2 s later, and the eyes say which lost id it follows, so a
-line across the turn is one face's ([second-voice.md](second-voice.md)).
-Their name moves to the new id only by a print read as theirs (at least
-0.363 to the eyes' own print of them); before that print the line waits up
-to 1 s past its end, then is the room's. Someone else sitting where they
-were is never given their memory on the link alone.
-
-### Talk notes and the running summary
-
-With `PAI_CONVERSATION_SUMMARY=on` (on in the product, the pai-memory
-owner's decision on #4479; the second route only), this is what is kept of a
-conversation beyond its exchanges, and for how long:
-
-- **The running summary** of a long conversation: the exchanges about to
-  leave the chat's view are folded, after the reply and off its path, into
-  one note a scope (a person's memory id, or the room's): what is going on
-  now, then the facts said. **RAM only**, never on disk; told only to that
-  scope's own turns as background. It never takes a turn out of the
-  history: every utterance is still sent the last 12 exchanges of the last
-  10 minutes word for word, whatever the note holds (#11506: on lamp-52e6
-  on 18 Dec, once 7 exchanges were folded into a 61-byte note, "how many
-  questions did I ask?" saw only the newest few;
-  `worker::recent_turn_tests::after_a_fold_the_last_twelve_of_ten_minutes_are_told_word_for_word`).
-  Gone after 10 minutes with no exchange
-  of its scope, and at any forget, by voice (`forget`,
-  `forget_everything`) or from the app (`memory/forgot`, above): a note
-  being made then is never kept. Each fold's job carries today's local day
-  (`"today": "<Weekday> YYYY-MM-DD"`, `conversation_summary::today_here`;
-  none while the lamp's zone cannot be read), and the prompt asks for any
-  day as the day itself ("Friday 6 November"), never a bare weekday,
-  "tomorrow" or "yesterday" (#4753: on lamp-06c1 on 30 October a talk note
-  kept "is hosting a dinner on Friday", wrong when read on another day).
-  Test:
-  `conversation_summary::tests::the_job_carries_today_and_the_prompt_asks_for_whole_days`.
-- **The talk note:** at each conversation's end, that scope's running note
-  (the rest of the conversation folded in) is **kept on disk** in the lamp's
-  memory as the conversation's talk note, in the same scope: a known
-  person's in theirs, the room's in the room's. A conversation too short to
-  have a running note keeps none, and says so with a count only
-  (`talk note: none kept ... (no_note=N)`). A conversation ends 45 s after
-  its last line, a remember line included: such a line is never
-  journalled, but it moves the writer's idle clock as a journalled line
-  does, so a talk that goes quiet on "remember that ..." keeps its note
-  (#10486; before, it was cut 45 s after its last journalled line, before
-  its note existed, and kept none). That remember line's words fold into
-  the note like any other line's, as mid-talk ones always did. Only
-  `remember` does this, and only for its own scope: a `forget` or
-  `forget_everything` does not (it ends the talk, or would carry later
-  lines into a talk that keeps no note), nor a rule or role call, nor a
-  person's remember in a room talk, nor a remember in a request that
-  also forgets, or is a reminder, app call or care line. A talk ended by a
-  forget still keeps no note.
-- **How long:** **until it is forgotten. Talk notes never expire** (the pai-memory owner's
-  decision 1a), and nor do their own exchanges.
-- **Who finds it:** only a `recall` finds it (never a session's note, a hit
-  or the observation pass's previous): the asker's own, marked theirs, and
-  the room's, told as the room's. **The room's talk note can be found by
-  anyone in the room, an unplaced voice included**; that is intended
-  ([switches.md](switches.md)). Another person's is never told. With
-  `PAI_MEMORY_NUMBERS_RECALL_FIT=on` (off unless set, off in the product
-  until the memory corpus gain; off, every note told as before, #8570
-  S8), a
-  recall's talk notes are told only while the whole answer, its partial
-  span's note included, fits the 4,096
-  bytes of one tool answer (`pai_gemini::MAX_TOOL_JSON_BYTES`, less the
-  64 bytes `records_recalled` leaves), counted with the note a partial
-  span is marked with after them (`remember::told_bytes`): the first note
-  past that room, and every note after it (the room's after theirs), is
-  left out whole, so what is told keeps the order asked, and the journal
-  counts them (`remember::talk_fitting`); the recall's own entries are
-  never left out. Records are sized against the same count. When everything fits, the ask and the
-  answer are as before. On lamp-06c1 (25 Nov req 437, 26 Nov S8 req 146)
-  6 entries and 2 notes passed 4,096 bytes, and the whole recall was told
-  as the memory not answering.
-- **What removes it:** `forget_everything` (and the app's forget of the
-  person, `forget_person`/`forget_all`); a targeted forget of one of its
-  source exchanges, or of a kept thing or an observation from the same
-  exchanges, even after those exchanges expired (their ids are kept,
-  [memory-days.md](memory-days.md)); and, for a room's note, room lines
-  adopted by someone known take it.
-- **Not kept:** under `PAI_MEMORY_PERSONAL_NEEDS_FACE=on` (in the product),
-  **a room conversation keeps no talk note**, since a conversation nobody
-  known was seen in keeps nothing (reviewer-three's P1 on #4479). A line
-  answered in a held scope (a face's gap) is never
-  folded into a running note or a talk note.
-- **The journal** has counts and sizes only, never a note's words.
+**Talk notes** the old voice wrote, one for each longer conversation, are still in the store under the scope they were written in
+(`talk_note`). They never expire, a recall finds them, and a forget of the person, or of one of their exchanges, takes them.
 
 The old request and response shapes remain accepted. `recall` now selects
 by FTS5 rank and still returns the selected raw entries in chronological
@@ -1651,146 +1132,7 @@ or without a model adds nothing, and the search never fails. With the same switc
 asking `semantic` after the word results, so a recall makes one meaning
 query, not two.
 
-`PAI_MEMORY_HITS_MEANING` (#9771, always on) brings meaning back to a turn's
-hits: a known person's own search of the turn also sends
-`"fused":true`. The room's search is never fused. Since #10529 the voice
-sends no `"meaning_within_ms"` (until then `PAI_MEMORY_HITS_MEANING_MS`,
-250 ms), so the memory waits on the question's embedding whole, and the
-voice's own cut of the whole search (`PAI_MEMORY_HITS_WITHIN_MS`, 400 ms in
-the product unit) is gone too: the kept list and the searches end on the
-memory's answer or at `CUE_AFTER` (1.5 s) on the turn's one clock from the
-words, and round 1 keeps the rest of that clock (to 8.5 s with the wait
-sound, which plays once at 1.5 s while the searches run; to 3 s without,
-5 s in mainland China, `CN_BEGIN_WITHIN`).
-A search not in by then is let go and told as memory slow
-(`remember::HITS_SLOW_NOTE`), which sends the model to `recall`, which
-waits for the whole answer. A memory slow to start the turn's search (the
-voice's blocking pool busy) lets it go at once at that instant, and the turn
-waits for it no later than round 1's own end. Until #10529 the meaning leg
-was cut at 250 ms and the whole search at 400 ms; the numbers below were
-measured with those bounds.
-Why: of the 87 misses read on 9 Dec (memory-builder `score-v2/C-MISSES-1209.md`:112-122), 33 of 87 were
-lines sharing no word with the ask, and the model called recall in 0 of the
-22 such not-found asks. With the turn's hits fused (arts 1208g/h), 62 of 726
-lookups in 17 runs were cut at the kit's `PAI_MEMORY_HITS_WITHIN_MS=400`,
-against hits p50 ~240 and p90 ~390 ms (same file, :158). Off, the search as
-before, byte for byte. Its cost is time before the model's first word: at
-1208j (`PAI_MEMORY_HITS_WITHIN_MS=400`) the person's own hits search took
-p50 279-288 / p90 332-387 ms with it on, against 30-33 / 41-43 ms on the arm
-without meaning search (+289 to +346 ms at p90), and 3 of 107 ON corpus asks
-(2.8%) were cut at the bound and told nothing (memory-builder
-`score-v2/R6-1208j.md`:25-29). The night kit's ON arms already ran it, and
-only the heard clock's first-audio p90 ON−OFF holds its cost (the kit's
-clock starts after the hits search, `score-v2/HEARD-P90.md`:15): the fixed
-metric, `night_report.py`'s HEARD p90 ON−OFF at 1208h, is corpus4 +358 ms
-(n 135/132) and corpus5 +224 ms (n 136/133) (same file, :87-88), both under
-the release bar of +700 ms (memory-builder `score-owner/pr_row.py`:55, Leo
-10 Dec). The same file's table B has corpus4 cells over that bar: untimed
-+825 ms (n 113/109, :71) and time-matched +2713 ms (n 42/68, :72; 3 pairs,
-morning only); corpus5 time-matched is +237 ms, or +385 ms with pairs n≥5
-(:74-75). Each ON arm carries all the ON switches, not
-`PAI_MEMORY_HITS_MEANING` alone.
-
-The sentence meaning question (always on) acts only
-with `PAI_MEMORY_HITS_MEANING`: the person's own fused hits search also
-sends the line heard, past the lamp's name, as `"meaning_query"`, and
-pai-memory asks its meaning search with it in place of `query`. Since #10672 that fused search's `query` is the same text, not a second reading of the words (`remember::tests::the_told_search_asks_past_the_lamps_call`): every line of a day opens "Hey Lamp", and the call's words, with its capitalised "Hey" and "Lamp" read by the store as names, matched each of them and filled its keyword and names lists. The room's search, never fused, and a search with the switch off ask the line heard as it is (with `recall_v2` the memory leaves out its own
-common words; since #10529 group 4 no focus words are picked); the keyword
-and names lists read `query`
-(memory-days.md, "Request contract"). Still one embedding a turn, inside
-the same search. A memory that refuses the field is asked again without it.
-Why (#9633, when `query` held only the focus words): a paraphrase is
-closer to the whole question than to its few focus words. The lamp's name is taken off only when the line opens with "Lamp" or "Lamb" set off by a comma or a stop, after one greeting at most (`second_provider::name_call_rest`); any other line is sent whole, which costs only how well it embeds, not privacy (it is the person's own line, to their own memory). Measured on the Mac Studio (bench numbers, not lamp hardware; memory-builder `bench-offline/sentence/`: `mf.py` runs, `fillcmp.py` and `lat.py` scores, `scores-1213.txt`; model-free `bench_hits`, the same binary with the switch off and on, every owner in both arms, two passes of each): each set on its own, never summed (10 owners and 7 gains are in both): the asked line told in 204 → 214 of n = 276 owner asks (13 owners, night 1211) and 236 → 250 of n = 317 (16 owners, 1208m) in both passes, 0 lost. Every gain is a rerank, not a pure append: in 0 of the 10 gains (1211) and 0 of the 14 (1208m) are the told lines off a prefix of those on, a told line off is dropped in 157 of 302 turns (1211) and 180 (`SQ`) or 181 (`SR`) of 350 (1208m), and only their order changes in 76 (1211) and 90 (1208m) turns (`batch/batchcmp.py` on `SQ0`/`SQ1`, `SR0`/`SR1`, output saved as memory-builder `bench-offline/sentence/batchcmp-1213.txt`). Off against off, the two passes differ in 0 of 302 and 1 of 350 turns, with no ask's verdict changed. Told lines a turn 4.92 → 4.92 (1211) and 4.92 → 4.91 (1208m); mean told bytes 303-305 a turn, off and on. The person's own search took, off → on, in the first pass and the second (`SQ`, `SR`): on 1211 (n = 302 turns a pass) p50 18 → 29 and 17 → 19 ms, p90 34 → 43 and 18 → 29 ms, max 55 → 104 and 31 → 43 ms; on 1208m (n = 350 turns a pass) p50 26 → 29 and 17 → 18 ms, p90 39 → 49 and 25 → 19 ms, max 71 → 64 and 41 → 52 ms; no meaning search cut at its bound.
-Not measured on a lamp.
-Off, byte for byte as before
-(`remember::tests::meaning_sentence_asks_meaning_with_the_line_heard_on_their_fused_search_only`,
-`semantic::tests::hits_meaning_query_asks_meaning_with_the_line_heard`).
-
-the told lines by meaning (#9388, always on) is what
-lets a line found that way be told. With `PAI_MEMORY_HITS_MEANING`, the
-person's own told-lines search also sends `"meant":true`, and pai-memory
-marks each entry its fused search found only by meaning, not by its
-keywords, `"meant":true`. With `PAI_MEMORY_HITS_TOLD` enabled, the voice
-uses the number of entries returned by both searches as its bound.
-Lines found only by meaning use the places left by the other ranked
-lines, including those from the room. A noticed preference, promise or
-thread counts like a line sharing a word (#9996 with #9921). The
-conversation going on,
-`private_line`, `secret_line` and the told-kept-thing dedupe hold for it as for any line;
-the room's search is never fused, so the room's lines are never marked. It
-acts with `PAI_MEMORY_HITS_TOLD`, and the
-don't-know net (`remember::dont_know_note`) gets these lines too. It needs a
-same-build pai-memory: an older one refuses `meant` (`bad_request`), and the
-voice sends the search once more without it (`remember::send_with_stem`). Why: on 1208j's ON arm
-the turn's own search ranked the asked line 1-5 with no shared word in 17 of
-97 owner asks and 16 were never told (memory-builder
-`score-v2/C-MISSES-1208j-partial.md`, R7a). A replay on those journals at the
-product's cap of 6 then (`FOCUS_JOURNAL`, removed by #10529 group 4) tells the asked line in 5 of the 7
-such misses, with no line sharing a word pushed out in either scope; of the
-other 2, 1 had the places full and 1 had its 2 marked places taken by earlier
-lines only meaning found (memory-builder `score-v2/r7a-replay-1209/code-cap6-prod0.jsonl`). Off, the request and the told lines byte for byte as
-before (`remember::tests::told_meaning_tells_marked_lines_in_free_places_only`,
-`told_meaning_keeps_the_rooms_places_and_tells_meant_lines_last`,
-`an_older_memory_refusing_meant_still_tells_their_lines`,
-`told_meaning_counts_noticed_things`,
-`told_meaning_keeps_all_six_answered_lines`,
-`a_recall_with_alias_an_older_memory_refuses_is_asked_again_without_it`;
-`semantic::tests::hits_meant_marks_only_the_line_meaning_alone_found`).
-
-The meaning fill is gone (#10529): with no count of marked lines, the
-places left by other lines (including the room’s) take every marked line, in the
-answer's order (`remember::journal_told_up_to`), so the separate pass that
-told more of them last, after every other line, has nothing left to do.
-What it was measured for, before #10529: on the offline bench
-(memory-builder `bench-offline`, model-free), owner asks had the asked line
-in their own search with told places left free, yet not told, behind the 2
-marked lines already told ("what do I feed my lizard?" for "he only eats
-crickets": rank 6, 2 lines told); the switch tells 4 more of them on night
-1211's 13 owners (U) and 6 more on 1208m's 16 owners (V)
-(`bench-offline/fill/scores-1213.txt`). On the Mac Studio (bench numbers, not
-lamp hardware; `bench-offline/fill/`, every owner in both arms, two passes
-each), the asked line is told in 204 → 208 of n = 276 owner asks (1211) and
-236 → 242 of n = 317 (1208m), each gain a pure append (4 of 4, 1211; 6 of 6, 1208m), none lost; the two
-passes agree on all n = 302 (U) and n = 350 (V) turns; told lines a turn 4.92 → 5.75 / 5.77,
-told-line bytes a turn mean 303 → 347 / 304 → 350, p90 422 → 426 / 419 → 429, max
-unchanged (683 / 517). Since #10529 a marked line counts in the told next
-lines' character room like any told line, and a change only meaning found
-is moved just before the line it changes and marked as what holds now
-(`remember::tests::told_meaning_tells_more_marked_lines_only_in_places_left`,
-`told_meaning_fill_keeps_the_rooms_places`,
-`the_follow_room_counts_every_told_line_and_none_is_dropped`,
-`a_change_only_meaning_found_is_moved_and_marked`,
-`told_lines_have_no_day_window_and_no_line_counts`).
-
 ## The ids-only memory journal lines (always on)
-
-The voice journals four lines the memory kit's strict scoring reads, always,
-with no switch (`PAI_MEMORY_LOOKUP_DEBUG` no longer exists). Each carries
-ids, counts and fixed reasons only: never an entry's text, a note's text, a
-person id or a word heard.
-
-- Each memory lookup the voice sends (`search` or `recall`: a turn's hits, the
-  recall tool, a don't-know's search; `remember::log_lookup`):
-  `pai-voice provider: memory lookup op=… scope=… terms=N [h1 h2 …] limit=… ids=[…] ms=M`.
-  The scope is `theirs` or `room`; each term (lowercased, split on anything not
-  a letter or digit) is the first 4 hex of sha256(salt + term) only when
-  `PAI_MEMORY_LOOKUP_SALT` is set (a kit run's drop-in sets it and removes it
-  at put-back; the coordinator passes it to the second route's worker; never
-  logged), else `-`; the ids are the entries the memory answered, in rank
-  order, or `none (no answer)` / `none (not ok)`; `ms` is the exchange's time,
-  a cut one's its bound (`remember::lookup_line`).
-- Each spoken turn's hits: `pai-voice second: request N: told ids journal=[…] kept=[…]`,
-  the journal lines' ids in told order, then the kept things'
-  (`remember::told_ids_text`), so the scorer counts a turn grounded when the
-  asked fact's line was told, not only recalled.
-- Each session note opened into the context:
-  `pai-voice provider: note ids room=[…] theirs=[…]`, the room's note's ids,
-  then the person's (`remember::note_ids_line`).
-- A finished exchange not handed on to the store:
-  `pai-voice provider: exchange not kept: request N: <why>` (the context was
-  busy, journalling held back, too long, the write queue was full, or its
-  answer opened with a function's name; `remember::exchange_lost_text`), the
-  request number and the reason only; `-` for an unknown request.
 
 pai-memory's own line for each request Days answers,
 `pai-memory: <op> person=<scope> ok entries=N`, also names the ids it
@@ -1809,18 +1151,6 @@ to its return or failure, excluding work already completed during the words
 pass and the subsequent search over stored vectors. Memory records this even
 when the caller has stopped waiting. A missing field means there was no
 measurement. A measured zero is valid.
-
-The told drop trace (`told drop id=… rule=…`) stays tests only. Tested in
-`remember::tests::a_lookup_is_logged_with_ids_and_no_entry_text` and the
-exact-line asserts beside `told_ids_text`, `note_ids_line` and
-`exchange_lost_text`. Each call site is held by a test that fails when the
-call is cut (#10869): `remember::tests::every_lookup_is_journalled_with_ids_only`
-(`legacy_exchange`, `exchange_guarded`),
-`remember::tests::the_told_ids_line_is_said_on_the_second_route` (worker
-`serve`), `remember::tests::the_note_ids_line_is_said_from_both_opens`
-(`adopt`, `open_fresh_session_why`) and
-`remember::tests::a_lost_exchange_is_journalled_with_its_reason` (`lose`,
-`thread.rs` `record_lamp`).
 
 ## The tiered store beside Days (`PAI_MEMORY_TIERS`)
 
@@ -2000,8 +1330,9 @@ test is in [switches.md](switches.md) (`PAI_MEMORY_TIERS`).
 
 ## Who uses it, and how
 
-`pai-mind` and `pai-thought` read what people have said and are remembered by, `pai-act` carries a `remember`, a note and a forget, and
-`pai-learn` does the night's work; each asks a private service, listed with its callers in [the bus's list](topics.md#asks). What the talk does
+`pai-mind` and `pai-thought` recall, remember and read its pages; `pai-act` carries a note and what somebody asks of the lamp; `pai-learn` does the
+night's work; `pai-cloud`, `pai-control`, `pai-skills` and `pai-tasks` each ask for one narrow thing. [The bus's list](topics.md#asks) has them
+all. What the talk does
 with it is in [mind.md](mind.md), and the thinking's use in [thought.md](thought.md). How the old voice did it, with its switches and what was
 played on lamps then, is in [memory-software-v2.md](memory-software-v2.md).
 
