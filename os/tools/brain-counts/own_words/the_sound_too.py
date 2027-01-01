@@ -161,7 +161,18 @@ def tell(rows, took):
     return held
 
 
-def again(ask=first.ask, runs=3):
+def twice(system, user):
+    """One late answer in some 400 is asked for once more: it says nothing about either way."""
+    try:
+        return first.ask(system, user)
+    except urllib.error.HTTPError:
+        raise
+    except (OSError, ValueError, KeyError):
+        time.sleep(5)
+        return first.ask(system, user)
+
+
+def again(ask=twice, runs=3):
     """Today's way beside "its verdict", over what must not end its talk."""
     ways, sums = (TODAY, "its verdict"), {}
     print("| ends its talk | " + " | ".join(f"{way}, run {n + 1}" for way in ways for n in range(runs)) + " | today, all | its verdict, all |\n|---|" + "---:|" * (2 * runs + 2))
@@ -178,7 +189,7 @@ def again(ask=first.ask, runs=3):
                 except urllib.error.HTTPError as error:
                     return print(f"**Ended: refused ({error.code}).**")
                 except (OSError, ValueError, KeyError) as error:
-                    return print(f"**No count: one had no answer ({type(error).__name__}), and both sums have to be whole.**")
+                    return print(f"**No count: one had no answer twice ({type(error).__name__}), and both sums have to be whole.**")
                 for way, word in said.items():
                     per[way][n] += word != "yes"
         sums[kind] = {way: sum(per[way]) for way in ways}
