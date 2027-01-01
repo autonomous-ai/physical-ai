@@ -1,8 +1,8 @@
 //! What a picture shows, written down fully beside the thought (the PM's 23:49 on #12464, point
 //! 5): a call of its own to the stream's model, so no step waits for it. One runs at a time, and
 //! the model says itself whether anything changed since the picture it last wrote down, which it is
-//! shown beside the new one, each with its age (contract 0.123). It is never given its old words: a
-//! mistake in them would be read as something seen. What it writes is kept for the day by
+//! shown beside the new one, each with its age (contract 0.123). It is never given its old words beside that: a
+//! mistake in them would be read as something seen. Only where that picture had to go, as somebody else may be in it, are the words of its things all there is ([`Words`]). What it writes is kept for the day by
 //! [`crate::seen::SeenDay`].
 //!
 //! It is asked only of a picture that is another one than the last it was asked of in that place, which the lamp tells by itself
@@ -21,6 +21,8 @@ use std::time::{Duration, Instant};
 pub const PROMPT: &str = include_str!("../../../deploy/robots/lamp/thought/describe.md");
 /// What it is asked of the picture last written down and the one of now.
 pub const AGAIN: &str = include_str!("../../../deploy/robots/lamp/thought/describe-again.md");
+/// What it is asked of a picture whose older one had to go, beside the words of the things that stood in that ([`Words`]).
+pub const BY_WORDS: &str = include_str!("../../../deploy/robots/lamp/thought/describe-by-words.md");
 /// The least time between two descriptions' starts.
 pub const EVERY: Duration = Duration::from_secs(10);
 /// A description not whole in this long is let go.
@@ -239,6 +241,8 @@ pub struct Said {
     pub doing: String,
     /// Whether somebody is at its own desk, if only by an arm. Absent when it said neither yes nor no.
     pub near: Option<bool>,
+    /// The things alone, and nobody in it ([`Words`]). Absent when it said no such line, or that there are none.
+    pub things: Option<String>,
     pub seen: Option<String>,
 }
 
@@ -271,6 +275,11 @@ impl Said {
         self.thing.as_deref().is_some_and(is_new)
     }
 
+    fn names_gone(&self) -> bool {
+        (self.thing.as_deref().and_then(first_word))
+            .is_some_and(|word| word.eq_ignore_ascii_case("gone"))
+    }
+
     /// What is different: the thing in its own words, who came or went in ours, and what they do now.
     fn different(&self) -> Option<String> {
         let thing = self.thing.as_deref().unwrap_or_default();
@@ -300,6 +309,8 @@ pub fn read(answer: &str) -> Said {
             "doing" if yes_or_no(rest) == Some(false) => {}
             "doing" => said.doing = rest.to_owned(),
             "near" => said.near = yes_or_no(rest),
+            "things" if yes_or_no(rest) == Some(false) => {}
+            "things" => said.things = Some(rest.to_owned()).filter(|things| !things.is_empty()),
             "who" => said.who = in_its_form(rest, &["came", "left"]),
             "thing" => {
                 let how = ["new", "gone", "moved", "changed"];
@@ -415,6 +426,25 @@ fn asks_beside(called: &str, older: &Frame, newer: &Frame, now_us: u64) -> Ask {
     )
 }
 
+/// What stood at a place whose picture was let go, as somebody else has come: a cup is nobody, so a look there can still say what is new or gone (the PM on #13392, 1 January). In the model's own
+/// words, of things alone. A closed camera and a forget take them as they take a picture.
+struct Words {
+    pose: Option<Pose>,
+    things: String,
+    /// When the last picture was taken that showed them, or nothing else.
+    at_us: u64,
+}
+
+/// What is different in `frame` than `words` say.
+fn asks_by_words(words: &Words, frame: &Frame, now_us: u64) -> Ask {
+    let told = format!(
+        "The things you saw at this place {}: \"{}\"\nWhat you see now:",
+        ago(now_us.saturating_sub(words.at_us)),
+        quoted(&words.things)
+    );
+    asks(BY_WORDS, with_pictures(&told, &[&frame.data_url()]))
+}
+
 struct Running {
     /// Its rows in the day's record, if one is kept.
     about: Option<pai_ipc::day_record::About>,
@@ -433,6 +463,8 @@ struct Running {
     lit: Shines,
     /// The one last written down of the same place, if it was shown that beside it.
     beside: Option<Beside>,
+    /// Or the words of the things there: when they were last seen, and how the head stood.
+    by_words: Option<(u64, Option<Pose>)>,
     /// Whether anything moved as it was taken, and when it was asked of.
     moving: bool,
     asked_us: u64,
@@ -479,6 +511,8 @@ struct Place {
     sight: Option<Sight>,
     /// The same as that last picture was taken, of `looked_us`.
     since: Option<Sight>,
+    /// The things that stand there, as the model last wrote them down ([`Words`]).
+    things: Option<String>,
     near: Near,
     /// When the newest picture was taken of which the model itself said anything of that, here.
     near_us: u64,
@@ -710,6 +744,8 @@ pub struct Describer {
     unwritten: Vec<(Option<Pose>, Who, bool)>,
     /// The places it has written down, the last one written last.
     places: Vec<Place>,
+    /// Of those whose picture was let go for somebody else, until the place is written down anew. The last one let go last.
+    words: Vec<Words>,
     /// [`WITHIN`], shorter in a test.
     within: Duration,
 }
@@ -743,6 +779,7 @@ impl Describer {
             sat_down: None,
             unwritten: Vec::new(),
             places: Vec::new(),
+            words: Vec::new(),
             within: WITHIN,
         }
     }
@@ -759,10 +796,21 @@ impl Describer {
         for place in &mut self.places {
             place.left |= place.somebody && view.nobody_here && !somebody;
         }
-        self.places.retain(|place| {
+        let goes = |place: &mut Place| {
             let another = place.left && back && !place.who.is_there_again(&who);
-            !another && !place.who.gave_way_to(&who)
-        });
+            another || place.who.gave_way_to(&who)
+        };
+        for place in self.places.extract_if(.., goes) {
+            let pose = place.frame.pose;
+            self.words.retain(|words| !same_place(words.pose, pose));
+            self.words.extend(place.things.map(|things| Words {
+                pose,
+                things,
+                at_us: place.looked_us,
+            }));
+        }
+        let over = self.words.len().saturating_sub(MOST_PLACES);
+        self.words.drain(..over);
         // The still one is older than that, and goes by whoever was in it. Where nobody is, each goes: whether its people have left the place's own picture doesn't say, which
         // may have been taken as they went (Reviewer 5 on #13270, 30 December).
         for place in &mut self.places {
@@ -877,11 +925,14 @@ impl Describer {
             of_ms: place.at_ms,
             within_us: frame.at_us.saturating_sub(place.looked_us),
         });
-        let ask = match last {
-            Some(Place { frame: last, .. }) => {
+        let words = (self.words.iter().rev())
+            .find(|words| last.is_none() && same_place(words.pose, frame.pose));
+        let ask = match (last, words) {
+            (Some(Place { frame: last, .. }), _) => {
                 asks_beside("The one you last wrote down", last, frame, now_us)
             }
-            None => asks(
+            (None, Some(words)) => asks_by_words(words, frame, now_us),
+            (None, None) => asks(
                 PROMPT,
                 with_pictures("What you see now:", &[&frame.data_url()]),
             ),
@@ -909,6 +960,7 @@ impl Describer {
             sight: self.senses.as_ref().map(|senses| Sight::of(&senses.now)),
             lit: self.shines.clone(),
             beside,
+            by_words: words.map(|words| (words.at_us, words.pose)),
             // One that was kept for later isn't the newest: nobody knows it to be still.
             moving: held.is_some() || !self.views.is_still(),
             asked_us: now_us,
@@ -1190,6 +1242,7 @@ impl Describer {
             sight,
             lit,
             beside,
+            by_words,
             moving,
             forgot_us,
             ..
@@ -1302,6 +1355,26 @@ impl Describer {
                     .rposition(|place| same_place(place.frame.pose, frame.pose));
                 let was = was.map(|at| self.places.remove(at));
                 (self.places).retain(|place| !same_place(place.frame.pose, frame.pose));
+                self.words
+                    .retain(|words| !same_place(words.pose, frame.pose));
+                // By words alone nothing has moved: they say too coarsely where it stood.
+                let by_words = by_words.filter(|_| said.names_new() || said.names_gone());
+                let by_words = by_words.map(|(words_us, pose)| New {
+                    what: said.thing.clone().unwrap_or_default(),
+                    thing: true,
+                    first: said.names_new(),
+                    stood: self::stood(pose, frame.pose),
+                    who: false,
+                    anybody: self.anybody_since(words_us),
+                    others: true,
+                    known: false,
+                    twice: false,
+                    near: by_word || maybe,
+                    at_us,
+                    within_us: at_us.saturating_sub(words_us),
+                    forgot_us,
+                });
+                let things = said.things.take();
                 // What is told as gone or changed may still stand in the older one, and its coming back would be nothing new.
                 let as_it_was = said.thing.as_deref() == Some("") || said.names_new();
                 let still = was.filter(|was| moving && as_it_was && !was.left);
@@ -1335,6 +1408,7 @@ impl Describer {
                     looked_us: at_us,
                     since: sight.clone(),
                     sight,
+                    things,
                     near,
                     near_us,
                 });
@@ -1344,22 +1418,26 @@ impl Describer {
                 Ended::Written {
                     at_ms,
                     text: said.seen.take().unwrap_or_default(),
-                    new: said.different().zip(beside).map(|(what, beside)| New {
-                        what,
-                        // Where it doesn't say, there may be one.
-                        thing: said.thing.as_deref() != Some(""),
-                        first: said.names_new(),
-                        stood,
-                        who: !said.who.is_empty(),
-                        anybody,
-                        others,
-                        known,
-                        twice,
-                        near: by_word || maybe,
-                        at_us,
-                        within_us: beside.within_us,
-                        forgot_us,
-                    }),
+                    new: said
+                        .different()
+                        .zip(beside)
+                        .map(|(what, beside)| New {
+                            what,
+                            // Where it doesn't say, there may be one.
+                            thing: said.thing.as_deref() != Some(""),
+                            first: said.names_new(),
+                            stood,
+                            who: !said.who.is_empty(),
+                            anybody,
+                            others,
+                            known,
+                            twice,
+                            near: by_word || maybe,
+                            at_us,
+                            within_us: beside.within_us,
+                            forgot_us,
+                        })
+                        .or(by_words),
                 }
             }
             (Ok(_), _) => Ended::Failed("no line that says what is seen".to_owned()),
@@ -1487,6 +1565,7 @@ impl Describer {
         self.asked = None;
         self.running = None;
         self.places.clear();
+        self.words.clear();
         self.views.forget();
         self.unasked = None;
         self.turned.clear();
@@ -3123,6 +3202,81 @@ mod tests {
             .map(|asked| asked.contains(&frame(0, 1).data_url()))
             .collect();
         assert_eq!(older, [true, true, false]);
+    }
+
+    /// Somebody else sits there now: the picture goes, and the words of its things stay. By them a cup is gone, or a box new, and nothing "moved"; and no word of somebody goes along.
+    #[tokio::test]
+    async fn the_words_of_the_things_stay_where_a_picture_goes() {
+        let view = |n: u32| View {
+            people: 1,
+            world: json!({"people": [{"face": {"n": n}}]}),
+            ..View::default()
+        };
+        let first = "things: a red cup left of the keys\nseen: Somebody in green, and a red cup.";
+        for (then, told) in [
+            (
+                "thing: gone, the red cup\nthings: keys\nseen: Keys.",
+                Some((true, false)),
+            ),
+            (
+                "thing: new, a box\nthings: a box\nseen: A box.",
+                Some((true, true)),
+            ),
+            (
+                "thing: moved, the red cup\nthings: a cup\nseen: A cup.",
+                None,
+            ),
+            ("thing: no\nthings: a cup\nseen: A cup.", None),
+        ] {
+            let (model, mut describer) = describer(&[first, then]);
+            describer.in_view(&view(4));
+            assert!(describer.show(&frame(0, 1), 0, 1));
+            ended(&mut describer).await;
+            describer.in_view(&view(7));
+            assert!(describer.places.is_empty(), "the picture stays");
+            assert!(describer.show(&frame(20 * S, 2), 20 * S, 2));
+            let Ended::Written { new, .. } = ended(&mut describer).await else {
+                panic!("not written: {then}");
+            };
+            let found = new.as_ref().map(|new| (new.thing, new.first));
+            assert_eq!(found, told, "{then}");
+            assert!(new.is_none_or(|new| new.within_us == 20 * S && !new.who));
+            // It is still a place seen for the first time with them, and told as such.
+            assert!(describer.met_a_place().is_some());
+            assert!(describer.words.is_empty(), "written down anew");
+            let asked = model.asked.lock().unwrap();
+            assert!(
+                asked[1].contains("a red cup left of the keys"),
+                "{}",
+                asked[1]
+            );
+            assert!(!asked[1].contains("in green"), "{}", asked[1]);
+            assert!(!asked[1].contains(&frame(0, 1).data_url()));
+        }
+    }
+
+    /// Without a line of things nothing is kept of it; a closed camera and a forget take the words too.
+    #[tokio::test]
+    async fn the_words_go_with_all_the_rest() {
+        let view = |n: u32| View {
+            people: 1,
+            world: json!({"people": [{"face": {"n": n}}]}),
+            ..View::default()
+        };
+        for (first, kept) in [
+            ("seen: A cup.", 0),
+            ("things: no\nseen: A wall.", 0),
+            ("things: a cup\nseen: A cup.", 1),
+        ] {
+            let (_, mut describer) = describer(&[first]);
+            describer.in_view(&view(4));
+            assert!(describer.show(&frame(0, 1), 0, 1));
+            ended(&mut describer).await;
+            describer.in_view(&view(7));
+            assert_eq!(describer.words.len(), kept, "{first}");
+            describer.let_go();
+            assert!(describer.words.is_empty());
+        }
     }
 
     /// A new number of a face is somebody else: the eyes may not know them again, and then nobody can say that it's the same one. Only a name says it.

@@ -28,6 +28,8 @@
 
 `describe.md` and `describe-again.md` aren't part of the opening. They're what a second call beside the steps is asked: to write down fully what a picture shows, for the day. The first goes with a picture alone, the second with the picture last written down and the one of now ([thought.md](../../../../docs/thought.md#what-it-saw-today)).
 
+`describe-by-words.md` isn't either: it is asked in place of `describe.md` where the older picture had to go for somebody else, beside the words of the things that stood in it. Without a `things:` line in the other two nobody asks it yet.
+
 `them.md` isn't either: it is the question, of the newest picture alone, how whoever is near seems ([thought.md](../../../../docs/thought.md), `face.rs`).
 
 Join the parts with one blank line, but `character.md` and `steps.md` with none: they are one part. The files don't change during the day, so the model server reads the opening once.
