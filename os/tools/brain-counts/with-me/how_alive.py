@@ -13,7 +13,8 @@ not an act that changed nothing (`effect`), and a skill only where it was done: 
 **On end, nothing:** the longest time with somebody here between two such things. Whoever goes has seen it, and whoever comes begins anew; a hole in the record over 20 s counts for nothing. Beside it the same where an answer and an act that somebody asked for count as well.
 **Something else than lately:** not just the kinds of thing it had done within ten minutes before. *Of 81 things at 13:30 on 31 December both readers found 47 needless, most of them the same once more: so fewer things may be a better lamp, and this row says whether the good ones went too.*
 
-**Bars, the PM's, set on 1 January, 11:12, before the hour at 17:00:** 1. with G at least as many an hour with somebody here as the hour it's held against · 2. nothing of its own on end for no longer than there.
+**The bar, the PM's (8273429060, 1 January, 11:54, before any of that day's hours):** with G "something else than lately" comes to at least three quarters as many an hour as in the hour it's held against. *The first one, of 11:12, asked for as many things of its own in all: 100 an hour, where G has 69 thoughts.*
+How long the body stood still is the other bar, and `how_still.py` reads it. Things of its own, and the longest time without one, are told and have no bar.
 Under ten things, or under fifteen minutes with somebody here, in either: no verdict."""
 import argparse, collections, contextlib, io, json, pathlib, sys, tempfile  # noqa: E401
 
@@ -27,6 +28,7 @@ from with_me import MINUTE, of  # noqa: E402
 TOPICS = ("act/request", "act/progress", "mind/decision", "voice/line", "thought/step", "world/state")
 UNSEEN, NO_CHANGE = {"task", "remember", "web_search"}, {"already", "nothing"}
 LATELY_MS, FEW, LITTLE_MIN = 10 * MINUTE, 10, 15
+OTHER, OF_IT = "something else than lately, an hour of it", 0.75
 KINDS = ("a move or a look", "a light", "a skill", "a remark", "something else")
 OF = {"act": KINDS[0], "body": KINDS[0], "look": KINDS[0], "call": KINDS[1], "light": KINDS[1], "run": KINDS[2], "it says": KINDS[3]}
 
@@ -108,13 +110,12 @@ def tell(hours, bar=None):
         return None
     (was_name, was, *_), (is_name, now, *_) = (hours[n - 1] for n in bar)
     if min(one["things of its own there"] for one in (was, now)) < FEW or min(one["minutes with somebody here"] for one in (was, now)) < LITTLE_MIN:
-        held = None, None
+        held = None
     else:
-        held = now["an hour of it"] >= was["an hour of it"], now["on end, nothing of its own, min"] <= was["on end, nothing of its own, min"]
+        held = now[OTHER] >= OF_IT * was[OTHER]
     said = {None: "NO VERDICT, too little of it", True: "HELD", False: "MISSED"}
-    print(f"\n{is_name} held against {was_name}:\n1. at least as many things of its own an hour, {now['an hour of it']:.1f} for {was['an hour of it']:.1f}: **{said[held[0]]}**"
-          f"\n2. nothing on end for no longer, {now['on end, nothing of its own, min']:.1f} min for {was['on end, nothing of its own, min']:.1f}: **{said[held[1]]}**"
-          f"\n*no bar: something else than lately, {now['something else than lately, an hour of it']:.1f} an hour for {was['something else than lately, an hour of it']:.1f}*")
+    print(f"\n{is_name} held against {was_name}: something else than lately, {now[OTHER]:.1f} an hour for {was[OTHER]:.1f}, at least {OF_IT * was[OTHER]:.1f}: **{said[held]}**"
+          f"\n*no bar: things of its own, {now['an hour of it']:.1f} an hour for {was['an hour of it']:.1f} · on end without, {now['on end, nothing of its own, min']:.1f} min for {was['on end, nothing of its own, min']:.1f}*")
     return held
 
 
@@ -152,7 +153,10 @@ def test():
     busy = sorted([*worlds, *(row for n in range(20) for row in act(20 + n, 100 * n, "act", f"a-{n}"))], key=lambda row: row[0])
     many, few = (("many", *count(busy, 0, 3_600 * second)), ("few", *count(busy[:0] + [row for row in busy if row[1] == "world/state" or row[0] < 1_200 * second], 0, 3_600 * second)))
     with contextlib.redirect_stdout(io.StringIO()) as shown:
-        assert tell([many, few], (1, 2)) == (False, False) and tell([few, many], (1, 2)) == (True, True) and tell([many, ("one", found, kinds, 0)], (1, 2)) == (None, None)
+        assert tell([many, few], (1, 2)) is False and tell([few, many], (1, 2)) is True and tell([many, ("one", found, kinds, 0)], (1, 2)) is None
+        # Three quarters holds, and a little less doesn't.
+        as_many = lambda share: ("g", {**many[1], OTHER: share * many[1][OTHER]}, many[2], 0)  # noqa: E731
+        assert tell([many, as_many(0.75)], (1, 2)) is True and tell([many, as_many(0.74)], (1, 2)) is False
         with tempfile.TemporaryDirectory() as folder:
             pathlib.Path(folder, "bus.jsonl").write_text("\n".join(json.dumps({"t": topic, "at": at, "b": body}) for at, topic, body in told))
             assert count(read([folder], 0, 3_600 * second), 0, 3_600 * second)[0] == found
