@@ -477,6 +477,9 @@ struct Line {
     so_far_asked: bool,
     /// How many times they were asked about.
     so_far_number: u32,
+    /// By those words somebody else is spoken to. That never turned before they paused (0 of 394, three hours of 31 December, #13392): nobody
+    /// is asked about more of them until then.
+    others_so_far: bool,
     /// Its words so far sounded as if they were for the lamp.
     seems: bool,
     /// At the last look `pai-hear` had told all of it, and its last message wasn't here ([`Call::never_told`]).
@@ -655,6 +658,7 @@ impl Call {
             so_far: None,
             so_far_asked: false,
             so_far_number: 0,
+            others_so_far: false,
             seems: false,
             missed: false,
             offline: self.offline,
@@ -980,6 +984,10 @@ impl Call {
             taken: false,
             others_follow: None,
         });
+        // The judge is asked about all of these now. What comes behind them is asked about anew.
+        if std::mem::take(&mut line.others_so_far) {
+            line.so_far = None;
+        }
         to_ask_at(&mut self.pauses, &heard.line);
         // The sound was the first sign. Where these words don't bear it out, whom they are for is asked here, as of any line.
         let worded = heard.words.as_ref().is_some_and(|words| !words.is_empty());
@@ -1113,8 +1121,8 @@ impl Call {
     }
 
     /// The open lines nothing has called yet, with their words so far, to ask whether they are for the lamp: each with the
-    /// newest there are, once what was asked before is answered, and no more after a yes, or while the judge has it for somebody
-    /// else's. So are those that only the sound of its name has called, with words that came since: who talks on without a pause gives the
+    /// newest there are, once what was asked before is answered, and no more after a yes, while the judge has it for somebody else's, or
+    /// behind words that were for somebody else, until they pause. So are those that only the sound of its name has called, with words that came since: who talks on without a pause gives the
     /// judge no moment to say whose they are, and the lamp took itself for spoken to for a minute (29 Dec, #13122). Ask after each
     /// [`Call::take`].
     pub fn so_far_to_ask(&mut self) -> Vec<HearingLine> {
@@ -1123,7 +1131,7 @@ impl Call {
             let known = if line.by_sound_alone() {
                 line.for_it_so_far
             } else {
-                line.judged || seen
+                line.judged || seen || line.others_so_far
             };
             !(known || line.heard || line.asked.is_some() || line.so_far_asked)
                 && line.ended_us.is_none()
@@ -1141,7 +1149,7 @@ impl Call {
 
     /// Whether the words of `line` so far were for the lamp, as the model said by `now_us`; none if it said nothing, or can't tell whom they were for. A yes is told, and stands
     /// until the judge knows better or the line is settled. A no takes back a call by the sound alone, unless its name has been written
-    /// meanwhile; of any other line it says nothing.
+    /// meanwhile; of any other line it stands until they pause.
     pub fn answered_so_far(&mut self, line: &str, for_it: Option<bool>, now_us: u64) {
         let Some(index) = self.lines.iter().position(|known| known.id == line) else {
             return;
@@ -1163,6 +1171,7 @@ impl Call {
             }
             return;
         }
+        line.others_so_far = for_it == Some(false);
         if for_it == Some(true) && !line.judged && line.asked.is_none() {
             line.seems = true;
             self.more.push(verdict_on(line, false, now_us));

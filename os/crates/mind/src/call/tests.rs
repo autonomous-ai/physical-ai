@@ -3209,8 +3209,11 @@ fn a_line_that_seems_for_the_lamp_says_so_once_until_it_is_settled() {
         goes_on(&mut call, "Can you");
         goes_on(&mut call, "Can you make");
         assert!(asks(&mut call).is_empty(), "one is asked already");
-        call.answered_so_far("l-1", Some(false), 101 * S);
-        assert!(take(&mut call, 101 * S).is_empty(), "a no is not told");
+        call.answered_so_far("l-1", None, 101 * S);
+        assert!(
+            take(&mut call, 101 * S).is_empty(),
+            "nobody can tell: nothing is told"
+        );
         assert_eq!(asks(&mut call), ["Can you make"]);
         call.answered_so_far("l-1", Some(true), 102 * S);
         let told = take(&mut call, 102 * S);
@@ -3247,6 +3250,43 @@ fn a_line_that_seems_for_the_lamp_says_so_once_until_it_is_settled() {
     assert!(asks(&mut call).is_empty());
 }
 
+/// Its words so far are for somebody else: that is enough until they pause, where the judge is asked about all of them. What comes behind the
+/// pause is asked about anew, once more alone if it is for somebody else again. The name calls it at any time.
+#[test]
+fn words_for_somebody_else_are_asked_about_once_until_a_pause() {
+    let asks = |call: &mut Call| -> Vec<String> {
+        let lines = call.so_far_to_ask().into_iter();
+        lines.map(|line| line.words.unwrap()).collect()
+    };
+    let mut call = Call::new();
+    begun(&mut call, "l-1", 100 * S);
+    so_far(&mut call, "l-1", "Did you", 101 * S);
+    assert_eq!(asks(&mut call), ["Did you"]);
+    so_far(&mut call, "l-1", "Did you call", 101 * S);
+    call.answered_so_far("l-1", Some(false), 102 * S);
+    assert!(take(&mut call, 102 * S).is_empty(), "a no is not told");
+    for words in ["Did you call", "Did you call Dad", "Did you call Dad back"] {
+        so_far(&mut call, "l-1", words, 102 * S);
+        assert!(asks(&mut call).is_empty(), "{words}");
+    }
+    let paused = serde_json::json!({"line": "l-1", "final": false, "called": {"open": false},
+        "start_us": 100 * S, "until_us": 103 * S, "words": "Did you call Dad back", "opened": "person"});
+    call.words(&serde_json::from_value(paused).unwrap(), 103 * S);
+    assert!(asks(&mut call).is_empty(), "the judge has those");
+    so_far(&mut call, "l-1", "Did you call Dad back and turn", 104 * S);
+    assert_eq!(asks(&mut call), ["Did you call Dad back and turn"]);
+    call.answered_so_far("l-1", Some(false), 105 * S);
+    so_far(
+        &mut call,
+        "l-1",
+        "Did you call Dad back and turn Hey Lamp, louder",
+        105 * S,
+    );
+    assert!(asks(&mut call).is_empty());
+    call.heard(0.97, 105 * S, 0);
+    assert_eq!(why(&mut call, 106 * S), Some(CalledWhy::Name));
+}
+
 /// Called by the sound alone, and they talk on without a pause: it is asked whom their words are for all the same, those that came since the
 /// sound. For somebody else, the call is taken back there; it stood for a minute (29 Dec, #13122). For the lamp, or where nobody can tell, it
 /// stands. A line with its name written, before or meanwhile, is a call whatever is said of it.
@@ -3266,7 +3306,7 @@ fn a_call_by_the_sound_alone_is_asked_about_while_they_talk_on() {
         begun(&mut call, "l-1", 100 * S);
         goes_on(&mut call, "I said the left");
         assert_eq!(asks(&mut call), ["l-1"], "as any line");
-        call.answered_so_far("l-1", Some(false), 101 * S);
+        call.answered_so_far("l-1", None, 101 * S);
         assert_eq!(take(&mut call, 101 * S), [], "it had called nobody");
         // Asked once more, and the sound comes before the answer: that one is about the words before it.
         goes_on(&mut call, "I said the left one");
