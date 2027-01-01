@@ -52,11 +52,15 @@ def rows(name):
                 continue
 
 
+def worded(heard):
+    return bool(heard.get("words") or heard.get("words_unknown"))
+
+
 def kind(lines):
     """What the lines of a minute say of who spoke."""
     if not lines:
         return "no line"
-    lines = [heard for heard in lines if heard.get("words") or heard.get("words_unknown")]
+    lines = [heard for heard in lines if worded(heard)]
     if not lines:
         return "only sounds"
     if any(heard.get("seen_by") == "nobody_in_view" or heard.get("unseen") for heard in lines):
@@ -69,13 +73,13 @@ def kind(lines):
 
 
 def count(messages):
-    """By whether the rule said it: how many readings of each kind; and of those left by the rule, with how many two were in view within the minute."""
-    out, two = {True: collections.Counter(), False: collections.Counter()}, 0
+    """By whether the rule said it: how many readings of each kind; of those left by the rule, with how many two were in view within the minute; and how many lines without a word were passed over in the rule's minutes, each once."""
+    out, two, passed, starts = {True: collections.Counter(), False: collections.Counter()}, 0, set(), 0
     heard, crowd, last = {}, None, None
     for topic, at, body in messages:
         if topic == STATE:
             if last and body["at_ms"] < last[1]:
-                heard, crowd = {}, None  # the lamp began again, and its clock too
+                heard, crowd, starts = {}, None, starts + 1  # the lamp began again, and its clock too
             last = (at, body["at_ms"])
             for one in (body.get("happened") or {}).get("entries") or []:
                 if one.get("heard") is not None:
@@ -90,10 +94,13 @@ def count(messages):
             out[cue][UNKNOWN] += 1
             continue
         now = (last[1] + at - last[0]) * 1000
-        what = kind([said for since, until, said in heard.values() if since <= now and until >= now - MINUTE])
+        minute = {n: said for n, (since, until, said) in heard.items() if since <= now and until >= now - MINUTE}
+        what = kind(list(minute.values()))
+        if cue:
+            passed |= {(starts, n) for n, said in minute.items() if not worded(said)}
         out[cue][what] += 1
         two += cue and what in LEFT and crowd is not None and now - crowd <= MINUTE
-    return out, two
+    return out, two, len(passed)
 
 
 def verdict(rule):
@@ -106,13 +113,14 @@ def verdict(rule):
 
 
 def told(counted):
-    each = [out for out, _ in counted]
+    each = [out for out, _, _ in counted]
     rule, rest = (sum((out[cue] for out in each), collections.Counter()) for cue in (True, False))
     print(f"{len(each)} runs\n\n| in the minute before | the rule said \"on a call\" | every other reading |\n|---|---:|---:|")
     for one in ELSE + LEFT + (UNKNOWN,):
         print(f"| {one} | {rule[one]} | {rest[one]} |")
     print(f"| **all** | **{sum(rule.values())}** | **{sum(rest.values())}** |")
-    print(f"\n- of those left by the rule, {sum(two for _, two in counted)} had two people in view at some time in that minute")
+    print(f"\n- of those left by the rule, {sum(two for _, two, _ in counted)} had two people in view at some time in that minute")
+    print(f"- lines without a word passed over in the rule's minutes: {sum(passed for _, _, passed in counted)}, each counted once")
     if len(each) > 1:
         print("- left, run by run: " + ", ".join(f"{sum(out[True][one] for one in LEFT)} of {sum(out[True][one] for one in ELSE + LEFT)}" for out in each))
     print(f"\n**{verdict(rule)}**")
@@ -149,6 +157,8 @@ def test():
     assert one(gone, state(2_000), cue(3_000)) == {"no line": 1}
     assert count([state(100_000, people_in_view=2), state(101_000, people_in_view=1), cue(102_000)])[1] == 1
     assert count([gone, (DOING, 1_100_500, {"doing": "working", "confidence": 0.9})])[0][False] == {"one alone": 1}
+    cough = state(100_000, (1, 90_000, 91_000, {}), (2, 92_000, 93_000, face), (3, 94_000, 95_000, {"seen_by": "nobody_in_view"}))
+    assert count([cough, cue(100_500), cue(105_000)]) == ({True: {"one alone": 2}, False: {}}, 0, 2)
     many = lambda left, rest: collections.Counter({"one alone": left, ELSE[1]: rest})  # noqa: E731
     assert verdict(many(5, 106)).startswith("HELD") and verdict(many(6, 105)).startswith("MISSED") and verdict(many(0, 19)).startswith("NO VERDICT")
     print("ok")
