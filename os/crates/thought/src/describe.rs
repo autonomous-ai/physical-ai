@@ -1254,7 +1254,10 @@ impl Describer {
         let Some(place) = self.place_of(frame.pose) else {
             return due;
         };
-        let came = (place.since.as_ref()).is_none_or(|since| since.more || since.another);
+        // In view are faces, and a body only where there is none: somebody who comes with their back to it beside others is one place more where somebody is. Two who came one after the other were one
+        // question, and the answer named one of them (Look-up on #13392, 1 January).
+        let joined = !place.boxes.is_empty() && self.boxes.len() > place.boxes.len();
+        let came = joined || (place.since.as_ref()).is_none_or(|since| since.more || since.another);
         let waited = (place.waits.first()).is_some_and(|first| {
             now_us.saturating_sub(first.frame.at_us) >= WAITS.as_micros() as u64
         });
@@ -4316,6 +4319,33 @@ mod tests {
         let asked = sits_by(&mut describer, 0..34, |_| 0, 12..50, who).await;
         assert_eq!(asked, [0, 24]);
         assert_eq!(shown(&model.asked.lock().unwrap()[1]), (5, true));
+    }
+
+    /// So does somebody whose face nobody sees, beside one who sits there: the eyes have as many faces as before, and one body more.
+    #[tokio::test]
+    async fn who_comes_without_a_face_takes_along_what_waits_too() {
+        for (joins, asked_at) in [(true, 24), (false, 42)] {
+            let (_model, mut describer) = describer(&["seen: Somebody.", CUPS]);
+            let mut asked = Vec::new();
+            for at_s in 0..50 {
+                let view = here(1);
+                describer.in_view(&view);
+                describer.turns(&view, at_s * S);
+                let one = [0.5, 0.0, 0.5, 1.0];
+                let boxes = if joins && at_s >= 24 {
+                    vec![one, [0.0, 0.0, 0.4, 1.0]]
+                } else {
+                    vec![one]
+                };
+                describer.people_are_at(boxes, None);
+                if describer.show(&busy(at_s, 0, at_s >= 12), at_s * S, at_s * 1_000) {
+                    asked.push(at_s);
+                    ended(&mut describer).await;
+                }
+                describer.taken();
+            }
+            assert_eq!(asked, [0, asked_at], "joined: {joins}");
+        }
     }
 
     /// Somebody who moves and then holds still has nothing looked at where they are, nor where they just were; a cup beside them has as it stands. Of whom the eyes have no place all counts.
