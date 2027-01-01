@@ -1,0 +1,131 @@
+name: the published kit meets the new lamp
+# A reviewer's own look (#13392): the kit as published and its examples, unchanged, against two simulated lamps. Never merged.
+on:
+  push:
+    branches: [reviewer-1/published-kit-meets-new-lamp]
+permissions:
+  contents: read
+  actions: read
+env:
+  OLD: abcf62df4db29795792037a7f95fcd86841ed982
+  MENDED: ad616bd471de36640cc25e9f5d5b220b7ef5879f
+  NEW_RUN: '53092776312'
+  KIT: 0.1.113rc15
+jobs:
+  old:
+    name: the old lamp, built from today's main
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '${{ env.OLD }}', path: pub, persist-credentials: false }
+      - name: packages
+        run: |
+          for s in /etc/apt/sources.list.d/*; do case "${s##*/}" in ubuntu.sources) ;; *) sudo rm -f "$s";; esac; done
+          sudo timeout -k 10 180 apt-get update -q && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends build-essential pkg-config clang libclang-dev libasound2-dev
+      - name: the old lamp's registry
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: lampos-sim-registry-${{ hashFiles('pub/os/Cargo.lock') }}
+          restore-keys: lampos-sim-registry-
+      - name: the old lamp, from today's main
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.96.0
+          export PATH="$HOME/.cargo/bin:$PATH"; cd pub/os
+          p=; for c in pai-sim pai-body pai-control pai-skills lamp-bridge pai-schedule pai-expression pai-controls pai-world pai-memory pai-policy pai-actions pai-setup pai-bus; do p="$p -p $c"; done
+          cargo build --release --locked $p
+          cargo build --release --locked -p pai-update --bin lamp-update
+          cd target/release && ./lamp-update product-skills --skills ../../../skills --out builtin-skills
+          mkdir -p "$GITHUB_WORKSPACE/bin"; find . -maxdepth 1 -type f -perm -u+x -exec cp {} "$GITHUB_WORKSPACE/bin/" \;; cp -r builtin-skills "$GITHUB_WORKSPACE/bin/"; ls "$GITHUB_WORKSPACE/bin"
+      - run: tar -czf old-lamp.tgz -C bin .
+      - uses: actions/upload-artifact@v4
+        with: { name: old-virtual-lamp, path: old-lamp.tgz, retention-days: 3 }
+  mended:
+    name: pai-act with the mend
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '${{ env.MENDED }}', path: pub, persist-credentials: false }
+      - name: packages
+        run: |
+          for s in /etc/apt/sources.list.d/*; do case "${s##*/}" in ubuntu.sources) ;; *) sudo rm -f "$s";; esac; done
+          sudo timeout -k 10 180 apt-get update -q && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends build-essential pkg-config clang libclang-dev libasound2-dev
+      - name: the registry
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: lampos-sim-registry-${{ hashFiles('pub/os/Cargo.lock') }}
+          restore-keys: lampos-sim-registry-
+      - run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.96.0
+          export PATH="$HOME/.cargo/bin:$PATH"; cd pub/os && cargo build --release --locked -p pai-act --bin pai-act
+      - uses: actions/upload-artifact@v4
+        with: { name: mended-act, path: pub/os/target/release/pai-act, retention-days: 3 }
+  meet:
+    name: the kit meets ${{ matrix.lamp }} (${{ matrix.part }})
+    needs: [old, mended]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { lamp: new, part: d }
+          - { lamp: new, part: e }
+          - { lamp: mended, part: e }
+          - { lamp: old, part: e }
+          - { lamp: old, part: a }
+          - { lamp: old, part: b }
+          - { lamp: old, part: c }
+          - { lamp: old, part: d }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - name: what developers have, from main
+        uses: actions/checkout@v4
+        with: { ref: '${{ env.OLD }}', path: pub, persist-credentials: false }
+      - name: packages
+        run: |
+          for s in /etc/apt/sources.list.d/*; do case "${s##*/}" in ubuntu.sources) ;; *) sudo rm -f "$s";; esac; done
+          sudo timeout -k 10 180 apt-get update -q && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends build-essential pkg-config clang libclang-dev libasound2-dev
+      - name: the new lamp, as the scenes' run built it
+        if: matrix.lamp != 'old'
+        uses: actions/download-artifact@v4
+        with: { name: brain-v3-virtual-lamp, run-id: '${{ env.NEW_RUN }}', github-token: '${{ github.token }}', path: '${{ runner.temp }}/a' }
+      - if: matrix.lamp != 'old'
+        run: mkdir -p bin && tar -xzf "$RUNNER_TEMP/a/virtual-lamp.tgz" -C bin && ls bin
+      - name: pai-act with the mend in the place of train 7's
+        if: matrix.lamp == 'mended'
+        uses: actions/download-artifact@v4
+        with: { name: mended-act, path: '${{ runner.temp }}/m' }
+      - if: matrix.lamp == 'mended'
+        run: f=$(find bin -name pai-act -type f) && test -n "$f" && sha256sum $f && cp "$RUNNER_TEMP/m/pai-act" $f && chmod +x $f && sha256sum $f
+      - name: the old lamp, as the first job built it
+        if: matrix.lamp == 'old'
+        uses: actions/download-artifact@v4
+        with: { name: old-virtual-lamp, path: '${{ runner.temp }}/o' }
+      - if: matrix.lamp == 'old'
+        run: mkdir -p bin && tar -xzf "$RUNNER_TEMP/o/old-lamp.tgz" -C bin && ls bin
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: the kit, from PyPI and npm
+        run: |
+          python -m venv "$HOME/kit" && "$HOME/kit/bin/pip" install -q --pre "physical-ai-sdk==$KIT" && "$HOME/kit/bin/pai" --version
+          mkdir js && cd js && npm init -y >/dev/null && npm install --no-audit --no-fund @autonomous-ai/physical-ai@latest && cp ../meet/try.mjs . && npm ls
+      - name: they meet
+        run: |
+          export PATH="$HOME/kit/bin:$PATH"
+          flags="--full"; if [ "${{ matrix.lamp }}" != old ]; then flags="--full --brain"; fi
+          export PART=${{ matrix.part }}
+          "$HOME/kit/bin/python" meet/meet.py ${{ matrix.lamp }} bin pub/sdk/examples pub/sdk/python/examples js "out-${{ matrix.lamp }}" $flags
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'meet-${{ matrix.lamp }}-${{ matrix.part }}', path: 'out-${{ matrix.lamp }}', retention-days: 14, if-no-files-found: warn }
