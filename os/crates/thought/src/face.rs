@@ -93,6 +93,8 @@ struct Mouth {
     /// Since when it is wider than usual, and whether a picture of that has been asked of.
     wide_us: Option<u64>,
     asked: bool,
+    /// How many widths there were as it became wider: what was usual before the smile that it may be.
+    before: usize,
 }
 
 impl Mouth {
@@ -105,6 +107,7 @@ impl Mouth {
             at_us: 0,
             wide_us: None,
             asked: false,
+            before: 0,
         }
     }
 
@@ -121,6 +124,7 @@ impl Mouth {
         if self.widths.len() > MOST_WIDTHS {
             self.widths.pop_front();
             self.sure = self.sure.map(|sure| sure.saturating_sub(1));
+            self.before = self.before.saturating_sub(1);
         }
         if self.widths.len() < LEAST_WIDTHS {
             return;
@@ -129,18 +133,31 @@ impl Mouth {
         let usual = middle(self.widths.iter());
         if self.wide_us.is_none() && now >= usual * (1.0 + WIDER) {
             (self.wide_us, self.asked) = (Some(at_us), false);
+            // Two of the last three were wide already.
+            self.before = self.widths.len().saturating_sub(2);
         } else if self.wide_us.is_some() && now < usual * (1.0 + WIDER / 2.0) {
             self.wide_us = None;
         }
     }
 
-    /// An answer has come, of a picture as there were `widths` of them: without a smile in it they're borne out, with one all goes that came since the last
-    /// without, as nobody knows how much of it was the smile.
-    fn is_seen(&mut self, widths: usize, smile: bool) {
-        if smile {
-            self.widths.truncate(self.sure.unwrap_or(0));
-        } else {
+    /// Up to where the widths are from before they smiled, if it's the mouth that showed it, by a usual that was borne out.
+    fn before_it(&self) -> Option<usize> {
+        let borne_out = self.sure.is_some_and(|sure| sure >= LEAST_WIDTHS);
+        (borne_out && self.wide_us.is_some()).then_some(self.before)
+    }
+
+    /// An answer has come, of a picture as there were `widths` of them: without a smile in it they're borne out. With one all goes that came since the mouth
+    /// became wider, as what was `before` is as good as borne out (Moves on #13392, 2 January: half an hour of calm isn't to go with a smile); and where no
+    /// mouth showed it, all since the last answer without, as nobody knows how much of it was the smile.
+    fn is_seen(&mut self, widths: usize, before: Option<usize>, smile: bool) {
+        let before = before.or_else(|| self.before_it());
+        if !smile {
             self.sure = Some(widths.min(self.widths.len()));
+        } else {
+            if let (Some(sure), Some(before)) = (&mut self.sure, before) {
+                *sure = before.min(self.widths.len()).max(*sure);
+            }
+            self.widths.truncate(self.sure.unwrap_or(0));
         }
     }
 
@@ -211,8 +228,8 @@ struct Running {
     grey: Option<Grey>,
     /// Somebody had turned to it, and nothing had said yet whether at the lamp.
     turned: bool,
-    /// Whose mouth was measured then, and how many widths it had.
-    mouth: Option<(String, usize)>,
+    /// Whose mouth was measured then, how many widths it had, and how many before it became wider ([`Mouth::before_it`]).
+    mouth: Option<(String, usize, Option<usize>)>,
 }
 
 /// Looks at whoever is near, one picture at a time.
@@ -390,7 +407,8 @@ impl Faces {
             asked: Instant::now(),
             grey,
             turned: self.turned_us.is_some_and(|since| frame.at_us >= since),
-            mouth: (self.mouth.as_ref()).map(|mouth| (mouth.track.clone(), mouth.widths.len())),
+            mouth: (self.mouth.as_ref())
+                .map(|mouth| (mouth.track.clone(), mouth.widths.len(), mouth.before_it())),
         });
         self.cost.asked += 1;
         self.cost.turned += u32::from(turned);
@@ -440,10 +458,10 @@ impl Faces {
         self.answered = running.grey;
         let new = self.notices(line, running.turned, running.at_us);
         // Of a face that came since nobody was asked.
-        if let Some((mouth, (track, widths))) = self.mouth.as_mut().zip(running.mouth)
+        if let Some((mouth, (track, widths, before))) = self.mouth.as_mut().zip(running.mouth)
             && mouth.track == track
         {
-            mouth.is_seen(widths, !self.noticed.is_empty());
+            mouth.is_seen(widths, before, !self.noticed.is_empty());
         }
         let new = new?;
         self.cost.new += 1;
@@ -934,6 +952,45 @@ mod tests {
             }
             assert!(asked.len() < clock.len(), "{smiles:?}: {asked:?}");
         }
+    }
+
+    /// Ten minutes of calm stay their usual behind a smile, also behind one that is over as its answer comes, and one that goes on after the mouth is as usual.
+    #[tokio::test]
+    async fn a_smile_takes_back_no_calm() {
+        let (_model, mut faces) = faces(&["no", "no", "smiles", "smiles", "no", "smiles", "no"]);
+        let mut now = 0;
+        let mut asked = Vec::new();
+        for (width, looks, calm) in [
+            (0.8, 2400, 2300),
+            (1.0, 40, 2300),
+            (0.8, 2400, 4600),
+            (1.0, 3, 4600),
+            (0.8, 100, 4600),
+        ] {
+            for nth in 0..looks {
+                now += S / 4;
+                faces.in_view(&view(true, None), false, now);
+                faces.mouth("f1", width, now);
+                if faces.running.is_none() && faces.show(&frame(now), now) {
+                    asked.push(now / S);
+                    // The three wide looks are over as their answer comes.
+                    if asked.len() != 6 {
+                        ended(&mut faces).await;
+                    }
+                } else if faces.running.is_some() && nth == 5 {
+                    ended(&mut faces).await;
+                }
+            }
+            let mouth = faces.mouth.as_ref().unwrap();
+            assert!(
+                mouth.widths.len() > calm,
+                "{width}, {looks}: {}",
+                mouth.widths.len()
+            );
+        }
+        assert_eq!(asked[..2], [0, 10]);
+        assert_eq!(asked[2], 600, "{asked:?}");
+        assert_eq!(asked.len(), 7, "{asked:?}");
     }
 
     /// Whatever had begun it: a line that is cut, a server that is busy.
