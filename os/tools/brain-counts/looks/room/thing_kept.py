@@ -2,6 +2,7 @@
 """Once the head has turned a little, is the thing still where it was? By the joints and by what lies about it, and nobody asked. (L on #13392, 1 January: "where a thing is", 91 questions an hour.) No model, no lamp.
 
     python3 -B thing_kept.py            forty-five free recordings, two stills of each 22 s apart; they are fetched and held against their sums
+    python3 -B thing_kept.py --many     all of them, with one, two, four and eight older pictures from other turns of the head: how many of the newest does any of them settle?
     python3 -B thing_kept.py --test
 
 Today the place of an answer holds only as long as the lamp stands as it stood (`find::LookedFor`): with each turn of the head the question goes out again. Here `another::Grey::still_at` begins at the
@@ -156,6 +157,35 @@ def count(rooms, kept=kept):
     return got
 
 
+def several(rooms):
+    """With more than one older picture: whether the first that says anything says it right, and whether any takes a gone one for still there. No bars, it says how many to keep."""
+    chance, got = random.Random(5), {}
+    for room in rooms:
+        for name, (older, newer, bare) in room.items():
+            for _ in range(5):
+                then = turns(chance)
+                now, there = seen(newer, then)
+                right, gone = there(PLACES[name]), seen(bare, then)[0]
+                if not all(.03 < part < .97 for part in right):
+                    continue
+                found, is_taken = None, False
+                for many in range(1, 9):
+                    was, here = seen(older, turns(chance))
+                    at = here(PLACES[name])
+                    if all(.03 < part < .97 for part in at):
+                        turned = [b - a + chance.gauss(0, JOINTS) / most for a, b, most in zip(at, right, (WIDE, HIGH))]
+                        found = found or kept(was, now, at, turned)
+                        is_taken |= kept(was, gone, at, turned) is not None
+                    of = got.setdefault(many, [0, 0, 0, 0])
+                    wrong = bool(found) and max(abs(a - b) for a, b in zip(found, right)) > OFF
+                    for place, so in enumerate((True, bool(found), wrong, is_taken)):
+                        of[place] += so
+    print("| older pictures | of | settled | in a wrong place | gone, taken for still there |\n|---:|---:|---:|---:|---:|")
+    for many in (1, 2, 4, 8):
+        print(f"| {many} | " + " | ".join(map(str, got[many])) + " |")
+    return got
+
+
 def verdict(got):
     print("| case | of | its place | a wrong one, or taken for still there | asked |\n|---|---:|---:|---:|---:|")
     share = {}
@@ -186,6 +216,9 @@ def test():
     assert kept(was, seen(room, (35, 18, 1, 0))[0], here(at), turned) is None, "the cup is gone"
     rooms = [{"cup": (cup, cup, room), "box": (cup, cup, room)}] * 2
     assert "a wrong place" in verdict(count(rooms, lambda *of: (0, 0))) and verdict(count(rooms, lambda *of: None)) == ["fewer than half without a question"]
+    # Here the cup stands elsewhere than the count's things do, so none is ever gone.
+    (of, one, *_), (_, four, wrong, _) = (several(rooms)[many] for many in (1, 4))
+    assert of / 2 < one <= four and wrong == 0
     print("\ntest: green")
 
 
@@ -195,7 +228,9 @@ def main():
     import json
     every = json.loads((HERE.parents[1] / "thing-or-somebody/all.json").read_text(encoding="utf-8"))["stills"]
     with tempfile.TemporaryDirectory() as made, concurrent.futures.ProcessPoolExecutor(4) as many:
-        verdict(count(list(many.map(stills, [(n, one, pathlib.Path(made)) for n, one in enumerate(every) if n % 2]))))
+        every_one = "--many" in sys.argv
+        rooms = list(many.map(stills, [(n, one, pathlib.Path(made)) for n, one in enumerate(every) if n % 2 or every_one]))
+        several(rooms) if every_one else verdict(count(rooms))
 
 
 if __name__ == "__main__":
