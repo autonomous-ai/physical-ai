@@ -7,21 +7,20 @@ The lamp's words, what it does because a person asked, and whether each line was
 - **Every line the lamp says in its own words:** the answer to a person, as a talk in pieces on `speak/say`, begun as `call/verdict` settles the line, and a talk the stream asks for (`mind/moment`). It speaks as the same character as the stream: both read one file, `character.md`.
 - **Which act a person's line asks for.** The model may call a short list of functions: a move, a skill, the volume, the light, a timer, a task, a search, think back, remember, correct, forget. The code decides what is on that list.
 - **The moves and lights inside its words.** The model marks them; `pai-mind` takes the marks out and sends them on `act/request`.
-- **An answer that was cut:** its words are kept after a "wait", so the next line can go on with them. A yes to a task counts only on a later line.
+- **An answer that was cut:** its words are kept after a "wait", so the next line can go on with them. A yes to what waits for one counts only on a later line.
 - **What it decided for each line,** on `mind/decision`: codes and times, never words.
 
-**The judge.** One question for each line heard: was it for the lamp? The answer is `call/verdict`, and no other program judges it. Its journal lines begin `pai-call:`, the name it had as a program of its own, and it needs no model.
+**The judge.** One question for each line heard: was it for the lamp? The answer is `call/verdict`, and no other program judges it. Its journal lines begin `pai-call:`, the name it had as a program of its own. Without a model it knows only its name, a hand and a stop.
 
-- **Called or not, and why:** the name, a touch, the talk still open after the lamp spoke, or the stream saying the line was for it.
+- **Called or not, and why:** its name, a touch, a typed line, or the model's yes.
 - **What kind of line it is:** a stop, a pause, or something to answer. The sound can't tell "stop" from "wait", so it says which by the words. Until then `pai-gate` holds the motors and the voice is quiet, by `pai-stop`'s own word.
-- **Early, then settled.** A call is said at once, so others can act on it. Then each line gets one `settled` verdict after its words are read. The voice answers by that one.
-- **The time the talk stays open** after a call and after the lamp's own words.
+- **Early, then settled.** A call is said at once, so others can act on it. Then each line gets one `settled` verdict after its words are read. The answer is begun by that one.
 
 ## What it never does
 
 - `pai-hear` supplies words and `pai-speak` speaks the answer.
 - It does not hear the name or a stop itself: `pai-name` and `pai-stop` hear them in the sound. It does not stop anything either: `pai-gate` asks a stop on `act/request`, and `pai-speak` cuts the speech.
-- It does not think about a line with no name in it. That is `pai-thought`; the judge only takes its yes.
+- It does not ask `pai-thought` whose a line was: the judge asks a model itself about each line with no name in it.
 - It does not decide when the lamp speaks up by itself. That is `pai-thought`, and `pai-act` gives the turn.
 - It does not do the acts. It asks `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-sound`, `pai-tasks` and `pai-memory`, and tells the model how each went.
 
@@ -195,37 +194,10 @@ To watch it judge, with nothing said for 30 s before the second line, so the tal
 ```sh
 pai-bus --root BUS tap call/verdict                       # leave this running
 pai-sim hear "Hey Lamp, what time is it?" LAMP            # called, why `name`; then the same line `settled`
-pai-sim hear "The kettle is on" LAMP                      # not called, after 14 s: it waits for `pai-thought`, which isn't running here
+pai-sim hear "The kettle is on" LAMP                      # not called
 ```
 
 The scene for it is `seam-one-judge`: "stop the timer" is a request, "stop" is a stop, and "the bus stop is far" is neither.
-
-The model here is scripted: a line with "timer" in it gets a timer, any other gets "Sorry, could you say that again?". Your own script goes after `--`, as `--mind-script FILE`.
-
-The scene that exercises it best is `python3 os/tools/brain-v3-acceptance/run-scene.py first-joke`: someone tells a joke, and the answer has a laugh and a nod marked in its words. It needs no key.
-
-To watch it think, start it beside the world, since the stream takes no step without one:
-
-```sh
-os/tools/program-pages/alone.sh pai-mind pai-world
-```
-
-```sh
-pai-bus --root BUS tap thought/step     # each step's record
-pai-bus --root BUS tap expression/state # `mood`: what it feels, as it is shown
-```
-
-The model here is scripted, and by default it answers that nothing happens. To see actions, start with a script, then make someone leave and come back:
-
-```sh
-os/tools/program-pages/alone.sh pai-mind pai-world -- --thought-script "$PWD/os/crates/sim/scenes/thought-step.thought.json"
-pai-sim people 0 LAMP     # wait 90 s: pai-world must say "left" first
-pai-sim people 1 LAMP     # the arrival begins a step, with actions
-```
-
-Steps come a few a second and most have no action. To see only the others, add `| grep -v '"actions":\[\]'` to the tap.
-
-The scene that exercises it best is `python3 os/tools/brain-v3-acceptance/run-scene.py thought-step`: a person arrives, and the step's actions reach the head, the light and the voice. It needs no key.
 
 ## Start reading here
 
