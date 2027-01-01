@@ -1284,7 +1284,10 @@ impl Describer {
                 }
                 Ended::Same { of_ms, at_ms }
             }
-            (Ok(mut said), _) if said.seen.is_some() => {
+            // A first look may put all it sees behind `doing:`, as 5 of 40 with somebody there did: that is an answer too.
+            (Ok(mut said), beside)
+                if said.seen.is_some() || beside.is_none() && !said.doing.is_empty() =>
+            {
                 let at_us = frame.at_us;
                 // Before the older one is let go.
                 // Or by the looks themselves: what is different on a desk where somebody sits, if only by an arm, didn't move by itself.
@@ -1352,6 +1355,7 @@ impl Describer {
                 // Of a first look what they do is in no find: it goes along in what it saw there, and with that to the day.
                 let seen = said.seen.take().unwrap_or_default();
                 let text = match beside {
+                    None if !said.doing.is_empty() && seen.is_empty() => said.doing.clone(),
                     None if !said.doing.is_empty() => format!("{}; {seen}", said.doing),
                     _ => seen,
                 };
@@ -2105,14 +2109,16 @@ mod tests {
     /// Where it has no older picture of a place, what somebody does there is told first, and the things behind it; where nobody is, the things alone.
     #[tokio::test]
     async fn a_first_look_tells_what_they_do() {
-        for (doing, told) in [
+        let winds = "doing: winds wool round one hand";
+        let seen = "\nseen: A lamp at the left.";
+        for (answer, told) in [
             (
-                "winds wool round one hand",
+                format!("{winds}{seen}"),
                 "winds wool round one hand; A lamp at the left.",
             ),
-            ("no", "A lamp at the left."),
+            (format!("doing: no{seen}"), "A lamp at the left."),
+            (winds.to_owned(), "winds wool round one hand"),
         ] {
-            let answer = format!("doing: {doing}\nseen: A lamp at the left.");
             let (_model, mut describer) = describer(&[answer.leak()]);
             assert!(describer.show(&frame(0, 1), 0, 0));
             let Ended::Written { text, new, .. } = ended(&mut describer).await else {

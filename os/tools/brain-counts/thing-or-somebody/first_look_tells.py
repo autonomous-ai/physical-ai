@@ -22,13 +22,13 @@ WAYS = {"was": (in_fields.HERE / "describe_was.md", 300), "tells": (OS / "deploy
 
 
 def told(answer, way):
-    """(what the thinking is told, what they do), or None without a line `seen`."""
+    """(what the thinking is told, what they do), or None without a line `seen` and with nobody doing anything: all of it behind `doing:` is an answer, as `describe.rs` takes it (print 4753: 5 of 40)."""
     lines = in_fields.read(answer)
     seen, doing = lines.get("seen"), (lines.get("doing") or "").strip()
-    if not seen:
-        return None
     doing = "" if doing.strip(' ."*').lower() in ("no", "nobody", "none") else doing
-    return (f"{doing}; {seen}" if doing else seen)[:WAYS[way][1]], doing
+    if not seen and not doing:
+        return None
+    return "; ".join(filter(None, (doing, seen)))[:WAYS[way][1]], doing
 
 
 def verdict(got, every):
@@ -98,7 +98,7 @@ def run(every, asks):
 
 
 def test():
-    assert told("doing: they type\nseen: a cup", "tells") == ("they type; a cup", "they type") and told("doing: no\nseen: a cup", "tells") == ("a cup", "") and told("doing: they type", "tells") is None
+    assert told("doing: they type\nseen: a cup", "tells") == ("they type; a cup", "they type") and told("doing: no\nseen: a cup", "tells") == ("a cup", "") and told("doing: they type", "tells") == ("they type", "they type") and told("doing: no", "tells") is None
     assert len(told("seen: " + "x" * 400, "was")[0]) == 300 and len(told("seen: " + "x" * 500, "tells")[0]) == 480
     every = [("things", f"t{n}", f"t{n}", [["a mug", "mug|cup"], ["a plant", "plant"]]) for n in range(40)] + [("somebody", str(n), f"s{n}", None) for n in range(20)]
 
