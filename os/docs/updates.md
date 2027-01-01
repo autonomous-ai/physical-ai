@@ -128,6 +128,43 @@ they name no unit file, start nothing, and `install` skips them because it
 looks for the file. A build that changes nothing else on the lamp still
 switches to retire one.
 
+### The parts another build left (#13392)
+
+`install::RETIRED` can only name what an older build had. What a newer one
+added is found by comparing (`crate::left_behind`), so a lamp that goes to a
+newer build and back has the build's own parts each time and no others. On 31
+Dec a lamp went from 29751 to 30047 and back: 17 units of 30047 stayed, 13 of
+them running a program that was gone, and on the way up 29751's `pai-actions`
+held the timers' store for six minutes while `pai-sound` asked for it.
+
+- **What goes:** a regular file `pai-*.service`, `@.service`, `.socket` or
+  `.timer` in `/etc/systemd/system` that starts a program of `/opt/pai`
+  through its `current` link and that the build does not carry. A unit with a
+  fixed path, lamp-update's own, and one named otherwise are not the
+  product's to take off.
+- **Who decides:** in a round, the build's signed list; in `install`, the
+  units it writes. A build that doesn't list the whole product (no
+  `pai-setup.service`) says nothing about the others, and nothing goes.
+- **How:** as a unit of `install::RETIRED` in a round: stopped before any part
+  of the build starts, set aside, put back and started again with a build put
+  back. Sockets and timers are stopped first, or they would start one more; of
+  a template, its instances.
+- **What stays:** everything in `/var/lib`, and a drop-in somebody laid beside
+  the unit, which does nothing without it. Both are there when the part comes
+  back. Its exit note goes, and its program's folder once no unit starts it.
+- **What comes back:** a round adds the older build's parts as it adds any
+  (below), and the timers of `install::RETIRED` too, started at once.
+- **The way up** needs the newer updater, so a build asks for level 21 and an
+  older lamp-update switches itself first.
+
+To go back by hand, run the `install` of the lamp-update **on the lamp**, not
+the older build's: it takes off what the older build doesn't have, then places
+the older build's lamp-update and hands over to it. The older one cannot name
+what the newer added and leaves it running.
+
+A round never goes to a build with a lower number. The way back for lamps in
+homes is the older commit published again under a new number.
+
 A lamp moving from 21233 is retired by the migration (`catalog::RETIRED`). The
 first round from a build whose updater predates this runs that older updater,
 which retires nothing. The build's split voice units carry
@@ -1133,13 +1170,13 @@ that build could never be promoted. Now:
   release eligible for stable promotion.
 
 `min_updater` remains a signed level, not the build sequence:
-`manifest::UPDATER` is 20 (2 reads models, 3 settings, 4 image, 5 reset plans,
+`manifest::UPDATER` is 21 (2 reads models, 3 settings, 4 image, 5 reset plans,
 6 product service units, 7 a part's templates, sockets and timers, 8 a
 product unit the lamp lacks added, 9 the switch in the build's own order,
 which every product build asks for: `ORDER_UPDATER`, #4582, 10 the Skills
 Store's switch file among the settings: `STORE_ENV_UPDATER`, 11 the models
 switch file among the settings: `MODELS_ENV_UPDATER`, 12 lamp-update's own
-switch file among the settings: `UPDATE_ENV_UPDATER`, #6607, 13 the factory's acceleration drop-in admitted and moved aside, which every product build asks for since: `ACCELERATION_UPDATER`, #7946; 14 adds the developer Bridge unit and lifecycle: `DEVELOPER_KIT_UPDATER`, #9438; 15 the HAT v2 kit's privacy drop-in admitted and kept, which every product build asks for since: `HATV2_DEV_PRIVACY_UPDATER`, #9865. Level 16 distinguishes missing parts from skill errors; 17 authenticated rollout of the renamed product; 18 #12550's fixes, the old layout's first update read at once and the voice started again, which every renamed build asks for so a lamp already on 17 climbs to them first, R12e on #12192; 19 `update/status` says what stopped a round, `detail`, #12845; 20 the hardware parts' image files, which every renamed build asks for since, so a lamp on 19 or older climbs before it reads one: `manifest::PARTS_UPDATER`, `rollout::LEVEL`, #12862). With its product deploy tree, this workflow now
+switch file among the settings: `UPDATE_ENV_UPDATER`, #6607, 13 the factory's acceleration drop-in admitted and moved aside, which every product build asks for since: `ACCELERATION_UPDATER`, #7946; 14 adds the developer Bridge unit and lifecycle: `DEVELOPER_KIT_UPDATER`, #9438; 15 the HAT v2 kit's privacy drop-in admitted and kept, which every product build asks for since: `HATV2_DEV_PRIVACY_UPDATER`, #9865. Level 16 distinguishes missing parts from skill errors; 17 authenticated rollout of the renamed product; 18 #12550's fixes, the old layout's first update read at once and the voice started again, which every renamed build asks for so a lamp already on 17 climbs to them first, R12e on #12192; 19 `update/status` says what stopped a round, `detail`, #12845; 20 the hardware parts' image files, which every renamed build asks for since, so a lamp on 19 or older climbs before it reads one: `manifest::PARTS_UPDATER`, #12862; 21 a round takes off the parts its build doesn't carry, which every renamed build asks for since, so a lamp on 20 or older climbs before two programs share a store: `rollout::LEVEL`, #13392). With its product deploy tree, this workflow now
 carries ordinary service templates, allowlisted settings and the reset plan
 by default. Models and image inputs remain separate; publication does not
 enable their lamp switches. The manifest CLI can specify `--min-updater N`;
@@ -2162,7 +2199,7 @@ same name before and after the grant reads apart.
 | `other` | anything else |
 
 **Level 19** is the first updater that says `detail`.
-Every renamed build asks for it or newer (`rollout::LEVEL`, 20 since #12862), so a lamp on 17 or 18 takes this updater
+Every renamed build asks for it or newer (`rollout::LEVEL`, 21 since #13392), so a lamp on 17 or 18 takes this updater
 first, without a grant, even while its product switch is still refused, and
 then says why.
 
@@ -2327,6 +2364,7 @@ are by the step that says them, with `…` for what changes (`round.rs`'s
 | `… is put back where it was (#9865)`, `lamp-hatv2-reset.service is started again (#9865)` | a build put back, or a round cut short: the kit's pins and the stand-in's unit written back before the reload, then, once the units are back, the stand-in's start count reset and the stand-in started |
 | `/etc/systemd/system/lamp-hatv2-reset.service is put back where it was: the pins Controls reads, PATH, don't have it read BT_3 as written (#9865)`, `lamp-hatv2-reset.service is started again (#9865)` | the same switch, once the settings are written, when the pins Controls will read don't name BT_3 after all (a settings writer older than this lamp-update gives no `button_chip`): what it moved aside for HAT v2 is written back, systemd reloaded and the stand-in started, before Controls is restarted; the switch goes on |
 | `/etc/systemd/system/pai-voice.service is moved aside to …, stopped: the build no longer carries it, and install retires it (#13093)` | a switch to a product build whose units do not name a unit of `install::RETIRED` this lamp still has (a lamp installed as the product only): the unit is stopped, its file copied into the records' `aside/` folder and taken from its place; it was left out of the plan, so it is never switched |
+| `pai-act.service retired: stopped, and removed with its links, its exit note and /opt/pai/act (#13093)` | the same for a part another build left (#13392); `no folder` when another unit still starts that program |
 | `pai-voice.service is not stopped (WHY); it is left as it is, and retired by a later round` | the same switch, when systemd will not stop the unit: as in `install`, an old part never holds up the build; its file stays, and the next round tries again |
 | `/etc/systemd/system/pai-voice.service is put back where it was (#13093)`, `pai-voice.service is started again (#13093)` | a build put back, or a round cut short: the retired unit's file written back before the reload, then, once the old units are back, started again only if it ran when it was set aside |
 | `pai-voice.service retired: stopped, and removed with its links, its drop-ins and /opt/pai/voice (#13093)`, `pai-voice.service retired, but not all of it went: …` | the build kept: the retired unit's enabling links and any alias naming it, its drop-ins and its folders taken away, as `install` takes them |
@@ -3009,7 +3047,7 @@ A build can carry the models its parts read (`models.rs`, #1680): a
 an optional `archive` for a file inside a pinned `.tgz`).
 `lamp-update manifest --models deploy/product/models.json` writes it and
 raises `min_updater` to 2 (`manifest::MODELS_UPDATER`), so an updater from
-before the field climbs first. The current `UPDATER` is 20; a build with the product's units raises the floor to 16 (`manifest::SKILL_PARTS_UPDATER`, so older updaters take the new skill check first), past the HAT v2 privacy drop-in (15, `manifest::HATV2_DEV_PRIVACY_UPDATER`, #9865), the factory's acceleration drop-in (13, `manifest::ACCELERATION_UPDATER`, #7946), the switch in the build's own order (9), their service units (6), a part's templates, sockets and timers (7) and the units it adds (8): see "Every lamp switches in its build's order". A manifest
+before the field climbs first. The current `UPDATER` is 21; a build with the product's units raises the floor to 16 (`manifest::SKILL_PARTS_UPDATER`, so older updaters take the new skill check first), past the HAT v2 privacy drop-in (15, `manifest::HATV2_DEV_PRIVACY_UPDATER`, #9865), the factory's acceleration drop-in (13, `manifest::ACCELERATION_UPDATER`, #7946), the switch in the build's own order (9), their service units (6), a part's templates, sockets and timers (7) and the units it adds (8): see "Every lamp switches in its build's order". A manifest
 without models doesn't write the field and is byte for byte what it was.
 Product model and voice notice destinations in `deploy/product/models.json`
 are under `/opt/pai/`. Their download URLs, sizes, archive members and digests
@@ -3220,9 +3258,10 @@ or newer") until it is installed again. The test:
 
 ### A unit a build no longer carries
 
-No round removes a unit, except those of `install::RETIRED` ("Units the
-product no longer carries", above): a unit the lamp has that the build no
-longer carries is left as it is, enabled or not. The first such units are the eyes'
+Since updater level 21 a round takes it off ("The parts another build left",
+above). Before, no round removed a unit except those of `install::RETIRED`: a
+unit the lamp had that the build no longer carried was left as it was, enabled
+or not. The first such units were the eyes'
 camera socket and its template (#10152): their helper now answers the bus's
 `camera/reauthorize` from its own resident unit,
 `pai-eyes-camera-helper.service`, which a round adds as any new part ("A part
@@ -3242,9 +3281,8 @@ the template, whose command (`pai-eyes reauthorize-camera`) the new eyes
 binary no longer has, and which ends refused, answering nothing and never
 touching the camera. The new eyes never connect there, and nothing in the
 leftover names, starts or hands a socket to the new helper, whose name is its
-own for that reason. A build put back finds the old pair as it left it.
-Retiring such units is an updater step not yet built, except for those listed
-in `install::RETIRED`.
+own for that reason. A build put back finds the old pair as it left it. A
+round of an updater at level 21 takes the pair off.
 
 ### A part added over the air (#3689)
 
@@ -3483,7 +3521,7 @@ production key after any round on the channel, because every round writes the
 file again. A test-environment Store check needs a lamp off the channel. Settings alone need
 `min_updater` 3 (`manifest::SETTINGS_UPDATER`); `--settings on` also carries
 the reset plan described below and therefore raises the floor to 5
-(`manifest::RESET_PLAN_UPDATER`). The current `UPDATER` is 20; a build with the product's units raises the floor to 16 (`manifest::SKILL_PARTS_UPDATER`, so older updaters take the new skill check first), past the HAT v2 privacy drop-in (15, `manifest::HATV2_DEV_PRIVACY_UPDATER`, #9865), the factory's acceleration drop-in (13, `manifest::ACCELERATION_UPDATER`, #7946), the switch in the build's own order (9), their service units (6), a part's templates, sockets and timers (7) and the units it adds (8): see "Every lamp switches in its build's order".
+(`manifest::RESET_PLAN_UPDATER`). The current `UPDATER` is 21; a build with the product's units raises the floor to 16 (`manifest::SKILL_PARTS_UPDATER`, so older updaters take the new skill check first), past the HAT v2 privacy drop-in (15, `manifest::HATV2_DEV_PRIVACY_UPDATER`, #9865), the factory's acceleration drop-in (13, `manifest::ACCELERATION_UPDATER`, #7946), the switch in the build's own order (9), their service units (6), a part's templates, sockets and timers (7) and the units it adds (8): see "Every lamp switches in its build's order".
 A manifest without settings doesn't write the field. A path must be
 `/etc/pai/records.json`, `/etc/tmpfiles.d/pai.conf`,
 `/etc/pai/skills/store.env` (from updater 10), `/etc/lampOS/models.env`
@@ -3866,7 +3904,7 @@ by install as "this lamp's own" and never carried by a round.
 - **Carried.** `lamp-update manifest --settings on` also writes
   `reset_plan`, the fixture `crates/setup/fixtures/reset-plan-product.json`
   as one setting (`install::reset_plan_setting`), 0644, and raises
-  `min_updater` to 5 (`manifest::RESET_PLAN_UPDATER`). `UPDATER` is 20. It
+  `min_updater` to 5 (`manifest::RESET_PLAN_UPDATER`). `UPDATER` is 21. It
   is a field of its own, not in `settings`, for the image's reason: a
   lamp-update-back from before it refuses a setting path it doesn't know,
   and passes over a field it doesn't know. Its path must be the plan's,
@@ -5255,10 +5293,10 @@ The [developer kit product lifecycle](developer-kit-product.md) describes the sh
 
 ### Developer kit updater floor (#9438)
 
-The current updater level is 20. A build carrying `pai-bridge.service` requires
+The current updater level is 21. A build carrying `pai-bridge.service` requires
 `manifest::DEVELOPER_KIT_UPDATER` (14), so a level-13 updater climbs before
 installing the kit unit and reconciling developer mode. The skill parts check requires
-level 16 (`manifest::SKILL_PARTS_UPDATER`). The renamed product requires level 20 (`rollout::LEVEL`). Connect SDK defaults to
+level 16 (`manifest::SKILL_PARTS_UPDATER`). The renamed product requires level 21 (`rollout::LEVEL`). Connect SDK defaults to
 On after a fresh setup. The migration from 21233 or 21434 treats a missing
 legacy developer flag as Off, because both releases deleted the file when
 the owner disabled access. This also covers a lamp that never enabled it.
@@ -5677,8 +5715,8 @@ new OS's first round installs what the agent asks for.
 
 ## Signed product waves
 
-A renamed product requires level 20 (`rollout::LEVEL`), a carried `lamp-update` and signed
-`rollout_bps=1000`. **18 since R12e** (#12192, c7987985849): 23970's updater is level 17, and so was the one #12550 fixed, so a lamp already on 23970's 17 never took the fix before a product switch. A build asking 18 makes such a lamp climb to the build's own updater first, as any older lamp does; the climb asks no grant. A staged release still needs only 17 to be read (`rollout::ROLLOUT_LEVEL`, `check_policy`), so an updater at 20 reads one that asks 17. **19** adds `detail` to `update/status` ([above](#why-a-round-was-refused)). **20 since #12862:** a build may carry a hardware part's image files (`manifest::PARTS_UPDATER`), whose paths a 19 or older refuses, so a lamp on 19 climbs to the build's own updater first the same way. Old readers can take the updater alone. A dry check can
+A renamed product requires level 21 (`rollout::LEVEL`), a carried `lamp-update` and signed
+`rollout_bps=1000`. **18 since R12e** (#12192, c7987985849): 23970's updater is level 17, and so was the one #12550 fixed, so a lamp already on 23970's 17 never took the fix before a product switch. A build asking 18 makes such a lamp climb to the build's own updater first, as any older lamp does; the climb asks no grant. A staged release still needs only 17 to be read (`rollout::ROLLOUT_LEVEL`, `check_policy`), so an updater at 21 reads one that asks 17. **19** adds `detail` to `update/status` ([above](#why-a-round-was-refused)). **20 since #12862:** a build may carry a hardware part's image files (`manifest::PARTS_UPDATER`), whose paths a 19 or older refuses, so a lamp on 19 climbs to the build's own updater first the same way. **21 since #13392:** a round takes off the parts its build doesn't carry ([above](#the-parts-another-build-left-13392)), before it starts its own; a lamp on 20 climbs first. Old readers can take the updater alone. A dry check can
 confirm that updater before the product wave opens. Product admission requires
 a separate signed `lampos-rollout.json` for the exact release. The grant binds
 both mirror hashes and one revision. Both feeds use the same assignment.
@@ -5791,14 +5829,14 @@ A pause is a later grant with share 0, and every lamp takes a later revision
 over the one it holds. Before signing it checks:
 
 - GitHub stable's envelope is byte for byte the pinned build's own
-  (`lampos-lamp-voice-<seq>`), and carries level 19 or 20, `lamp-update` and 1,000 bps.
+  (`lampos-lamp-voice-<seq>`), and carries level 19, 20 or 21, `lamp-update` and 1,000 bps.
   A build that carries a hardware part's files asks 20, since `lamp-update` refuses
   one below (`manifest::PARTS_UPDATER`), so a level-19 build carries no parts. A
   build that asks level 18 is still signed for when the grant is a pause (share 0)
   or its build already has a live stable grant: it can be paused, cut, kept and
   resumed after a pause, but never take a first wave or a gate. The Gate and
   development-feed grants likewise renew a level-18 build's grant for the same
-  lamps only, and the bench takes level 19 or 20 only;
+  lamps only, and the bench takes level 19 to 21 only;
 - the CDN's envelope verifies with the same key and is its mirror: the same
   manifest but for the files and model URLs, with its files under
   `lampos/stable/<seq>/files/`;
