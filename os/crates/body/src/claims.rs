@@ -532,7 +532,9 @@ fn reason(why: &str) -> &'static str {
         "interrupted"
     } else if why == moves::TURN_TAKEN {
         BodyMoveRequest::PLAYING
-    } else if why.contains("servo reads in a row were missed") {
+    } else if why.contains("servo reads in a row were missed")
+        || why.contains("goals in a row could not be sent")
+    {
         "blind"
     } else if why.contains(EXPIRED) {
         EXPIRED

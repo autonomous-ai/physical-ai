@@ -313,6 +313,8 @@ const WIRE_STEPS: u8 = 25;
 /// 4.78 s on lamp-52e6 (#8266).
 const GESTURE_BLIND_STEPS: u8 = 5;
 const GESTURE_BLIND_FATE: &str = "ended: 5 servo reads in a row were missed";
+/// The same, where it was the goals that could not be sent.
+const GESTURE_UNSENT_FATE: &str = "ended: 5 goals in a row could not be sent";
 
 /// The joints this body commands, in the order of every array of three here.
 /// The glance a look away begins with, in counts of the base's turn: a
@@ -2274,6 +2276,10 @@ pub struct Glimpse {
     /// for a strain (the exit report's `retreats`), for the journal while it
     /// runs.
     pub bad_reads: [u16; 5],
+    /// Steps so far on which the servos' answer did not come whole, which `bad_reads` does not count, and steps on
+    /// which the goals could not be sent.
+    pub unanswered: u64,
+    pub unsent: u64,
     pub retreats: u16,
     /// Of `retreats`, those for heat (#7281), for the fold line.
     pub hot_retreats: u16,
@@ -9056,6 +9062,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut pinned = [false; 3];
     let mut misses = 0u8;
     let mut unsent = 0u8;
+    let mut unsent_so_far = 0u64;
     // Reads still to miss on purpose, asked by a test input
     // (`Asked::missed_by_test`, `pai-body --miss-from`).
     let mut test_misses = 0u8;
@@ -11734,6 +11741,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 }
                 // Not one that came to its end as the miss lasted: that one is over.
                 (Some(_), _) | (None, Some(_)) if settled && blind_steps >= GESTURE_BLIND_STEPS => {
+                    let fate = if unsent > misses {
+                        GESTURE_UNSENT_FATE
+                    } else {
+                        GESTURE_BLIND_FATE
+                    };
                     playing = None;
                     yielding = true;
                     easing_out = Some((0, gesture_now, gesture_moved, GESTURE_STEP, EASE_OUT));
@@ -11742,7 +11754,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     // body's own (an idle shift, a call's glance) has none.
                     if from_outside(clip) {
                         gesture_fates.push_told(
-                            (clip.name, GESTURE_BLIND_FATE),
+                            (clip.name, fate),
                             Told {
                                 source: playing_by.1,
                                 by: None,
@@ -11750,7 +11762,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         );
                     } else {
                         eprintln!(
-                            "pai-body: step {} gesture {} {GESTURE_BLIND_FATE}",
+                            "pai-body: step {} gesture {} {fate}",
                             report.steps, clip.name
                         );
                     }
@@ -13369,6 +13381,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     }
                     report.missed_reads += 1;
                     unsent += 1;
+                    unsent_so_far += 1;
                     if unsent >= WIRE_STEPS {
                         break Stop::Bus { detail };
                     }
@@ -13533,6 +13546,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 }
                 report.missed_reads += 1;
                 unsent += 1;
+                unsent_so_far += 1;
                 if unsent >= WIRE_STEPS {
                     break Stop::Bus { detail };
                 }
@@ -13726,6 +13740,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             looks_dropped,
             toward_refused,
             bad_reads: bus.bad_reads,
+            unanswered: report.missed_reads - unsent_so_far,
+            unsent: unsent_so_far,
             retreats: retreats.into(),
             hot_retreats,
             resting_s: match tired_until {

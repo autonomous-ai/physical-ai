@@ -153,6 +153,8 @@ struct Lamp {
     /// Sync goal writes sent in this time (from, until) are lost on the
     /// wire whole: no servo takes them (#6836's P2, a confirming hold lost).
     lost_syncs: Option<(Duration, Duration)>,
+    /// The port takes no goals in this time (from, until), and reads go on.
+    goals_refused: Option<(Duration, Duration)>,
     /// One servo neither takes nor answers this many register writes, as
     /// one just given power does.
     deaf: Option<(usize, u8)>,
@@ -279,6 +281,7 @@ fn folded(cancel_at: Duration) -> (Lamp, Clock) {
             climb: None,
             creep: None,
             silent_from: None,
+            goals_refused: None,
             silent_until: None,
             event: None,
             strains: Vec::new(),
@@ -801,6 +804,12 @@ impl PortIo for Lamp {
     }
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
         self.pass(Duration::from_micros(40));
+        let now = self.time.get();
+        if bytes.get(4) == Some(&0x83)
+            && (self.goals_refused).is_some_and(|(from, until)| (from..until).contains(&now))
+        {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
         self.accepted.extend(bytes);
         self.receive();
         Ok(bytes.len())
@@ -15432,6 +15441,24 @@ fn one_or_three_reads_missed_on_purpose_leave_a_gesture_playing_to_its_end() {
         );
         assert_eq!(fates, [("nod", "taken: it was folded and stood up for it")]);
     }
+}
+
+/// A move that ends as its goals could not be sent doesn't say that the servos were silent.
+#[test]
+fn goals_that_cannot_be_sent_end_a_playing_gesture_and_say_which_it_was() {
+    let (_, began, ended) = nod_with_silence(None);
+    let middle = began + (ended - began) / 2;
+    let (report, fates, _) = skill_run(
+        14,
+        standing(100, 5),
+        gesture_limits(),
+        |lamp| lamp.goals_refused = Some((middle, middle + Duration::from_millis(300))),
+        || Some((Mood::Resting, 0)),
+        once(Duration::from_secs(1), false),
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert_eq!(report.gestures_dropped, 1, "{report:?} {fates:?}");
+    assert_eq!(fates.last(), Some(&("nod", GESTURE_UNSENT_FATE)));
 }
 
 /// #8266: five reads missed on purpose in a row end the gesture playing,
