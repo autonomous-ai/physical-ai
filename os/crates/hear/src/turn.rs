@@ -225,6 +225,30 @@ impl Turn {
         (longest, all)
     }
 
+    /// Whether somebody spoke in the open line on more than one side of the lamp's own voice, which sounded in `lamp` as for [`Self::spoken`]:
+    /// who spoke on the one may be another than on the other.
+    pub fn on_two_sides(&self, lamp: &[(u64, u64)]) -> bool {
+        let Some(open) = &self.open else {
+            return false;
+        };
+        let spoke = (open.speaks.iter())
+            .zip((open.from_us..).step_by(BLOCK_US as usize))
+            .filter(|(speaks, _)| **speaks)
+            .map(|(_, at_us)| at_us)
+            .filter(|at_us| {
+                !(lamp.iter())
+                    .any(|(since_us, end_us)| *since_us < at_us + BLOCK_US && at_us < end_us)
+            });
+        // How many of its sounds lie before each: the same for all of one side.
+        let mut sides = spoke.map(|at_us| {
+            (lamp.iter())
+                .filter(|(since_us, _)| *since_us <= at_us)
+                .count()
+        });
+        let first = sides.next();
+        sides.any(|side| Some(side) != first)
+    }
+
     /// Whether anybody spoke in the open line before `at_us`.
     pub fn spoke_before(&self, at_us: u64) -> bool {
         self.open.as_ref().is_some_and(|open| {
@@ -786,6 +810,13 @@ mod tests {
             (longest.len() / BLOCK, all / BLOCK)
         };
         assert_eq!(spoken(&[(us(20), us(50)), (us(90), us(200))]), (40, 60));
+        assert!(
+            heard
+                .turn
+                .on_two_sides(&[(us(20), us(50)), (us(90), us(200))])
+        );
+        assert!(!heard.turn.on_two_sides(&[(0, us(50)), (us(90), us(200))]));
+        assert!(!heard.turn.on_two_sides(&[]));
         // It began before them, and in the middle of a block.
         assert_eq!(spoken(&[(0, us(10) + 1)]), (89, 89));
         assert_eq!(spoken(&[(0, us(100))]), (0, 0));

@@ -279,6 +279,8 @@ struct Ear {
     more_said: VecDeque<String>,
     /// The line that somebody is owed an answer to, or is answered now (`voice/now`).
     owed: Option<String>,
+    /// The line it answers, or answered last in this talk: whether whoever speaks next is the same one is asked against that.
+    answered: Option<String>,
     /// The open line goes on beside whoever is owed one, by its voice alone ([`Self::another_goes_on`]).
     another: bool,
     /// The calls in the open line whose words haven't been cut out, oldest first.
@@ -615,6 +617,9 @@ impl Ear {
             return;
         }
         self.in_talk = open;
+        if !open {
+            self.answered = None;
+        }
         if !self.rooms_reader_can() {
             // The same one hears the lines in a talk and beside it.
             return;
@@ -756,6 +761,9 @@ impl Ear {
 
     /// They pause since `since_us`.
     fn paused(&mut self, since_us: u64) {
+        if self.turn.on_two_sides(&self.lamp) {
+            self.lines.on_two_sides();
+        }
         self.pauses(true, since_us);
         self.asks_the_ears(since_us);
         self.asks_whose(WhoseVoice::LIKE_SAMPLES, since_us);
@@ -892,6 +900,9 @@ impl Ear {
                 of: Of::Line,
                 since_us: if self.whose_asked { 0 } else { since_us },
                 sound,
+                // With others in it a likeness is worth nothing (contract 0.618): so not of a line in which somebody called among them.
+                against: (self.answered.clone())
+                    .filter(|answered| answered != line && !self.called),
             });
         }
     }
@@ -927,6 +938,7 @@ impl Ear {
                 of: Of::Line,
                 since_us,
                 sound: self.turn.sound().to_vec(),
+                against: None,
             });
         }
     }
@@ -1164,6 +1176,7 @@ impl Ear {
                     }
                     let voice = whose.voice;
                     if of == Of::Line {
+                        self.lines.as_answered(&line, whose.same);
                         // Like nobody's, it is told as before. By a short word it may have been taken for somebody: that was a guess.
                         // What was guessed of less of it is over.
                         self.guessed.take_if(|known| known.of == line);
@@ -1386,6 +1399,7 @@ impl Ear {
     /// The senses shut: no sound is kept, and none goes out any more.
     fn shut(&mut self) {
         self.said_by.clear();
+        self.answered = None;
         (self.told_pause, self.guessed) = (None, None);
         self.more_said.clear();
         self.woke = Woke::No;
@@ -1689,6 +1703,7 @@ pub fn serve(
         said_by: VecDeque::new(),
         more_said: VecDeque::new(),
         owed: None,
+        answered: None,
         another: false,
         calls: Vec::new(),
         no_word_us: None,
@@ -1771,6 +1786,9 @@ pub fn serve(
                 && now.check().is_ok()
             {
                 ear.owed = now.answers.filter(|_| !message.expired);
+                if ear.owed.is_some() {
+                    ear.answered.clone_from(&ear.owed);
+                }
                 owed_until = Some(Instant::now() + VoiceNow::GOOD_FOR);
             }
         }
