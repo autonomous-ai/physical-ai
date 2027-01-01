@@ -64,6 +64,8 @@ SCENES += ("first-minute", "first-minute-there")
 SCENES += ("come-and-go", "seam-mind-anew", "come-back", "come-back-told", "once-back", "once-music", "once-away", "once-thing", "made-returns", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "skill-yes")
 SCENES += ("memory-put-right", "words-of-harm", "forget-everything", "unplug-asks")
 SCENES += ("asked-from-then-on",)
+SCENES += ("glances",)
+SCENES += ("forget-everything-anew", "forget-everything-meanwhile", "asked-from-then-on-anew")
 SCENES += ("known-next-morning",)
 SCENES += ("thought-hello-waits",)
 SCENES += ("thought-acts-first", "thought-theirs-first")
@@ -76,7 +78,7 @@ SCENES += ("thought-no-room", "thought-wish-stands", "thought-wish-told")
 SCENES += ("door-hand", "door-pat", "door-still", "door-said", "door-kept", "door-phone", "door-hour", "door-anew", "door-cut", "door-nod")
 SCENES += ("due-no-model", "rings-on-the-phone", "news-on-the-phone", "held-at-the-last", "made-unnamed")
 SCENES += ("skill-light-scenes", "skill-point-light", "skill-light-out")
-SCENES += ("made-one-gone", "made-world-gap")
+SCENES += ("made-one-gone", "made-world-anew", "made-world-gap")
 SCENES += ("two-one-goes", "two-both-lost", "two-talk-one-calls", "two-first-goes", "two-second-calls")
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
 # not played: run-scene has no row for them until the word lands.
@@ -7333,6 +7335,110 @@ def scene_made_world_gap(messages, report, args, requests):
     report.check(any(case["answer"] in m.payload["text"].lower() for m in lines_of_its_own(messages) if m.at_us > asks.at_us), "answered", "the question is answered")
 
 
+# What somebody does in `glances` to be noticed: when, by the scene, how it is called, and how soon a friend would have shown it.
+GLANCES = ((60, "looks at it and waits"), (118, "smiles at it"), (138, "looks over once the other has left"), (1970, "looks over after half an hour of silence, and had looked before it"), (5720, "comes back after an hour"))
+A_FRIEND_US = 5_000_000
+
+
+def scene_glances(messages, report, args, requests):
+    """Whoever looks at it, smiles at it, or comes back is answered by a thought of its own within five seconds; those who go on looking over begin no second one and are told; and what
+    was said around it meanwhile stands in front of the thoughts that answer."""
+    lines, thinks = heard_lines(messages), sorted(thoughts_asked(args), key=request_us)
+    if not need(report, lines, "the-talk", "a line of theirs") or not report.check(bool(thinks), "thinks", f"{len(thinks)} whole thoughts were asked"):
+        return
+    zero = next(m.at_us for m in lines if "old mill" in m.payload["text"].lower()) - 34_000_000
+    # The script hands its answers out in their order, so which look was the smile is to be seen and not taken for granted.
+    faces = sorted((request_us(r) - zero) / 1e6 for r in args.thought_requests or [] if next(texts(r), "").startswith("you are a small robot lamp") and "\nthem:" in next(texts(r), ""))
+    print("INFO asked about a face at:", " ".join(f"{t:.1f}" for t in faces))
+    report.check(len(faces) > 5 and 118 <= faces[5] <= 122, "the-smile-is-the-smile", f"the sixth question about a face came at {faces[5]:.1f} s" if len(faces) > 5 else f"{len(faces)} questions")
+    at = [(request_us(r) - zero) / 1e6 for r in thinks]
+    print("INFO thoughts at:", " ".join(f"{t:.1f}" for t in at))
+    for when, who in GLANCES:
+        behind = [t for t in at if when <= t <= when + 60]
+        one_case(report, f"{who}", [] if behind and behind[0] - when <= A_FRIEND_US / 1e6 else ["no thought within a minute" if not behind else f"its thought began only after {behind[0] - when:.1f} s"],
+                 f"its thought began after {behind[0] - when:.1f} s" if behind else "")
+    again = [t for t in at if 76 <= t < 100]
+    print(f"INFO the same glance twice more, at 76 and 92 s: {len(again)} thought(s) begun before they spoke again")
+    for words in ("old mill", "closed it on tuesday", "ferry to the lighthouse"):
+        said = next((m.at_us for m in lines if words in m.payload["text"].lower()), None)
+        told = [n for n, r in enumerate(thinks) for _, row in told_as_new(r) if words in row.lower()]
+        one_case(report, f"what they said: {words}", [] if said and len(set(told)) == 1 else [f"stands as new in {len(set(told))} thoughts"], "new in one thought")
+    for when, who in GLANCES[:2]:
+        answers = next((r for r, t in zip(thinks, at) if when <= t <= when + 60), None)
+        has = answers and "bridge" in request_text(answers).lower()
+        report.check(bool(has), "the-talk-is-before-it", f"the thought as somebody {who} {'has' if has else 'lacks'} what they talked about")
+
+
+NEWS_UNDER = ("events since the last moment", "heard since the last moment", "what has happened since", "a line you were told before")
+
+
+def told_as_new(request):
+    """What a thought's newest message tells as new: (when it was, the row), by the age that stands with it."""
+    rows, under = [], False
+    for text in texts(request, newest=True):
+        for line in text.split("\n"):
+            if not line.startswith("  "):
+                under = line.startswith(NEWS_UNDER)
+            elif under and (found := re.match(r"  - (\d+) (s|min) ago[:,] (.*)$", line)):
+                rows.append((request_us(request) - int(found[1]) * (60 if found[2] == "min" else 1) * 1_000_000, found[3]))
+    return rows
+
+
+def scene_made_world_anew(messages, report, args, requests):
+    """`pai-world` ends in the middle of it and is back two seconds later: each line and each knock stands as new in a thought, and in one alone; what was
+    forgotten in none; nobody's silence is taken for an empty room; and the talk still knows what it was told."""
+    case, thinks = the_cases(report, args)[0], sorted(thoughts_asked(args), key=request_us)
+    worlds, lines = on(messages, "world/state"), heard_lines(messages)
+    said = {one["words"]: next((m for m in lines if one["words"] in m.payload["text"].lower()), None) for one in case["lines"]}
+    if not (need(report, worlds, "world", "`world/state`") and report.check(all(said.values()), "case-said", f"{sum(map(bool, said.values()))} of {len(said)} lines were heard")
+            and report.check(bool(thinks), "thinks", f"{len(thinks)} whole thoughts were asked")):
+        return
+    begun = len(lives(messages, "world/state"))
+    times = case.get("times", 1 if case["gone_s"] else 0)
+    report.check(begun == times + 1, "begun-anew", f"the world had {begun} life/lives, {times + 1} wanted")
+    # What it had listed stands there at once: killed twice within seconds it began with nothing, and no other check saw it.
+    listed = [(m.boot, len(m.payload["happened"].get("entries") or [])) for m in worlds if m.payload.get("happened")]
+    empty = [had for (was, had), (boot, has) in zip(listed, listed[1:]) if was != boot and had and not has]
+    report.check(not empty, "list-taken-up", f"{len(empty)} of {begun - 1} new starts began with an empty list; it had {empty or 'none to lose'}")
+    if "meanwhile" in case["how"]:
+        # `pai-world` back half a second sooner one day, and the play would be green and show nothing (Sounds on #13331).
+        its = [m.at_us for topic in ("memory/forgot_one", "memory/forgot") for m in on(messages, topic)] if case["forgotten"] else [m.at_us for m in on(messages, act_ends.ENDS) if m.payload.get("who") in ("light", "voice")] if "an act" in case["how"] else [said[case["lines"][1]["words"]].at_us]
+        times = [m.at_us for m in worlds]
+        silent = [(a, b) for a, b in zip(times, times[1:]) if b - a > 1_200_000]
+        inside = [at for at in its if any(a < at < b for a, b in silent)]
+        report.check(bool(inside), "meanwhile", f"{len(inside)} of {len(its)} fell into its silence of {max((b - a for a, b in silent), default=0) / 1e6:.1f} s")
+    # The scene's own seconds: its first line stands on the recording at the time the scene gives it.
+    zero = said[case["lines"][0]["words"]].at_us - case["lines"][0]["at_s"] * 1_000_000
+    news = [(n, at, row) for n, r in enumerate(thinks) for at, row in told_as_new(r)]
+    print(f"INFO how: {case['how']}; {len(thinks)} thoughts, {len(news)} rows of news")
+    last = request_us(thinks[-1])
+    forget = next((m.at_us for m in lines if "forget about" in m.payload["text"].lower()), 0) if case["forgotten"] else 0
+    for one in case["lines"]:
+        if said[one["words"]].at_us < forget:
+            # With a forget the thinking lets go of all that came before it (`docs/thought.md`), told or not: whether `pai-world` was there or not.
+            print(f"INFO before the forget: {one['words']}: stands as new in {len({n for n, _, row in news if one['words'] in row})} thoughts")
+            continue
+        told = sorted({n for n, _, row in news if one["words"] in row})
+        one_case(report, f"line: {one['words']}", [] if len(told) == 1 else [f"stands as new in {len(told)} thoughts" + ("" if last > said[one["words"]].at_us else ", and none came behind it")], "new in one thought")
+    for knock in case["knocks"]:
+        told = sorted({n for n, at, row in news if row.startswith("sudden_sound") and abs(at - zero - knock * 1_000_000) < 3_000_000})
+        one_case(report, f"knock at {knock} s", [] if len(told) == 1 else [f"stands as new in {len(told)} thoughts"], "new in one thought")
+    came = max((m.at_us for m in events(messages, "arrived", "face_came")), default=0)
+    left = [row for _, at, row in news if row.startswith("left") and at > came]
+    alone = [r for r in thinks if request_us(r) > came and "you have the time to yourself: you are on your own" in " ".join(texts(r, newest=True))]
+    report.check(not left and not alone, "still-there", f"{len(left)} times told that everyone left, {len(alone)} thoughts told that it is on its own")
+    if case["forgotten"]:
+        asks = next((m for m in lines if "forget about" in m.payload["text"].lower()), None)
+        done = [m for m in on(messages, "memory/forgot") if asks and m.at_us > asks.at_us - 1_000_000]
+        behind = [r for r in [*(args.thought_requests or []), *(requests or [])] if asks and request_us(r) > asks.at_us + 5_000_000]
+        back = [r for r in behind if case["forgotten"] in request_text(r).lower()]
+        gone_from_the_world(messages, report, case["forgotten"], max((m.at_us for m in on(messages, "memory/forgot_one")), default=0))
+        report.check(bool(behind) and not back, "stays-forgotten", f"{len(back)} of {len(behind)} requests from five seconds behind the forget on still have it")
+    talk = [r for r in requests or [] if case["asks"] in " ".join(texts(r, newest=True)).lower()]
+    report.check(bool(talk) and "ana's birthday on friday" in request_text(talk[0]).lower(), "talk-knows", "the talk has what they said" if talk else "the talk was never asked")
+    report.check(any(case["answer"] in m.payload["text"].lower() for m in lines_of_its_own(messages)), "answered", "the question is answered")
+
+
 def scene_made_timers(messages, report, args, requests, on_the_second=False):
     """Each timer asked for is kept with its own length, and told once by its name: not early, and within ten seconds of its time or of the
     pause after it. One that was called off is gone, and is never told. `on_the_second`: within 0.3 s, and 0.5 s behind another one."""
@@ -9394,6 +9500,56 @@ def scene_forget_everything(messages, report, args, requests):
     if report.check(bool(kept), "record-there", f"{len(kept)} lines in the day's record"):
         bad = sum(word in text.lower() for text in kept)
         report.check(not bad, "record-lets-go", f"{bad} of {len(kept)} lines of the record still have it")
+
+
+def gone_from_the_world(messages, report, word, forgot_us):
+    """The world as the one truth keeps people's words in more than one place (`happened`, since 0.604 the steps): once something is forgotten none of
+    its topics has them, whether `pai-world` heard of that forget or has begun anew since. Told are the fields, never the words."""
+    def fields(value, at):
+        if isinstance(value, dict):
+            return {found for name, one in value.items() for found in fields(one, f"{at}.{name}")}
+        if isinstance(value, list):
+            return {found for one in value for found in fields(one, at + "[]")}
+        return {at} if isinstance(value, str) and word in value.lower() else set()
+    its = [m for m in messages if m.topic.startswith("world/") and isinstance(m.payload, dict)]
+    before = {found for m in its if m.at_us <= forgot_us for found in fields(m.payload, m.topic)}
+    behind = {found for m in its if m.at_us > forgot_us + 1_000_000 for found in fields(m.payload, m.topic)}
+    report.check(bool(before) and not behind, "gone-from-the-world", f"it stood in {len(before)} field(s) before, a second behind the forget in {len(behind)}: {sorted(behind)}")
+
+
+def world_begun(messages, report, times):
+    """Whether `pai-world` really ended and began anew so often: else the play shows nothing."""
+    lived = len(lives(messages, "world/state"))
+    report.check(lived == times + 1, "begun-anew", f"the world had {lived} lives, {times + 1} wanted")
+
+
+def everything_gone_from_the_world(messages, report):
+    at = max((m.at_us for m in on(messages, "memory/forgot") if m.payload.get("person")), default=0)
+    gone_from_the_world(messages, report, "picnic", at)
+
+
+def scene_forget_everything_anew(messages, report, args, requests):
+    """The same with the world killed right behind it."""
+    world_begun(messages, report, 1)
+    everything_gone_from_the_world(messages, report)
+    scene_forget_everything(messages, report, args, requests)
+
+
+def scene_forget_everything_meanwhile(messages, report, args, requests):
+    """The same with the world gone while everything goes: nobody tells it, and its own last list still has their words."""
+    world_begun(messages, report, 1)
+    gone, worlds = on(messages, "memory/forgot"), [m.at_us for m in on(messages, "world/state")]
+    at = max((m.at_us for m in gone if m.payload.get("person")), default=0)
+    around = [(a, b) for a, b in zip(worlds, worlds[1:]) if a < at < b and b - a > 2_000_000]
+    report.check(bool(around), "forgot-meanwhile", "it went while the world was silent" if around else "the world was there as it went: this play doesn't show the case")
+    everything_gone_from_the_world(messages, report)
+    scene_forget_everything(messages, report, args, requests)
+
+
+def scene_asked_from_then_on_anew(messages, report, args, requests):
+    """The same with the world killed twice: while the wish holds, and once it is taken back."""
+    world_begun(messages, report, 2)
+    scene_asked_from_then_on(messages, report, args, requests)
 
 
 def scene_unplug_asks(messages, report, args, requests):
