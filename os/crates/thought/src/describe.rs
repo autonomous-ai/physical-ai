@@ -747,8 +747,8 @@ impl Describer {
         }
     }
 
-    /// Who is in view now. A picture of somebody it knows who gave way to somebody else it knows is let go. A new number of a face
-    /// alone is nobody else. While nobody is there they stay: what came meanwhile is new when it looks there. Whoever comes then may be somebody
+    /// Who is in view now. A picture of somebody who gave way to somebody else is let go: nobody's goes out beside another's, and a new number of a face
+    /// is somebody else. While nobody is there they stay: what came meanwhile is new when it looks there. Whoever comes then may be somebody
     /// else, and by a body alone nobody can say, before or after: only one it knows again keeps their picture. That nobody was *here* counts,
     /// not that the picture was empty, as it is while the head is turned away.
     pub fn in_view(&mut self, view: &View) {
@@ -761,18 +761,13 @@ impl Describer {
         }
         self.places.retain(|place| {
             let another = place.left && back && !place.who.is_there_again(&who);
-            !another
-                && !place.who.gave_way_by_name_to(&who)
-                && !place.who.gave_way_plainly_to(&who, &view.world)
+            !another && !place.who.gave_way_to(&who)
         });
         // The still one is older than that, and goes by whoever was in it. Where nobody is, each goes: whether its people have left the place's own picture doesn't say, which
         // may have been taken as they went (Reviewer 5 on #13270, 30 December).
         for place in &mut self.places {
             let gone = place.left || view.nobody_here && !somebody;
-            (place.still).take_if(|still| {
-                gone || still.who.gave_way_by_name_to(&who)
-                    || still.who.gave_way_plainly_to(&who, &view.world)
-            });
+            (place.still).take_if(|still| gone || still.who.gave_way_to(&who));
         }
         (self.unwritten).retain(|(_, who, somebody)| !who.has_gone(*somebody, view));
         // Whoever is back is there as before, and may leave anew.
@@ -1953,10 +1948,16 @@ mod tests {
         assert_eq!(thing("gone, a cup", Some(said("no"))), "gone, a cup");
     }
 
-    /// Ana sits in the still picture. She is made out in none of those taken as she goes, the head turns away and the room is empty. Hers doesn't go out beside a guest's.
+    /// Ana sits in the still picture. She is made out in none of those taken as she goes, the head turns away and the room is empty. Hers doesn't go out beside a guest's, nor
+    /// beside anybody's once the room was empty; beside her own it does.
     #[tokio::test]
     async fn nor_does_a_still_one_outlive_an_empty_room() {
-        for (empty, asks) in [(true, 3), (false, 4)] {
+        for (empty, back, asks) in [
+            (true, None, 3),
+            (true, Some("ana"), 3),
+            (false, None, 3),
+            (false, Some("ana"), 4),
+        ] {
             let (model, mut describer) = describer(&[
                 "seen: Somebody at a desk.",
                 "changed: yes\nthing: no\nwho: left, somebody\nseen: A desk.",
@@ -1968,9 +1969,9 @@ mod tests {
                 world: json!({"people": [{"face": {"n": 1}, "person": "ana"}]}),
                 ..View::default()
             };
-            let guest = View {
+            let next = View {
                 people: 1,
-                world: json!({"people": [{"face": {"n": 2}, "person": null}]}),
+                world: json!({"people": [{"face": {"n": 2}, "person": back}]}),
                 ..View::default()
             };
             let none = |nobody_here| View {
@@ -1982,7 +1983,7 @@ mod tests {
                 describer.in_view(match at_s {
                     0..=19 => &ana,
                     20..=34 => &away,
-                    _ => &guest,
+                    _ => &next,
                 });
                 if (25..35).contains(&at_s) {
                     continue;
@@ -1999,7 +2000,11 @@ mod tests {
             let asked = model.asked.lock().unwrap();
             let hers = desk(0, 0, false, None).data_url();
             let hers = asked.iter().skip(2).filter(|asked| asked.contains(&hers));
-            assert_eq!((asked.len(), hers.count()), (asks, asks - 3), "{empty}");
+            assert_eq!(
+                (asked.len(), hers.count()),
+                (asks, asks - 3),
+                "{empty} {back:?}"
+            );
         }
     }
 
@@ -2781,7 +2786,7 @@ mod tests {
     /// in between, also where they have gone again. With one person at the desk all the while the mouse counts, and that somebody came doesn't until the eyes see another.
     #[tokio::test]
     async fn what_no_sense_bears_out_begins_no_thought() {
-        let one = |n: u8| json!({"face": {"n": n}, "person": null, "visit": {"id": format!("v-{n}")}, "turned": "away"});
+        let one = |n: u8| json!({"face": {"n": n}, "person": (n > 2).then_some("ana"), "visit": {"id": format!("v-{n}")}, "turned": "away"});
         let view = |people: &[u8], nobody_here| View {
             people: people.len() as u8,
             nobody_here,
@@ -2802,9 +2807,9 @@ mod tests {
                 (true, false),
                 "nobody come or go",
             ),
-            // The same one with a new number, as they look down and up.
+            // The same one by name with a new number, as they look down and up.
             (
-                [view(&[1], false), view(&[1], false), view(&[2], false)],
+                [view(&[3], false), view(&[3], false), view(&[4], false)],
                 (true, false),
                 "nobody come or go",
             ),
@@ -3085,7 +3090,7 @@ mod tests {
         assert!(shows(3, 2) && !shows(3, 3) && shows(3, 4));
     }
 
-    /// Who was in the older picture may leave, and join, and have another number; once somebody else is there in their place it is let go.
+    /// Who was in the older picture may leave, and join; once somebody else is there in their place it is let go.
     #[tokio::test]
     async fn nobodys_picture_goes_out_beside_anothers() {
         let who = |people: serde_json::Value| View {
@@ -3098,15 +3103,13 @@ mod tests {
             json!([{"face": {"n": 4}, "person": "ana"}]),
         );
         let (model, mut describer) = describer(&["seen: A cup.", "changed: no", "seen: A cup."]);
-        describer.in_view(&who(known));
+        describer.in_view(&who(one));
         assert!(describer.show(&frame(0, 1), 0, 1));
         ended(&mut describer).await;
         for still in [
-            one,
+            known,
             json!([]),
             json!([{"face": {"n": 4}}, {"face": {"n": 5}}]),
-            json!([{"face": {"n": 7}, "person": null}]),
-            json!([{"face": {"n": 8}, "person": "ana"}]),
         ] {
             describer.in_view(&who(still));
         }
@@ -3122,89 +3125,72 @@ mod tests {
         assert_eq!(older, [true, true, false]);
     }
 
-    /// A new number alone is nobody else, but where the eyes are sure that it's another face the picture goes, by whichever of the two they say it of (the laptop team on #13270).
+    /// A new number of a face is somebody else: the eyes may not know them again, and then nobody can say that it's the same one. Only a name says it.
     #[tokio::test]
-    async fn a_picture_goes_where_the_eyes_are_sure_that_it_is_somebody_else() {
-        let view = |people: &serde_json::Value, told: serde_json::Value| View {
-            people: people.as_array().unwrap().len() as u8,
-            world: json!({"people": people, "happened": {"entries": told}}),
-            ..View::default()
-        };
-        let one = json!([{"face": {"n": 4}}]);
-        let ana = json!([{"face": {"n": 4}, "person": "ana"}]);
-        let other = json!([{"face": {"n": 7}}]);
-        let both = json!([{"face": {"n": 4}}, {"face": {"n": 7}}]);
-        let sure = || json!([{"face": {"n": 7}, "unlike": [2, 4]}]);
-        for (what, was, now, told, kept) in [
+    async fn a_picture_goes_with_a_new_number_of_a_face() {
+        for (was, now, kept) in [
             (
-                "the eyes can't tell",
-                &one,
-                &other,
+                json!([{"face": {"n": 4}}]),
                 json!([{"face": {"n": 7}}]),
-                true,
-            ),
-            ("plainly another", &one, &other, sure(), false),
-            ("a guest where ana sat", &ana, &other, sure(), false),
-            (
-                "told of the one before",
-                &one,
-                &other,
-                json!([{"face": {"n": 4}, "unlike": [7]}]),
                 false,
             ),
             (
-                "told of somebody else",
-                &one,
-                &other,
-                json!([{"face": {"n": 7}, "unlike": [2]}]),
+                json!([{"face": {"n": 4}, "person": "ana"}]),
+                json!([{"face": {"n": 7}}]),
+                false,
+            ),
+            (
+                json!([{"face": {"n": 4}, "person": "ana"}]),
+                json!([{"face": {"n": 7}, "person": "ana"}]),
                 true,
             ),
-            ("another joins the one", &one, &both, sure(), true),
+            (
+                json!([{"face": {"n": 4}}]),
+                json!([{"face": {"n": 4}}, {"face": {"n": 7}}]),
+                true,
+            ),
         ] {
+            let view = |people: &serde_json::Value| View {
+                people: people.as_array().unwrap().len() as u8,
+                world: json!({ "people": people }),
+                ..View::default()
+            };
             let (_, mut describer) = describer(&["seen: A cup."]);
-            describer.in_view(&view(was, json!([])));
+            describer.in_view(&view(&was));
             assert!(describer.show(&frame(0, 1), 0, 1));
             ended(&mut describer).await;
-            assert_eq!(describer.places.len(), 1, "{what}");
-            describer.in_view(&view(now, told));
-            assert_eq!(!describer.places.is_empty(), kept, "{what}");
+            describer.in_view(&view(&now));
+            assert_eq!(!describer.places.is_empty(), kept, "{was} {now}");
         }
     }
 
-    /// The still picture that a find is asked of beside is older than the place's own: Ana was in it, then somebody without a name, and Ben sits there now. It goes as Ben comes,
-    /// so the find is told as it is. So it is as somebody comes whom the eyes are sure not to be her, name or not.
+    /// The still picture that a find is asked of beside is older than the place's own: Ana was in it alone, then somebody joined her, and they sit there without her now. The place's
+    /// own picture has them both and stays; hers goes, so the find is told as it is.
     #[tokio::test]
     async fn nor_does_the_still_one() {
-        for (third, sure, asks) in [
-            (Some("ben"), false, 3),
-            (None, true, 3),
-            (None, false, 4),
-            (Some("ana"), false, 4),
-        ] {
+        for (left, asks) in [(true, 3), (false, 4)] {
             let (model, mut describer) = describer(&[
                 "seen: A desk.",
                 "changed: yes\nthing: no\nwho: no\nseen: An arm.",
                 "changed: yes\nthing: new, a cup\nwho: no\nseen: A cup.",
                 "changed: no",
             ]);
-            let there = |n: u8, person: Option<&str>| {
-                let mut view = View {
-                    people: 1,
-                    ..View::default()
-                };
-                view.world = json!({"people": [{"face": {"n": n}, "person": person}]});
-                view
-            };
+            let (ana, guest) = (
+                json!({"face": {"n": 1}, "person": "ana"}),
+                json!({"face": {"n": 2}, "person": null}),
+            );
             for at_s in 0..36 {
-                describer.in_view(&match at_s {
-                    0..=16 => there(1, Some("ana")),
-                    17..=24 => there(2, None),
-                    _ => {
-                        let mut view = there(3, third);
-                        view.world["happened"] = json!({"entries": [{"face": {"n": 3}, "unlike": if sure { vec![1] } else { vec![] }}]});
-                        view
-                    }
+                let people = match at_s {
+                    0..=16 => vec![&ana],
+                    25.. if left => vec![&guest],
+                    _ => vec![&ana, &guest],
+                };
+                describer.in_view(&View {
+                    people: people.len() as u8,
+                    world: json!({ "people": people }),
+                    ..View::default()
                 });
+                assert!(at_s < 1 || !describer.places.is_empty());
                 let arm = (18..23).contains(&at_s).then(|| 5 + at_s as usize % 2 * 9);
                 let picture = desk(at_s * S, 0, at_s >= 23, arm);
                 if describer.show(&picture, at_s * S, at_s * 1_000) {
@@ -3215,11 +3201,7 @@ mod tests {
             let asked = model.asked.lock().unwrap();
             let ana = desk(0, 0, false, None).data_url();
             let hers = asked.iter().skip(2).filter(|asked| asked.contains(&ana));
-            assert_eq!(
-                (asked.len(), hers.count()),
-                (asks, asks - 3),
-                "{third:?} {sure}"
-            );
+            assert_eq!((asked.len(), hers.count()), (asks, asks - 3), "{left}");
         }
     }
 
