@@ -4467,8 +4467,11 @@ mod tests {
             let asked = sits_by(&mut describer, said_s..end_s, |_| 0, 12..90, who).await;
             assert_eq!(asked, [said_s, said_s + 10, said_s + 20]);
             describer.gathers(true);
-            let asked = sits_by(&mut describer, end_s..end_s + 20, |_| 0, 12..90, who).await;
-            assert_eq!(asked, [0; 0], "they wait again");
+            // Only till the next look may go: where their hand was at the last one the desk is bare and still now, and that is a reason.
+            let asked = sits_by(&mut describer, end_s..end_s + 5, |_| 0, 12..90, who).await;
+            assert_eq!(asked, [0; 0]);
+            let waits = |place: &Place| !place.waits.is_empty();
+            assert!(describer.places.iter().any(waits), "they wait again");
             let all = model.asked.lock().unwrap();
             let pictures: Vec<_> = all.iter().map(|one| shown(one).0).collect();
             assert_eq!(pictures[1] > 2, several, "{pictures:?}");
