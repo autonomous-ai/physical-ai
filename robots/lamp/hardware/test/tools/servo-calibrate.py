@@ -259,6 +259,9 @@ def check():
     print("RECORD SERVO_MAX_ACCEL=" + " ".join(f"{i}:{v(i, 85)}" for i in range(1, 6)))
     print("RECORD SERVO_FIRMWARE=" + " ".join(
         f"{i}:{v(i, 0)}.{v(i, 1)}/{v(i, 3)}.{v(i, 4)}" for i in range(1, 6)))
+    # P, D and I (registers 21-23), read only. Feetech's servos come with 32/32/0; a lamp that once ran the first software (hal/follower) holds a
+    # P of 16, and pushes half as hard for the same way behind its goal. lampOS judges "a hand" by that push (#13131).
+    print("RECORD SERVO_GAIN=" + " ".join(f"{i}:{v(i, 21)}/{v(i, 22)}/{v(i, 23)}" for i in range(1, 6)))
     if need:
         print(f"RECORD SERVO_CAL_NEEDED=yes ({', '.join(need)})")
         return 3
