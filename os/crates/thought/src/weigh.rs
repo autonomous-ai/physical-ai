@@ -46,6 +46,8 @@ pub fn is_new(kind: WorldEventKind) -> bool {
         | Kind::PutRight
         | Kind::Turned
         | Kind::Anew
+        // Still told by the look itself (`Fresh::saw`).
+        | Kind::Found
         | Kind::TaskBegan
         | Kind::FaceCame
         | Kind::FaceGone
@@ -96,20 +98,60 @@ pub struct Deeds {
     music: bool,
     /// Music has played in this stay, by now.
     had_music: bool,
+    /// When they were last seen to do each of [`DONE`], as the world says now, and up to when each was given away by [`Self::passes`].
+    stands_us: [Option<u64>; DONE.len()],
+    given_us: [Option<u64>; DONE.len()],
 }
 
+/// What of it begins a thought by itself: that somebody yawned, stretched or cheered, and that music begins. Somebody in the room would find it odd if the answer to these came minutes later (the
+/// PM on #13392, 1 January). A sip or a bite is told with the next.
+pub const ANSWERED: [&str; 2] = [A_FEELING, MUSIC];
+const A_FEELING: &str = "a feeling";
+const MUSIC: &str = "music";
+
+/// What the world tells of somebody at the desk by its newest time alone.
+const DONE: [&str; 5] = ["yawned", "stretched", "celebrated", "drank", "ate"];
+
 impl Deeds {
+    /// What the world has just ceased to tell, each with when it was: the yawn before this one, and the last of each as they get up. While each began a thought of
+    /// its own none of it was missed; gathered, of two yawns a thought was told of one.
+    pub fn passes(&mut self, now: &Now) -> Vec<(u64, &'static str)> {
+        let seen = now.desk.and_then(|desk| desk.last_seen).unwrap_or_default();
+        let more = now.desk.and_then(|desk| desk.seen_more).unwrap_or_default();
+        let is = [
+            more.yawned_us,
+            more.stretched_us,
+            more.celebrated_us,
+            seen.drank_us,
+            seen.ate_us,
+        ];
+        let mut passed = Vec::new();
+        for (n, is) in is.into_iter().enumerate() {
+            let was = std::mem::replace(&mut self.stands_us[n], is);
+            // A fact that is gone for a moment and there again is of the same time: it is given away once.
+            if was != is
+                && was > self.given_us[n]
+                && let Some(at_us) = was
+            {
+                self.given_us[n] = was;
+                passed.push((at_us, DONE[n]));
+            }
+        }
+        passed.sort_unstable();
+        passed
+    }
+
     /// What anybody was seen to do since `before`, in one word, or none. Of a meal and of music the first of a stay alone (the PM there): the next sip is told with the next thought.
     /// It is told as a fact, with no event, so nothing else begins a thought by it (Reviewer 5 and Radio on #13196,
     /// 30 December; the product owner: "less, but don't lose anything"). A hand that let go has a word of its own (`touch`).
     pub fn done_since(&self, before: &Self) -> Option<&'static str> {
         let first = |(now, was): (&u32, &u32)| *now > 0 && *was == 0;
         if self.at_us[..3] != before.at_us[..3] {
-            Some("a feeling")
-        } else if self.times.iter().zip(&before.times).any(first) {
-            Some("a meal")
+            Some(A_FEELING)
+        } else if self.music && !before.music && !before.had_music {
+            Some(MUSIC)
         } else {
-            (self.music && !before.music && !before.had_music).then_some("music")
+            (self.times.iter().zip(&before.times).any(first)).then_some("a meal")
         }
     }
 

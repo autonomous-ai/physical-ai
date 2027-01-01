@@ -14,6 +14,8 @@ pai-bus = { path = "../bus" }
 # The same gesture for the same dials as a feeling in the thinking.
 pai-expression = { path = "../expression" }
 pai-msgs = { path = "../msgs" }
+# How things are now, in words, as every question is told them.
+pai-world-text = { path = "../world-text" }
 # The voice's way of reading `PAI_TASKS_TARGET`.
 pai-env = { path = "../pai-env" }
 pai-volume = { path = "../volume" }
