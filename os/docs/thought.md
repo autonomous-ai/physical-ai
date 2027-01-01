@@ -185,7 +185,7 @@ once a step was told it, and in the moment, with how long ago, when it came sinc
 ```
 What has happened since, oldest first:
   - 12 s ago, sudden_sound
-  - 9 s ago, your act: talk ask what the noise was (not said: they are on the phone)
+  - 9 s ago, your act: talk ask what the noise was (not said: they are talking with each other)
   - 3 s ago, your act: move.look_up (did, your ask, 2 times in a row); they: cut in, 1.4 s after
 ```
 
@@ -350,7 +350,7 @@ people 290 such remarks were 24 different things, 40 of them one thing in seven 
   there are known, it isn't said to whoever stayed. Whoever talks with somebody looks at them, so they are often back in a moment. Of
   strangers nobody can tell, as a face's number changes.
 - **A skill it picked waits the same way** (`Stream::skill_for_room`, #13080, 29 December). Its run says nothing while others talk, and
-  what goes with its line isn't made either, so nobody noticed anything (`dropped`, `others_are_talking` or `on_a_call`; one that was cut had
+  what goes with its line isn't made either, so nobody noticed anything (`dropped`, `others_are_talking`; one that was cut had
   been noticed). Until then it was gone: on 28 December the lamp wished 60 times to tell people at their desks of stale or dusty air, and
   was heard 5 times. Its run is asked for again as `<question>-0-again-<how often>` once there is room by the same measure, **and only while
   it is still so:** the skill is on, its kind is what the world says, its maker's numbers are met. Else it is let go, and can be
@@ -578,7 +578,7 @@ them, and the thought comes once that talk is over; one that runs is let go for 
 stands by itself until it has come and a whole thought was told, or until a thought says "no more" of it: a thought about a hand on its head forgets no hour. "Again in" is when it looks up by itself, and that stands until it has come, too: a laugh a minute later says "again in 10" of its own and puts the two minutes before it off no further. Once it has come, a thought that names no time looks up after as long as the one before it, and where none ever did it is an hour. The words of an hour are told back to it and begin nothing. Our Qwen
 wrote the line in 20 of 20 recorded moments, one to six names, 5 minutes in the middle with somebody there and 15 with nobody, and wished for no more and no less than without it (30 December, `os/tools/brain-counts/qwen/waits_for.py`).
 
-`their call` has come once nobody has said a word for a minute (`voices_recent`), as who is on the phone listens too, and once the eyes haven't seen them on the phone for 10 s (`world/doing`, which only makes a call longer, holds what found no room in it, and is told to no model), and `their talk` once the world calls the room quiet: two who go on behind a sip of tea have had one talk, and one sentence in a quiet room is none (`Stream::they_stopped`). With a television or a radio on neither would ever be so: there both have come once only that has been heard for a minute (`RADIO_ALONE_US`).
+`their call` has come once nobody has said a word for a minute (`voices_recent`), as who is on the phone listens too, and `their talk` once the world calls the room quiet: two who go on behind a sip of tea have had one talk, and one sentence in a quiet room is none (`Stream::they_stopped`). With a television or a radio on neither would ever be so: there both have come once only that has been heard for a minute (`RADIO_ALONE_US`). **Of a wait for either the thought is told where nothing was heard of it** ("their call, for 53 min, though you have heard nobody on the phone lately"): one that nobody had made never ended, and was taken for a fact (2 January). Whether the eyes take somebody for on the phone counts for nothing here any more: of somebody silent with a headset on they said so in 28 of 100 readings. *What gets worse:* whoever only listens for more than a minute has ended the call by this.
 
 `a thing that moves` comes by a look that finds one moved, gone, lit or open now (`Fresh::saw`), and not by one that wasn't there before: that is new here, by any name.
 
@@ -1166,7 +1166,7 @@ thinking wonders by itself: a comet is coming, so what is it made of?
 
 **Why a talk of its own wasn't said** it is told in words (`why_not_said`), where that is no failure: `not said: they had heard it from you
 already`, `they spoke first, so it wasn't said, and they haven't heard it` (also while the words waited for their turn,
-`user_interrupted`), `not said: they are on the phone`. That nobody has heard it is the fact it needs: told `they spoke first` alone it warned of
+`user_interrupted`). That nobody has heard it is the fact it needs: told `they spoke first` alone it warned of
 a burning pan again in 13 of 20, so in 19 (core-loop-m2, 26 December). As the code `unsaid` it read as a voice that had failed: a reminder that the voice
 had just told was wished again and said twice (26 December).
 
