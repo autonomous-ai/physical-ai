@@ -85,6 +85,7 @@ thought/room_memory.rs TILTS	plumbing	how far the arm's joints move the picture 
 thought/room_memory.rs TOP	plumbing	how many of the views that fit best are compared spot by spot: time on the lamp's processor
 thought/room_memory.rs TRUST	signal	how much of what both show must be alike for a view to lie right
 thought/room_memory.rs TURNS	plumbing	how far the base and the head's roll move the picture sideways, measured on the lamp's own pictures
+thought/sleep.rs NOBODY_FOR	reflex	The product owner's own, 23 December: nobody for fifteen minutes, and it sleeps; for homes by the PM's word of 31 December (#13330). Whoever wants it otherwise asks the lamp, and the model reads that
 thought/stream.rs BESIDE_THEIR_WORDS	plumbing	which of the reasons a thought begins for are no words of theirs, so that what it says itself it says of what came isn't dropped as a second answer; it chooses nothing, the model still says whose the line was and whether to speak
 thought/stream.rs Began::DAY_S	plumbing	the seconds of a day, to work out at which minute something was
 thought/stream.rs HAPPENED	plumbing	the program's own reasons for a thought that are something that happened, to tell it so: they choose nothing of what it does (Echo and Reviewer 1, 30 December)
