@@ -1922,6 +1922,9 @@ fn run(args: Args) -> Result<(), String> {
             let in_view = pai_thought::people::in_view(&view.world);
             learned.follow(&view.world, memory_pages);
             world_parts.of(&in_view);
+            if !view.world["parts"]["n"].is_null() {
+                people.are_named(&pai_thought::parts_beside::all_known(&view.world));
+            }
             people.follow(&in_view, memory_pages.is_some(), |part, was| world_parts.newer(part, was)).await;
             // While memory's pages are being asked for anew neither side has the newest: nothing is held then.
             if !pages_out && !view.world.is_null() && now.saturating_sub(parts_at_us) >= 1_000_000 {

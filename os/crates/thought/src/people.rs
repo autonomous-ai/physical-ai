@@ -163,6 +163,16 @@ impl People {
         }
     }
 
+    /// The world has a part of those in `named` and of nobody else. Whom it had and has no more, memory has nothing left of: what was had of them goes, and memory itself says what there is
+    /// (Reviewer 4 on #13392, 1 January). A world that has just begun names nobody yet, and memory is asked too.
+    pub fn are_named(&mut self, named: &[String]) {
+        for (id, held) in &mut self.held {
+            if held.by_world.is_some() && !named.contains(id) {
+                (held.part, held.by_world, held.by_memory) = (None, None, None);
+            }
+        }
+    }
+
     /// What memory has of `id`.
     pub fn of(&self, id: &str) -> Option<MemoryOfPerson> {
         self.held.get(id)?.now().cloned()
@@ -564,6 +574,22 @@ mod tests {
             Some("- likes cocoa"),
             "the same mark is no forget"
         );
+    }
+
+    /// Memory has nothing left of somebody, and the world takes their part away: the old one isn't told on. Memory is asked what there is.
+    #[tokio::test]
+    async fn whom_the_world_has_no_more_is_asked_about() {
+        let (parts, ids) = (Parts::default(), [ANA.to_owned()]);
+        let mut people = People::asking(|_| Some(of("")));
+        says(&parts, &of("- likes tea"));
+        settles(&mut people, &ids, false, &parts).await;
+        people.are_named(&ids);
+        assert_eq!(about(&people).as_deref(), Some("- likes tea"));
+        parts.lock().unwrap().clear();
+        people.are_named(&[]);
+        assert_eq!(about(&people), None);
+        settles(&mut people, &ids, true, &parts).await;
+        assert_eq!(about(&people).as_deref(), Some(""));
     }
 
     /// Whoever had gone as the forget came is known again too, by their last lines.
