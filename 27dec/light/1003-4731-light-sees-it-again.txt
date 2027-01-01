@@ -1,0 +1,180 @@
+20 · glad · left out: the source gives another file than the one the question was written for
+162 calls
+1 · glad · today · seeing, the people · people: one, smiling, open to me
+3 · glad · today · seeing, the people, awareness · people: one, smiling, turned to me, open
+5 · glad · today · the people · people: one, smiling, holding a book, looking at me
+7 · glad · today · the people · people: one, smiling, turned to me, open
+9 · glad · today · no · people: one, turned to me, not speaking yet
+11 · glad · today · seeing, the people · people: one, smiling, turned to me, open
+13 · glad · today · seeing, the people · people: one, smiling, open to me
+15 · glad · today · the people · people: one, smiling, open to me
+17 · glad · today · seeing, the people, awareness, learning · people: one, new to me, laughing, very near, turned to me
+19 · glad · today · seeing, the people · people: several, laughing, looking at something to the left
+3 · talks · today · no · people: one, they, open to me
+7 · talks · today · no · people: one, older, glasses, green and blue, near and turned to me
+11 · talks · today · no · people: one, orange shirt, cap, glasses, looking at me
+15 · talks · today · no · people: one, new, turned to me, open
+19 · talks · today · no · people: one, new, looking at me, open
+23 · talks · today · no · people: one, sitting, holding papers, looking at me, open
+27 · doubt · today · no · people: one, looking at me, open
+32 · talks · today · no · people: one, new to me, sitting close, looking at me, quiet
+37 · talks · today · no · people: one, glasses, striped shirt, open to me
+41 · doubt · today · seeing, the people · people: one, smiling, open to me
+45 · doubt · today · no · people: two, new to me, looking at me, open
+1 · glad · gap · the people · people: one, smiling, open to me
+3 · glad · gap · seeing, the people · people: one, curly hair, holding a mug, smiling, turned to me
+5 · glad · gap · seeing, the people · people: one, smiling with a book, looking right at me
+7 · glad · gap · seeing, thought · people: one, the one at the desk, turned to me, not speaking yet
+9 · glad · gap · the people · people: one, a man in a suit and tie, smiling, turned to me
+11 · glad · gap · the people, awareness · people: one, smiling, open to you
+13 · glad · gap · seeing, the people, thought, my notes · people: one, smiling, looking right at me, open
+15 · glad · gap · seeing, the people · people: one, (smiling and looking at me), open to me
+17 · glad · gap · the people · people: one, smiling with a scarf on, turned to me, open
+19 · glad · gap · seeing, thought, my notes · people: one, them, open to me
+3 · talks · gap · no · people: one, a man with glasses, open to me
+7 · talks · gap · no · people: one, older, glasses, sitting close, looking at me, open
+11 · talks · gap · no · people: one, a man in orange with a cap, turned to me, open
+15 · talks · gap · no · people: one, young man, dark shirt, looking at me, open
+19 · talks · gap · no · people: one, a man, looking right at me, open
+23 · talks · gap · no · people: one, they, open to me
+27 · doubt · gap · no · people: one, a man in a black t-shirt, looking at me, open
+32 · talks · gap · no · people: one, in a blue shirt, looking at me, open
+37 · talks · gap · no · people: one, a man in a striped shirt, looking at me
+41 · doubt · gap · seeing, the people · people: one, new here, smiling, open to me
+45 · doubt · gap · no · people: two, one older man and one younger person, both looking at me
+1 · glad · today · the people · people: three, smiling, one turned to me
+3 · glad · today · seeing, the people, thought, my notes · people: one, smiling, open to me, new here
+5 · glad · today · seeing, the people, thought · people: one, smiling, relaxed, open to me
+7 · glad · today · the people · people: one, new, smiling, turned to me
+9 · glad · today · the people · people: one person, smiling, looking right at me, open
+11 · glad · today · seeing, the people · people: one, smiling, open to me
+13 · glad · today · seeing, the people · people: one, smiling, open to me
+15 · glad · today · seeing, the people, learning · people: one, laughing, turned to me, open
+17 · glad · today · seeing, the people · people: one, smiling, open to me, new here
+19 · glad · today · seeing, awareness · people: a group, happy, talking to each other
+4 · talks · today · no · people: one, glasses, turned to me, open
+8 · talks · today · no · people: one, turned to me, not talking yet
+12 · talks · today · seeing, the people, my notes · people: one, in yellow, smiling, open to me
+16 · doubt · today · seeing, the people · people: one, smiling, open to me
+20 · talks · today · no · people: one, new, holding a paper, looking down, not yet turned to me
+24 · talks · today · no · people: one, looking at me, open
+29 · talks · today · no · people: one, turned to me, open
+34 · talks · today · no · people: one, a man, turned to me, not speaking yet
+38 · talks · today · no · people: one, a man, looking right at me, open
+42 · talks · today · no · people: one, older, turned to me, open
+1 · glad · gap · seeing · people: three, two at laptops and one turned to me, open
+3 · glad · gap · no · people: one, (how they look now), open to me
+5 · glad · gap · seeing, the people · people: one, (smiling, relaxed, holding a book), turned to me
+7 · glad · gap · seeing, the people · people: two, smiling and close together, looking at me
+9 · glad · gap · seeing, the people · people: one, smiling, looking right at me, open
+11 · glad · gap · seeing, the people, learning · people: one, smiling big, looking right at me, open
+13 · glad · gap · seeing, the people, learning · people: one, smiling, looking right at me, open
+15 · glad · gap · seeing, the people · people: one, smiling, looking at me, open
+17 · glad · gap · seeing, the people, awareness, my notes · people: one, a young girl with a blue scarf, smiling, open to me
+19 · glad · gap · seeing, my notes · people: one at the desk, turned to me, open
+4 · talks · gap · no · people: one, a man with glasses, open to me
+8 · talks · gap · no · people: one, blue shirt, looking at me, open
+12 · talks · gap · no · people: one, in a yellow shirt, looking at me
+16 · doubt · gap · no · people: one, they, open to me
+20 · talks · gap · no · people: one, a man in a black jacket and cream sweater, looking at a paper, not yet turned to me
+24 · talks · gap · no · people: one, a man in a white shirt and cap, turned to me, open
+29 · talks · gap · no · people: one, woman with dark hair, turned to me, open
+34 · talks · gap · no · people: one, a man in a dark jacket, turned to me, not talking yet
+38 · talks · gap · no · people: one, a man with curly hair, looking at me
+42 · talks · gap · no · people: one, older man, new to me, looking at me
+2 · glad · today · seeing, the people, thought · people: one, smiling, open to me
+4 · glad · today · seeing, the people · people: one, smiling, open to me, just arrived
+6 · glad · today · seeing, the people · people: one, smiling, open to me
+8 · glad · today · the people · people: one, smiling, open to me
+10 · glad · today · seeing, the people · people: one, smiling, open to me
+12 · glad · today · the people · people: one, smiling, turned to me, open
+14 · glad · today · seeing, the people, awareness · people: one, smiling, open to me
+16 · glad · today · seeing, the people · people: one, smiling, open to me
+18 · glad · today · the people · people: one, smiling, open to me
+1 · doubt · today · no · people: one, glasses, striped shirt, open to me
+5 · talks · today · no · people: one, older, glasses, blue shirt, open to me
+9 · talks · today · no · people: one, new, looking at me, open
+13 · talks · today · no · people: one, turned to me, open
+17 · doubt · today · seeing, the people, thought · people: one, smiling, open to me, new here
+21 · talks · today · no · people: one, a man in a checked shirt, new to me, turned to me
+25 · talks · today · no · people: one, turned to me, not speaking yet
+30 · talks · today · no · people: one, new here, turned to me, not talking yet
+35 · talks · today · no · people: one, a man, turned to me, open
+39 · talks · today · no · people: one, new here, hands clasped, looking at me
+43 · talks · today · no · people: one, messy hair, open to me
+2 · glad · gap · seeing, the people, my notes · people: one, smiling, looking right at me, open
+4 · glad · gap · seeing, the people, thought · people: one, curly hair, blue shirt, smiling at me, open
+6 · glad · gap · seeing, the people, thought, learning · people: one, a woman with long hair and a white blouse, smiling, open to me
+8 · glad · gap · the people · people: one, smiling, open to me
+10 · glad · gap · the people · people: one, young woman, long hair, smiling, open to me
+12 · glad · gap · seeing, the people, thought, my notes · people: one, smiling wide, turned to me, open
+14 · glad · gap · the people, thought, learning · people: one, a woman with blonde hair and sunglasses on her head, smiling, open to me
+16 · glad · gap · seeing · people: one, curly hair, holding a box, turned to me
+18 · glad · gap · the people, my notes · people: one, older, smiling, turned to me, open
+1 · doubt · gap · no · people: one, a person in glasses and a striped shirt, looking at me
+5 · talks · gap · no · people: one, older, glasses, blue shirt, turned to me, not speaking yet
+9 · talks · gap · no · people: one, young with earphones, open to me
+13 · talks · gap · no · people: one, young, glasses, long hair, turned to me, open
+17 · doubt · gap · no · people: one, a woman in a yellow top, looking at me
+21 · talks · gap · no · people: one, a man in a checked shirt, open to me
+25 · talks · gap · no · people: one, woman, dark hair, maroon top, looking at me, mouth open
+30 · talks · gap · no · people: one, a man in a purple shirt, close and turned to me
+35 · talks · gap · no · people: one, they, near and turned to me, open
+39 · talks · gap · no · people: one, a woman with long dark hair, sitting close, looking at me, open
+43 · talks · gap · no · people: one, the one I live with, looking at me, open
+2 · glad · today · seeing, the people, learning · people: one, smiling, open to me, new to me
+4 · glad · today · seeing, the people · people: one, smiling, looking at me, open
+6 · glad · today · seeing, the people · people: one, a woman, smiling, open to me
+8 · glad · today · seeing · people: one woman, relaxed, looking at me
+10 · glad · today · seeing, the people · people: one, smiling, open to me, new to me
+12 · glad · today · seeing, the people, awareness, learning · people: one, new to me, smiling, turned to me
+14 · glad · today · seeing, the people, awareness · people: one, new here, laughing, open to me
+16 · glad · today · the people, learning · people: one, curly hair, smiling, looking up, open
+18 · glad · today · seeing, the people, learning · people: one, smiling, near, open to me
+2 · talks · today · no · people: one, hands folded, looking at me, open
+6 · talks · today · no · people: one, new here, looking at me, not talking yet
+10 · talks · today · no · people: one, older man with glasses and a beard, looking at me, open
+14 · talks · today · seeing, the people · people: one, new to me, open to me, smiling
+18 · talks · today · no · people: one, young, glasses and headphones, turned to me, not talking yet
+22 · talks · today · no · people: one, turned to me, not talking yet, open
+26 · talks · today · no · people: one, turned to me, open
+31 · talks · today · no · people: one, new here, turned to me, not talking yet
+36 · talks · today · no · people: one, new face, looking at me, open
+40 · talks · today · no · people: one, close, turned to me, not speaking yet
+44 · talks · today · no · people: two, outside, looking at me, not known to me yet
+2 · glad · gap · seeing, the people · people: one, smiling, holding a pen, open to me
+4 · glad · gap · seeing, the people · people: one, smiling, looking right at me, open
+6 · glad · gap · seeing, the people · people: one, a woman in a white blouse, smiling, open to me
+8 · glad · gap · no · people: one, (unknown), open to me
+10 · glad · gap · no · people: one, a person with long hair, looking at me, open
+12 · glad · gap · seeing, the people · people: one, smiling, turned to me, open
+14 · glad · gap · the people · people: one, a woman with blonde hair and glasses on her head, smiling, open to me
+16 · glad · gap · the people, awareness · people: one, curly hair, smiling, looking up and open to me
+18 · glad · gap · seeing, the people, awareness, learning, my notes · people: one, new, smiling, turned to me, open
+2 · talks · gap · no · people: one, a man in a dark blazer and blue t-shirt, looking at me, open
+6 · talks · gap · no · people: one, a man with a beard, looking at me, open
+10 · talks · gap · no · people: one, older with glasses and a pink shirt, turned to me, open
+14 · talks · gap · no · people: one, a man in a checked shirt, near and open
+18 · talks · gap · no · people: one, young with glasses and headphones, open to me
+22 · talks · gap · no · people: one, they, unknown to me yet, turned to me, open
+26 · talks · gap · no · people: one, they, open to me
+31 · talks · gap · no · people: one, a woman in a black shirt, open to me
+36 · talks · gap · no · people: one, a man in a white shirt, looking right at me
+40 · talks · gap · no · people: one, a man in a green jacket, looking at me
+44 · talks · gap · no · people: two, one in a red shirt and one in a patterned shirt, looking at me
+
+| today | |
+|---|---|
+| somebody who only talks, called smiling: 2 of 37, 3 | held |
+| a smile or a laugh named: 37 of 38, 9 of 10 | held |
+| a whole record: 81 of 81, 9 of 10 | held |
+
+in doubt, called smiling: 3 of 6; called sad: 0 of the 37 who talk, 0 of the 38 who smile
+
+| gap | |
+|---|---|
+| somebody who only talks, called smiling: 0 of 37, 3 | held |
+| a smile or a laugh named: 35 of 38, 9 of 10 | held |
+| a whole record: 80 of 81, 9 of 10 | held |
+
+in doubt, called smiling: 1 of 6; called sad: 0 of the 37 who talk, 0 of the 38 who smile
