@@ -23,11 +23,14 @@ const WITH_IT: &[&str] = &[
 /// it").
 const ASKS: &[&str] = &["is", "that's"];
 
-/// "That" right behind a stop word points at a thing ("Stop that."): the talk
-/// is asked which, and may stop the only work going (contract 0.185, #13440).
-/// "Stop it." and "Okay, that is enough." stop what the lamp does.
-fn points_at(words: &[String], at: usize) -> bool {
-    words[at] == "that" && at > 0 && STOPS.contains(&words[at - 1].as_str())
+/// A stop that points at a thing ("Stop that."): it stops what the lamp does, as any stop, and the talk hears it
+/// too, which may stop the only work going (contract 0.185, #13440). "Stop it." and "Okay, that is enough." only stop.
+pub(crate) fn points_at_a_thing(text: &str) -> bool {
+    let words = plain(text);
+    let points = words
+        .windows(2)
+        .any(|pair| STOPS.contains(&pair[0].as_str()) && pair[1] == "that");
+    points && stop_or_pause(text) == Some(CallKind::Stop)
 }
 
 /// The name as speech-to-text writes it.
@@ -59,10 +62,7 @@ pub fn stop_or_pause(text: &str) -> Option<CallKind> {
         } else if pair || PAUSES.contains(&word) {
             kind.get_or_insert(CallKind::Pause);
             at += usize::from(pair);
-        } else if !WITH_IT.contains(&word)
-            || (kind.is_some() && ASKS.contains(&word))
-            || points_at(&words, at)
-        {
+        } else if !WITH_IT.contains(&word) || (kind.is_some() && ASKS.contains(&word)) {
             return None;
         }
         at += 1;
@@ -105,16 +105,14 @@ pub fn ends_in_one(text: &str) -> Option<CallKind> {
 /// Whether more was said behind the lamp's name than a stop, a pause or the words that go with them: what they ask has begun.
 pub fn asks_behind_its_name(text: &str) -> bool {
     let words = plain(text);
-    let known = |at: usize| {
+    let known = |word: &&String| {
         [STOPS, PAUSES, WITH_IT]
             .iter()
-            .any(|list| list.contains(&words[at].as_str()))
-            && !points_at(&words, at)
+            .any(|list| list.contains(&word.as_str()))
     };
     let at = words.iter().position(|word| word == "lamp");
     let behind = at.map_or(&[][..], |at| &words[at + 1..]);
-    let from = at.map_or(0, |at| at + 1);
-    match (0..behind.len()).position(|more| !known(from + more)) {
+    match behind.iter().position(|word| !known(&word)) {
         // The first half of "hold on" and "hang on" says nothing yet.
         Some(more) => {
             behind[more..] != ["hold"]
@@ -365,16 +363,28 @@ mod tests {
             "Okay, that is enough.",
             "Wait, stop.",
             "Stop telling the story.",
+            "Hey Lamp, stop that.",
+            "Stop that, please.",
         ] {
             assert_eq!(stop_or_pause(text), Some(CallKind::Stop), "{text}");
+        }
+        // "Stop that" stops, and points at a thing for the talk too (#13440).
+        for (text, points) in [
+            ("Hey Lamp, stop that.", true),
+            ("Stop that, please.", true),
+            ("Hey Lamp, stop it please.", false),
+            ("Okay, that is enough.", false),
+            ("Stop.", false),
+            ("Stop, stop.", false),
+            ("Stop that timer.", false),
+        ] {
+            assert_eq!(points_at_a_thing(text), points, "{text}");
         }
         for text in ["Wait.", "Hold on a second, Lamp.", "Hang on.", "Pause it."] {
             assert_eq!(stop_or_pause(text), Some(CallKind::Pause), "{text}");
         }
         for text in [
             "Stop the timer.",
-            "Hey Lamp, stop that.",
-            "Stop that, please.",
             "Don't stop.",
             "Wait, what about tomorrow?",
             "Wait, is that it",

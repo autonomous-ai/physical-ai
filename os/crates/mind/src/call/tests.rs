@@ -1277,23 +1277,38 @@ fn a_line_that_says_more_than_the_stop_heard_in_it_is_asked_about() {
     assert_eq!(call.to_ask(), ["l-1"]);
 }
 
-/// "Stop that." points at a thing, as the only job going: the stop the sound heard is taken back and the line goes on to the
-/// talk, which may stop that job (contract 0.185). "Stop it." stays a stop (the Alex lamp, 1 Jan, #13440: task 382 went on).
+/// "Stop that." over a move is a stop, as "stop it" and "stop" are: heard in the sound it stands, and read in the words alone it
+/// stops the move there and then. Its words point at a thing too, for the talk to hear ([`asked::points_at_a_thing`], the mind's
+/// `aloud`): the Alex lamp, 1 Jan, #13440, where task 382 went on.
 #[test]
-fn stop_that_over_a_move_is_asked_about_and_stop_it_stands() {
-    for (text, stands) in [
-        ("Hey Lamp, stop that.", false),
-        ("Hey Lamp, stop it.", true),
-        ("Hey Lamp, stop.", true),
+fn stop_that_over_a_move_stops_it_as_stop_it_and_stop_do() {
+    let stop = Some(CallKind::Stop);
+    for text in [
+        "Hey Lamp, stop that.",
+        "Hey Lamp, stop it.",
+        "Hey Lamp, stop.",
     ] {
         let mut call = over_a_move();
-        stop_heard(&mut call, Some(CallKind::Stop), 100 * S + 400 * MS);
-        take(&mut call, 101 * S);
+        stop_heard(&mut call, stop, 100 * S + 400 * MS);
+        assert_eq!(
+            said(&mut call, 101 * S),
+            [("l-1".into(), false, stop)],
+            "{text}"
+        );
         words(&mut call, "l-1", text, 103 * S);
-        assert_eq!(call.stop_stands("l-1"), Some(stands), "{text}");
+        assert_eq!(call.stop_stands("l-1"), Some(true), "{text}");
         let told = settled_of(&mut call, 103 * S);
-        let stop = told.kind == Some(CallKind::Stop);
-        assert_eq!((stop, told.called.open), (stands, !stands), "{text}");
+        assert_eq!((told.kind, told.called.open), (stop, false), "{text}");
+        // Nothing heard in the sound: the words stop the move.
+        let mut call = over_a_move();
+        words(&mut call, "l-1", text, 103 * S);
+        assert_eq!(
+            said(&mut call, 103 * S),
+            [("l-1".into(), false, stop)],
+            "{text}"
+        );
+        let points = text.contains("that");
+        assert_eq!(asked::points_at_a_thing(text), points, "{text}");
     }
 }
 

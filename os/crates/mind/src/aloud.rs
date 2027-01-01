@@ -147,7 +147,8 @@ pub fn serve(
                 settled.pop_front();
             }
         }
-        if verdict.settled && ours(&verdict).is_none() {
+        let talk_too = points_at_a_thing(&mind, &verdict);
+        if verdict.settled && ours(&verdict).is_none() && !talk_too {
             mind.drop_begun(&verdict.line, "not_called");
             // Whoever follows a line by its id hears what became of this one too (contract 0.349).
             // Told again for the line's second reading, it was told.
@@ -160,9 +161,35 @@ pub fn serve(
                 );
             }
         }
+        let verdict = match talk_too {
+            true => asked_too(verdict),
+            false => verdict,
+        };
         take(Arc::clone(&mind), &runtime, &verdict, began_us, false);
     }
     Ok(())
+}
+
+/// A settled stop whose words point at a thing ("Hey Lamp, stop that."): it stood, and stopped what the lamp did, as any stop. The talk
+/// hears it too, as a line the words took for the lamp's, and its `stop_agent_task` may stop the only work going (contract 0.185, #13440).
+/// Its words are on the bus before the verdict, which `pai-call` wrote once it had them; where they aren't here, it is a stop alone.
+fn points_at_a_thing(mind: &Mind, verdict: &CallVerdict) -> bool {
+    let stop = verdict.settled && verdict.kind == Some(CallKind::Stop) && verdict.again.is_none();
+    stop && (mind.line_heard(&verdict.line).and_then(|heard| heard.words))
+        .is_some_and(|words| crate::call::points_at_a_thing(&words))
+}
+
+/// `verdict`, a stop that points at a thing, as the talk takes it: a line for the lamp, by its words.
+fn asked_too(verdict: CallVerdict) -> CallVerdict {
+    let called = pai_msgs::Called {
+        open: true,
+        why: Some(CalledWhy::ForMe),
+    };
+    CallVerdict {
+        called,
+        kind: None,
+        ..verdict
+    }
 }
 
 /// Has `mind` answer the line `verdict` is of, with the words that were heard of it. Where the verdict came first it
