@@ -4903,13 +4903,14 @@ fn tool_call(
             Call::Gesture(_) | Call::Move(_) | Call::Stand(_) | Call::Gaze { .. }
         )
     }) {
-        let health = said_within::<pai_msgs::Health>(&runner.bus, pai_msgs::Health::TOPIC, 15_000);
         let stands =
             said_within::<pai_msgs::BodyLimits>(&runner.bus, pai_msgs::BodyLimits::TOPIC, 30_000)
                 .map(|limits| limits.stands);
-        let world = facts::world(&runner.bus);
-        let down = pai_skills::body_down(health.as_ref(), None);
-        let down = facts::beside(facts::BODY, down, world.as_ref(), facts::body_down);
+        let down = facts::by_world(&runner.bus, facts::body_down, || {
+            let health =
+                said_within::<pai_msgs::Health>(&runner.bus, pai_msgs::Health::TOPIC, 15_000);
+            pai_skills::body_down(health.as_ref(), None)
+        });
         if let Some(why) = down.or_else(|| pai_skills::body_down(None, stands)) {
             eprintln!("pai-skills: {name} with {args} not run: the body can't move: {why}");
             return refuse(&format!("{} {why}", pai_skills::CANNOT_MOVE));
