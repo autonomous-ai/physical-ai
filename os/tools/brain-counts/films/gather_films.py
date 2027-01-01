@@ -14,6 +14,8 @@ KEPT_FILMS.json: {"films": [...]} with `desk-behind` (people further back) and `
 - **deeds-alone:** somebody sits there and nothing else goes on: they yawn, yawn again a minute later, stretch, drink twice, get up and go; then again with one yawn right before they get up (Quiet 2, 8261280243 on #13392). It needs their yes to being seen at the desk: `--settings`.
 - **meets-alone:** somebody sits at its right, looks away four times and looks at it again: how soon its head turns to them, thought or no thought (Quiet, 8261516046 on #13392; `meets.py`).
 - **found-alone:** somebody sits there, and ten times a look finds somebody else: eight of whom no sense knows, one who comes and one who goes before its eyes as well (Quiet 2, 8261810749 on #13392; `found.py`).
+- **leans-alone:** somebody leans in for two minutes and again for 70 s: is a skill that waits for that asked about then, and only then (`leans.py`). It needs their yes as well, and a head that knows the word.
+- **reacts-alone:** they cheer, yawn, stretch, put music on, drink, eat, laugh and go, each 45 s behind the last: which begins a thought at once, and which waits (the PM, 8272698879 on #13392; `reacts.py`).
 - **asked:** 20 new things, and 20 s behind each "what is different on my desk?".
 Somebody calls the lamp at the end of each, so what has gathered has a thought to stand in."""
 import json
@@ -63,7 +65,10 @@ MEETS = [[18, "arrive right there"], [20, "sit"], *[[at, "look away"] for at in 
 # The sixth and the seventh the eyes see too: they come and go within some seconds of the look that finds them.
 WHO = "coat scarf raincoat apron jumper vest cap suit hoodie dress".split()
 FOUND = [[18, "arrive"], [20, "sit"], [294, "another arrives"], [351, "another leaves"]]
-DOES = {"found-alone": FOUND, "meets-alone": MEETS, "reasons-alone": REASONS, "deeds-alone": DEEDS, "world-dies": DIES, "world-hangs": HANGS, "called-unseen": DIES_ONCE}
+LEANS = [[18, "arrive"], [20, "sit"], [120, "leans in"], [240, "leans back"], [400, "leans in"], [470, "leans back"]]
+# Each with 45 s of nothing behind it, so that no other reason brings its thought.
+REACTS = [[18, "arrive"], [20, "sit"], [80, "does celebrate"], [125, "does yawn"], [170, "does stretch"], [215, f"music {at(265)}"], [310, "does drink"], [355, "does eat"], [400, f"laugh {at(403)}"], [445, "stand"], [448, "leave"]]
+DOES = {"reacts-alone": REACTS, "leans-alone": LEANS, "found-alone": FOUND, "meets-alone": MEETS, "reasons-alone": REASONS, "deeds-alone": DEEDS, "world-dies": DIES, "world-hangs": HANGS, "called-unseen": DIES_ONCE}
 
 
 def main(kept, folder):
@@ -72,8 +77,8 @@ def main(kept, folder):
     new = [f"new, a {thing} on the desk" for thing in THINGS]
     moved = [f"new, a {thing} on the desk" for thing in KNOWN] + [f"moved, the {KNOWN[n % 3]}, now beside the {thing}" for n, thing in enumerate(THINGS[:27])]
     out, answers = [], []
-    for name, source, told, every in (("gathers", "desk-behind", new, 19), ("gathers-near", "desk-sits", new, 19), ("knows", "desk-behind", moved, 19), ("world-dies", "desk-behind", new, 19), ("world-hangs", "desk-behind", new, 19), ("called-unseen", "desk-behind", new, 19), ("gathers-alone", "desk-behind", new, 19), ("reasons-alone", "desk-behind", new, 19), ("deeds-alone", "desk-behind", new[:1], 29), ("meets-alone", "desk-behind", new[:1], 29), ("found-alone", "desk-behind", (), 19), ("asked", "desk-behind", new[:20], 29)):
-        says = [[32 + 29 * n, "Hey Lamp, what is different on my desk?"] for n in range(20)] if name == "asked" else [*[one for one in films[source]["says"] if one[0] < 575 and name not in ("gathers-alone", "deeds-alone", "meets-alone", "found-alone")], [582, "Hey Lamp, are you there?"]]
+    for name, source, told, every in (("gathers", "desk-behind", new, 19), ("gathers-near", "desk-sits", new, 19), ("knows", "desk-behind", moved, 19), ("world-dies", "desk-behind", new, 19), ("world-hangs", "desk-behind", new, 19), ("called-unseen", "desk-behind", new, 19), ("gathers-alone", "desk-behind", new, 19), ("reasons-alone", "desk-behind", new, 19), ("deeds-alone", "desk-behind", new[:1], 29), ("meets-alone", "desk-behind", new[:1], 29), ("found-alone", "desk-behind", (), 19), ("leans-alone", "desk-behind", new[:10], 57), ("reacts-alone", "desk-behind", new[:1], 29), ("asked", "desk-behind", new[:20], 29)):
+        says = [[32 + 29 * n, "Hey Lamp, what is different on my desk?"] for n in range(20)] if name == "asked" else [*[one for one in films[source]["says"] if one[0] < 575 and name not in ("gathers-alone", "deeds-alone", "meets-alone", "found-alone", "leans-alone", "reacts-alone")], [582, "Hey Lamp, are you there?"]]
         if name == "reasons-alone":
             says = sorted([one for one in says if all(abs(one[0] - call[0]) > 6 for call in CALLS)] + CALLS)
         if name == "called-unseen":
