@@ -1220,14 +1220,15 @@ impl Describer {
         let (ask, beside, waited) = match last {
             Some(last) => {
                 let mut waited = std::mem::take(&mut last.waits);
-                // Between two looks that go by themselves nobody sees what comes and goes: where no such look was missed, the newest alone is asked of, by the page that tells more of it. One was missed where the
-                // first of them came 10 s behind the last look or later: it would have gone at once (Reviewer 6 on #13392, 2 January: something held up in silence, put down again, and then they speak).
+                // Between two looks that go by themselves nobody sees what comes and goes: where no such look was missed, the newest alone is asked of, by the page that tells more of it. One was missed where any
+                // of them came 10 s behind the last look or later: that one would have been looked at (Reviewers 4 and 6 on #13392, 2 January: something held up in silence, put down again, and then they speak).
                 let every = EVERY.as_micros() as u64;
-                let missed = waited.first().is_some_and(|first| {
-                    let at_us = first.frame.at_us;
-                    frame.at_us.saturating_sub(at_us) >= every
-                        || last_us.is_none_or(|last| at_us.saturating_sub(last) >= every)
-                });
+                let missed = (waited.first())
+                    .is_some_and(|first| frame.at_us.saturating_sub(first.frame.at_us) >= every)
+                    || (waited.last()).is_some_and(|newest| {
+                        let at_us = newest.frame.at_us;
+                        last_us.is_none_or(|last| at_us.saturating_sub(last) >= every)
+                    });
                 if !self.gathers && !missed {
                     waited.clear();
                 }
@@ -4491,6 +4492,20 @@ mod tests {
         }
     }
 
+    /// They shift, hold a thing up for three seconds, and speak once it is down again. It is in the question, though what waited first was from before another look might have gone.
+    #[tokio::test]
+    async fn a_thing_held_up_before_they_speak_is_looked_at() {
+        let (model, mut describer) = gatherer(&["seen: A desk.", CUPS]);
+        let who = |_: u64| here(1);
+        let cups = |at_s: u64| usize::from((9..12).contains(&at_s));
+        let asked = sits_by(&mut describer, 0..14, cups, 6..8, who).await;
+        assert_eq!(asked, [0]);
+        describer.gathers(false);
+        let asked = sits_by(&mut describer, 14..16, cups, 6..8, who).await;
+        assert_eq!(asked, [14]);
+        assert!(model.asked.lock().unwrap()[1].contains(&busy(11, 1, false).data_url()));
+    }
+
     /// In a talk a thought takes what was said several times a minute, and for a moment nothing is untold. A picture that began to wait in such a gap, less than 10 s behind the last look, no look by itself would have had: the next
     /// one has the newest alone, and the page that tells more.
     #[tokio::test]
@@ -4570,7 +4585,7 @@ mod tests {
     #[tokio::test]
     async fn what_somebody_waits_for_is_looked_for_at_once() {
         for (waits, asked_at) in [(false, 50), (true, 20)] {
-            let (_model, mut describer) = describer(&["seen: Somebody.", CUP]);
+            let (_model, mut describer) = gatherer(&["seen: Somebody.", CUP]);
             describer.waits_for_something(waits);
             let mut asked = Vec::new();
             for at_s in 0..60 {
