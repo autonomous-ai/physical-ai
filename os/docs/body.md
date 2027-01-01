@@ -259,7 +259,7 @@ stayed over 30 off for 10 steps, ended on tracking (joint 1, goal 1,908, at
 servo stuck short of its goal still ends on tracking
 (`a_base_stuck_short_of_its_goal_still_ends_on_tracking`).
 
-These loads are the body's own, and never a hand:
+Two loads are the body's own, and never a hand:
 
 - **What getting faster costs.** A motor that starts something reads highest before it moves fast. For each count a second
   a joint gains in a second, `STARTING_COST` is taken off: pitch 0.0175, roll 0.006, base 0.0072, the lower of two nights
@@ -273,20 +273,6 @@ These loads are the body's own, and never a hand:
   beyond the load it carries at rest: at 850 counts a second it read 292 with nobody near, and that was a hand (28 Dec). By the real speed, not
   the asked one: a hand that slows it leaves more over. Turned away from its goal, nothing is taken off. On lamp-dbda the
   quick turns said 59 hands in two hours with nobody near (25 Dec), and the head's quick tilts 23 (26 Dec).
-- **What the roll pushes before it starts.** Asked for slowly, the roll stands still for 0.2 to 0.4 s while its goal goes
-  on, pushes harder with each count, and then breaks loose at up to 256: over its bound of 150, and told as a hand with
-  nobody near (lamp-52e6, 29 Dec). So while it stands where it rested at its goal, and only while that goal goes on, 4.5 for
-  each count the goal has gone ahead is taken off (`STANDING_PUSH`), 105 at most (`STANDING_PUSH_MOST`) and never more than
-  its load has risen by since. It rested if its goal hadn't changed for half a second (`STOOD_GOAL_STEPS`): one that
-  creeps, down to 2 counts a second, is a move. So a tilt that follows another within that half second, and a roll that
-  sticks again before its tilt is over, are judged whole. Nothing is taken off where the goal stays or comes back, where a
-  finger stops the roll on its way, or where a hand lies on the head or the button already (`Asked::touched`, from
-  `controls/touch_state`, read ten times a second by `src/touch_in.rs`): that hand is felt at 150. Once it is off again,
-  nothing is until the roll has rested anew. A touch that isn't known counts as none.
-  **The price:** a finger that comes in the very moment the roll starts, and that the head's touch doesn't tell of (it
-  isn't on the pads, or came less than some 0.2 s ago), is felt later: at a load of about 255 (150 and the 105) and not at 150.
-  Its load alone can't be told from the roll's own push. So is one that already pressed there beside the pads, for what it
-  adds as the roll starts. The pitch and the base aren't measured, so nothing is taken off theirs.
 - **The head's own weight.** The pitch ends a move **up** some 32 counts short, reading about 130. While it stands
   below its goal by no more than that (`WAKE_SETTLE`, 50) and under its load bound, and nothing took it away from its goal,
   it rests short (`rests_short`) and is not in a hand. Stopped short on its way down, where its weight helps it, it is. A hand that only blocks it there, moving nothing, is said once it is over 50 behind or over the bound.

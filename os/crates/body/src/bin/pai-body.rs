@@ -2458,12 +2458,6 @@ fn run(arguments: Arguments) -> Result<Ended, Box<dyn std::error::Error>> {
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default()
     };
-    let mut touch_in = pai_bus::Bus::from_environment()
-        .inspect_err(|error| {
-            eprintln!("pai-body: no bus ({error}): it doesn't know of a hand on its head")
-        })
-        .ok()
-        .map(pai_body::touch_in::TouchIn::on);
     let mut unseat_in = None;
     let mut peaks = None;
     if limits.strain_guard.is_some() {
@@ -3071,7 +3065,6 @@ fn run(arguments: Arguments) -> Result<Ended, Box<dyn std::error::Error>> {
                 unplug: false,
                 held_by_test: false,
                 missed_by_test: 0,
-                touched: None,
                 // Someone working under the lamp does not stop it: the lamp
                 // is never frozen but by a stop or a hold (c7999568700).
                 breath: felt_in.as_mut().map(|felt| pai_body::breath::Asked {
@@ -3144,8 +3137,6 @@ fn run(arguments: Arguments) -> Result<Ended, Box<dyn std::error::Error>> {
             let asked = pai_body::body::Asked {
                 held_by_test: held,
                 missed_by_test,
-                // Paused or asleep too, as a hand is felt then.
-                touched: touch_in.as_mut().and_then(|touch| touch.touched(now_us)),
                 held: false,
                 aim: None,
                 limp: false,
