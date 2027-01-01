@@ -142,8 +142,10 @@ async fn a_day_at_a_desk_is_noticed_and_asks_nobody() {
             false,
         ),
         (
-            "the light",
-            desk(json!({"seen": {"light": {"dark": true}}})),
+            "the light they set",
+            desk(
+                json!({"self": {"light": {"on": true, "whose": "person", "colour": "warm", "level": 2}}}),
+            ),
             Fresh::default(),
             false,
         ),
@@ -443,6 +445,46 @@ async fn a_hand_is_not_over_while_nobody_can_say() {
     assert_eq!(at(40, 20, &again, Fresh::default()).await, 1);
 }
 
+/// It gets dark before its eyes, and light again: each begins a thought while somebody is there. Not where the eyes only say so for the first time, nor while they say nothing, nor with nobody there.
+#[tokio::test]
+async fn it_gets_dark_and_light_again() {
+    let light = |dark: serde_json::Value| desk(json!({"seen": {"light": {"dark": dark}}}));
+    let (model, mut stream) = waits("the air; again in 600").await;
+    for (at_s, view, thoughts) in [
+        (20, light(json!(false)), 0),
+        (40, light(json!(true)), 1),
+        (60, light(json!(true)), 0),
+        (80, light(json!(null)), 0),
+        (100, light(json!(true)), 0),
+        (120, light(json!(false)), 1),
+    ] {
+        let began = thoughts_in(
+            &mut stream,
+            &model,
+            (at_s, 15),
+            &view,
+            false,
+            Fresh::default(),
+        )
+        .await;
+        assert_eq!(began, thoughts, "{at_s}: {:?}", stream.take_news());
+    }
+    let mut nobody = empty();
+    nobody.world["seen"] = json!({"light": {"dark": true}});
+    assert_eq!(
+        thoughts_in(
+            &mut stream,
+            &model,
+            (140, 15),
+            &nobody,
+            false,
+            Fresh::default()
+        )
+        .await,
+        0
+    );
+}
+
 /// Of the rest only what the last thought had named, and once; what it left out waits for the next.
 #[tokio::test]
 async fn what_a_thought_waits_for_begins_the_next() {
@@ -452,13 +494,13 @@ async fn what_a_thought_waits_for_begins_the_next() {
         came: vec![crate::waits::On::Laughter],
         ..Fresh::default()
     };
-    let (dark, stale) = (
-        desk(json!({"seen": {"light": {"dark": true}}})),
+    let (busy, stale) = (
+        desk(json!({"room": "busy"})),
         desk(json!({"air": {"feel": "stuffy"}})),
     );
     let mut at_s = 20;
     for (what, view, fresh, thoughts) in [
-        ("it gets dark", &dark, Fresh::default(), 0),
+        ("it gets busy", &busy, Fresh::default(), 0),
         ("the air is stuffy", &stale, Fresh::default(), 1),
         (
             "and fresh again, and nobody waits any more",

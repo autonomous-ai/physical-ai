@@ -98,16 +98,19 @@ pub struct Deeds {
     music: bool,
     /// Music has played in this stay, by now.
     had_music: bool,
+    /// Whether what its eyes see is dark, as they last said. While they say nothing it stays.
+    dark: Option<bool>,
     /// When they were last seen to do each of [`DONE`], as the world says now, and up to when each was given away by [`Self::passes`].
     stands_us: [Option<u64>; DONE.len()],
     given_us: [Option<u64>; DONE.len()],
 }
 
-/// What of it begins a thought by itself: that somebody yawned, stretched or cheered, and that music begins. Somebody in the room would find it odd if the answer to these came minutes later (the
+/// What of it begins a thought by itself: that somebody yawned, stretched or cheered, that music begins, and that it gets dark or light before its eyes. Somebody in the room would find it odd if the answer to these came minutes later (the
 /// PM on #13392, 1 January). A sip or a bite is told with the next.
-pub const ANSWERED: [&str; 2] = [A_FEELING, MUSIC];
+pub const ANSWERED: [&str; 3] = [A_FEELING, MUSIC, THE_LIGHT];
 const A_FEELING: &str = "a feeling";
 const MUSIC: &str = "music";
+const THE_LIGHT: &str = "the light";
 
 /// What the world tells of somebody at the desk by its newest time alone.
 const DONE: [&str; 5] = ["yawned", "stretched", "celebrated", "drank", "ate"];
@@ -150,6 +153,8 @@ impl Deeds {
             Some(A_FEELING)
         } else if self.music && !before.music && !before.had_music {
             Some(MUSIC)
+        } else if before.dark.is_some() && self.dark != before.dark {
+            Some(THE_LIGHT)
         } else {
             (self.times.iter().zip(&before.times).any(first)).then_some("a meal")
         }
@@ -172,6 +177,7 @@ impl Deeds {
         let unsure = self.music && !heard["music_stopped_ms_ago"].is_u64();
         self.had_music = world["here"]["someone"] != false && (self.had_music || self.music);
         self.music = heard["music_playing_s"].is_u64() || unsure;
+        self.dark = world["seen"]["light"]["dark"].as_bool().or(self.dark);
         let more = |(now, was): (&u32, &u32)| now > was;
         self.at_us != before.at_us
             || self.times.iter().zip(&before.times).any(more)
