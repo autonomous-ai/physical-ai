@@ -18,6 +18,8 @@
 
 `where.md` isn't part of the opening: it is the question beside the steps of where the thing it attends to is (contract 0.134), THING being the thing. `where-again.md` is the same once it was found: that same one, by the picture and the PLACE of then.
 
+`one-spot.md` isn't part of it either: it is the question what is different at one spot of the room, with that spot alone cut out of two pictures (`one_spot.rs`). Nobody asks it yet. It is word for word the page that was counted, so whoever changes a word counts it again (`os/tools/brain-counts/thing-or-somebody/one_spot.py`).
+
 `fits.md` and `fits-step.md` aren't part of the opening: they are the question beside the steps of whether one of the skills fits this moment, SKILLS being their list, and then of which of its kinds, SKILL and STEPS (contract 0.326, [thought.md](../../../../docs/thought.md#does-a-skill-fit-this-moment)).
 
 `once.md` isn't either: it is the question beside the steps of whether something has happened that somebody asked the lamp to wait for ("when I'm back"), WAITS being what (contract 0.433).
