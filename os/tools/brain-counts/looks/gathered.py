@@ -16,7 +16,7 @@ down. Every way gets the very same pictures, in the same order, each held agains
 - `three`, once, and `four`, twice: so many new ones in a question. What is left at a film's end goes along in a smaller one
 - `rest`, once: what has gathered goes as soon as nothing has moved for three seconds, by the lamp's own measure, and with four at the latest (Brain Loop, 8274027504). *So a cup that stands there is asked of once the hand has gone. In these films somebody nearly always moves, 11 of 210 pictures are at rest: it can hardly differ from `four` here, and the lamp's own hour has to say what it costs*
 - `eight`, twice, in a run of its own (`--eight`): twice as many pictures over the same seconds. Over 38 minutes of a quiet desk a picture each 5 s in place of 10 has 42 of 46 moments in it, where today's looks have 32 (`quiet_desk.py`): does our Qwen still tell
-  what it sees in so many? *By the same bars, against the single looks of the first print; the moments only these pictures can show count as well, as the lamp would have them*
+  what it sees in so many? *By the same bars, against the single looks of the first print, over the moments that those could see; what only these pictures show has a column of its own*
 A picture that shows no cell of another light than the one before it is asked of in no way, as on the lamp.
 **What is found,** by the sheets of Moves and Mirror PM (`../films/moves`): a thing (new, gone, moved, changed), who came or left, what somebody does, by any of the sheet's words, of a picture from a second before it begins until it's over. Each
 part behind a ";" counts by itself, in both pages, and ticks one moment of the sheet, one that began since the older picture before all others, and none twice in one answer (core-loop-m2 on #13392); only what somebody does ticks all that it has a word of. Only moments that at least one of the pictures can show are counted. **Made up** is a thing, or somebody who came or left, that fits no moment of the sheet then, whatever its kind.
@@ -208,25 +208,27 @@ def verdict(lines, sheets, seconds=None):
     for one in lines:
         by[one["way"], one["run"], one["film"]].append(one)
     films = sorted({one["film"] for one in lines})
-    times = {film: sorted({at for one in lines if one["film"] == film for at in one["times"]}) for film in films}
+    # What today's looks could have seen: by that "nothing lost" is judged. What only denser pictures show stands by itself, or ten lost would be made good by ten others (core-loop-m2).
+    times = {film: sorted({at for one in lines if one["film"] == film and one["way"] == "one" for at in one["times"]}) for film in films}
     could = {(film, n): moment for film in films for n, moment in enumerate(sheets[film]) if any(moment["kind"] in kinds for kinds in KINDS.values()) and any(shows(moment, at) for at in times[film])}
     had = [way for way in WAYS if any(one["way"] == way for one in lines)]
     runs = {}
     for way, often in ((way, WAYS[way][1]) for way in had):
         for run_ in range(1, often + 1):
-            hits, made_up = {}, []
+            hits, made_up, more_seen = {}, [], 0
             for film in films:
                 found, more = judged(sheets[film], by[way, run_, film])
                 hits.update({(film, n): late for n, late in found.items() if (film, n) in could})
+                more_seen += sum((film, n) not in could and any(sheets[film][n]["kind"] in kinds for kinds in KINDS.values()) for n in found)
                 made_up += [(film, *one) for one in more]
             mine = [one for one in lines if one["way"] == way and one["run"] == run_]
             luck = sum(len({n for n in judged(sheets[other], by[way, run_, film])[0] if sheets[other][n]["kind"] != "does"}) for film, other in zip(films, films[1:] + films[:1]))
-            runs[way, run_] = {"luck": luck, "hits": hits, "made up": made_up, "letters": sum(len(one["text"]) for one in mine), "asked": len(mine), "unread": sum(not one["text"] for one in mine), "s": sum(one["s"] for one in mine)}
+            runs[way, run_] = {"more": more_seen, "luck": luck, "hits": hits, "made up": made_up, "letters": sum(len(one["text"]) for one in mine), "asked": len(mine), "unread": sum(not one["text"] for one in mine), "s": sum(one["s"] for one in mine)}
     many = {name: sum(moment["kind"] in kinds for moment in could.values()) for name, kinds in KINDS.items()}
     of = lambda key, name: sum(could[hit]["kind"] in KINDS[name] for hit in runs[key]["hits"])  # noqa: E731
-    print(f"\n{len(films)} films, moments that a picture can show: " + ", ".join(f"{name} {n}" for name, n in many.items()) + "\n\n| new pictures a question | questions | things | who | does | things and who within 20 s | made up | things and who, by luck | letters in all | a question | unread |\n|---|" + "---:|" * 10)
+    print(f"\n{len(films)} films, moments that a picture of the single looks can show: " + ", ".join(f"{name} {n}" for name, n in many.items()) + "\n\n| new pictures a question | questions | things | who | does | and more, that no single look could see | things and who within 20 s | made up | things and who, by luck | letters in all | a question | unread |\n|---|" + "---:|" * 11)
     for key, one in runs.items():
-        print(f"| {key[0]}, run {key[1]} | {one['asked']} | " + " | ".join(str(of(key, name)) for name in KINDS) + f" | {sum(late <= 20 and could[hit]['kind'] != 'does' for hit, late in one['hits'].items())} | {len(one['made up'])} | {one['luck']} | {one['letters']} | {one['letters'] / max(one['asked'], 1):.0f} | {one['unread']} |")
+        print(f"| {key[0]}, run {key[1]} | {one['asked']} | " + " | ".join(str(of(key, name)) for name in KINDS) + f" | {one['more']} | {sum(late <= 20 and could[hit]['kind'] != 'does' for hit, late in one['hits'].items())} | {len(one['made up'])} | {one['luck']} | {one['letters']} | {one['letters'] / max(one['asked'], 1):.0f} | {one['unread']} |")
     both = lambda way: [runs[way, n + 1] for n in range(WAYS[way][1])]  # noqa: E731
     always = lambda way: {hit for hit in could if all(hit in one["hits"] for one in both(way))}  # noqa: E731
     never = lambda way: {hit for hit in could if not any(hit in one["hits"] for one in both(way))}  # noqa: E731
@@ -299,6 +301,9 @@ def test():
                 return answer("new, a hat")
             between = lambda at: any(was < at <= now for was, now in zip(seconds, seconds[1:]))  # noqa: E731
             things = ["new, a cup"] * (new and not (fault == "loses" and four and name == "f01")) + ["new, a book"] * between(16)
+            things += ["new, a pen"] * (len(pictures) > 5 and seconds[0] < 3)
+            if fault == "another instead" and len(pictures) > 5 and "new, a cup" in things:
+                things.remove("new, a cup")
             who = ["came, somebody"] * between(16) + ["came, another"] * between(23)
             if fault == "only the first" or fault == "many" and len(pictures) > 5:
                 things, who = things[:1], who[:1]
@@ -311,7 +316,8 @@ def test():
             ends = verdict(run(films, lamp(fault)), sheets)
         assert (not ends["four"]) if word is None else any(word in why for why in ends["four"]), (fault, ends)
     dense = {name: ({at: f"{name} {at}" for at in (1, 4.5, 8, 11.5, 15, 18.5, 22, 25.5, 29)}, ()) for name in sheets}
-    for fault, held in (("", True), ("many", False)):
+    sheets = {name: [*its, *([moment(3, 5, "new", "pen")] if its else [])] for name, its in sheets.items()}  # only the denser pictures have it
+    for fault, held in (("", True), ("many", False), ("another instead", False)):
         with contextlib.redirect_stdout(io.StringIO()):
             ends = verdict(run(films, lamp(), ("one",)) + run(dense, lamp(fault), ("eight",)), sheets)
         assert set(ends) == {"eight"} and (not ends["eight"]) == held, (fault, ends)
