@@ -177,14 +177,37 @@ impl Turn {
     /// paused. A soft syllable or a breath scores as no speech, and is the voice's as well: of somebody across a room more than half
     /// of a line was cut out as such, and too little was left to know them by. A line that a noise began, or that stays open
     /// while somebody thinks, holds seconds in which nobody speaks: those are the room's, and of nobody's voice.
-    pub fn spoken(&self, most: usize) -> Vec<i16> {
+    ///
+    /// `lamp` is since when until when the lamp itself sounded, in order. Under its voice nobody's is known, and one may have spoken before it
+    /// and another behind it (nine on #13392, 1 Jan): so it is the longest of the stretches that lie between, and never two of them laid
+    /// together. With it, how many samples were spoken in all of them, as far as they were looked at: once one has `most`, no further.
+    pub fn spoken(&self, most: usize, lamp: &[(u64, u64)]) -> (Vec<i16>, usize) {
         let Some(open) = &self.open else {
-            return Vec::new();
+            return (Vec::new(), 0);
         };
-        let (mut spoken, mut between) = (Vec::new(), Vec::new());
-        for (block, speaks) in open.sound.chunks_exact(BLOCK).zip(&open.speaks) {
+        let (mut longest, mut spoken, mut between) = (Vec::new(), Vec::new(), Vec::new());
+        let mut all = 0;
+        let mut ends = |spoken: &mut Vec<i16>| {
+            all += spoken.len();
+            if spoken.len() > longest.len() {
+                longest = std::mem::take(spoken);
+            }
+            spoken.clear();
+        };
+        let blocks = open.sound.chunks_exact(BLOCK).zip(&open.speaks);
+        let mut lamp = lamp.iter().peekable();
+        for ((block, speaks), at_us) in blocks.zip((open.from_us..).step_by(BLOCK_US as usize)) {
             if spoken.len() >= most {
                 break;
+            }
+            while lamp.next_if(|(_, end_us)| *end_us <= at_us).is_some() {}
+            if lamp
+                .peek()
+                .is_some_and(|(since_us, _)| *since_us < at_us + BLOCK_US)
+            {
+                between.clear();
+                ends(&mut spoken);
+                continue;
             }
             between.extend_from_slice(block);
             if *speaks {
@@ -197,8 +220,9 @@ impl Turn {
                 }
             }
         }
-        spoken.truncate(most.div_ceil(BLOCK).saturating_mul(BLOCK));
-        spoken
+        ends(&mut spoken);
+        longest.truncate(most.div_ceil(BLOCK).saturating_mul(BLOCK));
+        (longest, all)
     }
 
     /// Whether anybody spoke in the open line before `at_us`.
@@ -698,7 +722,7 @@ mod tests {
         assert!((another.spoke - 4.0).abs() < 1e-9, "{}", another.spoke);
         assert_eq!(another.sound.len(), 100 * BLOCK);
         assert_eq!(heard.turn.sound(), another.sound);
-        assert_eq!(heard.turn.spoken(usize::MAX).len(), 100 * BLOCK);
+        assert_eq!(heard.turn.spoken(usize::MAX, &[]).0.len(), 100 * BLOCK);
         let steps = heard.hears(60, 0.0);
         let since_us = 510 * BLOCK_US;
         assert_eq!(
@@ -743,11 +767,29 @@ mod tests {
         heard.hears(20, 0.0);
         heard.turn.judged(110 * BLOCK_US, Finished::No);
         heard.hears(280, 0.0);
-        assert_eq!(heard.turn.spoken(usize::MAX).len(), 10 * BLOCK);
+        assert_eq!(heard.turn.spoken(usize::MAX, &[]).0.len(), 10 * BLOCK);
         heard.hears(50, 0.9);
-        assert_eq!(heard.turn.spoken(usize::MAX).len(), 60 * BLOCK);
-        assert_eq!(heard.turn.spoken(20 * BLOCK).len(), 20 * BLOCK);
+        assert_eq!(heard.turn.spoken(usize::MAX, &[]).0.len(), 60 * BLOCK);
+        assert_eq!(heard.turn.spoken(20 * BLOCK, &[]).0.len(), 20 * BLOCK);
         assert!(heard.turn.sound().len() > 360 * BLOCK);
+    }
+
+    /// Under the lamp's own voice nobody's is known, and who spoke before it may be another than who speaks behind it: the longest stretch
+    /// without it is one piece, and the others are only counted.
+    #[test]
+    fn what_was_spoken_on_two_sides_of_the_lamps_voice_is_never_one_piece() {
+        let mut heard = Heard::new(None);
+        heard.hears(100, 0.9);
+        let us = |block: u64| block * BLOCK_US;
+        let spoken = |lamp: &[(u64, u64)]| {
+            let (longest, all) = heard.turn.spoken(usize::MAX, lamp);
+            (longest.len() / BLOCK, all / BLOCK)
+        };
+        assert_eq!(spoken(&[(us(20), us(50)), (us(90), us(200))]), (40, 60));
+        // It began before them, and in the middle of a block.
+        assert_eq!(spoken(&[(0, us(10) + 1)]), (89, 89));
+        assert_eq!(spoken(&[(0, us(100))]), (0, 0));
+        assert_eq!(spoken(&[(us(100), us(200))]), (100, 100));
     }
 
     /// Somebody across the room: of each syllable only the loud part scores as speech. What lies between is theirs, a pause isn't.
@@ -758,11 +800,17 @@ mod tests {
             heard.hears(6, 0.9);
             heard.hears(19, 0.0);
         }
-        assert_eq!(heard.turn.spoken(usize::MAX).len(), (3 * 25 + 6) * BLOCK);
+        assert_eq!(
+            heard.turn.spoken(usize::MAX, &[]).0.len(),
+            (3 * 25 + 6) * BLOCK
+        );
         heard.hears(1, 0.0);
         heard.hears(6, 0.9);
-        assert_eq!(heard.turn.spoken(usize::MAX).len(), (3 * 25 + 12) * BLOCK);
-        assert_eq!(heard.turn.spoken(10 * BLOCK).len(), 10 * BLOCK);
+        assert_eq!(
+            heard.turn.spoken(usize::MAX, &[]).0.len(),
+            (3 * 25 + 12) * BLOCK
+        );
+        assert_eq!(heard.turn.spoken(10 * BLOCK, &[]).0.len(), 10 * BLOCK);
     }
 
     /// Heard late, in the pause after it. With nobody before it or after it, there are no two lines.
