@@ -131,8 +131,16 @@ A calibration by hand, as a program reads it:
 
 1. Refuses while an update is under way.
 2. Stops `pai-body` and waits until nothing holds the servo port.
-3. Reads all five servos, switches the torque of all five off and reads that
-   back. Two readings 2 seconds apart must be within 6 counts.
+3. Reads all five servos. Where the shoulder or the elbow still holds and either
+   reads more than 80 counts over its folded number, the arm stands: `refused`,
+   "the arm is standing. Restart the lamp, so that it folds, and run it again.",
+   and nothing is switched off, as the arm would fall. Otherwise it switches the
+   torque of all five off and reads that back. Two readings 2 seconds apart must
+   be within 6 counts.
+
+   An arm that lies folded and reads that far over its number, held there by
+   `pai-body`, looks the same by its numbers. From the app it is refused as well.
+   At the keyboard `calibrate` asks whoever stands there whether it lies down.
 4. Reads all five positions all the time. The way counts on past 4,095. A
    number that jumps by more than a hand can turn (400 counts, and 4,000 more a
    second) ends it: that servo has to be changed.
@@ -191,6 +199,8 @@ and `pai-body` stays off.
   the servos let go, some seconds before `loose`: an arm lifted by then is loose,
   too. Cancelled before `loose` with the arm still lying there, `pai-body` starts
   again.
+- **An arm that stands is never let go.** `pai-body` folds it as it stops, but it can
+  also end with the arm up and the servos holding it.
 - Nothing is written before all five joints are done and the arm lies folded and
   still.
 - Never two programs on the servo port.

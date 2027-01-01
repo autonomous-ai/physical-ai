@@ -23,7 +23,7 @@ class Bus(threading.Thread):
     def __init__(self, reads, zero=None, fault="", limits=LIMITS):
         super().__init__(daemon=True); self.limits = limits
         self.zero = dict(zero or ZERO); self.raw = {i: (reads[i] + self.zero[i]) % 4096 for i in reads}; self.fault = fault
-        self.torque = {i: 1 for i in reads}; self.lock = {i: 1 for i in reads}; self.writes = []; self.rnd = random.Random(7); self.t0 = time.time()
+        self.torque = {i: int(fault != "limp") for i in reads}; self.lock = {i: 1 for i in reads}; self.writes = []; self.rnd = random.Random(7); self.t0 = time.time()
         self.angle = {i: 0 for i in reads}; self.asked = threading.Event(); self.gone = threading.Event(); self.slip = 0
         self.master, slave = pty.openpty(); tty.setraw(slave); self.port = os.ttyname(slave); self.slave = slave; self.on = True
 
@@ -241,7 +241,10 @@ CASES = {
     "after one cut short, held up": dict(reads={}, mark="1043,2047"),
     "after one cut short, the mark says nothing": dict(reads={}, mark=" "),
     "by hand: shoulder a quarter turn off": dict(reads={2: 1057, 3: 2049, 5: 2007}, hand=video),
-    "by hand: shoulder off to the other side": dict(reads={2: 3085}, hand=video),
+    "by hand: shoulder off to the other side": dict(reads={2: 3085}, answer="yes\ndown", hand=video),
+    "by hand: shoulder off to the other side, motors off": dict(reads={2: 3085}, fault="limp", hand=video),
+    "the arm stands": dict(reads={2: 2967, 3: 2747}),
+    "by hand: the arm stands": dict(reads={2: 2967, 3: 2747}, answer="yes\nno", hand=video),
     "by hand: a servo silent": dict(reads={2: 1057}, fault="silent", hand=video),
     "by hand: it speaks": dict(reads={2: 1057}, hand=video, say="speaks"),
     "by hand: muted": dict(reads={2: 1057}, hand=video, say="refuses"),
@@ -249,7 +252,7 @@ CASES = {
     "by hand: from recordings": dict(reads={2: 1057}, hand=video, records=["My arm is loose now.", "Hold my head all the time, and move every joint slowly to both ends, until I say that it is done.", "Done.", "I can move my arm again.", "Every joint is done."]),
     "one line, with a voice": dict(reads={2: 1057}, say="speaks"),
     "by hand: shoulder off by 600": dict(reads={2: 1467}, hand=video),
-    "by hand: both arm joints off": dict(reads={2: 1057, 3: 3071}, hand=video),
+    "by hand: both arm joints off": dict(reads={2: 1057, 3: 3071}, answer="yes\ndown", hand=video),
     "by hand: base off by 500": dict(reads={1: 2525}, hand=video),
     "by hand: head off by a quarter turn": dict(reads={5: 980}, hand=video),
     "by hand: nothing off": dict(reads={}, hand=video),
@@ -276,6 +279,8 @@ CASES = {
     "for a program: quick, by its name": dict(reads={2: 1057}, app="quick"),
     "for a program: quick, already right": dict(app=True),
     "for a program: quick, the arm not down": dict(reads={2: 1057 + 114}, app=True),
+    "for a program: quick, the arm stands": dict(reads={2: 2967, 3: 2747}, app=True),
+    "for a program: by hand, the arm stands": dict(reads={2: 2967, 3: 2747}, app=True, hand=video),
     "for a program: an update under way": dict(reads={2: 1057}, app=True, files=["/var/lib/lampos-update/journal.json"]),
     "for a program: the servo keeps its old number": dict(reads={2: 1057}, fault="keeps", app=True),
     "for a program: the body fails": dict(reads={2: 1057}, body="failed", journal="pai-body failed: no answer", app=True),
@@ -301,6 +306,7 @@ CASES = {
 with concurrent.futures.ThreadPoolExecutor(8) as ex:
     R = dict(zip(CASES, ex.map(lambda k: go(**k), CASES.values())))
 
+again = lambda r: r["eeprom"] == [] and r["bus"].zero == ZERO and "start --no-block pai-body" in r["calls"]
 r = R["shoulder a quarter turn off"]
 check("lamp's shoulder, 1057 for 2067: its zero goes from -1740 to 1346 and it reads 2067", r["code"] == 0 and r["bus"].zero == {**ZERO, 2: 1346} and r["bus"].value(2, 56) == 2067 and "It reads 2067 again" in r["out"] and "DONE" in r["out"], r)
 check("only the shoulder was written to, and it is locked again", {w[0] for w in r["eeprom"]} == {2} and [w[1] for w in r["eeprom"]] == [55, 31, 55] and r["bus"].lock[2] == 1, r)
@@ -309,6 +315,12 @@ check("the body was stopped first and started after", r["calls"].index("stop pai
 check("the line for support says what we need", "For support: build 28786, 1 starts in 48 hours, base 2099 (zero -661), shoulder 1057 for 2067 (zero -1740), elbow 2049 for 2047 (zero 1488), wrist 2027 (zero -1765), head 2007 for 2004 (zero -383), shoulder set to 1346" in r["out"], r)
 r = R["elbow a quarter turn off"]; check("the elbow the same way", r["code"] == 0 and r["bus"].zero == {**ZERO, 3: 1488 - 1046} and r["bus"].value(3, 56) == 2047, r)
 r = R["by hand: shoulder off to the other side"]; check("a quarter turn to the other side, by hand", r["code"] == 0 and r["bus"].value(2, 56) == 2067 and {i: z for i, z in r["bus"].zero.items() if i != 2} == {i: z for i, z in ZERO.items() if i != 2}, r)
+r = R["by hand: shoulder off to the other side, motors off"]; check("the same with its motors off: nothing more is asked", r["code"] == 0 and r["bus"].value(2, 56) == 2067 and "By its numbers" not in r["out"], r)
+stands = lambda r: again(r) and r["code"] == 2 and r["bus"].writes == [] and all(r["bus"].torque.values()) and r["mark"] is None and "the arm is standing. Restart the lamp" in r["out"]
+for k in ("the arm stands", "by hand: the arm stands", "for a program: quick, the arm stands", "for a program: by hand, the arm stands"):
+    check(f"{k} and holds itself: it keeps its power, and nothing is written", stands(R[k]) and "shoulder 2967 for 2067" in R[k]["out"], R[k])
+for k in ("quick", "by hand"):
+    r = R[f"for a program: {k}, the arm stands"]; check(f"for a program, {k}: a standing arm is refused, and is not loose", [e["event"] for e in r["bus"].said] == ["numbers", "refused"] and r["bus"].said[-1]["loose"] is False, r)
 r = R["a servo stays locked"]; check("a servo that stays locked: no zero is written, as it would be gone with the power", r["code"] == 3 and not [w for w in r["eeprom"] if w[1] == 31] and "did not take its new number" in r["out"], r)
 r = R["after one cut short, where it lay"]; check("after a calibration cut short: an arm that lies where it lay is folded", r["code"] == 0 and r["bus"].zero == {**ZERO, 2: 1346} and r["mark"] is None and "start --no-block pai-body" in r["calls"], r)
 for k in ("held up", "the mark says nothing"):
@@ -358,7 +370,6 @@ r = R["by hand: Ctrl-C"]; check("by hand, Ctrl-C with the arm in the hands: noth
 events = lambda r: [e["event"] for e in r["bus"].said]; last = lambda r: r["bus"].said[-1]
 put_right = lambda r: r["code"] == 0 and r["bus"].zero == {**ZERO, 2: 1346} and r["bus"].value(2, 56) == 2067 and {w[0] for w in r["eeprom"]} == {2} and last(r) == {"event": "up"}
 held = lambda r: r["eeprom"] == [] and r["bus"].zero == ZERO and "stop pai-body" in r["calls"] and "start --no-block" not in r["calls"] and "SERVO_ZERO_SET" not in r["record"] and not any(r["bus"].torque.values())
-again = lambda r: r["eeprom"] == [] and r["bus"].zero == ZERO and "start --no-block pai-body" in r["calls"]
 SET = {"event": "set", "joint": "shoulder", "was": 1057, "now": 2067}
 for k in ("the quick repair", "quick, by its name"):
     r = R["for a program: " + k]; check(f"for a program, {k}: nothing asked, a line for each step", put_right(r) and events(r) == ["set", "numbers", "starting", "up"] and r["bus"].said[0] == SET and r["bus"].said[1]["text"].startswith("For support: build 28786, 1 starts in 48 hours, base "), r)

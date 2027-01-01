@@ -303,7 +303,27 @@ def set_zero(i, zero):
     return stored(i), position(i)
 
 
+def numbers_of(read_as):
+    """Every joint's number and zero, for the line for support."""
+    seen.update({i: "%d%s (zero %d)" % (read_as[i], " for %d" % {**FOLD, 5: REST}[i] if i in (2, 3, 5) else "", zero[i]) for i in NAME})
+
+
+def lies_down():
+    """Asked at the keyboard, of whoever sees it."""
+    print("By its numbers the arm stands, and its motors hold it. If it does stand, it will fall when they let go.")
+    print("Does it lie folded, all the way down? Then type down, else no, and press Enter: ", end="", flush=True)
+    with open(TTY) as keyboard:
+        return keyboard.readline().strip().lower() == "down"
+
+
 held = {i: position(i) for i in NAME}      # all five are there, before anything is let go
+zero = {i: stored(i) for i in NAME}; numbers_of(held)
+# An arm that stands and holds itself keeps its power: let go, it falls. The body folds as it is stopped, but it can end with the arm up
+# and its motors on. An arm that lies on its rest and reads that far over its fold looks the same by its numbers: calibrating it by hand
+# takes the word of whoever stands there.
+if any(apart(held[i], FOLD[i]) > FOLDED for i in FOLD) and any(read(i, 40, 1) for i in FOLD):
+    if JSON or not WAY or not lies_down():
+        leave("the arm is standing. Restart the lamp, so that it folds, and run it again.")
 if WAY and not loose():
     with open(MARK, "w") as f:   # somebody may take the arm as soon as it gives way, before the word
         f.write("%d,%d\n" % (held[2], held[3]))
@@ -316,9 +336,8 @@ else:
     leave("a servo did not let go.")
 time.sleep(1.5)
 before = {i: position(i) for i in NAME}; time.sleep(2); now = {i: position(i) for i in NAME}
-zero = {i: stored(i) for i in NAME}
+zero = {i: stored(i) for i in NAME}; numbers_of(now)
 log("begins, %s%s: %s" % ("by hand" if WAY else "the quick way", ", from the app" if JSON else "", ", ".join("%s %d" % (NAME[i], now[i]) for i in NAME)))
-seen.update({i: "%d%s (zero %d)" % (now[i], " for %d" % {**FOLD, 5: REST}[i] if i in (2, 3, 5) else "", zero[i]) for i in NAME})
 moved = [NAME[i] for i in NAME if abs(apart(now[i], before[i])) > 6]
 if moved:
     leave("the %s was moving. Keep your hands off the lamp and run it again." % " and the ".join(moved))
