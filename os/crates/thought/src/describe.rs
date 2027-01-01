@@ -12,6 +12,7 @@
 //! **While somebody is here such a picture waits, and goes along with the next look that has a reason,** all in one question, in their order (the PM on #13392, 1 January): of 307 looks
 //! an hour with somebody there 204 found nothing, and each was asked by itself. What a reason is says [`Describer::has_a_reason`]; without one they go [`WAITS`] after the first of them.
 use crate::another::{Grey, Pictures};
+use crate::beside::At;
 use crate::record::labelled;
 use crate::stream::{Call, Frame, SAID_CHARS, View, Who, ago, for_how_long, with_pictures};
 use pai_mind::model::{Ask, Model};
@@ -631,7 +632,7 @@ struct Waiting {
     left: bool,
     sight: Option<Sight>,
     lit: Shines,
-    boxes: Vec<[f32; 4]>,
+    boxes: Vec<At>,
     moving: bool,
 }
 
@@ -665,7 +666,7 @@ struct Running {
     sight: Option<Sight>,
     /// As [`Place::lit`] and [`Place::boxes`].
     lit: Shines,
-    boxes: Vec<[f32; 4]>,
+    boxes: Vec<At>,
     /// The one last written down of the same place, if it was shown that beside it.
     beside: Option<Beside>,
     /// Whether anything moved as it was taken, and when it was asked of.
@@ -704,7 +705,7 @@ struct Place {
     stood: Option<Pose>,
     lit: Shines,
     /// Where somebody was in the picture last asked of there.
-    boxes: Vec<[f32; 4]>,
+    boxes: Vec<At>,
     who: Who,
     /// Whether anybody was in it at all, also by their body alone, whom `who` doesn't know.
     somebody: bool,
@@ -974,7 +975,7 @@ pub struct Describer {
     /// Somebody has asked it to do something once something else happens, and that waits ([`crate::once`]).
     is_waited_for: bool,
     /// Where the eyes last had somebody while somebody is here, and how the head stood then ([`Self::people_are_at`]).
-    boxes: Vec<[f32; 4]>,
+    boxes: Vec<At>,
     boxes_at: Option<Pose>,
     /// The newest forget the lamp's programs know of.
     forgot_us: u64,
@@ -1254,9 +1255,10 @@ impl Describer {
         let Some(place) = self.place_of(frame.pose) else {
             return due;
         };
-        // In view are faces, and a body only where there is none: somebody who comes with their back to it beside others is one place more where somebody is. Two who came one after the other were one
+        // Counted are faces, and a body only where no face is on it: the eyes find the body of who sits there at one look and not at the next (Look-up on #13392, 1 January). Somebody who comes with their back to it beside others is one place more where somebody is. Two who came one after the other were one
         // question, and the answer named one of them (Look-up on #13392, 1 January).
-        let joined = !place.boxes.is_empty() && self.boxes.len() > place.boxes.len();
+        let many = |boxes: &[At]| boxes.iter().filter(|one| !one.is_below_a_face).count();
+        let joined = !place.boxes.is_empty() && many(&self.boxes) > many(&place.boxes);
         let came = joined || (place.since.as_ref()).is_none_or(|since| since.more || since.another);
         let waited = (place.waits.first()).is_some_and(|first| {
             now_us.saturating_sub(first.frame.at_us) >= WAITS.as_micros() as u64
@@ -1304,7 +1306,7 @@ impl Describer {
     /// Where the eyes have somebody in the newest picture ([`crate::beside::boxes`]), taken as the head stood at `pose`. Whoever looks down hasn't gone: where the eyes have nobody while somebody is here, they are
     /// where they were last had, or each moment without a face would be a look (at a quiet desk 216 an hour for 104 with half of the time without one: Look-up on #13392, 1 January). Not once the
     /// head has turned, nor once nobody is here ([`Self::in_view`]).
-    pub fn people_are_at(&mut self, boxes: Vec<[f32; 4]>, pose: Option<Pose>) {
+    pub fn people_are_at(&mut self, boxes: Vec<At>, pose: Option<Pose>) {
         if !boxes.is_empty() || !same_place(self.boxes_at, pose) {
             (self.boxes, self.boxes_at) = (boxes, pose);
         }
@@ -1320,7 +1322,7 @@ impl Describer {
         };
         let is_theirs = |cell: &(usize, usize)| {
             let mut all = self.boxes.iter().chain(&place.boxes);
-            all.any(|edges| is_in(*cell, *edges))
+            all.any(|one| is_in(*cell, one.edges))
         };
         let others = newest.others(answered);
         (others.iter()).any(|cell| !is_theirs(cell) && self.views.has_lain(*cell))
@@ -2075,6 +2077,15 @@ mod tests {
     }
 
     const S: u64 = 1_000_000;
+
+    /// Somebody by each of these.
+    fn at<const N: usize>(boxes: [[f32; 4]; N]) -> Vec<At> {
+        let at = |edges| At {
+            edges,
+            is_below_a_face: false,
+        };
+        boxes.map(at).to_vec()
+    }
 
     fn describer(answers: &[&'static str]) -> (Arc<Says>, Describer) {
         let model = Arc::new(Says {
@@ -4324,27 +4335,30 @@ mod tests {
     /// So does somebody whose face nobody sees, beside one who sits there: the eyes have as many faces as before, and one body more.
     #[tokio::test]
     async fn who_comes_without_a_face_takes_along_what_waits_too() {
-        for (joins, asked_at) in [(true, 24), (false, 42)] {
+        // Where the eyes have a body from 24 on: beside the face, below it, or nowhere.
+        for (body_x, asked_at) in [(Some(0.1), 24), (Some(0.65), 42), (None, 42)] {
             let (_model, mut describer) = describer(&["seen: Somebody.", CUPS]);
             let mut asked = Vec::new();
             for at_s in 0..50 {
                 let view = here(1);
                 describer.in_view(&view);
                 describer.turns(&view, at_s * S);
-                let one = [0.5, 0.0, 0.5, 1.0];
-                let boxes = if joins && at_s >= 24 {
-                    vec![one, [0.0, 0.0, 0.4, 1.0]]
-                } else {
-                    vec![one]
-                };
-                describer.people_are_at(boxes, None);
+                let body = body_x.filter(|_| at_s >= 24);
+                let points = body.map(|x| {
+                    json!([{"x": x, "y": 0.4, "score": 0.9}, {"x": x + 0.2, "y": 0.9, "score": 0.9}])
+                });
+                let world = json!({"signals": {
+                    "faces": {"at_us": at_s * S, "faces": [{"id": "f0", "xmin": 0.7, "ymin": 0.2, "xmax": 0.8, "ymax": 0.4}]},
+                    "body": {"at_us": at_s * S, "keypoints": points},
+                }});
+                describer.people_are_at(crate::beside::boxes(&world, at_s * S), None);
                 if describer.show(&busy(at_s, 0, at_s >= 12), at_s * S, at_s * 1_000) {
                     asked.push(at_s);
                     ended(&mut describer).await;
                 }
                 describer.taken();
             }
-            assert_eq!(asked, [0, asked_at], "joined: {joins}");
+            assert_eq!(asked, [0, asked_at], "a body at {body_x:?}");
         }
     }
 
@@ -4353,7 +4367,7 @@ mod tests {
     async fn somebody_who_holds_still_is_no_thing_that_stands_there() {
         // They lean from one side to the other at 20, and hold still; the cup stands at the left.
         let them = |at_s: u64| if at_s < 20 { 90 } else { 120 };
-        let their = |at_s: u64| vec![[them(at_s) as f32 / 160.0, 0.6, 25.0 / 160.0, 0.4]];
+        let their = |at_s: u64| at([[them(at_s) as f32 / 160.0, 0.6, 25.0 / 160.0, 0.4]]);
         for (cup, known, asked_at) in [(false, true, 50), (true, true, 23), (false, false, 23)] {
             let (_model, mut describer) = describer(&["seen: Somebody.", CUP]);
             let mut asked = Vec::new();
@@ -4385,7 +4399,7 @@ mod tests {
                 describer.in_view(&view);
                 describer.turns(&view, at_s * S);
                 // All of the picture is theirs.
-                describer.people_are_at(vec![[0.0, 0.0, 1.0, 1.0]], None);
+                describer.people_are_at(at([[0.0, 0.0, 1.0, 1.0]]), None);
                 let picture = desk(at_s * S, 0, at_s >= 20, Some(90));
                 if describer.show(&picture, at_s * S, at_s * 1_000) {
                     asked.push(at_s);
@@ -4410,7 +4424,7 @@ mod tests {
                 describer.turns(&view, at_s * S);
                 // They were had for a moment before they moved, and in neither picture that is asked of.
                 let boxes = if (5..10).contains(&at_s) {
-                    vec![[0.5, 0.6, 0.3, 0.4]]
+                    at([[0.5, 0.6, 0.3, 0.4]])
                 } else {
                     Vec::new()
                 };
@@ -4441,7 +4455,7 @@ mod tests {
         let had = || {
             let (_model, mut describer) = describer(&[]);
             describer.in_view(&here(1));
-            describer.people_are_at(vec![[0.5, 0.6, 0.3, 0.4]], stands(0.0));
+            describer.people_are_at(at([[0.5, 0.6, 0.3, 0.4]]), stands(0.0));
             describer.people_are_at(Vec::new(), stands(0.0));
             assert_eq!(describer.boxes.len(), 1, "they only look down");
             describer

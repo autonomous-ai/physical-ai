@@ -49,6 +49,7 @@ struct Them {
     /// A body in view with no face on it, or a face the world has no visit for yet: nothing is remembered of them.
     faceless: bool,
     edges: [f32; 4],
+    is_below_a_face: bool,
 }
 
 /// What the two said of one picture.
@@ -608,10 +609,22 @@ fn visit(world: &Value, id: &str) -> Option<String> {
     people.find(has)?["visit"]["id"].as_str().map(str::to_owned)
 }
 
-/// Where somebody is in the picture taken at `at_us`, from the left, from the top, how wide, how high, in shares of it: as far as the eyes have a face or a body of them.
-pub fn boxes(world: &Value, at_us: u64) -> Vec<[f32; 4]> {
+/// Where somebody is in a picture: from the left, from the top, how wide, how high, in shares of it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct At {
+    pub edges: [f32; 4],
+    /// The body below a face that is among them too: they are one, and the eyes have the one without the other at times.
+    pub is_below_a_face: bool,
+}
+
+/// Where somebody is in the picture taken at `at_us`, as far as the eyes have a face or a body of them.
+pub fn boxes(world: &Value, at_us: u64) -> Vec<At> {
     let all = people(world, at_us).into_iter();
-    all.map(|them| them.edges).collect()
+    all.map(|them| At {
+        edges: them.edges,
+        is_below_a_face: them.is_below_a_face,
+    })
+    .collect()
 }
 
 /// Where the eyes have somebody in the picture taken at `at_us`: about each face what a body below it takes, down to the picture's edge; and the points of a body, where no face is on it.
@@ -638,6 +651,7 @@ fn people(world: &Value, at_us: u64) -> Vec<Them> {
                 faceless: who.is_none(),
                 who,
                 edges: within([left - wide, top - high / 2.0, right + wide, 1.0]),
+                is_below_a_face: false,
             });
         }
     }
@@ -661,6 +675,7 @@ fn people(world: &Value, at_us: u64) -> Vec<Them> {
             who: None,
             faceless: !has_a_face,
             edges,
+            is_below_a_face: has_a_face,
         });
     }
     all
@@ -916,6 +931,7 @@ mod tests {
             faceless: false,
             // At the rim, away from the cup.
             edges: [0.9, 0.5, 0.1, 0.5],
+            is_below_a_face: false,
         };
         // Since the first second, and since the cup came.
         let (ana, ben) = (Some("visit-1000000-f1"), Some("visit-6000000-f2"));
@@ -975,6 +991,7 @@ mod tests {
                 who: Some(who),
                 faceless: false,
                 edges: [0.3, 0.2, 0.3, 0.8],
+                is_below_a_face: false,
             };
             let picture = Picture {
                 at_us: second * S,
