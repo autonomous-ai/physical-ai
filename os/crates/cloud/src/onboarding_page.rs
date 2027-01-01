@@ -35,7 +35,7 @@
 //! `onboarding_page_supported: true` and [`VERSION`] in `system.info`. No
 //! words heard.
 use pai_ipc::speak::{self, Line, Says};
-use pai_msgs::{ActNow, Light, MindHearRequest, Went, WorldState, WorldView};
+use pai_msgs::{Light, MindHearRequest, Went, WorldState, WorldView};
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::sync::Mutex;
@@ -182,15 +182,6 @@ impl Heard {
 /// Whether the act `name` is one of the library's dances, by the names they have (`os/acts/acts`).
 pub(crate) fn is_dance(name: &str) -> bool {
     name.starts_with("dance_") || name.starts_with("music_")
-}
-
-/// Whether `pai-act` says on `bus` that a dance plays now.
-fn dancing(bus: &pai_bus::Bus) -> bool {
-    crate::by_the_world::DANCE.beside(Some(bus));
-    let said = bus.latest(ActNow::TOPIC).ok().flatten();
-    let now = said.filter(|message| !message.expired);
-    let now = now.and_then(|message| message.parse::<ActNow>().ok());
-    now.is_some_and(|now| crate::by_the_world::dances(&now))
 }
 
 /// The page open, and what the lamp showed as it opened.
@@ -352,7 +343,7 @@ impl Pages {
             light,
             danced: heard.danced.as_ref(),
             turn: heard.turn.as_ref(),
-            dancing: bus.is_some_and(dancing),
+            dancing: bus.is_some_and(crate::by_the_world::dance_under_way),
         });
         // A page that ended stops listening here.
         if let Some(open) = self.open.as_mut() {
@@ -504,6 +495,7 @@ fn worded(bus: &pai_bus::Bus, line: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use pai_msgs::ActNow;
 
     fn light(on: bool, colour: &str) -> Light {
         Light {
@@ -689,14 +681,25 @@ mod tests {
         );
 
         line(&mut world, "l-3", true);
-        told(&mut world);
         let mut now = bus
             .publisher_declared(ActNow::TOPIC, &ActNow::declaration(), "act")
             .unwrap();
         let plays = json!({"head": {"now": {"id": "a2", "from": "talk", "what": "music_jazz",
                 "since_us": 1}, "waiting": []},
             "voice": {"now": null, "waiting": []}, "skills": {"now": null, "waiting": []}});
-        now.publish_json(1, &plays).unwrap();
+        now.stamp_monotonic_clock();
+        now.publish_json(pai_ipc::monotonic_us(), &plays).unwrap();
+        pai_world::read::feed(
+            &mut world,
+            pai_world::read::Input::ActNow,
+            &bus.latest(ActNow::TOPIC).unwrap().unwrap(),
+            pai_world::read::Clock {
+                now_us: pai_ipc::monotonic_us(),
+                now_unix_ms: 1,
+            },
+            &mut pai_world::read::Counts::default(),
+        );
+        told(&mut world);
         assert!(pages.due(Some(&warm), Some(&bus)).is_none());
         // The turn was heard, and its wait is over while the lamp dances.
         let heard_at = &mut pages.open.as_mut().unwrap().heard_at;

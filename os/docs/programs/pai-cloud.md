@@ -14,7 +14,6 @@ The broker connection stays off until enabled. Each requested device action goes
 
 | Topic | Kind | Written by |
 |---|---|---|
-| `act/now` | – | `pai-act` |
 | `act/progress` | event | `pai-act`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-sound`, `pai-speak`, `pai-tasks` |
 | `air/state` | – | `pai-air` |
 | `board/state` | – | `pai-health` |
@@ -34,7 +33,6 @@ The broker connection stays off until enabled. Each requested device action goes
 | `setup/meeting` | – | `pai-setup` |
 | `speaker/played` | – | `pai-sound` |
 | `update/status` | – | `lamp-update` |
-| `voice/state` | – | `pai-speak` |
 | `world/state` | kept | `pai-world` |
 
 ## What it writes
