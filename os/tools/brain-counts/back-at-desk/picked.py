@@ -17,6 +17,7 @@ How often does our real model pick it, and what would it have to be told? (the P
 |---|---|
 | `now`: seldom, as the PM puts it | picked in fewer than 10 of 20 |
 | a way is good | `back-at-desk` picked in at least 18 of 20, and `sip-of-water` in at most 1 of 10 more than with `now` |
+**Read, 1 January, 16:40, print 4744:** `now` 19 of 20, `theirs` 19, `hints` 20; the sip 0 of 10 in each. *Not seldom: nothing to tell it and nothing to change.* Both times it wasn't picked the lamp took the nod for given, by the skill's own "It starts itself; nobody calls it".
 *It can't show* a list with others on it, a room in which something is going on, or whether the lamp has room for it a second later."""
 import json, os, pathlib, re, sys, time, urllib.error, urllib.request  # noqa: E401
 
