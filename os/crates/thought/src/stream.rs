@@ -728,6 +728,7 @@ impl Fresh {
                 only_looks: new.only_looks,
                 who: new.who.clone(),
                 waits: new.waits,
+                amid_talk: new.amid_talk,
             });
             return;
         }
@@ -1225,6 +1226,8 @@ pub struct Glance {
     pub who: Turned,
     /// They look at it still ([`crate::face::New::waits`]).
     pub waits: bool,
+    /// And somebody has talked meanwhile.
+    pub amid_talk: bool,
 }
 
 /// Who is turned to the lamp now: their visit, and memory's id where it knows them.
@@ -3968,7 +3971,9 @@ impl Stream {
                 who.retain(|(visit, _)| !self.look_began.contains(visit));
                 let anew =
                     self.waiting_told.is_empty() || are_anew(&who, world, &self.waiting_told);
-                if who.is_empty() || !anew {
+                // A radio on its own is nobody's talk.
+                let listens = glance.amid_talk && !self.radio_alone;
+                if who.is_empty() || !anew || listens {
                     self.went_on += 1;
                 } else {
                     (self.looks_on, answered) = (true, true);
@@ -3982,9 +3987,7 @@ impl Stream {
             // Of whom the eyes had no visit nobody can say whose it is: that counts as one and the same.
             let nobody = self.glanced.is_empty() && self.glancing.is_empty() && !self.glance_waits;
             let told = [self.glanced.as_slice(), &self.glancing].concat();
-            // While they talk with each other a thought comes by itself and is told of it: in half an hour of a lively talk each one's own had begun ten more (tests-9674 and the PM on #13392,
-            // 1 January). Who looks on is answered there too, above.
-            let first = nobody || !self.they_talk && are_anew(&glance.who, world, &told);
+            let first = nobody || are_anew(&glance.who, world, &told);
             (self.glance_waits, answered) = (self.glance_waits || first, answered || first);
             for (visit, _) in &glance.who {
                 self.look_began.retain(|had| had != visit);
